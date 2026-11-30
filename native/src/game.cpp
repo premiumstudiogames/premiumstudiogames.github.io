@@ -416,7 +416,7 @@ void Game::update(float dt) {
 void Game::respawnPlayer() { glm::vec3 p = playerStart(nullptr); if (!driving_.empty()) exitVehicle(); if (player_ != NO_BODY) { phys_->teleport(player_, p, glm::quat(1, 0, 0, 0)); phys_->setVelocity(player_, glm::vec3(0)); } else specPos_ = p; }
 
 void Game::buildFrame(Frame& f, Camera& cam, float aspect) const {
-  f = Frame(); f.world = level_.world; f.fog = level_.world.fog; f.probeVersion = 1;
+  f = Frame(); f.world = level_.world; f.fog = level_.world.fog; f.probeVersion = 1; f.giUseBake = true;
   { glm::vec3 cp; glm::mat4 cv; cameraCompute(cp, cv); camW_ = glm::inverse(cv); camSet_ = true; f.eye = cp; }   // first: actors on the camera are drawn where it is now
   for (auto& op : objs_) { const Obj& o = *op; if (!o.alive) continue;
     bool vis = o.visible; int guard = 0; for (Obj* p = get(o.a.parent); p && vis && guard < 64; p = get(p->a.parent), guard++) vis = p->visible;

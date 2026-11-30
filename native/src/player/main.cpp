@@ -20,12 +20,16 @@ int main(int argc, char** argv) {
   bool windowed = false; for (int i = 1; i < argc; i++) if (std::strcmp(argv[i], "--windowed") == 0) windowed = true;
   std::string selftest; for (int i = 1; i + 1 < argc; i++) if (std::strcmp(argv[i], "--selftest") == 0) { selftest = argv[i + 1]; windowed = true; }   // CI check
   Project P; std::string err; g_quietErrors = !selftest.empty();
-  AppWindow W; if (!openWindow(W, "Premium Engine", 1280, 720, false, false)) return 1;
+  // CI: where it got to, written as it goes (a stop shows the last step)
+  auto progress = [&](const std::string& st) { if (selftest.empty()) return; if (FILE* f = std::fopen((selftest + "/player-progress.txt").c_str(), "a")) { std::fprintf(f, "[%u ms] %s\n", SDL_GetTicks(), st.c_str()); std::fclose(f); } };
+  progress("start");
+  AppWindow W; if (!openWindow(W, "Premium Engine", 1280, 720, false, false)) { progress("no window / OpenGL"); return 1; }
+  { auto gs = (const unsigned char* (*)(unsigned))SDL_GL_GetProcAddress("glGetString"); progress(std::string("window, OpenGL ") + (gs && gs(0x1F02) ? (const char*)gs(0x1F02) : "?") + " " + (gs && gs(0x1F01) ? (const char*)gs(0x1F01) : "")); }
   if (!loadProjectFile(file, P, &err)) {
     showError("Premium Engine", "This game's data is missing or damaged.\n\n" + err, W.win); closeWindow(W); return 1; }
   SDL_SetWindowTitle(W.win, P.name.c_str());
   if (!windowed) SDL_SetWindowFullscreen(W.win, SDL_WINDOW_FULLSCREEN_DESKTOP);
-  Renderer R; R.init();
+  Renderer R; R.init(); progress("renderer ready");
   // the console version: console.json next to the game (made by Package > Console), or Premium Games' console mode.
   // Full screen, no mouse pointer, controller first (menus, the on-screen keyboard), its own picture settings
   bool console = false; { const char* e = std::getenv("PREMIUM_CONSOLE"); console = e && std::string(e) == "1"; }
@@ -42,7 +46,7 @@ int main(int argc, char** argv) {
     if (!windowed) SDL_ShowCursor(SDL_DISABLE);
   }
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;   // the pause menu works with a controller
-  Game G(P, P.startLevel); G.setConsole(console); if (!G.start()) { showError(P.name, "The start level could not be loaded.", W.win); closeWindow(W); return 1; }
+  Game G(P, P.startLevel); G.setConsole(console); progress("starting the game"); if (!G.start()) { showError(P.name, "The start level could not be loaded.", W.win); closeWindow(W); return 1; }
   bool running = true, paused = false, focused = true; Uint64 last = SDL_GetPerformanceCounter(); size_t seenLog = 0; std::string lastError; double errorUntil = 0;
   auto lock = [&](bool on) { SDL_SetRelativeMouseMode(on && G.wantsMouseLock() ? SDL_TRUE : SDL_FALSE); };
   auto toggleFull = [&]() { bool full = SDL_GetWindowFlags(W.win) & SDL_WINDOW_FULLSCREEN_DESKTOP; SDL_SetWindowFullscreen(W.win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); };
@@ -51,10 +55,12 @@ int main(int argc, char** argv) {
   while (running) {
     if (!selftest.empty()) {   // walk forward for a second, then check the player moved and save a screenshot
       auto key = [&](Uint32 t) { SDL_Event k{}; k.type = t; k.key.keysym.scancode = SDL_SCANCODE_W; G.event(k); };
+      { static Uint32 lastWait = 0; if (G.loading() && SDL_GetTicks() - lastWait > 2000) { lastWait = SDL_GetTicks(); progress("loading"); } }
       if (!G.loading() || SDL_GetTicks() > 120000) {   // a block world is built first
         frame++;
         if (frame == 30) { startPos = G.playerPos(); key(SDL_KEYDOWN); } if (frame == 90) key(SDL_KEYUP);
         if (frame == 120) finishSelftest = true;
+        if (frame % 20 == 1) progress("frame " + std::to_string(frame));
       }
     }
     SDL_Event e;

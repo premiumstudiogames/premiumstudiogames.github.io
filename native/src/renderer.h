@@ -31,7 +31,8 @@ struct Frame {
   glm::vec3 eye{0};  // where the camera is (foliage shows near it)
   std::vector<DrawItem> draws; std::vector<LightItem> lights; std::vector<LineItem> lines; std::vector<TextItem> texts;
   WorldSettings world; bool fog = false; int viewMode = VM_Lit; bool grid = false; glm::vec3 shadowCenter{0};
-  std::vector<ProbeItem> probes; size_t probeVersion = 0;   // reflection captures; a new version captures them again (the editor: the level changed)
+  std::vector<ProbeItem> probes; size_t probeVersion = 0;
+  bool giUseBake = false;   // the game: global illumination from the level (world.giBake) when it has it   // reflection captures; a new version captures them again (the editor: the level changed)
   std::vector<ModelRef> keep; std::vector<std::shared_ptr<std::vector<glm::mat4>>> bones;   // models drawn this frame and their joints (DrawItem points into them)
 };
 struct RenderTarget { unsigned fbo = 0, color = 0, depth = 0, idFbo = 0, idTex = 0, idDepth = 0; int w = 0, h = 0; };
@@ -55,12 +56,14 @@ public:
   int drawCalls = 0, triangles = 0;
   // picture quality (the console can lower it): MSAA samples (0 = off), ambient occlusion, bloom, how far sun shadows reach
   // lod: far meshes with fewer triangles; occlusion: what is hidden behind other things isn't drawn (tested on the GPU, a frame late)
-  struct Quality { int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
+  struct Quality { int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
   int lodDraws = 0, occluded = 0;   // this frame: draws with fewer triangles, things not drawn because something hides them
   // global illumination (World Settings): light bounced off surfaces, from a grid of probes around the level (each sees the scene
   // around it, a few a frame; twice: the second time with the light the first time gave, two bounces). How far it has got: done / total
   int giDone() const { return giPass_ >= 2 ? giTotal() : (giPass_ * giTotal() + giNext_) / 2; } int giTotal() const { return giN_.x * giN_.y * giN_.z; }
   bool giFinished() const { return giTotal() > 0 && giPass_ >= 2; }
+  size_t giBakedFor() const { return giVersion_; }   // the probe version (level) the light was worked out for
+  void giExport(GiBake& b) const { b.mn = giMin_; b.mx = giMax_; b.n = giN_; b.data = giData_; }
   glm::vec3 giAt(const glm::vec3& p, const glm::vec3& n) const;   // the bounced light at a place facing a way (tests)
   static int lodOf(const DrawItem& it, const glm::vec3& eye, float projY, const Quality& q);
 private:
@@ -84,6 +87,8 @@ private:
   glm::vec3 giMin_{0}, giMax_{0}; glm::ivec3 giN_{0}; std::vector<glm::vec3> giData_; std::vector<uint8_t> giValid_; unsigned giTex_[2] = {0, 0};
   int giNext_ = 0, giPass_ = 0; size_t giVersion_ = (size_t)-1; bool giCapturing_ = false; bool giOn_ = false; RenderTarget giRT_;
   void bakeGI(const Frame& f); void giShadow(const Frame& f); void giUpload();
+  const void* giLoaded_ = nullptr; float giCredit_ = 0, giCost_ = 0; unsigned giShadowTex_ = 0, giShadowFbo_ = 0, giAtlasTex_ = 0, giAtlasFbo_ = 0;
+  struct GiRead { unsigned pbo = 0; void* fence = nullptr; int probe = -1, pass = 0; }; GiRead giRead_[3]; glm::mat4 giCasc_{1}; float giTexel_ = 0; bool giShadowOk_ = false; int giShadowPass_ = -1;
   static std::string probeKey(const ProbeItem& p);
 public:
   int probesReady() const { int n = 0; for (auto& [k, p] : probes_) n += p.ready; return n; }

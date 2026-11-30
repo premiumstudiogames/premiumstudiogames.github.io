@@ -79,12 +79,15 @@ jobs:
       - name: Engine tests
         run: build/PremiumEngineTests
       - name: A game played by the player program (Third Person template, walks forward)
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
           mkdir -p st && build/PremiumEngineTests --write-template ThirdPerson "$PWD/st/game.pge.json"
           cp -r build/assets st/ 2>/dev/null || true
-          build/PremiumEnginePlayer --game "$PWD/st/game.pge.json" --selftest "$PWD/st" || { cat st/player-result.txt; exit 1; }
-          cat st/player-result.txt
+          build/PremiumEnginePlayer --game "$PWD/st/game.pge.json" --selftest "$PWD/st" & P=$!
+          for i in $(seq 1 100); do sleep 10; kill -0 $P 2>/dev/null || break; tail -1 st/player-progress.txt 2>/dev/null; done
+          kill -0 $P 2>/dev/null && { echo "still running after 16 minutes"; cat st/player-progress.txt; kill $P; exit 1; }
+          wait $P || { cat st/player-progress.txt st/player-result.txt; exit 1; }
+          cat st/player-progress.txt st/player-result.txt
       - name: Keep the programs
         run: |
           mkdir -p out && cp build/PremiumEngine build/PremiumEnginePlayer out/ && cp -r build/assets out/

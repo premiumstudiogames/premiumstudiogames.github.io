@@ -68,12 +68,15 @@ struct PostProcess {
 // the characters that walk with AI Move To: their size, the highest step, the steepest slope; how fine the grid is (m)
 struct NavSettings { float radius = 0.35f, height = 1.8f, step = 0.45f, maxSlope = 45, cell = 0.5f;
   bool isDefault() const { return radius == 0.35f && height == 1.8f && step == 0.45f && maxSlope == 45 && cell == 0.5f; } };
+// global illumination worked out by the editor and kept with the level (the game starts with it, nothing to work out)
+struct GiBake { glm::vec3 mn{0}, mx{0}; glm::ivec3 n{0}; std::vector<glm::vec3> data; uint64_t hash = 0; bool valid() const { return n.x >= 2 && n.y >= 2 && n.z >= 2 && data.size() == (size_t)n.x * n.y * n.z * 6; } };
 struct WorldSettings {
   std::string gameMode = "FirstPerson";
   glm::vec3 sky{0.56f, 0.72f, 0.88f}, skyLight{0.87f, 0.92f, 1.0f}, groundLight{0.23f, 0.25f, 0.29f}, fogColor{0.56f, 0.72f, 0.88f};
   float ambient = 0.8f, exposure = 1, gravity = -9.81f, killZ = -30, fogDensity = 0.01f, fov = 75;
   bool fog = false; PostProcess post; NavSettings nav;
   bool gi = false; float giIntensity = 1;   // global illumination: light bounced off the level (like Lumen), how strong
+  std::shared_ptr<GiBake> giBake;           // its light, worked out in the editor
   std::string playerModel;   // Third Person: the player's character ("" = the engine's mannequin, "Capsule", or a model of the project)
   // a sky drawn behind everything (scripts, world.setSky): colour at the top (sky is the horizon), the sun's disc and glow,
   // the moon, stars. Not saved with the level; skyTop.x < 0 = a flat sky of the sky colour (as before)
@@ -110,7 +113,7 @@ std::string toJson(const Project& p, int indent = 1);
 bool fromJson(const std::string& text, Project& out, std::string* err = nullptr);
 bool saveProjectFile(Project& p, const std::string& file, std::string* err = nullptr);
 bool loadProjectFile(const std::string& file, Project& out, std::string* err = nullptr);
-std::string levelToJson(const Level& l);
+std::string levelToJson(const Level& l, bool withBake = true);   // withBake false: what the level is, not its worked out light
 bool levelFromJson(const std::string& text, Level& out);
 
 // folders

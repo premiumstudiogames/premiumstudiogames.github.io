@@ -382,6 +382,7 @@ bool Renderer::init() {
 void Renderer::shutdown() { glDeleteProgram(vox_); glDeleteProgram(wat_); glDeleteProgram(text_); glDeleteVertexArrays(1, &textVao_); glDeleteBuffers(1, &textVbo_); glDeleteProgram(lit_); glDeleteProgram(flat_); glDeleteProgram(depth_); glDeleteProgram(vdepth_); glDeleteProgram(idp_); glDeleteTextures(1, &boneTex_); if (instTex_) glDeleteTextures(1, &instTex_); instTex_ = 0; for (auto& [k, pb] : probes_) glDeleteTextures(1, &pb.tex); probes_.clear(); if (capFbo_) glDeleteFramebuffers(1, &capFbo_); freeTarget(capRT_); glDeleteFramebuffers(1, &shadowFbo_); glDeleteTextures(1, &shadowTex_);
   for (unsigned q : {ssao_, aoBlur_, bloomPre_, bloomDown_, bloomUp_, compose_, sky_, occProg_}) glDeleteProgram(q); glDeleteVertexArrays(1, &postVao_); freePost(); std::swap(post_, capPost_); freePost(); std::swap(post_, capPost_);
   for (auto& [k, o] : occ_) if (o.q) glDeleteQueries(1, &o.q); occ_.clear(); for (unsigned& t : giTex_) if (t) { glDeleteTextures(1, &t); t = 0; } freeTarget(giRT_); giN_ = glm::ivec3(0); giVersion_ = (size_t)-1;
+  if (giShadowTex_) glDeleteTextures(1, &giShadowTex_); if (giShadowFbo_) glDeleteFramebuffers(1, &giShadowFbo_); giShadowTex_ = giShadowFbo_ = 0; giLoaded_ = nullptr;
   for (GpuMesh* m : {&wireBox_, &wireCapsule_, &arrow_, &axes_, &wireCam_, &grid_}) destroy(*m); releasePrimitives(); releaseAssets(); releaseLandscapes(); }
 
 // quads for each glyph of the ImGui font atlas (the big font, index 1 when loaded), centred on the origin, 1 unit = text size
@@ -592,7 +593,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       glUniform1f(U(p, "uAmbient"), f.viewMode == VM_Unlit ? 1.f : firstBounce ? 0.f : f.world.ambient); glUniform1f(U(p, "uExposure"), expo);
       glUniform1i(U(p, "uFog"), f.fog ? 1 : 0); V3(p, "uFogColor", f.world.fogColor); V3(p, "uFogLin", fogLin); glUniform1f(U(p, "uFogDensity"), f.world.fogDensity);
       glUniform1i(U(p, "uMode"), f.viewMode); glUniform1i(U(p, "uHasShadow"), hasShadow ? 1 : 0);
-      glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, shadowTex_); glUniform1i(U(p, "uShadow"), 0); glUniform1i(U(p, "uEnv"), 8); glUniform1i(U(p, "uHasEnv"), 0);
+      glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, giCapturing_ ? giShadowTex_ : shadowTex_); glUniform1i(U(p, "uShadow"), 0); glUniform1i(U(p, "uEnv"), 8); glUniform1i(U(p, "uHasEnv"), 0);
       glUniform1i(U(p, "uCascades"), cascN_); if (cascN_) { glUniformMatrix4fv(U(p, "uCasc"), cascN_, GL_FALSE, glm::value_ptr(casc_[0]));
         glUniform4f(U(p, "uSplit"), split_[0], split_[1], split_[2], split_[3]); glUniform4f(U(p, "uTexel"), texel_[0], texel_[1], texel_[2], texel_[3]); }
       int n = 0, sun = 0; int types[8] = {0}; glm::vec3 pos[8], dir[8], col[8]; float in[8], rg[8], cs[8];
@@ -815,10 +816,17 @@ void Renderer::giUpload() {
 }
 // one shadow from the sun over the whole grid (the probes use it instead of shadows round each of their views)
 void Renderer::giShadow(const Frame& f) {
-  cascN_ = 0; const LightItem* sun = nullptr; for (auto& l : f.lights) if (l.type == 0) { sun = &l; break; } if (!sun || !sun->shadows) return;
+  giShadowOk_ = false; const LightItem* sun = nullptr; for (auto& l : f.lights) if (l.type == 0) { sun = &l; break; } if (!sun || !sun->shadows) return;
+  const int GS = SHADOW_SIZE / 2;   // one cascade's place (of 2 x 2) in a texture of its own: made once a bake, the screen's shadows untouched
+  if (!giShadowTex_) { glGenFramebuffers(1, &giShadowFbo_); glGenTextures(1, &giShadowTex_); glBindTexture(GL_TEXTURE_2D, giShadowTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, GS * 2, GS * 2, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER); { float one[4] = {1, 1, 1, 1}; glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, one); }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glBindFramebuffer(GL_FRAMEBUFFER, giShadowFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, giShadowTex_, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); }
   glm::vec3 d = glm::normalize(sun->dir), up = std::abs(d.y) > 0.99f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0), c = (giMin_ + giMax_) * 0.5f; float r = glm::length(giMax_ - giMin_) * 0.5f + 2;
   glm::mat4 view = glm::lookAt(c - d * r * 2.f, c, up), vp = glm::ortho(-r, r, -r, r, 0.f, r * 4) * view;
-  glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_); glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE); glEnable(GL_SCISSOR_TEST); glScissor(0, 0, SHADOW_SIZE, SHADOW_SIZE); glClear(GL_DEPTH_BUFFER_BIT);
+  glBindFramebuffer(GL_FRAMEBUFFER, giShadowFbo_); glViewport(0, 0, GS, GS); glEnable(GL_SCISSOR_TEST); glScissor(0, 0, GS, GS); glClear(GL_DEPTH_BUFFER_BIT);
   glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.6f, 2.f);
   glUseProgram(depth_); M4(depth_, "uVP", vp); glUniform1i(U(depth_, "uBaseTex"), 1); glUniform1i(U(depth_, "uBones"), 7);
   for (auto& it : f.draws) { if (!it.castShadow || !it.mesh || !it.mesh->vao || it.opacity < 0.5f || it.pickOnly || it.unlit) continue;
@@ -827,10 +835,14 @@ void Renderer::giShadow(const Frame& f) {
   if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", vp); glUniform1i(U(vdepth_, "uTiles"), 0);
     for (auto& v : f.voxels) { if (!v.castShadow) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } }
   glDisable(GL_POLYGON_OFFSET_FILL); glDisable(GL_SCISSOR_TEST);
-  cascN_ = 1; casc_[0] = vp; split_[0] = split_[1] = split_[2] = split_[3] = 1e9f; texel_[0] = texel_[1] = texel_[2] = texel_[3] = 2 * r / SHADOW_SIZE;
+  giCasc_ = vp; giTexel_ = 2 * r / GS; giShadowOk_ = true;
 }
 void Renderer::bakeGI(const Frame& f) {
   giOn_ = true;
+  // the game: the light the editor worked out and kept with the level
+  if (f.giUseBake && f.world.giBake && f.world.giBake->valid()) { const GiBake& b = *f.world.giBake;
+    if (giLoaded_ != &b) { giLoaded_ = &b; giN_ = b.n; giMin_ = b.mn; giMax_ = b.mx; giData_ = b.data; giValid_.assign(giTotal(), 1); giPass_ = 2; giNext_ = 0; giVersion_ = f.probeVersion; giUpload(); }
+    if (giVersion_ == f.probeVersion) return; }
   // what doesn't move (no bones), seen: the grid's box
   auto solid = [](const DrawItem& d) { return d.mesh && d.mesh->vao && !d.pickOnly && !d.unlit && !d.bones && !d.inst && d.opacity >= 0.999f && !d.blend && !d.decal; };
   if (giVersion_ != f.probeVersion || !giTotal()) {
@@ -847,47 +859,68 @@ void Renderer::bakeGI(const Frame& f) {
       glm::vec3 sky = lin(f.world.skyLight) * f.world.ambient, gr = lin(f.world.groundLight) * f.world.ambient, side = (sky + gr) * 0.5f;   // to start with: the sky light as without it
       for (int k = 0; k < tot; k++) { glm::vec3* q = &giData_[(size_t)k * 6]; q[0] = q[2] = q[3] = q[5] = side; q[1] = sky; q[4] = gr; }
       giUpload(); }
-    giNext_ = 0; giPass_ = 0; giVersion_ = f.probeVersion; }
+    giNext_ = 0; giPass_ = 0; giVersion_ = f.probeVersion; giShadowPass_ = -1; giLoaded_ = nullptr;
+    for (auto& r : giRead_) if (r.fence) { glDeleteSync((GLsync)r.fence); r.fence = nullptr; r.probe = -1; } }
   if (giPass_ >= 2) return;
+  // a little each frame (Quality::giBudgetMs): a probe only when the time saved up covers what one costs, so no frame stutters
+  giCredit_ = std::min(giCredit_ + quality.giBudgetMs, std::max(giCost_ * 1.5f, quality.giBudgetMs * 4)); if (giCredit_ < giCost_) return;
   auto t0 = std::chrono::steady_clock::now(); int tot = giTotal();
   Frame g = f; g.probes.clear(); g.lines.clear(); g.texts.clear(); g.grid = false; g.viewMode = VM_Lit; g.world.post = PostProcess(); g.world.gi = true;
   g.draws.erase(std::remove_if(g.draws.begin(), g.draws.end(), [](const DrawItem& d) { return d.pickOnly || (d.unlit && !d.castShadow); }), g.draws.end());
   static const glm::vec3 DIR[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}, UP[6] = {{0, -1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}, {0, -1, 0}};
   static const glm::vec3 AX[6] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {-1, 0, 0}, {0, -1, 0}, {0, 0, -1}};
   Quality keepQ = quality; quality.msaa = 0; quality.ssao = false; quality.bloom = false; quality.lod = true; int keepDc = drawCalls, keepTr = triangles; int keepLod = lodDraws, keepOcc = occluded;
-  capturing_ = true; giCapturing_ = true; std::swap(post_, capPost_); resizeTarget(giRT_, GI_FACE, GI_FACE); giShadow(g);
-  std::vector<float> px((size_t)GI_FACE * GI_FACE * 4); int done = 0;
-  while (giPass_ < 2 && done < 24) {
-    int k = giNext_; glm::ivec3 ix(k % giN_.x, (k / giN_.x) % giN_.y, k / (giN_.x * giN_.y)); glm::vec3 pos = giMin_ + (giMax_ - giMin_) * glm::vec3(ix) / glm::vec3(giN_ - 1);
+  capturing_ = true; giCapturing_ = true; std::swap(post_, capPost_); if (giRT_.w != GI_FACE) resizeTarget(giRT_, GI_FACE, GI_FACE);
+  // each probe: its 6 views drawn side by side into one picture, read back without waiting (a later frame takes it in)
+  const int AW = GI_FACE * 6; bool changed = false;
+  if (!giAtlasTex_) { glGenTextures(1, &giAtlasTex_); glBindTexture(GL_TEXTURE_2D, giAtlasTex_); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, AW, GI_FACE, 0, GL_RGBA, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glGenFramebuffers(1, &giAtlasFbo_); glBindFramebuffer(GL_FRAMEBUFFER, giAtlasFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, giAtlasTex_, 0);
+    for (auto& r : giRead_) { glGenBuffers(1, &r.pbo); glBindBuffer(GL_PIXEL_PACK_BUFFER, r.pbo); glBufferData(GL_PIXEL_PACK_BUFFER, (size_t)AW * GI_FACE * 16, nullptr, GL_STREAM_READ); }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); glBindFramebuffer(GL_FRAMEBUFFER, 0); }
+  auto take = [&](GiRead& r) {   // a probe's views are back: the light from each direction by its cosine over the half sphere
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, r.pbo); const float* px = (const float*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (size_t)AW * GI_FACE * 16, GL_MAP_READ_BIT);
+    if (px && r.pass == giPass_ && r.probe >= 0 && r.probe < tot) { glm::vec3 E[6] = {}; float W[6] = {};
+      for (int i = 0; i < 6; i++) { glm::mat3 inv = glm::transpose(glm::mat3(glm::lookAt(glm::vec3(0), DIR[i], UP[i])));
+        for (int y = 0; y < GI_FACE; y++) for (int x = 0; x < GI_FACE; x++) { float u = (x + 0.5f) / GI_FACE * 2 - 1, v = (y + 0.5f) / GI_FACE * 2 - 1, r2 = 1 + u * u + v * v;
+          glm::vec3 dir = glm::normalize(inv * glm::vec3(u, v, -1)); float dw = 1.f / (r2 * std::sqrt(r2)); const float* q = &px[((size_t)y * AW + i * GI_FACE + x) * 4];
+          glm::vec3 L(std::min(q[0], 64.f), std::min(q[1], 64.f), std::min(q[2], 64.f)); if (!std::isfinite(L.x + L.y + L.z)) continue;
+          for (int a = 0; a < 6; a++) { float cs = glm::dot(dir, AX[a]); if (cs > 0) { E[a] += L * cs * dw; W[a] += dw; } } } }
+      for (int a = 0; a < 6; a++) giData_[(size_t)r.probe * 6 + a] = W[a] > 0 ? E[a] / W[a] * 2.f * 3.14159265f : glm::vec3(0);   // sum of cos * solid angle over a half sphere = pi
+      giValid_[r.probe] = 1; changed = true; }
+    if (px) glUnmapBuffer(GL_PIXEL_PACK_BUFFER); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); glDeleteSync((GLsync)r.fence); r.fence = nullptr; r.probe = -1; };
+  for (auto& r : giRead_) if (r.fence) { GLenum st = glClientWaitSync((GLsync)r.fence, 0, 0); if (st == GL_ALREADY_SIGNALED || st == GL_CONDITION_SATISFIED) take(r); }
+  auto busy = [&]() { for (auto& r : giRead_) if (r.fence) return true; return false; };
+  if (giNext_ >= tot && !busy()) {   // a pass done: probes inside things take their neighbours' light
+    for (int it = 0; it < 6; it++) { std::vector<uint8_t> nv = giValid_;
+      for (int z = 0; z < giN_.z; z++) for (int y = 0; y < giN_.y; y++) for (int x = 0; x < giN_.x; x++) { int kk = (z * giN_.y + y) * giN_.x + x; if (giValid_[kk]) continue; glm::vec3 acc[6] = {}; int cn = 0;
+        for (int a = 0; a < 6; a++) { glm::ivec3 o(x, y, z); o[a % 3] += a < 3 ? 1 : -1; if (o.x < 0 || o.y < 0 || o.z < 0 || o.x >= giN_.x || o.y >= giN_.y || o.z >= giN_.z) continue; int j = (o.z * giN_.y + o.y) * giN_.x + o.x;
+          if (!giValid_[j]) continue; for (int d = 0; d < 6; d++) acc[d] += giData_[(size_t)j * 6 + d]; cn++; }
+        if (cn) { for (int d = 0; d < 6; d++) giData_[(size_t)kk * 6 + d] = acc[d] / (float)cn; nv[kk] = 2; } }
+      giValid_ = nv; }
+    for (auto& v : giValid_) if (v == 2) v = 0;
+    giNext_ = 0; giPass_++; changed = true; }
+  int done = 0;
+  while (giPass_ < 2 && giNext_ < tot && done < 24 && giCredit_ >= giCost_) {
+    GiRead* slot = nullptr; for (auto& r : giRead_) if (!r.fence) { slot = &r; break; } if (!slot) break;
+    if (giShadowPass_ != giPass_) { giShadow(g); giShadowPass_ = giPass_; }   // once a pass (things may have moved since)
+    cascN_ = giShadowOk_ ? 1 : 0; casc_[0] = giCasc_; for (int i = 0; i < 4; i++) { split_[i] = 1e9f; texel_[i] = giTexel_; }
+    auto p0 = std::chrono::steady_clock::now();
+    int k = giNext_++; glm::ivec3 ix(k % giN_.x, (k / giN_.x) % giN_.y, k / (giN_.x * giN_.y)); glm::vec3 pos = giMin_ + (giMax_ - giMin_) * glm::vec3(ix) / glm::vec3(giN_ - 1);
     bool inside = false;   // in something solid: it would see only the inside; its light comes from its neighbours
     for (auto& d : f.draws) { if (!solid(d)) continue; glm::vec3 l = glm::vec3(glm::inverse(d.model) * glm::vec4(pos, 1)); glm::vec3 m = (d.mesh->bmax - d.mesh->bmin) * 0.02f;
       if (glm::all(glm::greaterThan(l, d.mesh->bmin + m)) && glm::all(glm::lessThan(l, d.mesh->bmax - m))) { inside = true; break; } }
-    if (!inside) { glm::vec3 E[6] = {}; float W[6] = {};
-      for (int i = 0; i < 6; i++) {
-        Camera c; c.pos = pos; c.view = glm::lookAt(c.pos, c.pos + DIR[i], UP[i]); c.proj = glm::perspective(glm::radians(90.f), 1.f, 0.05f, 2000.f);
-        render(g, c, GI_FACE, GI_FACE, &giRT_);
-        glBindTexture(GL_TEXTURE_2D, post_.hdrTex); glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_FLOAT, px.data()); glBindTexture(GL_TEXTURE_2D, 0);
-        glm::mat3 inv = glm::transpose(glm::mat3(c.view));   // view space -> world
-        for (int y = 0; y < GI_FACE; y++) for (int x = 0; x < GI_FACE; x++) { float u = (x + 0.5f) / GI_FACE * 2 - 1, v = (y + 0.5f) / GI_FACE * 2 - 1, r2 = 1 + u * u + v * v;
-          glm::vec3 dir = glm::normalize(inv * glm::vec3(u, v, -1)); float dw = 1.f / (r2 * std::sqrt(r2)); const float* q = &px[((size_t)y * GI_FACE + x) * 4];
-          glm::vec3 L(std::min(q[0], 64.f), std::min(q[1], 64.f), std::min(q[2], 64.f)); if (!std::isfinite(L.x + L.y + L.z)) continue;
-          for (int a = 0; a < 6; a++) { float cs = glm::dot(dir, AX[a]); if (cs > 0) { E[a] += L * cs * dw; W[a] += dw; } } } }
-      // irradiance: the light from each direction by its cosine over the half sphere (sum of cos * solid angle = pi)
-      float hemis = 0; for (int a = 0; a < 6; a++) hemis = std::max(hemis, W[a]);
-      for (int a = 0; a < 6; a++) giData_[(size_t)k * 6 + a] = W[a] > 0 ? E[a] / W[a] * 2.f * 3.14159265f : glm::vec3(0);
-      giValid_[k] = 1; (void)hemis; }
-    else giValid_[k] = 0;
-    done++; if (++giNext_ >= tot) {   // a pass done: probes inside things take their neighbours' light
-      for (int it = 0; it < 6; it++) { std::vector<uint8_t> nv = giValid_;
-        for (int z = 0; z < giN_.z; z++) for (int y = 0; y < giN_.y; y++) for (int x = 0; x < giN_.x; x++) { int kk = (z * giN_.y + y) * giN_.x + x; if (giValid_[kk]) continue; glm::vec3 acc[6] = {}; int cn = 0;
-          for (int a = 0; a < 6; a++) { glm::ivec3 o(x, y, z); o[a % 3] += a < 3 ? 1 : -1; if (o.x < 0 || o.y < 0 || o.z < 0 || o.x >= giN_.x || o.y >= giN_.y || o.z >= giN_.z) continue; int j = (o.z * giN_.y + o.y) * giN_.x + o.x;
-            if (!giValid_[j]) continue; for (int d = 0; d < 6; d++) acc[d] += giData_[(size_t)j * 6 + d]; cn++; }
-          if (cn) { for (int d = 0; d < 6; d++) giData_[(size_t)kk * 6 + d] = acc[d] / (float)cn; nv[kk] = 2; } }
-        giValid_ = nv; }
-      for (auto& v : giValid_) if (v == 2) v = 0;
-      giNext_ = 0; giPass_++; }
-    if (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() > 6) break; }
+    if (inside) { giValid_[k] = 0; continue; }
+    for (int i = 0; i < 6; i++) {
+      Camera c; c.pos = pos; c.view = glm::lookAt(c.pos, c.pos + DIR[i], UP[i]); c.proj = glm::perspective(glm::radians(90.f), 1.f, 0.05f, 2000.f);
+      render(g, c, GI_FACE, GI_FACE, &giRT_);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, post_.hdrFbo); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, giAtlasFbo_);
+      glBlitFramebuffer(0, 0, GI_FACE, GI_FACE, i * GI_FACE, 0, (i + 1) * GI_FACE, GI_FACE, GL_COLOR_BUFFER_BIT, GL_NEAREST); }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, giAtlasFbo_); glBindBuffer(GL_PIXEL_PACK_BUFFER, slot->pbo); glReadPixels(0, 0, AW, GI_FACE, GL_RGBA, GL_FLOAT, nullptr); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    slot->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); slot->probe = k; slot->pass = giPass_; glBindFramebuffer(GL_FRAMEBUFFER, 0); done++;
+    float ms = (float)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p0).count(); giCost_ = giCost_ > 0 ? giCost_ * 0.8f + ms * 0.2f : ms; giCredit_ -= ms; }
+  (void)t0;
   std::swap(post_, capPost_); capturing_ = false; giCapturing_ = false; cascN_ = 0; quality = keepQ; drawCalls = keepDc; triangles = keepTr; lodDraws = keepLod; occluded = keepOcc;
-  giUpload();
+  if (changed) giUpload();
 }
 }

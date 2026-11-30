@@ -23,6 +23,11 @@
   X(PFNGLTEXSUBIMAGE3DPROC, glTexSubImage3D) \
   X(PFNGLTEXIMAGE3DPROC, glTexImage3D) \
   X(PFNGLGETTEXIMAGEPROC, glGetTexImage) \
+  X(PFNGLMAPBUFFERRANGEPROC, glMapBufferRange) \
+  X(PFNGLUNMAPBUFFERPROC, glUnmapBuffer) \
+  X(PFNGLFENCESYNCPROC, glFenceSync) \
+  X(PFNGLCLIENTWAITSYNCPROC, glClientWaitSync) \
+  X(PFNGLDELETESYNCPROC, glDeleteSync) \
   X(PFNGLGETQUERYOBJECTUIVPROC, glGetQueryObjectuiv) \
   X(PFNGLENDQUERYPROC, glEndQuery) \
   X(PFNGLBEGINQUERYPROC, glBeginQuery) \
@@ -116,6 +121,11 @@ PGE_GL_FUNCS(PGE_GL_DECL)
 #define glTexSubImage3D pge_glTexSubImage3D
 #define glTexImage3D pge_glTexImage3D
 #define glGetTexImage pge_glGetTexImage
+#define glMapBufferRange pge_glMapBufferRange
+#define glUnmapBuffer pge_glUnmapBuffer
+#define glFenceSync pge_glFenceSync
+#define glClientWaitSync pge_glClientWaitSync
+#define glDeleteSync pge_glDeleteSync
 #define glGetQueryObjectuiv pge_glGetQueryObjectuiv
 #define glEndQuery pge_glEndQuery
 #define glBeginQuery pge_glBeginQuery

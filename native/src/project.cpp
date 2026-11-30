@@ -282,6 +282,8 @@ static json worldJson(const WorldSettings& w) {
   if (!w.post.isDefault()) { const PostProcess& q = w.post; j["post"] = {{"vignette", q.vignette}, {"grain", q.grain}, {"chromatic", q.chromatic}, {"scanlines", q.scanlines}, {"vhs", q.vhs},
       {"saturation", q.saturation}, {"contrast", q.contrast}, {"temperature", q.temperature}, {"bloom", q.bloom}, {"tint", colorHex(q.tint)}}; }
   if (!w.playerModel.empty()) j["playerModel"] = w.playerModel;
+  if (w.gi && w.giBake && w.giBake->valid()) { const GiBake& b = *w.giBake; json d = json::array(); for (auto& v : b.data) for (int k = 0; k < 3; k++) d.push_back(std::round(v[k] * 1000) / 1000);
+    j["giBake"] = {{"min", {b.mn.x, b.mn.y, b.mn.z}}, {"max", {b.mx.x, b.mx.y, b.mx.z}}, {"n", {b.n.x, b.n.y, b.n.z}}, {"hash", std::to_string(b.hash)}, {"data", d}}; }
   if (!w.nav.isDefault()) j["navigation"] = {{"radius", w.nav.radius}, {"height", w.nav.height}, {"step", w.nav.step}, {"maxSlope", w.nav.maxSlope}, {"cell", w.nav.cell}};
   return j;
 }
@@ -294,13 +296,17 @@ static WorldSettings worldFrom(const json& j) {
     o.scanlines = get<float>(q, "scanlines", 0); o.vhs = get<float>(q, "vhs", 0); o.saturation = get<float>(q, "saturation", 1); o.contrast = get<float>(q, "contrast", 1); o.temperature = get<float>(q, "temperature", 0);
     o.bloom = get<float>(q, "bloom", 1); o.tint = col(q, "tint", glm::vec3(1)); }
   w.playerModel = get<std::string>(j, "playerModel", "");
+  if (j.contains("giBake") && j["giBake"].is_object()) { const json& g = j["giBake"]; auto b = std::make_shared<GiBake>(); auto v3 = [&](const char* k, glm::vec3& o) { if (g.contains(k) && g[k].is_array() && g[k].size() == 3) for (int i = 0; i < 3; i++) o[i] = g[k][i].is_number() ? g[k][i].get<float>() : 0.f; };
+    v3("min", b->mn); v3("max", b->mx); glm::vec3 n(0); v3("n", n); b->n = glm::ivec3(n); try { b->hash = std::stoull(get<std::string>(g, "hash", "0")); } catch (...) {}
+    if (g.contains("data") && g["data"].is_array()) { const json& d = g["data"]; for (size_t k = 0; k + 2 < d.size(); k += 3) b->data.push_back({d[k].is_number() ? d[k].get<float>() : 0.f, d[k + 1].is_number() ? d[k + 1].get<float>() : 0.f, d[k + 2].is_number() ? d[k + 2].get<float>() : 0.f}); }
+    if (b->valid()) w.giBake = b; }
   if (j.contains("navigation") && j["navigation"].is_object()) { const json& q = j["navigation"]; NavSettings& n = w.nav; n.radius = get<float>(q, "radius", n.radius); n.height = get<float>(q, "height", n.height);
     n.step = get<float>(q, "step", n.step); n.maxSlope = get<float>(q, "maxSlope", n.maxSlope); n.cell = get<float>(q, "cell", n.cell); }
   return w;
 }
 static json levelJ(const Level& l) { json a = json::array(); for (auto& x : l.actors) a.push_back(actorJson(x)); return {{"actors", a}, {"world", worldJson(l.world)}}; }
 static Level levelF(const json& j) { Level l; if (j.contains("actors")) for (auto& a : j["actors"]) l.actors.push_back(actorFrom(a)); if (j.contains("world")) l.world = worldFrom(j["world"]); return l; }
-std::string levelToJson(const Level& l) { return levelJ(l).dump(); }
+std::string levelToJson(const Level& l, bool withBake) { json j = levelJ(l); if (!withBake && j.contains("world")) j["world"].erase("giBake"); return j.dump(); }
 bool levelFromJson(const std::string& t, Level& out) { try { out = levelF(json::parse(t)); return true; } catch (...) { return false; } }
 
 std::string toJson(const Project& p, int indent) {
