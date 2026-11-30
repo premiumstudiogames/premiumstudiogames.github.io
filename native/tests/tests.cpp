@@ -542,7 +542,7 @@ int main(int argc, char** argv) {
   {   // zips for Linux / macOS games: the program stays executable (made on any system)
     std::printf("zip\n");
     namespace fs = std::filesystem; fs::path d = fs::temp_directory_path() / "pge-zip-test"; std::error_code ec; fs::remove_all(d, ec); fs::create_directories(d / "Game" / "assets", ec);
-    { std::ofstream(d / "Game" / "Game", std::ios::binary) << std::string("\x7f" "ELF program", 12); std::ofstream(d / "Game" / "assets" / "a.txt") << "hello"; std::ofstream(d / "Game" / u8"لعبة.json") << "{}"; }
+    { std::ofstream(d / "Game" / "Game", std::ios::binary) << std::string("\x7f" "ELF program", 12); std::ofstream(d / "Game" / "assets" / "a.txt") << "hello"; std::ofstream(d / "Game" / fs::u8path((const char*)u8"لعبة.json")) << "{}"; }
     std::string zf = (d / "Game.zip").u8string(); CHECK(writeZip(zf, (d / "Game").u8string(), "Game/", [](const std::string& r) { return r == "Game"; }), "a zip is written");
     std::vector<ZipEntry> zs; CHECK(readZip(zf, zs) && zs.size() == 3, "…with its 3 files");
     bool ok = true; for (auto& z : zs) { ok &= z.crcOk; if (z.name == "Game/Game") ok &= (z.mode & 0777) == 0755; else ok &= (z.mode & 0777) == 0644; }
