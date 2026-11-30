@@ -23,7 +23,10 @@ int main(int argc, char** argv) {
   // CI: where it got to, written as it goes (a stop shows the last step)
   auto progress = [&](const std::string& st) { if (selftest.empty()) return; if (FILE* f = std::fopen((selftest + "/player-progress.txt").c_str(), "a")) { std::fprintf(f, "[%u ms] %s\n", SDL_GetTicks(), st.c_str()); std::fclose(f); } };
   progress("start");
-  AppWindow W; if (!openWindow(W, "Premium Engine", 1280, 720, false, false)) { progress("no window / OpenGL"); return 1; }
+  // --size 640x360: the window's size; --low: the lightest settings (a computer without a graphics card)
+  int winW = 1280, winH = 720; bool low = false; for (int i = 1; i < argc; i++) { if (std::strcmp(argv[i], "--low") == 0) low = true;
+    if (std::strcmp(argv[i], "--size") == 0 && i + 1 < argc) { int a = 0, b = 0; if (std::sscanf(argv[i + 1], "%dx%d", &a, &b) == 2 && a >= 160 && b >= 90) { winW = a; winH = b; } } }
+  AppWindow W; if (!openWindow(W, "Premium Engine", winW, winH, false, false)) { progress("no window / OpenGL"); return 1; }
   { auto gs = (const unsigned char* (*)(unsigned))SDL_GL_GetProcAddress("glGetString"); progress(std::string("window, OpenGL ") + (gs && gs(0x1F02) ? (const char*)gs(0x1F02) : "?") + " " + (gs && gs(0x1F01) ? (const char*)gs(0x1F01) : "")); }
   if (!loadProjectFile(file, P, &err)) {
     showError("Premium Engine", "This game's data is missing or damaged.\n\n" + err, W.win); closeWindow(W); return 1; }
@@ -45,6 +48,7 @@ int main(int argc, char** argv) {
       R.quality.bloom = q.value("bloom", R.quality.bloom); R.quality.shadowDistance = q.value("shadowDistance", R.quality.shadowDistance); }
     if (!windowed) SDL_ShowCursor(SDL_DISABLE);
   }
+  if (low) { R.quality.msaa = 0; R.quality.ssao = false; R.quality.bloom = false; R.quality.shadowDistance = 40; }
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;   // the pause menu works with a controller
   Game G(P, P.startLevel); G.setConsole(console); progress("starting the game"); if (!G.start()) { showError(P.name, "The start level could not be loaded.", W.win); closeWindow(W); return 1; }
   bool running = true, paused = false, focused = true; Uint64 last = SDL_GetPerformanceCounter(); size_t seenLog = 0; std::string lastError; double errorUntil = 0;
