@@ -1,0 +1,46 @@
+name: BLOCKFALL official data (export)
+# Downloads BLOCKFALL 3001's «النسخة الأساسية» (Firestore bfOfficial, readable by anyone with the game's web key) as JSON,
+# for the Premium Engine port (games/blockfall/official/). Run by hand.
+on: workflow_dispatch
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download
+        run: |
+          mkdir -p official
+          python3 - <<'PY'
+          import json, urllib.request
+          U = 'https://firestore.googleapis.com/v1/projects/premium-studio-f9bc9/databases/(default)/documents/bfOfficial/'
+          K = 'AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0'
+          def get(name):
+              with urllib.request.urlopen(U + name + '?key=' + K) as r: return json.load(r)
+          def dec(x):
+              if not x: return None
+              for t in ('stringValue', 'booleanValue'):
+                  if t in x: return x[t]
+              if 'integerValue' in x: return int(x['integerValue'])
+              if 'doubleValue' in x: return x['doubleValue']
+              if 'timestampValue' in x: return x['timestampValue']
+              if 'arrayValue' in x: return [dec(v) for v in x['arrayValue'].get('values', [])]
+              if 'mapValue' in x: return {k: dec(v) for k, v in x['mapValue'].get('fields', {}).items()}
+              return None
+          doc = lambda d: {k: dec(v) for k, v in d.get('fields', {}).items()}
+          info = doc(get('blockfall')); print('info', {k: v for k, v in info.items() if k != 'data'})
+          txt = ''.join(doc(get('blockfall_r%s_%d' % (info['rev'], i))).get('data', '') for i in range(info.get('parts') or 1))
+          b = json.loads(txt)
+          json.dump(info, open('official/info.json', 'w'), ensure_ascii=False, indent=1)
+          json.dump(b, open('official/official.json', 'w'), ensure_ascii=False)
+          for k, v in b['keys'].items(): print(k, len(json.dumps(v)))
+          # the whole collection too (every document's name), in case something else is kept there
+          names = []; tok = ''
+          while True:
+              with urllib.request.urlopen(U[:-1] + '?pageSize=300&mask.fieldPaths=rev&key=' + K + ('&pageToken=' + tok if tok else '')) as r: j = json.load(r)
+              names += [d['name'].rsplit('/', 1)[1] for d in j.get('documents', [])]; tok = j.get('nextPageToken')
+              if not tok: break
+          json.dump(names, open('official/documents.json', 'w')); print(len(names), 'documents')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bf-official
+          path: official
