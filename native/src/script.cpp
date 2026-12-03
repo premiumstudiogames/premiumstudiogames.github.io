@@ -3,6 +3,8 @@
 #include "script.h"
 #include "log.h"
 #include <quickjs.h>
+#include "canvas2d.h"
+#include "gfx.h"
 #include <chrono>
 #include <cctype>
 #include <cstdlib>
@@ -654,6 +656,8 @@ static void bindNatives(JSContext* c) {
   FN("voxStats", 0, { VoxelWorld* v = W(c)->voxels(); std::string s = "{}";
     if (v) { auto st = v->stats(); s = nlohmann::json{{"chunks", st.chunks}, {"meshed", st.meshed}, {"generating", st.pendingGen}, {"meshing", st.pendingMesh}, {"triangles", st.triangles}, {"bricks", st.bricks}, {"generateMs", st.genMs}, {"meshMs", st.meshMs}, {"memoryMB", st.memory / 1048576.0}, {"changedChunks", v->changedChunks()}}.dump(); }
     return JS_NewStringLen(c, s.data(), s.size()); });
+  canvasBind(c, n, [](JSContext* c, const std::string& p) { return W(c)->assetPath(p); });
+  gfxBind(c, n);
   JS_SetPropertyStr(c, g, "__n", n); JS_FreeValue(c, g);
 }
 #undef FN
@@ -665,13 +669,16 @@ ScriptHost::~ScriptHost() { shutdown(); }
 
 bool ScriptHost::init(ScriptWorld* w) {
   shutdown(); d->w = w;
-  d->rt = JS_NewRuntime(); JS_SetMemoryLimit(d->rt, 256u << 20); JS_SetMaxStackSize(d->rt, 1u << 20);
+  d->rt = JS_NewRuntime(); JS_SetMemoryLimit(d->rt, 1024u << 20); JS_SetMaxStackSize(d->rt, 1u << 20);
   d->ctx = JS_NewContext(d->rt); JS_SetContextOpaque(d->ctx, w);
   JS_SetInterruptHandler(d->rt, interrupt, d.get());
   bindNatives(d->ctx);
   d->deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   JSValue r = JS_Eval(d->ctx, PRELUDE, std::char_traits<char>::length(PRELUDE), "<prelude>", JS_EVAL_TYPE_GLOBAL);
   if (JS_IsException(r)) { logMsg("error: script prelude: " + errorText(d->ctx), LogKind::Error); return false; }
+  JS_FreeValue(d->ctx, r);
+  r = JS_Eval(d->ctx, CANVAS_JS, std::char_traits<char>::length(CANVAS_JS), "<canvas>", JS_EVAL_TYPE_GLOBAL);
+  if (JS_IsException(r)) { logMsg("error: canvas prelude: " + errorText(d->ctx), LogKind::Error); return false; }
   JS_FreeValue(d->ctx, r);
   JSValue g = JS_GetGlobalObject(d->ctx); d->make = JS_GetPropertyStr(d->ctx, g, "__make"); d->api = JS_GetPropertyStr(d->ctx, g, "__api"); d->info = JS_GetPropertyStr(d->ctx, g, "__info"); JS_FreeValue(d->ctx, g);
   return true;
@@ -686,7 +693,8 @@ void ScriptHost::shutdown() {
 static std::string wrap(const std::string& code) {
   // first user line stays line 1 so error lines match the editor
   return "(function (self, world, input, log, THREE, math) { \"use strict\"; " + code +
-         "\n;return { onStart: typeof onStart === 'function' ? onStart : null, onUpdate: typeof onUpdate === 'function' ? onUpdate : null,"
+         "\n;(globalThis.__in = globalThis.__in || {})[__scriptName] = (e) => eval(e);"   // tests (the player's --drive) look inside a script
+         "\nreturn { onStart: typeof onStart === 'function' ? onStart : null, onUpdate: typeof onUpdate === 'function' ? onUpdate : null,"
          " onOverlap: typeof onOverlap === 'function' ? onOverlap : null, onHit: typeof onHit === 'function' ? onHit : null, onKey: typeof onKey === 'function' ? onKey : null, onStop: typeof onStop === 'function' ? onStop : null,"
          " onAnimationEnd: typeof onAnimationEnd === 'function' ? onAnimationEnd : null, onMoveFinished: typeof onMoveFinished === 'function' ? onMoveFinished : null,"
          " onDamage: typeof onDamage === 'function' ? onDamage : null, onPlayerDamage: typeof onPlayerDamage === 'function' ? onPlayerDamage : null, onPlayerDeath: typeof onPlayerDeath === 'function' ? onPlayerDeath : null,"
@@ -696,7 +704,7 @@ static std::string wrap(const std::string& code) {
 int ScriptHost::attach(const std::string& actorId, const std::string& actorName, const std::string& scriptName, const std::string& code) {
   if (!d->ctx) return -1;
   JSContext* c = d->ctx; d->deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-  std::string src = wrap(code);
+  std::string src = "var __scriptName = " + nlohmann::json(scriptName).dump() + ";" + wrap(code);
   JSValue fn = JS_Eval(c, src.c_str(), src.size(), scriptName.c_str(), JS_EVAL_TYPE_GLOBAL);
   if (JS_IsException(fn)) { logMsg("error: " + scriptName + ": " + errorText(c), LogKind::Error); return -1; }
   JSValue args[3] = {fn, JS_NewStringLen(c, actorId.data(), actorId.size()), JS_NewStringLen(c, actorName.data(), actorName.size())};
@@ -744,6 +752,12 @@ void ScriptHost::uiDispatch(const std::string& events) {
   JSValue r = JS_Call(c, fn, JS_UNDEFINED, 1, &arg);
   if (JS_IsException(r)) logMsg("error: ui: " + errorText(c), LogKind::Error);
   JS_FreeValue(c, r); JS_FreeValue(c, arg); JS_FreeValue(c, fn); JS_FreeValue(c, g);
+}
+std::string ScriptHost::eval(const std::string& code) {
+  if (!d->ctx) return "!no scripts"; JSContext* c = d->ctx; d->deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  std::string src = "(function(){ try { const r = (0, eval)(" + nlohmann::json(code).dump() + "); return typeof r === 'object' ? JSON.stringify(r) : String(r); } catch (e) { return '!' + e + (e && e.stack ? ' ' + e.stack : ''); } })()";
+  JSValue r = JS_Eval(c, src.c_str(), src.size(), "<drive>", JS_EVAL_TYPE_GLOBAL); std::string out;
+  if (JS_IsException(r)) out = "!" + errorText(c); else { const char* s = JS_ToCString(c, r); out = s ? s : ""; if (s) JS_FreeCString(c, s); } JS_FreeValue(c, r); runJobs(); return out;
 }
 void ScriptHost::runJobs() { if (!d->ctx) return; JSContext* c2; for (int k = 0; k < 64 && JS_ExecutePendingJob(d->rt, &c2) > 0; k++) {} }
 

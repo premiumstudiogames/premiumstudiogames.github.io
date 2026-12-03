@@ -6,6 +6,7 @@
 #include "ui_style.h"
 #include <imgui.h>
 #include <stb_image.h>
+#include "canvas2d.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -377,6 +378,9 @@ static float easeIn(float t) { return t * t * t; }
 
 Ui::Tex* Ui::texture(const std::string& path) {
   if (path.empty()) return nullptr;
+  // a script's canvas (canvas.url): its texture as it is now
+  if (path.compare(0, 7, "canvas:") == 0) { bool nearest = path.size() > 8 && path.compare(path.size() - 8, 8, "#nearest") == 0; int id = std::atoi(path.c_str() + 7);
+    glm::ivec2 sz = canvasSize(id); if (!sz.x) return nullptr; canvasTextureMode(id, nearest, false); static Tex t; t = Tex(); t.w = sz.x; t.h = sz.y; t.id = canvasTexture(id); return &t; }
   auto it = tex_.find(path); if (it != tex_.end()) return it->second.bad ? nullptr : &it->second;
   Tex t; bool nearest = path.size() > 8 && path.compare(path.size() - 8, 8, "#nearest") == 0; std::string file = nearest ? path.substr(0, path.size() - 8) : path; std::string full = assets_ ? assets_(file) : file;
   int w = 0, h = 0, c = 0; unsigned char* px = stbi_load(full.c_str(), &w, &h, &c, 4);

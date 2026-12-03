@@ -1,4 +1,6 @@
 #include "game.h"
+#include "gfx.h"
+#include "canvas2d.h"
 #include "log.h"
 #include "arabic.h"
 #include <imgui.h>
@@ -178,7 +180,7 @@ glm::mat4 Game::world(const Obj& o) const {
 
 bool Game::start() {
   if (!pad_) for (int i = 0; i < SDL_NumJoysticks(); i++) padOpen(i);
-  clear();
+  clear(); gfxClear(); canvasClearAll();   // the scripts' own meshes and canvases go with them
   const Level* L = project_.level(levelName); if (!L) { logMsg("error: level \"" + levelName + "\" not found", LogKind::Error); return false; }
   setAssetRoot(project_.path.empty() ? std::string() : std::filesystem::u8path(project_.path).parent_path().u8string());
   level_ = *L; time_ = 0; restartRequested_ = false; tune_ = Tune(); sunSet_ = false; camOn_ = false; mouseSens_ = 1; grounded_ = running_ = sneaking_ = tapRun_ = false;
@@ -239,6 +241,7 @@ void Game::addBody(Obj& o) {
 }
 
 static const char* padName(int b);
+std::string Game::evalScript(const std::string& code) { return scripts_ ? scripts_->eval(code) : "!no scripts"; }
 void Game::event(const SDL_Event& e) {
   if (!started_) return;
   // the game's menus first: what they use, the game doesn't see (key ups always go through, so nothing stays held)
@@ -436,7 +439,7 @@ void Game::buildFrame(Frame& f, Camera& cam, float aspect) const {
       d.model = glm::rotate(glm::translate(glm::mat4(1), c), face, AY); d.color = glm::vec3(0.227f, 0.482f, 1.f); d.rough = 0.5f; f.draws.push_back(d); }
   }
   cameraCompute(cam.pos, cam.view);
-  drawGameplay(f); clothDraws(f);
+  drawGameplay(f); clothDraws(f); gfxAppend(f);   // what the scripts draw themselves (gfx)
   cam.proj = glm::perspective(glm::radians(glm::clamp(level_.world.fov, 20.f, 150.f)), std::max(aspect, 0.01f), 0.05f, 2000.f);
   { glm::vec3 fw = -glm::vec3(glm::inverse(cam.view)[2]); fw.y = 0; f.shadowCenter = eye + (glm::length(fw) > 1e-3f ? glm::normalize(fw) * 25.f : glm::vec3(0)); }   // the shadow box covers what is in front of the camera
   if (models_) models_->draw(f);

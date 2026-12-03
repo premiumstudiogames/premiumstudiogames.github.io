@@ -1,4 +1,5 @@
 #include "ui_style.h"
+#include "canvas2d.h"
 #include <imgui.h>
 #include <filesystem>
 #include <map>
@@ -37,7 +38,7 @@ static std::string g_assets; static float g_scale = 1;
 static std::map<std::string, ImFont*> g_fonts; static std::vector<std::pair<std::string, std::vector<std::string>>> g_pending;
 void loadFonts(const std::string& assets, float scale) {
   ImGuiIO& io = ImGui::GetIO(); io.Fonts->Clear(); g_fonts.clear(); g_assets = assets; g_scale = scale;
-  std::string f = assets + "/Roboto-Medium.ttf";
+  std::string f = assets + "/Roboto-Medium.ttf"; canvasDefaultFont(f); canvasDefaultFont(assets + "/NotoSansArabic-Medium.ttf");   // canvas text: any letter no game font has
   static const ImWchar ranges[] = {0x0020, 0x00FF, 0x2010, 0x205E, 0x2190, 0x21FF, 0x25A0, 0x25FF, 0};
   if (std::filesystem::exists(f)) {
     // Arabic letters and their joined forms come from Noto Sans Arabic, merged into each font

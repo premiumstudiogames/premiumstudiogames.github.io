@@ -8,7 +8,7 @@ extern bool g_quietErrors;   // self-tests: print errors instead of showing a me
 void showError(const std::string& title, const std::string& msg, SDL_Window* parent = nullptr);
 bool openWindow(AppWindow& w, const std::string& title, int width, int height, bool maximized, bool docking, bool fullscreen = false);
 void beginFrame();
-void endFrame(AppWindow& w);
+void endFrame(AppWindow& w, const std::string& shot = "");   // shot: also save the frame as a BMP there (tests)
 void closeWindow(AppWindow& w);
 std::string assetsDir();
 bool readPixelsBMP(const std::string& file, unsigned fbo, int w, int h);   // a framebuffer → .bmp

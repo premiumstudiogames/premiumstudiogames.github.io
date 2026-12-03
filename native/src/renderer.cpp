@@ -648,10 +648,12 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
           if (best) { glActiveTexture(GL_TEXTURE8); glBindTexture(GL_TEXTURE_CUBE_MAP, bp->tex); glActiveTexture(GL_TEXTURE0); V3(p, "uEnvPos", best->pos); glUniform1f(U(p, "uEnvRadius"), best->radius);
             glUniform1f(U(p, "uEnvInt"), best->intensity); glUniform1f(U(p, "uEnvMips"), 7.f); } }
         if (pass == 1) glDepthMask(GL_FALSE);
+        if (it.additive) glBlendFunc(GL_SRC_ALPHA, GL_ONE); if (it.noDepthTest) glDisable(GL_DEPTH_TEST);
         if (it.decal) { glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(-2.f, -8.f); }
         int lod = lodOf(it, cam.pos, cam.proj[1][1], quality); if (lod && !capturing_) lodDraws++; int tri = drawMesh(it, lod);
         drawCalls++; triangles += tri / 3 * (it.inst ? (int)it.inst->size() : 1);
         if (it.decal) glDisable(GL_POLYGON_OFFSET_FILL);
+        if (it.additive) glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); if (it.noDepthTest) glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_TRUE);
       } };
     meshes(0);

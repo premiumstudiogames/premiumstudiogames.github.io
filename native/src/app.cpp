@@ -54,10 +54,10 @@ bool openWindow(AppWindow& w, const std::string& title, int width, int height, b
   return true;
 }
 void beginFrame() { applyGameFonts(); ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSDL2_NewFrame(); ImGui::NewFrame(); }
-void endFrame(AppWindow& w) {
+void endFrame(AppWindow& w, const std::string& shot) {
   ImGui::Render(); int dw, dh; SDL_GL_GetDrawableSize(w.win, &dw, &dh);
   glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh);
-  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); SDL_GL_SwapWindow(w.win);
+  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); if (!shot.empty()) saveScreenshotBMP(shot, dw, dh); SDL_GL_SwapWindow(w.win);
 }
 void closeWindow(AppWindow& w) {
   ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplSDL2_Shutdown(); ImGui::DestroyContext();

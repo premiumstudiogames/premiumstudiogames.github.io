@@ -14,7 +14,7 @@ struct Camera { glm::mat4 view{1}, proj{1}; glm::vec3 pos{0}; bool ortho = false
 struct DrawItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec3 color{1}, emissive{0}; float metal = 0, rough = 0.6f, opacity = 1; bool castShadow = true, unlit = false, pickOnly = false; unsigned id = 0;   // pickOnly: invisible, only for clicking (editor icons)
   // textures (GL names, 0 = none): base colour (sRGB, alpha), roughness (green), metal (blue), normal, ambient occlusion (red), emissive (sRGB)
   unsigned tex[6] = {0, 0, 0, 0, 0, 0}; glm::vec2 tiling{1}; float normalScale = 1, aoStrength = 1, cutoff = -1;   // cutoff >= 0: cut out where alpha is below it
-  bool vcolor = false, worldUV = false, flipGreen = false, blend = false, linear = false, decal = false;   // decal: drawn over the surface under it (no z-fighting)   // linear: color / emissive are linear light (glTF), not screen colours;   // vertex colours (models), textures laid on the world (no stretching), DirectX normal map, see-through
+  bool vcolor = false, worldUV = false, flipGreen = false, blend = false, linear = false, decal = false, additive = false, noDepthTest = false;   // additive: adds its light (glows); noDepthTest: drawn over everything   // decal: drawn over the surface under it (no z-fighting)   // linear: color / emissive are linear light (glTF), not screen colours;   // vertex colours (models), textures laid on the world (no stretching), DirectX normal map, see-through
   const glm::mat4* bones = nullptr; int boneCount = 0;
   const std::vector<glm::mat4>* inst = nullptr; glm::vec3 instMin{0}, instMax{0}; float wind = 0;   // instances (model = their parent), their world bounds; wind: sways (grass, leaves)
   // a landscape: 4 painted layers blended by the vertex colour (their colour, picture laid on the world every `tile` m, roughness)
@@ -33,7 +33,7 @@ struct Frame {
   WorldSettings world; bool fog = false; int viewMode = VM_Lit; bool grid = false; glm::vec3 shadowCenter{0};
   std::vector<ProbeItem> probes; size_t probeVersion = 0;
   bool giUseBake = false;   // the game: global illumination from the level (world.giBake) when it has it   // reflection captures; a new version captures them again (the editor: the level changed)
-  std::vector<ModelRef> keep; std::vector<std::shared_ptr<std::vector<glm::mat4>>> bones;   // models drawn this frame and their joints (DrawItem points into them)
+  std::vector<ModelRef> keep; std::vector<std::shared_ptr<std::vector<glm::mat4>>> bones, keepInst;   // models drawn this frame and their joints (DrawItem points into them)
 };
 struct RenderTarget { unsigned fbo = 0, color = 0, depth = 0, idFbo = 0, idTex = 0, idDepth = 0; int w = 0, h = 0; };
 

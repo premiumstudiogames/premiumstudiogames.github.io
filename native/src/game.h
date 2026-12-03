@@ -52,6 +52,7 @@ public:
   void buildFrame(Frame& f, Camera& cam, float aspect) const;
   void drawHud(ImDrawList* dl, float x, float y, float w, float h) const;
   void releaseInput();                              // forget held keys (focus lost)
+  std::string evalScript(const std::string& code);  // tests: run code in the scripts' context
   bool wantsMouseLock() const { return mode_ != "Spectator" && !(ui_ && ui_->modal()); }   // a menu that is open frees the mouse
   bool ownsEscape() const { return ui_ && ui_->ownsEscape(); }   // the game's own menus use Escape (ui.escape = true)
   bool uiTyping() const { return ui_ && ui_->typing(); }

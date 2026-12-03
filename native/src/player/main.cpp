@@ -19,6 +19,9 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++) if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) file = argv[++i];
   bool windowed = false; for (int i = 1; i < argc; i++) if (std::strcmp(argv[i], "--windowed") == 0) windowed = true;
   std::string selftest; for (int i = 1; i + 1 < argc; i++) if (std::strcmp(argv[i], "--selftest") == 0) { selftest = argv[i + 1]; windowed = true; }   // CI check
+  // --drive FILE: a test script, one command a line, run frame by frame (keys, mouse, JS in the game's scripts, screenshots);
+  // results in FILE's folder: drive-log.txt and the screenshots. See driveStep below.
+  std::string drive; for (int i = 1; i + 1 < argc; i++) if (std::strcmp(argv[i], "--drive") == 0) { drive = argv[i + 1]; windowed = true; }
   Project P; std::string err; g_quietErrors = !selftest.empty();
   // CI: where it got to, written as it goes (a stop shows the last step)
   auto progress = [&](const std::string& st) { if (selftest.empty()) return; if (FILE* f = std::fopen((selftest + "/player-progress.txt").c_str(), "a")) { std::fprintf(f, "[%u ms] %s\n", SDL_GetTicks(), st.c_str()); std::fclose(f); } };
@@ -56,7 +59,49 @@ int main(int argc, char** argv) {
   auto toggleFull = [&]() { bool full = SDL_GetWindowFlags(W.win) & SDL_WINDOW_FULLSCREEN_DESKTOP; SDL_SetWindowFullscreen(W.win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); };
   if (selftest.empty()) lock(true);
   int frame = 0; glm::vec3 startPos(0); bool finishSelftest = false;
+  // the test driver
+  std::vector<std::string> dcmd; size_t dpc = 0; int dwait = 0, duntil = 0; std::string dshot, ddir; FILE* dlog = nullptr; std::vector<std::pair<int, SDL_Event>> dlater;
+  if (!drive.empty()) { std::ifstream in(std::filesystem::u8path(drive)); std::string l; while (std::getline(in, l)) { if (!l.empty() && l.back() == '\r') l.pop_back(); if (!l.empty() && l[0] != '#') dcmd.push_back(l); }
+    ddir = std::filesystem::u8path(drive).parent_path().u8string(); if (ddir.empty()) ddir = "."; dlog = std::fopen((ddir + "/drive-log.txt").c_str(), "w"); }
+  auto dprint = [&](const std::string& s) { if (dlog) { std::fprintf(dlog, "[%d] %s\n", frame, s.c_str()); std::fflush(dlog); } };
+  auto dpush = [&](SDL_Event e, int delay = 0) { if (delay) dlater.push_back({frame + delay, e}); else SDL_PushEvent(&e); };
+  auto driveStep = [&]() {
+    for (auto it = dlater.begin(); it != dlater.end();) { if (it->first <= frame) { SDL_PushEvent(&it->second); it = dlater.erase(it); } else ++it; }
+    if (dwait > 0) { dwait--; return; }
+    while (dpc < dcmd.size()) {
+      std::string l = dcmd[dpc]; std::string op = l.substr(0, l.find(' ')), arg = l.find(' ') == std::string::npos ? "" : l.substr(l.find(' ') + 1);
+      if (op == "until") {   // until EXPR [frames]: each frame until the JS is true
+        size_t sp = arg.rfind(" ~"); int mx = 3600; std::string ex = arg; if (sp != std::string::npos) { mx = std::atoi(arg.c_str() + sp + 2); ex = arg.substr(0, sp); }
+        std::string r = G.evalScript(ex); if (r == "true") { dprint("until ok: " + ex); duntil = 0; dpc++; continue; }
+        if (++duntil > mx) { dprint("until TIMEOUT: " + ex + " -> " + r); duntil = 0; dpc++; continue; } return; }
+      dpc++;
+      if (op == "wait") { dwait = std::max(0, std::atoi(arg.c_str()) - 1); return; }
+      else if (op == "js") dprint("js " + arg.substr(0, 200) + " -> " + G.evalScript(arg));
+      else if (op == "in") { std::string sc = arg.substr(0, arg.find(' ')), ex = arg.substr(arg.find(' ') + 1); dprint("in " + ex.substr(0, 200) + " -> " + G.evalScript("__in[" + nlohmann::json(sc).dump() + "](" + nlohmann::json(ex).dump() + ")")); }
+      else if (op == "key") { std::string k = arg.substr(0, arg.find(' ')), how = arg.find(' ') == std::string::npos ? "tap" : arg.substr(arg.find(' ') + 1);
+        SDL_Event e{}; e.key.keysym.scancode = SDL_GetScancodeFromName(k.c_str()); e.key.keysym.sym = SDL_GetKeyFromScancode(e.key.keysym.scancode);
+        if (e.key.keysym.scancode == SDL_SCANCODE_UNKNOWN) dprint("unknown key " + k);
+        if (how != "up") { e.type = SDL_KEYDOWN; e.key.state = SDL_PRESSED; dpush(e); } if (how != "down") { e.type = SDL_KEYUP; e.key.state = SDL_RELEASED; dpush(e, how == "tap" ? 3 : 0); } }
+      else if (op == "text") { SDL_Event e{}; e.type = SDL_TEXTINPUT; std::snprintf(e.text.text, sizeof e.text.text, "%s", arg.c_str()); dpush(e); }
+      else if (op == "mouse" || op == "click" || op == "rclick" || op == "mdown" || op == "mup") {   // positions in window points
+        float x = 0, y = 0; std::sscanf(arg.c_str(), "%f %f", &x, &y); SDL_WarpMouseInWindow(W.win, (int)x, (int)y);
+        SDL_Event m{}; m.type = SDL_MOUSEMOTION; m.motion.x = (int)x; m.motion.y = (int)y; dpush(m);
+        Uint8 bt = op == "rclick" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT; if (arg.find("right") != std::string::npos) bt = SDL_BUTTON_RIGHT;
+        SDL_Event b{}; b.button.button = bt; b.button.x = (int)x; b.button.y = (int)y; b.button.clicks = 1;
+        if (op != "mouse" && op != "mup") { b.type = SDL_MOUSEBUTTONDOWN; b.button.state = SDL_PRESSED; dpush(b, 1); }
+        if (op == "click" || op == "rclick" || op == "mup") { b.type = SDL_MOUSEBUTTONUP; b.button.state = SDL_RELEASED; dpush(b, op == "mup" ? 1 : 4); } }
+      else if (op == "look") { float dx = 0, dy = 0; std::sscanf(arg.c_str(), "%f %f", &dx, &dy); SDL_Event m{}; m.type = SDL_MOUSEMOTION; m.motion.xrel = (int)dx; m.motion.yrel = (int)dy; dpush(m); }
+      else if (op == "wheel") { SDL_Event m{}; m.type = SDL_MOUSEWHEEL; m.wheel.y = std::atoi(arg.c_str()); dpush(m); }
+      else if (op == "shot") { dshot = ddir + "/" + arg + ".bmp"; return; }
+      else if (op == "log") dprint(arg);
+      else if (op == "quit") { running = false; return; }
+      else dprint("unknown command: " + l);
+    }
+    if (dpc >= dcmd.size()) { dprint("end"); running = false; }
+  };
   while (running) {
+    if (!drive.empty() && !G.loading()) { frame++; driveStep(); }
+    else if (!drive.empty()) { frame++; if (frame % 120 == 0) dprint("loading"); if (frame < 36000) driveStep(); }
     if (!selftest.empty()) {   // walk forward for a second, then check the player moved and save a screenshot
       auto key = [&](Uint32 t) { SDL_Event k{}; k.type = t; k.key.keysym.scancode = SDL_SCANCODE_W; G.event(k); };
       { static Uint32 lastWait = 0; if (G.loading() && SDL_GetTicks() - lastWait > 2000) { lastWait = SDL_GetTicks(); progress("loading"); } }
@@ -81,13 +126,13 @@ int main(int argc, char** argv) {
       else if (!paused) { if (e.type == SDL_MOUSEBUTTONDOWN && !SDL_GetRelativeMouseMode()) lock(true); G.event(e); }
     }
     Uint64 now = SDL_GetPerformanceCounter(); float dt = (float)((now - last) / (double)SDL_GetPerformanceFrequency()); last = now;
-    if (!selftest.empty()) dt = 1.f / 60;
+    if (!selftest.empty() || !drive.empty()) dt = 1.f / 60;
     if (!paused) G.update(dt); else G.netPump();   // playing together goes on behind the pause menu
     { static int qv = 0; int v; const std::string& q = G.quality(v); if (v != qv) { qv = v; nlohmann::json j = nlohmann::json::parse(q, nullptr, false);   // world.setQuality (the game's settings)
         if (j.is_object()) { R.quality.msaa = j.value("msaa", R.quality.msaa); R.quality.ssao = j.value("ssao", R.quality.ssao); R.quality.bloom = j.value("bloom", R.quality.bloom); R.quality.shadowDistance = j.value("shadowDistance", R.quality.shadowDistance); } } }
     G.pauseSound(paused);   // the pause menu (or another window in front) stops the game's sounds where they are
     // the game's menus free the mouse while they are open, and take it back when they close
-    if (selftest.empty()) { bool want = !paused && focused && G.wantsMouseLock(); if (want != (bool)SDL_GetRelativeMouseMode()) {
+    if (selftest.empty() && drive.empty()) { bool want = !paused && focused && G.wantsMouseLock(); if (want != (bool)SDL_GetRelativeMouseMode()) {
         SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE); if (!want) { int ww, wh; SDL_GetWindowSize(W.win, &ww, &wh); SDL_WarpMouseInWindow(W.win, ww / 2, wh / 2); } } }
     auto& L = logLines(); if (seenLog > L.size()) seenLog = L.size(); for (; seenLog < L.size(); seenLog++) if (L[seenLog].kind == LogKind::Error) { lastError = L[seenLog].text; errorUntil = SDL_GetTicks() / 1000.0 + 6; }
     int dw, dh; SDL_GL_GetDrawableSize(W.win, &dw, &dh);
@@ -118,8 +163,9 @@ int main(int argc, char** argv) {
         for (auto& l : logLines()) std::fprintf(f, "%s\n", l.text.c_str()); std::fclose(f); }   // the Output Log, for finding what went wrong
       R.shutdown(); closeWindow(W); return ok ? 0 : 2;
     }
-    endFrame(W);
+    endFrame(W, dshot); if (!dshot.empty()) { dprint("shot " + dshot); dshot.clear(); }
   }
+  if (dlog) { for (auto& l : logLines()) std::fprintf(dlog, "LOG %s\n", l.text.c_str()); std::fclose(dlog); }
   R.shutdown(); closeWindow(W);
   return 0;
 }

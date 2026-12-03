@@ -93,6 +93,7 @@ public:
   const std::string& actorOf(int b) const;
   int count() const;
   void runJobs();
+  std::string eval(const std::string& code);   // tests: run code in the scripts' context (globally; __in['SC_Name']('expr') looks inside a script)
   void uiDispatch(const std::string& eventsJson);       // clicks, drops, typing ... to the handlers scripts gave (ui node.on)
   // syntax check for the editor; returns "" when fine
   static std::string check(const std::string& code);
