@@ -53,7 +53,7 @@ bool openWindow(AppWindow& w, const std::string& title, int width, int height, b
   ImGui_ImplSDL2_InitForOpenGL(w.win, w.gl); ImGui_ImplOpenGL3_Init("#version 330 core");
   return true;
 }
-void beginFrame() { ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSDL2_NewFrame(); ImGui::NewFrame(); }
+void beginFrame() { applyGameFonts(); ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSDL2_NewFrame(); ImGui::NewFrame(); }
 void endFrame(AppWindow& w) {
   ImGui::Render(); int dw, dh; SDL_GL_GetDrawableSize(w.win, &dw, &dh);
   glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh);

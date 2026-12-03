@@ -186,6 +186,7 @@ The screen is 1080 units tall (1920 wide at 16:9) at any resolution: sizes and p
   node.show({ anim: 'slide', from: 'bottom', time: 0.25 })   node.hide(...)   node.toggle()   node.visible
   node.value  node.text  node.data  node.rect (x, y, w, h)  node.children  node.parent  node.focus()
   ui.rtl = true          rows and grids from the right (Arabic menus);  ui.scale = 1.2 (bigger UI)
+  ui.loadFont('display', ['fonts/Pixel.ttf', 'fonts/Arabic.ttf'])   a font shipped with the game (more files fill in letters the first lacks); then { font: 'display' } on a text / button / input
   ui.escape = true       Escape goes to your script (onKey('Escape')), not the engine's pause menu
   ui.open / ui.paused / ui.typing     a menu that frees the mouse is open / the game is paused / a text field has the keys
   ui.mouse               { x, y, w, h }: the mouse and the screen in UI units from the top-left (an item that follows the mouse)

@@ -3,6 +3,7 @@
 #include "voxel.h"
 #include "gl.h"
 #include "log.h"
+#include "ui_style.h"
 #include <imgui.h>
 #include <stb_image.h>
 #include <algorithm>
@@ -24,6 +25,11 @@ struct Ui::Node {
   float gap = 0, pad[4] = {0, 0, 0, 0}; int align = 0, justify = 0, cols = 0, dir = -1; float cellW = 0, cellH = 0;
   unsigned bg = 0, bg2 = 0, border = 0, color = 0xffffffffu, hbg = 0, hcolor = 0, hborder = 0, pbg = 0, tint = 0xffffffffu;
   float radius = 0, borderW = 0, opacity = 1, shadow = 0;
+  std::string font;   // a game font (ui.loadFont), else the engine's
+  float bevelW = 0; unsigned bevelL = 0, bevelD = 0;   // bevel: [light, dark, width]: lit top-left edge, shaded bottom-right edge (blocky buttons)
+  struct TShadow { float x, y; unsigned c; }; std::vector<TShadow> tshadow;   // textShadow: [x, y, colour] or a list of them
+  unsigned hout = 0; float houtW = 0;   // hoverOutline: [colour, width]: a line inside the edge while the mouse is over it
+  float tileSize = 0; bool pixel = false;   // fit 'tile': the image repeats every tileSize UI units; pixel: no smoothing (pixel art)
   std::string text; float size = 20, lineH = 1.2f; int talign = -1, valign = -1; bool wrap = false, bold = false;
   std::string image; int block = -1, face = 1, fit = 0; bool cube = false;
   bool visible = true, scroll = false, clip = false, disabled = false, draggable = false, droppable = false, modal = false, pauseGame = false, pass = false;
@@ -121,6 +127,7 @@ void Ui::apply(Node& n, const json& p) {
       else if (k == "radius") n.radius = v.get<float>(); else if (k == "opacity") n.opacity = std::clamp(v.get<float>(), 0.f, 1.f); else if (k == "shadow") n.shadow = v.get<float>();
       else if (k == "hover" && v.is_object()) { if (v.contains("bg")) parseColor(v["bg"], n.hbg); if (v.contains("color")) parseColor(v["color"], n.hcolor); if (v.contains("border")) parseColor(v["border"], n.hborder); }
       else if (k == "press" && v.is_object()) { if (v.contains("bg")) parseColor(v["bg"], n.pbg); }
+      else if (k == "font") n.font = v.is_string() ? v.get<std::string>() : "";
       else if (k == "text" || k == "label") n.text = v.is_string() ? v.get<std::string>() : v.dump();
       else if (k == "size" || k == "fontSize") n.size = std::clamp(v.get<float>(), 4.f, 400.f);
       else if (k == "lineHeight") n.lineH = std::clamp(v.get<float>(), 0.6f, 4.f);
@@ -128,7 +135,12 @@ void Ui::apply(Node& n, const json& p) {
       else if (k == "image") { n.image = v.is_string() ? v.get<std::string>() : ""; n.block = -1; }
       else if (k == "block") { n.image.clear(); if (v.is_number()) n.block = v.get<int>(); else if (v.is_object()) { n.block = v.value("id", -1); std::string f = v.value("face", std::string("side")); n.face = f == "top" ? 0 : f == "bottom" ? 2 : 1; n.cube = v.value("cube", false); } else n.block = -1; }
       else if (k == "cube") n.cube = v.get<bool>();
-      else if (k == "fit") { std::string s = v; n.fit = s == "cover" ? 1 : s == "stretch" ? 2 : 0; }
+      else if (k == "fit") { std::string s = v; n.fit = s == "cover" ? 1 : s == "stretch" ? 2 : s == "tile" ? 3 : 0; }
+      else if (k == "tileSize") n.tileSize = v.get<float>(); else if (k == "pixel") n.pixel = v.get<bool>();
+      else if (k == "bevel") { n.bevelW = 0; if (v.is_array() && v.size() >= 2) { parseColor(v[0], n.bevelL); parseColor(v[1], n.bevelD); n.bevelW = v.size() > 2 && v[2].is_number() ? v[2].get<float>() : 2; } }
+      else if (k == "hoverOutline") { n.houtW = 0; if (v.is_array() && v.size() >= 1) { parseColor(v[0], n.hout); n.houtW = v.size() > 1 && v[1].is_number() ? v[1].get<float>() : 2; } }
+      else if (k == "textShadow") { n.tshadow.clear(); auto one = [&](const json& q) { if (q.is_array() && q.size() >= 3 && q[0].is_number()) { Node::TShadow t{q[0].get<float>(), q[1].get<float>(), 0}; parseColor(q[2], t.c); n.tshadow.push_back(t); } };
+        if (v.is_array() && !v.empty() && v[0].is_array()) for (auto& q : v) one(q); else one(v); }
       else if (k == "visible") { n.visible = v.get<bool>(); n.hiding = false; n.at = 1; }
       else if (k == "z") n.z = v.get<int>();
       else if (k == "scroll") n.scroll = v.get<bool>(); else if (k == "clip") n.clip = v.get<bool>();
@@ -256,7 +268,10 @@ void Ui::update(float dt) {
 }
 
 /* ------------------------------------------------------------------ text */
-static ImFont* fontFor(float px) { ImGuiIO& io = ImGui::GetIO(); if (io.Fonts->Fonts.Size > 1 && px >= 17) return io.Fonts->Fonts[1]; return io.Fonts->Fonts[0]; }
+void Ui::loadFont(const std::string& name, const std::vector<std::string>& files) { std::vector<std::string> paths; for (auto& f : files) paths.push_back(assets_ ? assets_(f) : f); requestGameFont(name, paths); }
+static ImFont* s_nodeFont = nullptr;   // the font of the node being measured or drawn
+struct FontScope { ImFont* prev; explicit FontScope(const std::string& f) : prev(s_nodeFont) { s_nodeFont = f.empty() ? nullptr : gameFont(f); } ~FontScope() { s_nodeFont = prev; } };
+static ImFont* fontFor(float px) { if (s_nodeFont) return s_nodeFont; ImGuiIO& io = ImGui::GetIO(); if (io.Fonts->Fonts.Size > 1 && px >= 17) return io.Fonts->Fonts[1]; return io.Fonts->Fonts[0]; }
 static float textW(float px, const std::string& visual) { ImFont* f = fontFor(px); return f->CalcTextSizeA(px, 1e9f, 0, visual.c_str()).x; }
 // lines in reading order: '\n' breaks, and words go to the next line past maxW (maxW <= 0: no wrapping)
 static std::vector<std::string> wrapLines(const std::string& text, float px, float maxW) {
@@ -269,7 +284,7 @@ static std::vector<std::string> wrapLines(const std::string& text, float px, flo
 
 /* ------------------------------------------------------------------ layout */
 static float lenPx(const Len& L, float avail, float sc) { return L.u == 0 ? L.v * sc : L.u == 1 ? L.v / 100.f * avail : 0; }
-void Ui::measure(Node& n, float availW, float& w, float& h) {
+void Ui::measure(Node& n, float availW, float& w, float& h) { FontScope fs(n.font);
   float S = scale_, ph = (n.pad[1] + n.pad[3]) * S, pv = (n.pad[0] + n.pad[2]) * S, head = 0;
   if (n.type == "tabs") head = (n.size * 2.2f) * S; else if (n.type == "window" && !n.title.empty()) head = (n.size * 1.9f) * S;
   w = h = 0;
@@ -363,14 +378,14 @@ static float easeIn(float t) { return t * t * t; }
 Ui::Tex* Ui::texture(const std::string& path) {
   if (path.empty()) return nullptr;
   auto it = tex_.find(path); if (it != tex_.end()) return it->second.bad ? nullptr : &it->second;
-  Tex t; std::string full = assets_ ? assets_(path) : path;
+  Tex t; bool nearest = path.size() > 8 && path.compare(path.size() - 8, 8, "#nearest") == 0; std::string file = nearest ? path.substr(0, path.size() - 8) : path; std::string full = assets_ ? assets_(file) : file;
   int w = 0, h = 0, c = 0; unsigned char* px = stbi_load(full.c_str(), &w, &h, &c, 4);
   if (!px) { t.bad = true; logMsg("warning: ui: can't read the image " + path, LogKind::Warn); tex_[path] = t; return nullptr; }
   t.w = w; t.h = h;
   if (glGenTextures) { glGenTextures(1, &t.id); glBindTexture(GL_TEXTURE_2D, t.id); glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); }
+    GLint flt = nearest ? GL_NEAREST : GL_LINEAR; glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, flt); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, flt);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT); }
   stbi_image_free(px); tex_[path] = t; return &tex_[path];
 }
 
@@ -386,12 +401,14 @@ void Ui::drawText(ImDrawList* dl, Node& n, const Xf& t, float x, float y, float 
     float xx = al == 1 ? x + (w - lw) / 2 : al == 2 ? x + w - lw : x;
     float oy = (lh - px) / 2;
     ImVec2 p(t.X(xx), t.Y(yy + oy));
+    for (auto it = n.tshadow.rbegin(); it != n.tshadow.rend(); ++it) { unsigned sc = withA(it->c, (col >> 24) / 255.f); ImVec2 q(p.x + it->x * scale_ * t.s, p.y + it->y * scale_ * t.s);
+      dl->AddText(f, px * t.s, q, sc, v.c_str()); if (n.bold) dl->AddText(f, px * t.s, {q.x + 0.7f * t.s, q.y}, sc, v.c_str()); }
     dl->AddText(f, px * t.s, p, col, v.c_str());
     if (n.bold) dl->AddText(f, px * t.s, {p.x + 0.7f * t.s, p.y}, col, v.c_str());
     yy += lh; }
 }
 
-void Ui::drawNode(ImDrawList* dl, Node& n, const Xf& P, float pclip[4]) {
+void Ui::drawNode(ImDrawList* dl, Node& n, const Xf& P, float pclip[4]) { FontScope fs(n.font);
   if (!n.visible) return;
   // animation of this node: scale s about its centre, offset, alpha, clipping to its own box
   float pr = n.at >= 1 ? 1 : n.hiding ? 1 - easeIn(n.at) : easeOut(n.at); if (n.hiding && n.at >= 1) pr = 0;
@@ -430,8 +447,13 @@ void Ui::drawNode(ImDrawList* dl, Node& n, const Xf& P, float pclip[4]) {
       for (int i = v0; i < dl->VtxBuffer.Size; i++) { float t = std::clamp((dl->VtxBuffer[i].pos.y - y0) / std::max(1.f, y1 - y0), 0.f, 1.f);
         ImVec4 c(c0.x + (c1.x - c0.x) * t, c0.y + (c1.y - c0.y) * t, c0.z + (c1.z - c0.z) * t, c0.w + (c1.w - c0.w) * t); dl->VtxBuffer[i].col = ImGui::ColorConvertFloat4ToU32(c); } }
   }
+  if (n.bevelW > 0) { float bw = n.bevelW * scale_ * T.s, inset = n.borderW * scale_ * T.s; float a0x = x0 + inset, a0y = y0 + inset, a1x = x1 - inset, a1y = y1 - inset;
+    unsigned L = withA(n.bevelL, T.a), D = withA(n.bevelD, T.a); if (prs) std::swap(L, D);
+    dl->AddRectFilled({a0x, a0y}, {a1x, a0y + bw}, L); dl->AddRectFilled({a0x, a0y}, {a0x + bw, a1y}, L);
+    dl->AddRectFilled({a0x, a1y - bw * 1.5f}, {a1x, a1y}, D); dl->AddRectFilled({a1x - bw, a0y}, {a1x, a1y}, D); }
   unsigned bc = (hov || focus_ == &n) && n.hborder ? n.hborder : n.border; if (focus_ == &n) bc = rgba(0.12f, 0.53f, 1, 1);
   if ((bc >> 24) && n.borderW > 0) dl->AddRect({x0, y0}, {x1, y1}, withA(bc, T.a), rad, 0, n.borderW * scale_ * T.s);
+  if (hov && n.houtW > 0 && !n.disabled) { float w = n.houtW * scale_ * T.s, o = n.borderW * scale_ * T.s + w / 2; dl->AddRect({x0 + o, y0 + o}, {x1 - o, y1 - o}, withA(n.hout, T.a), 0, 0, w); }
   if (ring) { float g = 3 * scale_ * T.s; dl->AddRect({x0 - g, y0 - g}, {x1 + g, y1 + g}, withA(0xffffffffu, T.a), rad + g, 0, 2.5f * scale_ * T.s);
     dl->AddRect({x0 - g * 2.2f, y0 - g * 2.2f}, {x1 + g * 2.2f, y1 + g * 2.2f}, withA(0x40ffffffu, T.a), rad + g * 2.2f, 0, 3 * scale_ * T.s); }
   unsigned tc = withA(hov && n.hcolor ? n.hcolor : n.color, T.a * (n.disabled ? 0.5f : 1));
@@ -454,9 +476,10 @@ void Ui::drawNode(ImDrawList* dl, Node& n, const Xf& P, float pclip[4]) {
         if (uvOf(1, a0, a1)) { dl->AddImageQuad(tex, L0, C0, {C0.x, C0.y + dn}, {L0.x, L0.y + dn}, {a0.x, a0.y}, {a1.x, a0.y}, {a1.x, a1.y}, {a0.x, a1.y}, col(1, 0.78f));
           dl->AddImageQuad(tex, C0, R0, {R0.x, R0.y + dn}, {C0.x, C0.y + dn}, {a0.x, a0.y}, {a1.x, a0.y}, {a1.x, a1.y}, {a0.x, a1.y}, col(1, 0.6f)); }
       } else { ImVec2 a0, a1; if (uvOf(n.face, a0, a1)) dl->AddImage(tex, {cx - side / 2, cy - side / 2}, {cx + side / 2, cy + side / 2}, a0, a1, col(n.face, 1.f)); }
-    } else if (Tex* t = texture(n.image); t && t->id) {
+    } else if (Tex* t = texture(n.pixel ? n.image + "#nearest" : n.image); t && t->id) {
       float bw = n.sw, bh = n.sh, iw2 = (float)t->w, ih2 = (float)t->h; ImVec2 p0(x0, y0), p1(x1, y1), u0(0, 0), u1(1, 1);
       if (n.fit == 0) { float k = std::min(bw / iw2, bh / ih2); float w2 = iw2 * k, h2 = ih2 * k; p0 = {x0 + (bw - w2) / 2, y0 + (bh - h2) / 2}; p1 = {p0.x + w2, p0.y + h2}; }
+      else if (n.fit == 3) { float ts = (n.tileSize > 0 ? n.tileSize : iw2) * scale_ * T.s; u1 = {bw / ts, bh / (ts * ih2 / iw2)}; }
       else if (n.fit == 1) { float k = std::max(bw / iw2, bh / ih2); float cu = bw / (iw2 * k), cv = bh / (ih2 * k); u0 = {(1 - cu) / 2, (1 - cv) / 2}; u1 = {u0.x + cu, u0.y + cv}; }
       if (rad > 0) dl->AddImageRounded((ImTextureID)(intptr_t)t->id, p0, p1, u0, u1, tint, rad); else dl->AddImage((ImTextureID)(intptr_t)t->id, p0, p1, u0, u1, tint);
     }

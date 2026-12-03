@@ -319,6 +319,8 @@ class UiNode {
 }
 function __uiForget(id) { for (const k of JSON.parse(__n.uiKids(id))) __uiForget(k); __uiH.delete(id); }
 const ui = {
+  // ui.loadFont('display', ['fonts/Pixel.ttf', 'fonts/ArabicFallback.ttf']): then { font: 'display' } on any text
+  loadFont(name, files) { __n.uiFont(String(name), JSON.stringify(Array.isArray(files) ? files : [files])); },
   create(type, p) { p = p || {}; const r = __n.uiCreate(String(type), __uiJ(Object.assign({}, p, { on: undefined }))); if (r === undefined) throw new Error('ui: not available here');
     if (r[0] === '!') throw new Error('ui.create: ' + r.slice(1)); const n = new UiNode(r); if (p.on) for (const ev in p.on) n.on(ev, p.on[ev]); return n; },
   get(id) { return __n.uiExists(String(id)) ? new UiNode(String(id)) : null; },
@@ -484,6 +486,7 @@ static void bindNatives(JSContext* c) {
     std::string e = U->create(S(c, a[0]), id, p); if (!e.empty()) { std::string r = "!" + e; return JS_NewStringLen(c, r.data(), r.size()); }
     id = U->lastId();
     return JS_NewStringLen(c, id.data(), id.size()); });
+  FN("uiFont", 2, { UIP(c) std::vector<std::string> f; try { auto j = nlohmann::json::parse(S(c, a[1])); for (auto& x : j) if (x.is_string()) f.push_back(x.get<std::string>()); } catch (...) {} U->loadFont(S(c, a[0]), f); return JS_UNDEFINED; });
   FN("uiSet", 2, { UIP(c) nlohmann::json p = nlohmann::json::object(); try { p = nlohmann::json::parse(S(c, a[1])); } catch (...) {} std::string e = U->set(S(c, a[0]), p); return JS_NewStringLen(c, e.data(), e.size()); });
   FN("uiGet", 1, { UIP(c) std::string r = U->get(S(c, a[0])).dump(); return JS_NewStringLen(c, r.data(), r.size()); });
   FN("uiExists", 1, { UIP(c) return JS_NewBool(c, U->exists(S(c, a[0]))); });

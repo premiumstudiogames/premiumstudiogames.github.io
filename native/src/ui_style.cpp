@@ -1,6 +1,11 @@
 #include "ui_style.h"
 #include <imgui.h>
 #include <filesystem>
+#include <map>
+#include <vector>
+#include <imgui_impl_opengl3.h>
+#include <fstream>
+#include <iterator>
 
 namespace pge {
 void applyEditorStyle(float scale) {
@@ -28,8 +33,10 @@ void applyEditorStyle(float scale) {
   c[ImGuiCol_TableHeaderBg] = rgb(26, 26, 26); c[ImGuiCol_TableRowBgAlt] = rgb(255, 255, 255, 0.03f);
   s.ScaleAllSizes(scale);
 }
+static std::string g_assets; static float g_scale = 1;
+static std::map<std::string, ImFont*> g_fonts; static std::vector<std::pair<std::string, std::vector<std::string>>> g_pending;
 void loadFonts(const std::string& assets, float scale) {
-  ImGuiIO& io = ImGui::GetIO(); io.Fonts->Clear();
+  ImGuiIO& io = ImGui::GetIO(); io.Fonts->Clear(); g_fonts.clear(); g_assets = assets; g_scale = scale;
   std::string f = assets + "/Roboto-Medium.ttf";
   static const ImWchar ranges[] = {0x0020, 0x00FF, 0x2010, 0x205E, 0x2190, 0x21FF, 0x25A0, 0x25FF, 0};
   if (std::filesystem::exists(f)) {
@@ -45,4 +52,26 @@ void loadFonts(const std::string& assets, float scale) {
   if (std::filesystem::exists(mono)) { ImFontConfig m; m.OversampleH = 2; io.Fonts->AddFontFromFileTTF(mono.c_str(), 15.f * scale, &m, ranges); }
   else { ImFontConfig m; m.SizePixels = 13.f * scale; io.Fonts->AddFontDefault(&m); }
 }
+// game fonts: the first file is the font, the next ones fill in the letters it lacks (Arabic from a second font, then the engine's Noto Sans Arabic)
+// a font's size like CSS (the em square), not ImGui's (ascent to descent): the factor from the file's head and hhea tables
+static float emFactor(const std::string& file) {
+  std::ifstream in(file, std::ios::binary); std::vector<unsigned char> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()); if (d.size() < 12) return 1;
+  auto u16 = [&](size_t o) { return o + 2 <= d.size() ? (unsigned)(d[o] << 8 | d[o + 1]) : 0u; }; auto s16 = [&](size_t o) { return (int)(short)u16(o); };
+  auto u32 = [&](size_t o) { return o + 4 <= d.size() ? (unsigned)(d[o] << 24 | d[o + 1] << 16 | d[o + 2] << 8 | d[o + 3]) : 0u; };
+  unsigned n = u16(4); size_t head = 0, hhea = 0; for (unsigned i = 0; i < n; i++) { size_t r = 12 + i * 16; std::string tag(d.begin() + r, d.begin() + r + 4); if (tag == "head") head = u32(r + 8); if (tag == "hhea") hhea = u32(r + 8); }
+  if (!head || !hhea) return 1; float upem = (float)u16(head + 18); int asc = s16(hhea + 4), desc = s16(hhea + 6); if (upem <= 0 || asc - desc <= 0) return 1;
+  return (asc - desc) / upem; }
+ImFont* gameFont(const std::string& name) { auto it = g_fonts.find(name); return it == g_fonts.end() ? nullptr : it->second; }
+void requestGameFont(const std::string& name, const std::vector<std::string>& files) { if (!name.empty() && !files.empty() && !g_fonts.count(name)) g_pending.push_back({name, files}); }
+bool applyGameFonts() { if (g_pending.empty()) return false; ImGuiIO& io = ImGui::GetIO(); bool any = false;
+  static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0600, 0x06FF, 0x2010, 0x205E, 0x2190, 0x21FF, 0x25A0, 0x25FF, 0xFB50, 0xFBFF, 0xFE70, 0xFEFF, 0};
+  static const ImWchar arabic[] = {0x0600, 0x06FF, 0xFB50, 0xFBFF, 0xFE70, 0xFEFF, 0};
+  for (auto& [name, files] : g_pending) { if (g_fonts.count(name)) continue; ImFont* f = nullptr;
+    for (size_t i = 0; i < files.size(); i++) { if (!std::filesystem::exists(files[i])) continue; ImFontConfig c; c.OversampleH = 2; c.MergeMode = f != nullptr; ImFont* r = io.Fonts->AddFontFromFileTTF(files[i].c_str(), 48.f * emFactor(files[i]), &c, ranges); if (!f) f = r; }
+    if (!f) continue; std::string ar = g_assets + "/NotoSansArabic-Medium.ttf";
+    if (std::filesystem::exists(ar)) { ImFontConfig m; m.MergeMode = true; m.OversampleH = 2; m.GlyphOffset.y = 48.f * 0.04f; io.Fonts->AddFontFromFileTTF(ar.c_str(), 48.f * 1.3f, &m, arabic); }
+    g_fonts[name] = f; any = true; }
+  g_pending.clear(); if (!any) return false;
+  io.Fonts->Build(); for (auto& [nm, f] : g_fonts) f->FontSize = 48.f;   // drawn sizes are CSS sizes (the em square)
+  ImGui_ImplOpenGL3_DestroyFontsTexture(); ImGui_ImplOpenGL3_CreateFontsTexture(); return true; }
 }

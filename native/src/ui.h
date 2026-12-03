@@ -40,6 +40,7 @@ public:
   void setEscape(bool own) { ownEscape_ = own; }
   void setVoxels(VoxelWorld* v) { vox_ = v; }
   void setAssets(std::function<std::string(const std::string&)> find) { assets_ = std::move(find); }   // image name → file
+  void loadFont(const std::string& name, const std::vector<std::string>& files);   // ui.loadFont: a font shipped with the game, for { font: name }
 
   // input: returns true when the UI used the event (the game should not see it)
   bool event(const SDL_Event& e);
