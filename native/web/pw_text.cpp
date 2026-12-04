@@ -4,6 +4,7 @@
 #include "pw_text.h"
 #include "arabic.h"
 #include <hb.h>
+#include <hb-ot.h>
 #include <map>
 #include <fstream>
 #include <filesystem>
@@ -17,7 +18,9 @@ static std::shared_ptr<FontFace> load(const std::string& bytes, const std::strin
   auto f = std::make_shared<FontFace>(); f->bytes = bytes; f->name = name; const unsigned char* p = (const unsigned char*)f->bytes.data();
   int off = stbtt_GetFontOffsetForIndex(p, 0); f->ok = off >= 0 && stbtt_InitFont(&f->info, p, off) != 0;
   if (f->ok) { stbtt_GetFontVMetrics(&f->info, &f->ascent, &f->descent, &f->lineGap);
-    { hb_blob_t* blob = hb_blob_create(f->bytes.data(), (unsigned)f->bytes.size(), HB_MEMORY_MODE_READONLY, nullptr, nullptr); hb_face_t* face = hb_face_create(blob, 0); f->hb = hb_font_create(face); hb_face_destroy(face); hb_blob_destroy(blob); } int x0, y0, x1, y1; stbtt_GetFontBoundingBox(&f->info, &x0, &y0, &x1, &y1);
+    { hb_blob_t* blob = hb_blob_create(f->bytes.data(), (unsigned)f->bytes.size(), HB_MEMORY_MODE_READONLY, nullptr, nullptr); hb_face_t* face = hb_face_create(blob, 0); f->hb = hb_font_create(face);
+      if (hb_ot_color_has_layers(face)) { f->colr = true; unsigned n = hb_ot_color_palette_get_colors(face, 0, 0, nullptr, nullptr); f->palette.resize(n); if (n) hb_ot_color_palette_get_colors(face, 0, 0, &n, f->palette.data()); }
+      hb_face_destroy(face); hb_blob_destroy(blob); } int x0, y0, x1, y1; stbtt_GetFontBoundingBox(&f->info, &x0, &y0, &x1, &y1);
     f->upem = 1.f / stbtt_ScaleForMappingEmToPixels(&f->info, 1.f);
     // the OS/2 typo metrics when the font says to use them (like browsers on Windows use win metrics: keep hhea)
   } else logLine("font: can't read " + name);
@@ -33,14 +36,24 @@ std::vector<FontFace*> fontsFor(const std::string& families, int weight, bool it
   std::vector<FontFace*> out; size_t i = 0;
   while (i <= families.size()) { size_t j = families.find(',', i); if (j == std::string::npos) j = families.size(); std::string f = families.substr(i, j - i); i = j + 1;
     while (!f.empty() && (f[0] == ' ' || f[0] == '\'' || f[0] == '"')) f.erase(0, 1); while (!f.empty() && (f.back() == ' ' || f.back() == '\'' || f.back() == '"')) f.pop_back();
-    f = lower(f); if (f == "sans-serif" || f == "system-ui" || f == "-apple-system" || f == "serif" || f == "monospace") f = "sans-serif";
-    auto it = R().fam.find(f); if (it == R().fam.end() || it->second.empty()) continue;
+    f = lower(f); if (f == "-apple-system" || f == "blinkmacsystemfont") f = "system-ui";
+    auto it = R().fam.find(f);
+    // the generic families: the system's own when it has them (Windows: Segoe UI, Arial, Times New Roman, Consolas), else sans-serif
+    if ((it == R().fam.end() || it->second.empty()) && (f == "system-ui" || f == "serif" || f == "monospace" || f == "cursive" || f == "fantasy" || f == "ui-monospace" || f == "ui-sans-serif")) it = R().fam.find(f == "ui-monospace" ? "monospace" : "sans-serif");
+    if (it == R().fam.end() || it->second.empty()) continue;
     FontFace* best = nullptr; int bd = 1 << 30;
     for (auto& [w, it_, ff] : it->second) { int d = std::abs(w - weight) * 2 + (it_ != italic ? 1 : 0); if (weight > 500 && w < weight) d += 1000; if (weight < 400 && w > weight) d += 1000; if (d < bd) { bd = d; best = ff.get(); } }
     if (best && std::find(out.begin(), out.end(), best) == out.end()) out.push_back(best); }
   for (auto& f : R().fallback) if (std::find(out.begin(), out.end(), f.get()) == out.end()) out.push_back(f.get());
   if (out.empty()) for (auto& [k, list] : R().fam) for (auto& t : list) { (void)k; out.push_back(std::get<2>(t).get()); break; }
   return out; }
+bool colorLayers(FontFace* f, int glyph, std::vector<ColorLayer>& out) {
+  out.clear(); if (!f || !f->colr || !f->hb) return false; hb_face_t* face = hb_font_get_face(f->hb); hb_ot_color_layer_t L[64]; unsigned n = 64;
+  unsigned total = hb_ot_color_glyph_get_layers(face, (hb_codepoint_t)glyph, 0, &n, L); if (!total || !n) return false;
+  for (unsigned i = 0; i < n; i++) { ColorLayer c{(int)L[i].glyph, 0, 0, 0, 1, L[i].color_index == 0xFFFF};
+    if (!c.fg && L[i].color_index < f->palette.size()) { hb_color_t k = f->palette[L[i].color_index]; c.r = hb_color_get_red(k) / 255.f; c.g = hb_color_get_green(k) / 255.f; c.b = hb_color_get_blue(k) / 255.f; c.a = hb_color_get_alpha(k) / 255.f; }
+    out.push_back(c); }
+  return true; }
 std::string fontPathOrEmpty(const std::string&, int) { return ""; }
 std::vector<GlyphRun> shapeRuns(const std::string& logical, const std::vector<FontFace*>& fonts, bool rtlBase) {
   std::vector<GlyphRun> runs; if (fonts.empty() || logical.empty()) return runs;

@@ -84,14 +84,19 @@ PW_FN(cvText) { PW_ARGS(14) CV(0) std::string t = S(env, a[2]); if (t.empty()) r
   // the baseline: like browsers, from the first font's ascent / descent
   FontFace* f0 = fonts[0]; float asc = f0->ascent * size / f0->upem, desc = -f0->descent * size / f0->upem; int bl = I(env, a[7]);   // 0 alphabetic 1 top 2 middle 3 bottom 4 hanging 5 ideographic
   float by = y + (bl == 1 ? asc : bl == 2 ? (asc - desc) / 2 : bl == 3 ? -desc : bl == 4 ? asc * .8f : bl == 5 ? -desc : 0);
-  K.begin_path();
-  for (const Glyph& g : glyphs) { stbtt_vertex* vs = nullptr; int nv = stbtt_GetGlyphShape(&g.f->info, g.id, &vs); float sc = size / g.f->upem; float ox = at + g.x * sx, oy = by + g.y;
+  bool stroke = I(env, a[1]) != 0;
+  auto outline = [&](FontFace* f, int gid, float ox, float oy) { stbtt_vertex* vs = nullptr; int nv = stbtt_GetGlyphShape(&f->info, gid, &vs); float sc = size / f->upem;
     auto X = [&](float v) { return ox + v * sc * sx; }; auto Y = [&](float v) { return oy - v * sc; };
     for (int i = 0; i < nv; i++) { const stbtt_vertex& p = vs[i];
       if (p.type == STBTT_vmove) { K.close_path(); K.move_to(X(p.x), Y(p.y)); } else if (p.type == STBTT_vline) K.line_to(X(p.x), Y(p.y));
       else if (p.type == STBTT_vcurve) K.quadratic_curve_to(X(p.cx), Y(p.cy), X(p.x), Y(p.y)); else if (p.type == STBTT_vcubic) K.bezier_curve_to(X(p.cx), Y(p.cy), X(p.cx1), Y(p.cy1), X(p.x), Y(p.y)); }
-    K.close_path(); stbtt_FreeShape(&g.f->info, vs); }
-  if (I(env, a[1])) K.stroke(); else K.fill();
+    K.close_path(); stbtt_FreeShape(&f->info, vs); };
+  K.begin_path(); std::vector<ColorLayer> layers; std::vector<std::pair<const Glyph*, std::vector<ColorLayer>>> colour;
+  for (const Glyph& g : glyphs) { if (!stroke && g.f->colr && colorLayers(g.f, g.id, layers)) { colour.push_back({&g, layers}); continue; } outline(g.f, g.id, at + g.x * sx, by + g.y); }
+  if (stroke) K.stroke(); else K.fill();
+  // emoji: each colour layer filled with its own colour (the text's colour where the font says so)
+  for (auto& [g, ls2] : colour) for (const ColorLayer& L : ls2) { K.begin_path(); outline(g->f, L.glyph, at + g->x * sx, by + g->y);
+    if (L.fg) K.fill(); else { K.save(); K.set_color(canvas_ity::fill_style, L.r, L.g, L.b, L.a); K.fill(); K.restore(); } }
   touch(*v); return undef(env); }
 // drawImage(id, srcKind, srcId, sx sy sw sh, dx dy dw dh)
 PW_FN(cvDraw) { PW_ARGS(11) CV(0) std::vector<uint8_t> src; int sw0, sh0; if (!sourcePixels(I(env, a[1]), I(env, a[2]), src, &sw0, &sh0) || !sw0) return undef(env);

@@ -11,7 +11,7 @@ const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const GAME = path.resolve(process.env.PW_GAME || args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--'))) || '.');
 const meta = JSON.parse(fs.readFileSync(path.join(GAME, 'game.json'), 'utf8'));
-const DATA = path.join(process.platform === 'win32' ? (process.env.APPDATA || os.homedir()) : path.join(os.homedir(), '.local', 'share'), 'PremiumGames', meta.id || 'game');
+const DATA = process.env.PW_DATA || (args.includes('--data') ? path.resolve(args[args.indexOf('--data') + 1]) : null) || path.join(process.platform === 'win32' ? (process.env.APPDATA || os.homedir()) : path.join(os.homedir(), '.local', 'share'), 'PremiumGames', meta.id || 'game');
 fs.mkdirSync(DATA, { recursive: true });
 const modPath = [path.join(HERE, 'premium_web.node'), path.join(HERE, '..', 'premium_web.node'), process.env.PW_MODULE || ''].find(p => p && fs.existsSync(p));
 const N = require(modPath);
@@ -68,7 +68,7 @@ let quitting = false;
 function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQuit) G.__pwOnQuit(); for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); N.quit();
   const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => process.exit(0), 50)); }
 const host = {
-  console: pageConsole, t0: N.now(), prof: !!process.env.PW_PROF, version: require(path.join(HERE, 'package.json')).version, cpus: Math.max(2, os.cpus().length), pageUrl: PAGE_URL, dataDir: DATA,
+  console: pageConsole, log: s => log(s), t0: N.now(), prof: !!process.env.PW_PROF, glDebug: !!process.env.PW_GLDEBUG, version: require(path.join(HERE, 'package.json')).version, cpus: Math.max(2, os.cpus().length), pageUrl: PAGE_URL, dataDir: DATA,
   setTimeout, setInterval, clearTimeout: h => { clearTimeout(h); clearInterval(h); },
   web: { TextEncoder, TextDecoder, URL, URLSearchParams, AbortController, AbortSignal, Headers, Request, Response, FormData, BroadcastChannel, MessageChannel, MessagePort, File: globalThis.File, Blob, WebSocket: globalThis.WebSocket, DOMException, structuredClone, CompressionStream: globalThis.CompressionStream, DecompressionStream: globalThis.DecompressionStream, ReadableStream, WritableStream: globalThis.WritableStream, TransformStream: globalThis.TransformStream, crypto: globalThis.crypto },
   atob: s => Buffer.from(s, 'base64').toString('latin1'), btoa: s => Buffer.from(s, 'latin1').toString('base64'), b64: u8 => Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength).toString('base64'),
@@ -92,7 +92,20 @@ const run = (file, code) => vm.runInContext(code === undefined ? fs.readFileSync
 for (const f of ['glenums.js', 'dom.js', 'selectors.js', 'css.js', 'canvas.js', 'webgl.js', 'layout.js', 'paint.js', 'svg.js', 'forms.js', 'audio.js', 'net.js', 'env.js']) { const p = path.join(HERE, f); if (fs.existsSync(p)) run(p); }
 // fonts the game ships, then the runtime's own fallbacks
 for (const f of meta.fonts || []) N.fontLoad(f.family, f.weight || 400, f.style === 'italic', path.join(GAME, f.file));
+// the system's fonts, like the browser uses them (Windows: Chrome's defaults; emoji and symbols from Segoe UI Emoji / Symbol)
+const SYS = process.platform === 'win32' ? path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts') : null;
+const sysFont = (fam, w, it, file) => { if (!SYS) return false; const p = path.join(SYS, file); if (!fs.existsSync(p)) return false; N.fontLoad(fam, w, it, p); return true; };
+if (SYS) {
+  for (const [fam, list] of [['sans-serif', [[400, 0, 'arial.ttf'], [700, 0, 'arialbd.ttf'], [400, 1, 'ariali.ttf'], [700, 1, 'arialbi.ttf']]], ['arial', [[400, 0, 'arial.ttf'], [700, 0, 'arialbd.ttf']]],
+    ['system-ui', [[400, 0, 'segoeui.ttf'], [300, 0, 'segoeuil.ttf'], [600, 0, 'seguisb.ttf'], [700, 0, 'segoeuib.ttf'], [900, 0, 'seguibl.ttf'], [400, 1, 'segoeuii.ttf']]], ['segoe ui', [[400, 0, 'segoeui.ttf'], [600, 0, 'seguisb.ttf'], [700, 0, 'segoeuib.ttf']]],
+    ['serif', [[400, 0, 'times.ttf'], [700, 0, 'timesbd.ttf']]], ['times new roman', [[400, 0, 'times.ttf'], [700, 0, 'timesbd.ttf']]], ['monospace', [[400, 0, 'consola.ttf'], [700, 0, 'consolab.ttf']]], ['consolas', [[400, 0, 'consola.ttf'], [700, 0, 'consolab.ttf']]],
+    ['courier new', [[400, 0, 'cour.ttf'], [700, 0, 'courbd.ttf']]], ['tahoma', [[400, 0, 'tahoma.ttf'], [700, 0, 'tahomabd.ttf']]], ['segoe ui emoji', [[400, 0, 'seguiemj.ttf']]], ['segoe ui symbol', [[400, 0, 'seguisym.ttf']]]])
+    for (const [w, it, file] of list) sysFont(fam, w, !!it, file);
+  for (const file of ['segoeui.ttf', 'seguisym.ttf', 'seguiemj.ttf', 'tahoma.ttf', 'arial.ttf', 'msyh.ttc', 'malgun.ttf', 'nirmala.ttf']) sysFont('', 400, false, file);
+}
 for (const f of [['', 'Roboto-Medium.ttf'], ['', 'NotoSansArabic-Medium.ttf'], ['sans-serif', 'Roboto-Medium.ttf'], ['monospace', 'Roboto-Medium.ttf']]) { const p = path.join(HERE, 'fonts', f[1]); if (fs.existsSync(p)) N.fontLoad(f[0], 400, false, p); }
+// elsewhere (tests on Linux): DejaVu for symbols, Noto for emoji outlines, when the system has them
+if (!SYS) for (const p of ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf']) if (fs.existsSync(p)) N.fontLoad('', 400, false, p);
 // ---- the page
 const pageFile = path.join(GAME, meta.page || 'play/index.html');
 run('page-setup', `(() => { const d = new Document(); globalThis.document = d; d.ownerDocument = null; __dom.parseDocument(${JSON.stringify(fs.readFileSync(pageFile, 'utf8'))}, d);

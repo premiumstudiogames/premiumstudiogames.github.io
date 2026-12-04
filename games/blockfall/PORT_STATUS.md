@@ -1,47 +1,30 @@
-# BLOCKFALL 3001 → Premium Engine: حالة النقل (B3)
+# BLOCKFALL 3001 على Premium Engine: حالة النقل (B3)
 
-المرجع: اللعبة الأصلية terravolt/v1 **00.00.74** (`game.js` 1.8MB، 13263 سطر، ~1970 دالة؛ `game.html`، `game.css`).
-نسخة محلية للتشغيل والمقارنة: `/tmp/bf/orig/a/b/index.html` (تُبنى من ريبو terravolt: `v1/objects` + `resources`، الخطوط من `fonts/`).
-`window.__q(expr)` مضافة في آخر game.js المحلي عشان أقرأ داخلها من Playwright (`/tmp/bf/tools/orig.py`).
+## الطريقة
+اللعبة الأصلية **00.00.74** نفسها (`web/play/game`: `index.html` + `game.js` + `game.css`، والأصول في `web/assets`، والخطوط في `web/fonts`)
+تشتغل على **Premium Web Runtime** (`native/web`): جزء من المحرك يشغّل ألعاب الويب كما هي بدون متصفح:
+- JavaScript على V8 (Node 22) — نفس محرك الأصلية في Electron، فالكود ما يتغيّر ولا سطر.
+- `premium_web.node` (C++): النافذة والإدخال وأيدي التحكم (SDL2)، WebGL 1/2 على OpenGL 3.3، canvas 2D (canvas_ity)،
+  النصوص (HarfBuzz + الخطوط، العربي)، رسّام الصفحة (صناديق، حدود، ظلال، تدرجات، صور، نصوص، 3D CSS، filter و backdrop-filter)،
+  الصوت (WebAudio كامل: gain، oscillator، buffer، biquad، delay، compressor، convolver، panner …، على miniaudio).
+- `runtime/*.js`: DOM و CSS (المحدِّدات، الوراثة، الحركات، الانتقالات) والتخطيط (block، inline ثنائي الاتجاه، flex، grid، absolute/fixed،
+  التحويلات)، الأحداث، التخزين (localStorage و indexedDB في ملفات)، fetch، Workers، WebRTC/WebSocket (اللعب الجماعي)،
+  النوافذ المنبثقة للنماذج (select، اللون، الملفات)، أشرطة التمرير، SVG.
+- الجزء اللي كان في تطبيق ويندوز الأصلي (`web/desk`: net.js، servers.js، premium.js، preload.js) يشتغل كما هو:
+  LAN، الحساب، حفظ السحابة، الإصدار المملوك (ديمو/ستاندرد/قولد)، التروفيات تروح لـ Premium Games.
 
-## «النسخة الأساسية» (Firebase bfOfficial)
-فاضية (404، ولا وثيقة). اللعبة تشتغل ببياناتها الداخلية. التصدير: `.github/workflows/bf-official.yml` (يدوي).
+## البرنامج على ويندوز
+`.github/workflows/blockfall-pge.yml`: يبني `premium_web.node` بـ MSVC، يسوي **BLOCKFALL 3001.exe** (Node كبرنامج واحد، بأيقونة اللعبة)
+وجنبه `runtime/` و `game/`، يشغّله فعليًا (OpenGL برمجي): القائمة، عالم جديد، القصة، المشي، التكسير، البناء، الحقيبة، الإيقاف؛
+ثم يرفع الـ zip إلى `games/blockfall/dist` (`version.json`) اللي يقرأه Premium Games (المتجر: `blockfall-pge`).
+- النافذة 1600×900 مكبّرة (أصغر حد 800×500)، F11 ملء الشاشة، وفي وضع الكونسول ملء الشاشة من البداية.
+- البيانات: `%APPDATA%\PremiumGames\blockfall-3001` (Premium Games يكتب فيها `premium_account.json`).
 
-## اللي ما ينقل
-- **أدوات نسخة المطور** (محرر الجلود، المشاريع/الورشة، المكتبة، Hub، محرر خلفية القائمة، نشر النسخة الأساسية): صاحب اللعبة
-  قرر إن نسخة المطور لعبة منفصلة، والنسخة الأساسية ما فيها هذي الأدوات (`IS_DEV()` في الأصلية).
-- موسيقى C418 (`music-*.js`): ما تنتقل.
+## الاختبار محليًا
+`node native/web/runtime/boot.js games/blockfall/web [--size WxH] [--data DIR] [--drive FILE] [--log FILE]`
+أوامر `--drive`: wait N، js CODE، until EXPR ~N، key CODE [down|up]، text، click/rclick X Y، clickel SELECTOR، mdown/mup، look DX DY، wheel، mem، shot NAME، quit.
 
-## البنية في المحرك
-- الكود في `src/*.js` (بالترتيب)، يتجمع بـ `python3 tools/build.py` في `BLOCKFALL.pge.json` (سكربت SC_BlockWorld).
-- **three.js r149** (نفس نسخة الأصلية) في `lib/three.min.js` + الجسر `lib/three-pe.js` (`PE3`): أي مشهد three يتحول لرسم المحرك
-  (gfx: meshes + materials + matrices كل فريم). الكود ينادي `globalThis.THREE` (اسم `THREE` داخل السكربت هو حق المحرك القديم).
-- **canvas 2D** في المحرك (canvas_ity): `new HTMLCanvasElement(w,h)`، `getContext('2d')`، `new Image()`، `canvasFonts.add(family, weight, file)`؛
-  تنعرض في الواجهة بـ `image: canvas.url`، وتصير texture في three (`CanvasTexture`).
-- إحداثيات: خلية الأصلية = خلية المحرك + `chunkOff*80` في x وz (chunkOff = `sp` من `blockWorld`)، y نفسه. المتر = 5 خلايا.
-- اختبار: `PremiumEnginePlayer --game BLOCKFALL.pge.json --drive FILE` (أوامر: wait, js, in SC_BlockWorld EXPR, key, click, mouse, look, shot, until).
-
-## الحالة لكل قسم (الأصلية → المحرك)
-(✅ منقول ومجرّب · 🟡 جزئي · ⬜ لسا)
-| القسم | الحالة | ملاحظات |
-|---|---|---|
-| توليد العالم (عميق، مسطح) | 🟡 | B1: genNatural/genDeep. باقي: Earth، الرياض، المحيط، التنين |
-| القوائم الرئيسية | 🟡 | B1: الرئيسية، العوالم، عالم جديد، طريقة اللعب، الكريدت، الفعاليات. باقي: الإعدادات، الشبكة، الشخصية، الماركت، التروفيات، أفضل اللاعبين، القصة |
-| البناء والتكسير | 🟡 | باقي: placeSpot، الأشكال 12 اتجاه، الأبواب، الطاولة وامتدادها، V20، الجذوع، الأشجار الطايحة، البناء السريع |
-| الـ HUD | 🟡 | |
-| البقاء، الكرافتنق، الأفران | 🟡 | B1 |
-| المخلوقات | 🟡 | B1: غنم بقر دجاج، زومبي 6، قرويين. باقي: إناث، 64px، مفاصل، جن، مرتزقة، مسار |
-| المركبات | 🟡 | B1: قطع، رافعة، قيادة، قوارب. باقي: إطارات مفصلة، تعليق، لوحة السرعة، الرسو على الرافعة، المحركات النفاثة |
-| الأسلحة (100) والانفجارات | ⬜ | |
-| القطارات والسكك | ⬜ | |
-| الكهرباء | ⬜ | |
-| الخريطة (M) | ⬜ | |
-| التروفيات (100 + بلاتينيوم) | ⬜ | |
-| الشخصية والمتجر | ⬜ | |
-| القصة (5 فصول) | ⬜ | |
-| الدنجن (10) والبوابة النجمية | ⬜ | |
-| التنين ثلاثي الرؤوس، البوابة | ⬜ | |
-| فعالية المحيط | ⬜ | |
-| اللعب الجماعي | 🟡 | B1 |
-| الصوت | 🟡 | |
-| الإعدادات (صعوبة، رسوم، دم، يد تحكم، لغات) | ⬜ | |
+## ما ينقل
+- أدوات نسخة المطور (لعبة منفصلة).
+- موسيقى C418.
+- تشغيل السيرفرات من المشغّل (ميزة المشغّل نفسه، مو اللعبة): الانضمام للسيرفرات واللعب الجماعي داخل اللعبة شغّالين.

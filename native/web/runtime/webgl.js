@@ -213,4 +213,8 @@ for (const [k, v] of Object.entries(E)) { WebGL2RenderingContext.prototype[k] = 
 globalThis.WebGL2RenderingContext = WebGL2RenderingContext; globalThis.WebGLRenderingContext = WebGL2RenderingContext;
 Object.assign(globalThis, { WebGLBuffer, WebGLTexture, WebGLProgram, WebGLShader, WebGLFramebuffer, WebGLRenderbuffer, WebGLVertexArrayObject, WebGLQuery, WebGLSampler, WebGLSync, WebGLUniformLocation, WebGLActiveInfo, WebGLShaderPrecisionFormat, WebGLTransformFeedback });
 globalThis.__webglUnbind = () => { CUR = 0; };
+// PW_GLDEBUG=1: every WebGL call checked; the first errors are logged with the call that made them
+if (globalThis.__host && globalThis.__host.glDebug) { let n = 0; const P = WebGL2RenderingContext.prototype;
+  for (const k of Object.getOwnPropertyNames(P)) { const d = Object.getOwnPropertyDescriptor(P, k); if (!d || typeof d.value !== 'function' || k === 'getError' || k === 'constructor' || k[0] === '_') continue; const f = d.value;
+    P[k] = function (...a) { const r = f.apply(this, a); const e = N.getError(); if (e && n++ < 200) globalThis.__host.log('[gl] ' + k + ' -> 0x' + e.toString(16) + ' ' + a.map(x => typeof x === 'number' ? x : x && x.constructor ? x.constructor.name : String(x)).join(',').slice(0, 160)); return r; }; } }
 })();

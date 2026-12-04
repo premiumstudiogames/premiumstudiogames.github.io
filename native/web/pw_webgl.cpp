@@ -256,7 +256,10 @@ P2(hint, glHint, U, U) P1(lineWidth, glLineWidth, F) P2(polygonOffset, glPolygon
 P3(stencilFunc, glStencilFunc, U, I, U) P4(stencilFuncSeparate, glStencilFuncSeparate, U, U, I, U) P1(stencilMask, glStencilMask, U) P2(stencilMaskSeparate, glStencilMaskSeparate, U, U)
 P3(stencilOp, glStencilOp, U, U, U) P4(stencilOpSeparate, glStencilOpSeparate, U, U, U, U) P3(texParameteri, glTexParameteri, U, U, I) P3(texParameterf, glTexParameterf, U, U, F)
 P4(framebufferRenderbuffer, glFramebufferRenderbuffer, U, U, U, U) P5(framebufferTexture2D, glFramebufferTexture2D, U, U, U, U, I) P5(framebufferTextureLayer, glFramebufferTextureLayer, U, U, U, I, I)
-P4(renderbufferStorage, glRenderbufferStorage, U, U, I, I) P5(renderbufferStorageMultisample, glRenderbufferStorageMultisample, U, I, U, I, I) P3(uniformBlockBinding, glUniformBlockBinding, U, U, U)
+// depth renderbuffers: 16-bit ones are made 24-bit, so a multisampled target (24-bit) and its resolve target match for blits (as in browsers)
+static GLenum rbFormat(GLenum f) { return f == GL_DEPTH_COMPONENT16 ? GL_DEPTH_COMPONENT24 : f; }
+PW_FN(renderbufferStorage) { PW_ARGS(4) X0 glRenderbufferStorage(U(env, a[0]), rbFormat(U(env, a[1])), I(env, a[2]), I(env, a[3])); return undef(env); }
+PW_FN(renderbufferStorageMultisample) { PW_ARGS(5) X0 glRenderbufferStorageMultisample(U(env, a[0]), I(env, a[1]), rbFormat(U(env, a[2])), I(env, a[3]), I(env, a[4])); return undef(env); } P3(uniformBlockBinding, glUniformBlockBinding, U, U, U)
 P2(vertexAttribDivisor, glVertexAttribDivisor, U, U) P2(beginQuery, glBeginQuery, U, U) P1(endQuery, glEndQuery, U)
 P5(copyBufferSubData, glCopyBufferSubData, U, U, IP, IP, IP)
 PW_FN(checkFramebufferStatus) { PW_ARGS(1) return inum(env, (int)glCheckFramebufferStatus(U(env, a[0]))); }
@@ -271,7 +274,11 @@ PW_FN(clearBufferuiv) { PW_ARGS(3) size_t n; GLuint* p = (GLuint*)bytes(env, a[2
 PW_FN(clearBufferfi) { PW_ARGS(4) glClearBufferfi(U(env, a[0]), I(env, a[1]), F(env, a[2]), I(env, a[3])); return undef(env); }
 PW_FN(vertexAttribPointer) { PW_ARGS(6) glVertexAttribPointer(U(env, a[0]), I(env, a[1]), U(env, a[2]), BB(env, a[3]), I(env, a[4]), OFF(env, a[5])); return undef(env); }
 PW_FN(vertexAttribIPointer) { PW_ARGS(5) glVertexAttribIPointer(U(env, a[0]), I(env, a[1]), U(env, a[2]), I(env, a[3]), OFF(env, a[4])); return undef(env); }
-PW_FN(blitFramebuffer) { PW_ARGS(10) X0 glBlitFramebuffer(I(env, a[0]), I(env, a[1]), I(env, a[2]), I(env, a[3]), I(env, a[4]), I(env, a[5]), I(env, a[6]), I(env, a[7]), U(env, a[8]), U(env, a[9])); x->drawn = true; return undef(env); }
+PW_FN(blitFramebuffer) { PW_ARGS(10) X0 GLint v[8]; for (int k = 0; k < 8; k++) v[k] = I(env, a[k]); GLbitfield mask = U(env, a[8]); GLenum filt = U(env, a[9]);
+  while (glGetError() != GL_NO_ERROR) {}
+  glBlitFramebuffer(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], mask, filt);
+  // depth / stencil that can't be copied (formats that differ): the colour still goes
+  if ((mask & ~GL_COLOR_BUFFER_BIT) && glGetError() == GL_INVALID_OPERATION && (mask & GL_COLOR_BUFFER_BIT)) glBlitFramebuffer(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], GL_COLOR_BUFFER_BIT, filt); x->drawn = true; return undef(env); }
 PW_FN(copyTexSubImage2D) { PW_ARGS(8) glCopyTexSubImage2D(U(env, a[0]), I(env, a[1]), I(env, a[2]), I(env, a[3]), I(env, a[4]), I(env, a[5]), I(env, a[6]), I(env, a[7])); return undef(env); }
 PW_FN(copyTexImage2D) { PW_ARGS(8) glCopyTexImage2D(U(env, a[0]), I(env, a[1]), U(env, a[2]), I(env, a[3]), I(env, a[4]), I(env, a[5]), I(env, a[6]), 0); return undef(env); }
 PW_FN(getQueryParameter) { PW_ARGS(2) GLuint v = 0; glGetQueryObjectuiv(U(env, a[0]), U(env, a[1]), &v); return num(env, v); }

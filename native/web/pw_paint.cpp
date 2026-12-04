@@ -239,10 +239,13 @@ PW_FN(paint) { PW_ARGS(6)
       if (!fonts.empty() && size > 0 && !t.empty()) { useTex(g_curTex); float x = q[0], y = q[1], ls = q[11];
         V base{}; for (int k = 0; k < 4; k++) base.fill[k] = q[3 + k]; base.param[2] = 3; clipInto(base, &q[14]); base.rect[2] = base.rect[3] = 1e6f;
         if (q[13] > 0) { base.fill[3] *= 0.75f; }   // a blurred text shadow: softer
+        static std::vector<ColorLayer> layers;
+        auto put = [&](FontFace* f, int gid, float gx, float gy, const V& b) { const GInfo* G = glyph(f, gid, px);
+          if (G && G->w > 0) { float k = size / (std::lround(px * 2) / 2.f); float gx0 = gx + G->ox * k, gy0 = gy + G->oy * k, gx1 = gx0 + G->w * k, gy1 = gy0 + G->h * k;
+            quad(m, gx0, gy0, gx1, gy1, b, (float)G->x / AT, (float)G->y / AT, (float)(G->x + G->w) / AT, (float)(G->y + G->h) / AT); } };
         for (const Glyph& g : shapeText(t, fonts, size, ls, q[12] > 0.5f, nullptr)) {
-          const GInfo* G = glyph(g.f, g.id, px);
-          if (G && G->w > 0) { float k = size / (std::lround(px * 2) / 2.f); float gx0 = x + g.x + G->ox * k, gy0 = y + g.y + G->oy * k, gx1 = gx0 + G->w * k, gy1 = gy0 + G->h * k;
-            quad(m, gx0, gy0, gx1, gy1, base, (float)G->x / AT, (float)G->y / AT, (float)(G->x + G->w) / AT, (float)(G->y + G->h) / AT); } } }
+          if (g.f->colr && colorLayers(g.f, g.id, layers)) { for (const ColorLayer& L : layers) { V b = base; if (!L.fg) { b.fill[0] = L.r; b.fill[1] = L.g; b.fill[2] = L.b; b.fill[3] = L.a * q[6]; } put(g.f, L.glyph, x + g.x, y + g.y, b); } }   // emoji: coloured layers
+          else put(g.f, g.id, x + g.x, y + g.y, base); } }
       i += 36; }
     else if (op == 5) {   // gradient box: m6 x y w h r4 kind gx gy gdx gdy opacity nstops stops(5 each) clip5
       const float* q = &c[i + 17]; int ns5 = (int)c[i + 31]; V v{}; float hw = q[2] / 2, hh = q[3] / 2; v.rect[0] = q[0] + hw; v.rect[1] = q[1] + hh; v.rect[2] = hw; v.rect[3] = hh;

@@ -7,7 +7,10 @@
 #include <memory>
 struct hb_font_t;
 namespace pw {
-struct FontFace { std::string bytes; stbtt_fontinfo info; bool ok = false; int ascent = 0, descent = 0, lineGap = 0; float upem = 1000; std::string name; hb_font_t* hb = nullptr; };
+struct FontFace { std::string bytes; stbtt_fontinfo info; bool ok = false; int ascent = 0, descent = 0, lineGap = 0; float upem = 1000; std::string name; hb_font_t* hb = nullptr; bool colr = false; std::vector<uint32_t> palette; };
+// colour glyphs (emoji: COLR layers): each layer a glyph and its colour; fg: the text's own colour
+struct ColorLayer { int glyph; float r, g, b, a; bool fg; };
+bool colorLayers(FontFace* f, int glyph, std::vector<ColorLayer>& out);
 std::vector<FontFace*> fontsFor(const std::string& families, int weight, bool italic);
 struct GlyphRun { FontFace* f; std::u32string s; };
 // text in drawing order (left to right) cut where the font changes; logical: as typed
