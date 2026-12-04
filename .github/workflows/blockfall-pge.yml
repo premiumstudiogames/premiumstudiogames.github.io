@@ -89,29 +89,32 @@ jobs:
         env:
           GALLIUM_DRIVER: llvmpipe
         run: |
-          export SDL_OPENGL_LIBRARY="$MESA_DIR\\opengl32.dll"
+          # a copy to play, with Mesa's software OpenGL next to the program (its DLLs are found there)
+          rm -rf testrun && cp -r "out/BLOCKFALL 3001 - Premium Engine" testrun && cp "$(cygpath -u "$MESA_DIR")"/*.dll testrun/
+          export SDL_OPENGL_LIBRARY="$(cygpath -w "$PWD/testrun/opengl32.dll")"
           mkdir -p selftest
           cat > selftest/play.drive <<'EOF'
           until document.querySelector('#bigLogo.reveal') ~900
           shot menu
           clickel #mPlay
-          wait 60
+          wait 30
           clickel #wNew
-          wait 60
+          wait 30
           shot newworld
           clickel #wCreate
           until !document.getElementById('hud').hidden ~1500
-          wait 10
+          until !document.getElementById('lore').hidden ~600
           shot intro
           key Enter
-          wait 30
-          click 400 225
+          until document.getElementById('lore').hidden ~200
           wait 10
+          click 400 225
+          wait 20
           key KeyW down
           wait 40
           key KeyW up
           mdown 400 225 0
-          wait 90
+          wait 80
           mup 400 225 0
           rclick 400 225
           wait 10
@@ -127,7 +130,7 @@ jobs:
           quit
           EOF
           sed -i 's/^          //' selftest/play.drive
-          "out/BLOCKFALL 3001 - Premium Engine/BLOCKFALL 3001.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
+          timeout 2200 "testrun/BLOCKFALL 3001.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
           cat selftest/play.drive.log || true
           grep -v "^\[prof\]" selftest/log.txt | head -80 || true
           grep -q "until ok: document.querySelector('#bigLogo.reveal')" selftest/play.drive.log
