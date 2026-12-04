@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['firestore.rules', 'tests/**', '.github/workflows/rules.yml']
+    paths: ['firestore.rules', 'tests/**', '.github/workflows/rules.yml', 'games/blockfall/web/desk/islands.js']
 
 jobs:
   rules:
@@ -22,3 +22,5 @@ jobs:
         run: npm i --no-save --no-audit --no-fund firebase-tools@13 @firebase/rules-unit-testing@3 firebase@10
       - name: Test
         run: npx firebase emulators:exec --only firestore --project premium-studio-test "node tests/rules.test.mjs"
+      - name: BLOCKFALL islands online (the game's code, the real rules)
+        run: npx firebase emulators:exec --only firestore --project premium-studio-f9bc9 "node tests/islands.test.mjs"

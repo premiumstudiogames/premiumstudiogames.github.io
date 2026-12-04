@@ -1013,3 +1013,5 @@ body.mcInv #bagBody,body.mcInv #bag .bagCard,body.mcInv #bag .card.bagCard{overf
 #menu.blur #pIslM{top:4vh!important;transform:none!important;height:92vh!important}
 #menu.blur #pIsl,#menu.blur #pIslS,#menu.blur #pIslM{box-sizing:border-box!important}
 #menu.blur #pIsl,#menu.blur #pIslS{top:4vh!important;transform:none!important}
+.islNet,.islNetL{display:flex;flex-direction:column;gap:8px}
+.islQ{font-size:14px;padding:5px 8px;border:2px solid #000;background:#f2f2f2;color:#111}

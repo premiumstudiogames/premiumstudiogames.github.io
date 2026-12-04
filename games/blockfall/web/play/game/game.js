@@ -7647,7 +7647,12 @@ function islDefMenu(k){ return k==='main'?{pos:'c',size:'m',title:'',sub:'',bg:'
   :{pos:'l',size:'m',title:'متوقف',sub:'',bg:'#141a22',bga:82,btn:'#3a4a5c',fg:'#ffffff',items:[{t:'كمّل اللعب',a:'start'},{t:'ارجع لنقطة البداية',a:'respawn'}]}; }
 function islList(){ try{ const a=JSON.parse(localStorage.getItem('bf-islands')); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
 function islSaveList(a){ try{ localStorage.setItem('bf-islands',JSON.stringify(a)); return true; }catch(e){ toast('ما قدرت أحفظ الجزيرة، المساحة ممتلئة'); return false; } }
-function islGet(id){ return islList().find(i=>i.id===id)||null; }
+function islGet(id){ return islList().find(i=>i.id===id)||islNetList().find(i=>i.id===id)||null; }
+// islands from other players, kept on this PC after you play them (the last few, with their maps)
+function islNetList(){ try{ const a=JSON.parse(localStorage.getItem('bf-islands-net')); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function islNetPut(isl){ let a=islNetList().filter(i=>i.id!==isl.id); a.unshift(isl);
+  for(const x of a.slice(6)){ try{ localStorage.removeItem('qitaa-w-'+x.id); localStorage.removeItem('qitaa-w-'+x.id+'~play'); }catch(e){} } a=a.slice(0,6);
+  try{ localStorage.setItem('bf-islands-net',JSON.stringify(a)); }catch(e){} }
 function islPut(isl){ const a=islList(); const k=a.findIndex(i=>i.id===isl.id); if(k<0) a.push(isl); else a[k]=isl; return islSaveList(a); }
 function islMenuOf(isl,k){ const m=isl&&isl.menus&&isl.menus[k]; return m?Object.assign(islDefMenu(k),m):islDefMenu(k); }
 function islWorld(isl,play){ const w={id:isl.id+(play?'~play':''),name:isl.name,mode:play?isl.mode:'c',seed:isl.seed,gv:isl.gv,gr:2,size:isl.size,t:0,isl:isl.id}; w[play?'play':'edit']=1; return w; }
@@ -7706,16 +7711,63 @@ function renderEvents(){ const el=$('#evList'); el.innerHTML=''; islFormShow(fal
   for(const e of EVENTS){ const d=document.createElement('div'); d.className='evC'; d.appendChild(e.thumb?e.thumb():evThumb()); const t=document.createElement('div'); t.className='t';
     t.innerHTML=`<b>${e.name}<span class="evTag">رسمية</span></b><small>${e.desc}</small>`; const b=document.createElement('button'); b.className='btn pri'; b.textContent='ادخل الجزيرة';
     b.onclick=()=>openWorld(e); t.appendChild(b); d.appendChild(t); el.appendChild(d); }
+  // everyone's islands (Premium Games): most played first
+  head('جزر اللاعبين'); const net=document.createElement('div'); net.className='islNet'; el.appendChild(net); islNetRender(net);
   const mine=islList().sort((a,b)=>(b.t||0)-(a.t||0)); head(`جزري · ${ar(mine.length)}/${ar(ISL_MAX)}`);
   if(!mine.length){ const p=document.createElement('p'); p.className='wEmpty'; p.textContent='ما عندك جزر بعد. أنشئ جزيرتك: ابنِ خريطتها، وصمّم قائمتها الرئيسية وقائمة الإيقاف.'; el.appendChild(p); }
   for(const isl of mine){ const d=document.createElement('div'); d.className='evC'; d.appendChild(islThumb(isl)); const t=document.createElement('div'); t.className='t';
-    const b=document.createElement('b'); b.textContent=isl.name; const sm=document.createElement('small'); sm.textContent=(isl.desc?isl.desc+' · ':'')+(isl.mode==='s'?'نجاة':'إبداع')+' · '+(isl.build?'البناء مسموح':'البناء مقفول'); t.appendChild(b); t.appendChild(sm);
+    const b=document.createElement('b'); b.textContent=isl.name; if(isl.pub){ const g=document.createElement('span'); g.className='evTag'; g.textContent='منشورة'; b.appendChild(g); }
+    const sm=document.createElement('small'); sm.textContent=(isl.desc?isl.desc+' · ':'')+(isl.mode==='s'?'نجاة':'إبداع')+' · '+(isl.build?'البناء مسموح':'البناء مقفول')+(isl.pub&&ISLN.plays[isl.pub]!=null?` · لعبوها ${ar(ISLN.plays[isl.pub])}`:''); t.appendChild(b); t.appendChild(sm);
     const row=document.createElement('div'); row.className='islActs';
     const bt=(txt,cls,f)=>{ const x=document.createElement('button'); x.className='btn '+cls; x.textContent=txt; x.onclick=f; row.appendChild(x); };
-    bt('العب','pri',()=>islPlay(isl)); bt('عدّل','',()=>islEdit(isl)); bt('احذف','bad',()=>islDelete(isl));
+    bt('العب','pri',()=>islPlay(isl)); bt('عدّل','',()=>islEdit(isl));
+    if(window.BFISL){ bt(isl.pub?'حدّث النشر':'انشرها','',e=>islPublish(isl,e.currentTarget)); if(isl.pub) bt('اسحبها','',e=>islUnpublish(isl,e.currentTarget)); }
+    bt('احذف','bad',()=>islDelete(isl));
     t.appendChild(row); d.appendChild(t); el.appendChild(d); } }
+
+// ---- جزر المبدعين أونلاين (Premium Games): publish your island, play everyone's
+var ISLN={plays:{},list:null,at:0,busy:false};
+const islBad=e=>e==='signin'?'سجّل دخولك في Premium Games أول':e==='big'?'الجزيرة كبيرة مرة، صغّر خريطتها':e==='gone'?'هذي الجزيرة انسحبت':'ما قدرت أوصل لجزر اللاعبين، تأكد من الإنترنت';
+async function islNetFetch(force){ if(!window.BFISL) return null; if(ISLN.list&&!force&&Date.now()-ISLN.at<60000) return ISLN.list;
+  const r=JSON.parse(await window.BFISL.list()); if(!r.ok) throw r.err; ISLN.list=r.r; ISLN.at=Date.now(); for(const c of r.r) ISLN.plays[c.id]=c.plays; return ISLN.list; }
+function islNetRender(box){ box.innerHTML='';
+  if(!window.BFISL){ const p=document.createElement('p'); p.className='wEmpty'; p.textContent='جزر اللاعبين تشتغل لما تلعب من Premium Games.'; box.appendChild(p); return; }
+  const q=document.createElement('input'); q.className='islQ'; q.placeholder='دوّر على جزيرة أو صانعها'; q.maxLength=40; box.appendChild(q);
+  const res=document.createElement('div'); res.className='islNetL'; box.appendChild(res);
+  const msg=t=>{ res.innerHTML=''; const p=document.createElement('p'); p.className='wEmpty'; p.textContent=t; res.appendChild(p); };
+  const me=(()=>{ try{ return JSON.parse(window.BFISL.me()); }catch(e){ return {}; } })();
+  const draw=list=>{ res.innerHTML=''; const k=q.value.trim(); const L=list.filter(c=>!k||c.title.includes(k)||c.authorName.includes(k)||c.desc.includes(k));
+    if(!L.length){ msg(k?'ما فيه جزيرة بهذا الاسم':'ما نشر أحد جزيرة بعد. كن أول واحد: انشر جزيرتك من «جزري».'); return; }
+    for(const c of L.slice(0,60)){ const d=document.createElement('div'); d.className='evC'; d.appendChild(islThumb({name:c.title,menus:null})); const t=document.createElement('div'); t.className='t';
+      const b=document.createElement('b'); b.textContent=c.title; if(c.author&&c.author===me.uid){ const g=document.createElement('span'); g.className='evTag'; g.textContent='جزيرتك'; b.appendChild(g); }
+      const sm=document.createElement('small'); sm.textContent=(c.desc?c.desc+' · ':'')+`صانعها ${c.authorName||'لاعب'} · ${c.mode==='s'?'نجاة':'إبداع'} · لعبوها ${ar(c.plays)}`; t.appendChild(b); t.appendChild(sm);
+      const row=document.createElement('div'); row.className='islActs'; const go=document.createElement('button'); go.className='btn pri'; go.textContent='العب'; go.onclick=()=>islNetPlay(c,go); row.appendChild(go); t.appendChild(row); d.appendChild(t); res.appendChild(d); } };
+  q.addEventListener('input',()=>{ if(ISLN.list) draw(ISLN.list); });
+  msg('جارِ تحميل جزر اللاعبين…');
+  islNetFetch(false).then(l=>{ if(box.isConnected) draw(l||[]); if(ISLN.redraw){ ISLN.redraw=false; } }).catch(e=>{ if(box.isConnected) msg(islBad(String(e))); }); }
+async function islNetPlay(c,btn){ if(busy||ISLN.busy) return; ISLN.busy=true; const was=btn&&btn.textContent; if(btn){ btn.disabled=true; btn.textContent='جارِ التحميل…'; }
+  try{ const r=JSON.parse(await window.BFISL.get(c.id)); if(!r.ok) throw r.err; const D=r.r.data||{}, I=D.isl||{};
+    if(D.v!==1||!I.gv) throw 'bad';
+    const isl={id:'net_'+c.id,net:c.id,author:c.authorName,name:String(I.name||c.title).slice(0,24),desc:String(I.desc||c.desc).slice(0,140),mode:I.mode==='s'?'s':'c',build:!!I.build,gv:I.gv==='flat1'?'flat1':5,seed:I.seed|0,size:+I.size||1000,menus:I.menus||{},sp:Array.isArray(I.sp)?I.sp:null,t:Date.now()};
+    islNetPut(isl);
+    try{ if(D.save) localStorage.setItem('qitaa-w-'+isl.id,D.save); else localStorage.removeItem('qitaa-w-'+isl.id); }catch(e){ toast('المساحة ممتلئة، ما قدرت أحمّل الجزيرة'); return; }
+    ISLN.plays[c.id]=(c.plays|0)+1; islPlay(isl);
+  }catch(e){ toast(e==='bad'?'هذي الجزيرة من نسخة أحدث من لعبتك، حدّث اللعبة':islBad(String(e))); }
+  finally{ ISLN.busy=false; if(btn&&btn.isConnected){ btn.disabled=false; btn.textContent=was; } } }
+async function islPublish(isl,btn){ if(!window.BFISL||ISLN.busy) return; const me=(()=>{ try{ return JSON.parse(window.BFISL.me()); }catch(e){ return {}; } })(); if(!me.uid){ toast(islBad('signin')); return; }
+  const save=localStorage.getItem('qitaa-w-'+isl.id); if(!save){ toast('ابنِ خريطة الجزيرة أول (عدّلها واحفظ)'); return; }
+  ISLN.busy=true; const was=btn&&btn.textContent; if(btn){ btn.disabled=true; btn.textContent='جارِ النشر…'; }
+  try{ const data={v:1,isl:{name:isl.name,desc:isl.desc||'',mode:isl.mode,build:!!isl.build,gv:isl.gv,seed:isl.seed,size:isl.size,menus:isl.menus||{},sp:isl.sp||null},save};
+    const r=JSON.parse(await window.BFISL.publish(JSON.stringify({title:isl.name,desc:isl.desc||'',mode:isl.mode}),JSON.stringify(data),isl.pub||''));
+    if(!r.ok) throw r.err; const cur=islGet(isl.id)||isl; cur.pub=r.r; islPut(cur); ISLN.plays[r.r]=0; ISLN.list=null; toast(isl.pub?'تحدّثت جزيرتك عند اللاعبين':'انشرت جزيرتك! الكل يقدر يلعبها الحين من «جزر اللاعبين»'); renderEvents();
+  }catch(e){ toast(islBad(String(e))); if(btn&&btn.isConnected){ btn.disabled=false; btn.textContent=was; } }
+  finally{ ISLN.busy=false; } }
+async function islUnpublish(isl,btn){ if(!window.BFISL||ISLN.busy||!isl.pub) return; ISLN.busy=true; if(btn) btn.disabled=true;
+  try{ const r=JSON.parse(await window.BFISL.remove(isl.pub)); if(!r.ok) throw r.err; const cur=islGet(isl.id)||isl; delete cur.pub; islPut(cur); ISLN.list=null; toast('انسحبت جزيرتك من جزر اللاعبين'); renderEvents(); }
+  catch(e){ toast(islBad(String(e))); if(btn&&btn.isConnected) btn.disabled=false; } finally{ ISLN.busy=false; } }
 function islDelete(isl){ $('#cT').textContent=`حذف «${isl.name}»؟`; $('#cYes').textContent='نعم، احذفها'; $('#cP').textContent='تنحذف الجزيرة بخريطتها وقوائمها، وما ترجع.';
-  confirmFn=()=>{ islSaveList(islList().filter(i=>i.id!==isl.id)); try{ localStorage.removeItem('qitaa-w-'+isl.id); localStorage.removeItem('qitaa-w-'+isl.id+'~play'); }catch(e){}
+  if(isl.pub) $('#cP').textContent+=' وتنسحب من جزر اللاعبين.';
+  confirmFn=()=>{ if(isl.pub&&window.BFISL) window.BFISL.remove(isl.pub).catch(()=>{}); islSaveList(islList().filter(i=>i.id!==isl.id)); try{ localStorage.removeItem('qitaa-w-'+isl.id); localStorage.removeItem('qitaa-w-'+isl.id+'~play'); }catch(e){}
     if(loadedId===isl.id||loadedId===isl.id+'~play'){ loadedId=null; if(CUR&&CUR.isl===isl.id){ CUR=null; started=false; $('#mResume').hidden=true; } } renderEvents(); show('#pEvents'); };
   show('#pConfirm'); }
 // ---- creating an island, and its settings later (one form)
