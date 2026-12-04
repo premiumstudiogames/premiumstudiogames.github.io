@@ -1,3 +1,4 @@
+const cvGone = new FinalizationRegistry(id => { try { G.__pw.cvFree(id); } catch (e) {} });   // a canvas no longer used: its pixels go
 // The DOM: nodes, elements, events, the HTML parser and serializer, selectors. Styles, layout and painting are in css.js,
 // layout.js and paint.js; they hang their data on nodes (node._cs computed style, node._box layout box).
 (() => {
@@ -329,7 +330,7 @@ class HTMLCanvasElement extends HTMLElement {
   get height() { const a = this.getAttribute('height'); return a === null ? 150 : Math.max(0, +a | 0); } set height(v) { this.setAttribute('height', Math.max(0, v | 0)); }
   _attrChanged(n) { if (n === 'width' || n === 'height') { if (this._kind === '2d') { G.__pw.cvResize(this._cv, Math.max(1, this.width), Math.max(1, this.height)); this._ctx._reset(); } else if (this._kind === 'webgl') this._ctx._resize(this.width, this.height); } }
   getContext(kind, attrs) { kind = String(kind);
-    if (kind === '2d') { if (this._kind && this._kind !== '2d') return null; if (!this._ctx) { this._kind = '2d'; this._cv = G.__pw.cvNew(Math.max(1, this.width), Math.max(1, this.height)); this._ctx = new G.CanvasRenderingContext2D(this, attrs); } return this._ctx; }
+    if (kind === '2d') { if (this._kind && this._kind !== '2d') return null; if (!this._ctx) { this._kind = '2d'; this._cv = G.__pw.cvNew(Math.max(1, this.width), Math.max(1, this.height)); cvGone.register(this, this._cv); this._ctx = new G.CanvasRenderingContext2D(this, attrs); } return this._ctx; }
     if (kind === 'webgl2' || kind === 'webgl' || kind === 'experimental-webgl') { if (this._kind && this._kind !== 'webgl') return null; if (!this._ctx) { this._kind = 'webgl'; try { this._ctx = new G.WebGL2RenderingContext(this, attrs); } catch (e) { this._kind = ''; G.console.warn(String(e)); return null; } } return this._ctx; }
     if (kind === 'bitmaprenderer') { if (!this._ctx) { this._kind = 'bitmap'; const me = this; this._ctx = { canvas: this, transferFromImageBitmap(b) { me._bitmap = b; dirty(me, 'image'); } }; } return this._ctx; }
     return null; }

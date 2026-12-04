@@ -1,6 +1,7 @@
 // Premium Web Runtime: the window, input events, GL contexts, pictures, the frame loop's native half, and the module.
 #include "pw.h"
 #include <SDL.h>
+#include <SDL_syswm.h>
 #include <stb_image.h>
 #include <unordered_map>
 #include <map>
@@ -195,12 +196,78 @@ PW_FN(messageBox) { PW_ARGS(3) int kind = I(env, a[0]); std::string t = S(env, a
   SDL_MessageBoxData d{}; d.flags = SDL_MESSAGEBOX_INFORMATION; d.window = g_win; d.title = t.c_str(); d.message = m.c_str(); d.numbuttons = kind == 1 ? 2 : 1; d.buttons = bt;
   bool relative = SDL_GetRelativeMouseMode(); if (relative) SDL_SetRelativeMouseMode(SDL_FALSE);
   int hit = 0; if (SDL_ShowMessageBox(&d, &hit) != 0) hit = kind == 1 ? 0 : 1; if (relative) SDL_SetRelativeMouseMode(SDL_TRUE); return boolean(env, hit == 1); }
+
+// ---- prompt() (a text box, waits like the browser's) and <input type=file> (the system's file picker)
+#ifdef _WIN32
+#include <windows.h>
+#include <commdlg.h>
+static std::wstring wideOf(const std::string& s) { if (s.empty()) return L""; int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0); std::wstring w(n, 0); MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n); return w; }
+static std::string utf8Of(const std::wstring& w) { if (w.empty()) return ""; int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr); std::string s(n, 0); WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), &s[0], n, nullptr, nullptr); return s; }
+static HWND hwndOf() { SDL_SysWMinfo i; SDL_VERSION(&i.version); return g_win && SDL_GetWindowWMInfo(g_win, &i) ? i.info.win.window : nullptr; }
+struct PromptData { std::wstring msg, val; bool ok = false; };
+static INT_PTR CALLBACK promptProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+  if (m == WM_INITDIALOG) { auto* d = (PromptData*)l; SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)d); SetDlgItemTextW(h, 100, d->msg.c_str()); SetDlgItemTextW(h, 101, d->val.c_str()); SendDlgItemMessageW(h, 101, EM_SETSEL, 0, -1); SetFocus(GetDlgItem(h, 101)); return FALSE; }
+  if (m == WM_COMMAND && (LOWORD(w) == IDOK || LOWORD(w) == IDCANCEL)) { auto* d = (PromptData*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (LOWORD(w) == IDOK) { int n = GetWindowTextLengthW(GetDlgItem(h, 101)); std::wstring v(n + 1, 0); GetDlgItemTextW(h, 101, &v[0], n + 1); v.resize(n); d->val = v; d->ok = true; } EndDialog(h, LOWORD(w)); return TRUE; }
+  return FALSE; }
+// a dialog template in memory: the message, the text box, OK and Cancel
+static std::vector<WORD> promptTemplate(const std::wstring& title, bool rtl) {
+  std::vector<WORD> t; auto dw = [&](DWORD v) { t.push_back(LOWORD(v)); t.push_back(HIWORD(v)); }; auto str = [&](const std::wstring& s) { for (wchar_t c : s) t.push_back((WORD)c); t.push_back(0); }; auto align = [&] { if (t.size() % 2) t.push_back(0); };
+  dw(DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU); dw(rtl ? WS_EX_LAYOUTRTL : 0); t.push_back(4); t.push_back(0); t.push_back(0); t.push_back(260); t.push_back(84);
+  t.push_back(0); t.push_back(0); str(title); t.push_back(9); str(L"Segoe UI");
+  auto item = [&](DWORD style, short x, short y, short cx, short cy, WORD id, WORD cls, const std::wstring& text) { align(); dw(style | WS_CHILD | WS_VISIBLE); dw(0); t.push_back(x); t.push_back(y); t.push_back(cx); t.push_back(cy); t.push_back(id); t.push_back(0xFFFF); t.push_back(cls); str(text); t.push_back(0); };
+  item(SS_LEFT, 10, 8, 240, 28, 100, 0x0082, L"");
+  item(ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 10, 40, 240, 14, 101, 0x0081, L"");
+  item(BS_DEFPUSHBUTTON | WS_TABSTOP, 144, 62, 50, 14, IDOK, 0x0080, L"OK");
+  item(BS_PUSHBUTTON | WS_TABSTOP, 200, 62, 50, 14, IDCANCEL, 0x0080, L"Cancel");
+  return t; }
+#endif
+static bool hasArabic(const std::string& s) { for (size_t i = 0; i + 1 < s.size(); i++) { unsigned char c = s[i]; if (c == 0xD8 || c == 0xD9 || c == 0xDA || c == 0xDB) return true; } return false; }
+#ifndef _WIN32
+static std::string shellQuote(const std::string& s) { std::string o = "'"; for (char c : s) { if (c == '\'') o += "'\\''"; else o += c; } return o + "'"; }
+static bool runRead(const std::string& cmd, std::string& out) { FILE* p = popen(cmd.c_str(), "r"); if (!p) return false; char b[4096]; size_t n; out.clear(); while ((n = fread(b, 1, sizeof b, p)) > 0) out.append(b, n); int rc = pclose(p); while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back(); return rc == 0; }
+#endif
+PW_FN(promptBox) { PW_ARGS(3) std::string title = S(env, a[0]), msg = S(env, a[1]), def = S(env, a[2]);
+  bool relative = SDL_GetRelativeMouseMode(); if (relative) SDL_SetRelativeMouseMode(SDL_FALSE);
+  std::string res; bool ok = false;
+#ifdef _WIN32
+  PromptData d; d.msg = wideOf(msg); d.val = wideOf(def); auto tpl = promptTemplate(wideOf(title), hasArabic(msg));
+  DialogBoxIndirectParamW(GetModuleHandleW(nullptr), (LPCDLGTEMPLATEW)tpl.data(), hwndOf(), promptProc, (LPARAM)&d); ok = d.ok; res = utf8Of(d.val);
+#elif defined(__APPLE__)
+  ok = runRead("osascript -e " + shellQuote("text returned of (display dialog " + std::string("\"") + msg + "\" default answer \"" + def + "\" with title \"" + title + "\")"), res);
+#else
+  ok = runRead("zenity --entry --title=" + shellQuote(title) + " --text=" + shellQuote(msg) + " --entry-text=" + shellQuote(def) + " 2>/dev/null", res);
+#endif
+  if (relative) SDL_SetRelativeMouseMode(SDL_TRUE); SDL_FlushEvents(SDL_KEYDOWN, SDL_MOUSEBUTTONUP);
+  if (!ok) { napi_value n; napi_get_null(env, &n); return n; } return str(env, res); }
+// (description, patterns like "*.json;*.png", several) -> [paths] or null
+PW_FN(openFiles) { PW_ARGS(3) std::string desc = S(env, a[0]), pats = S(env, a[1]); bool many = B(env, a[2]); std::vector<std::string> out;
+  bool relative = SDL_GetRelativeMouseMode(); if (relative) SDL_SetRelativeMouseMode(SDL_FALSE);
+#ifdef _WIN32
+  std::wstring filter; if (!pats.empty()) { filter += wideOf(desc.empty() ? pats : desc); filter.push_back(0); filter += wideOf(pats); filter.push_back(0); } filter += L"All files"; filter.push_back(0); filter += L"*.*"; filter.push_back(0); filter.push_back(0);
+  std::vector<wchar_t> buf(65536, 0); OPENFILENAMEW o{}; o.lStructSize = sizeof o; o.hwndOwner = hwndOf(); o.lpstrFilter = filter.c_str(); o.lpstrFile = buf.data(); o.nMaxFile = (DWORD)buf.size();
+  o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_EXPLORER | OFN_NOCHANGEDIR | (many ? OFN_ALLOWMULTISELECT : 0);
+  if (GetOpenFileNameW(&o)) { std::wstring first(buf.data()); const wchar_t* p = buf.data() + first.size() + 1;
+    if (!*p) out.push_back(utf8Of(first)); else while (*p) { std::wstring n(p); out.push_back(utf8Of(first + L"\\" + n)); p += n.size() + 1; } }
+#else
+  std::string r, cmd;
+#ifdef __APPLE__
+  cmd = "osascript -e " + shellQuote(std::string("set L to choose file") + (many ? " with multiple selections allowed" : "") + "\nset o to \"\"\nrepeat with f in (L as list)\nset o to o & POSIX path of f & linefeed\nend repeat\nreturn o");
+#else
+  std::string pz; for (char c : pats) pz += c == ';' ? ' ' : c;
+  cmd = "zenity --file-selection --separator='\n'" + std::string(many ? " --multiple" : "") + (pats.empty() ? "" : " --file-filter=" + shellQuote((desc.empty() ? pz : desc) + " | " + pz)) + " 2>/dev/null";
+#endif
+  if (runRead(cmd, r)) { size_t i = 0; while (i <= r.size()) { size_t e = r.find('\n', i); if (e == std::string::npos) e = r.size(); if (e > i) out.push_back(r.substr(i, e - i)); i = e + 1; } }
+#endif
+  if (relative) SDL_SetRelativeMouseMode(SDL_TRUE); SDL_FlushEvents(SDL_KEYDOWN, SDL_MOUSEBUTTONUP);
+  if (out.empty()) { napi_value n; napi_get_null(env, &n); return n; }
+  napi_value arr; napi_create_array_with_length(env, out.size(), &arr); for (size_t i = 0; i < out.size(); i++) napi_set_element(env, arr, (uint32_t)i, str(env, out[i])); return arr; }
 PW_FN(now) { using namespace std::chrono; return num(env, duration<double, std::milli>(steady_clock::now().time_since_epoch()).count()); }
 
 void bindMain(Exports& x) {
   x.fn("init", init); x.fn("size", size); x.fn("poll", poll); x.fn("pads", pads); x.fn("rumble", rumble); x.fn("present", present); x.fn("vsync", vsync); x.fn("pointerLock", pointerLock);
   x.fn("cursor", cursor); x.fn("title", title); x.fn("fullscreen", fullscreen); x.fn("clipboard", clipboard); x.fn("quit", quit); x.fn("log", log); x.fn("openUrl", openUrl);
-  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("messageBox", messageBox); x.fn("screenshot", screenshot);
+  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
 }
 }
 

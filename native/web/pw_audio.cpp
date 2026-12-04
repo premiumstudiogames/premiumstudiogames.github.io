@@ -77,7 +77,7 @@ struct Engine {
   float mix[Q * 2]; int mixLeft = 0; long long quantum = 0;
 };
 static Engine* E = nullptr;
-enum { DEST = 1, GAIN, OSC, BUFSRC, BIQUAD, DELAY, COMP, CONVOLVER, STEREOPAN, PANNER, SHAPER, ANALYSER, CONST, MERGER, SPLITTER, MEDIA };
+enum { DEST = 1, GAIN, OSC, BUFSRC, BIQUAD, DELAY, COMP, CONVOLVER, STEREOPAN, PANNER, SHAPER, ANALYSER, CONSTSRC, MERGER, SPLITTER, MEDIA };
 
 static void evalParam(Param& P, double t0) ;
 static const std::vector<Buf>& pull(int id, int output);
@@ -150,9 +150,9 @@ static const std::vector<Buf>& pull(int id, int output) {
   auto P = [&](int k) -> Param& { Param& p = n.p[k]; evalParam(p, t0); return p; };
   switch (n.type) {
     case DEST: case GAIN: { int ch = n.type == DEST ? 2 : inputChannels(n, 0); mixInput(n, 0, out, ch); if (n.type == GAIN) { Param& g = P(0); for (auto& c : out) for (int i = 0; i < Q; i++) c[i] *= g.out[i]; } break; }
-    case OSC: case CONST: { Param& f = P(0); Param& d = P(1); silent(1); float* o = out[0].data();
+    case OSC: case CONSTSRC: { Param& f = P(0); Param& d = P(1); silent(1); float* o = out[0].data();
       for (int i = 0; i < Q; i++) { double t = t0 + i * dt; if (t < n.start || t >= n.stop) { if (t >= n.stop && !n.ended) n.ended = true; continue; } n.started = true;
-        if (n.type == CONST) { o[i] = f.out[i]; continue; }
+        if (n.type == CONSTSRC) { o[i] = f.out[i]; continue; }
         double fr = f.out[i] * std::pow(2.0, d.out[i] / 1200.0); double dph = fr / E->rate; o[i] = oscSample(n.wave, n.phase, std::fabs(dph), n.table); n.phase += dph; n.phase -= std::floor(n.phase); }
       break; }
     case BUFSRC: { Param& r = P(0); Param& d = P(1); int ch = n.buf ? std::max(1, (int)n.buf->ch.size()) : 1; silent(ch); if (!n.buf || !n.buf->len()) { for (int i = 0; i < Q; i++) if (t0 + i * dt >= n.stop) n.ended = true; break; }
@@ -203,7 +203,7 @@ static const std::vector<Buf>& pull(int id, int output) {
     case SPLITTER: { std::vector<Buf> in; int ch = std::max(1, inputChannels(n, 0)); mixInput(n, 0, in, ch); out.assign(1, in[0]); n.out[1].assign(1, ch > 1 ? in[1] : Buf(Q, 0.f)); break; }
     default: silent(1);
   }
-  if ((n.type == OSC || n.type == CONST || n.type == BUFSRC) && n.ended && !n.endSent) { n.endSent = true; std::lock_guard<std::mutex> l(E->endMx); E->endedOut.push_back(n.id); }
+  if ((n.type == OSC || n.type == CONSTSRC || n.type == BUFSRC) && n.ended && !n.endSent) { n.endSent = true; std::lock_guard<std::mutex> l(E->endMx); E->endedOut.push_back(n.id); }
   return n.out[output]; }
 static void render(float* o, ma_uint32 frames) {
   ma_uint32 done = 0;

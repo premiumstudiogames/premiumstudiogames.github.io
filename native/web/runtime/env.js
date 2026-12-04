@@ -44,6 +44,8 @@ class Blob extends HostBlob { constructor(parts, opts) { parts = parts || []; su
   text() { return Promise.resolve(this._textSync()); } arrayBuffer() { const b = this._bytesSync(); return Promise.resolve(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }
   slice(a, b, t) { const by = this._bytesSync().slice(a, b); return new Blob([by], { type: t || this.type }); } }
 G.Blob = Blob;
+class File extends Blob { constructor(parts, name, opts) { super(parts, opts); this._name = String(name); this._lm = opts && opts.lastModified != null ? +opts.lastModified : Date.now(); } get name() { return this._name; } get lastModified() { return this._lm; } get webkitRelativePath() { return ''; } }
+G.File = File;
 const blobs = new Map(); let blobN = 0;
 G.URL = class URL_ extends (H.web.URL) { static createObjectURL(b) { const u = 'blob:app://game/' + (++blobN); blobs.set(u, b); return u; } static revokeObjectURL(u) { blobs.delete(u); } };
 G.__blobs = blobs;

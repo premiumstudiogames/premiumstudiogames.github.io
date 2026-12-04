@@ -1,3 +1,4 @@
+const glGone = new FinalizationRegistry(id => { try { globalThis.__pw.glDestroy(id); } catch (e) {} });   // a WebGL canvas no longer used
 // WebGL 2 for the page (runs in the page's own JavaScript world). Each context is a native GL context with its own
 // drawing buffer (see pw_webgl.cpp); here: WebGL's objects, overloads, getParameter, extensions, picture sources.
 (() => {
@@ -29,7 +30,7 @@ const EXT = {
 class WebGL2RenderingContext {
   constructor(canvas, attrs) {
     attrs = Object.assign({ alpha: true, depth: true, stencil: false, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false, desynchronized: false }, attrs || {});
-    this.canvas = canvas; this._attrs = attrs; this._ctx = N.glCreate(canvas.width || 300, canvas.height || 150, !!attrs.alpha, !!attrs.depth, !!attrs.stencil, !!attrs.antialias, !!attrs.preserveDrawingBuffer);
+    this.canvas = canvas; this._attrs = attrs; this._ctx = N.glCreate(canvas.width || 300, canvas.height || 150, !!attrs.alpha, !!attrs.depth, !!attrs.stencil, !!attrs.antialias, !!attrs.preserveDrawingBuffer); glGone.register(canvas, this._ctx);
     if (!this._ctx) throw new Error('WebGL: no context'); CUR = this._ctx;
     this._b = { prog: null, array: null, element: null, vao: null, fb: null, rfb: null, rb: null, tex2d: [], unit: 0, viewport: new Int32Array([0, 0, canvas.width || 300, canvas.height || 150]), scissor: new Int32Array([0, 0, canvas.width || 300, canvas.height || 150]) };
     this._w = canvas.width || 300; this._h = canvas.height || 150; this._lost = false;
