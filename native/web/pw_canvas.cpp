@@ -14,6 +14,7 @@
 namespace pw {
 struct Cv { int w = 1, h = 1; std::unique_ptr<canvas_ity::canvas> c; bool smooth = true; unsigned tex = 0; bool dirty = true; std::vector<uint8_t> px; bool pxValid = false; bool nearest = false; };
 static std::unordered_map<int, Cv> g_cv; static int g_next = 1;
+std::string statsCanvas() { size_t px = 0; for (auto& kv : g_cv) px += (size_t)kv.second.w * kv.second.h; return "cv " + std::to_string(g_cv.size()) + " (" + std::to_string(px * 4 >> 20) + "MB)"; }
 static Cv* get(int id) { auto it = g_cv.find(id); return it == g_cv.end() ? nullptr : &it->second; }
 static void touch(Cv& v) { v.dirty = true; v.pxValid = false; }
 const std::vector<uint8_t>& canvasPixels(int id, int* w, int* h) { static std::vector<uint8_t> none; Cv* v = get(id); if (!v) { *w = *h = 0; return none; }

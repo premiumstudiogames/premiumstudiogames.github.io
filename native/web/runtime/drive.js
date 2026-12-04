@@ -30,6 +30,7 @@ module.exports = (file, { G, N, ctx, log, vm }) => {
           case 'mdown': ev({ t: 'mousedown', b: +(a[2] || 0), x: +a[0], y: +a[1], clicks: 1 }); break; case 'mup': ev({ t: 'mouseup', b: +(a[2] || 0), x: +a[0], y: +a[1], clicks: 1 }); break;
           case 'look': ev({ t: 'mousemove', x: 0, y: 0, dx: +a[0], dy: +a[1] }); break;
           case 'wheel': ev({ t: 'wheel', dx: 0, dy: +a[0], x: +(a[1] || 400), y: +(a[2] || 300) }); break;
+          case 'mem': { const m = process.memoryUsage(); say('mem rss ' + (m.rss >> 20) + ' heap ' + (m.heapUsed >> 20) + ' ext ' + (m.external >> 20) + ' ab ' + (m.arrayBuffers >> 20) + (N.stats ? ' ' + N.stats() : '')); break; }
           case 'shot': N.screenshot(path.join(dir, a[0] + '.png')); say('shot ' + a[0]); return;
           case 'quit': say('quit'); setTimeout(() => { G.__host.quitPage(); }, 30); i = lines.length; return;
           default: say('? ' + l); } } },

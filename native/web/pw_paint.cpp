@@ -8,6 +8,7 @@
 #include <map>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace pw {
 static const char* VS = R"(#version 330 core
@@ -48,6 +49,9 @@ void main() {
   } else if (mode == 5) {   // an inset shadow: inside the box, darker towards its edges
     vec2 bc = vBorder.xy, bh = vBorder.zw; float d = sdRR(vLocal - bc, bh, vRad); float outer = clamp(0.5 - d / aa, 0.0, 1.0); if (outer <= 0.0) discard;
     float s = max(vParam.y, 0.01); float a = 1.0 - shadow(p, h, s, min(vRad.x, min(h.x, h.y))); col = vec4(vFill.rgb * vFill.a, vFill.a) * a * outer;
+  } else if (mode == 6) {   // the filtered backdrop (backdrop-filter): the picture behind, by screen position, cut to the box
+    float d = sdRR(p, h, vRad); float outer = clamp(0.5 - d / aa, 0.0, 1.0); if (outer <= 0.0) discard;
+    col = texture(uTex, gl_FragCoord.xy / uViewF) * outer;
   } else if (mode == 2) {   // a picture (premultiplied), cut to the box's rounded corners
     float d = sdRR(p, h, vRad); float outer = clamp(0.5 - d / aa, 0.0, 1.0); if (outer <= 0.0) discard;
     vec4 t = texture(uTex, vUV); if (vParam.x > 0.5) t.a = 1.0; if (vParam.y < 0.5) t.rgb *= t.a;   // opaque canvas / straight alpha
@@ -84,6 +88,73 @@ static int gradRow(const float* stops, int n) { if (g_gradN >= GROWS) return GRO
     float A = a[4] + (b[4] - a[4]) * u; for (int c = 0; c < 3; c++) { float pa = a[1 + c] * a[4], pb = b[1 + c] * b[4]; float v = A > 0 ? (pa + (pb - pa) * u) / A : 0; o[i * 4 + c] = (uint8_t)std::lround(std::clamp(v, 0.f, 1.f) * 255); }
     o[i * 4 + 3] = (uint8_t)std::lround(std::clamp(A, 0.f, 1.f) * 255); }
   return row; }
+
+// ---- layers (CSS filter, backdrop-filter, blurred text shadows): drawn into a picture of the screen, then filtered
+static const char* FVS = R"(#version 330 core
+out vec2 vUV; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUV = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); })";
+static const char* FFS = R"(#version 330 core
+in vec2 vUV; out vec4 frag; uniform sampler2D uSrc; uniform sampler2D uSrc2; uniform int uMode; uniform vec2 uSize; uniform mat4 uCM; uniform vec4 uCO;
+uniform vec2 uDir; uniform float uSigma; uniform vec4 uColor; uniform vec2 uOff; uniform float uEdge; uniform float uBlock; uniform vec4 uRect;
+// only the area being worked on is read (the rest of a pooled picture is old); outside it: nothing, or its edge (backdrops)
+vec4 at(sampler2D t, vec2 px) { vec2 lo = uRect.xy + 0.5, hi = uRect.zw - 0.5; if (uEdge < 0.5 && (px.x < uRect.x || px.y < uRect.y || px.x > uRect.z || px.y > uRect.w)) return vec4(0.0); return texture(t, clamp(px, lo, hi) / uSize); }
+void main() { vec2 px = gl_FragCoord.xy;
+  if (uMode == 0) { frag = at(uSrc, px) * uColor.a; return; }   // copy (with the group's opacity)
+  if (uMode == 1) { vec4 c = at(uSrc, px); vec4 u = c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); vec4 r = clamp(uCM * u + uCO, 0.0, 1.0); frag = vec4(r.rgb * r.a, r.a); return; }   // colour matrix (brightness, saturate, hue-rotate, ...)
+  if (uMode == 2) {   // gaussian blur, one direction
+    float s = max(uSigma, 0.001); int taps = int(min(ceil(s * 3.0), 60.0)); float stp = max(1.0, s * 3.0 / 60.0); vec4 acc = vec4(0.0); float wsum = 0.0;
+    for (int k = -taps; k <= taps; k++) { float x = float(k) * stp; float w = exp(-x * x / (2.0 * s * s)); acc += at(uSrc, px + uDir * x) * w; wsum += w; } frag = acc / wsum; return; }
+  if (uMode == 3) { vec4 src = at(uSrc, px); float a = at(uSrc2, px - uOff).a; vec4 sh = vec4(uColor.rgb * uColor.a, uColor.a) * a; frag = src + sh * (1.0 - src.a); return; }   // drop-shadow under
+  if (uMode == 4) {   // the game's SVG filter #pix: one pixel of each 2x2 block kept, then grown by one (feMorphology dilate)
+    vec4 m = vec4(0.0); float b = uBlock; vec2 cp = vec2(floor(px.x / b), floor((uSize.y - px.y) / b));   // CSS pixels, rows from the top
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { vec2 n = cp + vec2(dx, dy);
+      if (mod(n.x, 2.0) == 1.0 && mod(n.y, 2.0) == 1.0) m = max(m, at(uSrc, vec2((n.x + 0.5) * b, uSize.y - (n.y + 0.5) * b))); }
+    frag = m; return; }
+  frag = vec4(1.0, 0.0, 1.0, 1.0); })";
+static GLuint compile(GLenum t, const char* s);
+static GLuint g_fprog = 0, g_fvao = 0; static GLint fu[16];
+struct Surf { GLuint fbo = 0, tex = 0; };
+static std::vector<Surf> g_pool; static size_t g_poolUsed = 0; static int g_poolW = 0, g_poolH = 0;
+struct Layer { Surf s; GLuint parentFbo; int sx0, sy0, sx1, sy1; };
+static std::vector<Layer> g_layers;
+static GLuint curFbo() { return g_layers.empty() ? 0 : g_layers.back().s.fbo; }
+static Surf takeSurf() { if (g_poolUsed < g_pool.size()) return g_pool[g_poolUsed++];
+  Surf s; glGenTextures(1, &s.tex); glBindTexture(GL_TEXTURE_2D, s.tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g_poolW, g_poolH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glGenFramebuffers(1, &s.fbo); glBindFramebuffer(GL_FRAMEBUFFER, s.fbo); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s.tex, 0);
+  g_pool.push_back(s); g_poolUsed++; return s; }
+static void releaseSurf() { if (g_poolUsed) g_poolUsed--; }   // the last one taken
+static void poolFrame(int w, int h) { g_poolUsed = 0; g_layers.clear(); if (w == g_poolW && h == g_poolH) return;
+  for (auto& s : g_pool) { glDeleteFramebuffers(1, &s.fbo); glDeleteTextures(1, &s.tex); } g_pool.clear(); g_poolW = w; g_poolH = h; }
+static void fsetup() { if (g_fprog) return; g_fprog = glCreateProgram(); GLuint v = compile(GL_VERTEX_SHADER, FVS), f = compile(GL_FRAGMENT_SHADER, FFS); glAttachShader(g_fprog, v); glAttachShader(g_fprog, f); glLinkProgram(g_fprog);
+  GLint ok = 0; glGetProgramiv(g_fprog, GL_LINK_STATUS, &ok); if (!ok) { char log[2048]; glGetProgramInfoLog(g_fprog, 2048, nullptr, log); logLine(std::string("painter filters: ") + log); }
+  const char* names[] = {"uSrc", "uSrc2", "uMode", "uSize", "uCM", "uCO", "uDir", "uSigma", "uColor", "uOff", "uEdge", "uBlock", "uRect"}; for (int k = 0; k < 13; k++) fu[k] = glGetUniformLocation(g_fprog, names[k]);
+  glGenVertexArrays(1, &g_fvao); }
+// one filter pass over the area (sx0..sx1, sy0..sy1 device pixels, y up), from src into dst
+static void fpass(GLuint dstFbo, GLuint src, GLuint src2, int mode, int sx0, int sy0, int sx1, int sy1, const std::function<void()>& uni) {
+  glBindFramebuffer(GL_FRAMEBUFFER, dstFbo); glUseProgram(g_fprog); glBindVertexArray(g_fvao); glEnable(GL_SCISSOR_TEST); glScissor(sx0, sy0, std::max(0, sx1 - sx0), std::max(0, sy1 - sy0));
+  glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, src); glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, src2 ? src2 : src);
+  glUniform1i(fu[0], 0); glUniform1i(fu[1], 3); glUniform1i(fu[2], mode); glUniform2f(fu[3], (float)g_poolW, (float)g_poolH); glUniform1f(fu[10], 0); glUniform4f(fu[12], (float)sx0, (float)sy0, (float)sx1, (float)sy1); uni();
+  glDrawArrays(GL_TRIANGLES, 0, 3); glDisable(GL_SCISSOR_TEST); }
+// the filters (type, count, values...) over a picture of the screen; the result is in the surface returned (one of the pool's)
+static Surf runFilters(Surf in, const float* f, int nf, int sx0, int sy0, int sx1, int sy1, bool edge) {
+  Surf cur = in; size_t k = 0;
+  auto fresh = [&]() { Surf s = takeSurf(); glBindFramebuffer(GL_FRAMEBUFFER, s.fbo); glEnable(GL_SCISSOR_TEST); glScissor(sx0, sy0, std::max(0, sx1 - sx0), std::max(0, sy1 - sy0)); glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT); glDisable(GL_SCISSOR_TEST); return s; };
+  glDisable(GL_BLEND);
+  for (int j = 0; j < nf; j++) { int type = (int)f[k], cnt = (int)f[k + 1]; const float* p = &f[k + 2]; k += 2 + cnt;
+    if (type == 1 && cnt >= 20) { Surf o = fresh(); fpass(o.fbo, cur.tex, 0, 1, sx0, sy0, sx1, sy1, [&] { float M[16]; for (int r = 0; r < 4; r++) for (int c2 = 0; c2 < 4; c2++) M[c2 * 4 + r] = p[r * 5 + c2]; glUniformMatrix4fv(fu[4], 1, GL_FALSE, M); glUniform4f(fu[5], p[4], p[9], p[14], p[19]); }); cur = o; }
+    else if (type == 2 && cnt >= 1) { float s = p[0] * g_dpr; if (s <= 0.01f) continue; Surf a = fresh(); fpass(a.fbo, cur.tex, 0, 2, sx0, sy0, sx1, sy1, [&] { glUniform2f(fu[6], 1, 0); glUniform1f(fu[7], s); glUniform1f(fu[10], edge ? 1.f : 0.f); });
+      Surf b = fresh(); fpass(b.fbo, a.tex, 0, 2, sx0, sy0, sx1, sy1, [&] { glUniform2f(fu[6], 0, 1); glUniform1f(fu[7], s); glUniform1f(fu[10], edge ? 1.f : 0.f); }); cur = b; }
+    else if (type == 3 && cnt >= 7) { float s = p[2] * g_dpr; GLuint blurred = cur.tex;
+      if (s > 0.01f) { Surf a = fresh(); fpass(a.fbo, cur.tex, 0, 2, sx0, sy0, sx1, sy1, [&] { glUniform2f(fu[6], 1, 0); glUniform1f(fu[7], s); }); Surf b = fresh(); fpass(b.fbo, a.tex, 0, 2, sx0, sy0, sx1, sy1, [&] { glUniform2f(fu[6], 0, 1); glUniform1f(fu[7], s); }); blurred = b.tex; }
+      Surf o = fresh(); fpass(o.fbo, cur.tex, blurred, 3, sx0, sy0, sx1, sy1, [&] { glUniform2f(fu[9], p[0] * g_dpr, -p[1] * g_dpr); glUniform4f(fu[8], p[3], p[4], p[5], p[6]); }); cur = o; }
+    else if (type == 4) { Surf o = fresh(); fpass(o.fbo, cur.tex, 0, 4, sx0, sy0, sx1, sy1, [&] { glUniform1f(fu[11], std::max(1.f, std::round(g_dpr))); }); cur = o; } }
+  glEnable(GL_BLEND); return cur; }
+static int filtersLen(const float* c, int nf) { int k = 0; for (int j = 0; j < nf; j++) k += 2 + (int)c[k + 1]; return k; }
+static void screenBox(const float* b, int* sx0, int* sy0, int* sx1, int* sy1) {   // CSS px box (x0 y0 x1 y1, y down) -> device px (y up), within the screen
+  *sx0 = std::max(0, (int)std::floor(b[0] * g_dpr)); *sx1 = std::min(g_poolW, (int)std::ceil(b[2] * g_dpr)); *sy0 = std::max(0, g_poolH - (int)std::ceil(b[3] * g_dpr)); *sy1 = std::min(g_poolH, g_poolH - (int)std::floor(b[1] * g_dpr)); }
+static void bindPainter() { glUseProgram(g_prog); glBindVertexArray(g_vao); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_glyphTex); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, g_gradTex); g_curTex = 0; }
+static void compositeInto(GLuint dstFbo, GLuint tex, float opacity, int sx0, int sy0, int sx1, int sy1) {
+  glEnable(GL_BLEND); glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); fpass(dstFbo, tex, 0, 0, sx0, sy0, sx1, sy1, [&] { glUniform4f(fu[8], 0, 0, 0, opacity); }); }
 
 static GLuint compile(GLenum t, const char* s) { GLuint sh = glCreateShader(t); glShaderSource(sh, 1, &s, nullptr); glCompileShader(sh); GLint ok = 0; glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
   if (!ok) { char log[2048]; glGetShaderInfoLog(sh, 2048, nullptr, log); logLine(std::string("painter shader: ") + log); } return sh; }
@@ -126,10 +197,12 @@ PW_FN(paint) { PW_ARGS(6)
   glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glColorMask(1, 1, 1, 1);
   glClearColor(F(env, a[2]), F(env, a[3]), F(env, a[4]), 1); glClear(GL_COLOR_BUFFER_BIT);
   glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD); glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  fsetup(); poolFrame(dw, dh);
   glUseProgram(g_prog); glUniform2f(g_uView, g_vw, g_vh); glUniform2f(g_uViewF, g_vw, g_vh); glBindVertexArray(g_vao); g_curTex = 0; g_gradN = 0;
   // the gradients first (all rows this frame), then the boxes
   std::vector<int> gradRows; { size_t i = 0; while (i < n) { int op = (int)c[i];
-      if (op == 1) i += 39; else if (op == 2) i += 40; else if (op == 3) i += 44; else if (op == 4) i += 36; else if (op == 5) { int ns5 = (int)c[i + 31]; gradRows.push_back(gradRow(&c[i + 32], ns5)); i += 32 + ns5 * 5 + 5; } else break; } }
+      if (op == 1) i += 39; else if (op == 2) i += 40; else if (op == 3) i += 44; else if (op == 4) i += 36; else if (op == 5) { int ns5 = (int)c[i + 31]; gradRows.push_back(gradRow(&c[i + 32], ns5)); i += 32 + ns5 * 5 + 5; }
+      else if (op == 6) i += 5; else if (op == 7) i += 3 + filtersLen(&c[i + 3], (int)c[i + 2]); else if (op == 8) i += 2 + filtersLen(&c[i + 2], (int)c[i + 1]) + 16 + 8 + 5; else break; } }
   glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, g_gradTex); if (g_gradN) { glPixelStorei(GL_UNPACK_ALIGNMENT, 4); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, g_gradN, GL_RGBA, GL_UNSIGNED_BYTE, g_grad.data()); }
   glUniform1f(g_uGradRows, (float)GROWS);
   glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_glyphTex);
@@ -147,7 +220,7 @@ PW_FN(paint) { PW_ARGS(6)
       clipInto(v, &q[18]);
       float e = s * 3; if (inset) quad(m, bx[0], bx[1], bx[0] + bx[2], bx[1] + bx[3], v); else quad(m, q[0] - e, q[1] - e, q[0] + q[2] + e, q[1] + q[3] + e, v); i += 40; }
     else if (op == 3) {   // picture: m6 x y w h r4 kind id sx sy sw sh tint4 opaque premul nearest repeat... clip5
-      const float* q = &c[i + 17]; int tw = 0, th = 0; GLuint t = textureOf((int)q[8], (int)q[9], &tw, &th); glMain(); glUseProgram(g_prog); glBindVertexArray(g_vao);
+      const float* q = &c[i + 17]; int tw = 0, th = 0; GLuint t = textureOf((int)q[8], (int)q[9], &tw, &th); glMain(); glUseProgram(g_prog); glBindVertexArray(g_vao); glBindFramebuffer(GL_FRAMEBUFFER, curFbo());
       if (t && tw > 0 && th > 0) { useTex(t); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, t); bool nearest = q[20] > 0.5f; glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, nearest ? GL_NEAREST : GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, nearest ? GL_NEAREST : ((int)q[8] == 3 ? GL_LINEAR : GL_LINEAR_MIPMAP_LINEAR));
         V v{}; float hw = q[2] / 2, hh = q[3] / 2; v.rect[0] = q[0] + hw; v.rect[1] = q[1] + hh; v.rect[2] = hw; v.rect[3] = hh; for (int k = 0; k < 4; k++) { v.rad[k] = q[4 + k]; v.fill[k] = q[14 + k]; }
@@ -177,8 +250,33 @@ PW_FN(paint) { PW_ARGS(6)
       v.uv[0] = (float)gradRows[gi++]; clipInto(v, &c[i + 32 + ns5 * 5]);
       // uv.x carries the row: quad() leaves uv alone when none is given
       quad(m, q[0] - 1, q[1] - 1, q[0] + q[2] + 1, q[1] + q[3] + 1, v); i += 32 + ns5 * 5 + 5; }
+    else if (op == 6) {   // a layer starts: what follows goes into a picture of the screen (the box: CSS px x0 y0 x1 y1)
+      flush(); Layer L; L.parentFbo = curFbo(); screenBox(&c[i + 1], &L.sx0, &L.sy0, &L.sx1, &L.sy1); L.s = takeSurf();
+      glBindFramebuffer(GL_FRAMEBUFFER, L.s.fbo); glEnable(GL_SCISSOR_TEST); glScissor(L.sx0, L.sy0, std::max(0, L.sx1 - L.sx0), std::max(0, L.sy1 - L.sy0)); glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT); glDisable(GL_SCISSOR_TEST);
+      g_layers.push_back(L); bindPainter(); i += 5; }
+    else if (op == 7) {   // the layer ends: its filters, then onto what's under it with its opacity
+      flush(); int nf = (int)c[i + 2]; int fl = filtersLen(&c[i + 3], nf);
+      if (!g_layers.empty()) { Layer L = g_layers.back(); g_layers.pop_back(); size_t mark = g_poolUsed;
+        Surf out = runFilters(L.s, &c[i + 3], nf, L.sx0, L.sy0, L.sx1, L.sy1, false); compositeInto(L.parentFbo, out.tex, c[i + 1], L.sx0, L.sy0, L.sx1, L.sy1);
+        g_poolUsed = mark; releaseSurf(); }
+      glBindFramebuffer(GL_FRAMEBUFFER, curFbo()); bindPainter(); i += 3 + fl; }
+    else if (op == 8) {   // backdrop-filter: what's drawn so far, filtered, cut to the box (m16 x y w h r4 clip5 after the filters)
+      flush(); int nf = (int)c[i + 1]; int fl = filtersLen(&c[i + 2], nf); const float* bm = &c[i + 2 + fl]; const float* q = bm + 16;
+      // the box on screen (its corners through the matrix), a little more for the blur to read from
+      float xs[4] = {q[0], q[0] + q[2], q[0] + q[2], q[0]}, ys[4] = {q[1], q[1], q[1] + q[3], q[1] + q[3]}; float bb[4] = {1e9f, 1e9f, -1e9f, -1e9f}; bool ok = true;
+      for (int k = 0; k < 4; k++) { float W = bm[3] * xs[k] + bm[7] * ys[k] + bm[15]; if (W <= 1e-5f) { ok = false; break; } float X = (bm[0] * xs[k] + bm[4] * ys[k] + bm[12]) / W, Y = (bm[1] * xs[k] + bm[5] * ys[k] + bm[13]) / W; bb[0] = std::min(bb[0], X); bb[1] = std::min(bb[1], Y); bb[2] = std::max(bb[2], X); bb[3] = std::max(bb[3], Y); }
+      if (ok) { float ext = 0; { size_t k = 0; for (int j = 0; j < nf; j++) { int t = (int)c[i + 2 + k], cnt = (int)c[i + 3 + k]; if (t == 2) ext += c[i + 4 + k] * 3; if (t == 3) ext += c[i + 6 + k] * 3 + std::fabs(c[i + 4 + k]) + std::fabs(c[i + 5 + k]); k += 2 + cnt; } }
+        float rb[4] = {bb[0] - ext - 2, bb[1] - ext - 2, bb[2] + ext + 2, bb[3] + ext + 2}; int sx0, sy0, sx1, sy1; screenBox(rb, &sx0, &sy0, &sx1, &sy1);
+        if (sx1 > sx0 && sy1 > sy0) { size_t mark = g_poolUsed; Surf cp = takeSurf(); GLuint src = curFbo();
+          glBindFramebuffer(GL_READ_FRAMEBUFFER, src); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, cp.fbo); glBlitFramebuffer(sx0, sy0, sx1, sy1, sx0, sy0, sx1, sy1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+          Surf out = runFilters(cp, &c[i + 2], nf, sx0, sy0, sx1, sy1, true);
+          glBindFramebuffer(GL_FRAMEBUFFER, src); bindPainter(); glEnable(GL_BLEND); glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+          V v{}; float hw = q[2] / 2, hh = q[3] / 2; v.rect[0] = q[0] + hw; v.rect[1] = q[1] + hh; v.rect[2] = hw; v.rect[3] = hh; for (int k = 0; k < 4; k++) v.rad[k] = q[4 + k]; v.param[2] = 6; clipInto(v, &q[8]);
+          useTex(out.tex); quad(bm, q[0] - 1, q[1] - 1, q[0] + q[2] + 1, q[1] + q[3] + 1, v); flush(); g_poolUsed = mark; } }
+      glBindFramebuffer(GL_FRAMEBUFFER, curFbo()); bindPainter(); i += 2 + fl + 16 + 8 + 5; }
     else break; }
-  flush(); glBindVertexArray(0); glDisable(GL_BLEND);
+  flush(); while (!g_layers.empty()) { Layer L = g_layers.back(); g_layers.pop_back(); compositeInto(L.parentFbo, L.s.tex, 1, L.sx0, L.sy0, L.sx1, L.sy1); }
+  glBindFramebuffer(GL_FRAMEBUFFER, 0); glBindVertexArray(0); glDisable(GL_BLEND);
   return undef(env); }
 void bindPaint(Exports& x) { x.fn("paint", paint); }
 }

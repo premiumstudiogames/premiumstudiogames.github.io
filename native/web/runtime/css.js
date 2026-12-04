@@ -155,7 +155,7 @@ const PROPS = [
  ['border-inline-start-width', 0, ''], ['border-inline-start-style', 0, ''], ['border-inline-start-color', 0, ''], ['border-inline-end-width', 0, ''], ['border-inline-end-style', 0, ''], ['border-inline-end-color', 0, ''],
  ['border-top-left-radius', 0, '0'], ['border-top-right-radius', 0, '0'], ['border-bottom-right-radius', 0, '0'], ['border-bottom-left-radius', 0, '0'],
  ['outline-width', 0, 'medium'], ['outline-style', 0, 'none'], ['outline-color', 0, 'currentcolor'], ['outline-offset', 0, '0'],
- ['overflow-x', 0, 'visible'], ['overflow-y', 0, 'visible'], ['text-overflow', 0, 'clip'], ['line-clamp', 0, 'none'], ['scrollbar-width', 0, 'auto'],
+ ['overflow-x', 0, 'visible'], ['overflow-y', 0, 'visible'], ['text-overflow', 0, 'clip'], ['line-clamp', 0, 'none'], ['scrollbar-width', 0, 'auto'], ['scrollbar-color', 1, 'auto'], ['scrollbar-gutter', 0, 'auto'],
  ['flex-direction', 0, 'row'], ['flex-wrap', 0, 'nowrap'], ['flex-grow', 0, '0'], ['flex-shrink', 0, '1'], ['flex-basis', 0, 'auto'], ['order', 0, '0'],
  ['justify-content', 0, 'normal'], ['align-items', 0, 'normal'], ['align-self', 0, 'auto'], ['align-content', 0, 'normal'], ['justify-items', 0, 'legacy'], ['justify-self', 0, 'auto'], ['row-gap', 0, 'normal'], ['column-gap', 0, 'normal'],
  ['grid-template-columns', 0, 'none'], ['grid-template-rows', 0, 'none'], ['grid-template-areas', 0, 'none'], ['grid-auto-flow', 0, 'row'], ['grid-auto-rows', 0, 'auto'], ['grid-auto-columns', 0, 'auto'],
@@ -269,7 +269,7 @@ input[type=color]{width:50px;height:27px;padding:1px 2px;border:1px solid #76767
 input[type=hidden]{display:none} option{display:block} img{display:inline} a{color:#0000ee;cursor:pointer} label{cursor:default}
 fieldset{margin:0 2px;padding:.35em .75em .625em;border:2px groove #c0c0c0} legend{padding:0 2px} summary{display:list-item;cursor:pointer} dialog:not([open]){display:none}
 dialog{position:absolute;left:0;right:0;margin:auto;border:solid;padding:1em;background:white;color:black;width:fit-content;height:fit-content}
-progress{display:inline-block;width:10em;height:1em} audio,video{display:none} br{display:inline} svg{display:inline;width:300px;height:150px}`;
+progress{display:inline-block;width:10em;height:1em} audio,video{display:none} br{display:inline} svg{display:inline}`;
 let uaSheet = null;
 function collect(el) {   // matching rules, in cascade order (later wins)
   const out = []; const add = list => { if (!list) return; for (const r of list) if (!r.sel.pe && G.__sel.matchSel(el, r.sel)) out.push(r); };

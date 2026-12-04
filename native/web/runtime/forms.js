@@ -94,5 +94,33 @@
   // showPicker() opens the same pop-ups
   const IP = G.HTMLInputElement && G.HTMLInputElement.prototype; if (IP) IP.showPicker = function () { if (this.type === 'color') G.__pwOpenColor(this); else if (this.type === 'file') G.__pwOpenFile(this); };
   const SP = G.HTMLSelectElement && G.HTMLSelectElement.prototype; if (SP) SP.showPicker = function () { G.__pwOpenSelect(this); };
+
+  // ---- scrollbars (classic, like Chrome on Windows): the track, the arrow buttons, the thumb; dragged, clicked, its buttons held
+  const sbEls = new Set(); let sbDrag = null;
+  G.__pwScrollbars = (b, M, clip, op, rect) => {
+    const el = b.el, sw = b.sbw; if (!sw || !el) return; const cs = b.cs, P = G.__paint, Cc = G.__css; const rtl = cs.direction === 'rtl';
+    const x = rtl ? b.px + b.bl : b.px + b.w - b.br - sw, y = b.py + b.bt, h = b.h - b.bt - b.bb; if (h <= 0) return;
+    let thumbC = [.757, .757, .757, 1], trackC = [.945, .945, .945, 1]; const sc = cs.scrollbarColor;
+    if (sc && sc !== 'auto') { const p = Cc.splitSpaces(sc); if (p.length >= 2) { thumbC = Cc.color(p[0], cs.color) || thumbC; trackC = Cc.color(p[1], cs.color) || trackC; } }
+    const thin = cs.scrollbarWidth === 'thin', btn = thin ? 0 : Math.min(sw, h / 3); const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k, c[3] * op];
+    rect(M, x, y, sw, h, [0, 0, 0, 0], mul(trackC, 1), 0, null, clip);
+    const content = (b.ch || 0) + b.pt + b.pb, view = h, maxS = Math.max(0, content - view); const ty = y + btn, th = Math.max(0, h - 2 * btn);
+    const thumbH = Math.min(th, Math.max(Math.min(18, th), th * view / Math.max(view, content))), thumbY = ty + (maxS > 0 ? (el._sy || 0) / maxS * (th - thumbH) : 0);
+    const hot = sbDrag && sbDrag.el === el ? .78 : el._sbHover === 'thumb' ? .88 : 1; const ins = thin ? 2 : 2;
+    if (maxS > 0 || cs.overflowY === 'scroll') rect(M, x + ins, thumbY, sw - 2 * ins, thumbH, [0, 0, 0, 0], mul(thumbC, hot), 0, null, clip);
+    if (btn > 0 && P.chevron) { const ac = maxS > 0 ? [.31, .31, .31, op] : [.64, .64, .64, op]; P.chevron(M, x + sw / 2, y + btn / 2, sw * .5, ac, clip, true); P.chevron(M, x + sw / 2, y + h - btn / 2, sw * .5, ac, clip, false); }
+    el._sbGeom = M ? null : { x, y, w: sw, h, btn, ty, th, thumbY, thumbH, maxS, view }; sbEls.add(el); };
+  const sbAt = (cx, cy) => { for (const el of sbEls) { const g = el._sbGeom; if (!el.isConnected || !g || !el._box || !el._box.sbw) { sbEls.delete(el); continue; } if (cx >= g.x && cx < g.x + g.w && cy >= g.y && cy < g.y + g.h) return el; } return null; };
+  let sbRepeat = null;
+  Promise.resolve().then(() => {   // window's events exist once env.js has run
+  G.addEventListener('mousedown', e => { if (e.button !== 0) return; const el = sbAt(e.clientX, e.clientY); if (!el) return; const g = el._sbGeom; e.preventDefault(); e.stopImmediatePropagation();
+    const by = amount => { el.scrollTop = (el.scrollTop || 0) + amount; el.dispatchEvent(new G.Event('scroll')); };
+    const hold = amount => { by(amount); clearTimeout(sbRepeat); const again = () => { by(amount); sbRepeat = setTimeout(again, 50); }; sbRepeat = setTimeout(again, 400); };
+    if (e.clientY < g.ty) hold(-40); else if (e.clientY >= g.ty + g.th) hold(40);
+    else if (e.clientY < g.thumbY) hold(-g.view * .875); else if (e.clientY >= g.thumbY + g.thumbH) hold(g.view * .875);
+    else sbDrag = { el, y0: e.clientY, s0: el.scrollTop || 0, k: g.maxS / Math.max(1, g.th - g.thumbH) }; }, true);
+  G.addEventListener('mousemove', e => { if (sbDrag) { if (!(e.buttons & 1)) { sbDrag = null; return; } sbDrag.el.scrollTop = sbDrag.s0 + (e.clientY - sbDrag.y0) * sbDrag.k; sbDrag.el.dispatchEvent(new G.Event('scroll')); e.stopImmediatePropagation(); return; }
+    for (const el of sbEls) { const g = el._sbGeom; const on = g && e.clientX >= g.x && e.clientX < g.x + g.w && e.clientY >= g.thumbY && e.clientY < g.thumbY + g.thumbH ? 'thumb' : null; if (el._sbHover !== on) { el._sbHover = on; if (G.__pwInvalidate) G.__pwInvalidate(); } } }, true);
+  G.addEventListener('mouseup', e => { clearTimeout(sbRepeat); if (sbDrag) { sbDrag = null; e.stopImmediatePropagation(); } }, true); });
   G.__pwClosePopup = closePopup;
 })();

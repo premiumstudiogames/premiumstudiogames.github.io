@@ -19,6 +19,8 @@ struct Ctx {
   GLuint def() const { return aa ? msFbo : fbo; }
 };
 static std::unordered_map<int, Ctx> g_ctx; static int g_next = 1, g_curId = 0;
+static long g_tex = 0, g_buf = 0;
+std::string statsGL() { return "gl " + std::to_string(g_ctx.size()) + " tex " + std::to_string(g_tex) + " buf " + std::to_string(g_buf); }
 static Ctx* cur() { auto it = g_ctx.find(g_curId); return it == g_ctx.end() ? nullptr : &it->second; }
 
 static void buildBuffer(Ctx& x) {
@@ -229,8 +231,8 @@ PW_FN(getError) { return inum(env, (int)glGetError()); }
 // object names
 #define GEN(name, gl) PW_FN(name) { GLuint i = 0; gl(1, &i); return inum(env, (int)i); }
 #define DEL(name, gl) PW_FN(name) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) gl(1, &i); return undef(env); }
-GEN(createBuffer, glGenBuffers) GEN(createTexture, glGenTextures) GEN(createFramebuffer, glGenFramebuffers) GEN(createRenderbuffer, glGenRenderbuffers) GEN(createVertexArray, glGenVertexArrays) GEN(createQuery, glGenQueries) GEN(createSampler, glGenSamplers)
-DEL(deleteBuffer, glDeleteBuffers) DEL(deleteTexture, glDeleteTextures) DEL(deleteFramebuffer, glDeleteFramebuffers) DEL(deleteRenderbuffer, glDeleteRenderbuffers) DEL(deleteVertexArray, glDeleteVertexArrays) DEL(deleteQuery, glDeleteQueries) DEL(deleteSampler, glDeleteSamplers)
+PW_FN(createBuffer) { GLuint i = 0; glGenBuffers(1, &i); g_buf++; return inum(env, (int)i); } PW_FN(createTexture) { GLuint i = 0; glGenTextures(1, &i); g_tex++; return inum(env, (int)i); } GEN(createFramebuffer, glGenFramebuffers) GEN(createRenderbuffer, glGenRenderbuffers) GEN(createVertexArray, glGenVertexArrays) GEN(createQuery, glGenQueries) GEN(createSampler, glGenSamplers)
+PW_FN(deleteBuffer) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) { glDeleteBuffers(1, &i); g_buf--; } return undef(env); } PW_FN(deleteTexture) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) { glDeleteTextures(1, &i); g_tex--; } return undef(env); } DEL(deleteFramebuffer, glDeleteFramebuffers) DEL(deleteRenderbuffer, glDeleteRenderbuffers) DEL(deleteVertexArray, glDeleteVertexArrays) DEL(deleteQuery, glDeleteQueries) DEL(deleteSampler, glDeleteSamplers)
 PW_FN(deleteShader) { PW_ARGS(1) glDeleteShader(U(env, a[0])); return undef(env); }
 PW_FN(deleteProgram) { PW_ARGS(1) glDeleteProgram(U(env, a[0])); return undef(env); }
 // the rest: plain numbers in, nothing out

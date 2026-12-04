@@ -31,6 +31,8 @@ void logLine(const std::string& s) { if (g_logf) { std::fprintf(g_logf, "%s\n", 
 
 // ---- pictures
 static std::unordered_map<int, Image> g_img; static int g_imgNext = 1;
+std::string statsCanvas(); std::string statsGL();
+static std::string statsImages() { size_t b = 0; for (auto& kv : g_img) b += kv.second.px.size(); return "img " + std::to_string(g_img.size()) + " (" + std::to_string(b >> 20) + "MB)"; }
 Image* image(int id) { auto it = g_img.find(id); return it == g_img.end() ? nullptr : &it->second; }
 int imageNew(int w, int h, const uint8_t* rgba) { int id = g_imgNext++; Image& m = g_img[id]; m.w = w; m.h = h; m.px.assign(rgba, rgba + (size_t)w * h * 4); return id; }
 unsigned textureOf(int kind, int id, int* w, int* h) {
@@ -262,12 +264,13 @@ PW_FN(openFiles) { PW_ARGS(3) std::string desc = S(env, a[0]), pats = S(env, a[1
   if (relative) SDL_SetRelativeMouseMode(SDL_TRUE); SDL_FlushEvents(SDL_KEYDOWN, SDL_MOUSEBUTTONUP);
   if (out.empty()) { napi_value n; napi_get_null(env, &n); return n; }
   napi_value arr; napi_create_array_with_length(env, out.size(), &arr); for (size_t i = 0; i < out.size(); i++) napi_set_element(env, arr, (uint32_t)i, str(env, out[i])); return arr; }
+PW_FN(stats) { return str(env, statsCanvas() + " " + statsImages() + " " + statsGL()); }
 PW_FN(now) { using namespace std::chrono; return num(env, duration<double, std::milli>(steady_clock::now().time_since_epoch()).count()); }
 
 void bindMain(Exports& x) {
   x.fn("init", init); x.fn("size", size); x.fn("poll", poll); x.fn("pads", pads); x.fn("rumble", rumble); x.fn("present", present); x.fn("vsync", vsync); x.fn("pointerLock", pointerLock);
   x.fn("cursor", cursor); x.fn("title", title); x.fn("fullscreen", fullscreen); x.fn("clipboard", clipboard); x.fn("quit", quit); x.fn("log", log); x.fn("openUrl", openUrl);
-  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
+  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("stats", stats); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
 }
 }
 

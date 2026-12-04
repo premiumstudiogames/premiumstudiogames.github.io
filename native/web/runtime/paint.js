@@ -16,6 +16,49 @@ function shadow(m, x, y, w, h, r, col, blur, inset, box, clip) { cmds.push(2); p
 function image(m, x, y, w, h, r, kind, id, sx, sy, sw, sh, tint, opaque, premul, nearest, repeat, clip) { if (!id || w <= 0 || h <= 0) return; cmds.push(3); pushM(m); cmds.push(x, y, w, h, r[0], r[1], r[2], r[3], kind, id, sx, sy, sw, sh, tint[0], tint[1], tint[2], tint[3], opaque ? 1 : 0, premul ? 1 : 0, nearest ? 1 : 0, repeat ? 1 : 0); pushClip(clip); }
 function text(m, x, y, cs, s, col, rtl, blur, clip) { if (!s || col[3] <= 0) return; cmds.push(4); pushM(m); cmds.push(x, y, cs.fontSize, col[0], col[1], col[2], col[3], S(s), S(cs.fontFamily), cs.fontWeightN, cs.fontStyle === 'italic' || cs.fontStyle === 'oblique' ? 1 : 0, cs.letterSpacingN, rtl ? 1 : 0, blur || 0); pushClip(clip); }
 function gradient(m, x, y, w, h, r, kind, g, opacity, stops, clip) { if (w <= 0 || h <= 0 || !stops.length) return; cmds.push(5); pushM(m); cmds.push(x, y, w, h, r[0], r[1], r[2], r[3], kind, g[0], g[1], g[2], g[3], opacity, stops.length / 5); for (const v of stops) cmds.push(v); pushClip(clip); }
+
+// ---- filter / backdrop-filter: a list for the painter (type, count, values): 1 colour matrix (4x5), 2 blur (sigma),
+// 3 drop-shadow (dx dy sigma r g b a), 4 the pixel filter (an SVG <filter> like the game's #pix)
+const fCache = new Map();
+function filterList(s, cs) {
+  if (!s || s === 'none') return null; const key = s + '|' + (cs.color || []).join(','); let r = fCache.get(key); if (r !== undefined) return r; r = [];
+  const ctx = cs._ctx || { em: cs.fontSize, rem: 16, vw: G.innerWidth, vh: G.innerHeight }; const L = v => len(C().lengthOf(v, ctx), 0);
+  const amt = (v, d) => { if (v === undefined || v === '') return d; v = String(v).trim(); return /%$/.test(v) ? parseFloat(v) / 100 : parseFloat(v); };
+  let mat = null; const I = () => [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+  const mul = (B, A) => { const o = new Array(20); for (let r2 = 0; r2 < 4; r2++) { for (let c = 0; c < 5; c++) { let v = 0; for (let k = 0; k < 4; k++) v += B[r2 * 5 + k] * A[k * 5 + c]; if (c === 4) v += B[r2 * 5 + 4]; o[r2 * 5 + c] = v; } } return o; };
+  const push = M => { mat = mat ? mul(M, mat) : M; };
+  const flush = () => { if (mat) { r.push(1, 20, ...mat); mat = null; } };
+  const re = /([a-z-]+)\(((?:[^()]|\([^()]*\))*)\)/g; let m;
+  while ((m = re.exec(s))) { const f = m[1], a = m[2].trim();
+    if (f === 'brightness') { const b = amt(a, 1); push([b, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, 1, 0]); }
+    else if (f === 'contrast') { const c = amt(a, 1), o = .5 - .5 * c; push([c, 0, 0, 0, o, 0, c, 0, 0, o, 0, 0, c, 0, o, 0, 0, 0, 1, 0]); }
+    else if (f === 'opacity') { const o = Math.min(1, amt(a, 1)); push([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, o, 0]); }
+    else if (f === 'invert') { const v = Math.min(1, amt(a, 1)), k = 1 - 2 * v; push([k, 0, 0, 0, v, 0, k, 0, 0, v, 0, 0, k, 0, v, 0, 0, 0, 1, 0]); }
+    else if (f === 'grayscale') { const g = 1 - Math.min(1, amt(a, 1)); push([.2126 + .7874 * g, .7152 - .7152 * g, .0722 - .0722 * g, 0, 0, .2126 - .2126 * g, .7152 + .2848 * g, .0722 - .0722 * g, 0, 0, .2126 - .2126 * g, .7152 - .7152 * g, .0722 + .9278 * g, 0, 0, 0, 0, 0, 1, 0]); }
+    else if (f === 'sepia') { const g = 1 - Math.min(1, amt(a, 1)); push([.393 + .607 * g, .769 - .769 * g, .189 - .189 * g, 0, 0, .349 - .349 * g, .686 + .314 * g, .168 - .168 * g, 0, 0, .272 - .272 * g, .534 - .534 * g, .131 + .869 * g, 0, 0, 0, 0, 0, 1, 0]); }
+    else if (f === 'saturate') { const v = amt(a, 1); push([.213 + .787 * v, .715 - .715 * v, .072 - .072 * v, 0, 0, .213 - .213 * v, .715 + .285 * v, .072 - .072 * v, 0, 0, .213 - .213 * v, .715 - .715 * v, .072 + .928 * v, 0, 0, 0, 0, 0, 1, 0]); }
+    else if (f === 'hue-rotate') { let d = parseFloat(a) || 0; if (/turn$/.test(a)) d *= 360; else if (/rad$/.test(a)) d *= 180 / Math.PI; else if (/grad$/.test(a)) d *= .9; const t = d * Math.PI / 180, c = Math.cos(t), n = Math.sin(t);
+      push([.213 + c * .787 - n * .213, .715 - c * .715 - n * .715, .072 - c * .072 + n * .928, 0, 0, .213 - c * .213 + n * .143, .715 + c * .285 + n * .140, .072 - c * .072 - n * .283, 0, 0, .213 - c * .213 - n * .787, .715 - c * .715 + n * .715, .072 + c * .928 + n * .072, 0, 0, 0, 0, 0, 1, 0]); }
+    else if (f === 'blur') { flush(); const b = a ? L(a) : 0; if (b > 0) r.push(2, 1, b); }
+    else if (f === 'drop-shadow') { flush(); const toks = C().splitSpaces(a); const nums = [], cols = []; for (const t of toks) (/^[-+]?(\d|\.\d)/.test(t) || /^(calc|min|max)\(/.test(t) ? nums : cols).push(t);
+      const col = cols.length ? C().color(cols.join(' '), cs.color) : cs.color; r.push(3, 7, L(nums[0] || '0'), L(nums[1] || '0'), L(nums[2] || '0') / 2, col[0], col[1], col[2], col[3]); }
+    else if (f === 'url') { flush(); const id = a.replace(/^['"]?#?|['"]?$/g, ''); const fe = G.document.getElementById(id); if (fe && fe.querySelector && fe.querySelector('femorphology,feMorphology') && fe.querySelector('fetile,feTile')) r.push(4, 0); } }
+  flush(); if (!r.length) r = null; if (fCache.size > 2000) fCache.clear(); fCache.set(key, r); return r; }
+function filterReach(f) { let e = 0; for (let k = 0; k < f.length;) { const t = f[k], n = f[k + 1]; if (t === 2) e += f[k + 2] * 3; else if (t === 3) e += f[k + 4] * 3 + Math.abs(f[k + 2]) + Math.abs(f[k + 3]); else if (t === 4) e += 2; k += 2 + n; } return e; }
+// the part of the screen a box and what's inside it covers (CSS px); the whole screen when it can't be told
+function screenBounds(b0) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n = 0; const st = [b0];
+  while (st.length) { const b = st.pop(); if (++n > 600) return null; if (!b.cs || b.cs.display === 'none') continue;
+    if (b.w > 0 || b.h > 0) { const m = b._m; let pts = [[b.px, b.py], [b.px + b.w, b.py], [b.px + b.w, b.py + b.h], [b.px, b.py + b.h]];
+      if (b.inlineBox && b.frags) pts = b.frags.flatMap(f => [[b.px + f.x, b.py + f.y], [b.px + f.x + f.w, b.py + f.y + f.h]]);
+      for (const [x, y] of pts) { let X = x, Y = y; if (m) { const p = Lay().project(m, x, y); if (!(p[2] > 1e-6)) return null; X = p[0]; Y = p[1]; } if (X < x0) x0 = X; if (Y < y0) y0 = Y; if (X > x1) x1 = X; if (Y > y1) y1 = Y; } }
+    if (b.lines) for (const L of b.lines) for (const it of L.items) if (it.cs) { const m = b._m, fs = it.cs.fontSize || 16; for (const [x, y] of [[b.px + it.x, b.py + it.y - fs], [b.px + it.x + (it.w || 0), b.py + it.y + fs * .5]]) { let X = x, Y = y; if (m) { const p = Lay().project(m, x, y); if (!(p[2] > 1e-6)) return null; X = p[0]; Y = p[1]; } if (X < x0) x0 = X; if (Y < y0) y0 = Y; if (X > x1) x1 = X; if (Y > y1) y1 = Y; } }
+    for (const k of b.kids || []) if (k.kind !== 'text' && k.kind !== 'br') st.push(k); }
+  return x0 <= x1 ? [x0, y0, x1, y1] : null; }
+function layerBegin(b, f) { const e = filterReach(f) + 12; const sb = screenBounds(b); const W = G.innerWidth, H = G.innerHeight;
+  const r = sb ? [Math.max(0, sb[0] - e), Math.max(0, sb[1] - e), Math.min(W, sb[2] + e), Math.min(H, sb[3] + e)] : [0, 0, W, H]; cmds.push(6, r[0], r[1], r[2], r[3]); }
+function layerEnd(f) { cmds.push(7, 1, countF(f)); for (const v of f) cmds.push(v); }
+function countF(f) { let n = 0; for (let k = 0; k < f.length; k += 2 + f[k + 1]) n++; return n; }
+function backdrop(b, cs, M, clip, f) { cmds.push(8, countF(f)); for (const v of f) cmds.push(v); pushM(M); const r = radii(b, cs); cmds.push(b.px, b.py, b.w, b.h, r[0], r[1], r[2], r[3]); pushClip(clip); }
 // ---- radii (fitted to the box like browsers do)
 function radii(b, cs) { const w = b.w, h = b.h; let tl = len(cs.rTopLeft[0], w), tr = len(cs.rTopRight[0], w), br = len(cs.rBottomRight[0], w), bl = len(cs.rBottomLeft[0], w);
   const f = Math.min(1, w / Math.max(1e-6, tl + tr), w / Math.max(1e-6, bl + br), h / Math.max(1e-6, tl + bl), h / Math.max(1e-6, tr + br)); return [tl * f, tr * f, br * f, bl * f]; }
@@ -132,6 +175,9 @@ function ctxWalk(sc, m, clip, op, visit) {
   const myOp = op * cs.opacity; if (myOp <= 0.001 && cs.opacity < 1) return;
   // layers inside this stacking context
   const layers = []; collectLayers(sc, layers, true);
+  const fl = filterList(cs.filter, cs), bd = cs.backdropFilter && cs.backdropFilter !== 'none' ? filterList(cs.backdropFilter, cs) : null;
+  if (bd) visit(sc, M, clip, myOp, 'backdrop', bd);
+  if (fl) visit(sc, M, clip, myOp, 'begin', fl);
   visit(sc, M, clip, myOp, 'self');
   const own = childClip(sc, M, clip);
   const neg = layers.filter(l => l.z < 0).sort((a, b) => a.z - b.z), zero = layers.filter(l => l.z === 0 && l.ctx !== 'auto' || l.z === 0 && l.ctx === 'auto'), pos = layers.filter(l => l.z > 0).sort((a, b) => a.z - b.z);
@@ -139,6 +185,7 @@ function ctxWalk(sc, m, clip, op, visit) {
   flowWalk(sc, M, own, myOp, visit, true);
   for (const l of zero.filter(l => l.z === 0)) ctxWalk(l.b, l.m(M), l.clip(own, clip), myOp, visit);
   for (const l of pos) ctxWalk(l.b, l.m(M), l.clip(own, clip), myOp, visit);
+  if (fl) visit(sc, M, clip, myOp, 'end', fl);
 }
 // boxes that are positioned or make their own stacking context, below sc (not inside other contexts)
 function collectLayers(b, out, top) { for (const k of b.kids || []) { if (!k.cs || k.kind === 'text' || k.kind === 'br' || !k.on && !k.inlineBox && k.w === undefined) continue; if (k.cs.visibility === 'collapse') continue;
@@ -165,8 +212,9 @@ function flowWalk(b, M, clip, op, visit, isRoot) {
   visit(b, M, b._clipOut !== undefined ? b._clipOut : clip, op, 'content'); }
 
 // ---------------------------------------------------------------- painting one box
-function paintBox(b, M, clip, op, what) {
+function paintBox(b, M, clip, op, what, f) {
   const cs = b.cs; if (!cs) return; const el = b.el;
+  if (what === 'begin') { layerBegin(b, f); return; } if (what === 'end') { layerEnd(f); return; } if (what === 'backdrop') { if (b.on && cs.visibility !== 'hidden') backdrop(b, cs, M, clip, f); return; }
   if (what === 'self') { if (cs.visibility === 'hidden' || !b.on && !b.inlineBox) return;
     if (b.inlineBox) { for (const f of b.frags || []) paintDecor({ px: b.px + f.x, py: b.py + f.y, w: f.w, h: f.h, bt: b.bt, bb: b.bb, bl: b.bl, br: b.br, hx: b.hx, hy: b.hy, pl: b.pl, pt: b.pt }, cs, M, clip, op); return; }
     paintDecor(b, cs, M, clip, op); return; }
@@ -194,7 +242,11 @@ function paintText(b, M, clip, op) {
     if (ell && x + w > right + .5 && owner.direction !== 'rtl') { if (x >= right) continue; const avail = right - x - Lay().measure(cs, '…', false); let cut = ''; for (const ch of s) { if (Lay().measure(cs, cut + ch, false) > avail) break; cut += ch; } s = cut + '…'; }
     if (ell && x < left - .5 && owner.direction === 'rtl') { if (x + w <= left) continue; s = '…' + s; }
     const col = mulA(cs.color, op); const sh = shadows(cs.textShadow, cs, true);
-    for (let i = sh.length - 1; i >= 0; i--) { const t = sh[i]; const c = mulA(colorOf(t.color, cs), op); text(M, x + t.x, y + t.y, cs, s, c, rtl, t.blur, clip); }
+    for (let i = sh.length - 1; i >= 0; i--) { const t = sh[i]; const c = mulA(colorOf(t.color, cs), op);
+      if (t.blur > 0.3) { const sg = t.blur / 2, e = sg * 3 + 2, fs = cs.fontSize; let r = [x + t.x - e, y + t.y - fs * 1.2 - e, x + t.x + w + e, y + t.y + fs * .5 + e];   // a blurred shadow: the run alone in a layer, blurred
+        if (M) { const pts = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(([px, py]) => Lay().project(M, px, py)); r = pts.some(p => !(p[2] > 1e-6)) ? [0, 0, G.innerWidth, G.innerHeight] : [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
+        cmds.push(6, Math.max(0, r[0]), Math.max(0, r[1]), Math.min(G.innerWidth, r[2]), Math.min(G.innerHeight, r[3])); text(M, x + t.x, y + t.y, cs, s, c, rtl, 0, clip); cmds.push(7, 1, 1, 2, 1, sg); }
+      else text(M, x + t.x, y + t.y, cs, s, c, rtl, 0, clip); }
     if (cs.textStrokeN > 0) { const sc = mulA(cs.textStrokeC, op); const d = cs.textStrokeN * .5; for (const [dx, dy] of [[-d, 0], [d, 0], [0, -d], [0, d]]) text(M, x + dx, y + dy, cs, s, sc, rtl, 0, clip); }
     text(M, x, y, cs, s, col, rtl, 0, clip);
     if (cs.textDecorationLine === 'underline' || it.ul) rect(M, x, y + cs.fontSize * .12, w, Math.max(1, cs.fontSize / 14), [0, 0, 0, 0], col, 0, null, clip); } }
@@ -211,7 +263,7 @@ function paintReplaced(b, cs, M, clip, op) {
     case 'svg': { const id = G.__pwSvg ? G.__pwSvg(el, w, h, cs) : 0; if (id) image(M, x, y, w, h, [0, 0, 0, 0], 1, id, 0, 0, Math.max(1, Math.round(w * (G.devicePixelRatio || 1))), Math.max(1, Math.round(h * (G.devicePixelRatio || 1))), [op, op, op, op], false, false, false, false, clip); return; }
     case 'input': return paintInput(b, cs, M, clip, op, x, y, w, h);
     case 'select': { const o = el.options[el.selectedIndex]; const t = o ? o.textContent.trim() : ''; const rtl = cs.direction === 'rtl'; const lh = Lay().lineHeightOf(cs); const m = Lay().metrics(cs); const base = y + (h - lh) / 2 + (lh - (m[0] + m[1]) * cs.fontSize) / 2 + m[0] * cs.fontSize;
-      const tw = Lay().measure(cs, t, Lay().RTL_RE.test(t)); text(M, rtl ? x + w - tw - 2 : x + 2, base, cs, t, mulA(cs.color, op), Lay().RTL_RE.test(t), 0, clip); text(M, rtl ? x + 2 : x + w - cs.fontSize * .8, base, cs, '▾', mulA(cs.color, op * .8), false, 0, clip); return; }
+      const tw = Lay().measure(cs, t, Lay().RTL_RE.test(t)); text(M, rtl ? x + w - tw - 2 : x + 2, base, cs, t, mulA(cs.color, op), Lay().RTL_RE.test(t), 0, clip); chevron(M, rtl ? x + 8 : x + w - 8, y + h / 2, Math.max(7, cs.fontSize * .55), mulA(cs.color, op), clip); return; }
     case 'textarea': { const v = el.value || ''; const lh = Lay().lineHeightOf(cs); const m = Lay().metrics(cs); let yy = y + (lh - (m[0] + m[1]) * cs.fontSize) / 2 + m[0] * cs.fontSize; const sy = el._sy || 0;
       for (const line of (v || el.placeholder || '').split('\n')) { const c = v ? cs.color : [cs.color[0], cs.color[1], cs.color[2], cs.color[3] * .5]; text(M, x, yy - sy, cs, line, mulA(c, op), Lay().RTL_RE.test(line), 0, intersect(clip, [x, y, x + w, y + h, 0])); yy += lh; }
       if (G.document._focus === el && G.__pwCaretOn) { const lines = v.split('\n'); const last = lines[lines.length - 1]; rect(M, x + Lay().measure(cs, last, false), yy - lh - m[0] * cs.fontSize - sy, 1, cs.fontSize * 1.1, [0, 0, 0, 0], mulA(cs.color, op), 0, null, clip); } return; }
@@ -238,11 +290,16 @@ function paintInput(b, cs, M, clip, op, x, y, w, h) {
   if (G.document._focus === el && G.__pwCaretOn) { const before = (t === 'password' ? '•'.repeat(el.selectionStart || 0) : (el.value || '').slice(0, el.selectionStart ?? (el.value || '').length)); let cx = Lay().RTL_RE.test(s) ? tx + tw - Lay().measure(cs, before, true) : tx + Lay().measure(cs, before, false); if (ph) cx = cs.direction === 'rtl' || al === 'right' ? tx + tw : al === 'center' ? x + w / 2 : x;
     rect(M, cx, base - m[0] * cs.fontSize, 1, (m[0] + m[1]) * cs.fontSize, [0, 0, 0, 0], mulA(cs.caretColor && cs.caretColor !== 'auto' ? C().color(cs.caretColor, cs.color) : cs.color, op), 0, null, clip); } }
 
+// the drop-down arrow of a <select>: two short bars (a "v")
+function mat4mul(A, B) { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let v = 0; for (let k = 0; k < 4; k++) v += A[k * 4 + r] * B[c * 4 + k]; o[c * 4 + r] = v; } return o; }
+function chevron(M, cx, cy, size, col, clip, up) { const L = size * .62, t = Math.max(1.2, size * .16), q = up ? -1 : 1;
+  for (const [dx, ang] of [[-size * .22, q * Math.PI / 4], [size * .22, -q * Math.PI / 4]]) { const c = Math.cos(ang), s2 = Math.sin(ang); const R = [c, s2, 0, 0, -s2, c, 0, 0, 0, 0, 1, 0, cx + dx, cy, 0, 1];
+    rect(M ? mat4mul(M, R) : R, -L / 2, -t / 2, L, t, [t / 2, t / 2, t / 2, t / 2], col, 0, null, clip); } }
 // ---------------------------------------------------------------- the page
 function paintPage() {
   cmds = []; strs = []; strIdx.clear();
   const root = Lay().root; if (!root) return;
-  paintOrder(root, (b, M, clip, op, what) => paintBox(b, M, clip, op, what));
+  paintOrder(root, (b, M, clip, op, what, f) => paintBox(b, M, clip, op, what, f));
   if (G.__pwOverlays) G.__pwOverlays({ rect, text, image });   // the select drop-down, the colour picker ...
   const bg = pageBackground();
   const tj = performance.now(); N().paint(new Float32Array(cmds), strs, bg[0], bg[1], bg[2], 1); G.__pwPaintNative = (G.__pwPaintNative || 0) + performance.now() - tj;
@@ -256,5 +313,5 @@ Element.prototype._rect = function () { const b = this._box; if (!b || !b.on) re
   if (!m) return { x, y, w, h }; const pts = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([px, py]) => Lay().project(m, px, py));
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; };
 G.__pwPaintOrder = (root, f) => paintOrder(root, (b, M, clip, op, what) => { if (what === 'self') f(b, M, clip ? [clip[0], clip[1], clip[2], clip[3]] : null); });
-G.__paint = { paintPage, rect, text, image, radii, urlImage, imgCache };
+G.__paint = { paintPage, rect, text, image, radii, urlImage, imgCache, chevron };
 })();

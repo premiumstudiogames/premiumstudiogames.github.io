@@ -98,7 +98,12 @@ function replacedSize(b, cbw, cbh) { const el = b.el, cs = b.cs; let iw = 0, ih 
   switch (el.localName) {
     case 'img': iw = el._nw || 0; ih = el._nh || 0; if (iw && ih) ratio = iw / ih; break;
     case 'canvas': iw = el.width; ih = el.height; ratio = ih ? iw / ih : null; break;
-    case 'svg': { const vb = (el.getAttribute('viewBox') || el.getAttribute('viewbox') || '').split(/[\s,]+/).map(Number); iw = +el.getAttribute('width') || (vb.length === 4 ? vb[2] : 300); ih = +el.getAttribute('height') || (vb.length === 4 ? vb[3] : 150); if (vb.length === 4 && vb[3]) ratio = vb[2] / vb[3]; else ratio = iw / ih; break; }
+    case 'svg': { // like browsers: the width / height attributes; else with a viewBox, as wide as there is room (its shape kept); else 300 x 150
+      const vb = (el.getAttribute('viewbox') || '').split(/[\s,]+/).map(Number), hasVb = vb.length === 4 && vb[2] > 0 && vb[3] > 0; const aw = el.getAttribute('width'), ah = el.getAttribute('height');
+      const num = v => v !== null && /^\s*[\d.]+(px)?\s*$/.test(v) ? parseFloat(v) : null; const nw = num(aw), nh = num(ah); ratio = hasVb ? vb[2] / vb[3] : null;
+      if (nw !== null && nh !== null) { iw = nw; ih = nh; if (!ratio) ratio = nh ? nw / nh : null; }
+      else if (nw !== null) { iw = nw; ih = ratio ? nw / ratio : 150; } else if (nh !== null) { ih = nh; iw = ratio ? nh * ratio : 300; }
+      else if (ratio) { iw = cbw > 0 && isFinite(cbw) ? cbw : 300; ih = iw / ratio; } else { iw = 300; ih = 150; } break; }
     case 'input': { const t = el.type; if (t === 'checkbox' || t === 'radio') { iw = ih = 13; } else if (t === 'range') { iw = 129; ih = 16; } else if (t === 'color') { iw = 50; ih = 27; } else { iw = (el.size || 20) * cs.fontSize * .5 + 4; ih = lineHeightOf(cs); } break; }
     case 'select': { let mw = 0; for (const o of el.options) mw = Math.max(mw, measure(cs, o.textContent.trim(), RTL_RE.test(o.textContent))); iw = mw + 24; ih = lineHeightOf(cs) + 2; break; }
     case 'textarea': iw = (+el.getAttribute('cols') || 20) * cs.fontSize * .55; ih = (+el.getAttribute('rows') || 2) * lineHeightOf(cs); break;
@@ -112,6 +117,8 @@ function replacedSize(b, cbw, cbh) { const el = b.el, cs = b.cs; let iw = 0, ih 
   return [W, H]; }
 
 // ---------------------------------------------------------------- block layout
+// the width a scrollbar takes: scrollbar-width (none / thin / auto)
+function scrollbarW(cs) { const v = cs.scrollbarWidth; return v === 'none' ? 0 : v === 'thin' ? 11 : 15; }
 // lay out b with its border-box width decided by the parent (or by its own width); x/y set by the parent
 function layoutBox(b, cbw, cbh, opts) {   // returns nothing; sets b.w, b.h (border box) and the children
   opts = opts || {}; edges(b, cbw); const cs = b.cs;
@@ -140,6 +147,12 @@ function layoutBox(b, cbw, cbh, opts) {   // returns nothing; sets b.w, b.h (bor
   else ch = layoutFlow(b, cw, innerH);
   b.contentH = ch;
   let h = sh !== null ? sh : ch + b.hy; h = clampH(b, h, cbh); b.h = h;
+  // a vertical scrollbar takes room from the content (classic scrollbars, like Chrome on Windows) when the content overflows
+  b.sbw = 0; const oy = cs.overflowY;
+  if ((oy === 'auto' || oy === 'scroll') && !b.replaced && b.el) { const sw = scrollbarW(cs);
+    if (sw > 0 && (oy === 'scroll' || ch + b.pt + b.pb > h - b.bt - b.bb + 0.5)) { b.sbw = sw; const cw2 = Math.max(0, cw - sw); b.cw = 0; b.ch = 0;
+      ch = b.inner === 'flex' ? layoutFlex(b, cw2, innerH, opts) : b.inner === 'grid' ? layoutGrid(b, cw2, innerH) : layoutFlow(b, cw2, innerH); b.contentH = ch;
+      h = sh !== null ? sh : ch + b.hy; h = clampH(b, h, cbh); b.h = h; b.cw = b.cw || cw2; b.ch = Math.max(ch, b.ch || 0); return; } }
   // absolutely positioned children: containing block = this box if positioned
   b.cw = b.cw || cw; b.ch = Math.max(ch, b.ch || 0);
 }
@@ -489,7 +502,8 @@ function finalize(b, px, py, scrollX, scrollY) {
   const sx = el ? el._sx || 0 : 0, sy = el ? el._sy || 0 : 0;
   const scrolls = b.cs && (b.cs.overflowX !== 'visible' || b.cs.overflowY !== 'visible');
   if (scrolls && el) { const maxY = Math.max(0, (b.ch || 0) + b.pt + b.pb - (b.h - b.bt - b.bb)); const maxX = Math.max(0, (b.cw || 0) - (b.w - b.bl - b.br)); if ((el._sy || 0) > maxY) el._sy = maxY; if ((el._sx || 0) > maxX) el._sx = maxX; }
-  for (const k of b.kids || []) { if (k.kind === 'text' || k.kind === 'br') continue; finalize(k, b.px, b.py, scrolls ? (el._sx || 0) : 0, scrolls ? (el._sy || 0) : 0); }
+  const sbShift = b.sbw && b.cs.direction === 'rtl' ? b.sbw : 0;   // right-to-left: the scrollbar is on the left, the content after it
+  for (const k of b.kids || []) { if (k.kind === 'text' || k.kind === 'br') continue; finalize(k, b.px, b.py, (scrolls ? (el._sx || 0) : 0) - sbShift, scrolls ? (el._sy || 0) : 0); }
   // the scrolled size of the content
   if (scrolls) { let mx = 0, my = 0; for (const k of b.kids || []) { if (k.kind === 'text' || k.kind === 'br' || !k.w && !k.h) continue; mx = Math.max(mx, (k.x || 0) + k.w + (k.mr || 0) - b.bl); my = Math.max(my, (k.y || 0) + k.h + (k.mb || 0) - b.bt); } if (b.lines) for (const l of b.lines) my = Math.max(my, l.y + l.h - b.bt); b.cw = Math.max(b.w - b.bl - b.br, mx + b.pr); b.ch = Math.max(b.contentH || 0, my - b.pt); } }
 // transforms: 4x4 matrices (column major, like matrix3d), page space; perspective from the parent; flattening at flat parents
