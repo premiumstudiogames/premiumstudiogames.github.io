@@ -957,3 +957,59 @@ body.mcInv #bagBody,body.mcInv #bag .bagCard,body.mcInv #bag .card.bagCard{overf
 .tvArrow svg,.tvArrow i{filter:none!important}
 .tvBag{contain:layout style}.tvItems{contain:layout style paint}
 #bag *{animation:none!important;transition:none!important}
+/* ---------- جزر المبدعين ---------- */
+.islH{font:900 15px var(--display);color:#ffd23d;padding:2px 2px 0}
+.islActs{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.islActs .btn{font-size:14px;padding:2px 12px 5px}
+#islForm{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;background:rgba(0,0,0,.45);padding:10px}
+#islForm .btn{justify-content:center}
+#islForm .btn:disabled{opacity:.55}
+.islHint{color:#ddd;font-size:12.5px;line-height:1.6;margin:0}
+#islSetBox{display:flex;flex-direction:column;min-height:0}
+#islSetBox #islForm{flex:none}
+/* the island's own menus (player-made): its place and size are the maker's; «مغادرة» is always last */
+#islOv,.islOv{position:fixed;inset:0;z-index:60;display:flex;align-items:center;padding:0 5vw;direction:ltr;pointer-events:auto;box-sizing:border-box}
+#islOv.pos-l,.islOv.pos-l{justify-content:flex-start}
+#islOv.pos-c,.islOv.pos-c{justify-content:center}
+#islOv.pos-r,.islOv.pos-r{justify-content:flex-end}
+#islOv.dim,.islOv.dim{background:rgba(0,0,0,.28)}
+#islOv[hidden]{display:none}
+.islP{direction:rtl;display:flex;flex-direction:column;gap:calc(10px*var(--k));padding:calc(18px*var(--k));max-height:86vh;box-sizing:border-box;border:3px solid rgba(0,0,0,.55);box-shadow:0 10px 30px rgba(0,0,0,.45);border-radius:6px}
+.islT{font:900 calc(26px*var(--k)) var(--display);text-align:center;line-height:1.25;overflow-wrap:anywhere}
+.islS{font-size:calc(14px*var(--k));line-height:1.6;text-align:center;opacity:.9;white-space:pre-wrap;overflow-wrap:anywhere}
+.islB{display:flex;flex-direction:column;gap:calc(8px*var(--k));overflow-y:auto;min-height:0}
+.islBtn{font:700 calc(17px*var(--k)) var(--body);padding:calc(9px*var(--k)) 12px;border:2px solid rgba(0,0,0,.5);border-radius:4px;cursor:pointer;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);overflow-wrap:anywhere}
+.islBtn:hover{filter:brightness(1.12)}
+.islLeave{margin-top:calc(6px*var(--k));background:#b3261e!important;color:#fff!important;flex:none}
+.islMsg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);direction:rtl;background:#141a22;color:#fff;border:3px solid #000;border-radius:6px;padding:18px;min-width:260px;max-width:min(520px,86vw);display:flex;flex-direction:column;gap:12px;font-size:15px;line-height:1.7;white-space:pre-wrap;z-index:2;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.islMsg .islBtn{background:#2f7d3b;color:#fff;align-self:center;min-width:120px}
+/* the menu designer */
+#pIslM{max-height:94vh;overflow-y:auto}
+#imPrev{position:relative;width:100%;overflow:hidden;background:linear-gradient(#7cc4f0,#cfe9c0 70%,#5d9b45 70%);border:2px solid #000;flex:none}
+.imOv{position:absolute;inset:auto;left:0;top:0;width:1280px;height:720px;padding:0 64px;transform-origin:0 0;pointer-events:none}
+.imOv .islP{max-height:620px}
+#pIslM>*{flex:none}
+#pIsl>*,#pIslS>*{flex:none}
+.imRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.imRow>span{min-width:60px;color:#ddd;font-size:14px}
+.imRow .btn{font-size:14px;padding:2px 12px 5px}
+.imRow .btn.on{outline:3px solid #ffd23d}
+.imCols label{display:flex;align-items:center;gap:6px;color:#ddd;font-size:13px}
+.imCols input[type=color]{width:36px;height:26px;padding:0;border:2px solid #000}
+.imCols input[type=range]{width:110px}
+#imItems{display:flex;flex-direction:column;gap:6px}
+.imItem{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:rgba(0,0,0,.35);padding:6px;border:2px solid #555}
+.imItem input{flex:1;min-width:110px;font-size:14px;padding:4px 6px}
+.imItem select{font-size:13px;padding:3px}
+.imItem .imMsg{flex-basis:100%}
+.imMini{width:30px;height:28px;padding:0;font-size:13px}
+/* the island tools sit at the right of the pause menu, like the other in-game pages */
+#menu.blur #pIsl,#menu.blur #pIslS,#menu.blur #pIslM{position:fixed!important;right:max(24px,4vw)!important;left:auto!important;top:50%!important;transform:translateY(-50%)!important;width:min(460px,46vw)!important;max-height:92vh;overflow-y:auto;margin:0!important;background:rgba(20,22,26,.86)!important;border:2px solid #000!important;padding:14px!important;display:flex;flex-direction:column;gap:8px}
+#menu.blur #pIslM{width:min(560px,50vw)!important}
+#menu.blur #pIsl[hidden],#menu.blur #pIslS[hidden],#menu.blur #pIslM[hidden]{display:none!important}
+#pIsl .btns{display:flex;flex-direction:column;gap:8px}
+#menu.blur #mIsl{order:0;grid-column:1/-1}
+#menu.blur #pIsl,#menu.blur #pIslS,#menu.blur #pIslM{max-height:92vh!important;overflow-y:auto!important;height:auto!important}
+#menu.blur #pIslM{top:4vh!important;transform:none!important;height:92vh!important}
+#menu.blur #pIsl,#menu.blur #pIslS,#menu.blur #pIslM{box-sizing:border-box!important}
+#menu.blur #pIsl,#menu.blur #pIslS{top:4vh!important;transform:none!important}

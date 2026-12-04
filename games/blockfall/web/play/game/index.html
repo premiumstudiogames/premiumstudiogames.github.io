@@ -144,9 +144,10 @@ window.__HL=(()=>{ try{ return new URLSearchParams(location.search).get('hl')===
       <button id="mShop" class="btn">ماركت بلايس</button>
       <button id="mSet" class="btn">الإعدادات</button>
       <button id="mHelp" class="btn">طريقة اللعب</button>
-      <button id="mEv" class="btn">الفعاليات</button>
+      <button id="mEv" class="btn">جزر المبدعين</button>
       <button id="mTop" class="btn">أفضل اللاعبين</button>
       <button id="mCred" class="btn">الكريدت</button>
+      <button id="mIsl" class="btn pri" hidden>أدوات الجزيرة</button>
       <button id="mMore" class="btn" hidden>المزيد من الخيارات</button>
       <button id="mExit" class="btn bad" hidden>حفظ والخروج للقائمة</button>
       <button id="mQuit" class="btn">مغادرة اللعبة</button>
@@ -233,7 +234,7 @@ window.__HL=(()=>{ try{ return new URLSearchParams(location.search).get('hl')===
   </div>
   <div class="card" id="pWorlds" hidden>
     <h2>اختر العالم</h2>
-    <div class="nwTabs" id="wTabs"><button class="btn wTab on" data-t="g">عوالمي</button><button class="btn wTab" data-t="s">القصة</button><button class="btn wTab" data-t="e">الفعاليات</button></div>
+    <div class="nwTabs" id="wTabs"><button class="btn wTab on" data-t="g">عوالمي</button><button class="btn wTab" data-t="s">القصة</button><button class="btn wTab" data-t="e">الجزر</button></div>
     <input id="wSearch" placeholder="ابحث عن عالم…" autocomplete="off">
     <div id="wList"></div>
     <p class="foot">عدد العوالم: <span id="wCount"></span></p>
@@ -257,9 +258,47 @@ window.__HL=(()=>{ try{ return new URLSearchParams(location.search).get('hl')===
     <div class="nwBtm"><button id="wCreate" class="btn pri">إنشاء العالم</button><button class="btn" data-back="#pWorlds">إلغاء</button></div>
   </div>
   <div class="card" id="pEvents" hidden>
-    <h2>الفعاليات</h2>
+    <h2>جزر المبدعين</h2>
     <div id="evList"></div>
-    <div class="nwBtm"><button class="btn" data-back>رجوع</button></div>
+    <div id="islForm" hidden>
+      <div class="field"><label for="islName">اسم الجزيرة</label><input id="islName" maxlength="24" autocomplete="off"></div>
+      <div class="field"><label for="islDesc">وصفها</label><input id="islDesc" maxlength="140" autocomplete="off" placeholder="وش يسوي اللاعب في جزيرتك؟"></div>
+      <button id="islMap" class="btn"></button>
+      <button id="islMode" class="btn"></button>
+      <button id="islBuild" class="btn"></button>
+      <p class="islHint" id="islHint"></p>
+    </div>
+    <div class="nwBtm"><button id="islNewB" class="btn pri">+ أنشئ جزيرة</button><button id="islCreate" class="btn pri" hidden>أنشئ وابدأ التصميم</button><button id="islCancel" class="btn" hidden>إلغاء</button><button id="islBack" class="btn" data-back>رجوع</button></div>
+  </div>
+  <div class="card" id="pIsl" hidden>
+    <h2 id="islEdT">أدوات الجزيرة</h2>
+    <div class="btns">
+      <button id="iMain" class="btn">صمّم القائمة الرئيسية</button>
+      <button id="iPause" class="btn">صمّم قائمة الإيقاف</button>
+      <button id="iSpawn" class="btn">حط نقطة البداية هنا</button>
+      <button id="iSet" class="btn">إعدادات الجزيرة</button>
+      <button id="iTry" class="btn pri">جرّب الجزيرة</button>
+      <button class="btn" data-back>رجوع</button>
+    </div>
+    <p class="foot" id="islEdInfo"></p>
+  </div>
+  <div class="card" id="pIslS" hidden>
+    <h2>إعدادات الجزيرة</h2>
+    <div id="islSetBox"></div>
+    <div class="nwBtm"><button id="islSetSave" class="btn pri">احفظ</button><button class="btn" data-back="#pIsl">رجوع</button></div>
+  </div>
+  <div class="card" id="pIslM" hidden>
+    <h2 id="imT">تصميم القائمة</h2>
+    <div id="imPrev"></div>
+    <div class="imRow"><span>المكان</span><button class="btn imPos" data-v="l">يسار</button><button class="btn imPos" data-v="c">الوسط</button><button class="btn imPos" data-v="r">يمين</button></div>
+    <div class="imRow"><span>الحجم</span><button class="btn imSz" data-v="s">صغيرة</button><button class="btn imSz" data-v="m">متوسطة</button><button class="btn imSz" data-v="l">كبيرة</button></div>
+    <div class="field"><label for="imTitle">العنوان</label><input id="imTitle" maxlength="40" autocomplete="off"></div>
+    <div class="field"><label for="imSub">نص تحت العنوان</label><input id="imSub" maxlength="160" autocomplete="off"></div>
+    <div class="imRow imCols"><label>الخلفية <input type="color" id="imBg"></label><label>الأزرار <input type="color" id="imBtn"></label><label>الكتابة <input type="color" id="imFg"></label><label>الشفافية <input type="range" id="imA" min="0" max="100"></label></div>
+    <div id="imItems"></div>
+    <button id="imAdd" class="btn">+ أضف زر</button>
+    <p class="islHint">زر «مغادرة» ثابت تحت القائمة دايمًا، مهما كان مكانها وحجمها، ويرجع اللاعب للعبة.</p>
+    <div class="nwBtm"><button id="imSave" class="btn pri">احفظ القائمة</button><button class="btn" data-back="#pIsl">رجوع</button></div>
   </div>
   <div class="card" id="pCred" hidden>
     <h2>الكريدت</h2>
@@ -400,5 +439,6 @@ window.__HL=(()=>{ try{ return new URLSearchParams(location.search).get('hl')===
 <script src="../../assets/music-9ff2127909.js"></script>
 <script src="../../assets/earth-85775052c4.js"></script>
 <script src="../../assets/three-a13f10ad8e.js"></script>
+<div id="islOv" hidden></div>
 <script src="game.js"></script>
 </body></html>

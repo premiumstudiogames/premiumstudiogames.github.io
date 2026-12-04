@@ -3814,7 +3814,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.74';
+const NET_VER='00.00.75';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -4643,7 +4643,7 @@ function useEgg(m){ const kind=MATS[m].egg; let t=null;
 function liftRailSnap(){ try{ if(!hit||hit.veh||!TRACKS.length) return null; const hx=(hit.p?hit.p[0]:hit.x+.5)*C, hz=(hit.p?hit.p[2]:hit.z+.5)*C;
   const n=trackNearest(hx,hz,1.8); if(!n) return null; const pr=projOn(n.T,hx,hz); if(!pr||pr.d>1.8) return null; const pt=trkPointAt(n.T,Math.max(0,Math.min(n.T.c.L,pr.s))).p;
   const g=groundAt(pt[0],pt[2],pt[1]+1.2); const y=Math.round(((g===null?pt[1]:g))/C); return [Math.round(pt[0]/C-2.5),y,Math.round(pt[2]/C-2.5)]; }catch(e){ return null; } }
-function doPlace(){ if(introLock()) return; if(!V&&!REM&&HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].egg&&!isEvent()){ useEgg(HOT[sel]); return; } if(!V&&!REM){ const vm=sheepAim(); if(vm&&vm.kind==='villager'){ openVill(vm); return; } } if(isEvent()&&!(HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].k===5)){ evLockMsg(); return; }
+function doPlace(){ if(introLock()) return; if(!V&&!REM&&HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].egg&&!isEvent()){ useEgg(HOT[sel]); return; } if(!V&&!REM){ const vm=sheepAim(); if(vm&&vm.kind==='villager'){ openVill(vm); return; } } if((isEvent()||islLocked())&&!(HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].k===5)){ evLockMsg(); return; }
   if((HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!V&&!REM){ fireRocket(); return; }
   if(!V&&!REM&&hit&&!hit.veh&&stationOf(B(hit.id))){ openStation(stOf(stationOf(B(hit.id)).m)); return; }
   if(!V&&!REM&&hit&&!hit.veh){ const hb=B(hit.id); if(hb&&hb.m===BED){ useBed(hb); return; } if(hb&&hb.m===CHEST){ openChest(hb); return; } }
@@ -5503,7 +5503,7 @@ function HARD(m){ const M=MATS[m]; if(M.k===1&&M.hard==null) return 0.08; if(M.h
 const breakTime=b=>HARD(b.m)*(0.45+0.55*Math.min(5,b.s)/5)/toolMul(b.m);
 function stumpLocked(b){ if(!b||b.m!==STUMP) return false; for(let dz=0;dz<b.s;dz++)for(let dx=0;dx<b.s;dx++){ const id=getId(b.x+dx,b.y+b.s,b.z+dz); if(id){ const a=B(id), r=a&&a.px?B(a.ref):a; if(r&&r.m===5) return true; } } return false; }
 let lockToastT=0; const lockToast=()=>{ const n=performance.now(); if(n-lockToastT>1500){ lockToastT=n; toast('ما تقدر تكسر أصل الجذع والجذع فوقه، اقطع الجذع أول'); } };
-function breakPress(){ if(introLock()) return; if(AM.open){ ammoPick(AM.hi); return; } if(gunHeld()){ if(!GUN.def) gunTick(0); gunTrigger(true); return; } if(isEvent()){ evLockMsg(); return; } if((HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!V&&!REM){ fireRocket(); return; } if(GM==='s'&&!REM&&!(HOT[sel]&&(MATS[HOT[sel]].k===6||MATS[HOT[sel]].k===7))){ mineHeld=true; return; } doBreak(); }
+function breakPress(){ if(introLock()) return; if(AM.open){ ammoPick(AM.hi); return; } if(gunHeld()){ if(!GUN.def) gunTick(0); gunTrigger(true); return; } if(isEvent()||islLocked()){ evLockMsg(); return; } if((HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!V&&!REM){ fireRocket(); return; } if(GM==='s'&&!REM&&!(HOT[sel]&&(MATS[HOT[sel]].k===6||MATS[HOT[sel]].k===7))){ mineHeld=true; return; } doBreak(); }
 function breakRelease(){ GUN.trig=false; mineHeld=false; MINE.key=null; crack.visible=false; }
 function mineTick(dt){
   sheepCd=Math.max(0,sheepCd-dt);
@@ -7549,7 +7549,7 @@ if(!coarse){ $('#acts').hidden=true; $('#joyHint').hidden=true; $('#keys').hidde
 
 // ---------- menu ----------
 let state='menu';
-const panels=['#pNet','#pHost','#pMain','#pHelp','#pSet','#pConfirm','#pChar','#pWorlds','#pNewW','#pDev','#pMore','#pTop','#pTro','#pDevM','#pProj','#pLib','#pEvents','#pCred'];
+const panels=['#pNet','#pHost','#pMain','#pHelp','#pSet','#pConfirm','#pChar','#pWorlds','#pNewW','#pDev','#pMore','#pTop','#pTro','#pDevM','#pProj','#pLib','#pEvents','#pCred','#pIsl','#pIslS','#pIslM'];
 let curPanel='#pMain', prevPanel=null, dirtPanel='#pWorlds';
 const slotPanels=()=>['#pMain',dirtPanel,'#pSet','#pChar','#pHelp'].concat(IS_DEV()?['#pDev']:[]).concat(curPanel==='#pTop'?['#pTop']:[]).concat(curPanel==='#pTro'?['#pTro']:[]).concat(curPanel==='#pDevM'?['#pDevM']:[]).concat(curPanel==='#pProj'?['#pProj']:[]).concat(curPanel==='#pLib'?['#pLib']:[]);
 function show(p){
@@ -7581,15 +7581,16 @@ function openMenu(){ pushScore(true);
   if(mapOpen){ $('#mapView').hidden=true; mapOpen=false; }
   if(buildOpen){ $('#buildMenu').hidden=true; buildOpen=false; }
   if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){}
+  if(islPlaying()){ islShow('pause'); return; }
   $('#hud').hidden=true; $('#menu').hidden=false; show('#pMain');
   menuMode(); $('#mInfo').textContent=CUR?`«${CUR.name}» · ${GM==='s'?'النجاة':'الإبداع'}`:'';
 }
 let keysT=0;
 addEventListener('keydown',e=>{ if(e.code!=='Escape'||!started||!CUR||state!=='menu'||!$('#lore').hidden) return; if(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   e.preventDefault(); if(curPanel&&curPanel!=='#pMain'){ show('#pMain'); return; } if(Date.now()-(openMenu.t||0)<250) return; startPlay(); });
-let _evm=0; function evLockMsg(){ const n=performance.now(); if(n-_evm>2500){ _evm=n; toast('هذي فعالية: الخريطة ثابتة، ما تقدر تكسر أو تبني فيها'); } }
+let _evm=0; function evLockMsg(){ const n=performance.now(); if(n-_evm>2500){ _evm=n; toast(islLocked()?'صاحب الجزيرة قفل البناء والتكسير فيها':'هذي جزيرة رسمية: الخريطة ثابتة، ما تقدر تكسر أو تبني فيها'); } }
 let INTRO=0, introNext=false, introPend=false; const INTRO_T=2.2; const introLock=()=>INTRO>0||introPend||!$('#loadScr').hidden;
-function startPlay(){ $('#bigLogo').classList.add('off'); if(introNext){ introPend=true; introNext=false; } setTimeout(()=>{ try{ deliverStash(); }catch(e){} },800); if(coarse){ try{ const el=document.documentElement; const p=el.requestFullscreen?el.requestFullscreen({navigationUI:'hide'}):null; if(p&&p.then) p.then(()=>{ try{ screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{}); }catch(e){} }).catch(()=>{}); }catch(e){} } clearTimeout(keysT); $('#keys').style.opacity=1; keysT=setTimeout(()=>{ $('#keys').style.opacity=0; },10000);
+function startPlay(){ if(islGate()) return; if(!$('#islOv').hidden) islHide(); $('#bigLogo').classList.add('off'); if(introNext){ introPend=true; introNext=false; } setTimeout(()=>{ try{ deliverStash(); }catch(e){} },800); if(coarse){ try{ const el=document.documentElement; const p=el.requestFullscreen?el.requestFullscreen({navigationUI:'hide'}):null; if(p&&p.then) p.then(()=>{ try{ screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{}); }catch(e){} }).catch(()=>{}); }catch(e){} } clearTimeout(keysT); $('#keys').style.opacity=1; keysT=setTimeout(()=>{ $('#keys').style.opacity=0; },10000);
   state='play'; started=true; $('#menu').hidden=true; $('#hud').hidden=false; syncHud(); syncDev();
   setTimeout(()=>{ try{ prewarmBag(); }catch(e){} },1200);
   if(!settings.loreSeen){ $('#lore').hidden=false; } else if(!coarse) lockReq(); if(coarse) $('#joyHint').hidden=false;
@@ -7600,7 +7601,7 @@ function prewarmBag(){ if(bagOpen||prewarmBag.done) return; prewarmBag.done=1; c
 $('#loreGo').addEventListener('click',loreClose); $('#loreX').addEventListener('click',loreClose); $('#lore').addEventListener('click',e=>{ if(e.target.id==='lore') loreClose(); });
 addEventListener('keydown',e=>{ if(!$('#lore').hidden&&['Enter','Escape','Space'].includes(e.code)){ e.preventDefault(); e.stopImmediatePropagation(); loreClose(); } },true);
 document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('.btn,.tab,.chip,.sw,.hb,.sz')) snd.click(); });
-function menuMode(){ const inG=!!(started&&CUR); $('#mQuit').hidden=inG; $('#mMore').hidden=!(inG&&isStudio()); document.querySelectorAll('#pMore [data-w]').forEach(b=>b.hidden=!(CUR&&b.dataset.w===CUR.id)); if(inG&&in3D) menu3D(false); $('#menu').classList.toggle('blur',inG); $('#menu').classList.toggle('lobby',!inG); $('#mResume').hidden=!inG; $('#mSave').hidden=!inG; $('#mExit').hidden=!inG; $('#mPlay').hidden=inG; $('#mNet').hidden=inG; $('#pauseT').textContent='قائمة اللعبة · '+NET_VER; $('#mHost').hidden=!(inG&&CUR&&!CUR.mp&&!isStudio()); $('#mSave').hidden=!inG||!!(CUR&&CUR.mp); if(inG&&CUR&&CUR.mp) $('#mExit').textContent='مغادرة اللعبة الأونلاين'; else $('#mExit').textContent='حفظ والخروج للقائمة'; }
+function menuMode(){ const inG=!!(started&&CUR); $('#mIsl').hidden=!(inG&&islEditing()); $('#mQuit').hidden=inG; $('#mMore').hidden=!(inG&&isStudio()); document.querySelectorAll('#pMore [data-w]').forEach(b=>b.hidden=!(CUR&&b.dataset.w===CUR.id)); if(inG&&in3D) menu3D(false); $('#menu').classList.toggle('blur',inG); $('#menu').classList.toggle('lobby',!inG); $('#mResume').hidden=!inG; $('#mSave').hidden=!inG; $('#mExit').hidden=!inG; $('#mPlay').hidden=inG; $('#mNet').hidden=inG; $('#pauseT').textContent='قائمة اللعبة · '+NET_VER; $('#mHost').hidden=!(inG&&CUR&&!CUR.mp&&!isStudio()); $('#mSave').hidden=!inG||!!(CUR&&CUR.mp); if(inG&&CUR&&CUR.mp) $('#mExit').textContent='مغادرة اللعبة الأونلاين'; else $('#mExit').textContent='حفظ والخروج للقائمة'; }
 $('#mResume').addEventListener('click',()=>{ if(!busy&&CUR) startPlay(); });
 $('#mSave').addEventListener('click',()=>{ if(CUR&&CUR.id==='__menu'){ devSave(); return; } if(CUR&&CUR.id==='__char'){ charStudioSave(); return; } save(); $('#mInfo').textContent=`تم الحفظ · ${new Date().toLocaleTimeString('ar-SA-u-nu-latn',{hour:'2-digit',minute:'2-digit'})}`; toast('تم حفظ العالم'); });
 
@@ -7636,11 +7637,140 @@ function evThumb(){ const c=document.createElement('canvas'); c.width=150; c.hei
   // Faisaliah
   x.beginPath(); x.moveTo(92,70); x.lineTo(100,16); x.lineTo(108,70); x.fill(); x.fillStyle='#e0a83a'; x.beginPath(); x.arc(100,32,3.2,0,7); x.fill();
   x.fillStyle='#c9a676'; x.fillRect(0,70,150,14); return c; }
-function renderEvents(){ const el=$('#evList'); el.innerHTML='';
+// ---------- جزر المبدعين: the official islands, and islands players make (the map, its main menu, its pause menu) ----------
+// a player's island: the map is made in an editing copy (creative, flying, building); playing it runs on a fresh copy each time,
+// opened with the island's own main menu; Esc shows the island's own pause menu. Every island menu ends with «مغادرة»: back to BLOCKFALL.
+var ISL={began:false,which:null,p0:null,form:null};
+const ISL_LS='bf-islands', ISL_MAX=10;
+const ISL_ACTS=[['start','ابدأ / كمّل اللعب'],['respawn','ارجع لنقطة البداية'],['restart','ابدأ الجزيرة من جديد'],['msg','اعرض رسالة'],['none','بدون شي']];
+function islDefMenu(k){ return k==='main'?{pos:'c',size:'m',title:'',sub:'',bg:'#141a22',bga:82,btn:'#2f7d3b',fg:'#ffffff',items:[{t:'ابدأ',a:'start'}]}
+  :{pos:'l',size:'m',title:'متوقف',sub:'',bg:'#141a22',bga:82,btn:'#3a4a5c',fg:'#ffffff',items:[{t:'كمّل اللعب',a:'start'},{t:'ارجع لنقطة البداية',a:'respawn'}]}; }
+function islList(){ try{ const a=JSON.parse(localStorage.getItem('bf-islands')); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function islSaveList(a){ try{ localStorage.setItem('bf-islands',JSON.stringify(a)); return true; }catch(e){ toast('ما قدرت أحفظ الجزيرة، المساحة ممتلئة'); return false; } }
+function islGet(id){ return islList().find(i=>i.id===id)||null; }
+function islPut(isl){ const a=islList(); const k=a.findIndex(i=>i.id===isl.id); if(k<0) a.push(isl); else a[k]=isl; return islSaveList(a); }
+function islMenuOf(isl,k){ const m=isl&&isl.menus&&isl.menus[k]; return m?Object.assign(islDefMenu(k),m):islDefMenu(k); }
+function islWorld(isl,play){ const w={id:isl.id+(play?'~play':''),name:isl.name,mode:play?isl.mode:'c',seed:isl.seed,gv:isl.gv,gr:2,size:isl.size,t:0,isl:isl.id}; w[play?'play':'edit']=1; return w; }
+function islPlaying(){ return !!(typeof CUR!=='undefined'&&CUR&&CUR.isl&&CUR.play); }
+function islEditing(){ return !!(typeof CUR!=='undefined'&&CUR&&CUR.isl&&CUR.edit); }
+function islLocked(){ if(!islPlaying()) return false; const i=islGet(CUR.isl); return !(i&&i.build); }
+const hexA=(h,a)=>{ const m=/^#?([0-9a-f]{6})$/i.exec(h||''); const n=m?parseInt(m[1],16):0x141a22; return `rgba(${n>>16&255},${n>>8&255},${n&255},${Math.max(0,Math.min(100,a??82))/100})`; };
+// ---- the island's menus, as players see them (and, scaled down, in the designer)
+function islMenuEl(cfg,isl,act){
+  const S={s:[270,.88],m:[360,1],l:[480,1.18]}[cfg.size]||[360,1];
+  const p=document.createElement('div'); p.className='islP'; p.style.width=S[0]+'px'; p.style.setProperty('--k',S[1]); p.style.background=hexA(cfg.bg,cfg.bga); p.style.color=cfg.fg||'#fff';
+  const title=cfg.title||(isl&&isl.name)||''; if(title){ const h=document.createElement('div'); h.className='islT'; h.textContent=title; p.appendChild(h); }
+  if(cfg.sub){ const t=document.createElement('div'); t.className='islS'; t.textContent=cfg.sub; p.appendChild(t); }
+  const list=document.createElement('div'); list.className='islB';
+  for(const it of cfg.items||[]){ const b=document.createElement('button'); b.className='islBtn'; b.textContent=it.t||'زر'; b.style.background=cfg.btn||'#2f7d3b'; b.style.color=cfg.fg||'#fff'; if(act) b.addEventListener('click',()=>{ snd.click&&snd.click(); act(it); }); list.appendChild(b); }
+  p.appendChild(list);
+  // always there, always last, whatever the island's maker chose
+  const lv=document.createElement('button'); lv.className='islBtn islLeave'; lv.textContent='مغادرة'; if(act) lv.addEventListener('click',()=>{ snd.click&&snd.click(); act({a:'leave'}); }); p.appendChild(lv);
+  return p; }
+function islPlace(box,cfg){ box.classList.remove('pos-l','pos-c','pos-r'); box.classList.add('pos-'+(cfg.pos||'c')); }
+function islShow(which){
+  const isl=islGet(CUR.isl); if(!isl){ islLeave(); return; } ISL.which=which; const cfg=islMenuOf(isl,which); const ov=$('#islOv'); ov.innerHTML='';
+  islPlace(ov,cfg); ov.classList.toggle('dim',which==='pause'); ov.appendChild(islMenuEl(cfg,isl,islAct)); ov.hidden=false; curPanel='#pMain';
+  $('#hud').hidden=true; $('#menu').hidden=true; try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){} }
+function islHide(){ const ov=$('#islOv'); ov.hidden=true; ov.innerHTML=''; ISL.which=null; }
+function islMsg(text){ const ov=$('#islOv'); const old=ov.querySelector('.islMsg'); if(old) old.remove();
+  const d=document.createElement('div'); d.className='islMsg'; const t=document.createElement('div'); t.textContent=text||''; const b=document.createElement('button'); b.className='islBtn'; b.textContent='تمام'; b.addEventListener('click',()=>d.remove()); d.appendChild(t); d.appendChild(b); ov.appendChild(d); }
+function islAct(it){
+  if(it.a==='leave'){ islLeave(); return; }
+  if(it.a==='start'){ ISL.began=true; islHide(); startPlay(); return; }
+  if(it.a==='respawn'){ const isl=islGet(CUR.isl); const p=(isl&&isl.sp)||ISL.p0; if(V){ toast('انزل من المركبة أول'); return; }
+    if(p){ P.x=p[0]; P.y=p[1]; P.z=p[2]; P.yaw=p[3]||0; P.pitch=p[4]||0; P.vx=P.vy=P.vz=0; smoothY=P.y; } ISL.began=true; islHide(); startPlay(); return; }
+  if(it.a==='restart'){ const isl=islGet(CUR.isl); islHide(); if(isl) islPlay(isl); return; }
+  if(it.a==='msg'){ islMsg(it.m||''); return; } }
+function islLeave(){ const id=CUR&&CUR.id; islHide(); ISL.began=false; ISL.which=null; state='menu'; $('#menu').hidden=false;
+  $('#mExit').click(); if(id&&/~play$/.test(id)){ try{ localStorage.removeItem('qitaa-w-'+id); }catch(e){} } }
+// the island's own main menu comes first; the game starts from its «ابدأ»
+function islGate(){ if(!islPlaying()||ISL.began) return false; $('#bigLogo').classList.add('off'); state='menu'; started=true; ISL.p0=[P.x,P.y,P.z,P.yaw,P.pitch]; islShow('main'); return true; }
+// ---- open an island: to play (a fresh copy of its map) or to edit (its map itself)
+function islPlay(isl){ if(busy) return;
+  if(islEditing()) save(); if(islPlaying()) started=false;
+  let sv=null; try{ sv=JSON.parse(localStorage.getItem('qitaa-w-'+isl.id)); }catch(e){}
+  try{ if(sv){ sv.st=null; if(isl.mode!=='c'){ sv.hot=[0,0,0,0,0,0,0,0,0,0]; sv.sel=0; } if(isl.sp) sv.p=isl.sp.slice(); localStorage.setItem('qitaa-w-'+isl.id+'~play',JSON.stringify(sv)); } else localStorage.removeItem('qitaa-w-'+isl.id+'~play'); }catch(e){ toast('ما قدرت أجهز الجزيرة، المساحة ممتلئة'); return; }
+  ISL.began=false; islHide(); openWorld(islWorld(isl,true)); }
+function islEdit(isl){ if(busy) return; ISL.began=true; islHide(); openWorld(islWorld(isl,false)); }
+// ---- the list: official islands, then the player's own
+function islThumb(isl){ const c=document.createElement('canvas'); c.width=150; c.height=84; const x=c.getContext('2d'); const m=islMenuOf(isl,'main');
+  const g=x.createLinearGradient(0,0,0,84); g.addColorStop(0,'#78c2ef'); g.addColorStop(1,'#e6f5ff'); x.fillStyle=g; x.fillRect(0,0,150,84);
+  x.fillStyle='#3a8bd3'; x.fillRect(0,60,150,24); x.fillStyle='#e9d38f'; x.beginPath(); x.ellipse(75,63,54,11,0,0,7); x.fill(); x.fillStyle='#4caf50'; x.beginPath(); x.ellipse(75,58,42,9,0,0,7); x.fill();
+  x.fillStyle='#7a5230'; x.fillRect(93,30,4,26); x.fillStyle='#2e7d32'; for(const r of [-.5,0,.5]){ x.beginPath(); x.ellipse(95,30,15,4.5,r,0,7); x.fill(); }
+  x.fillStyle=m.btn||'#2f7d3b'; x.fillRect(8,8,28,28); x.strokeStyle='#000'; x.lineWidth=2; x.strokeRect(8,8,28,28);
+  x.fillStyle='#fff'; x.font='900 17px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(((isl.name||'?').trim()[0])||'?',22,23); return c; }
+function renderEvents(){ const el=$('#evList'); el.innerHTML=''; islFormShow(false);
+  const head=t=>{ const h=document.createElement('div'); h.className='islH'; h.textContent=t; el.appendChild(h); };
+  head('جزر رسمية');
   for(const e of EVENTS){ const d=document.createElement('div'); d.className='evC'; d.appendChild(e.thumb?e.thumb():evThumb()); const t=document.createElement('div'); t.className='t';
-    t.innerHTML=`<b>${e.name}<span class="evTag">جديد</span></b><small>${e.desc}</small>`; const b=document.createElement('button'); b.className='btn pri'; b.textContent='ادخل الفعالية';
-    b.onclick=()=>openWorld(e); t.appendChild(b); d.appendChild(t); el.appendChild(d); } }
+    t.innerHTML=`<b>${e.name}<span class="evTag">رسمية</span></b><small>${e.desc}</small>`; const b=document.createElement('button'); b.className='btn pri'; b.textContent='ادخل الجزيرة';
+    b.onclick=()=>openWorld(e); t.appendChild(b); d.appendChild(t); el.appendChild(d); }
+  const mine=islList().sort((a,b)=>(b.t||0)-(a.t||0)); head(`جزري · ${ar(mine.length)}/${ar(ISL_MAX)}`);
+  if(!mine.length){ const p=document.createElement('p'); p.className='wEmpty'; p.textContent='ما عندك جزر بعد. أنشئ جزيرتك: ابنِ خريطتها، وصمّم قائمتها الرئيسية وقائمة الإيقاف.'; el.appendChild(p); }
+  for(const isl of mine){ const d=document.createElement('div'); d.className='evC'; d.appendChild(islThumb(isl)); const t=document.createElement('div'); t.className='t';
+    const b=document.createElement('b'); b.textContent=isl.name; const sm=document.createElement('small'); sm.textContent=(isl.desc?isl.desc+' · ':'')+(isl.mode==='s'?'نجاة':'إبداع')+' · '+(isl.build?'البناء مسموح':'البناء مقفول'); t.appendChild(b); t.appendChild(sm);
+    const row=document.createElement('div'); row.className='islActs';
+    const bt=(txt,cls,f)=>{ const x=document.createElement('button'); x.className='btn '+cls; x.textContent=txt; x.onclick=f; row.appendChild(x); };
+    bt('العب','pri',()=>islPlay(isl)); bt('عدّل','',()=>islEdit(isl)); bt('احذف','bad',()=>islDelete(isl));
+    t.appendChild(row); d.appendChild(t); el.appendChild(d); } }
+function islDelete(isl){ $('#cT').textContent=`حذف «${isl.name}»؟`; $('#cYes').textContent='نعم، احذفها'; $('#cP').textContent='تنحذف الجزيرة بخريطتها وقوائمها، وما ترجع.';
+  confirmFn=()=>{ islSaveList(islList().filter(i=>i.id!==isl.id)); try{ localStorage.removeItem('qitaa-w-'+isl.id); localStorage.removeItem('qitaa-w-'+isl.id+'~play'); }catch(e){}
+    if(loadedId===isl.id||loadedId===isl.id+'~play'){ loadedId=null; if(CUR&&CUR.isl===isl.id){ CUR=null; started=false; $('#mResume').hidden=true; } } renderEvents(); show('#pEvents'); };
+  show('#pConfirm'); }
+// ---- creating an island, and its settings later (one form)
+function islFormSync(){ const f=ISL.form; if(!f) return; $('#islMap').textContent='الخريطة: '+(f.gv==='flat1'?'أرض مسطحة':'طبيعية (تضاريس وغابات)'); $('#islMap').disabled=!f.isNew;
+  $('#islMode').textContent='اللاعبين يلعبون: '+(f.mode==='s'?'نجاة':'إبداع'); $('#islBuild').textContent='البناء والتكسير للاعبين: '+(f.build?'مسموح':'مقفول');
+  $('#islHint').textContent=f.isNew?'أنت تصمم الجزيرة بوضع الإبداع وتطير وتبني. اللاعبين يدخلونها بالوضع اللي تختاره هنا.':'شكل الخريطة ما يتغير بعد الإنشاء.'; }
+function islFormShow(on,isl){ const F=$('#islForm'); F.hidden=!on; $('#evList').hidden=on; $('#islNewB').hidden=on; $('#islCreate').hidden=!on; $('#islCancel').hidden=!on; $('#islBack').hidden=on;
+  if(!on){ ISL.form=null; return; } ISL.form=isl?{isNew:false,gv:isl.gv,mode:isl.mode,build:!!isl.build}:{isNew:true,gv:'flat1',mode:'c',build:true};
+  $('#islName').value=isl?isl.name:'جزيرة '+(islList().length+1); $('#islDesc').value=isl?(isl.desc||''):''; islFormSync(); }
+$('#islMap').addEventListener('click',()=>{ const f=ISL.form; if(!f||!f.isNew) return; f.gv=f.gv==='flat1'?5:'flat1'; islFormSync(); });
+$('#islMode').addEventListener('click',()=>{ const f=ISL.form; if(!f) return; f.mode=f.mode==='s'?'c':'s'; islFormSync(); });
+$('#islBuild').addEventListener('click',()=>{ const f=ISL.form; if(!f) return; f.build=!f.build; islFormSync(); });
+$('#islNewB').addEventListener('click',()=>{ if(islList().length>=ISL_MAX){ toast(`الحد الأقصى ${ar(ISL_MAX)} جزر، احذف وحدة أول`); return; } islFormShow(true,null); });
+$('#islCancel').addEventListener('click',()=>renderEvents());
+$('#islCreate').addEventListener('click',()=>{ const f=ISL.form; if(!f||busy) return; if(islList().length>=ISL_MAX){ toast(`الحد الأقصى ${ar(ISL_MAX)} جزر`); return; }
+  const isl={id:'isl'+Date.now().toString(36),name:($('#islName').value.trim()||'جزيرتي').slice(0,24),desc:$('#islDesc').value.trim().slice(0,140),mode:f.mode,build:f.build,gv:f.gv,seed:(Math.random()*1e9)|0,size:f.gv==='flat1'?500:1000,t:Date.now(),menus:{main:islDefMenu('main'),pause:islDefMenu('pause')}};
+  if(!islPut(isl)) return; toast('انحفظت الجزيرة. ابنِ خريطتها، ومن Esc «أدوات الجزيرة» تصمم قوائمها'); islEdit(isl); });
 $('#mEv').addEventListener('click',()=>{ renderEvents(); show('#pEvents'); });
+// ---- the editor's tools (Esc → «أدوات الجزيرة»)
+$('#mIsl').addEventListener('click',()=>{ const isl=islGet(CUR&&CUR.isl); if(!isl) return; $('#islEdT').textContent=`أدوات الجزيرة · «${isl.name}»`;
+  $('#islEdInfo').textContent=isl.sp?'نقطة البداية محددة':'نقطة البداية: مكانك لما تحفظ (حددها من هنا)'; show('#pIsl'); });
+$('#iSpawn').addEventListener('click',()=>{ const isl=islGet(CUR&&CUR.isl); if(!isl) return; if(V){ toast('انزل من المركبة أول'); return; }
+  isl.sp=[+P.x.toFixed(3),+P.y.toFixed(3),+P.z.toFixed(3),+P.yaw.toFixed(4),+P.pitch.toFixed(4)]; isl.t=Date.now(); islPut(isl); save(); $('#islEdInfo').textContent='نقطة البداية محددة'; toast('اللاعبين يبدون من هنا'); });
+$('#iTry').addEventListener('click',()=>{ const isl=islGet(CUR&&CUR.isl); if(!isl) return; isl.t=Date.now(); islPut(isl); islPlay(isl); });
+$('#iSet').addEventListener('click',()=>{ const isl=islGet(CUR&&CUR.isl); if(!isl) return; $('#islSetBox').appendChild($('#islForm')); islFormShow(true,isl); $('#islForm').hidden=false; show('#pIslS'); });
+$('#islSetSave').addEventListener('click',()=>{ const isl=islGet(CUR&&CUR.isl), f=ISL.form; if(!isl||!f) return; isl.name=($('#islName').value.trim()||isl.name).slice(0,24); isl.desc=$('#islDesc').value.trim().slice(0,140); isl.mode=f.mode; isl.build=f.build; isl.t=Date.now();
+  if(islPut(isl)){ CUR.name=isl.name; toast('انحفظت إعدادات الجزيرة'); } islBackForm(); show('#pIsl'); $('#islEdT').textContent=`أدوات الجزيرة · «${isl.name}»`; });
+function islBackForm(){ const F=$('#islForm'); const box=$('#pEvents'); if(F.parentNode!==box) box.insertBefore(F,box.querySelector('.nwBtm')); islFormShow(false); }
+$('#pIslS').querySelector('[data-back]').addEventListener('click',islBackForm);
+// ---- the menu designer: a live picture of the menu (as players will see it), and what's in it
+let IM=null;
+function imOpen(which){ const isl=islGet(CUR&&CUR.isl); if(!isl) return; IM={which,cfg:JSON.parse(JSON.stringify(islMenuOf(isl,which)))};
+  $('#imT').textContent=which==='main'?'تصميم القائمة الرئيسية':'تصميم قائمة الإيقاف'; show('#pIslM'); imSync(); }
+$('#iMain').addEventListener('click',()=>imOpen('main')); $('#iPause').addEventListener('click',()=>imOpen('pause'));
+function imPreview(){ const box=$('#imPrev'); if(!IM) return; const W=box.clientWidth||520; box.style.height=Math.round(W*9/16)+'px'; box.innerHTML='';
+  const sc=document.createElement('div'); sc.className='islOv imOv'+(IM.which==='pause'?' dim':''); sc.style.transform=`scale(${W/1280})`; islPlace(sc,IM.cfg); sc.appendChild(islMenuEl(IM.cfg,islGet(CUR&&CUR.isl),null)); box.appendChild(sc); }
+function imSync(){ const c=IM.cfg; document.querySelectorAll('.imPos').forEach(b=>b.classList.toggle('on',b.dataset.v===c.pos)); document.querySelectorAll('.imSz').forEach(b=>b.classList.toggle('on',b.dataset.v===c.size));
+  $('#imTitle').value=c.title||''; $('#imTitle').placeholder=IM.which==='main'?'(اسم الجزيرة)':''; $('#imSub').value=c.sub||''; $('#imBg').value=c.bg; $('#imBtn').value=c.btn; $('#imFg').value=c.fg; $('#imA').value=c.bga;
+  const L=$('#imItems'); L.innerHTML='';
+  c.items.forEach((it,i)=>{ const r=document.createElement('div'); r.className='imItem';
+    const t=document.createElement('input'); t.maxLength=28; t.value=it.t; t.placeholder='نص الزر'; t.addEventListener('input',()=>{ it.t=t.value; imPreview(); });
+    const s=document.createElement('select'); for(const [v,n] of ISL_ACTS){ const o=document.createElement('option'); o.value=v; o.textContent=n; s.appendChild(o); } s.value=it.a; s.addEventListener('change',()=>{ it.a=s.value; imSync(); });
+    r.appendChild(t); r.appendChild(s);
+    if(it.a==='msg'){ const m=document.createElement('input'); m.maxLength=200; m.value=it.m||''; m.placeholder='الرسالة'; m.className='imMsg'; m.addEventListener('input',()=>{ it.m=m.value; }); r.appendChild(m); }
+    const bt=(txt,f,dis)=>{ const b=document.createElement('button'); b.className='btn imMini'; b.textContent=txt; b.disabled=!!dis; b.addEventListener('click',f); r.appendChild(b); };
+    bt('▲',()=>{ c.items.splice(i-1,0,c.items.splice(i,1)[0]); imSync(); },i===0); bt('▼',()=>{ c.items.splice(i+1,0,c.items.splice(i,1)[0]); imSync(); },i===c.items.length-1); bt('✕',()=>{ c.items.splice(i,1); imSync(); });
+    L.appendChild(r); });
+  $('#imAdd').disabled=c.items.length>=8; imPreview(); }
+document.querySelectorAll('.imPos').forEach(b=>b.addEventListener('click',()=>{ if(!IM) return; IM.cfg.pos=b.dataset.v; imSync(); }));
+document.querySelectorAll('.imSz').forEach(b=>b.addEventListener('click',()=>{ if(!IM) return; IM.cfg.size=b.dataset.v; imSync(); }));
+$('#imTitle').addEventListener('input',()=>{ if(IM){ IM.cfg.title=$('#imTitle').value; imPreview(); } }); $('#imSub').addEventListener('input',()=>{ if(IM){ IM.cfg.sub=$('#imSub').value; imPreview(); } });
+for(const [id,k] of [['#imBg','bg'],['#imBtn','btn'],['#imFg','fg']]) $(id).addEventListener('input',()=>{ if(IM){ IM.cfg[k]=$(id).value; imPreview(); } });
+$('#imA').addEventListener('input',()=>{ if(IM){ IM.cfg.bga=+$('#imA').value; imPreview(); } });
+$('#imAdd').addEventListener('click',()=>{ if(!IM||IM.cfg.items.length>=8) return; IM.cfg.items.push({t:'زر جديد',a:'msg',m:''}); imSync(); });
+$('#imSave').addEventListener('click',()=>{ const isl=islGet(CUR&&CUR.isl); if(!isl||!IM) return; isl.menus=isl.menus||{}; isl.menus[IM.which]=IM.cfg; isl.t=Date.now(); if(islPut(isl)) toast('انحفظت القائمة'); show('#pIsl'); });
 $('#mCred').addEventListener('click',()=>{ const r=$('#credRoll'); r.innerHTML=`<div class="big">BLOCKFALL 3001</div><p>ابنِ · ركّب · انطلق</p>
   <h4>تطوير ونشر</h4><p>PREMIUM STUDIO</p>
   <h4>الفكرة والإخراج</h4><p>صاحب اللعبة</p>
@@ -7676,11 +7806,11 @@ function renderWorlds(){
   $('#wCount').textContent=WTAB==='e'?ar(pool.length):WTAB==='s'?ar(pool.length):`${pool.length}/${MAXW}`;
   if(wSel&&!pool.includes(wSel)) wSel=null;
   const list=[...pool].sort((a,b)=>(b.t||0)-(a.t||0)).filter(w=>!q||w.name.includes(q));
-  if(!list.length) el.innerHTML=`<p class="wEmpty">${q?'ما فيه عالم بهذا الاسم':WTAB==='e'?'ما لعبت أي فعالية بعد. الفعاليات من القائمة الرئيسية.':WTAB==='s'?'ما بدأت القصة بعد.':'ما عندك عوالم بعد. أنشئ عالمك الأول.'}</p>`;
+  if(!list.length) el.innerHTML=`<p class="wEmpty">${q?'ما فيه عالم بهذا الاسم':WTAB==='e'?'ما لعبت أي جزيرة بعد. جزر المبدعين من القائمة الرئيسية.':WTAB==='s'?'ما بدأت القصة بعد.':'ما عندك عوالم بعد. أنشئ عالمك الأول.'}</p>`;
   for(const w of list){ const row=document.createElement('div'); row.className='wRow'+(wSel===w?' sel':'');
     const d=new Date(w.t||Date.now()), dt=`${d.getDate()}/${d.getMonth()+1}/${String(d.getFullYear()).slice(2)}، ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
     const ic=w.gv==='flat1'?2:1;
-    row.innerHTML=`<b class="wIc" style="${iconStyle(ic)}"></b><div class="wTx"><b class="wN"></b><small class="wD"></small><small class="wM">${w.mode==='s'?'وضع النجاة':'وضع الإبداع'} · ${w.ev?'فعالية':isStoryW(w)?'القصة':w.gv==='flat1'?'عالم مسطح':'عالم طبيعي'}${CUR&&CUR.id===w.id&&started?' · <span class="wOpen">مفتوح الآن</span>':''}</small></div>`;
+    row.innerHTML=`<b class="wIc" style="${iconStyle(ic)}"></b><div class="wTx"><b class="wN"></b><small class="wD"></small><small class="wM">${w.mode==='s'?'وضع النجاة':'وضع الإبداع'} · ${w.ev?'جزيرة':isStoryW(w)?'القصة':w.gv==='flat1'?'عالم مسطح':'عالم طبيعي'}${CUR&&CUR.id===w.id&&started?' · <span class="wOpen">مفتوح الآن</span>':''}</small></div>`;
     row.querySelector('.wN').textContent=w.name; row.querySelector('.wD').textContent=`${w.name} (${dt})`;
     row.addEventListener('click',()=>{ if(wSel===w){ openWorld(w); return; } wSel=w; renderWorlds(); });
     el.appendChild(row); }
@@ -7698,7 +7828,7 @@ function openWorld(w,seam){
   if(loadedId===w.id&&CUR===w){ loadScreen(true,w.name); introNext=true; setMode(w.mode); started=true; menuMode(); startPlay(); setTimeout(()=>loadScreen(false),60); return; }
   save(); busy=true; started=false; CUR=null; if(!seam){ show('#pMain'); $('#mResume').hidden=true; loadScreen(true,w.name); }
   const sv=readWorld(w.id); worldSetup(w,sv);
-  buildWorld(w.seed,sv,progress,()=>{ busy=false; loadScreen(false); introNext=!seam; CUR=w; loadedId=w.id; if(!w.id.startsWith('__')&&!w.ev) WLD.last=w.id; w.t=Date.now(); saveWL(); loadStats(sv); setMode(w.mode); if(w.ev===1&&!sv){ HOT=[CAR1,TRK1,0,0,0,0,0,0,0,0]; sel=0; renderBar(); setHeld(); } if(w.ev===2&&!sv) try{ window.__seaStart(); }catch(e){ console.warn(e); } if(w.id==='__menu'&&!sv) seedMenuWorld(); if(w.id==='__char'){ if(!sv) seedCharWorld(); charGuideShow(true); } started=true; save(); $('#mInfo').textContent=''; startPlay(); });
+  buildWorld(w.seed,sv,progress,()=>{ busy=false; loadScreen(false); introNext=!seam; CUR=w; loadedId=w.id; if(!w.id.startsWith('__')&&!w.ev&&!w.isl) WLD.last=w.id; w.t=Date.now(); saveWL(); loadStats(sv); setMode(w.mode); if(w.ev===1&&!sv){ HOT=[CAR1,TRK1,0,0,0,0,0,0,0,0]; sel=0; renderBar(); setHeld(); } if(w.ev===2&&!sv) try{ window.__seaStart(); }catch(e){ console.warn(e); } if(w.id==='__menu'&&!sv) seedMenuWorld(); if(w.id==='__char'){ if(!sv) seedCharWorld(); charGuideShow(true); } started=true; save(); $('#mInfo').textContent=''; startPlay(); });
 }
 let busy=false;
 const LS={t0:0,real:0,done:false,timer:null};
@@ -10925,7 +11055,7 @@ const TRO=[
  ['world_1','b','عالمي الأول','سوِّ عالم جديد',()=>SN('worldsMade'),1],
  ['explorer','b','مستكشف','يكون عندك 3 عوالم',()=>worldsN(),3],
  ['world_10','s','صانع العوالم','سوِّ 10 عوالم',()=>SN('worldsMade'),10],
- ['events_2','s','ابن الفعاليات','العب فعاليتين مختلفتين',()=>Object.keys(STATS.evs).length,2],
+ ['events_2','s','ابن الجزر','العب جزيرتين مختلفتين',()=>Object.keys(STATS.evs).length,2],
  ['k_z1','b','أول زومبي','اقتل زومبي',zKills,1],
  ['k_z50','b','صيّاد الزومبي','اقتل 50 زومبي',zKills,50],
  ['k_z250','s','مطهّر','اقتل 250 زومبي',zKills,250],
@@ -12255,23 +12385,23 @@ const cityRefresh=()=>{ try{ if(isEvent()) cityClearAll(); }catch(e){} };
 // ---- the events in the hub
 let EVSEL=null;
 function hubEvents(C2,D){ if(EVSEL&&EVENTS.find(e=>e.id===EVSEL)) return evEditor(C2,D,EVENTS.find(e=>e.id===EVSEL));
-  C2.innerHTML=`<div class="dhBar"><b>🎪 الفعاليات</b></div><div class="dhGrid"></div>`; const g=C2.querySelector('.dhGrid');
+  C2.innerHTML=`<div class="dhBar"><b>🏝️ جزر المبدعين</b></div><div class="dhGrid"></div>`; const g=C2.querySelector('.dhGrid');
   for(const e of EVENTS){ const t=document.createElement('div'); t.className='dhTile'+(Object.keys(evCfg(e.id)).length?' ed':''); const th=document.createElement('div'); th.className='th'; th.style.cssText='padding:0;overflow:hidden';
     const cv=e.thumb?e.thumb():evThumb(); cv.style.cssText='width:100%;height:100%;object-fit:cover'; th.appendChild(cv); t.appendChild(th);
-    t.insertAdjacentHTML('beforeend',`<div class="st" style="background:#e0782a"></div><div class="nm">${esc(e.name)}</div><div class="ty">فعالية · ${e.mode==='s'?'نجاة':'إبداع'}</div>`);
-    t.onclick=()=>{ g.querySelectorAll('.dhTile').forEach(o=>o.classList.toggle('sel',o===t)); D.innerHTML=`<h3>${esc(e.name)}</h3><div class="ty">فعالية</div><p>${esc(e.desc)}</p><div class="acts"><button class="dhBtn pri" data-e>عدّلها</button></div>`; D.querySelector('[data-e]').onclick=()=>{ EVSEL=e.id; hubDraw(); }; };
+    t.insertAdjacentHTML('beforeend',`<div class="st" style="background:#e0782a"></div><div class="nm">${esc(e.name)}</div><div class="ty">جزيرة · ${e.mode==='s'?'نجاة':'إبداع'}</div>`);
+    t.onclick=()=>{ g.querySelectorAll('.dhTile').forEach(o=>o.classList.toggle('sel',o===t)); D.innerHTML=`<h3>${esc(e.name)}</h3><div class="ty">جزيرة</div><p>${esc(e.desc)}</p><div class="acts"><button class="dhBtn pri" data-e>عدّلها</button></div>`; D.querySelector('[data-e]').onclick=()=>{ EVSEL=e.id; hubDraw(); }; };
     t.ondblclick=()=>{ EVSEL=e.id; hubDraw(); }; g.appendChild(t); }
-  D.innerHTML='<p>اختار فعالية عشان تعدّل اسمها ووصفها ووش يصير فيها.</p>'; $('#devHub .dhS1').textContent=EVENTS.length+' فعالية · اضغط مرتين عشان تعدّل'; }
+  D.innerHTML='<p>اختار جزيرة عشان تعدّل اسمها ووصفها ووش يصير فيها.</p>'; $('#devHub .dhS1').textContent=EVENTS.length+' جزيرة · اضغط مرتين عشان تعدّل'; }
 function evEditor(C2,D,e){ const c=evCfg(e.id), b=EV_BASE[e.id]||{};
   C2.innerHTML=`<div class="dhBar"><button class="dhBtn" data-back>→ رجوع</button><b>🎪 ${esc(e.name)}</b><span class="sp"></span><button class="dhBtn" data-reset>رجّعها للأصل</button></div><div class="dhPane evEd">
     <div class="evBox"><h4>الأساسيات</h4>
       <label>الاسم <input data-f="name" maxlength="40" value="${esc(e.name)}"></label>
       <label>الوصف <textarea data-f="desc" maxlength="400" rows="3">${esc(e.desc)}</textarea></label>
       <label>الوضع <select data-f="mode"><option value="c" ${e.mode==='c'?'selected':''}>إبداع</option><option value="s" ${e.mode==='s'?'selected':''}>نجاة</option></select></label>
-      <p class="hint">الوضع يتطبق على اللي يبدأ الفعالية من جديد.</p></div>
+      <p class="hint">الوضع يتطبق على اللي يبدأ الجزيرة من جديد.</p></div>
     <div class="evIn"></div></div>`;
   C2.querySelector('[data-back]').onclick=()=>{ EVSEL=null; hubDraw(); };
-  C2.querySelector('[data-reset]').onclick=()=>libAsk('ترجّع «'+esc(e.name)+'» لأصلها؟ (اسمها ووصفها ووضعها '+(e.id==='ev_sea'?'وكنوز البحر':'وإعدادات المباني')+')',[['رجّعها',()=>{ const all=devLoad(EV_LS); delete all[e.id]; lsPut(EV_LS,all); evApply(); cityRefresh(); hubDraw(); toast('رجعت الفعالية لأصلها'); }]]);
+  C2.querySelector('[data-reset]').onclick=()=>libAsk('ترجّع «'+esc(e.name)+'» لأصلها؟ (اسمها ووصفها ووضعها '+(e.id==='ev_sea'?'وكنوز البحر':'وإعدادات المباني')+')',[['رجّعها',()=>{ const all=devLoad(EV_LS); delete all[e.id]; lsPut(EV_LS,all); evApply(); cityRefresh(); hubDraw(); toast('رجعت الجزيرة لأصلها'); }]]);
   C2.querySelectorAll('[data-f]').forEach(inp=>inp.onchange=()=>{ const v=inp.value.trim(), f=inp.dataset.f; evSet(e.id,{[f]:v&&v!==b[f]?v:null}); $('#devHub .dhBar b').textContent='🎪 '+e.name; toast('انحفظ'); });
   const IN=C2.querySelector('.evIn');
   if(e.id==='ev_sea') evLootEditor(IN,e); else if(e.id==='ev_grl') evCityEditor(IN,e); else IN.innerHTML='';
@@ -12309,14 +12439,14 @@ function evCityEditor(IN,e){ const cfg=bldCity(), all=bldAll(), c=evCfg('ev_grl'
 .evBox table{width:100%;border-collapse:collapse;margin-bottom:6px}.evBox th{color:#8a8a8a;font-weight:600;font-size:11.5px;text-align:start;padding:2px}.evBox td{padding:2px}.evBox td input{margin:0;width:100%;box-sizing:border-box}.evBox td:nth-child(n+2):not(:last-child){width:64px}
 .evB{padding:0!important;margin:6px 0;grid-auto-rows:120px!important}.dhPane .dhBtn{display:inline-block;width:auto}`; document.head.appendChild(css); }
 // the hub: a «الفعاليات» section
-{ const add=()=>{ const el=hubEl(), side=el.querySelector('.dhSide'); if(side.querySelector('[data-s="ev"]')) return; const h=side.querySelectorAll('h5')[1]; const b=document.createElement('button'); b.dataset.s='ev'; b.textContent='🎪 الفعاليات';
+{ const add=()=>{ const el=hubEl(), side=el.querySelector('.dhSide'); if(side.querySelector('[data-s="ev"]')) return; const h=side.querySelectorAll('h5')[1]; const b=document.createElement('button'); b.dataset.s='ev'; b.textContent='🏝️ جزر المبدعين';
     side.insertBefore(b,h); b.onclick=()=>{ HUB.sec='ev'; HUB.sel=null; EVSEL=null; hubDraw(); }; };
   const base=hubDraw; hubDraw=function(){ add(); if(HUB.sec!=='ev'){ EVSEL=null; return base.apply(this,arguments); } const el=hubEl(); el.querySelectorAll('.dhSide [data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s==='ev')); hubEvents(el.querySelector('.dhCont'),el.querySelector('.dhDet')); }; }
 // the name of a building's editing world
 { const base=dgEditOpen; dgEditOpen=function(id){ if(/^bld_/.test(id)&&IS_DEV()&&!busy){ closeHub(true); try{ localStorage.removeItem('qitaa-w-__dge_'+id); }catch(e){} loadedId=null; CUR=null; DGE.id=id; DGE.pend=null; DGE.o=null; DGE.has=new Set();
       const w=dgEditW(id); w.name='مبنى: '+bldName(id); openWorld(w); return; } return base.apply(this,arguments); }; }
 // events in the library: their settings and their buildings travel together
-LIB_KINDS.event='فعالية';
+LIB_KINDS.event='جزيرة';
 { const base=libLocal; libLocal=function(){ const out=base.apply(this,arguments), E=devOwn(EV_LS); for(const id in E){ const e=EVENTS.find(x=>x.id===id); if(e) out.push({kind:'event',key:id,name:e.name}); } return out; }; }
 { const base=libData; libData=function(kind,key){ if(kind!=='event') return base.apply(this,arguments); const cfg=devLoad(EV_LS)[key]||null, A=bldAll(), bld={}; for(const id of ((cfg||{}).bld||{}).list||[]) if(A[id]) bld[id]=A[id]; return {cfg,bld}; }; }
 { const base=libApply; libApply=function(kind,key,data){ if(kind!=='event') return base.apply(this,arguments); const all=devLoad(EV_LS); if(data.cfg) all[key]=data.cfg; else delete all[key]; lsPut(EV_LS,all);
@@ -12574,7 +12704,7 @@ window.__veh={VEHD,VEHR,vehApply,VEH_FAM,VEH_LS};
 // (main and developer) fetches the newest official edits when it starts and puts them in place; inventions (new kinds of
 // block or creature) take effect from the next start. Older versions are kept and one can be brought back.
 const OFF_KEYS=[PROJ_LS,TILE_LS,BLK_LS,DGN_LS,GEN_LS,NEW_LS,EV_LS,BLD_LS,STORY_LS,VEH_LS,SKIN_LS,STAT_LS,LAYKEY];
-const OFF_NAMES={[PROJ_LS]:'الكائنات',[TILE_LS]:'صور البلوكات',[BLK_LS]:'نحت البلوكات',[DGN_LS]:'الدنجن والبوابة',[GEN_LS]:'نسب الظهور',[NEW_LS]:'الاختراعات',[EV_LS]:'الفعاليات',[BLD_LS]:'المباني',[STORY_LS]:'القصة',[VEH_LS]:'المركبات',[SKIN_LS]:'الجلود',[STAT_LS]:'خصائص المخلوقات',[LAYKEY]:'خلفية القائمة'};
+const OFF_NAMES={[PROJ_LS]:'الكائنات',[TILE_LS]:'صور البلوكات',[BLK_LS]:'نحت البلوكات',[DGN_LS]:'الدنجن والبوابة',[GEN_LS]:'نسب الظهور',[NEW_LS]:'الاختراعات',[EV_LS]:'جزر المبدعين',[BLD_LS]:'المباني',[STORY_LS]:'القصة',[VEH_LS]:'المركبات',[SKIN_LS]:'الجلود',[STAT_LS]:'خصائص المخلوقات',[LAYKEY]:'خلفية القائمة'};
 const OFF_URL='https://firestore.googleapis.com/v1/projects/premium-studio-f9bc9/databases/(default)/documents/bfOfficial/', OFF_KEY='AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0';
 const offDec=d=>{ const v=x=>!x?null:'stringValue' in x?x.stringValue:'integerValue' in x?+x.integerValue:'doubleValue' in x?x.doubleValue:'timestampValue' in x?Date.parse(x.timestampValue):'arrayValue' in x?(x.arrayValue.values||[]).map(v):'mapValue' in x?Object.fromEntries(Object.entries(x.mapValue.fields||{}).map(([k,y])=>[k,v(y)])):null;
   return Object.fromEntries(Object.entries(d.fields||{}).map(([k,y])=>[k,v(y)])); };
@@ -12606,7 +12736,7 @@ function hubOfficial(C2,D){ const mine=offMine();
       <button class="dhBtn pri" data-pub ${mine.length?'':'disabled'}>🚀 انشر للنسخة الأساسية</button>
       <p class="hint">كل اللاعبين (النسخة الأساسية والمطورين) ياخذونها أول ما يفتحون اللعبة. البلوكات والوحوش المخترعة تشتغل عندهم من الفتحة اللي بعدها. النسخة اللي قبلها تبقى محفوظة وتقدر ترجعها.</p></div>
     <div class="evBox"><h4>النسخ السابقة</h4><div class="offH">جاري التحميل…</div></div></div>`;
-  D.innerHTML=`<h3>🚀 النسخة الأساسية</h3><p>هنا توصّل تعديلات المطورين للعبة نفسها. تعدّل في المشاريع والفعاليات والقصة، وتجرب، وإذا رضيت تنشر من هنا.</p><p>النشر يحتاج حساب له صلاحية النشر (من Premium Games).</p>`;
+  D.innerHTML=`<h3>🚀 النسخة الأساسية</h3><p>هنا توصّل تعديلات المطورين للعبة نفسها. تعدّل في المشاريع وجزر المبدعين والقصة، وتجرب، وإذا رضيت تنشر من هنا.</p><p>النشر يحتاج حساب له صلاحية النشر (من Premium Games).</p>`;
   C2.querySelector('[data-ref]').onclick=()=>offFetch(false).then(()=>hubDraw());
   C2.querySelector('[data-pub]').onclick=()=>{ const note=C2.querySelector('[data-note]').value.trim();
     libAsk('تنشر تعديلاتك للنسخة الأساسية؟ كل اللاعبين بياخذونها.',[['انشرها 🚀',async()=>{ const b=offBundle(), json=JSON.stringify(b); const D0=DL(); if(!D0) throw new Error('النشر يشتغل من لانشر نسخة المطور');
