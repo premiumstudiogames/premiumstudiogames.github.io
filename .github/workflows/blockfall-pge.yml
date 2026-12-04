@@ -6,7 +6,7 @@ name: BLOCKFALL 3001 on Premium Engine (Windows)
 # (version.json) for Premium Games (store entry blockfall-pge).
 on:
   push:
-    branches: [main, blockfall-port]
+    branches: [main]
     paths: ['native/web/**', 'native/CMakeLists.txt', 'games/blockfall/web/**', '.github/workflows/blockfall-pge.yml']
   workflow_dispatch:
 
