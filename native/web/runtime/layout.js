@@ -142,7 +142,9 @@ function layoutBox(b, cbw, cbh, opts) {   // returns nothing; sets b.w, b.h (bor
   // content
   let ch = 0;
   if (b.replaced) { ch = sh !== null ? sh - b.hy : replacedSize(b, cbw, cbh)[1]; if (opts.h == null && sh === null && cs.aspectN) ch = cw / cs.aspectN; }
-  else if (b.inner === 'flex') ch = layoutFlex(b, cw, innerH, opts);
+  else if (b.inner === 'flex') { // a column whose height comes from its content, held by max-height: its items shrink to fit (like browsers)
+    let o = opts; if (innerH == null && /^column/.test(cs.flexDirection)) { const mx = clampH(b, 1e9, cbh); if (mx < 1e8) o = Object.assign({}, opts, { maxMain: Math.max(0, mx - b.hy) }); }
+    ch = layoutFlex(b, cw, innerH, o); }
   else if (b.inner === 'grid') ch = layoutGrid(b, cw, innerH);
   else ch = layoutFlow(b, cw, innerH);
   b.contentH = ch;
@@ -299,7 +301,8 @@ function layoutFlex(b, cw, innerH, opts) {
   const flexLines = []; { let cur = [], used = 0; for (const k of items) { const s = k._hyp + k._mm; if (wrap && cur.length && mainSize != null && used + s + gapMain * cur.length > mainSize + .01) { flexLines.push(cur); cur = []; used = 0; } cur.push(k); used += s; } if (cur.length) flexLines.push(cur); }
   // main sizes: grow / shrink
   let maxLineMain = 0;
-  for (const L of flexLines) { const avail = mainSize != null ? mainSize : null; const sumHyp = L.reduce((a, k) => a + k._hyp + k._mm, 0) + gapMain * (L.length - 1);
+  for (const L of flexLines) { let avail = mainSize != null ? mainSize : null; const sumHyp = L.reduce((a, k) => a + k._hyp + k._mm, 0) + gapMain * (L.length - 1);
+    if (avail == null && col && opts && opts.maxMain != null && sumHyp > opts.maxMain && flexLines.length === 1) avail = opts.maxMain;
     let free = avail != null ? avail - sumHyp : 0; const growing = free > 0;
     const frozen = new Set(); for (const k of L) { k._main = k._hyp; if (growing ? k.cs.flexGrowN === 0 : k.cs.flexShrinkN === 0) frozen.add(k); }
     for (let iter = 0; iter < 8 && avail != null; iter++) {

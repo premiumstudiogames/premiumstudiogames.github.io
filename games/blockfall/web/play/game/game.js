@@ -2896,7 +2896,7 @@ const MODS=[{id:'nat',n:'Nature X',d:'خريف كامل: أوراق حمراء �
  {id:'p_cine',cat:'pack',n:'الحزمة السينمائية',d:'Immersive Interfaces + Nature X + Cubic Sun & Moon',p:2200,inc:['chest','nat','cube'],c:['#8a5a2b','#5aa0e8','#e88a1f']}];
 MODS.forEach(o=>{ if(!o.cat) o.cat='mod'; }); if(!('story' in settings.mods)) settings.mods.story=1; if(!('classicLS' in settings.mods)) settings.mods.classicLS=0;
 MODS.push({id:'classicLS',cat:'load',n:'الكلاسيكية',d:'الشاشة السوداء القديمة مع أيقونة الحفظ في الزاوية',p:0,c:['#000','#fff','#888']}); MODS.find(o=>o.id==='nat').cat='rp';
-const MODCATS=[['pack','مود باك'],['mod','مودات'],['shader','شادرات'],['rp','حزم تكسشر'],['load','شاشات التحميل']]; let modCat='pack';
+const MODCATS=[['pack','مود باك'],['mod','مودات'],['shader','شادرات'],['rp','حزم تكسشر'],['load','شاشات التحميل'],['ugc','مودات اللاعبين']]; let modCat='pack';
 function modIcon(o){ const cv=document.createElement('canvas'); cv.width=cv.height=16; cv.style.cssText='width:60px;height:60px;image-rendering:pixelated'; const x=cv.getContext('2d'); const f=(c,a,b,w,h)=>{ x.fillStyle=c; x.fillRect(a,b,w,h); };
   if(o.id==='nat'){ f('#5b3a1a',7,9,2,7); f(o.c[0],3,2,10,5); f(o.c[1],2,5,12,4); f(o.c[2],5,1,4,2); f(o.c[1],12,12,2,1); f(o.c[0],3,13,1,2); }
   if(o.id==='chest'){ f(o.c[1],2,6,12,8); f(o.c[0],3,7,10,6); f(o.c[1],2,3,12,4); f(o.c[0],3,3,10,3); f(o.c[2],7,6,2,3); }
@@ -2935,6 +2935,7 @@ function renderShop(){ $('#shCubes').textContent=ar(settings.cubes); document.qu
         if(a.id==='fuel') giveItem(5,64); renderShop(); })); } }
   if(shopTab==='mod'){ note.textContent='تشتري المود مرة وحدة، وتشغّله أو توقفه متى ما تبي. المود باك يعطيك عدة مودات بسعر أقل';
     const sub=document.createElement('div'); sub.className='modCats'; for(const [k,n] of MODCATS){ const b=document.createElement('button'); b.textContent=n; b.className=k===modCat?'on':''; b.onclick=()=>{ modCat=k; renderShop(); }; sub.appendChild(b); } el.appendChild(sub);
+    if(modCat==='ugc'){ modUgcRender(el,note); return; }
     for(const o of MODS.filter(x=>x.cat===modCat)){ const own=modOwned(o), on=modIsOn(o), ids=o.inc||[o.id];
       const part=o.inc&&!own&&o.inc.some(i=>i in settings.mods);
       el.appendChild(shopCard(modIcon(o),o.n,o.d,!own?cubeTxt(o.p):on?'شغّال ✓ · إيقاف':'تشغيل',own&&!on?'wear':'buy',false,()=>{
@@ -3457,7 +3458,7 @@ function worldDayAdd(){ try{ localStorage.setItem('tv-day-'+(CUR&&CUR.id||'x'),w
 function gameDate(){ const d=new Date(Date.UTC(3001,0,1)+worldDay()*864e5); return `${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,'0')}/${String(d.getUTCDate()).padStart(2,'0')}`; }
 function setTime(t,auto){ if(t!=null){ const nt=((t%1)+1)%1; if(state==='play'&&CUR&&nt<ENV.t-.05) worldDayAdd(); ENV.t=nt; } ENV.auto=auto; settings.timeOfDay=ENV.t; settings.timeAuto=auto; saveSettings(); syncEnvUI(); }
 function envTick(dt){
-  if(ENV.auto){ const pt=ENV.t; ENV.t=(ENV.t+dt/DAY_LEN)%1; if(ENV.t<pt&&state==='play'&&CUR) worldDayAdd(); }
+  if(ENV.auto){ const pt=ENV.t; ENV.t=(ENV.t+dt/(DAY_LEN*MODR.day))%1; if(ENV.t<pt&&state==='play'&&CUR) worldDayAdd(); }
   if(ENV.wx==='auto'){ ENV.next-=dt; if(ENV.next<=0){ ENV.cur=pickWeather(); ENV.next=150+Math.random()*240; } }
   const W=WEATHERS[ENV.cur], k=Math.min(1,dt*0.25);
   for(const key of ['cl','dark','rain','fog']) ENV.mix[key]+=((W[key]||0)-ENV.mix[key])*k;
@@ -3814,7 +3815,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.75';
+const NET_VER='00.00.76';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5333,7 +5334,7 @@ function hornOff(){ if(!HORN.on) return; HORN.on=false; const c=actx(); $('#bHor
   HORN.g.gain.setTargetAtTime(0,c.currentTime,0.03); const os=HORN.os; setTimeout(()=>os.forEach(o=>{ try{o.stop();}catch(e){} }),250); }
 // ---------- survival ----------
 const SV={w:0,mu:0,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,ui:0,hurtT:0,inv:{},fuel:0};
-function loadStats(sv){ setTimeout(()=>{ try{ applyArmorVis(); }catch(e){} },0);  const st=sv&&sv.st||{}; Object.assign(SV,{pee:0,poo:0,w:0,mu:0,sn:null,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,fuel:0},st); SV.inv=Object.assign({},st.inv||{[APPLE]:3});
+function loadStats(sv){ setTimeout(()=>{ try{ applyArmorVis(); }catch(e){} },0);  const st=sv&&sv.st||{}; Object.assign(SV,{pee:0,poo:0,w:0,mu:0,sn:null,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,fuel:0},st); SV.inv=Object.assign({},st.inv||Object.assign({[APPLE]:3},modsKit()));
   if(st.apples!==undefined&&!st.inv) SV.inv[APPLE]=st.apples; delete SV.apples;
   if(!Array.isArray(st.hn)){ SV.hn=new Array(10).fill(0); HOT.forEach((m,k)=>{ if(m&&m!==REMOTE&&MATS[m]) SV.hn[k]=Math.min(bagCount(baseOf(m)),stackOf(baseOf(m))); }); }
   invChanged(); }
@@ -5342,7 +5343,7 @@ function statsUI(force){ if(GM!=='s') return; const now=performance.now(); if(!f
   const els=document.querySelectorAll('#stats .st'), v=[SV.hp,SV.food,SV.water,SV.sta,SV.pee||0,SV.poo||0];
   els.forEach((e,i)=>{ e.querySelector('u').style.width=Math.max(0,Math.min(100,v[i])).toFixed(1)+'%'; if(i<4) e.classList.toggle('low',v[i]<20); else e.classList.toggle('full',v[i]>=85); });
 }
-function hurt(n,why,armorable){ if(GM!=='s'||SV.dead||n<=0) return; if(armorable&&SV.ar&&ARMOR[SV.ar]) n*=1-ARMOR[SV.ar].red; SV.hp=Math.max(0,SV.hp-n);
+function hurt(n,why,armorable){ if(GM!=='s'||SV.dead||n<=0) return; n*=MODR.dmg; if(n<=0) return; if(armorable&&SV.ar&&ARMOR[SV.ar]) n*=1-ARMOR[SV.ar].red; SV.hp=Math.max(0,SV.hp-n);
   if(n>=2){ const h=$('#hurt'); h.style.transition='none'; h.style.opacity=Math.min(1,.3+n/30); requestAnimationFrame(()=>{ h.style.transition='opacity .6s'; h.style.opacity=0; }); burst({type:'lowpass',freq:500,q:1,dur:.15,gain:.35}); }
   statsUI(true); if(SV.hp<=0) die(why); }
 function die(why){ SV.dead=true; try{ jmDeath(); }catch(e){} try{ graveOnDeath(); }catch(e){ console.warn('grave',e); } try{ if(bagOpen) closeBag(); if(mapOpen) closeMap(); if(stOpen) closeStation(); }catch(e){} hornOff(); if(V) exitVehicle(); keys.clear(); $('#dead').hidden=false; $('#deadWhy').textContent='السبب: '+why; try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){} }
@@ -5351,7 +5352,7 @@ function survivalTick(dt,mv,spr){
   if(GM!=='s'||SV.dead) return; dt=Math.max(0,Math.min(dt,0.1));
   shapeTick(dt,mv,spr);
   const k=spr?2.2:mv?1.3:1;
-  SV.food=Math.max(0,SV.food-dt*0.09*k); SV.water=Math.max(0,SV.water-dt*0.14*k);
+  SV.food=Math.max(0,SV.food-dt*0.09*k*MODR.hunger); SV.water=Math.max(0,SV.water-dt*0.14*k*MODR.hunger);
   SV.pee=Math.min(100,(SV.pee||0)+dt*0.06); SV.poo=Math.min(100,(SV.poo||0)+dt*0.03);
   if(SV.pee>=100||SV.poo>=100){ hurt(dt*0.5,SV.pee>=100?'المثانة':'البطن'); SV.needT=(SV.needT||0)-dt; if(SV.needT<=0){ SV.needT=25; toast('🚽 لازم تروح الحمام! اضغط U'); } }
   else if((SV.pee>=85||SV.poo>=85)&&(SV.needT=(SV.needT||0)-dt)<=0){ SV.needT=40; toast('🚽 تحتاج الحمام قريب (U)'); }
@@ -5513,7 +5514,7 @@ function mineTick(dt){
   if(!hit.veh&&stumpLocked(hitBlock(hit))){ MINE.key=null; crack.visible=false; lockToast(); return; }
   const b=hitBlock(hit), key=(hit.veh?'v'+vehicles.indexOf(hit.veh)+':':'w')+hit.id+':'+b.m;
   if(MINE.key!==key){ MINE.key=key; MINE.t=0; MINE.need=breakTime(b); MINE.tap=0; }
-  MINE.t+=dt; MINE.tap-=dt; if(MINE.tap<=0){ MINE.tap=0.24; swing=0.25; snd.dig(b.m); const p=outline.position; puff(p.x,p.y,p.z,matCol(b.m),2,.05,1.2); }
+  MINE.t+=dt*MODR.mine; MINE.tap-=dt; if(MINE.tap<=0){ MINE.tap=0.24; swing=0.25; snd.dig(b.m); const p=outline.position; puff(p.x,p.y,p.z,matCol(b.m),2,.05,1.2); }
   const f=Math.min(1,MINE.t/MINE.need); crack.visible=true; crack.position.copy(outline.position); crack.rotation.copy(outline.rotation); crack.scale.copy(outline.scale).multiplyScalar(1.004);
   const st=Math.min(5,f*6|0); if(crackMat.map!==crackTex[st]){ crackMat.map=crackTex[st]; crackMat.needsUpdate=true; }
   if(MINE.t>=MINE.need){ MINE.key=null; crack.visible=false; breakDrop(); } }
@@ -8094,12 +8095,12 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
       if(camMode===1){ camera.position.set(L.x+Math.sin(P.yaw)*2.6,L.top+1.6,L.z+Math.cos(P.yaw)*2.6); camera.lookAt(L.x,L.top+0.2,L.z); }
       return; } } }
   survivalTick(dt,mv,spr);
-  const sy=Math.sin(P.yaw),cy=Math.cos(P.yaw), sp=(P.fly?8*globeSpeed():sneak?1.31:4.317)*(spr?(P.fly?1.6:1.3):1)*(GM==='s'&&SV.tired&&mv?0.8:1)*(GM==='s'?1-0.18*Math.max(0,SV.w)-0.08*Math.max(0,-SV.w-0.6)+0.08*SV.mu:1);
+  const sy=Math.sin(P.yaw),cy=Math.cos(P.yaw), sp=(P.fly?8*globeSpeed():sneak?1.31:4.317)*(spr?(P.fly?1.6:1.3):1)*(GM==='s'&&SV.tired&&mv?0.8:1)*(GM==='s'?1-0.18*Math.max(0,SV.w)-0.08*Math.max(0,-SV.w-0.6)+0.08*SV.mu:1)*MODR.speed;
   const wx=(-sy*mz+cy*mx)*sp, wz=(-cy*mz-sy*mx)*sp, acc=((P.g||P.fly)?(mv?46:34):9)*globeSpeed();
   P.vx+=Math.max(-acc*dt,Math.min(acc*dt,wx-P.vx)); P.vz+=Math.max(-acc*dt,Math.min(acc*dt,wz-P.vz));
   if(P.fly) P.vy=((kJump?1:0)-(kDown?1:0))*6*globeSpeed();
   else if(isWaterW(P.x,P.y+0.6,P.z)){ P.vy=Math.max(P.vy-8*dt,-3); if(kJump) P.vy=3.2; }
-  else { P.vy-=32*dt; if(kJump&&P.g&&!sneak&&(GM!=='s'||SV.sta>=4)){ P.vy=8.4*(GM==='s'?1-0.06*Math.max(0,SV.w)+0.03*SV.mu:1); P.g=false; if(spr){ P.vx-=sy*1.2; P.vz-=cy*1.2; } snd.jump(); if(GM==='s') SV.sta=Math.max(0,SV.sta-5); } }
+  else { P.vy-=32*MODR.grav*dt; if(kJump&&P.g&&!sneak&&(GM!=='s'||SV.sta>=4)){ P.vy=8.4*MODR.jump*(GM==='s'?1-0.06*Math.max(0,SV.w)+0.03*SV.mu:1); P.g=false; if(spr){ P.vx-=sy*1.2; P.vz-=cy*1.2; } snd.jump(); if(GM==='s') SV.sta=Math.max(0,SV.sta-5); } }
   P.vy=Math.max(P.vy,P.fly?-1e9:-30);
   const wasG=P.g, vyB=P.vy, yB=P.y, wB=isWaterW(P.x,P.y+0.1,P.z);
   { const ox=P.x, oz=P.z; moveP(P.vx*dt,P.vy*dt,P.vz*dt);
@@ -13440,6 +13441,145 @@ function elIcons(){ if(window.__HL) return; let R=null; try{ R=new THREE.WebGLRe
   try{ atlasTex.needsUpdate=true; }catch(e){}
   try{ ATLAS32.cv.toBlob(bl=>{ if(!bl) return; const u=URL.createObjectURL(bl); const im=new Image(); im.onload=()=>document.documentElement.style.setProperty('--atlas',`url(${u})`); im.src=u; }); }catch(e){} }
 setTimeout(()=>{ try{ elIcons(); }catch(e){ console.warn('elIcons',e); } },50);
+
+// ================= صانع المودات: players make mods (like ARK's), play with them, and share them on Premium Games =================
+// A mod is data, never code: game rules (speed, jump, gravity, hunger and thirst, damage, day length, mining), block textures
+// painted pixel by pixel, and a starting bag for survival. Your mods (bf-mods-mine) and the ones you installed (bf-mods-net)
+// each switch on or off; everything switched on applies together.
+var MODR={speed:1,jump:1,grav:1,hunger:1,dmg:1,day:1,mine:1};
+const MODRULES=[['speed','سرعة المشي والجري',.5,3],['jump','قوة القفزة',.5,3],['grav','الجاذبية',.2,2],['hunger','سرعة الجوع والعطش',0,3],['dmg','الضرر اللي تاخذه',0,3],['day','طول اليوم',.25,4],['mine','سرعة التكسير',.25,5]];
+function modsLoad(k){ try{ const a=JSON.parse(localStorage.getItem(k)); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function modsSave(k,a){ try{ localStorage.setItem(k,JSON.stringify(a)); return true; }catch(e){ toast('ما قدرت أحفظ المود، المساحة ممتلئة'); return false; } }
+const modsAll=()=>modsLoad('bf-mods-mine').concat(modsLoad('bf-mods-net'));
+const modsActive=()=>modsAll().filter(m=>m.on);
+const MODTILE0={}; let modTilesOn=new Set();
+const u8b64=u8=>{ let s=''; for(let i=0;i<u8.length;i+=8192) s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192)); return btoa(s); };
+function modsApply(){
+  const act=modsActive(); const R={speed:1,jump:1,grav:1,hunger:1,dmg:1,day:1,mine:1};
+  for(const m of act) for(const k in R){ const v=+((m.rules||{})[k]); if(isFinite(v)&&v>=0) R[k]*=v; } MODR=R;
+  // textures: what the mods paint, over the game's own (put back when no mod paints it any more)
+  const want={}; for(const m of act) for(const i in (m.tiles||{})) want[i]=m.tiles[i];
+  try{ for(const i of modTilesOn) if(!(i in want)&&MODTILE0[i]){ tileDraw(+i,MODTILE0[i]); }
+    for(const i in want){ if(!MODTILE0[i]&&!modTilesOn.has(i)) MODTILE0[i]=u8b64(new Uint8Array(tileGet(+i).data.buffer)); tileDraw(+i,want[i]); }
+    modTilesOn=new Set(Object.keys(want)); atlasTex.needsUpdate=true; try{ paintMenuAtlas(); }catch(e){} }catch(e){ console.warn('mod tiles',e); } }
+// the starting bag of a new survival world: every mod's items
+function modsKit(){ const o={}; for(const m of modsActive()) for(const [id,n] of (m.kit||[])){ if(MATS[id]&&n>0) o[id]=Math.min(999,(o[id]||0)+(n|0)); } return o; }
+try{ modsApply(); }catch(e){ console.warn('mods',e); }
+
+// ---- the list (Marketplace → المودات → مودات اللاعبين)
+var MODN={list:null,at:0,busy:false};
+const modBad=e=>e==='signin'?'سجّل دخولك في Premium Games أول':e==='big'?'المود كبير مرة':e==='gone'?'هذا المود انسحب':'ما قدرت أوصل لمودات اللاعبين، تأكد من الإنترنت';
+function modBadge(m){ const cv=document.createElement('canvas'); cv.width=cv.height=16; cv.style.cssText='width:60px;height:60px;image-rendering:pixelated'; const x=cv.getContext('2d');
+  x.fillStyle='#20262e'; x.fillRect(0,0,16,16); x.fillStyle=m.color||'#4caf50'; x.fillRect(2,2,12,12); x.fillStyle='rgba(255,255,255,.35)'; x.fillRect(2,2,12,3); x.fillStyle='#fff'; x.font='900 9px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(((m.name||'?').trim()[0])||'?',8,9); return cv; }
+function modSummary(m){ const p=[]; for(const [k,n] of MODRULES){ const v=+((m.rules||{})[k]); if(isFinite(v)&&Math.abs(v-1)>.001) p.push(`${n} ×${ar(+v.toFixed(2))}`); }
+  const t=Object.keys(m.tiles||{}).length; if(t) p.push(`${ar(t)} تكسشر`); const k=(m.kit||[]).length; if(k) p.push(`حقيبة بداية (${ar(k)})`); return p.join(' · ')||'ما فيه تغييرات بعد'; }
+function modUgcRender(el,note){ note.textContent='مودات يصنعها اللاعبين: قوانين لعب، تكسشرات، وحقيبة بداية. مجانية، وتشغّلها أو توقفها متى ما تبي';
+  const top=document.createElement('div'); top.className='modTop'; const nb=document.createElement('button'); nb.className='btn buy'; nb.textContent='+ اصنع مود'; nb.onclick=()=>modEdit(null); top.appendChild(nb); el.appendChild(top);
+  const head=t=>{ const h=document.createElement('div'); h.className='modH'; h.textContent=t; el.appendChild(h); };
+  const mine=modsLoad('bf-mods-mine'), net=modsLoad('bf-mods-net');
+  head('موداتي'); if(!mine.length){ const p=document.createElement('p'); p.className='foot'; p.textContent='ما صنعت مود بعد'; el.appendChild(p); }
+  for(const m of mine) el.appendChild(modCard(m,'mine'));
+  if(net.length){ head('مودات ثبّتها'); for(const m of net) el.appendChild(modCard(m,'net')); }
+  head('مودات اللاعبين'); const box=document.createElement('div'); box.className='modNet'; el.appendChild(box); modNetRender(box); }
+function modCard(m,kind){ const d=document.createElement('div'); d.className='shIt'+(m.on?' on':''); const v=document.createElement('div'); v.className='pv'; v.appendChild(modBadge(m)); d.appendChild(v);
+  const t=document.createElement('div'); const nm=document.createElement('div'); nm.className='nm'; nm.textContent=m.name+(kind==='net'&&m.author?` · ${m.author}`:''); const sm=document.createElement('small'); sm.textContent=(m.desc?m.desc+' — ':'')+modSummary(m); t.appendChild(nm); t.appendChild(sm);
+  const row=document.createElement('div'); row.className='modActs';
+  const bt=(txt,cls,f)=>{ const b=document.createElement('button'); b.className='btn '+cls; b.textContent=txt; b.onclick=e=>{ e.stopPropagation(); f(b); }; row.appendChild(b); };
+  bt(m.on?'وقّفه':'شغّله',m.on?'wear':'buy',()=>{ modSet(kind,m.id,{on:!m.on}); toast(m.on?`وقّفت «${m.name}»`:`شغّلت «${m.name}» ✓`); });
+  if(kind==='mine'){ bt('عدّل','',()=>modEdit(m)); if(window.BFMOD){ bt(m.pub?'حدّث النشر':'انشره','',b=>modPublish(m,b)); if(m.pub) bt('اسحبه','',b=>modUnpublish(m,b)); } }
+  bt('احذف','bad',()=>{ if(!confirm(`حذف «${m.name}»؟`)) return; if(kind==='mine'&&m.pub&&window.BFMOD) window.BFMOD.remove(m.pub).catch(()=>{}); const k=kind==='mine'?'bf-mods-mine':'bf-mods-net'; modsSave(k,modsLoad(k).filter(x=>x.id!==m.id)); modsApply(); renderShop(); });
+  t.appendChild(row); d.appendChild(t); return d; }
+function modSet(kind,id,patch){ const k=kind==='mine'?'bf-mods-mine':'bf-mods-net', a=modsLoad(k), m=a.find(x=>x.id===id); if(!m) return; Object.assign(m,patch); modsSave(k,a); modsApply(); renderShop(); }
+async function modNetFetch(force){ if(MODN.list&&!force&&Date.now()-MODN.at<60000) return MODN.list; const r=JSON.parse(await window.BFMOD.list()); if(!r.ok) throw r.err; MODN.list=r.r; MODN.at=Date.now(); return r.r; }
+function modNetRender(box){ box.innerHTML='';
+  const msg=t=>{ box.innerHTML=''; const p=document.createElement('p'); p.className='foot'; p.textContent=t; box.appendChild(p); };
+  if(!window.BFMOD){ msg('مودات اللاعبين تشتغل لما تلعب من Premium Games.'); return; }
+  msg('جارِ تحميل مودات اللاعبين…');
+  modNetFetch(false).then(list=>{ if(!box.isConnected) return; box.innerHTML=''; const have=new Set(modsLoad('bf-mods-net').map(m=>m.net)), mine=new Set(modsLoad('bf-mods-mine').map(m=>m.pub));
+    if(!list.length){ msg('ما نشر أحد مود بعد. اصنع مودك وانشره!'); return; }
+    for(const c of list.slice(0,80)){ const d=document.createElement('div'); d.className='shIt'; const v=document.createElement('div'); v.className='pv'; v.appendChild(modBadge({name:c.title,color:'#3a7bd5'})); d.appendChild(v);
+      const t=document.createElement('div'); const nm=document.createElement('div'); nm.className='nm'; nm.textContent=c.title; const sm=document.createElement('small'); sm.textContent=(c.desc?c.desc+' · ':'')+`صانعه ${c.authorName||'لاعب'} · ثبّتوه ${ar(c.plays)}`; t.appendChild(nm); t.appendChild(sm); d.appendChild(t);
+      const b=document.createElement('button'); const got=have.has(c.id)||mine.has(c.id); b.className='btn '+(got?'wear':'buy'); b.textContent=mine.has(c.id)?'مودك':have.has(c.id)?'مثبّت ✓':'ثبّته'; b.disabled=got; b.onclick=()=>modInstall(c,b); d.appendChild(b); box.appendChild(d); } })
+  .catch(e=>{ if(box.isConnected) msg(modBad(String(e))); }); }
+async function modInstall(c,b){ if(MODN.busy) return; MODN.busy=true; if(b){ b.disabled=true; b.textContent='جارِ التثبيت…'; }
+  try{ const r=JSON.parse(await window.BFMOD.get(c.id)); if(!r.ok) throw r.err; const D=r.r.data||{}; if(D.v!==1) throw 'bad';
+    const m=modClean(D.mod||{}); m.id='net_'+c.id; m.net=c.id; m.author=c.authorName; m.on=true; const a=modsLoad('bf-mods-net').filter(x=>x.net!==c.id); a.push(m);
+    if(modsSave('bf-mods-net',a)){ modsApply(); toast(`ثبّت «${m.name}» وشغّلته ✓`); } renderShop(); }
+  catch(e){ toast(e==='bad'?'هذا المود من نسخة أحدث من لعبتك، حدّث اللعبة':modBad(String(e))); if(b&&b.isConnected){ b.disabled=false; b.textContent='ثبّته'; } } finally{ MODN.busy=false; } }
+// only what a mod may hold, within bounds (a mod from the internet is data to check, not to trust)
+function modClean(m){ const o={name:String(m.name||'مود').slice(0,32),desc:String(m.desc||'').slice(0,200),color:/^#[0-9a-f]{6}$/i.test(m.color||'')?m.color:'#4caf50',rules:{},tiles:{},kit:[]};
+  for(const [k,,lo,hi] of MODRULES){ const v=+((m.rules||{})[k]); if(isFinite(v)) o.rules[k]=Math.max(lo,Math.min(hi,v)); }
+  for(const i in (m.tiles||{})){ const n=+i, px=m.tiles[i]; if(Number.isInteger(n)&&n>=0&&n<AC*AC&&typeof px==='string'&&px.length===5464) o.tiles[n]=px; }
+  for(const it of (Array.isArray(m.kit)?m.kit:[]).slice(0,20)){ const id=+it[0], n=+it[1]; if(MATS[id]&&MATS[id].n&&n>0) o.kit.push([id,Math.min(999,n|0)]); }
+  return o; }
+async function modPublish(m,b){ if(MODN.busy) return; const me=(()=>{ try{ return JSON.parse(window.BFMOD.me()); }catch(e){ return {}; } })(); if(!me.uid){ toast(modBad('signin')); return; }
+  MODN.busy=true; const was=b&&b.textContent; if(b){ b.disabled=true; b.textContent='جارِ النشر…'; }
+  try{ const r=JSON.parse(await window.BFMOD.publish(JSON.stringify({title:m.name,desc:m.desc||'',mode:'c'}),JSON.stringify({v:1,mod:modClean(m)}),m.pub||'')); if(!r.ok) throw r.err;
+    const a=modsLoad('bf-mods-mine'), x=a.find(y=>y.id===m.id); if(x){ x.pub=r.r; modsSave('bf-mods-mine',a); } MODN.list=null; toast(m.pub?'تحدّث مودك عند اللاعبين':'انشر مودك! الكل يقدر يثبّته الحين'); renderShop(); }
+  catch(e){ toast(modBad(String(e))); if(b&&b.isConnected){ b.disabled=false; b.textContent=was; } } finally{ MODN.busy=false; } }
+async function modUnpublish(m,b){ if(MODN.busy||!m.pub) return; MODN.busy=true; if(b) b.disabled=true;
+  try{ const r=JSON.parse(await window.BFMOD.remove(m.pub)); if(!r.ok) throw r.err; const a=modsLoad('bf-mods-mine'), x=a.find(y=>y.id===m.id); if(x){ delete x.pub; modsSave('bf-mods-mine',a); } MODN.list=null; toast('انسحب مودك'); renderShop(); }
+  catch(e){ toast(modBad(String(e))); if(b&&b.isConnected) b.disabled=false; } finally{ MODN.busy=false; } }
+
+// ---- the mod maker
+let ME=null;
+function modEdit(m){
+  ME={m:JSON.parse(JSON.stringify(m||{id:'mod'+Date.now().toString(36),name:'مودي '+(modsLoad('bf-mods-mine').length+1),desc:'',color:'#4caf50',rules:{},tiles:{},kit:[],on:true})),blk:0,face:0,tool:'pen',col:'#c8401e',px:null};
+  let ov=$('#modEd'); if(!ov){ ov=document.createElement('div'); ov.id='modEd'; document.body.appendChild(ov); }
+  ov.innerHTML=`<div class="meBox"><div class="meHead"><b>صانع المودات</b><button class="btn" data-x>✕</button></div><div class="meBody">
+    <div class="meRow"><label>اسم المود<input id="meName" maxlength="32"></label><label>لونه<input id="meCol" type="color"></label></div>
+    <label class="meWide">وصف<input id="meDesc" maxlength="200" placeholder="وش يسوي مودك؟"></label>
+    <h4>قوانين اللعب</h4><div id="meRules"></div>
+    <h4>تكسشرات البلوكات</h4><div class="meRow"><label>البلوكة<select id="meBlk"></select></label><label id="meFaceL">الوجه<select id="meFace"></select></label></div>
+    <div class="mePaint"><canvas id="mePx" width="256" height="256"></canvas><div class="meTools">
+      <div class="meRow"><button class="btn meT" data-t="pen">قلم</button><button class="btn meT" data-t="fill">تعبئة</button><button class="btn meT" data-t="pick">قطّارة</button></div>
+      <div class="meRow"><input id="mePaintC" type="color"><span id="meSw"></span></div>
+      <div class="meRow"><button class="btn" id="meOrig">رجّع الأصلي</button></div><p class="foot" id="meTileN"></p></div></div>
+    <h4>حقيبة البداية (عالم نجاة جديد)</h4><div id="meKit"></div><button class="btn" id="meKitAdd">+ أضف غرض</button>
+  </div><div class="meFoot"><button class="btn buy" id="meSave">احفظ المود</button><button class="btn" data-x>إلغاء</button></div></div>`;
+  ov.hidden=false; ov.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ ov.hidden=true; ME=null; });
+  const M=ME.m; $('#meName').value=M.name; $('#meCol').value=M.color; $('#meDesc').value=M.desc||'';
+  $('#meName').oninput=()=>{ M.name=$('#meName').value; }; $('#meCol').oninput=()=>{ M.color=$('#meCol').value; }; $('#meDesc').oninput=()=>{ M.desc=$('#meDesc').value; };
+  // rules: a slider each (×1 = the game as it is)
+  const R=$('#meRules'); for(const [k,n,lo,hi] of MODRULES){ const row=document.createElement('div'); row.className='meRule'; const l=document.createElement('span'); l.textContent=n; const s=document.createElement('input'); s.type='range'; s.min=lo; s.max=hi; s.step=.05; s.value=M.rules[k]??1;
+    const v=document.createElement('b'); const sh=()=>{ v.textContent='×'+(+s.value).toFixed(2).replace(/\.?0+$/,''); }; sh(); s.oninput=()=>{ M.rules[k]=+s.value; sh(); };
+    const r0=document.createElement('button'); r0.className='btn meMini'; r0.textContent='×1'; r0.onclick=()=>{ s.value=1; delete M.rules[k]; sh(); }; row.append(l,s,v,r0); R.appendChild(row); }
+  // textures: every block that has a picture
+  const blks=[]; for(let i=1;i<MATS.length;i++){ const t=MATS[i]; if(t&&t.n&&t.k===0&&Array.isArray(t.t)) blks.push(i); }
+  const sel=$('#meBlk'); for(const i of blks){ const o=document.createElement('option'); o.value=i; o.textContent=MATS[i].n+(Object.keys(M.tiles).some(x=>MATS[i].t.includes(+x))?' ✎':''); sel.appendChild(o); } ME.blk=blks[0]; sel.onchange=()=>{ ME.blk=+sel.value; meFaces(); };
+  $('#meFace').onchange=()=>{ ME.face=+$('#meFace').value; meLoadTile(); };
+  ov.querySelectorAll('.meT').forEach(b=>b.onclick=()=>{ ME.tool=b.dataset.t; ov.querySelectorAll('.meT').forEach(x=>x.classList.toggle('on',x===b)); }); ov.querySelector('.meT').classList.add('on');
+  $('#mePaintC').value=ME.col; $('#mePaintC').oninput=()=>{ ME.col=$('#mePaintC').value; };
+  const SW=['#000000','#ffffff','#7f7f7f','#c8401e','#e88a1f','#f2c23a','#4caf50','#2e7d32','#3a7bd5','#1b2a6b','#8a5a2b','#5b3a1a','#e06bb0','#7a3fd0'];
+  for(const c of SW){ const b=document.createElement('button'); b.className='meSwatch'; b.style.background=c; b.onclick=()=>{ ME.col=c; $('#mePaintC').value=c; }; $('#meSw').appendChild(b); }
+  $('#meOrig').onclick=()=>{ const ti=ME.tile; delete M.tiles[ti]; meLoadTile(); };
+  const cv=$('#mePx'); let down=false;
+  const at=e=>{ const r=cv.getBoundingClientRect(); return [Math.floor((e.clientX-r.left)/r.width*32),Math.floor((e.clientY-r.top)/r.height*32)]; };
+  const paint=e=>{ const [x,y]=at(e); if(x<0||y<0||x>31||y>31) return; const P=ME.px, c=ME.col, rgb=[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+    if(ME.tool==='pick'){ const o=(y*32+x)*4; ME.col='#'+[P[o],P[o+1],P[o+2]].map(v=>v.toString(16).padStart(2,'0')).join(''); $('#mePaintC').value=ME.col; return; }
+    if(ME.tool==='fill'){ const o0=(y*32+x)*4, tgt=[P[o0],P[o0+1],P[o0+2],P[o0+3]]; if(tgt[0]===rgb[0]&&tgt[1]===rgb[1]&&tgt[2]===rgb[2]&&tgt[3]===255) return; const st=[[x,y]];
+      while(st.length){ const [a,b2]=st.pop(); if(a<0||b2<0||a>31||b2>31) continue; const o=(b2*32+a)*4; if(P[o]!==tgt[0]||P[o+1]!==tgt[1]||P[o+2]!==tgt[2]||P[o+3]!==tgt[3]) continue; P[o]=rgb[0]; P[o+1]=rgb[1]; P[o+2]=rgb[2]; P[o+3]=255; st.push([a+1,b2],[a-1,b2],[a,b2+1],[a,b2-1]); } }
+    else { const o=(y*32+x)*4; P[o]=rgb[0]; P[o+1]=rgb[1]; P[o+2]=rgb[2]; P[o+3]=255; }
+    M.tiles[ME.tile]=u8b64(P); meDraw(); };
+  cv.addEventListener('mousedown',e=>{ down=true; paint(e); e.preventDefault(); }); cv.addEventListener('mousemove',e=>{ if(down&&(e.buttons&1)&&ME.tool==='pen') paint(e); }); addEventListener('mouseup',()=>{ down=false; });
+  // starting bag
+  const items=[]; for(let i=1;i<MATS.length;i++) if(MATS[i]&&MATS[i].n) items.push(i);
+  const kitDraw=()=>{ const K=$('#meKit'); K.innerHTML=''; M.kit.forEach((it,j)=>{ const r=document.createElement('div'); r.className='meRow'; const s=document.createElement('select'); for(const i of items){ const o=document.createElement('option'); o.value=i; o.textContent=MATS[i].n; s.appendChild(o); } s.value=it[0]; s.onchange=()=>{ it[0]=+s.value; };
+      const n=document.createElement('input'); n.type='number'; n.min=1; n.max=999; n.value=it[1]; n.style.width='70px'; n.oninput=()=>{ it[1]=Math.max(1,Math.min(999,+n.value|0)); };
+      const x=document.createElement('button'); x.className='btn meMini'; x.textContent='✕'; x.onclick=()=>{ M.kit.splice(j,1); kitDraw(); }; r.append(s,n,x); K.appendChild(r); }); $('#meKitAdd').disabled=M.kit.length>=20; };
+  $('#meKitAdd').onclick=()=>{ if(M.kit.length<20){ M.kit.push([items[0],1]); kitDraw(); } }; kitDraw();
+  $('#meSave').onclick=()=>{ M.name=(M.name||'').trim().slice(0,32)||'مودي'; const a=modsLoad('bf-mods-mine'); const k=a.findIndex(x=>x.id===M.id); const c=Object.assign(modClean(M),{id:M.id,on:M.on!==false,pub:M.pub}); if(k<0) a.push(c); else a[k]=c;
+    if(modsSave('bf-mods-mine',a)){ modsApply(); toast(`انحفظ «${c.name}»`+(c.on?' وهو شغّال ✓':'')); ov.hidden=true; ME=null; modCat='ugc'; renderShop(); } };
+  meFaces(); }
+function meFaces(){ const t=MATS[ME.blk].t, f=$('#meFace'); f.innerHTML=''; const names=['فوق','الجوانب','تحت']; const uniq=[...new Set(t)];
+  uniq.forEach((ti,j)=>{ const o=document.createElement('option'); o.value=j; o.textContent=uniq.length===1?'كل الوجوه':names[t.indexOf(ti)]||('وجه '+(j+1)); f.appendChild(o); }); ME.face=0; $('#meFaceL').hidden=uniq.length<2; ME.faces=uniq; meLoadTile(); }
+function meLoadTile(){ const ti=ME.faces[ME.face]; ME.tile=ti; const own=ME.m.tiles[ti];
+  if(own){ const bin=atob(own); ME.px=new Uint8ClampedArray(bin.length); for(let j=0;j<bin.length;j++) ME.px[j]=bin.charCodeAt(j); }
+  else { const base=MODTILE0[ti]; if(base){ const bin=atob(base); ME.px=new Uint8ClampedArray(bin.length); for(let j=0;j<bin.length;j++) ME.px[j]=bin.charCodeAt(j); } else ME.px=new Uint8ClampedArray(tileGet(ti).data); }
+  $('#meTileN').textContent=own?'معدّلة في مودك':'الأصلية'; meDraw(); }
+function meDraw(){ const cv=$('#mePx'), x=cv.getContext('2d'); x.imageSmoothingEnabled=false; const c=document.createElement('canvas'); c.width=c.height=32; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(ME.px),32,32),0,0);
+  x.clearRect(0,0,256,256); x.drawImage(c,0,0,256,256); x.strokeStyle='rgba(0,0,0,.18)'; x.lineWidth=1; for(let i=1;i<32;i++){ x.beginPath(); x.moveTo(i*8+.5,0); x.lineTo(i*8+.5,256); x.stroke(); x.beginPath(); x.moveTo(0,i*8+.5); x.lineTo(256,i*8+.5); x.stroke(); }
+  $('#meTileN').textContent=ME.m.tiles[ME.tile]?'معدّلة في مودك':'الأصلية'; }
 
 })();
 

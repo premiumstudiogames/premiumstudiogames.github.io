@@ -30,6 +30,7 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire }) {
   const PSI = require('./premium')({ SRV, GAMEDIR, getWin: () => WIN, getGame: () => WIN, app, dev: false });
   // جزر المبدعين أونلاين: publish an island, list everyone's, fetch one to play (answers are JSON strings)
   const ISLN = require('./islands')({ SRV }); G.BFISL = { list: () => ISLN.list(), get: id => ISLN.get(String(id)), remove: id => ISLN.remove(String(id)), publish: (meta, json, old) => ISLN.publish(String(meta), String(json), old ? String(old) : ''), me: () => ISLN.me() };
+  const MODN = require('./islands')({ SRV, kind: 'blockfall-mod' }); G.BFMOD = { list: () => MODN.list(), get: id => MODN.get(String(id)), remove: id => MODN.remove(String(id)), publish: (meta, json, old) => MODN.publish(String(meta), String(json), old ? String(old) : ''), me: () => MODN.me() };
   ipcMain.on('tv-quit', () => quit()); ipcMain.on('game-exit', () => quit());
   ipcMain.on('game-fullscreen', (e, on) => N.fullscreen(!!on)); ipcMain.on('tv-fullscreen', (e, on) => N.fullscreen(!!on));
   // the edition: the best one the player owns on Premium Games

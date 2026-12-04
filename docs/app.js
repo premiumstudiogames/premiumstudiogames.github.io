@@ -825,7 +825,7 @@ async function parentalSave(on){
 
 /* ---------------- Workshop: worlds made by players ---------------- */
 let WORKSHOP = [], wsUnsub = null, MYWORLDS = null, WSUBS = {};
-function watchWorkshop(){ if (wsUnsub || !user) return; wsUnsub = onSnapshot(collection(fs, "workshop"), s => { WORKSHOP = s.docs.map(d => ({id:d.id, ...d.data()})).sort((a, b) => (b.subs || 0) - (a.subs || 0) || tsMs(b.at) - tsMs(a.at)); if (curView === "workshop") renderWorkshop(); }, () => {}); unsubs.push(() => { if (wsUnsub) wsUnsub(); wsUnsub = null; }); }
+function watchWorkshop(){ if (wsUnsub || !user) return; wsUnsub = onSnapshot(collection(fs, "workshop"), s => { WORKSHOP = s.docs.map(d => ({id:d.id, ...d.data()})).filter(w => w.game !== "blockfall-isl" && w.game !== "blockfall-mod").sort((a, b) => (b.subs || 0) - (a.subs || 0) || tsMs(b.at) - tsMs(a.at)); if (curView === "workshop") renderWorkshop(); }, () => {}); unsubs.push(() => { if (wsUnsub) wsUnsub(); wsUnsub = null; }); }
 function renderWorkshop(){
   const box = $("#workshop"); if (!box) return;
   if (!user) { box.innerHTML = '<div class="empty"><b style="color:var(--text)">الورشة للمسجّلين</b><button class="btn buy" type="button" data-login>تسجيل الدخول</button></div>'; return; }

@@ -6,9 +6,11 @@ const zlib = require('zlib');
 const PROJECT = 'premium-studio-f9bc9';
 const FSURL = (process.env.BF_TEST_FS || 'https://firestore.googleapis.com/v1') + `/projects/${PROJECT}/databases/(default)/documents`;
 const DOC = p => `projects/${PROJECT}/databases/(default)/documents/${p}`;
-const KIND = 'blockfall-isl', CHUNK = 700000, MAXPARTS = 12;
+const CHUNK = 700000, MAXPARTS = 12;
 
-module.exports = function ({ SRV }) {
+// kind: 'blockfall-isl' (islands) or 'blockfall-mod' (players' mods), the same way
+module.exports = function ({ SRV, kind }) {
+  const KIND = kind || 'blockfall-isl';
   async function api(method, p, body) {
     let t; try { t = await SRV.token(); } catch (e) { t = null; }
     if (!t) throw new Error('signin');
@@ -45,7 +47,7 @@ module.exports = function ({ SRV }) {
     const b64 = zlib.gzipSync(Buffer.from(json, 'utf8'), { level: 9 }).toString('base64');
     const parts = []; for (let i = 0; i < b64.length; i += CHUNK) parts.push(b64.slice(i, i + CHUNK));
     if (parts.length > MAXPARTS) throw new Error('big');
-    const id = 'isl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const id = KIND.slice(10, 13) + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const writes = [{ update: { name: DOC(`workshop/${id}`), fields: { game: { stringValue: KIND }, author: { stringValue: m.uid }, authorName: { stringValue: String(m.name || 'لاعب').slice(0, 20) },
       title: { stringValue: String(meta.title || '').slice(0, 60) }, desc: { stringValue: String(meta.desc || '').slice(0, 600) }, mode: { stringValue: meta.mode === 's' ? 's' : 'c' },
       parts: { integerValue: String(parts.length) }, size: { integerValue: String(json.length) }, subs: { integerValue: '0' } } }, currentDocument: { exists: false },

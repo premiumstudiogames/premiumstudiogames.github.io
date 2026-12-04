@@ -9,7 +9,7 @@ const FSURL = (process.env.BF_TEST_FS || 'https://firestore.googleapis.com/v1') 
 const DOC = p => `projects/${PROJECT}/databases/(default)/documents/${p}`;
 let GAME = 'blockfall';   // the Developer launcher keeps its own cloud saves under 'blockfall-dev'
 // what the game keeps in its storage that is the player's progress
-const SAVE_RE = '^(qitaa-save-v5|qitaa-worlds|qitaa-w-|qitaa-settings|tv-claims-|tv-day-|tv-wp-|bf-story|bf-dev-)';
+const SAVE_RE = '^(qitaa-save-v5|qitaa-worlds|qitaa-w-|qitaa-settings|tv-claims-|tv-day-|tv-wp-|bf-story|bf-dev-|bf-islands|bf-mods-)';
 const CHUNK = 700000;
 // achievements: [id, test(stats, worlds)] — names and descriptions live in the Premium Games store (games.json)
 const ACH = [
