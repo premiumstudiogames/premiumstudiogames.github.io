@@ -178,6 +178,7 @@ function hitAt(x, y) { G.__pwLayoutNow(); if (G.__pwOverlayHit && G.__pwOverlayH
 function handle(ev) {
   const d = doc(); switch (ev.t) {
     case 'keydown': case 'keyup': {
+      if (ev.code === 'F11') { if (ev.t === 'keydown' && !ev.repeat) N.fullscreen(!N.fullscreen()); return; }   // like the game's Windows app: F11 full screen (the page doesn't see it)
       if (ev.t === 'keydown' && ev.code === 'Escape' && d._plEl) { G.__pwPointerUnlock(); return; }   // like a browser: Escape frees the mouse
       if (G.__pwOverlayKey && G.__pwOverlayKey(ev)) return;
       const target = d._focus && d._focus.isConnected ? d._focus : d.body || d.documentElement;
@@ -268,6 +269,7 @@ G.__pwLayoutDirty = true; G.__pwPaintDirty = true;
 let styling = false;
 G.__pwStyleNow = () => { if (styling) return; styling = true; try { G.__css.styleAll(performance.now()); } finally { styling = false; } };
 G.__pwLayoutNow = () => { G.__pwStyleNow(); if (G.__pwLayoutDirty) { G.__pwLayoutDirty = false; G.__layout.layoutPage(); G.__pwPaintDirty = true; G.__pwMatrixDirty = false; } else if (G.__pwPaintDirty || G.__pwMatrixDirty) { G.__pwMatrixDirty = false; const r = G.__layout.root; if (r) G.__layout.matrices(r, null, null); } };
+let lastTitle = '';
 G.__pwDirty = (n, what) => G.__css.markDirty(n, what);
 let lastT = 0, caretT = 0;
 G.__pwFrame = () => {
@@ -282,6 +284,7 @@ G.__pwFrame = () => {
   // CSS animations move every frame; the caret blinks
   if (G.__css.animating()) G.__css.setAllDirty && 0;
   caretT = Math.floor(now / 530) % 2; G.__pwCaretOn = caretT === 0;
+  { const t = G.document.title; if (t && t !== lastTitle) { lastTitle = t; N.title(t); } }   // the window's title follows the page's
   try { G.__pwStyleNow(); } catch (err) { G.__dom.reportError(err); } const t2 = performance.now();
   try { G.__pwLayoutNow(); checkResizeObservers(); } catch (err) { G.__dom.reportError(err); } const t3 = performance.now();
   try { G.__paint.paintPage(); } catch (err) { G.__dom.reportError(err); } const t4 = performance.now();

@@ -105,6 +105,7 @@ PW_FN(init) { PW_ARGS(6)
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1); SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8); SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
   Uint32 fl = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) | (B(env, a[5]) && !full ? SDL_WINDOW_MAXIMIZED : 0);
   g_win = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w > 0 ? w : 1280, h > 0 ? h : 720, fl);
+  if (g_win) SDL_SetWindowMinimumSize(g_win, std::min(800, w > 0 ? w : 800), std::min(500, h > 0 ? h : 500));
   if (!g_win) { logLine(std::string("window: ") + SDL_GetError()); return boolean(env, false); }
   g_main = SDL_GL_CreateContext(g_win); if (!g_main) { logLine(std::string("OpenGL 3.3: ") + SDL_GetError()); return boolean(env, false); }
   g_cur = g_main; SDL_GL_MakeCurrent(g_win, g_main); SDL_GL_SetSwapInterval(1);
@@ -176,7 +177,7 @@ PW_FN(cursor) { PW_ARGS(1) std::string k = S(env, a[0]); static std::map<std::st
     k == "not-allowed" ? SDL_SYSTEM_CURSOR_NO : k == "wait" || k == "progress" ? SDL_SYSTEM_CURSOR_WAITARROW : k == "ew-resize" || k == "col-resize" ? SDL_SYSTEM_CURSOR_SIZEWE : k == "ns-resize" || k == "row-resize" ? SDL_SYSTEM_CURSOR_SIZENS : SDL_SYSTEM_CURSOR_ARROW;
   SDL_Cursor*& c = cache[k]; if (!c) c = SDL_CreateSystemCursor(sc); if (c) SDL_SetCursor(c); return undef(env); }
 PW_FN(title) { PW_ARGS(1) if (g_win) SDL_SetWindowTitle(g_win, S(env, a[0]).c_str()); return undef(env); }
-PW_FN(fullscreen) { PW_ARGS(1) if (g_win) SDL_SetWindowFullscreen(g_win, B(env, a[0]) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); return boolean(env, g_win && (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP)); }
+PW_FN(fullscreen) { PW_ARGS(1) napi_valuetype t; napi_typeof(env, a[0], &t); if (g_win && t != napi_undefined) SDL_SetWindowFullscreen(g_win, B(env, a[0]) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); return boolean(env, g_win && (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP)); }
 PW_FN(clipboard) { PW_ARGS(1) if (!isNull(env, a[0])) { SDL_SetClipboardText(S(env, a[0]).c_str()); return undef(env); } char* t = SDL_GetClipboardText(); std::string s = t ? t : ""; SDL_free(t); return str(env, s); }
 PW_FN(quit) { if (g_win) { SDL_DestroyWindow(g_win); g_win = nullptr; } return undef(env); }
 PW_FN(log) { PW_ARGS(1) logLine(S(env, a[0])); return undef(env); }
