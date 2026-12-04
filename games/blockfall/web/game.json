@@ -1,5 +1,45 @@
-{ "id": "blockfall-3001", "title": "BLOCKFALL 3001", "page": "play/game/index.html", "size": "1280x720",
-  "fonts": [
-    { "family": "Pixelify Sans", "weight": 500, "file": "fonts/PixelifySans-500.ttf" }, { "family": "Pixelify Sans", "weight": 700, "file": "fonts/PixelifySans-700.ttf" },
-    { "family": "Reem Kufi", "weight": 500, "file": "fonts/ReemKufi-500.ttf" }, { "family": "Reem Kufi", "weight": 700, "file": "fonts/ReemKufi-700.ttf" },
-    { "family": "IBM Plex Sans Arabic", "weight": 400, "file": "fonts/IBMPlexSansArabic-400.ttf" }, { "family": "IBM Plex Sans Arabic", "weight": 500, "file": "fonts/IBMPlexSansArabic-500.ttf" }, { "family": "IBM Plex Sans Arabic", "weight": 600, "file": "fonts/IBMPlexSansArabic-600.ttf" } ] }
+{
+ "id": "blockfall-3001",
+ "title": "BLOCKFALL 3001",
+ "page": "play/game/index.html",
+ "size": "1280x720",
+ "fonts": [
+  {
+   "family": "Pixelify Sans",
+   "weight": 500,
+   "file": "fonts/PixelifySans-500.ttf"
+  },
+  {
+   "family": "Pixelify Sans",
+   "weight": 700,
+   "file": "fonts/PixelifySans-700.ttf"
+  },
+  {
+   "family": "Reem Kufi",
+   "weight": 500,
+   "file": "fonts/ReemKufi-500.ttf"
+  },
+  {
+   "family": "Reem Kufi",
+   "weight": 700,
+   "file": "fonts/ReemKufi-700.ttf"
+  },
+  {
+   "family": "IBM Plex Sans Arabic",
+   "weight": 400,
+   "file": "fonts/IBMPlexSansArabic-400.ttf"
+  },
+  {
+   "family": "IBM Plex Sans Arabic",
+   "weight": 500,
+   "file": "fonts/IBMPlexSansArabic-500.ttf"
+  },
+  {
+   "family": "IBM Plex Sans Arabic",
+   "weight": 600,
+   "file": "fonts/IBMPlexSansArabic-600.ttf"
+  }
+ ],
+ "host": "desk/desk.js",
+ "maximized": true
+}

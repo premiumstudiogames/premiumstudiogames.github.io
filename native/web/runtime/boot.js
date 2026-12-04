@@ -9,7 +9,7 @@ const { Worker: ThreadWorker } = require('worker_threads');
 const HERE = __dirname;
 const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
-const GAME = path.resolve(args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--'))) || '.');
+const GAME = path.resolve(process.env.PW_GAME || args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--'))) || '.');
 const meta = JSON.parse(fs.readFileSync(path.join(GAME, 'game.json'), 'utf8'));
 const DATA = path.join(process.platform === 'win32' ? (process.env.APPDATA || os.homedir()) : path.join(os.homedir(), '.local', 'share'), 'PremiumGames', meta.id || 'game');
 fs.mkdirSync(DATA, { recursive: true });
@@ -17,11 +17,11 @@ const modPath = [path.join(HERE, 'premium_web.node'), path.join(HERE, '..', 'pre
 const N = require(modPath);
 const size = (opt('--size') || meta.size || '1280x720').split('x').map(Number);
 const logFile = opt('--log') || path.join(DATA, 'log.txt');
-if (!N.init(meta.title || 'Premium Engine', size[0], size[1], args.includes('--full'), logFile)) { console.error('no window (see ' + logFile + ')'); process.exit(1); }
+if (!N.init(meta.title || 'Premium Engine', size[0], size[1], args.includes('--full') || process.env.PREMIUM_CONSOLE === '1', logFile, !opt('--size') && !!meta.maximized)) { console.error('no window (see ' + logFile + ')'); process.exit(1); }
 const log = (...a) => { const s = a.map(x => typeof x === 'string' ? x : x && x.stack ? x.stack : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(' '); N.log(s); if (process.env.PW_ECHO) process.stdout.write(s + '\n'); };
 // ---- URLs of the game's files: the page lives at app://game/<page>
-const PAGE_URL = 'https://game.premium/' + (meta.page || 'play/index.html');
-function localPath(u) { let url; try { url = new URL(u, PAGE_URL); } catch (e) { return null; } if (url.host !== 'game.premium') return null; const p = path.join(GAME, decodeURIComponent(url.pathname)); if (!p.startsWith(GAME)) return null; return p; }
+let PAGE_URL = 'https://game.premium/' + (meta.page || 'play/index.html');
+function localPath(u) { let url; try { url = new URL(u, 'https://game.premium/' + (meta.page || 'play/index.html')); } catch (e) { return null; } if (url.host !== 'game.premium') return null; const p = path.join(GAME, decodeURIComponent(url.pathname)); if (!p.startsWith(GAME)) return null; return p; }
 function readFile(p) { try { const b = fs.readFileSync(p); return new Uint8Array(b.buffer, b.byteOffset, b.length); } catch (e) { return null; } }
 function dataUrl(u) { const c = u.indexOf(','); const head = u.slice(5, c), body = u.slice(c + 1); const b64 = /;base64/i.test(head); const type = head.replace(/;.*$/, '');
   const buf = b64 ? Buffer.from(body, 'base64') : Buffer.from(decodeURIComponent(body), 'utf8'); return { type, bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.length) }; }
@@ -65,7 +65,8 @@ function indexedDBHost(adopt) {
   return { open(name, ver) { const r = req(); later(() => { const d = load(name); const db = makeDb(name); r.result = db; if (ver && ver > d.version) { const old = d.version; d.version = ver; r.transaction = db.transaction([], 'versionchange'); r._fire('upgradeneeded', { oldVersion: old, newVersion: ver }); save(name); } r.readyState = 'done'; r._fire('success'); }); return r; },
     deleteDatabase(name) { const r = req(); dbs.delete(name); try { fs.unlinkSync(file(name)); } catch (e) {} later(() => r._fire('success')); return r; }, databases: () => Promise.resolve([...dbs.keys()].map(name => ({ name }))), cmp: (a, b) => a < b ? -1 : a > b ? 1 : 0 }; }
 let quitting = false;
-function quitPage() { if (quitting) return; quitting = true; try { for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); N.quit(); setTimeout(() => process.exit(0), 50); }
+function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQuit) G.__pwOnQuit(); for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); N.quit();
+  const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => process.exit(0), 50)); }
 const host = {
   console: pageConsole, t0: N.now(), prof: !!process.env.PW_PROF, version: require(path.join(HERE, 'package.json')).version, cpus: Math.max(2, os.cpus().length), pageUrl: PAGE_URL, dataDir: DATA,
   setTimeout, setInterval, clearTimeout: h => { clearTimeout(h); clearInterval(h); },
@@ -78,10 +79,14 @@ const host = {
   navigate: u => { if (/^https?:/.test(u) && !localPath(u)) N.openUrl(u); else host.reload(); }, reload: () => { flushStorage(); log('reload'); relaunch(); }, quit: quitPage, quitPage,
   dialog: (kind, msg, def) => { if (kind === 'alert') { N.messageBox(0, meta.title || '', msg); return undefined; } if (kind === 'confirm') return N.messageBox(1, meta.title || '', msg); return N.messageBox(1, meta.title || '', msg) ? def : null; },
   worker, indexedDB: adopt => indexedDBHost(adopt),
+  rtc: () => { try { return require(path.join(HERE, 'node_modules', 'node-datachannel', 'polyfill')); } catch (e) { try { return require('node-datachannel/polyfill'); } catch (e2) { log('webrtc: ' + e2.message); return null; } } },
   download: (href, name) => { try { let bytes; const b = G.__blobs.get(href); if (b) bytes = b._bytesSync(); else if (/^data:/.test(href)) bytes = dataUrl(href).bytes; if (!bytes) return; const dir = path.join(os.homedir(), 'Downloads'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name || 'download'), bytes); log('saved ' + path.join(dir, name)); } catch (e) { log(e); } },
 };
-function relaunch() { const { spawn } = require('child_process'); const c = spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: 'ignore' }); c.unref(); quitPage(); }
+function relaunch() { const { spawn } = require('child_process'); let sea = false; try { sea = require('node:sea').isSea(); } catch (e) {} const c = spawn(process.execPath, sea ? args : process.argv.slice(1), { detached: true, stdio: 'ignore' }); c.unref(); quitPage(); }
 G.__pw = N; G.__host = host;
+// the game's own desktop side (game.json "host": a Node module next to the game) — e.g. BLOCKFALL's TVDESK
+const deskHost = meta.host ? (() => { try { return require(path.join(GAME, meta.host))({ G, N, vm, ctx, log, DATA, quit: quitPage, rtRequire: require }); } catch (e) { log('[host] ' + (e && e.stack || e)); return null; } })() : null;
+if (deskHost && deskHost.query) { PAGE_URL += deskHost.query; host.pageUrl = PAGE_URL; }
 const run = (file, code) => vm.runInContext(code === undefined ? fs.readFileSync(file, 'utf8') : code, ctx, { filename: file });
 for (const f of ['glenums.js', 'dom.js', 'selectors.js', 'css.js', 'canvas.js', 'webgl.js', 'layout.js', 'paint.js', 'svg.js', 'forms.js', 'audio.js', 'net.js', 'env.js']) { const p = path.join(HERE, f); if (fs.existsSync(p)) run(p); }
 // fonts the game ships, then the runtime's own fallbacks
@@ -97,14 +102,18 @@ run('page-styles', '__pwStylesChanged()');
 G.__pwRunScript = el => { const t = (el.getAttribute('type') || '').trim(); if (t && !/^(text\/javascript|application\/javascript|module|text\/ecmascript)$/i.test(t)) return;
   const src = el.getAttribute('src'); let code, name; if (src) { const u = new URL(src, PAGE_URL).href; const b = host.readUrl(u); if (!b) { log('missing script ' + src); setTimeout(() => el.dispatchEvent(new G.Event('error')), 0); return; } code = host.utf8decode(b); name = u; } else { code = el.textContent; name = 'inline-script'; }
   G.document.currentScript = el; try { vm.runInContext(code, ctx, { filename: name }); } catch (e) { log('[error] ' + (e && e.stack || e)); } G.document.currentScript = null; if (src) setTimeout(() => el.dispatchEvent(new G.Event('load')), 0); };
+(async () => {
+if (deskHost && deskHost.before) { try { await Promise.race([deskHost.before(), new Promise(r => setTimeout(r, 15000))]); } catch (e) { log(e); } }
 const t0 = Date.now();
 run('page-scripts', `(() => { const d = document; for (const el of [...d.querySelectorAll('script')]) { el._ran = true; __pwRunScript(el); } d._live = true; d.readyState = 'interactive'; d.dispatchEvent(new Event('readystatechange')); d.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })); })();`);
 log('page ready in ' + (Date.now() - t0) + ' ms');
 setTimeout(() => { try { G.document.readyState = 'complete'; G.document.dispatchEvent(new G.Event('readystatechange')); G.dispatchEvent(new G.Event('load')); } catch (e) { log(e); } }, 0);
+if (deskHost && deskHost.started) try { deskHost.started(); } catch (e) { log(e); }
 // ---- frames: as fast as the screen shows them (present waits for it); timers and worker messages run in between
 const drive = opt('--drive') ? require(path.join(HERE, 'drive.js'))(opt('--drive'), { G, N, ctx, log, vm }) : null;
 let frames = 0;
 function frame() { if (quitting) return; try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; setImmediate(frame); }
 setImmediate(frame);
+})();
 process.on('uncaughtException', e => log('[uncaught] ' + (e && e.stack || e)));
 process.on('unhandledRejection', e => log('[unhandled] ' + (e && e.stack || e)));

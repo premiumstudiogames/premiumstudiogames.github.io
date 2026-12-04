@@ -272,6 +272,7 @@ G.__pwFrame = () => {
   frameNo++;
   let evs; try { evs = JSON.parse(N.poll()); } catch (e) { evs = []; }
   for (const e of evs) { try { handle(e); } catch (err) { G.__dom.reportError(err); } }
+  if (G.__pwAudioTick) try { G.__pwAudioTick(); } catch (err) { G.__dom.reportError(err); }
   const now = performance.now(); const T = G.__pwProf; const t0 = now;
   // animation frames
   if (rafs.size) { const list = rafs; rafs = new Map(); for (const f of list.values()) { try { f(now); } catch (err) { G.__dom.reportError(err); } } }

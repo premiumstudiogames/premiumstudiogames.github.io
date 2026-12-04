@@ -153,8 +153,9 @@ function childClip(b, M, clip) { const cs = b.cs; let c = clip; if (cs.overflowX
     if (cs.overflowX === 'visible' && cs.overflowY !== 'visible') { x0 = -1e5; x1 = 1e5; } if (cs.overflowY === 'visible' && cs.overflowX !== 'visible') { y0 = -1e5; y1 = 1e5; }
     if (cs.clipPath && /^inset\(/.test(cs.clipPath)) { const p = C().splitSpaces(cs.clipPath.slice(6, -1).split(/\s+round\s+/)[0]); const f = p.map(v => len(C().lengthOf(v, cs._ctx || {}), b.w)); const t = f[0] || 0, r = f[1] ?? t, bo = f[2] ?? t, l = f[3] ?? r; x0 = b.px + l; y0 = b.py + t; x1 = b.px + b.w - r; y1 = b.py + b.h - bo; }
     let cc = [x0, y0, x1, y1, Math.max(0, radii(b, cs)[0] - b.bl)];
-    if (M) { const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => Lay().project(M, x, y)); cc = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1])), 0]; }
-    c = intersect(clip, cc); }
+    if (M) { const big = 1e5; const pts = [[Math.max(x0, -big), Math.max(y0, -big)], [Math.min(x1, big), Math.max(y0, -big)], [Math.min(x1, big), Math.min(y1, big)], [Math.max(x0, -big), Math.min(y1, big)]].map(([x, y]) => Lay().project(M, x, y));
+      cc = pts.some(p => !(p[2] > 1e-6)) ? null : [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1])), 0]; }
+    c = cc ? intersect(clip, cc) : clip; }
   b._clip = true; b._clipOut = c; return c; }
 // normal flow boxes inside a stacking context: blocks, then their inline content
 function flowWalk(b, M, clip, op, visit, isRoot) {

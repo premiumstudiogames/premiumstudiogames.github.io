@@ -11,6 +11,18 @@
 #include <functional>
 #include <GL/glcorearb.h>
 
+// files with UTF-8 names (Windows: user folders can have Arabic names)
+#include <cstdio>
+#include <filesystem>
+inline FILE* u8fopen(const std::string& p, const char* mode) {
+#ifdef _WIN32
+  std::wstring m(mode, mode + std::strlen(mode)); return _wfopen(std::filesystem::u8path(p).wstring().c_str(), m.c_str());
+#else
+  return std::fopen(p.c_str(), mode);
+#endif
+}
+
+
 namespace pw {
 // ---- Node-API helpers
 #define PW_FN(name) static napi_value name(napi_env env, napi_callback_info info)

@@ -1,0 +1,179 @@
+name: BLOCKFALL 3001 on Premium Engine (Windows)
+
+# The game as it is (games/blockfall/web) on the Premium Web Runtime (native/web): the runtime's native module built
+# with MSVC, the game's program ("BLOCKFALL 3001.exe": Node as one program, its icon, the runtime and the game next
+# to it), started for real on software OpenGL (menus, a new world, playing), then zipped into games/blockfall/dist
+# (version.json) for Premium Games (store entry blockfall-pge).
+on:
+  push:
+    branches: [main, blockfall-port]
+    paths: ['native/web/**', 'native/CMakeLists.txt', 'games/blockfall/web/**', '.github/workflows/blockfall-pge.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blockfall-pge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Node's headers and node.lib (the module is built against the Node inside the game's program)
+        shell: bash
+        run: |
+          V=$(node -p process.version); echo "Node $V"
+          curl -fsSL "https://nodejs.org/dist/$V/node-$V-headers.tar.gz" -o hdr.tgz
+          mkdir -p nodehdr && tar -xzf hdr.tgz -C nodehdr --strip-components=1
+          curl -fsSL "https://nodejs.org/dist/$V/win-x64/node.lib" -o nodehdr/node.lib
+          ls nodehdr nodehdr/include/node | head -5
+          echo "NODE_INC=$(cygpath -m "$PWD/nodehdr/include/node")" >> "$GITHUB_ENV"
+          echo "NODE_LIBF=$(cygpath -m "$PWD/nodehdr/node.lib")" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: cmake -S native -B build -A x64 -DPGE_WEB=ON "-DNODE_INCLUDE_DIR=${{ env.NODE_INC }}" "-DNODE_LIB=${{ env.NODE_LIBF }}"
+
+      - name: Build the runtime's native module
+        run: cmake --build build --config Release --target premium_web --parallel
+
+      - name: The game's program
+        shell: bash
+        run: |
+          VER=$(node -p "require('./native/web/runtime/package.json').version")
+          GAMEVER=$(grep -o "const NET_VER='[0-9.]*'" games/blockfall/web/play/game/game.js | grep -o "[0-9][0-9.]*")
+          echo "runtime $VER, game $GAMEVER"; echo "ENGINE_VER=$VER" >> "$GITHUB_ENV"; echo "GAME_VER=$GAMEVER" >> "$GITHUB_ENV"
+          ROOT="BLOCKFALL 3001 - Premium Engine"; D="out/$ROOT"; mkdir -p "$D"
+          # the runtime: its scripts, fonts, the native module, its packages (WebRTC for playing together, WebSocket for LAN)
+          mkdir -p "$D/runtime"; cp -r native/web/runtime/*.js native/web/runtime/package.json native/web/runtime/fonts "$D/runtime/"
+          cp build/Release/premium_web.node "$D/runtime/"
+          (cd "$D/runtime" && npm install --omit=dev --no-audit --no-fund && ls node_modules)
+          # the game, as it is
+          cp -r games/blockfall/web "$D/game"
+          # the program: Node with the start script inside, the game's icon and name
+          cd native/web/pack
+          node --experimental-sea-config sea-config.json
+          cp "$(command -v node)" "../../../$D/BLOCKFALL 3001.exe"
+          npx -y rcedit@4.0.1 "../../../$D/BLOCKFALL 3001.exe" --set-icon ../../../docs/icons/blockfall.ico \
+            --set-version-string ProductName "BLOCKFALL 3001" --set-version-string FileDescription "BLOCKFALL 3001" \
+            --set-version-string CompanyName "Premium Studio" --set-version-string OriginalFilename "BLOCKFALL 3001.exe" \
+            --set-version-string InternalName "BLOCKFALL 3001" --set-file-version "${GAMEVER//./}.0.0.0" --set-product-version "$GAMEVER"
+          npx -y postject@1.0.0-alpha.6 "../../../$D/BLOCKFALL 3001.exe" NODE_SEA_BLOB sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 --overwrite
+          cd ../../..
+          cp native/THIRD_PARTY.md "$D/" 2>/dev/null || true
+          ls -la "$D" "$D/runtime"
+
+      - name: Software OpenGL for the test machine (the CI runner has no GPU)
+        shell: bash
+        run: |
+          gh release download 24.3.4 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa
+          7z x mesa/*.7z -omesa/x -y | tail -2
+          GL=$(find mesa/x -iname opengl32.dll | grep -iv "x86\|arm" | head -1)
+          [ -n "$GL" ] || { echo "opengl32.dll not found in the Mesa package"; exit 1; }
+          echo "MESA_DIR=$(cygpath -w "$PWD/$(dirname "$GL")")" >> "$GITHUB_ENV"
+
+      - name: Plays (the menus, a new world, walking, breaking, building)
+        timeout-minutes: 40
+        shell: bash
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          export SDL_OPENGL_LIBRARY="$MESA_DIR\\opengl32.dll"
+          mkdir -p selftest
+          cat > selftest/play.drive <<'EOF'
+          until document.querySelector('#bigLogo.reveal') ~900
+          shot menu
+          clickel #mPlay
+          wait 60
+          clickel #wNew
+          wait 60
+          shot newworld
+          clickel #wCreate
+          until !document.getElementById('hud').hidden ~1500
+          wait 10
+          shot intro
+          key Enter
+          wait 30
+          click 400 225
+          wait 10
+          key KeyW down
+          wait 40
+          key KeyW up
+          mdown 400 225 0
+          wait 90
+          mup 400 225 0
+          rclick 400 225
+          wait 10
+          shot play
+          key KeyE
+          wait 20
+          shot inventory
+          key Escape
+          wait 20
+          key Escape
+          wait 20
+          shot pause
+          quit
+          EOF
+          sed -i 's/^          //' selftest/play.drive
+          "out/BLOCKFALL 3001 - Premium Engine/BLOCKFALL 3001.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
+          cat selftest/play.drive.log || true
+          grep -v "^\[prof\]" selftest/log.txt | head -80 || true
+          grep -q "until ok: document.querySelector('#bigLogo.reveal')" selftest/play.drive.log
+          grep -q "until ok: !document.getElementById('hud').hidden" selftest/play.drive.log
+          grep -q "^quit" selftest/play.drive.log
+
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blockfall-pge-selftest
+          path: selftest
+
+      - name: Zip
+        shell: bash
+        run: |
+          mkdir -p dist
+          (cd out && 7z a -tzip ../dist/BLOCKFALL3001-PremiumEngine-Windows.zip "BLOCKFALL 3001 - Premium Engine" > /dev/null)
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blockfall-pge-windows
+          path: dist
+
+      # Premium Games installs / updates the game from games/blockfall/dist (version.json)
+      - name: Publish to games/blockfall/dist
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          Z=dist/BLOCKFALL3001-PremiumEngine-Windows.zip
+          SHA=$(sha256sum "$Z" | cut -d' ' -f1); SIZE=$(stat -c %s "$Z")
+          cp "$Z" /tmp/bf.zip
+          git config user.name "Premium Games bot"; git config user.email "actions@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            mkdir -p games/blockfall/dist; cp /tmp/bf.zip games/blockfall/dist/BLOCKFALL3001-PremiumEngine-Windows.zip
+            node -e '
+              const fs = require("fs"); const [base, eng, sha256, size] = process.argv.slice(1);
+              let old = {}; try { old = JSON.parse(fs.readFileSync("games/blockfall/dist/version.json", "utf8")); } catch (e) {}
+              // the game version is the original one; a newer build of the same game (runtime fixes) is base-1, base-2, ... so Premium Games updates it
+              let ver = base; const m = String(old.version || "").match(/^(.*?)(?:-(\d+))?$/);
+              if (m && m[1] === base) ver = old.sha256 === sha256 ? old.version : base + "-" + ((+m[2] || 0) + 1);
+              fs.writeFileSync("games/blockfall/dist/version.json", JSON.stringify({ name: "BLOCKFALL 3001 · Premium Engine", version: ver, engine: eng,
+                file: "BLOCKFALL3001-PremiumEngine-Windows.zip", zipRoot: "BLOCKFALL 3001 - Premium Engine/", exe: "BLOCKFALL 3001.exe", sha256, size: +size }, null, 2) + "\n");' "$GAME_VER" "$ENGINE_VER" "$SHA" "$SIZE"
+            git add games/blockfall/dist
+            git diff --cached --quiet && break
+            git commit -q -m "BLOCKFALL 3001 on Premium Engine $GAME_VER (runtime $ENGINE_VER): Windows build" && git push -q origin HEAD:main && break
+            sleep 5
+          done

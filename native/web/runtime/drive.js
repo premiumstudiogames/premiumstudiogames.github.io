@@ -23,6 +23,7 @@ module.exports = (file, { G, N, ctx, log, vm }) => {
           case 'text': ev({ t: 'text', s: rest }); break;
           case 'move': ev({ t: 'mousemove', x: +a[0], y: +a[1], dx: 0, dy: 0 }); break;
           case 'click': case 'rclick': { const b = cmd === 'click' ? 0 : 2; ev({ t: 'mousemove', x: +a[0], y: +a[1], dx: 0, dy: 0 }); ev({ t: 'mousedown', b, x: +a[0], y: +a[1], clicks: 1 }); ev({ t: 'mouseup', b, x: +a[0], y: +a[1], clicks: 1 }); break; }
+          case 'clickel': { const r = evalIn('(()=>{const e=document.querySelector(' + JSON.stringify(rest) + ');if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()'); if (!r || typeof r === 'string') { say('clickel: none ' + rest); break; } const [x, y] = r; ev({ t: 'mousemove', x, y, dx: 0, dy: 0 }); ev({ t: 'mousedown', b: 0, x, y, clicks: 1 }); ev({ t: 'mouseup', b: 0, x, y, clicks: 1 }); say('clickel ' + rest + ' @' + (x | 0) + ',' + (y | 0)); break; }
           case 'mdown': ev({ t: 'mousedown', b: +(a[2] || 0), x: +a[0], y: +a[1], clicks: 1 }); break; case 'mup': ev({ t: 'mouseup', b: +(a[2] || 0), x: +a[0], y: +a[1], clicks: 1 }); break;
           case 'look': ev({ t: 'mousemove', x: 0, y: 0, dx: +a[0], dy: +a[1] }); break;
           case 'wheel': ev({ t: 'wheel', dx: 0, dy: +a[0], x: +(a[1] || 400), y: +(a[2] || 300) }); break;

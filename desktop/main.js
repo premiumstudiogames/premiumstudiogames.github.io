@@ -121,6 +121,16 @@ function writeBfAccount() {
   }
 }
 
+// BLOCKFALL 3001 on Premium Engine reads the same account file in its own data folder (editions of BLOCKFALL, cloud saves, servers)
+const PGE_ACCOUNT = { 'blockfall-pge': 'blockfall-3001' };
+function writePgeAccount(game) {
+  const dirName = PGE_ACCOUNT[game]; if (!dirName) return;
+  try { const dir = path.join(app.getPath('appData'), 'PremiumGames', dirName), f = path.join(dir, 'premium_account.json');
+    if (!currentUser || !currentUser.username) { fs.rmSync(f, { force: true }); return; }
+    const o = currentUser.owned || {}; const eds = [...new Set([...(o.blockfall || []), ...(o['blockfall-pge'] || [])])].filter(e => e !== 'dev');
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, JSON.stringify({ ...currentUser, owned: { ...o, blockfall: eds }, source: 'premium-studio', at: Date.now() }, null, 1));
+  } catch (e) {} }
+
 /* ---------------- windows ---------------- */
 let mainWin = null;
 const gameWins = new Map();
@@ -876,6 +886,7 @@ const PGE_EVENTS = id => path.join(app.getPath('userData'), 'events', id + '.txt
 function launchPge(id, g) {
   const old = pgeProcs.get(id); if (old && old.exitCode === null) { focusGame(id); if (splashKey === id) closeSplash(); return; }
   const dir = gameDir(id, g), ev = PGE_EVENTS(id);
+  writePgeAccount(g.game || plainKey(id));
   try { fs.mkdirSync(path.dirname(ev), { recursive: true }); fs.writeFileSync(ev, ''); } catch (e) {}
   const cm = isCon(id);   // the console's install is the game's console version (controller menus, lighter graphics)
   const exe = path.join(dir, g.entry);

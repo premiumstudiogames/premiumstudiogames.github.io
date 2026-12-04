@@ -1,3 +1,291 @@
-// Web Audio (see runtime/audio.js): filled in by the sound part
+// Web Audio on the engine: the graph a page builds (oscillators, buffer sources, gains, filters, delays, compressors,
+// convolution reverb, panners, wave shapers, analysers, constant sources, merger / splitter) is mixed here, sample-exact,
+// in blocks of 128 frames on the sound device's thread. The JavaScript side (runtime/audio.js) is the browser's API and
+// sends what it does as commands; times are the context's (seconds since it started).
 #include "pw.h"
-namespace pw { void bindAudio(Exports&) {} }
+#include <miniaudio.h>
+#include <mutex>
+#include <atomic>
+#include <unordered_map>
+#include <memory>
+#include <cmath>
+#include <complex>
+#include <algorithm>
+#include <deque>
+#include <thread>
+#include <chrono>
+#include <functional>
+
+namespace pw {
+static const int Q = 128;
+using Buf = std::vector<float>;
+struct ABuffer { std::vector<Buf> ch; float rate = 48000; size_t len() const { return ch.empty() ? 0 : ch[0].size(); } };
+struct Node;
+// ---- AudioParam: a value over time (events) plus what other nodes put into it
+struct Ev { int type; double t, v, tc, dur; std::shared_ptr<Buf> curve; };   // 0 set 1 linear 2 exp 3 target 4 curve
+struct Param {
+  double value = 0, def = 0, mn = -3.4e38, mx = 3.4e38; std::vector<Ev> ev; double lastT = 0, lastV = 0; bool krate = false;
+  std::vector<std::pair<int, int>> in;   // node id, output
+  float out[Q]; float cur = 0;
+  double at(double t) {   // the intrinsic value at time t
+    if (ev.empty()) return value;
+    // events up to t: the value they leave, ramps towards the next
+    double v = value, pt = 0; size_t i = 0; double baseT = 0, baseV = value;
+    for (; i < ev.size(); i++) { const Ev& e = ev[i]; if (e.t > t) break;
+      switch (e.type) {
+        case 0: v = e.v; break;
+        case 1: case 2: v = e.v; break;
+        case 3: { // approach e.v from the value when it started
+          double start = v; double tt = t; size_t j = i + 1; if (j < ev.size() && ev[j].t <= t) tt = ev[j].t; v = e.v + (start - e.v) * std::exp(-(tt - e.t) / std::max(1e-9, e.tc)); break; }
+        case 4: { double rel = (t - e.t) / std::max(1e-9, e.dur); const Buf& c = *e.curve; if (c.empty()) break; if (rel >= 1) v = c.back(); else { double k = rel * (c.size() - 1); size_t a = (size_t)k; double f = k - a; v = c[a] + (c[std::min(a + 1, c.size() - 1)] - c[a]) * f; } break; } }
+      baseT = e.t; baseV = v; pt = e.t; }
+    (void)pt;
+    // a ramp ahead: from the last event (or the start value) to it
+    if (i < ev.size() && (ev[i].type == 1 || ev[i].type == 2)) { const Ev& e = ev[i]; double t0 = i ? baseT : lastT, v0 = i ? baseV : lastV; if (!i) { t0 = std::min(t0, t); }
+      double f = e.t > t0 ? (t - t0) / (e.t - t0) : 1; f = std::clamp(f, 0.0, 1.0);
+      if (e.type == 1) v = v0 + (e.v - v0) * f; else { if (v0 * e.v > 0) v = v0 * std::pow(e.v / v0, f); else v = f >= 1 ? e.v : v0; } }
+    return v; }
+  // keep only what still matters (the events up to now become the starting value)
+  void prune(double now) { size_t k = 0; while (k + 1 < ev.size() && ev[k + 1].t <= now && ev[k].type != 4 && ev[k + 1].type != 1 && ev[k + 1].type != 2 && ev[k].type != 3) k++;
+    if (k > 0) { double v = at(ev[k - 1].t + 1e-12); (void)v; value = at(ev[k].t); lastT = ev[k].t; lastV = value; ev.erase(ev.begin(), ev.begin() + k); } }
+};
+struct Node {
+  int id = 0, type = 0, chans = 2; bool ended = false, started = false, stopped = false, endSent = false; double start = 1e30, stop = 1e30, offset = 0, duration = -1;
+  std::vector<std::pair<int, int>> in[8];   // per input: (node, output)
+  std::vector<Buf> out[2]; long long stamp = -1;   // per output: channels x Q
+  std::unordered_map<int, Param> p;   // params by index
+  // kind specifics
+  int wave = 0; std::vector<float> table; double phase = 0;   // oscillator (custom: table)
+  std::shared_ptr<ABuffer> buf; double pos = 0; bool loop = false; double loopStart = 0, loopEnd = 0;   // buffer source
+  int ftype = 0; double z[2][4] = {{0}};   // biquad state per channel
+  std::vector<Buf> dline; size_t dpos = 0;   // delay
+  double env = 0; float reduction = 0;   // compressor
+  std::vector<float> curve; int oversample = 0;   // wave shaper
+  // convolver
+  std::shared_ptr<ABuffer> ir; bool normalize = true; struct Conv { int parts = 0; std::vector<std::vector<std::complex<float>>> H, X; std::vector<float> inBlock, outBlock, overlap; int fill = 0; size_t xpos = 0; }; std::vector<Conv> conv; std::vector<Buf> convOut;
+  // panner
+  int model = 0, distModel = 1; double refD = 1, maxD = 10000, roll = 1, coneIn = 360, coneOut = 360, coneGain = 0;
+  // analyser
+  std::vector<float> ring; size_t ringPos = 0; int fftSize = 2048;
+  int outputs = 1, inputs = 1;
+};
+struct Engine {
+  ma_device dev{}; bool ok = false; double rate = 48000; std::atomic<long long> frames{0}; std::mutex mx; std::vector<std::function<void()>> cmds;
+  std::unordered_map<int, std::unique_ptr<Node>> nodes; std::unordered_map<int, std::shared_ptr<ABuffer>> bufs; int nextBuf = 1;
+  std::vector<int> endedOut; std::mutex endMx; bool running = true;
+  double lx = 0, ly = 0, lz = 0, fx = 0, fy = 0, fz = -1, ux = 0, uy = 1, uz = 0;   // listener
+  float mix[Q * 2]; int mixLeft = 0; long long quantum = 0;
+};
+static Engine* E = nullptr;
+enum { DEST = 1, GAIN, OSC, BUFSRC, BIQUAD, DELAY, COMP, CONVOLVER, STEREOPAN, PANNER, SHAPER, ANALYSER, CONST, MERGER, SPLITTER, MEDIA };
+
+static void evalParam(Param& P, double t0) ;
+static const std::vector<Buf>& pull(int id, int output);
+// mix a node's input into chans channels (up / down mixing like the speakers rules)
+static void mixInput(Node& n, int input, std::vector<Buf>& dst, int chans) {
+  dst.assign(chans, Buf(Q, 0.f));
+  for (auto [src, o] : n.in[input]) { auto it = E->nodes.find(src); if (it == E->nodes.end()) continue; const auto& s = pull(src, o); int sc = (int)s.size(); if (!sc) continue;
+    for (int c = 0; c < chans; c++) { float* d = dst[c].data();
+      if (sc == chans) { const float* x = s[c].data(); for (int i = 0; i < Q; i++) d[i] += x[i]; }
+      else if (sc == 1) { const float* x = s[0].data(); for (int i = 0; i < Q; i++) d[i] += x[i]; }
+      else if (chans == 1) { for (int k = 0; k < sc; k++) { const float* x = s[k].data(); for (int i = 0; i < Q; i++) d[i] += x[i] * (sc == 2 ? .5f : 1.f / sc); } }
+      else { const float* x = s[std::min(c, sc - 1)].data(); for (int i = 0; i < Q; i++) d[i] += x[i]; } } } }
+static int inputChannels(Node& n, int input) { int m = 1; for (auto [src, o] : n.in[input]) { auto it = E->nodes.find(src); if (it == E->nodes.end()) continue; const auto& s = pull(src, o); m = std::max(m, (int)s.size()); } return m; }
+static void evalParam(Param& P, double t0) {
+  double dt = 1.0 / E->rate;
+  if (P.ev.empty()) { float v = (float)std::clamp(P.value, P.mn, P.mx); for (int i = 0; i < Q; i++) P.out[i] = v; }
+  else if (P.krate) { float v = (float)std::clamp(P.at(t0), P.mn, P.mx); for (int i = 0; i < Q; i++) P.out[i] = v; }
+  else for (int i = 0; i < Q; i++) P.out[i] = (float)std::clamp(P.at(t0 + i * dt), P.mn, P.mx);
+  for (auto [src, o] : P.in) { if (!E->nodes.count(src)) continue; const auto& s = pull(src, o); if (s.empty()) continue; for (int i = 0; i < Q; i++) { float v = 0; for (auto& c : s) v += c[i]; P.out[i] += v / s.size(); } }
+  P.cur = P.out[Q - 1];
+  P.prune(t0); }
+// ---- FFT (radix 2) for the convolver and analysers
+static void fft(std::vector<std::complex<float>>& a, bool inv) { size_t n = a.size();
+  for (size_t i = 1, j = 0; i < n; i++) { size_t bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) std::swap(a[i], a[j]); }
+  for (size_t len = 2; len <= n; len <<= 1) { double ang = 2 * M_PI / len * (inv ? 1 : -1); std::complex<float> wl((float)std::cos(ang), (float)std::sin(ang));
+    for (size_t i = 0; i < n; i += len) { std::complex<float> w(1); for (size_t j = 0; j < len / 2; j++) { auto u = a[i + j], v = a[i + j + len / 2] * w; a[i + j] = u + v; a[i + j + len / 2] = u - v; w *= wl; } } }
+  if (inv) for (auto& x : a) x /= (float)n; }
+static const int CB = 256;   // convolution block (frames)
+static void convSetup(Node& n) {
+  n.conv.clear(); if (!n.ir || !n.ir->len()) return; int irc = (int)n.ir->ch.size(); size_t L = n.ir->len();
+  float scale = 1; if (n.normalize) { double pw = 0; for (auto& c : n.ir->ch) for (float v : c) pw += (double)v * v; pw = std::sqrt(pw / (irc * (double)L)); if (pw < 0.000125) pw = 0.000125; scale = (float)(0.00125 / pw); if (irc == 2) scale *= 1.0f; }   // like browsers (GainCalibration)
+  for (int c = 0; c < std::max(2, irc); c++) { Node::Conv cv; const Buf& h = n.ir->ch[std::min(c, irc - 1)]; cv.parts = (int)((L + CB - 1) / CB);
+    for (int p = 0; p < cv.parts; p++) { std::vector<std::complex<float>> H(2 * CB); for (int i = 0; i < CB; i++) { size_t k = (size_t)p * CB + i; H[i] = k < L ? h[k] * scale : 0.f; } fft(H, false); cv.H.push_back(std::move(H)); }
+    cv.X.assign(cv.parts, std::vector<std::complex<float>>(2 * CB)); cv.inBlock.assign(CB, 0); cv.outBlock.assign(CB, 0); cv.overlap.assign(CB, 0); cv.fill = 0; n.conv.push_back(std::move(cv)); } }
+static void convRun(Node::Conv& cv, const float* x, float* y) {   // CB-latency partitioned convolution
+  for (int i = 0; i < Q; i++) { y[i] = cv.outBlock[cv.fill + i]; cv.inBlock[cv.fill + i] = x[i]; }
+  cv.fill += Q; if (cv.fill < CB) return; cv.fill = 0;
+  // the new block's spectrum, newest first
+  cv.xpos = (cv.xpos + cv.parts - 1) % cv.parts; auto& X = cv.X[cv.xpos]; std::fill(X.begin(), X.end(), 0.f); for (int i = 0; i < CB; i++) X[i] = cv.inBlock[i]; fft(X, false);
+  std::vector<std::complex<float>> acc(2 * CB, 0.f); for (int p = 0; p < cv.parts; p++) { const auto& Xp = cv.X[(cv.xpos + p) % cv.parts]; const auto& H = cv.H[p]; for (int k = 0; k < 2 * CB; k++) acc[k] += Xp[k] * H[k]; }
+  fft(acc, true); for (int i = 0; i < CB; i++) { cv.outBlock[i] = acc[i].real() + cv.overlap[i]; cv.overlap[i] = acc[CB + i].real(); } }
+// ---- biquads (Audio EQ cookbook, like browsers)
+static void biquadCoefs(int type, double f, double Q_, double gain, double rate, double* b, double* a) {
+  double nyq = rate / 2; f = std::clamp(f, 0.0, nyq); double w = 2 * M_PI * f / rate; double A = std::pow(10, gain / 40); double cw = std::cos(w), sw = std::sin(w);
+  double alpha; double b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+  switch (type) {
+    case 0: { double qd = std::pow(10, Q_ / 20); alpha = sw / (2 * qd); b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha; break; }   // lowpass (Q in dB)
+    case 1: { double qd = std::pow(10, Q_ / 20); alpha = sw / (2 * qd); b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha; break; }   // highpass
+    case 2: alpha = sw / (2 * std::max(Q_, 1e-4)); b0 = alpha; b1 = 0; b2 = -alpha; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha; break;   // bandpass
+    case 3: { alpha = sw / 2 * std::sqrt(2.0); double s = 2 * std::sqrt(A) * alpha; b0 = A * ((A + 1) - (A - 1) * cw + s); b1 = 2 * A * ((A - 1) - (A + 1) * cw); b2 = A * ((A + 1) - (A - 1) * cw - s); a0 = (A + 1) + (A - 1) * cw + s; a1 = -2 * ((A - 1) + (A + 1) * cw); a2 = (A + 1) + (A - 1) * cw - s; break; }   // lowshelf
+    case 4: { alpha = sw / 2 * std::sqrt(2.0); double s = 2 * std::sqrt(A) * alpha; b0 = A * ((A + 1) + (A - 1) * cw + s); b1 = -2 * A * ((A - 1) + (A + 1) * cw); b2 = A * ((A + 1) + (A - 1) * cw - s); a0 = (A + 1) - (A - 1) * cw + s; a1 = 2 * ((A - 1) - (A + 1) * cw); a2 = (A + 1) - (A - 1) * cw - s; break; }   // highshelf
+    case 5: alpha = sw / (2 * std::max(Q_, 1e-4)); b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cw; a2 = 1 - alpha / A; break;   // peaking
+    case 6: alpha = sw / (2 * std::max(Q_, 1e-4)); b0 = 1; b1 = -2 * cw; b2 = 1; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha; break;   // notch
+    case 7: alpha = sw / (2 * std::max(Q_, 1e-4)); b0 = 1 - alpha; b1 = -2 * cw; b2 = 1 + alpha; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha; break; }   // allpass
+  b[0] = b0 / a0; b[1] = b1 / a0; b[2] = b2 / a0; a[1] = a1 / a0; a[2] = a2 / a0; }
+static float oscSample(int wave, double ph, double dph, const std::vector<float>& table) {
+  auto blep = [](double t, double dt) -> double { if (t < dt) { t /= dt; return t + t - t * t - 1; } if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; } return 0; };
+  switch (wave) {
+    case 0: return (float)std::sin(2 * M_PI * ph);
+    case 1: { double v = ph < .5 ? 1 : -1; v += blep(ph, dph); v -= blep(std::fmod(ph + .5, 1.0), dph); return (float)v; }   // square
+    case 2: { double v = 2 * ph - 1; v -= blep(ph, dph); return (float)v; }   // sawtooth
+    case 3: return (float)(ph < .25 ? 4 * ph : ph < .75 ? 2 - 4 * ph : 4 * ph - 4);   // triangle
+    default: { if (table.empty()) return 0; double k = ph * table.size(); size_t a = (size_t)k % table.size(); double f = k - std::floor(k); return (float)(table[a] + (table[(a + 1) % table.size()] - table[a]) * f); } } }
+// ---- one node's block
+static const std::vector<Buf>& pull(int id, int output) {
+  static const std::vector<Buf> none; auto it = E->nodes.find(id); if (it == E->nodes.end()) return none; Node& n = *it->second; output = std::clamp(output, 0, 1);
+  if (n.stamp == E->quantum) return n.out[output]; n.stamp = E->quantum;
+  double t0 = E->quantum * (double)Q / E->rate, dt = 1.0 / E->rate; auto& out = n.out[0];
+  auto silent = [&](int ch) { out.assign(ch, Buf(Q, 0.f)); };
+  auto P = [&](int k) -> Param& { Param& p = n.p[k]; evalParam(p, t0); return p; };
+  switch (n.type) {
+    case DEST: case GAIN: { int ch = n.type == DEST ? 2 : inputChannels(n, 0); mixInput(n, 0, out, ch); if (n.type == GAIN) { Param& g = P(0); for (auto& c : out) for (int i = 0; i < Q; i++) c[i] *= g.out[i]; } break; }
+    case OSC: case CONST: { Param& f = P(0); Param& d = P(1); silent(1); float* o = out[0].data();
+      for (int i = 0; i < Q; i++) { double t = t0 + i * dt; if (t < n.start || t >= n.stop) { if (t >= n.stop && !n.ended) n.ended = true; continue; } n.started = true;
+        if (n.type == CONST) { o[i] = f.out[i]; continue; }
+        double fr = f.out[i] * std::pow(2.0, d.out[i] / 1200.0); double dph = fr / E->rate; o[i] = oscSample(n.wave, n.phase, std::fabs(dph), n.table); n.phase += dph; n.phase -= std::floor(n.phase); }
+      break; }
+    case BUFSRC: { Param& r = P(0); Param& d = P(1); int ch = n.buf ? std::max(1, (int)n.buf->ch.size()) : 1; silent(ch); if (!n.buf || !n.buf->len()) { for (int i = 0; i < Q; i++) if (t0 + i * dt >= n.stop) n.ended = true; break; }
+      const ABuffer& B = *n.buf; double len = (double)B.len(); double ls = n.loopStart * B.rate, le = n.loopEnd > 0 ? std::min(len, n.loopEnd * B.rate) : len; if (le <= ls) { ls = 0; le = len; }
+      double stopAt = n.stop; if (n.duration >= 0 && !n.loop) stopAt = std::min(stopAt, n.start + n.duration);
+      for (int i = 0; i < Q; i++) { double t = t0 + i * dt; if (t < n.start) continue; if (t >= stopAt || n.ended) { n.ended = true; continue; }
+        if (!n.started) { n.started = true; n.pos = n.offset * B.rate; if (n.loop && n.pos >= le) n.pos = ls + std::fmod(n.pos - ls, le - ls); }
+        if (n.loop) { if (n.pos >= le) n.pos = ls + std::fmod(n.pos - ls, std::max(1.0, le - ls)); } else if (n.pos >= len || n.pos < 0) { n.ended = true; continue; }
+        size_t a = (size_t)n.pos; double f = n.pos - a; size_t b = a + 1; if (b >= (size_t)len) b = n.loop ? (size_t)ls : a;
+        for (int c = 0; c < ch; c++) { const Buf& s = B.ch[c]; out[c][i] = (float)(s[a] + (s[b] - s[a]) * f); }
+        n.pos += r.out[i] * std::pow(2.0, d.out[i] / 1200.0) * B.rate / E->rate; }
+      break; }
+    case BIQUAD: { int ch = inputChannels(n, 0); mixInput(n, 0, out, ch); Param& f = P(0); Param& q = P(1); Param& g = P(2); Param& dt_ = P(3);
+      double b[3], a[3]; for (int i = 0; i < Q; i += 16) { biquadCoefs(n.ftype, f.out[i] * std::pow(2.0, dt_.out[i] / 1200.0), q.out[i], g.out[i], E->rate, b, a);
+        for (int c = 0; c < ch && c < 2; c++) { double* z = n.z[c]; for (int k = i; k < std::min(Q, i + 16); k++) { double x = out[c][k]; double y = b[0] * x + b[1] * z[0] + b[2] * z[1] - a[1] * z[2] - a[2] * z[3]; z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = y; if (std::fabs(y) < 1e-30) y = 0; out[c][k] = (float)y; } } }
+      break; }
+    case DELAY: { int ch = std::max(1, inputChannels(n, 0)); std::vector<Buf> in; mixInput(n, 0, in, ch); Param& d = P(0); if ((int)n.dline.size() != ch) n.dline.assign(ch, Buf(n.dline.empty() ? (size_t)(E->rate * 3) : n.dline[0].size(), 0.f));
+      silent(ch); size_t L = n.dline[0].size();
+      for (int i = 0; i < Q; i++) { double ds = std::clamp((double)d.out[i] * E->rate, 0.0, (double)L - 2); for (int c = 0; c < ch; c++) { Buf& dl = n.dline[c]; dl[n.dpos] = in[c][i]; double rp = (double)n.dpos - ds; while (rp < 0) rp += L; size_t a = (size_t)rp; double f = rp - a; out[c][i] = (float)(dl[a] + (dl[(a + 1) % L] - dl[a]) * f); } n.dpos = (n.dpos + 1) % L; }
+      break; }
+    case COMP: { int ch = std::max(1, inputChannels(n, 0)); mixInput(n, 0, out, ch); Param& th = P(0); Param& kn = P(1); Param& ra = P(2); Param& at = P(3); Param& re = P(4);
+      double att = std::exp(-1.0 / (std::max(1e-4, (double)at.out[0]) * E->rate)), rel = std::exp(-1.0 / (std::max(1e-4, (double)re.out[0]) * E->rate)); double T = th.out[0], K = kn.out[0], R = std::max(1.0, (double)ra.out[0]);
+      double makeup = 0; { double full = 0 - T; double c = full > K / 2 ? T + K / 2 + (full - K / 2) / R - 0 : 0; (void)c; makeup = std::pow(10, -((T - T / R) * 0.6) / 20 * 0); }
+      for (int i = 0; i < Q; i++) { double pk = 0; for (int c = 0; c < ch; c++) pk = std::max(pk, (double)std::fabs(out[c][i])); double db = pk > 1e-6 ? 20 * std::log10(pk) : -120;
+        double over = db - T, gr; if (over <= -K / 2) gr = 0; else if (over >= K / 2) gr = over - over / R; else { double x = over + K / 2; gr = (1 - 1 / R) * x * x / (2 * std::max(K, 1e-6)); }
+        n.env = gr > n.env ? att * n.env + (1 - att) * gr : rel * n.env + (1 - rel) * gr; double g = std::pow(10, -n.env / 20) * makeup; for (int c = 0; c < ch; c++) out[c][i] = (float)(out[c][i] * g); }
+      n.reduction = (float)-n.env; break; }
+    case CONVOLVER: { std::vector<Buf> in; mixInput(n, 0, in, 2); silent(2); if (n.conv.empty()) break; for (int c = 0; c < 2 && c < (int)n.conv.size(); c++) convRun(n.conv[c], in[c].data(), out[c].data()); break; }
+    case STEREOPAN: { int ich = inputChannels(n, 0); std::vector<Buf> in; mixInput(n, 0, in, std::min(2, ich)); Param& p = P(0); silent(2);
+      for (int i = 0; i < Q; i++) { double pan = std::clamp((double)p.out[i], -1.0, 1.0);
+        if (ich == 1) { double x = (pan + 1) / 2; out[0][i] = (float)(in[0][i] * std::cos(x * M_PI / 2)); out[1][i] = (float)(in[0][i] * std::sin(x * M_PI / 2)); }
+        else { double x = pan <= 0 ? pan + 1 : pan; double gl = std::cos(x * M_PI / 2), gr = std::sin(x * M_PI / 2);
+          if (pan <= 0) { out[0][i] = (float)(in[0][i] + in[1][i] * gl); out[1][i] = (float)(in[1][i] * gr); } else { out[0][i] = (float)(in[0][i] * gl); out[1][i] = (float)(in[1][i] + in[0][i] * gr); } } }
+      break; }
+    case PANNER: { std::vector<Buf> in; mixInput(n, 0, in, 1); silent(2); Param& px = P(0); Param& py = P(1); Param& pz = P(2);
+      double dx = px.out[0] - E->lx, dy = py.out[0] - E->ly, dz = pz.out[0] - E->lz; double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+      // azimuth in the listener's frame
+      double rx = E->fy * E->uz - E->fz * E->uy, ry = E->fz * E->ux - E->fx * E->uz, rz = E->fx * E->uy - E->fy * E->ux; double rl = std::sqrt(rx * rx + ry * ry + rz * rz) + 1e-9; rx /= rl; ry /= rl; rz /= rl;
+      double az = dist > 1e-6 ? std::asin(std::clamp((dx * rx + dy * ry + dz * rz) / dist, -1.0, 1.0)) : 0; double pan = (az / (M_PI / 2) + 1) / 2;
+      double D = std::max(dist, 0.0), g = 1; if (n.distModel == 0) g = 1 - n.roll * (std::clamp(D, n.refD, n.maxD) - n.refD) / std::max(1e-9, n.maxD - n.refD); else if (n.distModel == 1) g = n.refD / (n.refD + n.roll * (std::max(D, n.refD) - n.refD)); else g = std::pow(std::max(D, n.refD) / n.refD, -n.roll);
+      double gl = std::cos(pan * M_PI / 2) * g, gr = std::sin(pan * M_PI / 2) * g; for (int i = 0; i < Q; i++) { out[0][i] = (float)(in[0][i] * gl); out[1][i] = (float)(in[0][i] * gr); }
+      break; }
+    case SHAPER: { int ch = std::max(1, inputChannels(n, 0)); mixInput(n, 0, out, ch); if (n.curve.size() < 2) break; size_t L = n.curve.size();
+      for (auto& c : out) for (int i = 0; i < Q; i++) { double v = (std::clamp((double)c[i], -1.0, 1.0) + 1) / 2 * (L - 1); size_t a = (size_t)v; double f = v - a; c[i] = (float)(n.curve[a] + (n.curve[std::min(a + 1, L - 1)] - n.curve[a]) * f); }
+      break; }
+    case ANALYSER: { int ch = std::max(1, inputChannels(n, 0)); mixInput(n, 0, out, ch); if (n.ring.size() != 32768) n.ring.assign(32768, 0.f); for (int i = 0; i < Q; i++) { float v = 0; for (auto& c : out) v += c[i]; n.ring[n.ringPos] = v / ch; n.ringPos = (n.ringPos + 1) % n.ring.size(); } break; }
+    case MERGER: { silent(n.inputs); for (int k = 0; k < n.inputs && k < 8; k++) { std::vector<Buf> in; mixInput(n, k, in, 1); out[k] = in[0]; } break; }
+    case SPLITTER: { std::vector<Buf> in; int ch = std::max(1, inputChannels(n, 0)); mixInput(n, 0, in, ch); out.assign(1, in[0]); n.out[1].assign(1, ch > 1 ? in[1] : Buf(Q, 0.f)); break; }
+    default: silent(1);
+  }
+  if ((n.type == OSC || n.type == CONST || n.type == BUFSRC) && n.ended && !n.endSent) { n.endSent = true; std::lock_guard<std::mutex> l(E->endMx); E->endedOut.push_back(n.id); }
+  return n.out[output]; }
+static void render(float* o, ma_uint32 frames) {
+  ma_uint32 done = 0;
+  while (done < frames) {
+    if (E->mixLeft == 0) {
+      { std::vector<std::function<void()>> c; { std::lock_guard<std::mutex> l(E->mx); c.swap(E->cmds); } for (auto& f : c) f(); }
+      auto& d = pull(1, 0); for (int i = 0; i < Q; i++) { float l = d.size() > 0 ? d[0][i] : 0, r = d.size() > 1 ? d[1][i] : l; E->mix[i * 2] = std::clamp(l, -1.f, 1.f); E->mix[i * 2 + 1] = std::clamp(r, -1.f, 1.f); }
+      E->quantum++; E->mixLeft = Q; }
+    ma_uint32 take = std::min<ma_uint32>(frames - done, (ma_uint32)E->mixLeft); int off = Q - E->mixLeft;
+    std::memcpy(o + done * 2, E->mix + off * 2, take * 2 * sizeof(float)); done += take; E->mixLeft -= take; }
+  E->frames += frames; }
+static void cb(ma_device* d, void* out, const void*, ma_uint32 frames) { (void)d; if (!E->running) { std::memset(out, 0, frames * 2 * sizeof(float)); return; } render((float*)out, frames); }
+static void cmd(std::function<void()> f) { if (!E) return; std::lock_guard<std::mutex> l(E->mx); E->cmds.push_back(std::move(f)); }
+// when the device can't run (no sound card), blocks still advance on a timer so the page's timing holds
+static std::thread* g_fallback = nullptr;
+
+// ---------------------------------------------------------------- JavaScript
+PW_FN(auOpen) { if (E) return num(env, E->rate); E = new Engine(); ma_device_config c = ma_device_config_init(ma_device_type_playback); c.playback.format = ma_format_f32; c.playback.channels = 2; c.sampleRate = 48000; c.dataCallback = cb; c.periodSizeInFrames = 512;
+  if (ma_device_init(nullptr, &c, &E->dev) == MA_SUCCESS) { E->rate = E->dev.sampleRate; E->ok = ma_device_start(&E->dev) == MA_SUCCESS; }
+  if (!E->ok) { logLine("audio: no sound device; sound runs silent"); g_fallback = new std::thread([] { std::vector<float> buf(1024 * 2); auto t = std::chrono::steady_clock::now();
+      for (;;) { t += std::chrono::microseconds((long long)(1024 * 1e6 / E->rate)); std::this_thread::sleep_until(t); render(buf.data(), 1024); } }); g_fallback->detach(); }
+  auto dest = std::make_unique<Node>(); dest->id = 1; dest->type = DEST; E->nodes[1] = std::move(dest); return num(env, E->rate); }
+PW_FN(auTime) { return num(env, E ? (double)E->frames.load() / E->rate : 0); }
+PW_FN(auRunning) { PW_ARGS(1) if (E) E->running = B(env, a[0]); return undef(env); }
+// node(id, type, opts...) — params get their defaults from JS (param(id, k, value, min, max, krate))
+PW_FN(auNode) { PW_ARGS(3) int id = I(env, a[0]), type = I(env, a[1]), extra = I(env, a[2]); cmd([id, type, extra] { auto n = std::make_unique<Node>(); n->id = id; n->type = type; n->inputs = type == MERGER ? std::max(1, extra) : 1; n->outputs = type == SPLITTER ? std::max(1, extra) : 1; if (type == DELAY) n->dline.assign(1, Buf((size_t)(E->rate * std::max(0.01, extra / 1000.0)) + 4, 0.f)); E->nodes[id] = std::move(n); }); return undef(env); }
+PW_FN(auFree) { PW_ARGS(1) int id = I(env, a[0]); cmd([id] { E->nodes.erase(id); for (auto& [k, n] : E->nodes) { for (auto& v : n->in) v.erase(std::remove_if(v.begin(), v.end(), [&](auto& p) { return p.first == id; }), v.end()); for (auto& [pk, P] : n->p) P.in.erase(std::remove_if(P.in.begin(), P.in.end(), [&](auto& p) { return p.first == id; }), P.in.end()); } }); return undef(env); }
+// connect(src, output, dst, input) / connect to a param: (src, output, dst, -1-param)
+PW_FN(auConnect) { PW_ARGS(4) int s = I(env, a[0]), o = I(env, a[1]), d = I(env, a[2]), i = I(env, a[3]); cmd([=] { auto it = E->nodes.find(d); if (it == E->nodes.end()) return; if (i >= 0) { auto& v = it->second->in[std::min(i, 7)]; if (std::find(v.begin(), v.end(), std::make_pair(s, o)) == v.end()) v.push_back({s, o}); }
+    else { auto& P = it->second->p[-1 - i]; if (std::find(P.in.begin(), P.in.end(), std::make_pair(s, o)) == P.in.end()) P.in.push_back({s, o}); } }); return undef(env); }
+// disconnect(src, dst or -1 for all, output or -1)
+PW_FN(auDisconnect) { PW_ARGS(3) int s = I(env, a[0]), d = I(env, a[1]), o = I(env, a[2]); cmd([=] { for (auto& [k, n] : E->nodes) { if (d >= 0 && k != d) continue; auto pred = [&](auto& p) { return p.first == s && (o < 0 || p.second == o); };
+      for (auto& v : n->in) v.erase(std::remove_if(v.begin(), v.end(), pred), v.end()); for (auto& [pk, P] : n->p) P.in.erase(std::remove_if(P.in.begin(), P.in.end(), pred), P.in.end()); } }); return undef(env); }
+PW_FN(auParam) { PW_ARGS(6) int id = I(env, a[0]), k = I(env, a[1]); double v = D(env, a[2]), mn = D(env, a[3]), mx = D(env, a[4]); bool kr = B(env, a[5]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; P.value = P.def = v; P.mn = mn; P.mx = mx; P.krate = kr; P.lastV = v; }); return undef(env); }
+// value(id, k, v): the value now (also clears events, like setting .value in a browser)
+PW_FN(auValue) { PW_ARGS(3) int id = I(env, a[0]), k = I(env, a[1]); double v = D(env, a[2]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; double now = E->quantum * (double)Q / E->rate; P.ev.erase(std::remove_if(P.ev.begin(), P.ev.end(), [&](const Ev& e) { return e.t <= now; }), P.ev.end()); P.value = v; P.lastV = v; P.lastT = now; }); return undef(env); }
+// event(id, k, type, t, v, tc | dur, curve)
+PW_FN(auEvent) { PW_ARGS(7) int id = I(env, a[0]), k = I(env, a[1]), type = I(env, a[2]); double t = D(env, a[3]), v = D(env, a[4]), x = D(env, a[5]); std::shared_ptr<Buf> curve;
+  if (type == 4) { size_t n; float* p = (float*)bytes(env, a[6], &n); curve = std::make_shared<Buf>(p, p + n / 4); }
+  cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; double now = E->quantum * (double)Q / E->rate;
+    if (P.ev.empty()) { P.lastT = now; P.lastV = P.value; }
+    Ev e{type, std::max(t, 0.0), v, type == 3 ? x : 0, type == 4 ? x : 0, curve}; auto pos = std::upper_bound(P.ev.begin(), P.ev.end(), e.t, [](double tt, const Ev& q) { return tt < q.t; }); P.ev.insert(pos, e); }); return undef(env); }
+// cancel(id, k, t, hold)
+PW_FN(auCancel) { PW_ARGS(4) int id = I(env, a[0]), k = I(env, a[1]); double t = D(env, a[2]); bool hold = B(env, a[3]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; double hv = P.at(t);
+    P.ev.erase(std::remove_if(P.ev.begin(), P.ev.end(), [&](const Ev& e) { return e.t >= t; }), P.ev.end()); if (hold) P.ev.push_back({0, t, hv, 0, 0, nullptr}); }); return undef(env); }
+PW_FN(auParamNow) { PW_ARGS(2) if (!E) return num(env, 0); int id = I(env, a[0]), k = I(env, a[1]); std::lock_guard<std::mutex> l(E->mx); auto it = E->nodes.find(id); if (it == E->nodes.end()) return num(env, 0); auto pi = it->second->p.find(k); return num(env, pi == it->second->p.end() ? 0 : pi->second.cur); }
+// start(id, when, offset, duration) / stop(id, when)
+PW_FN(auStart) { PW_ARGS(4) int id = I(env, a[0]); double w = D(env, a[1]), off = D(env, a[2]), dur = isNull(env, a[3]) ? -1 : D(env, a[3]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Node& n = *it->second; double now = E->quantum * (double)Q / E->rate; n.start = std::max(w, now); n.offset = off; n.duration = dur; n.started = false; n.ended = false; }); return undef(env); }
+PW_FN(auStop) { PW_ARGS(2) int id = I(env, a[0]); double w = D(env, a[1]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Node& n = *it->second; double now = E->quantum * (double)Q / E->rate; n.stop = std::max(w, now); if (n.start > 1e29) { n.ended = true; } }); return undef(env); }
+// settings of a node: set(id, what, number) — wave, filter type, loop, loopStart, loopEnd, normalize, distance model ...
+PW_FN(auSet) { PW_ARGS(3) int id = I(env, a[0]); std::string w = S(env, a[1]); double v = D(env, a[2]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Node& n = *it->second;
+    if (w == "wave") n.wave = (int)v; else if (w == "ftype") n.ftype = (int)v; else if (w == "loop") n.loop = v != 0; else if (w == "loopStart") n.loopStart = v; else if (w == "loopEnd") n.loopEnd = v; else if (w == "normalize") n.normalize = v != 0;
+    else if (w == "distModel") n.distModel = (int)v; else if (w == "refD") n.refD = v; else if (w == "maxD") n.maxD = v; else if (w == "roll") n.roll = v; else if (w == "fft") n.fftSize = (int)v; }); return undef(env); }
+// buffers: bufNew([Float32Array...], rate) -> id ; the source / convolver uses it
+PW_FN(auBuffer) { PW_ARGS(2) auto B = std::make_shared<ABuffer>(); B->rate = F(env, a[1]); uint32_t n = 0; napi_get_array_length(env, a[0], &n);
+  for (uint32_t i = 0; i < n; i++) { napi_value v; napi_get_element(env, a[0], i, &v); size_t len; float* p = (float*)bytes(env, v, &len); B->ch.emplace_back(p, p + len / 4); }
+  int id = 0; cmd([] {}); { std::lock_guard<std::mutex> l(E->mx); id = E->nextBuf++; } cmd([id, B] { E->bufs[id] = B; }); return inum(env, id); }
+PW_FN(auBufferFree) { PW_ARGS(1) int id = I(env, a[0]); cmd([id] { E->bufs.erase(id); }); return undef(env); }
+PW_FN(auUse) { PW_ARGS(2) int id = I(env, a[0]), b = I(env, a[1]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Node& n = *it->second; auto bi = E->bufs.find(b); auto B = bi == E->bufs.end() ? nullptr : bi->second;
+    if (n.type == CONVOLVER) { n.ir = B; convSetup(n); } else n.buf = B; }); return undef(env); }
+PW_FN(auWaveTable) { PW_ARGS(3) int id = I(env, a[0]); size_t nr, ni; float* re = (float*)bytes(env, a[1], &nr); float* im = (float*)bytes(env, a[2], &ni); bool norm = true; std::vector<float> t(4096, 0.f); size_t H = std::min(nr, ni) / 4;
+  for (size_t i = 0; i < t.size(); i++) { double ph = 2 * M_PI * i / t.size(); double v = 0; for (size_t h = 1; h < H; h++) v += re[h] * std::cos(h * ph) + im[h] * std::sin(h * ph); t[i] = (float)v; }
+  if (norm) { float m = 0; for (float v : t) m = std::max(m, std::fabs(v)); if (m > 0) for (auto& v : t) v /= m; }
+  cmd([id, t] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; it->second->table = t; it->second->wave = 4; }); return undef(env); }
+PW_FN(auCurve) { PW_ARGS(2) int id = I(env, a[0]); size_t n; float* p = (float*)bytes(env, a[1], &n); std::vector<float> c; if (p) c.assign(p, p + n / 4); cmd([id, c] { auto it = E->nodes.find(id); if (it != E->nodes.end()) it->second->curve = c; }); return undef(env); }
+PW_FN(auListener) { PW_ARGS(9) double v[9]; for (int i = 0; i < 9; i++) v[i] = D(env, a[i]); cmd([=] { E->lx = v[0]; E->ly = v[1]; E->lz = v[2]; E->fx = v[3]; E->fy = v[4]; E->fz = v[5]; E->ux = v[6]; E->uy = v[7]; E->uz = v[8]; }); return undef(env); }
+// what ended since last time (sources): their ids
+PW_FN(auEnded) { napi_value r; napi_create_array(env, &r); if (!E) return r; std::vector<int> e; { std::lock_guard<std::mutex> l(E->endMx); e.swap(E->endedOut); } for (size_t i = 0; i < e.size(); i++) napi_set_element(env, r, (uint32_t)i, inum(env, e[i])); return r; }
+// an analyser's last n samples (time domain, -1..1)
+PW_FN(auSamples) { PW_ARGS(2) int id = I(env, a[0]); int n = std::max(32, I(env, a[1])); std::vector<float> s(n, 0.f); { std::lock_guard<std::mutex> l(E->mx); auto it = E->nodes.find(id); if (it != E->nodes.end() && !it->second->ring.empty()) { auto& R = it->second->ring; size_t p = it->second->ringPos; for (int i = 0; i < n; i++) s[i] = R[(p + R.size() - n + i) % R.size()]; } }
+  return arraybuffer(env, s.data(), s.size() * 4); }
+PW_FN(auReduction) { PW_ARGS(1) if (!E) return num(env, 0); std::lock_guard<std::mutex> l(E->mx); auto it = E->nodes.find(I(env, a[0])); return num(env, it == E->nodes.end() ? 0 : it->second->reduction); }
+// decode(bytes, rate) -> [channels as ArrayBuffers] (wav, mp3, flac, ogg) at the context's rate
+PW_FN(auDecode) { PW_ARGS(2) size_t n; uint8_t* p = bytes(env, a[0], &n); if (!p || !n) return null_(env); ma_uint32 rate = (ma_uint32)D(env, a[1]);
+  ma_decoder_config c = ma_decoder_config_init(ma_format_f32, 0, rate); ma_decoder d; if (ma_decoder_init_memory(p, n, &c, &d) != MA_SUCCESS) return null_(env);
+  int ch = (int)d.outputChannels; std::vector<float> all; float tmp[4096 * 8]; for (;;) { ma_uint64 got = 0; ma_decoder_read_pcm_frames(&d, tmp, 4096, &got); if (!got) break; all.insert(all.end(), tmp, tmp + got * ch); if (got < 4096) break; }
+  ma_decoder_uninit(&d); size_t frames = all.size() / std::max(1, ch); napi_value r; napi_create_array_with_length(env, ch, &r);
+  for (int c = 0; c < ch; c++) { std::vector<float> one(frames); for (size_t i = 0; i < frames; i++) one[i] = all[i * ch + c]; napi_set_element(env, r, c, arraybuffer(env, one.data(), one.size() * 4)); }
+  return r; }
+void bindAudio(Exports& x) {
+#define R(n) x.fn(#n, n);
+  R(auOpen) R(auTime) R(auRunning) R(auNode) R(auFree) R(auConnect) R(auDisconnect) R(auParam) R(auValue) R(auEvent) R(auCancel) R(auParamNow) R(auStart) R(auStop) R(auSet) R(auBuffer) R(auBufferFree) R(auUse) R(auWaveTable) R(auCurve) R(auListener) R(auEnded) R(auSamples) R(auReduction) R(auDecode)
+#undef R
+}
+}

@@ -63,7 +63,11 @@ static std::string convertShader(const std::string& src) {
   // precision statements: desktop GLSL has none for some sampler types; everything is high precision here anyway
   std::string out; out.reserve(s.size()); size_t i = 0;
   while (i < s.size()) { size_t e = s.find('\n', i); if (e == std::string::npos) e = s.size(); std::string line = s.substr(i, e - i); size_t f = line.find_first_not_of(" \t");
-    if (f != std::string::npos && line.compare(f, 10, "precision ") == 0) out += "// " + line; else out += line; out += '\n'; i = e + 1; }
+    (void)f; size_t q = 0;   // each "precision ...;" statement goes (other statements on the same line stay)
+    while ((q = line.find("precision ", q)) != std::string::npos) { size_t b = q; while (b > 0 && (line[b - 1] == ' ' || line[b - 1] == '\t')) b--;
+      if (b > 0 && line[b - 1] != ';' && line[b - 1] != '}' && line[b - 1] != '{') { q += 10; continue; }
+      size_t sc = line.find(';', q); if (sc == std::string::npos) break; line.erase(q, sc + 1 - q); }
+    out += line; out += '\n'; i = e + 1; }
   return out; }
 
 // ---- pixel uploads: flip / premultiply / unpacked row length; ALPHA and LUMINANCE formats

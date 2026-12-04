@@ -85,21 +85,22 @@ static std::string jstr(const std::string& s) { std::string o = "\""; for (unsig
 
 // ---- the window
 static bool g_quit = false; static float g_dpr = 1;
-PW_FN(init) { PW_ARGS(5)
+PW_FN(init) { PW_ARGS(6)
   std::string title = S(env, a[0]); int w = I(env, a[1]), h = I(env, a[2]); bool full = B(env, a[3]); std::string log = S(env, a[4]);
-  if (!log.empty()) { g_log = log; g_logf = std::fopen(log.c_str(), "w"); }
+  if (!log.empty()) { g_log = log; g_logf = u8fopen(log, "w"); }
   if (g_win) return boolean(env, true);
 #ifdef _WIN32
   SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
 #endif
   SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+  SDL_SetMainReady();
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) { logLine(std::string("SDL: ") + SDL_GetError()); return boolean(env, false); }
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
 #ifdef __APPLE__
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1); SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8); SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-  Uint32 fl = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+  Uint32 fl = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) | (B(env, a[5]) && !full ? SDL_WINDOW_MAXIMIZED : 0);
   g_win = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w > 0 ? w : 1280, h > 0 ? h : 720, fl);
   if (!g_win) { logLine(std::string("window: ") + SDL_GetError()); return boolean(env, false); }
   g_main = SDL_GL_CreateContext(g_win); if (!g_main) { logLine(std::string("OpenGL 3.3: ") + SDL_GetError()); return boolean(env, false); }
@@ -157,7 +158,7 @@ PW_FN(present) { if (g_win) { glMain();
     if (!g_shot.empty()) { int dw, dh; SDL_GL_GetDrawableSize(g_win, &dw, &dh); std::vector<uint8_t> px((size_t)dw * dh * 4), fl(px.size()); glBindFramebuffer(GL_READ_FRAMEBUFFER, 0); glPixelStorei(GL_PACK_ALIGNMENT, 1);
       glReadPixels(0, 0, dw, dh, GL_RGBA, GL_UNSIGNED_BYTE, px.data()); for (int y = 0; y < dh; y++) std::memcpy(&fl[(size_t)y * dw * 4], &px[(size_t)(dh - 1 - y) * dw * 4], (size_t)dw * 4);
       for (size_t i = 3; i < fl.size(); i += 4) fl[i] = 255; std::vector<uint8_t> png; encodeImage(fl.data(), dw, dh, false, 0, png);
-      if (FILE* f = std::fopen(g_shot.c_str(), "wb")) { std::fwrite(png.data(), 1, png.size(), f); std::fclose(f); } g_shot.clear(); }
+      if (FILE* f = u8fopen(g_shot, "wb")) { std::fwrite(png.data(), 1, png.size(), f); std::fclose(f); } g_shot.clear(); }
     SDL_GL_SwapWindow(g_win); } return undef(env); }
 // the next frame into a PNG file (tests)
 PW_FN(screenshot) { PW_ARGS(1) g_shot = S(env, a[0]); return undef(env); }

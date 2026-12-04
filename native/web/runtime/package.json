@@ -1,1 +1,1 @@
-{ "name": "premium-web-runtime", "version": "00.18.00", "private": true, "main": "boot.js" }
+{"name": "premium-web-runtime", "version": "00.18.00", "private": true, "main": "boot.js", "dependencies": {"node-datachannel": "0.12.0", "ws": "8.18.0"}}
