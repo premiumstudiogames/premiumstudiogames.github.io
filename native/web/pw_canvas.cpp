@@ -12,7 +12,7 @@
 #include <cmath>
 
 namespace pw {
-struct Cv { int w = 1, h = 1; std::unique_ptr<canvas_ity::canvas> c; bool smooth = true; unsigned tex = 0; bool dirty = true; std::vector<uint8_t> px; bool pxValid = false; bool nearest = false; };
+struct Cv { int w = 1, h = 1; std::unique_ptr<canvas_ity::canvas> c; bool smooth = true; unsigned tex = 0; int texW = 0, texH = 0; bool dirty = true; std::vector<uint8_t> px; bool pxValid = false; bool nearest = false; };
 static std::unordered_map<int, Cv> g_cv; static int g_next = 1;
 std::string statsCanvas() { size_t px = 0; for (auto& kv : g_cv) px += (size_t)kv.second.w * kv.second.h; return "cv " + std::to_string(g_cv.size()) + " (" + std::to_string(px * 4 >> 20) + "MB)"; }
 static Cv* get(int id) { auto it = g_cv.find(id); return it == g_cv.end() ? nullptr : &it->second; }
@@ -21,15 +21,15 @@ const std::vector<uint8_t>& canvasPixels(int id, int* w, int* h) { static std::v
   if (!v->pxValid) { v->px.resize((size_t)v->w * v->h * 4); v->c->get_image_data(v->px.data(), v->w, v->h, v->w * 4, 0, 0); v->pxValid = true; } *w = v->w; *h = v->h; return v->px; }
 unsigned canvasTexture(int id) { Cv* v = get(id); if (!v) return 0; glMain();
   if (!v->tex) { glGenTextures(1, &v->tex); v->dirty = true; }
-  if (v->dirty) { int w, h; const auto& p = canvasPixels(id, &w, &h); glBindTexture(GL_TEXTURE_2D, v->tex); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.data()); glGenerateMipmap(GL_TEXTURE_2D);
+  if (v->dirty) { ProfScope ps(PK_CANVAS); int w, h; const auto& p = canvasPixels(id, &w, &h); glBindTexture(GL_TEXTURE_2D, v->tex); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    if (w == v->texW && h == v->texH) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, p.data()); else { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.data()); v->texW = w; v->texH = h; } glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); v->dirty = false; }
   return v->tex; }
 static int newCanvas(int w, int h) { int id = g_next++; Cv& v = g_cv[id]; v.w = std::clamp(w, 1, 16384); v.h = std::clamp(h, 1, 16384); v.c = std::make_unique<canvas_ity::canvas>(v.w, v.h); return id; }
 #define CV(i) Cv* v = get(I(env, a[i])); if (!v) return undef(env); canvas_ity::canvas& K = *v->c;
 PW_FN(cvNew) { PW_ARGS(2) return inum(env, newCanvas(I(env, a[0]), I(env, a[1]))); }
-PW_FN(cvFree) { PW_ARGS(1) auto it = g_cv.find(I(env, a[0])); if (it == g_cv.end()) return undef(env); if (it->second.tex) { glMain(); glDeleteTextures(1, &it->second.tex); } g_cv.erase(it); return undef(env); }
+PW_FN(cvFree) { PW_ARGS(1) auto it = g_cv.find(I(env, a[0])); if (it == g_cv.end()) return undef(env); if (it->second.tex) { glDeleteTextures(1, &it->second.tex); } g_cv.erase(it); return undef(env); }
 PW_FN(cvResize) { PW_ARGS(3) Cv* v = get(I(env, a[0])); if (!v) return undef(env); v->w = std::clamp(I(env, a[1]), 1, 16384); v->h = std::clamp(I(env, a[2]), 1, 16384); v->c = std::make_unique<canvas_ity::canvas>(v->w, v->h); touch(*v); return undef(env); }
 PW_FN(cvXform) { PW_ARGS(8) CV(0) float m[6]; for (int i = 0; i < 6; i++) m[i] = F(env, a[1 + i]); if (I(env, a[7])) K.set_transform(m[0], m[1], m[2], m[3], m[4], m[5]); else K.transform(m[0], m[1], m[2], m[3], m[4], m[5]); return undef(env); }
 PW_FN(cvSave) { PW_ARGS(1) CV(0) K.save(); return undef(env); }

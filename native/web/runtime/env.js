@@ -260,15 +260,19 @@ function caretAt(t, x) { const b = t._box; if (!b) return; const v = t.value; co
 function rangeSet(r, x) { const b = r._box; if (!b) return; const th = Math.min(16, b.h - b.hy); const x0 = b.px + b.bl + b.pl + th / 2, x1 = b.px + b.w - b.br - b.pr - th / 2; let f = (x - x0) / Math.max(1, x1 - x0); f = Math.max(0, Math.min(1, f)); if (r._cs && r._cs.direction === 'rtl') f = 1 - f;
   const mn = r.hasAttribute('min') ? +r.min : 0, mx = r.hasAttribute('max') ? +r.max : 100; const old = r.value; r.value = String(mn + (mx - mn) * f); if (r.value !== old) r.dispatchEvent(new Event('input', { bubbles: true })); }
 // the window's size
-function resize() { const s = N.size(); const w = s[0] || 1280, h = s[1] || 720; G.devicePixelRatio = s[2] && s[0] ? s[2] / s[0] : 1; if (w === G.innerWidth && h === G.innerHeight) return; G.innerWidth = G.outerWidth = w; G.innerHeight = G.outerHeight = h;
+function resize() { const s = N.size(); const w = s[0] || 1280, h = s[1] || 720; const dpr = s[2] && s[0] ? s[2] / s[0] : 1; if (w === G.innerWidth && h === G.innerHeight && dpr === G.devicePixelRatio) return; G.devicePixelRatio = dpr; G.innerWidth = G.outerWidth = w; G.innerHeight = G.outerHeight = h;
   G.__css.setAllDirty(); G.__pwLayoutDirty = true; mediaChanged(); G.dispatchEvent(new UIEvent('resize')); }
 G.__pwResize = resize;
 
 // ---------------------------------------------------------------- the frame
-G.__pwLayoutDirty = true; G.__pwPaintDirty = true;
+// layout to redo: the whole page (__pwLayoutDirty = true), or only where elements changed (__pwLayoutAt(el))
+let layFull = true, layAny = true; const layEls = new Set();
+Object.defineProperty(G, '__pwLayoutDirty', { configurable: true, get() { return layAny; }, set(v) { if (v) { layFull = true; layAny = true; } else { layFull = layAny = false; layEls.clear(); } } });
+G.__pwLayoutAt = el => { if (!el) { layFull = true; layAny = true; return; } layEls.add(el); layAny = true; };
+G.__pwPaintDirty = true;
 let styling = false;
 G.__pwStyleNow = () => { if (styling) return; styling = true; try { G.__css.styleAll(performance.now()); } finally { styling = false; } };
-G.__pwLayoutNow = () => { G.__pwStyleNow(); if (G.__pwLayoutDirty) { G.__pwLayoutDirty = false; G.__layout.layoutPage(); G.__pwPaintDirty = true; G.__pwMatrixDirty = false; } else if (G.__pwPaintDirty || G.__pwMatrixDirty) { G.__pwMatrixDirty = false; const r = G.__layout.root; if (r) G.__layout.matrices(r, null, null); } };
+G.__pwLayoutNow = () => { G.__pwStyleNow(); if (layAny) { const full = layFull || !G.__layout.relayout(layEls); G.__pwLayoutDirty = false; if (full) G.__layout.layoutPage(); G.__pwPaintDirty = false; G.__pwMatrixDirty = false; } else if (G.__pwPaintDirty || G.__pwMatrixDirty) { G.__pwPaintDirty = false; G.__pwMatrixDirty = false; const r = G.__layout.root; if (r) G.__layout.matrices(r, null, null); } };
 let lastTitle = '';
 G.__pwDirty = (n, what) => G.__css.markDirty(n, what);
 let lastT = 0, caretT = 0;
@@ -277,7 +281,7 @@ G.__pwFrame = () => {
   let evs; try { evs = JSON.parse(N.poll()); } catch (e) { evs = []; }
   for (const e of evs) { try { handle(e); } catch (err) { G.__dom.reportError(err); } }
   if (G.__pwAudioTick) try { G.__pwAudioTick(); } catch (err) { G.__dom.reportError(err); }
-  const now = performance.now(); const T = G.__pwProf; const t0 = now;
+  const now = performance.now(); G.__pwFrameT = now; const T = G.__pwProf; const t0 = now;
   // animation frames
   if (rafs.size) { const list = rafs; rafs = new Map(); for (const f of list.values()) { try { f(now); } catch (err) { G.__dom.reportError(err); } } }
   const t1 = performance.now();
@@ -289,7 +293,7 @@ G.__pwFrame = () => {
   try { G.__pwLayoutNow(); checkResizeObservers(); } catch (err) { G.__dom.reportError(err); } const t3 = performance.now();
   try { G.__paint.paintPage(); } catch (err) { G.__dom.reportError(err); } const t4 = performance.now();
   N.present(); const t5 = performance.now();
-  if (T) { T.n++; T.raf += t1 - t0; T.style += t2 - t1; T.layout += t3 - t2; T.paint += t4 - t3; T.present += t5 - t4; if (T.n % 60 === 0) { G.console.log('[prof] ' + ['raf', 'style', 'layout', 'paint', 'present'].map(k => k + ' ' + (T[k] / 60).toFixed(1)).join(' | ')); G.console.log('[prof] native paint ' + ((G.__pwPaintNative || 0) / 60).toFixed(1)); G.__pwPaintNative = 0; for (const k of ['raf', 'style', 'layout', 'paint', 'present']) T[k] = 0; } }
+  if (T) { T.n++; T.raf += t1 - t0; T.style += t2 - t1; T.layout += t3 - t2; T.paint += t4 - t3; T.present += t5 - t4; if (T.n % 60 === 0) { G.console.log('[prof] ' + ['raf', 'style', 'layout', 'paint', 'present'].map(k => k + ' ' + (T[k] / 60).toFixed(1)).join(' | ')); G.console.log('[prof] native paint ' + ((G.__pwPaintNative || 0) / 60).toFixed(1) + ' | us/60f ' + (N.profTake ? N.profTake() : '')); G.__pwPaintNative = 0; for (const k of ['raf', 'style', 'layout', 'paint', 'present']) T[k] = 0; } }
 };
 G.__pwHandle = handle; G.__pwProf = H.prof ? { n: 0, raf: 0, style: 0, layout: 0, paint: 0, present: 0 } : null;
 })();

@@ -1,6 +1,7 @@
-// WebGL 2 on OpenGL 3.3 core. Every WebGL canvas is its own GL context (sharing textures, buffers, programs with the page)
-// drawing into its own framebuffer ("the drawing buffer", multisampled when antialias), so many canvases and renderers work
-// like in a browser; the page painter shows each one's picture. The JavaScript side (runtime/webgl.js) keeps WebGL's
+// WebGL 2 on OpenGL 3.3 core. Every WebGL canvas is a virtual context in the page's one GL context (like browsers' GPU
+// process): its own state (kept here and put back whenever it draws again) and its own framebuffer ("the drawing buffer",
+// multisampled when antialias), so many canvases and renderers work like in a browser and the page painter shows each
+// one's picture, without switching GL contexts (each switch on Windows flushes and waits: frames came late). The JavaScript side (runtime/webgl.js) keeps WebGL's
 // objects, checks and enums; these are the GL calls, plus what GL 3.3 core does differently: GLSL ES 3.00 shaders become
 // GLSL 3.30, ALPHA / LUMINANCE textures become swizzled RED / RG, UNPACK_FLIP_Y and PREMULTIPLY_ALPHA are done here.
 #include "pw.h"
@@ -11,8 +12,29 @@
 #include <cmath>
 
 namespace pw {
+// a virtual context's GL state (WebGL's defaults)
+static const GLenum CAPS[] = {GL_BLEND, GL_CULL_FACE, GL_DEPTH_TEST, GL_DITHER, GL_POLYGON_OFFSET_FILL, GL_SAMPLE_ALPHA_TO_COVERAGE, GL_SAMPLE_COVERAGE, GL_SCISSOR_TEST, GL_STENCIL_TEST, GL_RASTERIZER_DISCARD};
+static const int NCAPS = 10, NUNITS = 32, NUBO = 24;
+static const GLenum TEXT[] = {GL_TEXTURE_2D, GL_TEXTURE_CUBE_MAP, GL_TEXTURE_3D, GL_TEXTURE_2D_ARRAY};
+static const GLenum BUFT[] = {GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER, GL_UNIFORM_BUFFER, GL_TRANSFORM_FEEDBACK_BUFFER};
+static int capIdx(GLenum c) { for (int i = 0; i < NCAPS; i++) if (CAPS[i] == c) return i; return -1; }
+static int texIdx(GLenum t) { for (int i = 0; i < 4; i++) if (TEXT[i] == t) return i; return -1; }
+static int bufIdx(GLenum t) { for (int i = 0; i < 7; i++) if (BUFT[i] == t) return i; return -1; }
+struct VState {
+  bool cap[NCAPS] = {false, false, false, true, false, false, false, false, false, false};
+  float blendColor[4] = {0, 0, 0, 0}, clearColor[4] = {0, 0, 0, 0}; GLenum eqRGB = GL_FUNC_ADD, eqA = GL_FUNC_ADD, sRGB = GL_ONE, dRGB = GL_ZERO, sA = GL_ONE, dA = GL_ZERO;
+  bool mask[4] = {true, true, true, true}, depthMask = true; double clearDepth = 1, dNear = 0, dFar = 1; int clearStencil = 0;
+  GLenum cull = GL_BACK, front = GL_CCW, depthFunc = GL_LESS; float lineW = 1, poFactor = 0, poUnits = 0, scVal = 1; bool scInv = false;
+  int scissor[4] = {0, 0, 300, 150}, viewport[4] = {0, 0, 300, 150};
+  GLenum stFunc[2] = {GL_ALWAYS, GL_ALWAYS}; int stRef[2] = {0, 0}; GLuint stMask[2] = {~0u, ~0u}, stWrite[2] = {~0u, ~0u}; GLenum stFail[2] = {GL_KEEP, GL_KEEP}, stZFail[2] = {GL_KEEP, GL_KEEP}, stZPass[2] = {GL_KEEP, GL_KEEP};
+  GLenum hintMip = GL_DONT_CARE, hintDeriv = GL_DONT_CARE;
+  GLuint prog = 0, vao = 0, buf[7] = {0}, drawFb = 0, readFb = 0, rb = 0; GLenum unit = GL_TEXTURE0; int maxUnit = 1;
+  GLuint tex[NUNITS][4] = {{0}}, samp[NUNITS] = {0}, ubo[NUBO] = {0}; int maxUbo = 0;
+  int packAlign = 4, unpackAlign = 4, unpackRow = 0, unpackImgH = 0, unpackSkipPx = 0, unpackSkipRows = 0, unpackSkipImg = 0, packRow = 0, packSkipPx = 0, packSkipRows = 0;
+  bool attrSet = false; float attr[16][4];
+};
 struct Ctx {
-  SDL_GLContext c = nullptr; int w = 300, h = 150; bool alpha = true, depth = true, stencil = false, aa = false, preserve = false, premult = true;
+  SDL_GLContext c = nullptr; VState st; int w = 300, h = 150; bool alpha = true, depth = true, stencil = false, aa = false, preserve = false, premult = true;
   GLuint fbo = 0, color = 0, depthRb = 0, msFbo = 0, msColor = 0, msDepth = 0; int samples = 0;
   bool flipY = false, premulA = false; int unpackAlign = 4, packAlign = 4, unpackRowLength = 0, unpackImageHeight = 0, unpackSkipPixels = 0, unpackSkipRows = 0, unpackSkipImages = 0;
   bool drawn = false;
@@ -41,21 +63,54 @@ static void buildBuffer(Ctx& x) {
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT); if (x.aa) { glBindFramebuffer(GL_FRAMEBUFFER, x.fbo); glClear(GL_COLOR_BUFFER_BIT); }
   glBindFramebuffer(GL_FRAMEBUFFER, x.def()); glBindTexture(GL_TEXTURE_2D, prevTex); glBindRenderbuffer(GL_RENDERBUFFER, prevRb);
 }
-static void use(int id) { auto it = g_ctx.find(id); if (it == g_ctx.end()) return; makeCurrent(it->second.c); g_curId = id; }
+// whose state the GL context holds: a canvas (its id), the page painter (0), or nobody's for sure (-1)
+static int g_owner = -1;
+static void apply(Ctx& x) { const VState& v = x.st;
+  for (int i = 0; i < NCAPS; i++) (v.cap[i] ? glEnable : glDisable)(CAPS[i]);
+  glBlendColor(v.blendColor[0], v.blendColor[1], v.blendColor[2], v.blendColor[3]); glBlendEquationSeparate(v.eqRGB, v.eqA); glBlendFuncSeparate(v.sRGB, v.dRGB, v.sA, v.dA);
+  glColorMask(v.mask[0], v.mask[1], v.mask[2], v.mask[3]); glDepthMask(v.depthMask); glClearColor(v.clearColor[0], v.clearColor[1], v.clearColor[2], v.clearColor[3]); glClearDepth(v.clearDepth); glClearStencil(v.clearStencil);
+  glCullFace(v.cull); glFrontFace(v.front); glDepthFunc(v.depthFunc); glDepthRange(v.dNear, v.dFar); glLineWidth(v.lineW); glPolygonOffset(v.poFactor, v.poUnits); glSampleCoverage(v.scVal, v.scInv);
+  glScissor(v.scissor[0], v.scissor[1], v.scissor[2], v.scissor[3]); glViewport(v.viewport[0], v.viewport[1], v.viewport[2], v.viewport[3]);
+  for (int f = 0; f < 2; f++) { GLenum face = f ? GL_BACK : GL_FRONT; glStencilFuncSeparate(face, v.stFunc[f], v.stRef[f], v.stMask[f]); glStencilMaskSeparate(face, v.stWrite[f]); glStencilOpSeparate(face, v.stFail[f], v.stZFail[f], v.stZPass[f]); }
+  glHint(GL_FRAGMENT_SHADER_DERIVATIVE_HINT, v.hintDeriv);   // (GENERATE_MIPMAP_HINT: not in GL core)
+  glUseProgram(v.prog); glBindVertexArray(v.vao); for (int i = 0; i < 7; i++) glBindBuffer(BUFT[i], v.buf[i]);
+  for (int i = 0; i < v.maxUbo; i++) glBindBufferBase(GL_UNIFORM_BUFFER, i, v.ubo[i]); glBindBuffer(GL_UNIFORM_BUFFER, v.buf[5]);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, v.drawFb ? v.drawFb : x.def()); glBindFramebuffer(GL_READ_FRAMEBUFFER, v.readFb ? v.readFb : x.def()); glBindRenderbuffer(GL_RENDERBUFFER, v.rb);
+  for (int u = 0; u < std::max(v.maxUnit, 4); u++) { glActiveTexture(GL_TEXTURE0 + u); for (int t = 0; t < 4; t++) glBindTexture(TEXT[t], v.tex[u][t]); glBindSampler(u, v.samp[u]); }
+  glActiveTexture(v.unit);
+  glPixelStorei(GL_PACK_ALIGNMENT, v.packAlign); glPixelStorei(GL_UNPACK_ALIGNMENT, v.unpackAlign); glPixelStorei(GL_UNPACK_ROW_LENGTH, v.unpackRow); glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, v.unpackImgH);
+  glPixelStorei(GL_UNPACK_SKIP_PIXELS, v.unpackSkipPx); glPixelStorei(GL_UNPACK_SKIP_ROWS, v.unpackSkipRows); glPixelStorei(GL_UNPACK_SKIP_IMAGES, v.unpackSkipImg);
+  glPixelStorei(GL_PACK_ROW_LENGTH, v.packRow); glPixelStorei(GL_PACK_SKIP_PIXELS, v.packSkipPx); glPixelStorei(GL_PACK_SKIP_ROWS, v.packSkipRows);
+  if (v.attrSet) for (int i = 0; i < 16; i++) glVertexAttrib4fv(i, v.attr[i]); }
+static void use(int id) { auto it = g_ctx.find(id); if (it == g_ctx.end()) return; makeCurrent(mainContext()); g_curId = id; if (g_owner != id) { apply(it->second); g_owner = id; } }
+// the painter takes the GL context: what a canvas left set that would change its drawing goes back to GL's defaults
+void painterTakes() { if (g_owner == 0) return; g_owner = 0;
+  for (GLenum c : {GL_RASTERIZER_DISCARD, GL_SAMPLE_ALPHA_TO_COVERAGE, GL_SAMPLE_COVERAGE, GL_POLYGON_OFFSET_FILL, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_SCISSOR_TEST}) glDisable(c);
+  glColorMask(1, 1, 1, 1); glBlendEquation(GL_FUNC_ADD); for (int i = 0; i < 7; i++) glBindBuffer(BUFT[i], 0);
+  for (int u = 0; u < 4; u++) glBindSampler(u, 0);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0); glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0); glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0); glPixelStorei(GL_UNPACK_SKIP_ROWS, 0); glPixelStorei(GL_UNPACK_SKIP_IMAGES, 0);
+  glPixelStorei(GL_PACK_ALIGNMENT, 4); glPixelStorei(GL_PACK_ROW_LENGTH, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0); glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0); }
+// objects deleted: no canvas keeps them bound
+static void forgetTex(GLuint t) { for (auto& kv : g_ctx) for (auto& u : kv.second.st.tex) for (auto& b : u) if (b == t) b = 0; }
+static void forgetBuf(GLuint b) { for (auto& kv : g_ctx) { for (auto& x : kv.second.st.buf) if (x == b) x = 0; for (auto& x : kv.second.st.ubo) if (x == b) x = 0; } }
 // the drawing buffer's picture into its texture (multisampled: resolved). In its own context; bindings put back.
-static void resolve(Ctx& x) { if (!x.aa) return; makeCurrent(x.c);
+static void resolve(Ctx& x) { if (!x.aa) return; ProfScope ps(PK_RESOLVE);
   GLint rd = 0, dr = 0; glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rd); glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &dr); GLboolean sc = glIsEnabled(GL_SCISSOR_TEST); if (sc) glDisable(GL_SCISSOR_TEST);
+  GLboolean cm[4]; glGetBooleanv(GL_COLOR_WRITEMASK, cm); glColorMask(1, 1, 1, 1); GLboolean rdisc = glIsEnabled(GL_RASTERIZER_DISCARD); if (rdisc) glDisable(GL_RASTERIZER_DISCARD);
   glBindFramebuffer(GL_READ_FRAMEBUFFER, x.msFbo); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, x.fbo); glBlitFramebuffer(0, 0, x.w, x.h, 0, 0, x.w, x.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-  glBindFramebuffer(GL_READ_FRAMEBUFFER, rd); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dr); if (sc) glEnable(GL_SCISSOR_TEST); }
-unsigned webglTexture(int id, int* w, int* h) { auto it = g_ctx.find(id); if (it == g_ctx.end()) return 0; Ctx& x = it->second; void* was = currentContext();
-  if (x.drawn) { resolve(x); makeCurrent(x.c); glFlush(); x.drawn = false; } makeCurrent(was); if (w) *w = x.w; if (h) *h = x.h; return x.color; }
-bool webglPixels(int id, std::vector<uint8_t>& out, int* w, int* h) { auto it = g_ctx.find(id); if (it == g_ctx.end()) return false; Ctx& x = it->second; void* was = currentContext();
-  resolve(x); makeCurrent(x.c); GLint rd = 0; glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rd); glBindFramebuffer(GL_READ_FRAMEBUFFER, x.fbo); GLint pa; glGetIntegerv(GL_PACK_ALIGNMENT, &pa); glPixelStorei(GL_PACK_ALIGNMENT, 1);
-  std::vector<uint8_t> px((size_t)x.w * x.h * 4); glReadPixels(0, 0, x.w, x.h, GL_RGBA, GL_UNSIGNED_BYTE, px.data()); glPixelStorei(GL_PACK_ALIGNMENT, pa); glBindFramebuffer(GL_READ_FRAMEBUFFER, rd);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, rd); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dr); if (sc) glEnable(GL_SCISSOR_TEST); glColorMask(cm[0], cm[1], cm[2], cm[3]); if (rdisc) glEnable(GL_RASTERIZER_DISCARD); }
+unsigned webglTexture(int id, int* w, int* h) { auto it = g_ctx.find(id); if (it == g_ctx.end()) return 0; Ctx& x = it->second;
+  if (x.drawn) { resolve(x); x.drawn = false; } if (w) *w = x.w; if (h) *h = x.h; return x.color; }
+bool webglPixels(int id, std::vector<uint8_t>& out, int* w, int* h) { auto it = g_ctx.find(id); if (it == g_ctx.end()) return false; Ctx& x = it->second;
+  resolve(x); GLint rd = 0; glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rd); glBindFramebuffer(GL_READ_FRAMEBUFFER, x.fbo); GLint pa, pr, psp, psr; glGetIntegerv(GL_PACK_ALIGNMENT, &pa); glGetIntegerv(GL_PACK_ROW_LENGTH, &pr); glGetIntegerv(GL_PACK_SKIP_PIXELS, &psp); glGetIntegerv(GL_PACK_SKIP_ROWS, &psr);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ROW_LENGTH, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0); glPixelStorei(GL_PACK_SKIP_ROWS, 0); GLint pb = 0; glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pb); if (pb) glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+  std::vector<uint8_t> px((size_t)x.w * x.h * 4); glReadPixels(0, 0, x.w, x.h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+  glPixelStorei(GL_PACK_ALIGNMENT, pa); glPixelStorei(GL_PACK_ROW_LENGTH, pr); glPixelStorei(GL_PACK_SKIP_PIXELS, psp); glPixelStorei(GL_PACK_SKIP_ROWS, psr); if (pb) glBindBuffer(GL_PIXEL_PACK_BUFFER, pb); glBindFramebuffer(GL_READ_FRAMEBUFFER, rd);
   out.resize(px.size()); size_t row = (size_t)x.w * 4; for (int y = 0; y < x.h; y++) std::memcpy(&out[(size_t)y * row], &px[(size_t)(x.h - 1 - y) * row], row);
   if (!x.alpha) for (size_t i = 3; i < out.size(); i += 4) out[i] = 255;
   else if (x.premult) for (size_t i = 0; i < out.size(); i += 4) { unsigned A = out[i + 3]; if (A && A < 255) for (int k = 0; k < 3; k++) out[i + k] = (uint8_t)std::min(255u, out[i + k] * 255u / A); }
-  makeCurrent(was); *w = x.w; *h = x.h; return true; }
+  *w = x.w; *h = x.h; return true; }
 
 // ---- GLSL ES 3.00 → GLSL 3.30 core
 static std::string convertShader(const std::string& src) {
@@ -108,21 +163,22 @@ static const uint8_t* prepTyped(Ctx& x, const uint8_t* p, size_t len, int w, int
 #define X0 Ctx* x = cur(); if (!x) return undef(env);
 // contexts
 PW_FN(glCreate) { PW_ARGS(7) Ctx x; x.w = std::max(1, I(env, a[0])); x.h = std::max(1, I(env, a[1])); x.alpha = B(env, a[2]); x.depth = B(env, a[3]); x.stencil = B(env, a[4]); x.aa = B(env, a[5]); x.preserve = B(env, a[6]);
-  SDL_Window* win = (SDL_Window*)sdlWindow(); if (!win) return inum(env, 0);
-  makeCurrent(mainContext()); SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-  x.c = SDL_GL_CreateContext(win); if (!x.c) { logLine(std::string("WebGL: no context: ") + SDL_GetError()); SDL_GL_MakeCurrent(win, (SDL_GLContext)currentContext()); return inum(env, 0); }
-  SDL_GL_MakeCurrent(win, (SDL_GLContext)mainContext());   // SDL made it current: tell makeCurrent from scratch
-  int id = g_next++; g_ctx[id] = x; use(id); buildBuffer(g_ctx[id]); glViewport(0, 0, x.w, x.h); glScissor(0, 0, x.w, x.h);
-  glEnable(GL_PROGRAM_POINT_SIZE); if (glGetError) glGetError();
+  if (!sdlWindow()) return inum(env, 0);
+  glMain(); x.c = (SDL_GLContext)mainContext(); static bool once = false; if (!once) { glEnable(GL_PROGRAM_POINT_SIZE); once = true; }
+  x.st.scissor[2] = x.st.viewport[2] = x.w; x.st.scissor[3] = x.st.viewport[3] = x.h;
+  int id = g_next++; g_ctx[id] = x; buildBuffer(g_ctx[id]); g_owner = -1; use(id); if (glGetError) glGetError();
   return inum(env, id); }
 PW_FN(glUse) { PW_ARGS(1) use(I(env, a[0])); return undef(env); }
+// a new size: a new drawing buffer (the canvas's framebuffer 0)
 PW_FN(glResize) { PW_ARGS(3) auto it = g_ctx.find(I(env, a[0])); if (it == g_ctx.end()) return undef(env); Ctx& x = it->second; int w = std::max(1, I(env, a[1])), h = std::max(1, I(env, a[2])); if (w == x.w && h == x.h) return undef(env);
-  use(it->first); GLint dr = 0, rd = 0; glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &dr); glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rd); bool wasDef = (GLuint)dr == x.def();
-  x.w = w; x.h = h; buildBuffer(x); if (!wasDef) { glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dr); glBindFramebuffer(GL_READ_FRAMEBUFFER, rd); } return undef(env); }
-PW_FN(glDestroy) { PW_ARGS(1) auto it = g_ctx.find(I(env, a[0])); if (it == g_ctx.end()) return undef(env); makeCurrent(mainContext()); SDL_GL_DeleteContext(it->second.c); g_ctx.erase(it); if (g_curId == I(env, a[0])) g_curId = 0; return undef(env); }
+  use(it->first); x.w = w; x.h = h; buildBuffer(x); g_owner = -1; use(it->first); return undef(env); }
+PW_FN(glDestroy) { PW_ARGS(1) auto it = g_ctx.find(I(env, a[0])); if (it == g_ctx.end()) return undef(env); Ctx& x = it->second;
+  if (x.fbo) { glDeleteFramebuffers(1, &x.fbo); glDeleteTextures(1, &x.color); if (x.depthRb) glDeleteRenderbuffers(1, &x.depthRb); }
+  if (x.msFbo) { glDeleteFramebuffers(1, &x.msFbo); glDeleteRenderbuffers(1, &x.msColor); if (x.msDepth) glDeleteRenderbuffers(1, &x.msDepth); }
+  g_ctx.erase(it); if (g_curId == I(env, a[0])) g_curId = 0; if (g_owner == I(env, a[0])) g_owner = -1; return undef(env); }
 PW_FN(glDrawn) { X0 x->drawn = true; return undef(env); }   // something was drawn: the painter shows the new picture
 // framebuffers: 0 means the canvas's drawing buffer
-PW_FN(bindFramebuffer) { PW_ARGS(2) X0 GLuint f = U(env, a[1]); glBindFramebuffer(U(env, a[0]), f ? f : x->def()); return undef(env); }
+PW_FN(bindFramebuffer) { PW_ARGS(2) X0 GLenum t = U(env, a[0]); GLuint f = U(env, a[1]); glBindFramebuffer(t, f ? f : x->def()); if (t != GL_READ_FRAMEBUFFER) x->st.drawFb = f; if (t != GL_DRAW_FRAMEBUFFER) x->st.readFb = f; return undef(env); }
 PW_FN(drawBuffers) { PW_ARGS(1) X0 size_t n, b; uint8_t* p = bytes(env, a[0], &n, &b); if (!p) return undef(env); std::vector<GLenum> v(n / 4); std::memcpy(v.data(), p, v.size() * 4);
   GLint f = 0; glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &f); if ((GLuint)f == x->def()) for (auto& e : v) if (e == GL_BACK) e = GL_COLOR_ATTACHMENT0;
   glDrawBuffers((GLsizei)v.size(), v.data()); return undef(env); }
@@ -159,9 +215,10 @@ PW_FN(getBufferSubData) { PW_ARGS(5) size_t n, b; uint8_t* p = bytes(env, a[2], 
 // textures: pixels from a typed array (with offset in elements), or from a picture source (kind, id: canvas / picture / WebGL canvas)
 PW_FN(pixelStorei) { PW_ARGS(2) X0 GLenum p = U(env, a[0]); int v = I(env, a[1]);
   switch (p) { case 0x9240: x->flipY = v != 0; break; case 0x9241: x->premulA = v != 0; break; case 0x9243: break;   // UNPACK_FLIP_Y, PREMULTIPLY_ALPHA, COLORSPACE_CONVERSION
-    case GL_UNPACK_ALIGNMENT: x->unpackAlign = v; glPixelStorei(p, v); break; case GL_PACK_ALIGNMENT: x->packAlign = v; glPixelStorei(p, v); break;
-    case GL_UNPACK_ROW_LENGTH: x->unpackRowLength = v; glPixelStorei(p, v); break; case GL_UNPACK_IMAGE_HEIGHT: x->unpackImageHeight = v; glPixelStorei(p, v); break;
-    case GL_UNPACK_SKIP_PIXELS: x->unpackSkipPixels = v; glPixelStorei(p, v); break; case GL_UNPACK_SKIP_ROWS: x->unpackSkipRows = v; glPixelStorei(p, v); break; case GL_UNPACK_SKIP_IMAGES: x->unpackSkipImages = v; glPixelStorei(p, v); break;
+    case GL_UNPACK_ALIGNMENT: x->unpackAlign = x->st.unpackAlign = v; glPixelStorei(p, v); break; case GL_PACK_ALIGNMENT: x->packAlign = x->st.packAlign = v; glPixelStorei(p, v); break;
+    case GL_UNPACK_ROW_LENGTH: x->unpackRowLength = x->st.unpackRow = v; glPixelStorei(p, v); break; case GL_UNPACK_IMAGE_HEIGHT: x->unpackImageHeight = x->st.unpackImgH = v; glPixelStorei(p, v); break;
+    case GL_UNPACK_SKIP_PIXELS: x->unpackSkipPixels = x->st.unpackSkipPx = v; glPixelStorei(p, v); break; case GL_UNPACK_SKIP_ROWS: x->unpackSkipRows = x->st.unpackSkipRows = v; glPixelStorei(p, v); break; case GL_UNPACK_SKIP_IMAGES: x->unpackSkipImages = x->st.unpackSkipImg = v; glPixelStorei(p, v); break;
+    case GL_PACK_ROW_LENGTH: x->st.packRow = v; glPixelStorei(p, v); break; case GL_PACK_SKIP_PIXELS: x->st.packSkipPx = v; glPixelStorei(p, v); break; case GL_PACK_SKIP_ROWS: x->st.packSkipRows = v; glPixelStorei(p, v); break;
     default: glPixelStorei(p, v); }
   return undef(env); }
 static void swizzleFor(GLenum target, bool sw, const GLint* swz) { if (sw) glTexParameteriv(target == GL_TEXTURE_CUBE_MAP_POSITIVE_X || (target >= GL_TEXTURE_CUBE_MAP_POSITIVE_X && target <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z) ? GL_TEXTURE_CUBE_MAP : target, GL_TEXTURE_SWIZZLE_RGBA, swz); }
@@ -219,6 +276,7 @@ PW_FN(uniform2ui) { PW_ARGS(3) glUniform2ui(I(env, a[0]), U(env, a[1]), U(env, a
 PW_FN(uniform3ui) { PW_ARGS(4) glUniform3ui(I(env, a[0]), U(env, a[1]), U(env, a[2]), U(env, a[3])); return undef(env); }
 PW_FN(uniform4ui) { PW_ARGS(5) glUniform4ui(I(env, a[0]), U(env, a[1]), U(env, a[2]), U(env, a[3]), U(env, a[4])); return undef(env); }
 PW_FN(vertexAttribfv) { PW_ARGS(3) size_t n, b; float* p = (float*)bytes(env, a[2], &n, &b); if (!p) return undef(env); int k = I(env, a[1]); GLuint i = U(env, a[0]);
+  if (Ctx* x = cur()) if (i < 16) { if (!x->st.attrSet) { for (auto& q : x->st.attr) { q[0] = q[1] = q[2] = 0; q[3] = 1; } x->st.attrSet = true; } for (int c = 0; c < 4; c++) x->st.attr[i][c] = c < k ? p[c] : (c == 3 ? 1.f : 0.f); }
   if (k == 1) glVertexAttrib1fv(i, p); else if (k == 2) glVertexAttrib2fv(i, p); else if (k == 3) glVertexAttrib3fv(i, p); else glVertexAttrib4fv(i, p); return undef(env); }
 // getParameter's numbers: ints (count) / floats (count) / a string
 PW_FN(getIntegerv) { PW_ARGS(2) GLint v[16] = {0}; int n = std::min(16, std::max(1, I(env, a[1]))); glGetIntegerv(U(env, a[0]), v); if (n == 1) return inum(env, v[0]);
@@ -230,9 +288,9 @@ PW_FN(isEnabled) { PW_ARGS(1) return boolean(env, glIsEnabled(U(env, a[0]))); }
 PW_FN(getError) { return inum(env, (int)glGetError()); }
 // object names
 #define GEN(name, gl) PW_FN(name) { GLuint i = 0; gl(1, &i); return inum(env, (int)i); }
-#define DEL(name, gl) PW_FN(name) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) gl(1, &i); return undef(env); }
+#define DEL(name, gl, forget) PW_FN(name) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) { gl(1, &i); for (auto& kv : g_ctx) { VState& v = kv.second.st; (void)v; forget; } } return undef(env); }
 PW_FN(createBuffer) { GLuint i = 0; glGenBuffers(1, &i); g_buf++; return inum(env, (int)i); } PW_FN(createTexture) { GLuint i = 0; glGenTextures(1, &i); g_tex++; return inum(env, (int)i); } GEN(createFramebuffer, glGenFramebuffers) GEN(createRenderbuffer, glGenRenderbuffers) GEN(createVertexArray, glGenVertexArrays) GEN(createQuery, glGenQueries) GEN(createSampler, glGenSamplers)
-PW_FN(deleteBuffer) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) { glDeleteBuffers(1, &i); g_buf--; } return undef(env); } PW_FN(deleteTexture) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) { glDeleteTextures(1, &i); g_tex--; } return undef(env); } DEL(deleteFramebuffer, glDeleteFramebuffers) DEL(deleteRenderbuffer, glDeleteRenderbuffers) DEL(deleteVertexArray, glDeleteVertexArrays) DEL(deleteQuery, glDeleteQueries) DEL(deleteSampler, glDeleteSamplers)
+PW_FN(deleteBuffer) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) { glDeleteBuffers(1, &i); g_buf--; forgetBuf(i); } return undef(env); } PW_FN(deleteTexture) { PW_ARGS(1) GLuint i = U(env, a[0]); if (i) { glDeleteTextures(1, &i); g_tex--; forgetTex(i); } return undef(env); } DEL(deleteFramebuffer, glDeleteFramebuffers, { if (v.drawFb == i) v.drawFb = 0; if (v.readFb == i) v.readFb = 0; }) DEL(deleteRenderbuffer, glDeleteRenderbuffers, { if (v.rb == i) v.rb = 0; }) DEL(deleteVertexArray, glDeleteVertexArrays, { if (v.vao == i) v.vao = 0; }) DEL(deleteQuery, glDeleteQueries, {}) DEL(deleteSampler, glDeleteSamplers, { for (auto& q : v.samp) if (q == i) q = 0; })
 PW_FN(deleteShader) { PW_ARGS(1) glDeleteShader(U(env, a[0])); return undef(env); }
 PW_FN(deleteProgram) { PW_ARGS(1) glDeleteProgram(U(env, a[0])); return undef(env); }
 // the rest: plain numbers in, nothing out
@@ -244,17 +302,57 @@ PW_FN(deleteProgram) { PW_ARGS(1) glDeleteProgram(U(env, a[0])); return undef(en
 static GLboolean BB(napi_env e, napi_value v) { return B(e, v) ? GL_TRUE : GL_FALSE; }
 static GLintptr IP(napi_env e, napi_value v) { return (GLintptr)D(e, v); }
 static const void* OFF(napi_env e, napi_value v) { return (const void*)(uintptr_t)D(e, v); }
-P1(activeTexture, glActiveTexture, U) P2(attachShader, glAttachShader, U, U) P2(detachShader, glDetachShader, U, U) P1(linkProgram, glLinkProgram, U) P1(useProgram, glUseProgram, U) P1(validateProgram, glValidateProgram, U)
-P2(bindBuffer, glBindBuffer, U, U) P3(bindBufferBase, glBindBufferBase, U, U, U) P2(bindRenderbuffer, glBindRenderbuffer, U, U) P2(bindTexture, glBindTexture, U, U) P1(bindVertexArray, glBindVertexArray, U)
-P2(bindSampler, glBindSampler, U, U) P3(samplerParameteri, glSamplerParameteri, U, U, I) P3(samplerParameterf, glSamplerParameterf, U, U, F)
-P4(blendColor, glBlendColor, F, F, F, F) P1(blendEquation, glBlendEquation, U) P2(blendEquationSeparate, glBlendEquationSeparate, U, U) P2(blendFunc, glBlendFunc, U, U) P4(blendFuncSeparate, glBlendFuncSeparate, U, U, U, U)
+P2(attachShader, glAttachShader, U, U) P2(detachShader, glDetachShader, U, U) P1(linkProgram, glLinkProgram, U) P1(validateProgram, glValidateProgram, U)
+
+P3(samplerParameteri, glSamplerParameteri, U, U, I) P3(samplerParameterf, glSamplerParameterf, U, U, F)
+
+
+// state: into GL and into the canvas's own copy (put back when it draws after the painter or another canvas)
+#define ST(name, n, ...) PW_FN(name) { PW_ARGS(n) X0 VState& v = x->st; (void)v; __VA_ARGS__; return undef(env); }
+static int faces(GLenum f) { return f == GL_FRONT ? 1 : f == GL_BACK ? 2 : 3; }
+ST(activeTexture, 1, { GLenum u = U(env, a[0]); glActiveTexture(u); int k = (int)u - GL_TEXTURE0; if (k >= 0 && k < NUNITS) { v.unit = u; v.maxUnit = std::max(v.maxUnit, k + 1); } })
+ST(useProgram, 1, { v.prog = U(env, a[0]); glUseProgram(v.prog); })
+ST(bindBuffer, 2, { GLenum t = U(env, a[0]); GLuint b = U(env, a[1]); glBindBuffer(t, b); int k = bufIdx(t); if (k >= 0) v.buf[k] = b; })
+ST(bindBufferBase, 3, { GLenum t = U(env, a[0]); GLuint i = U(env, a[1]), b = U(env, a[2]); glBindBufferBase(t, i, b); if (t == GL_UNIFORM_BUFFER) { v.buf[5] = b; if (i < (GLuint)NUBO) { v.ubo[i] = b; v.maxUbo = std::max(v.maxUbo, (int)i + 1); } } else if (t == GL_TRANSFORM_FEEDBACK_BUFFER) v.buf[6] = b; })
+ST(bindRenderbuffer, 2, { v.rb = U(env, a[1]); glBindRenderbuffer(U(env, a[0]), v.rb); })
+ST(bindTexture, 2, { GLenum t = U(env, a[0]); GLuint tx = U(env, a[1]); glBindTexture(t, tx); int u = (int)v.unit - GL_TEXTURE0, k = texIdx(t); if (k >= 0 && u >= 0 && u < NUNITS) v.tex[u][k] = tx; })
+ST(bindVertexArray, 1, { v.vao = U(env, a[0]); glBindVertexArray(v.vao); })
+ST(bindSampler, 2, { GLuint u = U(env, a[0]), sm = U(env, a[1]); glBindSampler(u, sm); if (u < (GLuint)NUNITS) { v.samp[u] = sm; v.maxUnit = std::max(v.maxUnit, (int)u + 1); } })
+ST(blendColor, 4, { for (int k = 0; k < 4; k++) v.blendColor[k] = F(env, a[k]); glBlendColor(v.blendColor[0], v.blendColor[1], v.blendColor[2], v.blendColor[3]); })
+ST(blendEquation, 1, { v.eqRGB = v.eqA = U(env, a[0]); glBlendEquation(v.eqRGB); })
+ST(blendEquationSeparate, 2, { v.eqRGB = U(env, a[0]); v.eqA = U(env, a[1]); glBlendEquationSeparate(v.eqRGB, v.eqA); })
+ST(blendFunc, 2, { v.sRGB = v.sA = U(env, a[0]); v.dRGB = v.dA = U(env, a[1]); glBlendFunc(v.sRGB, v.dRGB); })
+ST(blendFuncSeparate, 4, { v.sRGB = U(env, a[0]); v.dRGB = U(env, a[1]); v.sA = U(env, a[2]); v.dA = U(env, a[3]); glBlendFuncSeparate(v.sRGB, v.dRGB, v.sA, v.dA); })
+ST(clearColor, 4, { for (int k = 0; k < 4; k++) v.clearColor[k] = F(env, a[k]); glClearColor(v.clearColor[0], v.clearColor[1], v.clearColor[2], v.clearColor[3]); })
+ST(clearDepth, 1, { v.clearDepth = D(env, a[0]); glClearDepth(v.clearDepth); })
+ST(clearStencil, 1, { v.clearStencil = I(env, a[0]); glClearStencil(v.clearStencil); })
+ST(colorMask, 4, { for (int k = 0; k < 4; k++) v.mask[k] = B(env, a[k]); glColorMask(v.mask[0], v.mask[1], v.mask[2], v.mask[3]); })
+ST(cullFace, 1, { v.cull = U(env, a[0]); glCullFace(v.cull); })
+ST(depthFunc, 1, { v.depthFunc = U(env, a[0]); glDepthFunc(v.depthFunc); })
+ST(depthMask, 1, { v.depthMask = B(env, a[0]); glDepthMask(v.depthMask); })
+ST(depthRange, 2, { v.dNear = D(env, a[0]); v.dFar = D(env, a[1]); glDepthRange(v.dNear, v.dFar); })
+ST(enable, 1, { GLenum c = U(env, a[0]); glEnable(c); int k = capIdx(c); if (k >= 0) v.cap[k] = true; })
+ST(disable, 1, { GLenum c = U(env, a[0]); glDisable(c); int k = capIdx(c); if (k >= 0) v.cap[k] = false; })
+ST(frontFace, 1, { v.front = U(env, a[0]); glFrontFace(v.front); })
+ST(hint, 2, { GLenum t = U(env, a[0]), m = U(env, a[1]); if (t != 0x8192) glHint(t, m); if (t == 0x8192) v.hintMip = m; else if (t == GL_FRAGMENT_SHADER_DERIVATIVE_HINT) v.hintDeriv = m; })
+ST(lineWidth, 1, { v.lineW = F(env, a[0]); glLineWidth(v.lineW); })
+ST(polygonOffset, 2, { v.poFactor = F(env, a[0]); v.poUnits = F(env, a[1]); glPolygonOffset(v.poFactor, v.poUnits); })
+ST(sampleCoverage, 2, { v.scVal = F(env, a[0]); v.scInv = B(env, a[1]); glSampleCoverage(v.scVal, v.scInv); })
+ST(scissor, 4, { for (int k = 0; k < 4; k++) v.scissor[k] = I(env, a[k]); glScissor(v.scissor[0], v.scissor[1], v.scissor[2], v.scissor[3]); })
+ST(viewport, 4, { for (int k = 0; k < 4; k++) v.viewport[k] = I(env, a[k]); glViewport(v.viewport[0], v.viewport[1], v.viewport[2], v.viewport[3]); })
+ST(stencilFunc, 3, { GLenum f = U(env, a[0]); int r = I(env, a[1]); GLuint m = U(env, a[2]); glStencilFunc(f, r, m); for (int k = 0; k < 2; k++) { v.stFunc[k] = f; v.stRef[k] = r; v.stMask[k] = m; } })
+ST(stencilFuncSeparate, 4, { int fc = faces(U(env, a[0])); GLenum f = U(env, a[1]); int r = I(env, a[2]); GLuint m = U(env, a[3]); glStencilFuncSeparate(U(env, a[0]), f, r, m); for (int k = 0; k < 2; k++) if (fc & (1 << k)) { v.stFunc[k] = f; v.stRef[k] = r; v.stMask[k] = m; } })
+ST(stencilMask, 1, { GLuint m = U(env, a[0]); glStencilMask(m); v.stWrite[0] = v.stWrite[1] = m; })
+ST(stencilMaskSeparate, 2, { int fc = faces(U(env, a[0])); GLuint m = U(env, a[1]); glStencilMaskSeparate(U(env, a[0]), m); for (int k = 0; k < 2; k++) if (fc & (1 << k)) v.stWrite[k] = m; })
+ST(stencilOp, 3, { GLenum f = U(env, a[0]), zf = U(env, a[1]), zp = U(env, a[2]); glStencilOp(f, zf, zp); for (int k = 0; k < 2; k++) { v.stFail[k] = f; v.stZFail[k] = zf; v.stZPass[k] = zp; } })
+ST(stencilOpSeparate, 4, { int fc = faces(U(env, a[0])); GLenum f = U(env, a[1]), zf = U(env, a[2]), zp = U(env, a[3]); glStencilOpSeparate(U(env, a[0]), f, zf, zp); for (int k = 0; k < 2; k++) if (fc & (1 << k)) { v.stFail[k] = f; v.stZFail[k] = zf; v.stZPass[k] = zp; } })
 PW_FN(clear) { PW_ARGS(1) X0 glClear(U(env, a[0])); x->drawn = true; return undef(env); }
-P4(clearColor, glClearColor, F, F, F, F) P1(clearDepth, glClearDepth, D) P1(clearStencil, glClearStencil, I) P4(colorMask, glColorMask, BB, BB, BB, BB)
-P1(cullFace, glCullFace, U) P1(depthFunc, glDepthFunc, U) P1(depthMask, glDepthMask, BB) P2(depthRange, glDepthRange, D, D) P1(disable, glDisable, U) P1(enable, glEnable, U)
-P1(disableVertexAttribArray, glDisableVertexAttribArray, U) P1(enableVertexAttribArray, glEnableVertexAttribArray, U) P1(frontFace, glFrontFace, U) P1(generateMipmap, glGenerateMipmap, U)
-P2(hint, glHint, U, U) P1(lineWidth, glLineWidth, F) P2(polygonOffset, glPolygonOffset, F, F) P2(sampleCoverage, glSampleCoverage, F, BB) P4(scissor, glScissor, I, I, I, I) P4(viewport, glViewport, I, I, I, I)
-P3(stencilFunc, glStencilFunc, U, I, U) P4(stencilFuncSeparate, glStencilFuncSeparate, U, U, I, U) P1(stencilMask, glStencilMask, U) P2(stencilMaskSeparate, glStencilMaskSeparate, U, U)
-P3(stencilOp, glStencilOp, U, U, U) P4(stencilOpSeparate, glStencilOpSeparate, U, U, U, U) P3(texParameteri, glTexParameteri, U, U, I) P3(texParameterf, glTexParameterf, U, U, F)
+
+
+P1(disableVertexAttribArray, glDisableVertexAttribArray, U) P1(enableVertexAttribArray, glEnableVertexAttribArray, U) P1(generateMipmap, glGenerateMipmap, U)
+
+
+P3(texParameteri, glTexParameteri, U, U, I) P3(texParameterf, glTexParameterf, U, U, F)
 P4(framebufferRenderbuffer, glFramebufferRenderbuffer, U, U, U, U) P5(framebufferTexture2D, glFramebufferTexture2D, U, U, U, U, I) P5(framebufferTextureLayer, glFramebufferTextureLayer, U, U, U, I, I)
 // depth renderbuffers: 16-bit ones are made 24-bit, so a multisampled target (24-bit) and its resolve target match for blits (as in browsers)
 static GLenum rbFormat(GLenum f) { return f == GL_DEPTH_COMPONENT16 ? GL_DEPTH_COMPONENT24 : f; }

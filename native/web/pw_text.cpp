@@ -6,6 +6,7 @@
 #include <hb.h>
 #include <hb-ot.h>
 #include <map>
+#include <unordered_map>
 #include <fstream>
 #include <filesystem>
 #include <algorithm>
@@ -81,8 +82,18 @@ static std::vector<Run> bidiRuns(const std::u32string& u, bool rtlBase) {
   std::vector<Run> runs; for (size_t i = 0; i < n;) { size_t j = i; while (j < n && r[j] == r[i]) j++; runs.push_back({i, j, r[i] == 1}); i = j; }
   if (rtlBase) std::reverse(runs.begin(), runs.end());
   return runs; }
+static std::vector<Glyph> shapeRaw(const std::string& logical, const std::vector<FontFace*>& fonts, float size, float ls, bool rtlBase, float* width);
+// shaped text is kept (the same words are drawn every frame): text, fonts, size, spacing, direction -> glyphs and width
+struct Shaped { std::vector<Glyph> g; float w; };
+static std::unordered_map<std::string, Shaped> g_shapeCache;
 std::vector<Glyph> shapeText(const std::string& logical, const std::vector<FontFace*>& fonts, float size, float ls, bool rtlBase, float* width) {
-  std::vector<Glyph> out; float x = 0; if (width) *width = 0; if (fonts.empty() || logical.empty()) return out;
+  ProfScope ps(PK_SHAPE);
+  std::string k; k.reserve(logical.size() + 16 + fonts.size() * sizeof(void*)); k.append((const char*)&size, sizeof size); k.append((const char*)&ls, sizeof ls); k.push_back(rtlBase ? 1 : 0);
+  for (FontFace* f : fonts) k.append((const char*)&f, sizeof f); k.push_back(0); k += logical;
+  auto it = g_shapeCache.find(k); if (it != g_shapeCache.end()) { if (width) *width = it->second.w; return it->second.g; }
+  float w = 0; std::vector<Glyph> g = shapeRaw(logical, fonts, size, ls, rtlBase, &w); if (width) *width = w;
+  if (g_shapeCache.size() > 20000) g_shapeCache.clear(); g_shapeCache.emplace(std::move(k), Shaped{g, w}); return g; }
+static std::vector<Glyph> shapeRaw(const std::string& logical, const std::vector<FontFace*>& fonts, float size, float ls, bool rtlBase, float* width) { std::vector<Glyph> out; float x = 0; if (width) *width = 0; if (fonts.empty() || logical.empty()) return out;
   std::u32string u = pge::toU32(logical); if (!rtlBase && pge::hasRtl(logical)) { /* a left-to-right paragraph with right-to-left words: fine */ }
   for (const Run& R : bidiRuns(u, rtlBase)) {
     // cut by font: each letter from the first font that has it (marks stay with their letter)

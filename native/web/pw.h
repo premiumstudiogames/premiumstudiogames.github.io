@@ -74,7 +74,7 @@ struct Exports { napi_env env; napi_value obj; void fn(const char* name, napi_ca
   X(PFNGLFRAMEBUFFERTEXTURELAYERPROC, glFramebufferTextureLayer) X(PFNGLFRONTFACEPROC, glFrontFace) X(PFNGLGENBUFFERSPROC, glGenBuffers) X(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers) \
   X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers) X(PFNGLGENTEXTURESPROC, glGenTextures) X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap) \
   X(PFNGLGETACTIVEATTRIBPROC, glGetActiveAttrib) X(PFNGLGETACTIVEUNIFORMPROC, glGetActiveUniform) X(PFNGLGETATTRIBLOCATIONPROC, glGetAttribLocation) X(PFNGLGETERRORPROC, glGetError) \
-  X(PFNGLGETINTEGERVPROC, glGetIntegerv) X(PFNGLGETFLOATVPROC, glGetFloatv) X(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog) X(PFNGLGETPROGRAMIVPROC, glGetProgramiv) \
+  X(PFNGLGETINTEGERVPROC, glGetIntegerv) X(PFNGLGETFLOATVPROC, glGetFloatv) X(PFNGLGETBOOLEANVPROC, glGetBooleanv) X(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog) X(PFNGLGETPROGRAMIVPROC, glGetProgramiv) \
   X(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog) X(PFNGLGETSHADERIVPROC, glGetShaderiv) X(PFNGLGETSTRINGPROC, glGetString) X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) \
   X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex) X(PFNGLHINTPROC, glHint) X(PFNGLLINEWIDTHPROC, glLineWidth) X(PFNGLLINKPROGRAMPROC, glLinkProgram) \
   X(PFNGLPIXELSTOREIPROC, glPixelStorei) X(PFNGLPOLYGONOFFSETPROC, glPolygonOffset) X(PFNGLREADBUFFERPROC, glReadBuffer) X(PFNGLREADPIXELSPROC, glReadPixels) \
@@ -113,7 +113,11 @@ unsigned canvasTexture(int id);
 // a WebGL canvas: its picture now (pw_webgl.cpp)
 bool webglPixels(int ctx, std::vector<uint8_t>& out, int* w, int* h);   // rows from the top
 unsigned webglTexture(int ctx, int* w, int* h);
-void glMain();                               // back to the page's own GL context (the painter)
+// timing of the runtime's own work (PW_PROF): what each frame spends where
+enum ProfK { PK_SHAPE, PK_GLYPH, PK_ATLAS, PK_CANVAS, PK_SWITCH, PK_DRAWS, PK_RESOLVE, PK_N };
+extern double g_prof[PK_N]; double nowUs();
+struct ProfScope { int k; double t; ProfScope(int k_) : k(k_), t(nowUs()) {} ~ProfScope() { g_prof[k] += nowUs() - t; } };
+void glMain(); void painterTakes();               // the painter's GL state back (WebGL canvases share the one context)                               // back to the page's own GL context (the painter)
 // the pixels of any picture source: kind 1 canvas, 2 picture, 3 WebGL canvas (rows from the top, RGBA)
 bool sourcePixels(int kind, int id, std::vector<uint8_t>& out, int* w, int* h);
 // fonts (pw_text.cpp): by CSS family list and weight / style

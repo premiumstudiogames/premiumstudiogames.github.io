@@ -65,19 +65,19 @@ static GLuint g_prog = 0, g_vao = 0, g_vbo = 0, g_ebo = 0, g_glyphTex = 0, g_gra
 struct V { float pos[3], local[2], rect[4], rad[4], fill[4], border[4], param[4], uv[2], clip[4], grad[4], clipR; };
 static std::vector<V> g_v; static std::vector<uint32_t> g_i; static GLuint g_curTex = 0; static float g_dpr = 1, g_vw = 1, g_vh = 1;
 // ---- glyph atlas
-static const int AT = 2048; static std::vector<uint8_t> g_atlas; static bool g_atlasDirty = false; static int g_sx = 1, g_sy = 1, g_rowH = 0;
+static const int AT = 2048; static std::vector<uint8_t> g_atlas; static bool g_atlasDirty = false; static int g_dirtyY0 = AT, g_dirtyY1 = 0; /* rows changed since the last upload */ static int g_sx = 1, g_sy = 1, g_rowH = 0;
 struct GKey { const void* f; int g; int px; bool operator<(const GKey& o) const { return f != o.f ? f < o.f : g != o.g ? g < o.g : px < o.px; } };
 struct GInfo { int x, y, w, h; float ox, oy; };
 static std::map<GKey, GInfo> g_glyphs;
 static void flush();
 static bool atlasPut(int w, int h, int* x, int* y) { if (w > AT - 2 || h > AT - 2) return false; if (g_sx + w + 1 > AT) { g_sx = 1; g_sy += g_rowH + 1; g_rowH = 0; } if (g_sy + h + 1 > AT) return false; *x = g_sx; *y = g_sy; g_sx += w + 1; g_rowH = std::max(g_rowH, h); return true; }
-static void atlasReset() { flush(); g_glyphs.clear(); std::fill(g_atlas.begin(), g_atlas.end(), 0); g_sx = g_sy = 1; g_rowH = 0; g_atlasDirty = true; }
+static void atlasReset() { flush(); g_glyphs.clear(); std::fill(g_atlas.begin(), g_atlas.end(), 0); g_sx = g_sy = 1; g_rowH = 0; g_atlasDirty = true; g_dirtyY0 = 0; g_dirtyY1 = AT; }
 static const GInfo* glyph(FontFace* f, int g, float pxSize) {
   int q = std::max(1, (int)std::lround(pxSize * 2)); GKey k{f, g, q}; auto it = g_glyphs.find(k); if (it != g_glyphs.end()) return &it->second;
-  float sc = stbtt_ScaleForMappingEmToPixels(&f->info, q / 2.f); int x0, y0, x1, y1; stbtt_GetGlyphBitmapBox(&f->info, g, sc, sc, &x0, &y0, &x1, &y1); int w = x1 - x0, h = y1 - y0;
+  ProfScope ps(PK_GLYPH); float sc = stbtt_ScaleForMappingEmToPixels(&f->info, q / 2.f); int x0, y0, x1, y1; stbtt_GetGlyphBitmapBox(&f->info, g, sc, sc, &x0, &y0, &x1, &y1); int w = x1 - x0, h = y1 - y0;
   GInfo gi{0, 0, w, h, (float)x0, (float)y0};
   if (w > 0 && h > 0) { int ax, ay; if (!atlasPut(w, h, &ax, &ay)) { atlasReset(); if (!atlasPut(w, h, &ax, &ay)) return nullptr; }
-    stbtt_MakeGlyphBitmap(&f->info, &g_atlas[(size_t)ay * AT + ax], w, h, AT, sc, sc, g); gi.x = ax; gi.y = ay; g_atlasDirty = true; }
+    stbtt_MakeGlyphBitmap(&f->info, &g_atlas[(size_t)ay * AT + ax], w, h, AT, sc, sc, g); gi.x = ax; gi.y = ay; g_atlasDirty = true; g_dirtyY0 = std::min(g_dirtyY0, ay); g_dirtyY1 = std::max(g_dirtyY1, ay + h); }
   return &(g_glyphs[k] = gi); }
 // ---- gradients: one row each (256 colours), made again each frame
 static std::vector<uint8_t> g_grad; static int g_gradN = 0; static const int GROWS = 256;
@@ -174,11 +174,11 @@ static void setup() { if (g_prog) return;
 }
 static void flush() {
   if (g_i.empty()) return;
-  if (g_atlasDirty) { glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_glyphTex); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, AT, AT, GL_RED, GL_UNSIGNED_BYTE, g_atlas.data()); g_atlasDirty = false; }
+  if (g_atlasDirty) { ProfScope ps(PK_ATLAS); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_glyphTex); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0); if (g_dirtyY1 > g_dirtyY0) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, g_dirtyY0, AT, g_dirtyY1 - g_dirtyY0, GL_RED, GL_UNSIGNED_BYTE, &g_atlas[(size_t)g_dirtyY0 * AT]); g_atlasDirty = false; g_dirtyY0 = AT; g_dirtyY1 = 0; }
   glBindBuffer(GL_ARRAY_BUFFER, g_vbo); glBufferData(GL_ARRAY_BUFFER, g_v.size() * sizeof(V), g_v.data(), GL_STREAM_DRAW);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g_ebo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, g_i.size() * 4, g_i.data(), GL_STREAM_DRAW);
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, g_curTex);
-  glDrawElements(GL_TRIANGLES, (GLsizei)g_i.size(), GL_UNSIGNED_INT, nullptr); g_v.clear(); g_i.clear(); }
+  g_prof[PK_DRAWS] += 1; glDrawElements(GL_TRIANGLES, (GLsizei)g_i.size(), GL_UNSIGNED_INT, nullptr); g_v.clear(); g_i.clear(); }
 // one quad: corners in local space (x0,y0)-(x1,y1) mapped by m (CSS px) then device pixels
 static void quad(const float* m, float x0, float y0, float x1, float y1, const V& base, float u0 = 0, float v0 = 0, float u1 = 0, float v1 = 0) {
   uint32_t b = (uint32_t)g_v.size(); float lx[4] = {x0, x1, x1, x0}, ly[4] = {y0, y0, y1, y1}, uu[4] = {u0, u1, u1, u0}, vv[4] = {v0, v0, v1, v1};

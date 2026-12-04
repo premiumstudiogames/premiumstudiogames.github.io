@@ -126,7 +126,10 @@ if (deskHost && deskHost.started) try { deskHost.started(); } catch (e) { log(e)
 // ---- frames: as fast as the screen shows them (present waits for it); timers and worker messages run in between
 const drive = opt('--drive') ? require(path.join(HERE, 'drive.js'))(opt('--drive'), { G, N, ctx, log, vm }) : null;
 let frames = 0;
-function frame() { if (quitting) return; try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; setImmediate(frame); }
+// PW_CPUPROF=from:to:file — a CPU profile of those frames (tests)
+const cpuProf = process.env.PW_CPUPROF ? (() => { const [a, b, f] = process.env.PW_CPUPROF.split(':'); const ins = require('inspector'); const ss = new ins.Session(); ss.connect(); return { a: +a, b: +b, f, ss }; })() : null;
+function frame() { if (quitting) return; if (cpuProf) { if (frames === cpuProf.a) { cpuProf.ss.post('Profiler.enable'); cpuProf.ss.post('Profiler.start'); } if (frames === cpuProf.b) cpuProf.ss.post('Profiler.stop', (e, r) => { if (!e) fs.writeFileSync(cpuProf.f, JSON.stringify(r.profile)); }); }
+  try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; setImmediate(frame); }
 setImmediate(frame);
 })();
 process.on('uncaughtException', e => log('[uncaught] ' + (e && e.stack || e)));

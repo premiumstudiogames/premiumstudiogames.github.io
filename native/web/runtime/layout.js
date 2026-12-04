@@ -475,7 +475,7 @@ function finishAbs(b, cb) {   // place b's absolute children; cb: the containing
   // absolute children found in this box's flow (also inside non-positioned descendants) use the nearest positioned box
   for (const k of b.kids || []) { if (k.kind === 'text' || k.kind === 'br') continue; if (k.absolute) layoutAbs(k, b, myCb); else if (k.cs) finishAbs(k, (k.cs.position !== 'static' || k.cs.transform !== 'none') ? null : myCb); } }
 function layoutAbs(k, parent, cb) {
-  const cs = k.cs; const fixed = cs.position === 'fixed';
+  k._cb = cb; const cs = k.cs; const fixed = cs.position === 'fixed';
   // the containing block's rectangle, in the parent's coordinates
   let cbx, cby, cbw, cbh;
   if (fixed) { const o = offsetTo(parent, null); cbx = -o[0]; cby = -o[1]; cbw = G.innerWidth; cbh = G.innerHeight; }
@@ -577,6 +577,38 @@ function layoutPage() {
   linkParents(root); finishAbs(root, { box: root, x: 0, y: 0, w: W, h: H });
   finalize(root, 0, 0, 0, 0); matrices(root, null, null);
   ROOT = root; VERSION++; }
+// a change inside an absolutely positioned box (or fixed) moves nothing outside it: only that box is laid out again (like
+// browsers); false: the whole page must be laid out
+function relayout(els) {
+  if (!ROOT) return false; const roots = new Set();
+  for (const el of els) {
+    if (!el || el.nodeType !== 1) return false;
+    let hiddenAbove = false; for (let n = el.parentNode; n && n.nodeType === 1; n = n.parentNode) if (!n._cs || n._cs.display === 'none') { hiddenAbove = true; break; }
+    if (hiddenAbove || !el.isConnected) continue;   // in a hidden part of the page: nothing shows it
+    if (!el._cs) continue;
+    let A = null; for (let n = el; n && n.nodeType === 1; n = n.parentNode) { const b = n._box; if (b && b.on && b.absolute && b.el === n) { A = n; break; } }
+    if (!A) { if (el._cs.display === 'none' && !(el._box && el._box.on)) continue; return false; }
+    const pos = A._cs.position; if (A._cs.display !== 'none' && pos !== 'absolute' && pos !== 'fixed') return false;
+    if (A._cs.display === 'contents' || A._cs.float && A._cs.float !== 'none') return false;
+    roots.add(A); }
+  // the outermost ones; their boxes' parents must be steady (no scrolling container around them: its scrolled size would change)
+  const list = [...roots].filter(A => { for (let n = A.parentNode; n && n.nodeType === 1; n = n.parentNode) if (roots.has(n)) return false; return true; });
+  for (const A of list) { const old = A._box, par = old.parentBox; if (!par || par.kids.indexOf(old) < 0) return false;
+    for (let p = par; p; p = p.parentBox) { const c = p.cs; if (c && (/auto|scroll/.test(c.overflowX) || /auto|scroll/.test(c.overflowY))) return false; } }
+  const off = b => { if (b.el && b.el._box === b) b.el._box.on = false; else b.on = false; for (const k of b.kids || []) if (k.kind !== 'text' && k.kind !== 'br') off(k); };
+  for (const A of list) { const old = A._box, par = old.parentBox, i = par.kids.indexOf(old);
+    off(old);
+    if (A._cs.display === 'none') { par.kids.splice(i, 1); continue; }
+    const nb = build(A, A._cs); nb.absolute = true; nb.sx = old.sx; nb.sy = old.sy; par.kids[i] = nb; nb.parentBox = par;
+    layoutAbs(nb, par, old._cb); linkParents(nb);
+    const scrolls = par.cs && (par.cs.overflowX !== 'visible' || par.cs.overflowY !== 'visible') && par.el; const sbShift = par.sbw && par.cs.direction === 'rtl' ? par.sbw : 0;
+    finalize(nb, par.px, par.py, (scrolls ? (par.el._sx || 0) : 0) - sbShift, scrolls ? (par.el._sy || 0) : 0); }
+  matrices(ROOT, null, null); VERSION++; return true; }
+// an element's style changed without a new layout: its text and anonymous boxes take the new style
+function restyleBox(b, prev, cs) { b.cs = cs; const fix = (x, ap, ac) => {
+    if (x.lines) for (const L of x.lines) for (const it of L.items) if (it.cs === prev) it.cs = cs;
+    for (const k of x.kids || []) { if (k.kind === 'text' || k.kind === 'br') { if (k.cs === prev) k.cs = cs; continue; } if (k.anon && !k.el) { if (k.cs === ap) k.cs = ac; fix(k, null, ac); } } };
+  fix(b, anonCache.get(prev), anonCs(cs)); }
 // hit testing: the topmost element under a point (CSS px), in paint order
 function hit(x, y, all) { if (!ROOT) return all ? [] : null; const out = []; G.__pwPaintOrder ? G.__pwPaintOrder(ROOT, (b, m, clip) => { if (!b.el && !b.owner) return; const cs = b.cs; if (cs.pointerEvents === 'none' || cs.visibility === 'hidden') return;
     if (clip && (x < clip[0] || y < clip[1] || x > clip[2] || y > clip[3])) return;
@@ -584,6 +616,6 @@ function hit(x, y, all) { if (!ROOT) return all ? [] : null; const out = []; G._
     let inside = false; if (b.inlineBox && b.frags && b.frags.length) inside = b.frags.some(f => px >= b.px + f.x && py >= b.py + f.y && px < b.px + f.x + f.w && py < b.py + f.y + f.h); else inside = px >= b.px && py >= b.py && px < b.px + b.w && py < b.py + b.h;
     if (inside) out.push(b.el || b.owner); }) : null;
   out.reverse(); const seen = new Set(), uniq = out.filter(e => !seen.has(e) && seen.add(e)); return all ? uniq : uniq[0] || G.document.documentElement; }
-G.__layout = { layoutPage, hit, boxMatrix, parseTransform, mul, matrices, project, unproject, flatten, lineHeightOf, metrics, measure, fontKey, RTL_RE, get root() { return ROOT; }, get version() { return VERSION; }, clearMeasure() { mcache.clear(); metCache.clear(); } };
+G.__layout = { layoutPage, relayout, restyleBox, hit, boxMatrix, parseTransform, mul, matrices, project, unproject, flatten, lineHeightOf, metrics, measure, fontKey, RTL_RE, get root() { return ROOT; }, get version() { return VERSION; }, clearMeasure() { mcache.clear(); metCache.clear(); } };
 G.__pwHit = (x, y) => hit(x, y, false); G.__pwHitAll = (x, y) => hit(x, y, true);
 })();

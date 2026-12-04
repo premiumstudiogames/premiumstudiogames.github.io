@@ -443,25 +443,40 @@ const TRANSITIONABLE = ['opacity', 'transform', 'color', 'background-color', 'wi
 function rawOf(cs, prop) { const d = cs._decl.get(prop); if (d !== undefined) { const r = d.includes('var(') ? subVars(d, cs.vars) : d; if (r !== null && r !== 'inherit') return r; } const m = META.get(prop); if (m && m.inh && cs._parent) return rawOf(cs._parent, prop); return m ? m.ini : ''; }
 
 // ---------------------------------------------------------------- styling the tree
-let STYLE_VER = 0; const dirtyEls = new Set(); let allDirty = true;
+let STYLE_VER = 0; const dirtyEls = new Set(), dirtySelf = new Set(); let allDirty = true, lastAnimT = -1, EPOCH = 0;
 G.__pwStylesChanged = () => { RULES = null; allDirty = true; G.__pwLayoutDirty = true; };
+// what a change restyles (like browsers): an inline style or a text change only that element (its children follow when
+// what they inherit changed); classes, attributes, states and the tree: the element and what is under it (selectors)
+const layoutAt = el => G.__pwLayoutAt(el);
 function markDirty(n, what) { if (what === 'scroll') { G.__pwPaintDirty = true; G.__pwMatrixDirty = true; return; }
-  if (what === 'value' || what === 'image') { G.__pwPaintDirty = true; G.__pwLayoutDirty = true; if (n.localName !== 'select' && what === 'value') return; }
-  if (what === 'tree' || what === 'text') G.__pwLayoutDirty = true;   // other changes: the restyle tells whether the layout changed
+  if (what === 'value' || what === 'image') { G.__pwPaintDirty = true; layoutAt(n); if (n.localName !== 'select' && what === 'value') return; }
+  if (what === 'tree' || what === 'text') layoutAt(n.nodeType === 1 ? n : n.parentNode);   // other changes: the restyle tells whether the layout changed
   if ((what === 'text' || what === 'tree') && n.parentNode && n.parentNode.localName === 'style' || what === 'tree' && n.localName === 'style') G.__pwStylesChanged();
-  if (what === 'text') { if (n.parentNode) dirtyEls.add(n.parentNode); return; } dirtyEls.add(n.nodeType === 1 ? n : n.parentNode || n);
+  if (what === 'text') { if (n.parentNode) dirtySelf.add(n.parentNode); return; }
+  if (what === 'style') { dirtySelf.add(n); return; }
+  dirtyEls.add(n.nodeType === 1 ? n : n.parentNode || n);
   if (what === 'tree' && n.parentNode) dirtyEls.add(n.parentNode); }
+// equal computed values (numbers, strings, colours, lists, custom property maps)
+function same(a, b, d) { if (a === b) return true; if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a !== a && b !== b; d = d || 0; if (d > 4) return false;
+  if (Array.isArray(a)) { if (!Array.isArray(b) || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (!same(a[i], b[i], d + 1)) return false; return true; }
+  if (a instanceof Map) { if (!(b instanceof Map) || a.size !== b.size) return false; for (const [k, v] of a) if (!same(v, b.get(k), d + 1)) return false; return true; }
+  const ka = Object.keys(a); if (ka.length !== Object.keys(b).length) return false; for (const k of ka) if (!same(a[k], b[k], d + 1)) return false; return true; }
 function styleAll(now) {
   const doc = G.document; if (!doc || !doc.documentElement) return;
+  // animations move with the frame's time (one step a frame, however often scripts read styles)
+  if (G.__pwFrameT !== undefined) now = G.__pwFrameT;
   if (G.innerWidth !== VW || G.innerHeight !== VH) { VW = G.innerWidth; VH = G.innerHeight; if (RULES) reindex(); allDirty = true; }
   if (!RULES || sheetsVer === -1) rebuild();
+  // nothing changed since last time: nothing to do
+  if (!allDirty && !dirtyEls.size && !dirtySelf.size && (!ANIMATED.size || now === lastAnimT)) return;
+  lastAnimT = now;
   const full = allDirty; allDirty = false;
-  const todo = full ? null : new Set(dirtyEls); dirtyEls.clear();
-  // a dirty element restyles its subtree (descendant selectors, inheritance)
-  const need = el => { if (full) return true; for (let n = el; n; n = n.parentNode) if (todo.has(n)) return true; return false; };
+  const tree = full ? null : new Set(dirtyEls), self = full ? null : new Set(dirtySelf); dirtyEls.clear(); dirtySelf.clear();
+  // only the way down to what changed is walked
+  const ep = ++EPOCH; if (!full) { const up = el => { for (let n = el; n && n._sv !== ep; n = n.parentNode) n._sv = ep; }; for (const e of tree) up(e); for (const e of self) up(e); for (const e of ANIMATED) up(e); }
   const anim = [];
-  const visit = (el, P, force) => {
-    let mine = force || need(el);
+  const visit = (el, P, force, inTree) => {
+    const under = full || inTree || tree.has(el); let mine = force || under || self.has(el);
     if (mine || el._animActive) {
       const prev = el._cs; let cs;
       if (mine || !prev) { cs = compute(el, P, null); cs._parent = P; }
@@ -472,21 +487,22 @@ function styleAll(now) {
       cs._rawFinal = {}; for (const k of TRANSITIONABLE) cs._rawFinal[k] = cs._raw && cs._raw[k] !== undefined ? (cs._trTo && cs._trTo[k]) || rawOf(cs, k) : rawOf(cs, k);
       el._animActive = a1 || a2 || (el._trans && el._trans.size > 0); if (el._animActive) anim.push(el);
       // inherited values changed: the children must restyle
-      const inhChanged = mine || !prev || INH_KEYS.some(k => prev[k] !== cs[k]);
-      if (!prev || layoutChanged(prev, cs)) G.__pwLayoutDirty = true; else G.__pwPaintDirty = true;
-      el._cs = cs; el._csVer = STYLE_VER; if (el._box) el._box.cs = cs;
+      const inhChanged = !prev || INH_KEYS.some(k => !same(prev[k], cs[k]));
+      if (!prev || layoutChanged(prev, cs)) layoutAt(el); else G.__pwPaintDirty = true;
+      el._cs = cs; el._csVer = STYLE_VER; if (el._box) { if (prev && el._box.cs === prev) G.__layout.restyleBox(el._box, prev, cs); else el._box.cs = cs; }
       if (el._animStarted) { const evs = el._animStarted; el._animStarted = null; for (const [t, n] of evs) queueMicrotask(() => el.dispatchEvent(t.startsWith('transition') ? new G.TransitionEvent(t, { bubbles: true, propertyName: n }) : new G.AnimationEvent(t, { bubbles: true, animationName: n }))); }
       // pseudo elements
       el._before = el._after = null;
       if (cs.peRules && cs.peRules.length && cs.display !== 'none') for (const which of ['before', 'after']) { const d = new Map(); for (const r of cs.peRules) if (r.sel.pe === which) for (const [k, v] of r.decls) d.set(k, v);
-        if (d.size && d.has('content') && !/^(none|normal)$/.test(d.get('content'))) { const pcs = compute(el, cs, d); pcs._parent = cs; el['_' + which] = pcs; const pb = el['_' + which + 'Box']; if (pb) { if (layoutChanged(pb.cs, pcs)) G.__pwLayoutDirty = true; pb.cs = pcs; } } }
+        if (d.size && d.has('content') && !/^(none|normal)$/.test(d.get('content'))) { const pcs = compute(el, cs, d); pcs._parent = cs; el['_' + which] = pcs; const pb = el['_' + which + 'Box']; if (pb) { if (layoutChanged(pb.cs, pcs)) layoutAt(el); G.__layout.restyleBox(pb, pb.cs, pcs); } } }
       if (cs.display === 'none' && !el._animActive) { for (const c of el.childNodes) if (c.nodeType === 1) dropStyle(c); return; }
-      for (const c of el.childNodes) if (c.nodeType === 1) visit(c, cs, inhChanged && mine ? true : false);
-    } else { if (el._cs && el._cs.display === 'none') return; for (const c of el.childNodes) if (c.nodeType === 1) visit(c, el._cs, false); }
+      const fc = mine && inhChanged, wasNone = prev && prev.display === 'none';
+      for (const c of el.childNodes) if (c.nodeType === 1) { if (fc || under || wasNone || !c._cs || c._sv === ep) visit(c, cs, fc || wasNone || !c._cs, under); else c._cs._parent = cs; }
+    } else { if (el._cs && el._cs.display === 'none') return; for (const c of el.childNodes) if (c.nodeType === 1 && c._sv === ep) visit(c, el._cs, false, false); }
   };
-  visit(doc.documentElement, null, full);
+  visit(doc.documentElement, null, full, full);
   STYLE_VER++;
-  for (const el of ANIMATED) if (!el._animActive) ANIMATED.delete(el); for (const el of anim) ANIMATED.add(el);
+  for (const el of ANIMATED) if (!el._animActive || !el.isConnected) ANIMATED.delete(el); for (const el of anim) ANIMATED.add(el);
 }
 // values that move boxes: when none of them changed, only painting (and the transforms) is redone
 const LAYOUT_KEYS = ['display', 'position', 'top', 'right', 'bottom', 'left', 'width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft',

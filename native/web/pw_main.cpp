@@ -24,8 +24,9 @@ static std::string g_log; static FILE* g_logf = nullptr;
 void* sdlWindow() { return g_win; }
 void* mainContext() { return g_main; }
 void* currentContext() { return g_cur; }
-void makeCurrent(void* c) { if (c == g_cur || !g_win) return; if (g_cur) glFlush(); SDL_GL_MakeCurrent(g_win, (SDL_GLContext)c); g_cur = c; }
-void glMain() { makeCurrent(g_main); }
+double g_prof[PK_N] = {0}; double nowUs() { return (double)SDL_GetPerformanceCounter() * 1e6 / (double)SDL_GetPerformanceFrequency(); }
+void makeCurrent(void* c) { if (c == g_cur || !g_win) return; ProfScope ps(PK_SWITCH); if (g_cur) glFlush(); SDL_GL_MakeCurrent(g_win, (SDL_GLContext)c); g_cur = c; }
+void glMain() { makeCurrent(g_main); painterTakes(); }
 std::string logPath() { return g_log; }
 void logLine(const std::string& s) { if (g_logf) { std::fprintf(g_logf, "%s\n", s.c_str()); std::fflush(g_logf); } else std::fprintf(stderr, "%s\n", s.c_str()); }
 
@@ -93,7 +94,9 @@ PW_FN(init) { PW_ARGS(6)
   if (!log.empty()) { g_log = log; g_logf = u8fopen(log, "w"); }
   if (g_win) return boolean(env, true);
 #ifdef _WIN32
-  SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+  // sizes like browsers: the page is laid out in CSS pixels (Windows' display scale applied, 125% → devicePixelRatio 1.25)
+  // and drawn at full device resolution; moving to a screen with another scale resizes the page like Chrome does
+  SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2"); SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
 #endif
   SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
   SDL_SetMainReady();
@@ -135,7 +138,7 @@ PW_FN(poll) {
       case SDL_MOUSEWHEEL: { float y = e.wheel.preciseY != 0 ? e.wheel.preciseY : (float)e.wheel.y, x = e.wheel.preciseX != 0 ? e.wheel.preciseX : (float)e.wheel.x; if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) { x = -x; y = -y; }
         int mx, my; SDL_GetMouseState(&mx, &my); add("{\"t\":\"wheel\",\"dx\":" + std::to_string(-x * 100) + ",\"dy\":" + std::to_string(-y * 100) + ",\"x\":" + std::to_string(mx) + ",\"y\":" + std::to_string(my) + mods(SDL_GetModState()) + "}"); break; }
       case SDL_WINDOWEVENT:
-        if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e.window.event == SDL_WINDOWEVENT_RESIZED) add("{\"t\":\"resize\"}");
+        if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e.window.event == SDL_WINDOWEVENT_RESIZED || e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) add("{\"t\":\"resize\"}");   // (another screen: maybe another scale)
         else if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) add("{\"t\":\"blur\"}"); else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) add("{\"t\":\"focus\"}");
         else if (e.window.event == SDL_WINDOWEVENT_LEAVE) add("{\"t\":\"mouseleave\"}"); break;
       case SDL_CONTROLLERDEVICEADDED: SDL_GameControllerOpen(e.cdevice.which); add("{\"t\":\"padconnect\"}"); break;
@@ -168,7 +171,7 @@ PW_FN(present) { if (g_win) { glMain();
 PW_FN(screenshot) { PW_ARGS(1) g_shot = S(env, a[0]); return undef(env); }
 // input as if from the window (tests): pushes SDL events
 PW_FN(inject) { PW_ARGS(1) std::string j = S(env, a[0]); (void)j; return undef(env); }
-PW_FN(vsync) { PW_ARGS(1) glMain(); SDL_GL_SetSwapInterval(B(env, a[0]) ? 1 : 0); return undef(env); }
+PW_FN(vsync) { PW_ARGS(1) makeCurrent(g_main); SDL_GL_SetSwapInterval(B(env, a[0]) ? 1 : 0); return undef(env); }
 // the mouse: held by the game (pointer lock: hidden, only movement), the pointer's look ('default', 'pointer', 'text', 'none' ...)
 PW_FN(pointerLock) { PW_ARGS(1) bool on = B(env, a[0]); SDL_SetRelativeMouseMode(on ? SDL_TRUE : SDL_FALSE); return boolean(env, SDL_GetRelativeMouseMode() == SDL_TRUE); }
 PW_FN(cursor) { PW_ARGS(1) std::string k = S(env, a[0]); static std::map<std::string, SDL_Cursor*> cache;
@@ -186,7 +189,7 @@ PW_FN(openUrl) { PW_ARGS(1) SDL_OpenURL(S(env, a[0]).c_str()); return undef(env)
 PW_FN(imgDecode) { PW_ARGS(1) size_t n; uint8_t* p = bytes(env, a[0], &n); if (!p || !n) return null_(env); int w, h, ch; unsigned char* px = stbi_load_from_memory(p, (int)n, &w, &h, &ch, 4); if (!px) return null_(env);
   int id = imageNew(w, h, px); stbi_image_free(px); napi_value r; napi_create_array_with_length(env, 3, &r); napi_set_element(env, r, 0, inum(env, id)); napi_set_element(env, r, 1, inum(env, w)); napi_set_element(env, r, 2, inum(env, h)); return r; }
 PW_FN(imgFromRGBA) { PW_ARGS(3) size_t n; uint8_t* p = bytes(env, a[0], &n); int w = I(env, a[1]), h = I(env, a[2]); if (!p || w <= 0 || h <= 0 || n < (size_t)w * h * 4) return inum(env, 0); return inum(env, imageNew(w, h, p)); }
-PW_FN(imgFree) { PW_ARGS(1) auto it = g_img.find(I(env, a[0])); if (it != g_img.end()) { if (it->second.tex) { glMain(); glDeleteTextures(1, &it->second.tex); } g_img.erase(it); } return undef(env); }
+PW_FN(imgFree) { PW_ARGS(1) auto it = g_img.find(I(env, a[0])); if (it != g_img.end()) { if (it->second.tex) { glDeleteTextures(1, &it->second.tex); } g_img.erase(it); } return undef(env); }
 // any picture source's pixels: kind (1 canvas, 2 picture, 3 WebGL canvas), id -> ArrayBuffer (w*h*4) | null
 PW_FN(srcPixels) { PW_ARGS(2) std::vector<uint8_t> px; int w = 0, h = 0; if (!sourcePixels(I(env, a[0]), I(env, a[1]), px, &w, &h)) return null_(env); return arraybuffer(env, px.data(), px.size()); }
 // PNG / JPEG bytes of RGBA pixels (toDataURL, toBlob)
@@ -265,13 +268,15 @@ PW_FN(openFiles) { PW_ARGS(3) std::string desc = S(env, a[0]), pats = S(env, a[1
   if (relative) SDL_SetRelativeMouseMode(SDL_TRUE); SDL_FlushEvents(SDL_KEYDOWN, SDL_MOUSEBUTTONUP);
   if (out.empty()) { napi_value n; napi_get_null(env, &n); return n; }
   napi_value arr; napi_create_array_with_length(env, out.size(), &arr); for (size_t i = 0; i < out.size(); i++) napi_set_element(env, arr, (uint32_t)i, str(env, out[i])); return arr; }
+PW_FN(profTake) { static const char* nm[PK_N] = {"shape", "glyph", "atlas", "canvas", "switch", "draws", "resolve"}; std::string s;
+  for (int k = 0; k < PK_N; k++) { s += (s.empty() ? "" : " ") + std::string(nm[k]) + " " + std::to_string((int)g_prof[k]); g_prof[k] = 0; } return str(env, s); }
 PW_FN(stats) { return str(env, statsCanvas() + " " + statsImages() + " " + statsGL()); }
 PW_FN(now) { using namespace std::chrono; return num(env, duration<double, std::milli>(steady_clock::now().time_since_epoch()).count()); }
 
 void bindMain(Exports& x) {
   x.fn("init", init); x.fn("size", size); x.fn("poll", poll); x.fn("pads", pads); x.fn("rumble", rumble); x.fn("present", present); x.fn("vsync", vsync); x.fn("pointerLock", pointerLock);
   x.fn("cursor", cursor); x.fn("title", title); x.fn("fullscreen", fullscreen); x.fn("clipboard", clipboard); x.fn("quit", quit); x.fn("log", log); x.fn("openUrl", openUrl);
-  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("stats", stats); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
+  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("stats", stats); x.fn("profTake", profTake); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
 }
 }
 
