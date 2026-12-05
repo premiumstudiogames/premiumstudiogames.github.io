@@ -172,6 +172,14 @@ PW_FN(screenshot) { PW_ARGS(1) g_shot = S(env, a[0]); return undef(env); }
 // input as if from the window (tests): pushes SDL events
 PW_FN(inject) { PW_ARGS(1) std::string j = S(env, a[0]); (void)j; return undef(env); }
 PW_FN(vsync) { PW_ARGS(1) makeCurrent(g_main); SDL_GL_SetSwapInterval(B(env, a[0]) ? 1 : 0); return undef(env); }
+// the screen's refresh rate (Hz) where the window is
+PW_FN(refreshRate) { int hz = 60; if (g_win) { SDL_DisplayMode m; int d = SDL_GetWindowDisplayIndex(g_win); if (d >= 0 && SDL_GetCurrentDisplayMode(d, &m) == 0 && m.refresh_rate > 0) hz = m.refresh_rate; } return inum(env, hz); }
+// frames at a set rate: wait until this frame's turn (sleeps, then the last bit exactly); interval in ms, 0 = no wait
+PW_FN(waitFrame) { PW_ARGS(1) double iv = D(env, a[0]); static double next = 0; double now = nowUs() / 1000.0;
+  if (iv <= 0) { next = 0; return undef(env); }
+  if (next <= 0 || now - next > iv) next = now;   // late (or the first): start again from now
+  while (true) { now = nowUs() / 1000.0; double rem = next - now; if (rem <= 0) break; if (rem > 2.0) SDL_Delay((Uint32)(rem - 1.5)); }
+  next += iv; return undef(env); }
 // the mouse: held by the game (pointer lock: hidden, only movement), the pointer's look ('default', 'pointer', 'text', 'none' ...)
 PW_FN(pointerLock) { PW_ARGS(1) bool on = B(env, a[0]); SDL_SetRelativeMouseMode(on ? SDL_TRUE : SDL_FALSE); return boolean(env, SDL_GetRelativeMouseMode() == SDL_TRUE); }
 PW_FN(cursor) { PW_ARGS(1) std::string k = S(env, a[0]); static std::map<std::string, SDL_Cursor*> cache;
@@ -276,7 +284,7 @@ PW_FN(now) { using namespace std::chrono; return num(env, duration<double, std::
 void bindMain(Exports& x) {
   x.fn("init", init); x.fn("size", size); x.fn("poll", poll); x.fn("pads", pads); x.fn("rumble", rumble); x.fn("present", present); x.fn("vsync", vsync); x.fn("pointerLock", pointerLock);
   x.fn("cursor", cursor); x.fn("title", title); x.fn("fullscreen", fullscreen); x.fn("clipboard", clipboard); x.fn("quit", quit); x.fn("log", log); x.fn("openUrl", openUrl);
-  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("stats", stats); x.fn("profTake", profTake); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
+  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("stats", stats); x.fn("profTake", profTake); x.fn("refreshRate", refreshRate); x.fn("waitFrame", waitFrame); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
 }
 }
 

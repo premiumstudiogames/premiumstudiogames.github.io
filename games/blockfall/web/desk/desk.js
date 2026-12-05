@@ -34,7 +34,7 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire }) {
   ipcMain.on('tv-quit', () => quit()); ipcMain.on('game-exit', () => quit());
   ipcMain.on('game-fullscreen', (e, on) => N.fullscreen(!!on)); ipcMain.on('tv-fullscreen', (e, on) => N.fullscreen(!!on));
   // the edition: the best one the player owns on Premium Games
-  const owned = () => { const a = (readJSON(path.join(GAMEDIR, 'premium_account.json')) || {}).owned || {}; const o = a.blockfall || a['blockfall-pge'] || []; return ['gold', 'std', 'demo'].find(e => o.includes(e)) || 'demo'; };
+  const owned = () => { const a = (SRV.rawAccount() || {}).owned || {}; const o = a.blockfall || a['blockfall-pge'] || []; return ['gold', 'std', 'demo'].find(e => o.includes(e)) || 'demo'; };
   ipcMain.handle('ps-editions', () => ({ owned: [owned()], names: { demo: 'Demo', std: 'Standard', gold: 'Gold' }, current: owned(), fromStudio: !!(SRV.account() || {}).username, devLauncher: false }));
   ipcMain.handle('launcher-variant', () => ({ dev: false, brand: 'BLOCKFALL 3001' }));
   for (const ch of ['srv-start', 'srv-stop', 'srv-local', 'srv-boot', 'srv-save', 'srv-running', 'game-running', 'cdn-installed', 'cdn-info']) if (!handlers.has(ch)) handlers.set(ch, () => ch === 'srv-local' || ch === 'srv-running' ? null : { ok: false, err: 'من تطبيق Premium Games' });

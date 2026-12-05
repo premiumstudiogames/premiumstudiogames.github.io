@@ -480,6 +480,8 @@ function layoutAbs(k, parent, cb) {
   let cbx, cby, cbw, cbh;
   if (fixed) { const o = offsetTo(parent, null); cbx = -o[0]; cby = -o[1]; cbw = G.innerWidth; cbh = G.innerHeight; }
   else { const o = offsetTo(parent, cb.box); cbx = cb.x - o[0]; cby = cb.y - o[1]; cbw = cb.w; cbh = cb.h; }
+  // zoom (like Chrome): laid out in a containing block z times smaller, then all of it z times bigger from the block's corner
+  const z = cs.zoomN || 1; k._zo = null; if (z !== 1) { cbw /= z; cbh /= z; k._zo = [cbx, cby]; }
   edges(k, cbw);
   const L = (v, b) => len(v, b);
   const hasL = !isAuto(cs.left), hasR = !isAuto(cs.right), hasT = !isAuto(cs.top), hasB = !isAuto(cs.bottom);
@@ -541,12 +543,17 @@ function boxMatrix(b) { const cs = b.cs; if (!cs) return null; let tf = cs.trans
   if (cs.translate && cs.translate !== 'none') { const p = C().splitSpaces(cs.translate); extra.push('translate3d(' + (p[0] || '0') + ',' + (p[1] || '0') + ',' + (p[2] || '0') + ')'); }
   if (cs.rotate && cs.rotate !== 'none') { const p = C().splitSpaces(cs.rotate); extra.push(p.length === 1 ? 'rotate(' + p[0] + ')' : p.length === 2 ? 'rotate' + p[0].toUpperCase() + '(' + p[1] + ')' : 'rotate3d(' + p.join(',') + ')'); }
   if (cs.scale && cs.scale !== 'none') { const p = C().splitSpaces(cs.scale); extra.push('scale3d(' + p[0] + ',' + (p[1] || p[0]) + ',' + (p[2] || 1) + ')'); }
-  if ((!tf || tf === 'none') && !extra.length && cs.zoomN === 1) return null;
-  let t = parseTransform((extra.join(' ') + ' ' + (tf === 'none' ? '' : tf)).trim(), b.w, b.h, cs._ctx || {}) || I4();
-  if (cs.zoomN !== 1) t = mul(t, [cs.zoomN, 0, 0, 0, 0, cs.zoomN, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  const o = C().splitSpaces(String(cs.transformOrigin || '50% 50%')); let ox = originOf(o[0] || 'center', b.w, 'x', cs), oy = originOf(o[1] || 'center', b.h, 'y', cs); const oz = o[2] ? len(C().lengthOf(o[2], cs._ctx || {}), 0) : 0;
-  if (o.length === 1 && (o[0] === 'top' || o[0] === 'bottom')) { ox = b.w / 2; oy = originOf(o[0], b.h, 'y', cs); }
-  return mul(mul(T4(b.px + ox, b.py + oy, oz), t), T4(-(b.px + ox), -(b.py + oy), -oz)); }
+  const z = cs.zoomN || 1, hasT = !((!tf || tf === 'none') && !extra.length);
+  if (!hasT && z === 1) return null;
+  let M = null;
+  if (hasT) { const t = parseTransform((extra.join(' ') + ' ' + (tf === 'none' ? '' : tf)).trim(), b.w, b.h, cs._ctx || {}) || I4();
+    const o = C().splitSpaces(String(cs.transformOrigin || '50% 50%')); let ox = originOf(o[0] || 'center', b.w, 'x', cs), oy = originOf(o[1] || 'center', b.h, 'y', cs); const oz = o[2] ? len(C().lengthOf(o[2], cs._ctx || {}), 0) : 0;
+    if (o.length === 1 && (o[0] === 'top' || o[0] === 'bottom')) { ox = b.w / 2; oy = originOf(o[0], b.h, 'y', cs); }
+    M = mul(mul(T4(b.px + ox, b.py + oy, oz), t), T4(-(b.px + ox), -(b.py + oy), -oz)); }
+  if (z !== 1) { // zoom: bigger from the containing block's corner (absolute/fixed boxes), else from the box's own corner
+    const zx = b._zo ? b.px - (b.x - b._zo[0]) : b.px, zy = b._zo ? b.py - (b.y - b._zo[1]) : b.py;
+    const Z = mul(mul(T4(zx, zy, 0), [z, 0, 0, 0, 0, z, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), T4(-zx, -zy, 0)); M = M ? mul(Z, M) : Z; }
+  return M; }
 // what a parent's perspective does to its children
 function perspectiveOf(b) { const cs = b.cs; if (!cs || !cs.perspective || cs.perspective === 'none') return null; const d = len(C().lengthOf(cs.perspective, cs._ctx || {}), 0); if (!(d > 0)) return null;
   const o = C().splitSpaces(String(cs.perspectiveOrigin || '50% 50%')); const ox = b.px + originOf(o[0] || 'center', b.w, 'x', cs), oy = b.py + originOf(o[1] || 'center', b.h, 'y', cs);

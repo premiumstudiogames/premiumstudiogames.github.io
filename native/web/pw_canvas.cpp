@@ -112,8 +112,10 @@ PW_FN(cvDraw) { PW_ARGS(11) CV(0) std::vector<uint8_t> src; int sw0, sh0; if (!s
       part.swap(up); pw_ = nw; ph = nh; } }
   K.draw_image(part.data(), pw_, ph, pw_ * 4, fdx, fdy, fdw, fdh); touch(*v); return undef(env); }
 PW_FN(cvGet) { PW_ARGS(5) Cv* v = get(I(env, a[0])); int x = I(env, a[1]), y = I(env, a[2]), w = std::max(1, I(env, a[3])), h = std::max(1, I(env, a[4])); std::vector<uint8_t> out((size_t)w * h * 4, 0);
-  if (v) { int cw, ch; const auto& p = canvasPixels(I(env, a[0]), &cw, &ch);
-    for (int yy = 0; yy < h; yy++) { int sy = y + yy; if (sy < 0 || sy >= ch) continue; for (int xx = 0; xx < w; xx++) { int sx = x + xx; if (sx < 0 || sx >= cw) continue; std::memcpy(&out[((size_t)yy * w + xx) * 4], &p[((size_t)sy * cw + sx) * 4], 4); } } }
+  // only the asked part (a whole big canvas each time made reading tiles of an atlas take minutes)
+  if (v) { if (v->pxValid) { const auto& p = v->px; int cw = v->w, ch = v->h;
+      for (int yy = 0; yy < h; yy++) { int sy = y + yy; if (sy < 0 || sy >= ch) continue; for (int xx = 0; xx < w; xx++) { int sx = x + xx; if (sx < 0 || sx >= cw) continue; std::memcpy(&out[((size_t)yy * w + xx) * 4], &p[((size_t)sy * cw + sx) * 4], 4); } } }
+    else v->c->get_image_data(out.data(), w, h, w * 4, x, y); }
   return arraybuffer(env, out.data(), out.size()); }
 PW_FN(cvPut) { PW_ARGS(6) CV(0) size_t l = 0; uint8_t* p = bytes(env, a[1], &l); int w = I(env, a[2]), h = I(env, a[3]); if (!p || w <= 0 || h <= 0 || l < (size_t)w * h * 4) return undef(env);
   K.put_image_data(p, w, h, w * 4, I(env, a[4]), I(env, a[5])); touch(*v); return undef(env); }

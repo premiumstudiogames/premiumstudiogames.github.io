@@ -129,7 +129,7 @@ let frames = 0;
 // PW_CPUPROF=from:to:file — a CPU profile of those frames (tests)
 const cpuProf = process.env.PW_CPUPROF ? (() => { const [a, b, f] = process.env.PW_CPUPROF.split(':'); const ins = require('inspector'); const ss = new ins.Session(); ss.connect(); return { a: +a, b: +b, f, ss }; })() : null;
 function frame() { if (quitting) return; if (cpuProf) { if (frames === cpuProf.a) { cpuProf.ss.post('Profiler.enable'); cpuProf.ss.post('Profiler.start'); } if (frames === cpuProf.b) cpuProf.ss.post('Profiler.stop', (e, r) => { if (!e) fs.writeFileSync(cpuProf.f, JSON.stringify(r.profile)); }); }
-  try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; setImmediate(frame); }
+  try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; if (G.__pwFrameMs && !drive) N.waitFrame(G.__pwFrameMs); setImmediate(frame); }
 setImmediate(frame);
 })();
 process.on('uncaughtException', e => log('[uncaught] ' + (e && e.stack || e)));

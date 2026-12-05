@@ -30,15 +30,22 @@ module.exports = function setup(ipcMain, ctx) {
 
   // ================= account =================
   let A = null;   // {uid, username, name, pid, email, idToken, exp, refresh}
+  // the Premium Games account: the file it writes for this game when it starts it, else (the game started on its own,
+  // from its own shortcut) the one Premium Games keeps for itself — so you're signed in either way
+  const PS_USER = process.env.APPDATA ? path.join(process.env.APPDATA, 'Premium Studio', 'ps-user.json') : '';
+  function rawAccount() { const a = rd(ACC_FILE); if (a && a.username) return a;
+    const u = PS_USER ? rd(PS_USER) : null; if (!u || !u.username) return a || null;
+    const o = u.owned || {}; const eds = [...new Set([...(o.blockfall || []), ...(o['blockfall-pge'] || [])])].filter(e => e !== 'dev');
+    return { ...u, owned: { ...o, blockfall: eds }, source: 'premium-studio' }; }
   function account() {
-    const p = rd(ACC_FILE) || {}, own = {};   // the account always comes from the Premium Games app
+    const p = rawAccount() || {}, own = {};   // the account always comes from the Premium Games app
     const username = String(p.username || own.username || '').slice(0, 20), name = String(p.name || own.name || p.username || '').slice(0, 32);
     const refresh = p.refreshToken || p.refresh_token || own.refresh || '';
     const uid = p.uid || p.localId || own.uid || '';
     if (!A || A.refresh !== refresh || A.username !== username) A = { uid, username, name, pid: String(p.pid || own.pid || ''), email: String(p.email || own.email || ''), refresh, idToken: p.idToken || '', exp: p.idToken && p.exp ? +p.exp : 0 };
     return A;
   }
-  const pub = () => { const a = account(); return { username: a.username, name: a.name, pid: a.pid, email: a.email, signedIn: !!(a.username), online: !!a.refresh, fromStudio: !!(rd(ACC_FILE) || {}).username }; };
+  const pub = () => { const a = account(); return { username: a.username, name: a.name, pid: a.pid, email: a.email, signedIn: !!(a.username), online: !!a.refresh, fromStudio: !!(rawAccount() || {}).username }; };
 
   async function post(url, body, form) {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? new URLSearchParams(body).toString() : JSON.stringify(body) });
@@ -260,7 +267,7 @@ module.exports = function setup(ipcMain, ctx) {
   H('srv-running', () => RUN ? { id: RUN.id } : null);
   return {
     account: pub, can, PERMS,
-    token, uid: () => account().uid,   // for premium.js (cloud saves, achievements)
+    token, uid: () => account().uid, rawAccount,   // for premium.js (cloud saves, achievements)
     // called by main.js around the game window
     async startHosting(id) { const r = await claim(id); let world = r.world; if (!world) { try { world = fs.readFileSync(localW(id), 'utf8'); } catch (e) { world = null; } } else saveLocal(id, world); return { s: r.s, world, bans: r.bans }; },
     status, release, running: () => RUN && RUN.id,

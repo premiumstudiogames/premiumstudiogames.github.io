@@ -713,33 +713,35 @@ AC=Math.ceil(Math.sqrt(TILES.length));
 const ATLAS32=drawAtlas(32); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32;     // the 32 px atlas is used for icons and average colours
 const TAVG=[]; { const d=ax.getImageData(0,0,TS*AC,TS*AC).data; for(let i=0;i<AC*AC;i++){ let r=0,g=0,b=0,n=0; const x0=(i%AC)*TS, y0=Math.floor(i/AC)*TS;
   for(let y=y0;y<y0+TS;y++)for(let x=x0;x<x0+TS;x++){ const o=(y*TS*AC+x)*4; if(d[o+3]>100){ r+=d[o];g+=d[o+1];b+=d[o+2];n++; } } TAVG.push(n?[r/n/255,g/n/255,b/n/255]:[1,1,1]); } }
-if(texRes!==32){ try{ const G=drawAtlas(texRes); atlasCv=G.cv; ax=G.ctx; TS=G.ts; }catch(e){ console.warn('atlas',e); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32; texRes=32; } }
+if(texRes>32){ try{ const G=drawAtlas(texRes); atlasCv=G.cv; ax=G.ctx; TS=G.ts; }catch(e){ console.warn('atlas',e); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32; texRes=32; } }
 const atlasTex=new THREE.CanvasTexture(atlasCv); atlasTex.magFilter=THREE.NearestFilter; atlasTex.minFilter=THREE.NearestMipmapLinearFilter; atlasTex.generateMipmaps=true;   // crisp up close, its smaller copies far away (no shimmering)
 
-// ---- 1 pixel = 1 cm: a block shows its whole texture in as many pixels as it has centimetres (20 cm → 20×20, 40 cm → 40×40 … 1 m → 100×100).
-// One sheet holds every block texture at each block size, made from the textures drawn at 160 px (a block's own pixel art
-// — carved blocks, mods — from its 32 px picture).
-const CMS={N:[20,40,60,80,100],Y:[],W:100*AC,H:0,over:new Set(),src:null};
-{ let y=0; for(const n of CMS.N){ CMS.Y.push(y); y+=n*AC; } CMS.H=y; }
+// ---- 1 pixel = 1 cm: block textures are 100 × 100 pixels a metre, laid on the world (20 cm block → 20 × 20 of them).
+// The sheet is made from the textures drawn at 160 px (a block's own pixel art — carved blocks, mods — from its 32 px picture).
+const CMS={W:100*AC,H:100*AC,over:new Set(),ready:false,rr:null};
 CMS.cv=document.createElement('canvas'); CMS.cv.width=CMS.W; CMS.cv.height=CMS.H; CMS.ctx=CMS.cv.getContext('2d',{willReadFrequently:true});
-{ const kRS=RS, kAx=ax; try{ CMS.src=drawAtlas(160).cv.getContext('2d',{willReadFrequently:true}); }catch(e){ console.warn('cm atlas',e); CMS.src=null; } RS=kRS; ax=kAx; }
-// one tile at every size: averaged down from the big drawing (or, from a small picture, each of its pixels made bigger)
-function cmTile(i){ const big=!CMS.over.has(i)&&CMS.src, S=big?160:32, sx=(i%AC)*S, sy=Math.floor(i/AC)*S;
-  const src=(big?CMS.src:ATLAS32.cv.getContext('2d')).getImageData(sx,sy,S,S).data;
-  CMS.N.forEach((N,k)=>{ const out=CMS.ctx.createImageData(N,N), o=out.data, f=S/N;
-    for(let y=0;y<N;y++) for(let x=0;x<N;x++){ let r=0,g=0,b=0,a=0,w=0;
-      if(f<=1){ const X=Math.min(S-1,((x+.5)*f)|0), Y=Math.min(S-1,((y+.5)*f)|0), q=(Y*S+X)*4; r=src[q]*src[q+3]; g=src[q+1]*src[q+3]; b=src[q+2]*src[q+3]; a=src[q+3]; w=1; }
-      else { const x0=x*f, x1=x0+f, y0=y*f, y1=y0+f;
-        for(let Y=y0|0;Y<Math.ceil(y1);Y++){ const wy=Math.min(y1,Y+1)-Math.max(y0,Y); for(let X=x0|0;X<Math.ceil(x1);X++){ const wx=Math.min(x1,X+1)-Math.max(x0,X), ww=wx*wy, q=(Y*S+X)*4, al=src[q+3]*ww;
-          r+=src[q]*al; g+=src[q+1]*al; b+=src[q+2]*al; a+=al; w+=ww; } } }
-      const p=(y*N+x)*4, A=a/w; o[p]=a?r/a:0; o[p+1]=a?g/a:0; o[p+2]=a?b/a:0; o[p+3]=A; }
-    CMS.ctx.putImageData(out,(i%AC)*N,CMS.Y[k]+Math.floor(i/AC)*N); }); }
-for(let i=0;i<AC*AC;i++) cmTile(i);
+// drawn a few tiles at a time while the menu is up (the game opens at once), all done before a world opens
+function cmRun(f){ const kRS=RS, kAx=ax, kRR=rr; RS=100; ax=CMS.ctx; rr=CMS.rr||(CMS.rr=mulberry(4242)); try{ f(); } finally{ CMS.rr=rr; RS=kRS; ax=kAx; rr=kRR; } }
+// a tile from its drawing (grass sides: earth with the grass fringe on top; the light grass top is the grass top)
+function cmProc(i){ cmRun(()=>{ const cv=CMS.cv;
+  if(i===13){ ax.drawImage(cv,0,0,RS,RS,(13%AC)*RS,Math.floor(13/AC)*RS,RS,RS); return; }
+  tile(i,TILES[i]);
+  if(i===1||i===14){ const sx=(2%AC)*RS, sy=Math.floor(2/AC)*RS; ax.drawImage(cv,sx,sy,RS,RS,(i%AC)*RS,Math.floor(i/AC)*RS,RS,RS);
+    tile(i,()=>{ for(let x=0;x<TSL;x++){ const h=6+(rr()*5|0); for(let y=0;y<h;y++) px(x,y,rgb(0x67aa45,1+(rr()-0.5)*0.25)); px(x,h,rgb(0x67aa45,0.7)); } }); } }); }
+// a block's own pixel art (carved blocks, mods): its 32 px picture, each pixel made bigger
+function cmOwn(i){ const S=32, src=ATLAS32.cv.getContext('2d').getImageData((i%AC)*S,Math.floor(i/AC)*S,S,S).data, N=100, out=CMS.ctx.createImageData(N,N), o=out.data;
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const q=(Math.min(S-1,((y+.5)*S/N)|0)*S+Math.min(S-1,((x+.5)*S/N)|0))*4, p=(y*N+x)*4; o[p]=src[q]; o[p+1]=src[q+1]; o[p+2]=src[q+2]; o[p+3]=src[q+3]; }
+  CMS.ctx.putImageData(out,(i%AC)*N,Math.floor(i/AC)*N); }
+CMS.gen=(function*(){ const order=[...TILES.keys()].filter(i=>i!==1&&i!==13&&i!==14); order.push(1,14,13);
+  for(let n=0;n<order.length;n++){ const i=order[n]; if(i<TILES.length){ if(CMS.over.has(i)) cmOwn(i); else cmProc(i); } if(n%3===2) yield; }
+  cmTex.needsUpdate=true; CMS.ready=true; })();
+function cmEnsure(){ if(CMS.ready) return; const t=performance.now(); while(!CMS.gen.next().done){} console.warn('block textures finished in '+Math.round(performance.now()-t)+' ms'); }
+{ const pump=()=>{ if(CMS.ready) return; const t=performance.now(); while(performance.now()-t<5){ if(CMS.gen.next().done) return; } requestAnimationFrame(pump); }; setTimeout(pump,300); }
 const cmTex=new THREE.CanvasTexture(CMS.cv); cmTex.magFilter=THREE.NearestFilter; cmTex.minFilter=THREE.NearestMipmapLinearFilter; cmTex.generateMipmaps=true;
-const cmRedo=(i,own)=>{ if(own) CMS.over.add(+i); else CMS.over.delete(+i); cmTile(+i); cmTex.needsUpdate=true; };
+const cmRedo=(i,own)=>{ i=+i; if(own) CMS.over.add(i); else CMS.over.delete(i); if(own) cmOwn(i); else cmProc(i); cmTex.needsUpdate=true; };
 // the shader's part: where a face pixel is in the sheet (N = the block's centimetres)
 const CM_GLSL=`uniform sampler2D cmA;
-vec2 cmUV(vec2 t,float N,float col,float row){ float k=N/20.0; float y0=${AC}.0*10.0*(k-1.0)*k;
+vec2 cmUV(vec2 t,float N,float col,float row){ float y0=0.0;
   vec2 p=vec2(col*N+floor(clamp(t.x,0.0,0.9999)*N)+0.5, y0+row*N+floor(clamp(1.0-t.y,0.0,0.9999)*N)+0.5); return vec2(p.x/${CMS.W}.0,1.0-p.y/${CMS.H}.0); }`;
 TAVG[1]=TAVG[2]; TAVG[14]=TAVG[2];
 const atlasURL=ATLAS32.cv.toDataURL(); try{ const im=new Image(); im.src=atlasURL; im.decode&&im.decode().catch(()=>{}); window.__atlasImg=im; }catch(e){} document.documentElement.style.setProperty('--atlas',`url(${atlasURL})`);   // one copy of the icon sheet for every icon (it used to be pasted into each one)
@@ -911,14 +913,15 @@ float qShadow(vec3 N){ if(uShOn<0.5) return 1.0; vec4 sc=uShM*vec4(vW+N*0.035,1.
 uniform vec4 uLts[8];uniform vec3 uLtC[8];uniform float uLtN;uniform float uAut;uniform float uDeep;uniform vec4 uHand;uniform vec3 skyC;uniform vec3 gndC;uniform vec3 sunC;uniform sampler2D atlas;uniform vec3 sun;uniform vec3 fogCol;uniform float fogNear;uniform float fogFar;varying vec3 vC;varying vec3 vN;varying vec3 vB;varying float vD;varying float vT;varying float vA;varying vec3 vL;varying vec3 vNL;
 ${CM_GLSL}
 void main(){float col=mod(vT+0.5,${AC}.0)-0.5;float row=floor((vT+0.5)/${AC}.0);
-float cN=clamp(floor(abs(vB.z)+0.5),1.0,5.0)*20.0; if(vB.z<0.0) cN=20.0;   // the block's centimetres = its texture's pixels
+float cN=100.0;   // a texture is 100 × 100 pixels a metre: 1 pixel = 1 cm on every block, and neighbours of any size join up
 vec2 t;
-// every block shows its whole texture, whatever its size (20 cm or 1 m: the same picture)
-t=vB.xy;
-// how fast the texture moves across the screen, from the face's own world position (smooth across neighbouring blocks)
+// the texture lies on the world, a metre a tile: a big block and a small one next to it look like one surface, same pixels
 vec2 tGx, tGy;
-if(vB.z>0.0){ vec3 nn=abs(vNL); vec2 wf=nn.x>0.5?vec2(vL.z,vL.y):(nn.y>0.5?vec2(vL.x,vL.z):vec2(vL.x,vL.y)); float bs=vB.z*${C};
-  tGx=dFdx(wf)/bs; tGy=dFdy(wf)/bs; } else { tGx=dFdx(t); tGy=dFdy(t); }
+if(vB.z<0.0||abs(vT-6.0)<0.5){ t=vB.xy; tGx=dFdx(t); tGy=dFdy(t); float pN=(vB.z<0.0?1.0:vB.z)*20.0; t=(floor(clamp(t,0.0,0.9999)*pN)+0.5)/pN; }   // a picture of its own (log rings, plants): still 1 cm pixels
+else{vec3 p=vL-vNL*0.001;vec3 n=abs(vNL);
+ vec2 w=n.x>0.5?vec2(p.z,p.y):(n.y>0.5?vec2(p.x,p.z):vec2(p.x,p.y));
+ t=fract(w); tGx=dFdx(w); tGy=dFdy(w);
+ if(abs(vT-1.0)<0.5||abs(vT-14.0)<0.5){t.y=1.0-min((1.0-vB.y)*vB.z*${C},0.999);}}
 float gL=max(length(tGx),length(tGy)); float gM=4.0/cN; if(gL>gM){ tGx*=gM/gL; tGy*=gM/gL; }   // never a copy below 1/4 size (tiles stay apart)
 t=clamp(t,0.001,0.999);
 bool lf=abs(vT-7.0)<0.5||abs(vT-28.0)<0.5;
@@ -927,7 +930,7 @@ float RD=mix(14.0,26.0,uDeep);
 if(!lf&&vB.z>=0.0&&vD<RD){
   vec3 nl=abs(vNL); vec3 Ta=nl.x>0.5?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0), Ba=nl.y>0.5?vec3(0.0,0.0,1.0):vec3(0.0,1.0,0.0), Nf=normalize(vN);
   vec3 Vw=normalize(cameraPosition-vW); vec3 Vt=vec3(dot(Vw,Ta),dot(Vw,Ba),max(dot(Vw,Nf),0.12));
-  float D=mix(0.035,0.16,uDeep)/max(vB.z*${C},0.04); float NS=mix(10.0,28.0,uDeep); vec2 dUV=-Vt.xy/Vt.z*D/NS; float dep=0.0; vec2 uv=t;
+  float D=mix(0.035,0.16,uDeep); float NS=mix(10.0,28.0,uDeep); vec2 dUV=-Vt.xy/Vt.z*D/NS; float dep=0.0; vec2 uv=t;
   for(int i=0;i<28;i++){ if(float(i)>=NS) break; vec2 q=(floor(clamp(uv,0.001,0.999)*cN)+0.5)/cN; float h=dot(texture2DLodEXT(cmA,cmUV(q,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
     h=mix(h,smoothstep(0.15,0.75,h),uDeep);
     if(dep>=(1.0-h)*D) break; uv+=dUV; dep+=D/NS; }
@@ -3763,7 +3766,7 @@ function meshBorder(ch){ const W=CS+6, x0=ch.x0, z0=ch.z0, n=(W*W-CS*CS), B=new 
       if(!c||!c.sol||!c.ready){ B.fill(1,o,o+HC); continue; } const si=(x-c.x0)+CS*(z-c.z0), sol=c.sol; for(let y=0;y<HC;y++) B[o+y]=sol[si+CS*CS*y]; } }
   const pl=n*HC; for(let pz=0;pz<W;pz++){ const z=z0-1+pz; for(let px=0;px<W;px++){ const x=x0-1+px; B[pl+px+W*pz]=cGet(x,-1,z)!==0?1:0; B[pl+W*W+px+W*pz]=cGet(x,HC,z)!==0?1:0; } }
   return B; }
-function meshRec(ch){ const out=[]; for(const b of ch.b){ if(!b||b.px) continue; out.push(b.x,b.y,b.z,b.s,b.sy||b.s,b.m,skC(b)?2:b.k,b.sh||0,b.r||0,b.t||1); } return new Float32Array(out); }
+function meshRec(ch){ const out=[]; for(const b of ch.b){ if(!b||b.px||b.hid) continue; out.push(b.x,b.y,b.z,b.s,b.sy||b.s,b.m,skC(b)?2:b.k,b.sh||0,b.r||0,b.t||1); } return new Float32Array(out); }
 function wkMesh(ch){ if(ch.meshBusy){ ch.meshAgain=true; return; } const list=ch.b.some(b=>b&&!b.px); if(!list){ ch.dmF=dirDispose(ch.dmF); return; }
   const t0=performance.now(); const rec=meshRec(ch), own=ch.sol.slice(), bord=meshBorder(ch); PERF.prep=(PERF.prep||0)*.8+(performance.now()-t0)*.2;
   ch.meshBusy=true; ch.meshAgain=false; WK.meshIn++;
@@ -3845,7 +3848,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.80';
+const NET_VER='00.00.81';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -4090,7 +4093,7 @@ function geoFromArrays(A){ const g=new THREE.BufferGeometry();
 function buildGeo(list,get,kindOf){ return geoFromArrays(buildGeoArrays(list,get,kindOf)); }
 function buildChunk(ch){ ch.mapV=(ch.mapV||0)+1;
   if(!ch.loaded) return; if(WK.ok){ if(ch.cdirty) wkCmesh(ch); wkMesh(ch); return; } if(ch.cdirty) buildCoarse(ch);
-  const list=ch.b.filter(b=>b&&!b.px);
+  const list=ch.b.filter(b=>b&&!b.px&&!b.hid);
   if(!list.length){ ch.dmF=dirDispose(ch.dmF); return; }
   const t0=performance.now(); const g=buildGeo(list,getMeshW,kindW); ch.dmF=dirMeshes(ch.dmF,g,true); PERF.mesh=PERF.mesh*.8+(performance.now()-t0)*.2;
 }
@@ -5530,56 +5533,62 @@ const crackTex=[]; for(let k=0;k<6;k++){ const cv=document.createElement('canvas
 const crackMat=new THREE.MeshBasicMaterial({map:crackTex[0],transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
 const crack=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),crackMat); crack.visible=false; scene.add(crack);
 const MINE={key:null,t:0,need:1,tap:0}; let mineHeld=false, sheepCd=0;
-// ---- breaking a block eats it away pixel by pixel from where you hit it (its own texture pixels: 32 × 32 a face).
-// The hole grows from each hit spot, deeper in the middle, the bits fall off; let go before it breaks and it is whole again.
-const ERO={on:false,key:null,b:null,N:20,mask:new Uint8Array(600*100*4),depth:new Uint8Array(6*100*100),img:null,chipT:0,fresh:[]};
-const eroTex=new THREE.DataTexture(ERO.mask,600,100,THREE.RGBAFormat); eroTex.magFilter=eroTex.minFilter=THREE.NearestFilter; eroTex.generateMipmaps=false; eroTex.needsUpdate=true;
-const eroMat=new THREE.ShaderMaterial({uniforms:{cmA:{value:cmTex},uMask:{value:eroTex},uT:{value:new THREE.Vector3()},uH:{value:1},uN:{value:20},sun:{value:SUN}},
-  extensions:{derivatives:true,shaderTextureLOD:true},polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
-  vertexShader:`varying vec3 vP;varying vec3 vN;varying vec3 vWN;void main(){vP=position+0.5;vN=normal;vWN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`${CM_GLSL}
-uniform sampler2D uMask;uniform vec3 uT;uniform float uH;uniform float uN;uniform vec3 sun;varying vec3 vP;varying vec3 vN;varying vec3 vWN;
-float dAt(float f,vec2 c){ if(c.x<0.0||c.y<0.0||c.x>uN-1.0||c.y>uN-1.0) return 0.0; return floor(texture2DLodEXT(uMask,vec2((f*uN+c.x+0.5)/600.0,(c.y+0.5)/100.0),0.0).r*255.0+0.5); }
-void main(){ vec3 a=abs(vN); float f; vec2 uv; float tile;
-  if(a.x>=a.y&&a.x>=a.z){ f=vN.x>0.0?0.0:1.0; uv=vec2(vP.z,vP.y*uH); tile=uT.y; } else if(a.y>=a.z){ f=vN.y>0.0?2.0:3.0; uv=vec2(vP.x,vP.z); tile=vN.y>0.0?uT.x:uT.z; } else { f=vN.z>0.0?4.0:5.0; uv=vec2(vP.x,vP.y*uH); tile=uT.y; }
-  vec2 tc=clamp(floor(uv*uN),0.0,uN-1.0); float d=dAt(f,tc); if(d<0.5) discard;
-  float col=mod(tile+0.5,${AC}.0)-0.5, row=floor((tile+0.5)/${AC}.0);
-  vec3 c=texture2DLodEXT(cmA,cmUV((tc+0.5)/uN,uN,col,row),0.0).rgb;
-  // the pit: the deeper the darker; its walls next to whole pixels: the one facing the light is lit, the other in shade
-  vec2 fr=fract(uv*uN); float k=0.8-d*0.13;
-  float up=dAt(f,tc+vec2(0.0,1.0)), dn=dAt(f,tc-vec2(0.0,1.0)), lf=dAt(f,tc-vec2(1.0,0.0)), rt=dAt(f,tc+vec2(1.0,0.0));
-  float w=0.28;
-  if(up<d&&fr.y>1.0-w) k*=0.55; if(lf<d&&fr.x<w) k*=0.7; if(dn<d&&fr.y<w) k=min(1.0,k*1.35); if(rt<d&&fr.x>1.0-w) k=min(1.0,k*1.15);
-  float l=0.55+0.45*max(dot(normalize(vWN),sun),0.0);
-  gl_FragColor=vec4(c*k*l,1.0); }`});
-const eroMesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),eroMat); eroMesh.visible=false; scene.add(eroMesh);
+// ---- breaking really breaks the block: pieces of it come off where you hit (a block is 20 × 20 × 20 pieces — 1 cm pieces
+// in a 20 cm block, 5 cm in a 1 m one) and fall away; inside it is the same stuff (the world's 1 cm texture goes on).
+// Let go and the damage stays (DMG_HOLD seconds), then the block is whole again; come back before that and you go on.
+const DMG=new Map(), DMG_HOLD=8, DG=20;
 const _eroSeeThru={}; const eroSeeThru=i=>{ if(_eroSeeThru[i]!==undefined) return _eroSeeThru[i]; const d=tileGet(i).data; let n=0; for(let k=3;k<d.length;k+=4) if(d[k]<128) n++; return _eroSeeThru[i]=n>8; };
-const eroCube=b=>b&&!b.sh&&MATS[b.m]&&MATS[b.m].k===0&&MATS[b.m].t&&!isCarW(b.m)&&!MATS[b.m].t.some(eroSeeThru);
-// under grass is earth: a hole in a grass face shows earth
+const dmgOK=b=>!!b&&!b.px&&!b.sh&&MATS[b.m]&&MATS[b.m].k===0&&MATS[b.m].t&&!isCarW(b.m)&&!MATS[b.m].t.some(eroSeeThru);
+// under grass is earth: a hole in a grass top shows earth
 const eroIn=i=>(i===0||i===1||i===13||i===14)?2:i;
 const eroHash=i=>{ let h=(i*2654435761)>>>0; h^=h>>>15; h=Math.imul(h,2246822519)>>>0; h^=h>>>13; return (h>>>0)/4294967296; };
-function eroClear(){ if(!ERO.on&&!ERO.key) return; ERO.on=false; ERO.key=null; ERO.b=null; ERO.fresh.length=0; ERO.depth.fill(0); ERO.mask.fill(0); eroTex.needsUpdate=true; eroMesh.visible=false; }
-function mineHide(){ crack.visible=false; eroClear(); }
-// the point of a face's pixel in the block (block cells); a pixel is 1 cm
-function eroPt(fc,u,v,b){ const s=b.s, sy=b.sy||b.s, N=ERO.N, U=(u+.5)/N*s, Vv=(v+.5)/N*s, ax=fc>>1, pos=(fc&1)===0;
-  if(ax===0) return [pos?s:0,Vv,U]; if(ax===1) return [U,pos?sy:0,Vv]; return [U,Vv,pos?s:0]; }
-function eroStart(key,b){ eroClear(); ERO.key=key; ERO.b=b; const t=MATS[b.m].t, N=ERO.N=Math.max(1,Math.min(5,Math.round(b.s)))*20, k=N/20-1; ERO.img={};
-  for(const i of new Set(t.map(eroIn))) ERO.img[i]=CMS.ctx.getImageData((i%AC)*N,CMS.Y[k]+Math.floor(i/AC)*N,N,N).data;
-  eroMat.uniforms.uT.value.set(eroIn(t[0]),eroIn(t[1]),eroIn(t[2])); eroMat.uniforms.uH.value=(b.sy||b.s)/b.s; eroMat.uniforms.uN.value=N; }
-// the hit spot grows a hole: f = how far the breaking is (0..1); sizes in pixels (cm)
-function eroGrow(f,b,hp){ const N=ERO.N, px=b.s/N, r=1.6+f*N*0.8, fresh=ERO.fresh, R2=(r+1)*px; let ch=false;
-  for(let fc=0;fc<6;fc++){ for(let v=0;v<N;v++) for(let u=0;u<N;u++){ const P=eroPt(fc,u,v,b); const dx=P[0]-hp[0], dy=P[1]-hp[1], dz=P[2]-hp[2]; if(Math.abs(dx)>R2||Math.abs(dy)>R2||Math.abs(dz)>R2) continue;
-    const i=fc*10000+v*100+u; const dd=Math.hypot(dx,dy,dz)/px+eroHash(i)*N*0.14; if(dd>=r) continue;
-    const lv=r-dd>N*0.4?3:r-dd>N*0.17?2:1; if(lv>ERO.depth[i]){ if(!ERO.depth[i]) fresh.push(i); ERO.depth[i]=lv; const o=(v*600+fc*N+u)*4; ERO.mask[o]=lv; ERO.mask[o+3]=255; ch=true; } } }
-  if(ch) eroTex.needsUpdate=true; }
-// bits that came off fall away, in their own colours
-function eroChips(dt,b){ ERO.chipT-=dt; if(ERO.chipT>0||!ERO.fresh.length) return; ERO.chipT=0.05; const t=MATS[b.m].t, N=ERO.N, px=b.s*C/N;
-  for(let n=0;n<3&&ERO.fresh.length;n++){ if(PARTS.length>260) break; const i=ERO.fresh.splice((Math.random()*ERO.fresh.length)|0,1)[0], fc=(i/10000)|0, v=((i%10000)/100)|0, u=i%100;
-    const tile=eroIn(fc===2?t[0]:fc===3?t[2]:t[1]), d=ERO.img[tile], o=((N-1-v)*N+u)*4, col=d?(d[o]<<16)|(d[o+1]<<8)|d[o+2]:matCol(b.m);
-    const P=eroPt(fc,u,v,b), sy=b.sy||b.s, lp=new THREE.Vector3(P[0]/b.s-.5,P[1]/sy-.5,P[2]/b.s-.5); eroMesh.localToWorld(lp);
-    const nrm=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]][fc], dir=new THREE.Vector3(...nrm).applyEuler(eroMesh.rotation);
-    const mt=new THREE.MeshLambertMaterial({color:col,transparent:true}); const ob=new THREE.Mesh(partGeo,mt); ob.scale.setScalar(px*(1+Math.random()*1.5)); ob.position.copy(lp).addScaledVector(dir,px); scene.add(ob);
-    PARTS.push({o:ob,v:[dir.x*1.2+(Math.random()-.5)*.8,dir.y*1.2+Math.random()*1.2,dir.z*1.2+(Math.random()-.5)*.8],t:0,life:0.5+Math.random()*0.5}); } }
+function mineHide(){ crack.visible=false; }
+function dmgFor(key,b){ let d=DMG.get(key); if(d&&d.b!==b){ dmgDrop(d); d=null; }
+  if(!d){ const sy=b.sy||b.s, Gy=Math.max(1,Math.round(DG*sy/b.s)); d={key,b,Gy,v:new Uint8Array(DG*DG*Gy).fill(1),prog:0,last:performance.now()/1000,mesh:null,dirty:true,fresh:[],chipT:0};
+    DMG.set(key,d); b.hid=true; markDirty(b); flushDirty(); VOX.dirty=true; }
+  return d; }
+// gone (broken) or healed (the block is whole again)
+function dmgDrop(d){ DMG.delete(d.key); if(d.mesh){ scene.remove(d.mesh); d.mesh.geometry.dispose(); d.mesh=null; } if(B(d.b.id)===d.b&&d.b.hid){ d.b.hid=false; markDirty(d.b); flushDirty(); VOX.dirty=true; } }
+// the hit spot grows: f = how far the breaking is (0..1), hp = the hit point in the block (cells)
+function dmgCarve(d,f,hp){ const b=d.b, vs=b.s/DG, vy=(b.sy||b.s)/d.Gy, r=0.8+f*DG*0.78; let ch=false;
+  const i0=Math.max(0,Math.floor(hp[0]/vs-r-2)), i1=Math.min(DG-1,Math.ceil(hp[0]/vs+r+2)), j0=Math.max(0,Math.floor(hp[1]/vy-r-2)), j1=Math.min(d.Gy-1,Math.ceil(hp[1]/vy+r+2)), k0=Math.max(0,Math.floor(hp[2]/vs-r-2)), k1=Math.min(DG-1,Math.ceil(hp[2]/vs+r+2));
+  for(let j=j0;j<=j1;j++) for(let k=k0;k<=k1;k++) for(let i=i0;i<=i1;i++){ const q=(j*DG+k)*DG+i; if(!d.v[q]) continue;
+    const dd=Math.hypot((i+.5)-hp[0]/vs,(j+.5)*vy/vs-hp[1]/vs,(k+.5)-hp[2]/vs)+eroHash(q)*2.6; if(dd<r){ d.v[q]=0; d.fresh.push(q); ch=true; } }
+  if(ch) d.dirty=true; }
+// the broken block's shape: every piece face that shows
+function dmgMesh(d){ const b=d.b, s=b.s, sy=b.sy||b.s, G=DG, Gy=d.Gy, vs=s/G, vy=sy/Gy, t=MATS[b.m].t, gr=t[0]===0||t[0]===13;
+  const tint=gr?biomeTint(b.x,b.z):null, pos=[],nor=[],col=[],bu=[],tl=[],ao=[],ind=[]; let vc=0;
+  const solidV=(i,j,k)=>{ if(i>=0&&i<G&&j>=0&&j<Gy&&k>=0&&k<G) return d.v[(j*G+k)*G+i];
+    const id=getId(Math.floor(b.x+(i+.5)*vs),Math.floor(b.y+(j+.5)*vy),Math.floor(b.z+(k+.5)*vs)); if(!id||id===b.id) return 0; let a=B(id); if(a&&a.px) a=B(a.ref); return a&&a!==b&&a.k===0&&!a.hid?1:0; };
+  const D=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  for(let j=0;j<Gy;j++) for(let k=0;k<G;k++) for(let i=0;i<G;i++){ if(!d.v[(j*G+k)*G+i]) continue;
+    for(let f=0;f<6;f++){ const n=D[f]; if(solidV(i+n[0],j+n[1],k+n[2])) continue;
+      const ax=f>>1, tile=ax===1?(n[1]>0?(j===Gy-1?t[0]:eroIn(t[0])):t[2]):t[1];
+      // the face's 4 corners (cells, in the block), wound to face outward
+      const x0=i*vs,x1=(i+1)*vs,y0=j*vy,y1=(j+1)*vy,z0=k*vs,z1=(k+1)*vs; let cs;
+      if(ax===0){ const x=n[0]>0?x1:x0; cs=[[x,y0,z0],[x,y1,z0],[x,y1,z1],[x,y0,z1]]; }
+      else if(ax===1){ const y=n[1]>0?y1:y0; cs=[[x0,y,z0],[x0,y,z1],[x1,y,z1],[x1,y,z0]]; }
+      else { const z=n[2]>0?z1:z0; cs=[[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]]; }
+      const e1=[cs[1][0]-cs[0][0],cs[1][1]-cs[0][1],cs[1][2]-cs[0][2]], e2=[cs[2][0]-cs[0][0],cs[2][1]-cs[0][1],cs[2][2]-cs[0][2]];
+      if((e1[1]*e2[2]-e1[2]*e2[1])*n[0]+(e1[2]*e2[0]-e1[0]*e2[2])*n[1]+(e1[0]*e2[1]-e1[1]*e2[0])*n[2]<0) cs.reverse();
+      for(const c of cs){ pos.push((b.x+c[0])*C,(b.y+c[1])*C,(b.z+c[2])*C); nor.push(n[0],n[1],n[2]); col.push(...(tint&&(tile===0||tile===1||tile===13||tile===14)?tint:TAVG[tile])); tl.push(tile); ao.push(3);
+        if(ax===0) bu.push(c[2]/s,c[1]/s,s); else if(ax===2) bu.push(c[0]/s,c[1]/s,s); else bu.push(c[0]/s,c[2]/s,s); }
+      ind.push(vc,vc+1,vc+2,vc,vc+2,vc+3); vc+=4; } }
+  const g=geoFromArrays({pos:new Float32Array(pos),nor:new Float32Array(nor),col:new Float32Array(col),bu:new Float32Array(bu),tl:new Float32Array(tl),ao:new Float32Array(ao),dk:new Float32Array(ao.length),ind:vc>65535?new Uint32Array(ind):new Uint16Array(ind),ranges:null});
+  if(d.mesh){ d.mesh.geometry.dispose(); d.mesh.geometry=g; } else { d.mesh=new THREE.Mesh(g,blockMat); d.mesh.castShadow=true; d.mesh.receiveShadow=true; d.mesh.frustumCulled=false; scene.add(d.mesh); }
+  d.dirty=false; }
+// pieces that came off fall away, in the block's colours
+function dmgChips(dt,d){ d.chipT-=dt; if(d.chipT>0||!d.fresh.length) return; d.chipT=0.05; const b=d.b, vs=b.s/DG, vy=(b.sy||b.s)/d.Gy;
+  for(let n=0;n<3&&d.fresh.length;n++){ if(PARTS.length>260){ d.fresh.length=0; break; } const q=d.fresh.splice((Math.random()*d.fresh.length)|0,1)[0], i=q%DG, k=((q/DG)|0)%DG, j=(q/(DG*DG))|0;
+    const c=new THREE.Color(matCol(b.m)).multiplyScalar(0.75+Math.random()*0.4);
+    const mt=new THREE.MeshLambertMaterial({color:c,transparent:true}); const ob=new THREE.Mesh(partGeo,mt); ob.scale.setScalar(vs*C*(1+Math.random()*1.2)); ob.position.set((b.x+(i+.5)*vs)*C,(b.y+(j+.5)*vy)*C,(b.z+(k+.5)*vs)*C); scene.add(ob);
+    PARTS.push({o:ob,v:[(Math.random()-.5)*1.6,0.6+Math.random()*1.4,(Math.random()-.5)*1.6],t:0,life:0.6+Math.random()*0.6}); }
+  if(d.fresh.length>60) d.fresh.splice(0,d.fresh.length-60); }
+// every frame: new shapes; damage left alone long enough heals; damage of blocks gone goes
+function dmgTick(dt){ const now=performance.now()/1000;
+  for(const d of [...DMG.values()]){ if(B(d.b.id)!==d.b){ d.b.hid=false; dmgDrop(d); continue; }
+    if(d.key!==MINE.key&&now-d.last>DMG_HOLD){ dmgDrop(d); continue; }
+    if(d.dirty) dmgMesh(d); dmgChips(dt,d); } }
 
 function HARD(m){ const M=MATS[m]; if(M.k===1&&M.hard==null) return 0.08; if(M.hard!=null) return M.hard; if(m===6||m===27) return 0.35; if([1,2,4,17,20,WOOL].includes(m)) return 0.7; if([5,7,26,12,CRAFT,STUMP].includes(m)) return 1.6;
   if([3,19,8,FURN,OVEN].includes(m)) return 2.6; if(isCon(m)) return 2.0; if(m===ORE) return 3.2; if(m===COALORE) return 2.8; if(m===CHEST) return 1.6; if(m===BED) return 0.6; if(m===TORCH||m===CROP0||m===CROP1||m===CROP2) return 0.05; if(m===DIAORE) return 4.2; if(m===9) return 3.6; if(m===LIFT) return 2; return 1.2; }
@@ -5589,22 +5598,22 @@ let lockToastT=0; const lockToast=()=>{ const n=performance.now(); if(n-lockToas
 function breakPress(){ if(introLock()) return; if(AM.open){ ammoPick(AM.hi); return; } if(gunHeld()){ if(!GUN.def) gunTick(0); gunTrigger(true); return; } if(isEvent()||islLocked()){ evLockMsg(); return; } if((HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!V&&!REM){ fireRocket(); return; } if(GM==='s'&&!REM&&!(HOT[sel]&&(MATS[HOT[sel]].k===6||MATS[HOT[sel]].k===7))){ mineHeld=true; return; } doBreak(); }
 function breakRelease(){ GUN.trig=false; mineHeld=false; MINE.key=null; mineHide(); }
 function mineTick(dt){
+  try{ dmgTick(dt); }catch(e){ console.warn('dmg',e); }
   sheepCd=Math.max(0,sheepCd-dt);
   if(!mineHeld||V||state!=='play'){ MINE.key=null; mineHide(); return; }
   const sh=sheepAim(); if(sh){ MINE.key=null; mineHide(); if(!sheepCd){ swing=0.25; hitSheep(sh); sheepCd=0.45; } return; }
   if(!hit){ MINE.key=null; mineHide(); return; }
   if(!hit.veh&&stumpLocked(hitBlock(hit))){ MINE.key=null; mineHide(); lockToast(); return; }
   const b=hitBlock(hit), key=(hit.veh?'v'+vehicles.indexOf(hit.veh)+':':'w')+hit.id+':'+b.m;
-  if(MINE.key!==key){ MINE.key=key; MINE.t=0; MINE.need=breakTime(b); MINE.tap=0; }
+  if(MINE.key!==key){ MINE.key=key; MINE.need=breakTime(b); const dd=DMG.get(key); MINE.t=dd&&dd.b===b?dd.prog*MINE.need:0; MINE.tap=0; }   // damage left on it: go on from there
   MINE.t+=dt*MODR.mine; MINE.tap-=dt; if(MINE.tap<=0){ MINE.tap=0.24; swing=0.25; snd.dig(b.m); const p=outline.position; puff(p.x,p.y,p.z,matCol(b.m),2,.05,1.2); }
   const f=Math.min(1,MINE.t/MINE.need);
-  if(eroCube(b)&&hit.p){ crack.visible=false; if(ERO.key!==key) eroStart(key,b);
+  if(!hit.veh&&dmgOK(b)&&hit.p){ crack.visible=false; const d=dmgFor(key,b); d.prog=f; d.last=performance.now()/1000;
     // the hit spot inside the block (block cells)
-    const hp=[hit.p[0]-b.x,hit.p[1]-b.y,hit.p[2]-b.z]; eroGrow(f,b,hp); ERO.on=true;
-    eroMesh.visible=true; eroMesh.position.copy(outline.position); eroMesh.rotation.copy(outline.rotation); eroMesh.scale.set(b.s*C*1.002,(b.sy||b.s)*C*1.002,b.s*C*1.002); eroChips(dt,b); }
-  else { eroClear(); crack.visible=true; crack.position.copy(outline.position); crack.rotation.copy(outline.rotation); crack.scale.copy(outline.scale).multiplyScalar(1.004);
+    dmgCarve(d,f,[hit.p[0]-b.x,hit.p[1]-b.y,hit.p[2]-b.z]); }
+  else { crack.visible=true; crack.position.copy(outline.position); crack.rotation.copy(outline.rotation); crack.scale.copy(outline.scale).multiplyScalar(1.004);
     const st=Math.min(5,f*6|0); if(crackMat.map!==crackTex[st]){ crackMat.map=crackTex[st]; crackMat.needsUpdate=true; } }
-  if(MINE.t>=MINE.need){ MINE.key=null; mineHide(); breakDrop(); } }
+  if(MINE.t>=MINE.need){ const dd=DMG.get(key); MINE.key=null; mineHide(); breakDrop(); if(dd) dmgDrop(dd); } }
 function breakDrop(){
   const h=hit; if(!h) return; const b=hitBlock(h), veh=h.veh, pos=outline.position.clone(), whole=veh&&veh.whole, vlist=veh?[...veh.list]:null;
   doBreak();
@@ -7738,9 +7747,11 @@ function islSaveList(a){ try{ localStorage.setItem('bf-islands',JSON.stringify(a
 function islGet(id){ return islList().find(i=>i.id===id)||islNetList().find(i=>i.id===id)||null; }
 // islands from other players, kept on this PC after you play them (the last few, with their maps)
 function islNetList(){ try{ const a=JSON.parse(localStorage.getItem('bf-islands-net')); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+// islands from the players: only the ones you download are on your computer (you remove them when you like)
 function islNetPut(isl){ let a=islNetList().filter(i=>i.id!==isl.id); a.unshift(isl);
-  for(const x of a.slice(6)){ try{ localStorage.removeItem('qitaa-w-'+x.id); localStorage.removeItem('qitaa-w-'+x.id+'~play'); }catch(e){} } a=a.slice(0,6);
   try{ localStorage.setItem('bf-islands-net',JSON.stringify(a)); }catch(e){} }
+function islNetDrop(id){ const a=islNetList().filter(i=>i.id!==id); try{ localStorage.removeItem('qitaa-w-'+id); localStorage.removeItem('qitaa-w-'+id+'~play'); localStorage.setItem('bf-islands-net',JSON.stringify(a)); }catch(e){} }
+const islNetSize=n=>n>=1048576?ar((n/1048576).toFixed(1))+' م.ب':ar(Math.max(1,Math.round(n/1024)))+' ك.ب';
 function islPut(isl){ const a=islList(); const k=a.findIndex(i=>i.id===isl.id); if(k<0) a.push(isl); else a[k]=isl; return islSaveList(a); }
 function islMenuOf(isl,k){ const m=isl&&isl.menus&&isl.menus[k]; return m?Object.assign(islDefMenu(k),m):islDefMenu(k); }
 function islWorld(isl,play){ const w={id:isl.id+(play?'~play':''),name:isl.name,mode:play?isl.mode:'c',seed:isl.seed,gv:isl.gv,gr:2,size:isl.size,t:0,isl:isl.id}; w[play?'play':'edit']=1; return w; }
@@ -7815,7 +7826,7 @@ function renderEvents(){ const el=$('#evList'); el.innerHTML=''; islFormShow(fal
 
 // ---- جزر المبدعين أونلاين (Premium Games): publish your island, play everyone's
 var ISLN={plays:{},list:null,at:0,busy:false};
-const islBad=e=>e==='signin'?'سجّل دخولك في Premium Games أول':e==='big'?'الجزيرة كبيرة مرة، صغّر خريطتها':e==='gone'?'هذي الجزيرة انسحبت':'ما قدرت أوصل لجزر اللاعبين، تأكد من الإنترنت';
+const islBad=e=>e==='signin'?'سجّل دخولك في Premium Games أول':e==='big'?'الجزيرة كبيرة مرة، صغّر خريطتها':e==='gone'?'هذي الجزيرة انسحبت':/fetch failed|ENOTFOUND|ECONN|network|timed? ?out/i.test(e)?'ما قدرت أوصل لجزر اللاعبين، تأكد من الإنترنت':'ما زبط: '+String(e).slice(0,140);
 async function islNetFetch(force){ if(!window.BFISL) return null; if(ISLN.list&&!force&&Date.now()-ISLN.at<60000) return ISLN.list;
   const r=JSON.parse(await window.BFISL.list()); if(!r.ok) throw r.err; ISLN.list=r.r; ISLN.at=Date.now(); for(const c of r.r) ISLN.plays[c.id]=c.plays; return ISLN.list; }
 function islNetRender(box){ box.innerHTML='';
@@ -7829,19 +7840,25 @@ function islNetRender(box){ box.innerHTML='';
     for(const c of L.slice(0,60)){ const d=document.createElement('div'); d.className='evC'; d.appendChild(islThumb({name:c.title,menus:null})); const t=document.createElement('div'); t.className='t';
       const b=document.createElement('b'); b.textContent=c.title; if(c.author&&c.author===me.uid){ const g=document.createElement('span'); g.className='evTag'; g.textContent='جزيرتك'; b.appendChild(g); }
       const sm=document.createElement('small'); sm.textContent=(c.desc?c.desc+' · ':'')+`صانعها ${c.authorName||'لاعب'} · ${c.mode==='s'?'نجاة':'إبداع'} · لعبوها ${ar(c.plays)}`; t.appendChild(b); t.appendChild(sm);
-      const row=document.createElement('div'); row.className='islActs'; const go=document.createElement('button'); go.className='btn pri'; go.textContent='العب'; go.onclick=()=>islNetPlay(c,go); row.appendChild(go); t.appendChild(row); d.appendChild(t); res.appendChild(d); } };
+      // download first, then play: what isn't downloaded isn't on your computer
+      const row=document.createElement('div'); row.className='islActs'; const mine=islNetList().find(i=>i.net===c.id);
+      const bt=(txt,cls,f)=>{ const x=document.createElement('button'); x.className='btn '+cls; x.textContent=txt; x.onclick=e=>f(e.currentTarget); row.appendChild(x); return x; };
+      if(!mine) bt('تحميل · '+islNetSize(c.size||0),'pri',x=>islNetGet(c,x));
+      else { bt('العب','pri',()=>islPlay(islGet(mine.id)||mine)); if((c.at||0)>(mine.at||0)) bt('حدّث','',x=>islNetGet(c,x)); bt('احذف التحميل','bad',()=>{ islNetDrop(mine.id); toast('انحذفت من جهازك'); draw(ISLN.list||[]); }); }
+      t.appendChild(row); d.appendChild(t); res.appendChild(d); } };
   q.addEventListener('input',()=>{ if(ISLN.list) draw(ISLN.list); });
   msg('جارِ تحميل جزر اللاعبين…');
-  islNetFetch(false).then(l=>{ if(box.isConnected) draw(l||[]); if(ISLN.redraw){ ISLN.redraw=false; } }).catch(e=>{ if(box.isConnected) msg(islBad(String(e))); }); }
-async function islNetPlay(c,btn){ if(busy||ISLN.busy) return; ISLN.busy=true; const was=btn&&btn.textContent; if(btn){ btn.disabled=true; btn.textContent='جارِ التحميل…'; }
+  islNetFetch(false).then(l=>{ if(box.isConnected) draw(l||[]); if(ISLN.redraw){ ISLN.redraw=false; } }).catch(e=>{ if(!box.isConnected) return;
+    const have=islNetList(); if(!have.length){ msg(islBad(String(e))); return; }
+    draw(have.map(i=>({id:i.net,title:i.name,desc:i.desc||'',mode:i.mode,author:'',authorName:i.author||'',plays:ISLN.plays[i.net]|0,size:i.bytes||0,at:i.at||0}))); }); }
+async function islNetGet(c,btn){ if(busy||ISLN.busy) return; ISLN.busy=true; const was=btn&&btn.textContent; if(btn){ btn.disabled=true; btn.textContent='جارِ التحميل…'; } let ok=false;
   try{ const r=JSON.parse(await window.BFISL.get(c.id)); if(!r.ok) throw r.err; const D=r.r.data||{}, I=D.isl||{};
     if(D.v!==1||!I.gv) throw 'bad';
-    const isl={id:'net_'+c.id,net:c.id,author:c.authorName,name:String(I.name||c.title).slice(0,24),desc:String(I.desc||c.desc).slice(0,140),mode:I.mode==='s'?'s':'c',build:!!I.build,gv:I.gv==='flat1'?'flat1':5,seed:I.seed|0,size:+I.size||1000,menus:I.menus||{},sp:Array.isArray(I.sp)?I.sp:null,t:Date.now()};
-    islNetPut(isl);
-    try{ if(D.save) localStorage.setItem('qitaa-w-'+isl.id,D.save); else localStorage.removeItem('qitaa-w-'+isl.id); }catch(e){ toast('المساحة ممتلئة، ما قدرت أحمّل الجزيرة'); return; }
-    ISLN.plays[c.id]=(c.plays|0)+1; islPlay(isl);
+    const isl={id:'net_'+c.id,net:c.id,author:c.authorName,name:String(I.name||c.title).slice(0,24),desc:String(I.desc||c.desc).slice(0,140),mode:I.mode==='s'?'s':'c',build:!!I.build,gv:I.gv==='flat1'?'flat1':5,seed:I.seed|0,size:+I.size||1000,menus:I.menus||{},sp:Array.isArray(I.sp)?I.sp:null,t:Date.now(),at:c.at||Date.now(),bytes:c.size||0};
+    try{ if(D.save) localStorage.setItem('qitaa-w-'+isl.id,D.save); else localStorage.removeItem('qitaa-w-'+isl.id); localStorage.removeItem('qitaa-w-'+isl.id+'~play'); }catch(e){ toast('المساحة ممتلئة، احذف تحميلات جزر ما تلعبها'); return; }
+    islNetPut(isl); ISLN.plays[c.id]=(c.plays|0)+1; ok=true; toast('تحمّلت «'+isl.name+'»، تقدر تلعبها الحين');
   }catch(e){ toast(e==='bad'?'هذي الجزيرة من نسخة أحدث من لعبتك، حدّث اللعبة':islBad(String(e))); }
-  finally{ ISLN.busy=false; if(btn&&btn.isConnected){ btn.disabled=false; btn.textContent=was; } } }
+  finally{ ISLN.busy=false; if(btn&&btn.isConnected){ btn.disabled=false; btn.textContent=was; } if(ok) renderEvents(); } }
 async function islPublish(isl,btn){ if(!window.BFISL||ISLN.busy) return; const me=(()=>{ try{ return JSON.parse(window.BFISL.me()); }catch(e){ return {}; } })(); if(!me.uid){ toast(islBad('signin')); return; }
   const save=localStorage.getItem('qitaa-w-'+isl.id)||'';   // no map saved yet: players get it made from its seed, like a new world
   ISLN.busy=true; const was=btn&&btn.textContent; if(btn){ btn.disabled=true; btn.textContent='جارِ النشر…'; }
@@ -7963,7 +7980,7 @@ $('#wDelB').addEventListener('click',()=>{ const w=wSel; if(!w) return; $('#cT')
   confirmFn=()=>{ try{ localStorage.removeItem('qitaa-w-'+w.id); localStorage.removeItem('qitaa-w-'+w.id+'~dragon'); localStorage.removeItem('qitaa-drg-'+w.id); }catch(e){} if(w.ev){ w.t=0; if(loadedId===w.id){ loadedId=null; if(CUR===w){ CUR=null; started=false; $('#mResume').hidden=true; } } wSel=null; renderWorlds(); show('#pWorlds'); return; } WLD.list=WLD.list.filter(x=>x!==w); if(WLD.last===w.id) WLD.last=null; saveWL(); wSel=null;
     if(CUR&&CUR.id===w.id){ CUR=null; loadedId=null; started=false; $('#mResume').hidden=true; } renderWorlds(); show('#pWorlds'); };
   show('#pConfirm'); });
-function openWorld(w,seam){
+function openWorld(w,seam){ cmEnsure();
   if(busy) return;
   if(loadedId===w.id&&CUR===w){ loadScreen(true,w.name); introNext=true; setMode(w.mode); started=true; menuMode(); startPlay(); setTimeout(()=>loadScreen(false),60); return; }
   save(); busy=true; started=false; CUR=null; if(!seam){ show('#pMain'); $('#mResume').hidden=true; loadScreen(true,w.name); }
@@ -7974,7 +7991,7 @@ let busy=false;
 const LS={t0:0,real:0,done:false,timer:null};
 const progress=f=>{ $('#mInfo').textContent=`جارٍ تحميل العالم… ${ar(Math.round(f*100))}٪`; LS.real=f; };
 const LTIPS=['اضغط G وانت راكب القطار عشان تشبك العربات وتتحكم فيها','بالأسهم فوق وتحت تغيّر القير، ويمين ويسار تغيّر الوضع (إيكو، عادي، سبورت)','المعول يكسر الصخر أسرع، والفأس للخشب، والمجرفة للتراب','اضغط على نص السكة عشان تطلع منها تفرّع','القطع الصغيرة 20 سم مناسبة للتفاصيل الدقيقة','الأفران تحرق الجذوع أول، بعدين الألواح والعصي'];
-const LS_MIN=5000;
+const LS_MIN=1200;
 // loading screen: always shows for at least 5 seconds, the bar fills with time and real progress
 function storyBg(el){ const cv=el.querySelector('.stBg'); if(cv.dataset.ok) return; cv.dataset.ok=1; const W=320, H=180; cv.width=W; cv.height=H; const x=cv.getContext('2d'), r=mulberry(4242);
   const g=x.createLinearGradient(0,0,0,H); g.addColorStop(0,'#3b7fe0'); g.addColorStop(.62,'#8ec5f5'); g.addColorStop(1,'#d6ecff'); x.fillStyle=g; x.fillRect(0,0,W,H);
@@ -7992,10 +8009,10 @@ function loadScreen(on,name,boot){ const el=$('#loadScr');
   if(on){ clearInterval(LS.timer); LS.exit=!!(name&&name.exit); if(LS.exit) name=name.n; LS.t0=performance.now(); LS.real=0; LS.done=false; el.hidden=false; el.classList.remove('out'); const sty=modOn('story'); el.classList.toggle('story',sty); el.classList.toggle('boot',!!boot&&!sty); el.classList.toggle('blk',!boot&&!sty); if(sty) storyBg(el); $('#cornerIco').classList.toggle('on',!boot); document.body.classList.add('loading');
     el.querySelector('.lsName').textContent=name?`«${name}»`:''; el.querySelector('.lsTip').textContent='💡 '+LTIPS[Math.random()*LTIPS.length|0];
     const toDirt=()=>{ try{ if(window.__msOK&&!el.hidden&&!el.classList.contains('out')) MS.go('dirt',true); }catch(e){} }; toDirt(); setTimeout(toDirt,420);
-    LS.timer=setInterval(()=>{ const tf=Math.min(1,(performance.now()-LS.t0)/(LS.exit?1800:LS_MIN)), f=Math.min(LS.done?1:LS.real,tf), p=Math.round(f*100);
+    LS.timer=setInterval(()=>{ const tf=Math.min(1,(performance.now()-LS.t0)/(LS.exit?900:LS_MIN)), f=Math.min(LS.done?1:LS.real,tf), p=Math.round(f*100);
       { const st=el.querySelector('.stTxt'), sb=el.querySelector('.stSub'); if(st){ st.textContent=LS.exit?(f<.5?'جارٍ حفظ العالم':'جارٍ الرجوع للقائمة'):f<.25?'جارٍ الاتصال':f<.6?'جارٍ تجهيز العالم':'جارٍ التحميل'; sb.textContent=(f<.25?'يتحقق من الإضافات… ':'')+ar(p)+'٪'; } }
       el.querySelector('.lsBar i').style.width=p+'%'; el.querySelector('.lsTxt').textContent=(boot?'جارٍ تشغيل اللعبة… ':LS.exit?'جارٍ الحفظ والرجوع للقائمة… ':'جارٍ تحميل العالم… ')+ar(p)+'٪';
-      if(LS.done&&tf>=1&&(LS.exit||!dirty.size||performance.now()-LS.t0>LS_MIN+12000)){ clearInterval(LS.timer); el.classList.add('out'); $('#cornerIco').classList.remove('on'); setTimeout(()=>{ if(!el.classList.contains('out')) return; el.hidden=true; let mv=false; try{ if(window.__msOK&&state==='menu'&&!started){ MS.go(PCO[curPanel]||'top'); mv=true; navLock(); } }catch(e){}
+      if(LS.done&&tf>=1&&(LS.exit||!dirty.size||performance.now()-LS.t0>LS_MIN+5000)){ clearInterval(LS.timer); el.classList.add('out'); $('#cornerIco').classList.remove('on'); setTimeout(()=>{ if(!el.classList.contains('out')) return; el.hidden=true; let mv=false; try{ if(window.__msOK&&state==='menu'&&!started){ MS.go(PCO[curPanel]||'top'); mv=true; navLock(); } }catch(e){}
         // keep the menu boards hidden while the camera rises, they appear once it arrives
         document.body.classList.remove('loading'); if(mv){ document.body.classList.add('rising'); const w=setInterval(()=>{ if(MS.done()||state!=='menu'){ clearInterval(w); document.body.classList.remove('rising'); } },80); } },450); } },60); }
   else LS.done=true; }
@@ -11010,7 +11027,7 @@ function voxFill(){ const {NX,NY,NZ,S}=VOX, d=VOX.data; d.fill(0);
   const cx=P.x, cy=P.y, cz=P.z; VOX.ox=Math.floor(cx/8)*8-NX*S/2; VOX.oz=Math.floor(cz/8)*8-NZ*S/2; VOX.oy=Math.floor(cy/4)*4-NY*S*.4;
   const ox=VOX.ox, oy=VOX.oy, oz=VOX.oz, mx=ox+NX*S, my=oy+NY*S, mz=oz+NZ*S; const seen=new Set();
   for(let wx=ox;wx<mx+16;wx+=16) for(let wz=oz;wz<mz+16;wz+=16){ const ch=chunkAt(Math.floor(wx/C),Math.floor(wz/C)); if(!ch||seen.has(ch)) continue; seen.add(ch);
-    for(const b of ch.b){ if(!b) continue; const v=voxVal(b.m); if(!v) continue; const sy=b.sy||b.s;
+    for(const b of ch.b){ if(!b||b.hid) continue; const v=voxVal(b.m); if(!v) continue; const sy=b.sy||b.s;   // (a block being broken: open, light gets into its pits)
       const x0=b.x*C, x1=x0+b.s*C, y0=b.y*C, y1=y0+sy*C, z0=b.z*C, z1=z0+b.s*C; if(x1<=ox||x0>=mx||y1<=oy||y0>=my||z1<=oz||z0>=mz) continue;
       const i0=Math.max(0,Math.round((x0-ox)/S)), i1=Math.min(NX,Math.round((x1-ox)/S)), j0=Math.max(0,Math.round((y0-oy)/S)), j1=Math.min(NY,Math.round((y1-oy)/S)), k0=Math.max(0,Math.round((z0-oz)/S)), k1=Math.min(NZ,Math.round((z1-oz)/S));
       for(let k=k0;k<k1;k++) for(let j=j0;j<j1;j++){ const row=(k*NY+j)*NX; for(let i=i0;i<i1;i++) if(d[row+i]<v) d[row+i]=v; } } }
@@ -11054,6 +11071,11 @@ TICKS.push(pd=>{ try{ grassTick(pd||0); }catch(e){ console.warn('grass',e); } })
     return r; }; }
 { const sync=()=>document.querySelectorAll('.tdgB').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===VOX.on));
   document.querySelectorAll('.tdgB').forEach(b=>b.addEventListener('click',()=>{ if(!VOX.tex){ toast('جهازك ما يدعم هذي الإضاءة (يحتاج WebGL2)'); return; } VOX.on=b.dataset.v==='1'; settings.tdg=VOX.on; saveSettings(); VOX.dirty=true; sync(); })); sync(); }
+// frames a second (on Premium Engine): 30, 60, 120, 360, or +500 (as many as the computer makes)
+{ const PE=window.premiumEngine; if(PE&&PE.setFrameRate){ $('#fpsF').hidden=false; if(settings.fps===undefined) settings.fps=60;
+    const sync=()=>document.querySelectorAll('.fpsB').forEach(b=>b.classList.toggle('on',+b.dataset.v===settings.fps));
+    document.querySelectorAll('.fpsB').forEach(b=>b.addEventListener('click',()=>{ settings.fps=+b.dataset.v; saveSettings(); PE.setFrameRate(settings.fps); sync(); }));
+    PE.setFrameRate(settings.fps); sync(); } }
 TICKS.push((pd)=>{ if(!VOX.tex) return; const on=VOX.on&&started&&state!=='menu'; uni.uVoxOn.value=on?1:0; if(!on) return;
   VOX.t-=pd; const cx=VOX.ox+VOX.NX*VOX.S/2, cz=VOX.oz+VOX.NZ*VOX.S/2, cy=VOX.oy+VOX.NY*VOX.S*.4;
   const far=Math.abs(P.x-cx)>8||Math.abs(P.z-cz)>8||Math.abs(P.y-cy)>5;
