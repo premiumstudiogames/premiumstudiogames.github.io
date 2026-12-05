@@ -3845,7 +3845,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.79';
+const NET_VER='00.00.80';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -11022,6 +11022,36 @@ function voxFill(){ const {NX,NY,NZ,S}=VOX, d=VOX.data; d.fill(0);
   VOX.tex.needsUpdate=true; uni.uVoxO.value.set(ox,oy,oz); VOX.dirty=false; }
 { const base=addBlock; addBlock=function(x,y,z,s,m){ const r=base.apply(this,arguments); if(!genMode) VOX.dirty=true; return r; }; }
 { const base=removeBlock; removeBlock=function(){ const r=base.apply(this,arguments); if(!genMode) VOX.dirty=true; return r; }; }
+// ---- grass under something turns to dirt, like Minecraft: a solid block resting on a grass block (on half its top or more)
+// makes it dirt a few seconds later; dirt uncovered next to grass grows grass back after a while. Leaves and see-through
+// blocks let the grass live. Saved with the world, and sent to the players of a server by the host.
+const GRASSD={q:new Map(),t:0};
+const grassOf=m=>m===1||m===MCI('عشب فاتح');
+const grassKill=b=>!!b&&!b.px&&b.k===0&&!isLeafM(b.m)&&MATS[b.m]&&MATS[b.m].k===0;
+function grassCover(b){ const y=b.y+(b.sy||b.s); let n=0;
+  for(let dz=0;dz<b.s;dz++) for(let dx=0;dx<b.s;dx++){ const id=getId(b.x+dx,y,b.z+dz); if(!id) continue; let a=B(id); if(a&&a.px) a=B(a.ref); if(grassKill(a)) n++; }
+  return n/(b.s*b.s); }
+// grass next to it (same top height, touching), so grass can come back
+function grassNear(b){ const y=b.y+(b.sy||b.s)-1, s=b.s;
+  for(let i=-1;i<=s;i++) for(const [x,z] of [[b.x+i,b.z-1],[b.x+i,b.z+s],[b.x-1,b.z+i],[b.x+s,b.z+i]]){ const id=getId(x,y,z); if(!id) continue; let a=B(id); if(a&&a.px) a=B(a.ref); if(a&&grassOf(a.m)&&a.y+(a.sy||a.s)===y+1) return a.m; }
+  return 0; }
+// the blocks a block's bottom rests on
+function grassUnder(x,y,z,s){ const out=new Set(); for(let dz=0;dz<s;dz++) for(let dx=0;dx<s;dx++){ const id=getId(x+dx,y-1,z+dz); if(!id) continue; let a=B(id); if(a&&a.px) a=B(a.ref); if(a&&a.y+(a.sy||a.s)===y) out.add(a); } return out; }
+const grassWatch=(b,sec)=>{ if(b&&(grassOf(b.m)||b.m===2)&&!GRASSD.q.has(b)) GRASSD.q.set(b,window.__bfFastTicks?0.01:sec); };   // (__bfFastTicks: the automatic tests)
+function grassTick(pd){ if(NET.on&&NET.role==='client') return; GRASSD.t+=pd; if(GRASSD.t<0.25) return; const step=GRASSD.t; GRASSD.t=0; let ch=false;
+  for(const [b,left] of GRASSD.q){ const t=left-step; if(t>0){ GRASSD.q.set(b,t); continue; } GRASSD.q.delete(b);
+    const live=B(b.id); if(live!==b) continue; const cov=grassCover(b);
+    let to=0; if(grassOf(b.m)&&cov>=0.5) to=2; else if(b.m===2&&cov<0.5){ const g=grassNear(b); if(g) to=b.wasGrass||g; }
+    if(!to) continue;
+    const {x,y,z,s,r,p}=b, sy=b.sy||b.s, wg=grassOf(b.m)?b.m:0; removeBlock(b.id); const id=addBlock(x,y,z,s,to,p,{sy,r}); const nb=id&&B(id); if(nb&&wg) nb.wasGrass=wg; ch=true; }
+  if(ch) flushDirty(); }
+TICKS.push(pd=>{ try{ grassTick(pd||0); }catch(e){ console.warn('grass',e); } });
+{ const base=addBlock; addBlock=function(x,y,z,s,m,p,o){ const r=base.apply(this,arguments);
+    if(!genMode&&r&&grassKill(MATS[m]&&{k:MATS[m].k,m,px:0})) for(const g of grassUnder(x,y,z,s)) grassWatch(g,1.5+Math.random()*3);
+    return r; }; }
+{ const base=removeBlock; removeBlock=function(id){ const b=B(id); const r=base.apply(this,arguments);
+    if(!genMode&&b&&!b.px) for(const g of grassUnder(b.x,b.y,b.z,b.s)) if(g.m===2) grassWatch(g,6+Math.random()*10);
+    return r; }; }
 { const sync=()=>document.querySelectorAll('.tdgB').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===VOX.on));
   document.querySelectorAll('.tdgB').forEach(b=>b.addEventListener('click',()=>{ if(!VOX.tex){ toast('جهازك ما يدعم هذي الإضاءة (يحتاج WebGL2)'); return; } VOX.on=b.dataset.v==='1'; settings.tdg=VOX.on; saveSettings(); VOX.dirty=true; sync(); })); sync(); }
 TICKS.push((pd)=>{ if(!VOX.tex) return; const on=VOX.on&&started&&state!=='menu'; uni.uVoxOn.value=on?1:0; if(!on) return;
