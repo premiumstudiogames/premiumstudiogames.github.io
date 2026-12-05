@@ -715,6 +715,32 @@ const TAVG=[]; { const d=ax.getImageData(0,0,TS*AC,TS*AC).data; for(let i=0;i<AC
   for(let y=y0;y<y0+TS;y++)for(let x=x0;x<x0+TS;x++){ const o=(y*TS*AC+x)*4; if(d[o+3]>100){ r+=d[o];g+=d[o+1];b+=d[o+2];n++; } } TAVG.push(n?[r/n/255,g/n/255,b/n/255]:[1,1,1]); } }
 if(texRes!==32){ try{ const G=drawAtlas(texRes); atlasCv=G.cv; ax=G.ctx; TS=G.ts; }catch(e){ console.warn('atlas',e); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32; texRes=32; } }
 const atlasTex=new THREE.CanvasTexture(atlasCv); atlasTex.magFilter=THREE.NearestFilter; atlasTex.minFilter=THREE.NearestMipmapLinearFilter; atlasTex.generateMipmaps=true;   // crisp up close, its smaller copies far away (no shimmering)
+
+// ---- 1 pixel = 1 cm: a block shows its whole texture in as many pixels as it has centimetres (20 cm → 20×20, 40 cm → 40×40 … 1 m → 100×100).
+// One sheet holds every block texture at each block size, made from the textures drawn at 160 px (a block's own pixel art
+// — carved blocks, mods — from its 32 px picture).
+const CMS={N:[20,40,60,80,100],Y:[],W:100*AC,H:0,over:new Set(),src:null};
+{ let y=0; for(const n of CMS.N){ CMS.Y.push(y); y+=n*AC; } CMS.H=y; }
+CMS.cv=document.createElement('canvas'); CMS.cv.width=CMS.W; CMS.cv.height=CMS.H; CMS.ctx=CMS.cv.getContext('2d',{willReadFrequently:true});
+{ const kRS=RS, kAx=ax; try{ CMS.src=drawAtlas(160).cv.getContext('2d',{willReadFrequently:true}); }catch(e){ console.warn('cm atlas',e); CMS.src=null; } RS=kRS; ax=kAx; }
+// one tile at every size: averaged down from the big drawing (or, from a small picture, each of its pixels made bigger)
+function cmTile(i){ const big=!CMS.over.has(i)&&CMS.src, S=big?160:32, sx=(i%AC)*S, sy=Math.floor(i/AC)*S;
+  const src=(big?CMS.src:ATLAS32.cv.getContext('2d')).getImageData(sx,sy,S,S).data;
+  CMS.N.forEach((N,k)=>{ const out=CMS.ctx.createImageData(N,N), o=out.data, f=S/N;
+    for(let y=0;y<N;y++) for(let x=0;x<N;x++){ let r=0,g=0,b=0,a=0,w=0;
+      if(f<=1){ const X=Math.min(S-1,((x+.5)*f)|0), Y=Math.min(S-1,((y+.5)*f)|0), q=(Y*S+X)*4; r=src[q]*src[q+3]; g=src[q+1]*src[q+3]; b=src[q+2]*src[q+3]; a=src[q+3]; w=1; }
+      else { const x0=x*f, x1=x0+f, y0=y*f, y1=y0+f;
+        for(let Y=y0|0;Y<Math.ceil(y1);Y++){ const wy=Math.min(y1,Y+1)-Math.max(y0,Y); for(let X=x0|0;X<Math.ceil(x1);X++){ const wx=Math.min(x1,X+1)-Math.max(x0,X), ww=wx*wy, q=(Y*S+X)*4, al=src[q+3]*ww;
+          r+=src[q]*al; g+=src[q+1]*al; b+=src[q+2]*al; a+=al; w+=ww; } } }
+      const p=(y*N+x)*4, A=a/w; o[p]=a?r/a:0; o[p+1]=a?g/a:0; o[p+2]=a?b/a:0; o[p+3]=A; }
+    CMS.ctx.putImageData(out,(i%AC)*N,CMS.Y[k]+Math.floor(i/AC)*N); }); }
+for(let i=0;i<AC*AC;i++) cmTile(i);
+const cmTex=new THREE.CanvasTexture(CMS.cv); cmTex.magFilter=THREE.NearestFilter; cmTex.minFilter=THREE.NearestMipmapLinearFilter; cmTex.generateMipmaps=true;
+const cmRedo=(i,own)=>{ if(own) CMS.over.add(+i); else CMS.over.delete(+i); cmTile(+i); cmTex.needsUpdate=true; };
+// the shader's part: where a face pixel is in the sheet (N = the block's centimetres)
+const CM_GLSL=`uniform sampler2D cmA;
+vec2 cmUV(vec2 t,float N,float col,float row){ float k=N/20.0; float y0=${AC}.0*10.0*(k-1.0)*k;
+  vec2 p=vec2(col*N+floor(clamp(t.x,0.0,0.9999)*N)+0.5, y0+row*N+floor(clamp(1.0-t.y,0.0,0.9999)*N)+0.5); return vec2(p.x/${CMS.W}.0,1.0-p.y/${CMS.H}.0); }`;
 TAVG[1]=TAVG[2]; TAVG[14]=TAVG[2];
 const atlasURL=ATLAS32.cv.toDataURL(); try{ const im=new Image(); im.src=atlasURL; im.decode&&im.decode().catch(()=>{}); window.__atlasImg=im; }catch(e){} document.documentElement.style.setProperty('--atlas',`url(${atlasURL})`);   // one copy of the icon sheet for every icon (it used to be pasted into each one)
 // the icon sheet as a short blob: URL instead of a huge data: string, so every icon in the bag doesn't re-read ~100 KB of text on each style update
@@ -861,7 +887,7 @@ const clouds=new THREE.Group(); const cloudMat=new THREE.MeshBasicMaterial({colo
   g.position.set(r()*240-120,34+r()*8,r()*240-120); clouds.add(g); } }
 scene.add(clouds);
 
-const uni={uTime:{value:0},uShMap:{value:null},uShM:{value:new THREE.Matrix4()},uShOn:{value:1},uShTex:{value:1/2048},skyC:{value:new THREE.Vector3(0.64,0.72,0.84)},gndC:{value:new THREE.Vector3(0.46,0.42,0.36)},sunC:{value:new THREE.Vector3(0.78,0.72,0.6)},atlas:{value:atlasTex},sun:{value:SUN},fogCol:{value:SKY.clone()},fogNear:{value:24},fogFar:{value:46},uAut:{value:0},uDeep:{value:0},uHand:{value:new THREE.Vector4(0,0,0,0)}};
+const uni={uTime:{value:0},uShMap:{value:null},uShM:{value:new THREE.Matrix4()},uShOn:{value:1},uShTex:{value:1/2048},skyC:{value:new THREE.Vector3(0.64,0.72,0.84)},gndC:{value:new THREE.Vector3(0.46,0.42,0.36)},sunC:{value:new THREE.Vector3(0.78,0.72,0.6)},atlas:{value:atlasTex},cmA:{value:cmTex},sun:{value:SUN},fogCol:{value:SKY.clone()},fogNear:{value:24},fogFar:{value:46},uAut:{value:0},uDeep:{value:0},uHand:{value:new THREE.Vector4(0,0,0,0)}};
 uni.uLts={value:Array.from({length:8},()=>new THREE.Vector4())}; uni.uLtN={value:0}; uni.uLtC={value:Array.from({length:8},()=>new THREE.Vector3(1,.72,.42))};
 const blockMat=new THREE.ShaderMaterial({uniforms:uni,extensions:{derivatives:true,shaderTextureLOD:true},
 vertexShader:`attribute vec3 acol;attribute vec3 buv;attribute float tile;attribute float ao;attribute float dk;varying float vDk;varying vec3 vC;varying vec3 vN;varying vec3 vB;varying float vD;varying float vT;varying float vA;varying vec3 vL;varying vec3 vNL;varying vec3 vW;
@@ -883,7 +909,9 @@ float qShadow(vec3 N){ if(uShOn<0.5) return 1.0; vec4 sc=uShM*vec4(vW+N*0.035,1.
   for(int k=0;k<8;k++){ float a=float(k)*0.785398+0.39; s2+=step(z,qUnpack(texture2D(uShMap,p.xy+vec2(cos(a),sin(a))*uShTex*2.6))); }
   s=mix(s,s2/8.0,0.35); s=smoothstep(0.0,1.0,s); vec2 e=min(p.xy,1.0-p.xy); float fade=smoothstep(0.0,0.06,min(e.x,e.y)); return mix(1.0,s,fade); }
 uniform vec4 uLts[8];uniform vec3 uLtC[8];uniform float uLtN;uniform float uAut;uniform float uDeep;uniform vec4 uHand;uniform vec3 skyC;uniform vec3 gndC;uniform vec3 sunC;uniform sampler2D atlas;uniform vec3 sun;uniform vec3 fogCol;uniform float fogNear;uniform float fogFar;varying vec3 vC;varying vec3 vN;varying vec3 vB;varying float vD;varying float vT;varying float vA;varying vec3 vL;varying vec3 vNL;
+${CM_GLSL}
 void main(){float col=mod(vT+0.5,${AC}.0)-0.5;float row=floor((vT+0.5)/${AC}.0);
+float cN=clamp(floor(abs(vB.z)+0.5),1.0,5.0)*20.0; if(vB.z<0.0) cN=20.0;   // the block's centimetres = its texture's pixels
 vec2 t;
 // every block shows its whole texture, whatever its size (20 cm or 1 m: the same picture)
 t=vB.xy;
@@ -891,7 +919,7 @@ t=vB.xy;
 vec2 tGx, tGy;
 if(vB.z>0.0){ vec3 nn=abs(vNL); vec2 wf=nn.x>0.5?vec2(vL.z,vL.y):(nn.y>0.5?vec2(vL.x,vL.z):vec2(vL.x,vL.y)); float bs=vB.z*${C};
   tGx=dFdx(wf)/bs; tGy=dFdy(wf)/bs; } else { tGx=dFdx(t); tGy=dFdy(t); }
-float gL=max(length(tGx),length(tGy)); if(gL>0.6){ tGx*=0.6/gL; tGy*=0.6/gL; }   // never below a 2-pixel copy (tiles stay apart)
+float gL=max(length(tGx),length(tGy)); float gM=4.0/cN; if(gL>gM){ tGx*=gM/gL; tGy*=gM/gL; }   // never a copy below 1/4 size (tiles stay apart)
 t=clamp(t,0.001,0.999);
 bool lf=abs(vT-7.0)<0.5||abs(vT-28.0)<0.5;
 float relief=0.0; vec3 bumpN=vec3(0.0); float pShadow=1.0, tAO=1.0;
@@ -899,33 +927,33 @@ float RD=mix(14.0,26.0,uDeep);
 if(!lf&&vB.z>=0.0&&vD<RD){
   vec3 nl=abs(vNL); vec3 Ta=nl.x>0.5?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0), Ba=nl.y>0.5?vec3(0.0,0.0,1.0):vec3(0.0,1.0,0.0), Nf=normalize(vN);
   vec3 Vw=normalize(cameraPosition-vW); vec3 Vt=vec3(dot(Vw,Ta),dot(Vw,Ba),max(dot(Vw,Nf),0.12));
-  float D=mix(0.035,0.16,uDeep); float NS=mix(10.0,28.0,uDeep); vec2 dUV=-Vt.xy/Vt.z*D/NS; float dep=0.0; vec2 uv=t;
-  for(int i=0;i<28;i++){ if(float(i)>=NS) break; vec2 q=(floor(clamp(uv,0.001,0.999)*32.0)+0.5)/32.0; float h=dot(texture2DLodEXT(atlas,vec2((col+q.x)/${AC}.0,1.0-(row+1.0-q.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11));
+  float D=mix(0.035,0.16,uDeep)/max(vB.z*${C},0.04); float NS=mix(10.0,28.0,uDeep); vec2 dUV=-Vt.xy/Vt.z*D/NS; float dep=0.0; vec2 uv=t;
+  for(int i=0;i<28;i++){ if(float(i)>=NS) break; vec2 q=(floor(clamp(uv,0.001,0.999)*cN)+0.5)/cN; float h=dot(texture2DLodEXT(cmA,cmUV(q,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
     h=mix(h,smoothstep(0.15,0.75,h),uDeep);
     if(dep>=(1.0-h)*D) break; uv+=dUV; dep+=D/NS; }
   float fade=1.0-smoothstep(RD-6.0,RD,vD); t=mix(t,clamp(uv,0.001,0.999),fade); relief=dep/D*fade;
   // each texture pixel acts like a tiny block: its side facing a lower neighbour catches light, the other side shades
-  vec2 q=(floor(t*32.0)+0.5)/32.0; float hq=dot(texture2DLodEXT(atlas,vec2((col+q.x)/${AC}.0,1.0-(row+1.0-q.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11));
-  vec2 qa=clamp(q+vec2(1.0/32.0,0.0),0.0,0.999), qb=clamp(q+vec2(0.0,1.0/32.0),0.0,0.999), qc=clamp(q-vec2(1.0/32.0,0.0),0.0,0.999), qd=clamp(q-vec2(0.0,1.0/32.0),0.0,0.999);
-  float ha=dot(texture2DLodEXT(atlas,vec2((col+qa.x)/${AC}.0,1.0-(row+1.0-qa.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11)), hb=dot(texture2DLodEXT(atlas,vec2((col+qb.x)/${AC}.0,1.0-(row+1.0-qb.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11));
-  vec2 f=fract(t*32.0); float ex=smoothstep(0.75,1.0,f.x)*(hq-ha), ey=smoothstep(0.75,1.0,f.y)*(hq-hb);
+  vec2 q=(floor(t*cN)+0.5)/cN; float hq=dot(texture2DLodEXT(cmA,cmUV(q,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
+  vec2 qa=clamp(q+vec2(1.0/cN,0.0),0.0,0.999), qb=clamp(q+vec2(0.0,1.0/cN),0.0,0.999), qc=clamp(q-vec2(1.0/cN,0.0),0.0,0.999), qd=clamp(q-vec2(0.0,1.0/cN),0.0,0.999);
+  float ha=dot(texture2DLodEXT(cmA,cmUV(qa,cN,col,row),0.0).rgb,vec3(.3,.59,.11)), hb=dot(texture2DLodEXT(cmA,cmUV(qb,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
+  vec2 f=fract(t*cN); float ex=smoothstep(0.75,1.0,f.x)*(hq-ha), ey=smoothstep(0.75,1.0,f.y)*(hq-hb);
   bumpN=(Ta*ex+Ba*ey)*mix(3.5,9.0,uDeep)*fade;
   if(uDeep>0.5){
     // ambient occlusion inside the texture: a pixel sitting lower than its neighbours gets darker
-    float hc=dot(texture2DLodEXT(atlas,vec2((col+qc.x)/${AC}.0,1.0-(row+1.0-qc.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11)), hd=dot(texture2DLodEXT(atlas,vec2((col+qd.x)/${AC}.0,1.0-(row+1.0-qd.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11));
+    float hc=dot(texture2DLodEXT(cmA,cmUV(qc,cN,col,row),0.0).rgb,vec3(.3,.59,.11)), hd=dot(texture2DLodEXT(cmA,cmUV(qd,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
     float nb=(ha+hb+hc+hd)*0.25; tAO=mix(1.0,clamp(1.0-(nb-hq)*3.4,0.35,1.0),fade);
     // self shadow: march from the found point toward the sun; if a taller pixel is in the way, it is in shade
     vec3 Ls=vec3(dot(sun,Ta),dot(sun,Ba),dot(sun,Nf));
     if(Ls.z>0.05){ vec2 sd=Ls.xy/Ls.z*D/12.0; vec2 su=t; float sdp=dep;
-      for(int i=0;i<12;i++){ su+=sd; sdp-=D/12.0; if(sdp<=0.0) break; vec2 sq=(floor(clamp(su,0.001,0.999)*32.0)+0.5)/32.0; float sh2=dot(texture2DLodEXT(atlas,vec2((col+sq.x)/${AC}.0,1.0-(row+1.0-sq.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11)); sh2=smoothstep(0.15,0.75,sh2);
+      for(int i=0;i<12;i++){ su+=sd; sdp-=D/12.0; if(sdp<=0.0) break; vec2 sq=(floor(clamp(su,0.001,0.999)*cN)+0.5)/cN; float sh2=dot(texture2DLodEXT(cmA,cmUV(sq,cN,col,row),0.0).rgb,vec3(.3,.59,.11)); sh2=smoothstep(0.15,0.75,sh2);
         if((1.0-sh2)*D<sdp-0.002){ pShadow=0.5; break; } }
       pShadow=mix(1.0,pShadow,fade); } } }
-vec4 tx=texture2DGradEXT(atlas,vec2((col+t.x)/${AC}.0,1.0-(row+1.0-t.y)/${AC}.0),vec2(tGx.x,-tGx.y)/${AC}.0,vec2(tGy.x,-tGy.y)/${AC}.0);if(tx.a<0.5)discard;
+vec4 tx=texture2DGradEXT(cmA,cmUV(t,cN,col,row),vec2(tGx.x*cN/${CMS.W}.0,-tGx.y*cN/${CMS.H}.0),vec2(tGy.x*cN/${CMS.W}.0,-tGy.y*cN/${CMS.H}.0));if(tx.a<0.5)discard;
 // clean look far away: tiny texels melt into the tile's own average colour instead of flickering noise
 bool gr=vT<1.5||abs(vT-13.0)<0.5||abs(vT-14.0)<0.5;
 float gmk=0.0;
 if(gr){ float gm=smoothstep(0.02,0.1,tx.g-max(tx.r,tx.b)); gmk=gm; tx.rgb=mix(tx.rgb,clamp(tx.rgb*vC,0.0,1.0),gm); }
-else { float k=clamp(gL*32.0-0.6,0.0,1.0); tx.rgb=mix(tx.rgb,vC,k*0.85); }
+else { float k=clamp(gL*cN-0.6,0.0,1.0); tx.rgb=mix(tx.rgb,vC,k*0.85); }
 vec3 base=gr?tx.rgb:mix(tx.rgb,vC,lf?0.06:0.08); base*=1.0-relief*mix(0.28,0.45,uDeep); base*=tAO;
 if(lf){ vec3 q=floor(vW*1.6); float h=fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453); base*=mix(vec3(0.86,0.92,0.8),vec3(1.12,1.1,0.86),h); }
 if(uAut>0.0){ float l0=dot(base,vec3(.3,.59,.11));
@@ -1271,7 +1299,7 @@ function stumpModel(g,b){
   const F=[[[1,0,0],[[1,0,0],[1,1,0],[1,1,1],[1,0,1]]],[[-1,0,0],[[0,0,1],[0,1,1],[0,1,0],[0,0,0]]],[[0,1,0],[[0,1,0],[0,1,1],[1,1,1],[1,1,0]]],[[0,-1,0],[[0,0,1],[0,0,0],[1,0,0],[1,0,1]]],[[0,0,1],[[1,0,1],[1,1,1],[0,1,1],[0,0,1]]],[[0,0,-1],[[0,0,0],[0,1,0],[1,1,0],[1,0,0]]]];
   for(const [x,y,z,sx,sy,sz] of stumpLayout()){ const x0=cx+(x-sx/2)*e, y0=by+(y-sy/2)*e, z0=cz+(z-sz/2)*e;
     for(const [n,q] of F){ const tile=n[1]!==0?M.t[n[1]>0?0:2]:M.t[1];
-      for(const p of q){ pos.push(x0+p[0]*sx*e,y0+p[1]*sy*e,z0+p[2]*sz*e); nor.push(...n); col.push(...TAVG[tile]); bu.push(n[0]?p[2]:p[0],n[1]?p[2]:p[1],b.s*sx); tl.push(tile); ao.push(3); }
+      for(const p of q){ const X=x0+p[0]*sx*e, Y=y0+p[1]*sy*e, Z=z0+p[2]*sz*e, lx=(X-cx)/e+.5-Math.floor(x-sx/2+.5+1e-6), ly=(Y-by)/e-Math.floor(y-sy/2+1e-6), lz=(Z-cz)/e+.5-Math.floor(z-sz/2+.5+1e-6); pos.push(X,Y,Z); nor.push(...n); col.push(...TAVG[tile]); bu.push(n[0]?lz:lx,n[1]?lz:ly,b.s); tl.push(tile); ao.push(3); }   // its pixels the same 1 cm as the log's
       ind.push(vc,vc+1,vc+2,vc,vc+2,vc+3); vc+=4; } }
   const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
   geo.setAttribute('acol',new THREE.Float32BufferAttribute(col,3)); geo.setAttribute('buv',new THREE.Float32BufferAttribute(bu,3)); geo.setAttribute('tile',new THREE.Float32BufferAttribute(tl,1)); geo.setAttribute('ao',new THREE.Float32BufferAttribute(ao,1)); geo.setIndex(ind); geo.computeBoundingSphere();
@@ -3817,7 +3845,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.78';
+const NET_VER='00.00.79';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5504,20 +5532,21 @@ const crack=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),crackMat); crack.visible
 const MINE={key:null,t:0,need:1,tap:0}; let mineHeld=false, sheepCd=0;
 // ---- breaking a block eats it away pixel by pixel from where you hit it (its own texture pixels: 32 × 32 a face).
 // The hole grows from each hit spot, deeper in the middle, the bits fall off; let go before it breaks and it is whole again.
-const ERO={on:false,key:null,b:null,mask:new Uint8Array(192*32*4),depth:new Uint8Array(6*1024),img:null,chipT:0,fresh:[]};
-const eroTex=new THREE.DataTexture(ERO.mask,192,32,THREE.RGBAFormat); eroTex.magFilter=eroTex.minFilter=THREE.NearestFilter; eroTex.generateMipmaps=false; eroTex.needsUpdate=true;
-const eroMat=new THREE.ShaderMaterial({uniforms:{atlas:{value:atlasTex},uMask:{value:eroTex},uT:{value:new THREE.Vector3()},uH:{value:1},sun:{value:SUN}},
+const ERO={on:false,key:null,b:null,N:20,mask:new Uint8Array(600*100*4),depth:new Uint8Array(6*100*100),img:null,chipT:0,fresh:[]};
+const eroTex=new THREE.DataTexture(ERO.mask,600,100,THREE.RGBAFormat); eroTex.magFilter=eroTex.minFilter=THREE.NearestFilter; eroTex.generateMipmaps=false; eroTex.needsUpdate=true;
+const eroMat=new THREE.ShaderMaterial({uniforms:{cmA:{value:cmTex},uMask:{value:eroTex},uT:{value:new THREE.Vector3()},uH:{value:1},uN:{value:20},sun:{value:SUN}},
   extensions:{derivatives:true,shaderTextureLOD:true},polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
   vertexShader:`varying vec3 vP;varying vec3 vN;varying vec3 vWN;void main(){vP=position+0.5;vN=normal;vWN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`uniform sampler2D atlas;uniform sampler2D uMask;uniform vec3 uT;uniform float uH;uniform vec3 sun;varying vec3 vP;varying vec3 vN;varying vec3 vWN;
-float dAt(float f,vec2 c){ if(c.x<0.0||c.y<0.0||c.x>31.0||c.y>31.0) return 0.0; return floor(texture2DLodEXT(uMask,vec2((f*32.0+c.x+0.5)/192.0,(c.y+0.5)/32.0),0.0).r*255.0+0.5); }
+  fragmentShader:`${CM_GLSL}
+uniform sampler2D uMask;uniform vec3 uT;uniform float uH;uniform float uN;uniform vec3 sun;varying vec3 vP;varying vec3 vN;varying vec3 vWN;
+float dAt(float f,vec2 c){ if(c.x<0.0||c.y<0.0||c.x>uN-1.0||c.y>uN-1.0) return 0.0; return floor(texture2DLodEXT(uMask,vec2((f*uN+c.x+0.5)/600.0,(c.y+0.5)/100.0),0.0).r*255.0+0.5); }
 void main(){ vec3 a=abs(vN); float f; vec2 uv; float tile;
   if(a.x>=a.y&&a.x>=a.z){ f=vN.x>0.0?0.0:1.0; uv=vec2(vP.z,vP.y*uH); tile=uT.y; } else if(a.y>=a.z){ f=vN.y>0.0?2.0:3.0; uv=vec2(vP.x,vP.z); tile=vN.y>0.0?uT.x:uT.z; } else { f=vN.z>0.0?4.0:5.0; uv=vec2(vP.x,vP.y*uH); tile=uT.y; }
-  vec2 tc=clamp(floor(uv*32.0),0.0,31.0); float d=dAt(f,tc); if(d<0.5) discard;
-  vec2 q=(tc+0.5)/32.0; float col=mod(tile+0.5,${AC}.0)-0.5, row=floor((tile+0.5)/${AC}.0);
-  vec3 c=texture2DLodEXT(atlas,vec2((col+q.x)/${AC}.0,1.0-(row+1.0-q.y)/${AC}.0),0.0).rgb;
+  vec2 tc=clamp(floor(uv*uN),0.0,uN-1.0); float d=dAt(f,tc); if(d<0.5) discard;
+  float col=mod(tile+0.5,${AC}.0)-0.5, row=floor((tile+0.5)/${AC}.0);
+  vec3 c=texture2DLodEXT(cmA,cmUV((tc+0.5)/uN,uN,col,row),0.0).rgb;
   // the pit: the deeper the darker; its walls next to whole pixels: the one facing the light is lit, the other in shade
-  vec2 fr=fract(uv*32.0); float k=0.8-d*0.13;
+  vec2 fr=fract(uv*uN); float k=0.8-d*0.13;
   float up=dAt(f,tc+vec2(0.0,1.0)), dn=dAt(f,tc-vec2(0.0,1.0)), lf=dAt(f,tc-vec2(1.0,0.0)), rt=dAt(f,tc+vec2(1.0,0.0));
   float w=0.28;
   if(up<d&&fr.y>1.0-w) k*=0.55; if(lf<d&&fr.x<w) k*=0.7; if(dn<d&&fr.y<w) k=min(1.0,k*1.35); if(rt<d&&fr.x>1.0-w) k=min(1.0,k*1.15);
@@ -5531,23 +5560,25 @@ const eroIn=i=>(i===0||i===1||i===13||i===14)?2:i;
 const eroHash=i=>{ let h=(i*2654435761)>>>0; h^=h>>>15; h=Math.imul(h,2246822519)>>>0; h^=h>>>13; return (h>>>0)/4294967296; };
 function eroClear(){ if(!ERO.on&&!ERO.key) return; ERO.on=false; ERO.key=null; ERO.b=null; ERO.fresh.length=0; ERO.depth.fill(0); ERO.mask.fill(0); eroTex.needsUpdate=true; eroMesh.visible=false; }
 function mineHide(){ crack.visible=false; eroClear(); }
-// the point of a face's pixel in the block (block cells), and back
-function eroPt(fc,u,v,b){ const s=b.s, sy=b.sy||b.s, U=(u+.5)/32*s, Vv=(v+.5)/32*s, ax=fc>>1, pos=(fc&1)===0;
+// the point of a face's pixel in the block (block cells); a pixel is 1 cm
+function eroPt(fc,u,v,b){ const s=b.s, sy=b.sy||b.s, N=ERO.N, U=(u+.5)/N*s, Vv=(v+.5)/N*s, ax=fc>>1, pos=(fc&1)===0;
   if(ax===0) return [pos?s:0,Vv,U]; if(ax===1) return [U,pos?sy:0,Vv]; return [U,Vv,pos?s:0]; }
-function eroStart(key,b){ eroClear(); ERO.key=key; ERO.b=b; const t=MATS[b.m].t; ERO.img={}; for(const i of new Set(t.map(eroIn))) ERO.img[i]=tileGet(i).data; eroMat.uniforms.uT.value.set(eroIn(t[0]),eroIn(t[1]),eroIn(t[2])); eroMat.uniforms.uH.value=(b.sy||b.s)/b.s; }
-// the hit spot grows a hole: f = how far the breaking is (0..1)
-function eroGrow(f,b,hp){ const s=b.s, px=s/32, r=1.6+f*25, fresh=ERO.fresh; let ch=false;
-  for(let fc=0;fc<6;fc++) for(let v=0;v<32;v++) for(let u=0;u<32;u++){ const i=fc*1024+v*32+u; const P=eroPt(fc,u,v,b);
-    const dd=Math.hypot(P[0]-hp[0],P[1]-hp[1],P[2]-hp[2])/px+eroHash(i)*4.5; if(dd>=r) continue;
-    const lv=r-dd>13?3:r-dd>5.5?2:1; if(lv>ERO.depth[i]){ if(!ERO.depth[i]) fresh.push(i); ERO.depth[i]=lv; const o=(v*192+fc*32+u)*4; ERO.mask[o]=lv; ERO.mask[o+3]=255; ch=true; } }
+function eroStart(key,b){ eroClear(); ERO.key=key; ERO.b=b; const t=MATS[b.m].t, N=ERO.N=Math.max(1,Math.min(5,Math.round(b.s)))*20, k=N/20-1; ERO.img={};
+  for(const i of new Set(t.map(eroIn))) ERO.img[i]=CMS.ctx.getImageData((i%AC)*N,CMS.Y[k]+Math.floor(i/AC)*N,N,N).data;
+  eroMat.uniforms.uT.value.set(eroIn(t[0]),eroIn(t[1]),eroIn(t[2])); eroMat.uniforms.uH.value=(b.sy||b.s)/b.s; eroMat.uniforms.uN.value=N; }
+// the hit spot grows a hole: f = how far the breaking is (0..1); sizes in pixels (cm)
+function eroGrow(f,b,hp){ const N=ERO.N, px=b.s/N, r=1.6+f*N*0.8, fresh=ERO.fresh, R2=(r+1)*px; let ch=false;
+  for(let fc=0;fc<6;fc++){ for(let v=0;v<N;v++) for(let u=0;u<N;u++){ const P=eroPt(fc,u,v,b); const dx=P[0]-hp[0], dy=P[1]-hp[1], dz=P[2]-hp[2]; if(Math.abs(dx)>R2||Math.abs(dy)>R2||Math.abs(dz)>R2) continue;
+    const i=fc*10000+v*100+u; const dd=Math.hypot(dx,dy,dz)/px+eroHash(i)*N*0.14; if(dd>=r) continue;
+    const lv=r-dd>N*0.4?3:r-dd>N*0.17?2:1; if(lv>ERO.depth[i]){ if(!ERO.depth[i]) fresh.push(i); ERO.depth[i]=lv; const o=(v*600+fc*N+u)*4; ERO.mask[o]=lv; ERO.mask[o+3]=255; ch=true; } } }
   if(ch) eroTex.needsUpdate=true; }
 // bits that came off fall away, in their own colours
-function eroChips(dt,b){ ERO.chipT-=dt; if(ERO.chipT>0||!ERO.fresh.length) return; ERO.chipT=0.05; const t=MATS[b.m].t, px=b.s*C/32;
-  for(let n=0;n<3&&ERO.fresh.length;n++){ if(PARTS.length>260) break; const i=ERO.fresh.splice((Math.random()*ERO.fresh.length)|0,1)[0], fc=(i/1024)|0, v=((i%1024)/32)|0, u=i%32;
-    const tile=eroIn(fc===2?t[0]:fc===3?t[2]:t[1]), d=ERO.img[tile], o=((31-v)*32+u)*4, col=d?(d[o]<<16)|(d[o+1]<<8)|d[o+2]:matCol(b.m);
+function eroChips(dt,b){ ERO.chipT-=dt; if(ERO.chipT>0||!ERO.fresh.length) return; ERO.chipT=0.05; const t=MATS[b.m].t, N=ERO.N, px=b.s*C/N;
+  for(let n=0;n<3&&ERO.fresh.length;n++){ if(PARTS.length>260) break; const i=ERO.fresh.splice((Math.random()*ERO.fresh.length)|0,1)[0], fc=(i/10000)|0, v=((i%10000)/100)|0, u=i%100;
+    const tile=eroIn(fc===2?t[0]:fc===3?t[2]:t[1]), d=ERO.img[tile], o=((N-1-v)*N+u)*4, col=d?(d[o]<<16)|(d[o+1]<<8)|d[o+2]:matCol(b.m);
     const P=eroPt(fc,u,v,b), sy=b.sy||b.s, lp=new THREE.Vector3(P[0]/b.s-.5,P[1]/sy-.5,P[2]/b.s-.5); eroMesh.localToWorld(lp);
     const nrm=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]][fc], dir=new THREE.Vector3(...nrm).applyEuler(eroMesh.rotation);
-    const mt=new THREE.MeshLambertMaterial({color:col,transparent:true}); const ob=new THREE.Mesh(partGeo,mt); ob.scale.setScalar(Math.max(0.012,px*(1+Math.random()*1.5))); ob.position.copy(lp).addScaledVector(dir,px); scene.add(ob);
+    const mt=new THREE.MeshLambertMaterial({color:col,transparent:true}); const ob=new THREE.Mesh(partGeo,mt); ob.scale.setScalar(px*(1+Math.random()*1.5)); ob.position.copy(lp).addScaledVector(dir,px); scene.add(ob);
     PARTS.push({o:ob,v:[dir.x*1.2+(Math.random()-.5)*.8,dir.y*1.2+Math.random()*1.2,dir.z*1.2+(Math.random()-.5)*.8],t:0,life:0.5+Math.random()*0.5}); } }
 
 function HARD(m){ const M=MATS[m]; if(M.k===1&&M.hard==null) return 0.08; if(M.hard!=null) return M.hard; if(m===6||m===27) return 0.35; if([1,2,4,17,20,WOOL].includes(m)) return 0.7; if([5,7,26,12,CRAFT,STUMP].includes(m)) return 1.6;
@@ -10984,7 +11015,10 @@ function voxFill(){ const {NX,NY,NZ,S}=VOX, d=VOX.data; d.fill(0);
       const i0=Math.max(0,Math.round((x0-ox)/S)), i1=Math.min(NX,Math.round((x1-ox)/S)), j0=Math.max(0,Math.round((y0-oy)/S)), j1=Math.min(NY,Math.round((y1-oy)/S)), k0=Math.max(0,Math.round((z0-oz)/S)), k1=Math.min(NZ,Math.round((z1-oz)/S));
       for(let k=k0;k<k1;k++) for(let j=j0;j<j1;j++){ const row=(k*NY+j)*NX; for(let i=i0;i<i1;i++) if(d[row+i]<v) d[row+i]=v; } } }
   // ground below the generated surface is solid too
-  for(let k=0;k<NZ;k++) for(let i=0;i<NX;i++){ const wx=ox+(i+.5)*S, wz=oz+(k+.5)*S; let h; try{ h=terrainCells(Math.floor(wx/C),Math.floor(wz/C))*C-1; }catch(e){ continue; } const jt=Math.min(NY,Math.floor((h-oy)/S)); for(let j=0;j<jt;j++){ const q=(k*NY+j)*NX+i; d[q]=255; } }
+  for(let k=0;k<NZ;k++) for(let i=0;i<NX;i++){ const wx=ox+(i+.5)*S, wz=oz+(k+.5)*S; let h; try{ h=terrainCells(Math.floor(wx/C),Math.floor(wz/C))*C-1; }catch(e){ continue; } let jt=Math.min(NY,Math.floor((h-oy)/S));
+    // never above the real ground of this column (dug paths, lower patches): no made-up rock in the open air darkening faces
+    if(jt>0&&!d[(k*NY+jt-1)*NX+i]){ for(let j=jt-2;j>=0;j--) if(d[(k*NY+j)*NX+i]){ jt=j; break; } }
+    for(let j=0;j<jt;j++){ const q=(k*NY+j)*NX+i; d[q]=255; } }
   VOX.tex.needsUpdate=true; uni.uVoxO.value.set(ox,oy,oz); VOX.dirty=false; }
 { const base=addBlock; addBlock=function(x,y,z,s,m){ const r=base.apply(this,arguments); if(!genMode) VOX.dirty=true; return r; }; }
 { const base=removeBlock; removeBlock=function(){ const r=base.apply(this,arguments); if(!genMode) VOX.dirty=true; return r; }; }
@@ -11440,7 +11474,7 @@ let BTILES={};
 function tilesRefresh(){ BTILES=Object.assign({},TILE_BASE,devLoad(TILE_LS)); }
 function tileDraw(i,px){ const bin=atob(px), d=new Uint8ClampedArray(bin.length); for(let j=0;j<bin.length;j++) d[j]=bin.charCodeAt(j);
   const c=document.createElement('canvas'); c.width=c.height=32; c.getContext('2d').putImageData(new ImageData(d,32,32),0,0);
-  for(const [cv,res] of [[atlasCv,TS],[ATLAS32.cv,32]]){ if(!cv) continue; const x=cv.getContext('2d'); x.imageSmoothingEnabled=false; x.clearRect((i%AC)*res,Math.floor(i/AC)*res,res,res); x.drawImage(c,0,0,32,32,(i%AC)*res,Math.floor(i/AC)*res,res,res); } }
+  for(const [cv,res] of [[atlasCv,TS],[ATLAS32.cv,32]]){ if(!cv) continue; const x=cv.getContext('2d'); x.imageSmoothingEnabled=false; x.clearRect((i%AC)*res,Math.floor(i/AC)*res,res,res); x.drawImage(c,0,0,32,32,(i%AC)*res,Math.floor(i/AC)*res,res,res); }  cmRedo(i,true); }
 function tilesApply(){ tilesRefresh(); for(const i in BTILES) try{ tileDraw(+i,BTILES[i]); }catch(e){} atlasTex.needsUpdate=true; }
 try{ tilesApply(); }catch(e){}
 const tileGet=i=>ATLAS32.cv.getContext('2d').getImageData((i%AC)*32,Math.floor(i/AC)*32,32,32);
@@ -13515,7 +13549,7 @@ function modsApply(){
   for(const m of act) for(const k in R){ const v=+((m.rules||{})[k]); if(isFinite(v)&&v>=0) R[k]*=v; } MODR=R;
   // textures: what the mods paint, over the game's own (put back when no mod paints it any more)
   const want={}; for(const m of act) for(const i in (m.tiles||{})) want[i]=m.tiles[i];
-  try{ for(const i of modTilesOn) if(!(i in want)&&MODTILE0[i]){ tileDraw(+i,MODTILE0[i]); }
+  try{ for(const i of modTilesOn) if(!(i in want)&&MODTILE0[i]){ tileDraw(+i,MODTILE0[i]); if(!(i in BTILES)) cmRedo(i,false); }
     for(const i in want){ if(!MODTILE0[i]&&!modTilesOn.has(i)) MODTILE0[i]=u8b64(new Uint8Array(tileGet(+i).data.buffer)); tileDraw(+i,want[i]); }
     modTilesOn=new Set(Object.keys(want)); atlasTex.needsUpdate=true; try{ paintMenuAtlas(); }catch(e){} }catch(e){ console.warn('mod tiles',e); } }
 // the starting bag of a new survival world: every mod's items
