@@ -714,7 +714,7 @@ const ATLAS32=drawAtlas(32); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32;     // t
 const TAVG=[]; { const d=ax.getImageData(0,0,TS*AC,TS*AC).data; for(let i=0;i<AC*AC;i++){ let r=0,g=0,b=0,n=0; const x0=(i%AC)*TS, y0=Math.floor(i/AC)*TS;
   for(let y=y0;y<y0+TS;y++)for(let x=x0;x<x0+TS;x++){ const o=(y*TS*AC+x)*4; if(d[o+3]>100){ r+=d[o];g+=d[o+1];b+=d[o+2];n++; } } TAVG.push(n?[r/n/255,g/n/255,b/n/255]:[1,1,1]); } }
 if(texRes!==32){ try{ const G=drawAtlas(texRes); atlasCv=G.cv; ax=G.ctx; TS=G.ts; }catch(e){ console.warn('atlas',e); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32; texRes=32; } }
-const atlasTex=new THREE.CanvasTexture(atlasCv); atlasTex.magFilter=THREE.NearestFilter; atlasTex.minFilter=THREE.NearestFilter; atlasTex.generateMipmaps=false;
+const atlasTex=new THREE.CanvasTexture(atlasCv); atlasTex.magFilter=THREE.NearestFilter; atlasTex.minFilter=THREE.NearestMipmapLinearFilter; atlasTex.generateMipmaps=true;   // crisp up close, its smaller copies far away (no shimmering)
 TAVG[1]=TAVG[2]; TAVG[14]=TAVG[2];
 const atlasURL=ATLAS32.cv.toDataURL(); try{ const im=new Image(); im.src=atlasURL; im.decode&&im.decode().catch(()=>{}); window.__atlasImg=im; }catch(e){} document.documentElement.style.setProperty('--atlas',`url(${atlasURL})`);   // one copy of the icon sheet for every icon (it used to be pasted into each one)
 // the icon sheet as a short blob: URL instead of a huge data: string, so every icon in the bag doesn't re-read ~100 KB of text on each style update
@@ -863,7 +863,7 @@ scene.add(clouds);
 
 const uni={uTime:{value:0},uShMap:{value:null},uShM:{value:new THREE.Matrix4()},uShOn:{value:1},uShTex:{value:1/2048},skyC:{value:new THREE.Vector3(0.64,0.72,0.84)},gndC:{value:new THREE.Vector3(0.46,0.42,0.36)},sunC:{value:new THREE.Vector3(0.78,0.72,0.6)},atlas:{value:atlasTex},sun:{value:SUN},fogCol:{value:SKY.clone()},fogNear:{value:24},fogFar:{value:46},uAut:{value:0},uDeep:{value:0},uHand:{value:new THREE.Vector4(0,0,0,0)}};
 uni.uLts={value:Array.from({length:8},()=>new THREE.Vector4())}; uni.uLtN={value:0}; uni.uLtC={value:Array.from({length:8},()=>new THREE.Vector3(1,.72,.42))};
-const blockMat=new THREE.ShaderMaterial({uniforms:uni,extensions:{derivatives:true},
+const blockMat=new THREE.ShaderMaterial({uniforms:uni,extensions:{derivatives:true,shaderTextureLOD:true},
 vertexShader:`attribute vec3 acol;attribute vec3 buv;attribute float tile;attribute float ao;attribute float dk;varying float vDk;varying vec3 vC;varying vec3 vN;varying vec3 vB;varying float vD;varying float vT;varying float vA;varying vec3 vL;varying vec3 vNL;varying vec3 vW;
 uniform float uTime;
 void main(){vW=(modelMatrix*vec4(position,1.0)).xyz;vC=acol;vL=position;vNL=normal;vB=buv;vT=tile;vA=ao;vDk=dk;vN=normalize(mat3(modelMatrix)*normal);vec3 ps=position;
@@ -885,11 +885,13 @@ float qShadow(vec3 N){ if(uShOn<0.5) return 1.0; vec4 sc=uShM*vec4(vW+N*0.035,1.
 uniform vec4 uLts[8];uniform vec3 uLtC[8];uniform float uLtN;uniform float uAut;uniform float uDeep;uniform vec4 uHand;uniform vec3 skyC;uniform vec3 gndC;uniform vec3 sunC;uniform sampler2D atlas;uniform vec3 sun;uniform vec3 fogCol;uniform float fogNear;uniform float fogFar;varying vec3 vC;varying vec3 vN;varying vec3 vB;varying float vD;varying float vT;varying float vA;varying vec3 vL;varying vec3 vNL;
 void main(){float col=mod(vT+0.5,${AC}.0)-0.5;float row=floor((vT+0.5)/${AC}.0);
 vec2 t;
-if(vB.z<0.0||abs(vT-6.0)<0.5){t=vB.xy;}
-else{vec3 p=vL-vNL*0.001;vec3 n=abs(vNL);
- vec2 w=n.x>0.5?vec2(p.z,p.y):(n.y>0.5?vec2(p.x,p.z):vec2(p.x,p.y));
- t=fract(w);
- if(abs(vT-1.0)<0.5||abs(vT-14.0)<0.5){t.y=1.0-min((1.0-vB.y)*vB.z*0.2,0.999);}}
+// every block shows its whole texture, whatever its size (20 cm or 1 m: the same picture)
+t=vB.xy;
+// how fast the texture moves across the screen, from the face's own world position (smooth across neighbouring blocks)
+vec2 tGx, tGy;
+if(vB.z>0.0){ vec3 nn=abs(vNL); vec2 wf=nn.x>0.5?vec2(vL.z,vL.y):(nn.y>0.5?vec2(vL.x,vL.z):vec2(vL.x,vL.y)); float bs=vB.z*${C};
+  tGx=dFdx(wf)/bs; tGy=dFdy(wf)/bs; } else { tGx=dFdx(t); tGy=dFdy(t); }
+float gL=max(length(tGx),length(tGy)); if(gL>0.6){ tGx*=0.6/gL; tGy*=0.6/gL; }   // never below a 2-pixel copy (tiles stay apart)
 t=clamp(t,0.001,0.999);
 bool lf=abs(vT-7.0)<0.5||abs(vT-28.0)<0.5;
 float relief=0.0; vec3 bumpN=vec3(0.0); float pShadow=1.0, tAO=1.0;
@@ -898,32 +900,32 @@ if(!lf&&vB.z>=0.0&&vD<RD){
   vec3 nl=abs(vNL); vec3 Ta=nl.x>0.5?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0), Ba=nl.y>0.5?vec3(0.0,0.0,1.0):vec3(0.0,1.0,0.0), Nf=normalize(vN);
   vec3 Vw=normalize(cameraPosition-vW); vec3 Vt=vec3(dot(Vw,Ta),dot(Vw,Ba),max(dot(Vw,Nf),0.12));
   float D=mix(0.035,0.16,uDeep); float NS=mix(10.0,28.0,uDeep); vec2 dUV=-Vt.xy/Vt.z*D/NS; float dep=0.0; vec2 uv=t;
-  for(int i=0;i<28;i++){ if(float(i)>=NS) break; vec2 q=(floor(clamp(uv,0.001,0.999)*32.0)+0.5)/32.0; float h=dot(texture2D(atlas,vec2((col+q.x)/${AC}.0,1.0-(row+1.0-q.y)/${AC}.0)).rgb,vec3(.3,.59,.11));
+  for(int i=0;i<28;i++){ if(float(i)>=NS) break; vec2 q=(floor(clamp(uv,0.001,0.999)*32.0)+0.5)/32.0; float h=dot(texture2DLodEXT(atlas,vec2((col+q.x)/${AC}.0,1.0-(row+1.0-q.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11));
     h=mix(h,smoothstep(0.15,0.75,h),uDeep);
     if(dep>=(1.0-h)*D) break; uv+=dUV; dep+=D/NS; }
   float fade=1.0-smoothstep(RD-6.0,RD,vD); t=mix(t,clamp(uv,0.001,0.999),fade); relief=dep/D*fade;
   // each texture pixel acts like a tiny block: its side facing a lower neighbour catches light, the other side shades
-  vec2 q=(floor(t*32.0)+0.5)/32.0; float hq=dot(texture2D(atlas,vec2((col+q.x)/${AC}.0,1.0-(row+1.0-q.y)/${AC}.0)).rgb,vec3(.3,.59,.11));
+  vec2 q=(floor(t*32.0)+0.5)/32.0; float hq=dot(texture2DLodEXT(atlas,vec2((col+q.x)/${AC}.0,1.0-(row+1.0-q.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11));
   vec2 qa=clamp(q+vec2(1.0/32.0,0.0),0.0,0.999), qb=clamp(q+vec2(0.0,1.0/32.0),0.0,0.999), qc=clamp(q-vec2(1.0/32.0,0.0),0.0,0.999), qd=clamp(q-vec2(0.0,1.0/32.0),0.0,0.999);
-  float ha=dot(texture2D(atlas,vec2((col+qa.x)/${AC}.0,1.0-(row+1.0-qa.y)/${AC}.0)).rgb,vec3(.3,.59,.11)), hb=dot(texture2D(atlas,vec2((col+qb.x)/${AC}.0,1.0-(row+1.0-qb.y)/${AC}.0)).rgb,vec3(.3,.59,.11));
+  float ha=dot(texture2DLodEXT(atlas,vec2((col+qa.x)/${AC}.0,1.0-(row+1.0-qa.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11)), hb=dot(texture2DLodEXT(atlas,vec2((col+qb.x)/${AC}.0,1.0-(row+1.0-qb.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11));
   vec2 f=fract(t*32.0); float ex=smoothstep(0.75,1.0,f.x)*(hq-ha), ey=smoothstep(0.75,1.0,f.y)*(hq-hb);
   bumpN=(Ta*ex+Ba*ey)*mix(3.5,9.0,uDeep)*fade;
   if(uDeep>0.5){
     // ambient occlusion inside the texture: a pixel sitting lower than its neighbours gets darker
-    float hc=dot(texture2D(atlas,vec2((col+qc.x)/${AC}.0,1.0-(row+1.0-qc.y)/${AC}.0)).rgb,vec3(.3,.59,.11)), hd=dot(texture2D(atlas,vec2((col+qd.x)/${AC}.0,1.0-(row+1.0-qd.y)/${AC}.0)).rgb,vec3(.3,.59,.11));
+    float hc=dot(texture2DLodEXT(atlas,vec2((col+qc.x)/${AC}.0,1.0-(row+1.0-qc.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11)), hd=dot(texture2DLodEXT(atlas,vec2((col+qd.x)/${AC}.0,1.0-(row+1.0-qd.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11));
     float nb=(ha+hb+hc+hd)*0.25; tAO=mix(1.0,clamp(1.0-(nb-hq)*3.4,0.35,1.0),fade);
     // self shadow: march from the found point toward the sun; if a taller pixel is in the way, it is in shade
     vec3 Ls=vec3(dot(sun,Ta),dot(sun,Ba),dot(sun,Nf));
     if(Ls.z>0.05){ vec2 sd=Ls.xy/Ls.z*D/12.0; vec2 su=t; float sdp=dep;
-      for(int i=0;i<12;i++){ su+=sd; sdp-=D/12.0; if(sdp<=0.0) break; vec2 sq=(floor(clamp(su,0.001,0.999)*32.0)+0.5)/32.0; float sh2=dot(texture2D(atlas,vec2((col+sq.x)/${AC}.0,1.0-(row+1.0-sq.y)/${AC}.0)).rgb,vec3(.3,.59,.11)); sh2=smoothstep(0.15,0.75,sh2);
+      for(int i=0;i<12;i++){ su+=sd; sdp-=D/12.0; if(sdp<=0.0) break; vec2 sq=(floor(clamp(su,0.001,0.999)*32.0)+0.5)/32.0; float sh2=dot(texture2DLodEXT(atlas,vec2((col+sq.x)/${AC}.0,1.0-(row+1.0-sq.y)/${AC}.0),0.0).rgb,vec3(.3,.59,.11)); sh2=smoothstep(0.15,0.75,sh2);
         if((1.0-sh2)*D<sdp-0.002){ pShadow=0.5; break; } }
       pShadow=mix(1.0,pShadow,fade); } } }
-vec4 tx=texture2D(atlas,vec2((col+t.x)/${AC}.0,1.0-(row+1.0-t.y)/${AC}.0));if(tx.a<0.5)discard;
+vec4 tx=texture2DGradEXT(atlas,vec2((col+t.x)/${AC}.0,1.0-(row+1.0-t.y)/${AC}.0),vec2(tGx.x,-tGx.y)/${AC}.0,vec2(tGy.x,-tGy.y)/${AC}.0);if(tx.a<0.5)discard;
 // clean look far away: tiny texels melt into the tile's own average colour instead of flickering noise
 bool gr=vT<1.5||abs(vT-13.0)<0.5||abs(vT-14.0)<0.5;
 float gmk=0.0;
 if(gr){ float gm=smoothstep(0.02,0.1,tx.g-max(tx.r,tx.b)); gmk=gm; tx.rgb=mix(tx.rgb,clamp(tx.rgb*vC,0.0,1.0),gm); }
-else { float k=clamp(length(fwidth(vW))*32.0-0.6,0.0,1.0); tx.rgb=mix(tx.rgb,vC,k*0.85); }
+else { float k=clamp(gL*32.0-0.6,0.0,1.0); tx.rgb=mix(tx.rgb,vC,k*0.85); }
 vec3 base=gr?tx.rgb:mix(tx.rgb,vC,lf?0.06:0.08); base*=1.0-relief*mix(0.28,0.45,uDeep); base*=tAO;
 if(lf){ vec3 q=floor(vW*1.6); float h=fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453); base*=mix(vec3(0.86,0.92,0.8),vec3(1.12,1.1,0.86),h); }
 if(uAut>0.0){ float l0=dot(base,vec3(.3,.59,.11));
@@ -1269,7 +1271,7 @@ function stumpModel(g,b){
   const F=[[[1,0,0],[[1,0,0],[1,1,0],[1,1,1],[1,0,1]]],[[-1,0,0],[[0,0,1],[0,1,1],[0,1,0],[0,0,0]]],[[0,1,0],[[0,1,0],[0,1,1],[1,1,1],[1,1,0]]],[[0,-1,0],[[0,0,1],[0,0,0],[1,0,0],[1,0,1]]],[[0,0,1],[[1,0,1],[1,1,1],[0,1,1],[0,0,1]]],[[0,0,-1],[[0,0,0],[0,1,0],[1,1,0],[1,0,0]]]];
   for(const [x,y,z,sx,sy,sz] of stumpLayout()){ const x0=cx+(x-sx/2)*e, y0=by+(y-sy/2)*e, z0=cz+(z-sz/2)*e;
     for(const [n,q] of F){ const tile=n[1]!==0?M.t[n[1]>0?0:2]:M.t[1];
-      for(const p of q){ pos.push(x0+p[0]*sx*e,y0+p[1]*sy*e,z0+p[2]*sz*e); nor.push(...n); col.push(...TAVG[tile]); bu.push(.5,.5,b.s); tl.push(tile); ao.push(3); }
+      for(const p of q){ pos.push(x0+p[0]*sx*e,y0+p[1]*sy*e,z0+p[2]*sz*e); nor.push(...n); col.push(...TAVG[tile]); bu.push(n[0]?p[2]:p[0],n[1]?p[2]:p[1],b.s*sx); tl.push(tile); ao.push(3); }
       ind.push(vc,vc+1,vc+2,vc,vc+2,vc+3); vc+=4; } }
   const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
   geo.setAttribute('acol',new THREE.Float32BufferAttribute(col,3)); geo.setAttribute('buv',new THREE.Float32BufferAttribute(bu,3)); geo.setAttribute('tile',new THREE.Float32BufferAttribute(tl,1)); geo.setAttribute('ao',new THREE.Float32BufferAttribute(ao,1)); geo.setIndex(ind); geo.computeBoundingSphere();
@@ -3815,7 +3817,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.77';
+const NET_VER='00.00.78';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -3999,7 +4001,8 @@ function buildGeoArrays(list,get,kindOf){
       const tri=(a,b2,c,tile)=>{ let A=tr(...a),Bv=tr(...b2),Cv=tr(...c); const u=[Bv[0]-A[0],Bv[1]-A[1],Bv[2]-A[2]], w=[Cv[0]-A[0],Cv[1]-A[1],Cv[2]-A[2]];
         let n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]]; const l=Math.hypot(...n)||1; n=n.map(v=>v/l);
         if(n[0]*(A[0]-cen[0])+n[1]*(A[1]-cen[1])+n[2]*(A[2]-cen[2])<0){ const t=Bv; Bv=Cv; Cv=t; n=n.map(v=>-v); }
-        for(const Q of [A,Bv,Cv]){ pos.push(Q[0],Q[1],Q[2]); nor.push(n[0],n[1],n[2]); col.push(...TAVG[tile]); bu.push(.5,.5,b.s); tl.push(tile); ao.push(3); }
+        const an=[Math.abs(n[0]),Math.abs(n[1]),Math.abs(n[2])], fu=an[0]>=an[1]&&an[0]>=an[2]?[2,1]:an[1]>=an[2]?[0,2]:[0,1], O=[ox,oy,oz];   // its texture laid on like a block face
+        for(const Q of [A,Bv,Cv]){ pos.push(Q[0],Q[1],Q[2]); nor.push(n[0],n[1],n[2]); col.push(...TAVG[tile]); bu.push((Q[fu[0]]-O[fu[0]])/sz,(Q[fu[1]]-O[fu[1]])/sz,b.s); tl.push(tile); ao.push(3); }
         IG[6].push(vc,vc+1,vc+2); vc+=3; };
       const quad=(a,b2,c,d,tile)=>{ tri(a,b2,c,tile); tri(a,c,d,tile); };
       const T0=Mw.t?Mw.t[0]:0, T1=Mw.t?Mw.t[1]:0, T2=Mw.t?Mw.t[2]:0;
@@ -5499,25 +5502,78 @@ const crackTex=[]; for(let k=0;k<6;k++){ const cv=document.createElement('canvas
 const crackMat=new THREE.MeshBasicMaterial({map:crackTex[0],transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
 const crack=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),crackMat); crack.visible=false; scene.add(crack);
 const MINE={key:null,t:0,need:1,tap:0}; let mineHeld=false, sheepCd=0;
+// ---- breaking a block eats it away pixel by pixel from where you hit it (its own texture pixels: 32 × 32 a face).
+// The hole grows from each hit spot, deeper in the middle, the bits fall off; let go before it breaks and it is whole again.
+const ERO={on:false,key:null,b:null,mask:new Uint8Array(192*32*4),depth:new Uint8Array(6*1024),img:null,chipT:0,fresh:[]};
+const eroTex=new THREE.DataTexture(ERO.mask,192,32,THREE.RGBAFormat); eroTex.magFilter=eroTex.minFilter=THREE.NearestFilter; eroTex.generateMipmaps=false; eroTex.needsUpdate=true;
+const eroMat=new THREE.ShaderMaterial({uniforms:{atlas:{value:atlasTex},uMask:{value:eroTex},uT:{value:new THREE.Vector3()},uH:{value:1},sun:{value:SUN}},
+  extensions:{derivatives:true,shaderTextureLOD:true},polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+  vertexShader:`varying vec3 vP;varying vec3 vN;varying vec3 vWN;void main(){vP=position+0.5;vN=normal;vWN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`uniform sampler2D atlas;uniform sampler2D uMask;uniform vec3 uT;uniform float uH;uniform vec3 sun;varying vec3 vP;varying vec3 vN;varying vec3 vWN;
+float dAt(float f,vec2 c){ if(c.x<0.0||c.y<0.0||c.x>31.0||c.y>31.0) return 0.0; return floor(texture2DLodEXT(uMask,vec2((f*32.0+c.x+0.5)/192.0,(c.y+0.5)/32.0),0.0).r*255.0+0.5); }
+void main(){ vec3 a=abs(vN); float f; vec2 uv; float tile;
+  if(a.x>=a.y&&a.x>=a.z){ f=vN.x>0.0?0.0:1.0; uv=vec2(vP.z,vP.y*uH); tile=uT.y; } else if(a.y>=a.z){ f=vN.y>0.0?2.0:3.0; uv=vec2(vP.x,vP.z); tile=vN.y>0.0?uT.x:uT.z; } else { f=vN.z>0.0?4.0:5.0; uv=vec2(vP.x,vP.y*uH); tile=uT.y; }
+  vec2 tc=clamp(floor(uv*32.0),0.0,31.0); float d=dAt(f,tc); if(d<0.5) discard;
+  vec2 q=(tc+0.5)/32.0; float col=mod(tile+0.5,${AC}.0)-0.5, row=floor((tile+0.5)/${AC}.0);
+  vec3 c=texture2DLodEXT(atlas,vec2((col+q.x)/${AC}.0,1.0-(row+1.0-q.y)/${AC}.0),0.0).rgb;
+  // the pit: the deeper the darker; its walls next to whole pixels: the one facing the light is lit, the other in shade
+  vec2 fr=fract(uv*32.0); float k=0.8-d*0.13;
+  float up=dAt(f,tc+vec2(0.0,1.0)), dn=dAt(f,tc-vec2(0.0,1.0)), lf=dAt(f,tc-vec2(1.0,0.0)), rt=dAt(f,tc+vec2(1.0,0.0));
+  float w=0.28;
+  if(up<d&&fr.y>1.0-w) k*=0.55; if(lf<d&&fr.x<w) k*=0.7; if(dn<d&&fr.y<w) k=min(1.0,k*1.35); if(rt<d&&fr.x>1.0-w) k=min(1.0,k*1.15);
+  float l=0.55+0.45*max(dot(normalize(vWN),sun),0.0);
+  gl_FragColor=vec4(c*k*l,1.0); }`});
+const eroMesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),eroMat); eroMesh.visible=false; scene.add(eroMesh);
+const _eroSeeThru={}; const eroSeeThru=i=>{ if(_eroSeeThru[i]!==undefined) return _eroSeeThru[i]; const d=tileGet(i).data; let n=0; for(let k=3;k<d.length;k+=4) if(d[k]<128) n++; return _eroSeeThru[i]=n>8; };
+const eroCube=b=>b&&!b.sh&&MATS[b.m]&&MATS[b.m].k===0&&MATS[b.m].t&&!isCarW(b.m)&&!MATS[b.m].t.some(eroSeeThru);
+// under grass is earth: a hole in a grass face shows earth
+const eroIn=i=>(i===0||i===1||i===13||i===14)?2:i;
+const eroHash=i=>{ let h=(i*2654435761)>>>0; h^=h>>>15; h=Math.imul(h,2246822519)>>>0; h^=h>>>13; return (h>>>0)/4294967296; };
+function eroClear(){ if(!ERO.on&&!ERO.key) return; ERO.on=false; ERO.key=null; ERO.b=null; ERO.fresh.length=0; ERO.depth.fill(0); ERO.mask.fill(0); eroTex.needsUpdate=true; eroMesh.visible=false; }
+function mineHide(){ crack.visible=false; eroClear(); }
+// the point of a face's pixel in the block (block cells), and back
+function eroPt(fc,u,v,b){ const s=b.s, sy=b.sy||b.s, U=(u+.5)/32*s, Vv=(v+.5)/32*s, ax=fc>>1, pos=(fc&1)===0;
+  if(ax===0) return [pos?s:0,Vv,U]; if(ax===1) return [U,pos?sy:0,Vv]; return [U,Vv,pos?s:0]; }
+function eroStart(key,b){ eroClear(); ERO.key=key; ERO.b=b; const t=MATS[b.m].t; ERO.img={}; for(const i of new Set(t.map(eroIn))) ERO.img[i]=tileGet(i).data; eroMat.uniforms.uT.value.set(eroIn(t[0]),eroIn(t[1]),eroIn(t[2])); eroMat.uniforms.uH.value=(b.sy||b.s)/b.s; }
+// the hit spot grows a hole: f = how far the breaking is (0..1)
+function eroGrow(f,b,hp){ const s=b.s, px=s/32, r=1.6+f*25, fresh=ERO.fresh; let ch=false;
+  for(let fc=0;fc<6;fc++) for(let v=0;v<32;v++) for(let u=0;u<32;u++){ const i=fc*1024+v*32+u; const P=eroPt(fc,u,v,b);
+    const dd=Math.hypot(P[0]-hp[0],P[1]-hp[1],P[2]-hp[2])/px+eroHash(i)*4.5; if(dd>=r) continue;
+    const lv=r-dd>13?3:r-dd>5.5?2:1; if(lv>ERO.depth[i]){ if(!ERO.depth[i]) fresh.push(i); ERO.depth[i]=lv; const o=(v*192+fc*32+u)*4; ERO.mask[o]=lv; ERO.mask[o+3]=255; ch=true; } }
+  if(ch) eroTex.needsUpdate=true; }
+// bits that came off fall away, in their own colours
+function eroChips(dt,b){ ERO.chipT-=dt; if(ERO.chipT>0||!ERO.fresh.length) return; ERO.chipT=0.05; const t=MATS[b.m].t, px=b.s*C/32;
+  for(let n=0;n<3&&ERO.fresh.length;n++){ if(PARTS.length>260) break; const i=ERO.fresh.splice((Math.random()*ERO.fresh.length)|0,1)[0], fc=(i/1024)|0, v=((i%1024)/32)|0, u=i%32;
+    const tile=eroIn(fc===2?t[0]:fc===3?t[2]:t[1]), d=ERO.img[tile], o=((31-v)*32+u)*4, col=d?(d[o]<<16)|(d[o+1]<<8)|d[o+2]:matCol(b.m);
+    const P=eroPt(fc,u,v,b), sy=b.sy||b.s, lp=new THREE.Vector3(P[0]/b.s-.5,P[1]/sy-.5,P[2]/b.s-.5); eroMesh.localToWorld(lp);
+    const nrm=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]][fc], dir=new THREE.Vector3(...nrm).applyEuler(eroMesh.rotation);
+    const mt=new THREE.MeshLambertMaterial({color:col,transparent:true}); const ob=new THREE.Mesh(partGeo,mt); ob.scale.setScalar(Math.max(0.012,px*(1+Math.random()*1.5))); ob.position.copy(lp).addScaledVector(dir,px); scene.add(ob);
+    PARTS.push({o:ob,v:[dir.x*1.2+(Math.random()-.5)*.8,dir.y*1.2+Math.random()*1.2,dir.z*1.2+(Math.random()-.5)*.8],t:0,life:0.5+Math.random()*0.5}); } }
+
 function HARD(m){ const M=MATS[m]; if(M.k===1&&M.hard==null) return 0.08; if(M.hard!=null) return M.hard; if(m===6||m===27) return 0.35; if([1,2,4,17,20,WOOL].includes(m)) return 0.7; if([5,7,26,12,CRAFT,STUMP].includes(m)) return 1.6;
   if([3,19,8,FURN,OVEN].includes(m)) return 2.6; if(isCon(m)) return 2.0; if(m===ORE) return 3.2; if(m===COALORE) return 2.8; if(m===CHEST) return 1.6; if(m===BED) return 0.6; if(m===TORCH||m===CROP0||m===CROP1||m===CROP2) return 0.05; if(m===DIAORE) return 4.2; if(m===9) return 3.6; if(m===LIFT) return 2; return 1.2; }
 const breakTime=b=>HARD(b.m)*(0.45+0.55*Math.min(5,b.s)/5)/toolMul(b.m);
 function stumpLocked(b){ if(!b||b.m!==STUMP) return false; for(let dz=0;dz<b.s;dz++)for(let dx=0;dx<b.s;dx++){ const id=getId(b.x+dx,b.y+b.s,b.z+dz); if(id){ const a=B(id), r=a&&a.px?B(a.ref):a; if(r&&r.m===5) return true; } } return false; }
 let lockToastT=0; const lockToast=()=>{ const n=performance.now(); if(n-lockToastT>1500){ lockToastT=n; toast('ما تقدر تكسر أصل الجذع والجذع فوقه، اقطع الجذع أول'); } };
 function breakPress(){ if(introLock()) return; if(AM.open){ ammoPick(AM.hi); return; } if(gunHeld()){ if(!GUN.def) gunTick(0); gunTrigger(true); return; } if(isEvent()||islLocked()){ evLockMsg(); return; } if((HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!V&&!REM){ fireRocket(); return; } if(GM==='s'&&!REM&&!(HOT[sel]&&(MATS[HOT[sel]].k===6||MATS[HOT[sel]].k===7))){ mineHeld=true; return; } doBreak(); }
-function breakRelease(){ GUN.trig=false; mineHeld=false; MINE.key=null; crack.visible=false; }
+function breakRelease(){ GUN.trig=false; mineHeld=false; MINE.key=null; mineHide(); }
 function mineTick(dt){
   sheepCd=Math.max(0,sheepCd-dt);
-  if(!mineHeld||V||state!=='play'){ MINE.key=null; crack.visible=false; return; }
-  const sh=sheepAim(); if(sh){ MINE.key=null; crack.visible=false; if(!sheepCd){ swing=0.25; hitSheep(sh); sheepCd=0.45; } return; }
-  if(!hit){ MINE.key=null; crack.visible=false; return; }
-  if(!hit.veh&&stumpLocked(hitBlock(hit))){ MINE.key=null; crack.visible=false; lockToast(); return; }
+  if(!mineHeld||V||state!=='play'){ MINE.key=null; mineHide(); return; }
+  const sh=sheepAim(); if(sh){ MINE.key=null; mineHide(); if(!sheepCd){ swing=0.25; hitSheep(sh); sheepCd=0.45; } return; }
+  if(!hit){ MINE.key=null; mineHide(); return; }
+  if(!hit.veh&&stumpLocked(hitBlock(hit))){ MINE.key=null; mineHide(); lockToast(); return; }
   const b=hitBlock(hit), key=(hit.veh?'v'+vehicles.indexOf(hit.veh)+':':'w')+hit.id+':'+b.m;
   if(MINE.key!==key){ MINE.key=key; MINE.t=0; MINE.need=breakTime(b); MINE.tap=0; }
   MINE.t+=dt*MODR.mine; MINE.tap-=dt; if(MINE.tap<=0){ MINE.tap=0.24; swing=0.25; snd.dig(b.m); const p=outline.position; puff(p.x,p.y,p.z,matCol(b.m),2,.05,1.2); }
-  const f=Math.min(1,MINE.t/MINE.need); crack.visible=true; crack.position.copy(outline.position); crack.rotation.copy(outline.rotation); crack.scale.copy(outline.scale).multiplyScalar(1.004);
-  const st=Math.min(5,f*6|0); if(crackMat.map!==crackTex[st]){ crackMat.map=crackTex[st]; crackMat.needsUpdate=true; }
-  if(MINE.t>=MINE.need){ MINE.key=null; crack.visible=false; breakDrop(); } }
+  const f=Math.min(1,MINE.t/MINE.need);
+  if(eroCube(b)&&hit.p){ crack.visible=false; if(ERO.key!==key) eroStart(key,b);
+    // the hit spot inside the block (block cells)
+    const hp=[hit.p[0]-b.x,hit.p[1]-b.y,hit.p[2]-b.z]; eroGrow(f,b,hp); ERO.on=true;
+    eroMesh.visible=true; eroMesh.position.copy(outline.position); eroMesh.rotation.copy(outline.rotation); eroMesh.scale.set(b.s*C*1.002,(b.sy||b.s)*C*1.002,b.s*C*1.002); eroChips(dt,b); }
+  else { eroClear(); crack.visible=true; crack.position.copy(outline.position); crack.rotation.copy(outline.rotation); crack.scale.copy(outline.scale).multiplyScalar(1.004);
+    const st=Math.min(5,f*6|0); if(crackMat.map!==crackTex[st]){ crackMat.map=crackTex[st]; crackMat.needsUpdate=true; } }
+  if(MINE.t>=MINE.need){ MINE.key=null; mineHide(); breakDrop(); } }
 function breakDrop(){
   const h=hit; if(!h) return; const b=hitBlock(h), veh=h.veh, pos=outline.position.clone(), whole=veh&&veh.whole, vlist=veh?[...veh.list]:null;
   doBreak();
@@ -7756,7 +7812,7 @@ async function islNetPlay(c,btn){ if(busy||ISLN.busy) return; ISLN.busy=true; co
   }catch(e){ toast(e==='bad'?'هذي الجزيرة من نسخة أحدث من لعبتك، حدّث اللعبة':islBad(String(e))); }
   finally{ ISLN.busy=false; if(btn&&btn.isConnected){ btn.disabled=false; btn.textContent=was; } } }
 async function islPublish(isl,btn){ if(!window.BFISL||ISLN.busy) return; const me=(()=>{ try{ return JSON.parse(window.BFISL.me()); }catch(e){ return {}; } })(); if(!me.uid){ toast(islBad('signin')); return; }
-  const save=localStorage.getItem('qitaa-w-'+isl.id); if(!save){ toast('ابنِ خريطة الجزيرة أول (عدّلها واحفظ)'); return; }
+  const save=localStorage.getItem('qitaa-w-'+isl.id)||'';   // no map saved yet: players get it made from its seed, like a new world
   ISLN.busy=true; const was=btn&&btn.textContent; if(btn){ btn.disabled=true; btn.textContent='جارِ النشر…'; }
   try{ const data={v:1,isl:{name:isl.name,desc:isl.desc||'',mode:isl.mode,build:!!isl.build,gv:isl.gv,seed:isl.seed,size:isl.size,menus:isl.menus||{},sp:isl.sp||null},save};
     const r=JSON.parse(await window.BFISL.publish(JSON.stringify({title:isl.name,desc:isl.desc||'',mode:isl.mode}),JSON.stringify(data),isl.pub||''));
@@ -10535,7 +10591,7 @@ window.__portalGen=function(ch){ const ps=portalSite(); if(!ps) return; const ox
 const pzMsg=()=>{ const n=performance.now(); if(n-(pzMsg.t||0)>1600){ pzMsg.t=n; toast('🛡️ منطقة البوابة النجمية محمية: ما تقدر تكسر أو تبني فيها'); } };
 const hitInZone=()=>{ if(!hit||hit.veh) return false; const b=hitBlock(hit); return !!b&&inPortalZone((b.x+b.s/2)*C,(b.z+b.s/2)*C); };
 { const base=doBreak; doBreak=function(){ if(!V&&!REM&&hitInZone()&&!sheepAim()){ pzMsg(); return; } return base.apply(this,arguments); }; }
-{ const base=mineTick; mineTick=function(dt){ if(mineHeld&&!V&&state==='play'&&hitInZone()&&!sheepAim()){ MINE.key=null; crack.visible=false; pzMsg(); return; } return base.apply(this,arguments); }; }
+{ const base=mineTick; mineTick=function(dt){ if(mineHeld&&!V&&state==='play'&&hitInZone()&&!sheepAim()){ MINE.key=null; mineHide(); pzMsg(); return; } return base.apply(this,arguments); }; }
 { const base=doPlace0; doPlace0=function(){ if(!V&&hit&&!hit.veh&&hit.p){ const n=hit.n||[0,0,0], x=(hit.p[0]+n[0]*.5)*C, z=(hit.p[2]+n[2]*.5)*C; if(inPortalZone(x,z)||hitInZone()){ pzMsg(); return; } } return base.apply(this,arguments); }; }
 // the sockets
 function pSockBlocks(){ const ps=curPortal(); if(!ps) return null; const [ox,oz]=pOrigin(ps); const out=[];
