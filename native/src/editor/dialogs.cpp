@@ -78,6 +78,9 @@ world
   world.navigation.rebuild()     after the level changed (walls moved, built, broken); world.navigation.info
   world.setPostProcess({ vignette: 0.5, grain: 0.3, vhs: 0.6, chromatic: 0.2, scanlines: 0.3, saturation: 0.8, contrast: 1.1, temperature: -0.3, bloom: 2, tint: '#ffeedd' })
                                  camera effects (0..1; saturation / contrast / bloom 1 = as is); only what you give changes; null = all off. world.postProcess = now
+                                 also: autoExposure: true, exposureCompensation (EV), exposureMin / exposureMax (EV), adaptSpeed; depthOfField (0..1),
+                                 focusDistance, focusRange (m); motionBlur, sunShafts, lensFlare, sharpen; tonemapper: 'aces' | 'agx' | 'neutral' | 'none';
+                                 lift / gamma / gain: [r, g, b]; lut: 'Textures/Grade.png', lutAmount
   world.vars                     an object to keep your own values (score, ...)
   online (net.host / net.join): physics actors, cars, ragdolls and actors with Replicates are the same for every player by themselves;
     whoever spawns one with physics (or replicate: true) moves it; a player who gets in a car or grabs a box moves it; each player sees
@@ -119,7 +122,7 @@ world
   world.setGravity(-9.81)
   world.setSky({ sky: '#9ccbe6', fogColor: '#c4e4f1', fog: true, fogDensity: 0.006, skyLight: '#e6f2ff', groundLight: '#4a4636', ambient: 0.8, exposure: 1, fov: 75,
                  sun: { dir: [0.3, -0.8, 0.2], color: '#fff4e0', intensity: 2.4 } })   time of day and weather (any of them; dir points from the sun; colours also as [r, g, b])
-  world.setQuality({ msaa: 4, ssao: true, bloom: true, shadowDistance: 160 })   picture quality (a settings menu); shadowDistance 0 = no sun shadows
+  world.setQuality({ aa: 'taa', msaa: 4, ssao: true, bloom: true, shadowDistance: 160 })   picture quality (a settings menu); aa: 'off' | 'fxaa' | 'msaa' | 'taa'; shadowDistance 0 = no sun shadows
   world.setSky({ skyTop: '#3d8fd6', sunDisc: '#fff4c9', sunSize: 0.035, moon: 1, stars: 0.8 })   a sky drawn behind everything: top colour (sky = the horizon),
                                  the sun's disc and glow where the sun is, the moon opposite it, stars (0 .. 1)
   voxels.solidAt(x, y, z)  voxels.boxSolid([x0, y0, z0], [x1, y1, z1])   is something solid there (a box: any of it)
@@ -361,8 +364,11 @@ static const char* DOCS_TEXT = R"(PREMIUM ENGINE - QUICK START
 5d. AI: characters walk on the level's floors with self.moveTo (scripts) or AI Move To / AI Move To Actor (Blueprints): round walls,
    up ramps and stairs, following the player. The floors come from the still meshes with collision; World Settings > Navigation sets
    the characters' size, step and slope. Show > Navigation (P) shows where they can walk.
-5c. Camera effects: World Settings > Post Process - vignette, film grain, chromatic aberration, VHS tape, scanlines, saturation, contrast,
-   temperature, bloom, tint (Found Footage and Cinematic presets). Scripts: world.setPostProcess; Blueprints: Set Camera Effect.
+5c. Camera effects: World Settings > Post Process - auto exposure (eye adaptation), depth of field (bokeh), motion blur, sun shafts,
+   lens flare, bloom, tonemapper (ACES, AgX, Neutral), lift / gamma / gain, colour lookup tables (Export Neutral LUT, grade it, pick it),
+   sharpen, vignette, film grain, chromatic aberration, VHS tape, scanlines, saturation, contrast, temperature, tint (Found Footage,
+   Cinematic and Realistic presets). Edges: Project Settings > Rendering > Anti-Aliasing (FXAA, MSAA, TAA).
+   Scripts: world.setPostProcess, world.setQuality; Blueprints: Set Camera Effect.
 6. Scripts: Tools > New Script, or Details > Script > New Script. Press F7 to compile. See Help > Script API Reference.
 7. Press Play (Alt+P) to play in the viewport. Esc stops. Shift+F1 frees the mouse.
 8. Platforms > Windows / Linux / macOS packages the game for that system in Documents\PremiumEngine\Builds (Linux and macOS: a zip to share,
@@ -447,6 +453,10 @@ void Editor::drawDialogs() {
     ImGui::SeparatorText("Maps & Modes");
     ImGui::Text("Game Default Map"); ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##sl", P.startLevel.c_str())) { for (auto& [ln, lv] : P.levels) if (ImGui::Selectable(ln.c_str(), ln == P.startLevel)) { P.startLevel = ln; ch = true; } ImGui::EndCombo(); }
+    ImGui::SeparatorText("Rendering");
+    { ImGui::Text("Anti-Aliasing Method"); ImGui::SetNextItemWidth(-1); const char* L[] = {"None", "FXAA (fast)", "MSAA (sharp, 4x)", "TAA (temporal: smoothest, like Unreal)"}; const char* K[] = {"off", "fxaa", "msaa", "taa"};
+      int cur = Renderer::aaFromName(P.antiAliasing, Renderer::AA_MSAA); if (ImGui::Combo("##aa", &cur, L, 4)) { P.antiAliasing = K[cur]; ch = true; }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("How edges are smoothed, in the viewport and the packaged game. TAA also calms shimmering\nand noise (foliage, shadows, ambient occlusion); games can change it (world.setQuality({ aa: 'taa' })."); }
     ImGui::SeparatorText("Packaging"); ImGui::TextWrapped("Windows: %s\\%s\\Windows\\%s.exe", buildsDir().c_str(), sanitizeName(P.name).c_str(), sanitizeName(P.name).c_str());
     ImGui::TextDisabled("Template: %s   Engine: %s   File: %s", P.templ.c_str(), PGE_VERSION, P.path.c_str());
     if (ch) { touch(); SDL_SetWindowTitle(win.win, (P.name + " - Premium Engine").c_str()); }

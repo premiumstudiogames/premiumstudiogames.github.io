@@ -6,7 +6,8 @@ Premium Engine for Windows, Linux and macOS (experimental). Unzip and run Premiu
 - Play in the editor, package games for Windows (.exe), Linux and macOS (.app) from any of the three
 - Models: glTF 2.0 (.glb / .gltf) with their materials, textures, skeletons and animations - drop them on the window
 - Materials with textures: base colour, normal, roughness, metallic, ambient occlusion, emissive; tiling, world aligned, masked
-- Camera effects (post process): vignette, film grain, chromatic aberration, VHS tape, scanlines, saturation, contrast, temperature, bloom, tint
+- Camera effects (post process): auto exposure (eye adaptation), depth of field (bokeh), motion blur (camera and moving things), sun shafts, lens flare, bloom, tonemappers (ACES, AgX, Neutral), lift / gamma / gain, colour lookup tables (LUT), sharpen, vignette, film grain, chromatic aberration, VHS tape, scanlines, saturation, contrast, temperature, tint
+- Anti-aliasing: TAA (temporal, with motion vectors), MSAA, FXAA (Project Settings > Rendering; the player's pause menu)
 - Reflections: Sphere Reflection Capture actors (shiny floors, metal, glass reflect the room)
 - AI navigation: characters walk round walls, up ramps and stairs, follow the player (scripts: moveTo, Blueprints: AI Move To); Show > Navigation
 - Landscape: big outdoor ground - sculpt (raise, lower, smooth, flatten, noise, hills) and paint 4 layers with the mouse; it collides and AI walks on it

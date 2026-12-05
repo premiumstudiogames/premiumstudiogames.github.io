@@ -327,8 +327,64 @@ int main(int argc, char** argv) {
             check(crc && (mode & 0777) == 0755 && data && (tg != "macOS" || plist), "…" + fs::u8path(ed.packageZip).filename().u8string() + ": " + std::to_string(zs.size()) + " files, the program executable (" + std::to_string(mode & 0777) + " octal " + [&] { char b[8]; std::snprintf(b, 8, "%o", mode & 0777); return std::string(b); }() + ")" + (tg == "macOS" ? ", an app with Info.plist" : ""));
             if (tg == "Linux") { std::vector<pge::ZipEntry> z2 = zs; bool sh = false; for (auto& z : z2) if (z.name == nm + "/" + nm + ".sh") sh = (z.mode & 0777) == 0755; check(sh, "…and " + nm + ".sh to start it"); } }
         }
-        if (giWait < 0 && frame == -giWait + 8) {
+        // camera effects and anti-aliasing, each looked at in the viewport: edges smoother (less change from pixel to pixel), eye adaptation,
+        // depth of field, motion blur, a colour lookup table (one that swaps red and green turns the red wall green), sun shafts and lens flare
+        struct St { double mean = 0, grad = 0, steps = 0, mids = 0; };   // steps: hard edges; mids: pixels part way across an edge (smoothed)
+        auto stats = [&](const std::string& f) { St r; SDL_Surface* s0 = SDL_LoadBMP(f.c_str()); if (!s0) return r; SDL_Surface* s = SDL_ConvertSurfaceFormat(s0, SDL_PIXELFORMAT_RGBA32, 0); SDL_FreeSurface(s0); if (!s) return r;
+          auto L = [&](int x, int y) { const Uint8* q = (const Uint8*)s->pixels + y * s->pitch + x * 4; return 0.2126 * q[0] + 0.7152 * q[1] + 0.0722 * q[2]; }; long n = 0;
+          for (int y = std::max(ry + 30, 0); y < std::min(ry + rh - 5, s->h - 1); y++) for (int x = std::max(rx + 4, 0); x < std::min(rx + rw - 5, s->w - 1); x++) { double l = L(x, y); double gx = std::abs(L(x + 1, y) - l), gy = std::abs(L(x, y + 1) - l); r.mean += l; r.grad += gx + gy; r.steps += (gx > 40) + (gy > 40);
+            if (x > rx + 4 && y > ry + 30) { auto mid = [](double a, double b, double c) { return std::abs(b - a) > 6 && std::abs(b - c) > 6 && ((b > a && b < c) || (b < a && b > c)); };
+              r.mids += mid(L(x - 1, y), l, L(x + 1, y)) + mid(L(x, y - 1), l, L(x, y + 1)); }
+            n++; }
+          SDL_FreeSurface(s); if (n) { r.mean /= n; r.grad /= n; } return r; };
+        auto f2 = [](double v) { char b[32]; std::snprintf(b, sizeof b, "%.2f", v); return std::string(b); };
+        const int G0 = -giWait; static float keepYaw = 0, keepExpo = 1; static int keepMsaa = 4;
+        static pge::PostProcess dummyPQ; pge::PostProcess& PQ = giWait < 0 ? ed.L().world.post : dummyPQ;
+        if (giWait < 0 && frame == G0 + 8) { ed.wPackage = false; ed.sel.clear(); ed.showGrid = false; ed.showIcons = false; ed.aaForced = true; ed.R.quality.aa = pge::Renderer::AA_OFF; PQ = pge::PostProcess(); keepYaw = ed.camYaw; keepExpo = ed.L().world.exposure; ed.shotFile = mtest + "/pfx-off.bmp"; }
+        if (giWait < 0 && frame == G0 + 10) { keepMsaa = ed.R.quality.msaa; ed.R.quality.msaa = 4; ed.R.quality.aa = pge::Renderer::AA_MSAA; ed.shotFile = mtest + "/pfx-msaa.bmp"; }
+        if (giWait < 0 && frame == G0 + 12) { ed.R.quality.aa = pge::Renderer::AA_FXAA; ed.shotFile = mtest + "/pfx-fxaa.bmp"; }
+        if (giWait < 0 && frame == G0 + 14) ed.R.quality.aa = pge::Renderer::AA_TAA;
+        if (giWait < 0 && frame == G0 + 24) ed.shotFile = mtest + "/pfx-taa.bmp";
+        if (giWait < 0 && frame == G0 + 26) { St off = stats(mtest + "/pfx-off.bmp"), ms = stats(mtest + "/pfx-msaa.bmp"), fx = stats(mtest + "/pfx-fxaa.bmp"), ta = stats(mtest + "/pfx-taa.bmp");
+          check(ms.mids > off.mids * 1.25, "Anti-aliasing: MSAA smooths the edges (" + f2(off.mids) + " → " + f2(ms.mids) + " pixels part way across them)");
+          check(fx.mids > off.mids * 1.25, "…FXAA smooths them (" + f2(fx.mids) + ")"); check(ta.mids > off.mids * 1.25, "…TAA smooths them (" + f2(ta.mids) + ")");
+          check(std::abs(ta.mean - off.mean) < off.mean * 0.06 + 1, "…TAA keeps the picture as bright (" + f2(off.mean) + " → " + f2(ta.mean) + ")");
+          ed.R.quality.aa = pge::Renderer::AA_MSAA; PQ.tonemapper = 1; ed.shotFile = mtest + "/pfx-agx.bmp"; }
+        if (giWait < 0 && frame == G0 + 28) { double dd = 0; cornerLum(mtest + "/pfx-agx.bmp", &dd, mtest + "/pfx-msaa.bmp"); check(dd > 1.0, "Tonemapper: AgX changes how light is shown (" + f2(dd) + " per pixel)");
+          PQ.tonemapper = 0; ed.L().world.exposure = keepExpo * 0.2f; ed.shotFile = mtest + "/pfx-dark.bmp"; }
+        if (giWait < 0 && frame == G0 + 30) PQ.autoExposure = 1;
+        if (giWait < 0 && frame == G0 + 33) ed.shotFile = mtest + "/pfx-ae.bmp";
+        if (giWait < 0 && frame == G0 + 35) { St d = stats(mtest + "/pfx-dark.bmp"), a = stats(mtest + "/pfx-ae.bmp");
+          check(a.mean > d.mean * 1.3, "Auto Exposure: a dark picture is brightened by the eyes (" + f2(d.mean) + " → " + f2(a.mean) + ", as set: " + f2(stats(mtest + "/pfx-msaa.bmp").mean) + ")");
+          ed.L().world.exposure = keepExpo; PQ = pge::PostProcess(); PQ.dof = 1; PQ.focusDistance = 0.3f; PQ.focusRange = 0; }
+        if (giWait < 0 && frame == G0 + 37) ed.shotFile = mtest + "/pfx-dof.bmp";
+        if (giWait < 0 && frame == G0 + 39) { St m = stats(mtest + "/pfx-msaa.bmp"), d = stats(mtest + "/pfx-dof.bmp"); check(d.steps < m.steps * 0.3, "Depth of Field: what is away from the focus is blurred (" + f2(m.steps) + " → " + f2(d.steps) + " hard edges)");
+          PQ = pge::PostProcess(); PQ.motionBlur = 1; }
+        if (giWait < 0 && frame >= G0 + 39 && frame <= G0 + 52) ed.camYaw += 0.03f;
+        if (giWait < 0 && frame == G0 + 44) ed.shotFile = mtest + "/pfx-mb.bmp";
+        if (giWait < 0 && frame == G0 + 46) PQ.motionBlur = 0;
+        if (giWait < 0 && frame == G0 + 50) ed.shotFile = mtest + "/pfx-rot.bmp";
+        if (giWait < 0 && frame == G0 + 53) { St a = stats(mtest + "/pfx-rot.bmp"), b = stats(mtest + "/pfx-mb.bmp"); check(b.steps < a.steps * 0.5, "Motion Blur: the camera turning smears the picture (" + f2(a.steps) + " → " + f2(b.steps) + " hard edges)");
+          ed.camYaw = keepYaw; PQ = pge::PostProcess();
+          fs::path tx = fs::u8path(ed.P.path).parent_path() / "Textures"; std::error_code ec; fs::create_directories(tx, ec);
+          SDL_Surface* lut = SDL_CreateRGBSurfaceWithFormat(0, 1024, 32, 32, SDL_PIXELFORMAT_RGBA32);   // red and green swapped
+          for (int y = 0; y < 32; y++) for (int x = 0; x < 1024; x++) { Uint8* q = (Uint8*)lut->pixels + y * lut->pitch + x * 4; int r = x % 32, b = x / 32, g = y;
+            q[0] = (Uint8)(g * 255 / 31); q[1] = (Uint8)(r * 255 / 31); q[2] = (Uint8)(b * 255 / 31); q[3] = 255; }
+          SDL_SaveBMP(lut, (tx / "SwapRG.bmp").u8string().c_str()); SDL_FreeSurface(lut); PQ.lut = "Textures/SwapRG.bmp"; }
+        if (giWait < 0 && frame == G0 + 55) ed.shotFile = mtest + "/pfx-lut.bmp";
+        if (giWait < 0 && frame == G0 + 57) { Px a = look(mtest + "/pfx-msaa.bmp"), b = look(mtest + "/pfx-lut.bmp");
+          check(b.green > a.green + 1500 && b.red < a.red, "Color Lookup (LUT): a table that swaps red and green turns the red wall green (" + std::to_string(a.green) + " → " + std::to_string(b.green) + " green px)");
+          ed.exportNeutralLut(); PQ.lut = "Textures/NeutralLUT.png"; }
+        if (giWait < 0 && frame == G0 + 59) ed.shotFile = mtest + "/pfx-lutn.bmp";
+        if (giWait < 0 && frame == G0 + 61) { double dd = 0; cornerLum(mtest + "/pfx-lutn.bmp", &dd, mtest + "/pfx-msaa.bmp"); check(dd < 2.5, "…Export Neutral LUT: a table that changes nothing (" + f2(dd) + " per pixel)");
+          PQ = pge::PostProcess(); PQ.sunShafts = 2; PQ.lensFlare = 2; PQ.sharpen = 0.5f; PQ.lift = glm::vec3(0.02f); PQ.gain = glm::vec3(1.05f); }
+        if (giWait < 0 && frame == G0 + 63) ed.shotFile = mtest + "/pfx-shafts.bmp";
+        if (giWait < 0 && frame == G0 + 65) { St a = stats(mtest + "/pfx-shafts.bmp"); check(a.mean > 5 && a.mean < 250 && std::isfinite(a.mean), "Sun shafts, lens flare, sharpen, lift / gain: a picture (" + f2(a.mean) + ")");
+          { pge::Level lv; lv.world.post = PQ; lv.world.post.lut = "Textures/X.png"; pge::Level back; check(pge::levelFromJson(pge::levelToJson(lv), back) && back.world.post.sunShafts == 2 && back.world.post.lift == glm::vec3(0.02f) && back.world.post.lut == "Textures/X.png", "…kept with the level"); }
+          PQ = pge::PostProcess(); ed.aaForced = false; ed.R.quality.msaa = keepMsaa; ed.showGrid = true; ed.showIcons = true; }
+        if (giWait < 0 && frame == -giWait + 68) {
           check(glGetError() == GL_NO_ERROR, "no OpenGL errors");
+          { std::string bad; for (auto& l : pge::logLines()) if (l.text.rfind("error: shader", 0) == 0 || l.text.rfind("error: program", 0) == 0) bad = l.text; check(bad.empty(), "every shader compiles " + bad); }
           std::ofstream o(fs::u8path(mtest + "/model-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; for (auto& l : pge::logLines()) o << "[" << l.time << "] " << l.text << "\n"; break; }
         if (landCheckAt && frame > landCheckAt + 6000) { check(false, "the gameplay part finished in time"); std::ofstream o(fs::u8path(mtest + "/model-result.txt")); o << "FAIL\n" << log; break; }
       }

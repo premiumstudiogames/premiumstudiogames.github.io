@@ -51,7 +51,9 @@ int main(int argc, char** argv) {
       R.quality.bloom = q.value("bloom", R.quality.bloom); R.quality.shadowDistance = q.value("shadowDistance", R.quality.shadowDistance); }
     if (!windowed) SDL_ShowCursor(SDL_DISABLE);
   }
-  if (low) { R.quality.msaa = 0; R.quality.ssao = false; R.quality.bloom = false; R.quality.shadowDistance = 40; }
+  R.quality.aa = Renderer::aaFromName(P.antiAliasing, Renderer::AA_MSAA);   // Project Settings > Rendering
+  if (console && cj.contains("quality") && cj["quality"].is_object() && cj["quality"].contains("aa") && cj["quality"]["aa"].is_string()) R.quality.aa = Renderer::aaFromName(cj["quality"]["aa"].get<std::string>(), R.quality.aa);
+  if (low) { R.quality.aa = Renderer::AA_OFF; R.quality.msaa = 0; R.quality.ssao = false; R.quality.bloom = false; R.quality.shadowDistance = 40; }
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;   // the pause menu works with a controller
   Game G(P, P.startLevel); G.setConsole(console); progress("starting the game"); if (!G.start()) { showError(P.name, "The start level could not be loaded.", W.win); closeWindow(W); return 1; }
   bool running = true, paused = false, focused = true; Uint64 last = SDL_GetPerformanceCounter(); size_t seenLog = 0; std::string lastError; double errorUntil = 0;
@@ -129,6 +131,7 @@ int main(int argc, char** argv) {
     if (!selftest.empty() || !drive.empty()) dt = 1.f / 60;
     if (!paused) G.update(dt); else G.netPump();   // playing together goes on behind the pause menu
     { static int qv = 0; int v; const std::string& q = G.quality(v); if (v != qv) { qv = v; nlohmann::json j = nlohmann::json::parse(q, nullptr, false);   // world.setQuality (the game's settings)
+        if (j.is_object() && j.contains("aa") && j["aa"].is_string()) R.quality.aa = Renderer::aaFromName(j["aa"].get<std::string>(), R.quality.aa);
         if (j.is_object()) { R.quality.msaa = j.value("msaa", R.quality.msaa); R.quality.ssao = j.value("ssao", R.quality.ssao); R.quality.bloom = j.value("bloom", R.quality.bloom); R.quality.shadowDistance = j.value("shadowDistance", R.quality.shadowDistance); } } }
     G.pauseSound(paused);   // the pause menu (or another window in front) stops the game's sounds where they are
     // the game's menus free the mouse while they are open, and take it back when they close
@@ -151,6 +154,8 @@ int main(int argc, char** argv) {
       if (ImGui::Button("Resume", bw)) { paused = false; lock(true); }
       if (ImGui::Button("Restart Level", bw)) { G.start(); paused = false; lock(true); }
       if (ImGui::Button((SDL_GetWindowFlags(W.win) & SDL_WINDOW_FULLSCREEN_DESKTOP) ? "Windowed (F11)" : "Full Screen (F11)", bw)) toggleFull();
+      { const char* L[] = {"Anti-Aliasing: Off", "Anti-Aliasing: FXAA", "Anti-Aliasing: MSAA", "Anti-Aliasing: TAA"}; ImGui::SetNextItemWidth(-1);   // the player's own choice for this run
+        if (ImGui::BeginCombo("##aa", L[std::clamp(R.quality.aa, 0, 3)])) { for (int i = 0; i < 4; i++) if (ImGui::Selectable(L[i], R.quality.aa == i)) R.quality.aa = i; ImGui::EndCombo(); } }
       if (ImGui::Button("Quit Game", bw)) running = false;
       ImGui::End();
     }

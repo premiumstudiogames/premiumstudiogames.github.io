@@ -749,15 +749,26 @@ void Game::setSky(const std::string& js) {
   num(j, "fogDensity", w.fogDensity); num(j, "ambient", w.ambient); num(j, "exposure", w.exposure); num(j, "fov", w.fov); if (j.contains("fog") && j["fog"].is_boolean()) w.fog = j["fog"].get<bool>();
   if (j.contains("post")) { PostProcess& q = w.post; const json& o = j["post"];
     if (o.is_string() && o.get<std::string>() == "reset") q = PostProcess();
-    else if (o.is_object()) { num(o, "vignette", q.vignette); num(o, "grain", q.grain); num(o, "chromatic", q.chromatic); num(o, "scanlines", q.scanlines); num(o, "vhs", q.vhs);
-      num(o, "saturation", q.saturation); num(o, "contrast", q.contrast); num(o, "temperature", q.temperature); num(o, "bloom", q.bloom); col(o, "tint", q.tint);
-      for (float* v : {&q.vignette, &q.grain, &q.chromatic, &q.scanlines, &q.vhs}) *v = glm::clamp(*v, 0.f, 1.f); q.saturation = glm::clamp(q.saturation, 0.f, 3.f); q.contrast = glm::clamp(q.contrast, 0.f, 3.f);
-      q.temperature = glm::clamp(q.temperature, -1.f, 1.f); q.bloom = glm::clamp(q.bloom, 0.f, 10.f); } }
+    else if (o.is_object()) {
+#define PGE_PF(m, k, d, lo, hi) num(o, k, q.m);
+#define PGE_PV(m, k, d) if (o.contains(k)) q.m = vecOrColor(o, k, q.m);
+      PGE_POST_FLOATS(PGE_PF) PGE_POST_VECS(PGE_PV)
+#undef PGE_PF
+#undef PGE_PV
+      if (o.contains("lut") && o["lut"].is_string()) q.lut = o["lut"].get<std::string>();
+      if (o.contains("tonemapper") && o["tonemapper"].is_string()) { std::string t = o["tonemapper"].get<std::string>(); for (auto& ch : t) ch = (char)std::tolower((unsigned char)ch);
+        q.tonemapper = t == "agx" ? 1.f : t == "neutral" ? 2.f : t == "none" || t == "linear" ? 3.f : 0.f; }
+      for (const char* k : {"autoExposure"}) if (o.contains(k) && o[k].is_boolean()) q.autoExposure = o[k].get<bool>() ? 1.f : 0.f;
+      q.clampAll(); } }
   if (j.contains("sun") && j["sun"].is_object()) { const json& o = j["sun"]; glm::vec3 d = sunDir_; col(o, "dir", d); if (glm::length(d) > 1e-4f) sunDir_ = glm::normalize(d);
     col(o, "color", sunColor_); num(o, "intensity", sunInt_); sunSet_ = true; w.sunDiscDir = -sunDir_; } }
-std::string Game::postGet() { const PostProcess& q = level_.world.post;
-  return json{{"vignette", q.vignette}, {"grain", q.grain}, {"chromatic", q.chromatic}, {"scanlines", q.scanlines}, {"vhs", q.vhs}, {"saturation", q.saturation}, {"contrast", q.contrast},
-    {"temperature", q.temperature}, {"bloom", q.bloom}, {"tint", colorHex(q.tint)}}.dump(); }
+std::string Game::postGet() { const PostProcess& q = level_.world.post; json o = json::object();
+#define PGE_PF(m, k, d, lo, hi) o[k] = q.m;
+#define PGE_PV(m, k, d) o[k] = std::string(k) == "tint" ? json(colorHex(q.m)) : json::array({q.m.x, q.m.y, q.m.z});
+  PGE_POST_FLOATS(PGE_PF) PGE_POST_VECS(PGE_PV)
+#undef PGE_PF
+#undef PGE_PV
+  o["lut"] = q.lut; return o.dump(); }
 std::string Game::createVoxels(const std::string& opts) {
   if (vox_) { if (ui_) ui_->setVoxels(nullptr); vox_.reset(); voxHold_ = false; }   // a new block world replaces the old one (another saved world)
   json o = json::object(); try { o = json::parse(opts); if (!o.is_object()) o = json::object(); } catch (...) { return "voxels.create: options are not valid"; }

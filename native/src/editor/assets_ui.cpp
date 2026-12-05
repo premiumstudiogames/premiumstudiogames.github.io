@@ -12,6 +12,9 @@
 #include <set>
 #include <cstring>
 #include <cctype>
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
 
 namespace pge {
 namespace fs = std::filesystem;
@@ -72,6 +75,17 @@ void Editor::importDialog() {
   if (r.size() == 1) { cbFolder = isModelFile(r[0]) ? "Models" : "Textures"; wContent = true; }
 }
 
+// a colour lookup table that changes nothing (1024 x 32: 32 squares of red across, green down, blue square by square), for grading
+// in a photo editor: a screenshot with it pasted in, the colours changed, the LUT cut out and saved (Unity / Unreal's way)
+void Editor::exportNeutralLut() {
+  if (!hasProject || P.path.empty()) { notify("Save the project first (the LUT goes into its Textures folder)."); return; }
+  const int N = 32; std::vector<unsigned char> px((size_t)N * N * N * 3);
+  for (int g = 0; g < N; g++) for (int b = 0; b < N; b++) for (int r = 0; r < N; r++) { unsigned char* q = &px[((size_t)g * N * N + b * N + r) * 3];
+    q[0] = (unsigned char)std::lround(r * 255.0 / (N - 1)); q[1] = (unsigned char)std::lround(g * 255.0 / (N - 1)); q[2] = (unsigned char)std::lround(b * 255.0 / (N - 1)); }
+  fs::path dir = fs::u8path(P.path).parent_path() / "Textures"; std::error_code ec; fs::create_directories(dir, ec); fs::path f = dir / "NeutralLUT.png";
+  if (!stbi_write_png(f.u8string().c_str(), N * N, N, 3, px.data(), N * N * 3)) { notify("Couldn't write " + f.u8string()); return; }
+  filesScanned_ = -1; logMsg("Exported " + f.u8string(), LogKind::Ok); notify("Textures/NeutralLUT.png: grade it in a photo editor, then pick it as the Color Lookup");
+}
 // a picture slot of the Material Editor: a thumbnail, the project's pictures to pick from, drop a picture from the Content Browser
 bool Editor::textureSlot(const char* id, std::string& file, bool srgb) {
   bool ch = false; ImGui::PushID(id); float h = ImGui::GetFrameHeight() * 2;

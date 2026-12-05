@@ -1,6 +1,7 @@
 // Engine tests without a window: project files, physics, scripts, game rules.
 // Run: PremiumEngineTests [--write-template <kind> <file>]
 #include "game.h"
+#include "renderer.h"
 #include "log.h"
 #include "script.h"
 #include "voxel.h"
@@ -184,7 +185,14 @@ int main(int argc, char** argv) {
     float y = g.worldPos(box).y; CHECK(y > 2.3f && y < 2.7f, ("a falling box lands on the model's top (y 2 + 0.5): " + std::to_string(y)).c_str());
     g.setSky("{\"post\":{\"vignette\":0.5,\"vhs\":2,\"tint\":\"#ff0000\"}}"); { json pp = json::parse(g.postGet()); CHECK(std::abs(pp["vignette"].get<float>() - 0.5f) < 1e-4f && pp["vhs"] == 1 && pp["tint"] == "#ff0000" && std::abs(pp["grain"].get<float>() - 0.3f) < 1e-4f, "world.setPostProcess: given values change (clamped), the rest stay"); }
     g.setSky("{\"post\":\"reset\"}"); CHECK(json::parse(g.postGet())["vignette"] == 0, "world.setPostProcess(null) turns them off");
-    { WorldSettings w; w.post.vignette = 0.4f; w.post.vhs = 0.7f; w.post.tint = {1, 0.5f, 0.25f}; Level lv; lv.world = w; Level back; CHECK(levelFromJson(levelToJson(lv), back) && std::abs(back.world.post.vhs - 0.7f) < 1e-4f && std::abs(back.world.post.vignette - 0.4f) < 1e-4f && std::abs(back.world.post.tint.g - 0.5f) < 0.01f, "a level saves its camera effects"); }
+    g.setSky("{\"post\":{\"tonemapper\":\"agx\",\"autoExposure\":true,\"exposureCompensation\":1.5,\"depthOfField\":3,\"focusDistance\":7,\"motionBlur\":0.5,\"lift\":[0.02,0,-0.01],\"lut\":\"Textures/G.png\"}}");
+    { json pp = json::parse(g.postGet()); CHECK(pp["tonemapper"] == 1 && pp["autoExposure"] == 1 && std::abs(pp["exposureCompensation"].get<float>() - 1.5f) < 1e-4f && pp["depthOfField"] == 1 && pp["focusDistance"] == 7
+        && std::abs(pp["motionBlur"].get<float>() - 0.5f) < 1e-4f && std::abs(pp["lift"][0].get<float>() - 0.02f) < 1e-4f && pp["lut"] == "Textures/G.png", "world.setPostProcess: eye adaptation, tonemapper by name, depth of field (clamped), motion blur, lift, a LUT"); }
+    g.setSky("{\"post\":\"reset\"}");
+    { Project pr = makeTemplate("Blank", "AA"); pr.antiAliasing = "taa"; std::string f = (fs::temp_directory_path() / "pge-aa.pge.json").u8string(); Project back;
+      CHECK(saveProjectFile(pr, f) && loadProjectFile(f, back) && back.antiAliasing == "taa", "Project Settings > Anti-Aliasing is saved with the project"); std::error_code e2; fs::remove(fs::u8path(f), e2); }
+    { CHECK(Renderer::aaFromName("TAA", 0) == Renderer::AA_TAA && Renderer::aaFromName("x", 2) == 2 && Renderer::aaFromName("fxaa", 0) == Renderer::AA_FXAA, "anti-aliasing names (Project Settings, world.setQuality)"); }
+    { WorldSettings w; w.post.vignette = 0.4f; w.post.vhs = 0.7f; w.post.tint = {1, 0.5f, 0.25f}; w.post.gain = {1.2f, 1, 0.9f}; w.post.sunShafts = 1.5f; w.post.lut = "Textures/L.png"; Level lv; lv.world = w; Level back; CHECK(levelFromJson(levelToJson(lv), back) && std::abs(back.world.post.vhs - 0.7f) < 1e-4f && std::abs(back.world.post.vignette - 0.4f) < 1e-4f && std::abs(back.world.post.tint.g - 0.5f) < 0.01f && std::abs(back.world.post.gain.x - 1.2f) < 1e-4f && back.world.post.sunShafts == 1.5f && back.world.post.lut == "Textures/L.png", "a level saves its camera effects"); }
     std::string sp = g.spawn("Models/TestBot.glb", "{\"position\":[20,0,0],\"animation\":\"Bob\"}"); CHECK(!sp.empty() && g.animation(sp, "state", "").find("\"Bob\"") != std::string::npos, "world.spawn of a model with an animation");
     setAssetRoot(""); fs::remove_all(dir, ec);
   }

@@ -10,7 +10,7 @@
 #include "assets.h"
 
 namespace pge {
-struct Camera { glm::mat4 view{1}, proj{1}; glm::vec3 pos{0}; bool ortho = false; };
+struct Camera { glm::mat4 view{1}, proj{1}; glm::vec3 pos{0}; bool ortho = false; bool cut = false; };   // cut: a jump (no motion blur / history from the frame before)
 struct DrawItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec3 color{1}, emissive{0}; float metal = 0, rough = 0.6f, opacity = 1; bool castShadow = true, unlit = false, pickOnly = false; unsigned id = 0;   // pickOnly: invisible, only for clicking (editor icons)
   // textures (GL names, 0 = none): base colour (sRGB, alpha), roughness (green), metal (blue), normal, ambient occlusion (red), emissive (sRGB)
   unsigned tex[6] = {0, 0, 0, 0, 0, 0}; glm::vec2 tiling{1}; float normalScale = 1, aoStrength = 1, cutoff = -1;   // cutoff >= 0: cut out where alpha is below it
@@ -56,7 +56,10 @@ public:
   int drawCalls = 0, triangles = 0;
   // picture quality (the console can lower it): MSAA samples (0 = off), ambient occlusion, bloom, how far sun shadows reach
   // lod: far meshes with fewer triangles; occlusion: what is hidden behind other things isn't drawn (tested on the GPU, a frame late)
-  struct Quality { int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
+  // aa: how edges are smoothed (AA_MSAA uses msaa samples; AA_TAA: temporal, from jittered frames, also smooths shimmering and noise)
+  enum { AA_OFF = 0, AA_FXAA = 1, AA_MSAA = 2, AA_TAA = 3 };
+  static int aaFromName(const std::string& n, int fallback);
+  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
   int lodDraws = 0, occluded = 0;   // this frame: draws with fewer triangles, things not drawn because something hides them
   // global illumination (World Settings): light bounced off surfaces, from a grid of probes around the level (each sees the scene
   // around it, a few a frame; twice: the second time with the light the first time gave, two bounces). How far it has got: done / total
@@ -68,8 +71,19 @@ public:
   static int lodOf(const DrawItem& it, const glm::vec3& eye, float projY, const Quality& q);
 private:
   static constexpr int SHADOW_SIZE = 2048;   // one cascade; the shadow texture holds 2 x 2
-  struct Post { int w = 0, h = 0, samples = 0, want = -1; unsigned msFbo = 0, msColor = 0, msDepth = 0, hdrFbo = 0, hdrTex = 0, depthTex = 0, aoFbo[2] = {0, 0}, aoTex[2] = {0, 0};
-    unsigned bloomFbo[6] = {0}, bloomTex[6] = {0}; int bloomN = 0, bw[6] = {0}, bh[6] = {0}; } post_;
+  // one view's buffers (the game's window, the editor's viewport, a preview: each keeps its own, with what it saw last frame)
+  struct Post { int w = 0, h = 0, samples = 0, want = -1; unsigned msFbo = 0, msColor = 0, msVel = 0, msDepth = 0, hdrFbo = 0, hdrTex = 0, velTex = 0, depthTex = 0, aoFbo[2] = {0, 0}, aoTex[2] = {0, 0};
+    unsigned bloomFbo[6] = {0}, bloomTex[6] = {0}; int bloomN = 0, bw[6] = {0}, bh[6] = {0};
+    // camera effects: full size work buffers, TAA history, depth of field (half size), sun shafts (half), luminance for eye adaptation, LDR for FXAA
+    unsigned workFbo[2] = {0, 0}, workTex[2] = {0, 0}, histFbo[2] = {0, 0}, histTex[2] = {0, 0}, dofFbo[2] = {0, 0}, dofTex[2] = {0, 0}, shaftFbo = 0, shaftTex = 0;
+    unsigned lumFbo = 0, lumTex = 0, aeFbo[2] = {0, 0}, aeTex[2] = {0, 0}, ldrFbo = 0, ldrTex = 0;
+    int hist = 0, ae = 0; bool histOk = false, aeOk = false; unsigned aePbo = 0; void* aeFence = nullptr; float aeEV = 0;   // aeEV: the eyes' exposure (stops), read back a frame late
+    float lastTime = -1; unsigned frame = 0; glm::mat4 prevVP{1}; glm::vec3 prevPos{0}; bool prevOk = false;
+    std::unordered_map<uint64_t, glm::mat4> prevM, curM;   // where each drawn thing was last frame (motion vectors)
+  } post_;
+  std::unordered_map<const void*, Post> views_;
+  void ensureFx(Post& P, bool work, bool taa, bool dof, bool shafts, bool ae, bool ldr);
+  unsigned taa_ = 0, dofPre_ = 0, dofBlur_ = 0, dofComp_ = 0, mblur_ = 0, lum_ = 0, adapt_ = 0, shaft_ = 0, fxaa_ = 0;
   unsigned sky_ = 0;   // the sky behind everything (world.setSky skyTop / sun / moon / stars)
   unsigned postVao_ = 0, ssao_ = 0, aoBlur_ = 0, bloomPre_ = 0, bloomDown_ = 0, bloomUp_ = 0, compose_ = 0;
   glm::mat4 casc_[4]; float split_[4] = {0, 0, 0, 0}, texel_[4] = {0, 0, 0, 0}; int cascN_ = 0;

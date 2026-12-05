@@ -217,7 +217,9 @@ const world = { vars: {}, get voxels() { return voxels; },
   findPath(a, b) { const P = x => x && x.isPlayer ? x.position : (x && x.worldPosition) ? x.worldPosition : x; const v = x => Array.isArray(x) ? x : __xyz(P(x));
     const r = __n.nav('', 'path', JSON.stringify({ from: v(a), to: v(b), fromPlayer: !!(a && a.isPlayer), toPlayer: !!(b && b.isPlayer) })); return r ? JSON.parse(r).map(p => new Vec3(p[0], p[1], p[2])) : null; },
   navigation: { rebuild() { __n.nav('', 'rebuild', ''); }, get info() { return JSON.parse(__n.nav('', 'info', '')); } },
-  // camera effects: { vignette, grain, chromatic, scanlines, vhs (0..1), saturation, contrast, bloom (1 = as is), temperature (-1 cold .. 1 warm), tint: '#rrggbb' }; null = all off
+  // camera effects: { vignette, grain, chromatic, scanlines, vhs (0..1), saturation, contrast, bloom (1 = as is), temperature (-1 cold .. 1 warm), tint: '#rrggbb',
+  // autoExposure, exposureCompensation, exposureMin, exposureMax, adaptSpeed, depthOfField, focusDistance, focusRange, motionBlur, sunShafts, lensFlare, sharpen,
+  // tonemapper ('aces' | 'agx' | 'neutral' | 'none'), lift / gamma / gain [r, g, b], lut, lutAmount }; null = all off
   setPostProcess(o) { __n.setSky(JSON.stringify({ post: o === null ? 'reset' : (o || {}) })); },
   get postProcess() { return JSON.parse(__n.postGet()); },
   setQuality(o) { __n.setQuality(JSON.stringify(o || {})); },

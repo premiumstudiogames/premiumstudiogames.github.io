@@ -60,10 +60,39 @@ struct Actor {
   bool isLight() const { return type == "PointLight" || type == "SpotLight" || type == "DirectionalLight"; }
 };
 
-// camera effects over the whole picture (like Unreal's Post Process Volume): 0 = off; saturation / contrast / bloom 1 = as is
+// camera effects over the whole picture (like Unreal's Post Process Volume / Unity's Volume): 0 = off; saturation / contrast / bloom 1 = as is.
+// Every number: X(member, name in files and scripts, default, lowest, highest)
+#define PGE_POST_FLOATS(X) \
+  X(vignette, "vignette", 0, 0, 1) X(grain, "grain", 0, 0, 1) X(chromatic, "chromatic", 0, 0, 1) X(scanlines, "scanlines", 0, 0, 1) X(vhs, "vhs", 0, 0, 1) \
+  X(saturation, "saturation", 1, 0, 3) X(contrast, "contrast", 1, 0, 3) X(temperature, "temperature", 0, -1, 1) X(bloom, "bloom", 1, 0, 10) \
+  X(autoExposure, "autoExposure", 0, 0, 1) X(exposureComp, "exposureCompensation", 0, -8, 8) X(adaptSpeed, "adaptSpeed", 1.5f, 0.05f, 20) \
+  X(exposureMin, "exposureMin", -4, -16, 16) X(exposureMax, "exposureMax", 4, -16, 16) \
+  X(dof, "depthOfField", 0, 0, 1) X(focusDistance, "focusDistance", 10, 0.05f, 100000) X(focusRange, "focusRange", 2, 0, 10000) \
+  X(motionBlur, "motionBlur", 0, 0, 1) X(sunShafts, "sunShafts", 0, 0, 4) X(lensFlare, "lensFlare", 0, 0, 4) X(sharpen, "sharpen", 0, 0, 1) \
+  X(tonemapper, "tonemapper", 0, 0, 3) X(lutAmount, "lutAmount", 1, 0, 1)
+// vectors: X(member, name, default)
+#define PGE_POST_VECS(X) X(tint, "tint", glm::vec3(1)) X(lift, "lift", glm::vec3(0)) X(gammaC, "gamma", glm::vec3(1)) X(gain, "gain", glm::vec3(1))
 struct PostProcess {
-  float vignette = 0, grain = 0, chromatic = 0, scanlines = 0, vhs = 0, saturation = 1, contrast = 1, temperature = 0, bloom = 1; glm::vec3 tint{1};
-  bool isDefault() const { return vignette == 0 && grain == 0 && chromatic == 0 && scanlines == 0 && vhs == 0 && saturation == 1 && contrast == 1 && temperature == 0 && bloom == 1 && tint == glm::vec3(1); }
+#define PGE_PF(m, k, d, lo, hi) float m = d;
+#define PGE_PV(m, k, d) glm::vec3 m = d;
+  PGE_POST_FLOATS(PGE_PF) PGE_POST_VECS(PGE_PV)
+#undef PGE_PF
+#undef PGE_PV
+  // tonemapper: 0 ACES (as three.js), 1 AgX, 2 Khronos PBR Neutral, 3 none; autoExposure 0 / 1 (eye adaptation; exposure in EV stops:
+  // compensation, the range it may go to); depthOfField: how blurred (0 off) away from focusDistance (m) +- focusRange / 2; motionBlur: shutter (0 off)
+  std::string lut;   // a colour lookup table of the project (Textures/Grade.png: 256 x 16 or 1024 x 32, like Unity / Unreal), lutAmount of it
+  bool isDefault() const { PostProcess d; bool same = lut == d.lut;
+#define PGE_PF(m, k, dv, lo, hi) same = same && m == d.m;
+#define PGE_PV(m, k, dv) same = same && m == d.m;
+    PGE_POST_FLOATS(PGE_PF) PGE_POST_VECS(PGE_PV)
+#undef PGE_PF
+#undef PGE_PV
+    return same; }
+  void clampAll() {
+#define PGE_PF(m, k, dv, lo, hi) m = m < lo ? lo : m > hi ? hi : m;
+    PGE_POST_FLOATS(PGE_PF)
+#undef PGE_PF
+  }
 };
 // the characters that walk with AI Move To: their size, the highest step, the steepest slope; how fine the grid is (m)
 struct NavSettings { float radius = 0.35f, height = 1.8f, step = 0.45f, maxSlope = 45, cell = 0.5f;
@@ -83,10 +112,12 @@ struct WorldSettings {
   glm::vec3 skyTop{-1, -1, -1}, sunDisc{0}, sunDiscDir{0, 1, 0}; float sunSize = 0.035f, moon = 0, stars = 0;
 };
 
+glm::vec3 vecOrColor(const nlohmann::json& j, const char* k, glm::vec3 d);   // "#rrggbb" or [r, g, b]
 struct Level { std::vector<Actor> actors; WorldSettings world; };
 
 struct Project {
   std::string id, name = "MyProject", templ = "Blank", description, startLevel = "Main", engine;
+  std::string antiAliasing = "msaa";   // the game's smoothing of edges: off, fxaa, msaa, taa (Project Settings > Rendering)
   std::vector<std::pair<std::string, Level>> levels;   // keeps order
   std::map<std::string, Material> materials;
   std::map<std::string, Script> scripts;

@@ -205,6 +205,7 @@ void Editor::drawViewport() {
   vpX = pos.x; vpY = pos.y; vpW = size.x; vpH = size.y;
   float sc = ImGui::GetIO().DisplayFramebufferScale.x; int pw = (int)(size.x * sc), ph = (int)(size.y * sc);
   R.resizeTarget(vpRT, pw, ph);
+  if (hasProject && !aaForced) R.quality.aa = Renderer::aaFromName(P.antiAliasing, Renderer::AA_MSAA);   // Project Settings > Rendering
   vpFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
   Frame F; Camera C;
   if (playing && game) { game->buildFrame(F, C, size.x / size.y); }
@@ -604,19 +605,51 @@ void Editor::drawWorldSettings() {
     ImGui::BeginDisabled(!w.gi); rowLabel("  Bounced Light"); ch |= ImGui::SliderFloat("##gii", &w.giIntensity, 0, 4, "%.2f"); ImGui::EndDisabled();
     ImGui::EndTable(); }
   if (ImGui::CollapsingHeader("Post Process (Camera Effects)") && beginProps("pp")) { propCols(); PostProcess& q = w.post;
-    auto sl = [&](const char* l, const char* id, float* v, float lo, float hi, const char* tip) { rowLabel(l); bool c = ImGui::SliderFloat(id, v, lo, hi, "%.2f"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip); ch |= c; };
-    sl("Vignette", "##pv", &q.vignette, 0, 1, "Darker corners.");
-    sl("Film Grain", "##pg", &q.grain, 0, 1, "Moving noise, like film or a cheap camera.");
+    auto tipIf = [](const char* tip) { if (tip && *tip && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip); };
+    auto sl = [&](const char* l, const char* id, float* v, float lo, float hi, const char* tip, const char* fmt = "%.2f") { rowLabel(l); bool c = ImGui::SliderFloat(id, v, lo, hi, fmt); tipIf(tip); ch |= c; };
+    auto head = [&](const char* t) { ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::Spacing(); ImGui::TextDisabled("%s", t); ImGui::TableNextColumn(); };
+    head("EXPOSURE");
+    { rowLabel("Auto Exposure"); bool on = q.autoExposure > 0.5f; if (ImGui::Checkbox("##pae", &on)) { q.autoExposure = on ? 1.f : 0.f; ch = true; }
+      tipIf("Eye adaptation (like Unreal's Auto Exposure): coming out of a dark room the picture is too bright, then the eyes get used to it."); }
+    sl("Compensation", "##pec", &q.exposureComp, -8, 8, "Brighter or darker, in stops (EV): +1 = twice as bright.", "%.1f EV");
+    ImGui::BeginDisabled(q.autoExposure < 0.5f);
+    sl("  Min Brightness", "##pemn", &q.exposureMin, -16, 16, "How far the eyes may darken the picture (EV).", "%.1f EV");
+    sl("  Max Brightness", "##pemx", &q.exposureMax, -16, 16, "How far the eyes may brighten the picture (EV).", "%.1f EV");
+    sl("  Speed", "##pesp", &q.adaptSpeed, 0.05f, 20, "How fast the eyes get used to the light.");
+    ImGui::EndDisabled();
+    head("LENS");
+    sl("Bloom", "##pbl", &q.bloom, 0, 4, "How much bright light glows (1 = as is).");
+    sl("Lens Flare", "##plf", &q.lensFlare, 0, 4, "Ghosts and a halo from bright lights, like a camera lens.");
+    sl("Sun Shafts", "##pss", &q.sunShafts, 0, 4, "Rays of light from the sun through trees, windows and clouds (god rays).");
+    sl("Depth of Field", "##pdf", &q.dof, 0, 1, "Blur away from the focus distance, like a camera with a wide aperture (bokeh).");
+    ImGui::BeginDisabled(q.dof <= 0);
+    rowLabel("  Focus Distance"); ch |= ImGui::DragFloat("##pfd", &q.focusDistance, 0.05f, 0.05f, 100000, "%.2f m", ImGuiSliderFlags_Logarithmic); tipIf("How far away things are sharp (metres).");
+    rowLabel("  Focus Range"); ch |= ImGui::DragFloat("##pfr", &q.focusRange, 0.05f, 0, 10000, "%.2f m"); tipIf("How deep the sharp part is (metres).");
+    ImGui::EndDisabled();
+    sl("Motion Blur", "##pmb", &q.motionBlur, 0, 1, "Things that move fast, and the camera turning, are smeared (the shutter: 0.5 = half a frame).");
     sl("Chromatic Aberration", "##pc", &q.chromatic, 0, 1, "Red and blue split towards the edges, like a lens.");
-    sl("VHS", "##ph", &q.vhs, 0, 1, "A worn tape: wobbling lines, colour bleed, a rolling tracking band (found footage, horror).");
-    sl("Scanlines", "##ps", &q.scanlines, 0, 1, "Thin dark lines, like an old screen.");
+    sl("Vignette", "##pv", &q.vignette, 0, 1, "Darker corners.");
+    head("COLOR GRADING");
+    { rowLabel("Tonemapper"); const char* T[] = {"ACES (default)", "AgX", "Neutral (Khronos PBR)", "None"}; int k = (int)q.tonemapper;
+      if (ImGui::Combo("##ptmo", &k, T, 4)) { q.tonemapper = (float)k; ch = true; } tipIf("How bright light is fitted on the screen. AgX: bright colours turn to white naturally; Neutral: colours as they are."); }
+    sl("Temperature", "##ptm", &q.temperature, -1, 1, "Cold (blue) to warm (orange).");
+    rowLabel("Tint"); ch |= ImGui::ColorEdit3("##ptn", &q.tint.x);
     sl("Saturation", "##pst", &q.saturation, 0, 2, "0 = black and white, 1 = as is.");
     sl("Contrast", "##pct", &q.contrast, 0, 2, "1 = as is.");
-    sl("Temperature", "##ptm", &q.temperature, -1, 1, "Cold (blue) to warm (orange).");
-    sl("Bloom", "##pbl", &q.bloom, 0, 4, "How much bright light glows (1 = as is).");
-    rowLabel("Tint"); ch |= ImGui::ColorEdit3("##ptn", &q.tint.x);
+    rowLabel("Lift (shadows)"); ch |= ImGui::DragFloat3("##plift", &q.lift.x, 0.002f, -0.5f, 0.5f, "%.3f"); tipIf("Raises or lowers the dark parts (per colour).");
+    rowLabel("Gamma (mids)"); ch |= ImGui::DragFloat3("##pgam", &q.gammaC.x, 0.005f, 0.2f, 3.f, "%.2f"); tipIf("Brighter or darker middle tones (per colour, 1 = as is).");
+    rowLabel("Gain (lights)"); ch |= ImGui::DragFloat3("##pgain", &q.gain.x, 0.005f, 0.f, 3.f, "%.2f"); tipIf("Brighter or darker light parts (per colour, 1 = as is).");
+    rowLabel("Color Lookup (LUT)"); ch |= textureSlot("plut", q.lut, false);
+    if (!q.lut.empty()) sl("  LUT Amount", "##plua", &q.lutAmount, 0, 1, "How much of the lookup table.");
+    rowLabel(""); if (ImGui::SmallButton("Export Neutral LUT")) exportNeutralLut(); tipIf("Writes Textures/NeutralLUT.png (1024 x 32) into the project: grade a screenshot with it in a photo editor,\nsave the changed LUT, then pick it above (the way Unity and Unreal do it).");
+    head("FILM");
+    sl("Sharpen", "##psh", &q.sharpen, 0, 1, "Crisper edges (good with TAA).");
+    sl("Film Grain", "##pg", &q.grain, 0, 1, "Moving noise, like film or a cheap camera.");
+    sl("Scanlines", "##ps", &q.scanlines, 0, 1, "Thin dark lines, like an old screen.");
+    sl("VHS", "##ph", &q.vhs, 0, 1, "A worn tape: wobbling lines, colour bleed, a rolling tracking band (found footage, horror).");
     rowLabel(""); if (ImGui::Button("Reset")) { q = PostProcess(); ch = true; } ImGui::SameLine(); if (ImGui::Button("Found Footage")) { q = PostProcess(); q.vhs = 0.6f; q.grain = 0.35f; q.vignette = 0.45f; q.chromatic = 0.3f; q.scanlines = 0.25f; q.saturation = 0.8f; ch = true; }
-    ImGui::SameLine(); if (ImGui::Button("Cinematic")) { q = PostProcess(); q.vignette = 0.35f; q.grain = 0.12f; q.contrast = 1.12f; q.temperature = 0.15f; q.bloom = 1.4f; ch = true; }
+    ImGui::SameLine(); if (ImGui::Button("Cinematic")) { q = PostProcess(); q.vignette = 0.35f; q.grain = 0.12f; q.contrast = 1.12f; q.temperature = 0.15f; q.bloom = 1.4f; q.tonemapper = 1; q.lensFlare = 0.4f; q.sunShafts = 0.8f; q.motionBlur = 0.5f; q.sharpen = 0.2f; ch = true; }
+    ImGui::SameLine(); if (ImGui::Button("Realistic")) { q = PostProcess(); q.autoExposure = 1; q.bloom = 1.2f; q.sunShafts = 0.6f; q.motionBlur = 0.4f; q.sharpen = 0.25f; ch = true; }
     ImGui::EndTable(); }
   if (ImGui::CollapsingHeader("Navigation (AI)") && beginProps("nv")) { propCols(); NavSettings& n = w.nav;
     rowLabel("Show (P)"); ImGui::Checkbox("##nvs", &showNav);

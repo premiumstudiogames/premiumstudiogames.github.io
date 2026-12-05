@@ -97,6 +97,8 @@ public:
   void scanFiles(bool now = false);
   std::vector<std::string> importFiles(const std::vector<std::string>& files);
   void importDialog();
+  bool aaForced = false;   // self-tests choose the anti-aliasing themselves
+  void exportNeutralLut();   // Textures/NeutralLUT.png into the project (World Settings > Post Process)
   bool textureSlot(const char* id, std::string& file, bool srgb);
   bool modelDetails(Actor& a);
 

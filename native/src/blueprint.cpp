@@ -189,7 +189,7 @@ static std::vector<BpNodeDef> buildLibrary() {
       "if (input.rumble) input.rumble($in(Strength), $in(Strength), $in(Duration));\n$exec(then)");
 
   // ---- sound
-  add("World.SetCameraEffect", "World", X, "Set Camera Effect", "تأثير الكاميرا", "Changes one camera effect: Vignette, Film Grain, Chromatic Aberration, VHS, Scanlines (0..1), Saturation, Contrast, Bloom (1 = as is), Temperature (-1 cold .. 1 warm).",
+  add("World.SetCameraEffect", "World", X, "Set Camera Effect", "تأثير الكاميرا", "Changes one camera effect: Vignette, Film Grain, Chromatic Aberration, VHS, Scanlines (0..1), Saturation, Contrast, Bloom (1 = as is), Temperature (-1 cold .. 1 warm), Auto Exposure (0 / 1), Exposure Compensation (EV), Depth of Field, Focus Distance, Focus Range (m), Motion Blur, Sun Shafts, Lens Flare, Sharpen.",
       "يغيّر تأثير من تأثيرات الكاميرا: Vignette تعتيم الأطراف، Film Grain تشويش الفيلم، Chromatic Aberration انفصال الألوان، VHS شكل شريط الفيديو القديم، Scanlines خطوط الشاشة القديمة (من 0 إلى 1)، Saturation تشبع الألوان، Contrast التباين، Bloom توهج الضوء (1 = عادي)، Temperature حرارة الألوان (‎-1 بارد إلى 1 دافي).",
       {">exec", ">Effect:string=\"Vignette\"", ">Amount:number=0.5", "<then"}, "__bp.fx($in(Effect), $in(Amount));\n$exec(then)");
   add("World.ResetCameraEffects", "World", X, "Reset Camera Effects", "إلغاء تأثيرات الكاميرا", "Turns every camera effect off (as in World Settings: back to none).", "يلغي كل تأثيرات الكاميرا.", {">exec", "<then"}, "world.setPostProcess(null);\n$exec(then)");
@@ -539,8 +539,10 @@ static const char* BP_RUNTIME = R"JS(const __bp = (() => {
     if (!a.moveTo(g, { speed, acceptance: acc })) { B.timers.push({ t: 0, f: fail }); return; }
     B.moves.push({ a, ok, fail }); },
   fx(name, v) { const k = { 'vignette': 'vignette', 'film grain': 'grain', 'grain': 'grain', 'chromatic aberration': 'chromatic', 'chromatic': 'chromatic', 'vhs': 'vhs', 'scanlines': 'scanlines',
-      'saturation': 'saturation', 'contrast': 'contrast', 'bloom': 'bloom', 'temperature': 'temperature' }[String(name).trim().toLowerCase()];
-    if (!k) { log('Set Camera Effect: no effect called "' + name + '" (Vignette, Film Grain, Chromatic Aberration, VHS, Scanlines, Saturation, Contrast, Bloom, Temperature)'); return; }
+      'saturation': 'saturation', 'contrast': 'contrast', 'bloom': 'bloom', 'temperature': 'temperature', 'auto exposure': 'autoExposure', 'exposure compensation': 'exposureCompensation',
+      'depth of field': 'depthOfField', 'focus distance': 'focusDistance', 'focus range': 'focusRange', 'motion blur': 'motionBlur', 'sun shafts': 'sunShafts', 'god rays': 'sunShafts',
+      'lens flare': 'lensFlare', 'sharpen': 'sharpen', 'lut amount': 'lutAmount' }[String(name).trim().toLowerCase()];
+    if (!k) { log('Set Camera Effect: no effect called "' + name + '" (Vignette, Film Grain, Chromatic Aberration, VHS, Scanlines, Saturation, Contrast, Bloom, Temperature, Auto Exposure, Exposure Compensation, Depth of Field, Focus Distance, Focus Range, Motion Blur, Sun Shafts, Lens Flare, Sharpen, LUT Amount)'); return; }
     world.setPostProcess({ [k]: +v }); },
   lastHit: null,
   pt(v) { v = B.vec(v); return (v.x || v.y || v.z) ? v : null; },

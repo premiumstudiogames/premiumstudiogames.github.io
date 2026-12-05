@@ -229,6 +229,11 @@ Project makeTemplate(const std::string& kind, const std::string& name) {
 static json v3(const glm::vec3& v) { return json::array({v.x, v.y, v.z}); }
 static glm::vec3 v3(const json& j, glm::vec3 d) { if (!j.is_array() || j.size() < 3) return d; return {j[0].get<float>(), j[1].get<float>(), j[2].get<float>()}; }
 template <class T> static T get(const json& j, const char* k, T d) { auto it = j.find(k); if (it == j.end() || it->is_null()) return d; try { return it->get<T>(); } catch (...) { return d; } }
+static glm::vec3 col(const json& j, const char* k, glm::vec3 d);
+// a colour as '#rrggbb' or a vector [r, g, b] (lift / gamma / gain go below 0 and above 1)
+glm::vec3 vecOrColor(const json& j, const char* k, glm::vec3 d) { auto it = j.find(k); if (it == j.end()) return d;
+  if (it->is_array() && it->size() == 3 && (*it)[0].is_number() && (*it)[1].is_number() && (*it)[2].is_number()) return {(*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>()};
+  return col(j, k, d); }
 static glm::vec3 col(const json& j, const char* k, glm::vec3 d) { auto it = j.find(k); if (it == j.end() || !it->is_string()) return d; return hexColor(it->get<std::string>(), d); }
 
 static json actorJson(const Actor& a) {
@@ -279,8 +284,13 @@ static Actor actorFrom(const json& j) {
 static json worldJson(const WorldSettings& w) {
   json j = {{"gameMode", w.gameMode}, {"sky", colorHex(w.sky)}, {"skyLight", colorHex(w.skyLight)}, {"groundLight", colorHex(w.groundLight)}, {"ambient", w.ambient}, {"exposure", w.exposure},
           {"gravity", w.gravity}, {"killZ", w.killZ}, {"fog", w.fog}, {"fogColor", colorHex(w.fogColor)}, {"fogDensity", w.fogDensity}, {"fov", w.fov}, {"gi", w.gi}, {"giIntensity", w.giIntensity}};
-  if (!w.post.isDefault()) { const PostProcess& q = w.post; j["post"] = {{"vignette", q.vignette}, {"grain", q.grain}, {"chromatic", q.chromatic}, {"scanlines", q.scanlines}, {"vhs", q.vhs},
-      {"saturation", q.saturation}, {"contrast", q.contrast}, {"temperature", q.temperature}, {"bloom", q.bloom}, {"tint", colorHex(q.tint)}}; }
+  if (!w.post.isDefault()) { const PostProcess& q = w.post; json o = json::object();
+#define PGE_PF(m, k, d, lo, hi) o[k] = q.m;
+#define PGE_PV(m, k, d) o[k] = std::string(k) == "tint" ? json(colorHex(q.m)) : json::array({q.m.x, q.m.y, q.m.z});
+    PGE_POST_FLOATS(PGE_PF) PGE_POST_VECS(PGE_PV)
+#undef PGE_PF
+#undef PGE_PV
+    if (!q.lut.empty()) o["lut"] = q.lut; j["post"] = o; }
   if (!w.playerModel.empty()) j["playerModel"] = w.playerModel;
   if (w.gi && w.giBake && w.giBake->valid()) { const GiBake& b = *w.giBake; json d = json::array(); for (auto& v : b.data) for (int k = 0; k < 3; k++) d.push_back(std::round(v[k] * 1000) / 1000);
     j["giBake"] = {{"min", {b.mn.x, b.mn.y, b.mn.z}}, {"max", {b.mx.x, b.mx.y, b.mx.z}}, {"n", {b.n.x, b.n.y, b.n.z}}, {"hash", std::to_string(b.hash)}, {"data", d}}; }
@@ -292,9 +302,13 @@ static WorldSettings worldFrom(const json& j) {
   w.gameMode = get<std::string>(j, "gameMode", w.gameMode); w.sky = col(j, "sky", w.sky); w.skyLight = col(j, "skyLight", w.skyLight); w.groundLight = col(j, "groundLight", w.groundLight);
   w.ambient = get<float>(j, "ambient", w.ambient); w.exposure = get<float>(j, "exposure", w.exposure); w.gravity = get<float>(j, "gravity", w.gravity); w.killZ = get<float>(j, "killZ", w.killZ);
   w.fog = get<bool>(j, "fog", false); w.fogColor = col(j, "fogColor", w.sky); w.fogDensity = get<float>(j, "fogDensity", w.fogDensity); w.fov = get<float>(j, "fov", w.fov); w.gi = get<bool>(j, "gi", false); w.giIntensity = get<float>(j, "giIntensity", 1.f);
-  if (j.contains("post") && j["post"].is_object()) { const json& q = j["post"]; PostProcess& o = w.post; o.vignette = get<float>(q, "vignette", 0); o.grain = get<float>(q, "grain", 0); o.chromatic = get<float>(q, "chromatic", 0);
-    o.scanlines = get<float>(q, "scanlines", 0); o.vhs = get<float>(q, "vhs", 0); o.saturation = get<float>(q, "saturation", 1); o.contrast = get<float>(q, "contrast", 1); o.temperature = get<float>(q, "temperature", 0);
-    o.bloom = get<float>(q, "bloom", 1); o.tint = col(q, "tint", glm::vec3(1)); }
+  if (j.contains("post") && j["post"].is_object()) { const json& q = j["post"]; PostProcess& o = w.post;
+#define PGE_PF(m, k, d, lo, hi) o.m = get<float>(q, k, d);
+#define PGE_PV(m, k, d) o.m = vecOrColor(q, k, d);
+    PGE_POST_FLOATS(PGE_PF) PGE_POST_VECS(PGE_PV)
+#undef PGE_PF
+#undef PGE_PV
+    o.lut = get<std::string>(q, "lut", ""); o.clampAll(); }
   w.playerModel = get<std::string>(j, "playerModel", "");
   if (j.contains("giBake") && j["giBake"].is_object()) { const json& g = j["giBake"]; auto b = std::make_shared<GiBake>(); auto v3 = [&](const char* k, glm::vec3& o) { if (g.contains(k) && g[k].is_array() && g[k].size() == 3) for (int i = 0; i < 3; i++) o[i] = g[k][i].is_number() ? g[k][i].get<float>() : 0.f; };
     v3("min", b->mn); v3("max", b->mx); glm::vec3 n(0); v3("n", n); b->n = glm::ivec3(n); try { b->hash = std::stoull(get<std::string>(g, "hash", "0")); } catch (...) {}
@@ -318,7 +332,7 @@ std::string toJson(const Project& p, int indent) {
     if (m.worldAligned) j["worldAligned"] = true; if (m.directXNormal) j["directXNormal"] = true; if (m.masked) { j["masked"] = true; j["cutoff"] = m.cutoff; } }
   json scr = json::object(); for (auto& [id, s] : p.scripts) { scr[id] = {{"name", s.name}, {"code", s.code}}; if (s.blueprint()) scr[id]["blueprint"] = s.graph; }
   json j = {{"id", p.id}, {"name", p.name}, {"template", p.templ}, {"engine", PGE_VERSION}, {"created", p.created}, {"updated", p.updated}, {"description", p.description},
-            {"startLevel", p.startLevel}, {"levelOrder", json::array()}, {"levels", levels}, {"assets", {{"materials", mats}, {"scripts", scr}}}};
+            {"startLevel", p.startLevel}, {"antiAliasing", p.antiAliasing}, {"levelOrder", json::array()}, {"levels", levels}, {"assets", {{"materials", mats}, {"scripts", scr}}}};
   for (auto& l : p.levels) j["levelOrder"].push_back(l.first);
   return j.dump(indent);
 }
@@ -326,7 +340,7 @@ bool fromJson(const std::string& text, Project& P, std::string* err) {
   try {
     json j = json::parse(text); Project p;
     p.id = get<std::string>(j, "id", newId("p")); p.name = get<std::string>(j, "name", "MyProject"); p.templ = get<std::string>(j, "template", "Blank");
-    p.description = get<std::string>(j, "description", ""); p.startLevel = get<std::string>(j, "startLevel", "Main"); p.created = get<double>(j, "created", nowMs()); p.updated = get<double>(j, "updated", nowMs());
+    p.description = get<std::string>(j, "description", ""); p.startLevel = get<std::string>(j, "startLevel", "Main"); p.antiAliasing = get<std::string>(j, "antiAliasing", "msaa"); p.created = get<double>(j, "created", nowMs()); p.updated = get<double>(j, "updated", nowMs());
     std::vector<std::string> order; if (j.contains("levelOrder")) for (auto& n : j["levelOrder"]) order.push_back(n);
     if (j.contains("levels")) for (auto& [n, l] : j["levels"].items()) if (std::find(order.begin(), order.end(), n) == order.end()) order.push_back(n);
     for (auto& n : order) if (j["levels"].contains(n)) p.levels.push_back({n, levelF(j["levels"][n])});

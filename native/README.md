@@ -17,6 +17,10 @@ Projects are saved in `Documents\PremiumEngine\Projects` as `.pge.json` files
 ## What is inside
 - Renderer: OpenGL 3.3, physically based lighting (like Unreal / three.js), sun shadows,
   point and spot lights, sky light, fog, ACES tone mapping.
+- Camera effects (World Settings > Post Process, like Unreal's Post Process Volume): auto exposure (eye adaptation),
+  depth of field (bokeh), motion blur from motion vectors, sun shafts, lens flare, tonemappers (ACES, AgX, Khronos Neutral),
+  lift / gamma / gain, colour lookup tables (Export Neutral LUT, grade it, pick it), sharpen, film looks (grain, VHS, scanlines).
+  Anti-aliasing: TAA (jittered frames blended with their history, clipped so moving things leave no trails), MSAA or FXAA.
 - Physics: Jolt Physics (the engine used by Horizon Forbidden West), simulated bodies, collisions, character.
 - Scripts: JavaScript (QuickJS) with `onStart`, `onUpdate`, `onOverlap`, `onHit`, `onKey`.
   Block world (voxels.*): BLOCKFALL-style chunks with 20 cm - 1 m blocks, built on background threads; template "Block World".

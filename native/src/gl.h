@@ -97,6 +97,11 @@
   X(PFNGLUNIFORM2FVPROC, glUniform2fv) \
   X(PFNGLGETFLOATVPROC, glGetFloatv) \
   X(PFNGLTEXPARAMETERFPROC, glTexParameterf) \
+  X(PFNGLDRAWBUFFERSPROC, glDrawBuffers) \
+  X(PFNGLCLEARBUFFERFVPROC, glClearBufferfv) \
+  X(PFNGLCOLORMASKIPROC, glColorMaski) \
+  X(PFNGLENABLEIPROC, glEnablei) \
+  X(PFNGLDISABLEIPROC, glDisablei) \
 
 #define PGE_GL_DECL(T, n) extern T pge_##n;
 PGE_GL_FUNCS(PGE_GL_DECL)
@@ -195,5 +200,10 @@ PGE_GL_FUNCS(PGE_GL_DECL)
 #define glUniform2fv pge_glUniform2fv
 #define glGetFloatv pge_glGetFloatv
 #define glTexParameterf pge_glTexParameterf
+#define glDrawBuffers pge_glDrawBuffers
+#define glClearBufferfv pge_glClearBufferfv
+#define glColorMaski pge_glColorMaski
+#define glEnablei pge_glEnablei
+#define glDisablei pge_glDisablei
 
 bool pgeLoadGL();  // call after the GL context is created; false if a function is missing
