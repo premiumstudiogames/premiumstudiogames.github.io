@@ -13,10 +13,20 @@
 #include "game.h"
 #include "navigation.h"
 #include "bp_editor.h"
+#include "matgraph.h"
+#include <set>
 
 class TextEditor;
 namespace pge {
 
+// the Material Editor's graph: the view, what is selected, what is being dragged, the preview
+struct MatEdState {
+  std::string id; ImVec2 pan{40, 40}; float zoom = 1; std::set<int> sel; bool frameNext = true; int centerOn = 0;
+  bool dragLink = false, linkOut = false, dragNodes = false, moved = false, boxSel = false, fieldEdited = false; int linkNode = 0; std::string linkPin; ImVec2 boxA;
+  int menuFrom = 0; std::string menuFromPin; bool menuFromOut = false, menuFocus = false; ImVec2 menuAt; std::string search;
+  float rightMoved = 0; int rightNode = 0, rightPin = 0; int shape = 0; float yaw = 0.5f, pitch = 0.2f; unsigned previewTex = 0; std::string clip;
+  struct Pin { int node; std::string pin; ImVec2 pos; int n; bool out; }; std::vector<Pin> pins; ImVec2 origin, size;   // on screen (tests)
+};
 struct ScriptTab { std::string id; std::unique_ptr<TextEditor> ed; std::string savedText, error; int errorLine = 0; bool focus = false; };
 struct Prefs { bool autosave = true; int autosaveMinutes = 2; bool invertY = false; float camSpeed = 4; bool showFps = false; float uiScale = 1; int bpLang = 0; };   // bpLang: Blueprint names 0 English, 1 Arabic, 2 both
 struct BpTab;
@@ -100,6 +110,10 @@ public:
   bool aaForced = false;   // self-tests choose the anti-aliasing themselves
   void exportNeutralLut();   // Textures/NeutralLUT.png into the project (World Settings > Post Process)
   bool textureSlot(const char* id, std::string& file, bool srgb);
+  MatEdState mated; void drawMaterialSimple(Material& m); void materialToGraph(Material& m);   // the same material as a node graph
+  void drawMatSide(Material& m, MatGraph& G, const std::shared_ptr<MgCompiled>& C, bool& ch, bool& commit, int lang);
+  void drawMatCanvas(Material& m, MatGraph& G, const std::shared_ptr<MgCompiled>& C, bool& ch, bool& commit, int lang);
+  bool matField(MgNode& n, const MgFieldDef& f, float w, int lang); bool matPinValue(MgNode& n, const MgPinDef& p, float w);
   // visual effects (vfx_editor.cpp): the VFX Editor (emitters of a system, its own preview), Particle System actors playing in the viewport
   bool wVfx = false; std::string vfxOpen; int vfxSel = 0;
   std::string newVfx(const std::string& preset, std::string name = "");   // a system of the project from a ready made one ("" = one empty emitter)

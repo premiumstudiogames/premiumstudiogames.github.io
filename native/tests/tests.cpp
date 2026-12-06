@@ -90,6 +90,62 @@ int main(int argc, char** argv) {
       std::string bad = g.evalScript("(function(){ return vfx.spawn('NoSuch', [0,0,0]) === null ? 'null' : 'x'; })()"); CHECK(bad.find("null") != std::string::npos, "a system that doesn't exist: null and a warning"); }
     { int nodes = 0; for (auto& d : bpLibrary()) nodes += d.cat == "VFX" && !d.ar.empty() && !d.descAr.empty(); CHECK(nodes == 6, "6 VFX Blueprint nodes, with Arabic names and explanations"); }
   }
+  {   // material graphs: the node library, the compiler to GLSL, ready made graphs, saving, parameters per actor
+    std::printf("material graphs\n");
+    int named = 0; for (auto& d : mgLibrary()) named += !d.en.empty() && !d.ar.empty() && !d.descEn.empty() && !d.descAr.empty() && mgCategoryAr(d.cat) != d.cat;
+    CHECK(named == (int)mgLibrary().size() && named >= 55, ("every material node has English and Arabic names, explanations and category (" + std::to_string(named) + ")").c_str());
+    // every node alone, its first output wired into Emissive Color and World Position Offset: compiles, no messages
+    int good = 0; std::string bad;
+    for (auto& d : mgLibrary()) { if (d.type == "MaterialOutput") continue; MatGraph g = MatGraph::fromJson(json::object()); MgNode o; o.id = 1; o.type = "MaterialOutput"; MgNode n; n.id = 2; n.type = d.type;
+      if (d.type == "TextureSample" || d.type == "WorldAlignedTexture") n.values["Texture"] = "Textures/T.png";
+      g.nodes = {o, n}; g.nextId = 3; for (auto& p : d.pins) if (p.out) { g.links.push_back({2, p.id, 1, "EmissiveColor"}); g.links.push_back({2, p.id, 1, "WorldPositionOffset"}); break; }
+      auto c = mgCompile(g); bool ok = c->ok && c->msgs.empty() && c->fs.find("O.emis = ") != std::string::npos && c->wpo; good += ok; if (!ok) { bad += d.type + " "; for (auto& m : c->msgs) bad += "(" + m.en + ") "; } }
+    CHECK(good == (int)mgLibrary().size() - 1, ("every node compiles on its own " + bad).c_str());
+    // numbers are uniforms: changing one keeps the code (no new shader), changes the value
+    { MatGraph g = MatGraph::basic({1, 0, 0}, 0.2f, 0.7f); auto a = mgCompile(g); g.node(3)->values["Value"] = 0.1; auto b = mgCompile(g);
+      bool rough = false; for (auto& k : b->k) rough |= std::abs(k.x - 0.1f) < 1e-6f;
+      CHECK(a->ok && a->key == b->key && rough && a->fs.find("0.7") == std::string::npos, "a number typed in a node changes a uniform, not the shader"); }
+    { MatGraph g = MatGraph::basic({1, 0, 0}, 0, 0.5f); auto c = mgCompile(g); float r = c->k.empty() ? 0 : c->k[0].x; CHECK(std::abs(r - 1) < 1e-4f && std::abs(c->k[0].y) < 1e-6f, "a picked colour goes to the shader as linear light"); }
+    // loops, wrong wires, missing pictures, nodes not wired anywhere
+    { MatGraph g; MgNode o; o.id = 1; o.type = "MaterialOutput"; MgNode a; a.id = 2; a.type = "Add"; MgNode b; b.id = 3; b.type = "Multiply"; g.nodes = {o, a, b}; g.nextId = 4;
+      g.links = {{2, "Result", 3, "A"}, {3, "Result", 2, "A"}, {3, "Result", 1, "BaseColor"}}; auto c = mgCompile(g); bool loop = false; for (auto& m : c->msgs) loop |= m.error && m.en.find("loop") != std::string::npos && !m.ar.empty();
+      CHECK(!c->ok && loop, "a loop of wires: an error on the node, in English and Arabic"); }
+    { MatGraph g; MgNode o; o.id = 1; o.type = "MaterialOutput"; MgNode t; t.id = 2; t.type = "TextureSample"; MgNode x; x.id = 3; x.type = "Noise"; g.nodes = {o, t, x}; g.nextId = 4; g.links = {{2, "RGB", 1, "BaseColor"}};
+      auto c = mgCompile(g); CHECK(!c->ok && !c->msgs.empty() && c->msgs[0].node == 2 && c->fs.find("mgFbm") == std::string::npos, "a Texture Sample with no picture: an error; a node wired to nothing: not in the code"); }
+    { MatGraph g; MgNode t; t.id = 1; t.type = "Constant"; g.nodes = {t}; CHECK(!mgCompile(g)->ok, "no Material Output: an error"); }
+    { MatGraph g = MatGraph::basic({1, 1, 1}, 0, 0.5f); g.links.push_back({3, "Result", 1, "Metallic"}); auto c = mgCompile(g); CHECK(!c->ok && !c->msgs.empty() && c->msgs[0].node == 1, "two wires into one input: an error on that node"); }
+    // the same picture sampled twice is one sampler; parameters
+    { MatGraph g = MatGraph::basic({1, 1, 1}, 0, 0.5f); MgNode t1; t1.id = 10; t1.type = "TextureSample"; t1.values["Texture"] = "Textures/A.png"; MgNode t2 = t1; t2.id = 11; MgNode n; n.id = 12; n.type = "TextureSample"; n.values["Texture"] = "Textures/N.png"; n.values["SamplerType"] = "Normal";
+      MgNode p; p.id = 13; p.type = "ScalarParameter"; p.values["Name"] = "Glow"; p.values["Value"] = 3; MgNode v; v.id = 14; v.type = "VectorParameter"; v.values["Name"] = "Tint";
+      g.nodes.insert(g.nodes.end(), {t1, t2, n, p, v}); g.links.erase(std::remove_if(g.links.begin(), g.links.end(), [](const MgLink& l) { return l.toPin == "Metallic"; }), g.links.end()); g.links.push_back({10, "R", 1, "Metallic"}); g.links.push_back({11, "RGB", 1, "AmbientOcclusion"}); g.links.push_back({12, "RGB", 1, "Normal"}); g.links.push_back({13, "Result", 1, "Opacity"}); g.links.push_back({14, "RGB", 1, "EmissiveColor"});
+      auto c = mgCompile(g); bool srgbA = false, linN = false; for (auto& t : c->tex) { srgbA |= t.file == "Textures/A.png" && t.srgb; linN |= t.file == "Textures/N.png" && !t.srgb; }
+      CHECK(c->ok && c->tex.size() == 2 && srgbA && linN && c->fs.find("O.hasN = true") != std::string::npos, "two samples of one picture share it; a normal map is read as linear and sets the normal");
+      CHECK(c->slotOf("Glow") >= 0 && c->slotOf("Tint") >= 0 && std::abs(c->k[c->slotOf("Glow")].x - 3) < 1e-5f && c->slotOf("Nope") < 0, "Scalar and Vector Parameters: named slots scripts can set"); }
+    // every ready made graph compiles (the textured one asks for its pictures)
+    { int ok = 0; std::string bad2; for (auto& t : mgTemplates()) { auto c = mgCompile(t.graph); bool want = t.id == "Textured" ? !c->ok && c->msgs.size() == 3 : c->ok && c->msgs.empty(); ok += want; if (!want) { bad2 += t.id + " "; for (auto& m : c->msgs) bad2 += "(" + m.en + ") "; } }
+      CHECK(ok == (int)mgTemplates().size() && mgTemplates().size() >= 9, ("every ready made material compiles (" + std::to_string(ok) + "/" + std::to_string(mgTemplates().size()) + ") " + bad2).c_str());
+      CHECK(mgCompile(mgTemplate("Wind")->graph)->wpo && mgTemplate("Water")->blend == "Translucent" && mgTemplate("Dissolve")->blend == "Masked" && mgTemplate("Hologram")->unlit, "…Wind moves vertices, Water is see-through, Dissolve cuts out, Hologram glows unlit"); }
+    // saved with the project, drawn as the graph (its program, its numbers, its blend mode)
+    { Project q = makeTemplate("Blank", "MatTest"); Material m; m.name = "M_Lava"; m.graph = mgTemplate("Lava")->graph.toJson(); q.materials["M_Lava"] = m;
+      Material d = m; d.name = "M_Dis"; d.graph = mgTemplate("Dissolve")->graph.toJson(); d.blend = "Masked"; d.cutoff = 0.4f; q.materials["M_Dis"] = d;
+      Material h = m; h.name = "M_Holo"; h.graph = mgTemplate("Hologram")->graph.toJson(); h.blend = "Additive"; h.unlit = true; q.materials["M_Holo"] = h;
+      Project r; std::string err; bool back = fromJson(toJson(q), r, &err) && r.materials.count("M_Dis") && r.materials["M_Dis"].usesGraph() && r.materials["M_Dis"].blend == "Masked" && std::abs(r.materials["M_Dis"].cutoff - 0.4f) < 1e-5f && r.materials["M_Holo"].unlit;
+      CHECK(back && r.materials["M_Lava"].graph == q.materials["M_Lava"].graph, "a project keeps its material graphs and how they are drawn");
+      DrawItem a, b, c; applyMaterial(a, r.materials["M_Lava"]); applyMaterial(b, r.materials["M_Dis"]); applyMaterial(c, r.materials["M_Holo"]);
+      CHECK(a.mg && a.mgK && !a.mgK->empty() && a.opacity == 1 && !a.blend && b.cutoff == 0.4f && c.blend && c.additive && c.unlit && !c.castShadow, "…drawn with their programs: opaque, cut out, glowing");
+      auto c1 = r.materials["M_Lava"].compiled(), c2 = r.materials["M_Lava"].compiled(); CHECK(c1 == c2, "…compiled once (kept until the graph changes)");
+      Material plain; DrawItem p; applyMaterial(p, plain); CHECK(!p.mg, "…a simple material draws as before");
+      // a script changes a parameter on one actor only
+      Material pm; pm.name = "M_Pulse"; pm.graph = mgTemplate("Pulse")->graph.toJson(); q.materials["M_Pulse"] = pm;
+      Actor x = newActor("StaticMesh", "Lamp"); x.mesh = "Cube"; x.material = "M_Pulse"; x.p = {0, 1, 0}; Actor y = x; y.id = "lamp2"; y.name = "Lamp2"; q.levels[0].second.actors.push_back(x); q.levels[0].second.actors.push_back(y);
+      Game g(q, "Main"); logClear(); CHECK(g.start(), "a game with material graphs starts");
+      std::string ok1 = g.evalScript("(function(){ return world.find('Lamp').setMaterialParam('Color', '#ff0000') && world.find('Lamp').setMaterialParam('Glow', 2) ? 'yes' : 'no'; })()");
+      std::string ok2 = g.evalScript("(function(){ return world.find('Lamp').setMaterialParam('Nope', 1) ? 'yes' : 'no'; })()");
+      CHECK(ok1.find("yes") != std::string::npos && ok2.find("no") != std::string::npos && hasLog("no parameter"), ("actor.setMaterialParam: a named parameter changes, a wrong name warns (" + ok1 + ", " + ok2 + ")").c_str());
+      auto cc = q.materials["M_Pulse"].compiled(); DrawItem d1; applyMaterial(d1, q.materials["M_Pulse"]); std::map<std::string, glm::vec4> mp{{"Glow", glm::vec4(2, 0, 0, 0)}}; DrawItem d2 = d1; applyMaterialParams(d2, mp);
+      CHECK((*d2.mgK)[cc->slotOf("Glow")].x == 2 && (*d1.mgK)[cc->slotOf("Glow")].x == 3, "…on that actor only (its own copy of the numbers)");
+      int mn = 0; for (auto& bd : bpLibrary()) mn += bd.cat == "Material" && !bd.ar.empty() && !bd.descAr.empty(); CHECK(mn == 2 && bpCategoryAr("Material") != "Material", "Blueprint nodes: Set Scalar / Vector Parameter Value, with Arabic"); }
+  }
   {   // Blueprints: nodes and wires compiled to the script code, run in a real game
     std::printf("blueprints\n");
     Blueprint bp; int id = 1;

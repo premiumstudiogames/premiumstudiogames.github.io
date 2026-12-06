@@ -37,6 +37,7 @@ self  - the actor the script is on
   self.visible = false           hide / show
   self.worldPosition             position in the world (read only)
   self.setColor('#ff8800')       change the colour
+  self.setMaterialParam('Glow', 5)   self.setMaterialParam('Tint', '#ff8800')   a material graph's Scalar / Vector Parameter, on this actor only
   self.setText('Hello')          Text Render actors
   self.addForce(x, y, z)         push a physics actor (Simulate Physics on)
   self.setVelocity(x, y, z)      self.velocity
@@ -169,6 +170,13 @@ VFX (vfx) - particle systems like Unreal's Niagara: made in the VFX Editor (Wind
   vfx.activate(actor)  vfx.activate(actor, 'restart')  vfx.deactivate(actor)      Particle System actors (Auto Activate off: starts only like this)
   vfx.setParams(actor, { rate, size, speed, tint, alpha, timeScale })            its User Parameters
   vfx.systems (names in the project)   vfx.count (all particles now)
+)"
+R"(
+MATERIAL GRAPHS - like Unreal's Material Editor: open a material, Use a Node Graph (or Start from a ready made one: Lava, Water, Hologram,
+  Pulsing Glow, Wind Sway, Dissolve, Checker, Textured). Nodes wire into Material Output: Base Color, Metallic, Roughness, Emissive Color,
+  Opacity, Opacity Mask, Normal, Ambient Occlusion, World Position Offset. Blend Mode: Opaque, Masked, Translucent, Additive; Lit or Unlit.
+  Right-click: add a node (search in English or Arabic). Hold 1 2 3 4 / S V T U / A M D L O E P and click: that node. Drop a picture on the graph.
+  Scalar and Vector Parameters have names: actor.setMaterialParam(name, number | '#rrggbb'), Blueprints: Set Scalar / Vector Parameter Value.
 )"
 R"(
 SOUND (sound) - files (wav, ogg, mp3, flac) next to the project, or sounds made by code; 3D: the ear is the camera

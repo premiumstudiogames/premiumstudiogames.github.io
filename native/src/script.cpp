@@ -143,6 +143,9 @@ function __api(id) {
     get visible() { return __n.getVisible(id); }, set visible(v) { __n.setVisible(id, !!v); },
     get alive() { return __n.exists(id); },
     setColor(c) { __n.setColor(id, String(c)); },
+    // a material graph's Scalar / Vector Parameter on this actor only: setMaterialParam('Glow', 5), setMaterialParam('Tint', '#ff8800')
+    setMaterialParam(name, v) { if (v && typeof v === 'object' && !Array.isArray(v)) v = 'r' in v ? [v.r, v.g, v.b] : [v.x, v.y, v.z];
+      const r = __n.gp('matParam', id, JSON.stringify({ name: String(name), value: v })); if (r !== '1') { __n.log('warning: setMaterialParam: ' + r.slice(1)); return false; } return true; },
     setText(t) { __n.setText(id, String(t)); },
     addForce(x, y, z) { __n.addForce(id, ...__xyz(x, y, z)); },
     setVelocity(x, y, z) { __n.setv(id, 'v', ...__xyz(x, y, z)); },

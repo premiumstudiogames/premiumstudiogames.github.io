@@ -408,6 +408,18 @@ void Game::drawGameplay(Frame& f) const {
 std::string Game::gameplay(const std::string& op, const std::string& a, const std::string& b) {
   if (!phys_) return "";
   if (op.compare(0, 3, "vfx") == 0) return vfxOp(op, a, b);
+  if (op == "matParam") {   // an actor's own value of a parameter of its material graph (a number, or a colour: "#rrggbb" / [r, g, b] 0..1)
+    Obj* o = get(a); if (!o) return "!no actor \"" + a + "\"";
+    json j = json::parse(b, nullptr, false); if (!j.is_object()) return "!bad value"; std::string name = j.value("name", std::string()); const json& v = j.contains("value") ? j["value"] : json();
+    auto lin = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+    glm::vec4 x(0); if (v.is_number()) x.x = v.get<float>();
+    else if (v.is_string()) { glm::vec3 c = hexColor(v.get<std::string>(), glm::vec3(-1)); if (c.x < 0) return "!a colour like '#ff8800'"; x = glm::vec4(lin(c.x), lin(c.y), lin(c.z), 1); }
+    else if (v.is_array() && v.size() >= 3) { for (int i = 0; i < 3; i++) x[i] = v[i].is_number() ? lin(v[i].get<float>()) : 0; x.w = 1; }
+    else return "!a number or a colour";
+    std::string mat = o->a.type == "Cloth" ? o->a.cloth.material : o->a.material; auto it = project_.materials.find(mat);
+    if (it == project_.materials.end() || !it->second.usesGraph()) return "!" + o->a.name + "'s material has no node graph";
+    auto c = it->second.compiled(); if (!c || c->slotOf(name) < 0) return "!" + mat + " has no parameter \"" + name + "\"";
+    o->matParams[name] = x; return "1"; }
   auto J = [](const std::string& s) { json j = json::parse(s, nullptr, false); return j.is_discarded() ? json::object() : j; };
   if (op == "raycast") { json j = J(a); glm::vec3 from(0), to(0); if (!v3(j.value("from", json()), from) || !v3(j.value("to", json()), to)) return "";
     std::vector<uint32_t> ig; if (j.value("ignorePlayer", false) && player_ != NO_BODY) ig.push_back(player_);

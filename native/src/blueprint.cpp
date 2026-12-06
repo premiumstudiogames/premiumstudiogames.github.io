@@ -267,6 +267,12 @@ static std::vector<BpNodeDef> buildLibrary() {
       "{ const __t = $in(Target); if (__t) vfx.setParams(__t, { rate: +$in(Rate), size: +$in(Size), speed: +$in(Speed), tint: __bp.str($in(Tint)) || '#ffffff', alpha: +$in(Alpha) }); }\n$exec(then)");
   add("VFX.Stop", "VFX", X, "Stop Spawned System", "أوقف مؤثر شغّلته", "A system from Spawn System: stops spawning (Kill: gone at once with its particles).", "مؤثر من Spawn System: يوقف (Kill: يختفي فوراً مع جزيئاته).",
       {">exec", ">System:any", ">Kill:bool=false", "<then"}, "{ const __h = $in(System); if (__h && __h.stop) { if ($in(Kill)) __h.kill(); else __h.stop(); } }\n$exec(then)");
+  add("Material.SetScalarParameter", "Material", X, "Set Scalar Parameter Value", "غيّر رقم في المادة", "Changes a Scalar Parameter of the actor's material graph, on this actor only (a glow's strength, a dissolve amount).",
+      "يغيّر معامل رقم (Scalar Parameter) في مادة الممثل، لهذا الممثل بس (قوة التوهج، مقدار الذوبان).", {">exec", T, ">ParameterName:string=\"Param\"", ">Value:number=1", "<then"},
+      "{ const __t = $in(Target); if (__t && __t.setMaterialParam) __t.setMaterialParam(__bp.str($in(ParameterName)), +$in(Value)); }\n$exec(then)");
+  add("Material.SetVectorParameter", "Material", X, "Set Vector Parameter Value", "غيّر لون في المادة", "Changes a Vector Parameter (a colour, #rrggbb) of the actor's material graph, on this actor only.",
+      "يغيّر معامل لون (Vector Parameter) في مادة الممثل، لهذا الممثل بس (#rrggbb).", {">exec", T, ">ParameterName:string=\"Color\"", ">Value:string=\"#ff8800\"", "<then"},
+      "{ const __t = $in(Target); if (__t && __t.setMaterialParam) __t.setMaterialParam(__bp.str($in(ParameterName)), __bp.str($in(Value))); }\n$exec(then)");
   add("Physics.Ragdoll", "Physics", X, "Ragdoll", "حوّله جثة (Ragdoll)", "A character model goes limp and falls (each bone a physics body). Impulse pushes it, from Hit Location.",
       "مجسم الشخصية يرتخي ويطيح (كل عظمة تصير جسم فيزيائي). Impulse يدفعه من Hit Location.", {">exec", T, ">Impulse:vector", ">HitLocation:vector", "<then"},
       "{ const __t = $in(Target); if (__t && __t.ragdoll) { const __o = { impulse: __bp.vec($in(Impulse)) }; const __p = __bp.pt($in(HitLocation)); if (__p) __o.point = __p; __t.ragdoll(__o); } }\n$exec(then)");
@@ -439,7 +445,7 @@ const BpNodeDef* bpDef(const std::string& type) {
 std::string bpCategoryAr(const std::string& c) {
   static const std::map<std::string, std::string> m = {{"Events", "الأحداث"}, {"Flow Control", "التحكم بالتنفيذ"}, {"Utilities", "أدوات"}, {"Actor", "الممثل"}, {"World", "العالم"},
     {"Player", "اللاعب والكاميرا"}, {"Input", "الإدخال"}, {"Audio", "الصوت"}, {"Animation", "الحركات (الأنيميشن)"}, {"Functions", "الدوال"}, {"AI", "الذكاء الاصطناعي (المشي)"}, {"Save Game", "حفظ اللعبة"}, {"Math", "رياضيات ومنطق"}, {"Vector", "المتجهات"}, {"String", "النصوص"},
-    {"Array", "القوائم"}, {"Variables", "المتغيرات"}, {"VFX", "المؤثرات البصرية (الجزيئات)"}, {"Decals", "الآثار على الأسطح"}};
+    {"Array", "القوائم"}, {"Variables", "المتغيرات"}, {"VFX", "المؤثرات البصرية (الجزيئات)"}, {"Decals", "الآثار على الأسطح"}, {"Material", "المواد"}};
   auto it = m.find(c); return it == m.end() ? c : it->second;
 }
 std::string bpPinEn(const std::string& id) {
@@ -454,7 +460,7 @@ std::string bpPinAr(const std::string& id) {
     {"True", "صح"}, {"False", "خطأ"}, {"Then0", "أولاً"}, {"Then1", "ثانياً"}, {"Then2", "ثالثاً"}, {"Then3", "رابعاً"}, {"FirstIndex", "من"}, {"LastIndex", "إلى"},
     {"LoopBody", "كل مرة"}, {"Index", "الرقم"}, {"Completed", "بعد الانتهاء"}, {"Array", "القائمة"}, {"ArrayElement", "العنصر"}, {"ArrayIndex", "رقمه"}, {"Reset", "إعادة"},
     {"A", "A"}, {"B", "B"}, {"IsA", "هل A؟"}, {"Enter", "دخول"}, {"Open", "افتح"}, {"Close", "اقفل"}, {"Toggle", "اعكس"}, {"Exit", "خروج"}, {"Duration", "المدة (ثواني)"},
-    {"Time", "الوقت"}, {"Looping", "يتكرر"}, {"InString", "النص"}, {"Object", "الشيء"}, {"Self", "نفسي"}, {"Name", "الاسم"}, {"Value", "القيمة"}, {"Default", "الافتراضي"},
+    {"Time", "الوقت"}, {"Looping", "يتكرر"}, {"InString", "النص"}, {"Object", "الشيء"}, {"Self", "نفسي"}, {"Name", "الاسم"}, {"Value", "القيمة"}, {"ParameterName", "اسم المعامل"}, {"Default", "الافتراضي"},
     {"NewLocation", "الموقع الجديد"}, {"DeltaLocation", "مقدار الحركة"}, {"NewRotation", "الدوران الجديد"}, {"DeltaRotation", "مقدار الدوران"}, {"NewScale", "الحجم الجديد"},
     {"NewVisibility", "ظاهر"}, {"Color", "اللون"}, {"Text", "النص"}, {"Force", "القوة"}, {"Velocity", "السرعة"}, {"Point", "النقطة"}, {"Tag", "الوسم"}, {"Mesh", "الشكل"},
     {"Location", "الموقع"}, {"Physics", "فيزياء"}, {"Script", "السكربت"}, {"OutActors", "الممثلين"}, {"Seconds", "الثواني"}, {"Id", "المعرّف"}, {"Gravity", "الجاذبية"},

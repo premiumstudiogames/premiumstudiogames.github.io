@@ -333,7 +333,8 @@ std::string toJson(const Project& p, int indent) {
     const std::pair<const char*, const std::string*> maps[6] = {{"baseMap", &m.baseMap}, {"normalMap", &m.normalMap}, {"roughnessMap", &m.roughnessMap}, {"metalMap", &m.metalMap}, {"aoMap", &m.aoMap}, {"emissiveMap", &m.emissiveMap}};
     for (auto& [k, v] : maps) if (!v->empty()) j[k] = *v;
     if (m.hasMaps()) { j["tiling"] = {m.tiling.x, m.tiling.y}; j["normalStrength"] = m.normalStrength; j["aoStrength"] = m.aoStrength; }
-    if (m.worldAligned) j["worldAligned"] = true; if (m.directXNormal) j["directXNormal"] = true; if (m.masked) { j["masked"] = true; j["cutoff"] = m.cutoff; } }
+    if (m.worldAligned) j["worldAligned"] = true; if (m.directXNormal) j["directXNormal"] = true; if (m.masked) { j["masked"] = true; j["cutoff"] = m.cutoff; }
+    if (m.usesGraph()) { j["graph"] = m.graph; j["blend"] = m.blend; if (m.unlit) j["unlit"] = true; if (m.blend == "Masked") j["cutoff"] = m.cutoff; } }
   json scr = json::object(); for (auto& [id, s] : p.scripts) { scr[id] = {{"name", s.name}, {"code", s.code}}; if (s.blueprint()) scr[id]["blueprint"] = s.graph; }
   json j = {{"id", p.id}, {"name", p.name}, {"template", p.templ}, {"engine", PGE_VERSION}, {"created", p.created}, {"updated", p.updated}, {"description", p.description},
             {"startLevel", p.startLevel}, {"antiAliasing", p.antiAliasing}, {"levelOrder", json::array()}, {"levels", levels}, {"assets", {{"materials", mats}, {"scripts", scr}}}};
@@ -357,7 +358,9 @@ bool fromJson(const std::string& text, Project& P, std::string* err) {
         for (auto [k, v] : {std::make_pair("baseMap", &x.baseMap), std::make_pair("normalMap", &x.normalMap), std::make_pair("roughnessMap", &x.roughnessMap), std::make_pair("metalMap", &x.metalMap), std::make_pair("aoMap", &x.aoMap), std::make_pair("emissiveMap", &x.emissiveMap)}) *v = get<std::string>(m, k, "");
         if (m.contains("tiling") && m["tiling"].is_array() && m["tiling"].size() == 2 && m["tiling"][0].is_number() && m["tiling"][1].is_number()) x.tiling = {m["tiling"][0].get<float>(), m["tiling"][1].get<float>()};
         x.normalStrength = get<float>(m, "normalStrength", 1); x.aoStrength = get<float>(m, "aoStrength", 1); x.worldAligned = get<bool>(m, "worldAligned", false); x.directXNormal = get<bool>(m, "directXNormal", false);
-        x.masked = get<bool>(m, "masked", false); x.cutoff = get<float>(m, "cutoff", 0.5f); p.materials[id] = x; }
+        x.masked = get<bool>(m, "masked", false); x.cutoff = get<float>(m, "cutoff", 0.5f);
+        if (m.contains("graph") && m["graph"].is_object()) { x.graph = MatGraph::fromJson(m["graph"]).toJson(); x.blend = get<std::string>(m, "blend", "Opaque"); x.unlit = get<bool>(m, "unlit", false); }
+        p.materials[id] = x; }
       if (as.contains("vfx") && as["vfx"].is_object()) for (auto& [id, s] : as["vfx"].items()) p.vfx[id] = VfxSystem::fromJson(s, id);
       if (as.contains("scripts")) for (auto& [id, s] : as["scripts"].items()) { p.scripts[id] = {get<std::string>(s, "name", id), get<std::string>(s, "code", "")}; if (s.contains("blueprint") && s["blueprint"].is_object()) p.scripts[id].graph = s["blueprint"]; }
     }
@@ -399,4 +402,11 @@ std::string documentsDir() {
 std::string projectsDir() { return (fs::u8path(documentsDir()) / "Projects").u8string(); }
 std::string buildsDir() { return (fs::u8path(documentsDir()) / "Builds").u8string(); }
 std::string exeDir() { char* b = SDL_GetBasePath(); std::string s = b ? b : "."; SDL_free(b); while (s.size() > 1 && (s.back() == '/' || s.back() == '\\')) s.pop_back(); return s; }
+}
+namespace pge {
+std::shared_ptr<MgCompiled> Material::compiled() const {
+  if (!usesGraph()) return nullptr;
+  size_t h = std::hash<nlohmann::json>()(graph); if (mgc && h == mgHash) return mgc;
+  mgc = mgCompile(MatGraph::fromJson(graph)); mgHash = h; return mgc;
+}
 }

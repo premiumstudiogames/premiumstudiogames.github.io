@@ -64,6 +64,7 @@
   X(PFNGLUNIFORM3FPROC, glUniform3f) \
   X(PFNGLUNIFORM3FVPROC, glUniform3fv) \
   X(PFNGLUNIFORM4FPROC, glUniform4f) \
+  X(PFNGLUNIFORM4FVPROC, glUniform4fv) \
   X(PFNGLUNIFORM1FVPROC, glUniform1fv) \
   X(PFNGLUNIFORM1IVPROC, glUniform1iv) \
   X(PFNGLUNIFORMMATRIX4FVPROC, glUniformMatrix4fv) \
@@ -169,6 +170,7 @@ PGE_GL_FUNCS(PGE_GL_DECL)
 #define glUniform3f pge_glUniform3f
 #define glUniform3fv pge_glUniform3fv
 #define glUniform4f pge_glUniform4f
+#define glUniform4fv pge_glUniform4fv
 #define glUniform1fv pge_glUniform1fv
 #define glUniform1iv pge_glUniform1iv
 #define glUniformMatrix4fv pge_glUniformMatrix4fv

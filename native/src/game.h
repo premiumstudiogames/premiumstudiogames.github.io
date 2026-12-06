@@ -33,6 +33,7 @@ void addActorVisual(Frame& f, const Project& p, const Actor& a, const glm::mat4&
                     const glm::vec3* colorOverride = nullptr, const std::string* textOverride = nullptr, const Renderer* r = nullptr, const AnimPlay* anim = nullptr);
 // a material's colours, numbers and pictures on a draw
 void applyMaterial(DrawItem& d, const Material& m);
+void applyMaterialParams(DrawItem& d, const std::map<std::string, glm::vec4>& params);
 // a car's 4 wheels from its size and Vehicle settings (body space, m); one wheel's look (local: a Y cylinder → body space)
 void vehicleWheels(const Actor& a, const glm::vec3& scale, std::vector<Physics::WheelDesc>& out);
 void addWheelDraw(Frame& f, const Project& P, const Actor& a, const glm::mat4& bodyW, const glm::mat4& local, unsigned id);
@@ -140,6 +141,7 @@ private:
     glm::vec3 color{1}; uint32_t body = NO_BODY; Motion motion = Motion::Static; int beh = -1;
     glm::mat4 lastWorld{1}; glm::vec3 bodyScale{1};
     AnimPlay anim;   // a model's animation
+    std::map<std::string, glm::vec4> matParams;   // its own values of its material's parameters (linear colours)
     std::string bone;                 // attached to a bone of its parent's model
     bool welded = false;              // its collision is part of its parent's moving body
     uint32_t vehicle = NO_BODY; float vin[4] = {0, 0, 0, 0}; float steer = 0; double flipSince = -1;   // a car: the physics' vehicle, the input (throttle, steer, brake, handbrake)

@@ -55,6 +55,13 @@ std::string keyCode(SDL_Scancode sc) {
 
 void applyMaterial(DrawItem& d, const Material& m) {
   d.color = m.color; d.emissive = m.emissive * m.emissiveIntensity; d.metal = m.metalness; d.rough = m.roughness; d.opacity = m.opacity;
+  if (m.usesGraph()) {   // a node graph: its code, numbers and pictures; how it is drawn (blend mode, lit or not)
+    auto c = m.compiled(); if (!c || !c->ok) return;
+    d.mg = c; d.mgK = std::shared_ptr<const std::vector<glm::vec4>>(c, &c->k);
+    for (size_t i = 0; i < c->tex.size() && i < (size_t)MG_MAX_TEX; i++) { const Texture* t = texture(c->tex[i].file, c->tex[i].srgb); d.mgTex[i] = t && t->ok ? t->id : 0; }
+    d.unlit = m.unlit; d.cutoff = m.blend == "Masked" ? m.cutoff : -1.f;
+    if (m.blend == "Translucent" || m.blend == "Additive") { d.blend = true; d.castShadow = false; if (m.blend == "Additive") d.additive = true; } else d.opacity = 1;
+    return; }
   if (!m.hasMaps()) return;
   auto tx = [](const std::string& f, bool srgb) -> unsigned { const Texture* t = texture(f, srgb); return t ? t->id : 0; };
   d.tex[0] = tx(m.baseMap, true); d.tex[1] = tx(m.roughnessMap, false); d.tex[2] = tx(m.metalMap, false); d.tex[3] = tx(m.normalMap, false); d.tex[4] = tx(m.aoMap, false); d.tex[5] = tx(m.emissiveMap, true);
@@ -62,6 +69,11 @@ void applyMaterial(DrawItem& d, const Material& m) {
   d.tiling = m.tiling; d.normalScale = m.normalStrength; d.aoStrength = m.aoStrength; d.worldUV = m.worldAligned; d.flipGreen = m.directXNormal;
   if (m.masked && d.tex[0]) d.cutoff = m.cutoff;
 }
+// an actor's own values of its material's parameters (Set Material Parameter): a copy of the numbers with them in
+void applyMaterialParams(DrawItem& d, const std::map<std::string, glm::vec4>& params) {
+  if (!d.mg || !d.mgK) return; std::shared_ptr<std::vector<glm::vec4>> k;
+  for (auto& [name, v] : params) { int s = d.mg->slotOf(name); if (s < 0 || s >= (int)d.mgK->size()) continue; if (!k) k = std::make_shared<std::vector<glm::vec4>>(*d.mgK); (*k)[s] = v; }
+  if (k) d.mgK = k; }
 // a model file: one draw per part (primitive), with its own materials (or the actor's), posed by its animation
 static void addModelDraws(Frame& f, const Project& P, const Actor& a, const glm::mat4& W, unsigned id, const glm::vec3* colorOverride, const AnimPlay* anim) {
   ModelRef m = model(a.mesh); if (!m || !m->ok()) { DrawItem d; d.mesh = &primitive("Cube"); d.model = W; d.id = id; d.color = glm::vec3(1, 0, 1); d.emissive = glm::vec3(0.4f, 0, 0.4f); f.draws.push_back(d); return; }   // missing: a pink box, like other engines
@@ -117,7 +129,7 @@ void addActorVisual(Frame& f, const Project& P, const Actor& a, const glm::mat4&
   if (a.type == "StaticMesh" && isModelFile(a.mesh)) addModelDraws(f, P, a, W, id, colorOverride, anim);
   else if (a.type == "StaticMesh") {
     DrawItem d; d.mesh = &primitive(a.mesh); d.model = W; d.id = id;
-    auto it = P.materials.find(a.material); Material m = it != P.materials.end() ? it->second : Material();
+    static const Material none; auto it = P.materials.find(a.material); const Material& m = it != P.materials.end() ? it->second : none;
     applyMaterial(d, m); if (colorOverride) d.color = *colorOverride;
     f.draws.push_back(d);
   } else if (a.isLight()) {
@@ -430,7 +442,9 @@ void Game::buildFrame(Frame& f, Camera& cam, float aspect) const {
   for (auto& op : objs_) { const Obj& o = *op; if (!o.alive) continue;
     bool vis = o.visible; int guard = 0; for (Obj* p = get(o.a.parent); p && vis && guard < 64; p = get(p->a.parent), guard++) vis = p->visible;
     if (!vis) continue;
-    addActorVisual(f, project_, o.a, world(o), false, 0, o.hasColor ? &o.color : nullptr, nullptr, nullptr, o.anim.anim >= 0 || !o.anim.fixed.empty() || !o.anim.scaled.empty() ? &o.anim : nullptr); }
+    size_t first = f.draws.size();
+    addActorVisual(f, project_, o.a, world(o), false, 0, o.hasColor ? &o.color : nullptr, nullptr, nullptr, o.anim.anim >= 0 || !o.anim.fixed.empty() || !o.anim.scaled.empty() ? &o.anim : nullptr);
+    if (!o.matParams.empty()) for (size_t k = first; k < f.draws.size(); k++) applyMaterialParams(f.draws[k], o.matParams); }
   if (sunSet_) { bool done = false; for (auto& l : f.lights) if (l.type == 0) { l.dir = sunDir_; l.color = sunColor_; l.intensity = sunInt_; done = true; break; }
     if (!done) { LightItem l; l.type = 0; l.dir = sunDir_; l.color = sunColor_; l.intensity = sunInt_; l.shadows = true; f.lights.insert(f.lights.begin(), l); } }
   glm::vec3 eye;

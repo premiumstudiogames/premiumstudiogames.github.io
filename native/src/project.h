@@ -10,6 +10,7 @@
 #include "landscape.h"
 #include "foliage.h"
 #include "vfx.h"
+#include "matgraph.h"
 
 namespace pge {
 
@@ -19,7 +20,13 @@ struct Material { std::string name = "M_Default"; glm::vec3 color{0.784f, 0.8f, 
   std::string baseMap, normalMap, roughnessMap, metalMap, aoMap, emissiveMap;
   glm::vec2 tiling{1}; float normalStrength = 1, aoStrength = 1, cutoff = 0.5f;
   bool worldAligned = false, directXNormal = false, masked = false;   // world aligned: the pictures are laid on the world (1 tile = 1 m / tiling), not stretched with the mesh
-  bool hasMaps() const { return !baseMap.empty() || !normalMap.empty() || !roughnessMap.empty() || !metalMap.empty() || !aoMap.empty() || !emissiveMap.empty(); } };
+  bool hasMaps() const { return !baseMap.empty() || !normalMap.empty() || !roughnessMap.empty() || !metalMap.empty() || !aoMap.empty() || !emissiveMap.empty(); }
+  // a node graph (matgraph.h, like Unreal's Material Editor): its Material Output decides the surface; the values above are what an
+  // output pin with no wire keeps. blend: Opaque, Masked (cut out below cutoff: Opacity Mask), Translucent (Opacity), Additive (glows)
+  nlohmann::json graph; std::string blend = "Opaque"; bool unlit = false;
+  bool usesGraph() const { return graph.is_object() && graph.contains("nodes"); }
+  mutable std::shared_ptr<MgCompiled> mgc; mutable size_t mgHash = 0;   // what the graph compiled to (kept until it changes)
+  std::shared_ptr<MgCompiled> compiled() const; };
 // a script: code, or a Blueprint (its graph is kept; code = what the graph compiled to, so it runs like any script)
 struct Script { std::string name, code; nlohmann::json graph; bool blueprint() const { return graph.is_object(); } };
 struct LightProps { glm::vec3 color{1}; float intensity = 1, range = 12, angle = 35; bool shadows = true; };

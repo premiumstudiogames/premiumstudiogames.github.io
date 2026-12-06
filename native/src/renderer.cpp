@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
+#include <set>
 #include <imgui.h>
 #include <imgui_internal.h>   // ImTextCharFromUtf8
 
@@ -39,7 +40,11 @@ vec4 sway(vec4 w){ if(uWind <= 0.0) return w; float h = max(aPos.y, 0.0); float 
 static const char* LIT_VS_MAIN = R"(
 uniform mat4 uLightVP; out vec3 vPos; out vec3 vNor; out vec4 vLight; out vec2 vUv; out vec4 vCol;
 uniform mat4 uVPn, uPrevVP, uPrevDelta; out vec4 vCurC; out vec4 vPrevC;   // motion vectors: this frame and the last (without the TAA jitter)
-void main(){ mat4 M = skinMatrix(); vec4 w = sway(M * vec4(aPos,1.0)); vPos = w.xyz; vNor = mat3(transpose(inverse(M))) * aNor; vLight = uLightVP * w; vUv = aUv; vCol = aCol; gl_Position = uVP * w;
+void main(){ mat4 M = skinMatrix(); vec4 w = sway(M * vec4(aPos,1.0)); vNor = mat3(transpose(inverse(M))) * aNor;
+#ifdef MATG
+  { MgIn I; I.P = w.xyz; I.N = normalize(vNor); I.uv = aUv; I.col = aCol; I.scr = vec2(0.5); w.xyz += mgOffset(I); }   // a material graph's World Position Offset
+#endif
+  vPos = w.xyz; vLight = uLightVP * w; vUv = aUv; vCol = aCol; gl_Position = uVP * w;
   vCurC = uVPn * w; vPrevC = uPrevVP * (uPrevDelta * w); })";
 // lighting shared by meshes and the block world (sun with shadow, point / spot lights, sky light, reflections, ACES + sRGB, fog)
 static const char* LIGHT_LIB = R"(
@@ -158,6 +163,13 @@ void main(){
   if((uMaps & 8) != 0){ vec3 m = texture(uNormTex, uv).xyz * 2.0 - 1.0; if(uFlipG == 1) m.y = -m.y; m.xy *= uNormalScale; N = perturb(Ng, vPos, uv, normalize(m)); }
   if((uMaps & 16) != 0) gAo = mix(1.0, texture(uAoTex, uv).r, uAoStr);
   vec3 emis = uEmissive; if((uMaps & 32) != 0) emis *= texture(uEmisTex, uv).rgb;
+#ifdef MATG
+  { MgIn I; I.P = vPos; I.N = Ng; I.uv = vUv; I.col = vCol; I.scr = gl_FragCoord.xy / max(uScreen, vec2(1.0));   // a material graph decides the surface
+    MgOut O; O.base = base.rgb; O.opacity = base.a; O.metal = metal; O.rough = rough; O.emis = emis; O.nrm = vec3(0.0, 0.0, 1.0); O.hasN = false; O.ao = 1.0; O.mask = 1.0;
+    mgSurface(I, O); if(uCutoff >= 0.0 && O.mask < uCutoff) discard; if(uUnlit == 1) O.base = vec3(0.0);   // Unlit: only Emissive Color shows (like Unreal)
+    base = vec4(max(O.base, vec3(0.0)), uMgTrans == 1 ? clamp(O.opacity, 0.0, 1.0) : 1.0);   // Opacity only for Translucent / Additive metal = O.metal; rough = O.rough; emis = max(O.emis, vec3(0.0)); gAo = clamp(O.ao, 0.0, 1.0);
+    if(O.hasN){ vec3 m = O.nrm; if(dot(m, m) < 1e-8) m = vec3(0.0, 0.0, 1.0); N = perturb(Ng, vPos, vUv, normalize(m)); } }
+#endif
   if(uMode==4){ frag = vec4(N, uUnlit == 1 ? 0.0 : 1.0 + clamp(rough, 0.03, 1.0)); return; }   // the pass before: normal and roughness for reflections and bounced light
   if(uMode==3){ frag = vec4(N*0.5+0.5,1.0); return; }
   vec3 col; float alpha = uCutoff >= 0.0 ? 1.0 : base.a;
@@ -230,6 +242,18 @@ out vec2 vUv; void main(){ vUv = aUv; gl_Position = uVP * sway(skinMatrix() * ve
 static const char* DEPTH_FS = R"(#version 330 core
 in vec2 vUv; uniform sampler2D uBaseTex; uniform float uCutoff; uniform vec2 uTiling;
 void main(){ if(uCutoff >= 0.0 && texture(uBaseTex, vUv * uTiling).a < uCutoff) discard; } )";
+// shadows of a material graph: its vertices moved (World Position Offset), its Opacity Mask cut out
+static const char* MG_DEPTH_VS_MAIN = R"(
+out vec3 vPos; out vec3 vNor; out vec2 vUv; out vec4 vCol;
+void main(){ mat4 M = skinMatrix(); vec4 w = sway(M * vec4(aPos,1.0)); vNor = mat3(transpose(inverse(M))) * aNor;
+  MgIn I; I.P = w.xyz; I.N = normalize(vNor); I.uv = aUv; I.col = aCol; I.scr = vec2(0.5); w.xyz += mgOffset(I); vPos = w.xyz; vUv = aUv; vCol = aCol; gl_Position = uVP * w; })";
+static const char* MG_DEPTH_FS_HEAD = R"(#version 330 core
+in vec3 vPos; in vec3 vNor; in vec2 vUv; in vec4 vCol; uniform vec3 uCam, uColor, uEmissive; uniform float uMTime, uCutoff, uOpacity, uMetal, uRough; uniform mat4 uModel; uniform vec2 uScreen;
+)";
+static const char* MG_DEPTH_FS_MAIN = R"(
+void main(){ if(uCutoff < 0.0) return; MgIn I; I.P = vPos; I.N = normalize(vNor); I.uv = vUv; I.col = vCol; I.scr = gl_FragCoord.xy / max(uScreen, vec2(1.0));
+  MgOut O; O.base = uColor; O.opacity = uOpacity; O.metal = uMetal; O.rough = uRough; O.emis = uEmissive; O.nrm = vec3(0.0, 0.0, 1.0); O.hasN = false; O.ao = 1.0; O.mask = 1.0;
+  mgSurface(I, O); if(O.mask < uCutoff) discard; })";
 // shadows of the block world: cut-out pixels (leaves) let the light through
 static const char* VDEPTH_VS = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; layout(location=4) in uvec2 aInfo; uniform mat4 uModel, uVP;
@@ -643,6 +667,15 @@ static unsigned compile(const char* vs, const char* fs, const char* name) {
   int ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok); if (!ok) { char buf[2048]; glGetProgramInfoLog(p, 2048, nullptr, buf); logMsg(std::string("error: program ") + name + ": " + buf, LogKind::Error); }
   glDeleteShader(a); glDeleteShader(b); return p;
 }
+// a program from sources, or 0 and the driver's message (material graphs: shown in the Material Editor, the level still draws)
+static unsigned compileOr(const std::string& vs, const std::string& fs, std::string& err) {
+  auto sh = [&](GLenum t, const std::string& src) { unsigned s = glCreateShader(t); const char* c = src.c_str(); glShaderSource(s, 1, &c, nullptr); glCompileShader(s); int ok = 0; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) { char b[4096]; glGetShaderInfoLog(s, 4096, nullptr, b); err += (t == GL_VERTEX_SHADER ? "vertex: " : "pixel: ") + std::string(b); } return s; };
+  unsigned p = glCreateProgram(), a = sh(GL_VERTEX_SHADER, vs), b = sh(GL_FRAGMENT_SHADER, fs); glAttachShader(p, a); glAttachShader(p, b); glLinkProgram(p);
+  int ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok); if (!ok && err.empty()) { char buf[4096]; glGetProgramInfoLog(p, 4096, nullptr, buf); err = buf; }
+  glDeleteShader(a); glDeleteShader(b); if (!ok) { glDeleteProgram(p); return 0; } return p;
+}
+static std::string withDefine(std::string src) { size_t e = src.find('\n'); src.insert(e + 1, "#define MATG 1\n"); return src; }
 static glm::vec3 lin(glm::vec3 c) { for (int i = 0; i < 3; i++) c[i] = c[i] <= 0.04045f ? c[i] / 12.92f : std::pow((c[i] + 0.055f) / 1.055f, 2.4f); return c; }
 static int U(unsigned p, const char* n) { return glGetUniformLocation(p, n); }
 static void M4(unsigned p, const char* n, const glm::mat4& m) { glUniformMatrix4fv(U(p, n), 1, GL_FALSE, glm::value_ptr(m)); }
@@ -703,7 +736,7 @@ bool Renderer::init() {
   { for (int i = -50; i <= 50; i++) { L.push_back({(float)i, 0, -50}); L.push_back({(float)i, 0, 50}); L.push_back({-50, 0, (float)i}); L.push_back({50, 0, (float)i}); } grid_ = uploadLines(L); L.clear(); }
   return true;
 }
-void Renderer::shutdown() { glDeleteProgram(vox_); glDeleteProgram(wat_); glDeleteProgram(text_); glDeleteVertexArrays(1, &textVao_); glDeleteBuffers(1, &textVbo_); glDeleteProgram(lit_); glDeleteProgram(flat_); glDeleteProgram(depth_); glDeleteProgram(vdepth_); glDeleteProgram(idp_); glDeleteTextures(1, &boneTex_); if (instTex_) glDeleteTextures(1, &instTex_); instTex_ = 0; for (auto& [k, pb] : probes_) glDeleteTextures(1, &pb.tex); probes_.clear(); if (capFbo_) glDeleteFramebuffers(1, &capFbo_); freeTarget(capRT_); glDeleteFramebuffers(1, &shadowFbo_); glDeleteTextures(1, &shadowTex_);
+void Renderer::shutdown() { for (auto& [k, m] : mgProgs_) { if (m.lit) glDeleteProgram(m.lit); if (m.depth) glDeleteProgram(m.depth); } mgProgs_.clear(); glDeleteProgram(vox_); glDeleteProgram(wat_); glDeleteProgram(text_); glDeleteVertexArrays(1, &textVao_); glDeleteBuffers(1, &textVbo_); glDeleteProgram(lit_); glDeleteProgram(flat_); glDeleteProgram(depth_); glDeleteProgram(vdepth_); glDeleteProgram(idp_); glDeleteTextures(1, &boneTex_); if (instTex_) glDeleteTextures(1, &instTex_); instTex_ = 0; for (auto& [k, pb] : probes_) glDeleteTextures(1, &pb.tex); probes_.clear(); if (capFbo_) glDeleteFramebuffers(1, &capFbo_); freeTarget(capRT_); glDeleteFramebuffers(1, &shadowFbo_); glDeleteTextures(1, &shadowTex_);
   for (unsigned q : {vfx_, vfxRib_}) if (q) glDeleteProgram(q); for (unsigned b : {vfxQuad_, vfxInst_, vfxRibVbo_}) if (b) glDeleteBuffers(1, &b);
   for (unsigned v : {vfxVao_, vfxRibVao_}) if (v) glDeleteVertexArrays(1, &v); vfx_ = vfxRib_ = vfxQuad_ = vfxInst_ = vfxRibVbo_ = vfxVao_ = vfxRibVao_ = 0;
   for (unsigned q : {ssao_, aoBlur_, bloomPre_, bloomDown_, bloomUp_, compose_, sky_, occProg_, taa_, dofPre_, dofBlur_, dofComp_, mblur_, lum_, adapt_, shaft_, fxaa_, ssr_, ssgi_, ssgiT_, ssgiB_}) glDeleteProgram(q); glDeleteVertexArrays(1, &postVao_); freePost(); std::swap(post_, capPost_); freePost(); std::swap(post_, capPost_);
@@ -822,6 +855,7 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
       if (!it.bones) { glm::vec3 lo(1e9f), hi(-1e9f); const glm::vec3 &a = it.inst ? it.instMin : it.mesh->bmin, &b = it.inst ? it.instMax : it.mesh->bmax; glm::mat4 bm = it.inst ? glm::mat4(1) : it.model;   // only what this cascade covers
         for (int k = 0; k < 8; k++) { glm::vec3 w = glm::vec3(bm * glm::vec4((k & 1) ? b.x : a.x, (k & 2) ? b.y : a.y, (k & 4) ? b.z : a.z, 1)); lo = glm::min(lo, w); hi = glm::max(hi, w); }
         if (a.x <= b.x && !inBox(lo, hi)) continue; }
+      if (mgDepth(it, vp, cam.pos, f.time)) { drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); glUseProgram(depth_); continue; }   // a material graph: its own (moved vertices, cut out)
       M4(depth_, "uModel", it.model); bindBones(depth_, it); bindInst(depth_, it, f.time);
       bool cut = it.cutoff >= 0 && it.tex[0]; glUniform1f(U(depth_, "uCutoff"), cut ? it.cutoff : -1.f); glUniform2f(U(depth_, "uTiling"), it.tiling.x, it.tiling.y);
       if (cut) { glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, it.tex[0]); glActiveTexture(GL_TEXTURE0); }
@@ -925,6 +959,29 @@ int Renderer::aaFromName(const std::string& n0, int fallback) { std::string n = 
   return n == "off" || n == "none" ? AA_OFF : n == "fxaa" ? AA_FXAA : n == "msaa" ? AA_MSAA : n == "taa" || n == "temporal" ? AA_TAA : fallback; }
 std::string Renderer::probeKey(const ProbeItem& p) { char b[96]; std::snprintf(b, sizeof b, "%.2f,%.2f,%.2f,%.2f", p.pos.x, p.pos.y, p.pos.z, p.radius); return b; }
 // one capture a frame: the scene from the capture's place in 6 directions into a cube picture (the editor's helpers left out)
+const Renderer::MgProg* Renderer::mgProg(const DrawItem& it) {
+  if (!it.mg) return nullptr; auto q = mgProgs_.find(it.mg->key); if (q != mgProgs_.end()) return q->second.bad ? nullptr : &q->second;
+  const MgCompiled& c = *it.mg; MgProg P; std::string vsEnv = "uniform vec3 uCam; uniform float uMTime;\n";
+  std::string vs = withDefine(std::string(SKIN_LIB) + vsEnv + c.decl + c.vs + LIT_VS_MAIN), fs = withDefine(std::string(LIT_FS_HEAD) + LIGHT_LIB + "uniform float uMTime; uniform mat4 uModel; uniform int uMgTrans;\n" + c.decl + c.fs + LIT_FS_MAIN);
+  P.lit = compileOr(vs, fs, P.error);
+  if (P.lit) { std::string dvs = std::string(SKIN_LIB) + vsEnv + c.decl + c.vs + MG_DEPTH_VS_MAIN, dfs = std::string(MG_DEPTH_FS_HEAD) + c.decl + c.fs + MG_DEPTH_FS_MAIN; P.depth = compileOr(dvs, dfs, P.error); }
+  if (!P.lit || !P.depth) { if (P.lit) glDeleteProgram(P.lit); P.lit = P.depth = 0; P.bad = true; logMsg("error: a material graph's shader did not build: " + P.error, LogKind::Error); }
+  auto& r = mgProgs_[c.key]; r = P; return r.bad ? nullptr : &r;
+}
+void Renderer::mgBind(unsigned p, const DrawItem& it, float time) {
+  glUniform1f(U(p, "uMTime"), time); glUniform1i(U(p, "uMgTrans"), it.blend ? 1 : 0);
+  if (it.mgK && !it.mgK->empty()) glUniform4fv(U(p, "uMgK"), (int)it.mgK->size(), &(*it.mgK)[0].x);
+  size_t n = it.mg ? std::min(it.mg->tex.size(), (size_t)MG_MAX_TEX) : 0;
+  for (size_t i = 0; i < n; i++) { glActiveTexture(GL_TEXTURE0 + MG_TEX_UNITS[i]); glBindTexture(GL_TEXTURE_2D, it.mgTex[i]); glUniform1i(U(p, ("uMgT" + std::to_string(i)).c_str()), MG_TEX_UNITS[i]); }
+  glActiveTexture(GL_TEXTURE0);
+}
+// a material graph's draw into a shadow map: its program, set up (false: not a graph, draw it the usual way)
+bool Renderer::mgDepth(const DrawItem& it, const glm::mat4& vp, const glm::vec3& eye, float time) {
+  const MgProg* mp = it.mg ? mgProg(it) : nullptr; if (!mp) return false; unsigned q = mp->depth; glUseProgram(q);
+  M4(q, "uVP", vp); glUniform1i(U(q, "uBones"), 7); M4(q, "uModel", it.model); bindBones(q, it); bindInst(q, it, time); mgBind(q, it, time); V3(q, "uCam", eye);
+  glUniform1f(U(q, "uCutoff"), it.cutoff); V3(q, "uColor", it.linear ? it.color : lin(it.color)); V3(q, "uEmissive", it.emissive); glUniform1f(U(q, "uOpacity"), it.opacity);
+  glUniform1f(U(q, "uMetal"), it.metal); glUniform1f(U(q, "uRough"), it.rough); glUniform2f(U(q, "uScreen"), 1.f, 1.f); return true;
+}
 void Renderer::captureProbes(const Frame& f) {
   const ProbeItem* todo = nullptr; for (auto& pr : f.probes) { auto it = probes_.find(probeKey(pr)); if (it == probes_.end() || !it->second.ready || it->second.version != f.probeVersion) { todo = &pr; break; } }
   if (!todo) return;
@@ -1032,10 +1089,11 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     unsigned p = lit_;
     bool occOn = quality.occlusion && !capturing_ && f.viewMode != VM_Wire; std::vector<std::pair<const DrawItem*, uint64_t>> tests;
     auto meshes = [&](int pass) {   // 0 opaque, 1 transparent
-      common(p);
-      static const char* TN[6] = {"uBaseTex", "uRoughTex", "uMetalTex", "uNormTex", "uAoTex", "uEmisTex"};
-      for (int k = 0; k < 6; k++) glUniform1i(U(p, TN[k]), 1 + k); glUniform1i(U(p, "uBones"), 7);
-      { const char* LN[4] = {"uL0", "uL1", "uL2", "uL3"}; for (int k = 0; k < 4; k++) glUniform1i(U(p, LN[k]), 9 + k); }
+      auto setup = [&](unsigned q) { common(q);
+        static const char* TN[6] = {"uBaseTex", "uRoughTex", "uMetalTex", "uNormTex", "uAoTex", "uEmisTex"};
+        for (int k = 0; k < 6; k++) glUniform1i(U(q, TN[k]), 1 + k); glUniform1i(U(q, "uBones"), 7);
+        { const char* LN[4] = {"uL0", "uL1", "uL2", "uL3"}; for (int k = 0; k < 4; k++) glUniform1i(U(q, LN[k]), 9 + k); } };
+      p = lit_; setup(p); std::set<unsigned> ready{p};   // material graphs have programs of their own: each set up once a pass
       std::unordered_map<uint64_t, int> nth, mvN;
       if (pass == 1 && needVel) glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);   // see-through things keep the motion of what is behind them
       for (auto& it : f.draws) {
@@ -1050,6 +1108,9 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
           if (o.hidden) { occluded++; continue; } }
         if (needVel && !pre) { uint64_t mk = (uint64_t)(uintptr_t)it.mesh * 0x9E3779B97F4A7C15ull ^ ((uint64_t)it.id << 20) ^ (uint64_t)(uintptr_t)it.bones; mk ^= (uint64_t)(mvN[mk]++) * 0xC2B2AE3D27D4EB4Full;
           auto q = P.prevM.find(mk); M4(p, "uPrevDelta", q != P.prevM.end() && !cut ? q->second * glm::inverse(it.model) : glm::mat4(1)); P.curM[mk] = it.model; }
+        { const MgProg* mp = it.mg ? mgProg(it) : nullptr; unsigned want = mp ? mp->lit : lit_;
+          if (want != p) { p = want; if (!ready.count(p)) { setup(p); ready.insert(p); } else glUseProgram(p); }
+          if (mp) mgBind(p, it, f.time); }
         M4(p, "uModel", it.model); V3(p, "uColor", it.linear ? it.color : lin(it.color)); V3(p, "uEmissive", it.linear ? it.emissive : lin(it.emissive)); bindBones(p, it); bindInst(p, it, f.time);
         glUniform1f(U(p, "uMetal"), it.metal); glUniform1f(U(p, "uRough"), it.rough); glUniform1f(U(p, "uOpacity"), it.opacity); glUniform1i(U(p, "uUnlit"), it.unlit ? 1 : 0);
         int maps = 0; for (int k = 0; k < 6; k++) if (it.tex[k]) { maps |= 1 << k; glActiveTexture(GL_TEXTURE1 + k); glBindTexture(GL_TEXTURE_2D, it.tex[k]); } glActiveTexture(GL_TEXTURE0);
@@ -1073,6 +1134,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         if (it.additive) glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); if (it.noDepthTest) glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_TRUE);
       }
+      if (p != lit_) { p = lit_; glUseProgram(p); }
       glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); };
     // ---- screen space reflections and bounced light: first a pass of only depth and normal + roughness (opaque things and water),
     // then the rays across it into the last frame's picture; the lighting below takes what they found for each pixel
@@ -1398,6 +1460,7 @@ void Renderer::giShadow(const Frame& f) {
   glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.6f, 2.f);
   glUseProgram(depth_); M4(depth_, "uVP", vp); glUniform1i(U(depth_, "uBaseTex"), 1); glUniform1i(U(depth_, "uBones"), 7);
   for (auto& it : f.draws) { if (!it.castShadow || !it.mesh || !it.mesh->vao || it.opacity < 0.5f || it.pickOnly || it.unlit) continue;
+    if (mgDepth(it, vp, c, f.time)) { drawMesh(it, 1); glUseProgram(depth_); continue; }
     M4(depth_, "uModel", it.model); bindBones(depth_, it); bindInst(depth_, it, f.time); glUniform1f(U(depth_, "uCutoff"), -1.f); drawMesh(it, 1); }
   glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
   if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", vp); glUniform1i(U(vdepth_, "uTiles"), 0);

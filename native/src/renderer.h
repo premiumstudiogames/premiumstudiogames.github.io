@@ -18,6 +18,8 @@ struct DrawItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec3 c
   const glm::mat4* bones = nullptr; int boneCount = 0;
   const std::vector<glm::mat4>* inst = nullptr; glm::vec3 instMin{0}, instMax{0}; float wind = 0;   // instances (model = their parent), their world bounds; wind: sways (grass, leaves)
   // a landscape: 4 painted layers blended by the vertex colour (their colour, picture laid on the world every `tile` m, roughness)
+  // a material graph (matgraph.h): its compiled code, its numbers (uMgK, an actor can have its own), its pictures
+  std::shared_ptr<const MgCompiled> mg; std::shared_ptr<const std::vector<glm::vec4>> mgK; unsigned mgTex[MG_MAX_TEX] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   bool splat = false; unsigned layerTex[4] = {0, 0, 0, 0}; glm::vec3 layerCol[4] = {glm::vec3(1), glm::vec3(1), glm::vec3(1), glm::vec3(1)}; float layerTile[4] = {4, 4, 4, 4}, layerRough[4] = {0.9f, 0.9f, 0.9f, 0.9f}; };   // a skinned model: its joints (model space), model = the actor
 struct LightItem { int type = 1; glm::vec3 pos{0}, dir{0, -1, 0}, color{1}; float intensity = 1, range = 10, cosOuter = 0.8f; bool shadows = false; };
 struct LineItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec4 color{1}; bool onTop = false, wire = false; unsigned id = 0; };   // wire: draw a triangle mesh as wireframe
@@ -121,6 +123,17 @@ private:
   static std::string probeKey(const ProbeItem& p);
 public:
   int probesReady() const { int n = 0; for (auto& [k, p] : probes_) n += p.ready; return n; }
+private:
+  // material graphs: a program per compiled code (lit, and shadows), built the first time it is drawn
+  struct MgProg { unsigned lit = 0, depth = 0; bool bad = false; std::string error; };
+  std::unordered_map<size_t, MgProg> mgProgs_;
+  const MgProg* mgProg(const DrawItem& it);
+  void mgBind(unsigned p, const DrawItem& it, float time);
+  bool mgDepth(const DrawItem& it, const glm::mat4& vp, const glm::vec3& eye, float time);
+public:
+  // a material graph's shader: "" = it built (or has not been drawn yet), else the driver's error
+  std::string mgError(size_t key) const { auto it = mgProgs_.find(key); return it == mgProgs_.end() ? std::string() : it->second.error; }
+  bool mgBuilt(size_t key) const { auto it = mgProgs_.find(key); return it != mgProgs_.end() && !it->second.bad; }
 private:
   unsigned lit_ = 0, vox_ = 0, wat_ = 0, flat_ = 0, depth_ = 0, vdepth_ = 0, idp_ = 0, text_ = 0, shadowFbo_ = 0, shadowTex_ = 0, textVao_ = 0, textVbo_ = 0;
   int buildText(const TextItem& t);   // fills textVbo_, returns vertex count

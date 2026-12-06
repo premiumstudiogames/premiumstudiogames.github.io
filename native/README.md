@@ -27,6 +27,11 @@ Projects are saved in `Documents\PremiumEngine\Projects` as `.pge.json` files
 - Visual effects (Window > VFX Editor, like Unreal's Niagara): particle systems of emitters (spawn, shape, start values, colour / size /
   speed over life, gravity, wind, drag, curl noise, vortex, attraction, collisions, on death / on hit events), sprites, stretched, flat and
   ribbon renderers, soft particles, flipbooks, HDR glow, lit smoke, particle lights; 16 ready made systems; `vfx.*` in scripts, VFX Blueprint nodes.
+- Material graphs (the Material Editor, like Unreal's): nodes and wires compiled to shaders - 68 nodes (maths, vectors, colours, texture samples,
+  world aligned textures, panner, rotator, noise, voronoi, fresnel, sphere mask, normals, parameters, time, world position, ...), every output of
+  Material Output (also Normal and World Position Offset: vertices that move, shadows too), Opaque / Masked / Translucent / Additive, Lit / Unlit;
+  a live preview, node names and explanations in English and Arabic, 9 ready made graphs, a simple material made a graph in one click;
+  parameters per actor from scripts (`actor.setMaterialParam`) and Blueprints.
 - Physics: Jolt Physics (the engine used by Horizon Forbidden West), simulated bodies, collisions, character.
 - Scripts: JavaScript (QuickJS) with `onStart`, `onUpdate`, `onOverlap`, `onHit`, `onKey`.
   Block world (voxels.*): BLOCKFALL-style chunks with 20 cm - 1 m blocks, built on background threads; template "Block World".
