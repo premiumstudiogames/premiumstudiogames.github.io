@@ -659,9 +659,12 @@ int main(int argc, char** argv) {
     float hp = H.playerHealth(); C.gameplay("damage", json(C.find("Player 1")).dump(), json{{"amount", 30}, {"type", "bullet"}}.dump()); both(0.5f);
     CHECK(std::abs(H.playerHealth() - (hp - 30)) < 0.01f, "the player shoots the host: the host loses health");
     int d0 = H.decalCount(); C.gameplay("decal", json{{"position", {0, 0, 0}}, {"normal", {0, 1, 0}}, {"type", "blood"}}.dump(), ""); both(0.3f); CHECK(H.decalCount() == d0 + 1, "a decal the player makes shows for the host");
-    std::string gl = H.find("Glass"); H.gameplay("damage", json(gl).dump(), json{{"amount", 50}, {"point", {-6, 1, -9.9}}}.dump()); both(0.1f);
-    { int same = 0; for (int k = 0; k < 8; k++) { glm::vec3 hp = H.worldPos(gl + "_f" + std::to_string(k)), cp = C.worldPos(gl + "_f" + std::to_string(k)); if (hp != glm::vec3(0) && glm::length(hp - cp) < 0.5f) same++; }
-      CHECK(H.find("Glass").empty() && C.find("Glass").empty() && same == 8, ("a window the host breaks breaks for the player too, into the same pieces (" + std::to_string(same) + " of 8)").c_str()); }
+    std::string gl = H.find("Glass"); H.gameplay("damage", json(gl).dump(), json{{"amount", 50}, {"point", {-6, 1, -9.9}}}.dump());
+    { int same = 0, hn = 0, cn = 0; float far = 0;
+      for (int t = 0; t < 120 && same < 8; t++) { both(1.f / 60); same = hn = cn = 0; far = 0;   // the message takes a moment to arrive (longer on some computers): wait for it, up to 2 s
+        for (int k = 0; k < 8; k++) { std::string f = gl + "_f" + std::to_string(k); bool h = !H.find(f).empty() || H.worldPos(f) != glm::vec3(0), c = C.worldPos(f) != glm::vec3(0); hn += h; cn += c;
+          float d = glm::length(H.worldPos(f) - C.worldPos(f)); if (h && c) far = std::max(far, d); if (h && c && d < 0.5f) same++; } }
+      CHECK(H.find("Glass").empty() && C.find("Glass").empty() && same == 8, ("a window the host breaks breaks for the player too, into the same pieces (" + std::to_string(same) + " of 8; host " + std::to_string(hn) + ", player " + std::to_string(cn) + ", " + std::to_string(far) + " m apart at most)").c_str()); }
     // scripts' messages still reach scripts; the engine's never do
     C.net("send", "{\"hello\":1}", ""); both(0.3f); json in = json::parse(H.net("take", "", "")); int msgs = 0; for (auto& e : in) if (e["type"] == "msg") { msgs++; CHECK(e["data"] == "{\"hello\":1}", "a script's message arrives whole"); }
     CHECK(msgs == 1, "only the scripts' messages reach net.receive()");
