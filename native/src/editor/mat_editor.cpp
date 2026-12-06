@@ -290,6 +290,7 @@ void Editor::drawMatCanvas(Material& m, MatGraph& G, const std::shared_ptr<MgCom
   // ---- nodes
   bool widgetHover = false, widgetActive = false; std::vector<int> hoverOrder;
   ImGui::SetWindowFontScale(std::max(0.3f, z));
+  S.rects.clear(); for (auto& [id, L] : lay) S.rects.push_back({Sc(L.a), Sc(L.b)});
   for (auto& n : G.nodes) { const MgNodeDef* d = mgDef(n.type); Lay& L = lay[n.id]; ImVec2 a = Sc(L.a), b = Sc(L.b); if (b.x < O.x || a.x > E.x || b.y < O.y || a.y > E.y) continue;
     bool s = S.sel.count(n.id) > 0; float r = 6 * z; bool bad = nodeErr.count(n.id) && nodeErr[n.id], warn = nodeErr.count(n.id) && !nodeErr[n.id];
     dl->AddRectFilled({a.x + 3 * z, a.y + 4 * z}, {b.x + 3 * z, b.y + 4 * z}, IM_COL32(0, 0, 0, 90), r);
@@ -348,11 +349,13 @@ void Editor::drawMatCanvas(Material& m, MatGraph& G, const std::shared_ptr<MgCom
   auto addNode = [&](const std::string& type, ImVec2 at) -> MgNode* { if (type == "MaterialOutput" && G.output()) return nullptr; MgNode n; n.id = G.nextId++; n.type = type; n.x = at.x; n.y = at.y; G.nodes.push_back(n); S.sel = {n.id}; ch = commit = true; return G.node(n.id); };
   // ---- mouse
   bool ctrl = io.KeyCtrl;
+  if (canvasHover && ImGui::IsMouseClicked(0) && !free) S.lastClick = std::string("not free:") + (widgetHover ? " widget" : "") + (widgetActive ? " active" : "") + (otherActive ? " other" : "");
   if (free && ImGui::IsMouseClicked(0)) {
     static const std::pair<ImGuiKey, const char*> hot[] = {{ImGuiKey_1, "Constant"}, {ImGuiKey_2, "Constant2Vector"}, {ImGuiKey_3, "Constant3Vector"}, {ImGuiKey_4, "Constant4Vector"}, {ImGuiKey_S, "ScalarParameter"},
       {ImGuiKey_V, "VectorParameter"}, {ImGuiKey_T, "TextureSample"}, {ImGuiKey_U, "TexCoord"}, {ImGuiKey_A, "Add"}, {ImGuiKey_M, "Multiply"}, {ImGuiKey_D, "Divide"}, {ImGuiKey_L, "Lerp"}, {ImGuiKey_O, "OneMinus"},
       {ImGuiKey_E, "Power"}, {ImGuiKey_P, "Panner"}};
     const char* hk = nullptr; if (!hp && !hn && !ctrl) for (auto& [k, t] : hot) if (ImGui::IsKeyDown(k)) hk = t;
+    S.lastClick = std::string(hk ? hk : "-") + (hp ? " pin" : "") + (hn ? " node" : "");
     if (hk) addNode(hk, mw);
     else if (hp && io.KeyAlt) { breakPin(G, hp->node, hp->pin, hp->out); ch = commit = true; }
     else if (hp) { S.dragLink = true; S.linkNode = hp->node; S.linkPin = hp->pin; S.linkOut = hp->out;

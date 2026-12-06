@@ -133,12 +133,15 @@ int main(int argc, char** argv) {
           ed.materialOpen = matId; ed.wMaterial = true; ed.materialToGraph(ed.P.materials[matId]); ImGui::SetWindowFocus("Material Editor"); }
         if (frame == 182) { auto g = G(); outId = g.output() ? g.output()->id : 0; bool base = false; for (auto& l : g.links) base |= l.to == outId && l.toPin == "BaseColor";
           check(ed.P.materials[matId].usesGraph() && base && !M.pins.empty() && M.previewTex != 0, "Use a Node Graph: the material as nodes wired to Material Output, a preview");
-          ed.shotFile = bptest + "/mat-editor.bmp"; empty = ImVec2(M.origin.x + 40, M.origin.y + 60); mouse(empty.x, empty.y); }
+          ed.shotFile = bptest + "/mat-editor.bmp"; empty = ImVec2(-1, -1);   // a place on the graph with no node
+          for (float y = M.origin.y + 40; y < M.origin.y + M.size.y - 120 && empty.x < 0; y += 20) for (float x = M.origin.x + 30; x < M.origin.x + M.size.x - 200 && empty.x < 0; x += 20) {
+            bool hit = false; for (auto& r : M.rects) hit |= x > r.first.x - 30 && x < r.second.x + 30 && y > r.first.y - 30 && y < r.second.y + 30; if (!hit) empty = ImVec2(x, y); }
+          check(empty.x > 0, "…an empty place on the graph"); mouse(empty.x, empty.y); }
         if (frame == 186) { key(SDL_SCANCODE_1, true); mouse(empty.x, empty.y, SDL_BUTTON_LEFT, true); }   // the key with the click (Windows lets a held key go between frames when the window isn't the focused one)
         if (frame == 187) mouse(empty.x, empty.y, SDL_BUTTON_LEFT, false, true);
         if (frame == 188) key(SDL_SCANCODE_1, false);
         if (frame == 192) { auto g = G(); for (auto& n : g.nodes) if (n.type == "Constant" && n.id > constId) constId = n.id; bool fresh = false; for (auto& n : g.nodes) fresh |= n.id == constId && n.y > 0;
-          int consts = 0; for (auto& n : g.nodes) consts += n.type == "Constant"; check(consts >= 3 && !M.sel.empty() && *M.sel.begin() == constId, "hold 1 and click: a Constant where the mouse is"); (void)fresh;
+          int consts = 0; for (auto& n : g.nodes) consts += n.type == "Constant"; check(consts >= 3 && !M.sel.empty() && *M.sel.begin() == constId, "hold 1 and click: a Constant where the mouse is (" + std::to_string(consts) + " constants, click: " + M.lastClick + ")"); (void)fresh;
           q1 = mpin(constId, "Result", true); q2 = mpin(outId, "Opacity", false); check(q1.x > 0 && q2.x > 0, "…its pin and Material Output's are on screen"); mouse(q1.x, q1.y); }
         if (frame == 193) mouse(q1.x, q1.y, SDL_BUTTON_LEFT, true);
         if (frame == 194) mouse((q1.x + q2.x) / 2, (q1.y + q2.y) / 2 + 20);

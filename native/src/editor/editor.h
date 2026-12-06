@@ -25,7 +25,7 @@ struct MatEdState {
   bool dragLink = false, linkOut = false, dragNodes = false, moved = false, boxSel = false, fieldEdited = false; int linkNode = 0; std::string linkPin; ImVec2 boxA;
   int menuFrom = 0; std::string menuFromPin; bool menuFromOut = false, menuFocus = false; ImVec2 menuAt; std::string search;
   float rightMoved = 0; int rightNode = 0, rightPin = 0; int shape = 0; float yaw = 0.5f, pitch = 0.2f; unsigned previewTex = 0; std::string clip;
-  struct Pin { int node; std::string pin; ImVec2 pos; int n; bool out; }; std::vector<Pin> pins; ImVec2 origin, size;   // on screen (tests)
+  struct Pin { int node; std::string pin; ImVec2 pos; int n; bool out; }; std::vector<Pin> pins; ImVec2 origin, size; std::vector<std::pair<ImVec2, ImVec2>> rects; std::string lastClick;   // on screen (tests)
 };
 struct ScriptTab { std::string id; std::unique_ptr<TextEditor> ed; std::string savedText, error; int errorLine = 0; bool focus = false; };
 struct Prefs { bool autosave = true; int autosaveMinutes = 2; bool invertY = false; float camSpeed = 4; bool showFps = false; float uiScale = 1; int bpLang = 0; };   // bpLang: Blueprint names 0 English, 1 Arabic, 2 both
