@@ -1046,3 +1046,16 @@ body.mcInv #bagBody,body.mcInv #bag .bagCard,body.mcInv #bag .card.bagCard{overf
 .meT.on{outline:3px solid #ffd23d}
 #meSw{display:flex;flex-wrap:wrap;gap:4px;max-width:220px}
 .meSwatch{width:22px;height:22px;border:2px solid #000;padding:0;cursor:pointer}
+
+/* ===== the bag like the design built in the world «الحقيبة»: slots sunk into a light grey panel, the chosen tab or hand slot framed
+   (its frame joins the panel), plain grey tabs, the long red LED strips either side of the grid ===== */
+body.mcInv .tvBag .tvS,body.mcInv .tvBag .tvS.slot,body.mcInv #bag .tvBag .tvS.bcell{background:#8f8f8f!important;border:none!important;border-radius:0!important;
+  box-shadow:0 0 0 1px #6c6c6c,inset calc(var(--cs)*.15) calc(var(--cs)*.15) 0 #3d444e,inset calc(var(--cs)*-.045) calc(var(--cs)*-.045) 0 #ababab!important}
+body.mcInv .tvBag .tvS:hover,body.mcInv .tvBag .tvS.slot:hover,body.mcInv #bag .tvBag .tvS.bcell:hover{background:#9c9c9c!important}
+body.mcInv .tvBag .tvS.slot.on{background:#9a9a9a!important;z-index:2;box-shadow:0 0 0 calc(var(--cs)*.1) #d4d4d4,0 0 0 calc(var(--cs)*.1 + 1px) #474747,inset calc(var(--cs)*.15) calc(var(--cs)*.15) 0 #3d444e,inset calc(var(--cs)*-.045) calc(var(--cs)*-.045) 0 #ababab!important}
+body.mcInv .tvBag .tvS.drop,body.mcInv .tvBag .tvS.slot.drop{background:#a9c3a3!important}
+.tvTab,.tvBot .tvTab,.tvBot .tvTab.shapeT,.tvBot .tvTab.craftT{background:#919191!important;box-shadow:inset 0 calc(var(--cs)*.045) 0 #ababab,inset 0 calc(var(--cs)*-.045) 0 #737373,0 0 0 1px #5f5f5f!important}
+.tvTab:hover:not(:disabled){filter:brightness(1.1)}
+.tvTop .tvTab.on,.tvBot .tvTab.on{background:#8f8f8f!important;z-index:3;box-shadow:0 0 0 calc(var(--cs)*.12) #cbcbcb,0 0 0 calc(var(--cs)*.12 + 1px) #474747,inset calc(var(--cs)*.15) calc(var(--cs)*.15) 0 #3d444e,inset calc(var(--cs)*-.045) calc(var(--cs)*-.045) 0 #ababab!important}
+.tvLed.v{display:block!important;align-self:stretch!important;height:auto!important;min-height:100%}
+

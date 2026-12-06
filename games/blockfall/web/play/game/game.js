@@ -3933,7 +3933,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.83';
+const NET_VER='00.00.84';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -7078,7 +7078,7 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
 
   gr.appendChild(gl);
   // LED strips either side of the grid
-  if(!LED_OFF){ gr.appendChild(col(ledEl('v',0),2,'1 / 6')); gr.appendChild(col(ledEl('v',6),12,'1 / 6')); }
+  gr.appendChild(col(ledEl('v',0),2,'1 / 6')); gr.appendChild(col(ledEl('v',6),12,'1 / 6'));   // the long LED strips either side (the little bars stay off)
   // items area 9x5
   const area=col(mk('div','tvItems'),'3 / 12','1 / 6'); let go=null, rows=5, maxRow=0;
   if(ledOpen){ for(let k=0;k<45;k++) area.appendChild(mk('div','tvS dim')); area.appendChild(ledPanel()); }
