@@ -20,6 +20,9 @@ Projects are saved in `Documents\PremiumEngine\Projects` as `.pge.json` files
 - Camera effects (World Settings > Post Process, like Unreal's Post Process Volume): auto exposure (eye adaptation),
   depth of field (bokeh), motion blur from motion vectors, sun shafts, lens flare, tonemappers (ACES, AgX, Khronos Neutral),
   lift / gamma / gain, colour lookup tables (Export Neutral LUT, grade it, pick it), sharpen, film looks (grain, VHS, scanlines).
+  Light: dynamic global illumination (probes worked out again as the sun and lights change, each pass bouncing the last,
+  following the camera), screen space reflections (a depth + normal pass, rays into the last frame, blurred by roughness)
+  and screen space bounced light (rays over the half sphere, smoothed over frames and across the surface).
   Anti-aliasing: TAA (jittered frames blended with their history, clipped so moving things leave no trails), MSAA or FXAA.
 - Physics: Jolt Physics (the engine used by Horizon Forbidden West), simulated bodies, collisions, character.
 - Scripts: JavaScript (QuickJS) with `onStart`, `onUpdate`, `onOverlap`, `onHit`, `onKey`.

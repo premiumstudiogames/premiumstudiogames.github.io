@@ -120,6 +120,7 @@ public:
   const NavGrid& navigation() const { return nav_; }
   void setSky(const std::string& json) override;
   std::string postGet() override;
+  const WorldSettings& worldSettings() const { return level_.world; }
   void setQuality(const std::string& json) override { quality_ = json; qualityVer_++; }
   void setCamera(const std::string& json) override;   // world.setCamera({ target, distance, height }): behind a point, turned by the mouse; null: back to the player
   glm::vec3 followCam() const;

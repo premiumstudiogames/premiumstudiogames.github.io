@@ -597,12 +597,20 @@ void Editor::drawWorldSettings() {
     rowLabel("Ambient Intensity"); ch |= ImGui::SliderFloat("##amb", &w.ambient, 0, 5, "%.2f");
     rowLabel("Exposure"); ch |= ImGui::SliderFloat("##exp", &w.exposure, 0.1f, 4, "%.2f");
     ImGui::EndTable(); }
-  if (ImGui::CollapsingHeader("Fog", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("fg")) { propCols();
+  if (ImGui::CollapsingHeader("Fog, Global Illumination, Reflections###Fog", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("fg")) { propCols();
     rowLabel("Exponential Fog"); ch |= ImGui::Checkbox("##fog", &w.fog);
     ImGui::BeginDisabled(!w.fog); rowLabel("Fog Color"); ch |= ImGui::ColorEdit3("##fc", &w.fogColor.x); rowLabel("Fog Density"); ch |= ImGui::SliderFloat("##fd", &w.fogDensity, 0.001f, 0.2f, "%.3f", ImGuiSliderFlags_Logarithmic); ImGui::EndDisabled();
     rowLabel("Global Illumination"); ch |= ImGui::Checkbox("##gi", &w.gi); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Light bounces off walls and floors onto what is near (a red wall makes the floor by it red,\nrooms are dark inside and lit by their windows). Worked out by itself when the level changes.");
     if (w.gi) { ImGui::SameLine(); if (R.giFinished()) ImGui::TextDisabled("ready"); else ImGui::TextDisabled("%d%%", R.giTotal() ? R.giDone() * 100 / R.giTotal() : 0); }
     ImGui::BeginDisabled(!w.gi); rowLabel("  Bounced Light"); ch |= ImGui::SliderFloat("##gii", &w.giIntensity, 0, 4, "%.2f"); ImGui::EndDisabled();
+    ImGui::BeginDisabled(!w.gi); rowLabel("  Dynamic"); ch |= ImGui::Checkbox("##gid", &w.giDynamic); ImGui::EndDisabled();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Worked out again all the time (like Lumen): a moving sun, day and night, lights switched on and off,\ndoors that open, things built and broken; the probes follow the camera through big levels.");
+    rowLabel("Screen Space Reflections"); ch |= ImGui::Checkbox("##ssr", &w.ssr);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Shiny floors, water, metal and glass mirror what is on the screen (like Unreal's SSR);\nwhat is off screen comes from Sphere Reflection Captures and the sky.");
+    ImGui::BeginDisabled(!w.ssr); rowLabel("  Intensity"); ch |= ImGui::SliderFloat("##ssri", &w.ssrIntensity, 0, 1, "%.2f");
+    rowLabel("  Max Roughness"); ch |= ImGui::SliderFloat("##ssrr", &w.ssrMaxRoughness, 0.05f, 1, "%.2f"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Rougher surfaces than this don't get them (they are blurry anyway)."); ImGui::EndDisabled();
+    rowLabel("Screen Space GI"); ch |= ImGui::SliderFloat("##ssgi", &w.ssgi, 0, 2, w.ssgi > 0 ? "%.2f" : "off");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Light bounced from what is on screen, moving things too (like Unreal's SSGI):\na red car makes the road under it red, a lit floor lights the room's corners. Adds to Global Illumination.");
     ImGui::EndTable(); }
   if (ImGui::CollapsingHeader("Post Process (Camera Effects)") && beginProps("pp")) { propCols(); PostProcess& q = w.post;
     auto tipIf = [](const char* tip) { if (tip && *tip && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip); };

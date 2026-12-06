@@ -7,6 +7,7 @@ Premium Engine for Windows, Linux and macOS (experimental). Unzip and run Premiu
 - Models: glTF 2.0 (.glb / .gltf) with their materials, textures, skeletons and animations - drop them on the window
 - Materials with textures: base colour, normal, roughness, metallic, ambient occlusion, emissive; tiling, world aligned, masked
 - Camera effects (post process): auto exposure (eye adaptation), depth of field (bokeh), motion blur (camera and moving things), sun shafts, lens flare, bloom, tonemappers (ACES, AgX, Neutral), lift / gamma / gain, colour lookup tables (LUT), sharpen, vignette, film grain, chromatic aberration, VHS tape, scanlines, saturation, contrast, temperature, tint
+- Light: dynamic global illumination (follows a moving sun and changing lights, many bounces, the probes follow the camera), screen space reflections (floors, water, metal), screen space bounced light (SSGI)
 - Anti-aliasing: TAA (temporal, with motion vectors), MSAA, FXAA (Project Settings > Rendering; the player's pause menu)
 - Reflections: Sphere Reflection Capture actors (shiny floors, metal, glass reflect the room)
 - AI navigation: characters walk round walls, up ramps and stairs, follow the player (scripts: moveTo, Blueprints: AI Move To); Show > Navigation

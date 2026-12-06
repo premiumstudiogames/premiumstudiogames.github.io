@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PremiumEngine VERSION 0.18.1 LANGUAGES C CXX)
+project(PremiumEngine VERSION 0.19.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 # the same numbers on every computer (worlds from a seed, online games, broken pieces): no fused multiply-add

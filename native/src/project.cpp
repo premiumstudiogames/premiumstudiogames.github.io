@@ -195,7 +195,7 @@ Project makeTemplate(const std::string& kind, const std::string& name) {
     { Actor w = newActor("Empty", "BlockWorld"); w.script = "SC_BlockWorld"; A.push_back(w); }
     P.scripts["SC_BlockWorld"] = {"SC_BlockWorld", SC_BLOCKS};
   }
-  if (kind == "FirstPerson" || kind == "ThirdPerson") { L.world.gi = true;
+  if (kind == "FirstPerson" || kind == "ThirdPerson") { L.world.gi = true; L.world.ssr = true;
     L.world.gameMode = kind;
     { Actor ps = newActor("PlayerStart", "PlayerStart"); ps.p = {0, 1, 10}; A.push_back(ps); }
     float W[4][4] = {{0, -15, 30, 1}, {0, 15, 30, 1}, {-15, 0, 1, 30}, {15, 0, 1, 30}};
@@ -283,7 +283,7 @@ static Actor actorFrom(const json& j) {
 }
 static json worldJson(const WorldSettings& w) {
   json j = {{"gameMode", w.gameMode}, {"sky", colorHex(w.sky)}, {"skyLight", colorHex(w.skyLight)}, {"groundLight", colorHex(w.groundLight)}, {"ambient", w.ambient}, {"exposure", w.exposure},
-          {"gravity", w.gravity}, {"killZ", w.killZ}, {"fog", w.fog}, {"fogColor", colorHex(w.fogColor)}, {"fogDensity", w.fogDensity}, {"fov", w.fov}, {"gi", w.gi}, {"giIntensity", w.giIntensity}};
+          {"gravity", w.gravity}, {"killZ", w.killZ}, {"fog", w.fog}, {"fogColor", colorHex(w.fogColor)}, {"fogDensity", w.fogDensity}, {"fov", w.fov}, {"gi", w.gi}, {"giIntensity", w.giIntensity}, {"giDynamic", w.giDynamic}, {"ssr", w.ssr}, {"ssrIntensity", w.ssrIntensity}, {"ssrMaxRoughness", w.ssrMaxRoughness}, {"ssgi", w.ssgi}};
   if (!w.post.isDefault()) { const PostProcess& q = w.post; json o = json::object();
 #define PGE_PF(m, k, d, lo, hi) o[k] = q.m;
 #define PGE_PV(m, k, d) o[k] = std::string(k) == "tint" ? json(colorHex(q.m)) : json::array({q.m.x, q.m.y, q.m.z});
@@ -301,7 +301,8 @@ static WorldSettings worldFrom(const json& j) {
   WorldSettings w; if (!j.is_object()) return w;
   w.gameMode = get<std::string>(j, "gameMode", w.gameMode); w.sky = col(j, "sky", w.sky); w.skyLight = col(j, "skyLight", w.skyLight); w.groundLight = col(j, "groundLight", w.groundLight);
   w.ambient = get<float>(j, "ambient", w.ambient); w.exposure = get<float>(j, "exposure", w.exposure); w.gravity = get<float>(j, "gravity", w.gravity); w.killZ = get<float>(j, "killZ", w.killZ);
-  w.fog = get<bool>(j, "fog", false); w.fogColor = col(j, "fogColor", w.sky); w.fogDensity = get<float>(j, "fogDensity", w.fogDensity); w.fov = get<float>(j, "fov", w.fov); w.gi = get<bool>(j, "gi", false); w.giIntensity = get<float>(j, "giIntensity", 1.f);
+  w.fog = get<bool>(j, "fog", false); w.fogColor = col(j, "fogColor", w.sky); w.fogDensity = get<float>(j, "fogDensity", w.fogDensity); w.fov = get<float>(j, "fov", w.fov); w.gi = get<bool>(j, "gi", false); w.giDynamic = get<bool>(j, "giDynamic", false); w.ssr = get<bool>(j, "ssr", false); w.ssrIntensity = std::clamp(get<float>(j, "ssrIntensity", 1.f), 0.f, 1.f);
+  w.ssrMaxRoughness = std::clamp(get<float>(j, "ssrMaxRoughness", 0.6f), 0.f, 1.f); w.ssgi = std::clamp(get<float>(j, "ssgi", 0.f), 0.f, 2.f); w.giIntensity = get<float>(j, "giIntensity", 1.f);
   if (j.contains("post") && j["post"].is_object()) { const json& q = j["post"]; PostProcess& o = w.post;
 #define PGE_PF(m, k, d, lo, hi) o.m = get<float>(q, k, d);
 #define PGE_PV(m, k, d) o.m = vecOrColor(q, k, d);

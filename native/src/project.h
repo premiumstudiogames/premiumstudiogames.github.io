@@ -105,6 +105,9 @@ struct WorldSettings {
   float ambient = 0.8f, exposure = 1, gravity = -9.81f, killZ = -30, fogDensity = 0.01f, fov = 75;
   bool fog = false; PostProcess post; NavSettings nav;
   bool gi = false; float giIntensity = 1;   // global illumination: light bounced off the level (like Lumen), how strong
+  bool giDynamic = false;   // ... worked out again all the time (a moving sun, day and night, lights that change, doors that open) and following the camera
+  bool ssr = false; float ssrIntensity = 1, ssrMaxRoughness = 0.6f;   // screen space reflections (like Unreal): floors, water, metal mirror what is on screen
+  float ssgi = 0;   // screen space global illumination: light bounced from what is on screen, moving things too (0 = off, 1 = full)
   std::shared_ptr<GiBake> giBake;           // its light, worked out in the editor
   std::string playerModel;   // Third Person: the player's character ("" = the engine's mannequin, "Capsule", or a model of the project)
   // a sky drawn behind everything (scripts, world.setSky): colour at the top (sky is the horizon), the sun's disc and glow,

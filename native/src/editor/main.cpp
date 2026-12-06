@@ -381,8 +381,28 @@ int main(int argc, char** argv) {
         if (giWait < 0 && frame == G0 + 63) ed.shotFile = mtest + "/pfx-shafts.bmp";
         if (giWait < 0 && frame == G0 + 65) { St a = stats(mtest + "/pfx-shafts.bmp"); check(a.mean > 5 && a.mean < 250 && std::isfinite(a.mean), "Sun shafts, lens flare, sharpen, lift / gain: a picture (" + f2(a.mean) + ")");
           { pge::Level lv; lv.world.post = PQ; lv.world.post.lut = "Textures/X.png"; pge::Level back; check(pge::levelFromJson(pge::levelToJson(lv), back) && back.world.post.sunShafts == 2 && back.world.post.lift == glm::vec3(0.02f) && back.world.post.lut == "Textures/X.png", "…kept with the level"); }
-          PQ = pge::PostProcess(); ed.aaForced = false; ed.R.quality.msaa = keepMsaa; ed.showGrid = true; ed.showIcons = true; }
-        if (giWait < 0 && frame == -giWait + 68) {
+          PQ = pge::PostProcess(); }
+        // screen space reflections and bounced light, dynamic global illumination
+        static uint64_t giU0 = 0; static glm::vec3 keepSun(1);
+        if (giWait < 0 && frame == G0 + 67) { ed.L().world.ssr = false; ed.L().world.ssgi = 0; ed.shotFile = mtest + "/ss-off.bmp"; }
+        if (giWait < 0 && frame == G0 + 69) { ed.L().world.ssr = true; ed.L().world.ssrMaxRoughness = 1; }
+        if (giWait < 0 && frame == G0 + 72) ed.shotFile = mtest + "/ss-ssr.bmp";
+        if (giWait < 0 && frame == G0 + 74) { double dd = 0; cornerLum(mtest + "/ss-ssr.bmp", &dd, mtest + "/ss-off.bmp");
+          check(dd > 0.4, "Screen Space Reflections: surfaces mirror what is on screen (" + f2(dd) + " per pixel)"); ed.L().world.ssr = false; ed.L().world.ssrMaxRoughness = 0.6f; ed.L().world.ssgi = 1; }
+        if (giWait < 0 && frame == G0 + 80) ed.shotFile = mtest + "/ss-ssgi.bmp";
+        if (giWait < 0 && frame == G0 + 82) { double dd = 0; cornerLum(mtest + "/ss-ssgi.bmp", &dd, mtest + "/ss-off.bmp");
+          check(dd > 0.15, "Screen Space GI: light bounced from what is on screen (" + f2(dd) + " per pixel)"); ed.L().world.ssgi = 0; }
+        // global illumination worked out again (it was, after Play): then it rests; the sun's colour changes: again; dynamic: all the time
+        static int rs = -1;
+        if (giWait < 0 && rs < 0 && frame > G0 + 84 && (ed.R.giFinished() || frame > G0 + 2500)) { rs = frame; giU0 = ed.R.giUpdates(); }
+        if (giWait < 0 && rs > 0 && frame == rs + 4) { check(ed.R.giUpdates() == giU0, "Global Illumination: done, it rests while nothing changes");
+          for (auto& a : ed.L().actors) if (a.type == "DirectionalLight") { keepSun = a.light.color; a.light.color = glm::vec3(1, 0.45f, 0.2f); } giU0 = ed.R.giUpdates(); }
+        if (giWait < 0 && rs > 0 && frame == rs + 90) { check(ed.R.giUpdates() > giU0, "…the sun's colour changed: worked out again (" + std::to_string(ed.R.giUpdates() - giU0) + " probes)");
+          for (auto& a : ed.L().actors) if (a.type == "DirectionalLight") a.light.color = keepSun; ed.L().world.giDynamic = true; }
+        if (giWait < 0 && rs > 0 && frame == rs + 94) giU0 = ed.R.giUpdates();
+        if (giWait < 0 && rs > 0 && frame == rs + 160) { check(ed.R.giUpdates() > giU0, "…Dynamic: worked out all the time (" + std::to_string(ed.R.giUpdates() - giU0) + " probes in 66 frames)");
+          ed.L().world.giDynamic = false; ed.aaForced = false; ed.R.quality.msaa = keepMsaa; ed.showGrid = true; ed.showIcons = true; }
+        if (giWait < 0 && rs > 0 && frame == rs + 164) {
           check(glGetError() == GL_NO_ERROR, "no OpenGL errors");
           { std::string bad; for (auto& l : pge::logLines()) if (l.text.rfind("error: shader", 0) == 0 || l.text.rfind("error: program", 0) == 0) bad = l.text; check(bad.empty(), "every shader compiles " + bad); }
           std::ofstream o(fs::u8path(mtest + "/model-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; for (auto& l : pge::logLines()) o << "[" << l.time << "] " << l.text << "\n"; break; }

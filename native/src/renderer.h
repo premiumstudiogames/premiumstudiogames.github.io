@@ -59,12 +59,13 @@ public:
   // aa: how edges are smoothed (AA_MSAA uses msaa samples; AA_TAA: temporal, from jittered frames, also smooths shimmering and noise)
   enum { AA_OFF = 0, AA_FXAA = 1, AA_MSAA = 2, AA_TAA = 3 };
   static int aaFromName(const std::string& n, int fallback);
-  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
+  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
   int lodDraws = 0, occluded = 0;   // this frame: draws with fewer triangles, things not drawn because something hides them
   // global illumination (World Settings): light bounced off surfaces, from a grid of probes around the level (each sees the scene
   // around it, a few a frame; twice: the second time with the light the first time gave, two bounces). How far it has got: done / total
   int giDone() const { return giPass_ >= 2 ? giTotal() : (giPass_ * giTotal() + giNext_) / 2; } int giTotal() const { return giN_.x * giN_.y * giN_.z; }
-  bool giFinished() const { return giTotal() > 0 && giPass_ >= 2; }
+  uint64_t giUpdates() const { return giUpdates_; }   // probes worked out so far (tests: it goes on when the lights change, or always when dynamic)
+  bool giFinished() const { return giTotal() > 0 && (giPass_ >= 2 || (giDyn_ && giSettled_)); }   // dynamic: once round (it never stops)
   size_t giBakedFor() const { return giVersion_; }   // the probe version (level) the light was worked out for
   void giExport(GiBake& b) const { b.mn = giMin_; b.mx = giMax_; b.n = giN_; b.data = giData_; }
   glm::vec3 giAt(const glm::vec3& p, const glm::vec3& n) const;   // the bounced light at a place facing a way (tests)
@@ -80,9 +81,15 @@ private:
     int hist = 0, ae = 0; bool histOk = false, aeOk = false; unsigned aePbo = 0; void* aeFence = nullptr; float aeEV = 0;   // aeEV: the eyes' exposure (stops), read back a frame late
     float lastTime = -1; unsigned frame = 0; glm::mat4 prevVP{1}; glm::vec3 prevPos{0}; bool prevOk = false;
     std::unordered_map<uint64_t, glm::mat4> prevM, curM;   // where each drawn thing was last frame (motion vectors)
+    // screen space reflections and bounced light: the pass before (depth, normal + roughness), last frame's picture (with smaller
+    // copies for rough reflections), the reflections, the bounced light (half size: raw, over frames with its depth, smoothed)
+    unsigned preFbo = 0, preDepth = 0, preNorm = 0, prevFbo = 0, prevColor = 0, ssrFbo = 0, ssrTex = 0, ssgiRawFbo = 0, ssgiRaw = 0;
+    unsigned ssgiHistFbo[2] = {0, 0}, ssgiHist[2] = {0, 0}, ssgiZ[2] = {0, 0}, ssgiBlurFbo[2] = {0, 0}, ssgiBlur[2] = {0, 0}; int ssgiIdx = 0; bool ssgiOk = false, prevColorOk = false;
   } post_;
   std::unordered_map<const void*, Post> views_;
   void ensureFx(Post& P, bool work, bool taa, bool dof, bool shafts, bool ae, bool ldr);
+  void ensureSS(Post& P, bool ssgi);
+  unsigned ssr_ = 0, ssgi_ = 0, ssgiT_ = 0, ssgiB_ = 0;
   unsigned taa_ = 0, dofPre_ = 0, dofBlur_ = 0, dofComp_ = 0, mblur_ = 0, lum_ = 0, adapt_ = 0, shaft_ = 0, fxaa_ = 0;
   unsigned sky_ = 0;   // the sky behind everything (world.setSky skyTop / sun / moon / stars)
   unsigned postVao_ = 0, ssao_ = 0, aoBlur_ = 0, bloomPre_ = 0, bloomDown_ = 0, bloomUp_ = 0, compose_ = 0;
@@ -101,6 +108,7 @@ private:
   glm::vec3 giMin_{0}, giMax_{0}; glm::ivec3 giN_{0}; std::vector<glm::vec3> giData_; std::vector<uint8_t> giValid_; unsigned giTex_[2] = {0, 0};
   int giNext_ = 0, giPass_ = 0; size_t giVersion_ = (size_t)-1; bool giCapturing_ = false; bool giOn_ = false; RenderTarget giRT_;
   void bakeGI(const Frame& f); void giShadow(const Frame& f); void giUpload();
+  uint64_t giLightKey_ = 0, giShadowKey_ = 0, giUpdates_ = 0; glm::vec3 giAnchor_{1e9f}; bool giBlend_ = false, giSettled_ = false, giDyn_ = false;   // the lights it was worked out with; where the grid follows the camera (dynamic)
   const void* giLoaded_ = nullptr; float giCredit_ = 0, giCost_ = 0; unsigned giShadowTex_ = 0, giShadowFbo_ = 0, giAtlasTex_ = 0, giAtlasFbo_ = 0;
   struct GiRead { unsigned pbo = 0; void* fence = nullptr; int probe = -1, pass = 0; }; GiRead giRead_[3]; glm::mat4 giCasc_{1}; float giTexel_ = 0; bool giShadowOk_ = false; int giShadowPass_ = -1;
   static std::string probeKey(const ProbeItem& p);

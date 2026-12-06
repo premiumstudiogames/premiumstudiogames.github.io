@@ -625,7 +625,9 @@ void Editor::defaultLayout(unsigned dockId) {
 /* ------------------------------------------------------------------ viewport */
 void Editor::buildFrame(Frame& f, Camera& cam, float aspect) {
   f = Frame(); f.world = L().world; f.fog = L().world.fog; f.viewMode = viewMode; f.grid = showGrid; f.time = animClock; f.eye = camPos;
-  { double t = SDL_GetTicks() / 1000.0; if (t - levelHashAt_ > 0.5) { levelHashAt_ = t; levelHash_ = std::hash<std::string>()(levelToJson(L(), false)); } f.probeVersion = levelHash_ + probeBump_;
+  { double t = SDL_GetTicks() / 1000.0; if (t - levelHashAt_ > 0.5) { levelHashAt_ = t; Level lv = L(); WorldSettings& lw = lv.world;   // what the light depends on: camera effects, screen space rays and exposure don't (no work again for them)
+    lw.post = PostProcess(); lw.ssr = false; lw.ssrIntensity = 1; lw.ssrMaxRoughness = 0.6f; lw.ssgi = 0; lw.exposure = 1; lw.fov = 75; lw.giDynamic = false; lw.giIntensity = 1;
+    levelHash_ = std::hash<std::string>()(levelToJson(lv, false)); } f.probeVersion = levelHash_ + probeBump_;
     // global illumination worked out for the level as it is: kept with it (saved; the game starts with it)
     WorldSettings& w = L().world; if (w.gi && R.giFinished() && R.giBakedFor() == f.probeVersion && (!w.giBake || w.giBake->hash != f.probeVersion)) {
       auto b = std::make_shared<GiBake>(); R.giExport(*b); b->hash = f.probeVersion; w.giBake = b; f.world.giBake = b; dirty = true; } }

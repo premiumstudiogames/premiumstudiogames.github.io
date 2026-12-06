@@ -747,6 +747,11 @@ void Game::setSky(const std::string& js) {
   col(j, "sky", w.sky); col(j, "skyTop", w.skyTop); col(j, "sunDisc", w.sunDisc); num(j, "moon", w.moon); num(j, "stars", w.stars); num(j, "sunSize", w.sunSize);
   col(j, "fogColor", w.fogColor); col(j, "skyLight", w.skyLight); col(j, "groundLight", w.groundLight);
   num(j, "fogDensity", w.fogDensity); num(j, "ambient", w.ambient); num(j, "exposure", w.exposure); num(j, "fov", w.fov); if (j.contains("fog") && j["fog"].is_boolean()) w.fog = j["fog"].get<bool>();
+  // light: global illumination (dynamic follows the sun and lights as they change), screen space reflections and bounced light
+  for (auto [k, b] : {std::pair<const char*, bool*>{"gi", &w.gi}, {"giDynamic", &w.giDynamic}, {"ssr", &w.ssr}}) if (j.contains(k) && j[k].is_boolean()) *b = j[k].get<bool>();
+  num(j, "giIntensity", w.giIntensity); num(j, "ssrIntensity", w.ssrIntensity); num(j, "ssrMaxRoughness", w.ssrMaxRoughness); num(j, "ssgi", w.ssgi);
+  if (j.contains("ssgi") && j["ssgi"].is_boolean()) w.ssgi = j["ssgi"].get<bool>() ? 1.f : 0.f;
+  w.giIntensity = std::clamp(w.giIntensity, 0.f, 4.f); w.ssrIntensity = std::clamp(w.ssrIntensity, 0.f, 1.f); w.ssrMaxRoughness = std::clamp(w.ssrMaxRoughness, 0.f, 1.f); w.ssgi = std::clamp(w.ssgi, 0.f, 2.f);
   if (j.contains("post")) { PostProcess& q = w.post; const json& o = j["post"];
     if (o.is_string() && o.get<std::string>() == "reset") q = PostProcess();
     else if (o.is_object()) {
