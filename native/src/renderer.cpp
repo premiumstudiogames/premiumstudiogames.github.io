@@ -167,7 +167,8 @@ void main(){
   { MgIn I; I.P = vPos; I.N = Ng; I.uv = vUv; I.col = vCol; I.scr = gl_FragCoord.xy / max(uScreen, vec2(1.0));   // a material graph decides the surface
     MgOut O; O.base = base.rgb; O.opacity = base.a; O.metal = metal; O.rough = rough; O.emis = emis; O.nrm = vec3(0.0, 0.0, 1.0); O.hasN = false; O.ao = 1.0; O.mask = 1.0;
     mgSurface(I, O); if(uCutoff >= 0.0 && O.mask < uCutoff) discard; if(uUnlit == 1) O.base = vec3(0.0);   // Unlit: only Emissive Color shows (like Unreal)
-    base = vec4(max(O.base, vec3(0.0)), uMgTrans == 1 ? clamp(O.opacity, 0.0, 1.0) : 1.0);   // Opacity only for Translucent / Additive metal = O.metal; rough = O.rough; emis = max(O.emis, vec3(0.0)); gAo = clamp(O.ao, 0.0, 1.0);
+    base = vec4(max(O.base, vec3(0.0)), uMgTrans == 1 ? clamp(O.opacity, 0.0, 1.0) : 1.0);   // Opacity only for Translucent / Additive
+    metal = O.metal; rough = O.rough; emis = max(O.emis, vec3(0.0)); gAo = clamp(O.ao, 0.0, 1.0);
     if(O.hasN){ vec3 m = O.nrm; if(dot(m, m) < 1e-8) m = vec3(0.0, 0.0, 1.0); N = perturb(Ng, vPos, vUv, normalize(m)); } }
 #endif
   if(uMode==4){ frag = vec4(N, uUnlit == 1 ? 0.0 : 1.0 + clamp(rough, 0.03, 1.0)); return; }   // the pass before: normal and roughness for reflections and bounced light
@@ -961,6 +962,7 @@ std::string Renderer::probeKey(const ProbeItem& p) { char b[96]; std::snprintf(b
 // one capture a frame: the scene from the capture's place in 6 directions into a cube picture (the editor's helpers left out)
 const Renderer::MgProg* Renderer::mgProg(const DrawItem& it) {
   if (!it.mg) return nullptr; auto q = mgProgs_.find(it.mg->key); if (q != mgProgs_.end()) return q->second.bad ? nullptr : &q->second;
+  if (mgBudget_ <= 0) return nullptr; mgBudget_--;   // a level with many new graphs doesn't stop for seconds: a few a frame
   const MgCompiled& c = *it.mg; MgProg P; std::string vsEnv = "uniform vec3 uCam; uniform float uMTime;\n";
   std::string vs = withDefine(std::string(SKIN_LIB) + vsEnv + c.decl + c.vs + LIT_VS_MAIN), fs = withDefine(std::string(LIT_FS_HEAD) + LIGHT_LIB + "uniform float uMTime; uniform mat4 uModel; uniform int uMgTrans;\n" + c.decl + c.fs + LIT_FS_MAIN);
   P.lit = compileOr(vs, fs, P.error);
@@ -1008,6 +1010,7 @@ void Renderer::captureProbes(const Frame& f) {
 }
 static bool finiteM(const glm::mat4& m) { for (int c = 0; c < 4; c++) for (int r = 0; r < 4; r++) if (!std::isfinite(m[c][r])) return false; return true; }
 void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const RenderTarget* rt) {
+  mgBudget_ = 3;   // material graphs' shaders built this frame at most (the rest draw with their plain values until their turn, like Unreal's default material while compiling)
   if (!finiteM(cam.view) || !finiteM(cam.proj) || !std::isfinite(cam.pos.x + cam.pos.y + cam.pos.z)) {   // a broken camera: no picture this frame (some drivers stop on NaN)
     static bool told = false; if (!told) { told = true; logMsg("warning: renderer: the camera's view isn't a number this frame (skipped)", LogKind::Warn); }
     glBindFramebuffer(GL_FRAMEBUFFER, rt ? rt->fbo : 0); glViewport(0, 0, std::max(w, 1), std::max(h, 1)); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); return; }

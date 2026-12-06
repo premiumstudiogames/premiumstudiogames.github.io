@@ -483,7 +483,7 @@ int main(int argc, char** argv) {
         // material graphs (like Unreal's Material Editor): every node builds a shader on this GPU, ready made ones look like they should
         // (lava glows, a checker has edges, wind moves the vertices, dissolve cuts the mesh and its shadow away), a simple material made a
         // graph looks the same, a parameter set by a script while playing shows
-        static std::string mgCube, mgMat; static std::vector<std::string> mgHidden, mgRow; static int mgEdges0 = 0;
+        static pge::Frame mgF; static pge::Camera mgCam; static std::vector<std::pair<std::string, size_t>> mgKeys; static int mgN = 0; static std::vector<pge::Material> mgMats; static std::string mgCube, mgMat; static std::vector<std::string> mgHidden, mgRow; static int mgEdges0 = 0;
         auto edges = [&](const std::string& f) { int n = 0; SDL_Surface* s0 = SDL_LoadBMP(f.c_str()); if (!s0) return 0; SDL_Surface* sf = SDL_ConvertSurfaceFormat(s0, SDL_PIXELFORMAT_RGBA32, 0); SDL_FreeSurface(s0); if (!sf) return 0;
           auto lum = [&](int x, int y) { const Uint8* q = (const Uint8*)sf->pixels + y * sf->pitch + x * 4; return 0.3f * q[0] + 0.59f * q[1] + 0.11f * q[2]; };
           for (int y = std::max(ry, 0); y < std::min(ry + rh, sf->h); y++) for (int x = std::max(rx, 0); x + 1 < std::min(rx + rw, sf->w); x++) n += std::fabs(lum(x, y) - lum(x + 1, y)) > 60; SDL_FreeSurface(sf); return n; };
@@ -503,50 +503,54 @@ int main(int argc, char** argv) {
             pge::applyMaterial(d, m); if (d.mg) keys.push_back({m.graph["nodes"][1]["type"].get<std::string>(), d.mg->key}); F.draws.push_back(d); }
           { pge::LightItem l; l.type = 0; l.dir = glm::normalize(glm::vec3(-0.4f, -0.8f, -0.4f)); l.shadows = true; F.lights.push_back(l); }
           static pge::RenderTarget rt; ed.R.resizeTarget(rt, 320, 200); pge::Camera cam; cam.pos = {0, 0, 4}; cam.view = glm::lookAt(cam.pos, glm::vec3(0, 0, -6), glm::vec3(0, 1, 0)); cam.proj = glm::perspective(glm::radians(70.f), 1.6f, 0.1f, 100.f);
-          ed.R.render(F, cam, 320, 200, &rt); int built = 0; std::string bad; for (auto& [t, k] : keys) { if (ed.R.mgBuilt(k)) built++; else bad += t + ": " + ed.R.mgError(k).substr(0, 300) + " "; }
-          check(built == (int)mats.size() && (int)keys.size() == (int)mats.size(), "Material Editor: every node builds a shader on this GPU (" + std::to_string(built) + "/" + std::to_string(mats.size()) + ") " + bad);
+          mgF = F; mgCam = cam; mgKeys = keys; mgN = (int)mats.size(); mgMats = mats;
           mgMat = ed.newMaterial("M_MgTest"); glm::vec3 at(0, 1, 0); pge::Actor& c = ed.addActor("StaticMesh", "Cube", &at); c.p = at; c.s = glm::vec3(1.6f); c.material = mgMat; c.visible = false; mgCube = c.id; mgSet("Lava");
-          ed.shotFile = mtest + "/mat-none.bmp"; }
-        if (giWait < 0 && rs > 0 && frame == rs + 249) { if (pge::Actor* c = ed.actor(mgCube)) c->visible = true; ed.touch(); }
-        if (giWait < 0 && rs > 0 && frame == rs + 251) ed.shotFile = mtest + "/mat-lava.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 253) { int a = warm(mtest + "/mat-none.bmp"), b = warm(mtest + "/mat-lava.bmp"); auto c = ed.P.materials[mgMat].compiled();
+          }
+        if (giWait < 0 && rs > 0 && frame > rs + 246 && frame < rs + 274) {   // a couple of shaders a frame (the renderer builds a few at a time)
+          static pge::RenderTarget rt; ed.R.resizeTarget(rt, 320, 200); ed.R.render(mgF, mgCam, 320, 200, &rt);
+          if (frame == rs + 273) { int built = 0; std::string bad; for (auto& [t, k] : mgKeys) { if (ed.R.mgBuilt(k)) built++; else bad += t + ": " + ed.R.mgError(k).substr(0, 300) + " "; }
+            check(built == mgN && (int)mgKeys.size() == mgN, "Material Editor: every node builds a shader on this GPU (" + std::to_string(built) + "/" + std::to_string(mgN) + ") " + bad);
+            mgF = pge::Frame(); mgMats.clear(); ed.shotFile = mtest + "/mat-none.bmp"; } }
+        if (giWait < 0 && rs > 0 && frame == rs + 275) { if (pge::Actor* c = ed.actor(mgCube)) c->visible = true; ed.touch(); }
+        if (giWait < 0 && rs > 0 && frame == rs + 281) ed.shotFile = mtest + "/mat-lava.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 283) { int a = warm(mtest + "/mat-none.bmp"), b = warm(mtest + "/mat-lava.bmp"); auto c = ed.P.materials[mgMat].compiled();
           check(c && ed.R.mgBuilt(c->key) && b > a + 300, "Lava: glowing cracks on the cube (" + std::to_string(a) + " → " + std::to_string(b) + " hot pixels)"); mgEdges0 = edges(mtest + "/mat-none.bmp"); mgSet("Checker"); }
-        if (giWait < 0 && rs > 0 && frame == rs + 256) ed.shotFile = mtest + "/mat-checker.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 258) { int e = edges(mtest + "/mat-checker.bmp"); check(e > mgEdges0 + 150, "Checker: a chess board on the cube (" + std::to_string(mgEdges0) + " → " + std::to_string(e) + " sharp edges)");
+        if (giWait < 0 && rs > 0 && frame == rs + 286) ed.shotFile = mtest + "/mat-checker.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 288) { int e = edges(mtest + "/mat-checker.bmp"); check(e > mgEdges0 + 150, "Checker: a chess board on the cube (" + std::to_string(mgEdges0) + " → " + std::to_string(e) + " sharp edges)");
           mgSet("Wind"); mgValue("Sway", 0.8f); if (pge::Actor* c = ed.actor(mgCube)) c->s = {0.4f, 2.6f, 0.4f}; ed.animClock = 0; }
-        if (giWait < 0 && rs > 0 && frame == rs + 261) ed.shotFile = mtest + "/mat-wind0.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 263) ed.animClock = 1.4f;
-        if (giWait < 0 && rs > 0 && frame == rs + 265) ed.shotFile = mtest + "/mat-wind1.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 267) { double dd = 0; cornerLum(mtest + "/mat-wind0.bmp", &dd, mtest + "/mat-wind1.bmp"); auto c = ed.P.materials[mgMat].compiled();
+        if (giWait < 0 && rs > 0 && frame == rs + 291) ed.shotFile = mtest + "/mat-wind0.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 293) ed.animClock = 1.4f;
+        if (giWait < 0 && rs > 0 && frame == rs + 295) ed.shotFile = mtest + "/mat-wind1.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 297) { double dd = 0; cornerLum(mtest + "/mat-wind0.bmp", &dd, mtest + "/mat-wind1.bmp"); auto c = ed.P.materials[mgMat].compiled();
           check(c && c->wpo && dd > 0.3, "Wind: the vertices sway with time (World Position Offset; " + std::to_string(dd) + " per pixel)");
           mgSet("Dissolve"); mgValue("Dissolve", 0.f); if (pge::Actor* c2 = ed.actor(mgCube)) c2->s = glm::vec3(1.6f); ed.animClock = 0; }
-        if (giWait < 0 && rs > 0 && frame == rs + 270) ed.shotFile = mtest + "/mat-dis0.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 272) mgValue("Dissolve", 1.3f);
-        if (giWait < 0 && rs > 0 && frame == rs + 275) ed.shotFile = mtest + "/mat-dis1.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 277) { double d0 = 0, d1 = 0; cornerLum(mtest + "/mat-dis0.bmp", &d0, mtest + "/mat-none.bmp"); cornerLum(mtest + "/mat-dis1.bmp", &d1, mtest + "/mat-none.bmp");
+        if (giWait < 0 && rs > 0 && frame == rs + 300) ed.shotFile = mtest + "/mat-dis0.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 302) mgValue("Dissolve", 1.3f);
+        if (giWait < 0 && rs > 0 && frame == rs + 305) ed.shotFile = mtest + "/mat-dis1.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 307) { double d0 = 0, d1 = 0; cornerLum(mtest + "/mat-dis0.bmp", &d0, mtest + "/mat-none.bmp"); cornerLum(mtest + "/mat-dis1.bmp", &d1, mtest + "/mat-none.bmp");
           check(d0 > 1.0 && d1 < d0 * 0.15, "Dissolve: 0 shows the cube, 1.3 cuts it and its shadow away (" + std::to_string(d0) + " / " + std::to_string(d1) + " per pixel from no cube)");
           pge::Material& m = ed.P.materials[mgMat]; m = pge::Material(); m.name = mgMat; m.baseMap = ed.P.materials.count("M_Grass") ? ed.P.materials["M_Grass"].baseMap : ""; m.color = glm::vec3(1); m.roughness = 0.4f; ed.touch(); }
-        if (giWait < 0 && rs > 0 && frame == rs + 280) ed.shotFile = mtest + "/mat-simple.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 282) ed.materialToGraph(ed.P.materials[mgMat]);
-        if (giWait < 0 && rs > 0 && frame == rs + 285) ed.shotFile = mtest + "/mat-converted.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 287) { double dd = 0, d0 = 0; cornerLum(mtest + "/mat-simple.bmp", &dd, mtest + "/mat-converted.bmp"); cornerLum(mtest + "/mat-simple.bmp", &d0, mtest + "/mat-none.bmp");
+        if (giWait < 0 && rs > 0 && frame == rs + 310) ed.shotFile = mtest + "/mat-simple.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 312) ed.materialToGraph(ed.P.materials[mgMat]);
+        if (giWait < 0 && rs > 0 && frame == rs + 315) ed.shotFile = mtest + "/mat-converted.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 317) { double dd = 0, d0 = 0; cornerLum(mtest + "/mat-simple.bmp", &dd, mtest + "/mat-converted.bmp"); cornerLum(mtest + "/mat-simple.bmp", &d0, mtest + "/mat-none.bmp");
           bool tex = false; for (auto& n : ed.P.materials[mgMat].graph["nodes"]) tex |= n["type"] == "TextureSample";
           check(ed.P.materials[mgMat].usesGraph() && tex && d0 > 1.0 && dd < 0.6, "Use a Node Graph: a textured material as nodes looks the same (" + std::to_string(dd) + " per pixel apart)");
           if (pge::Actor* c = ed.actor(mgCube)) c->visible = false;
           int k = 0; for (auto& t : pge::mgTemplates()) { std::string id = ed.newMaterial("M_T" + t.id); pge::Material& m = ed.P.materials[id]; m.graph = t.graph.toJson(); m.blend = t.blend; m.unlit = t.unlit; m.cutoff = t.cutoff; m.opacity = t.opacity;
             glm::vec3 at((k % 5) * 1.6f - 3.2f, 0.7f + (k / 5) * 1.5f, -1.f - (k / 5) * 1.2f); pge::Actor& c = ed.addActor("StaticMesh", k % 2 ? "Cube" : "Sphere", &at); c.p = at; c.s = glm::vec3(1.1f); c.material = id; mgRow.push_back(c.id); k++; }
           ed.animClock = 0.8f; ed.touch(); }
-        if (giWait < 0 && rs > 0 && frame == rs + 291) ed.shotFile = mtest + "/mat-templates.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 293) { int built = 0, want = 0; for (auto& t : pge::mgTemplates()) { if (t.id == "Textured") continue; want++; auto c = ed.P.materials["M_T" + t.id].compiled(); built += c && ed.R.mgBuilt(c->key); }
+        if (giWait < 0 && rs > 0 && frame == rs + 321) ed.shotFile = mtest + "/mat-templates.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 323) { int built = 0, want = 0; for (auto& t : pge::mgTemplates()) { if (t.id == "Textured") continue; want++; auto c = ed.P.materials["M_T" + t.id].compiled(); built += c && ed.R.mgBuilt(c->key); }
           check(built == want, "every ready made material draws (" + std::to_string(built) + "/" + std::to_string(want) + ")");
           for (auto& id : mgRow) { ed.sel = id; ed.deleteSelected(); } mgRow.clear(); if (pge::Actor* c = ed.actor(mgCube)) c->visible = true; mgSet("Basic"); ed.play(); }
-        if (giWait < 0 && rs > 0 && frame == rs + 300 && ed.game) { std::string gid = ed.game->find(ed.actor(mgCube) ? ed.actor(mgCube)->name : "");
+        if (giWait < 0 && rs > 0 && frame == rs + 330 && ed.game) { std::string gid = ed.game->find(ed.actor(mgCube) ? ed.actor(mgCube)->name : "");
           check(ed.game->gameplay("matParam", gid, "{\"name\":\"Color\",\"value\":\"#ff1000\"}") == "1", "Play: actor.setMaterialParam('Color', '#ff1000')"); }
-        if (giWait < 0 && rs > 0 && frame == rs + 304) ed.shotFile = mtest + "/mat-param.bmp";
-        if (giWait < 0 && rs > 0 && frame == rs + 306) { Px a = look(mtest + "/mat-none.bmp"), b = look(mtest + "/mat-param.bmp"); check(b.red > a.red + 400, "…the cube turns red on screen (" + std::to_string(a.red) + " → " + std::to_string(b.red) + " red pixels)"); ed.stopPlay(); }
-        if (giWait < 0 && rs > 0 && frame == rs + 310) { ed.sel = mgCube; ed.deleteSelected(); for (auto& id : mgHidden) if (pge::Actor* a = ed.actor(id)) a->visible = true; ed.showGrid = true; ed.showIcons = true; ed.animPaused = false;
+        if (giWait < 0 && rs > 0 && frame == rs + 334) ed.shotFile = mtest + "/mat-param.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 336) { Px a = look(mtest + "/mat-none.bmp"), b = look(mtest + "/mat-param.bmp"); check(b.red > a.red + 400, "…the cube turns red on screen (" + std::to_string(a.red) + " → " + std::to_string(b.red) + " red pixels)"); ed.stopPlay(); }
+        if (giWait < 0 && rs > 0 && frame == rs + 340) { ed.sel = mgCube; ed.deleteSelected(); for (auto& id : mgHidden) if (pge::Actor* a = ed.actor(id)) a->visible = true; ed.showGrid = true; ed.showIcons = true; ed.animPaused = false;
           std::string bad; for (auto& l : pge::logLines()) if (l.text.find("material graph's shader did not build") != std::string::npos) bad = l.text; check(bad.empty(), "no material graph failed to build " + bad.substr(0, 400)); }
-        if (giWait < 0 && rs > 0 && frame == rs + 340) {
+        if (giWait < 0 && rs > 0 && frame == rs + 370) {
           check(glGetError() == GL_NO_ERROR, "no OpenGL errors");
           { std::string bad; for (auto& l : pge::logLines()) if (l.text.rfind("error: shader", 0) == 0 || l.text.rfind("error: program", 0) == 0) bad = l.text; check(bad.empty(), "every shader compiles " + bad); }
           std::ofstream o(fs::u8path(mtest + "/model-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; for (auto& l : pge::logLines()) o << "[" << l.time << "] " << l.text << "\n"; break; }

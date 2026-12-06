@@ -126,7 +126,7 @@ public:
 private:
   // material graphs: a program per compiled code (lit, and shadows), built the first time it is drawn
   struct MgProg { unsigned lit = 0, depth = 0; bool bad = false; std::string error; };
-  std::unordered_map<size_t, MgProg> mgProgs_;
+  std::unordered_map<size_t, MgProg> mgProgs_; int mgBudget_ = 2;
   const MgProg* mgProg(const DrawItem& it);
   void mgBind(unsigned p, const DrawItem& it, float time);
   bool mgDepth(const DrawItem& it, const glm::mat4& vp, const glm::vec3& eye, float time);
