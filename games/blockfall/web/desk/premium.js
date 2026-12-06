@@ -59,7 +59,7 @@ module.exports = function ({ SRV, GAMEDIR, getWin, getGame, app, dev }) {
         const ok = await wc.executeJavaScript(`((it)=>{let w={list:[],last:null};try{w=JSON.parse(localStorage.getItem('qitaa-worlds'))||w}catch(e){};if(!Array.isArray(w.list))w.list=[];
           if(w.list.length>=10)return false;let d;try{d=JSON.parse(it.data)}catch(e){return false};if(!d||d.v!==5)return false;
           const id='ws'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);localStorage.setItem('qitaa-w-'+id,it.data);
-          w.list.push({id,name:('🛠 '+String(it.name||'عالم من الورشة')).slice(0,40),mode:it.mode||'c',seed:d.seed,t:Date.now()});localStorage.setItem('qitaa-worlds',JSON.stringify(w));return true})(${JSON.stringify(it)})`, true);
+          const wm=d.wm||{};w.list.push({id,name:((it.plain?'':'🛠 ')+String(it.name||'عالم من الورشة')).slice(0,40),mode:it.mode||'c',seed:d.seed,t:Date.now(),gr:wm.gr|0,gv:wm.gv||5,size:wm.size||1000,bv:wm.bv|0,lb:wm.lb|0});localStorage.setItem('qitaa-worlds',JSON.stringify(w));return true})(${JSON.stringify(it)})`, true);
         if (ok) fs.rmSync(path.join(IMP, f), { force: true });
       } catch (e) {}
     }

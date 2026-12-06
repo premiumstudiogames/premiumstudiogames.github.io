@@ -41,7 +41,8 @@ unsigned textureOf(int kind, int id, int* w, int* h) {
   if (kind == 3) return webglTexture(id, w, h);
   Image* m = image(id); if (!m) return 0; if (w) *w = m->w; if (h) *h = m->h;
   if (!m->tex) { glGenTextures(1, &m->tex); m->dirty = true; }
-  if (m->dirty) { glBindTexture(GL_TEXTURE_2D, m->tex); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m->w, m->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, m->px.data());
+  if (m->dirty) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m->tex);   // unit 0: the painter's picture unit (1 and 2 hold its glyphs and gradients)
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m->w, m->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, m->px.data());
     glGenerateMipmap(GL_TEXTURE_2D); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); m->dirty = false; }
   return m->tex; }

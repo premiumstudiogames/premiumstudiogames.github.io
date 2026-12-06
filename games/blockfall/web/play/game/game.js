@@ -803,6 +803,7 @@ const MCAT={}, MCID={};
 for(const s of MC_SPECS){ const o={n:s.n,k:s.k,t:s.t}; if(s.i!=null) o.i=s.i; for(const f of ['mine','hard','tr','food','oreKey','gun','ammo','rocket','egg']) if(s[f]!=null) o[f]=s[f]; if(s.k===0) o.mc=1;
   MATS.push(o); const id=MATS.length-1; MCID[s.n]=id; (MCAT[s.cat]=MCAT[s.cat]||[]).push(id);
   if(s.tool){ TOOLS[id]={t:s.tool.t,tier:s.tool.tier,col:s.tool.col}; TOOL_IDS.push(id); } if(s.armor) ARMOR[id]=s.armor; }
+MATS.forEach((m,i)=>{ if(m&&m.n&&!MCID[m.n]) MCID[m.n]=i; });   // the original blocks too (concrete, colours...): found by their names like the Minecraft ones
 const MCI=n=>MCID[n]||0;
 // the inventions become real kinds of block (and spawn eggs) — always last, so every older kind keeps its number
 const NBID={};
@@ -3534,7 +3535,7 @@ const C3=(h)=>new THREE.Color(h);
 const SKYK={night:{top:C3(0x070b1c),hor:C3(0x141c33),sun:C3(0x000000),amb:C3(0x1d2742),gnd:C3(0x0d0f16),light:0},
            dusk:{top:C3(0x3b5a96),hor:C3(0xf2a065),sun:C3(0xffa65a),amb:C3(0x9a8aa0),gnd:C3(0x55463a),light:.55},
            day:{top:C3(0x3d8fd6),hor:C3(0xc4e4f1),sun:C3(0xfff0d8),amb:C3(0xa3b8d6),gnd:C3(0x766b5c),light:1}};
-const _a=new THREE.Color(),_b=new THREE.Color();
+const _a=new THREE.Color(),_b=new THREE.Color(),_moonV=new THREE.Vector3();   // _moonV: a direction (a Color has no x/y/z)
 function lerpKey(k,h){ // h = sun height -1..1
   const A=h<0?SKYK.night:SKYK.dusk, Bk=h<0?SKYK.dusk:SKYK.day, f=h<0?smooth(-.22,0,h):smooth(0,.35,h);
   return _a.copy(A[k]).lerp(Bk[k],f).clone(); }
@@ -3576,13 +3577,13 @@ function envTick(dt){
   renderer.toneMappingExposure=1.0+(1-lt)*.25;
   // sun, moon, stars
   sunDisc.visible=!under&&SUN.y>-.08; sunDisc.material.color.copy(lerpKey('sun',Math.max(SUN.y,.02))).lerp(_a.setHex(0xffffff),.5); sunDisc.children.forEach(c=>c.material.opacity=1-M.dark);
-  moon.position.copy(camera.position).addScaledVector(_a.set(-SUN.x,-SUN.y,-SUN.z),150); moon.lookAt(camera.position); moon.visible=!under&&SUN.y<.1; moon.material.opacity=1-M.dark;
+  moon.position.copy(camera.position).addScaledVector(_moonV.set(-SUN.x,-SUN.y,-SUN.z),150); moon.lookAt(camera.position); moon.visible=!under&&SUN.y<.1; moon.material.opacity=1-M.dark;
   stars.position.copy(camera.position); stars.material.opacity=Math.max(0,smooth(.05,-.2,SUN.y))*(1-M.cl*.85); stars.visible=!under&&stars.material.opacity>0.01;
   // clouds: carried by the wind (faster in storms), more of them as the weather turns; lit by the sun, or faintly by the moon
   CLOUD.off.addScaledVector(CLOUD.wind,dt*(1+M.rain*1.6)*(MODR.day?1:1));
   { const U=sky.material.uniforms, cov=Math.min(.97,.18+M.cl*.78); U.uCldO.value.copy(CLOUD.off); U.uCov.value=cov; U.uDark.value=M.dark; U.uTime.value=(U.uTime.value+dt)%100;
     U.uCam.value.copy(camera.position); U.uB.value=CLOUD.base-M.rain*35; U.uT.value=CLOUD.top-M.rain*10; U.uQ.value=CLD_Q[settings.cld??0];
-    const day=SUN.y>-.05; U.uSun.value.copy(day?SUN:_a.set(-SUN.x,-SUN.y,-SUN.z)); const sc2=day?lerpKey('sun',Math.max(SUN.y,.03)).multiplyScalar(Math.max(.15,lt)):_b.setRGB(.11,.13,.18);
+    const day=SUN.y>-.05; U.uSun.value.copy(day?SUN:_moonV.set(-SUN.x,-SUN.y,-SUN.z)); const sc2=day?lerpKey('sun',Math.max(SUN.y,.03)).multiplyScalar(Math.max(.15,lt)):_b.setRGB(.11,.13,.18);
     U.uSunCol.value.copy(sc2); uni.uCldO.value.copy(CLOUD.off); uni.uCov.value=cov; uni.uCldB.value=U.uB.value; uni.uCldT.value=U.uT.value; }
   uni.uWet.value+=((M.rain>.3&&!wxDry()?Math.min(1,M.rain):0)-uni.uWet.value)*Math.min(1,dt*(M.rain>.3?.08:.03));   // the ground gets wet in the rain, dries slowly
   // rain
@@ -3932,7 +3933,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.82';
+const NET_VER='00.00.83';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -8266,7 +8267,8 @@ function loadScreen(on,name,boot){ const el=$('#loadScr');
         document.body.classList.remove('loading'); if(mv){ document.body.classList.add('rising'); const w=setInterval(()=>{ if(MS.done()||state!=='menu'){ clearInterval(w); document.body.classList.remove('rising'); } },80); } },450); } },60); }
   else LS.done=true; }
 const EARTH_SPOTS=[[46.5,10.6],[-1.4,36.9],[-3.2,-60.1],[36.6,-119.4],[35.5,138.6],[57.1,-4.6],[-43.9,-70.2],[-24.8,133.2],[54.2,-104.8],[26.1,32.6],[61.2,99.8],[64.1,-19.5]];
-function worldSetup(w,sv){ GENR=(w&&w.gr)|0; GENV=w.gv||1; BIOV=(w&&w.bv)|0; BSCALE=w&&w.lb?4:1; _clim.clear(); WSZ=isEarth()?WMETERS:(w.size||1000); SPX=SPZ=isEarth()?WMETERS/2:(w.id&&w.id.startsWith('__')?500:WSZ/2);
+function worldSetup(w,sv){ if(w&&sv&&sv.wm&&w.gv==null){ for(const k of ['gv','gr','size','bv','lb','sp']) if(w[k]==null&&sv.wm[k]!=null) w[k]=sv.wm[k]; }   // worlds brought in from files: the save knows its generator
+  GENR=(w&&w.gr)|0; GENV=w.gv||1; BIOV=(w&&w.bv)|0; BSCALE=w&&w.lb?4:1; _clim.clear(); WSZ=isEarth()?WMETERS:(w.size||1000); SPX=SPZ=isEarth()?WMETERS/2:(w.id&&w.id.startsWith('__')?500:WSZ/2);
   if(isEarth()){ if(sv&&sv.go){ GOX=sv.go[0]; GOZ=sv.go[1]; } else { const sp=w.sp||[0,0]; GOX=Math.round((gxOf(sp[1])-SPX)/CHM)*CHM; GOZ=Math.round((gzOf(sp[0])-SPZ)/CHM)*CHM; } }
   else { GOX=GOZ=0; }
   _bt.clear(); MAP.baseSeed=null; MAP.base=null; try{ MT.clear(); }catch(e){} try{ cityClearAll(); }catch(e){} camera.far=isEvent()?9000:260; camera.updateProjectionMatrix(); }
@@ -11309,7 +11311,7 @@ function grassUnder(x,y,z,s){ const out=new Set(); for(let dz=0;dz<s;dz++) for(l
 window.__bfTest={ biome:()=>biomeAt(P.x,P.z),
   find:b=>{ let best=null, bd=1e9; for(let z=40;z<WSZ-40;z+=12)for(let x=40;x<WSZ-40;x+=12){ if(biomeAt(x,z)!==b) continue; const d=Math.hypot(x-P.x,z-P.z); if(d<bd){ bd=d; best=[x,z]; } } return best; },
   tp:(x,z,up)=>{ if(V) exitVehicle(); const cx2=Math.floor(x/C), cz2=Math.floor(z/C); P.x=x; P.z=z; P.y=Math.max(WATER,(deepOn()?terrainH(cx2,cz2):terrainCells(cx2,cz2)*C))+(up||3); P.vx=P.vy=P.vz=0; P.fly=true; return [P.x,P.y,P.z]; },
-  look:(yaw,pitch)=>{ P.yaw=yaw; P.pitch=pitch; }, wx:w=>{ setWeather(w); ENV.cur=w; const W=WEATHERS[w]; for(const k of ['cl','dark','rain','fog']) ENV.mix[k]=W[k]||0; }, time:t=>setTime(t,false), vd:n=>{ settings.vdc=n; applyVD(); }, cld:q=>{ settings.cld=q; } };
+  look:(yaw,pitch)=>{ P.yaw=yaw; P.pitch=pitch; }, wx:w=>{ setWeather(w); ENV.cur=w; const W=WEATHERS[w]; for(const k of ['cl','dark','rain','fog']) ENV.mix[k]=W[k]||0; }, time:t=>setTime(t,false), alt:a=>{ P.fly=true; P.y=WATER+a; P.vy=0; return [P.x,P.y,P.z,GENV,GM]; }, vd:n=>{ settings.vdc=n; applyVD(); }, cld:q=>{ settings.cld=q; }, sky:()=>sky, pp:()=>PP, save:()=>{ save(); return CUR&&CUR.id; }, mci:n=>MCI(n) };
 const grassWatch=(b,sec)=>{ if(b&&(grassOf(b.m)||b.m===2)&&!GRASSD.q.has(b)) GRASSD.q.set(b,window.__bfFastTicks?0.01:sec); };   // (__bfFastTicks: the automatic tests)
 function grassTick(pd){ if(NET.on&&NET.role==='client') return; GRASSD.t+=pd; if(GRASSD.t<0.25) return; const step=GRASSD.t; GRASSD.t=0; let ch=false;
   for(const [b,left] of GRASSD.q){ const t=left-step; if(t>0){ GRASSD.q.set(b,t); continue; } GRASSD.q.delete(b);

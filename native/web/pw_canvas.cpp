@@ -21,7 +21,8 @@ const std::vector<uint8_t>& canvasPixels(int id, int* w, int* h) { static std::v
   if (!v->pxValid) { v->px.resize((size_t)v->w * v->h * 4); v->c->get_image_data(v->px.data(), v->w, v->h, v->w * 4, 0, 0); v->pxValid = true; } *w = v->w; *h = v->h; return v->px; }
 unsigned canvasTexture(int id) { Cv* v = get(id); if (!v) return 0; glMain();
   if (!v->tex) { glGenTextures(1, &v->tex); v->dirty = true; }
-  if (v->dirty) { ProfScope ps(PK_CANVAS); int w, h; const auto& p = canvasPixels(id, &w, &h); glBindTexture(GL_TEXTURE_2D, v->tex); glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  if (v->dirty) { ProfScope ps(PK_CANVAS); int w, h; const auto& p = canvasPixels(id, &w, &h); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, v->tex);   // unit 0: the painter's picture unit (1 and 2 hold its glyphs and gradients)
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     if (w == v->texW && h == v->texH) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, p.data()); else { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.data()); v->texW = w; v->texH = h; } glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); v->dirty = false; }

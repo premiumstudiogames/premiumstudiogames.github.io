@@ -118,7 +118,7 @@ struct Layer { Surf s; GLuint parentFbo; int sx0, sy0, sx1, sy1; };
 static std::vector<Layer> g_layers;
 static GLuint curFbo() { return g_layers.empty() ? 0 : g_layers.back().s.fbo; }
 static Surf takeSurf() { if (g_poolUsed < g_pool.size()) return g_pool[g_poolUsed++];
-  Surf s; glGenTextures(1, &s.tex); glBindTexture(GL_TEXTURE_2D, s.tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g_poolW, g_poolH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  Surf s; glGenTextures(1, &s.tex); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, s.tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g_poolW, g_poolH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glGenFramebuffers(1, &s.fbo); glBindFramebuffer(GL_FRAMEBUFFER, s.fbo); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s.tex, 0);
   g_pool.push_back(s); g_poolUsed++; return s; }
@@ -152,7 +152,7 @@ static Surf runFilters(Surf in, const float* f, int nf, int sx0, int sy0, int sx
 static int filtersLen(const float* c, int nf) { int k = 0; for (int j = 0; j < nf; j++) k += 2 + (int)c[k + 1]; return k; }
 static void screenBox(const float* b, int* sx0, int* sy0, int* sx1, int* sy1) {   // CSS px box (x0 y0 x1 y1, y down) -> device px (y up), within the screen
   *sx0 = std::max(0, (int)std::floor(b[0] * g_dpr)); *sx1 = std::min(g_poolW, (int)std::ceil(b[2] * g_dpr)); *sy0 = std::max(0, g_poolH - (int)std::ceil(b[3] * g_dpr)); *sy1 = std::min(g_poolH, g_poolH - (int)std::floor(b[1] * g_dpr)); }
-static void bindPainter() { glUseProgram(g_prog); glBindVertexArray(g_vao); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_glyphTex); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, g_gradTex); g_curTex = 0; }
+static void bindPainter() { glUseProgram(g_prog); glBindVertexArray(g_vao); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_glyphTex); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, g_gradTex); glActiveTexture(GL_TEXTURE0); g_curTex = 0; }   // ends on unit 0: a picture uploaded next must not replace the gradients
 static void compositeInto(GLuint dstFbo, GLuint tex, float opacity, int sx0, int sy0, int sx1, int sy1) {
   glEnable(GL_BLEND); glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); fpass(dstFbo, tex, 0, 0, sx0, sy0, sx1, sy1, [&] { glUniform4f(fu[8], 0, 0, 0, opacity); }); }
 
@@ -205,7 +205,7 @@ PW_FN(paint) { PW_ARGS(6)
       else if (op == 6) i += 5; else if (op == 7) i += 3 + filtersLen(&c[i + 3], (int)c[i + 2]); else if (op == 8) i += 2 + filtersLen(&c[i + 2], (int)c[i + 1]) + 16 + 8 + 5; else break; } }
   glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, g_gradTex); if (g_gradN) { glPixelStorei(GL_UNPACK_ALIGNMENT, 4); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, g_gradN, GL_RGBA, GL_UNSIGNED_BYTE, g_grad.data()); }
   glUniform1f(g_uGradRows, (float)GROWS);
-  glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_glyphTex);
+  glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_glyphTex); glActiveTexture(GL_TEXTURE0);
   size_t i = 0; int gi = 0;
   while (i < n) { int op = (int)c[i]; const float* m = &c[i + 1];
     if (op == 1) {   // box: m6 x y w h r4 fill4 bw border4 clip5
