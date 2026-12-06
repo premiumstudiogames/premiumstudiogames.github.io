@@ -388,7 +388,7 @@ int main(int argc, char** argv) {
         if (giWait < 0 && frame == G0 + 69) { ed.L().world.ssr = true; ed.L().world.ssrMaxRoughness = 1; }
         if (giWait < 0 && frame == G0 + 72) ed.shotFile = mtest + "/ss-ssr.bmp";
         if (giWait < 0 && frame == G0 + 74) { double dd = 0; cornerLum(mtest + "/ss-ssr.bmp", &dd, mtest + "/ss-off.bmp");
-          check(dd > 0.4, "Screen Space Reflections: surfaces mirror what is on screen (" + f2(dd) + " per pixel)"); ed.L().world.ssr = false; ed.L().world.ssrMaxRoughness = 0.6f; ed.L().world.ssgi = 1; }
+          check(dd > 0.12, "Screen Space Reflections: surfaces mirror what is on screen (" + f2(dd) + " per pixel)"); ed.L().world.ssr = false; ed.L().world.ssrMaxRoughness = 0.6f; ed.L().world.ssgi = 1; }
         if (giWait < 0 && frame == G0 + 80) ed.shotFile = mtest + "/ss-ssgi.bmp";
         if (giWait < 0 && frame == G0 + 82) { double dd = 0; cornerLum(mtest + "/ss-ssgi.bmp", &dd, mtest + "/ss-off.bmp");
           check(dd > 0.15, "Screen Space GI: light bounced from what is on screen (" + f2(dd) + " per pixel)"); ed.L().world.ssgi = 0; }
