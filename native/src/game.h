@@ -129,6 +129,8 @@ public:
   std::string gameplay(const std::string& op, const std::string& a, const std::string& b) override;   // gameplay.cpp
   const std::string& driving() const { return driving_; }   // the car the player is in ("" = none)
   int decalCount() const { return (int)decals_.size(); }
+  int vfxParticles() const { return vfx_ ? vfx_->particles() : 0; }   // tests
+  int vfxSystems() const { return vfx_ ? vfx_->systems() : 0; }
   float playerHealth() const { return health_; }
   void netPump();   // the network keeps going while the game is paused (the player calls it every frame)   // world.setSky: sky and fog colours, light, the sun's direction and colour (time of day, weather)
 
@@ -189,6 +191,10 @@ private:
   std::vector<Obj::IkReq> pIk_;
   bool fracture(Obj& o, uint32_t seed, const glm::vec3& point, float impulse, bool hasPoint);   // fracture.cpp
   void clothStart(Obj& o); void clothFrame(float dt); void clothDraws(Frame& f) const;         // cloth.cpp
+  // visual effects (vfx.h): Particle System actors (and whether scripts switched them on), systems spawned by scripts (on an actor / bone / the camera)
+  std::unique_ptr<VfxWorld> vfx_; std::map<std::string, int> actorVfx_; std::map<std::string, bool> actorVfxOn_, actorVfxShown_;
+  struct VfxAttach { int id = 0; std::string actor, bone; glm::mat4 local{1}; double until = -1; }; std::vector<VfxAttach> vfxAtt_;
+  void vfxStart(); void vfxFrame(float dt); std::string vfxOp(const std::string& op, const std::string& a, const std::string& b);
   std::vector<uint32_t> foliageBodies_; void foliageStart();
   // online: actors kept the same on every player's computer, the other players as characters (netsync.cpp)
   std::vector<NetEvent> netInbox_; double netSent_ = -1; std::string pendingEnter_; std::map<int, std::string> avatars_; bool netWas_ = false; bool fromNet_ = false;

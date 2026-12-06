@@ -73,7 +73,7 @@ void Editor::drawMenuBar() {
   }
   if (ImGui::BeginMenu("Window")) {
     section("LEVEL EDITOR"); ImGui::MenuItem("Place Actors", nullptr, &wPlaceActors); ImGui::MenuItem("Outliner", nullptr, &wOutliner); ImGui::MenuItem("Details", nullptr, &wDetails); ImGui::MenuItem("World Settings", nullptr, &wWorld);
-    section("GENERAL"); ImGui::MenuItem("Content Browser", "Ctrl+Space", &wContent); ImGui::MenuItem("Output Log", nullptr, &wLog); ImGui::MenuItem("Script Editor", nullptr, &wScripts); ImGui::MenuItem("Blueprint Editor", nullptr, &wBlueprints);
+    section("GENERAL"); ImGui::MenuItem("Content Browser", "Ctrl+Space", &wContent); ImGui::MenuItem("Output Log", nullptr, &wLog); ImGui::MenuItem("Script Editor", nullptr, &wScripts); ImGui::MenuItem("Blueprint Editor", nullptr, &wBlueprints); ImGui::MenuItem("VFX Editor (Particles)", nullptr, &wVfx);
     section("LAYOUT"); if (item("Load Layout: Default")) run("resetLayout");
     ImGui::EndMenu();
   }
@@ -119,6 +119,7 @@ void Editor::addMenuItems(const glm::vec3* at) {
   for (auto& b : basic) if (ImGui::MenuItem(b[0])) addActor(b[1], "", at);
   section("PHYSICS"); if (ImGui::MenuItem("Vehicle (Car)")) addActor("Vehicle", "", at); if (ImGui::MenuItem("Physics Constraint")) addActor("PhysicsConstraint", "", at); if (ImGui::MenuItem("Physics Box")) addActor("PhysicsBox", "", at);
   if (ImGui::MenuItem("Destructible Wall")) addActor("DestructibleWall", "", at); if (ImGui::MenuItem("Cloth")) addActor("Cloth", "", at); if (ImGui::MenuItem("Foliage")) addActor("Foliage", "", at);
+  vfxMenu(at);
   section("SHAPES"); for (int i = 0; i < MESH_COUNT; i++) if (ImGui::MenuItem(MESHES[i])) addActor("StaticMesh", MESHES[i], at);
   section("LIGHTS"); for (const char* t : {"DirectionalLight", "PointLight", "SpotLight", "ReflectionCapture"}) if (ImGui::MenuItem(actorTypeLabel(t))) addActor(t, "", at);
 }
@@ -539,6 +540,7 @@ void Editor::drawDetails() {
       for (auto& [mid, m] : P.materials) if (ImGui::Selectable(mid.c_str(), c.material == mid)) { c.material = mid; ch = true; } ImGui::EndCombo(); }
     rowLabel(""); ImGui::TextDisabled("It hangs down from here. Attach it to a bone for a cape.");
     ImGui::EndTable(); }
+  if (a->type == "ParticleSystem") ch |= vfxDetails(*a);
   if (a->type == "ReflectionCapture" && ImGui::CollapsingHeader("Reflection Capture", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("rc")) { propCols();
     rowLabel("Influence Radius"); ch |= ImGui::DragFloat("##rcr", &a->probe.radius, 0.1f, 0.5f, 500, "%.1f m"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Shiny surfaces within this distance reflect what the capture sees from here (floors, metal, glass, water).");
     rowLabel("Brightness"); ch |= ImGui::DragFloat("##rci", &a->probe.intensity, 0.01f, 0, 10, "%.2f");
@@ -693,6 +695,8 @@ void Editor::drawPlaceActors() {
   if (ImGui::CollapsingHeader("Basic", ImGuiTreeNodeFlags_DefaultOpen)) { entry("Landscape", "Landscape", IC_Cube); entry("Empty Actor", "Empty", IC_Select); entry("Player Start", "PlayerStart", IC_Play); entry("Trigger Box", "TriggerBox", IC_Window); entry("Camera Actor", "CameraActor", IC_Window); entry("Text Render", "TextRender", IC_Script); }
   if (ImGui::CollapsingHeader("Physics", ImGuiTreeNodeFlags_DefaultOpen)) { entry("Vehicle (Car)", "Vehicle", IC_Play); entry("Physics Constraint", "PhysicsConstraint", IC_Gear); entry("Physics Box", "PhysicsBox", IC_Cube); entry("Destructible Wall", "DestructibleWall", IC_Cube); entry("Cloth", "Cloth", IC_Window); }
   if (ImGui::CollapsingHeader("World", ImGuiTreeNodeFlags_DefaultOpen)) { entry("Foliage", "Foliage", IC_Cube); }
+  if (ImGui::CollapsingHeader("Visual Effects", ImGuiTreeNodeFlags_DefaultOpen)) { for (auto& [id, s] : P.vfx) entry(id.c_str(), "ParticleSystem|" + id, IC_Gear);
+    for (auto& pr : vfxPresets()) if (!P.vfx.count("NS_" + pr)) { std::string l = pr + " (" + vfxPresetAr(pr) + ")"; entry(l.c_str(), "ParticleSystem|" + pr, IC_Gear); } }
   if (ImGui::CollapsingHeader("Lights", ImGuiTreeNodeFlags_DefaultOpen)) for (const char* t : {"DirectionalLight", "PointLight", "SpotLight", "ReflectionCapture"}) entry(actorTypeLabel(t), t, IC_Gear);
   if (ImGui::CollapsingHeader("Shapes", ImGuiTreeNodeFlags_DefaultOpen)) for (int i = 0; i < MESH_COUNT; i++) entry(MESHES[i], std::string("StaticMesh|") + MESHES[i], IC_Cube);
   ImGui::End();
@@ -706,11 +710,14 @@ void Editor::drawContent() {
   if (ImGui::Button("Save All")) save(); ImGui::SameLine();
   ImGui::SetNextItemWidth(220); ImGui::InputTextWithHint("##cbf", "Search Content", &cbFilter);
   ImGui::SameLine(); ImGui::TextDisabled("Content > %s", cbFolder.c_str());
-  if (ImGui::BeginPopup("cbAdd")) { if (ImGui::MenuItem("Level")) run("newLevel"); if (ImGui::MenuItem("Material")) run("newMaterial"); if (ImGui::MenuItem("Blueprint")) run("newBlueprint"); if (ImGui::MenuItem("Script")) run("newScript"); ImGui::EndPopup(); }
+  if (ImGui::BeginPopup("cbAdd")) { if (ImGui::MenuItem("Level")) run("newLevel"); if (ImGui::MenuItem("Material")) run("newMaterial"); if (ImGui::MenuItem("Blueprint")) run("newBlueprint"); if (ImGui::MenuItem("Script")) run("newScript");
+    if (ImGui::BeginMenu("Particle System (VFX)")) { if (ImGui::MenuItem("Empty")) { vfxOpen = newVfx(""); wVfx = true; cbFolder = "VFX"; } ImGui::Separator();
+      for (auto& pr : vfxPresets()) { std::string l = pr + "   " + vfxPresetAr(pr); if (ImGui::MenuItem(l.c_str())) { vfxOpen = newVfx(pr); wVfx = true; cbFolder = "VFX"; } } ImGui::EndMenu(); }
+    ImGui::EndPopup(); }
   ImGui::Separator();
   ImGui::BeginChild("folders", {170, 0}, ImGuiChildFlags_ResizeX);
   if (ImGui::TreeNodeEx("Content", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth)) {
-    for (const char* f : {"Levels", "Materials", "Scripts", "Models", "Textures", "Shapes"}) { if (ImGui::TreeNodeEx(f, ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_SpanAvailWidth | (cbFolder == f ? ImGuiTreeNodeFlags_Selected : 0))) ImGui::TreePop(); if (ImGui::IsItemClicked()) cbFolder = f; }
+    for (const char* f : {"Levels", "Materials", "Scripts", "VFX", "Models", "Textures", "Shapes"}) { if (ImGui::TreeNodeEx(f, ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_SpanAvailWidth | (cbFolder == f ? ImGuiTreeNodeFlags_Selected : 0))) ImGui::TreePop(); if (ImGui::IsItemClicked()) cbFolder = f; }
     ImGui::TreePop(); }
   ImGui::EndChild(); ImGui::SameLine();
   ImGui::BeginChild("assets", {0, 0});
@@ -744,6 +751,10 @@ void Editor::drawContent() {
       [&, mid] { if (ImGui::MenuItem("Duplicate")) dupMat = mid; if (ImGui::MenuItem("Delete", nullptr, false, mid != "M_Default")) delMat = mid; }); }
   if (cbFolder == "Scripts") for (auto& [id, s] : P.scripts) { std::string sid = id;
     tileItem(id, s.name, s.blueprint() ? "Blueprint" : "Script", s.blueprint() ? IM_COL32(60, 120, 255, 255) : IM_COL32(60, 130, 230, 255), "PGE_SCRIPT", [&, sid] { openScript(sid); }, [&, sid] { if (ImGui::MenuItem("Delete")) delScript = sid; }); }
+  std::string delVfx, dupVfx;
+  if (cbFolder == "VFX") for (auto& [id, sys] : P.vfx) { std::string vid = id;
+    tileItem("ParticleSystem|" + id, id, "Particle System", IM_COL32(255, 140, 40, 255), "PGE_ADD", [&, vid] { vfxOpen = vid; wVfx = true; ImGui::SetWindowFocus("VFX Editor"); },
+      [&, vid] { if (ImGui::MenuItem("Place in Level")) addActor("ParticleSystem", vid); if (ImGui::MenuItem("Duplicate")) dupVfx = vid; if (ImGui::MenuItem("Delete")) delVfx = vid; }); }
   if (cbFolder == "Shapes") for (int i = 0; i < MESH_COUNT; i++) { std::string m = MESHES[i];
     tileItem("StaticMesh|" + m, m, "Static Mesh", IM_COL32(40, 180, 220, 255), "PGE_ADD", [&, m] { addActor("StaticMesh", m); }, [] {}); }
   if (cbFolder == "Models") for (auto& m : projModels) { std::string mm = m;
@@ -755,6 +766,9 @@ void Editor::drawContent() {
   if (!n) ImGui::TextDisabled(cbFolder == "Models" || cbFolder == "Textures" ? (console ? "Nothing here yet: put files in the project's Models / Textures folders." : "Nothing here yet: Import, or drop .glb / .gltf models and .png / .jpg pictures on the window.") : flt.empty() ? "This folder is empty. Use + Add." : "Nothing matches the search.");
   ImGui::EndChild();
   auto inUse = [&](auto pred) { int k = 0; for (auto& [ln, lv] : P.levels) for (auto& a : lv.actors) k += pred(a); return k; };
+  if (!dupVfx.empty()) { VfxSystem c = P.vfx[dupVfx]; std::string id = uniqueName(dupVfx + "_Copy"); while (P.vfx.count(id)) id += "_"; c.name = id; P.vfx[id] = c; touch(); }
+  if (!delVfx.empty()) { int k = inUse([&](const Actor& a) { return a.type == "ParticleSystem" && a.particles.system == delVfx; }); P.vfx.erase(delVfx); if (vfxOpen == delVfx) vfxOpen.clear(); touch();
+    logMsg("Deleted " + delVfx + (k ? " (" + std::to_string(k) + " Particle System actor(s) now play nothing)" : "")); }
   if (!dupMat.empty()) { std::string id = newMaterial(dupMat + "_Copy"); Material m = P.materials[dupMat]; m.name = id; P.materials[id] = m; }
   if (!delMat.empty()) { int k = inUse([&](const Actor& a) { return a.type == "StaticMesh" && a.material == delMat; });
     for (auto& [ln, lv] : P.levels) for (auto& a : lv.actors) if (a.material == delMat) a.material = "M_Default";

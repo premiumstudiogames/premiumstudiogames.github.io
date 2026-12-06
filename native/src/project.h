@@ -9,6 +9,7 @@
 #include <memory>
 #include "landscape.h"
 #include "foliage.h"
+#include "vfx.h"
 
 namespace pge {
 
@@ -24,6 +25,8 @@ struct Script { std::string name, code; nlohmann::json graph; bool blueprint() c
 struct LightProps { glm::vec3 color{1}; float intensity = 1, range = 12, angle = 35; bool shadows = true; };
 struct TextProps { std::string value = "Text"; glm::vec3 color{1}; float size = 0.6f; };
 struct PhysicsProps { bool simulate = false, collision = true; float mass = 1; bool replicates = false; };   // replicates: kept the same for every player of an online game (physics actors and cars always are)
+// a Particle System actor (Niagara System component): which system of the project, starts by itself, its User Parameters
+struct ParticleProps { std::string system = "NS_Fire"; bool autoActivate = true; VfxParams params; };
 struct ProbeProps { float radius = 10, intensity = 1; };   // Sphere Reflection Capture: what it reflects, within radius m
 // a car (Unreal's Wheeled Vehicle): a Static Mesh with Simulate Physics drives on 4 wheels (placed from its size, or by wheel list)
 struct VehicleProps {
@@ -54,7 +57,7 @@ struct Actor {
   std::vector<std::string> tags;
   std::string mesh = "Cube", material = "M_Default", script;   // mesh: a shape (Cube, Sphere, ...) or a model file of the project (Models/Robot.glb); material "" = the model's own
   std::string anim; bool animLoop = true; float animSpeed = 1;   // a model's animation that plays from the start
-  PhysicsProps physics; LightProps light; TextProps text; ProbeProps probe; VehicleProps vehicle; JointProps joint; DestructibleProps destructible; ClothProps cloth;
+  PhysicsProps physics; LightProps light; TextProps text; ProbeProps probe; ParticleProps particles; VehicleProps vehicle; JointProps joint; DestructibleProps destructible; ClothProps cloth;
   LandscapeRef land;   // a Landscape actor's heights and paint
   FoliageRef fol;      // a Foliage actor's painted copies
   bool isLight() const { return type == "PointLight" || type == "SpotLight" || type == "DirectionalLight"; }
@@ -124,6 +127,7 @@ struct Project {
   std::vector<std::pair<std::string, Level>> levels;   // keeps order
   std::map<std::string, Material> materials;
   std::map<std::string, Script> scripts;
+  std::map<std::string, VfxSystem> vfx;   // particle systems (VFX/NS_Fire ...), made in the VFX Editor
   std::string path;   // where it's saved on disk
   double created = 0, updated = 0;
 

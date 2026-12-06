@@ -160,6 +160,17 @@ PARTICLES - small blocks that fly, fall, bounce on blocks and shrink (pieces of 
   particles.clear()   particles.count
 )"   // (MSVC: one string literal piece is at most 16 KB)
 R"(
+VFX (vfx) - particle systems like Unreal's Niagara: made in the VFX Editor (Window > VFX Editor), or the engine's ready made ones
+  Fire, Smoke, Sparks, Explosion, Magic, Rain, Snow, Fireflies, Fountain, Portal, Steam, Dust, MuzzleFlash, Trail, Fireworks, Waterfall
+  const h = vfx.spawn('Explosion', [x, y, z], { rotation: [0, 90, 0], scale: 2, life: 0, tint: '#ffaa88', rate: 1, size: 1, speed: 1, alpha: 1, timeScale: 1 })
+  vfx.spawn('Fire', [0, 0, 0], { attach: actor | 'player' | 'camera', bone: 'Hand_R', offset: [0, 0.2, 0] })   moves with it
+    returns a handle (null + vfx.lastError if not): h.stop() (spawning stops, what is out finishes)  h.kill()  h.restart()
+    h.set({ position, rotation, rate, size, speed, tint, alpha })  h.alive  h.count       one that doesn't loop goes by itself when it ends
+  vfx.activate(actor)  vfx.activate(actor, 'restart')  vfx.deactivate(actor)      Particle System actors (Auto Activate off: starts only like this)
+  vfx.setParams(actor, { rate, size, speed, tint, alpha, timeScale })            its User Parameters
+  vfx.systems (names in the project)   vfx.count (all particles now)
+)"
+R"(
 SOUND (sound) - files (wav, ogg, mp3, flac) next to the project, or sounds made by code; 3D: the ear is the camera
   const h = sound.play('sounds/step.ogg', { volume: 0.8, pitch: 1.1 })      returns a handle (0 + sound.lastError if not)
   sound.play('music/menu.ogg', { bus: 'music', loop: true, stream: true, fadeIn: 2 })

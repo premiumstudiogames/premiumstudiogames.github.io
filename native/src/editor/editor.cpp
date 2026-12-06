@@ -129,6 +129,10 @@ Actor& Editor::addActor(const std::string& type0, const std::string& mesh, const
   if (isModel) { const MeshData& md = meshShape(a.mesh); a.p.y = std::max(a.p.y, -md.bmin.y * a.s.y); }   // stands on the ground
   else if (type == "StaticMesh" && a.mesh != "Plane") a.p.y = std::max(a.p.y, 0.5f * a.s.y);
   if (type == "DirectionalLight") a.r = {-50, 35, 0};
+  if (type == "ParticleSystem") {   // mesh = which system: one of the project, or a ready made one (added to the project)
+    std::string sys = mesh.empty() ? "NS_Fire" : mesh; if (!P.vfx.count(sys)) { std::string pre = sys.rfind("NS_", 0) == 0 ? sys.substr(3) : sys; bool known = false; for (auto& p : vfxPresets()) known |= p == pre;
+      if (P.vfx.count("NS_" + pre)) sys = "NS_" + pre; else sys = newVfx(known ? pre : "Fire"); }
+    a.particles.system = sys; a.name = uniqueName(sys.rfind("NS_", 0) == 0 ? sys.substr(3) : sys); }
   if (type == "Landscape") { a.p = glm::vec3(0); landTool = 0;   // ready to sculpt; its 4 layers get the project's grass, rock, dirt and sand (made if missing)
     const char* names[4] = {"M_Grass", "M_Rock", "M_Dirt", "M_Sand"}; const glm::vec3 cols[4] = {{0.32f, 0.5f, 0.22f}, {0.48f, 0.47f, 0.45f}, {0.45f, 0.34f, 0.24f}, {0.82f, 0.74f, 0.55f}};
     for (int k = 0; k < 4; k++) { if (!P.materials.count(names[k])) { Material m; m.name = names[k]; m.color = cols[k]; m.roughness = k == 1 ? 0.75f : 0.92f; P.materials[names[k]] = m; } a.land->layer[k] = names[k]; } }
@@ -567,6 +571,7 @@ void Editor::frame() {
   fps_ = fps_ * 0.95f + (dt_ > 0 ? 1.f / dt_ : 0) * 0.05f;
   if (playing && game) { game->update(dt_); if (!game) playing = false; }
   if (!animPaused) animClock += dt_;
+  if (hasProject && !playing) vfxTick(dt_);   // Particle System actors play in the viewport (and the VFX Editor's preview)
   if (hasProject && SDL_GetTicks() / 1000.0 - assetsChecked_ > 1.0) { assetsChecked_ = SDL_GetTicks() / 1000.0; if (reloadChangedAssets()) { filesScanned_ = -1; logMsg("Files of the project changed on disk: loaded again"); } }
   if (playing && game && !mouseFree && SDL_GetRelativeMouseMode() && !game->wantsMouseLock()) { mouseFree = true; SDL_SetRelativeMouseMode(SDL_FALSE); }   // the game opened a menu
   if (console) consoleFrame();
@@ -581,7 +586,7 @@ void Editor::frame() {
     if (resetLayout) { defaultLayout(dock); resetLayout = false; }
     codeFocusedNext_ = false; drawViewport();
     if (wOutliner) drawOutliner(); if (wDetails) drawDetails(); if (wWorld) drawWorldSettings(); if (wContent) drawContent(); if (wLog) drawLog();
-    if (wPlaceActors) drawPlaceActors(); if (wScripts) drawScripts(); if (wBlueprints) drawBlueprints(); if (wMaterial) drawMaterial();
+    if (wPlaceActors) drawPlaceActors(); if (wScripts) drawScripts(); if (wBlueprints) drawBlueprints(); if (wMaterial) drawMaterial(); if (wVfx) drawVfxEditor();
     drawDialogs(); codeFocused = codeFocusedNext_;
     if (pending_ && !padMove_ && !ImGui::IsAnyItemActive() && !ImGuizmo::IsUsing() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) commit();
     double t = SDL_GetTicks() / 1000.0;
@@ -656,6 +661,7 @@ void Editor::buildFrame(Frame& f, Camera& cam, float aspect) {
     cam.view = glm::lookAt(eye, c, up); cam.pos = eye; cam.ortho = true; cam.proj = glm::ortho(-orthoZoom * asp, orthoZoom * asp, -orthoZoom, orthoZoom, 0.1f, 2000.f); f.shadowCenter = c;
     if (view != View::Top) f.grid = false;
   }
+  edVfx.draw(f, cam.pos, -glm::vec3(glm::inverse(cam.view)[2]));   // the particles of the level's Particle System actors
 }
 
 void Editor::cameraInput(float dt) {

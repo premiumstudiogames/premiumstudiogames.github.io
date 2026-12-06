@@ -37,6 +37,59 @@ static bool hasLog(const char* s) { for (auto& l : logLines()) if (l.text.find(s
 int main(int argc, char** argv) {
   if (argc == 3 && !std::strcmp(argv[1], "--write-mannequin")) return writeMannequin(argv[2]) ? 0 : 1;
   if (argc == 4 && !std::strcmp(argv[1], "--write-template")) { Project p = makeTemplate(argv[2], argv[2]); std::string err; return saveProjectFile(p, argv[3], &err) ? 0 : 1; }
+  {   // visual effects: particle systems (spawn, shapes, forces, collisions, events, drawing, saving, in a game)
+    std::printf("vfx\n");
+    auto one = [](VfxEmitter e) { VfxSystem s; s.name = "NS_T"; s.emitters.push_back(e); return s; };
+    { VfxEmitter e; e.rate = 100; e.life = {10, 10}; e.speed = {0, 0}; VfxWorld w; int id = w.spawn(one(e), glm::mat4(1)); for (int i = 0; i < 60; i++) w.update(1.f / 60);
+      CHECK(std::abs(w.particles(id) - 100) <= 2, ("a rate of 100 a second: " + std::to_string(w.particles(id)) + " after 1 s").c_str()); }
+    { VfxEmitter e; e.rate = 0; e.loop = false; e.duration = 1; e.bursts = {{0, 50}}; e.life = {0.5f, 0.5f}; VfxWorld w; int id = w.spawn(one(e), glm::mat4(1), VfxParams(), true);
+      w.update(0.05f); CHECK(w.particles(id) == 50, "a burst of 50"); for (int i = 0; i < 90; i++) w.update(1.f / 60);
+      CHECK(!w.alive(id) && w.systems() == 0, "a one-shot goes when it has ended (auto remove)"); }
+    { VfxEmitter e; e.rate = 0; e.loop = false; e.bursts = {{0, 1}}; e.life = {5, 5}; e.speed = {0, 0}; e.gravity = {0, -10, 0}; VfxWorld w; w.spawn(one(e), glm::mat4(1));
+      for (int i = 0; i < 60; i++) w.update(1.f / 60); Frame f; w.draw(f, glm::vec3(0, 0, 10), glm::vec3(0, 0, -1));
+      float y = f.vfx.empty() ? 0 : f.vfx[0].data[1]; CHECK(f.vfx.size() == 1 && y < -4.8f && y > -5.3f, ("gravity: fell " + std::to_string(-y) + " m in 1 s").c_str()); }
+    { VfxEmitter e; e.rate = 50; e.shape = "box"; e.box = {2, 0, 2}; e.offset = {0, 1, 0}; e.life = {3, 3}; e.speed = {0, 0}; e.gravity = {0, -9.81f, 0}; e.collide = true; e.bounce = 0; e.friction = 1;
+      VfxWorld w; w.spawn(one(e), glm::mat4(1)); VfxWorld::HitFn floor = [](const glm::vec3& a, const glm::vec3& b, glm::vec3& p, glm::vec3& n) { if (a.y < 0 || b.y > 0) return false; float t = a.y / std::max(a.y - b.y, 1e-6f); p = a + (b - a) * t; n = {0, 1, 0}; return true; };
+      for (int i = 0; i < 120; i++) w.update(1.f / 60, floor); Frame f; w.draw(f, glm::vec3(0, 1, 10), glm::vec3(0, 0, -1)); float lo = 1e9f; for (size_t k = 0; k < f.vfx[0].data.size(); k += 16) lo = std::min(lo, f.vfx[0].data[k + 1]);
+      CHECK(w.collisions > 0 && lo > -0.02f, ("particles land on the floor and stay on it (lowest " + std::to_string(lo) + ")").c_str());
+      VfxSystem rain = vfxPreset("Rain"); VfxWorld w2; w2.spawn(rain, glm::mat4(1)); for (int i = 0; i < 150; i++) w2.update(1.f / 60, floor);
+      CHECK(w2.collisions > 50 && w2.particles() > 100, ("rain dies on the ground and splashes (On Hit event): " + std::to_string(w2.collisions) + " hits").c_str()); }
+    { VfxSystem fw = vfxPreset("Fireworks"); VfxWorld w; w.spawn(fw, glm::mat4(1)); int most = 0; for (int i = 0; i < 120; i++) { w.update(1.f / 60); most = std::max(most, w.particles()); }
+      CHECK(most > 100, ("a rocket that dies bursts into 140 sparks (On Death event): " + std::to_string(most)).c_str()); }
+    { VfxEmitter e; e.rate = 10000; e.maxParticles = 300; e.life = {5, 5}; VfxWorld w; w.spawn(one(e), glm::mat4(1)); w.update(0.1f); CHECK(w.particles() == 300, "Max Particles caps it"); }
+    { VfxEmitter e; e.rate = 0; e.loop = false; e.bursts = {{0, 1}}; e.life = {5, 5}; e.speed = {0, 0}; e.localSpace = true; VfxWorld w; int id = w.spawn(one(e), glm::mat4(1)); w.update(0.1f);
+      w.setTransform(id, glm::translate(glm::mat4(1), glm::vec3(5, 0, 0))); w.update(0.1f); Frame f; w.draw(f, glm::vec3(0, 0, 10), glm::vec3(0, 0, -1));
+      CHECK(!f.vfx.empty() && std::abs(f.vfx[0].data[0] - 5) < 1e-3f, "local space: its particles move with the system"); }
+    { VfxEmitter e; e.rate = 20; e.life = {4, 4}; e.prewarm = 3; VfxWorld w; int id = w.spawn(one(e), glm::mat4(1)); CHECK(w.particles(id) >= 55 && w.particles(id) <= 65, "Prewarm: already 3 s of particles when it starts"); }
+    { VfxWorld a, b; a.spawn(vfxPreset("Fire"), glm::mat4(1)); b.spawn(vfxPreset("Fire"), glm::mat4(1)); for (int i = 0; i < 30; i++) { a.update(1.f / 60); b.update(1.f / 60); }
+      Frame fa, fb; a.draw(fa, glm::vec3(0, 1, 5), glm::vec3(0, 0, -1)); b.draw(fb, glm::vec3(0, 1, 5), glm::vec3(0, 0, -1)); bool same = fa.vfx.size() == fb.vfx.size();
+      for (size_t k = 0; same && k < fa.vfx.size(); k++) same = fa.vfx[k].data == fb.vfx[k].data; CHECK(same, "the same system plays the same way twice (deterministic)");
+      bool light = false; for (auto& l : fa.lights) light |= l.type == 1 && l.intensity > 0; CHECK(light, "fire lights what is around it (an emitter's light)"); }
+    { VfxEmitter e; e.blend = "alpha"; e.rate = 200; e.shape = "box"; e.box = {0, 0, 20}; e.life = {5, 5}; e.speed = {0, 0}; VfxWorld w; w.spawn(one(e), glm::mat4(1)); w.update(0.2f);
+      Frame f; w.draw(f, glm::vec3(0, 0, 30), glm::vec3(0, 0, -1)); bool sorted = true; auto& d = f.vfx[0].data; for (size_t k = 16; k < d.size(); k += 16) sorted = sorted && d[k + 2] >= d[k - 16 + 2] - 1e-4f;
+      CHECK(sorted && f.vfx[0].count > 10, "see-through particles are drawn far ones first"); }
+    { VfxEmitter e; e.render = "ribbon"; e.rate = 30; e.life = {2, 2}; e.speed = {1, 1}; VfxWorld w; w.spawn(one(e), glm::mat4(1)); for (int i = 0; i < 30; i++) w.update(1.f / 60);
+      Frame f; w.draw(f, glm::vec3(0, 0, 10), glm::vec3(0, 0, -1)); int n = w.particles(); CHECK(!f.vfx.empty() && f.vfx[0].mode == 3 && f.vfx[0].count == (n - 1) * 6, "a ribbon: a strip of triangles through its particles"); }
+    { int ok = 0; for (auto& pr : vfxPresets()) { VfxSystem s = vfxPreset(pr); VfxWorld w; w.spawn(s, glm::mat4(1)); int most = 0; for (int i = 0; i < 90; i++) { w.update(1.f / 60); most = std::max(most, w.particles()); } VfxSystem back = VfxSystem::fromJson(s.toJson(), s.name);
+        bool good = most > 0 && back.toJson() == s.toJson() && std::string(vfxPresetAr(pr)).size() > 0; ok += good; if (!good) std::printf("    %s: %d particles, same %d\n", pr.c_str(), most, (int)(back.toJson() == s.toJson())); }
+      CHECK(ok == (int)vfxPresets().size(), ("every ready made system plays and saves / loads the same (" + std::to_string(ok) + "/" + std::to_string(vfxPresets().size()) + ")").c_str()); }
+    {   // in a project and a game: a Particle System actor, a script that spawns one, Blueprint nodes
+      Project q = makeTemplate("Blank", "VfxTest"); q.vfx["NS_Fire"] = vfxPreset("Fire"); Actor a = newActor("ParticleSystem", "Torch"); a.particles.system = "NS_Fire"; a.p = {0, 1, 0};
+      Actor b = newActor("ParticleSystem", "Off"); b.particles.system = "NS_Fire"; b.particles.autoActivate = false; b.p = {5, 1, 0};
+      q.scripts["SC_V"] = {"SC_V", "function onStart(){ const h = vfx.spawn('Explosion', [0, 2, 3]); world.vars.boom = h ? h.id : -1; }"}; Actor s = newActor("Empty", "Spawner"); s.script = "SC_V";
+      q.levels[0].second.actors.push_back(a); q.levels[0].second.actors.push_back(b); q.levels[0].second.actors.push_back(s);
+      Project r; std::string err; CHECK(fromJson(toJson(q), r, &err) && r.vfx.count("NS_Fire") && r.vfx["NS_Fire"].toJson() == q.vfx["NS_Fire"].toJson(), "a project keeps its particle systems");
+      bool found = false; for (auto& x : r.levels[0].second.actors) found |= x.type == "ParticleSystem" && x.particles.system == "NS_Fire" && !x.particles.autoActivate; CHECK(found, "…and its Particle System actors");
+      Game g(q, "Main"); logClear(); CHECK(g.start(), "a game with particle systems starts"); run(g, 0.5f);
+      CHECK(g.vfxSystems() == 3 && g.vfxParticles() > 50, ("the torch burns and the script's explosion plays: " + std::to_string(g.vfxParticles()) + " particles, " + std::to_string(g.vfxSystems()) + " systems").c_str());
+      run(g, 5.f); CHECK(g.vfxSystems() == 2, "…the explosion goes when it ends (the actors' systems stay)");
+      g.evalScript("vfx.activate(world.find('Off'))"); run(g, 0.5f); int on = g.vfxParticles(); g.evalScript("vfx.deactivate(world.find('Torch')); vfx.deactivate(world.find('Off'))"); run(g, 5.f);
+      CHECK(on > 60 && g.vfxParticles() == 0, ("vfx.activate / deactivate (scripts): " + std::to_string(on) + " then " + std::to_string(g.vfxParticles())).c_str());
+      std::string r1 = g.evalScript("(function(){ const h = vfx.spawn('Sparks', [0, 1, 0], { life: 0.5 }); return h ? 'ok' : 'none'; })()"); run(g, 0.3f); int sp = g.vfxParticles(); run(g, 3.f);
+      CHECK(r1.find("ok") != std::string::npos && sp > 0 && g.vfxSystems() == 2, ("vfx.spawn with a life span stops by itself (" + r1 + ")").c_str());
+      std::string bad = g.evalScript("(function(){ return vfx.spawn('NoSuch', [0,0,0]) === null ? 'null' : 'x'; })()"); CHECK(bad.find("null") != std::string::npos, "a system that doesn't exist: null and a warning"); }
+    { int nodes = 0; for (auto& d : bpLibrary()) nodes += d.cat == "VFX" && !d.ar.empty() && !d.descAr.empty(); CHECK(nodes == 6, "6 VFX Blueprint nodes, with Arabic names and explanations"); }
+  }
   {   // Blueprints: nodes and wires compiled to the script code, run in a real game
     std::printf("blueprints\n");
     Blueprint bp; int id = 1;

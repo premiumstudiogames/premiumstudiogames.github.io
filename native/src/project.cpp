@@ -20,17 +20,17 @@ namespace pge {
 
 const char* MESHES[] = {"Cube", "Sphere", "Cylinder", "Cone", "Plane", "Capsule", "Torus", "Wedge"};
 const int MESH_COUNT = 8;
-const char* ACTOR_TYPES[] = {"Empty", "PlayerStart", "TriggerBox", "CameraActor", "TextRender", "DirectionalLight", "PointLight", "SpotLight", "StaticMesh", "ReflectionCapture", "Landscape", "PhysicsConstraint", "Foliage", "Cloth"};
-const int ACTOR_TYPE_COUNT = 14;
+const char* ACTOR_TYPES[] = {"Empty", "PlayerStart", "TriggerBox", "CameraActor", "TextRender", "DirectionalLight", "PointLight", "SpotLight", "StaticMesh", "ReflectionCapture", "Landscape", "PhysicsConstraint", "Foliage", "Cloth", "ParticleSystem"};
+const int ACTOR_TYPE_COUNT = 15;
 
 const char* actorTypeLabel(const std::string& t) {
   if (t == "StaticMesh") return "Static Mesh"; if (t == "Empty") return "Empty Actor"; if (t == "PointLight") return "Point Light"; if (t == "SpotLight") return "Spot Light";
   if (t == "DirectionalLight") return "Directional Light"; if (t == "PlayerStart") return "Player Start"; if (t == "CameraActor") return "Camera Actor"; if (t == "TriggerBox") return "Trigger Box";
-  if (t == "TextRender") return "Text Render"; if (t == "ReflectionCapture") return "Sphere Reflection Capture"; if (t == "Landscape") return "Landscape"; if (t == "PhysicsConstraint") return "Physics Constraint"; if (t == "Foliage") return "Foliage"; if (t == "Cloth") return "Cloth"; return "Actor";
+  if (t == "TextRender") return "Text Render"; if (t == "ReflectionCapture") return "Sphere Reflection Capture"; if (t == "Landscape") return "Landscape"; if (t == "PhysicsConstraint") return "Physics Constraint"; if (t == "Foliage") return "Foliage"; if (t == "Cloth") return "Cloth"; if (t == "ParticleSystem") return "Particle System"; return "Actor";
 }
 const char* actorTypeIcon(const std::string& t) {
   if (t == "StaticMesh") return "[M]"; if (t == "PointLight" || t == "SpotLight" || t == "DirectionalLight") return "[L]"; if (t == "PlayerStart") return "[P]";
-  if (t == "CameraActor") return "[C]"; if (t == "TriggerBox") return "[T]"; if (t == "TextRender") return "[A]"; if (t == "ReflectionCapture") return "[R]"; if (t == "Landscape") return "[G]"; if (t == "PhysicsConstraint") return "[J]"; if (t == "Foliage") return "[F]"; if (t == "Cloth") return "[C]"; return "[ ]";
+  if (t == "CameraActor") return "[C]"; if (t == "TriggerBox") return "[T]"; if (t == "TextRender") return "[A]"; if (t == "ReflectionCapture") return "[R]"; if (t == "Landscape") return "[G]"; if (t == "PhysicsConstraint") return "[J]"; if (t == "Foliage") return "[F]"; if (t == "Cloth") return "[C]"; if (t == "ParticleSystem") return "[V]"; return "[ ]";
 }
 
 double nowMs() { return (double)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
@@ -249,6 +249,7 @@ static json actorJson(const Actor& a) {
   if (a.type == "PhysicsConstraint") { const JointProps& c = a.joint; j["joint"] = {{"kind", c.kind}, {"a", c.a}, {"b", c.b}, {"limits", c.limits}, {"min", c.min}, {"max", c.max},
       {"motorSpeed", c.motorSpeed}, {"motorForce", c.motorForce}, {"friction", c.friction}, {"breakForce", c.breakForce}}; }
   if (a.type == "Landscape" && a.land) j["landscape"] = a.land->toJson();
+  if (a.type == "ParticleSystem") { j["particles"] = {{"system", a.particles.system}, {"autoActivate", a.particles.autoActivate}}; if (!a.particles.params.isDefault()) j["particles"]["params"] = a.particles.params.toJson(); }
   if (a.type == "ReflectionCapture") j["probe"] = {{"radius", a.probe.radius}, {"intensity", a.probe.intensity}};
   if (a.isLight()) j["light"] = {{"color", colorHex(a.light.color)}, {"intensity", a.light.intensity}, {"range", a.light.range}, {"angle", a.light.angle}, {"shadows", a.light.shadows}};
   if (a.type == "TextRender") j["text"] = {{"value", a.text.value}, {"color", colorHex(a.text.color)}, {"size", a.text.size}};
@@ -276,6 +277,8 @@ static Actor actorFrom(const json& j) {
   if (j.contains("joint") && j["joint"].is_object()) { auto& q = j["joint"]; JointProps& c = a.joint; c.kind = get<std::string>(q, "kind", c.kind); c.a = get<std::string>(q, "a", ""); c.b = get<std::string>(q, "b", "");
     c.limits = get<bool>(q, "limits", c.limits); c.min = get<float>(q, "min", c.min); c.max = get<float>(q, "max", c.max); c.motorSpeed = get<float>(q, "motorSpeed", 0.f); c.motorForce = get<float>(q, "motorForce", 0.f);
     c.friction = get<float>(q, "friction", 0.f); c.breakForce = get<float>(q, "breakForce", 0.f); }
+  if (j.contains("particles") && j["particles"].is_object()) { auto& q = j["particles"]; a.particles.system = get<std::string>(q, "system", a.particles.system); a.particles.autoActivate = get<bool>(q, "autoActivate", true);
+    if (q.contains("params")) a.particles.params.fromJson(q["params"]); }
   if (j.contains("probe") && j["probe"].is_object()) { auto& q = j["probe"]; a.probe.radius = get<float>(q, "radius", 10.f); a.probe.intensity = get<float>(q, "intensity", 1.f); }
   if (j.contains("light")) { auto& l = j["light"]; a.light.color = col(l, "color", a.light.color); a.light.intensity = get<float>(l, "intensity", a.light.intensity); a.light.range = get<float>(l, "range", a.light.range); a.light.angle = get<float>(l, "angle", a.light.angle); a.light.shadows = get<bool>(l, "shadows", true); }
   if (j.contains("text")) { auto& t = j["text"]; a.text.value = get<std::string>(t, "value", "Text"); a.text.color = col(t, "color", glm::vec3(1)); a.text.size = get<float>(t, "size", 0.6f); }
@@ -334,6 +337,7 @@ std::string toJson(const Project& p, int indent) {
   json scr = json::object(); for (auto& [id, s] : p.scripts) { scr[id] = {{"name", s.name}, {"code", s.code}}; if (s.blueprint()) scr[id]["blueprint"] = s.graph; }
   json j = {{"id", p.id}, {"name", p.name}, {"template", p.templ}, {"engine", PGE_VERSION}, {"created", p.created}, {"updated", p.updated}, {"description", p.description},
             {"startLevel", p.startLevel}, {"antiAliasing", p.antiAliasing}, {"levelOrder", json::array()}, {"levels", levels}, {"assets", {{"materials", mats}, {"scripts", scr}}}};
+  if (!p.vfx.empty()) { json v = json::object(); for (auto& [id, s] : p.vfx) v[id] = s.toJson(); j["assets"]["vfx"] = v; }
   for (auto& l : p.levels) j["levelOrder"].push_back(l.first);
   return j.dump(indent);
 }
@@ -354,6 +358,7 @@ bool fromJson(const std::string& text, Project& P, std::string* err) {
         if (m.contains("tiling") && m["tiling"].is_array() && m["tiling"].size() == 2 && m["tiling"][0].is_number() && m["tiling"][1].is_number()) x.tiling = {m["tiling"][0].get<float>(), m["tiling"][1].get<float>()};
         x.normalStrength = get<float>(m, "normalStrength", 1); x.aoStrength = get<float>(m, "aoStrength", 1); x.worldAligned = get<bool>(m, "worldAligned", false); x.directXNormal = get<bool>(m, "directXNormal", false);
         x.masked = get<bool>(m, "masked", false); x.cutoff = get<float>(m, "cutoff", 0.5f); p.materials[id] = x; }
+      if (as.contains("vfx") && as["vfx"].is_object()) for (auto& [id, s] : as["vfx"].items()) p.vfx[id] = VfxSystem::fromJson(s, id);
       if (as.contains("scripts")) for (auto& [id, s] : as["scripts"].items()) { p.scripts[id] = {get<std::string>(s, "name", id), get<std::string>(s, "code", "")}; if (s.contains("blueprint") && s["blueprint"].is_object()) p.scripts[id].graph = s["blueprint"]; }
     }
     if (!p.materials.count("M_Default")) p.materials["M_Default"] = Material();

@@ -102,6 +102,8 @@
   X(PFNGLCOLORMASKIPROC, glColorMaski) \
   X(PFNGLENABLEIPROC, glEnablei) \
   X(PFNGLDISABLEIPROC, glDisablei) \
+  X(PFNGLVERTEXATTRIBDIVISORPROC, glVertexAttribDivisor) \
+  X(PFNGLDRAWARRAYSINSTANCEDPROC, glDrawArraysInstanced) \
 
 #define PGE_GL_DECL(T, n) extern T pge_##n;
 PGE_GL_FUNCS(PGE_GL_DECL)
@@ -205,5 +207,7 @@ PGE_GL_FUNCS(PGE_GL_DECL)
 #define glColorMaski pge_glColorMaski
 #define glEnablei pge_glEnablei
 #define glDisablei pge_glDisablei
+#define glVertexAttribDivisor pge_glVertexAttribDivisor
+#define glDrawArraysInstanced pge_glDrawArraysInstanced
 
 bool pgeLoadGL();  // call after the GL context is created; false if a function is missing

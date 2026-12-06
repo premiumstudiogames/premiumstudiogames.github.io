@@ -391,6 +391,30 @@ const particles = {
   clear() { __n.ptClear(); },
   get count() { return __n.ptCount(); }
 };
+// vfx: particle systems of the project (VFX Editor) or the engine's ready made ones (Fire, Explosion, Sparks...)
+class VfxHandle {
+  constructor(id) { this.id = id; }
+  stop() { __n.gp('vfxStop', String(this.id), ''); }        // stops spawning; what is out finishes its life, then it goes
+  kill() { __n.gp('vfxKill', String(this.id), ''); }        // gone at once
+  restart() { __n.gp('vfxRestart', String(this.id), ''); }
+  set(o) { o = Object.assign({}, o); for (const k of ['position', 'rotation']) if (k in o) o[k] = __v3(o[k]); __n.gp('vfxSet', String(this.id), JSON.stringify(o)); }
+  get alive() { return __n.gp('vfxAlive', String(this.id), '') === '1'; }
+  get count() { return +__n.gp('vfxCount', String(this.id), ''); }
+}
+const vfx = {
+  lastError: '',
+  spawn(system, position, o) { o = Object.assign({}, o); o.system = String(system); o.position = __v3(position || [0, 0, 0]);
+    for (const k of ['rotation', 'offset']) if (k in o) o[k] = __v3(o[k]); if (o.scale != null && typeof o.scale !== 'number') o.scale = __v3(o.scale);
+    if (o.attach && typeof o.attach === 'object') o.attach = o.attach.id; if (o.attach != null) o.attach = String(o.attach);
+    const r = __n.gp('vfxSpawn', JSON.stringify(o), ''); if (!r || r[0] === '!') { vfx.lastError = r ? r.slice(1) : 'failed'; __n.log('warning: vfx.spawn: ' + vfx.lastError); return null; }
+    vfx.lastError = ''; return new VfxHandle(+r); },
+  activate(actor, on = true) { const id = actor && typeof actor === 'object' ? actor.id : String(actor); const r = __n.gp('vfxActivate', id, on === 'restart' ? 'restart' : on ? '1' : '0'); if (r) __n.log('warning: vfx.activate: ' + r.slice(1)); },
+  deactivate(actor) { vfx.activate(actor, false); },
+  setParams(actor, o) { const id = actor && typeof actor === 'object' ? actor.id : String(actor); __n.gp('vfxActor', id, JSON.stringify(o || {})); },
+  get systems() { return JSON.parse(__n.gp('vfxList', '', '') || '[]'); },
+  get count() { return +__n.gp('vfxCount', '', ''); }
+};
+globalThis.vfx = vfx; globalThis.VfxHandle = VfxHandle;
 // files.read('name.json'): a text file shipped with the game (next to the game file), or null
 const files = { read(name) { const t = __n.fileRead(String(name)); return t == null ? null : t; }, readJSON(name, d = null) { const t = files.read(name); if (t == null) return d; try { return JSON.parse(t); } catch (e) { return d; } } };
 globalThis.files = files;

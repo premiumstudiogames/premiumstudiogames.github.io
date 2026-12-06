@@ -100,12 +100,18 @@ public:
   bool aaForced = false;   // self-tests choose the anti-aliasing themselves
   void exportNeutralLut();   // Textures/NeutralLUT.png into the project (World Settings > Post Process)
   bool textureSlot(const char* id, std::string& file, bool srgb);
+  // visual effects (vfx_editor.cpp): the VFX Editor (emitters of a system, its own preview), Particle System actors playing in the viewport
+  bool wVfx = false; std::string vfxOpen; int vfxSel = 0;
+  std::string newVfx(const std::string& preset, std::string name = "");   // a system of the project from a ready made one ("" = one empty emitter)
+  void drawVfxEditor(); bool vfxDetails(Actor& a); void vfxMenu(const glm::vec3* at); void vfxTick(float dt);
+  VfxWorld edVfx; std::map<std::string, std::pair<int, size_t>> edVfxInst;   // the viewport's: an instance per Particle System actor (and what it was made from)
+  VfxWorld vfxPrev; int vfxPrevId = 0; size_t vfxPrevHash = 0; float vfxPrevYaw = 0.7f, vfxPrevPitch = 0.22f, vfxPrevDist = 7, vfxPrevSpeed = 1, vfxPrevWait = 0; bool vfxPrevPause = false, vfxPrevGround = true; RenderTarget vfxRT;
   bool modelDetails(Actor& a);
 
   // ---- UI (panels.cpp / dialogs.cpp)
   void drawMenuBar(); void drawToolbar(); void drawStatusBar(); void drawViewport();
   void drawOutliner(); void drawDetails(); void drawWorldSettings(); void drawContent(); void drawLog(); void drawPlaceActors();
-  void drawScripts(); void drawBlueprints(); void drawMaterial(); void drawDialogs(); void drawProjectBrowser(); void addMenuItems(const glm::vec3* at);
+  void drawScripts(); void drawBlueprints(); void drawMaterial(); void drawVfxRows(VfxEmitter& e, bool& ch); void drawDialogs(); void drawProjectBrowser(); void addMenuItems(const glm::vec3* at);
   // ---- the console version (console.cpp)
   bool consoleEvent(const SDL_Event& e);   // true = used
   void consoleFrame();                     // before the UI: camera / moving with the sticks, which device drives the menus

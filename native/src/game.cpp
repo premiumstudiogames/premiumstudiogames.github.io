@@ -132,6 +132,10 @@ void addActorVisual(Frame& f, const Project& P, const Actor& a, const glm::mat4&
       const Material& m = it->second; d.layerCol[k] = m.color; d.layerRough[k] = m.roughness; d.layerTile[k] = std::max(0.05f, a.land->tiling[k]);
       if (!m.baseMap.empty()) { const Texture* t = texture(m.baseMap, true); d.layerTex[k] = t ? t->id : 0; } }
     f.draws.push_back(d);
+  } else if (a.type == "ParticleSystem") {   // its particles are drawn by the world's VfxWorld; the editor shows where it is (and can click it)
+    if (editor) { { DrawItem d; d.mesh = &primitive("Sphere"); d.model = glm::scale(at, glm::vec3(0.22f)); d.color = glm::vec3(1, 0.55f, 0.15f); d.emissive = glm::vec3(0.6f, 0.25f, 0.05f);
+        d.unlit = true; d.castShadow = false; d.id = id; d.opacity = 0.55f; d.blend = true; f.draws.push_back(d); }
+      proxy("Sphere", glm::scale(at, glm::vec3(0.5f))); if (r) line(r->arrow(), rotOnly * glm::rotate(glm::mat4(1), 1.5707963f, AX), glm::vec3(1, 0.6f, 0.2f), false); }
   } else if (a.type == "ReflectionCapture") {
     ProbeItem pr; pr.pos = pos; pr.radius = std::max(0.5f, a.probe.radius); pr.intensity = a.probe.intensity; pr.id = id; f.probes.push_back(pr);
     if (editor) { icon("Sphere", glm::vec3(0.75f, 0.85f, 1.f), 0.35f); }
@@ -163,6 +167,7 @@ void Game::clear() {
   scripts_.reset();
   vox_.reset();   // before the physics world: chunk bodies live there
   if (phys_) phys_->shutdown();
+  vfx_.reset(); actorVfx_.clear(); actorVfxOn_.clear(); actorVfxShown_.clear(); vfxAtt_.clear();
   phys_.reset(); objs_.clear(); byId_.clear(); hud_.clear(); msg_.clear(); player_ = NO_BODY; started_ = false;
 }
 Game::Obj* Game::get(const std::string& id) const { auto it = byId_.find(id); return it != byId_.end() && it->second->alive ? it->second : nullptr; }
@@ -200,7 +205,7 @@ bool Game::start() {
   if (mode_ == "Spectator") specPos_ = ps + glm::vec3(0, 1.6f, 0); else player_ = phys_->addPlayer(ps);
   { const std::string& pm = level_.world.playerModel; pModel_ = mode_ != "ThirdPerson" || pm == "Capsule" ? "" : pm.empty() ? "Characters/Mannequin.glb" : pm; pAnim_ = AnimPlay(); pAnimName_.clear(); charYaw_ = yaw_ + 3.14159265f; }
   // scripts
-  frameNo_ = 0; camSet_ = false; startGameplay(); foliageStart();
+  frameNo_ = 0; camSet_ = false; startGameplay(); foliageStart(); vfxStart();
   if (!models_) models_.reset(new Models()); models_->clear(); models_->setBlocks(vox_.get());
   if (!ui_) ui_.reset(new Ui()); ui_->setConsole(console_); ui_->reset(); ui_->setAssets([this](const std::string& p) { return assetPath(p); });
   scripts_.reset(new ScriptHost()); scripts_->init(this);
@@ -410,6 +415,7 @@ void Game::update(float dt) {
   animFrame(dt);   // models' animations move on (a script hears when one that doesn't loop reaches its end), feet on the ground
   soundFrame();
   if (models_) models_->update(dt);   // particles
+  vfxFrame(dt);   // visual effects (after everything moved: they start where their actors are now)
   pressed_.clear(); scripts_->runJobs();
   { glm::vec3 cp; glm::mat4 cv; cameraCompute(cp, cv); camW_ = glm::inverse(cv); camSet_ = true; }   // actors on the camera follow it
   frameNo_++;
@@ -443,6 +449,7 @@ void Game::buildFrame(Frame& f, Camera& cam, float aspect) const {
   cam.proj = glm::perspective(glm::radians(glm::clamp(level_.world.fov, 20.f, 150.f)), std::max(aspect, 0.01f), 0.05f, 2000.f);
   { glm::vec3 fw = -glm::vec3(glm::inverse(cam.view)[2]); fw.y = 0; f.shadowCenter = eye + (glm::length(fw) > 1e-3f ? glm::normalize(fw) * 25.f : glm::vec3(0)); }   // the shadow box covers what is in front of the camera
   if (models_) models_->draw(f);
+  if (vfx_) vfx_->draw(f, cam.pos, -glm::vec3(glm::inverse(cam.view)[2]));
   if (vox_) { vox_->draw(f, cam);
     if (int lq = vox_->liquidAt(cam.pos)) { const BlockType& bt = vox_->block(lq); f.fog = true; f.world.fogColor = bt.color[0] * 0.5f; f.world.fogDensity = 0.09f; f.world.sky = f.world.fogColor; } }   // under water
   f.time = (float)time_;

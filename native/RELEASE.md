@@ -24,6 +24,7 @@ Premium Engine for Windows, Linux and macOS (experimental). Unzip and run Premiu
 - Destruction: meshes break into pieces from damage or a script (Destructible in Details, fracture(), Break Into Pieces)
 - Cloth: flags, curtains, capes that hang, blow in the wind and move round characters
 - Renderer: level of detail made by itself (far meshes with fewer triangles), occlusion culling (what a wall hides isn't drawn), global illumination (light bounced off walls and floors, World Settings)
+- Visual effects (like Niagara): particle systems made of emitters - spawn rate, bursts, per metre; shapes (point, sphere, box, cone, ring, disc, line); forces (gravity, wind, drag, curl noise, vortex, attraction); collisions with the level; events (on death / on hit start another emitter: fireworks, splashes); sprites, stretched, flat and ribbon (trail) renderers; soft particles, flipbooks, HDR glow (bloom), lit smoke (sun, shadow, lights), particle lights; the VFX Editor with a live preview; 16 ready made systems (fire, smoke, sparks, explosion, magic, rain, snow, fireflies, fountain, portal, steam, dust, muzzle flash, trail, fireworks, waterfall); Blueprint nodes and vfx.* scripts
 - Blueprints (visual scripting) with English and Arabic names and explanations
 
 Every build is tested on Windows, Linux and macOS: engine tests, the editor makes a project, plays and packages it, and the packaged games start and walk.

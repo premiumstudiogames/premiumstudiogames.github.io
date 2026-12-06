@@ -24,12 +24,16 @@ struct LineItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec4 c
 struct ProbeItem { glm::vec3 pos{0}; float radius = 10, intensity = 1; unsigned id = 0; };   // a Sphere Reflection Capture (id: for the editor's clicks)
 struct TextItem { std::string text; glm::mat4 model{1}; glm::vec3 color{1}; float size = 0.6f; unsigned id = 0; };   // camera-independent text in the XY plane, centred
 enum ViewMode { VM_Lit = 0, VM_Unlit, VM_Wire, VM_Normals };
+// particles of one emitter (vfx.h), ready to draw. Sprites: 16 floats each (position, size, linear colour × intensity, alpha,
+// velocity, rotation, flipbook frame, 3 spare); ribbons: triangles of 9 floats a vertex (position, uv, colour, alpha)
+struct VfxDraw { unsigned tex = 0; std::string texName; int cols = 1, rows = 1, mode = 0, count = 0;   // mode 0 sprite, 1 stretched along its speed, 2 flat (on the ground), 3 ribbon
+  bool additive = true, lit = false, facing = true; float soft = 0.4f, camFade = 0.4f, stretch = 0.08f, dist = 0; std::vector<float> data; };
 struct VoxelDraw { unsigned vao = 0; int count = 0; glm::vec3 offset{0}, mn{0}, mx{0}; bool visible = true, castShadow = true; glm::mat4 model{1}; glm::vec3 tint{1}; };   // one chunk of the block world, or a part of a model (model matrix, colour tint); world bounds; not visible = only casts shadows
 struct Frame {
   std::vector<VoxelDraw> voxels, voxelWater; unsigned voxelAtlas = 0; int voxelTiles = 0;   // block world: solid chunks, liquid surfaces
   float time = 0;   // seconds (moving water)
   glm::vec3 eye{0};  // where the camera is (foliage shows near it)
-  std::vector<DrawItem> draws; std::vector<LightItem> lights; std::vector<LineItem> lines; std::vector<TextItem> texts;
+  std::vector<DrawItem> draws; std::vector<LightItem> lights; std::vector<VfxDraw> vfx; std::vector<LineItem> lines; std::vector<TextItem> texts;
   WorldSettings world; bool fog = false; int viewMode = VM_Lit; bool grid = false; glm::vec3 shadowCenter{0};
   std::vector<ProbeItem> probes; size_t probeVersion = 0;
   bool giUseBake = false;   // the game: global illumination from the level (world.giBake) when it has it   // reflection captures; a new version captures them again (the editor: the level changed)
@@ -53,7 +57,7 @@ public:
   const GpuMesh& axes() const { return axes_; }
   const GpuMesh& wireCam() const { return wireCam_; }
   const GpuMesh& gridMesh() const { return grid_; }
-  int drawCalls = 0, triangles = 0;
+  int drawCalls = 0, triangles = 0, particlesDrawn = 0;
   // picture quality (the console can lower it): MSAA samples (0 = off), ambient occlusion, bloom, how far sun shadows reach
   // lod: far meshes with fewer triangles; occlusion: what is hidden behind other things isn't drawn (tested on the GPU, a frame late)
   // aa: how edges are smoothed (AA_MSAA uses msaa samples; AA_TAA: temporal, from jittered frames, also smooths shimmering and noise)
@@ -84,6 +88,7 @@ private:
     // screen space reflections and bounced light: the pass before (depth, normal + roughness), last frame's picture (with smaller
     // copies for rough reflections), the reflections, the bounced light (half size: raw, over frames with its depth, smoothed)
     unsigned preFbo = 0, preDepth = 0, preNorm = 0, prevFbo = 0, prevColor = 0, ssrFbo = 0, ssrTex = 0, ssgiRawFbo = 0, ssgiRaw = 0;
+    unsigned vfxDepthFbo = 0, vfxDepth = 0;   // the scene's depth for soft particles (a copy: the scene's own is drawn into)
     unsigned ssgiHistFbo[2] = {0, 0}, ssgiHist[2] = {0, 0}, ssgiZ[2] = {0, 0}, ssgiBlurFbo[2] = {0, 0}, ssgiBlur[2] = {0, 0}; int ssgiIdx = 0; bool ssgiOk = false, prevColorOk = false;
   } post_;
   std::unordered_map<const void*, Post> views_;
@@ -91,6 +96,8 @@ private:
   void ensureSS(Post& P, bool ssgi);
   unsigned ssr_ = 0, ssgi_ = 0, ssgiT_ = 0, ssgiB_ = 0;
   unsigned taa_ = 0, dofPre_ = 0, dofBlur_ = 0, dofComp_ = 0, mblur_ = 0, lum_ = 0, adapt_ = 0, shaft_ = 0, fxaa_ = 0;
+  unsigned vfx_ = 0, vfxRib_ = 0, vfxVao_ = 0, vfxQuad_ = 0, vfxInst_ = 0, vfxRibVao_ = 0, vfxRibVbo_ = 0;   // particles (sprites drawn as instances, ribbons as triangles)
+  int vfxParticles_ = 0;
   unsigned sky_ = 0;   // the sky behind everything (world.setSky skyTop / sun / moon / stars)
   unsigned postVao_ = 0, ssao_ = 0, aoBlur_ = 0, bloomPre_ = 0, bloomDown_ = 0, bloomUp_ = 0, compose_ = 0;
   glm::mat4 casc_[4]; float split_[4] = {0, 0, 0, 0}, texel_[4] = {0, 0, 0, 0}; int cascN_ = 0;

@@ -407,6 +407,7 @@ void Game::drawGameplay(Frame& f) const {
 /* ------------------------------------------------------------------ scripts: world.raycast, actor.attachTo, ... */
 std::string Game::gameplay(const std::string& op, const std::string& a, const std::string& b) {
   if (!phys_) return "";
+  if (op.compare(0, 3, "vfx") == 0) return vfxOp(op, a, b);
   auto J = [](const std::string& s) { json j = json::parse(s, nullptr, false); return j.is_discarded() ? json::object() : j; };
   if (op == "raycast") { json j = J(a); glm::vec3 from(0), to(0); if (!v3(j.value("from", json()), from) || !v3(j.value("to", json()), to)) return "";
     std::vector<uint32_t> ig; if (j.value("ignorePlayer", false) && player_ != NO_BODY) ig.push_back(player_);
@@ -487,6 +488,76 @@ std::string Game::gameplay(const std::string& op, const std::string& a, const st
     if (j.value("exit", false)) { if (driving_ == o->a.id) exitVehicle(); return "1"; }
     if (j.contains("input") && j["input"].is_array() && j["input"].size() == 4) { if (driving_ != o->a.id) for (int i = 0; i < 4; i++) o->vin[i] = j["input"][i].is_number() ? j["input"][i].get<float>() : 0.f; return "1"; }
     auto st = phys_->vehicleState(o->vehicle); return json{{"speed", st.speed}, {"rpm", st.rpm}, {"gear", st.gear}, {"grounded", st.grounded}, {"driver", driving_ == o->a.id}}.dump(); }
+  return "";
+}
+
+/* ------------------------------------------------------------------ visual effects */
+static glm::mat4 vfxXf(const glm::vec3& p, const glm::vec3& rDeg, const glm::vec3& s) { return trsMatrix(p, glm::radians(rDeg), s); }
+void Game::vfxStart() {
+  vfx_.reset(new VfxWorld()); actorVfx_.clear(); actorVfxOn_.clear(); actorVfxShown_.clear(); vfxAtt_.clear();
+  for (auto& op : objs_) { Obj& o = *op; if (o.a.type != "ParticleSystem") continue;
+    auto it = project_.vfx.find(o.a.particles.system); if (it == project_.vfx.end()) { logMsg("warning: " + o.a.name + ": no particle system \"" + o.a.particles.system + "\" in the project", LogKind::Warn); continue; }
+    int id = vfx_->spawn(it->second, world(o), o.a.particles.params); actorVfx_[o.a.id] = id; actorVfxOn_[o.a.id] = o.a.particles.autoActivate; actorVfxShown_[o.a.id] = true;
+    if (!o.a.particles.autoActivate) vfx_->setActive(id, false); }
+}
+void Game::vfxFrame(float dt) {
+  if (!vfx_) return;
+  for (auto it = actorVfx_.begin(); it != actorVfx_.end();) { Obj* o = get(it->first);
+    if (!o) { vfx_->kill(it->second); it = actorVfx_.erase(it); continue; }   // its actor was destroyed: its particles go with it
+    bool vis = o->visible; int guard = 0; for (Obj* p = get(o->a.parent); p && vis && guard < 64; p = get(p->a.parent), guard++) vis = p->visible;
+    vfx_->setTransform(it->second, world(*o)); bool want = vis && actorVfxOn_[it->first];
+    if (want != vfx_->active(it->second)) vfx_->setActive(it->second, want); ++it; }
+  for (auto it = vfxAtt_.begin(); it != vfxAtt_.end();) {
+    if (!vfx_->alive(it->id)) { it = vfxAtt_.erase(it); continue; }
+    bool keep = true;
+    if (!it->actor.empty()) { glm::mat4 W(1);
+      if (it->actor == "@camera") W = camW_; else if (it->actor == "@player") W = it->bone.empty() ? playerMatrix() : playerBone(it->bone);
+      else if (Obj* o = get(it->actor)) W = it->bone.empty() ? world(*o) : boneWorld(*o, it->bone); else keep = false;
+      if (keep) vfx_->setTransform(it->id, W * it->local); }
+    if (it->until >= 0 && time_ >= it->until) keep = false;
+    if (!keep) { vfx_->setActive(it->id, false); it->actor.clear(); it->until = -1; }   // stops spawning, what is out finishes (spawned systems go when empty)
+    ++it; }
+  VfxWorld::HitFn hit = [this](const glm::vec3& a, const glm::vec3& b, glm::vec3& p, glm::vec3& n) {
+    float best = 2; glm::vec3 d = b - a; float L = glm::length(d); if (L < 1e-6f) return false;
+    Physics::Hit h; std::vector<uint32_t> ig; if (player_ != NO_BODY) ig.push_back(player_);
+    if (phys_ && phys_->rayCastIgnoring(a, b, h, ig) && h.fraction < best) { best = h.fraction; p = h.point; n = h.normal; }
+    if (vox_) { VoxelHit vh = vox_->raycast(a, d / L, L); if (vh.hit && vh.distance / L < best) { best = vh.distance / L; p = vh.point; n = glm::vec3(vh.normal); } }
+    return best <= 1; };
+  vfx_->update(dt, hit);
+}
+std::string Game::vfxOp(const std::string& op, const std::string& a, const std::string& b) {
+  if (!vfx_) vfx_.reset(new VfxWorld());
+  auto J = [](const std::string& s) { json j = json::parse(s, nullptr, false); return j.is_discarded() ? json::object() : j; };
+  auto num = [](const std::string& s) { try { return std::stoi(s); } catch (...) { return 0; } };
+  if (op == "vfxSpawn") { json o = J(a); std::string name = o.value("system", std::string());
+    auto it = project_.vfx.find(name); if (it == project_.vfx.end()) it = project_.vfx.find("NS_" + name);
+    VfxSystem sys; if (it != project_.vfx.end()) sys = it->second;
+    else { bool pre = false; std::string n2 = name.rfind("NS_", 0) == 0 ? name.substr(3) : name; for (auto& p : vfxPresets()) if (p == n2) pre = true;   // the engine's ready made ones work without adding them
+      if (!pre) return "!no particle system \"" + name + "\" in the project"; sys = vfxPreset(n2); }
+    glm::vec3 pos(0), rot(0), sc(1); v3(o.value("position", json()), pos); v3(o.value("rotation", json()), rot);
+    if (o.contains("scale") && o["scale"].is_number()) sc = glm::vec3(o["scale"].get<float>()); else v3(o.value("scale", json()), sc);
+    VfxParams prm; prm.fromJson(o); VfxAttach at; std::string attach = o.value("attach", std::string()); at.bone = o.value("bone", std::string());
+    glm::mat4 local = vfxXf(pos, rot, sc), W = local;
+    if (!attach.empty()) { glm::vec3 off(0); v3(o.value("offset", json()), off); local = vfxXf(off, rot, sc);
+      if (attach == "camera") attach = "@camera"; if (attach == "player") attach = "@player";
+      if (attach != "@camera" && attach != "@player" && !get(attach)) return "!vfx.spawn: no actor \"" + attach + "\" to attach to";
+      W = attach == "@camera" ? camW_ * local : attach == "@player" ? playerMatrix() * local : (at.bone.empty() ? world(*get(attach)) : boneWorld(*get(attach), at.bone)) * local; }
+    float life = o.value("life", 0.f);
+    int id = vfx_->spawn(sys, W, prm, true);
+    if (!attach.empty() || life > 0) { at.id = id; at.actor = attach; at.local = local; at.until = life > 0 ? time_ + life : -1; vfxAtt_.push_back(at); }
+    return std::to_string(id); }
+  if (op == "vfxSet") { int id = num(a); json o = J(b); VfxParams prm; prm.fromJson(o); vfx_->setParams(id, prm);
+    glm::vec3 p; if (v3(o.value("position", json()), p)) { glm::vec3 r(0), sc(1); v3(o.value("rotation", json()), r); vfx_->setTransform(id, vfxXf(p, r, sc)); } return ""; }
+  if (op == "vfxStop") { vfx_->setActive(num(a), false); return ""; }
+  if (op == "vfxKill") { vfx_->kill(num(a)); return ""; }
+  if (op == "vfxRestart") { vfx_->restart(num(a)); return ""; }
+  if (op == "vfxAlive") return vfx_->alive(num(a)) ? "1" : "0";
+  if (op == "vfxCount") return std::to_string(a.empty() ? vfx_->particles() : vfx_->particles(num(a)));
+  if (op == "vfxActivate") { auto it = actorVfx_.find(a); if (it == actorVfx_.end()) return "!not a Particle System actor"; bool on = b != "0"; actorVfxOn_[a] = on;
+    if (on && b == "restart") vfx_->restart(it->second); return ""; }
+  if (op == "vfxActor") { auto it = actorVfx_.find(a); if (it == actorVfx_.end()) return "!not a Particle System actor"; Obj* o = get(a); VfxParams prm = o ? o->a.particles.params : VfxParams(); prm.fromJson(J(b));
+    if (o) o->a.particles.params = prm; vfx_->setParams(it->second, prm); return ""; }
+  if (op == "vfxList") { json l = json::array(); for (auto& [k, v] : project_.vfx) l.push_back(k); return l.dump(); }
   return "";
 }
 }

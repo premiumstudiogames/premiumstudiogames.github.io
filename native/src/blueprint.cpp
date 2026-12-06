@@ -248,6 +248,25 @@ static std::vector<BpNodeDef> buildLibrary() {
       {">exec", ">Type:string=\"Blood\"", ">Location:vector", ">Normal:vector=[0,1,0]", ">Size:number=0.8", ">Color:string=\"\"", ">AttachTo:actor", ">LifeSpan:number=0", "<then"},
       "{ const __o = { type: __bp.str($in(Type)), size: +$in(Size), life: +$in(LifeSpan) }; if ($in(Color)) __o.color = __bp.str($in(Color)); const __a = $in(AttachTo); if (__a && __a.id) __o.actor = __a;\n"
       "const __lt = String(__o.type).toLowerCase(); if (!['blood', 'bullet', 'scorch', 'splat', 'hole', 'burn'].includes(__lt)) __o.texture = __o.type; world.spawnDecal(__bp.vec($in(Location)), __bp.vec($in(Normal)), __o); }\n$exec(then)");
+  // ---- visual effects (particle systems, like Unreal's Niagara)
+  add("VFX.SpawnAtLocation", "VFX", X, "Spawn System at Location", "شغّل مؤثر في مكان", "Plays a particle system (VFX Editor) or a ready made one: Fire, Smoke, Sparks, Explosion, Magic, Rain, Snow, Fireflies, Fountain, Portal, Steam, Dust, MuzzleFlash, Trail, Fireworks, Waterfall. One that doesn't loop goes by itself when it ends.",
+      "يشغّل مؤثر جزيئات (من محرر المؤثرات) أو جاهز: Fire نار، Smoke دخان، Sparks شرار، Explosion انفجار، Magic سحر، Rain مطر، Snow ثلج، Fireworks ألعاب نارية... اللي ما يتكرر يختفي لحاله لما يخلص.",
+      {">exec", ">System:string=\"Explosion\"", ">Location:vector", ">Rotation:vector", ">Scale:number=1", ">LifeSpan:number=0", "<then", "<ReturnValue:any"},
+      "$out(ReturnValue) = vfx.spawn(__bp.str($in(System)), __bp.vec($in(Location)), { rotation: __bp.vec($in(Rotation)), scale: +$in(Scale) || 1, life: +$in(LifeSpan) || 0 });\n$exec(then)");
+  add("VFX.SpawnAttached", "VFX", X, "Spawn System Attached", "شغّل مؤثر ملصوق", "Plays a particle system that moves with an actor (or one of its model's bones): a torch's flame, a rocket's trail, a magic aura. Offset is in the actor's space.",
+      "يشغّل مؤثر يتحرك مع ممثل (أو عظمة من مجسمه): شعلة، ذيل صاروخ، هالة سحر. Offset بالنسبة للممثل.",
+      {">exec", ">System:string=\"Fire\"", ">AttachTo:actor=\"self\"", ">Bone:string=\"\"", ">Offset:vector", ">Rotation:vector", ">Scale:number=1", "<then", "<ReturnValue:any"},
+      "{ const __a = $in(AttachTo); $out(ReturnValue) = vfx.spawn(__bp.str($in(System)), [0, 0, 0], { attach: __a && __a.id ? __a.id : 'player', bone: __bp.str($in(Bone)), offset: __bp.vec($in(Offset)), rotation: __bp.vec($in(Rotation)), scale: +$in(Scale) || 1 }); }\n$exec(then)");
+  add("VFX.Activate", "VFX", X, "Activate System", "شغّل المؤثر", "A Particle System actor starts spawning (Reset: from the beginning).", "ممثل مؤثر جزيئات يبدأ يطلّع جزيئات (Reset: من البداية).",
+      {">exec", T, ">Reset:bool=false", "<then"}, "{ const __t = $in(Target); if (__t) vfx.activate(__t, $in(Reset) ? 'restart' : true); }\n$exec(then)");
+  add("VFX.Deactivate", "VFX", X, "Deactivate System", "أوقف المؤثر", "A Particle System actor stops spawning; what is out finishes its life.", "ممثل المؤثر يوقف؛ الجزيئات اللي طلعت تكمل عمرها.",
+      {">exec", T, "<then"}, "{ const __t = $in(Target); if (__t) vfx.deactivate(__t); }\n$exec(then)");
+  add("VFX.SetParameters", "VFX", X, "Set System Parameters", "غيّر إعدادات المؤثر", "A Particle System actor's User Parameters: Rate (more / fewer particles), Size, Speed, Tint (a colour), Alpha.",
+      "إعدادات ممثل المؤثر: Rate الكمية، Size الحجم، Speed السرعة، Tint اللون، Alpha الشفافية.",
+      {">exec", T, ">Rate:number=1", ">Size:number=1", ">Speed:number=1", ">Tint:string=\"#ffffff\"", ">Alpha:number=1", "<then"},
+      "{ const __t = $in(Target); if (__t) vfx.setParams(__t, { rate: +$in(Rate), size: +$in(Size), speed: +$in(Speed), tint: __bp.str($in(Tint)) || '#ffffff', alpha: +$in(Alpha) }); }\n$exec(then)");
+  add("VFX.Stop", "VFX", X, "Stop Spawned System", "أوقف مؤثر شغّلته", "A system from Spawn System: stops spawning (Kill: gone at once with its particles).", "مؤثر من Spawn System: يوقف (Kill: يختفي فوراً مع جزيئاته).",
+      {">exec", ">System:any", ">Kill:bool=false", "<then"}, "{ const __h = $in(System); if (__h && __h.stop) { if ($in(Kill)) __h.kill(); else __h.stop(); } }\n$exec(then)");
   add("Physics.Ragdoll", "Physics", X, "Ragdoll", "حوّله جثة (Ragdoll)", "A character model goes limp and falls (each bone a physics body). Impulse pushes it, from Hit Location.",
       "مجسم الشخصية يرتخي ويطيح (كل عظمة تصير جسم فيزيائي). Impulse يدفعه من Hit Location.", {">exec", T, ">Impulse:vector", ">HitLocation:vector", "<then"},
       "{ const __t = $in(Target); if (__t && __t.ragdoll) { const __o = { impulse: __bp.vec($in(Impulse)) }; const __p = __bp.pt($in(HitLocation)); if (__p) __o.point = __p; __t.ragdoll(__o); } }\n$exec(then)");
@@ -420,7 +439,7 @@ const BpNodeDef* bpDef(const std::string& type) {
 std::string bpCategoryAr(const std::string& c) {
   static const std::map<std::string, std::string> m = {{"Events", "الأحداث"}, {"Flow Control", "التحكم بالتنفيذ"}, {"Utilities", "أدوات"}, {"Actor", "الممثل"}, {"World", "العالم"},
     {"Player", "اللاعب والكاميرا"}, {"Input", "الإدخال"}, {"Audio", "الصوت"}, {"Animation", "الحركات (الأنيميشن)"}, {"Functions", "الدوال"}, {"AI", "الذكاء الاصطناعي (المشي)"}, {"Save Game", "حفظ اللعبة"}, {"Math", "رياضيات ومنطق"}, {"Vector", "المتجهات"}, {"String", "النصوص"},
-    {"Array", "القوائم"}, {"Variables", "المتغيرات"}};
+    {"Array", "القوائم"}, {"Variables", "المتغيرات"}, {"VFX", "المؤثرات البصرية (الجزيئات)"}, {"Decals", "الآثار على الأسطح"}};
   auto it = m.find(c); return it == m.end() ? c : it->second;
 }
 std::string bpPinEn(const std::string& id) {
@@ -430,6 +449,7 @@ std::string bpPinEn(const std::string& id) {
 }
 std::string bpPinAr(const std::string& id) {
   static const std::map<std::string, std::string> m = {
+    {"System", "المؤثر"}, {"Rate", "الكمية"}, {"Speed", "السرعة"}, {"Tint", "اللون"}, {"Alpha", "الشفافية"}, {"Kill", "احذفه فوراً"}, {"LifeSpan", "مدة البقاء"}, {"AttachTo", "ألصقه بـ"},
     {"Target", "الهدف"}, {"ReturnValue", "النتيجة"}, {"DeltaSeconds", "زمن الإطار"}, {"OtherActor", "الممثل الثاني"}, {"Key", "الزر"}, {"Condition", "الشرط"},
     {"True", "صح"}, {"False", "خطأ"}, {"Then0", "أولاً"}, {"Then1", "ثانياً"}, {"Then2", "ثالثاً"}, {"Then3", "رابعاً"}, {"FirstIndex", "من"}, {"LastIndex", "إلى"},
     {"LoopBody", "كل مرة"}, {"Index", "الرقم"}, {"Completed", "بعد الانتهاء"}, {"Array", "القائمة"}, {"ArrayElement", "العنصر"}, {"ArrayIndex", "رقمه"}, {"Reset", "إعادة"},
