@@ -134,8 +134,7 @@ int main(int argc, char** argv) {
         if (frame == 182) { auto g = G(); outId = g.output() ? g.output()->id : 0; bool base = false; for (auto& l : g.links) base |= l.to == outId && l.toPin == "BaseColor";
           check(ed.P.materials[matId].usesGraph() && base && !M.pins.empty() && M.previewTex != 0, "Use a Node Graph: the material as nodes wired to Material Output, a preview");
           ed.shotFile = bptest + "/mat-editor.bmp"; empty = ImVec2(M.origin.x + 40, M.origin.y + 60); mouse(empty.x, empty.y); }
-        if (frame == 184) key(SDL_SCANCODE_1, true);
-        if (frame == 186) mouse(empty.x, empty.y, SDL_BUTTON_LEFT, true);
+        if (frame == 186) { key(SDL_SCANCODE_1, true); mouse(empty.x, empty.y, SDL_BUTTON_LEFT, true); }   // the key with the click (Windows lets a held key go between frames when the window isn't the focused one)
         if (frame == 187) mouse(empty.x, empty.y, SDL_BUTTON_LEFT, false, true);
         if (frame == 188) key(SDL_SCANCODE_1, false);
         if (frame == 192) { auto g = G(); for (auto& n : g.nodes) if (n.type == "Constant" && n.id > constId) constId = n.id; bool fresh = false; for (auto& n : g.nodes) fresh |= n.id == constId && n.y > 0;
