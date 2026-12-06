@@ -410,7 +410,7 @@ int main(int argc, char** argv) {
         if (giWait < 0 && rs > 0 && frame == rs + 162) { ed.sel.clear(); ed.showGrid = false; ed.showIcons = false; ed.shotFile = mtest + "/vfx-before.bmp"; }
         if (giWait < 0 && rs > 0 && frame == rs + 164) { pge::Actor& fa = ed.addActor("ParticleSystem", "Fire"); fireId = fa.id; fa.s = glm::vec3(1.5f); ed.touch();
           check(ed.P.vfx.count("NS_Fire") == 1 && fa.particles.system == "NS_Fire", "Place Actors > Visual Effects > Fire: a Particle System actor and NS_Fire in the project"); }
-        if (giWait < 0 && rs > 0 && frame == rs + 176) ed.shotFile = mtest + "/vfx-fire.bmp";
+        if (giWait < 0 && rs > 0 && frame == rs + 176) { ed.vfxTick(0.3f); ed.shotFile = mtest + "/vfx-fire.bmp"; }
         if (giWait < 0 && rs > 0 && frame == rs + 178) { int a = warm(mtest + "/vfx-before.bmp"), b = warm(mtest + "/vfx-fire.bmp");
           check(ed.edVfx.particles() > 30 && ed.R.particlesDrawn > 0, "the fire plays in the viewport (" + std::to_string(ed.edVfx.particles()) + " particles, " + std::to_string(ed.R.particlesDrawn) + " drawn)");
           check(b > a + 400, "…and burns: glowing flames on screen (" + std::to_string(a) + " → " + std::to_string(b) + " fire coloured px)");
@@ -432,7 +432,8 @@ int main(int argc, char** argv) {
           for (auto& a : ed.L().actors) if (a.type == "StaticMesh" && a.s.x * a.s.z < 50) { if (a.visible) hidden.push_back(a.id); a.visible = false; }
           group(0); }
         for (int g = 0; g < 4; g++) {
-          if (giWait < 0 && rs > 0 && frame == rs + 203 + g * 12) { ed.shotFile = mtest + "/vfx-presets" + std::to_string(g + 1) + ".bmp"; }
+          if (giWait < 0 && rs > 0 && frame == rs + 203 + g * 12) { ed.vfxTick(0.5f);   // half a second more of play whatever the frame rate (a fast computer runs these frames in a few ms)
+            ed.shotFile = mtest + "/vfx-presets" + std::to_string(g + 1) + ".bmp"; }
           if (giWait < 0 && rs > 0 && frame == rs + 205 + g * 12) { drawnMin = std::min(drawnMin, ed.R.particlesDrawn); if (g < 3) group(g + 1); } }
         if (giWait < 0 && rs > 0 && frame == rs + 242) { check(drawnMin > 100, "the ready made systems play (" + std::to_string(drawnMin) + "+ particles drawn in each group of 5)");
           for (auto& id : allIds) { ed.sel = id; ed.deleteSelected(); } for (auto& id : hidden) if (pge::Actor* a = ed.actor(id)) a->visible = true; ed.showGrid = true; ed.showIcons = true; }
