@@ -3933,7 +3933,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.87';
+const NET_VER='00.00.88';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5685,7 +5685,9 @@ function wideIcon(m){ const M=MATS[baseOf(m)]; if(!M||M.k!==12||!GUNDEF[M.gun]) 
   for(const [k,v] of top){ const [a,b]=k.split(',').map(Number); x.fillStyle='#'+(v.c>>>0).toString(16).padStart(6,'0'); x.fillRect(a-x0+1,y1-b+1,1,1); }
   return WIDEICO[M.gun]=cv.toDataURL(); }
 const bigIcoHTML=m=>{ const u=wideIcon(m); return u?`<b class="wideIco" style="background-image:url(${u})"></b>`:blockIcon(m); };
-function sizeOf(m){ const M=MATS[baseOf(m)]; if(!M) return [1,1]; if(M.k===12&&GUNDEF[M.gun]) return [cellsOf(m),1]; if(/^باب|باب /.test(M.n)||[51,52,53,54].includes(baseOf(m))) return [1,2]; if(M.n==='سرير') return [2,1]; return [1,1]; }
+function sizeOf(m){ const M=MATS[baseOf(m)]; if(!M) return [1,1];   // squares in the bag: 1 · 2 side by side · 4 square · 6 rectangle
+  if(M.k===12&&GUNDEF[M.gun]){ const d=GUNDEF[M.gun]; if(d.look&&d.look.mini) return [3,2]; return {pistol:[1,1],magnum:[1,1],smg:[2,1],ar:[2,2],shotgun:[2,2],dmr:[3,2],sniper:[3,2],lmg:[3,2],launcher:[3,2]}[d.cls]||[1,1]; }
+  if(/^باب|باب /.test(M.n)||[51,52,53,54].includes(baseOf(m))) return [2,1]; if(M.n==='سرير') return [2,1]; if(typeof ARMOR!=='undefined'&&ARMOR[baseOf(m)]) return [2,2]; return [1,1]; }
 // pack items into a grid of `cols` columns, first free place that fits, row by row
 function packGrid(items,cols,maxRows){ const occ=[], out=[]; const free=(x,y,w,h)=>{ if(x+w>cols) return false; for(let j=0;j<h;j++){ if(maxRows&&y+j>=maxRows) return false; for(let i=0;i<w;i++) if(occ[(y+j)*cols+x+i]) return false; } return true; };
   let rows=0; for(const it of items){ const [w,h]=it.size; let done=false; for(let y=0;!done&&(!maxRows||y<maxRows)&&y<400;y++) for(let x=0;x<cols;x++) if(free(x,y,w,h)){ for(let j=0;j<h;j++) for(let i=0;i<w;i++) occ[(y+j)*cols+x+i]=1; out.push(Object.assign({x,y,w,h},it)); rows=Math.max(rows,y+h); done=true; break; } if(!done) it.over=1; }
@@ -6978,12 +6980,33 @@ function renderCharEd(){
 
 // ---------- survival bag: a grid of squares the player arranges freely ----------
 const BAGN=27;
+const BAGW=9, BAGH=3;
+function bagOcc(L,skip){ const occ=new Array(BAGN).fill(0); for(let i=0;i<BAGN;i++){ const m=L[i]; if(!m||(skip&&skip.includes(i))) continue; const [w,h]=sizeOf(m), x=i%BAGW, y=i/BAGW|0; for(let j=0;j<h;j++) for(let k=0;k<w;k++){ const c=(y+j)*BAGW+x+k; if(x+k<BAGW&&y+j<BAGH) occ[c]=i+1; } } return occ; }
+function bagFits(occ,x,y,w,h){ if(x<0||y<0||x+w>BAGW||y+h>BAGH) return false; for(let j=0;j<h;j++) for(let k=0;k<w;k++) if(occ[(y+j)*BAGW+x+k]) return false; return true; }
+function bagFirstFit(occ,w,h){ for(let y=0;y<BAGH;y++) for(let x=0;x<BAGW;x++) if(bagFits(occ,x,y,w,h)) return y*BAGW+x; return -1; }
 function bagLayout(){ if(!Array.isArray(SV.bl)||SV.bl.length!==BAGN) SV.bl=new Array(BAGN).fill(0); const L=SV.bl, S=stackMax(), cnt=new Array(BAGN).fill(0);
-  for(let i=0;i<BAGN;i++){ const m=L[i]; if(!m||!MATS[m]||bagCount(m)<=0) L[i]=0; }
-  for(const k of Object.keys(SV.inv)){ const m=+k, b=bagCount(m); if(b<=0) continue; const need=Math.ceil(b/S); let cells=[]; for(let i=0;i<BAGN;i++) if(L[i]===m) cells.push(i);
-    while(cells.length>need){ L[cells.pop()]=0; } while(cells.length<need){ const e=L.indexOf(0); if(e<0) break; L[e]=m; cells.push(e); cells.sort((a,b)=>a-b); }
-    let left=b; for(const i of cells){ cnt[i]=Math.min(S,left); left-=cnt[i]; } }
+  // places of things no longer there, or that don't fit any more (an older layout), are freed
+  { const occ=new Array(BAGN).fill(0); for(let i=0;i<BAGN;i++){ const m=L[i]; if(!m||!MATS[m]||bagCount(m)<=0){ L[i]=0; continue; } const [w,h]=sizeOf(m), x=i%BAGW, y=i/BAGW|0; if(!bagFits(occ,x,y,w,h)){ L[i]=0; continue; } for(let j=0;j<h;j++) for(let k=0;k<w;k++) occ[(y+j)*BAGW+x+k]=1; } }
+  const want=bagLayout.want; bagLayout.want=null;
+  for(const k of Object.keys(SV.inv)){ const m=+k, b=bagCount(m); if(b<=0) continue; const need=Math.ceil(b/S), [w,h]=sizeOf(m); const cells=[]; for(let i=0;i<BAGN;i++) if(L[i]===m) cells.push(i);
+    while(cells.length>need) L[cells.pop()]=0;
+    while(cells.length<need){ const occ=bagOcc(L); let at=-1;
+      if(want&&want.m===m&&bagFits(occ,want.a%BAGW,want.a/BAGW|0,w,h)) at=want.a; if(at<0) at=bagFirstFit(occ,w,h);
+      if(at<0){ bagCompact(); return bagLayout(); }
+      L[at]=m; cells.push(at); } }
+  for(const k of Object.keys(SV.inv)){ const m=+k; let left=bagCount(m); for(let i=0;i<BAGN;i++) if(L[i]===m){ cnt[i]=Math.min(S,left); left-=cnt[i]; } }
   bagLayout.cnt=cnt; return L; }
+// no free place left for something new: everything packed again, biggest first (only when it can't fit otherwise)
+function bagCompact(){ if(bagCompact.busy) return; bagCompact.busy=1; try{ const S=stackMax(), st=[]; for(const k of Object.keys(SV.inv)){ const m=+k, b=bagCount(m); if(b>0) for(let n=Math.ceil(b/S);n>0;n--) st.push({m,size:sizeOf(m)}); }
+    st.sort((a,b)=>b.size[0]*b.size[1]-a.size[0]*a.size[1]); const P=packGrid(st,BAGW,BAGH); const L=new Array(BAGN).fill(0); for(const c of P.cells) L[c.y*BAGW+c.x]=c.m; SV.bl=L; } finally { bagCompact.busy=0; } }
+// move a stack to another place in the bag (its top-left square to `to`); onto one other thing: they swap places if both fit
+function bagMove(from,tx,ty){ const L=bagLayout(), m=L[from]; if(!m) return false; const [w,h]=sizeOf(m); tx=Math.max(0,Math.min(BAGW-w,tx)); ty=Math.max(0,Math.min(BAGH-h,ty)); const to=ty*BAGW+tx; if(to===from) return false;
+  let occ=bagOcc(L,[from]); if(bagFits(occ,tx,ty,w,h)){ L[from]=0; L[to]=m; return true; }
+  const hit=new Set(); for(let j=0;j<h;j++) for(let k=0;k<w;k++){ const o=occ[(ty+j)*BAGW+tx+k]; if(o) hit.add(o-1); }
+  if(hit.size===1){ const o=[...hit][0], m2=L[o], [w2,h2]=sizeOf(m2), fx=from%BAGW, fy=from/BAGW|0; occ=bagOcc(L,[from,o]);
+    if(bagFits(occ,tx,ty,w,h)){ for(let j=0;j<h;j++) for(let k=0;k<w;k++) occ[(ty+j)*BAGW+tx+k]=1;
+      if(bagFits(occ,fx,fy,w2,h2)){ L[from]=0; L[o]=0; L[to]=m; L[from]=m2; return true; } } }
+  toast('ما فيه مكان هنا'); return false; }
 function renderSurvBag(){ const L=bagLayout(); bagBody.innerHTML='';
   const t=document.createElement('div'); t.className='bagTitle'; t.textContent='الحقيبة'; bagBody.appendChild(t);
   const h=document.createElement('p'); h.className='bagHint'; h.textContent='اسحب الأغراض بين المربعات ورتبها مثل ما تبي، أو اسحبها للشريط تحت عشان تمسكها بيدك'; bagBody.appendChild(h);
@@ -7009,7 +7032,8 @@ function renderCreativeBag(){ bagBody.innerHTML='';
   const g=document.createElement('div'); g.className='bagGrid'; const rows=Math.max(4,Math.ceil(items.length/9)); g.dataset.rows=Math.min(rows,4);
   for(let i=0;i<rows*9;i++){ const m=items[i]; const c=document.createElement('button'); c.className='bcell'; if(m){ c.title=MATS[m].n; c.innerHTML=`<b class="${bagShape?'shp s'+bagShape:''}" style="${iconStyle(m)}"></b>`; c.addEventListener('pointerdown',e=>startDrag(e,m)); c.addEventListener('click',()=>{ if(!drag){ const k=HOT.findIndex(x=>!x); putInSlot(k>=0?k:sel,m); } }); } g.appendChild(c); }
   bagBody.appendChild(g); bagBody.classList.toggle('scr',rows>4); fitBagGrid(); requestAnimationFrame(fitBagGrid); setTimeout(fitBagGrid,60); }
-function cellAt(x,y){ const el=document.elementFromPoint(x,y), c=el&&el.closest&&el.closest('.bcell'); return c?+c.dataset.c:-1; }
+function cellAt(x,y,raw){ if(!(invView==='inv'&&!ledOpen&&!lvOpen)) return -1; const a=document.querySelector('.tvBag .tvItems'); if(!a) return -1; const r=a.getBoundingClientRect(), u=r.width/53;
+  const cx=Math.floor((x-r.left)/(6*u)), cy=Math.floor((y-r.top)/(6*u))-2; if(cx<0||cx>=BAGW||cy<0||cy>=BAGH||x>r.right||y>r.bottom) return -1; return cy*BAGW+cx; }
 
 // ======== Minecraft-style inventory (same layout for creative and survival) ========
 let invPage=0, invView='cat';   // invView: 'cat' (creative item tabs) or 'inv' (player inventory)
@@ -7097,12 +7121,11 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
     const ar_=sv&&SV.ar; [['الخوذة',1,1],['الدرع',1,2],['البنطلون',4,1],['الجزمة',4,2]].forEach(([ic,cx,cy],k)=>{ const m=k===1&&ar_?ar_:0; const c=mcSlot('tvS arm',m,0); if(!m) c.title=ic; else c.onclick=()=>{ invAdd(SV.ar,1); SV.ar=0; applyArmorVis(); renderBag(); }; c.style.gridColumn=String(cx); c.style.gridRow=String(cy); area.appendChild(c); });
     const pl=mk('div','tvPlayer'); pl.style.gridColumn='2 / 4'; pl.style.gridRow='1 / 3'; pl.appendChild($('#charBox')); area.appendChild(pl);
     bagCraftUI(area,u,showPrev);
-    if(sv){ const L=bagLayout(), st=[]; L.forEach((m,i)=>{ if(m) st.push({m,n:bagLayout.cnt[i],i,size:sizeOf(m)}); });
-      const PK=packGrid(st,9,3);
-      for(let y=0;y<3;y++) for(let x=0;x<9;x++) if(!PK.occ[y*9+x]){ const c=mcSlot('tvS bcell',0,0,{c:-1}); c.style.gridColumn=String(x+1); c.style.gridRow=String(y+3); area.appendChild(c); }
-      for(const P of PK.cells){ const m=P.m, big=P.w>1||P.h>1; const c=mcSlot('tvS bcell'+(big?' big':''),m,P.n,{c:P.i}); if(big) c.innerHTML=(P.w>1?bigIcoHTML(m):blockIcon(m))+(P.n>1?`<i>${ar(P.n)}</i>`:'');
-        c.addEventListener('pointerdown',e=>{ startDrag(e,m,-1); drag.cell=P.i; }); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0));
-        c.style.gridColumn=`${P.x+1} / span ${P.w}`; c.style.gridRow=`${P.y+3} / span ${P.h}`; area.appendChild(c); } }
+    if(sv){ const L=bagLayout(), occ=bagOcc(L);
+      for(let i=0;i<BAGN;i++) if(!occ[i]){ const c=mcSlot('tvS bcell',0,0,{c:i}); c.style.gridColumn=String(i%BAGW+1); c.style.gridRow=String((i/BAGW|0)+3); area.appendChild(c); }
+      for(let i=0;i<BAGN;i++){ const m=L[i]; if(!m) continue; const [w,h]=sizeOf(m), n=bagLayout.cnt[i], big=w>1||h>1; const c=mcSlot('tvS bcell'+(big?' big':''),m,n,{c:i}); if(big) c.innerHTML=(w>1?bigIcoHTML(m):blockIcon(m))+(n>1?`<i>${ar(n)}</i>`:'');
+        c.addEventListener('pointerdown',e=>{ startDrag(e,m,-1); drag.cell=i; const p=cellAt(e.clientX,e.clientY); drag.off=p>=0?[p%BAGW-i%BAGW,(p/BAGW|0)-(i/BAGW|0)]:[0,0]; }); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0));
+        c.style.gridColumn=`${i%BAGW+1} / span ${w}`; c.style.gridRow=`${(i/BAGW|0)+3} / span ${h}`; area.appendChild(c); } }
     else for(let i=0;i<27;i++){ const c=mcSlot('tvS',0,0); c.style.gridColumn=String(i%9+1); c.style.gridRow=String((i/9|0)+3); area.appendChild(c); } }
   wrap.appendChild(area);
   // scrollbar: a grey thumb on a dark track
@@ -7188,7 +7211,8 @@ addEventListener('pointermove',e=>{
   if(drag.el){ drag.el.style.transform=`translate(${e.clientX-30}px,${e.clientY-30}px)`;
     { const t=document.querySelector('.tvItems'); if(t&&drag.from>=0){ const el=document.elementFromPoint(e.clientX,e.clientY); t.classList.toggle('hot',!!(el&&el.closest&&el.closest('.tvItems'))); } }
     const i=slotAt(e.clientX,e.clientY); if(i!==drag.over){ slotEls().forEach((c,j)=>c.classList.toggle('drop',j===i)); drag.over=i; }
-    if(GM==='s'){ const ci=cellAt(e.clientX,e.clientY); document.querySelectorAll('.bcell').forEach(c=>c.classList.toggle('drop',+c.dataset.c===ci)); }
+    if(GM==='s'){ const ci=cellAt(e.clientX,e.clientY); let x0=-9,y0=-9,w=1,h=1; if(ci>=0){ [w,h]=sizeOf(drag.m); const o=drag.cell!=null&&drag.off?drag.off:[0,0]; x0=Math.max(0,Math.min(BAGW-w,ci%BAGW-o[0])); y0=Math.max(0,Math.min(BAGH-h,(ci/BAGW|0)-o[1])); }
+      document.querySelectorAll('.bcell').forEach(c=>{ const i=+c.dataset.c, x=i%BAGW, y=i/BAGW|0; c.classList.toggle('drop',ci>=0&&!c.classList.contains('big')&&x>=x0&&x<x0+w&&y>=y0&&y<y0+h); }); }
     const del=drag.from>=0&&i<0&&craftCellAt(e.clientX,e.clientY)<0; drag.el.classList.toggle('del',del); $('#trash').classList.toggle('hot',del); }
 });
 function endDrag(e){
@@ -7200,8 +7224,9 @@ function endDrag(e){
       else if(GM==='s'&&d.cell!=null){ n=bagLayout.cnt[d.cell]||1; }
       bagCraftPut(gi,m,n); renderBag(); return; } }
   if(d.el&&GM==='s'&&bagOpen){ const ci=cellAt(e.clientX,e.clientY); if(ci>=0){ d.el.remove(); const L=bagLayout();
-      if(d.from>=0){ const m=baseOf(HOT[d.from]); if(HOT[d.from]===REMOTE){ toast('جهاز التحكم يبقى في الشريط'); return; } HOT[d.from]=0; hn()[d.from]=0; if(L[ci]&&L[ci]!==m){ const e2=L.indexOf(0); if(e2>=0){ L[e2]=L[ci]; L[ci]=m; } } else if(!L[ci]) L[ci]=m; snd.drop(); saveHot(); renderBar(); setHeld(); }
-      else if(d.cell!=null&&d.cell!==ci){ const t=L[ci]; L[ci]=L[d.cell]; L[d.cell]=t; snd.pop(); }
+      if(d.from>=0){ const m=baseOf(HOT[d.from]); if(HOT[d.from]===REMOTE){ toast('جهاز التحكم يبقى في الشريط'); return; } const [w,h]=sizeOf(m); HOT[d.from]=0; hn()[d.from]=0;
+        bagLayout.want={m,a:Math.min(BAGH-h,ci/BAGW|0)*BAGW+Math.min(BAGW-w,ci%BAGW)}; snd.drop(); saveHot(); renderBar(); setHeld(); }
+      else if(d.cell!=null){ const o=d.off||[0,0]; if(bagMove(d.cell,ci%BAGW-o[0],(ci/BAGW|0)-o[1])) snd.pop(); }
       renderBag(); return; } }
   if(d.el){ d.el.remove(); const i=slotAt(e.clientX,e.clientY);
     if(d.from>=0&&i<0&&HOT[d.from]===REMOTE){ toast('اكسر الرافعة ليرجع جهاز التحكم رافعة'); }
@@ -11357,7 +11382,7 @@ function grassNear(b){ const y=b.y+(b.sy||b.s)-1, s=b.s;
 // the blocks a block's bottom rests on
 function grassUnder(x,y,z,s){ const out=new Set(); for(let dz=0;dz<s;dz++) for(let dx=0;dx<s;dx++){ const id=getId(x+dx,y-1,z+dz); if(!id) continue; let a=B(id); if(a&&a.px) a=B(a.ref); if(a&&a.y+(a.sy||a.s)===y) out.add(a); } return out; }
 // the automatic tests' hands: go to a biome, look, set weather and time
-window.__bfTest={ biome:()=>biomeAt(P.x,P.z), xp:n=>{ lvXp(n); return JSON.stringify(lvState()); }, give:(m,n)=>{ const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
+window.__bfTest={ biome:()=>biomeAt(P.x,P.z), xp:n=>{ lvXp(n); return JSON.stringify(lvState()); }, give:(m,n)=>{ if(typeof m==='string') m=MCI(m); const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), bagState:()=>JSON.stringify({bl:SV.bl,hot:HOT.slice(0,9)}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
   find:b=>{ let best=null, bd=1e9; for(let z=40;z<WSZ-40;z+=12)for(let x=40;x<WSZ-40;x+=12){ if(biomeAt(x,z)!==b) continue; const d=Math.hypot(x-P.x,z-P.z); if(d<bd){ bd=d; best=[x,z]; } } return best; },
   tp:(x,z,up)=>{ if(V) exitVehicle(); const cx2=Math.floor(x/C), cz2=Math.floor(z/C); P.x=x; P.z=z; P.y=Math.max(WATER,(deepOn()?terrainH(cx2,cz2):terrainCells(cx2,cz2)*C))+(up||3); P.vx=P.vy=P.vz=0; P.fly=true; return [P.x,P.y,P.z]; },
   look:(yaw,pitch)=>{ P.yaw=yaw; P.pitch=pitch; }, wx:w=>{ setWeather(w); ENV.cur=w; const W=WEATHERS[w]; for(const k of ['cl','dark','rain','fog']) ENV.mix[k]=W[k]||0; }, time:t=>setTime(t,false), alt:a=>{ P.fly=true; P.y=WATER+a; P.vy=0; return [P.x,P.y,P.z,GENV,GM]; }, vd:n=>{ settings.vdc=n; applyVD(); }, cld:q=>{ settings.cld=q; }, sky:()=>sky, pp:()=>PP, save:()=>{ save(); return CUR&&CUR.id; }, mci:n=>MCI(n) };
