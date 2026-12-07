@@ -248,7 +248,7 @@ function markRunning(key, app) {
 function markStopped(key) {
   const r = running.get(key); if (!r) return;
   if (r.console && !r.app) { const mins = Math.round((Date.now() - r.since) / 60000); csLog('game-stop', { game: r.game, key, minutes: mins }); csGame(r.game, x => ({ minutes: x.minutes + mins })); }
-  running.delete(key);
+  running.delete(key); setTimeout(autoUpdateGames, 3000);   // its update (if one came out while it ran)
   if (!r.app) addPlaytime(r, Date.now() - r.since); pushPresence(); runningChanged();
   if (frontKey === key) frontKey = '';
   if (ccKey === key && ccWin && !ccWin.isDestroyed()) closeCC();
@@ -1016,6 +1016,27 @@ async function latestOf(m) {
   if (m.type === 'pge') { const j = await fetchJSON(m.dist + 'version.json'); return { version: j.version, size: (+j.size || 0) + (j.console ? +j.console.size || 0 : 0) }; }
   return { version: m.version };
 }
+// Like Steam: an update of any installed game starts downloading by itself as soon as it's out (checked when the app starts and
+// every few minutes, and again when a game closes); it shows in Downloads while it downloads. A game that's running updates
+// when it closes. BLOCKFALL's own launcher program updates itself (and is brought up to date here too).
+let autoUpdBusy = false;
+async function autoUpdateGames() {
+  if (autoUpdBusy) return; autoUpdBusy = true;
+  try {
+    const man = await fetchManifest(), games = man.games || {}, inst = installedNow(), latest = {};
+    for (const [id, g] of Object.entries(inst)) {
+      if (busy.has(id) || running.has(id)) continue;
+      const m = games[g.game]; if (!m) continue;
+      try {
+        if (g.type === 'bf-launcher') { await bfAppUpdate(m, g.game); continue; }
+        if (g.type !== 'manifest' && g.type !== 'pge') continue;
+        const l = latest[g.game] || (latest[g.game] = await latestOf(m));
+        if (l.version && (!g.version || newerVersion(l.version, g.version))) await install(id);
+      } catch (e) { /* offline or a failed download: tried again at the next check */ }
+    }
+  } catch (e) {} finally { autoUpdBusy = false; }
+}
+function startAutoUpdates() { setTimeout(autoUpdateGames, 15000); setInterval(autoUpdateGames, 5 * 60000); }
 async function getLatest() {
   const man = await fetchManifest(), out = {};
   await Promise.all(Object.entries(man.games || {}).map(async ([id, m]) => { try { const l = await latestOf(m); out[id] = { version: l.version, game: l.game || '' }; } catch (e) {} }));
@@ -1700,6 +1721,7 @@ if (!app.requestSingleInstanceLock()) {
     // start with Windows, quietly in the tray (like Steam)
     applyStartup();
     if (app.isPackaged) backgroundUpdates();
+    startAutoUpdates();
   });
   app.on('window-all-closed', () => { if (!tray) app.quit(); });   // otherwise keep running in the tray
   app.on('before-quit', () => { quitting = true; if (padProc) { try { padProc.kill(); } catch (e) {} } for (const k of [...running.keys()]) if (!gameWins.has(k)) { const r = running.get(k); addPlaytime(r, Date.now() - r.since); } });
