@@ -3933,7 +3933,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.85';
+const NET_VER='00.00.86';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -7067,7 +7067,7 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
   const pageTabs=tabs.slice(invPage*PER,invPage*PER+PER).map((t,k)=>[invPage*PER+k,t]);
   const mkTab=(nm,ic,on,fn,extra)=>{ const b=mk('button','tvTab'+(on?' on':'')+(extra?' '+extra:'')); if(nm){ b.title=nm; b.setAttribute('aria-label',nm); } if(ic) b.innerHTML=blockIcon(ic); if(fn) b.onclick=()=>{ snd.click&&snd.click(); fn(); }; else b.disabled=true; return b; };
   const catTab=t=>{ if(!t) return mkTab('',0,false,null,'blank'); const [i,[nm,ms]]=t; return mkTab(nm,i===0?1:ms[0],invView==='cat'&&!ledOpen&&bagTab===i,()=>{ bagTab=i; invView='cat'; ledOpen=false; invRow=0; renderBag(); }); };
-  const arrow=(d)=>{ const b=mk('button','tvArrow '+(d<0?'l':'r'),d<0?PIXARROW_L:PIXARROW_R); b.title=(d<0?'الصفحة السابقة':'الصفحة التالية')+` (${invPage+1}/${pages})`; b.onclick=()=>{ invPage=(invPage+d+pages)%pages; snd.click&&snd.click(); renderBag(); }; return b; };
+  const arrow=(d)=>{ const b=mk('button','tvArrow '+(d<0?'l':'r'),PIXARROW_L); b.title=(d<0?'الصفحة السابقة':'الصفحة التالية')+` (${invPage+1}/${pages})`; b.onclick=()=>{ invPage=(invPage+d+pages)%pages; snd.click&&snd.click(); renderBag(); }; return b; };
   // --- top: arrow, 9 tabs, arrow (on the dark frame; the chosen tab gets a frame of the panel's colour that joins the panel)
   wrap.appendChild(at(arrow(-1),1,-7,7,7)); for(let k=0;k<9;k++) wrap.appendChild(at(catTab(pageTabs[k]),10+6*k,-6,5,5)); wrap.appendChild(at(arrow(1),65,-7,7,7));
   // --- the panel
@@ -7081,6 +7081,7 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
   wrap.appendChild(gl);
   // the long LED strips either side of the grid: one square wide, dark ends
   wrap.appendChild(at(ledEl('v',0),8,2,1,29)); wrap.appendChild(at(ledEl('v',6),64,2,1,29));
+  if(invView!=='inv'||ledOpen) bagCraftReturn();
   // items 9 x 5
   const area=at(mk('div','tvItems'),10,2,53,29); let go=null, rows=5, maxRow=0;
   if(ledOpen){ for(let k=0;k<45;k++) area.appendChild(mk('div','tvS dim')); area.appendChild(ledPanel()); }
@@ -7091,11 +7092,10 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
     for(const P of PK.cells){ if(P.y+P.h<=invRow||P.y>=invRow+5) continue; const m=P.m; const c=mcSlot('tvS'+(P.w>1||P.h>1?' big':''),m,sv&&m?bagCount(baseOf(m)):0); if(P.w>1&&m) c.innerHTML=bigIcoHTML(m)+(sv&&bagCount(baseOf(m))>1?`<i>${ar(bagCount(baseOf(m)))}</i>`:''); const y0=Math.max(P.y,invRow), y1=Math.min(P.y+P.h,invRow+5); c.style.gridColumn=`${P.x+1} / span ${P.w}`; c.style.gridRow=`${y0-invRow+1} / span ${y1-y0}`; if(m){ c.addEventListener('pointerdown',e=>startDrag(e,m)); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0)); c.addEventListener('click',()=>{ if(!drag){ const k2=HOT.findIndex(x=>!x); putInSlot(k2>=0?k2:sel,m); } }); } area.appendChild(c); }
     if(sv&&!items.length) area.appendChild(mk('div','tvEmpty','ما عندك شي من هذا القسم'));
     go=d=>{ const n=Math.max(0,Math.min(maxRow,invRow+d*5)); if(n!==invRow){ invRow=n; snd.click&&snd.click(); renderBag(); } }; }
-  else { // player inventory: armour + off-hand + character on top, 27 bag cells below
-    const ar_=sv&&SV.ar; ['⛑','🦺','👖','🥾'].forEach((ic,k)=>{ const m=k===1&&ar_?ar_:0; const c=mcSlot('tvS arm',m,0); if(!m) c.innerHTML=`<span class="ph">${ic}</span>`; else c.onclick=()=>{ invAdd(SV.ar,1); SV.ar=0; applyArmorVis(); renderBag(); }; c.style.gridColumn=String(1+(k%2)); c.style.gridRow=String(1+(k>>1)); area.appendChild(c); });
-    const off=mcSlot('tvS',0,0); off.innerHTML='<span class="ph">🛡</span>'; off.style.gridColumn='3'; off.style.gridRow='1'; area.appendChild(off);
-    const st=mk('div','tvStat',sv?`❤ ${ar(Math.ceil(SV.hp||0))}`:'إبداعي'); st.style.gridColumn='3'; st.style.gridRow='2'; area.appendChild(st);
-    const pl=mk('div','tvPlayer'); pl.style.gridColumn='4 / 10'; pl.style.gridRow='1 / 3'; pl.appendChild($('#charBox')); area.appendChild(pl);
+  else { // the survival bag like the picture: armour either side of the character, crafting 2 x 2 → arrow → result, 27 bag cells below
+    const ar_=sv&&SV.ar; [['الخوذة',1,1],['الدرع',1,2],['البنطلون',4,1],['الجزمة',4,2]].forEach(([ic,cx,cy],k)=>{ const m=k===1&&ar_?ar_:0; const c=mcSlot('tvS arm',m,0); if(!m) c.title=ic; else c.onclick=()=>{ invAdd(SV.ar,1); SV.ar=0; applyArmorVis(); renderBag(); }; c.style.gridColumn=String(cx); c.style.gridRow=String(cy); area.appendChild(c); });
+    const pl=mk('div','tvPlayer'); pl.style.gridColumn='2 / 4'; pl.style.gridRow='1 / 3'; pl.appendChild($('#charBox')); area.appendChild(pl);
+    bagCraftUI(area,u,showPrev);
     if(sv){ const L=bagLayout(), st=[]; L.forEach((m,i)=>{ if(m) st.push({m,n:bagLayout.cnt[i],i,size:sizeOf(m)}); });
       const PK=packGrid(st,9,3);
       for(let y=0;y<3;y++) for(let x=0;x<9;x++) if(!PK.occ[y*9+x]){ const c=mcSlot('tvS bcell',0,0,{c:-1}); c.style.gridColumn=String(x+1); c.style.gridRow=String(y+3); area.appendChild(c); }
@@ -7132,6 +7132,27 @@ addEventListener('resize',()=>{ if(document.body.classList.contains('mcInv')) fi
 const PIXARROW_L='<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M3 0h3v1H3zM2 1h5v1H2zM1 2h6v1H1zM0 3h7v1H0zM1 4h6v1H1zM2 5h5v1H2zM3 6h3v1H3z"/></svg>', PIXARROW_R='<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M1 0h3v1H1zM0 1h5v1H0zM0 2h6v1H0zM0 3h7v1H0zM0 4h6v1H0zM0 5h5v1H0zM1 6h3v1H1z"/></svg>';
 const PIXARROW='<svg viewBox="0 0 9 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#2fae45" d="M3 0h1v7H3zM2 1h1v5H2zM1 2h8v3H1zM0 3h1v1H0z"/><path fill="#7dff96" d="M3 0h1v1H3zM2 1h1v1H2zM1 2h8v1H1z"/><path fill="#146b26" d="M3 6h1v1H3zM2 5h1v1H2zM1 4h8v1H1z"/></svg>';
 let drag=null;
+// ---- the survival bag's crafting 2 x 2 (Minecraft's inventory crafting): drag items onto the four squares, click the result to make it
+// (Shift: as many as you can); a square clicked gives its items back. Items in the squares leave the inventory until made or given back.
+function bagCraftReset(){ if(MCC.N!==2||MCC.grid.length!==4){ mccReturnAll(); MCC.N=2; MCC.grid=[null,null,null,null]; } }
+function bagCraftReturn(){ if(MCC.N===2&&MCC.grid.some(x=>x)){ mccReturnAll(); } }
+function bagCraftPut(i,m,n){ bagCraftReset(); m=baseOf(m); const g=MCC.grid, s=g[i]; if(s&&s.m!==m){ mccGive(s.m,s.n); g[i]=null; } const S=stackOf(m); const have=g[i]?g[i].n:0; n=Math.min(n,S-have); if(n<=0) return false;
+  if(GM==='s'){ const t=mccTake(m,n); if(t<=0) return false; n=t; } g[i]={m,n:have+n}; snd.pop&&snd.pop(); return true; }
+function bagCraftMake(all){ let made=0, o=0; for(let k=0;k<(all?64:1);k++){ const r=mccMatch(); if(!r) break; o=r.o;
+    for(let i=0;i<MCC.grid.length;i++){ const s=MCC.grid[i]; if(s){ s.n--; if(!s.n) MCC.grid[i]=null; } }
+    if(GM==='s') mccGive(r.o,r.n); else { let i=HOT.indexOf(r.o); if(i<0){ i=HOT.findIndex(x=>!x); if(i<0) i=sel; HOT[i]=r.o; saveHot(); renderBar(); } }
+    made+=r.n; STATS.craft=(STATS.craft||0)+1; }
+  if(made){ snd.place(3,7); toast(`صنعت ${MATS[o].n} ×${ar(made)}`); } renderBag(); }
+const PIXARROW5='<svg viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M1 0h2v1H1zM0 1h4v1H0zM0 2h5v1H0zM0 3h4v1H0zM1 4h2v1H1z"/></svg>';
+function bagCraftUI(area,u,showPrev){ mccBuild(); bagCraftReset(); const res=mccMatch();
+  [[6,1],[7,1],[6,2],[7,2]].forEach(([cx,cy],i)=>{ const s=MCC.grid[i]; const c=mcSlot('tvS cg',s?s.m:0,s?s.n:0,{g:i}); c.style.gridColumn=String(cx); c.style.gridRow=String(cy);
+    if(s){ c.title=MATS[s.m].n+' (اضغط ليرجع)'; c.onclick=()=>{ const t=MCC.grid[i]; if(t){ mccGive(t.m,t.n); MCC.grid[i]=null; snd.click&&snd.click(); renderBag(); } }; c.addEventListener('pointerenter',()=>showPrev(s.m)); c.addEventListener('pointerleave',()=>showPrev(0)); }
+    else c.title='اسحب مادة هنا للصنع'; area.appendChild(c); });
+  const ar_=document.createElement('div'); ar_.className='tvCArrow'; ar_.innerHTML=PIXARROW5; Object.assign(ar_.style,{position:'absolute',left:42*u+'px',top:3*u+'px',width:5*u+'px',height:5*u+'px'}); area.appendChild(ar_);
+  const out=mcSlot('tvS cres'+(res?'':' off'),res?res.o:0,res&&res.n>1?res.n:0); Object.assign(out.style,{position:'absolute',left:48*u+'px',top:3*u+'px'});
+  out.title=res?`${MATS[res.o].n}${res.n>1?' ×'+res.n:''} — اضغط للصنع (Shift: كل اللي تقدر)`:'حط المواد في المربعات الأربعة';
+  if(res){ out.onclick=e=>bagCraftMake(e.shiftKey); out.addEventListener('pointerenter',()=>showPrev(res.o)); out.addEventListener('pointerleave',()=>showPrev(0)); } area.appendChild(out); }
+function craftCellAt(x,y){ const el=document.elementFromPoint(x,y); const c=el&&el.closest&&el.closest('.tvS.cg'); return c?+c.dataset.g:-1; }
 function startDrag(e,m,from=-1){ e.preventDefault(); drag={m,from,x:e.clientX,y:e.clientY,el:null,over:null}; }
 function slotAt(x,y){ const el=document.elementFromPoint(x,y); const sl=el&&el.closest&&el.closest('.slot'); return sl?+sl.dataset.i:-1; }
 addEventListener('pointermove',e=>{
@@ -7142,12 +7163,16 @@ addEventListener('pointermove',e=>{
     { const t=document.querySelector('.tvItems'); if(t&&drag.from>=0){ const el=document.elementFromPoint(e.clientX,e.clientY); t.classList.toggle('hot',!!(el&&el.closest&&el.closest('.tvItems'))); } }
     const i=slotAt(e.clientX,e.clientY); if(i!==drag.over){ slotEls().forEach((c,j)=>c.classList.toggle('drop',j===i)); drag.over=i; }
     if(GM==='s'){ const ci=cellAt(e.clientX,e.clientY); document.querySelectorAll('.bcell').forEach(c=>c.classList.toggle('drop',+c.dataset.c===ci)); }
-    const del=drag.from>=0&&i<0; drag.el.classList.toggle('del',del); $('#trash').classList.toggle('hot',del); }
+    const del=drag.from>=0&&i<0&&craftCellAt(e.clientX,e.clientY)<0; drag.el.classList.toggle('del',del); $('#trash').classList.toggle('hot',del); }
 });
 function endDrag(e){
   if(!drag) return; const d=drag; drag=null;
   slotEls().forEach(c=>c.classList.remove('drop','lifting')); $('#bag').classList.remove('dragging'); $('#trash').hidden=true; $('#trash').classList.remove('hot');
   document.querySelectorAll('.bcell.drop').forEach(c=>c.classList.remove('drop')); { const t=document.querySelector('.tvItems.hot'); if(t) t.classList.remove('hot'); }
+  if(d.el&&bagOpen){ const gi=craftCellAt(e.clientX,e.clientY); if(gi>=0){ d.el.remove();
+      let m=d.m, n=1; if(d.from>=0){ if(HOT[d.from]===REMOTE){ toast('جهاز التحكم يبقى في الشريط'); return; } m=baseOf(HOT[d.from]); if(GM==='s'){ const h=hn(); n=h[d.from]; const put=Math.min(n,stackOf(m)-((MCC.grid[gi]&&MCC.grid[gi].m===m)?MCC.grid[gi].n:0)); if(put>0){ bagCraftReset(); const g=MCC.grid; if(g[gi]&&g[gi].m!==m){ mccGive(g[gi].m,g[gi].n); g[gi]=null; } h[d.from]-=put; SV.inv[m]=invCount(m)-put; if(SV.inv[m]<=0) delete SV.inv[m]; if(!h[d.from]) HOT[d.from]=0; g[gi]={m,n:(g[gi]?g[gi].n:0)+put}; invChanged(); saveHot(); renderBar(); setHeld(); snd.pop&&snd.pop(); } renderBag(); return; } }
+      else if(GM==='s'&&d.cell!=null){ n=bagLayout.cnt[d.cell]||1; }
+      bagCraftPut(gi,m,n); renderBag(); return; } }
   if(d.el&&GM==='s'&&bagOpen){ const ci=cellAt(e.clientX,e.clientY); if(ci>=0){ d.el.remove(); const L=bagLayout();
       if(d.from>=0){ const m=baseOf(HOT[d.from]); if(HOT[d.from]===REMOTE){ toast('جهاز التحكم يبقى في الشريط'); return; } HOT[d.from]=0; hn()[d.from]=0; if(L[ci]&&L[ci]!==m){ const e2=L.indexOf(0); if(e2>=0){ L[e2]=L[ci]; L[ci]=m; } } else if(!L[ci]) L[ci]=m; snd.drop(); saveHot(); renderBar(); setHeld(); }
       else if(d.cell!=null&&d.cell!==ci){ const t=L[ci]; L[ci]=L[d.cell]; L[d.cell]=t; snd.pop(); }
@@ -7166,7 +7191,7 @@ function putInSlot(i,m){ if(HOT[i]===REMOTE){ toast('هذه الخانة فيه�
   snd.pop(); HOT[i]=m; settings.hot=HOT.slice(); saveSettings(); renderBar(); selectSlot(i); renderBag(); const sl=slotEls()[i]; sl.classList.add('pop'); setTimeout(()=>sl.classList.remove('pop'),300); }
 $('#bagCraft').addEventListener('click',()=>{ closeBag(); setTimeout(()=>openStation('h'),60); });
 function openBag(){ if(GM==='s'&&!openBag.done){ invView='inv'; openBag.done=1; } if(bagTab===CATS.length+1) bagTab=0; $('#bagCraft').hidden=false; bagOpen=true; $('#bagMe').appendChild($('#charBox')); renderTabs(); renderBag(); $('#bag').hidden=false; keys.clear(); jumpHeld=downHeld=upHeld=false; liftDir=0; joy.on=false; joyEl.hidden=true; looks.clear(); if(document.pointerLockElement) try{document.exitPointerLock();}catch(e){} }
-function closeBag(){ document.body.classList.remove('mcInv'); if($('#charBox').parentNode!==$('#bagMe')) $('#bagMe').appendChild($('#charBox')); $('#bag').hidden=true; setTimeout(()=>{bagOpen=false;},50); if(!coarse&&state==='play') lockReq(); }
+function closeBag(){ bagCraftReturn(); document.body.classList.remove('mcInv'); if($('#charBox').parentNode!==$('#bagMe')) $('#bagMe').appendChild($('#charBox')); $('#bag').hidden=true; setTimeout(()=>{bagOpen=false;},50); if(!coarse&&state==='play') lockReq(); }
 $('#bBag').addEventListener('click',openBag);
 $('#bEngine').addEventListener('click',toggleEngine);
 $('#gUp').addEventListener('click',()=>shiftGear(1)); $('#gDown').addEventListener('click',()=>shiftGear(-1)); $('#dUp').addEventListener('click',()=>gearArrow(true)); $('#dDn').addEventListener('click',()=>gearArrow(false)); $('#dMd').addEventListener('click',()=>{ if(V) driveMode(((V.dm??1)+1)%3-(V.dm??1)); });
@@ -11306,7 +11331,7 @@ function grassNear(b){ const y=b.y+(b.sy||b.s)-1, s=b.s;
 // the blocks a block's bottom rests on
 function grassUnder(x,y,z,s){ const out=new Set(); for(let dz=0;dz<s;dz++) for(let dx=0;dx<s;dx++){ const id=getId(x+dx,y-1,z+dz); if(!id) continue; let a=B(id); if(a&&a.px) a=B(a.ref); if(a&&a.y+(a.sy||a.s)===y) out.add(a); } return out; }
 // the automatic tests' hands: go to a biome, look, set weather and time
-window.__bfTest={ biome:()=>biomeAt(P.x,P.z),
+window.__bfTest={ biome:()=>biomeAt(P.x,P.z), give:(m,n)=>{ const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
   find:b=>{ let best=null, bd=1e9; for(let z=40;z<WSZ-40;z+=12)for(let x=40;x<WSZ-40;x+=12){ if(biomeAt(x,z)!==b) continue; const d=Math.hypot(x-P.x,z-P.z); if(d<bd){ bd=d; best=[x,z]; } } return best; },
   tp:(x,z,up)=>{ if(V) exitVehicle(); const cx2=Math.floor(x/C), cz2=Math.floor(z/C); P.x=x; P.z=z; P.y=Math.max(WATER,(deepOn()?terrainH(cx2,cz2):terrainCells(cx2,cz2)*C))+(up||3); P.vx=P.vy=P.vz=0; P.fly=true; return [P.x,P.y,P.z]; },
   look:(yaw,pitch)=>{ P.yaw=yaw; P.pitch=pitch; }, wx:w=>{ setWeather(w); ENV.cur=w; const W=WEATHERS[w]; for(const k of ['cl','dark','rain','fog']) ENV.mix[k]=W[k]||0; }, time:t=>setTime(t,false), alt:a=>{ P.fly=true; P.y=WATER+a; P.vy=0; return [P.x,P.y,P.z,GENV,GM]; }, vd:n=>{ settings.vdc=n; applyVD(); }, cld:q=>{ settings.cld=q; }, sky:()=>sky, pp:()=>PP, save:()=>{ save(); return CUR&&CUR.id; }, mci:n=>MCI(n) };

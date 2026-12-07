@@ -1124,3 +1124,9 @@ body.ledOff #bag .tvBag .tvLed.v{background:#1f2124!important;animation:none!imp
 #bag .tvBag .tvModes button,#bag .tvBag .tvOn{border-radius:0;border:none;background:#5f6368;color:#e9ebec;text-shadow:none;box-shadow:none}
 #bag .tvBag .tvModes button.on,#bag .tvBag .tvOn.on{background:#a9adb1;color:#1f2124;box-shadow:none}
 #bag .tvBag .tvBr span,#bag .tvBag .tvBr b{color:#e9ebec;text-shadow:none}
+/* the survival bag: the character on dark grey, the crafting arrow and its result */
+#bag .tvBag .tvPlayer{background:#5f6368!important;box-shadow:none!important;border:none;border-radius:0}
+#bag .tvBag .tvCArrow svg{display:block;width:100%;height:100%}
+#bag .tvBag .tvS.cres{width:var(--cs);height:var(--cs)}#bag .tvBag .tvS.cres.off{cursor:default}
+#bag .tvBag .tvPlayer #charBox,#bag .tvBag .tvPlayer #charBox canvas{background:#5f6368!important;box-shadow:none!important;border:none!important;border-radius:0!important}
+#bag .tvBag .tvArrow.r svg{transform:scaleX(-1)}
