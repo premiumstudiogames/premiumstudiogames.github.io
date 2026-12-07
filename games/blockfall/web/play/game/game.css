@@ -1176,3 +1176,8 @@ body.ledOff #bag .tvBag .tvLed.v{box-shadow:none!important}
 #cartHold i{position:relative;z-index:1;margin:2px 12px 10px;color:#fff;font:600 12px var(--body,system-ui);font-style:normal;text-shadow:0 1px 3px #000}
 #cartMini{position:fixed;z-index:30;aspect-ratio:16/9;border:3px solid #000;box-shadow:0 0 0 2px rgba(255,255,255,.15),0 10px 24px rgba(0,0,0,.45);background:#000;cursor:pointer}
 #cartMini[hidden]{display:none!important}#cartMini:hover{box-shadow:0 0 0 2px #ffcf4a,0 10px 24px rgba(0,0,0,.45)}
+/* the weak-computer level: menus and HUD without blurs, soft shadows, glows or endless animations (they cost a lot to draw) */
+body.lite *,body.lite *::before,body.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;text-shadow:none!important;box-shadow:none!important;animation:none!important;transition:none!important}
+body.lite #bag .tvBag .tvTab.on{box-shadow:0 0 0 var(--u) #a9adb1!important}
+body.lite body.mcInv #bag .tvBag .tvS.slot.on,body.lite.mcInv #bag .tvBag .tvS.slot.on{box-shadow:0 0 0 var(--u) #e9ebec!important}
+body.lite #bag .tvBag .tvSw>*.on{box-shadow:0 0 0 calc(var(--u)*.6) #e9ebec!important}

@@ -3946,7 +3946,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.89';
+const NET_VER='00.00.90';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -8719,7 +8719,7 @@ const leafIM=new THREE.InstancedMesh(new THREE.PlaneGeometry(.09,.09),new THREE.
 const LEAVES=[]; const _lm=new THREE.Matrix4(), _lq=new THREE.Quaternion(), _le=new THREE.Euler(), _lv=new THREE.Vector3(), _ls=new THREE.Vector3(1,1,1), _lc=new THREE.Color();
 const LCOL=[0xc8401e,0xe36a1c,0xf09a22,0xf2c23a,0xa8301a];
 function leafReset(){ LEAVES.length=0; leafIM.count=0; }
-function leafTick(dt){ if(!modOn('nat')||state!=='play'||under){ if(leafIM.count) leafReset(); return; }
+function leafTick(dt){ if(!modOn('nat')||state!=='play'||under||settings.lite){ if(leafIM.count) leafReset(); return; }
   const px=(V?V.pos.x:P.x), py=(V?V.pos.y:P.y), pz=(V?V.pos.z:P.z);
   for(let k=0;k<6&&LEAVES.length<LEAF_N;k++){ const cx=Math.floor((px+(Math.random()-.5)*26)/C), cz=Math.floor((pz+(Math.random()-.5)*26)/C); let cy=-1;
     for(let y=Math.floor(py/C)+70, y0=Math.max(1,Math.floor(py/C)-15);y>y0;y--){ const id=getId(cx,y,cz); if(!id) continue; const b=B(id); if(b&&b.m===LEAFM&&!getId(cx,y-1,cz)){ cy=y; break; } if(b&&b.m!==LEAFM) break; }
@@ -9425,21 +9425,41 @@ const diffNow=()=>DIFF[settings.diff]||DIFF.normal;
 { const base=hurt; hurt=function(n,why,armorable){ return base.call(this,n*diffNow().hurt,why,armorable); }; }
 { const base=spawnZombie; spawnZombie=function(zt,x,y,z){ const m=base.apply(this,arguments); if(m){ m.hp=Math.round(m.hp*diffNow().zhp); m.hpMax=m.hp; } return m; }; }
 { const base=zombieSpawner; let acc=0; zombieSpawner=function(sim){ acc+=diffNow().spawn; let r; while(acc>=1){ acc-=1; r=base.call(this,sim); } return r; }; }
-const GQ={low:{vd:6,shadows:false,fx:false,ash:false,pr:.75,n:'ضعيف'},mid:{vd:12,shadows:true,fx:false,ash:true,pr:1,n:'متوسط'},high:{vd:20,shadows:true,fx:true,ash:true,pr:2,n:'عالي'}};
+const GQ={low:{vd:4,shadows:false,fx:false,ash:false,pr:.6,cld:2,lite:true,n:'ضعيف'},mid:{vd:10,shadows:true,fx:false,ash:true,pr:1,cld:1,lite:false,n:'متوسط'},high:{vd:20,shadows:true,fx:true,ash:true,pr:2,cld:0,lite:false,n:'قوي'}};
 function applyPR(){ const pr=settings.pr||2; renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?Math.min(1.75,pr):pr)); try{ dispatchEvent(new Event('resize')); }catch(e){} }
-function gqWhich(){ for(const k in GQ){ const q=GQ[k]; if(vdChunks()===q.vd&&(settings.shadows!==false)===q.shadows&&!!PP.on===q.fx&&(settings.ash!==false)===q.ash&&(settings.pr||2)===q.pr) return k; } return 'custom'; }
+function gqWhich(){ for(const k in GQ){ const q=GQ[k]; if(vdChunks()===q.vd&&(settings.shadows!==false)===q.shadows&&!!PP.on===q.fx&&(settings.ash!==false)===q.ash&&(settings.pr||2)===q.pr&&(settings.cld??0)===q.cld&&!!settings.lite===q.lite) return k; } return 'custom'; }
 function gqApply(k){ const q=GQ[k]; if(!q) return; const click=(sel,v)=>{ const b=document.querySelector(sel+'[data-v="'+v+'"]'); if(b) b.click(); };
-  settings.vdc=q.vd; applyVD(); try{ vdSync(); }catch(e){} click('.shB',q.shadows?1:0); click('.fxB',q.fx?1:0); click('.ashB',q.ash?1:0); settings.pr=q.pr; applyPR(); saveSettings(); gqSync(); }
+  settings.vdc=q.vd; applyVD(); try{ vdSync(); }catch(e){} click('.shB',q.shadows?1:0); click('.fxB',q.fx?1:0); click('.ashB',q.ash?1:0); click('.cldB',q.cld); settings.cld=q.cld; settings.lite=q.lite; liteApply(); settings.pr=q.pr; applyPR(); saveSettings(); gqSync(); }
 function gqSync(){ const w=gqWhich(); document.querySelectorAll('.gqB').forEach(b=>b.classList.toggle('on',b.dataset.q===w)); }
+
+// ---- the game knows the computer it runs on: the first time (and when the graphics card changes) it picks weak / medium /
+// strong from the graphics card and the processor; while playing, if it still can't keep up (under ~24 frames a second for
+// a while) it steps down by itself. Choosing a level in the settings is respected (no more automatic changes).
+function liteApply(){ document.body.classList.toggle('lite',!!settings.lite); try{ if(typeof LEAF_N!=='undefined') leafReset(); }catch(e){} }
+function gpuName(){ try{ const gl=renderer.getContext(), x=gl.getExtension('WEBGL_debug_renderer_info'); return String((x&&gl.getParameter(x.UNMASKED_RENDERER_WEBGL))||gl.getParameter(gl.RENDERER)||''); }catch(e){ return ''; } }
+function gqDetect(){ const g=gpuName(), cores=navigator.hardwareConcurrency||4, mem=navigator.deviceMemory||8;
+  if(/llvmpipe|softpipe|lavapipe|swiftshader|software|basic render|microsoft basic|gdi generic/i.test(g)) return 'low';
+  if(coarse) return cores>=8&&mem>=6?'mid':'low';
+  if(/rtx|gtx\s*1[0-9]{3}|gtx\s*[2-9]|radeon\s*rx|\brx\s*[4-9][0-9]{2,3}|arc\s*a[0-9]|quadro|radeon pro|apple m[1-9]/i.test(g)) return cores>=4?'high':'mid';
+  if(/gtx|geforce|radeon/i.test(g)) return 'mid';
+  if(/intel|uhd|iris|hd graphics|vega|radeon\(tm\)|mali|adreno|powervr/i.test(g)) return cores>=8?'mid':'low';
+  return cores>=6?'mid':'low'; }
+setTimeout(()=>{ try{ const g=gpuName(), sig=g+'|'+(navigator.hardwareConcurrency||0);
+    if(settings.gqAuto!==false&&settings.gqSig!==sig){ const k=gqDetect(); settings.gqSig=sig; settings.gqAuto=true; gqApply(k); console.log('graphics level for this computer:',k,'('+g+')'); }
+    liteApply(); }catch(e){ console.warn('gq detect',e); } },400);
+{ let n=0, t=0, slow=0; TICKS.push((pd,dt)=>{ if(settings.gqAuto===false||state!=='play'||busy) { n=t=0; return; } n++; t+=dt; if(t<8) return;
+    const fps=n/t; n=t=0; if(fps<24) slow++; else slow=0;
+    if(slow>=2){ slow=0; const cur=gqWhich(), next=cur==='high'?'mid':cur==='mid'||cur==='custom'?'low':null; if(next){ gqApply(next); toast(`خففت الرسومات إلى «${GQ[next].n}» عشان جهازك (تقدر تغيّرها من الإعدادات)`); } } }); }
+
 function diffSync(){ const d=settings.diff||'normal'; document.querySelectorAll('.dfB').forEach(b=>b.classList.toggle('on',b.dataset.d===d)); }
 { const gfx=document.querySelector('.sg[data-g="gfx"]');
-  const f=document.createElement('div'); f.className='field'; f.innerHTML='<label>جودة الرسومات</label><div class="opts"><button class="chip gqB" data-q="low">ضعيف</button><button class="chip gqB" data-q="mid">متوسط</button><button class="chip gqB" data-q="high">عالي</button><button class="chip gqB" data-q="custom">مخصص</button></div><div class="hint">«مخصص» يتفعّل لحاله إذا غيّرت أي إعداد تحت بنفسك</div>';
+  const f=document.createElement('div'); f.className='field'; f.innerHTML='<label>جودة الرسومات</label><div class="opts"><button class="chip gqB" data-q="low">ضعيف</button><button class="chip gqB" data-q="mid">متوسط</button><button class="chip gqB" data-q="high">قوي</button><button class="chip gqB" data-q="custom">مخصص</button></div><div class="hint">«مخصص» يتفعّل لحاله إذا غيّرت أي إعداد تحت بنفسك</div>';
   gfx.prepend(f);
   const r=document.createElement('div'); r.className='field'; r.innerHTML='<label>دقة العرض</label><div class="opts"><button class="chip prB" data-v="0.75">٧٥٪</button><button class="chip prB" data-v="1">١٠٠٪</button><button class="chip prB" data-v="2">كاملة</button></div>';
   gfx.appendChild(r);
   const prSync=()=>document.querySelectorAll('.prB').forEach(b=>b.classList.toggle('on',+b.dataset.v===(settings.pr||2)));
   r.querySelectorAll('.prB').forEach(b=>b.addEventListener('click',()=>{ settings.pr=+b.dataset.v; applyPR(); saveSettings(); prSync(); gqSync(); })); prSync();
-  f.querySelectorAll('.gqB').forEach(b=>b.addEventListener('click',()=>{ if(b.dataset.q==='custom'){ toast('غيّر الإعدادات تحت بالطريقة اللي تبيها'); gqSync(); return; } gqApply(b.dataset.q); prSync(); toast('جودة الرسومات: '+GQ[b.dataset.q].n); }));
+  f.querySelectorAll('.gqB').forEach(b=>b.addEventListener('click',()=>{ if(b.dataset.q==='custom'){ toast('غيّر الإعدادات تحت بالطريقة اللي تبيها'); gqSync(); return; } settings.gqAuto=false; gqApply(b.dataset.q); prSync(); toast('جودة الرسومات: '+GQ[b.dataset.q].n); }));
   gfx.addEventListener('click',e=>{ if(e.target.closest('.vdB,.shB,.fxB,.ashB')) setTimeout(gqSync,0); });
   // difficulty: its own tab
   const nav=document.querySelector('.setNav'), nb=document.createElement('button'); nb.className='btn sgB'; nb.dataset.g='play'; nb.textContent='الصعوبة';
@@ -11551,7 +11571,7 @@ function grassNear(b){ const y=b.y+(b.sy||b.s)-1, s=b.s;
 // the blocks a block's bottom rests on
 function grassUnder(x,y,z,s){ const out=new Set(); for(let dz=0;dz<s;dz++) for(let dx=0;dx<s;dx++){ const id=getId(x+dx,y-1,z+dz); if(!id) continue; let a=B(id); if(a&&a.px) a=B(a.ref); if(a&&a.y+(a.sy||a.s)===y) out.add(a); } return out; }
 // the automatic tests' hands: go to a biome, look, set weather and time
-window.__bfTest={ biome:()=>biomeAt(P.x,P.z), nestT:v=>{ for(const n of NESTS.values()) n.t=v; return NESTS.size; }, nestView:(back,up,pitch)=>{ const n=[...NESTS.values()][0]; if(!n) return 'none'; const cx=(n.b.x+2.5)*C, cz=(n.b.z+2.5)*C; __bfTest.tp(cx,cz+(back||6),up||5); __bfTest.look(0,pitch||-0.75); return 'ok'; }, heartAhead:(dist)=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), x=Math.floor((P.x+fx*(dist||5))/C/5)*5, z=Math.floor((P.z+fz*(dist||5))/C/5)*5; let y=Math.floor(P.y/C)+10; while(y>0&&!solidC(x+2,y-1,z+2)) y--; const id=addBlock(x,y,z,5,NESTH,true,{}); flushDirty(); return JSON.stringify({x,y,z,id}); }, cart:u=>{ if(u){ CART.url=u; cartStart(true); } const b=document.getElementById('adBox'); return JSON.stringify({p:!!CART.p,big:CART.big,playing:!!(CART.p&&CART.p.isPlaying),t:CART.p?+CART.p.currentTime.toFixed(2):-1,vol:CART.p?CART.p.volume:-1,box:b?!b.hidden:null,jsm:typeof JSMpeg}); }, hurt:(n,w)=>{ for(let i=0;i<20&&!SV.bleed;i++){ SV.hp=100; hurt(n,w||'test'); } return JSON.stringify({hp:SV.hp,bleed:SV.bleed,oh:SV.oh}); }, sv:()=>JSON.stringify({hp:+SV.hp.toFixed(1),bleed:SV.bleed,oh:SV.oh,fiber:invCount(FIBER),band:invCount(BANDAGE),syr:invCount(SYRINGE)}), med:m=>{ useMed(m==='b'?BANDAGE:SYRINGE); return __bfTest.sv(); }, mk:(i,t)=>{ medMake(MEDR()[i],t); return __bfTest.sv(); }, nests:()=>JSON.stringify([...NESTS.values()].map(n=>({k:nestKey(n.b),q:n.q?n.q.length:-1,alive:n.alive.length,dead:n.dead,t:+n.t.toFixed(2),d:+Math.hypot((n.b.x+2.5)*C-P.x,(n.b.z+2.5)*C-P.z).toFixed(1),ev:isEvent(),zs:SHEEP.filter(m=>m.zt).length}))), debris:()=>DEBRIS.length, id:n=>MCI(n), xp:n=>{ lvXp(n); return JSON.stringify(lvState()); }, give:(m,n)=>{ if(typeof m==='string') m=MCI(m); const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), bagState:()=>JSON.stringify({bl:SV.bl,hot:HOT.slice(0,9)}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
+window.__bfTest={ biome:()=>biomeAt(P.x,P.z), gq:()=>JSON.stringify({w:gqWhich(),auto:settings.gqAuto,lite:!!settings.lite,lc:document.body.classList.contains('lite'),gpu:gpuName(),vd:vdChunks(),pr:settings.pr}), nestT:v=>{ for(const n of NESTS.values()) n.t=v; return NESTS.size; }, nestView:(back,up,pitch)=>{ const n=[...NESTS.values()][0]; if(!n) return 'none'; const cx=(n.b.x+2.5)*C, cz=(n.b.z+2.5)*C; __bfTest.tp(cx,cz+(back||6),up||5); __bfTest.look(0,pitch||-0.75); return 'ok'; }, heartAhead:(dist)=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), x=Math.floor((P.x+fx*(dist||5))/C/5)*5, z=Math.floor((P.z+fz*(dist||5))/C/5)*5; let y=Math.floor(P.y/C)+10; while(y>0&&!solidC(x+2,y-1,z+2)) y--; const id=addBlock(x,y,z,5,NESTH,true,{}); flushDirty(); return JSON.stringify({x,y,z,id}); }, cart:u=>{ if(u){ CART.url=u; cartStart(true); } const b=document.getElementById('adBox'); return JSON.stringify({p:!!CART.p,big:CART.big,playing:!!(CART.p&&CART.p.isPlaying),t:CART.p?+CART.p.currentTime.toFixed(2):-1,vol:CART.p?CART.p.volume:-1,box:b?!b.hidden:null,jsm:typeof JSMpeg}); }, hurt:(n,w)=>{ for(let i=0;i<20&&!SV.bleed;i++){ SV.hp=100; hurt(n,w||'test'); } return JSON.stringify({hp:SV.hp,bleed:SV.bleed,oh:SV.oh}); }, sv:()=>JSON.stringify({hp:+SV.hp.toFixed(1),bleed:SV.bleed,oh:SV.oh,fiber:invCount(FIBER),band:invCount(BANDAGE),syr:invCount(SYRINGE)}), med:m=>{ useMed(m==='b'?BANDAGE:SYRINGE); return __bfTest.sv(); }, mk:(i,t)=>{ medMake(MEDR()[i],t); return __bfTest.sv(); }, nests:()=>JSON.stringify([...NESTS.values()].map(n=>({k:nestKey(n.b),q:n.q?n.q.length:-1,alive:n.alive.length,dead:n.dead,t:+n.t.toFixed(2),d:+Math.hypot((n.b.x+2.5)*C-P.x,(n.b.z+2.5)*C-P.z).toFixed(1),ev:isEvent(),zs:SHEEP.filter(m=>m.zt).length}))), debris:()=>DEBRIS.length, id:n=>MCI(n), xp:n=>{ lvXp(n); return JSON.stringify(lvState()); }, give:(m,n)=>{ if(typeof m==='string') m=MCI(m); const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), bagState:()=>JSON.stringify({bl:SV.bl,hot:HOT.slice(0,9)}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
   find:b=>{ let best=null, bd=1e9; for(let z=40;z<WSZ-40;z+=12)for(let x=40;x<WSZ-40;x+=12){ if(biomeAt(x,z)!==b) continue; const d=Math.hypot(x-P.x,z-P.z); if(d<bd){ bd=d; best=[x,z]; } } return best; },
   tp:(x,z,up)=>{ if(V) exitVehicle(); const cx2=Math.floor(x/C), cz2=Math.floor(z/C); P.x=x; P.z=z; P.y=Math.max(WATER,(deepOn()?terrainH(cx2,cz2):terrainCells(cx2,cz2)*C))+(up||3); P.vx=P.vy=P.vz=0; P.fly=true; return [P.x,P.y,P.z]; },
   look:(yaw,pitch)=>{ P.yaw=yaw; P.pitch=pitch; }, wx:w=>{ setWeather(w); ENV.cur=w; const W=WEATHERS[w]; for(const k of ['cl','dark','rain','fog']) ENV.mix[k]=W[k]||0; }, time:t=>setTime(t,false), alt:a=>{ P.fly=true; P.y=WATER+a; P.vy=0; return [P.x,P.y,P.z,GENV,GM]; }, vd:n=>{ settings.vdc=n; applyVD(); }, cld:q=>{ settings.cld=q; }, sky:()=>sky, pp:()=>PP, save:()=>{ save(); return CUR&&CUR.id; }, mci:n=>MCI(n) };
