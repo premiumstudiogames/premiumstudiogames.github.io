@@ -579,6 +579,24 @@ int main(int argc, char** argv) {
         if (giWait < 0 && rs > 0 && frame == rs + 336) { Px a = look(mtest + "/mat-none.bmp"), b = look(mtest + "/mat-param.bmp"); check(b.red > a.red + 400, "…the cube turns red on screen (" + std::to_string(a.red) + " → " + std::to_string(b.red) + " red pixels)"); ed.stopPlay(); }
         if (giWait < 0 && rs > 0 && frame == rs + 340) { ed.sel = mgCube; ed.deleteSelected(); for (auto& id : mgHidden) if (pge::Actor* a = ed.actor(id)) a->visible = true; ed.showGrid = true; ed.showIcons = true; ed.animPaused = false;
           std::string bad; for (auto& l : pge::logLines()) if (l.text.find("material graph's shader did not build") != std::string::npos) bad = l.text; check(bad.empty(), "no material graph failed to build " + bad.substr(0, 400)); }
+        // the light: physical sky, volumetric fog, soft shadows that harden where things touch, contact shadows
+        if (giWait < 0 && rs > 0 && frame >= rs + 342 && frame <= rs + 359) { pge::WorldSettings& W2 = ed.L().world;
+          if (giWait < 0 && rs > 0 && frame == rs + 342) { W2.atmosphere = false; W2.volFog = 0; W2.shadowSoftness = 1; ed.shotFile = mtest + "/gfx-base.bmp"; }
+          if (giWait < 0 && rs > 0 && frame == rs + 344) W2.atmosphere = true;
+          if (giWait < 0 && rs > 0 && frame == rs + 347) ed.shotFile = mtest + "/gfx-sky.bmp";
+          if (giWait < 0 && rs > 0 && frame == rs + 349) { double dd = 0; cornerLum(mtest + "/gfx-sky.bmp", &dd, mtest + "/gfx-base.bmp"); St a = stats(mtest + "/gfx-sky.bmp");
+            check(dd > 1.0 && std::isfinite(a.mean) && a.mean > 5, "Physical Sky: the sky and its light from the sun's direction (" + f2(dd) + " per pixel)");
+            auto L = pge::Renderer::atmoLight(glm::normalize(glm::vec3(0.3f, 0.9f, 0.2f))), S = pge::Renderer::atmoLight(glm::normalize(glm::vec3(1, 0.03f, 0)));
+            check(L.skyUp.b > L.skyUp.r && S.sunTrans.r > S.sunTrans.b * 2 && L.sunTrans.g > 0.7f, "…blue sky at noon, a red sun at sunset (" + f2(S.sunTrans.r) + " / " + f2(S.sunTrans.b) + ")");
+            W2.atmosphere = false; W2.volFog = 0.08f; W2.volFogHeight = 50; }
+          if (giWait < 0 && rs > 0 && frame == rs + 352) ed.shotFile = mtest + "/gfx-vfog.bmp";
+          if (giWait < 0 && rs > 0 && frame == rs + 354) { double dd = 0; cornerLum(mtest + "/gfx-vfog.bmp", &dd, mtest + "/gfx-base.bmp"); St a = stats(mtest + "/gfx-vfog.bmp");
+            check(dd > 1.0 && std::isfinite(a.mean), "Volumetric Fog: light in the air (" + f2(dd) + " per pixel)"); W2.volFog = 0; W2.shadowSoftness = 6; }
+          if (giWait < 0 && rs > 0 && frame == rs + 357) ed.shotFile = mtest + "/gfx-soft.bmp";
+          if (giWait < 0 && rs > 0 && frame == rs + 359) { St a = stats(mtest + "/gfx-soft.bmp"); check(std::isfinite(a.mean) && a.mean > 5, "Soft shadows: a picture (" + f2(a.mean) + ")");
+            pge::Level lv; lv.world.atmosphere = true; lv.world.haze = 2; lv.world.volFog = 0.03f; lv.world.volFogHeight = 12; lv.world.shadowSoftness = 2; pge::Level back;
+            check(pge::levelFromJson(pge::levelToJson(lv), back) && back.world.atmosphere && back.world.haze == 2 && back.world.volFog == 0.03f && back.world.volFogHeight == 12 && back.world.shadowSoftness == 2, "…the sky, fog and shadows are kept with the level");
+            W2.shadowSoftness = 1; } }
         if (giWait < 0 && rs > 0 && frame == rs + 370) {
           check(glGetError() == GL_NO_ERROR, "no OpenGL errors");
           { std::string bad; for (auto& l : pge::logLines()) if (l.text.rfind("error: shader", 0) == 0 || l.text.rfind("error: program", 0) == 0) bad = l.text; check(bad.empty(), "every shader compiles " + bad); }

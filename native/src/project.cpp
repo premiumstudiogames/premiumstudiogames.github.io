@@ -195,7 +195,7 @@ Project makeTemplate(const std::string& kind, const std::string& name) {
     { Actor w = newActor("Empty", "BlockWorld"); w.script = "SC_BlockWorld"; A.push_back(w); }
     P.scripts["SC_BlockWorld"] = {"SC_BlockWorld", SC_BLOCKS};
   }
-  if (kind == "FirstPerson" || kind == "ThirdPerson") { L.world.gi = true; L.world.ssr = true;
+  if (kind == "FirstPerson" || kind == "ThirdPerson") { L.world.gi = true; L.world.ssr = true; L.world.atmosphere = true; L.world.volFog = 0.006f; L.world.volFogHeight = 30;
     L.world.gameMode = kind;
     { Actor ps = newActor("PlayerStart", "PlayerStart"); ps.p = {0, 1, 10}; A.push_back(ps); }
     float W[4][4] = {{0, -15, 30, 1}, {0, 15, 30, 1}, {-15, 0, 1, 30}, {15, 0, 1, 30}};
@@ -287,6 +287,9 @@ static Actor actorFrom(const json& j) {
 static json worldJson(const WorldSettings& w) {
   json j = {{"gameMode", w.gameMode}, {"sky", colorHex(w.sky)}, {"skyLight", colorHex(w.skyLight)}, {"groundLight", colorHex(w.groundLight)}, {"ambient", w.ambient}, {"exposure", w.exposure},
           {"gravity", w.gravity}, {"killZ", w.killZ}, {"fog", w.fog}, {"fogColor", colorHex(w.fogColor)}, {"fogDensity", w.fogDensity}, {"fov", w.fov}, {"gi", w.gi}, {"giIntensity", w.giIntensity}, {"giDynamic", w.giDynamic}, {"ssr", w.ssr}, {"ssrIntensity", w.ssrIntensity}, {"ssrMaxRoughness", w.ssrMaxRoughness}, {"ssgi", w.ssgi}};
+  if (w.atmosphere) { j["atmosphere"] = true; j["haze"] = w.haze; }
+  if (w.volFog > 0) j["volumetricFog"] = {{"density", w.volFog}, {"height", w.volFogHeight}, {"base", w.volFogBase}, {"scatter", w.volFogScatter}, {"distance", w.volFogDistance}};
+  if (w.shadowSoftness != 1) j["shadowSoftness"] = w.shadowSoftness;
   if (!w.post.isDefault()) { const PostProcess& q = w.post; json o = json::object();
 #define PGE_PF(m, k, d, lo, hi) o[k] = q.m;
 #define PGE_PV(m, k, d) o[k] = std::string(k) == "tint" ? json(colorHex(q.m)) : json::array({q.m.x, q.m.y, q.m.z});
@@ -306,6 +309,10 @@ static WorldSettings worldFrom(const json& j) {
   w.ambient = get<float>(j, "ambient", w.ambient); w.exposure = get<float>(j, "exposure", w.exposure); w.gravity = get<float>(j, "gravity", w.gravity); w.killZ = get<float>(j, "killZ", w.killZ);
   w.fog = get<bool>(j, "fog", false); w.fogColor = col(j, "fogColor", w.sky); w.fogDensity = get<float>(j, "fogDensity", w.fogDensity); w.fov = get<float>(j, "fov", w.fov); w.gi = get<bool>(j, "gi", false); w.giDynamic = get<bool>(j, "giDynamic", false); w.ssr = get<bool>(j, "ssr", false); w.ssrIntensity = std::clamp(get<float>(j, "ssrIntensity", 1.f), 0.f, 1.f);
   w.ssrMaxRoughness = std::clamp(get<float>(j, "ssrMaxRoughness", 0.6f), 0.f, 1.f); w.ssgi = std::clamp(get<float>(j, "ssgi", 0.f), 0.f, 2.f); w.giIntensity = get<float>(j, "giIntensity", 1.f);
+  w.atmosphere = get<bool>(j, "atmosphere", false); w.haze = std::clamp(get<float>(j, "haze", 1.f), 0.f, 10.f); w.shadowSoftness = std::clamp(get<float>(j, "shadowSoftness", 1.f), 0.f, 10.f);
+  if (j.contains("volumetricFog") && j["volumetricFog"].is_object()) { const json& v = j["volumetricFog"]; w.volFog = std::clamp(get<float>(v, "density", 0.f), 0.f, 1.f);
+    w.volFogHeight = std::clamp(get<float>(v, "height", 25.f), 0.5f, 10000.f); w.volFogBase = get<float>(v, "base", 0.f); w.volFogScatter = std::clamp(get<float>(v, "scatter", 0.7f), 0.f, 0.95f);
+    w.volFogDistance = std::clamp(get<float>(v, "distance", 200.f), 10.f, 2000.f); }
   if (j.contains("post") && j["post"].is_object()) { const json& q = j["post"]; PostProcess& o = w.post;
 #define PGE_PF(m, k, d, lo, hi) o.m = get<float>(q, k, d);
 #define PGE_PV(m, k, d) o.m = vecOrColor(q, k, d);

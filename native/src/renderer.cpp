@@ -78,22 +78,50 @@ const vec2 POIS[16] = vec2[](vec2(-0.94201624,-0.39906216), vec2(0.94558609,-0.7
   vec2(-0.91588581,0.45771432), vec2(-0.81544232,-0.87912464), vec2(-0.38277543,0.27676845), vec2(0.97484398,0.75648379), vec2(0.44323325,-0.97511554),
   vec2(0.53742981,-0.47373420), vec2(-0.26496911,-0.41893023), vec2(0.79197514,0.19090188), vec2(-0.24188840,0.99706507), vec2(-0.81409955,0.91437590),
   vec2(0.19984126,0.78641367), vec2(0.14383161,-0.14100790));
+// soft shadows that harden where things touch (PCSS, like Unreal's soft shadows / contact hardening): first the blockers
+// round the point (the depth itself, no comparison), how far they are above it sets how wide the filter is; then 16 taps
+uniform sampler2D uShadowRaw; uniform int uPCSS; uniform vec4 uDepthR; uniform float uSoft;
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }   // interleaved gradient noise (smooth with TAA)
+uniform float uNoiseT;
 float cascadeShadow(int i, vec3 P, vec3 N){
   vec3 L = normalize(-uSunDir); float nl = clamp(dot(N, L), 0.0, 1.0);
   vec3 q = P + N * uTexel[i] * (1.5 + 2.0*(1.0-nl)) + L * uTexel[i] * 0.5;
   vec4 lp = uCasc[i] * vec4(q, 1.0); vec3 c = lp.xyz / lp.w * 0.5 + 0.5; if(c.z >= 1.0) return 1.0;
   vec2 tile = vec2(float(i % 2), float(i / 2)) * 0.5; float ts = 1.0 / float(textureSize(uShadow, 0).x);
-  float ang = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853; mat2 R = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));
-  float s = 0.0, rad = 1.6;
+  float ang = ign(gl_FragCoord.xy + uNoiseT) * 6.2831853; mat2 R = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));
+  float rad = 3.2;   // texels (of one cascade's half of the atlas: ts * 2)
+  if(uPCSS == 1){
+    float search = clamp(uSoft * 12.0 / uTexel[i], 2.0, 24.0), bs = 0.0, bn = 0.0;
+    for(int k = 0; k < 12; k++){ vec2 uv = clamp(c.xy + R * POIS[k] * search * ts * 2.0, vec2(ts), vec2(1.0 - ts));
+      float d = texture(uShadowRaw, tile + uv * 0.5).r; if(d < c.z - 0.0006){ bs += d; bn += 1.0; } }
+    if(bn < 0.5) return 1.0;   // nothing above it: in the light
+    float dz = (c.z - bs / bn) * uDepthR[i];   // metres from what throws the shadow down to here
+    rad = clamp(dz * uSoft / uTexel[i], 1.5, 24.0); }
+  float s = 0.0;
   for(int k = 0; k < 16; k++){ vec2 uv = clamp(c.xy + R * POIS[k] * rad * ts * 2.0, vec2(ts), vec2(1.0 - ts)); s += texture(uShadow, vec3(tile + uv * 0.5, c.z - 0.0004)); }
-  return s / 16.0; }
+  s /= 16.0; return s * s * (3.0 - 2.0 * s); }   // a little more contrast at the edges (they read as softer, not blurred)
+// contact shadows (like Unreal's): a short ray towards the sun through the depth of the pass before, for the small things
+// the shadow map is too coarse for (blocks touching, grass, feet on the floor, the gaps under objects)
+uniform sampler2D uCSDepth; uniform int uHasCS; uniform vec2 uCSProj; uniform float uCSLen; uniform mat4 uCSVP;
+float contactShadow(vec3 P, vec3 N){
+  if(uHasCS == 0 || uHasSun == 0) return 1.0;
+  vec3 L = normalize(-uSunDir); float dist = dot(P - uCam, uCamFwd); if(dist > 60.0) return 1.0;
+  float len = uCSLen * clamp(dist * 0.04, 0.35, 1.0), j = ign(gl_FragCoord.xy + uNoiseT * 1.7); vec3 o = P + N * (0.006 + dist * 0.0012);
+  float occ = 0.0;
+  for(int k = 0; k < 12; k++){ float t = (float(k) + j) / 12.0; t *= t; vec3 r = o + L * (t * len);
+    vec4 cc = uCSVP * vec4(r, 1.0); if(cc.w <= 0.0) break; vec3 sc = cc.xyz / cc.w * 0.5 + 0.5; if(any(lessThan(sc.xy, vec2(0.0))) || any(greaterThan(sc.xy, vec2(1.0)))) break;
+    float zs = texture(uCSDepth, sc.xy).r; if(zs >= 1.0) continue; float sceneD = uCSProj.y / (zs * 2.0 - 1.0 + uCSProj.x);
+    float diff = cc.w - sceneD, th = 0.06 + cc.w * 0.012;
+    if(diff > 0.01 + cc.w * 0.0015 && diff < th){ occ = 1.0 - smoothstep(0.55, 1.0, t); break; } }
+  float edge = smoothstep(60.0, 40.0, dist); return 1.0 - occ * edge; }
 float shadowAt(vec3 P, vec3 N){
-  if(uHasShadow==0) return 1.0; float d = dot(P - uCam, uCamFwd);
+  float cs = contactShadow(P, N);
+  if(uHasShadow==0) return cs; float d = dot(P - uCam, uCamFwd);
   for(int i = 0; i < 4; i++){ if(i >= uCascades) break; if(d < uSplit[i]){
       float s = cascadeShadow(i, P, N); float edge = uSplit[i] * 0.88;   // the last 12 % blends into the next cascade (or no shadow after the last)
       if(d > edge){ float t = (d - edge) / (uSplit[i] - edge); float n = i + 1 < uCascades ? cascadeShadow(i + 1, P, N) : 1.0; s = mix(s, n, t); }
-      return s; } }
-  return 1.0; }
+      return min(s, cs); } }
+  return cs; }
 // three.js ACESFilmicToneMapping + sRGB output, so games look the same as in Premium Engine 0.1
 vec3 rrt(vec3 v){ vec3 a = v*(v+0.0245786)-0.000090537; vec3 b = v*(0.983729*v+0.4329510)+0.238081; return a/b; }
 vec3 aces(vec3 c){ const mat3 I = mat3(vec3(0.59719,0.07600,0.02840), vec3(0.35458,0.90834,0.13383), vec3(0.04823,0.01566,0.83777));
@@ -115,13 +143,15 @@ vec3 lighting(vec3 N, vec3 P, vec3 base, float metal, float rough, float sh){
   vec3 Rv = reflect(-V, N); vec3 env = mix(uGround, uSky, smoothstep(-0.3, 0.3, Rv.y)) * uAmbient;
   if(uGI == 1){ float w2; vec3 g = giLight(P, Rv, w2) * uGIInt / PI; env = mix(env, g, w2); }
   vec3 f0 = mix(vec3(0.04), base, metal); float NoV = max(dot(N,V), 0.0);
-  vec3 fr = f0 + (max(vec3(1.0-rough), f0)-f0)*pow(1.0-NoV,5.0); float k = (1.0 - rough*0.85) * 0.6;
+  // the split-sum environment BRDF (Karis' fit of Unreal's lookup table), with the energy lost to single scattering given back (metals)
+  vec4 rr = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a004 = min(rr.x * rr.x, exp2(-9.28 * NoV)) * rr.x + rr.y;
+  vec2 AB = vec2(-1.04, 1.04) * a004 + rr.zw; vec3 fr = (f0 * AB.x + AB.y) * (1.0 + f0 * (1.0 / max(AB.x + AB.y, 0.05) - 1.0)); float k = 0.75 - rough * 0.25;   // the open sky: partly hidden by what is round
   if(uHasEnv == 1){   // what the capture saw in that direction (parallax corrected on its sphere), blurrier for rough surfaces
     vec3 d = P - uEnvPos; float b = dot(d, Rv), c = dot(d, d) - uEnvRadius * uEnvRadius; float t = -b + sqrt(max(b * b - c, 0.0));
     vec3 cap = textureLod(uEnv, d + Rv * t, rough * uEnvMips).rgb; cap = mix(cap / 12.92, pow((cap + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), cap)) / max(uExposure, 1e-3) * uEnvInt;
-    float w = 1.0 - smoothstep(uEnvRadius * 0.8, uEnvRadius, length(d)); env = mix(env, cap, w); k = mix(k, 1.0 - rough * 0.5, w); }
+    float w = 1.0 - smoothstep(uEnvRadius * 0.8, uEnvRadius, length(d)); env = mix(env, cap, w); k = mix(k, 1.0, w); }
   if(uHasSSR == 1){ vec4 r = texture(uSSR, gl_FragCoord.xy / uScreen); float a = gWater > 0.0 ? max(-r.a, 0.0) : max(r.a, 0.0);   // what is on screen, where the ray found it
-    env = mix(env, r.rgb, a); k = mix(k, 1.0 - rough * 0.5, a); }
+    env = mix(env, r.rgb, a); k = mix(k, 1.0, a); }
   col += env * fr * k * gAo;
   return col; }
 // the scene is in linear HDR light: the post pass tonemaps (ACES) and adds bloom and ambient occlusion.
@@ -340,16 +370,71 @@ void main(){
   if(uFog == 1){ float f = clamp(1.0 - exp(-pow(uFogDensity * length(uCam - vPos), 2.0)), 0.0, 1.0); c = uAdd == 1 ? c * (1.0 - f) : mix(c, uFogLin, f); }
   frag = vec4(c * a, uAdd == 1 ? a * 0.3 : a); }   // additive covers a little of what is behind: fire stays fire coloured in daylight
 )";
+// the physical sky (like Unreal's Sky Atmosphere): sunlight scattered by the air (Rayleigh: blue overhead, red at sunset)
+// and by haze (Mie: the bright glow round the sun), one bounce, through a planet's atmosphere 60 km thick; the same on the CPU
+// gives the sun's colour after the air and the sky's light on the scene, so all of it agrees at noon, at sunset, at night
 static const char* SKY_FS = R"(#version 330 core
 in vec2 vUv; out vec4 frag; uniform mat4 uInvVP; uniform vec3 uTop, uHor, uSunC, uSunD; uniform float uSunR, uMoon, uStars;
+uniform int uAtmo; uniform vec3 uAtmoSun; uniform float uHaze;
 float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+const float RE = 6360e3, RA = 6420e3, HR = 8000.0, HM = 1200.0; const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6);
+vec2 rs(vec3 o, vec3 d, float r){ float b = dot(o, d), c = dot(o, o) - r * r, h = b * b - c; if(h < 0.0) return vec2(-1.0); h = sqrt(h); return vec2(-b - h, -b + h); }
+vec3 atmo(vec3 d, vec3 s, out vec3 trans){
+  float BM = 21e-6 * uHaze; vec3 o = vec3(0.0, RE + 2.0, 0.0); float tmax = rs(o, d, RA).y; vec2 g = rs(o, d, RE); if(g.x > 0.0) tmax = g.x;
+  float dt = tmax / 20.0; vec2 od = vec2(0.0); vec3 sr = vec3(0.0), sm = vec3(0.0);
+  for(int i = 0; i < 20; i++){ vec3 p = o + d * ((float(i) + 0.5) * dt); float h = length(p) - RE; vec2 dd = exp(-h / vec2(HR, HM)) * dt; od += dd;
+    if(rs(p, s, RE).x > 0.0) continue; float tl = rs(p, s, RA).y, dl = tl / 6.0; vec2 ol = vec2(0.0);
+    for(int k = 0; k < 6; k++){ vec3 q = p + s * ((float(k) + 0.5) * dl); ol += exp(-(length(q) - RE) / vec2(HR, HM)) * dl; }
+    vec3 at = exp(-(BR * (od.x + ol.x) + BM * 1.1 * (od.y + ol.y))); sr += dd.x * at; sm += dd.y * at; }
+  trans = exp(-(BR * od.x + BM * 1.1 * od.y));
+  float mu = dot(d, s), gg = 0.76; float pr = 3.0 / (50.265482) * (1.0 + mu * mu);
+  float pm = 3.0 / (25.132741) * ((1.0 - gg * gg) * (1.0 + mu * mu)) / ((2.0 + gg * gg) * pow(1.0 + gg * gg - 2.0 * gg * mu, 1.5));
+  return sr * BR * pr + sm * BM * pm; }
 void main(){ vec4 a = uInvVP * vec4(vUv * 2.0 - 1.0, -1.0, 1.0), b = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 d = normalize(b.xyz / b.w - a.xyz / a.w);
-  float h = max(d.y, 0.0); vec3 c = mix(uHor, uTop, pow(h, 0.55));
-  if (uStars > 0.0 && d.y > 0.05) { vec3 g = floor(d * 180.0); float r = h3(g); if (r > 0.985) { vec3 cc = (g + 0.5) / 180.0; float k = smoothstep(0.0035, 0.0, length(d - normalize(cc))); c += vec3(k * uStars * (0.6 + 0.4 * h3(g + 7.0))) * 2.0; } }
+  float h = max(d.y, 0.0); vec3 c = mix(uHor, uTop, pow(h, 0.55)); vec3 tr = vec3(1.0);
+  if(uAtmo == 1){ vec3 dd = d; dd.y = max(dd.y, -0.02); dd = normalize(dd); c = atmo(dd, uSunD, tr) * uAtmoSun;
+    if(d.y < -0.02) c = mix(c, c * 0.35 + uHor * 0.02, smoothstep(-0.02, -0.25, d.y)); }   // below the horizon: the ground's haze
+  if (uStars > 0.0 && d.y > 0.05) { vec3 g = floor(d * 180.0); float r = h3(g); if (r > 0.985) { vec3 cc = (g + 0.5) / 180.0; float k = smoothstep(0.0035, 0.0, length(d - normalize(cc))); c += vec3(k * uStars * (0.6 + 0.4 * h)) * 2.0 * tr; } }
   float cs = dot(d, uSunD);
-  if (dot(uSunC, uSunC) > 0.0) { float disc = smoothstep(cos(uSunR), cos(uSunR * 0.9), cs); float halo = pow(max(cs, 0.0), 220.0) * 0.6 + pow(max(cs, 0.0), 1400.0) * 0.8; c = mix(c, uSunC, disc) + uSunC * halo * 0.35; }
+  if (dot(uSunC, uSunC) > 0.0) { float disc = smoothstep(cos(uSunR), cos(uSunR * 0.9), cs);
+    if(uAtmo == 1){ float lim = 1.0 - 0.6 * (1.0 - sqrt(max(1.0 - pow(acos(min(cs, 1.0)) / uSunR, 2.0), 0.0)));   // the disc darker at its rim (limb darkening)
+      c += uSunC * tr * disc * lim * 40.0; }
+    else { float halo = pow(max(cs, 0.0), 220.0) * 0.6 + pow(max(cs, 0.0), 1400.0) * 0.8; c = mix(c, uSunC, disc) + uSunC * halo * 0.35; } }
   if (uMoon > 0.0) { float m = smoothstep(cos(uSunR * 0.75), cos(uSunR * 0.68), -cs); c = mix(c, vec3(1.6, 1.7, 1.85), m * uMoon); }
   frag = vec4(c, 1.0); })";
+// volumetric fog (like Unreal's Exponential Height Fog with Volumetric Fog): light in the air along each pixel's ray, from the sun
+// where the shadow map says it reaches (shafts through trees, windows, clouds of dust) and from the sky; thick low down, thin
+// higher up; half size, 32 steps closer together near the eye, each pixel's start shifted (smoothed by TAA and the upsampling)
+static const char* VOLFOG_FS = R"(#version 330 core
+in vec2 vUv; out vec4 frag; uniform sampler2D uDepth; uniform sampler2DShadow uShadow; uniform mat4 uInvVP, uCasc[4]; uniform vec4 uSplit;
+uniform int uCascades, uHasSun; uniform vec3 uCam, uCamFwd, uSunDir, uSunCol, uAmb; uniform float uDens, uHeight, uBase, uG, uMaxD, uFrame;
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+float sunVis(vec3 P){ float d = dot(P - uCam, uCamFwd);
+  for(int i = 0; i < 4; i++){ if(i >= uCascades) break; if(d < uSplit[i]){ vec4 lp = uCasc[i] * vec4(P, 1.0); vec3 c = lp.xyz / lp.w * 0.5 + 0.5; if(c.z >= 1.0) return 1.0;
+      vec2 tile = vec2(float(i % 2), float(i / 2)) * 0.5; return texture(uShadow, vec3(tile + clamp(c.xy, 0.001, 0.999) * 0.5, c.z - 0.0015)); } }
+  return 1.0; }
+void main(){
+  float z = texture(uDepth, vUv).r; vec4 a = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); vec3 P = a.xyz / a.w; vec3 V = P - uCam;
+  float dist = length(V); vec3 d = V / max(dist, 1e-4); if(z >= 1.0) dist = uMaxD; dist = min(dist, uMaxD);
+  float mu = dot(d, -normalize(uSunDir)), g = uG; float ph = (1.0 - g * g) / (12.566371 * pow(max(1.0 + g * g - 2.0 * g * mu, 1e-4), 1.5));
+  float ph2 = (1.0 - 0.09) / (12.566371 * pow(1.09 + 0.6 * mu, 1.5)); ph = mix(ph, ph2, 0.25);   // a little back scattering too (the air round you is lit, not only towards the sun)
+  float j = ign(gl_FragCoord.xy + uFrame * 5.588238); vec3 S = vec3(0.0); float T = 1.0, t0 = 0.0;
+  for(int i = 0; i < 32; i++){ float u = (float(i) + j) / 32.0, t1 = dist * u * u; float dt = t1 - t0; vec3 q = uCam + d * (t0 + dt * 0.5); t0 = t1;
+    float rho = uDens * exp(-max(q.y - uBase, 0.0) / uHeight); if(rho < 1e-6) continue;
+    vec3 Li = uAmb * 0.159155; if(uHasSun == 1) Li += uSunCol * ph * sunVis(q);
+    float tr = exp(-rho * dt); S += T * Li * (1.0 - tr); T *= tr; if(T < 0.01) break; }
+  frag = vec4(S, T); })";
+// the fog onto the picture: the four nearest half size samples, weighted by how close their depth is to this pixel's (no halos round edges)
+static const char* VOLAPPLY_FS = R"(#version 330 core
+in vec2 vUv; out vec4 frag; uniform sampler2D uSrc, uFog, uDepth; uniform vec2 uHalf, uProj; uniform int uOrtho;
+float lz(float z){ return uOrtho == 1 ? z : uProj.y / (z * 2.0 - 1.0 + uProj.x); }
+void main(){
+  vec3 c = texture(uSrc, vUv).rgb; float z0 = lz(texture(uDepth, vUv).r);
+  vec2 p = vUv / uHalf - 0.5, f = fract(p), b = (floor(p) + 0.5) * uHalf; vec4 acc = vec4(0.0); float wsum = 0.0;
+  for(int k = 0; k < 4; k++){ vec2 o = vec2(float(k & 1), float(k >> 1)); vec2 uv = b + o * uHalf;
+    float bw = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y); float zk = lz(texture(uDepth, uv).r);
+    float w = (bw + 1e-3) / (1e-3 + abs(zk - z0) / max(z0, 1e-3) * 40.0); acc += textureLod(uFog, uv, 0.0) * w; wsum += w; }
+  vec4 fg = acc / max(wsum, 1e-5); frag = vec4(c * fg.a + fg.rgb, 1.0); })";
 // ambient occlusion from the depth buffer: 12 samples in the half sphere over each pixel (view space), turned per pixel
 static const char* SSAO_FS = R"(#version 330 core
 in vec2 vUv; out vec4 frag; uniform sampler2D uDepth; uniform mat4 uProj, uInvProj; uniform vec2 uTexel; uniform float uRadius;
@@ -696,7 +781,7 @@ bool Renderer::init() {
   adapt_ = compile(POST_VS, ADAPT_FS, "eye adaptation");
   { auto ss = [](const char* src) { std::string t = src; size_t k = t.find("%SS%"); if (k != std::string::npos) t.replace(k, 4, SS_LIB); return t; };
     std::string a = ss(SSR_FS), b = ss(SSGI_FS); ssr_ = compile(POST_VS, a.c_str(), "screen space reflections"); ssgi_ = compile(POST_VS, b.c_str(), "screen space gi"); }
-  ssgiT_ = compile(POST_VS, SSGI_TEMPORAL_FS, "ssgi temporal"); ssgiB_ = compile(POST_VS, SSGI_BLUR_FS, "ssgi blur"); shaft_ = compile(POST_VS, SHAFT_FS, "sun shafts"); fxaa_ = compile(POST_VS, FXAA_FS, "fxaa"); sky_ = compile(POST_VS, SKY_FS, "sky");
+  ssgiT_ = compile(POST_VS, SSGI_TEMPORAL_FS, "ssgi temporal"); ssgiB_ = compile(POST_VS, SSGI_BLUR_FS, "ssgi blur"); shaft_ = compile(POST_VS, SHAFT_FS, "sun shafts"); fxaa_ = compile(POST_VS, FXAA_FS, "fxaa"); sky_ = compile(POST_VS, SKY_FS, "sky"); volFog_ = compile(POST_VS, VOLFOG_FS, "volumetric fog"); volApply_ = compile(POST_VS, VOLAPPLY_FS, "volumetric fog apply");
   glGenVertexArrays(1, &postVao_); glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
   { auto lt = [](const char* src) { std::string t = src; size_t k = t.find("%LIGHT%"); if (k != std::string::npos) t.replace(k, 7, VFX_LIGHT); return t; };
     std::string sv = lt(VFX_VS), rv = lt(VFX_RIB_VS); vfx_ = compile(sv.c_str(), VFX_FS, "particles"); vfxRib_ = compile(rv.c_str(), VFX_FS, "ribbons");
@@ -719,6 +804,9 @@ bool Renderer::init() {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER); float one[4] = {1, 1, 1, 1}; glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, one);
   glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTex_, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  // the same depth read as it is (no comparison) for soft shadows' search for what throws them
+  glGenSamplers(1, &rawSampler_); glSamplerParameteri(rawSampler_, GL_TEXTURE_COMPARE_MODE, GL_NONE); glSamplerParameteri(rawSampler_, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glSamplerParameteri(rawSampler_, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glSamplerParameteri(rawSampler_, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glSamplerParameteri(rawSampler_, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   // helper line meshes
   std::vector<glm::vec3> L;
   { const float h = 0.5f; glm::vec3 c[8] = {{-h, -h, -h}, {h, -h, -h}, {h, h, -h}, {-h, h, -h}, {-h, -h, h}, {h, -h, h}, {h, h, h}, {-h, h, h}};
@@ -818,6 +906,33 @@ static glm::vec3 untonemap(glm::vec3 display, float exposure) {
   return L;
 }
 
+// the physical sky on the CPU (the same as the sky's shader, fewer steps): what the air sends from a direction for a sun of 1,
+// and how much of the sun gets through it (its colour low in the sky)
+static glm::vec3 atmoSky(glm::vec3 d, glm::vec3 s, float haze, glm::vec3* trans = nullptr) {
+  const float RE = 6360e3f, RA = 6420e3f, HR = 8000, HM = 1200, BM = 21e-6f * haze; const glm::vec3 BR(5.8e-6f, 13.5e-6f, 33.1e-6f);
+  auto rs = [](glm::vec3 o, glm::vec3 d, float r) { float b = glm::dot(o, d), c = glm::dot(o, o) - r * r, h = b * b - c; if (h < 0) return glm::vec2(-1); h = std::sqrt(h); return glm::vec2(-b - h, -b + h); };
+  glm::vec3 o(0, RE + 2, 0); float tmax = rs(o, d, RA).y; glm::vec2 g = rs(o, d, RE); if (g.x > 0) tmax = g.x;
+  int N = 12; float dt = tmax / N; glm::vec2 od(0); glm::vec3 sr(0), sm(0);
+  for (int i = 0; i < N; i++) { glm::vec3 p = o + d * ((i + 0.5f) * dt); float h = glm::length(p) - RE; glm::vec2 dd(std::exp(-h / HR) * dt, std::exp(-h / HM) * dt); od += dd;
+    if (rs(p, s, RE).x > 0) continue; float dl = rs(p, s, RA).y / 4; glm::vec2 ol(0);
+    for (int k = 0; k < 4; k++) { glm::vec3 q = p + s * ((k + 0.5f) * dl); float hq = glm::length(q) - RE; ol += glm::vec2(std::exp(-hq / HR), std::exp(-hq / HM)) * dl; }
+    glm::vec3 at = glm::exp(-(BR * (od.x + ol.x) + glm::vec3(BM * 1.1f * (od.y + ol.y)))); sr += dd.x * at; sm += dd.y * at; }
+  if (trans) *trans = glm::exp(-(BR * od.x + glm::vec3(BM * 1.1f * od.y)));
+  float mu = glm::dot(d, s), gg = 0.76f, pr = 3.f / 50.265482f * (1 + mu * mu), pm = 3.f / 25.132741f * ((1 - gg * gg) * (1 + mu * mu)) / ((2 + gg * gg) * std::pow(1 + gg * gg - 2 * gg * mu, 1.5f));
+  return sr * BR * pr + sm * BM * pm; }
+Renderer::AtmoLight Renderer::atmoLight(glm::vec3 sunDir, float haze) {
+  AtmoLight a; glm::vec3 s = glm::normalize(sunDir);
+  glm::vec3 t(1);
+  { glm::vec3 o(0, 1, 0); glm::vec3 tt; atmoSky(s.y > -0.3f ? glm::normalize(glm::vec3(s.x, std::max(s.y, 0.002f), s.z)) : glm::vec3(0, -1, 0), s, haze, &tt);
+    glm::vec3 tz; atmoSky(o, o, haze, &tz); t = tt / glm::max(tz, glm::vec3(1e-4f)); }
+  a.sunTrans = s.y > -0.03f ? t * glm::smoothstep(-0.03f, 0.02f, s.y) : glm::vec3(0);   // the sun after the air (white at noon, orange at sunset, gone below)
+  // the sky's light on a surface facing up: the sky's light from round the dome, weighted by the cosine
+  glm::vec3 up(0); float wsum = 0;
+  for (int i = 0; i < 6; i++) for (int k = 0; k < 3; k++) { float el = (k + 0.5f) / 3 * 1.5708f, az = i / 6.f * 6.2832f; glm::vec3 d(std::cos(el) * std::cos(az), std::sin(el), std::cos(el) * std::sin(az));
+    float w = std::sin(el) * std::cos(el); up += atmoSky(d, s, haze) * w; wsum += w; }
+  a.skyUp = up / wsum * 3.14159265f;   // irradiance from the whole dome (a dome of radiance L gives pi * L)
+  glm::vec3 hor(0); for (int i = 0; i < 8; i++) { float az = i / 8.f * 6.2832f; hor += atmoSky(glm::vec3(std::cos(az) * 0.995f, 0.1f, std::sin(az) * 0.995f), s, haze); } a.horizon = hor / 8.f;
+  return a; }
 void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
   has = false; cascN_ = 0; const LightItem* sun = nullptr; for (auto& l : f.lights) if (l.type == 0) { sun = &l; break; }
   if (!sun || !sun->shadows || f.viewMode != VM_Lit || quality.shadowDistance <= 0) return;   // shadowDistance 0: no sun shadows (settings)
@@ -847,7 +962,7 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
     // snap to whole shadow texels so moving the camera doesn't make the edges crawl
     glm::vec4 o = vp * glm::vec4(0, 0, 0, 1); o *= SHADOW_SIZE / 2.f; glm::vec4 ro = glm::round(o); glm::vec4 off = (ro - o) * (2.f / SHADOW_SIZE); off.z = 0; off.w = 0;
     proj[3] += off; vp = proj * view;
-    casc_[i] = vp; split_[i] = b; texel_[i] = 2 * r / SHADOW_SIZE;
+    casc_[i] = vp; split_[i] = b; texel_[i] = 2 * r / SHADOW_SIZE; depthR_[i] = zFar - zNear;
     int vx = (i % 2) * SHADOW_SIZE, vy = (i / 2) * SHADOW_SIZE; glViewport(vx, vy, SHADOW_SIZE, SHADOW_SIZE); glScissor(vx, vy, SHADOW_SIZE, SHADOW_SIZE);
     auto inBox = [&](const glm::vec3& mn, const glm::vec3& mx) { glm::vec3 lo(1e9f), hi(-1e9f);
       for (int k = 0; k < 8; k++) { glm::vec3 q = glm::vec3(view * glm::vec4((k & 1) ? mx.x : mn.x, (k & 2) ? mx.y : mn.y, (k & 4) ? mx.z : mn.z, 1)); lo = glm::min(lo, q); hi = glm::max(hi, q); }
@@ -883,6 +998,7 @@ void Renderer::freePost() {
   if (P.aePbo) glDeleteBuffers(1, &P.aePbo); if (P.aeFence) glDeleteSync((GLsync)P.aeFence);
   del(P.preFbo, P.preNorm); if (P.preDepth) glDeleteTextures(1, &P.preDepth); del(P.prevFbo, P.prevColor); del(P.ssrFbo, P.ssrTex); del(P.ssgiRawFbo, P.ssgiRaw);
   if (P.vfxDepthFbo) glDeleteFramebuffers(1, &P.vfxDepthFbo); if (P.vfxDepth) glDeleteTextures(1, &P.vfxDepth);
+  del(P.volFbo, P.volTex); del(P.volOutFbo, P.volOut);
   for (int i = 0; i < 2; i++) { del(P.ssgiHistFbo[i], P.ssgiHist[i]); if (P.ssgiZ[i]) glDeleteTextures(1, &P.ssgiZ[i]); del(P.ssgiBlurFbo[i], P.ssgiBlur[i]); }
   P = Post();
 }
@@ -1058,11 +1174,22 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     if (giCapturing_) bgLin = lin(f.world.skyLight) * f.world.ambient / 3.14159265f;   // baking bounced light: the open sky gives the World's sky light (as without it)
     glm::vec3 fogLin = f.viewMode == VM_Lit ? untonemap(f.world.fogColor, expo) : lin(f.world.fogColor);
     glm::vec3 camFwd = -glm::vec3(glm::inverse(cam.view)[2]);
+    // the physical sky: the sun's direction (its light, or the sky's sun when there is none), its colour after the air, the sky's light
+    bool atmoOn = f.world.atmosphere && f.viewMode == VM_Lit; glm::vec3 atmoSunD(0, 1, 0), atmoSunCol(0), atmoSkyE(0), atmoTrans(1);
+    if (atmoOn) { atmoSunD = sunL ? -glm::normalize(sunL->dir) : glm::normalize(f.world.sunDiscDir); atmoSunCol = sunL ? lin(sunL->color) * sunL->intensity : glm::vec3(3.f);
+      if (glm::distance(atmoSunD, atmoD_) > 1e-4f || f.world.haze != atmoHaze_) { atmoD_ = atmoSunD; atmoHaze_ = f.world.haze; atmo_ = atmoLight(atmoSunD, f.world.haze); }
+      atmoTrans = atmo_.sunTrans; atmoSkyE = atmo_.skyUp * atmoSunCol * ATMO_K;
+      glm::vec3 hf = glm::normalize(glm::vec3(camFwd.x, 0, camFwd.z) + glm::vec3(1e-4f, 0, 0)); fogLin = atmoSky(glm::normalize(hf + glm::vec3(0, 0.04f, 0)), atmoSunD, f.world.haze) * atmoSunCol * ATMO_K;
+      if (giCapturing_) bgLin = atmoSkyE * f.world.ambient / 3.14159265f; }
+    // contact shadows: from the depth of the pass before (drawn for them if nothing else wants it); a perspective camera with a sun
+    bool csOn = lit && quality.contactShadows && sunL && !capturing_ && !giCapturing_ && camJ.proj[3][3] == 0;
+    float noiseT = taa ? (float)(post_.frame % 16) : 0.f;
     bool pre = false; int ssUse = 0;   // the pass before (depth, normals); what this pass takes from the screen space rays (1 reflections, 2 bounced light)
     auto common = [&](unsigned p) {
       glUseProgram(p); M4(p, "uVP", vp); V3(p, "uCam", cam.pos); V3(p, "uCamFwd", camFwd); M4(p, "uVPn", vpn); M4(p, "uPrevVP", prevVP); M4(p, "uPrevDelta", glm::mat4(1));
       // linear-ish sky light colours from the display colours
-      V3(p, "uSky", lin(f.world.skyLight)); V3(p, "uGround", lin(f.world.groundLight));
+      if (atmoOn) { V3(p, "uSky", atmoSkyE); V3(p, "uGround", (atmoSkyE + atmoSunCol * atmoTrans * std::max(atmoSunD.y, 0.f)) * 0.12f); }
+      else { V3(p, "uSky", lin(f.world.skyLight)); V3(p, "uGround", lin(f.world.groundLight)); }
       bool firstBounce = giCapturing_ && giPass_ == 0;   // baking, the first time: only the sun, lights and the open sky light the scene
       glUniform1f(U(p, "uAmbient"), f.viewMode == VM_Unlit ? 1.f : firstBounce ? 0.f : f.world.ambient); glUniform1f(U(p, "uExposure"), expo);
       glUniform1i(U(p, "uFog"), f.fog ? 1 : 0); V3(p, "uFogColor", f.world.fogColor); V3(p, "uFogLin", fogLin); glUniform1f(U(p, "uFogDensity"), f.world.fogDensity);
@@ -1073,10 +1200,17 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       if (!pre && (ssUse & 2)) { glActiveTexture(GL_TEXTURE17); glBindTexture(GL_TEXTURE_2D, P.ssgiBlur[1]); }
       glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, giCapturing_ ? giShadowTex_ : shadowTex_); glUniform1i(U(p, "uShadow"), 0); glUniform1i(U(p, "uEnv"), 8); glUniform1i(U(p, "uHasEnv"), 0);
       glUniform1i(U(p, "uCascades"), cascN_); if (cascN_) { glUniformMatrix4fv(U(p, "uCasc"), cascN_, GL_FALSE, glm::value_ptr(casc_[0]));
-        glUniform4f(U(p, "uSplit"), split_[0], split_[1], split_[2], split_[3]); glUniform4f(U(p, "uTexel"), texel_[0], texel_[1], texel_[2], texel_[3]); }
+        glUniform4f(U(p, "uSplit"), split_[0], split_[1], split_[2], split_[3]); glUniform4f(U(p, "uTexel"), texel_[0], texel_[1], texel_[2], texel_[3]);
+        glUniform4f(U(p, "uDepthR"), depthR_[0], depthR_[1], depthR_[2], depthR_[3]); }
+      { bool soft = quality.softShadows && !capturing_ && !giCapturing_ && f.world.shadowSoftness > 0 && hasShadow;   // soft shadows: the same shadow texture read as depth
+        glUniform1i(U(p, "uPCSS"), soft ? 1 : 0); glUniform1f(U(p, "uSoft"), 0.012f * f.world.shadowSoftness); glUniform1i(U(p, "uShadowRaw"), 18); glUniform1f(U(p, "uNoiseT"), noiseT);
+        glActiveTexture(GL_TEXTURE18); glBindTexture(GL_TEXTURE_2D, giCapturing_ ? giShadowTex_ : shadowTex_); glBindSampler(18, rawSampler_);
+        bool cs = csOn && !pre && P.preDepth; glUniform1i(U(p, "uHasCS"), cs ? 1 : 0); glUniform1i(U(p, "uCSDepth"), 19);
+        if (cs) { glActiveTexture(GL_TEXTURE19); glBindTexture(GL_TEXTURE_2D, P.preDepth); M4(p, "uCSVP", vp); glUniform2f(U(p, "uCSProj"), camJ.proj[2][2], camJ.proj[3][2]); glUniform1f(U(p, "uCSLen"), 0.45f); }
+        glActiveTexture(GL_TEXTURE0); }
       int n = 0, sun = 0; int types[8] = {0}; glm::vec3 pos[8], dir[8], col[8]; float in[8], rg[8], cs[8];
       for (auto& l : f.lights) {
-        if (l.type == 0 && !sun) { sun = 1; V3(p, "uSunDir", glm::normalize(l.dir)); V3(p, "uSunColor", lin(l.color)); glUniform1f(U(p, "uSunInt"), l.intensity); continue; }
+        if (l.type == 0 && !sun) { sun = 1; V3(p, "uSunDir", glm::normalize(l.dir)); V3(p, "uSunColor", lin(l.color) * (atmoOn ? atmoTrans : glm::vec3(1))); glUniform1f(U(p, "uSunInt"), l.intensity); continue; }
         if (l.type == 0 || n >= 8) continue; types[n] = l.type; pos[n] = l.pos; dir[n] = l.dir; col[n] = lin(l.color); in[n] = l.intensity; rg[n] = l.range; cs[n] = l.cosOuter; n++;
       }
       glUniform1i(U(p, "uHasSun"), sun); glUniform1i(U(p, "uNumLights"), n);
@@ -1147,7 +1281,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     // ---- screen space reflections and bounced light: first a pass of only depth and normal + roughness (opaque things and water),
     // then the rays across it into the last frame's picture; the lighting below takes what they found for each pixel
     bool ssrOn = lit && f.world.ssr && quality.ssr, ssgiOn = lit && f.world.ssgi > 0 && quality.ssgi, ssAny = ssrOn || ssgiOn;
-    if (ssAny) { ensureSS(P, ssgiOn);
+    if (ssAny || csOn) { ensureSS(P, ssgiOn);
       glBindFramebuffer(GL_FRAMEBUFFER, P.preFbo); glViewport(0, 0, w, h); glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
       glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); pre = true;
       if (!f.voxels.empty()) { unsigned vp2 = vox_; voxCommon(vp2, 0);
@@ -1184,12 +1318,14 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     glClearColor(bgLin.r, bgLin.g, bgLin.b, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (needVel) { const float z[4] = {0, 0, 0, 0}; glClearBufferfv(GL_COLOR, 1, z); }
     gpuMark("Opaque");
-    if (f.viewMode == VM_Lit && f.world.skyTop.x >= 0 && sky_ && !giCapturing_) {   // the sky (scripts): drawn first, everything else covers it
+    if (f.viewMode == VM_Lit && (f.world.skyTop.x >= 0 || atmoOn) && sky_ && !giCapturing_) {   // the sky (scripts): drawn first, everything else covers it
       glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_BLEND); glUseProgram(sky_); glBindVertexArray(postVao_); if (needVel) glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
       bool under = glm::distance(f.world.sky, f.world.fogColor) < 1e-4f && f.world.fogDensity > 0.05f;   // under water: just the water colour
       M4(sky_, "uInvVP", glm::inverse(vp)); V3(sky_, "uTop", under ? bgLin : untonemap(f.world.skyTop, expo)); V3(sky_, "uHor", bgLin);
       V3(sky_, "uSunC", under ? glm::vec3(0) : lin(f.world.sunDisc) * 4.f); V3(sky_, "uSunD", glm::normalize(f.world.sunDiscDir)); glUniform1f(U(sky_, "uSunR"), f.world.sunSize);
       glUniform1f(U(sky_, "uMoon"), under ? 0.f : f.world.moon); glUniform1f(U(sky_, "uStars"), under ? 0.f : f.world.stars);
+      glUniform1i(U(sky_, "uAtmo"), atmoOn && !under ? 1 : 0); glUniform1f(U(sky_, "uHaze"), f.world.haze);
+      if (atmoOn && !under) { V3(sky_, "uAtmoSun", atmoSunCol * ATMO_K); V3(sky_, "uSunD", atmoSunD); V3(sky_, "uSunC", atmoSunCol); glUniform1f(U(sky_, "uSunR"), std::max(f.world.sunSize * 0.35f, 0.0047f)); }
       glDrawArrays(GL_TRIANGLES, 0, 3); glDepthMask(GL_TRUE); glEnable(GL_DEPTH_TEST); glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); if (needVel) glDisablei(GL_BLEND, 1); glDepthMask(GL_TRUE); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     // the block world first (opaque, large): no blending; with MSAA the cut-out edges cover part of each pixel
@@ -1255,6 +1391,29 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     if (needVel) { glEnablei(GL_BLEND, 1); glBindFramebuffer(GL_FRAMEBUFFER, P.hdrFbo); GLenum b0 = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &b0); }
     glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glBindVertexArray(postVao_);
     int hw = std::max(1, w / 2), hh = std::max(1, h / 2);
+    // ---- volumetric fog: the light in the air (half size), then onto the picture (each pixel the samples nearest its depth)
+    bool volOn = lit && f.world.volFog > 0 && quality.volumetric && volFog_ && volApply_ && !giCapturing_;
+    if (volOn) { gpuMark("Volumetric Fog");
+      auto mk = [](unsigned& fb, unsigned& t, int tw, int th) { if (fb) return; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, tw, th, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glGenFramebuffers(1, &fb); glBindFramebuffer(GL_FRAMEBUFFER, fb); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0); };
+      mk(P.volFbo, P.volTex, hw, hh); mk(P.volOutFbo, P.volOut, w, h);
+      glBindFramebuffer(GL_FRAMEBUFFER, P.volFbo); glViewport(0, 0, hw, hh); unsigned q = volFog_; glUseProgram(q);
+      glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, P.depthTex); glUniform1i(U(q, "uDepth"), 0);
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, shadowTex_); glUniform1i(U(q, "uShadow"), 1); glActiveTexture(GL_TEXTURE0);
+      M4(q, "uInvVP", glm::inverse(vp)); glUniform1i(U(q, "uCascades"), hasShadow ? cascN_ : 0);
+      if (hasShadow && cascN_) { glUniformMatrix4fv(U(q, "uCasc"), cascN_, GL_FALSE, glm::value_ptr(casc_[0])); glUniform4f(U(q, "uSplit"), split_[0], split_[1], split_[2], split_[3]); }
+      V3(q, "uCam", cam.pos); V3(q, "uCamFwd", camFwd); glUniform1i(U(q, "uHasSun"), sunL ? 1 : 0);
+      if (sunL) { V3(q, "uSunDir", glm::normalize(sunL->dir)); V3(q, "uSunCol", lin(sunL->color) * sunL->intensity * (atmoOn ? atmoTrans : glm::vec3(1))); }
+      V3(q, "uAmb", (atmoOn ? atmoSkyE : lin(f.world.skyLight)) * f.world.ambient);
+      glUniform1f(U(q, "uDens"), f.world.volFog); glUniform1f(U(q, "uHeight"), f.world.volFogHeight); glUniform1f(U(q, "uBase"), f.world.volFogBase); glUniform1f(U(q, "uG"), f.world.volFogScatter);
+      glUniform1f(U(q, "uMaxD"), f.world.volFogDistance); glUniform1f(U(q, "uFrame"), noiseT); glDrawArrays(GL_TRIANGLES, 0, 3);
+      glBindFramebuffer(GL_FRAMEBUFFER, P.volOutFbo); glViewport(0, 0, w, h); q = volApply_; glUseProgram(q);
+      glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, P.hdrTex); glUniform1i(U(q, "uSrc"), 0); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, P.volTex); glUniform1i(U(q, "uFog"), 1);
+      glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, P.depthTex); glUniform1i(U(q, "uDepth"), 2); glActiveTexture(GL_TEXTURE0);
+      glUniform2f(U(q, "uHalf"), 1.f / hw, 1.f / hh); glUniform2f(U(q, "uProj"), camJ.proj[2][2], camJ.proj[3][2]); glUniform1i(U(q, "uOrtho"), camJ.proj[3][3] != 0 ? 1 : 0);
+      glDrawArrays(GL_TRIANGLES, 0, 3); }
     // ---- ambient occlusion
     bool ao = quality.ssao && f.viewMode == VM_Lit;
     if (ao) {
@@ -1266,7 +1425,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, P.depthTex); glUniform1i(U(aoBlur_, "uDepth"), 1); glActiveTexture(GL_TEXTURE0);
       M4(aoBlur_, "uInvProj", glm::inverse(camJ.proj)); glUniform2f(U(aoBlur_, "uTexel"), 1.f / hw, 1.f / hh); glDrawArrays(GL_TRIANGLES, 0, 3); }
     // ---- camera effects on the HDR picture: TAA, depth of field, motion blur (each reads the last one's result)
-    unsigned curTex = P.hdrTex; bool aoDone = false; glm::mat4 invVPn = glm::inverse(vpn);
+    unsigned curTex = volOn ? P.volOut : P.hdrTex; bool aoDone = false; glm::mat4 invVPn = glm::inverse(vpn);
     auto bindT = [&](unsigned prog, const char* name, int unit, unsigned t) { glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, t); glUniform1i(U(prog, name), unit); };
     auto aoUni = [&](unsigned prog) { glUniform1i(U(prog, "uHasAo"), ao && !aoDone ? 1 : 0); glUniform1f(U(prog, "uAoAmount"), quality.aoAmount); bindT(prog, "uAo", 6, P.aoTex[1]); };
     auto dofUni = [&](unsigned prog) { M4(prog, "uInvProj", glm::inverse(camJ.proj)); glUniform1f(U(prog, "uFocus"), std::max(pp.focusDistance, 0.05f)); glUniform1f(U(prog, "uRange"), pp.focusRange);
@@ -1280,7 +1439,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       glDrawArrays(GL_TRIANGLES, 0, 3); P.hist = nx; P.histOk = true; curTex = P.histTex[nx]; aoDone = ao; }
     else P.histOk = false;
     if (ssAny) {   // this frame's picture, for next frame's rays (with smaller copies: rough reflections, bounced light)
-      glBindFramebuffer(GL_READ_FRAMEBUFFER, curTex == P.hdrTex ? P.hdrFbo : P.histFbo[P.hist]); glReadBuffer(GL_COLOR_ATTACHMENT0); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, P.prevFbo);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, curTex == P.hdrTex ? P.hdrFbo : curTex == P.volOut ? P.volOutFbo : P.histFbo[P.hist]); glReadBuffer(GL_COLOR_ATTACHMENT0); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, P.prevFbo);
       glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST); glBindTexture(GL_TEXTURE_2D, P.prevColor); glGenerateMipmap(GL_TEXTURE_2D); P.prevColorOk = true; }
     else P.prevColorOk = false;
     int wi = 0;
@@ -1588,7 +1747,7 @@ void Renderer::bakeGI(const Frame& f) {
   while (giPass_ < 2 && giNext_ < tot && done < 24 && giCredit_ >= giCost_) {
     GiRead* slot = nullptr; for (auto& r : giRead_) if (!r.fence) { slot = &r; break; } if (!slot) break;
     if (giShadowPass_ != giPass_) { giShadow(g); giShadowPass_ = giPass_; }   // once a pass (things may have moved since)
-    cascN_ = giShadowOk_ ? 1 : 0; casc_[0] = giCasc_; for (int i = 0; i < 4; i++) { split_[i] = 1e9f; texel_[i] = giTexel_; }
+    cascN_ = giShadowOk_ ? 1 : 0; casc_[0] = giCasc_; for (int i = 0; i < 4; i++) { split_[i] = 1e9f; texel_[i] = giTexel_; depthR_[i] = giTexel_ * SHADOW_SIZE; }
     auto p0 = std::chrono::steady_clock::now();
     int k = giNext_++; glm::ivec3 ix(k % giN_.x, (k / giN_.x) % giN_.y, k / (giN_.x * giN_.y)); glm::vec3 pos = giMin_ + (giMax_ - giMin_) * glm::vec3(ix) / glm::vec3(giN_ - 1);
     bool inside = false;   // in something solid: it would see only the inside; its light comes from its neighbours

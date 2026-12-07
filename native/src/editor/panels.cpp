@@ -604,10 +604,22 @@ void Editor::drawWorldSettings() {
     rowLabel("Ground Light"); ch |= ImGui::ColorEdit3("##gl", &w.groundLight.x);
     rowLabel("Ambient Intensity"); ch |= ImGui::SliderFloat("##amb", &w.ambient, 0, 5, "%.2f");
     rowLabel("Exposure"); ch |= ImGui::SliderFloat("##exp", &w.exposure, 0.1f, 4, "%.2f");
+    rowLabel("Physical Sky"); ch |= ImGui::Checkbox("##atmo", &w.atmosphere);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The sky worked out from the sun like real air (like Unreal's Sky Atmosphere): blue at noon, orange and red at sunset,\ndark at night. The sun's colour and the sky's light on the level follow it (Sky Light and Ground Light are not used).");
+    ImGui::BeginDisabled(!w.atmosphere); rowLabel("  Haze"); ch |= ImGui::SliderFloat("##haze", &w.haze, 0, 5, "%.2f"); ImGui::EndDisabled();
+    rowLabel("Shadow Softness"); ch |= ImGui::SliderFloat("##shs", &w.shadowSoftness, 0, 4, w.shadowSoftness > 0 ? "%.2f" : "sharp");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("How big the sun looks to the shadows: sharp where things touch, softer the farther the shadow falls (like real light).");
     ImGui::EndTable(); }
   if (ImGui::CollapsingHeader("Fog, Global Illumination, Reflections###Fog", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("fg")) { propCols();
     rowLabel("Exponential Fog"); ch |= ImGui::Checkbox("##fog", &w.fog);
     ImGui::BeginDisabled(!w.fog); rowLabel("Fog Color"); ch |= ImGui::ColorEdit3("##fc", &w.fogColor.x); rowLabel("Fog Density"); ch |= ImGui::SliderFloat("##fd", &w.fogDensity, 0.001f, 0.2f, "%.3f", ImGuiSliderFlags_Logarithmic); ImGui::EndDisabled();
+    { rowLabel("Volumetric Fog"); bool on = w.volFog > 0; if (ImGui::Checkbox("##vf", &on)) { w.volFog = on ? 0.02f : 0.f; ch = true; }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Light in the air (like Unreal's Volumetric Fog): shafts of sunlight through trees, windows and dust,\nthick near the ground and thinner higher up; the shadows cut it."); }
+    if (w.volFog > 0) { rowLabel("  Density"); ch |= ImGui::SliderFloat("##vfd", &w.volFog, 0.0005f, 0.3f, "%.4f", ImGuiSliderFlags_Logarithmic);
+      rowLabel("  Height Falloff (m)"); ch |= ImGui::SliderFloat("##vfh", &w.volFogHeight, 1, 500, "%.0f", ImGuiSliderFlags_Logarithmic);
+      rowLabel("  Base Height"); ch |= ImGui::DragFloat("##vfb", &w.volFogBase, 0.5f);
+      rowLabel("  Scattering"); ch |= ImGui::SliderFloat("##vfs", &w.volFogScatter, 0, 0.95f, "%.2f"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("How much brighter it glows looking towards the sun.");
+      rowLabel("  Distance"); ch |= ImGui::SliderFloat("##vfx", &w.volFogDistance, 10, 2000, "%.0f m", ImGuiSliderFlags_Logarithmic); }
     rowLabel("Global Illumination"); ch |= ImGui::Checkbox("##gi", &w.gi); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Light bounces off walls and floors onto what is near (a red wall makes the floor by it red,\nrooms are dark inside and lit by their windows). Worked out by itself when the level changes.");
     if (w.gi) { ImGui::SameLine(); if (R.giFinished()) ImGui::TextDisabled("ready"); else ImGui::TextDisabled("%d%%", R.giTotal() ? R.giDone() * 100 / R.giTotal() : 0); }
     ImGui::BeginDisabled(!w.gi); rowLabel("  Bounced Light"); ch |= ImGui::SliderFloat("##gii", &w.giIntensity, 0, 4, "%.2f"); ImGui::EndDisabled();

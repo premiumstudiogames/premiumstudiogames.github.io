@@ -67,7 +67,10 @@ public:
   // aa: how edges are smoothed (AA_MSAA uses msaa samples; AA_TAA: temporal, from jittered frames, also smooths shimmering and noise)
   enum { AA_OFF = 0, AA_FXAA = 1, AA_MSAA = 2, AA_TAA = 3 };
   static int aaFromName(const std::string& n, int fallback);
-  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
+  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; bool softShadows = true, contactShadows = true, volumetric = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
+  // the physical sky's light for a sun direction: the sun's colour after the air, the sky's light on the ground (irradiance), the horizon
+  struct AtmoLight { glm::vec3 sunTrans{1}, skyUp{0}, horizon{0}; };
+  static AtmoLight atmoLight(glm::vec3 sunDir, float haze = 1);
   int lodDraws = 0, occluded = 0;   // this frame: draws with fewer triangles, things not drawn because something hides them
   // global illumination (World Settings): light bounced off surfaces, from a grid of probes around the level (each sees the scene
   // around it, a few a frame; twice: the second time with the light the first time gave, two bounces). How far it has got: done / total
@@ -92,6 +95,7 @@ private:
     // screen space reflections and bounced light: the pass before (depth, normal + roughness), last frame's picture (with smaller
     // copies for rough reflections), the reflections, the bounced light (half size: raw, over frames with its depth, smoothed)
     unsigned preFbo = 0, preDepth = 0, preNorm = 0, prevFbo = 0, prevColor = 0, ssrFbo = 0, ssrTex = 0, ssgiRawFbo = 0, ssgiRaw = 0;
+    unsigned volFbo = 0, volTex = 0, volOutFbo = 0, volOut = 0;   // volumetric fog: the light in the air (half size), the picture with it
     unsigned vfxDepthFbo = 0, vfxDepth = 0;   // the scene's depth for soft particles (a copy: the scene's own is drawn into)
     unsigned ssgiHistFbo[2] = {0, 0}, ssgiHist[2] = {0, 0}, ssgiZ[2] = {0, 0}, ssgiBlurFbo[2] = {0, 0}, ssgiBlur[2] = {0, 0}; int ssgiIdx = 0; bool ssgiOk = false, prevColorOk = false;
   } post_;
@@ -104,7 +108,9 @@ private:
   int vfxParticles_ = 0;
   unsigned sky_ = 0;   // the sky behind everything (world.setSky skyTop / sun / moon / stars)
   unsigned postVao_ = 0, ssao_ = 0, aoBlur_ = 0, bloomPre_ = 0, bloomDown_ = 0, bloomUp_ = 0, compose_ = 0;
-  glm::mat4 casc_[4]; float split_[4] = {0, 0, 0, 0}, texel_[4] = {0, 0, 0, 0}; int cascN_ = 0;
+  glm::mat4 casc_[4]; float split_[4] = {0, 0, 0, 0}, texel_[4] = {0, 0, 0, 0}, depthR_[4] = {1, 1, 1, 1}; int cascN_ = 0; unsigned rawSampler_ = 0, volFog_ = 0, volApply_ = 0;
+  static constexpr float ATMO_K = 3.f;   // the physical sky's brightness for a sun of 1 (one bounce only: what more bounces would add)
+  AtmoLight atmo_; glm::vec3 atmoD_{0, -2, 0}; float atmoHaze_ = -1;
   void ensurePost(int w, int h);
   void freePost();
   unsigned boneTex_ = 0; void bindBones(unsigned prog, const DrawItem& it);

@@ -116,6 +116,13 @@ struct WorldSettings {
   bool fog = false; PostProcess post; NavSettings nav;
   bool gi = false; float giIntensity = 1;   // global illumination: light bounced off the level (like Lumen), how strong
   bool giDynamic = false;   // ... worked out again all the time (a moving sun, day and night, lights that change, doors that open) and following the camera
+  // the physical sky (like Unreal's Sky Atmosphere): the sky drawn from the sun's direction, the sun's colour after the air and the
+  // sky's light on the scene follow it (sunrise, noon, sunset, night); haze: how much dust / mist in the air (the glow round the sun)
+  bool atmosphere = false; float haze = 1;
+  // volumetric fog: light in the air (shafts through trees and windows), how thick near the ground, how fast it thins with height (m),
+  // the height where it starts thinning, how much it glows towards the sun (0 even .. 0.95), how far it reaches (m)
+  float volFog = 0, volFogHeight = 25, volFogBase = 0, volFogScatter = 0.7f, volFogDistance = 200;
+  float shadowSoftness = 1;   // how big the sun looks to the shadows: wider soft edges the farther a shadow falls (0 sharp)
   bool ssr = false; float ssrIntensity = 1, ssrMaxRoughness = 0.6f;   // screen space reflections (like Unreal): floors, water, metal mirror what is on screen
   float ssgi = 0;   // screen space global illumination: light bounced from what is on screen, moving things too (0 = off, 1 = full)
   std::shared_ptr<GiBake> giBake;           // its light, worked out in the editor

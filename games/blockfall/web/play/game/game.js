@@ -938,6 +938,7 @@ sunDisc.material.toneMapped=false;
 
 
 const uni={uTime:{value:0},uShMap:{value:null},uShM:{value:new THREE.Matrix4()},uShOn:{value:1},uShTex:{value:1/2048},skyC:{value:new THREE.Vector3(0.64,0.72,0.84)},gndC:{value:new THREE.Vector3(0.46,0.42,0.36)},sunC:{value:new THREE.Vector3(0.78,0.72,0.6)},atlas:{value:atlasTex},cmA:{value:cmTex},sun:{value:SUN},fogCol:{value:SKY.clone()},fogNear:{value:24},fogFar:{value:46},uAut:{value:0},uDeep:{value:0},uHand:{value:new THREE.Vector4(0,0,0,0)}};
+uni.uSoftSh={value:0}; uni.uVol={value:0}; uni.uShRange={value:159};
 uni.uCld={value:cloudTex}; uni.uCldO={value:new THREE.Vector2()}; uni.uCov={value:.3}; uni.uCldB={value:140}; uni.uCldT={value:215}; uni.uWet={value:0};
 const CLD_Q=[1,.5,.12];   // cloud detail: high, medium, low
 uni.uLts={value:Array.from({length:8},()=>new THREE.Vector4())}; uni.uLtN={value:0}; uni.uLtC={value:Array.from({length:8},()=>new THREE.Vector3(1,.72,.42))};
@@ -952,16 +953,36 @@ ${CLOUD_GLSL}
 uniform float uCldB;uniform float uCldT;uniform float uWet;
 const vec3 QPF=vec3(256.*256.*256.,256.*256.,256.); const vec4 QUF=(255./256.)/vec4(QPF,1.);
 float qUnpack(vec4 v){return dot(v,QUF);}
+uniform float uSoftSh;uniform float uVol;uniform float uShRange;
+float qIgn(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
 float qShadow(vec3 N){ if(uShOn<0.5) return 1.0; vec4 sc=uShM*vec4(vW+N*0.035,1.0); vec3 p=sc.xyz/sc.w;
   if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0||p.z>1.0) return 1.0;
-  float z=p.z-0.0005, s=0.0;
+  float z=p.z-0.0005, s=0.0; vec2 e=min(p.xy,1.0-p.xy); float fade=smoothstep(0.0,0.06,min(e.x,e.y));
+  if(uSoftSh>0.5){
+    // soft shadows that harden where things touch (like the engine's / Unreal's): the blockers round the point, how far above it they are
+    // sets how wide the filter is; a shadow falling far (a tree's on the ground) is soft, where a block meets the floor it is sharp
+    float a0=qIgn(gl_FragCoord.xy)*6.2831853; mat2 R=mat2(cos(a0),sin(a0),-sin(a0),cos(a0)); float bs=0.0, bn=0.0, srch=14.0;
+    for(int k=0;k<10;k++){ float r=sqrt((float(k)+0.5)/10.0); float a=float(k)*2.39996; vec2 o=R*vec2(cos(a),sin(a))*r*srch*uShTex;
+      float d=qUnpack(texture2D(uShMap,p.xy+o)); if(d<z){ bs+=d; bn+=1.0; } }
+    if(bn<0.5) return 1.0;
+    float dz=(z-bs/bn)*uShRange; float rad=clamp(dz*0.022/(uShTex*88.0),1.0,12.0);   // metres down to here x the sun's size, in texels
+    for(int k=0;k<16;k++){ float r=sqrt((float(k)+0.5)/16.0); float a=float(k)*2.39996; vec2 o=R*vec2(cos(a),sin(a))*r*rad*uShTex;
+      s+=step(z,qUnpack(texture2D(uShMap,p.xy+o))); }
+    s/=16.0; s=smoothstep(0.0,1.0,s); return mix(1.0,s,fade); }
   // smooth bilinear PCF: 4x4 depth tests weighted by the sub-texel position, then a second ring at 2 texels for a soft clean penumbra
   vec2 tc=p.xy/uShTex-0.5, f=fract(tc), b0=(floor(tc)+0.5)*uShTex;
   for(int j=-1;j<=2;j++) for(int i=-1;i<=2;i++){ float v=step(z,qUnpack(texture2D(uShMap,b0+vec2(float(i),float(j))*uShTex)));
     float wx=i==-1?1.0-f.x:(i==2?f.x:1.0), wy=j==-1?1.0-f.y:(j==2?f.y:1.0); s+=v*wx*wy; }
   s/=9.0; float s2=0.0;
   for(int k=0;k<8;k++){ float a=float(k)*0.785398+0.39; s2+=step(z,qUnpack(texture2D(uShMap,p.xy+vec2(cos(a),sin(a))*uShTex*2.6))); }
-  s=mix(s,s2/8.0,0.35); s=smoothstep(0.0,1.0,s); vec2 e=min(p.xy,1.0-p.xy); float fade=smoothstep(0.0,0.06,min(e.x,e.y)); return mix(1.0,s,fade); }
+  s=mix(s,s2/8.0,0.35); s=smoothstep(0.0,1.0,s); return mix(1.0,s,fade); }
+// light in the air: the ray from the eye to this point walked through the sun's shadow (shafts between trees, through windows and doors)
+vec3 qShafts(vec3 c){ if(uVol<0.001||uShOn<0.5) return c;
+  vec3 ro=cameraPosition, rd=vW-ro; float L=min(length(rd),56.0); rd=normalize(rd); float j=qIgn(gl_FragCoord.xy+vec2(17.0,5.0)), lit=0.0;
+  for(int i=0;i<14;i++){ vec3 q=ro+rd*((float(i)+j)/14.0*L); vec4 sc=uShM*vec4(q,1.0); vec3 pp=sc.xyz/sc.w; float v=1.0;
+    if(pp.x>0.0&&pp.x<1.0&&pp.y>0.0&&pp.y<1.0&&pp.z<1.0) v=step(pp.z-0.001,qUnpack(texture2D(uShMap,pp.xy))); lit+=v; }
+  lit/=14.0; float mu=dot(rd,normalize(sun)), g=0.62; float ph=(1.0-g*g)/pow(1.0+g*g-2.0*g*mu,1.5)*0.08+0.03;
+  float dens=uVol*(1.0-exp(-L*0.035)); return c+sunC*lit*ph*dens*max(normalize(sun).y*3.0,0.0)/(1.0+0.0); }
 uniform vec4 uLts[8];uniform vec3 uLtC[8];uniform float uLtN;uniform float uAut;uniform float uDeep;uniform vec4 uHand;uniform vec3 skyC;uniform vec3 gndC;uniform vec3 sunC;uniform sampler2D atlas;uniform vec3 sun;uniform vec3 fogCol;uniform float fogNear;uniform float fogFar;varying vec3 vC;varying vec3 vN;varying vec3 vB;varying float vD;varying float vT;varying float vA;varying vec3 vL;varying vec3 vNL;
 ${CM_GLSL}
 void main(){float col=mod(vT+0.5,${AC}.0)-0.5;float row=floor((vT+0.5)/${AC}.0);
@@ -1032,6 +1053,7 @@ if(lf){ float bk=max(dot(-N,sun),0.0); c+=base*vec3(0.55,0.75,0.25)*bk*0.45*sh+b
 if(uHand.w>0.0){ vec3 Ld=uHand.xyz-vW; float dd=max(length(Ld),0.001); float a=clamp(1.0-dd/7.0,0.0,1.0); a*=a; c+=base*vec3(1.0,0.7,0.4)*uHand.w*a*(0.35+0.65*max(dot(N,Ld/dd),0.0)); }
 { float dayK=1.0-0.65*clamp(sun.y*3.0,0.0,1.0); for(int i=0;i<8;i++){ vec4 Lt=uLts[i]; vec3 Ld=Lt.xyz-vW; float dd=max(length(Ld),0.001); float a=clamp(1.0-dd/(7.5*max(Lt.w,0.01)),0.0,1.0)*step(float(i)+0.5,uLtN); a*=a; c+=base*uLtC[i]*a*1.15*dayK*(0.35+0.65*max(dot(N,Ld/dd),0.0)); } }
 float lum=dot(c,vec3(0.299,0.587,0.114)); c=mix(vec3(lum),c,1.12);
+c=qShafts(c);
 #ifdef TONE_MAPPING
 c=toneMapping(c);
 #endif
@@ -3946,7 +3968,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.90';
+const NET_VER='00.00.91';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -8790,6 +8812,7 @@ function frame(t){
   sky.visible=!under;
   if(settings.shadows!==false){ updateShadowCam(); dl.castShadow=true; } else dl.castShadow=false;
   uni.uShOn.value=settings.shadows!==false&&dl.shadow.map?1:0;
+  { const g=gqWhich(), hq=g==='high'||(g==='custom'&&PP.on); uni.uSoftSh.value=uni.uShOn.value&&g!=='low'&&!settings.lite?1:0; uni.uVol.value=hq&&uni.uShOn.value&&!under?(settings.volK??1):0; }
   if(state==='menu'&&!started||state==='prev'){ MS.tick(dt); placePanels(); const tm=renderer.toneMapping, ex=renderer.toneMappingExposure; renderer.toneMapping=THREE.NoToneMapping; renderer.render(MS.sc,MS.cam); renderer.toneMapping=tm; renderer.toneMappingExposure=ex; }
   else if(bagOpen&&!(NET.on&&false)&&(frame.bagF=(frame.bagF||0)+1)>2){ /* the world is hidden behind the bag: keep the last picture, don't redraw it every frame */ }
   else { if(!bagOpen) frame.bagF=0; uni.uTime.value=t/1000; { const _t=pT(); faceCull(); PROF.cur.cull=(PROF.cur.cull||0)+pT()-_t; } const _r=pT(); renderMain(t); PROF.cur.render=(PROF.cur.render||0)+pT()-_r; }
@@ -11571,7 +11594,7 @@ function grassNear(b){ const y=b.y+(b.sy||b.s)-1, s=b.s;
 // the blocks a block's bottom rests on
 function grassUnder(x,y,z,s){ const out=new Set(); for(let dz=0;dz<s;dz++) for(let dx=0;dx<s;dx++){ const id=getId(x+dx,y-1,z+dz); if(!id) continue; let a=B(id); if(a&&a.px) a=B(a.ref); if(a&&a.y+(a.sy||a.s)===y) out.add(a); } return out; }
 // the automatic tests' hands: go to a biome, look, set weather and time
-window.__bfTest={ biome:()=>biomeAt(P.x,P.z), gq:()=>JSON.stringify({w:gqWhich(),auto:settings.gqAuto,lite:!!settings.lite,lc:document.body.classList.contains('lite'),gpu:gpuName(),vd:vdChunks(),pr:settings.pr}), nestT:v=>{ for(const n of NESTS.values()) n.t=v; return NESTS.size; }, nestView:(back,up,pitch)=>{ const n=[...NESTS.values()][0]; if(!n) return 'none'; const cx=(n.b.x+2.5)*C, cz=(n.b.z+2.5)*C; __bfTest.tp(cx,cz+(back||6),up||5); __bfTest.look(0,pitch||-0.75); return 'ok'; }, heartAhead:(dist)=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), x=Math.floor((P.x+fx*(dist||5))/C/5)*5, z=Math.floor((P.z+fz*(dist||5))/C/5)*5; let y=Math.floor(P.y/C)+10; while(y>0&&!solidC(x+2,y-1,z+2)) y--; const id=addBlock(x,y,z,5,NESTH,true,{}); flushDirty(); return JSON.stringify({x,y,z,id}); }, cart:u=>{ if(u){ CART.url=u; cartStart(true); } const b=document.getElementById('adBox'); return JSON.stringify({p:!!CART.p,big:CART.big,playing:!!(CART.p&&CART.p.isPlaying),t:CART.p?+CART.p.currentTime.toFixed(2):-1,vol:CART.p?CART.p.volume:-1,box:b?!b.hidden:null,jsm:typeof JSMpeg}); }, hurt:(n,w)=>{ for(let i=0;i<20&&!SV.bleed;i++){ SV.hp=100; hurt(n,w||'test'); } return JSON.stringify({hp:SV.hp,bleed:SV.bleed,oh:SV.oh}); }, sv:()=>JSON.stringify({hp:+SV.hp.toFixed(1),bleed:SV.bleed,oh:SV.oh,fiber:invCount(FIBER),band:invCount(BANDAGE),syr:invCount(SYRINGE)}), med:m=>{ useMed(m==='b'?BANDAGE:SYRINGE); return __bfTest.sv(); }, mk:(i,t)=>{ medMake(MEDR()[i],t); return __bfTest.sv(); }, nests:()=>JSON.stringify([...NESTS.values()].map(n=>({k:nestKey(n.b),q:n.q?n.q.length:-1,alive:n.alive.length,dead:n.dead,t:+n.t.toFixed(2),d:+Math.hypot((n.b.x+2.5)*C-P.x,(n.b.z+2.5)*C-P.z).toFixed(1),ev:isEvent(),zs:SHEEP.filter(m=>m.zt).length}))), debris:()=>DEBRIS.length, id:n=>MCI(n), xp:n=>{ lvXp(n); return JSON.stringify(lvState()); }, give:(m,n)=>{ if(typeof m==='string') m=MCI(m); const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), bagState:()=>JSON.stringify({bl:SV.bl,hot:HOT.slice(0,9)}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
+window.__bfTest={ biome:()=>biomeAt(P.x,P.z), gfx:(k,t)=>{ if(k){ gqApply(k); settings.gqAuto=false; saveSettings(); } if(t!=null&&typeof setTime==='function') setTime(t,false); return JSON.stringify({w:gqWhich(),soft:uni.uSoftSh.value,vol:uni.uVol.value,sh:uni.uShOn.value,pp:!!PP.on}); }, gq:()=>JSON.stringify({w:gqWhich(),auto:settings.gqAuto,lite:!!settings.lite,lc:document.body.classList.contains('lite'),gpu:gpuName(),vd:vdChunks(),pr:settings.pr}), nestT:v=>{ for(const n of NESTS.values()) n.t=v; return NESTS.size; }, nestView:(back,up,pitch)=>{ const n=[...NESTS.values()][0]; if(!n) return 'none'; const cx=(n.b.x+2.5)*C, cz=(n.b.z+2.5)*C; __bfTest.tp(cx,cz+(back||6),up||5); __bfTest.look(0,pitch||-0.75); return 'ok'; }, heartAhead:(dist)=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), x=Math.floor((P.x+fx*(dist||5))/C/5)*5, z=Math.floor((P.z+fz*(dist||5))/C/5)*5; let y=Math.floor(P.y/C)+10; while(y>0&&!solidC(x+2,y-1,z+2)) y--; const id=addBlock(x,y,z,5,NESTH,true,{}); flushDirty(); return JSON.stringify({x,y,z,id}); }, cart:u=>{ if(u){ CART.url=u; cartStart(true); } const b=document.getElementById('adBox'); return JSON.stringify({p:!!CART.p,big:CART.big,playing:!!(CART.p&&CART.p.isPlaying),t:CART.p?+CART.p.currentTime.toFixed(2):-1,vol:CART.p?CART.p.volume:-1,box:b?!b.hidden:null,jsm:typeof JSMpeg}); }, hurt:(n,w)=>{ for(let i=0;i<20&&!SV.bleed;i++){ SV.hp=100; hurt(n,w||'test'); } return JSON.stringify({hp:SV.hp,bleed:SV.bleed,oh:SV.oh}); }, sv:()=>JSON.stringify({hp:+SV.hp.toFixed(1),bleed:SV.bleed,oh:SV.oh,fiber:invCount(FIBER),band:invCount(BANDAGE),syr:invCount(SYRINGE)}), med:m=>{ useMed(m==='b'?BANDAGE:SYRINGE); return __bfTest.sv(); }, mk:(i,t)=>{ medMake(MEDR()[i],t); return __bfTest.sv(); }, nests:()=>JSON.stringify([...NESTS.values()].map(n=>({k:nestKey(n.b),q:n.q?n.q.length:-1,alive:n.alive.length,dead:n.dead,t:+n.t.toFixed(2),d:+Math.hypot((n.b.x+2.5)*C-P.x,(n.b.z+2.5)*C-P.z).toFixed(1),ev:isEvent(),zs:SHEEP.filter(m=>m.zt).length}))), debris:()=>DEBRIS.length, id:n=>MCI(n), xp:n=>{ lvXp(n); return JSON.stringify(lvState()); }, give:(m,n)=>{ if(typeof m==='string') m=MCI(m); const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), bagState:()=>JSON.stringify({bl:SV.bl,hot:HOT.slice(0,9)}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
   find:b=>{ let best=null, bd=1e9; for(let z=40;z<WSZ-40;z+=12)for(let x=40;x<WSZ-40;x+=12){ if(biomeAt(x,z)!==b) continue; const d=Math.hypot(x-P.x,z-P.z); if(d<bd){ bd=d; best=[x,z]; } } return best; },
   tp:(x,z,up)=>{ if(V) exitVehicle(); const cx2=Math.floor(x/C), cz2=Math.floor(z/C); P.x=x; P.z=z; P.y=Math.max(WATER,(deepOn()?terrainH(cx2,cz2):terrainCells(cx2,cz2)*C))+(up||3); P.vx=P.vy=P.vz=0; P.fly=true; return [P.x,P.y,P.z]; },
   look:(yaw,pitch)=>{ P.yaw=yaw; P.pitch=pitch; }, wx:w=>{ setWeather(w); ENV.cur=w; const W=WEATHERS[w]; for(const k of ['cl','dark','rain','fog']) ENV.mix[k]=W[k]||0; }, time:t=>setTime(t,false), alt:a=>{ P.fly=true; P.y=WATER+a; P.vy=0; return [P.x,P.y,P.z,GENV,GM]; }, vd:n=>{ settings.vdc=n; applyVD(); }, cld:q=>{ settings.cld=q; }, sky:()=>sky, pp:()=>PP, save:()=>{ save(); return CUR&&CUR.id; }, mci:n=>MCI(n) };
