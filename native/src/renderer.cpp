@@ -786,6 +786,11 @@ static void V3(unsigned p, const char* n, const glm::vec3& v) { glUniform3f(U(p,
 bool Renderer::init() {
   glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &g_fragUnits); if (const char* e = std::getenv("PGE_FRAG_UNITS")) g_fragUnits = std::atoi(e);   // tests: a card with fewer
   softOk_ = g_fragUnits >= 18;
+  // a software driver (no graphics card: llvmpipe, SwiftShader, Microsoft's) can't run the heavy light at a playable speed (and Mesa 24 on
+  // Windows stalls under it): there they start off, like a weak graphics setting (a game or the editor can turn them back on)
+  { const char* r = (const char*)glGetString(GL_RENDERER); std::string rn = r ? r : ""; for (auto& c : rn) c = (char)std::tolower((unsigned char)c);
+    softwareGL_ = rn.find("llvmpipe") != std::string::npos || rn.find("softpipe") != std::string::npos || rn.find("swiftshader") != std::string::npos || rn.find("software") != std::string::npos || rn.find("gdi generic") != std::string::npos;
+    if (softwareGL_) { quality.softShadows = false; quality.contactShadows = false; quality.volumetric = false; } }
   std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN, voxFs = std::string(VOX_FS_HEAD) + lightLib() + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + lightLib() + WAT_FS_MAIN;
   std::string litVs = std::string(SKIN_LIB) + LIT_VS_MAIN, depthVs = std::string(SKIN_LIB) + DEPTH_VS_MAIN;
   lit_ = compile(litVs.c_str(), litFs.c_str(), "lit"); vox_ = compile(VOX_VS, voxFs.c_str(), "voxels"); wat_ = compile(VOX_VS, watFs.c_str(), "water"); flat_ = compile(FLAT_VS, FLAT_FS, "flat"); depth_ = compile(depthVs.c_str(), DEPTH_FS, "depth"); vdepth_ = compile(VDEPTH_VS, VDEPTH_FS, "voxel depth"); idp_ = compile(depthVs.c_str(), ID_FS, "id");

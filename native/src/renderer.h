@@ -71,6 +71,7 @@ public:
   // the physical sky's light for a sun direction: the sun's colour after the air, the sky's light on the ground (irradiance), the horizon
   struct AtmoLight { glm::vec3 sunTrans{1}, skyUp{0}, horizon{0}; };
   static AtmoLight atmoLight(glm::vec3 sunDir, float haze = 1);
+  bool softwareGL() const { return softwareGL_; }   // no graphics card: the heavy light starts off
   int lodDraws = 0, occluded = 0;   // this frame: draws with fewer triangles, things not drawn because something hides them
   // global illumination (World Settings): light bounced off surfaces, from a grid of probes around the level (each sees the scene
   // around it, a few a frame; twice: the second time with the light the first time gave, two bounces). How far it has got: done / total
@@ -108,7 +109,7 @@ private:
   int vfxParticles_ = 0;
   unsigned sky_ = 0;   // the sky behind everything (world.setSky skyTop / sun / moon / stars)
   unsigned postVao_ = 0, ssao_ = 0, aoBlur_ = 0, bloomPre_ = 0, bloomDown_ = 0, bloomUp_ = 0, compose_ = 0;
-  glm::mat4 casc_[4]; float split_[4] = {0, 0, 0, 0}, texel_[4] = {0, 0, 0, 0}, depthR_[4] = {1, 1, 1, 1}; int cascN_ = 0; unsigned rawSampler_ = 0, volFog_ = 0, volApply_ = 0; bool softOk_ = false;
+  glm::mat4 casc_[4]; float split_[4] = {0, 0, 0, 0}, texel_[4] = {0, 0, 0, 0}, depthR_[4] = {1, 1, 1, 1}; int cascN_ = 0; unsigned rawSampler_ = 0, volFog_ = 0, volApply_ = 0; bool softOk_ = false; bool softwareGL_ = false;
   static constexpr float ATMO_K = 8.f;   // the physical sky's brightness for a sun of 1 (one bounce only: what more bounces would add)
   AtmoLight atmo_; glm::vec3 atmoD_{0, -2, 0}; float atmoHaze_ = -1;
   void ensurePost(int w, int h);
