@@ -9,6 +9,12 @@ on:
     branches: [main]
     paths: ['native/web/**', 'native/CMakeLists.txt', 'games/blockfall/web/**', '.github/workflows/blockfall-pge.yml']
   workflow_dispatch:
+    inputs:
+      test_on:
+        description: 'Where the play test runs: the cloud (software OpenGL, slow) or the owner''s PC (its GPU; it must be on, with the runner started)'
+        type: choice
+        options: [cloud, my-pc]
+        default: cloud
 
 permissions:
   contents: write
@@ -73,6 +79,36 @@ jobs:
           cd ../../..
           cp native/THIRD_PARTY.md "$D/" 2>/dev/null || true
           ls -la "$D" "$D/runtime"
+
+      - name: Zip
+        shell: bash
+        run: |
+          mkdir -p dist
+          (cd out && 7z a -tzip ../dist/BLOCKFALL3001-PremiumEngine-Windows.zip "BLOCKFALL 3001 - Premium Engine" > /dev/null)
+          ls -la dist
+          echo "$GAME_VER" > dist/game_ver.txt; echo "$ENGINE_VER" > dist/engine_ver.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blockfall-pge-windows
+          path: dist
+
+  # ---- the play test in the cloud: software OpenGL (the runner has no GPU)
+  test-cloud:
+    needs: windows
+    if: github.event_name != 'workflow_dispatch' || inputs.test_on != 'my-pc'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: blockfall-pge-windows
+          path: dist
+      - name: Unzip
+        shell: bash
+        run: mkdir -p out && 7z x dist/BLOCKFALL3001-PremiumEngine-Windows.zip -oout -y > /dev/null && ls out
 
       - name: Software OpenGL for the test machine (the CI runner has no GPU)
         shell: bash
@@ -144,23 +180,59 @@ jobs:
           name: blockfall-pge-selftest
           path: selftest
 
-      - name: Zip
-        shell: bash
-        run: |
-          mkdir -p dist
-          (cd out && 7z a -tzip ../dist/BLOCKFALL3001-PremiumEngine-Windows.zip "BLOCKFALL 3001 - Premium Engine" > /dev/null)
-          ls -la dist
-
-      - uses: actions/upload-artifact@v4
+  # ---- the play test on the owner's PC (a self-hosted runner labelled premium-pc): its real GPU, a few minutes
+  test-my-pc:
+    needs: windows
+    if: github.event_name == 'workflow_dispatch' && inputs.test_on == 'my-pc'
+    runs-on: [self-hosted, Windows, premium-pc]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
         with:
           name: blockfall-pge-windows
           path: dist
+      - name: Plays on this PC (the menus, a new world, walking, breaking, building)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -Recurse -Force out, selftest -ErrorAction SilentlyContinue
+          Expand-Archive dist/BLOCKFALL3001-PremiumEngine-Windows.zip -DestinationPath out
+          New-Item -ItemType Directory selftest | Out-Null
+          $drive = @(
+            "until document.querySelector('#bigLogo.reveal') ~900", 'shot menu', 'clickel #mPlay', 'wait 30', 'clickel #wNew', 'wait 30', 'shot newworld', 'clickel #wCreate',
+            "until !document.getElementById('hud').hidden ~1500", "until !document.getElementById('lore').hidden ~600", 'shot intro', 'key Enter', "until document.getElementById('lore').hidden ~200",
+            'wait 10', 'click 400 225', 'wait 20', 'key KeyW down', 'wait 40', 'key KeyW up', 'mdown 400 225 0', 'wait 80', 'mup 400 225 0', 'rclick 400 225', 'wait 10', 'shot play',
+            'key KeyE', 'wait 20', 'shot inventory', 'key Escape', 'wait 20', 'key Escape', 'wait 20', 'shot pause', 'quit')
+          Set-Content -Path selftest/play.drive -Value $drive -Encoding utf8
+          $exe = Join-Path $PWD 'out/BLOCKFALL 3001 - Premium Engine/BLOCKFALL 3001.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--size','800x450','--drive',"`"$PWD/selftest/play.drive`"",'--log',"`"$PWD/selftest/log.txt`"" -PassThru
+          if (-not $p.WaitForExit(900000)) { $p.Kill(); Write-Host 'the game did not finish in 15 minutes' }
+          Get-Content selftest/play.drive.log -ErrorAction SilentlyContinue
+          $log = Get-Content selftest/play.drive.log -Raw
+          foreach ($k in "until ok: document.querySelector('#bigLogo.reveal')", "until ok: !document.getElementById('hud').hidden") { if (-not $log.Contains($k)) { throw "missing: $k" } }
+          if ($log -notmatch '(?m)^quit') { throw 'the test did not reach the end' }
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blockfall-pge-selftest-my-pc
+          path: selftest
 
-      # Premium Games installs / updates the game from games/blockfall/dist (version.json)
+  # ---- Premium Games installs / updates the game from games/blockfall/dist (version.json), once a play test passed
+  publish:
+    needs: [windows, test-cloud, test-my-pc]
+    if: always() && needs.windows.result == 'success' && (needs.test-cloud.result == 'success' || needs.test-my-pc.result == 'success') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: blockfall-pge-windows
+          path: dist
       - name: Publish to games/blockfall/dist
-        if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
+          GAME_VER=$(cat dist/game_ver.txt); ENGINE_VER=$(cat dist/engine_ver.txt)
           Z=dist/BLOCKFALL3001-PremiumEngine-Windows.zip
           SHA=$(sha256sum "$Z" | cut -d' ' -f1); SIZE=$(stat -c %s "$Z")
           cp "$Z" /tmp/bf.zip
