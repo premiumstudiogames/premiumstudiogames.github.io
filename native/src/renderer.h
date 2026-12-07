@@ -108,7 +108,7 @@ private:
   int vfxParticles_ = 0;
   unsigned sky_ = 0;   // the sky behind everything (world.setSky skyTop / sun / moon / stars)
   unsigned postVao_ = 0, ssao_ = 0, aoBlur_ = 0, bloomPre_ = 0, bloomDown_ = 0, bloomUp_ = 0, compose_ = 0;
-  glm::mat4 casc_[4]; float split_[4] = {0, 0, 0, 0}, texel_[4] = {0, 0, 0, 0}, depthR_[4] = {1, 1, 1, 1}; int cascN_ = 0; unsigned rawSampler_ = 0, volFog_ = 0, volApply_ = 0;
+  glm::mat4 casc_[4]; float split_[4] = {0, 0, 0, 0}, texel_[4] = {0, 0, 0, 0}, depthR_[4] = {1, 1, 1, 1}; int cascN_ = 0; unsigned rawSampler_ = 0, volFog_ = 0, volApply_ = 0; bool softOk_ = false;
   static constexpr float ATMO_K = 8.f;   // the physical sky's brightness for a sun of 1 (one bounce only: what more bounces would add)
   AtmoLight atmo_; glm::vec3 atmoD_{0, -2, 0}; float atmoHaze_ = -1;
   void ensurePost(int w, int h);

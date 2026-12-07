@@ -80,7 +80,11 @@ const vec2 POIS[16] = vec2[](vec2(-0.94201624,-0.39906216), vec2(0.94558609,-0.7
   vec2(0.19984126,0.78641367), vec2(0.14383161,-0.14100790));
 // soft shadows that harden where things touch (PCSS, like Unreal's soft shadows / contact hardening): first the blockers
 // round the point (the depth itself, no comparison), how far they are above it sets how wide the filter is; then 16 taps
-uniform sampler2D uShadowRaw; uniform int uPCSS; uniform vec4 uDepthR; uniform float uSoft;
+// (the depth reads take two more texture units: only on graphics cards with more than 16 in a pixel shader, PGE_SOFT)
+#ifdef PGE_SOFT
+uniform sampler2D uShadowRaw; uniform sampler2D uCSDepth;
+#endif
+uniform int uPCSS; uniform vec4 uDepthR; uniform float uSoft;
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }   // interleaved gradient noise (smooth with TAA)
 uniform float uNoiseT;
 float cascadeShadow(int i, vec3 P, vec3 N){
@@ -90,6 +94,7 @@ float cascadeShadow(int i, vec3 P, vec3 N){
   vec2 tile = vec2(float(i % 2), float(i / 2)) * 0.5; float ts = 1.0 / float(textureSize(uShadow, 0).x);
   float ang = ign(gl_FragCoord.xy + uNoiseT) * 6.2831853; mat2 R = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));
   float rad = 3.2;   // texels (of one cascade's half of the atlas: ts * 2)
+#ifdef PGE_SOFT
   if(uPCSS == 1){
     float search = clamp(uSoft * 12.0 / uTexel[i], 2.0, 24.0), bs = 0.0, bn = 0.0;
     for(int k = 0; k < 12; k++){ vec2 uv = clamp(c.xy + R * POIS[k] * search * ts * 2.0, vec2(ts), vec2(1.0 - ts));
@@ -97,13 +102,17 @@ float cascadeShadow(int i, vec3 P, vec3 N){
     if(bn < 0.5) return 1.0;   // nothing above it: in the light
     float dz = (c.z - bs / bn) * uDepthR[i];   // metres from what throws the shadow down to here
     rad = clamp(dz * uSoft / uTexel[i], 1.5, 24.0); }
+#endif
   float s = 0.0;
   for(int k = 0; k < 16; k++){ vec2 uv = clamp(c.xy + R * POIS[k] * rad * ts * 2.0, vec2(ts), vec2(1.0 - ts)); s += texture(uShadow, vec3(tile + uv * 0.5, c.z - 0.0004)); }
   s /= 16.0; return s * s * (3.0 - 2.0 * s); }   // a little more contrast at the edges (they read as softer, not blurred)
 // contact shadows (like Unreal's): a short ray towards the sun through the depth of the pass before, for the small things
 // the shadow map is too coarse for (blocks touching, grass, feet on the floor, the gaps under objects)
-uniform sampler2D uCSDepth; uniform int uHasCS; uniform vec2 uCSProj; uniform float uCSLen; uniform mat4 uCSVP;
+uniform int uHasCS; uniform vec2 uCSProj; uniform float uCSLen; uniform mat4 uCSVP;
 float contactShadow(vec3 P, vec3 N){
+#ifndef PGE_SOFT
+  return 1.0;
+#else
   if(uHasCS == 0 || uHasSun == 0) return 1.0;
   vec3 L = normalize(-uSunDir); float dist = dot(P - uCam, uCamFwd); if(dist > 60.0) return 1.0;
   float len = uCSLen * clamp(dist * 0.04, 0.35, 1.0), j = ign(gl_FragCoord.xy + uNoiseT * 1.7); vec3 o = P + N * (0.006 + dist * 0.0012);
@@ -113,7 +122,9 @@ float contactShadow(vec3 P, vec3 N){
     float zs = texture(uCSDepth, sc.xy).r; if(zs >= 1.0) continue; float sceneD = uCSProj.y / (zs * 2.0 - 1.0 + uCSProj.x);
     float diff = cc.w - sceneD, th = 0.06 + cc.w * 0.012;
     if(diff > 0.01 + cc.w * 0.0015 && diff < th){ occ = 1.0 - smoothstep(0.55, 1.0, t); break; } }
-  float edge = smoothstep(60.0, 40.0, dist); return 1.0 - occ * edge; }
+  float edge = smoothstep(60.0, 40.0, dist); return 1.0 - occ * edge;
+#endif
+}
 float shadowAt(vec3 P, vec3 N){
   float cs = contactShadow(P, N);
   if(uHasShadow==0) return cs; float d = dot(P - uCam, uCamFwd);
@@ -762,6 +773,10 @@ static unsigned compileOr(const std::string& vs, const std::string& fs, std::str
   int ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok); if (!ok && err.empty()) { char buf[4096]; glGetProgramInfoLog(p, 4096, nullptr, buf); err = buf; }
   glDeleteShader(a); glDeleteShader(b); if (!ok) { glDeleteProgram(p); return 0; } return p;
 }
+// the lighting library: with soft shadows' and contact shadows' depth reads where the card has the texture units for them
+static int g_fragUnits = 16;
+static int mgSamplers(const std::string& d) { int n = 0; for (size_t k = d.find("sampler"); k != std::string::npos; k = d.find("sampler", k + 7)) n++; return n; }
+static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + LIGHT_LIB; }
 static std::string withDefine(std::string src) { size_t e = src.find('\n'); src.insert(e + 1, "#define MATG 1\n"); return src; }
 static glm::vec3 lin(glm::vec3 c) { for (int i = 0; i < 3; i++) c[i] = c[i] <= 0.04045f ? c[i] / 12.92f : std::pow((c[i] + 0.055f) / 1.055f, 2.4f); return c; }
 static int U(unsigned p, const char* n) { return glGetUniformLocation(p, n); }
@@ -769,7 +784,9 @@ static void M4(unsigned p, const char* n, const glm::mat4& m) { glUniformMatrix4
 static void V3(unsigned p, const char* n, const glm::vec3& v) { glUniform3f(U(p, n), v.x, v.y, v.z); }
 
 bool Renderer::init() {
-  std::string litFs = std::string(LIT_FS_HEAD) + LIGHT_LIB + LIT_FS_MAIN, voxFs = std::string(VOX_FS_HEAD) + LIGHT_LIB + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + LIGHT_LIB + WAT_FS_MAIN;
+  glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &g_fragUnits); if (const char* e = std::getenv("PGE_FRAG_UNITS")) g_fragUnits = std::atoi(e);   // tests: a card with fewer
+  softOk_ = g_fragUnits >= 18;
+  std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN, voxFs = std::string(VOX_FS_HEAD) + lightLib() + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + lightLib() + WAT_FS_MAIN;
   std::string litVs = std::string(SKIN_LIB) + LIT_VS_MAIN, depthVs = std::string(SKIN_LIB) + DEPTH_VS_MAIN;
   lit_ = compile(litVs.c_str(), litFs.c_str(), "lit"); vox_ = compile(VOX_VS, voxFs.c_str(), "voxels"); wat_ = compile(VOX_VS, watFs.c_str(), "water"); flat_ = compile(FLAT_VS, FLAT_FS, "flat"); depth_ = compile(depthVs.c_str(), DEPTH_FS, "depth"); vdepth_ = compile(VDEPTH_VS, VDEPTH_FS, "voxel depth"); idp_ = compile(depthVs.c_str(), ID_FS, "id");
   glGenTextures(1, &boneTex_); glBindTexture(GL_TEXTURE_2D, boneTex_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -1081,7 +1098,7 @@ const Renderer::MgProg* Renderer::mgProg(const DrawItem& it) {
   if (!it.mg) return nullptr; auto q = mgProgs_.find(it.mg->key); if (q != mgProgs_.end()) return q->second.bad ? nullptr : &q->second;
   if (mgBudget_ <= 0) return nullptr; mgBudget_--;   // a level with many new graphs doesn't stop for seconds: a few a frame
   const MgCompiled& c = *it.mg; MgProg P; std::string vsEnv = "uniform vec3 uCam; uniform float uMTime;\n";
-  std::string vs = withDefine(std::string(SKIN_LIB) + vsEnv + c.decl + c.vs + LIT_VS_MAIN), fs = withDefine(std::string(LIT_FS_HEAD) + LIGHT_LIB + "uniform float uMTime; uniform mat4 uModel; uniform int uMgTrans;\n" + c.decl + c.fs + LIT_FS_MAIN);
+  std::string vs = withDefine(std::string(SKIN_LIB) + vsEnv + c.decl + c.vs + LIT_VS_MAIN), fs = withDefine(std::string(LIT_FS_HEAD) + lightLib(mgSamplers(c.decl)) + "uniform float uMTime; uniform mat4 uModel; uniform int uMgTrans;\n" + c.decl + c.fs + LIT_FS_MAIN);
   P.lit = compileOr(vs, fs, P.error);
   if (P.lit) { std::string dvs = std::string(SKIN_LIB) + vsEnv + c.decl + c.vs + MG_DEPTH_VS_MAIN, dfs = std::string(MG_DEPTH_FS_HEAD) + c.decl + c.fs + MG_DEPTH_FS_MAIN; P.depth = compileOr(dvs, dfs, P.error); }
   if (!P.lit || !P.depth) { if (P.lit) glDeleteProgram(P.lit); P.lit = P.depth = 0; P.bad = true; logMsg("error: a material graph's shader did not build: " + P.error, LogKind::Error); }
@@ -1182,7 +1199,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       glm::vec3 hf = glm::normalize(glm::vec3(camFwd.x, 0, camFwd.z) + glm::vec3(1e-4f, 0, 0)); fogLin = atmoSky(glm::normalize(hf + glm::vec3(0, 0.04f, 0)), atmoSunD, f.world.haze) * atmoSunCol * ATMO_K;
       if (giCapturing_) bgLin = atmoSkyE * f.world.ambient / 3.14159265f; }
     // contact shadows: from the depth of the pass before (drawn for them if nothing else wants it); a perspective camera with a sun
-    bool csOn = lit && quality.contactShadows && sunL && !capturing_ && !giCapturing_ && camJ.proj[3][3] == 0;
+    bool csOn = softOk_ && lit && quality.contactShadows && sunL && !capturing_ && !giCapturing_ && camJ.proj[3][3] == 0;
     float noiseT = taa ? (float)(post_.frame % 16) : 0.f;
     bool pre = false; int ssUse = 0;   // the pass before (depth, normals); what this pass takes from the screen space rays (1 reflections, 2 bounced light)
     auto common = [&](unsigned p) {
@@ -1202,7 +1219,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       glUniform1i(U(p, "uCascades"), cascN_); if (cascN_) { glUniformMatrix4fv(U(p, "uCasc"), cascN_, GL_FALSE, glm::value_ptr(casc_[0]));
         glUniform4f(U(p, "uSplit"), split_[0], split_[1], split_[2], split_[3]); glUniform4f(U(p, "uTexel"), texel_[0], texel_[1], texel_[2], texel_[3]);
         glUniform4f(U(p, "uDepthR"), depthR_[0], depthR_[1], depthR_[2], depthR_[3]); }
-      { bool soft = quality.softShadows && !capturing_ && !giCapturing_ && f.world.shadowSoftness > 0 && hasShadow;   // soft shadows: the same shadow texture read as depth
+      { bool soft = softOk_ && quality.softShadows && !capturing_ && !giCapturing_ && f.world.shadowSoftness > 0 && hasShadow;   // soft shadows: the same shadow texture read as depth
         glUniform1i(U(p, "uPCSS"), soft ? 1 : 0); glUniform1f(U(p, "uSoft"), 0.012f * f.world.shadowSoftness); glUniform1i(U(p, "uShadowRaw"), 18); glUniform1f(U(p, "uNoiseT"), noiseT);
         glActiveTexture(GL_TEXTURE18); glBindTexture(GL_TEXTURE_2D, giCapturing_ ? giShadowTex_ : shadowTex_); glBindSampler(18, rawSampler_);
         bool cs = csOn && !pre && P.preDepth; glUniform1i(U(p, "uHasCS"), cs ? 1 : 0); glUniform1i(U(p, "uCSDepth"), 19);
