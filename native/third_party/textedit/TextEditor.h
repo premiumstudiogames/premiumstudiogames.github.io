@@ -20,6 +20,9 @@ public:
 	TextEditor();
 	~TextEditor();
 
+	// Premium Engine: the debugger's marks. Lines are 1-based. A click left of the line numbers sets mGutterClick (the line, else -1).
+	std::unordered_set<int> mBreakpointLines; int mDebugLine = -1; int mGutterClick = -1;
+
 	enum class PaletteId
 	{
 		Dark, Light, Mariana, RetroBlue
@@ -423,7 +426,7 @@ private:
 	bool mScrollToTop = false;
 
 	float mTextStart = 20.0f; // position (in pixels) where a code line starts relative to the left of the TextEditor.
-	int mLeftMargin = 10;
+	int mLeftMargin = 22;   // room for breakpoint dots (Premium Engine)
 	ImVec2 mCharAdvance;
 	float mCurrentSpaceHeight = 20.0f;
 	float mCurrentSpaceWidth = 20.0f;

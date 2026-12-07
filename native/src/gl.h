@@ -31,6 +31,8 @@
   X(PFNGLGETQUERYOBJECTUIVPROC, glGetQueryObjectuiv) \
   X(PFNGLENDQUERYPROC, glEndQuery) \
   X(PFNGLBEGINQUERYPROC, glBeginQuery) \
+  X(PFNGLQUERYCOUNTERPROC, glQueryCounter) \
+  X(PFNGLGETQUERYOBJECTUI64VPROC, glGetQueryObjectui64v) \
   X(PFNGLDELETEQUERIESPROC, glDeleteQueries) \
   X(PFNGLGENQUERIESPROC, glGenQueries) \
   X(PFNGLDRAWELEMENTSINSTANCEDPROC, glDrawElementsInstanced) \
@@ -137,6 +139,8 @@ PGE_GL_FUNCS(PGE_GL_DECL)
 #define glGetQueryObjectuiv pge_glGetQueryObjectuiv
 #define glEndQuery pge_glEndQuery
 #define glBeginQuery pge_glBeginQuery
+#define glQueryCounter pge_glQueryCounter
+#define glGetQueryObjectui64v pge_glGetQueryObjectui64v
 #define glDeleteQueries pge_glDeleteQueries
 #define glGenQueries pge_glGenQueries
 #define glDrawElementsInstanced pge_glDrawElementsInstanced

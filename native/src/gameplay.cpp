@@ -408,6 +408,7 @@ void Game::drawGameplay(Frame& f) const {
 std::string Game::gameplay(const std::string& op, const std::string& a, const std::string& b) {
   if (!phys_) return "";
   if (op.compare(0, 3, "vfx") == 0) return vfxOp(op, a, b);
+  if (op == "stat") { unsigned b = statBit(a); if (a == "none" || a == "off") statMask_ = 0; else if (b) statMask_ ^= b; else return "!stat fps, unit, gpu, scripts, game or none"; return std::to_string(statMask_); }
   if (op == "matParam") {   // an actor's own value of a parameter of its material graph (a number, or a colour: "#rrggbb" / [r, g, b] 0..1)
     Obj* o = get(a); if (!o) return "!no actor \"" + a + "\"";
     json j = json::parse(b, nullptr, false); if (!j.is_object()) return "!bad value"; std::string name = j.value("name", std::string()); const json& v = j.contains("value") ? j["value"] : json();
@@ -573,3 +574,4 @@ std::string Game::vfxOp(const std::string& op, const std::string& a, const std::
   return "";
 }
 }
+namespace pge { unsigned statBit(const std::string& n) { return n == "fps" ? 1 : n == "unit" ? 2 : n == "gpu" ? 4 : n == "scripts" ? 8 : n == "game" ? 16 : 0; } }

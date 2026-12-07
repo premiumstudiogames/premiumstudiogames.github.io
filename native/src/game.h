@@ -43,10 +43,14 @@ void clothRestMesh(const ClothProps& c, MeshData& m);
 void fractureMesh(const MeshData& src, const glm::vec3& scale, int pieces, uint32_t seed, std::vector<MeshData>& out, std::vector<glm::vec3>& centers);
 std::string keyCode(SDL_Scancode sc);              // SDL scancode → "KeyW", "Space", ...
 
+void drawStatOverlay(ImDrawList* dl, float x, float y, float w, float h, unsigned mask);   // prof_overlay.cpp
+unsigned statBit(const std::string& name);   // "fps" 1, "unit" 2, "gpu" 4, "scripts" 8, "game" 16 (0: none)
 class Game : public ScriptWorld {
 public:
   Game(const Project& p, const std::string& levelName);
   ~Game() override;
+  void setDebugger(Debugger* d) { dbg_ = d; }
+  unsigned statMask() const { return statMask_; } void setStatMask(unsigned m) { statMask_ = m; }   // the stat overlays (1 fps, 2 unit, 4 gpu, 8 scripts, 16 game)   // Play in the editor: breakpoints in scripts and Blueprints (before start())
   bool start();
   void event(const SDL_Event& e);                  // keyboard + mouse for the game
   void update(float dt);
@@ -214,6 +218,7 @@ private:
   void walkFrame(float dt);
   Project project_; Level level_;
   std::vector<std::unique_ptr<Obj>> objs_; std::unordered_map<std::string, Obj*> byId_;
+  Debugger* dbg_ = nullptr; unsigned statMask_ = 0;
   std::unique_ptr<Physics> phys_; std::unique_ptr<ScriptHost> scripts_; std::unique_ptr<VoxelWorld> vox_; bool voxHold_ = false, swimming_ = false; glm::vec3 voxHoldPos_{0}; float gravity_ = -9.81f;
   std::string mode_; uint32_t player_ = NO_BODY; float yaw_ = 0, pitch_ = 0; glm::vec3 specPos_{0, 2, 5}, moveDir_{0};
   double time_ = 0; bool restartRequested_ = false, started_ = false;

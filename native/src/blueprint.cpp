@@ -618,10 +618,11 @@ struct Gen {
   std::set<std::string> fnNeeded, fnDone; std::map<std::string, std::string> fnBody;       // exec entries made into functions
   std::set<std::string> topVars; std::set<int> reached; std::vector<std::pair<int, std::string>> stack; std::set<int> pureStack;
   std::set<std::string> customEvents;
-  bool failed = false;
+  bool failed = false, quiet = false;
+  std::map<int, std::vector<std::pair<std::string, std::string>>>* pinsOut = nullptr;   // the debugger: each node's pins as expressions
   Gen(const Blueprint& b, std::vector<BpMessage>& m) : bp(b), msgs(m) {}
 
-  void err(int node, const std::string& en, const std::string& ar, bool error = true) { msgs.push_back({node, en, ar, error}); if (error) failed = true; }
+  void err(int node, const std::string& en, const std::string& ar, bool error = true) { if (quiet) return; msgs.push_back({node, en, ar, error}); if (error) failed = true; }
   const BpNode* N(int id) { auto it = byId.find(id); return it == byId.end() ? nullptr : it->second; }
   std::vector<BpPinDef> pinsOf(const BpNode& n) { return bpPins(bp, n); }
   const BpPinDef* pinOf(const BpNode& n, const std::string& id, std::vector<BpPinDef>& store) { store = pinsOf(n); for (auto& p : store) if (p.id == id) return &p; return nullptr; }
@@ -706,7 +707,10 @@ struct Gen {
       if (n.type == "Function.Return") { std::string outs; for (auto& a : f->outputs) outs += (outs.empty() ? "" : ", ") + std::string("$in(") + a.name + ")"; t = "return [" + outs + "];"; }
       else { t = "{ const __r = __fn_" + bpSanitize(f->name) + "(" + args + ");"; for (size_t k = 0; k < f->outputs.size(); k++) t += " $out(" + f->outputs[k].name + ") = __r[" + std::to_string(k) + "];"; t += " }\n$exec(then)"; } }
     reached.insert(n.id); stack.push_back({n.id, pin});
-    std::string body = expand(n, t, lv);
+    if (pinsOut && !pinsOut->count(n.id)) { auto& v = (*pinsOut)[n.id]; quiet = true;   // what the debugger shows when it stops on this node
+      for (auto& q : pinsOf(n)) { if (q.type == PinType::Exec) continue; if (!q.out) v.push_back({bpPinEn(q.id), in(n, q.id)}); else if (q.code.empty()) v.push_back({bpPinEn(q.id) + " (last)", outVar(n.id, q.id)}); }
+      quiet = false; }
+    std::string body = "/*@bp:" + std::to_string(n.id) + "*/ " + expand(n, t, lv);   // where the debugger can stop (a comment in shipped games)
     stack.pop_back();
     return body;
   }
@@ -727,8 +731,8 @@ std::string pretty(const std::string& code, int base) {
 }
 }
 
-std::string bpCompile(const Blueprint& bp, const std::string& name, std::vector<BpMessage>& msgs) {
-  msgs.clear(); Gen g(bp, msgs);
+std::string bpCompile(const Blueprint& bp, const std::string& name, std::vector<BpMessage>& msgs, std::map<int, std::vector<std::pair<std::string, std::string>>>* pins) {
+  msgs.clear(); Gen g(bp, msgs); g.pinsOut = pins;
   std::vector<const BpNode*> all; std::vector<const BpLink*> allLinks;   // the Event Graph and every function's graph
   for (auto& n : bp.nodes) all.push_back(&n); for (auto& l : bp.links) allLinks.push_back(&l);
   for (auto& f : bp.funcs) { for (auto& n : f.nodes) all.push_back(&n); for (auto& l : f.links) allLinks.push_back(&l); }
@@ -764,7 +768,7 @@ std::string bpCompile(const Blueprint& bp, const std::string& name, std::vector<
   for (const char* one : {"Event.BeginPlay", "Event.Tick", "Event.ActorBeginOverlap", "Event.Hit", "Event.EndPlay", "Event.AnyKey", "Event.AnimationEnd", "Event.MoveFinished",
                           "Event.AnyDamage", "Event.PlayerDamage", "Event.PlayerDeath", "Event.JointBreak", "Event.VehicleEnter", "Event.VehicleExit"})
     if (ev[one].size() > 1) for (size_t i = 1; i < ev[one].size(); i++) g.err(ev[one][i]->id, std::string("Only one ") + bpDef(one)->en + " can be in a Blueprint", std::string("ما يصير أكثر من ") + bpDef(one)->ar + " في البلوبرنت");
-  auto body = [&](const BpNode* n) { return g.execOut(*n, "then", 1); };
+  auto body = [&](const BpNode* n) { return "/*@bp:" + std::to_string(n->id) + "*/ " + g.execOut(*n, "then", 1); };
   auto setOut = [&](const BpNode* n, const std::string& pin, const std::string& value) { return g.outVar(n->id, pin) + " = " + value + ";\n"; };
   std::string fns;
   auto fn = [&](const std::string& head, const std::string& pre, const std::string& b) { fns += head + " {\n" + pre + b + "\n}\n"; };

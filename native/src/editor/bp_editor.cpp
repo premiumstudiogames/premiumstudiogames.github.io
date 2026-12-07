@@ -365,6 +365,14 @@ void BpTab::drawCanvas(Editor& ed, int lang) {
       if (lang == 2 && d) dl->AddText(font, fs * 0.85f * z, {a.x + fs * 1.5f * z, hy + fs * 1.1f * z}, IM_COL32(200, 215, 255, 230), ar(d->ar).c_str());
     }
     dl->AddRect(a, b, bad ? IM_COL32(255, 60, 50, 255) : s ? IM_COL32(245, 166, 35, 255) : warn ? IM_COL32(240, 190, 60, 200) : IM_COL32(10, 10, 10, 200), compact ? r * 1.8f : r, 0, (s || bad) ? 2.2f : 1.f);
+    // the debugger: a breakpoint (red dot), the node it stopped at (yellow, its pins' values under it), nodes that ran just now (glow)
+    { Debugger& D = ed.dbg; bool here = ed.dbgWaiting_ && D.hit.script == id && D.hit.node == n.id;
+      auto rn = D.ran.find({id, n.id}); double since = rn != D.ran.end() && ed.game ? ed.game->time() - rn->second : 1e9;
+      if (!here && since < 0.6) { int al = (int)(220 * (1 - since / 0.6)); dl->AddRect({a.x - 3, a.y - 3}, {b.x + 3, b.y + 3}, IM_COL32(255, 190, 60, al), r + 3, 0, 3.f); }
+      if (here) { dl->AddRect({a.x - 4, a.y - 4}, {b.x + 4, b.y + 4}, IM_COL32(255, 215, 40, 255), r + 4, 0, 4.f);
+        float ty = b.y + 6 * z; for (auto& v : D.hit.locals) { std::string t = v.name + " = " + v.value; ImVec2 ts = font->CalcTextSizeA(fs * 0.9f * z, 1e9f, 0, t.c_str());
+          dl->AddRectFilled({a.x, ty}, {a.x + ts.x + 10 * z, ty + ts.y + 4 * z}, IM_COL32(30, 30, 10, 235), 3); dl->AddText(font, fs * 0.9f * z, {a.x + 5 * z, ty + 2 * z}, IM_COL32(255, 230, 140, 255), t.c_str()); ty += ts.y + 6 * z; } }
+      if (D.hasNode(id, n.id)) { ImVec2 c(a.x + fs * 0.1f * z, a.y + fs * 0.1f * z); dl->AddCircleFilled(c, fs * 0.42f * z, IM_COL32(220, 35, 35, 255)); dl->AddCircle(c, fs * 0.42f * z, IM_COL32(255, 255, 255, 200), 0, 1.5f); } }
     if (bad || warn) { ImVec2 c(b.x - fs * 0.4f * z, a.y - fs * 0.1f * z); dl->AddCircleFilled(c, fs * 0.55f * z, bad ? IM_COL32(220, 40, 30, 255) : IM_COL32(230, 170, 30, 255)); dl->AddText(font, fs * 0.9f * z, {c.x - fs * 0.13f * z, c.y - fs * 0.48f * z}, IM_COL32_WHITE, "!"); }
     // fields (an event's name, a key, a variable)
     float fy = (compact ? 0 : (lang == 2 ? 2.45f : 1.65f)) * fs;
@@ -470,6 +478,7 @@ void BpTab::drawCanvas(Editor& ed, int lang) {
   if (canvasFocus && !otherActive) {
     bool ctrl = io.KeyCtrl;
     if (ImGui::IsKeyPressed(ImGuiKey_Delete) && !sel.empty()) { deleteSel(); commit(ed); }
+    if (ImGui::IsKeyPressed(ImGuiKey_F9, false) && !sel.empty()) { for (int s2 : sel) if (const BpNode* bn = bp.node(s2)) { const BpNodeDef* d = bpDef(bn->type); if (d && d->kind != BpNodeDef::Pure && d->kind != BpNodeDef::Comment) ed.dbg.toggleNode(id, s2); } ed.saveBreakpoints(); }
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_A)) { sel.clear(); for (auto& n : G().nodes) sel.insert(n.id); }
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_C) && !sel.empty()) copySel();
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_X) && !sel.empty()) { copySel(); deleteSel(); commit(ed); }
@@ -486,6 +495,8 @@ void BpTab::drawCanvas(Editor& ed, int lang) {
   if (ImGui::BeginPopup("bpNodeCtx")) {
     bool one = sel.size() == 1; BpNode* n = one ? bp.node(*sel.begin()) : nullptr;
     if (n && n->type == "Comment") { std::string t = n->values.value("Text", std::string()); ImGui::SetNextItemWidth(fs * 16); if (ImGui::InputText("##ct", &t)) n->values["Text"] = t; if (ImGui::IsItemDeactivatedAfterEdit()) commit(ed); }
+    { const BpNodeDef* d = n ? bpDef(n->type) : nullptr; if (n && d && d->kind != BpNodeDef::Pure && d->kind != BpNodeDef::Comment) {
+        if (ImGui::MenuItem(ed.dbg.hasNode(id, n->id) ? "Remove Breakpoint" : "Add Breakpoint", "F9")) { ed.dbg.toggleNode(id, n->id); ed.saveBreakpoints(); } ImGui::Separator(); } }
     if (ImGui::MenuItem("Delete", "Del")) { deleteSel(); commit(ed); }
     if (ImGui::MenuItem("Duplicate", "Ctrl+D")) { copySel(); if (n) { if (pasteAt({n->x + 32, n->y + 32})) commit(ed); } else if (pasteAt(mw)) commit(ed); }
     if (ImGui::MenuItem("Copy", "Ctrl+C")) copySel();

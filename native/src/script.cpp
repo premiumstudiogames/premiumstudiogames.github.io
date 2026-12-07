@@ -16,6 +16,8 @@
 #include "models.h"
 #include "project.h"
 #include <nlohmann/json.hpp>
+#include "debugger.h"
+#include "profiler.h"
 
 // text form of binary data (a saved block world sent over the network)
 static std::string base64Encode(const std::string& in) { static const char* T = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; std::string out; out.reserve((in.size() + 2) / 3 * 4);
@@ -37,6 +39,26 @@ std::string keyAlias(const std::string& k0) {
   auto it = M.find(l); return it != M.end() ? it->second : k;
 }
 
+// the debugger's look at a value: short, one level of an object or array
+static const char* DBG_JS = R"JS(
+globalThis.__dbgShow = function (v, deep) {
+  const t = typeof v;
+  if (v === null) return 'null'; if (t === 'undefined') return 'undefined';
+  if (t === 'string') return deep ? JSON.stringify(v.length > 60 ? v.slice(0, 60) + '…' : v) : JSON.stringify(v.length > 300 ? v.slice(0, 300) + '…' : v);
+  if (t === 'number' || t === 'boolean' || t === 'bigint') return String(v);
+  if (t === 'function') return 'function ' + (v.name || '');
+  if (t === 'symbol') return String(v);
+  try {
+    if (v.isPlayer) return 'the player';
+    if (v.id !== undefined && v.name !== undefined && v.type !== undefined && v.position) return v.type + ' "' + v.name + '"';
+    if (typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number' && Object.keys(v).length <= 4) return '(' + [v.x, v.y, v.z].map(n => +n.toFixed(3)).join(', ') + ')';
+    if (deep) return Array.isArray(v) ? '[' + v.length + ' items]' : '{…}';
+    if (Array.isArray(v)) return '[' + v.slice(0, 8).map(x => __dbgShow(x, 1)).join(', ') + (v.length > 8 ? ', … ' + v.length + ' items' : '') + ']';
+    if (v instanceof Map) return 'Map(' + v.size + ')'; if (v instanceof Set) return 'Set(' + v.size + ')';
+    const k = Object.keys(v); return '{' + k.slice(0, 8).map(x => x + ': ' + __dbgShow(v[x], 1)).join(', ') + (k.length > 8 ? ', … ' + k.length + ' keys' : '') + '}';
+  } catch (e) { return '?'; }
+};
+)JS";
 static const char* PRELUDE = R"JS(
 "use strict";
 const __n = globalThis.__n;
@@ -133,6 +155,8 @@ const net = { host(o) { return __n.net('host', JSON.stringify(o || {}), '') === 
   get state() { return JSON.parse(__n.net('state', '', '')); }, get role() { return this.state.role; }, get id() { return this.state.id; }, get peers() { return this.state.peers; },
   get connected() { return this.state.connected; }, get error() { return this.state.error; } };
 globalThis.net = net;
+// debug.stat('unit'): the stat overlays (fps, unit, gpu, scripts, game; 'none' hides them) - toggles like Unreal's stat commands
+globalThis.debug = { stat(n) { const r = __n.gp('stat', String(n || ''), ''); if (r && r[0] === '!') __n.log('warning: debug.stat: ' + r.slice(1)); } };
 function __api(id) {
   if (!id) return null; if (id === '@player') return __player;
   let a = __apis.get(id); if (a) return a;
@@ -443,7 +467,7 @@ static const char* EVENTS[EV_COUNT] = {"onStart", "onUpdate", "onOverlap", "onHi
 
 struct Behaviour { std::string actor, actorName, script; JSValue obj; bool ev[EV_COUNT]; bool alive = true; };
 struct ScriptHost::Impl {
-  JSRuntime* rt = nullptr; JSContext* ctx = nullptr; ScriptWorld* w = nullptr;
+  JSRuntime* rt = nullptr; JSContext* ctx = nullptr; ScriptWorld* w = nullptr; Debugger* dbg = nullptr; std::string stopMsg;
   std::vector<Behaviour> b; std::chrono::steady_clock::time_point deadline;
   JSValue make = JS_UNDEFINED, api = JS_UNDEFINED, info = JS_UNDEFINED;
 };
@@ -461,6 +485,45 @@ static std::string errorText(JSContext* c) {
   return msg;
 }
 
+// ---- the debugger: is this a place to stop? (a breakpoint, or the next line of a step); stopped: the editor runs till Continue
+static std::string dbgCall(JSContext* c, JSValueConst fn, const std::string& code) {
+  JSValue arg = JS_NewStringLen(c, code.data(), code.size()); JSValue r = JS_Call(c, fn, JS_UNDEFINED, 1, &arg); JS_FreeValue(c, arg);
+  std::string out; if (JS_IsException(r)) { JSValue e = JS_GetException(c); out = "!" + S(c, e); JS_FreeValue(c, e); } else out = S(c, r); JS_FreeValue(c, r); return out; }
+static int dbgDepth(const std::string& stack) { int n = 0; size_t p = 0; while ((p = stack.find("\n", p)) != std::string::npos) { n++; p++; } return n; }
+static JSValue dbgHook(JSContext* c, JSValueConst, int argc, JSValueConst* a, int magic) {
+  auto* d = (ScriptHost::Impl*)JS_GetRuntimeOpaque(JS_GetRuntime(c)); Debugger* g = d ? d->dbg : nullptr; if (!g || argc < 3) return JS_UNDEFINED;
+  if (g->paused) return JS_UNDEFINED;   // a watch or the console while stopped: no stop inside the stop
+  std::string script = S(c, a[0]); int at = (int)D(c, a[1]); bool node = magic == 1;
+  if (node) g->ran[{script, at}] = d->w ? d->w->time() : 0;
+  bool bp = node ? g->hasNode(script, at) : g->hasLine(script, at);
+  if (!bp && g->step == DbgAction::Continue) return JS_UNDEFINED;
+  std::string stack = dbgCall(c, a[2], "new Error().stack"); int depth = dbgDepth(stack);
+  if (!bp && ((g->step == DbgAction::StepOver && depth > g->stepDepth) || (g->step == DbgAction::StepOut && depth >= g->stepDepth))) return JS_UNDEFINED;
+  DbgHit h; h.script = script; (node ? h.node : h.line) = at;
+  { std::string act = dbgCall(c, a[2], "typeof self !== 'undefined' && self && self.name ? self.name : ''"); if (!act.empty() && act[0] != '!') h.actor = act; }
+  // the call stack, the debugger's own frames left out
+  { std::vector<std::string> fr; size_t p = 0; while (p < stack.size()) { size_t e = stack.find('\n', p); if (e == std::string::npos) e = stack.size(); std::string l = stack.substr(p, e - p); p = e + 1;
+      size_t k = l.find("at "); if (k == std::string::npos) continue; l = l.substr(k + 3); if (l.find("<eval>") != std::string::npos || l.find("<input>") != std::string::npos || l.find("<prelude>") != std::string::npos || l.find("native") != std::string::npos) continue; fr.push_back(l); }
+    if (!fr.empty()) fr.erase(fr.begin());   // the debugger's arrow
+    h.stack = fr; }
+  // its variables: the names the script declares that exist here (functions left out), and `this`; a Blueprint node: its pins
+  { std::string js = "(()=>{const __o=[];"; std::vector<std::string> names;
+    if (node) { auto pi = g->pinExprs.find(script); if (pi != g->pinExprs.end()) { auto ni = pi->second.find(at); if (ni != pi->second.end()) for (auto& [pin, ex] : ni->second) js += "try{__o.push([" + nlohmann::json(pin).dump() + ",__dbgShow(" + ex + ")])}catch(__e){__o.push([" + nlohmann::json(pin).dump() + ",'?'])}"; } }
+    else { auto ni = g->names.find(script); if (ni != g->names.end()) names = ni->second;
+      for (auto& nm : names) js += "try{if(typeof " + nm + "!=='function')__o.push([" + nlohmann::json(nm).dump() + ",__dbgShow(" + nm + ")])}catch(__e){}";
+      js += "try{if(this!==undefined&&this!==globalThis)__o.push(['this',__dbgShow(this)])}catch(__e){}"; }
+    js += "return JSON.stringify(__o)})()";
+    std::string r = dbgCall(c, a[2], js); auto j = nlohmann::json::parse(r, nullptr, false);
+    if (j.is_array()) for (auto& e : j) if (e.is_array() && e.size() == 2) h.locals.push_back({e[0].get<std::string>(), e[1].get<std::string>()}); }
+  JSValue fn = JS_DupValue(c, a[2]);
+  g->evalHere = [c, fn](const std::string& ex) { return dbgCall(c, fn, "(()=>{try{return __dbgShow(eval(" + nlohmann::json(ex).dump() + "))}catch(__e){return '!'+__e}})()"); };
+  g->paused = true; g->hit = h; g->stops++;
+  DbgAction act = g->onPause ? g->onPause(g->hit) : DbgAction::Continue;
+  g->paused = false; g->evalHere = nullptr; JS_FreeValue(c, fn);
+  d->deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);   // the time stopped doesn't count
+  if (act == DbgAction::Stop) { g->step = DbgAction::Continue; return JS_ThrowInternalError(c, "stopped by the debugger"); }
+  g->step = act; g->stepDepth = depth; return JS_UNDEFINED;
+}
 #define FN(name, argc, ...) JS_SetPropertyStr(c, n, name, JS_NewCFunction(c, +[](JSContext* c, JSValueConst, int, JSValueConst* a) -> JSValue { (void)a; __VA_ARGS__ }, name, argc))
 static void bindNatives(JSContext* c) {
   JSValue g = JS_GetGlobalObject(c), n = JS_NewObject(c);
@@ -687,7 +750,11 @@ static void bindNatives(JSContext* c) {
     return JS_NewStringLen(c, s.data(), s.size()); });
   canvasBind(c, n, [](JSContext* c, const std::string& p) { return W(c)->assetPath(p); });
   gfxBind(c, n);
-  JS_SetPropertyStr(c, g, "__n", n); JS_FreeValue(c, g);
+  JS_SetPropertyStr(c, g, "__n", n);
+  // the debugger's calls in a script being debugged (Play in the editor): __dbgL(script, line, x => eval(x)), __dbgN(script, node, ...)
+  JS_SetPropertyStr(c, g, "__dbgL", JS_NewCFunctionMagic(c, dbgHook, "__dbgL", 3, JS_CFUNC_generic_magic, 0));
+  JS_SetPropertyStr(c, g, "__dbgN", JS_NewCFunctionMagic(c, dbgHook, "__dbgN", 3, JS_CFUNC_generic_magic, 1));
+  JS_FreeValue(c, g);
 }
 #undef FN
 
@@ -700,12 +767,13 @@ bool ScriptHost::init(ScriptWorld* w) {
   shutdown(); d->w = w;
   d->rt = JS_NewRuntime(); JS_SetMemoryLimit(d->rt, 1024u << 20); JS_SetMaxStackSize(d->rt, 1u << 20);
   d->ctx = JS_NewContext(d->rt); JS_SetContextOpaque(d->ctx, w);
-  JS_SetInterruptHandler(d->rt, interrupt, d.get());
+  JS_SetInterruptHandler(d->rt, interrupt, d.get()); JS_SetRuntimeOpaque(d->rt, d.get());
   bindNatives(d->ctx);
   d->deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   JSValue r = JS_Eval(d->ctx, PRELUDE, std::char_traits<char>::length(PRELUDE), "<prelude>", JS_EVAL_TYPE_GLOBAL);
   if (JS_IsException(r)) { logMsg("error: script prelude: " + errorText(d->ctx), LogKind::Error); return false; }
   JS_FreeValue(d->ctx, r);
+  r = JS_Eval(d->ctx, DBG_JS, std::char_traits<char>::length(DBG_JS), "<prelude>", JS_EVAL_TYPE_GLOBAL); JS_FreeValue(d->ctx, r);
   r = JS_Eval(d->ctx, CANVAS_JS, std::char_traits<char>::length(CANVAS_JS), "<canvas>", JS_EVAL_TYPE_GLOBAL);
   if (JS_IsException(r)) { logMsg("error: canvas prelude: " + errorText(d->ctx), LogKind::Error); return false; }
   JS_FreeValue(d->ctx, r);
@@ -733,7 +801,13 @@ static std::string wrap(const std::string& code) {
 int ScriptHost::attach(const std::string& actorId, const std::string& actorName, const std::string& scriptName, const std::string& code) {
   if (!d->ctx) return -1;
   JSContext* c = d->ctx; d->deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-  std::string src = "var __scriptName = " + nlohmann::json(scriptName).dump() + ";" + wrap(code);
+  std::string body = code;
+  if (d->dbg) {   // Play in the editor: the debugger's calls (only when they compile; same line numbers)
+    std::vector<int> lines; std::vector<std::string> names; std::string inst = dbgInstrument(code, scriptName, &lines, &names);
+    std::string err = check(inst);
+    if (err.empty()) { body = inst; d->dbg->stopLines[scriptName] = lines; d->dbg->names[scriptName] = names; }
+    else if (check(code).empty()) logMsg("warning: debugger: " + scriptName + " can't stop on its lines (" + err + ")", LogKind::Warn); }
+  std::string src = "var __scriptName = " + nlohmann::json(scriptName).dump() + ";" + wrap(body);
   JSValue fn = JS_Eval(c, src.c_str(), src.size(), scriptName.c_str(), JS_EVAL_TYPE_GLOBAL);
   if (JS_IsException(fn)) { logMsg("error: " + scriptName + ": " + errorText(c), LogKind::Error); return -1; }
   JSValue args[3] = {fn, JS_NewStringLen(c, actorId.data(), actorId.size()), JS_NewStringLen(c, actorName.data(), actorName.size())};
@@ -762,11 +836,19 @@ void ScriptHost::call(int i, ScriptEvent e, double num, const std::string& arg) 
   else if (e == EV_JointBreak) { av[0] = JS_NewStringLen(c, arg.data(), arg.size()); n = 1; }
   else if (e == EV_VehicleEnter || e == EV_VehicleExit) { av[0] = actorArg(arg); n = 1; }
   d->deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  double t0 = prof::enabled() ? prof::now() : 0;
   JSValue r = JS_Call(c, fn, b.obj, n, av);
+  if (prof::enabled()) prof::addScript(d->b[i].script + "." + EVENTS[e] + " (" + d->b[i].actorName + ")", prof::now() - t0);
   for (int k = 0; k < n; k++) JS_FreeValue(c, av[k]);
   JS_FreeValue(c, fn);
   if (JS_IsException(r)) {
+    std::string stack; { JSValue ex = JS_GetException(c); JSValue st = JS_GetPropertyStr(c, ex, "stack"); if (!JS_IsUndefined(st)) stack = S(c, st); JS_FreeValue(c, st); JS_Throw(c, ex); }
     std::string msg = errorText(c); if (msg.find("interrupted") != std::string::npos) msg += " - the script ran for more than 2 seconds (endless loop?)";
+    if (d->dbg && d->dbg->pauseOnErrors && d->dbg->onPause && msg.find("stopped by the debugger") == std::string::npos) {   // stop at the error: where it happened, the stack
+      DbgHit h; h.script = d->b[i].script; h.actor = d->b[i].actorName; h.error = msg;
+      size_t p = 0; while (p < stack.size()) { size_t q = stack.find('\n', p); if (q == std::string::npos) q = stack.size(); std::string l = stack.substr(p, q - p); p = q + 1; size_t k = l.find("at "); if (k != std::string::npos) h.stack.push_back(l.substr(k + 3)); }
+      for (auto& f : h.stack) { size_t k = f.find(h.script + ":"); if (k != std::string::npos) { h.line = std::atoi(f.c_str() + k + h.script.size() + 1); break; } }
+      d->dbg->paused = true; d->dbg->hit = h; d->dbg->stops++; DbgAction a = d->dbg->onPause(d->dbg->hit); d->dbg->paused = false; d->dbg->step = a == DbgAction::Stop ? DbgAction::Continue : DbgAction::Continue; }
     logMsg("error: " + d->b[i].script + "." + EVENTS[e] + " on " + d->b[i].actorName + ": " + msg, LogKind::Error);
     d->b[i].ev[e] = false;   // stop calling the broken event, like 0.1
   }
@@ -788,6 +870,7 @@ std::string ScriptHost::eval(const std::string& code) {
   JSValue r = JS_Eval(c, src.c_str(), src.size(), "<drive>", JS_EVAL_TYPE_GLOBAL); std::string out;
   if (JS_IsException(r)) out = "!" + errorText(c); else { const char* s = JS_ToCString(c, r); out = s ? s : ""; if (s) JS_FreeCString(c, s); } JS_FreeValue(c, r); runJobs(); return out;
 }
+void ScriptHost::setDebugger(Debugger* g) { d->dbg = g; }
 void ScriptHost::runJobs() { if (!d->ctx) return; JSContext* c2; for (int k = 0; k < 64 && JS_ExecutePendingJob(d->rt, &c2) > 0; k++) {} }
 
 std::string ScriptHost::check(const std::string& code) {

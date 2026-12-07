@@ -2,6 +2,7 @@
 #include "gl.h"
 #include "log.h"
 #include "arabic.h"
+#include "profiler.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <cmath>
@@ -1014,6 +1015,8 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
   if (!finiteM(cam.view) || !finiteM(cam.proj) || !std::isfinite(cam.pos.x + cam.pos.y + cam.pos.z)) {   // a broken camera: no picture this frame (some drivers stop on NaN)
     static bool told = false; if (!told) { told = true; logMsg("warning: renderer: the camera's view isn't a number this frame (skipped)", LogKind::Warn); }
     glBindFramebuffer(GL_FRAMEBUFFER, rt ? rt->fbo : 0); glViewport(0, 0, std::max(w, 1), std::max(h, 1)); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); return; }
+  bool timed = profileNext && prof::enabled() && !capturing_ && !giCapturing_; profileNext = false;   // the main view: its passes timed (CPU and GPU)
+  if (timed) { gpuCollect(); gpuOn_ = true; gpuMark("Lighting Bake / Captures"); }
   if (!capturing_ && f.viewMode == VM_Lit) { if (f.world.gi) bakeGI(f); else giOn_ = false; }
   if (!capturing_ && !f.probes.empty() && f.viewMode == VM_Lit) captureProbes(f);
   // this view's own buffers and what it saw last frame (the game's window, the editor's viewport, a preview); captures use their own
@@ -1022,6 +1025,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
   drawCalls = triangles = 0; if (!capturing_) lodDraws = occluded = 0; w = std::max(w, 1); h = std::max(h, 1);
   unsigned target = rt ? rt->fbo : 0;
   bool scene = f.viewMode != VM_Wire;
+  gpuMark("Shadows");
   bool hasShadow = false; if (scene) { if (giCapturing_) hasShadow = cascN_ > 0; else shadowPass(f, cam, hasShadow); }   // baking light: one shadow over the whole level
   // camera effects this frame (the editor's previews and the light's captures have none)
   const PostProcess& pp = f.world.post; bool lit = f.viewMode == VM_Lit && !capturing_;
@@ -1139,6 +1143,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       }
       if (p != lit_) { p = lit_; glUseProgram(p); }
       glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); };
+    gpuMark("Depth + Screen Space Rays");
     // ---- screen space reflections and bounced light: first a pass of only depth and normal + roughness (opaque things and water),
     // then the rays across it into the last frame's picture; the lighting below takes what they found for each pixel
     bool ssrOn = lit && f.world.ssr && quality.ssr, ssgiOn = lit && f.world.ssgi > 0 && quality.ssgi, ssAny = ssrOn || ssgiOn;
@@ -1178,6 +1183,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     { GLenum b[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1}; glDrawBuffers(needVel ? 2 : 1, b); }
     glClearColor(bgLin.r, bgLin.g, bgLin.b, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (needVel) { const float z[4] = {0, 0, 0, 0}; glClearBufferfv(GL_COLOR, 1, z); }
+    gpuMark("Opaque");
     if (f.viewMode == VM_Lit && f.world.skyTop.x >= 0 && sky_ && !giCapturing_) {   // the sky (scripts): drawn first, everything else covers it
       glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_BLEND); glUseProgram(sky_); glBindVertexArray(postVao_); if (needVel) glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
       bool under = glm::distance(f.world.sky, f.world.fogColor) < 1e-4f && f.world.fogDensity > 0.05f;   // under water: just the water colour
@@ -1208,7 +1214,8 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       unsigned wp = wat_; voxCommon(wp, 1); glDepthMask(GL_FALSE); if (needVel) glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
       for (auto* v : ws) { V3(wp, "uOffset", v->offset); voxModel(wp, *v); glBindVertexArray(v->vao); glDrawElements(GL_TRIANGLES, v->count, GL_UNSIGNED_INT, nullptr); drawCalls++; triangles += v->count / 3; }
       glDepthMask(GL_TRUE); glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
-    ssUse = 0; meshes(1);
+    gpuMark("Translucent"); ssUse = 0; meshes(1);
+    gpuMark("Particles");
     // ---- particles: after everything else (they don't hide anything), far ones first; the scene's depth copied for soft edges
     if (!f.vfx.empty() && vfx_ && !capturing_ && f.viewMode != VM_Wire) {
       if (!P.vfxDepthFbo) { glGenFramebuffers(1, &P.vfxDepthFbo); glGenTextures(1, &P.vfxDepth); glBindTexture(GL_TEXTURE_2D, P.vfxDepth);
@@ -1238,6 +1245,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
           drawCalls++; } }
       glBindVertexArray(0); glDepthMask(GL_TRUE); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); if (needVel) glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); particlesDrawn = vfxParticles_;
     } else if (!capturing_) particlesDrawn = 0;
+    gpuMark("Post Process");
     // ---- resolve
     if (P.samples) { glBindFramebuffer(GL_READ_FRAMEBUFFER, P.msFbo); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, P.hdrFbo);
       { GLenum b0 = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &b0); } glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -1302,6 +1310,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); P.aeFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); } }
     else { P.aeOk = false; P.aeEV = 0; }
     unsigned aeTex = aeOn ? P.aeTex[P.ae] : 0;
+    gpuMark("Bloom");
     // ---- bloom: bright light spreads (lamps, glowing blocks, the sun on water)
     bool bloom = quality.bloom && f.viewMode == VM_Lit && P.bloomN > 0;
     if (bloom) {
@@ -1321,6 +1330,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     glm::vec3 sunCol = sunL ? lin(sunL->color) * sunL->intensity : glm::vec3(0);
     if (shafts) { glBindFramebuffer(GL_FRAMEBUFFER, P.shaftFbo); glViewport(0, 0, hw, hh); glUseProgram(shaft_); bindT(shaft_, "uDepth", 1, P.depthTex);
       glUniform2f(U(shaft_, "uSun"), sunUV.x, sunUV.y); M4(shaft_, "uInvVP", invVPn); V3(shaft_, "uSunDir", -glm::normalize(sunL->dir)); V3(shaft_, "uSunCol", sunCol); glDrawArrays(GL_TRIANGLES, 0, 3); }
+    gpuMark("Tonemap + Compose");
     // ---- to the screen (or to FXAA first): tonemap, with the scene's depth (for what is drawn on top)
     glBindFramebuffer(GL_FRAMEBUFFER, fxaa ? P.ldrFbo : target); glViewport(0, 0, w, h);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE); glUseProgram(compose_);
@@ -1356,6 +1366,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
   glDisable(GL_CULL_FACE);
   vp = vpn;   // helpers and lines are not jittered (they are not smoothed over frames)
   if (!capturing_) { Post& P = post_; P.frame++; P.prevVP = vpn; P.prevPos = cam.pos; P.prevOk = true; P.prevM.swap(P.curM); P.curM.clear(); if (!needVel) P.prevM.clear(); }
+  gpuMark("Text + Lines");
   // 3D text (TextRender actors)
   if (!f.texts.empty()) { glUseProgram(text_); M4(text_, "uVP", vp); glUniform1i(U(text_, "uId"), 0); glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, (unsigned)(intptr_t)ImGui::GetIO().Fonts->TexID); glUniform1i(U(text_, "uTex"), 0); glDepthMask(GL_FALSE);
@@ -1376,6 +1387,27 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       if (l.wire) { glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); glDisable(GL_POLYGON_OFFSET_LINE); } }
     glEnable(GL_DEPTH_TEST); }
   glBindVertexArray(0); glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  if (timed) { gpuMark(nullptr); gpuOn_ = false; prof::counter("Draw Calls", drawCalls); prof::counter("Triangles", triangles); prof::counter("Particles Drawn", particlesDrawn); }
+}
+// GPU timing: a timestamp at each pass's start (and at the end); read back a few frames later when the GPU has done them
+void Renderer::gpuMark(const char* name) {
+  if (!gpuOn_ || capturing_ || giCapturing_) return;
+  if (gpuCpuOpen_) { prof::pop(); gpuCpuOpen_ = false; }
+  if (name) { prof::push(std::string("Render: ") + name); gpuCpuOpen_ = true; }
+  if (!gpuOk_) return;
+  GpuSet& S = gpuSets_[gpuCur_];
+  if (S.names.empty()) S.frame = prof::frameIndex();
+  if (S.n >= (int)S.q.size()) { unsigned q = 0; glGenQueries(1, &q); S.q.push_back(q); }
+  glQueryCounter(S.q[S.n], GL_TIMESTAMP); S.names.push_back(name ? name : ""); S.n++;
+  if (!name) { S.busy = true; gpuCur_ = (gpuCur_ + 1) % 4; GpuSet& N = gpuSets_[gpuCur_]; if (N.busy) { N.busy = false; } N.n = 0; N.names.clear(); }
+}
+void Renderer::gpuCollect() {
+  for (auto& S : gpuSets_) { if (!S.busy || S.n < 2) continue;
+    GLuint av = 0; glGetQueryObjectuiv(S.q[S.n - 1], GL_QUERY_RESULT_AVAILABLE, &av); if (!av) continue;
+    std::vector<std::pair<std::string, double>> passes; GLuint64 prev = 0;
+    for (int i = 0; i < S.n; i++) { GLuint64 t = 0; glGetQueryObjectui64v(S.q[i], GL_QUERY_RESULT, &t); if (i) { double ms = (double)(t - prev) / 1e6; if (!passes.empty() || ms >= 0) passes.back().second = std::max(0.0, ms); }
+      if (i < S.n - 1) passes.push_back({S.names[i], 0}); prev = t; }
+    prof::gpuFrame(S.frame, passes); S.busy = false; S.n = 0; S.names.clear(); }
 }
 
 // outside the view (all 8 corners of its box beyond one side): not drawn. Skinned models move away from their rest box, so they are kept.

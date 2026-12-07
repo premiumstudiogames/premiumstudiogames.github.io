@@ -14,6 +14,8 @@
 #include "navigation.h"
 #include "bp_editor.h"
 #include "matgraph.h"
+#include "debugger.h"
+#include "profiler.h"
 #include <set>
 
 class TextEditor;
@@ -110,6 +112,13 @@ public:
   bool aaForced = false;   // self-tests choose the anti-aliasing themselves
   void exportNeutralLut();   // Textures/NeutralLUT.png into the project (World Settings > Post Process)
   bool textureSlot(const char* id, std::string& file, bool srgb);
+  // the debugger (debug_ui.cpp): breakpoints in scripts and Blueprints, the game stopped while the editor runs, the Debugger window
+  Debugger dbg; DbgAction dbgAct_ = DbgAction::Continue; bool dbgWaiting_ = false, dbgStopAfter_ = false, dbgFocus_ = false; std::string watchNew;
+  bool wDebugger = false, wProfiler = false; std::function<void()> pauseTick;   // pauseTick (tests): runs inside the stopped game's loop
+  DbgAction debugPause(DbgHit& h); void drawDebugger(); void debugKeys(); void saveBreakpoints(); void loadBreakpoints(); void openAt(const std::string& script, int line, int node);
+  // the profiler (debug_ui.cpp): the frames, a captured or opened one, the overlays in the viewport
+  int profSel = -1; bool profLoaded = false; std::deque<prof::Frame> profFile; std::string profFileName; int profTab = 0; unsigned vpStats = 0;
+  void drawProfiler(); std::string saveProfile();
   MatEdState mated; void drawMaterialSimple(Material& m); void materialToGraph(Material& m);   // the same material as a node graph
   void drawMatSide(Material& m, MatGraph& G, const std::shared_ptr<MgCompiled>& C, bool& ch, bool& commit, int lang);
   void drawMatCanvas(Material& m, MatGraph& G, const std::shared_ptr<MgCompiled>& C, bool& ch, bool& commit, int lang);

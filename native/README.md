@@ -32,6 +32,11 @@ Projects are saved in `Documents\PremiumEngine\Projects` as `.pge.json` files
   Material Output (also Normal and World Position Offset: vertices that move, shadows too), Opaque / Masked / Translucent / Additive, Lit / Unlit;
   a live preview, node names and explanations in English and Arabic, 9 ready made graphs, a simple material made a graph in one click;
   parameters per actor from scripts (`actor.setMaterialParam`) and Blueprints.
+- Debugger: breakpoints on script lines and Blueprint nodes; Play stops there while the editor keeps running - call stack,
+  variables, a node's pins, watches, Continue / Step Over / Step Into / Step Out, pause on errors; Blueprint nodes glow as they run.
+- Profiler (Window > Profiler, like Unreal Insights): 600 frames of CPU and GPU time, a frame's timeline, the game's parts, each
+  render pass on the GPU (timer queries), each script's events, counters, captures saved and opened; `stat fps|unit|gpu|scripts|game`
+  overlays in the editor and in packaged games (`debug.stat('unit')`).
 - Physics: Jolt Physics (the engine used by Horizon Forbidden West), simulated bodies, collisions, character.
 - Scripts: JavaScript (QuickJS) with `onStart`, `onUpdate`, `onOverlap`, `onHit`, `onKey`.
   Block world (voxels.*): BLOCKFALL-style chunks with 20 cm - 1 m blocks, built on background threads; template "Block World".

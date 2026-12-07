@@ -74,12 +74,16 @@ void Editor::drawMenuBar() {
   if (ImGui::BeginMenu("Window")) {
     section("LEVEL EDITOR"); ImGui::MenuItem("Place Actors", nullptr, &wPlaceActors); ImGui::MenuItem("Outliner", nullptr, &wOutliner); ImGui::MenuItem("Details", nullptr, &wDetails); ImGui::MenuItem("World Settings", nullptr, &wWorld);
     section("GENERAL"); ImGui::MenuItem("Content Browser", "Ctrl+Space", &wContent); ImGui::MenuItem("Output Log", nullptr, &wLog); ImGui::MenuItem("Script Editor", nullptr, &wScripts); ImGui::MenuItem("Blueprint Editor", nullptr, &wBlueprints); ImGui::MenuItem("VFX Editor (Particles)", nullptr, &wVfx);
+    section("DEBUG"); ImGui::MenuItem("Profiler", nullptr, &wProfiler); ImGui::MenuItem("Debugger", nullptr, &wDebugger);
     section("LAYOUT"); if (item("Load Layout: Default")) run("resetLayout");
     ImGui::EndMenu();
   }
   if (ImGui::BeginMenu("Tools")) {
     section("SCRIPTING"); if (item("New Blueprint...")) run("newBlueprint"); if (item("New Script...")) run("newScript"); if (item("New Material...")) run("newMaterial"); if (item("Script API Reference")) run("apiRef");
     section("DEBUG"); if (item("Statistics")) run("stats"); if (item("Toggle FPS Counter", nullptr, true, showStats)) run("toggleFps");
+    if (item("Profiler")) wProfiler = true; if (item("Debugger")) wDebugger = true;
+    if (ImGui::BeginMenu("Stat Overlays")) { const char* nm[] = {"fps", "unit", "gpu", "scripts", "game"}; const char* lb[] = {"Stat FPS", "Stat Unit (frame, game, draw, GPU)", "Stat GPU (render passes)", "Stat Scripts", "Stat Game (its parts)"};
+      for (int i = 0; i < 5; i++) { bool on = vpStats & (1u << i); if (ImGui::MenuItem(lb[i], nullptr, on)) run(std::string("stat ") + nm[i]); } ImGui::EndMenu(); }
     ImGui::EndMenu();
   }
   if (ImGui::BeginMenu("Build")) {
@@ -176,8 +180,9 @@ void Editor::drawStatusBar() {
       ImGui::SameLine(); ImGui::TextDisabled("Cmd"); ImGui::SameLine(); ImGui::SetNextItemWidth(260);
       if (ImGui::InputTextWithHint("##cmd", "Enter Console Command", cmd, sizeof cmd, ImGuiInputTextFlags_EnterReturnsTrue)) {
         std::string c = cmd; cmd[0] = 0; logMsg("> " + c);
-        if (c == "help") logMsg("Commands: play, stop, save, stat fps, compile, mapcheck, clear, frame, viewmode lit|unlit|wireframe|normals, open <level>");
-        else if (c == "play") play(); else if (c == "stop") stopPlay(); else if (c == "save") save(); else if (c == "stat fps") run("toggleFps");
+        if (c == "help") logMsg("Commands: play, stop, save, stat fps|unit|gpu|scripts|game|none, profile, profile save, compile, mapcheck, clear, frame, viewmode lit|unlit|wireframe|normals, open <level>");
+        else if (c == "play") play(); else if (c == "stop") stopPlay(); else if (c == "save") save(); else if (c.rfind("stat ", 0) == 0) run(c);
+        else if (c == "profile" || c == "profiler") wProfiler = true; else if (c == "profile save") { std::string f = saveProfile(); if (!f.empty()) logMsg("Profile saved: " + f, LogKind::Ok); }
         else if (c == "compile") compileScripts(false); else if (c == "mapcheck") runMapCheck(); else if (c == "clear") logClear(); else if (c == "frame") frameAll();
         else if (c.rfind("viewmode ", 0) == 0) { std::string m = c.substr(9); viewMode = m == "unlit" ? VM_Unlit : m == "wireframe" ? VM_Wire : m == "normals" ? VM_Normals : VM_Lit; }
         else if (c.rfind("open ", 0) == 0) openLevel(c.substr(5));
@@ -211,7 +216,7 @@ void Editor::drawViewport() {
   Frame F; Camera C;
   if (playing && game) { game->buildFrame(F, C, size.x / size.y); }
   else buildFrame(F, C, size.x / size.y);
-  R.render(F, C, pw, ph, &vpRT);
+  R.profileNext = true; { PGE_PROF("Viewport"); R.render(F, C, pw, ph, &vpRT); }
   ImGui::Image((ImTextureID)(intptr_t)vpRT.color, size, {0, 1}, {1, 0});
   bool imgHovered = ImGui::IsItemHovered();
   // drag & drop from Place Actors / Content Browser
@@ -302,6 +307,7 @@ void Editor::drawViewport() {
     if (ImGui::BeginPopup("camSpeed")) { for (int v = 1; v <= 8; v++) if (ImGui::MenuItem(("Speed " + std::to_string(v)).c_str(), nullptr, (int)prefs.camSpeed == v)) { prefs.camSpeed = (float)v; savePrefs(); } ImGui::EndPopup(); }
   }
   ImGui::PopStyleVar();
+  if (vpStats && !(playing && game)) drawStatOverlay(dl, pos.x, pos.y + 40, size.x, size.y, vpStats);
   if (showStats) {
     char st[200]; std::snprintf(st, sizeof st, "%.0f FPS  %.1f ms\n%d draws  %d tris\n%d far (LOD)  %d hidden", fps_, 1000.f / std::max(fps_, 1.f), R.drawCalls, R.triangles, R.lodDraws, R.occluded);
     ImVec2 ts = ImGui::CalcTextSize(st); dl->AddText({pos.x + size.x - ts.x - 12, pos.y + 40}, IM_COL32(120, 255, 120, 255), st);
@@ -813,7 +819,11 @@ void Editor::drawScripts() {
         if (!t.error.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 110, 110, 255)); ImGui::TextWrapped("%s", t.error.c_str()); ImGui::PopStyleColor();
           if (t.errorLine > 0) { ImGui::SameLine(); if (ImGui::SmallButton("Go to line")) { t.ed->SetCursorPosition(t.errorLine - 1, 0); t.ed->SelectLine(t.errorLine - 1); } } }
         ImGui::PushFont(ImGui::GetIO().Fonts->Fonts.Size > 2 ? ImGui::GetIO().Fonts->Fonts[2] : ImGui::GetFont());
+        t.ed->mBreakpointLines.clear(); { auto it = dbg.lineBps.find(t.id); if (it != dbg.lineBps.end()) for (int l : it->second) t.ed->mBreakpointLines.insert(l); }
+        t.ed->mDebugLine = dbgWaiting_ && dbg.hit.script == t.id && dbg.hit.line > 0 ? dbg.hit.line : -1;
         t.ed->Render(("##code" + t.id).c_str(), ImGui::IsWindowFocused(), ImVec2(0, 0), false);
+        if (t.ed->mGutterClick > 0) { dbg.toggleLine(t.id, t.ed->mGutterClick); t.ed->mGutterClick = -1; saveBreakpoints(); }   // the debugger: click left of a line number
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_F9, false)) { int l = 0, c = 0; t.ed->GetCursorPosition(l, c); dbg.toggleLine(t.id, l + 1); saveBreakpoints(); }
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) codeFocusedNext_ = true;
         ImGui::PopFont();
         ImGui::EndTabItem();

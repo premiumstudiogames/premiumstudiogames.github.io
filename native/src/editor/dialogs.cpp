@@ -172,6 +172,15 @@ VFX (vfx) - particle systems like Unreal's Niagara: made in the VFX Editor (Wind
   vfx.systems (names in the project)   vfx.count (all particles now)
 )"
 R"(
+DEBUGGING - breakpoints: click left of a script's line numbers (or F9 on a line), or select a Blueprint node and press F9.
+  In Play the game stops there and the editor keeps running: Window > Debugger shows the call stack, the variables (a node's
+  pins), watches. Continue F5, Step Over F10, Step Into F11, Step Out Shift+F11, Stop Shift+F5. Pause on errors: stops where a
+  script fails. Blueprint nodes glow when they run.
+PROFILING - Window > Profiler: the last 600 frames (CPU and GPU), one frame's timeline, the game's parts, each render pass on
+  the GPU, each script's events, counters; Save Capture / Open Capture (Saved/Profiling). Console: stat fps | unit | gpu |
+  scripts | game | none, profile save. In a game: debug.stat('unit') shows the same overlay in the packaged game too.
+)"
+R"(
 MATERIAL GRAPHS - like Unreal's Material Editor: open a material, Use a Node Graph (or Start from a ready made one: Lava, Water, Hologram,
   Pulsing Glow, Wind Sway, Dissolve, Checker, Textured). Nodes wire into Material Output: Base Color, Metallic, Roughness, Emissive Color,
   Opacity, Opacity Mask, Normal, Ambient Occlusion, World Position Offset. Blend Mode: Opaque, Masked, Translucent, Additive; Lit or Unlit.

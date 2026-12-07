@@ -3,6 +3,7 @@
 //   PremiumEngine --new <Blank|FirstPerson|ThirdPerson> <Name>
 //   PremiumEngine --selftest <folder>   (CI: makes a project, plays it, packages it, saves a screenshot, exits 0 when all worked)
 #include "editor.h"
+#include <TextEditor.h>
 #include "zipwrite.h"
 #include "platform.h"
 #include "log.h"
@@ -165,7 +166,35 @@ int main(int argc, char** argv) {
           check(ed.game && ed.game->gameplay("matParam", id, "{\"name\":\"Nope\",\"value\":1}").rfind("!", 0) == 0, "…a name the material doesn't have is refused"); }
         if (frame == 254) ed.shotFile = bptest + "/mat-play.bmp";
         if (frame == 258) { ed.stopPlay(); ed.undo(); auto g = G(); bool fr = false; for (auto& n : g.nodes) fr |= n.type == "Fresnel"; check(fr, "undo brings the graph before the ready made one back"); }
-        if (frame == 262) { std::ofstream o(std::filesystem::u8path(bptest + "/bp-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; break; }
+        // the debugger used like a person would: F9 on a script's line, Play stops there (the editor keeps running), the variables,
+        // F10 steps to the next line, F5 goes on; a Blueprint node with a breakpoint; then the Profiler with the frames it timed
+        static int ticks = 0, stops0 = 0; static std::vector<std::string> seen;
+        if (frame == 264) { ed.P.scripts["SC_Dbg"] = {"SC_Dbg", "function onStart() {\n  let a = 20;\n  let b = a + 22;\n  world.vars.answer = b;\n}\n"};
+          { glm::vec3 at(0, 1, 3); pge::Actor& e = ed.addActor("Empty", "", &at); e.name = "Debugged"; e.script = "SC_Dbg"; } ed.touch(); ed.openScript("SC_Dbg"); ImGui::SetWindowFocus("Script Editor"); }
+        if (frame == 268) { for (auto& t : ed.tabs) if (t.id == "SC_Dbg") t.ed->SetCursorPosition(2, 0); }
+        if (frame == 270) { key(SDL_SCANCODE_F9, true); key(SDL_SCANCODE_F9, false); }
+        if (frame == 274) { check(ed.dbg.hasLine("SC_Dbg", 3), "F9 in the Script Editor: a breakpoint on line 3");
+          for (auto& [id, sc] : ed.P.scripts) if (id == bpId) { pge::Blueprint b = pge::bpFromJson(sc.graph); for (auto& n : b.nodes) if (n.type == "Actor.AddOffset") ed.dbg.nodeBps[bpId] = {n.id}; }
+          stops0 = ed.dbg.stops; seen.clear(); ticks = 0;
+          ed.pauseTick = [&ed, wid, &code, bptestDir = bptest]() {   // the editor's loop while the game is stopped (the test goes on in it)
+            ticks++; const pge::DbgHit& h = ed.dbg.hit; auto ck = [&](bool c, const std::string& w) { log += (c ? "ok   " : "FAIL ") + w + "\n"; if (!c) code = 2; };
+            auto press = [&](SDL_Scancode sc, bool shift = false) { SDL_Event e{}; e.type = SDL_KEYDOWN; e.key.windowID = wid; e.key.keysym.scancode = sc; e.key.keysym.sym = SDL_GetKeyFromScancode(sc); if (shift) e.key.keysym.mod = KMOD_LSHIFT; SDL_PushEvent(&e); SDL_Event u = e; u.type = SDL_KEYUP; SDL_PushEvent(&u); };
+            std::string here = h.script + ":" + std::to_string(h.node ? -h.node : h.line);
+            if (ticks % 8 == 4) { seen.push_back(here);
+              if (seen.size() == 1) { std::string a, b; for (auto& v : h.locals) { if (v.name == "a") a = v.value; if (v.name == "b") b = v.value; }
+                ck(ed.dbgWaiting_ && h.line == 3 && a == "20" && b.empty(), "Play stops at the breakpoint (line 3), the editor still runs: a = " + a); ed.shotFile = bptestDir + "/dbg-stopped.bmp"; }
+              if (seen.size() == 2) { std::string b; for (auto& v : h.locals) if (v.name == "b") b = v.value; ck(h.line == 4 && b == "42", "F10 (Step Over): line 4, b = " + b); }
+              if (seen.size() == 3) { ck(h.node > 0 && h.script.rfind("BP_", 0) == 0, "a Blueprint node's breakpoint stops it too (" + here + ")"); ed.shotFile = bptestDir + "/dbg-blueprint.bmp"; } }
+            if (ticks % 8 == 6) { if (seen.size() == 1) press(SDL_SCANCODE_F10); else { if (seen.size() >= 3) ed.dbg.nodeBps.clear(); press(SDL_SCANCODE_F5); } } };
+          ed.play(); }
+        if (frame == 290) { ed.pauseTick = nullptr; check(seen.size() >= 3 && ed.dbg.stops - stops0 >= 3, "the debugger stopped " + std::to_string(ed.dbg.stops - stops0) + " times");
+          check(ed.game && ed.game->evalScript("world.vars.answer").find("42") != std::string::npos, "F5 (Continue): the script ran on (answer 42)"); ed.dbg.lineBps.clear(); ed.wProfiler = true; }
+        if (frame == 300) { ed.shotFile = bptest + "/profiler.bmp"; const auto& H = pge::prof::history(); bool render = false, gm = false, scr = false; int gpu = 0;
+          for (auto& f : H) { for (auto& s : f.scopes) { render |= s.name == "Render: Opaque"; gm |= s.name == "Game"; } if (f.gpu > 0) gpu++; scr |= !f.scripts.empty(); }
+          check(H.size() > 30 && render && gm && scr, "the Profiler: frames with the game's parts, the render passes and the scripts (" + std::to_string(H.size()) + " frames)");
+          check(gpu > 5, "…the GPU's time for each render pass (" + std::to_string(gpu) + " frames)");
+          if (getenv("PGE_PROF_DUMP")) for (size_t k = H.size() - 3; k < H.size(); k++) { log += "frame " + std::to_string(H[k].index) + " cpu " + std::to_string(H[k].cpu) + ":"; for (auto& sc : H[k].scopes) log += " [" + std::to_string(sc.depth) + "]" + sc.name + "=" + std::to_string(sc.dur); log += "\n"; } }
+        if (frame == 304) { ed.stopPlay(); std::ofstream o(std::filesystem::u8path(bptest + "/bp-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; break; }
       }
       if (!mtest.empty()) {   // CI: models and textures used like a person would - a .glb dropped on the viewport, its animation, a picture on a material, Play, Package
         frame++; static std::string log;

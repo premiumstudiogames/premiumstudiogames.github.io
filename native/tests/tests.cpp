@@ -15,6 +15,8 @@
 #include "testmodel.h"
 #include "mannequin.h"
 #include "zipwrite.h"
+#include "debugger.h"
+#include "profiler.h"
 #include <fstream>
 #include <imgui.h>
 #include <chrono>
@@ -89,6 +91,92 @@ int main(int argc, char** argv) {
       CHECK(r1.find("ok") != std::string::npos && sp > 0 && g.vfxSystems() == 2, ("vfx.spawn with a life span stops by itself (" + r1 + ")").c_str());
       std::string bad = g.evalScript("(function(){ return vfx.spawn('NoSuch', [0,0,0]) === null ? 'null' : 'x'; })()"); CHECK(bad.find("null") != std::string::npos, "a system that doesn't exist: null and a warning"); }
     { int nodes = 0; for (auto& d : bpLibrary()) nodes += d.cat == "VFX" && !d.ar.empty() && !d.descAr.empty(); CHECK(nodes == 6, "6 VFX Blueprint nodes, with Arabic names and explanations"); }
+  }
+  {   // the debugger: where scripts can stop, breakpoints, stepping, variables, Blueprint nodes, errors; the profiler
+    std::printf("debugger\n");
+    const char* src =
+      "const SPEED = 2;\n"                                   // 1
+      "let count = 0, cfg = { a: 1,\n"                       // 2
+      "  b: [1, 2,\n"                                        // 3  (inside an object and an array: can't stop)
+      "    3] };\n"                                          // 4
+      "class Box {\n"                                        // 5
+      "  size = 3;\n"                                        // 6  (a class body: can't stop)
+      "  grow(k) {\n"                                        // 7
+      "    return this.size * k;\n"                          // 8
+      "  }\n"                                                // 9
+      "}\n"                                                  // 10
+      "function add(x, y) {\n"                               // 11
+      "  const sum = x + y;\n"                               // 12
+      "  return sum;\n"                                      // 13
+      "}\n"                                                  // 14
+      "function onStart() {\n"                               // 15
+      "  const t = `count ${count} and ${ add(1,\n"          // 16
+      "    2) }`;\n"                                         // 17 (inside a template: can't stop)
+      "  if (count > 100)\n"                                 // 18
+      "    count = 0;\n"                                     // 19 (an if without braces: can't stop)
+      "  const re = /ab+c/g; // a comment {\n"               // 20
+      "  let total = add(count, SPEED);\n"                   // 21
+      "  total = total +\n"                                  // 22
+      "    new Box().grow(2);\n"                             // 23 (the rest of a statement: can't stop)
+      "  switch (total) {\n"                                 // 24
+      "    case 8:\n"                                        // 25
+      "      count++;\n"                                     // 26
+      "      break;\n"                                       // 27
+      "  }\n"                                                // 28
+      "  world.vars.total = total;\n"                        // 29
+      "}\n";
+    std::vector<int> lines; std::vector<std::string> names; std::string inst = dbgInstrument(src, "SC_Dbg", &lines, &names);
+    auto has = [&](int l) { return std::find(lines.begin(), lines.end(), l) != lines.end(); };
+    CHECK(ScriptHost::check(inst).empty(), ("the debugger's calls keep the script valid " + ScriptHost::check(inst)).c_str());
+    CHECK(std::count(inst.begin(), inst.end(), '\n') == std::count(src, src + std::strlen(src), '\n'), "…on the same lines");
+    CHECK(has(1) && has(12) && has(13) && has(21) && has(22) && has(29) && has(8) && has(2), "it can stop on each statement's first line");
+    CHECK(!has(3) && !has(4) && !has(6) && !has(17) && !has(19) && !has(23) && !has(25), "…not inside objects, arrays, class bodies, templates, after an if without braces, in the middle of a statement, on case");
+    bool nm = std::find(names.begin(), names.end(), "total") != names.end() && std::find(names.begin(), names.end(), "x") != names.end() && std::find(names.begin(), names.end(), "sum") != names.end() && std::find(names.begin(), names.end(), "k") != names.end();
+    CHECK(nm, "…and knows the names it declares (variables, parameters)");
+    // in a game: a breakpoint stops it; its variables, the call stack, a watch; then a step over and a step into
+    Project q = makeTemplate("Blank", "DbgTest"); q.scripts["SC_Dbg"] = {"SC_Dbg", src}; Actor a = newActor("Empty", "Thing"); a.script = "SC_Dbg"; q.levels[0].second.actors.push_back(a);
+    Debugger D; D.lineBps["SC_Dbg"] = {21}; std::vector<DbgHit> hits; std::vector<std::string> watch; std::vector<DbgAction> plan = {DbgAction::StepOver, DbgAction::StepInto, DbgAction::StepOut, DbgAction::Continue};
+    D.onPause = [&](DbgHit& h) { hits.push_back(h); if (D.evalHere) watch.push_back(D.evalHere("count + SPEED * 10")); return hits.size() <= plan.size() ? plan[hits.size() - 1] : DbgAction::Continue; };
+    { Game g(q, "Main"); g.setDebugger(&D); logClear(); CHECK(g.start(), "a game with the debugger starts"); run(g, 0.1f);
+      CHECK(hits.size() >= 4, ("it stopped " + std::to_string(hits.size()) + " times").c_str());
+      if (hits.size() >= 4) {
+        auto var = [&](const DbgHit& h, const std::string& n) { for (auto& v : h.locals) if (v.name == n) return v.value; return std::string("-"); };
+        CHECK(hits[0].line == 21 && hits[0].script == "SC_Dbg" && hits[0].actor == "Thing", "at the breakpoint: line 21, on the actor Thing");
+        CHECK(var(hits[0], "count") == "0" && var(hits[0], "SPEED") == "2" && var(hits[0], "t") == "\"count 0 and 3\"" && var(hits[0], "total") == "-", ("…its variables (a let not reached yet left out): count " + var(hits[0], "count") + ", t " + var(hits[0], "t")).c_str());
+        CHECK(!hits[0].stack.empty() && hits[0].stack[0].find("onStart") != std::string::npos && hits[0].stack[0].find("SC_Dbg:21") != std::string::npos, ("…the call stack: " + (hits[0].stack.empty() ? std::string("-") : hits[0].stack[0])).c_str());
+        CHECK(!watch.empty() && watch[0] == "20", ("…a watch evaluated where it stopped: " + (watch.empty() ? std::string("-") : watch[0])).c_str());
+        CHECK(hits[1].line == 22 && var(hits[1], "total") == "2", ("Step Over: the next line, total = " + var(hits[1], "total") + " (line " + std::to_string(hits[1].line) + ")").c_str());
+        CHECK(hits[2].line == 8 && var(hits[2], "k") == "2" && var(hits[2], "this").find("size") != std::string::npos, ("Step Into: into Box.grow (line " + std::to_string(hits[2].line) + ", this " + var(hits[2], "this") + ")").c_str());
+        CHECK(hits[3].line == 24 || hits[3].line == 29 || hits[3].line == 22, ("Step Out: back in onStart (line " + std::to_string(hits[3].line) + ")").c_str()); }
+      CHECK(g.evalScript("world.vars.total").find("8") != std::string::npos, "…and the script ran on to its end (total 8)"); }
+    // Stop: the script is stopped there
+    { Debugger D2; D2.lineBps["SC_Dbg"] = {21}; D2.onPause = [](DbgHit&) { return DbgAction::Stop; }; Game g(q, "Main"); g.setDebugger(&D2); logClear(); g.start(); run(g, 0.1f);
+      CHECK(D2.stops == 1 && g.evalScript("world.vars.total").find("undefined") != std::string::npos, "Stop: the rest of the function doesn't run"); }
+    // a Blueprint: a breakpoint on a node, its pins' values
+    { Blueprint bp; BpNode ev; ev.id = 1; ev.type = "Event.BeginPlay"; BpNode pr; pr.id = 2; pr.type = "Utilities.PrintString"; pr.values["InString"] = "hello"; bp.nodes = {ev, pr}; bp.links = {{1, "then", 2, "exec"}}; bp.nextId = 3;
+      std::vector<BpMessage> m; std::map<int, std::vector<std::pair<std::string, std::string>>> pins; std::string code = bpCompile(bp, "BP_D", m, &pins);
+      Project q2 = makeTemplate("Blank", "BpDbg"); q2.scripts["BP_D"] = {"BP_D", code}; q2.scripts["BP_D"].graph = bpToJson(bp); Actor x = newActor("Empty", "Thing"); x.script = "BP_D"; q2.levels[0].second.actors.push_back(x);
+      Debugger D3; D3.nodeBps["BP_D"] = {2}; D3.pinExprs["BP_D"] = pins; std::vector<DbgHit> bh; D3.onPause = [&](DbgHit& h) { bh.push_back(h); return DbgAction::Continue; };
+      Game g(q2, "Main"); g.setDebugger(&D3); logClear(); g.start(); run(g, 0.1f);
+      std::string v; if (!bh.empty()) for (auto& l : bh[0].locals) if (l.name == "In String") v = l.value;
+      CHECK(code.find("/*@bp:2*/") != std::string::npos && bh.size() == 1 && bh[0].node == 2 && v == "\"hello\"", ("a Blueprint stops at its node, with its pins' values (In String = " + v + ")").c_str());
+      CHECK(D3.ran.count({"BP_D", 1}) && D3.ran.count({"BP_D", 2}), "…and the editor knows which nodes ran (they glow)"); }
+    // pause on errors: where it failed and the stack
+    { Project q3 = makeTemplate("Blank", "ErrDbg"); q3.scripts["SC_Err"] = {"SC_Err", "function onStart() {\n  const a = null;\n  a.go();\n}\n"}; Actor x = newActor("Empty", "Bad"); x.script = "SC_Err"; q3.levels[0].second.actors.push_back(x);
+      Debugger D4; std::vector<DbgHit> eh; D4.onPause = [&](DbgHit& h) { eh.push_back(h); return DbgAction::Continue; }; Game g(q3, "Main"); g.setDebugger(&D4); logClear(); g.start(); run(g, 0.05f);
+      CHECK(eh.size() == 1 && !eh[0].error.empty() && eh[0].line == 3 && eh[0].actor == "Bad", ("Pause on errors: stopped at the error (line " + (eh.empty() ? std::string("-") : std::to_string(eh[0].line)) + ")").c_str()); }
+    { Debugger D5; D5.stopLines["S"] = {2, 5, 9}; CHECK(D5.toggleLine("S", 4) && D5.nearestStop("S", 4) == 5 && !D5.toggleLine("S", 4) && D5.canStop("S", 9), "breakpoints: toggled, moved to the next line that can stop"); }
+    // the profiler: nested parts of a frame, a game's parts and scripts, a capture saved and opened
+    { prof::setEnabled(true); prof::setPaused(false); prof::clear(); prof::beginFrame(); { PGE_PROF("Outer"); { PGE_PROF("Inner"); volatile double z = 0; for (int i = 0; i < 20000; i++) z += std::sqrt((double)i); } } prof::endFrame();
+      const auto& H = prof::history(); bool nested = !H.empty() && H.back().scopes.size() == 2 && H.back().scopes[1].depth == 1 && H.back().scopes[1].dur <= H.back().scopes[0].dur && H.back().scopes[0].dur > 0;
+      CHECK(nested, "the profiler: a frame's parts, nested, with their times");
+      Project q4 = makeTemplate("Blank", "ProfTest"); q4.scripts["SC_P"] = {"SC_P", "function onUpdate(dt) { let s = 0; for (let i = 0; i < 2000; i++) s += i; }"}; Actor x = newActor("Empty", "Spinner"); x.script = "SC_P"; q4.levels[0].second.actors.push_back(x);
+      Game g(q4, "Main"); g.start(); prof::clear(); for (int i = 0; i < 10; i++) { prof::beginFrame(); g.update(1.f / 60); prof::endFrame(); }
+      auto st = prof::scopeStats(prof::history(), 10); bool game = false, phys = false, scr = false; for (auto& [n, v] : st) { game |= n == "Game" && v.avg > 0; phys |= n == "Physics"; scr |= n == "Scripts: onUpdate"; }
+      bool key = prof::history().back().scripts.count("SC_P.onUpdate (Spinner)") > 0;
+      CHECK(game && phys && scr && key && prof::history().size() == 10, "…a game's frame: Game, Physics, Scripts, and each script's event on its actor");
+      std::deque<prof::Frame> back; std::string err; CHECK(prof::fromJson(prof::toJson(), back, &err) && back.size() == 10 && back.back().scopes.size() == prof::history().back().scopes.size(), "…a capture saved and opened again");
+      CHECK(g.gameplay("stat", "unit", "") == "2" && g.gameplay("stat", "fps", "") == "3" && g.gameplay("stat", "none", "") == "0" && g.statMask() == 0, "stat unit / fps / none (debug.stat in scripts)"); }
   }
   {   // material graphs: the node library, the compiler to GLSL, ready made graphs, saving, parameters per actor
     std::printf("material graphs\n");

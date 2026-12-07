@@ -28,7 +28,7 @@ Editor::Editor(AppWindow& w) : win(w) {}
 Editor::~Editor() { if (game) stopPlay(); destroy(navLines); R.freeTarget(vpRT); R.shutdown(); }
 
 bool Editor::init() {
-  R.init(); loadPrefs();
+  R.init(); loadPrefs(); prof::setEnabled(true);
   std::error_code ec; fs::create_directories(fs::u8path(projectsDir()), ec);
   logMsg(std::string("Premium Engine ") + PGE_VERSION + " - OpenGL " + (const char*)glGetString(GL_VERSION));
   lastTick_ = SDL_GetPerformanceCounter(); init_ = true; return true;
@@ -40,7 +40,7 @@ void Editor::setProject(Project&& p) {
   P = std::move(p); hasProject = true; setAssetRoot(P.path.empty() ? std::string() : fs::u8path(P.path).parent_path().u8string()); filesScanned_ = -1; level = P.level(P.startLevel) ? P.startLevel : P.levels[0].first; sel.clear();
   undo_.clear(); redo_.clear(); stable_ = toJson(P, -1); pending_ = false; dirty = false; tabs.clear(); bpTabs.clear(); materialOpen.clear(); wScripts = wMaterial = wBlueprints = false;
   frameAll(); SDL_SetWindowTitle(win.win, (P.name + " - Premium Engine").c_str());
-  addRecent(P.path); lastAutosave_ = SDL_GetTicks() / 1000.0;
+  addRecent(P.path); lastAutosave_ = SDL_GetTicks() / 1000.0; loadBreakpoints();
 }
 void Editor::newProject(const std::string& templ, const std::string& name, std::string* err) {
   std::string n = sanitizeName(name); fs::path dir = fs::u8path(projectsDir()) / fs::u8path(n), file = dir / fs::u8path(n + ".pge.json");
@@ -410,7 +410,7 @@ void Editor::packageProject(bool console, std::string target) {
 
 /* ------------------------------------------------------------------ play */
 void Editor::play() {
-  if (!hasProject) return; if (playing) stopPlay();
+  if (!hasProject || dbg.paused) return; if (playing) stopPlay();
   compileScripts(true);
   logMsg("PIE: Play in editor - " + level + " (" + L().world.gameMode + ")", LogKind::Ok);
 #ifdef _WIN32
@@ -418,11 +418,18 @@ void Editor::play() {
 #else
   setenv("PREMIUM_CONSOLE", consolePreview ? "1" : "0", 1);
 #endif
-  game.reset(new Game(P, level)); game->setConsole(consolePreview); if (!game->start()) { game.reset(); return; }
+  // the debugger: Blueprints compiled again (their node marks, each node's pins as expressions), scripts get its calls in start()
+  dbg.pinExprs.clear(); dbg.stopLines.clear(); dbg.names.clear(); dbg.ran.clear(); dbg.step = DbgAction::Continue;
+  for (auto& [id, sc] : P.scripts) if (sc.blueprint()) { Blueprint bp = bpFromJson(sc.graph); std::vector<BpMessage> m; std::map<int, std::vector<std::pair<std::string, std::string>>> pins; std::string code = bpCompile(bp, id, m, &pins);
+    bool bad = false; for (auto& x : m) bad |= x.error; if (!bad) sc.code = code; dbg.pinExprs[id] = pins; }
+  dbg.onPause = [this](DbgHit& h) { return debugPause(h); };
+  game.reset(new Game(P, level)); game->setConsole(consolePreview); game->setDebugger(&dbg); game->setStatMask(vpStats); if (!game->start()) { game.reset(); return; }
+  for (auto& [s, lines] : dbg.lineBps) { std::set<int> moved; for (int l : lines) { int k = dbg.canStop(s, l) || !dbg.stopLines.count(s) ? l : dbg.nearestStop(s, l); moved.insert(k ? k : l); } if (moved != lines) { lines = moved; saveBreakpoints(); } }   // a breakpoint on a line that can't stop: the next one that can
   playing = true; mouseFree = !game->wantsMouseLock(); ImGui::SetWindowFocus("Viewport");
   if (game->wantsMouseLock()) SDL_SetRelativeMouseMode(SDL_TRUE);
 }
 void Editor::stopPlay() {
+  if (dbg.paused) { dbgAct_ = DbgAction::Stop; dbgWaiting_ = false; dbgStopAfter_ = true; return; }   // stopped inside the game's frame: it ends once that frame unwinds
   if (!game) return; SDL_SetRelativeMouseMode(SDL_FALSE); game.reset(); playing = false; logMsg("PIE: stopped");
 }
 void Editor::playStandalone() {
@@ -478,6 +485,8 @@ void Editor::run(const std::string& c) {
   else if (c == "toggleContent") { wContent = !wContent; if (wContent) ImGui::SetWindowFocus("Content Browser"); }
   else if (c == "showLog") { wLog = true; focusLog = true; } else if (c == "resetLayout") resetLayout = true;
   else if (c == "newScript") { newName = "SC_NewScript"; wNewScript = true; } else if (c == "newBlueprint") { newName = "BP_NewBlueprint"; wNewBlueprint = true; } else if (c == "newMaterial") { newName = "M_NewMaterial"; wNewMaterial = true; }
+  else if (c.rfind("stat ", 0) == 0) { std::string n = c.substr(5); unsigned b = statBit(n);   // stat fps / unit / gpu / scripts / game / none: the viewport's (the game's while playing)
+    if (n == "none" || n == "off") { vpStats = 0; if (game) game->setStatMask(0); } else if (b) { vpStats ^= b; if (game) game->setStatMask(vpStats); } else logMsg("warning: stat fps, unit, gpu, scripts, game or none", LogKind::Warn); }
   else if (c == "apiRef") wApi = true; else if (c == "stats") wStats = true; else if (c == "toggleFps") { showStats = !showStats; prefs.showFps = showStats; savePrefs(); }
   else if (c == "buildAll" || c == "mapCheck") runMapCheck(); else if (c == "compile") compileScripts(false);
   else if (c == "deselect") sel.clear();
@@ -569,7 +578,9 @@ void Editor::event(const SDL_Event& e) {
 void Editor::frame() {
   Uint64 now = SDL_GetPerformanceCounter(); dt_ = (float)((now - lastTick_) / (double)SDL_GetPerformanceFrequency()); lastTick_ = now; dt_ = std::min(dt_, 0.25f);
   fps_ = fps_ * 0.95f + (dt_ > 0 ? 1.f / dt_ : 0) * 0.05f;
-  if (playing && game) { game->update(dt_); if (!game) playing = false; }
+  if (!dbgWaiting_) prof::beginFrame();
+  if (playing && game && !dbg.paused) { game->update(dt_); if (!game) playing = false; }   // stopped at a breakpoint: the game stands still, the editor runs
+  if (dbgStopAfter_ && !dbg.paused) { dbgStopAfter_ = false; stopPlay(); }
   if (!animPaused) animClock += dt_;
   if (hasProject && !playing) vfxTick(dt_);   // Particle System actors play in the viewport (and the VFX Editor's preview)
   if (hasProject && SDL_GetTicks() / 1000.0 - assetsChecked_ > 1.0) { assetsChecked_ = SDL_GetTicks() / 1000.0; if (reloadChangedAssets()) { filesScanned_ = -1; logMsg("Files of the project changed on disk: loaded again"); } }
@@ -587,6 +598,7 @@ void Editor::frame() {
     codeFocusedNext_ = false; drawViewport();
     if (wOutliner) drawOutliner(); if (wDetails) drawDetails(); if (wWorld) drawWorldSettings(); if (wContent) drawContent(); if (wLog) drawLog();
     if (wPlaceActors) drawPlaceActors(); if (wScripts) drawScripts(); if (wBlueprints) drawBlueprints(); if (wMaterial) drawMaterial(); if (wVfx) drawVfxEditor();
+    if (wDebugger) drawDebugger(); if (wProfiler) drawProfiler(); debugKeys();
     drawDialogs(); codeFocused = codeFocusedNext_;
     if (pending_ && !padMove_ && !ImGui::IsAnyItemActive() && !ImGuizmo::IsUsing() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) commit();
     double t = SDL_GetTicks() / 1000.0;
@@ -608,7 +620,7 @@ void Editor::frame() {
   }
   if (!shotFile.empty()) { ImGui::Render(); int w, h; SDL_GL_GetDrawableSize(win.win, &w, &h); glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); saveScreenshotBMP(shotFile, w, h); shotFile.clear(); SDL_GL_SwapWindow(win.win); return; }
-  endFrame(win);
+  { PGE_PROF("Editor: Draw UI + Present"); endFrame(win); }
 }
 
 void Editor::defaultLayout(unsigned dockId) {

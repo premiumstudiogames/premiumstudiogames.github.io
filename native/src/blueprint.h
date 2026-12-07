@@ -66,6 +66,7 @@ const BpPinDef* bpPin(const Blueprint& bp, const BpNode& n, const std::string& p
 
 struct BpMessage { int node = 0; std::string text, textAr; bool error = true; };
 // the script code; errors and warnings by node (an error = the code can't be made)
-std::string bpCompile(const Blueprint& bp, const std::string& name, std::vector<BpMessage>& msgs);
+// pins (the debugger): each node's pins as expressions of the compiled code (outputs: the value from its last run)
+std::string bpCompile(const Blueprint& bp, const std::string& name, std::vector<BpMessage>& msgs, std::map<int, std::vector<std::pair<std::string, std::string>>>* pins = nullptr);
 std::string bpSanitize(const std::string& s);                    // a name usable in code (letters, digits, _)
 }

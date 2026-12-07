@@ -2,6 +2,7 @@
 // next to game.pge.json and the assets folder.
 #include "app.h"
 #include "game.h"
+#include "profiler.h"
 #include "gl.h"
 #include "log.h"
 #include <imgui.h>
@@ -101,7 +102,9 @@ int main(int argc, char** argv) {
     }
     if (dpc >= dcmd.size()) { dprint("end"); running = false; }
   };
+  prof::setEnabled(true);   // debug.stat overlays read it
   while (running) {
+    prof::beginFrame();
     if (!drive.empty() && !G.loading()) { frame++; driveStep(); }
     else if (!drive.empty()) { frame++; if (frame % 120 == 0) dprint("loading"); if (frame < 36000) driveStep(); }
     if (!selftest.empty()) {   // walk forward for a second, then check the player moved and save a screenshot
@@ -139,7 +142,7 @@ int main(int argc, char** argv) {
         SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE); if (!want) { int ww, wh; SDL_GetWindowSize(W.win, &ww, &wh); SDL_WarpMouseInWindow(W.win, ww / 2, wh / 2); } } }
     auto& L = logLines(); if (seenLog > L.size()) seenLog = L.size(); for (; seenLog < L.size(); seenLog++) if (L[seenLog].kind == LogKind::Error) { lastError = L[seenLog].text; errorUntil = SDL_GetTicks() / 1000.0 + 6; }
     int dw, dh; SDL_GL_GetDrawableSize(W.win, &dw, &dh);
-    Frame F; Camera C; G.buildFrame(F, C, dh ? (float)dw / dh : 1.f); R.render(F, C, dw, dh, nullptr);
+    Frame F; Camera C; G.buildFrame(F, C, dh ? (float)dw / dh : 1.f); R.profileNext = true; R.render(F, C, dw, dh, nullptr);
     beginFrame();
     ImGuiIO& io = ImGui::GetIO();
     G.drawHud(ImGui::GetBackgroundDrawList(), 0, 0, io.DisplaySize.x, io.DisplaySize.y);

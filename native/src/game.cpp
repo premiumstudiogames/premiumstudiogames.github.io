@@ -1,4 +1,5 @@
 #include "game.h"
+#include "profiler.h"
 #include "gfx.h"
 #include "canvas2d.h"
 #include "log.h"
@@ -220,7 +221,7 @@ bool Game::start() {
   frameNo_ = 0; camSet_ = false; startGameplay(); foliageStart(); vfxStart();
   if (!models_) models_.reset(new Models()); models_->clear(); models_->setBlocks(vox_.get());
   if (!ui_) ui_.reset(new Ui()); ui_->setConsole(console_); ui_->reset(); ui_->setAssets([this](const std::string& p) { return assetPath(p); });
-  scripts_.reset(new ScriptHost()); scripts_->init(this);
+  scripts_.reset(new ScriptHost()); scripts_->init(this); scripts_->setDebugger(dbg_);
   for (auto& op : objs_) { Obj& o = *op; if (o.a.script.empty()) continue;
     auto it = project_.scripts.find(o.a.script); if (it == project_.scripts.end()) { logMsg("warning: " + o.a.name + ": script \"" + o.a.script + "\" not found", LogKind::Warn); continue; }
     o.beh = scripts_->attach(o.a.id, o.a.name, it->second.name, it->second.code); }
@@ -327,8 +328,8 @@ void Game::rumble(float lo, float hi, float sec) { if (pad_) SDL_GameControllerR
 
 void Game::update(float dt) {
   if (!started_) return;
-  dt = std::min(dt, 0.05f);
-  netPump(); netFrame(dt);   // online: others' actors and characters, ours sent
+  dt = std::min(dt, 0.05f); PGE_PROF("Game");
+  { PGE_PROF("Network"); netPump(); netFrame(dt); }   // online: others' actors and characters, ours sent
   // the game's menus: animations, then what the player did in them goes to the scripts' handlers
   if (ui_) { ui_->update(dt); auto ev = ui_->takeEvents();
     if (!ev.empty()) { json a = json::array(); for (auto& e : ev) a.push_back({{"id", e.id}, {"type", e.type}, {"data", e.data}, {"path", e.path}}); scripts_->uiDispatch(a.dump()); scripts_->runJobs(); }
@@ -336,7 +337,7 @@ void Game::update(float dt) {
     if (ui_->pausing()) { soundFrame(); if (vox_) vox_->update(playerPos()); pressed_.clear(); lookDx_ = lookDy_ = 0; if (restartRequested_) { logMsg("Restarting the level"); start(); } return; }   // the game stands still under the menu
   }
   time_ += dt;
-  if (vox_) { vox_->update(playerPos()); for (auto& l : vox_->takeLogs()) logMsg(l, l.rfind("error", 0) == 0 ? LogKind::Error : l.rfind("warning", 0) == 0 ? LogKind::Warn : LogKind::Info); }
+  if (vox_) { PGE_PROF("Block World"); vox_->update(playerPos()); for (auto& l : vox_->takeLogs()) logMsg(l, l.rfind("error", 0) == 0 ? LogKind::Error : l.rfind("warning", 0) == 0 ? LogKind::Warn : LogKind::Info); }
   // look
   if (ui_ && ui_->modal()) lookDx_ = lookDy_ = 0;
   const float sens = 0.0022f * mouseSens_; mouseState_.x = lookDx_; mouseState_.y = lookDy_;
@@ -389,9 +390,10 @@ void Game::update(float dt) {
     phys_->setVelocity(player_, v);
   }
   // physics
-  gameplayFrame(dt, false);
-  phys_->step(dt);
-  gameplayFrame(dt, true);
+  { PGE_PROF("Gameplay"); gameplayFrame(dt, false); }
+  { PGE_PROF("Physics"); phys_->step(dt); }
+  { PGE_PROF("Gameplay"); gameplayFrame(dt, true); }
+  prof::push("Scripts: onHit");
   for (auto& [ua, ub] : phys_->takeContacts()) {
     auto side = [&](uint64_t self, uint64_t other) {
       if (self == PLAYER_TAG || self == 0 || (self >> 41) & 1 || self > objs_.size()) return; Obj& o = *objs_[self - 1]; if (!o.alive || o.beh < 0) return;   // a ragdoll's parts don't call onHit
@@ -401,8 +403,9 @@ void Game::update(float dt) {
     side(ua, ub); side(ub, ua);
   }
   for (auto& op : objs_) { Obj& o = *op; if (!o.alive || o.body == NO_BODY || o.motion != Motion::Dynamic) continue; glm::quat q; phys_->transform(o.body, o.p, q); o.r = eulerYXZ(q); o.lastWorld = world(o); }
+  prof::pop();
   // scripts
-  for (int b = 0; b < scripts_->count(); b++) scripts_->call(b, EV_Update, dt);
+  { PGE_PROF("Scripts: onUpdate"); for (int b = 0; b < scripts_->count(); b++) scripts_->call(b, EV_Update, dt); }
   // fell out of the world?
   if (player_ != NO_BODY && driving_.empty() && phys_->position(player_).y - 0.9f < level_.world.killZ) { logMsg("Player fell below Kill Z: respawn"); respawnPlayer(); }
   // the player walking into actors
@@ -423,12 +426,13 @@ void Game::update(float dt) {
     if (glm::any(glm::greaterThan(glm::abs(sc - o.bodyScale), glm::vec3(1e-4f)))) { phys_->setShape(o.body, o.a.mesh, sc); o.bodyScale = sc; }
     if (o.motion == Motion::Kinematic) phys_->moveKinematic(o.body, pos, q); else phys_->teleport(o.body, pos, q);
     o.lastWorld = W; }
-  walkFrame(dt); playerAnimFrame(dt);
-  animFrame(dt);   // models' animations move on (a script hears when one that doesn't loop reaches its end), feet on the ground
-  soundFrame();
-  if (models_) models_->update(dt);   // particles
-  vfxFrame(dt);   // visual effects (after everything moved: they start where their actors are now)
-  pressed_.clear(); scripts_->runJobs();
+  { PGE_PROF("AI Navigation"); walkFrame(dt); }
+  { PGE_PROF("Animation"); playerAnimFrame(dt); animFrame(dt); }   // models' animations move on (a script hears when one that doesn't loop reaches its end), feet on the ground
+  { PGE_PROF("Audio"); soundFrame(); }
+  if (models_) { PGE_PROF("Block Particles"); models_->update(dt); }
+  { PGE_PROF("Visual Effects"); vfxFrame(dt); }   // visual effects (after everything moved: they start where their actors are now)
+  pressed_.clear(); { PGE_PROF("Scripts: jobs"); scripts_->runJobs(); }
+  prof::counter("Actors", (double)objs_.size()); prof::counter("Scripts", (double)scripts_->count()); if (vfx_) prof::counter("Particles", (double)vfx_->particles());
   { glm::vec3 cp; glm::mat4 cv; cameraCompute(cp, cv); camW_ = glm::inverse(cv); camSet_ = true; }   // actors on the camera follow it
   frameNo_++;
   if (restartRequested_) { logMsg("Restarting the level"); start(); }
@@ -437,6 +441,7 @@ void Game::update(float dt) {
 void Game::respawnPlayer() { glm::vec3 p = playerStart(nullptr); if (!driving_.empty()) exitVehicle(); if (player_ != NO_BODY) { phys_->teleport(player_, p, glm::quat(1, 0, 0, 0)); phys_->setVelocity(player_, glm::vec3(0)); } else specPos_ = p; }
 
 void Game::buildFrame(Frame& f, Camera& cam, float aspect) const {
+  PGE_PROF("Game: Build Frame");
   f = Frame(); f.world = level_.world; f.fog = level_.world.fog; f.probeVersion = 1; f.giUseBake = true;
   { glm::vec3 cp; glm::mat4 cv; cameraCompute(cp, cv); camW_ = glm::inverse(cv); camSet_ = true; f.eye = cp; }   // first: actors on the camera are drawn where it is now
   for (auto& op : objs_) { const Obj& o = *op; if (!o.alive) continue;
@@ -493,6 +498,7 @@ void Game::drawHud(ImDrawList* dl, float x, float y, float w, float h) const {
     dl->AddRectFilled({p.x - 14, p.y - 8}, {p.x + s.x + 14, p.y + s.y + 8}, IM_COL32(0, 0, 0, 140), 8); dl->AddText(ui, 22, p, IM_COL32_WHITE, hint_.c_str()); }
   if (mode_ == "FirstPerson" && driving_.empty() && !(ui_ && ui_->modal())) { ImVec2 c(x + w / 2, y + h / 2); dl->AddCircleFilled(c, 3.5f, IM_COL32(0, 0, 0, 120)); dl->AddCircleFilled(c, 2.2f, IM_COL32(255, 255, 255, 230)); }
   if (ui_) ui_->draw(dl, x, y, w, h);   // the game's own UI on top
+  drawStatOverlay(dl, x, y, w, h, statMask_);   // stat fps / unit / gpu / scripts (debug.stat from a script, or the editor's console)
 }
 
 int Game::actorCount() const { int n = 0; for (auto& o : objs_) n += o->alive; return n; }

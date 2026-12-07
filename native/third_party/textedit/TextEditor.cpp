@@ -2180,7 +2180,9 @@ void TextEditor::HandleMouseInputs()
 
 				bool isOverLineNumber;
 				Coordinates cursorCoords = ScreenPosToCoordinates(ImGui::GetMousePos(), &isOverLineNumber);
-				if (isOverLineNumber)
+				if (isOverLineNumber && ImGui::GetMousePos().x < ImGui::GetWindowPos().x + mLeftMargin + 2)
+					mGutterClick = cursorCoords.mLine + 1;   // the breakpoint margin
+				else if (isOverLineNumber)
 				{
 					Coordinates targetCursorPos = cursorCoords.mLine < mLines.size() - 1 ?
 						Coordinates{ cursorCoords.mLine + 1, 0 } :
@@ -2285,6 +2287,15 @@ void TextEditor::Render(bool aParentIsFocused)
 						mPalette[(int)PaletteIndex::Selection]);
 			}
 
+			// Premium Engine: the line the debugger stopped at, breakpoints
+			if (lineNo + 1 == mDebugLine)
+			{
+				drawList->AddRectFilled(ImVec2{ lineStartScreenPos.x + mTextStart, lineStartScreenPos.y }, ImVec2{ lineStartScreenPos.x + mTextStart + mContentWidth + mScrollX, lineStartScreenPos.y + mCharAdvance.y }, IM_COL32(255, 210, 40, 70));
+				float h = mCharAdvance.y, x0 = lineStartScreenPos.x + 3, y0 = lineStartScreenPos.y + h * 0.5f;
+				drawList->AddTriangleFilled(ImVec2{ x0, y0 - h * 0.32f }, ImVec2{ x0 + h * 0.55f, y0 }, ImVec2{ x0, y0 + h * 0.32f }, IM_COL32(255, 210, 40, 255));
+			}
+			if (mBreakpointLines.count(lineNo + 1))
+				drawList->AddCircleFilled(ImVec2{ lineStartScreenPos.x + 10, lineStartScreenPos.y + mCharAdvance.y * 0.5f }, mCharAdvance.y * 0.32f, IM_COL32(230, 40, 40, 255));
 			// Draw line number (right aligned)
 			if (mShowLineNumbers)
 			{

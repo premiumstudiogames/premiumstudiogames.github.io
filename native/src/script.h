@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 
 namespace pge {
+class Debugger;
 class VoxelWorld; class Ui; class Audio; class Models;
 // what scripts can do to the game (implemented by Game)
 class ScriptWorld {
@@ -95,6 +96,7 @@ public:
   void runJobs();
   std::string eval(const std::string& code);   // tests: run code in the scripts' context (globally; __in['SC_Name']('expr') looks inside a script)
   void uiDispatch(const std::string& eventsJson);       // clicks, drops, typing ... to the handlers scripts gave (ui node.on)
+  void setDebugger(Debugger* dbg);   // Play in the editor: scripts attached after this can stop at breakpoints
   // syntax check for the editor; returns "" when fine
   static std::string check(const std::string& code);
   struct Impl;
