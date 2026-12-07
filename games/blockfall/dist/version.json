@@ -1,10 +1,10 @@
 {
   "name": "BLOCKFALL 3001 · Premium Engine",
-  "version": "00.00.89",
+  "version": "00.00.90",
   "engine": "00.20.01",
   "file": "BLOCKFALL3001-PremiumEngine-Windows.zip",
   "zipRoot": "BLOCKFALL 3001 - Premium Engine/",
   "exe": "BLOCKFALL 3001.exe",
-  "sha256": "74016095780d49a3f19f9b463e4bfe7da988fe02bf73716f8d24e3c921d9d32a",
-  "size": 42503846
+  "sha256": "aa2473e27c01a8424369e8199e82965054cbfe8e84595d2e7021f01de089d9a0",
+  "size": 42505126
 }
