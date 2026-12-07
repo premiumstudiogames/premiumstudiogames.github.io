@@ -1016,7 +1016,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     static bool told = false; if (!told) { told = true; logMsg("warning: renderer: the camera's view isn't a number this frame (skipped)", LogKind::Warn); }
     glBindFramebuffer(GL_FRAMEBUFFER, rt ? rt->fbo : 0); glViewport(0, 0, std::max(w, 1), std::max(h, 1)); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); return; }
   bool timed = profileNext && prof::enabled() && !capturing_ && !giCapturing_; profileNext = false;   // the main view: its passes timed (CPU and GPU)
-  if (timed) { gpuCollect(); gpuOn_ = true; gpuMark("Lighting Bake / Captures"); }
+  if (timed) { gpuNow_ = profileGpu && gpuOk_; if (gpuNow_) gpuCollect(); else { GpuSet& S = gpuSets_[gpuCur_]; S.n = 0; S.names.clear(); } gpuOn_ = true; gpuMark("Lighting Bake / Captures"); }
   if (!capturing_ && f.viewMode == VM_Lit) { if (f.world.gi) bakeGI(f); else giOn_ = false; }
   if (!capturing_ && !f.probes.empty() && f.viewMode == VM_Lit) captureProbes(f);
   // this view's own buffers and what it saw last frame (the game's window, the editor's viewport, a preview); captures use their own
@@ -1387,14 +1387,14 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       if (l.wire) { glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); glDisable(GL_POLYGON_OFFSET_LINE); } }
     glEnable(GL_DEPTH_TEST); }
   glBindVertexArray(0); glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  if (timed) { gpuMark(nullptr); gpuOn_ = false; prof::counter("Draw Calls", drawCalls); prof::counter("Triangles", triangles); prof::counter("Particles Drawn", particlesDrawn); }
+  if (timed) { gpuMark(nullptr); gpuOn_ = false; gpuNow_ = false; prof::counter("Draw Calls", drawCalls); prof::counter("Triangles", triangles); prof::counter("Particles Drawn", particlesDrawn); }
 }
 // GPU timing: a timestamp at each pass's start (and at the end); read back a few frames later when the GPU has done them
 void Renderer::gpuMark(const char* name) {
   if (!gpuOn_ || capturing_ || giCapturing_) return;
   if (gpuCpuOpen_) { prof::pop(); gpuCpuOpen_ = false; }
   if (name) { prof::push(std::string("Render: ") + name); gpuCpuOpen_ = true; }
-  if (!gpuOk_) return;
+  if (!gpuOk_ || !gpuNow_) return;
   GpuSet& S = gpuSets_[gpuCur_];
   if (S.names.empty()) S.frame = prof::frameIndex();
   if (S.n >= (int)S.q.size()) { unsigned q = 0; glGenQueries(1, &q); S.q.push_back(q); }

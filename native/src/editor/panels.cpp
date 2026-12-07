@@ -216,7 +216,7 @@ void Editor::drawViewport() {
   Frame F; Camera C;
   if (playing && game) { game->buildFrame(F, C, size.x / size.y); }
   else buildFrame(F, C, size.x / size.y);
-  R.profileNext = true; { PGE_PROF("Viewport"); R.render(F, C, pw, ph, &vpRT); }
+  R.profileNext = true; R.profileGpu = wProfiler || (vpStats & 6) || (playing && game && (game->statMask() & 6)); { PGE_PROF("Viewport"); R.render(F, C, pw, ph, &vpRT); }
   ImGui::Image((ImTextureID)(intptr_t)vpRT.color, size, {0, 1}, {1, 0});
   bool imgHovered = ImGui::IsItemHovered();
   // drag & drop from Place Actors / Content Browser

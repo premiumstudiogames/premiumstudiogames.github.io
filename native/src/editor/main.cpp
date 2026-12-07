@@ -189,12 +189,12 @@ int main(int argc, char** argv) {
           ed.play(); }
         if (frame == 290) { ed.pauseTick = nullptr; check(seen.size() >= 3 && ed.dbg.stops - stops0 >= 3, "the debugger stopped " + std::to_string(ed.dbg.stops - stops0) + " times");
           check(ed.game && ed.game->evalScript("world.vars.answer").find("42") != std::string::npos, "F5 (Continue): the script ran on (answer 42)"); ed.dbg.lineBps.clear(); ed.wProfiler = true; }
-        if (frame == 300) { ed.shotFile = bptest + "/profiler.bmp"; const auto& H = pge::prof::history(); bool render = false, gm = false, scr = false; int gpu = 0;
+        if (frame == 310) { ed.shotFile = bptest + "/profiler.bmp"; const auto& H = pge::prof::history(); bool render = false, gm = false, scr = false; int gpu = 0;
           for (auto& f : H) { for (auto& s : f.scopes) { render |= s.name == "Render: Opaque"; gm |= s.name == "Game"; } if (f.gpu > 0) gpu++; scr |= !f.scripts.empty(); }
           check(H.size() > 30 && render && gm && scr, "the Profiler: frames with the game's parts, the render passes and the scripts (" + std::to_string(H.size()) + " frames)");
           check(gpu > 5, "…the GPU's time for each render pass (" + std::to_string(gpu) + " frames)");
           if (getenv("PGE_PROF_DUMP")) for (size_t k = H.size() - 3; k < H.size(); k++) { log += "frame " + std::to_string(H[k].index) + " cpu " + std::to_string(H[k].cpu) + ":"; for (auto& sc : H[k].scopes) log += " [" + std::to_string(sc.depth) + "]" + sc.name + "=" + std::to_string(sc.dur); log += "\n"; } }
-        if (frame == 304) { ed.stopPlay(); std::ofstream o(std::filesystem::u8path(bptest + "/bp-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; break; }
+        if (frame == 314) { ed.stopPlay(); std::ofstream o(std::filesystem::u8path(bptest + "/bp-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; break; }
       }
       if (!mtest.empty()) {   // CI: models and textures used like a person would - a .glb dropped on the viewport, its animation, a picture on a material, Play, Package
         frame++; static std::string log;

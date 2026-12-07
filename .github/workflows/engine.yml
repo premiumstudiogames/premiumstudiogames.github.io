@@ -171,7 +171,7 @@ jobs:
           ls -la run/players/*
 
       - name: Editor self-test (new project, play, package)
-        timeout-minutes: 15
+        timeout-minutes: 25
         shell: bash
         env:
           GALLIUM_DRIVER: llvmpipe
@@ -192,7 +192,7 @@ jobs:
           mkdir -p selftest/model
           # the software driver of this machine (Mesa llvmpipe 24 on Windows) stalls on a Play over a landscape with MSAA + shadows + bloom +
           # reflection captures all on (each one alone is fine, Linux Mesa 25 is fine): this test plays it without MSAA
-          PGE_MT_VARIANT=nomsaa timeout 420 ./run/PremiumEngine.exe --home "$PWD/selftest/model/home" --modeltest "$PWD/selftest/model" || { cat selftest/model/model-result.txt; cat selftest/model/stopped.txt; head -3 selftest/model/model-progress.txt; tail -40 selftest/model/model-progress.txt; exit 1; }
+          PGE_MT_VARIANT=nomsaa timeout 660 ./run/PremiumEngine.exe --home "$PWD/selftest/model/home" --modeltest "$PWD/selftest/model" || { cat selftest/model/model-result.txt; cat selftest/model/stopped.txt; head -3 selftest/model/model-progress.txt; tail -40 selftest/model/model-progress.txt; exit 1; }
           head -20 selftest/model/model-result.txt
 
       - name: Packaged game self-test (walks forward)

@@ -46,7 +46,8 @@ struct RenderTarget { unsigned fbo = 0, color = 0, depth = 0, idFbo = 0, idTex =
 class Renderer {
 public:
   bool init();
-  bool profileNext = false;   // set before drawing the main view: its passes are timed for the profiler (CPU and GPU)
+  bool profileNext = false;   // set before drawing the main view: its passes are timed for the profiler (CPU)
+  bool profileGpu = false;    // ... and on the GPU too (timestamp queries cost a flush of the frame on software GPUs, so only while someone looks: the Profiler window, stat unit / gpu)
   void shutdown();
   // draw the frame into a target (0 = window) of size w×h
   void render(const Frame& f, const Camera& cam, int w, int h, const RenderTarget* rt = nullptr);
@@ -128,7 +129,7 @@ private:
   // material graphs: a program per compiled code (lit, and shadows), built the first time it is drawn
   // the profiler's GPU timing: timestamps at the main view's passes, 4 frames in flight
   struct GpuSet { std::vector<unsigned> q; std::vector<std::string> names; int n = 0; uint64_t frame = 0; bool busy = false; };
-  GpuSet gpuSets_[4]; int gpuCur_ = 0; bool gpuOn_ = false, gpuCpuOpen_ = false, gpuOk_ = true;
+  GpuSet gpuSets_[4]; int gpuCur_ = 0; bool gpuOn_ = false, gpuCpuOpen_ = false, gpuOk_ = true, gpuNow_ = false;
   void gpuMark(const char* name); void gpuCollect();
   struct MgProg { unsigned lit = 0, depth = 0; bool bad = false; std::string error; };
   std::unordered_map<size_t, MgProg> mgProgs_; int mgBudget_ = 2;
