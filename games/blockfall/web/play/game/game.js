@@ -6992,7 +6992,8 @@ function bagLayout(){ if(!Array.isArray(SV.bl)||SV.bl.length!==BAGN) SV.bl=new A
     while(cells.length>need) L[cells.pop()]=0;
     while(cells.length<need){ const occ=bagOcc(L); let at=-1;
       if(want&&want.m===m&&bagFits(occ,want.a%BAGW,want.a/BAGW|0,w,h)) at=want.a; if(at<0) at=bagFirstFit(occ,w,h);
-      if(at<0){ bagCompact(); return bagLayout(); }
+      if(at<0&&!bagLayout.packed){ bagLayout.packed=1; try{ bagCompact(); return bagLayout(); } finally { bagLayout.packed=0; } }
+      if(at<0) break;   // truly full: the rest has no square (invAdd keeps that from happening)
       L[at]=m; cells.push(at); } }
   for(const k of Object.keys(SV.inv)){ const m=+k; let left=bagCount(m); for(let i=0;i<BAGN;i++) if(L[i]===m){ cnt[i]=Math.min(S,left); left-=cnt[i]; } }
   bagLayout.cnt=cnt; return L; }
