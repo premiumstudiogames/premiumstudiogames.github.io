@@ -778,6 +778,12 @@ void Game::setSky(const std::string& js) {
   for (auto [k, b] : {std::pair<const char*, bool*>{"gi", &w.gi}, {"giDynamic", &w.giDynamic}, {"ssr", &w.ssr}}) if (j.contains(k) && j[k].is_boolean()) *b = j[k].get<bool>();
   num(j, "giIntensity", w.giIntensity); num(j, "ssrIntensity", w.ssrIntensity); num(j, "ssrMaxRoughness", w.ssrMaxRoughness); num(j, "ssgi", w.ssgi);
   if (j.contains("ssgi") && j["ssgi"].is_boolean()) w.ssgi = j["ssgi"].get<bool>() ? 1.f : 0.f;
+  // the physical sky, volumetric fog (a number: its density; an object: density, height, base, scatter, distance; false: off), soft shadows
+  if (j.contains("atmosphere") && j["atmosphere"].is_boolean()) w.atmosphere = j["atmosphere"].get<bool>(); num(j, "haze", w.haze); num(j, "shadowSoftness", w.shadowSoftness);
+  if (j.contains("volumetricFog")) { const json& v = j["volumetricFog"]; if (v.is_boolean()) w.volFog = v.get<bool>() ? 0.02f : 0.f; else if (v.is_number()) w.volFog = v.get<float>();
+    else if (v.is_object()) { num(v, "density", w.volFog); num(v, "height", w.volFogHeight); num(v, "base", w.volFogBase); num(v, "scatter", w.volFogScatter); num(v, "distance", w.volFogDistance); } }
+  w.haze = std::clamp(w.haze, 0.f, 10.f); w.shadowSoftness = std::clamp(w.shadowSoftness, 0.f, 10.f); w.volFog = std::clamp(w.volFog, 0.f, 1.f); w.volFogHeight = std::clamp(w.volFogHeight, 0.5f, 10000.f);
+  w.volFogScatter = std::clamp(w.volFogScatter, 0.f, 0.95f); w.volFogDistance = std::clamp(w.volFogDistance, 10.f, 2000.f);
   w.giIntensity = std::clamp(w.giIntensity, 0.f, 4.f); w.ssrIntensity = std::clamp(w.ssrIntensity, 0.f, 1.f); w.ssrMaxRoughness = std::clamp(w.ssrMaxRoughness, 0.f, 1.f); w.ssgi = std::clamp(w.ssgi, 0.f, 2.f);
   if (j.contains("post")) { PostProcess& q = w.post; const json& o = j["post"];
     if (o.is_string() && o.get<std::string>() == "reset") q = PostProcess();

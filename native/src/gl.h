@@ -95,6 +95,10 @@
   X(PFNGLGETERRORPROC, glGetError) \
   X(PFNGLVERTEXATTRIBIPOINTERPROC, glVertexAttribIPointer) \
   X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap) \
+  X(PFNGLGENSAMPLERSPROC, glGenSamplers) \
+  X(PFNGLDELETESAMPLERSPROC, glDeleteSamplers) \
+  X(PFNGLBINDSAMPLERPROC, glBindSampler) \
+  X(PFNGLSAMPLERPARAMETERIPROC, glSamplerParameteri) \
   X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer) \
   X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, glRenderbufferStorageMultisample) \
   X(PFNGLUNIFORM2FVPROC, glUniform2fv) \
@@ -203,6 +207,10 @@ PGE_GL_FUNCS(PGE_GL_DECL)
 #define glGetError pge_glGetError
 #define glVertexAttribIPointer pge_glVertexAttribIPointer
 #define glGenerateMipmap pge_glGenerateMipmap
+#define glGenSamplers pge_glGenSamplers
+#define glDeleteSamplers pge_glDeleteSamplers
+#define glBindSampler pge_glBindSampler
+#define glSamplerParameteri pge_glSamplerParameteri
 #define glBlitFramebuffer pge_glBlitFramebuffer
 #define glRenderbufferStorageMultisample pge_glRenderbufferStorageMultisample
 #define glUniform2fv pge_glUniform2fv
