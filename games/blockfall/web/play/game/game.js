@@ -3933,7 +3933,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.84';
+const NET_VER='00.00.85';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -7015,7 +7015,7 @@ function cellAt(x,y){ const el=document.elementFromPoint(x,y), c=el&&el.closest&
 let invPage=0, invView='cat';   // invView: 'cat' (creative item tabs) or 'inv' (player inventory)
 const TABS_PER=6;
 function mcInvTabs(){ return [['الكل',CATS.flatMap(c=>c[1])],...CATS]; }
-function mcCellSize(rowsTotal,over){ const W=Math.min(innerWidth-16,1400), H=innerHeight-12; return Math.max(20,Math.floor(Math.min((W-10)/15.1,(H-10)/10.3,74))); }
+function mcCellSize(rowsTotal,over){ const W=Math.min(innerWidth-16,1500), H=innerHeight-12; return Math.max(20,5*Math.floor(Math.min((W-10)/16.6,(H-10)/12.6,75)/5)); }   // a slot is 5 squares: whole pixels each
 function tileBg(i){ return `background-image:var(--atlas);background-size:${AC*100}% ${AC*100}%;background-position:${(i%AC)/(AC-1)*100}% ${Math.floor(i/AC)/(AC-1)*100}%`; }
 // block icons are drawn once into small pictures (one CSS class each) instead of five 3D-transformed layers per slot — the bag was slow because of those
 const ISO={done:new Set(),css:null};
@@ -7028,11 +7028,11 @@ function isoClass(m){ const M=MATS[m]; const key=M.t[0]+'_'+M.t[1]; if(ISO.done.
 function blockIcon(m){ const M=MATS[m]; if(!M) return ''; if(M.k!==0||!M.t||M.shp) return `<b class="${M.shp?'shp s'+M.shp:''}" style="${iconStyle(m)}"></b>`;
   let k=''; try{ k=isoClass(m); }catch(e){ return `<b style="${iconStyle(m)}"></b>`; } return `<span class="isoI ${k}"></span>`; }
 function mcSlot(cls,m,cnt,attrs){ const b=document.createElement('button'); b.className=cls; if(attrs) for(const k in attrs) b.dataset[k]=attrs[k]; if(m&&MATS[m]){ b.title=MATS[m].n; b.innerHTML=blockIcon(m)+(cnt>0?`<i>${ar(cnt)}</i>`:''); } return b; }
-let invRow=0, ledOpen=false; const LED_OFF=true;   // the bag's LED lighting is switched off for now
+let invRow=0, ledOpen=false; const LED_OFF=false;
 // ===== LED lighting of the bag =====
-const LEDSW=[['#ff2a2a','أحمر'],['#ff7a1a','برتقالي'],['#ffd21a','أصفر'],['#2bff5a','أخضر'],['#1ae8ff','سماوي'],['#2a6bff','أزرق'],['#a82aff','بنفسجي'],['#ff2ad0','وردي'],['#ffffff','أبيض']];
+const LEDSW=[['#b3302c','أحمر'],['#ff7a1a','برتقالي'],['#ffd21a','أصفر'],['#2bff5a','أخضر'],['#1ae8ff','سماوي'],['#2a6bff','أزرق'],['#a82aff','بنفسجي'],['#ff2ad0','وردي'],['#ffffff','أبيض']];
 const LEDMODES=[['s','ثابت'],['p','نبض'],['f','موجة'],['r','قوس قزح'],['b','وميض']];
-function ledCfg(){ const d={c:'#ff2a2a',m:'s',b:100,on:1}; const L=settings.led=Object.assign(d,settings.led||{}); return L; }
+function ledCfg(){ const d={c:'#b3302c',m:'s',b:100,on:1}; const L=settings.led=Object.assign(d,settings.led||{}); if(L.c==='#ff2a2a') L.c='#b3302c'; return L; }   // the red of the picture (red concrete)
 function applyLed(){ const L=ledCfg(), key=JSON.stringify(L); if(applyLed.k===key) return; applyLed.k=key; const st=document.documentElement.style, hx=(L.m==='r'?'#ff2a2a':L.c)||'#ff2a2a';
   const n=parseInt(hx.slice(1),16)||0, r=n>>16&255, g=n>>8&255, b=n&255, k=Math.max(10,Math.min(100,+L.b||100))/100, mix=(t,v)=>Math.round(v+(t-v)*0);
   const rgb=(f,a)=>`rgba(${Math.round(f(r))},${Math.round(f(g))},${Math.round(f(b))},${a})`, core=x=>x*(.45+.55*k);
@@ -7046,41 +7046,43 @@ applyLed();
 const LEDPOS=[[1,1,'t'],[1,2,'t'],[1,3,'t'],[1,8,'l'],[2,3,'t'],[2,5,'t'],[3,2,'l'],[3,3,'t'],[3,7,'t'],[4,8,'r'],[5,3,'t']];
 function ledEl(cls,k){ const e=document.createElement('span'); e.className='tvLed '+cls; e.style.setProperty('--k',k||0); e.innerHTML='<u></u><s></s>'; return e; }
 function ledPanel(){ const L=ledCfg(); const p=document.createElement('div'); p.className='tvLedPanel';
-  const h=document.createElement('div'); h.className='tvLpH'; h.innerHTML='<b>💡 إضاءة الليد</b>'; const x=document.createElement('button'); x.className='tvLpX'; x.textContent='✕'; x.onclick=()=>{ ledOpen=false; renderBag(); }; h.appendChild(x); p.appendChild(h);
+  const h=document.createElement('div'); h.className='tvLpH'; h.innerHTML='<b>إضاءة الليد</b>'; const x=document.createElement('button'); x.className='tvLpX'; x.textContent='✕'; x.onclick=()=>{ ledOpen=false; renderBag(); }; h.appendChild(x); p.appendChild(h);
   const sw=document.createElement('div'); sw.className='tvSw';
-  LEDSW.forEach(([c,n])=>{ const b=document.createElement('button'); b.title=n; b.style.setProperty('--c',c); b.className=(L.c.toLowerCase()===c&&L.m!=='r'?'on':''); b.onclick=()=>{ L.c=c; if(L.m==='r') L.m='s'; L.on=1; ledSave(); snd.click&&snd.click(); renderBag(); }; sw.appendChild(b); });
+  LEDSW.forEach(([c,n])=>{ const b=document.createElement('button'); b.title=n; b.style.setProperty('--c',c); b.style.backgroundColor=c; b.className=(L.c.toLowerCase()===c&&L.m!=='r'?'on':''); b.onclick=()=>{ L.c=c; if(L.m==='r') L.m='s'; L.on=1; ledSave(); snd.click&&snd.click(); renderBag(); }; sw.appendChild(b); });
   const rb=document.createElement('button'); rb.className='rb'+(L.m==='r'?' on':''); rb.title='قوس قزح'; rb.onclick=()=>{ L.m='r'; L.on=1; ledSave(); renderBag(); }; sw.appendChild(rb);
-  const cu=document.createElement('label'); cu.className='cu'; cu.title='لون مخصص'; cu.style.setProperty('--c',L.c); cu.innerHTML=`<input type="color" value="${L.c}"><span>🎨</span>`; const ci=cu.querySelector('input'); ci.oninput=()=>{ L.c=ci.value; if(L.m==='r') L.m='s'; L.on=1; cu.style.setProperty('--c',L.c); ledSave(); }; ci.onchange=()=>renderBag(); sw.appendChild(cu); p.appendChild(sw);
+  const cu=document.createElement('label'); cu.className='cu'; cu.title='لون مخصص'; cu.style.setProperty('--c',L.c); cu.innerHTML=`<input type="color" value="${L.c}"><span>+</span>`; const ci=cu.querySelector('input'); ci.oninput=()=>{ L.c=ci.value; if(L.m==='r') L.m='s'; L.on=1; cu.style.setProperty('--c',L.c); ledSave(); }; ci.onchange=()=>renderBag(); sw.appendChild(cu); p.appendChild(sw);
   const md=document.createElement('div'); md.className='tvModes'; LEDMODES.forEach(([k,n])=>{ const b=document.createElement('button'); b.textContent=n; b.className=L.m===k?'on':''; b.onclick=()=>{ L.m=k; L.on=1; ledSave(); renderBag(); }; md.appendChild(b); }); p.appendChild(md);
   const rw=document.createElement('div'); rw.className='tvBr'; rw.innerHTML=`<span>السطوع</span><input type="range" min="10" max="100" value="${L.b}"><b>${L.b}%</b>`; const rg=rw.querySelector('input'); rg.oninput=()=>{ L.b=+rg.value; rw.querySelector('b').textContent=L.b+'%'; ledSave(); }; p.appendChild(rw);
   const ob=document.createElement('button'); ob.className='tvOn'+(L.on?' on':''); ob.textContent=L.on?'الإضاءة: تشتغل':'الإضاءة: طافية'; ob.onclick=()=>{ L.on=L.on?0:1; ledSave(); renderBag(); }; p.appendChild(ob);
   return p; }
 function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv'); const sv=GM==='s'; applyLed();
   const tabs=mcInvTabs(), PER=16, pages=Math.max(1,Math.ceil(tabs.length/PER)); invPage=Math.max(0,Math.min(pages-1,invPage));
-  const cs=mcCellSize(); bagBody.style.setProperty('--cs',cs+'px');
-  const wrap=document.createElement('div'); wrap.className='tvBag';
+  // the bag drawn exactly like the one built in the world «الحقيبة الحالية»: everything on a grid of small squares (u); a slot is 5 x 5 of
+  // them with one between slots; the light panel is 73 x 40, the dark frame around it all 83 x 63; flat colours, no shadows
+  const cs=mcCellSize(), u=cs/5; bagBody.style.setProperty('--cs',cs+'px'); bagBody.style.setProperty('--u',u+'px');
+  const wrap=document.createElement('div'); wrap.className='tvBag'; wrap.style.width=83*u+'px'; wrap.style.height=63*u+'px';
   const mk=(tag,cls,html)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; };
   const col=(e,c,r)=>{ e.style.gridColumn=String(c); if(r) e.style.gridRow=String(r); return e; };
+  const at=(e,x,y,w,h)=>{ const S=e.style; S.position='absolute'; S.left=(x+5)*u+'px'; S.top=(y+12)*u+'px'; S.width=w*u+'px'; S.height=h*u+'px'; return e; };   // x, y from the panel's corner
   const pageTabs=tabs.slice(invPage*PER,invPage*PER+PER).map((t,k)=>[invPage*PER+k,t]);
   const mkTab=(nm,ic,on,fn,extra)=>{ const b=mk('button','tvTab'+(on?' on':'')+(extra?' '+extra:'')); if(nm){ b.title=nm; b.setAttribute('aria-label',nm); } if(ic) b.innerHTML=blockIcon(ic); if(fn) b.onclick=()=>{ snd.click&&snd.click(); fn(); }; else b.disabled=true; return b; };
   const catTab=t=>{ if(!t) return mkTab('',0,false,null,'blank'); const [i,[nm,ms]]=t; return mkTab(nm,i===0?1:ms[0],invView==='cat'&&!ledOpen&&bagTab===i,()=>{ bagTab=i; invView='cat'; ledOpen=false; invRow=0; renderBag(); }); };
-  const arrow=(d)=>{ const b=mk('button','tvArrow '+(d<0?'l':'r'),PIXARROW); b.title=d<0?'الصفحة السابقة':'الصفحة التالية'; b.onclick=()=>{ invPage=(invPage+d+pages)%pages; snd.click&&snd.click(); renderBag(); }; const pg=mk('em','',`${invPage+1}/${pages}`); b.appendChild(pg); return b; };
-  // --- top: arrow, 9 tabs, arrow
-  const top=mk('div','tvRow tvTop'); top.appendChild(col(arrow(-1),1)); for(let k=0;k<9;k++) top.appendChild(col(catTab(pageTabs[k]),3+k)); top.appendChild(col(arrow(1),13)); wrap.appendChild(top);
-  // --- panel
-  const pn=mk('div','tvPanel'); const gr=mk('div','tvGrid');
-  // glass on the left: close, category name, preview, shape, crafting
-  const gl=col(mk('div','tvGlass'),1,'1 / 6'); gl.appendChild(mk('i','tvRefl'));
+  const arrow=(d)=>{ const b=mk('button','tvArrow '+(d<0?'l':'r'),d<0?PIXARROW_L:PIXARROW_R); b.title=(d<0?'الصفحة السابقة':'الصفحة التالية')+` (${invPage+1}/${pages})`; b.onclick=()=>{ invPage=(invPage+d+pages)%pages; snd.click&&snd.click(); renderBag(); }; return b; };
+  // --- top: arrow, 9 tabs, arrow (on the dark frame; the chosen tab gets a frame of the panel's colour that joins the panel)
+  wrap.appendChild(at(arrow(-1),1,-7,7,7)); for(let k=0;k<9;k++) wrap.appendChild(at(catTab(pageTabs[k]),10+6*k,-6,5,5)); wrap.appendChild(at(arrow(1),65,-7,7,7));
+  // --- the panel
+  wrap.appendChild(at(mk('div','tvPanel'),0,0,73,40));
+  // left: the category name and the picture of the block under the pointer
+  const gl=at(mk('div','tvGlass'),2,2,5,29);
   const catName=invView==='inv'?'المخزون':ledOpen?'الإضاءة':tabs[Math.min(bagTab,tabs.length-1)][0];
   const nmEl=mk('div','tvName',catName); gl.appendChild(nmEl);
   const pv=mk('div','tvPrev'); gl.appendChild(pv);
   const showPrev=m=>{ if(m&&MATS[m]){ pv.innerHTML=blockIcon(m); nmEl.textContent=MATS[m].n; pv.classList.add('on'); } else { pv.innerHTML=''; nmEl.textContent=catName; pv.classList.remove('on'); } };
-
-  gr.appendChild(gl);
-  // LED strips either side of the grid
-  gr.appendChild(col(ledEl('v',0),2,'1 / 6')); gr.appendChild(col(ledEl('v',6),12,'1 / 6'));   // the long LED strips either side (the little bars stay off)
-  // items area 9x5
-  const area=col(mk('div','tvItems'),'3 / 12','1 / 6'); let go=null, rows=5, maxRow=0;
+  wrap.appendChild(gl);
+  // the long LED strips either side of the grid: one square wide, dark ends
+  wrap.appendChild(at(ledEl('v',0),8,2,1,29)); wrap.appendChild(at(ledEl('v',6),64,2,1,29));
+  // items 9 x 5
+  const area=at(mk('div','tvItems'),10,2,53,29); let go=null, rows=5, maxRow=0;
   if(ledOpen){ for(let k=0;k<45;k++) area.appendChild(mk('div','tvS dim')); area.appendChild(ledPanel()); }
   else if(invView==='cat'){ const [nm,ms0]=tabs[Math.min(bagTab,tabs.length-1)];
     let items=ms0.filter(m=>!bagShape||shapeable(m)).map(m=>VID(m,bagShape)); if(sv) items=items.filter(m=>bagCount(baseOf(m))>0);
@@ -7101,30 +7103,25 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
         c.addEventListener('pointerdown',e=>{ startDrag(e,m,-1); drag.cell=P.i; }); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0));
         c.style.gridColumn=`${P.x+1} / span ${P.w}`; c.style.gridRow=`${P.y+3} / span ${P.h}`; area.appendChild(c); } }
     else for(let i=0;i<27;i++){ const c=mcSlot('tvS',0,0); c.style.gridColumn=String(i%9+1); c.style.gridRow=String((i/9|0)+3); area.appendChild(c); } }
-  // scattered LED bars like the picture
-  const lay=mk('div','tvLeds'); if(!LED_OFF) LEDPOS.forEach(([r,c,sd],k)=>{ if(invView==='inv'&&!ledOpen&&r<=2&&c>=4) return; const e=ledEl('b '+sd,k+1); e.style.setProperty('--r',r-1); e.style.setProperty('--c',c-1); lay.appendChild(e); }); area.appendChild(lay);
-  gr.appendChild(area);
-  // scrollbar: grey thumb on a black track
-  const sb=col(mk('div','tvBar'),13,'1 / 6'); const th=mk('i'); const fr=5/rows; th.style.height=(fr*100)+'%'; th.style.top=(maxRow?invRow/maxRow*(1-fr)*100:0)+'%'; sb.appendChild(th); gr.appendChild(sb);
-  if(go){ sb.addEventListener('pointerdown',e=>{ const r=sb.getBoundingClientRect(), y=(e.clientY-r.top)/r.height, t=parseFloat(th.style.top)/100; go(y<t?-1:y>t+fr?1:0); });
+  wrap.appendChild(area);
+  // scrollbar: a grey thumb on a dark track
+  const sb=at(mk('div','tvBar'),67,2,3,29); const th=mk('i'); th.style.height=10*u+'px'; th.style.top=(maxRow?invRow/maxRow*19*u:0)+'px'; sb.appendChild(th); wrap.appendChild(sb);
+  if(go){ sb.addEventListener('pointerdown',e=>{ const r=sb.getBoundingClientRect(), y=(e.clientY-r.top)/r.height, t0=parseFloat(th.style.top)/(29*u), t1=t0+10/29; go(y<t0?-1:y>t1?1:0); });
     area.addEventListener('wheel',e=>{ e.preventDefault(); go(e.deltaY>0?1:-1); },{passive:false});
     let ty=null; area.addEventListener('touchstart',e=>{ ty=e.touches[0].clientY; },{passive:true}); area.addEventListener('touchend',e=>{ if(ty==null) return; const d=e.changedTouches[0].clientY-ty; ty=null; if(Math.abs(d)>30) go(d<0?1:-1); }); }
   // the hand row: 0 | 1..9 | right hand  (DOM order = HOT index so slotEls() matches)
   const hb=mk('div','tvHot'); hb.id='mcHot';
-  HOT.forEach((m,i)=>{ const cn=sv&&m&&m!==REMOTE?hn()[i]:0; const c=mcSlot('tvS slot hand'+(i===sel?' on':'')+(i>=9?' side':''),m,cn,{i}); c.style.gridRow='6'; c.style.gridColumn=String(i===9?1:i===10?13:3+i);
-    c.insertAdjacentHTML('beforeend',`<small>${i===9?0:i===10?'−':i+1}</small>`); if(!LED_OFF) c.appendChild(ledEl('ring',i));
+  HOT.forEach((m,i)=>{ const cn=sv&&m&&m!==REMOTE?hn()[i]:0; const c=mcSlot('tvS slot hand'+(i===sel?' on':'')+(i>=9?' side':''),m,cn,{i}); at(c,i===9?2:i===10?66:10+6*i,33,5,5); c.title=String(i===9?0:i===10?'−':i+1);
     if(m){ c.addEventListener('pointerdown',e=>{ e.stopPropagation(); startDrag(e,m,i); }); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0)); }
     c.addEventListener('click',()=>{ if(!drag) selectSlot(i); }); hb.appendChild(c); });
-  gr.appendChild(hb); gr.appendChild(col(mk('i','tvDiv'),2,'6')); gr.appendChild(col(mk('i','tvDiv'),12,'6'));
-  pn.appendChild(gr); wrap.appendChild(pn);
-  // --- hanging tabs: inventory | 9 more categories | LED colours
-  const bot=mk('div','tvRow tvBot');
-  bot.appendChild(col(mkTab('المخزون',CHEST,invView==='inv'&&!ledOpen,()=>{ invView='inv'; ledOpen=false; renderBag(); },'inv'),1));
-  for(let k=0;k<7;k++) bot.appendChild(col(catTab(pageTabs[9+k]),3+k));
-  { const si=SHAPES.findIndex(q=>q[0]===bagShape); const sb=mkTab('الشكل: '+(SHAPES[si]?SHAPES[si][1]:'مكعب')+' (اضغط للتغيير)',0,false,()=>{ bagShape=SHAPES[(Math.max(0,si)+1)%SHAPES.length][0]; invRow=0; renderBag(); toast('الشكل: '+SHAPES.find(q=>q[0]===bagShape)[1]); },'shapeT');
-    sb.innerHTML=`<i class="shp s${bagShape}"></i>`; bot.appendChild(col(sb,10)); }
-  { const cb=mkTab('الصناعة',CRAFT,false,()=>{ closeBag(); setTimeout(()=>openStation('h'),60); },'craftT'); bot.appendChild(col(cb,11)); }
-  if(!LED_OFF){ const lt=mkTab('ألوان الليد',0,ledOpen,()=>{ ledOpen=!ledOpen; renderBag(); },'ledT'); lt.innerHTML+='<span class="bulb"></span>'; bot.appendChild(col(lt,13)); } wrap.appendChild(bot);
+  wrap.appendChild(hb);
+  // --- under the panel: LED | 7 more categories, shape, crafting | the inventory (the survival bag)
+  { const lt=mkTab('إضاءة الليد: اللون، الحركة، التشغيل والإطفاء',0,ledOpen,()=>{ ledOpen=!ledOpen; renderBag(); },'ledT'); lt.innerHTML='<span class="bulb"></span>'; wrap.appendChild(at(lt,2,41,5,5)); }
+  for(let k=0;k<7;k++) wrap.appendChild(at(catTab(pageTabs[9+k]),10+6*k,41,5,5));
+  { const si=SHAPES.findIndex(q=>q[0]===bagShape); const sb2=mkTab('الشكل: '+(SHAPES[si]?SHAPES[si][1]:'مكعب')+' (اضغط للتغيير)',0,false,()=>{ bagShape=SHAPES[(Math.max(0,si)+1)%SHAPES.length][0]; invRow=0; renderBag(); toast('الشكل: '+SHAPES.find(q=>q[0]===bagShape)[1]); },'shapeT');
+    sb2.innerHTML=`<i class="shp s${bagShape}"></i>`; wrap.appendChild(at(sb2,10+6*7,41,5,5)); }
+  { const cb=mkTab('الصناعة',CRAFT,false,()=>{ closeBag(); setTimeout(()=>openStation('h'),60); },'craftT'); wrap.appendChild(at(cb,10+6*8,41,5,5)); }
+  wrap.appendChild(at(mkTab('المخزون',CHEST,invView==='inv'&&!ledOpen,()=>{ invView='inv'; ledOpen=false; renderBag(); },'inv'),66,41,5,5));
   bagBody.appendChild(wrap); requestAnimationFrame(fitBag);
   bagBody.onpointerdown=e=>{ if(!e.target.closest('.tvBag')) closeBag(); }; }
 // keep the whole bag (tabs included) in the middle of the screen and inside it
@@ -7132,6 +7129,7 @@ function fitBag(){ const w=bagBody&&bagBody.querySelector('.tvBag'); if(!w) retu
   const s=Math.min(1,(innerWidth-20)/r.width,(innerHeight-20)/r.height), dx=innerWidth/2-(r.left+r.width/2), dy=innerHeight/2-(r.top+r.height/2);
   w.style.transformOrigin='50% 50%'; w.style.transform=`translate(${dx}px,${dy}px) scale(${s})`; }
 addEventListener('resize',()=>{ if(document.body.classList.contains('mcInv')) fitBag(); });
+const PIXARROW_L='<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M3 0h3v1H3zM2 1h5v1H2zM1 2h6v1H1zM0 3h7v1H0zM1 4h6v1H1zM2 5h5v1H2zM3 6h3v1H3z"/></svg>', PIXARROW_R='<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M1 0h3v1H1zM0 1h5v1H0zM0 2h6v1H0zM0 3h7v1H0zM0 4h6v1H0zM0 5h5v1H0zM1 6h3v1H1z"/></svg>';
 const PIXARROW='<svg viewBox="0 0 9 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#2fae45" d="M3 0h1v7H3zM2 1h1v5H2zM1 2h8v3H1zM0 3h1v1H0z"/><path fill="#7dff96" d="M3 0h1v1H3zM2 1h1v1H2zM1 2h8v1H1z"/><path fill="#146b26" d="M3 6h1v1H3zM2 5h1v1H2zM1 4h8v1H1z"/></svg>';
 let drag=null;
 function startDrag(e,m,from=-1){ e.preventDefault(); drag={m,from,x:e.clientX,y:e.clientY,el:null,over:null}; }
@@ -9862,7 +9860,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
 #adBox .ad.on{opacity:1}#adBox .k{align-self:flex-start;background:#ffcf4a;color:#1a1300;font:800 12px var(--body,system-ui);padding:2px 8px;border:2px solid #000;margin-bottom:auto}
 #adBox b{font:900 clamp(22px,2.6vw,34px) 'Pixelify Sans',var(--display);text-shadow:0 3px 0 #000;line-height:1.1}#adBox i{font:600 14px var(--body,system-ui);font-style:normal;opacity:.9;margin-top:4px;text-shadow:0 2px 3px #000}
 #adBox .dots{position:absolute;left:12px;bottom:12px;display:flex;gap:5px}#adBox .dots u{width:9px;height:9px;background:rgba(255,255,255,.35);border:1px solid #000}#adBox .dots u.on{background:#ffcf4a}
-#adBox[hidden]{display:none!important}.netCode{display:flex;flex-direction:column;align-items:center;gap:6px;margin:6px 0 10px;padding:10px;border:2px solid #000;background:rgba(0,0,0,.35)}.netCode b{font:900 34px 'Pixelify Sans',monospace;letter-spacing:6px;color:#ffcf4a;text-shadow:0 3px 0 #000}.netCode small{opacity:.85}.isoI{position:absolute;left:50%;top:50%;width:calc(var(--cs,48px)*.74);height:calc(var(--cs,48px)*.74);transform:translate(-50%,-50%);background-size:100% 100%;image-rendering:pixelated;pointer-events:none}.tvPrev .isoI{width:100%;height:100%}body .tvLed,body .tvLeds,body .tvTab.ledT{display:none!important}body .tvGlass::after,body .tvBar::after,body .tvTab .bulb{animation:none!important}#menu.blur #adBox .ad{padding:8px 9px}#menu.blur #adBox b{font-size:clamp(14px,1.5vw,20px)}#menu.blur #adBox i{font-size:10px;margin-top:2px}#menu.blur #adBox .k{font-size:9px;padding:1px 5px}#menu.blur #adBox .dots{left:7px;bottom:6px}#menu.blur #adBox .dots u{width:6px;height:6px}
+#adBox[hidden]{display:none!important}.netCode{display:flex;flex-direction:column;align-items:center;gap:6px;margin:6px 0 10px;padding:10px;border:2px solid #000;background:rgba(0,0,0,.35)}.netCode b{font:900 34px 'Pixelify Sans',monospace;letter-spacing:6px;color:#ffcf4a;text-shadow:0 3px 0 #000}.netCode small{opacity:.85}.isoI{position:absolute;left:50%;top:50%;width:calc(var(--cs,48px)*.74);height:calc(var(--cs,48px)*.74);transform:translate(-50%,-50%);background-size:100% 100%;image-rendering:pixelated;pointer-events:none}.tvPrev .isoI{width:100%;height:100%}#menu.blur #adBox .ad{padding:8px 9px}#menu.blur #adBox b{font-size:clamp(14px,1.5vw,20px)}#menu.blur #adBox i{font-size:10px;margin-top:2px}#menu.blur #adBox .k{font-size:9px;padding:1px 5px}#menu.blur #adBox .dots{left:7px;bottom:6px}#menu.blur #adBox .dots u{width:6px;height:6px}
 #m3cam #pMain,#menu.blur #pMain{justify-content:flex-end!important}#m3cam #pMain{padding-bottom:5.5vh!important;overflow-x:hidden!important}#m3cam #pMain .foot{display:block!important;min-height:18px;text-align:center}#pMain .mGrid{overflow:hidden}
 #m3cam #pMain .tag,#m3cam #pMain #pauseT,#m3cam #pMain h1.logo,#m3cam #pMain .tip{display:none}#m3cam #pMain .foot{margin:4px 0 0;font-size:12px}#pMain .mGrid>.btn{min-height:0;padding-top:7px!important;padding-bottom:9px!important}#pMain .mGrid>.btn.big{font-size:20px}`; document.head.appendChild(css);
   let cur=0; const go=i=>{ cur=(i+AD.length)%AD.length; box.querySelectorAll('.ad').forEach((e,j)=>e.classList.toggle('on',j===cur)); box.querySelectorAll('.dots u').forEach((e,j)=>e.classList.toggle('on',j===cur)); };
