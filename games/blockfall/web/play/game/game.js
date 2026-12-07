@@ -1951,7 +1951,7 @@ function gunRay(o,d,range){ let best=null; const h=pick(o.x,o.y,o.z,d.x,d.y,d.z,
     for(let k=0;k<3;k++){ if(Math.abs(D[k])<1e-7){ if(O[k]<mn[k]||O[k]>mx[k]){ ok=false; break; } continue; } let a=(mn[k]-O[k])/D[k], b=(mx[k]-O[k])/D[k]; if(a>b)[a,b]=[b,a]; t0=Math.max(t0,a); t1=Math.min(t1,b); if(t0>t1){ ok=false; break; } }
     if(ok) mobs.push({t:t0,sh,head:o.y+d.y*t0>top-.38}); }
   mobs.sort((a,b)=>a.t-b.t); return {block:best,mobs}; }
-function gunHitMob(sh,dmg,d,pt,head){ if(head) dmg*=2; sh.lastDir=d.clone().multiplyScalar(Math.min(3,dmg/10+.8)); if(sh.zt){ sh.flinch=1; sh.st='chase'; sh.lastSeen=3; if(sh.hp-dmg/4>0&&Math.random()<.5) zVoice(sh,'hurt'); } sh.hp-=dmg/4; sh.hurtT=.3; if(sh.hostile) sh.st='chase'; else { sh.flee=6; sh.st='walk'; }
+function gunHitMob(sh,dmg,d,pt,head){ dmg*=lvDmg(); if(head) dmg*=2; sh.lastDir=d.clone().multiplyScalar(Math.min(3,dmg/10+.8)); if(sh.zt){ sh.flinch=1; sh.st='chase'; sh.lastSeen=3; if(sh.hp-dmg/4>0&&Math.random()<.5) zVoice(sh,'hurt'); } sh.hp-=dmg/4; sh.hurtT=.3; if(sh.hostile) sh.st='chase'; else { sh.flee=6; sh.st='walk'; }
   const k=Math.min(6,dmg*.25); sh.kx=d.x*k; sh.kz=d.z*k; sh.vy=Math.max(sh.vy||0,1.2); if(sh.kind==='villager'&&sh.hp>0) try{ vHurt(sh); }catch(e){}
   bleed(pt.x,pt.y,pt.z,[d.x,d.y,d.z],head?16:9); hitMark(sh.hp<=0,head); if(sh.hp<=0){ bleed(sh.x,sh.y+.6,sh.z,[d.x,0,d.z],22); killMob(sh); } }
 // ---- tracers and flashes
@@ -3933,7 +3933,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.86';
+const NET_VER='00.00.87';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -4903,7 +4903,7 @@ function doBreak(){
     if(load&&load.length){ const seat=load.find(x=>x.m===SEAT); vehFromWorld(load.map(x=>x.id),seat?seat.r:quarter(P.yaw)); toast(seat?'صارت القطع مركبة، اركبها من الكرسي':'صارت القطع جزءًا من مركبة'); }
     flushDirty(); hit=null; return;
   }
-  removeBlock(hit.id); flushDirty(); hit=null; STATS.brk++;
+  removeBlock(hit.id); flushDirty(); hit=null; STATS.brk++; lvXp(1);
   if(b.m===5||b.m===STUMP) fellCheck(b);
   if(isRail(b.m)) railFixRemoved(b.x,b.y,b.z,b.s);
 }
@@ -5616,7 +5616,7 @@ function hornOff(){ if(!HORN.on) return; HORN.on=false; const c=actx(); $('#bHor
   HORN.g.gain.setTargetAtTime(0,c.currentTime,0.03); const os=HORN.os; setTimeout(()=>os.forEach(o=>{ try{o.stop();}catch(e){} }),250); }
 // ---------- survival ----------
 const SV={w:0,mu:0,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,ui:0,hurtT:0,inv:{},fuel:0};
-function loadStats(sv){ setTimeout(()=>{ try{ applyArmorVis(); }catch(e){} },0);  const st=sv&&sv.st||{}; Object.assign(SV,{pee:0,poo:0,w:0,mu:0,sn:null,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,fuel:0},st); SV.inv=Object.assign({},st.inv||Object.assign({[APPLE]:3},modsKit()));
+function loadStats(sv){ setTimeout(()=>{ try{ applyArmorVis(); }catch(e){} },0);  const st=sv&&sv.st||{}; Object.assign(SV,{lvl:null,pee:0,poo:0,w:0,mu:0,sn:null,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,fuel:0},st); SV.inv=Object.assign({},st.inv||Object.assign({[APPLE]:3},modsKit()));
   if(st.apples!==undefined&&!st.inv) SV.inv[APPLE]=st.apples; delete SV.apples;
   if(!Array.isArray(st.hn)){ SV.hn=new Array(10).fill(0); HOT.forEach((m,k)=>{ if(m&&m!==REMOTE&&MATS[m]) SV.hn[k]=Math.min(bagCount(baseOf(m)),stackOf(baseOf(m))); }); }
   invChanged(); }
@@ -5625,7 +5625,7 @@ function statsUI(force){ if(GM!=='s') return; const now=performance.now(); if(!f
   const els=document.querySelectorAll('#stats .st'), v=[SV.hp,SV.food,SV.water,SV.sta,SV.pee||0,SV.poo||0];
   els.forEach((e,i)=>{ e.querySelector('u').style.width=Math.max(0,Math.min(100,v[i])).toFixed(1)+'%'; if(i<4) e.classList.toggle('low',v[i]<20); else e.classList.toggle('full',v[i]>=85); });
 }
-function hurt(n,why,armorable){ if(GM!=='s'||SV.dead||n<=0) return; n*=MODR.dmg; if(n<=0) return; if(armorable&&SV.ar&&ARMOR[SV.ar]) n*=1-ARMOR[SV.ar].red; SV.hp=Math.max(0,SV.hp-n);
+function hurt(n,why,armorable){ if(GM!=='s'||SV.dead||n<=0) return; n*=MODR.dmg*(1-0.03*lvUp('hp')); if(n<=0) return; if(armorable&&SV.ar&&ARMOR[SV.ar]) n*=1-ARMOR[SV.ar].red; SV.hp=Math.max(0,SV.hp-n);
   if(n>=2){ const h=$('#hurt'); h.style.transition='none'; h.style.opacity=Math.min(1,.3+n/30); requestAnimationFrame(()=>{ h.style.transition='opacity .6s'; h.style.opacity=0; }); burst({type:'lowpass',freq:500,q:1,dur:.15,gain:.35}); }
   statsUI(true); if(SV.hp<=0) die(why); }
 function die(why){ SV.dead=true; try{ jmDeath(); }catch(e){} try{ graveOnDeath(); }catch(e){ console.warn('grave',e); } try{ if(bagOpen) closeBag(); if(mapOpen) closeMap(); if(stOpen) closeStation(); }catch(e){} hornOff(); if(V) exitVehicle(); keys.clear(); $('#dead').hidden=false; $('#deadWhy').textContent='السبب: '+why; try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){} }
@@ -5634,14 +5634,14 @@ function survivalTick(dt,mv,spr){
   if(GM!=='s'||SV.dead) return; dt=Math.max(0,Math.min(dt,0.1));
   shapeTick(dt,mv,spr);
   const k=spr?2.2:mv?1.3:1;
-  SV.food=Math.max(0,SV.food-dt*0.09*k*MODR.hunger); SV.water=Math.max(0,SV.water-dt*0.14*k*MODR.hunger);
+  const lf=1-0.05*lvUp('food'); SV.food=Math.max(0,SV.food-dt*0.09*k*MODR.hunger*lf); SV.water=Math.max(0,SV.water-dt*0.14*k*MODR.hunger*lf);
   SV.pee=Math.min(100,(SV.pee||0)+dt*0.06); SV.poo=Math.min(100,(SV.poo||0)+dt*0.03);
   if(SV.pee>=100||SV.poo>=100){ hurt(dt*0.5,SV.pee>=100?'المثانة':'البطن'); SV.needT=(SV.needT||0)-dt; if(SV.needT<=0){ SV.needT=25; toast('🚽 لازم تروح الحمام! اضغط U'); } }
   else if((SV.pee>=85||SV.poo>=85)&&(SV.needT=(SV.needT||0)-dt)<=0){ SV.needT=40; toast('🚽 تحتاج الحمام قريب (U)'); }
-  if(spr) SV.sta=Math.max(0,SV.sta-dt*14*(1+0.8*Math.max(0,SV.w))*(1-0.3*SV.mu)); else if(SV.food>5&&SV.water>5) SV.sta=Math.min(100,SV.sta+dt*(mv?8:15));
+  if(spr) SV.sta=Math.max(0,SV.sta-dt*14*(1+0.8*Math.max(0,SV.w))*(1-0.3*SV.mu)*(1-0.05*lvUp('sta'))); else if(SV.food>5&&SV.water>5) SV.sta=Math.min(100,SV.sta+dt*(mv?8:15));
   if(SV.sta<2) SV.tired=true; else if(SV.sta>30) SV.tired=false;
   if(SV.food<=0||SV.water<=0) hurt(dt*1.2,SV.water<=0?'العطش':'الجوع');
-  else if(SV.food>60&&SV.water>60&&SV.hp<100) SV.hp=Math.min(100,SV.hp+dt*0.6);
+  else if(SV.food>60&&SV.water>60&&SV.hp<100) SV.hp=Math.min(100,SV.hp+dt*0.6*(1+0.15*lvUp('hp')));
   if(!V&&isWaterW(P.x,smoothY+EYE,P.z)){ SV.air-=dt; if(SV.air<0) hurt(dt*8,'الغرق'); } else SV.air=Math.min(10,SV.air+dt*4);
   statsUI();
   if(!V){ const cd=canDrink(); if(cd!==SV.cd){ SV.cd=cd; $('#bDrink').hidden=!cd||!coarse; } }
@@ -5854,7 +5854,7 @@ function mineTick(dt){
   if(!hit.veh&&stumpLocked(hitBlock(hit))){ MINE.key=null; mineHide(); lockToast(); return; }
   const b=hitBlock(hit), key=(hit.veh?'v'+vehicles.indexOf(hit.veh)+':':'w')+hit.id+':'+b.m;
   if(MINE.key!==key){ MINE.key=key; MINE.need=breakTime(b); const dd=DMG.get(key); MINE.t=dd&&dd.b===b?dd.prog*MINE.need:0; MINE.tap=0; }   // damage left on it: go on from there
-  MINE.t+=dt*MODR.mine; MINE.tap-=dt; if(MINE.tap<=0){ MINE.tap=0.24; swing=0.25; snd.dig(b.m); const p=outline.position; puff(p.x,p.y,p.z,matCol(b.m),2,.05,1.2); }
+  MINE.t+=dt*MODR.mine*(GM==='s'?1+0.08*lvUp('mine'):1); MINE.tap-=dt; if(MINE.tap<=0){ MINE.tap=0.24; swing=0.25; snd.dig(b.m); const p=outline.position; puff(p.x,p.y,p.z,matCol(b.m),2,.05,1.2); }
   const f=Math.min(1,MINE.t/MINE.need);
   if(!hit.veh&&dmgOK(b)&&hit.p){ crack.visible=false; const d=dmgFor(key,b); d.prog=f; d.last=performance.now()/1000;
     // the hit spot inside the block (block cells)
@@ -6033,7 +6033,7 @@ function mccCraft(all){ let made=0; for(let k=0;k<(all?64:1);k++){ const r=mccMa
     for(let i=0;i<MCC.grid.length;i++){ const s=MCC.grid[i]; if(s){ s.n--; if(!s.n) MCC.grid[i]=null; } }
     if(all){ if(mccSurv()) mccGive(r.o,r.n); else { let i=HOT.indexOf(r.o); if(i<0){ i=HOT.findIndex(x=>!x); if(i<0) i=sel; HOT[i]=r.o; saveHot(); renderBar(); } } }
     else { if(MCC.cur) MCC.cur.n+=r.n; else MCC.cur={m:r.o,n:r.n}; }
-    made++; STATS.craft=(STATS.craft||0)+1; }
+    made++; STATS.craft=(STATS.craft||0)+1; lvXp(1); }
   if(made){ snd.place(3,7); if(all) toast(`صنعت ${MATS[mccLast].n} ×${made}`); } mccRender(); }
 let mccLast=0;
 // ---- recipe book: click a recipe and its items go into the grid (if you have them)
@@ -6138,7 +6138,7 @@ function sheepAim(){ if(!SHEEP.length) return null; const o=camera.position, d=n
     for(let k=0;k<3;k++){ if(Math.abs(D[k])<1e-6){ if(O[k]<mn[k]||O[k]>mx[k]){ok=false;break;} continue; } let a=(mn[k]-O[k])/D[k], b=(mx[k]-O[k])/D[k]; if(a>b)[a,b]=[b,a]; t0=Math.max(t0,a); t1=Math.min(t1,b); if(t0>t1){ok=false;break;} }
     if(ok&&t0<bt){ bt=t0; best=sh; } }
   return best; }
-function hitSheep(sh){ sh.lastDir=new THREE.Vector3(sh.x-P.x,0,sh.z-P.z).normalize(); if(sh.zt){ sh.flinch=1; sh.st='chase'; sh.lastSeen=3; zVoice(sh,'hurt'); } const T=toolOf(); sh.hp-=GM==='s'?(T&&T.t==='sword'?(T.tier>=3?5:T.tier===2?4:T.tier===1?3:T.tier===0.5?2.4:T.tier===0?2.2:1.8):T?1.5:1):99; if(sh.hostile) sh.st='chase'; sh.hurtT=0.3; if(!sh.hostile){ sh.flee=6; sh.st='walk'; } if(sh.kind==='villager'&&sh.hp>0) vHurt(sh); const a=Math.atan2(sh.x-P.x,sh.z-P.z); sh.kx=Math.sin(a)*4; sh.kz=Math.cos(a)*4; sh.vy=3; sh.yaw=Math.atan2(-(sh.x-P.x),-(sh.z-P.z))+Math.PI;
+function hitSheep(sh){ sh.lastDir=new THREE.Vector3(sh.x-P.x,0,sh.z-P.z).normalize(); if(sh.zt){ sh.flinch=1; sh.st='chase'; sh.lastSeen=3; zVoice(sh,'hurt'); } const T=toolOf(); sh.hp-=GM==='s'?(T&&T.t==='sword'?(T.tier>=3?5:T.tier===2?4:T.tier===1?3:T.tier===0.5?2.4:T.tier===0?2.2:1.8):T?1.5:1)*lvDmg():99; if(sh.hostile) sh.st='chase'; sh.hurtT=0.3; if(!sh.hostile){ sh.flee=6; sh.st='walk'; } if(sh.kind==='villager'&&sh.hp>0) vHurt(sh); const a=Math.atan2(sh.x-P.x,sh.z-P.z); sh.kx=Math.sin(a)*4; sh.kz=Math.cos(a)*4; sh.vy=3; sh.yaw=Math.atan2(-(sh.x-P.x),-(sh.z-P.z))+Math.PI;
   s2Mob(sh,true); puff(sh.x,sh.y+.7,sh.z,0xffffff,5,.06,1.6);
   if(sh.hp<=0) killMob(sh); }
 let sheepSpawnT=0;
@@ -6489,7 +6489,7 @@ function hostileAI(m,dt){ const dx=P.x-m.x, dz=P.z-m.z, d=Math.hypot(dx,dz), see
     m.g.scale.setScalar(1+m.fuse*0.12+(m.fuse?Math.sin(m.fuse*30)*0.03:0)); shMatSet(m,m.fuse>0&&Math.sin(m.fuse*20)>0);
     if(m.fuse>=1.5){ const p={x:m.x,y:m.y+0.6,z:m.z}; removeMob(m); explode(p); const dd=Math.hypot(P.x-p.x,P.y-p.y,P.z-p.z); if(dd<5) hurt(55*(1-dd/5),'انفجار كريبر',true); snd.boom&&snd.boom(); burst({type:'lowpass',freq:180,dur:1.2,gain:.6}); return 'dead'; } }
   return m.st==='chase'?MOBDEF[m.kind].spd:null; }
-function killMob(m,byPlayer=true){ if(m.zt==='boomer'&&Math.random()<.55){ const p=new THREE.Vector3(m.x,m.y+.9,m.z); removeMob(m); explode(p,'boom'); } else { if(typeof vOpen!=='undefined'&&m===vOpen) closeVill(); const i=SHEEP.indexOf(m); if(i>=0) SHEEP.splice(i,1); ragdoll(m,m.lastDir); if(m.zt) zVoice(m,'die'); } if(m.kind==='villager'&&byPlayer) toast('💀 '+m.name+' مات… القرية زعلانة'); puff(m.x,m.y+.5,m.z,0xefede6,14,.09,2.4); if(GM!=='s') return; const r=()=>Math.random();
+function killMob(m,byPlayer=true){ if(byPlayer) lvXp(m.hostile||m.zt?5:2); if(m.zt==='boomer'&&Math.random()<.55){ const p=new THREE.Vector3(m.x,m.y+.9,m.z); removeMob(m); explode(p,'boom'); } else { if(typeof vOpen!=='undefined'&&m===vOpen) closeVill(); const i=SHEEP.indexOf(m); if(i>=0) SHEEP.splice(i,1); ragdoll(m,m.lastDir); if(m.zt) zVoice(m,'die'); } if(m.kind==='villager'&&byPlayer) toast('💀 '+m.name+' مات… القرية زعلانة'); puff(m.x,m.y+.5,m.z,0xefede6,14,.09,2.4); if(GM!=='s') return; const r=()=>Math.random();
   if(m.kind==='sheep'){ STATS.sheep++; spawnDrop(MUT_R,1+(r()<0.5?1:0),m.x,m.y+.5,m.z); spawnDrop(WOOL,1+(r()<0.4?1:0),m.x,m.y+.6,m.z); }
   if(m.kind==='cow'){ spawnDrop(BEEF,1+(r()<0.6?1:0),m.x,m.y+.5,m.z); if(r()<0.7) spawnDrop(LEATHER,1,m.x,m.y+.6,m.z); }
   if(m.hostile&&r()<0.6) spawnDrop(MCI('بارود'),1+(r()<0.3?1:0),m.x,m.y+.5,m.z);
@@ -6749,7 +6749,7 @@ function save(){ if(CUR&&started) try{ saveIcon(); }catch(e){}
     const vs=vehicles.map(v=>({p:[+v.pos.x.toFixed(3),+v.pos.y.toFixed(3),+v.pos.z.toFixed(3),+v.yaw.toFixed(4)],b:v.list.map(b=>b.md?[b.x,b.y,b.z,b.s,b.m,b.r||0,b.sh||0,b.md]:[b.x,b.y,b.z,b.s,b.m,b.r||0,b.sh||0]),on:v.on?1:0,wh:v.whole?1:0,hb:v.hb?1:0,ld:v.load?1:0}));
     let p=[P.x,P.y,P.z,P.yaw,P.pitch];
     if(V){ const s=seatTop(V); p=[s[0],s[1],s[2],V.yaw,-0.2]; }
-    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:GM==='s'?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null}:null,cs:CHESTS}));
+    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:GM==='s'?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null}:null,cs:CHESTS}));
     CUR.t=Date.now(); saveWL();
   }catch(e){}
 }
@@ -7015,7 +7015,7 @@ function cellAt(x,y){ const el=document.elementFromPoint(x,y), c=el&&el.closest&
 let invPage=0, invView='cat';   // invView: 'cat' (creative item tabs) or 'inv' (player inventory)
 const TABS_PER=6;
 function mcInvTabs(){ return [['الكل',CATS.flatMap(c=>c[1])],...CATS]; }
-function mcCellSize(rowsTotal,over){ const W=Math.min(innerWidth-16,1500), H=innerHeight-12; return Math.max(20,5*Math.floor(Math.min((W-10)/16.6,(H-10)/12.6,75)/5)); }   // a slot is 5 squares: whole pixels each
+function mcCellSize(rowsTotal,over){ const W=innerWidth-16, H=innerHeight-12; return Math.max(20,5*Math.floor(Math.min((W-10)/14.6,(H-10)/10.8,130)/5)); }   // a slot is 5 squares: whole pixels each
 function tileBg(i){ return `background-image:var(--atlas);background-size:${AC*100}% ${AC*100}%;background-position:${(i%AC)/(AC-1)*100}% ${Math.floor(i/AC)/(AC-1)*100}%`; }
 // block icons are drawn once into small pictures (one CSS class each) instead of five 3D-transformed layers per slot — the bag was slow because of those
 const ISO={done:new Set(),css:null};
@@ -7028,7 +7028,7 @@ function isoClass(m){ const M=MATS[m]; const key=M.t[0]+'_'+M.t[1]; if(ISO.done.
 function blockIcon(m){ const M=MATS[m]; if(!M) return ''; if(M.k!==0||!M.t||M.shp) return `<b class="${M.shp?'shp s'+M.shp:''}" style="${iconStyle(m)}"></b>`;
   let k=''; try{ k=isoClass(m); }catch(e){ return `<b style="${iconStyle(m)}"></b>`; } return `<span class="isoI ${k}"></span>`; }
 function mcSlot(cls,m,cnt,attrs){ const b=document.createElement('button'); b.className=cls; if(attrs) for(const k in attrs) b.dataset[k]=attrs[k]; if(m&&MATS[m]){ b.title=MATS[m].n; b.innerHTML=blockIcon(m)+(cnt>0?`<i>${ar(cnt)}</i>`:''); } return b; }
-let invRow=0, ledOpen=false; const LED_OFF=false;
+let invRow=0, ledOpen=false, lvOpen=false; const LED_OFF=false;
 // ===== LED lighting of the bag =====
 const LEDSW=[['#b3302c','أحمر'],['#ff7a1a','برتقالي'],['#ffd21a','أصفر'],['#2bff5a','أخضر'],['#1ae8ff','سماوي'],['#2a6bff','أزرق'],['#a82aff','بنفسجي'],['#ff2ad0','وردي'],['#ffffff','أبيض']];
 const LEDMODES=[['s','ثابت'],['p','نبض'],['f','موجة'],['r','قوس قزح'],['b','وميض']];
@@ -7056,14 +7056,14 @@ function ledPanel(){ const L=ledCfg(); const p=document.createElement('div'); p.
   const ob=document.createElement('button'); ob.className='tvOn'+(L.on?' on':''); ob.textContent=L.on?'الإضاءة: تشتغل':'الإضاءة: طافية'; ob.onclick=()=>{ L.on=L.on?0:1; ledSave(); renderBag(); }; p.appendChild(ob);
   return p; }
 function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv'); const sv=GM==='s'; applyLed();
-  const tabs=mcInvTabs(), PER=16, pages=Math.max(1,Math.ceil(tabs.length/PER)); invPage=Math.max(0,Math.min(pages-1,invPage));
+  const tabs=mcInvTabs(), PER=9, pages=Math.max(1,Math.ceil(tabs.length/PER)); invPage=Math.max(0,Math.min(pages-1,invPage));
   // the bag drawn exactly like the one built in the world «الحقيبة الحالية»: everything on a grid of small squares (u); a slot is 5 x 5 of
   // them with one between slots; the light panel is 73 x 40, the dark frame around it all 83 x 63; flat colours, no shadows
   const cs=mcCellSize(), u=cs/5; bagBody.style.setProperty('--cs',cs+'px'); bagBody.style.setProperty('--u',u+'px');
-  const wrap=document.createElement('div'); wrap.className='tvBag'; wrap.style.width=83*u+'px'; wrap.style.height=63*u+'px';
+  const wrap=document.createElement('div'); wrap.className='tvBag'; wrap.style.width=73*u+'px'; wrap.style.height=54*u+'px';
   const mk=(tag,cls,html)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; };
   const col=(e,c,r)=>{ e.style.gridColumn=String(c); if(r) e.style.gridRow=String(r); return e; };
-  const at=(e,x,y,w,h)=>{ const S=e.style; S.position='absolute'; S.left=(x+5)*u+'px'; S.top=(y+12)*u+'px'; S.width=w*u+'px'; S.height=h*u+'px'; return e; };   // x, y from the panel's corner
+  const at=(e,x,y,w,h)=>{ const S=e.style; S.position='absolute'; S.left=x*u+'px'; S.top=(y+7)*u+'px'; S.width=w*u+'px'; S.height=h*u+'px'; return e; };   // x, y from the panel's corner
   const pageTabs=tabs.slice(invPage*PER,invPage*PER+PER).map((t,k)=>[invPage*PER+k,t]);
   const mkTab=(nm,ic,on,fn,extra)=>{ const b=mk('button','tvTab'+(on?' on':'')+(extra?' '+extra:'')); if(nm){ b.title=nm; b.setAttribute('aria-label',nm); } if(ic) b.innerHTML=blockIcon(ic); if(fn) b.onclick=()=>{ snd.click&&snd.click(); fn(); }; else b.disabled=true; return b; };
   const catTab=t=>{ if(!t) return mkTab('',0,false,null,'blank'); const [i,[nm,ms]]=t; return mkTab(nm,i===0?1:ms[0],invView==='cat'&&!ledOpen&&bagTab===i,()=>{ bagTab=i; invView='cat'; ledOpen=false; invRow=0; renderBag(); }); };
@@ -7074,7 +7074,7 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
   wrap.appendChild(at(mk('div','tvPanel'),0,0,73,40));
   // left: the category name and the picture of the block under the pointer
   const gl=at(mk('div','tvGlass'),2,2,5,29);
-  const catName=invView==='inv'?'المخزون':ledOpen?'الإضاءة':tabs[Math.min(bagTab,tabs.length-1)][0];
+  const catName=ledOpen?'الإضاءة':invView==='inv'?(lvOpen?'الليفل':'المخزون'):tabs[Math.min(bagTab,tabs.length-1)][0];
   const nmEl=mk('div','tvName',catName); gl.appendChild(nmEl);
   const pv=mk('div','tvPrev'); gl.appendChild(pv);
   const showPrev=m=>{ if(m&&MATS[m]){ pv.innerHTML=blockIcon(m); nmEl.textContent=MATS[m].n; pv.classList.add('on'); } else { pv.innerHTML=''; nmEl.textContent=catName; pv.classList.remove('on'); } };
@@ -7084,7 +7084,8 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
   if(invView!=='inv'||ledOpen) bagCraftReturn();
   // items 9 x 5
   const area=at(mk('div','tvItems'),10,2,53,29); let go=null, rows=5, maxRow=0;
-  if(ledOpen){ for(let k=0;k<45;k++) area.appendChild(mk('div','tvS dim')); area.appendChild(ledPanel()); }
+  if(lvOpen&&invView==='inv'&&!ledOpen){ for(let k=0;k<45;k++) area.appendChild(mk('div','tvS dim')); area.appendChild(lvPanel()); }
+  else if(ledOpen){ for(let k=0;k<45;k++) area.appendChild(mk('div','tvS dim')); area.appendChild(ledPanel()); }
   else if(invView==='cat'){ const [nm,ms0]=tabs[Math.min(bagTab,tabs.length-1)];
     let items=ms0.filter(m=>!bagShape||shapeable(m)).map(m=>VID(m,bagShape)); if(sv) items=items.filter(m=>bagCount(baseOf(m))>0);
     const PK=packGrid(items.map(m=>({m,size:sizeOf(m)})),9); rows=Math.max(5,PK.rows); maxRow=Math.max(0,rows-5); invRow=Math.max(0,Math.min(maxRow,invRow));
@@ -7117,11 +7118,15 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
   wrap.appendChild(hb);
   // --- under the panel: LED | 7 more categories, shape, crafting | the inventory (the survival bag)
   { const lt=mkTab('إضاءة الليد: اللون، الحركة، التشغيل والإطفاء',0,ledOpen,()=>{ ledOpen=!ledOpen; renderBag(); },'ledT'); lt.innerHTML='<span class="bulb"></span>'; wrap.appendChild(at(lt,2,41,5,5)); }
-  for(let k=0;k<7;k++) wrap.appendChild(at(catTab(pageTabs[9+k]),10+6*k,41,5,5));
-  { const si=SHAPES.findIndex(q=>q[0]===bagShape); const sb2=mkTab('الشكل: '+(SHAPES[si]?SHAPES[si][1]:'مكعب')+' (اضغط للتغيير)',0,false,()=>{ bagShape=SHAPES[(Math.max(0,si)+1)%SHAPES.length][0]; invRow=0; renderBag(); toast('الشكل: '+SHAPES.find(q=>q[0]===bagShape)[1]); },'shapeT');
-    sb2.innerHTML=`<i class="shp s${bagShape}"></i>`; wrap.appendChild(at(sb2,10+6*7,41,5,5)); }
-  { const cb=mkTab('الصناعة',CRAFT,false,()=>{ closeBag(); setTimeout(()=>openStation('h'),60); },'craftT'); wrap.appendChild(at(cb,10+6*8,41,5,5)); }
-  wrap.appendChild(at(mkTab('المخزون',CHEST,invView==='inv'&&!ledOpen,()=>{ invView='inv'; ledOpen=false; renderBag(); },'inv'),66,41,5,5));
+  // the middle of the row: the sub-options of the chosen option — a category's shapes; the box's options (crafting table … level)
+  const subAt=(e,k)=>wrap.appendChild(at(e,10+6*k,41,5,5));
+  if(invView==='inv'&&!ledOpen){
+    subAt(mkTab('طاولة الصناعة (3×3)',CRAFT,false,()=>{ closeBag(); setTimeout(()=>openStation('h'),60); },'craftT'),0);
+    for(let k=1;k<8;k++) subAt(mkTab('',0,false,null,'blank'),k);
+    const lv=mkTab('الليفل: ليفل شخصيتك وتطويرها (الدمج، الجوع، السرعة…)',0,lvOpen,()=>{ lvOpen=!lvOpen; renderBag(); },'lvT'); lv.innerHTML=`<span class="lvI">${ar(lvState().lv)}</span>`; subAt(lv,8); }
+  else if(invView==='cat'&&!ledOpen){ SHAPES.forEach(([k,n],i)=>{ const t=mkTab('الشكل: '+n,0,bagShape===k,()=>{ bagShape=k; invRow=0; renderBag(); },'shapeT'); t.innerHTML=shapeIco(k); subAt(t,i); }); }
+  else for(let k=0;k<9;k++) subAt(mkTab('',0,false,null,'blank'),k);
+  wrap.appendChild(at(mkTab('المخزون',CHEST,invView==='inv'&&!ledOpen,()=>{ if(invView==='inv'&&!ledOpen) lvOpen=false; invView='inv'; ledOpen=false; renderBag(); },'inv'),66,41,5,5));
   bagBody.appendChild(wrap); requestAnimationFrame(fitBag);
   bagBody.onpointerdown=e=>{ if(!e.target.closest('.tvBag')) closeBag(); }; }
 // keep the whole bag (tabs included) in the middle of the screen and inside it
@@ -7132,6 +7137,27 @@ addEventListener('resize',()=>{ if(document.body.classList.contains('mcInv')) fi
 const PIXARROW_L='<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M3 0h3v1H3zM2 1h5v1H2zM1 2h6v1H1zM0 3h7v1H0zM1 4h6v1H1zM2 5h5v1H2zM3 6h3v1H3z"/></svg>', PIXARROW_R='<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M1 0h3v1H1zM0 1h5v1H0zM0 2h6v1H0zM0 3h7v1H0zM0 4h6v1H0zM0 5h5v1H0zM1 6h3v1H1z"/></svg>';
 const PIXARROW='<svg viewBox="0 0 9 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="#2fae45" d="M3 0h1v7H3zM2 1h1v5H2zM1 2h8v3H1zM0 3h1v1H0z"/><path fill="#7dff96" d="M3 0h1v1H3zM2 1h1v1H2zM1 2h8v1H1z"/><path fill="#146b26" d="M3 6h1v1H3zM2 5h1v1H2zM1 4h8v1H1z"/></svg>';
 let drag=null;
+// the shapes' pictures (flat, in the panel's colour): cube, triangle, roof, half triangle, slab, half circle, hexagon, cylinder, pyramid
+const SHAPE_D={0:'M1 1h8v8H1z',1:'M1 1v8h8z',8:'M5 1l4 8H1z',5:'M1 5v4h8z',2:'M1 5h8v4H1z',4:'M1 9a4 4 0 0 1 8 0z',3:'M3 1h4l2 4-2 4H3L1 5z',6:'M2.5 1h5v8h-5z',7:'M5 1l3.5 8h-7z'};
+const shapeIco=k=>`<svg class="shpI" viewBox="0 0 10 10" aria-hidden="true"><path fill="#a9adb1" d="${SHAPE_D[k]||SHAPE_D[0]}"/></svg>`;
+// ---- the character's level (survival): experience from mining, fighting and crafting; each level gives a point to raise one ability
+const LVUP=[['dmg','الدمج','ضربك وسلاحك أقوى'],['food','الجوع','تجوع وتعطش أبطأ'],['spd','السرعة','تمشي وتركض أسرع'],['hp','الصحة','تتعافى أسرع ويخف الضرر عليك'],['sta','الطاقة','تتعب أبطأ وأنت تركض'],['mine','التعدين','تكسر البلوكات أسرع']], LVMAX=10;
+function lvState(){ const L=SV.lvl&&typeof SV.lvl==='object'?SV.lvl:(SV.lvl={lv:1,xp:0,pts:0,up:{}}); if(!L.up) L.up={}; return L; }
+const lvNeed=lv=>20+(lv-1)*15;
+const lvUp=k=>Math.max(0,Math.min(LVMAX,+lvState().up[k]||0));
+const lvDmg=()=>GM==='s'?1+0.1*lvUp('dmg'):1;
+function lvXp(n){ if(GM!=='s'||SV.dead||!(n>0)) return; const L=lvState(); L.xp+=n; let up=0; while(L.xp>=lvNeed(L.lv)){ L.xp-=lvNeed(L.lv); L.lv++; L.pts++; up++; }
+  if(up){ tone({f0:520,f1:1040,dur:.35,gain:.12,type:'triangle'}); toast(`⬆ وصلت ليفل ${ar(L.lv)} · عندك ${ar(L.pts)} نقطة تطوير (الحقيبة ← الصندوق ← الليفل)`); }
+  if(bagOpen&&lvOpen) renderBag(); }
+function lvSpend(k){ const L=lvState(); if(L.pts<=0||lvUp(k)>=LVMAX) return; L.up[k]=lvUp(k)+1; L.pts--; snd.click&&snd.click(); renderBag(); }
+function lvPanel(){ const L=lvState(), p=document.createElement('div'); p.className='tvLvPanel';
+  const need=lvNeed(L.lv), pc=Math.max(0,Math.min(100,L.xp/need*100));
+  p.innerHTML=`<div class="lvH"><b>ليفل ${ar(L.lv)}</b><span>الخبرة: ${ar(Math.floor(L.xp))} من ${ar(need)}</span><em>${L.pts?`نقاط التطوير: ${ar(L.pts)}`:'ما عندك نقاط الحين'}</em></div><div class="lvBar"><i style="width:${pc}%"></i></div>`+
+    (GM!=='s'?'<p class="lvNote">الخبرة تنجمع في وضع البقاء: تكسير البلوكات، قتل الوحوش، والصناعة</p>':'');
+  for(const [k,n,d] of LVUP){ const v=lvUp(k), r=document.createElement('div'); r.className='lvRow';
+    r.innerHTML=`<b>${n}</b><span class="lvD">${d}</span><span class="lvPips">${Array.from({length:LVMAX},(_,i)=>`<i class="${i<v?'on':''}"></i>`).join('')}</span>`;
+    const bt=document.createElement('button'); bt.className='lvPlus'; bt.textContent='+'; bt.title=v>=LVMAX?'وصلت الحد':'طوّر '+n; bt.disabled=L.pts<=0||v>=LVMAX; bt.onclick=()=>lvSpend(k); r.appendChild(bt); p.appendChild(r); }
+  return p; }
 // ---- the survival bag's crafting 2 x 2 (Minecraft's inventory crafting): drag items onto the four squares, click the result to make it
 // (Shift: as many as you can); a square clicked gives its items back. Items in the squares leave the inventory until made or given back.
 function bagCraftReset(){ if(MCC.N!==2||MCC.grid.length!==4){ mccReturnAll(); MCC.N=2; MCC.grid=[null,null,null,null]; } }
@@ -7141,7 +7167,7 @@ function bagCraftPut(i,m,n){ bagCraftReset(); m=baseOf(m); const g=MCC.grid, s=g
 function bagCraftMake(all){ let made=0, o=0; for(let k=0;k<(all?64:1);k++){ const r=mccMatch(); if(!r) break; o=r.o;
     for(let i=0;i<MCC.grid.length;i++){ const s=MCC.grid[i]; if(s){ s.n--; if(!s.n) MCC.grid[i]=null; } }
     if(GM==='s') mccGive(r.o,r.n); else { let i=HOT.indexOf(r.o); if(i<0){ i=HOT.findIndex(x=>!x); if(i<0) i=sel; HOT[i]=r.o; saveHot(); renderBar(); } }
-    made+=r.n; STATS.craft=(STATS.craft||0)+1; }
+    made+=r.n; STATS.craft=(STATS.craft||0)+1; lvXp(1); }
   if(made){ snd.place(3,7); toast(`صنعت ${MATS[o].n} ×${ar(made)}`); } renderBag(); }
 const PIXARROW5='<svg viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M1 0h2v1H1zM0 1h4v1H0zM0 2h5v1H0zM0 3h4v1H0zM1 4h2v1H1z"/></svg>';
 function bagCraftUI(area,u,showPrev){ mccBuild(); bagCraftReset(); const res=mccMatch();
@@ -8475,7 +8501,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
       if(camMode===1){ camera.position.set(L.x+Math.sin(P.yaw)*2.6,L.top+1.6,L.z+Math.cos(P.yaw)*2.6); camera.lookAt(L.x,L.top+0.2,L.z); }
       return; } } }
   survivalTick(dt,mv,spr);
-  const sy=Math.sin(P.yaw),cy=Math.cos(P.yaw), sp=(P.fly?8*globeSpeed():sneak?1.31:4.317)*(spr?(P.fly?1.6:1.3):1)*(GM==='s'&&SV.tired&&mv?0.8:1)*(GM==='s'?1-0.18*Math.max(0,SV.w)-0.08*Math.max(0,-SV.w-0.6)+0.08*SV.mu:1)*MODR.speed;
+  const sy=Math.sin(P.yaw),cy=Math.cos(P.yaw), sp=(P.fly?8*globeSpeed():sneak?1.31:4.317)*(GM==='s'&&!P.fly?1+0.03*lvUp('spd'):1)*(spr?(P.fly?1.6:1.3):1)*(GM==='s'&&SV.tired&&mv?0.8:1)*(GM==='s'?1-0.18*Math.max(0,SV.w)-0.08*Math.max(0,-SV.w-0.6)+0.08*SV.mu:1)*MODR.speed;
   const wx=(-sy*mz+cy*mx)*sp, wz=(-cy*mz-sy*mx)*sp, acc=((P.g||P.fly)?(mv?46:34):9)*globeSpeed();
   P.vx+=Math.max(-acc*dt,Math.min(acc*dt,wx-P.vx)); P.vz+=Math.max(-acc*dt,Math.min(acc*dt,wz-P.vz));
   if(P.fly) P.vy=((kJump?1:0)-(kDown?1:0))*6*globeSpeed();
@@ -11331,7 +11357,7 @@ function grassNear(b){ const y=b.y+(b.sy||b.s)-1, s=b.s;
 // the blocks a block's bottom rests on
 function grassUnder(x,y,z,s){ const out=new Set(); for(let dz=0;dz<s;dz++) for(let dx=0;dx<s;dx++){ const id=getId(x+dx,y-1,z+dz); if(!id) continue; let a=B(id); if(a&&a.px) a=B(a.ref); if(a&&a.y+(a.sy||a.s)===y) out.add(a); } return out; }
 // the automatic tests' hands: go to a biome, look, set weather and time
-window.__bfTest={ biome:()=>biomeAt(P.x,P.z), give:(m,n)=>{ const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
+window.__bfTest={ biome:()=>biomeAt(P.x,P.z), xp:n=>{ lvXp(n); return JSON.stringify(lvState()); }, give:(m,n)=>{ const a=invAdd(m,n); if(bagOpen) renderBag(); return a; }, dragState:()=>JSON.stringify(drag&&{m:drag.m,from:drag.from,cell:drag.cell,el:!!drag.el}), craftState:()=>JSON.stringify({grid:MCC.grid,res:mccMatch(),inv:SV.inv,hot:HOT.slice(0,4),hn:hn().slice(0,4)}),
   find:b=>{ let best=null, bd=1e9; for(let z=40;z<WSZ-40;z+=12)for(let x=40;x<WSZ-40;x+=12){ if(biomeAt(x,z)!==b) continue; const d=Math.hypot(x-P.x,z-P.z); if(d<bd){ bd=d; best=[x,z]; } } return best; },
   tp:(x,z,up)=>{ if(V) exitVehicle(); const cx2=Math.floor(x/C), cz2=Math.floor(z/C); P.x=x; P.z=z; P.y=Math.max(WATER,(deepOn()?terrainH(cx2,cz2):terrainCells(cx2,cz2)*C))+(up||3); P.vx=P.vy=P.vz=0; P.fly=true; return [P.x,P.y,P.z]; },
   look:(yaw,pitch)=>{ P.yaw=yaw; P.pitch=pitch; }, wx:w=>{ setWeather(w); ENV.cur=w; const W=WEATHERS[w]; for(const k of ['cl','dark','rain','fog']) ENV.mix[k]=W[k]||0; }, time:t=>setTime(t,false), alt:a=>{ P.fly=true; P.y=WATER+a; P.vy=0; return [P.x,P.y,P.z,GENV,GM]; }, vd:n=>{ settings.vdc=n; applyVD(); }, cld:q=>{ settings.cld=q; }, sky:()=>sky, pp:()=>PP, save:()=>{ save(); return CUR&&CUR.id; }, mci:n=>MCI(n) };
