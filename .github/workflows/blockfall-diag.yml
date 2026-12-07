@@ -1,0 +1,49 @@
+name: BLOCKFALL freeze finder (Windows)
+
+# Runs the last built game (from "BLOCKFALL 3001 on Premium Engine") a few times under Node's inspector on software
+# OpenGL; when a run freezes, it prints where the JavaScript is stuck.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'How many tries'
+        default: '3'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  find:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - name: The last built game
+        shell: bash
+        run: |
+          id=$(gh run list -w blockfall-pge.yml -L 10 --json databaseId,status -q '[.[]|select(.status=="completed")][0].databaseId')
+          for r in $(gh run list -w blockfall-pge.yml -L 15 --json databaseId -q '.[].databaseId'); do gh run download $r -n blockfall-pge-windows -D dist 2>/dev/null && { echo "from run $r"; break; }; done
+          ls dist && 7z x dist/BLOCKFALL3001-PremiumEngine-Windows.zip -oout -y > /dev/null && ls "out/BLOCKFALL 3001 - Premium Engine"
+      - name: Software OpenGL
+        shell: bash
+        run: |
+          gh release download 24.3.4 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa
+          7z x mesa/*.7z -omesa/x -y | tail -1
+          GL=$(find mesa/x -iname opengl32.dll | grep -iv "x86\|arm" | head -1); cp "$(dirname "$GL")"/*.dll "$(dirname "$(command -v node)")/"
+          echo "SDL_OPENGL_LIBRARY=$(cygpath -w "$(dirname "$(command -v node)")/opengl32.dll")" >> "$GITHUB_ENV"
+      - name: Play until it freezes
+        shell: bash
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          D="out/BLOCKFALL 3001 - Premium Engine"
+          printf '%s\n' "until document.querySelector('#bigLogo.reveal') ~900" 'clickel #mPlay' 'wait 30' 'clickel #wNew' 'wait 30' 'clickel #wCreate' "until !document.getElementById('hud').hidden ~1500" 'wait 60' 'quit' > play.drive
+          for i in $(seq 1 ${{ inputs.runs }}); do echo "=== try $i"; rm -f play.drive.log log.txt
+            PW_GAME="$(cygpath -w "$PWD/$D/game")" timeout 900 node .github/diag/stallwatch.mjs "$D/runtime" "$D/game" "$PWD/play.drive" "$PWD/log.txt" 150 || true
+            cat play.drive.log || true; grep -v "^\[prof\]" log.txt | tail -20 || true; done
