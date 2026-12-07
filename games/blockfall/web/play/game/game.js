@@ -5862,21 +5862,19 @@ function nestScan(){ const px=P.x/C, pz=P.z/C, seen=new Set();
     if(ch._nhN!==ch.b.length){ ch._nhN=ch.b.length; ch._nh=[]; for(let i=1;i<ch.b.length;i++){ const b=ch.b[i]; if(b&&!b.px&&b.m===NESTH) ch._nh.push(b); } }
     for(const b of ch._nh){ if(B(b.id)!==b) continue; const k=nestKey(b); seen.add(k); if(!NESTS.has(k)) NESTS.set(k,{b,q:null,t:3+Math.random()*4,beat:0,alive:[],dead:false}); } }
   for(const [k,n] of NESTS){ if(!seen.has(k)&&B(n.b.id)===n.b&&Math.hypot((n.b.x-px),(n.b.z-pz))>80/C) NESTS.delete(k); } }
-// the nest's shape: an uneven ring wall with gaps, a low floor of flesh inside, roots running out; 20 / 40 cm pieces
-function nestPlan(b){ const r=mulberry((b.x*73856093^b.y*19349663^b.z*83492791)>>>0), cx=b.x+b.s/2, cz=b.z+b.s/2, y0=b.y, R=7+b.s*.6+r()*2, cells=new Set(), K=(x,y,z)=>x+','+y+','+z;
+// the nest's shape: an uneven ring wall with gaps, a low floor of flesh inside, roots running out; built of 40 cm pieces
+// (fewer pieces: quick to grow, light to save) with some 20 cm lumps on top so its edge isn't smooth
+function nestPlan(b){ const r=mulberry((b.x*73856093^b.y*19349663^b.z*83492791)>>>0), cx=b.x+b.s/2, cz=b.z+b.s/2, y0=b.y, R=7+b.s*.6+r()*2, out=[];
   const ph=[r()*6,r()*6,r()*6], gaps=[r()*6.28,r()*6.28+2.4];
-  const ground=(x,z)=>{ for(let y=y0;y>=y0-5;y--){ if(solidC(x,y-1,z)) return y; } return null; };
-  for(let x=Math.floor(cx-R-6);x<=cx+R+6;x++) for(let z=Math.floor(cz-R-6);z<=cz+R+6;z++){ const dx=x+.5-cx, dz=z+.5-cz, d=Math.hypot(dx,dz), a=Math.atan2(dz,dx);
+  const ground=(x,z)=>{ for(let y=y0;y>=y0-6;y--){ if(solidC(x,y-1,z)&&solidC(x+1,y-1,z+1)) return y; } return null; };
+  for(let x=Math.floor((cx-R-6)/2)*2;x<=cx+R+6;x+=2) for(let z=Math.floor((cz-R-6)/2)*2;z<=cz+R+6;z+=2){ const dx=x+1-cx, dz=z+1-cz, d=Math.hypot(dx,dz), a=Math.atan2(dz,dx);
+    if(Math.max(Math.abs(dx),Math.abs(dz))<b.s/2+1.2) continue;   // the heart's own place
     const rr=R+Math.sin(a*3+ph[0])*1.2+Math.sin(a*5+ph[1])*.7, gap=gaps.some(g=>Math.abs(((a-g+9.42)%6.283)-3.14)<.32), g=ground(x,z); if(g===null) continue;
-    let h=0; if(Math.abs(d-rr)<1.7) h=gap?1:Math.max(2,Math.round(5+Math.sin(a*4+ph[2])*2.5+r()*1.5));   // the wall
-    else if(d<rr-1.7&&d>b.s*.75) h=1+(r()<.25?1:0);                                                   // the floor inside
-    else if(d>=rr+1.7&&d<rr+6&&Math.abs(Math.sin(a*7+ph[0]))>.93) h=1;                                 // roots
-    for(let y=g;y<g+h;y++) cells.add(K(x,y,z)); }
-  // 40 cm pieces where 2×2×2 is all nest, 20 cm elsewhere
-  const out=[], used=new Set(); for(const k of cells){ if(used.has(k)) continue; const [x,y,z]=k.split(',').map(Number);
-    if(x%2===0&&y%2===0&&z%2===0){ let ok=true; for(let a=0;a<2&&ok;a++) for(let c=0;c<2&&ok;c++) for(let e=0;e<2&&ok;e++){ const q=K(x+a,y+c,z+e); if(!cells.has(q)||used.has(q)) ok=false; }
-      if(ok){ for(let a=0;a<2;a++) for(let c=0;c<2;c++) for(let e=0;e<2;e++) used.add(K(x+a,y+c,z+e)); out.push([x,y,z,2]); continue; } }
-    used.add(k); out.push([x,y,z,1]); }
+    let h=0; if(Math.abs(d-rr)<1.9) h=gap?1:Math.max(2,Math.round((5+Math.sin(a*4+ph[2])*2.5+r()*1.5)/2));   // the wall (in 40 cm layers)
+    else if(d<rr-1.9) h=1;                                                                                     // the floor inside
+    else if(d>=rr+1.9&&d<rr+6&&Math.abs(Math.sin(a*7+ph[0]))>.9) h=1;                                           // roots
+    for(let k=0;k<h;k++) out.push([x,g+k*2,z,2]);
+    if(h>=2&&r()<.35) out.push([x+(r()<.5?0:1),g+h*2,z+(r()<.5?0:1),1]); }
   out.sort((p,q)=>Math.hypot(p[0]-cx,p[2]-cz)-Math.hypot(q[0]-cx,q[2]-cz)||p[1]-q[1]); return out; }
 function nestGrown(b,plan){ const l=plan.filter((_,i)=>i%7===0).slice(0,40); if(!l.length) return true; let n=0; for(const [x,y,z] of l){ const id=getId(x,y,z); let a=id&&B(id); if(a&&a.px) a=B(a.ref); if(a&&a.m===NEST) n++; } return n>=l.length*0.5; }
 function nestTick(dt){ if(typeof NESTH==='undefined') return; nestTick.t=(nestTick.t||0)-dt; if(nestTick.t<=0){ nestTick.t=1.5; try{ nestScan(); }catch(e){ console.warn('nest',e); } }
@@ -5888,7 +5886,7 @@ function nestTick(dt){ if(typeof NESTH==='undefined') return; nestTick.t=(nestTi
       if(!n.q.length){ flushDirty(); NESTS.delete(k); } else flushDirty(); continue; }
     // growing: a few pieces a frame, from the heart outward
     if(!n.q&&d<60){ const pl=nestPlan(b); n.q=nestGrown(b,pl)?[]:pl; if(n.q.length&&d<30) toast('عش زومبي قريب منك…'); }
-    if(n.q&&n.q.length){ let k2=0; while(n.q.length&&k2<10){ const [x,y,z,sz]=n.q.shift(); if(canPlaceL(x,y,z,sz,sz)&&addBlock(x,y,z,sz,NEST,true,{})) k2++; } flushDirty(); }
+    if(n.q&&n.q.length){ let k2=0; while(n.q.length&&k2<8){ const [x,y,z,sz]=n.q.shift(); if(canPlaceL(x,y,z,sz,sz)&&addBlock(x,y,z,sz,NEST,true,{})) k2++; } flushDirty(); }
     // its beat: soft, only close by
     if(d<28){ n.beat-=dt; if(n.beat<=0){ n.beat=1.5; const g=0.07*(1-d/28); try{ tone({f0:62,f1:38,dur:.22,gain:g,type:'sine'}); setTimeout(()=>tone({f0:55,f1:34,dur:.2,gain:g*.8,type:'sine'}),230); }catch(e){} } }
     // zombies come up out of the middle while you're near (up to 6 of its own at a time)
