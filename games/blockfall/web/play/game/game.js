@@ -976,14 +976,14 @@ float qShadow(vec3 N){ if(uShOn<0.5) return 1.0; vec4 sc=uShM*vec4(vW+N*0.035,1.
   s/=9.0; float s2=0.0;
   for(int k=0;k<8;k++){ float a=float(k)*0.785398+0.39; s2+=step(z,qUnpack(texture2D(uShMap,p.xy+vec2(cos(a),sin(a))*uShTex*2.6))); }
   s=mix(s,s2/8.0,0.35); s=smoothstep(0.0,1.0,s); return mix(1.0,s,fade); }
+uniform vec4 uLts[8];uniform vec3 uLtC[8];uniform float uLtN;uniform float uAut;uniform float uDeep;uniform vec4 uHand;uniform vec3 skyC;uniform vec3 gndC;uniform vec3 sunC;uniform sampler2D atlas;uniform vec3 sun;uniform vec3 fogCol;uniform float fogNear;uniform float fogFar;varying vec3 vC;varying vec3 vN;varying vec3 vB;varying float vD;varying float vT;varying float vA;varying vec3 vL;varying vec3 vNL;
 // light in the air: the ray from the eye to this point walked through the sun's shadow (shafts between trees, through windows and doors)
 vec3 qShafts(vec3 c){ if(uVol<0.001||uShOn<0.5) return c;
   vec3 ro=cameraPosition, rd=vW-ro; float L=min(length(rd),56.0); rd=normalize(rd); float j=qIgn(gl_FragCoord.xy+vec2(17.0,5.0)), lit=0.0;
   for(int i=0;i<14;i++){ vec3 q=ro+rd*((float(i)+j)/14.0*L); vec4 sc=uShM*vec4(q,1.0); vec3 pp=sc.xyz/sc.w; float v=1.0;
     if(pp.x>0.0&&pp.x<1.0&&pp.y>0.0&&pp.y<1.0&&pp.z<1.0) v=step(pp.z-0.001,qUnpack(texture2D(uShMap,pp.xy))); lit+=v; }
   lit/=14.0; float mu=dot(rd,normalize(sun)), g=0.62; float ph=(1.0-g*g)/pow(1.0+g*g-2.0*g*mu,1.5)*0.08+0.03;
-  float dens=uVol*(1.0-exp(-L*0.035)); return c+sunC*lit*ph*dens*max(normalize(sun).y*3.0,0.0)/(1.0+0.0); }
-uniform vec4 uLts[8];uniform vec3 uLtC[8];uniform float uLtN;uniform float uAut;uniform float uDeep;uniform vec4 uHand;uniform vec3 skyC;uniform vec3 gndC;uniform vec3 sunC;uniform sampler2D atlas;uniform vec3 sun;uniform vec3 fogCol;uniform float fogNear;uniform float fogFar;varying vec3 vC;varying vec3 vN;varying vec3 vB;varying float vD;varying float vT;varying float vA;varying vec3 vL;varying vec3 vNL;
+  float dens=uVol*(1.0-exp(-L*0.035)); return c+sunC*lit*ph*dens*clamp(normalize(sun).y*3.0,0.0,1.0); }
 ${CM_GLSL}
 void main(){float col=mod(vT+0.5,${AC}.0)-0.5;float row=floor((vT+0.5)/${AC}.0);
 float cN=100.0;   // a texture is 100 × 100 pixels a metre: 1 pixel = 1 cm on every block, and neighbours of any size join up

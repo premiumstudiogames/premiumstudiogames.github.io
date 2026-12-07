@@ -392,8 +392,8 @@ vec3 atmo(vec3 d, vec3 s, out vec3 trans){
   return sr * BR * pr + sm * BM * pm; }
 void main(){ vec4 a = uInvVP * vec4(vUv * 2.0 - 1.0, -1.0, 1.0), b = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 d = normalize(b.xyz / b.w - a.xyz / a.w);
   float h = max(d.y, 0.0); vec3 c = mix(uHor, uTop, pow(h, 0.55)); vec3 tr = vec3(1.0);
-  if(uAtmo == 1){ vec3 dd = d; dd.y = max(dd.y, -0.02); dd = normalize(dd); c = atmo(dd, uSunD, tr) * uAtmoSun;
-    if(d.y < -0.02) c = mix(c, c * 0.35 + uHor * 0.02, smoothstep(-0.02, -0.25, d.y)); }   // below the horizon: the ground's haze
+  if(uAtmo == 1){ vec3 dd = d; dd.y = max(dd.y, 0.002); dd = normalize(dd); c = atmo(dd, uSunD, tr) * uAtmoSun;
+    if(d.y < 0.0){ c *= mix(1.0, 0.45, smoothstep(0.0, -0.3, d.y)); tr = vec3(0.0); } }   // below the horizon: the haze over the ground, no sun or stars   // below the horizon: the ground's haze
   if (uStars > 0.0 && d.y > 0.05) { vec3 g = floor(d * 180.0); float r = h3(g); if (r > 0.985) { vec3 cc = (g + 0.5) / 180.0; float k = smoothstep(0.0035, 0.0, length(d - normalize(cc))); c += vec3(k * uStars * (0.6 + 0.4 * h)) * 2.0 * tr; } }
   float cs = dot(d, uSunD);
   if (dot(uSunC, uSunC) > 0.0) { float disc = smoothstep(cos(uSunR), cos(uSunR * 0.9), cs);
