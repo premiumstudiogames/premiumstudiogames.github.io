@@ -68,8 +68,9 @@
       <div class="bagHead"><h2>إعدادات البناء</h2><button id="bmClose" class="btn wood">إغلاق (C)</button></div>
       <div class="edRow"><h4>حجم القطعة</h4><div id="sizes" role="group" aria-label="حجم القطعة"></div></div>
       <div class="edRow"><h4>طريقة الالتصاق</h4><div class="opts">
-        <button class="chip snapB" data-snap="free">حر</button><button class="chip snapB" data-snap="grid">شبكة بحجم القطعة</button></div>
+        <button class="chip snapB" data-snap="center">في المنتصف</button><button class="chip snapB" data-snap="grid">شبكة بحجم القطعة</button><button class="chip snapB" data-snap="free">على حافة القطعة</button></div>
         <p class="hint" id="snapHint"></p></div>
+      <div class="edRow"><h4>شبكة البناء</h4><div class="opts"><button class="chip bgridB" data-g="1">تظهر</button><button class="chip bgridB" data-g="0">مخفية</button></div></div>
       <div class="edRow" hidden><h4>شكل القطعة</h4><div class="opts">
         <button class="chip shapeB" data-shape="cube">مكعب</button><button class="chip shapeB" data-shape="wedge">مثلث (منحدر)</button></div>
         <p class="hint">المثلث يرتفع بعيدًا عنك، فاستدر لتغيّر اتجاهه.</p></div>
@@ -363,7 +364,7 @@ window.__HL=(()=>{ try{ return new URLSearchParams(location.search).get('hl')===
         <button class="btn sgB" data-g="gfx">الرسومات</button>
         <button class="btn sgB" data-g="snd">الصوت</button>
         <button class="btn sgB" data-g="ctl">التحكم</button>
-        <button class="btn sgB" data-g="env">الطقس والوقت</button>
+        <button class="btn sgB" data-g="env">العالم والوقت</button>
         <button class="btn sgB" data-g="lng">اللغة</button>
         <button class="btn" data-back>رجوع</button>
       </div>
@@ -387,6 +388,7 @@ window.__HL=(()=>{ try{ return new URLSearchParams(location.search).get('hl')===
           <div class="field"><label for="sSens">حساسية الالتفات <output id="oSens"></output></label><input id="sSens" type="range" min="0.4" max="2.5" step="0.1"></div>
         </div>
         <div class="sg" data-g="env">
+          <div class="field" id="gmF"><label>وضع اللعب في هذا العالم</label><div class="opts"><button class="chip gmB" data-m="s">سرفايفل</button><button class="chip gmB" data-m="c">كرياتيف</button></div><div class="hint" id="gmHint">تقدر تغيّره وأنت داخل اللعبة، زي ماينكرافت. أغراضك في السرفايفل تبقى محفوظة.</div></div>
           <div class="field"><label>الطقس</label><div class="opts">
             <button class="chip wxB" data-w="auto">تلقائي</button><button class="chip wxB" data-w="clear">صافٍ</button><button class="chip wxB" data-w="cloudy">غائم</button><button class="chip wxB" data-w="rain">ممطر</button><button class="chip wxB" data-w="storm">عاصفة</button><button class="chip wxB" data-w="fog">ضباب</button></div></div>
           <div class="field"><label>الوقت</label><div class="opts">
