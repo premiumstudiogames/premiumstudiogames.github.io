@@ -984,8 +984,11 @@ const progNow = new Map();
 function sendProg(p) { const k = p.id; if (p.phase === 'done' || p.phase === 'error') progNow.delete(k); else progNow.set(k, p);
   if (isCon(k) === consoleOn) send('ps:progress', { ...p, id: plainKey(k) }); }
 
+// every request gives up instead of waiting for ever: a connection that died (the computer slept, the Wi-Fi changed) used to
+// leave the update check waiting on it, and no update came until Premium Games was closed and opened again
 async function fetchJSON(url) {
-  const r = await net.fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 20000); let r;
+  try { r = await net.fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store', signal: ac.signal }); } finally { clearTimeout(to); }
   if (!r.ok) throw new Error('HTTP ' + r.status + ' · ' + url);
   return r.json();
 }
@@ -1019,9 +1022,9 @@ async function latestOf(m) {
 // Like Steam: an update of any installed game starts downloading by itself as soon as it's out (checked when the app starts and
 // every few minutes, and again when a game closes); it shows in Downloads while it downloads. A game that's running updates
 // when it closes. BLOCKFALL's own launcher program updates itself (and is brought up to date here too).
-let autoUpdBusy = false;
+let autoUpdBusy = false, autoUpdAt = 0;
 async function autoUpdateGames() {
-  if (autoUpdBusy) return; autoUpdBusy = true;
+  if (autoUpdBusy && Date.now() - autoUpdAt < 30 * 60000) return; autoUpdBusy = true; autoUpdAt = Date.now();
   try {
     const man = await fetchManifest(), games = man.games || {}, inst = installedNow(), latest = {};
     for (const [id, g] of Object.entries(inst)) {
@@ -1036,7 +1039,10 @@ async function autoUpdateGames() {
     }
   } catch (e) {} finally { autoUpdBusy = false; }
 }
-function startAutoUpdates() { setTimeout(autoUpdateGames, 15000); setInterval(autoUpdateGames, 5 * 60000); }
+function startAutoUpdates() { setTimeout(autoUpdateGames, 15000); setInterval(autoUpdateGames, 3 * 60000);
+  // and straight away when the computer wakes up, when the internet comes back, and when you come back to the window
+  try { const { powerMonitor } = require('electron'); powerMonitor.on('resume', () => setTimeout(autoUpdateGames, 8000)); powerMonitor.on('unlock-screen', () => setTimeout(autoUpdateGames, 5000)); } catch (e) {}
+  app.on('browser-window-focus', () => { if (Date.now() - autoUpdAt > 60000) autoUpdateGames(); }); }
 async function getLatest() {
   const man = await fetchManifest(), out = {};
   await Promise.all(Object.entries(man.games || {}).map(async ([id, m]) => { try { const l = await latestOf(m); out[id] = { version: l.version, game: l.game || '' }; } catch (e) {} }));
@@ -1049,19 +1055,23 @@ const SETTINGS_FILE = () => path.join(app.getPath('userData'), 'settings.json');
 const settings = () => { try { return JSON.parse(fs.readFileSync(SETTINGS_FILE(), 'utf8')); } catch (e) { return {}; } };
 async function download(url, onBytes, toFile) {
   const limit = +settings().limit || 0, t0 = Date.now(); let got = 0;
-  const res = await net.fetch(url, { cache: 'no-store' });
+  // no answer in 30 s, or nothing received for 60 s: stopped (the next check starts it again)
+  const ac = new AbortController(); let idle = setTimeout(() => ac.abort(), 30000); const poke = () => { clearTimeout(idle); idle = setTimeout(() => ac.abort(), 60000); };
+  try {
+  const res = await net.fetch(url, { cache: 'no-store', signal: ac.signal }); poke();
   if (!res.ok || !res.body) throw new Error('فشل التحميل (' + res.status + ')');
   const reader = res.body.getReader(), parts = [];
   const out = toFile ? fs.createWriteStream(toFile) : null;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    onBytes(value.length); got += value.length;
+    poke(); onBytes(value.length); got += value.length;
     if (limit > 0) { const ahead = got / limit * 1000 - (Date.now() - t0); if (ahead > 15) await new Promise(r => setTimeout(r, ahead)); }
     if (out) { if (!out.write(Buffer.from(value))) await new Promise(r => out.once('drain', r)); } else parts.push(Buffer.from(value));
   }
   if (out) { await new Promise((r, j) => out.end(err => err ? j(err) : r())); return null; }
   return Buffer.concat(parts);
+  } finally { clearTimeout(idle); }
 }
 
 async function install(id, opts) {
