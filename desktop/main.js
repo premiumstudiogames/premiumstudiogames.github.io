@@ -128,7 +128,9 @@ function writePgeAccount(game) {
   try { const dir = path.join(app.getPath('appData'), 'PremiumGames', dirName), f = path.join(dir, 'premium_account.json');
     if (!currentUser || !currentUser.username) { fs.rmSync(f, { force: true }); return; }
     const o = currentUser.owned || {}; const eds = [...new Set([...(o.blockfall || []), ...(o['blockfall-pge'] || [])])].filter(e => e !== 'dev');
-    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, JSON.stringify({ ...currentUser, owned: { ...o, blockfall: eds }, source: 'premium-studio', at: Date.now() }, null, 1));
+    // developers (the Developer edition) get the game's developer mode
+    const dev = ((o['blockfall-dev'] || []).length || (o.blockfall || []).includes('dev')) ? ['dev'] : [];
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, JSON.stringify({ ...currentUser, owned: { ...o, blockfall: eds, 'blockfall-dev': dev }, source: 'premium-studio', at: Date.now() }, null, 1));
   } catch (e) {} }
 
 /* ---------------- windows ---------------- */
@@ -899,8 +901,10 @@ function launchPge(id, g) {
       for (const l of lines.slice(0, -1)) { const m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l.trim()); if (m) grantTrophy(g.game || id, m[1]); } } catch (e) {}
   }, 1000);
   child.on('error', e => { child.spawnError = String(e && e.message || e); });
-  child.on('exit', () => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id);
+  child.on('exit', code => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id);
     try { const b = fs.readFileSync(ev, 'utf8').slice(read); for (const l of b.split('\n')) { const m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l.trim()); if (m) grantTrophy(g.game || id, m[1]); } } catch (e) {}
+    // 75 = the game asked to start again (e.g. switching to developer mode): it is started again from here so it stays tracked
+    if (code === 75) { setTimeout(() => { try { launchPge(id, readReg()[id] || g); } catch (e) { markStopped(id); } }, 300); return; }
     markStopped(id); });
   if (cm) { const game = g.game || id; csLog('game-start', { game, key: id, version: g.version || '', from: 'console' }); csGame(game, r => ({ sessions: r.sessions + 1, last: Date.now(), version: g.version || r.version })); }
   setTimeout(() => { if (splashKey === id) closeSplash(); }, 2500);

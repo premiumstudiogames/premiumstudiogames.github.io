@@ -273,11 +273,20 @@ function baselineOf(k) { // distance from the top of the margin box... (border b
   if (k.replaced) return k.h; if (k.cs.display === 'inline-block' && k.cs.overflowY !== 'visible') return k.h;
   const find = b => { if (b.lines && b.lines.length) return b.lines[b.lines.length - 1].baseline; for (let i = (b.kids || []).length - 1; i >= 0; i--) { const c = b.kids[i]; if (c.kind === 'text' || c.absolute || !c.cs) continue; const r = find(c); if (r !== null) return (c.y || 0) + r; } return null; };
   const r = find(k); return r === null ? k.h : r; }
-function visualOrder(items, rtl) { if (!rtl) return items;
+function visualOrder(items, rtl) { if (!rtl) return ltrOrder(items);
   // right-to-left: reverse the line, but keep each run of left-to-right words (and the neutrals between them) in order
   const out = []; const rev = items.slice().reverse(); let i = 0;
   const dirOf = it => it.t === 'w' ? strongDir(it.s) || (/^[\d.,:%+\-×x/]+$/.test(it.s) ? 2 : 0) : it.t === 'box' ? 0 : -1;
   while (i < rev.length) { const it = rev[i]; if (dirOf(it) === 2) { let j = i; const run = []; while (j < rev.length && (dirOf(rev[j]) === 2 || (rev[j].t === 'sp' && j + 1 < rev.length && dirOf(rev[j + 1]) === 2))) { run.push(rev[j]); j++; } out.push(...run.reverse()); i = j; } else { out.push(it); i++; } }
+  return out; }
+
+// left-to-right line: a run of right-to-left words (with the spaces and neutral marks between them) reads right to left as one piece
+function ltrOrder(items) { const dir = it => it.t === 'w' ? strongDir(it.s) : it.t === 'sp' ? 0 : -1;
+  if (!items.some(it => dir(it) === 1)) return items;
+  const out = []; let i = 0;
+  while (i < items.length) { if (dir(items[i]) !== 1) { out.push(items[i]); i++; continue; }
+    let j = i + 1, end = i; while (j < items.length) { const d = dir(items[j]); if (d === 1) { end = j; j++; } else if (d === 0) j++; else break; }
+    out.push(...items.slice(i, end + 1).reverse()); i = end + 1; }
   return out; }
 
 // ---------------------------------------------------------------- flexbox

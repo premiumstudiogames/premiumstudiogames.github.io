@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('TVDESK', {
     boot: () => ipcRenderer.invoke('srv-boot'), status: st => ipcRenderer.send('srv-status', st), save: (json, final) => ipcRenderer.invoke('srv-save', json, !!final),
     onFinal: f => ipcRenderer.on('srv-final', () => f())
   },
+  devMode: on => ipcRenderer.invoke('bf-devmode', on),
   edition: () => { try { return new URLSearchParams(location.search).get('ed') || ''; } catch (e) { return ''; } },
   platform: process.platform,
   quit: () => ipcRenderer.send('tv-quit'),

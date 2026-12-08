@@ -836,7 +836,7 @@ const TOOL_IDS=Object.keys(TOOLS).map(Number);
 MATS.push({n:'خام فحم',k:0,t:[118,118,118]}); const COALORE=MATS.length-1; MATS.push({n:'فحم',k:9,i:119,t:[119,119,119]}); const COAL=MATS.length-1;
 MATS.push({n:'شعلة',k:1,t:[120,120,120]}); const TORCH=MATS.length-1;
 MATS.push({n:'سرير',k:2,t:[BED_TOP,BED_SIDE,8],i:121}); const BED=MATS.length-1;
-MATS.push({n:'صندوق',k:0,t:[122,123,122]}); const CHEST=MATS.length-1;
+MATS.push({n:'صندوق',k:2,t:[122,123,122],i:123,isoI:1}); const CHEST=MATS.length-1;
 MATS.push({n:'بذور قمح',k:9,i:124,t:[124,124,124]}); const SEEDS=MATS.length-1; MATS.push({n:'قمح',k:9,i:125,t:[125,125,125]}); const WHEAT=MATS.length-1;
 MATS.push({n:'خبز',k:9,i:126,t:[126,126,126],food:30}); const BREAD=MATS.length-1;
 MATS.push({n:'زرع قمح',k:1,t:[127,127,127]}); const CROP0=MATS.length-1; MATS.push({n:'زرع قمح',k:1,t:[128,128,128]}); const CROP1=MATS.length-1; MATS.push({n:'قمح ناضج',k:1,t:[129,129,129]}); const CROP2=MATS.length-1;
@@ -870,6 +870,8 @@ MATS.push({n:'قلب عش الزومبي',k:0,t:[T_HEART,T_HEART,T_HEART],hard:4
 for(const m of [FIBER,BANDAGE,SYRINGE,NEST,NESTH]) MCID[MATS[m].n]=m;
 // ---- 00.00.92: the foot half of a bed (a bed is 1 m x 2 m: the head block draws the whole bed, this one only takes the space)
 MATS.push({n:'طرف السرير',k:2,t:[BED_TOP,BED_SIDE,8],i:121,hide:1}); const BEDX=MATS.length-1;
+// a big chest (54 squares, 2 m wide) is its own item: chests never join
+MATS.push({n:'صندوق كبير',k:2,t:[122,123,122],i:123,isoI:1}); const CHESTB=MATS.length-1; MATS.push({n:'صندوق كبير',k:2,t:[122,123,122],i:123,isoI:1,hide:1}); const CHESTBX=MATS.length-1;
 // the old rocket launcher is the RPG-7, the old rocket is its PG-7V round
 Object.assign(MATS[BAZ],{n:'RPG-7',k:12,gun:'RPG-7',i:RPG7_ICON,t:[RPG7_ICON,RPG7_ICON,RPG7_ICON]}); MCID['RPG-7']=BAZ;
 Object.assign(MATS[ROCKET],{n:'PG-7V',i:PG7_ICON,t:[PG7_ICON,PG7_ICON,PG7_ICON],rocket:1}); MCID['PG-7V']=ROCKET;
@@ -1008,10 +1010,11 @@ float qShadow(vec3 N){ if(uShOn<0.5) return 1.0; vec4 sc=uShM*vec4(vW+N*0.035,1.
     // soft shadows that harden where things touch (like the engine's / Unreal's): the blockers round the point, how far above it they are
     // sets how wide the filter is; a shadow falling far (a tree's on the ground) is soft, where a block meets the floor it is sharp
     float a0=qIgn(gl_FragCoord.xy)*6.2831853; mat2 R=mat2(cos(a0),sin(a0),-sin(a0),cos(a0)); float bs=0.0, bn=0.0, srch=14.0;
+    { float d0=qUnpack(texture2D(uShMap,p.xy)); if(d0<z){ bs+=d0; bn+=1.0; } }   // the point itself too: thin moving things don't blink in and out
     for(int k=0;k<10;k++){ float r=sqrt((float(k)+0.5)/10.0); float a=float(k)*2.39996; vec2 o=R*vec2(cos(a),sin(a))*r*srch*uShTex;
       float d=qUnpack(texture2D(uShMap,p.xy+o)); if(d<z){ bs+=d; bn+=1.0; } }
     if(bn<0.5) return 1.0;
-    float dz=(z-bs/bn)*uShRange; float rad=clamp(dz*0.022/(uShTex*88.0),1.0,12.0);   // metres down to here x the sun's size, in texels
+    float dz=(z-bs/bn)*uShRange; float rad=clamp(dz*0.022/(uShTex*88.0),1.6,12.0);   // metres down to here x the sun's size, in texels
     for(int k=0;k<16;k++){ float r=sqrt((float(k)+0.5)/16.0); float a=float(k)*2.39996; vec2 o=R*vec2(cos(a),sin(a))*r*rad*uShTex;
       s+=step(z,qUnpack(texture2D(uShMap,p.xy+o))); }
     s/=16.0; s=smoothstep(0.0,1.0,s); return mix(1.0,s,fade); }
@@ -1181,6 +1184,8 @@ function makeModel0(b){
   if(window.__JETID&&b.m===window.__JETID){ window.__jetModel(piv,b,res); return res; }
   if(isRail(b.m)){ railModel(piv,b); return res; }
   if(b.m===TWHEEL){ piv.scale.x=e*0.45; const st=new THREE.Group(); st.position.y=.5; piv.add(st); const sp=new THREE.Group(); st.add(sp); addBaked(sp,twheelBaked()); res.spin=sp; res.steer=st; return res; }
+  if(b.m===CHEST||b.m===CHESTB){ chestModel(piv,b,res); return res; }
+  if(b.m===CHESTBX) return res;
   if(b.m===BED){ addBaked(piv,bedBaked(b.md&&b.md.bc||0)); return res; }
   if(typeof BEDX!=='undefined'&&b.m===BEDX) return res;
   if(b.m===CRAFT){ addBaked(piv,tableBaked()); return res; }
@@ -3688,7 +3693,7 @@ function s2Tone(o){ const c=actx(); if(!c) return; const L=o.pos||{g:1,p:0}; con
   g.connect(s2Out(c,t,L.g,L.p)); osc.start(t); osc.stop(t+dur+.05); }
 // material families
 const MATK=m=>{ if(m===1||m===17) return 'grass'; if(m===2||m===20||m===CROP0||m===SEEDS) return 'dirt'; if(m===4) return 'sand'; if(m===6||m===27) return 'leaf';
-  if([15,16,18,29,30].includes(m)) return 'plant'; if([5,7,26,59].includes(m)||m===STUMP||m===CHEST||m===BED) return 'wood'; if(m===9||m===INGOT) return 'metal'; if(m===WOOL) return 'wool'; return 'stone'; };
+  if([15,16,18,29,30].includes(m)) return 'plant'; if([5,7,26,59].includes(m)||m===STUMP||m===CHEST||m===CHESTB||m===CHESTBX||m===BED) return 'wood'; if(m===9||m===INGOT) return 'metal'; if(m===WOOL) return 'wool'; return 'stone'; };
 // one "crunch": several grains spread over a short time, tuned per material (Minecraft-like, a bit richer)
 function s2Crunch(k,amp,pos,len=1){ const r=Math.random, P=pos;
   const G=(n,span,f0,f1,q,dur,g,o={})=>{ for(let i=0;i<n;i++) s2Noise(Object.assign({pos:P,delay:r()*span,freq:f0+r()*(f1-f0),q,dur:dur*(.7+r()*.6),gain:g*amp*(.6+r()*.5)},o)); };
@@ -5186,6 +5191,7 @@ function doBreak(){
       if(hb0.hits<need){ toast(`${MATS[hb0.m].n}: ${need-hb0.hits} ضربة متبقية`); burst({type:'bandpass',freq:500,q:4,dur:.12,gain:.3}); return; }
       const {x,y,z,r}=hb0; removeBlock(hb0.id); refreshDoorsAround(x,y,z,r||0); flushDirty(); hit=null; return; } }
   { const hb0=hitBlock(hit); if(!hit.veh&&(hb0.m===BED||hb0.m===BEDX)){ const t=bedMain(hb0); if(t){ const e=extOfBed(t); if(e) removeBlock(e.id); removeBlock(t.id); } else removeBlock(hb0.id); flushDirty(); hit=null; return; } }
+  { const hb0=hitBlock(hit); if(!hit.veh&&(hb0.m===CHESTB||hb0.m===CHESTBX)){ const t=chestMain(hb0); if(t){ const e=extOfChest(t); if(e) removeBlock(e.id); removeBlock(t.id); } else removeBlock(hb0.id); flushDirty(); hit=null; return; } }
   { const hb0=hitBlock(hit); if(!hit.veh&&(hb0.m===CRAFT||(hb0.m===EXTB&&tableOfExt(hb0)))){ const t=hb0.m===CRAFT?hb0:tableOfExt(hb0), e=extOfTable(t); removeBlock(t.id); if(e) removeBlock(e.id); flushDirty(); hit=null; return; } }
   { const hb0=hitBlock(hit); if(hb0.m===V20||hb0.m===EXTB){ if(hit.veh){ const v=hit.veh; if(v.whole){ removeVehicle(v); hit=null; return; } const g=v20Group(hb0,v.list); v.list=v.list.filter(b=>!g.includes(b)); rebuildVehicle(v); hit=null; return; } for(const b of v20Group(hb0,null)) removeBlock(b.id); flushDirty(); hit=null; return; } }
   if(hit.veh){ const v=hit.veh; if(v.whole){ removeVehicle(v); snd.brk(10); toast('كُسرت المركبة كاملة'); hit=null; return; } v.list.splice(hit.id-1,1); rebuildVehicle(v); v.sleep=0; hit=null; return; }
@@ -5225,7 +5231,7 @@ function liftRailSnap(){ try{ if(!hit||hit.veh||!TRACKS.length) return null; con
 function doPlace(){ if(introLock()) return; if(!V&&!REM&&HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].egg&&!isEvent()){ useEgg(HOT[sel]); return; } if(!V&&!REM){ const vm=sheepAim(); if(vm&&vm.kind==='villager'){ openVill(vm); return; } } if((isEvent()||islLocked())&&!(HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].k===5)){ evLockMsg(); return; }
   if((HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!V&&!REM){ fireRocket(); return; }
   if(!V&&!REM&&hit&&!hit.veh&&stationOf(B(hit.id))){ openStation(stOf(stationOf(B(hit.id)).m)); return; }
-  if(!V&&!REM&&hit&&!hit.veh){ const hb=B(hit.id); if(hb&&(hb.m===BED||hb.m===BEDX)){ const bm=bedMain(hb); if(bm){ useBed(bm); return; } } if(hb&&hb.m===CHEST){ openChest(hb); return; } }
+  if(!V&&!REM&&hit&&!hit.veh){ const hb=B(hit.id); if(hb&&(hb.m===BED||hb.m===BEDX)){ const bm=bedMain(hb); if(bm){ useBed(bm); return; } } if(hb&&(hb.m===CHEST||hb.m===CHESTB||hb.m===CHESTBX)){ openChest(hb); return; } }
   if(!V&&!REM&&ARMOR[HOT[sel]]&&GM==='s'){ wearArmor(HOT[sel]); return; }
   if(!V&&!REM&&HOT[sel]===SEEDS&&GM==='s'){ plantSeed(); return; }
   if(GM==='s'&&!V&&!REM){ const m=HOT[sel];
@@ -5296,6 +5302,9 @@ function doPlace0(){
   if(false){ const rs=0, q=0; if(hit.n[1]!==1){ toast('السكة تنحط على سطح الأرض'); return; }
     const p1=canPut(q[0],q[1],q[2],rs,1); if(!p1){ toast('المكان مشغول، جرّب حجمًا أصغر'); return; }
     p1.forEach(id=>removeBlock(id)); const id=addBlock(q[0],q[1],q[2],rs,m,true,{sy:1,r:quarter(P.yaw)}); flushDirty(); snd.place(rs,m); if(id) railFixAround(B(id)); return; }
+  if(m===CHEST||m===CHESTB){ const r=placeR(), q=placeSpot(hit,5), p1=canPut(q[0],q[1],q[2],5,4); if(!p1||overlapsPlayer(q,5)){ toast('الصندوق يحتاج مكانًا بحجم متر'); return; }
+    let ex=null, p2=[]; if(m===CHESTB){ const d=TBL_D[r]; ex=[q[0]+d[0],q[1],q[2]+d[1]]; p2=canPut(ex[0],ex[1],ex[2],5,4); if(!p2||overlapsPlayer(ex,5)){ toast('الصندوق الكبير عرضه مترين، ما فيه مكان كافٍ جنبه'); return; } }
+    p1.forEach(id=>removeBlock(id)); p2.forEach(id=>removeBlock(id)); addBlock(q[0],q[1],q[2],5,m,true,{r,sy:4}); if(ex) addBlock(ex[0],ex[1],ex[2],5,CHESTBX,true,{r,sy:4}); flushDirty(); snd.place(5,m); return; }
   if(isStation(m)){ const r=placeR(), q=placeSpot(hit,5), p1=canPut(q[0],q[1],q[2],5); if(!p1||overlapsPlayer(q,5)){ toast('يحتاج مكانًا بحجم متر'); return; }
     let ex=null, p2=[]; if(m===CRAFT){ const d=TBL_D[r]; ex=[q[0]+d[0],q[1],q[2]+d[1]]; p2=canPut(ex[0],ex[1],ex[2],5); if(!p2||overlapsPlayer(ex,5)){ toast('طاولة الصناعة طولها مترين، ما فيه مكان كافٍ جنبها'); return; } }
     p1.forEach(id=>removeBlock(id)); p2.forEach(id=>removeBlock(id)); addBlock(q[0],q[1],q[2],5,m,true,{r}); if(ex) addBlock(ex[0],ex[1],ex[2],5,EXTB,true); flushDirty(); snd.place(5,m); return; }
@@ -5369,6 +5378,7 @@ function liftStart(lid,dir){
   if(list.length){ const occ=new Map(); list.forEach((b,i)=>{ b.id=i+1; for(let y=b.y;y<b.y+b.sy;y++)for(let z=b.z;z<b.z+b.s;z++)for(let x=b.x;x<b.x+b.s;x++) occ.set(x+','+y+','+z,b.id); });
     const gm=new THREE.Mesh(buildGeo(list,(x,y,z)=>occ.get(x+','+y+','+z)||0,id=>list[id-1].sh?3:list[id-1].k),blockMat); gm.castShadow=true; loadG.add(gm);
     for(const b of list) if(b.k===2) loadG.add(makeModel(b).g); }
+  g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });   // the moving lift and its load keep their shadows (they had none while moving, so the shadow blinked)
   scene.add(g); try{ snd.liftGo([L.x*C+.5,L.y*C+.5,L.z*C+.5]); }catch(e){}
   let x0=L.x,x1=L.x+5,z0=L.z,z1=L.z+5; for(const b of list){ x0=Math.min(x0,b.x); x1=Math.max(x1,b.x+b.s); z0=Math.min(z0,b.z); z1=Math.max(z1,b.z+b.s); }
   LA={L,list,g,liftG,loadG,off:0,v:0,dir,holding:true,lo:0,hi:0,shownH:L.sy0,box:[x0*C,z0*C,x1*C,z1*C],warned:false};
@@ -6102,8 +6112,9 @@ function dropsOf(b){ const m=b.m, s=b.s, out=[];
   else if(m===MCI('خام كوارتز نذر')) out.push([MCI('كوارتز'),1]);
   else if(m===CROP0||m===CROP1) out.push([SEEDS,1]);
   else if(m===CROP2){ out.push([WHEAT,1]); out.push([SEEDS,1+(Math.random()<0.5?1:0)]); }
-  else if(m===MCI('قبر')){ const c=CHESTS[chestKey(b)]; if(c){ for(const k in c) out.push([+k,c[k]]); delete CHESTS[chestKey(b)]; } }
-  else if(m===CHEST){ out.push([CHEST,1]); const c=CHESTS[chestKey(b)]; if(c){ for(const k in c) out.push([+k,c[k]]); delete CHESTS[chestKey(b)]; } }
+  else if(m===MCI('قبر')){ for(const it of chestItems(CHESTS[chestKey(b)])) out.push(it); delete CHESTS[chestKey(b)]; }
+  else if(m===CHEST){ out.push([CHEST,1]); for(const it of chestItems(CHESTS[chestKey(b)])) out.push(it); delete CHESTS[chestKey(b)]; }
+  else if(m===CHESTB||m===CHESTBX){ out.push([CHESTB,1]); const d=TBL_D[(b.r||0)&3], k=m===CHESTB?chestKey(b):chestKey({x:b.x-d[0],y:b.y,z:b.z-d[1]}); for(const it of chestItems(CHESTS[k])) out.push(it); delete CHESTS[k]; }
   else out.push([m,1]);
   const md=b.md; if(md&&ENG[m]){ const n=normMd(md,ENG[m]); const t=n.t.reduce((a,c)=>a+c,0), sp=n.s.reduce((a,c)=>a+c,0), h=(n.h[0]?1:0)+(n.h[1]?1:0);
     if(t) out.push([43,t]); if(sp) out.push([44,sp]); if(h) out.push([45,h]); if(n.r[0]) out.push([55,1]); if(n.x[0]) out.push([56,1]); if(n.g[0]) out.push([n.g[0]===1?57:58,1]); }
@@ -6247,7 +6258,7 @@ function dmgTick(dt){ const now=performance.now()/1000; try{ debrisTick(dt); }ca
     if(d.dirty) dmgMesh(d); dmgChips(dt,d); } }
 
 function HARD(m){ const M=MATS[m]; if(M.k===1&&M.hard==null) return 0.08; if(M.hard!=null) return M.hard; if(m===6||m===27) return 0.35; if([1,2,4,17,20,WOOL].includes(m)) return 0.7; if([5,7,26,12,CRAFT,STUMP].includes(m)) return 1.6;
-  if([3,19,8,FURN,OVEN].includes(m)) return 2.6; if(isCon(m)) return 2.0; if(m===ORE) return 3.2; if(m===COALORE) return 2.8; if(m===CHEST) return 1.6; if(m===BED) return 0.6; if(m===TORCH||m===CROP0||m===CROP1||m===CROP2) return 0.05; if(m===DIAORE) return 4.2; if(m===9) return 3.6; if(m===LIFT) return 2; return 1.2; }
+  if([3,19,8,FURN,OVEN].includes(m)) return 2.6; if(isCon(m)) return 2.0; if(m===ORE) return 3.2; if(m===COALORE) return 2.8; if(m===CHEST||m===CHESTB||m===CHESTBX) return 1.6; if(m===BED) return 0.6; if(m===TORCH||m===CROP0||m===CROP1||m===CROP2) return 0.05; if(m===DIAORE) return 4.2; if(m===9) return 3.6; if(m===LIFT) return 2; return 1.2; }
 const breakTime=b=>HARD(b.m)*(0.45+0.55*Math.min(5,b.s)/5)/toolMul(b.m);
 function stumpLocked(b){ if(!b||b.m!==STUMP) return false; for(let dz=0;dz<b.s;dz++)for(let dx=0;dx<b.s;dx++){ const id=getId(b.x+dx,b.y+b.s,b.z+dz); if(id){ const a=B(id), r=a&&a.px?B(a.ref):a; if(r&&r.m===5) return true; } } return false; }
 let lockToastT=0; const lockToast=()=>{ const n=performance.now(); if(n-lockToastT>1500){ lockToastT=n; toast('ما تقدر تكسر أصل الجذع والجذع فوقه، اقطع الجذع أول'); } };
@@ -6338,9 +6349,10 @@ let stOpen=false, stKind='h';
 const ST_NAME={h:'الصناعة باليد',c:'طاولة الصناعة',f:'فرن المعادن',o:'فرن الطبخ'};
 function openStation(k){
   if(k==='h'||k==='c') mccOpen(k);
+  if(k!=='x'&&chestOpen) chestOpen=null;
   stKind=k; stOpen=true; renderStation(); $('#station').hidden=false; keys.clear(); jumpHeld=downHeld=upHeld=false; joy.on=false; joyEl.hidden=true; looks.clear(); mineHeld=false;
   if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){} }
-function closeStation(){ { const cb=document.getElementById('charBox'); if(cb&&cb.parentNode!==document.getElementById('bagMe')) document.getElementById('bagMe').appendChild(cb); } MCC.drag=null; MCC.hover=null; if(stKind==='h'||stKind==='c') mccReturnAll(); { const cb=document.getElementById('charBox'); if(cb&&cb.parentNode!==document.getElementById('bagMe')) document.getElementById('bagMe').appendChild(cb); } $('#station').hidden=true; setTimeout(()=>{ stOpen=false; },50); if(!coarse&&state==='play') lockReq(); }
+function closeStation(){ { const cb=document.getElementById('charBox'); if(cb&&cb.parentNode!==document.getElementById('bagMe')) document.getElementById('bagMe').appendChild(cb); } MCC.drag=null; MCC.hover=null; if(stKind==='h'||stKind==='c') mccReturnAll(); if(stKind==='x'){ if(MCC.cur){ mccGive(MCC.cur.m,MCC.cur.n); MCC.cur=null; mccCurUI(); } chestOpen=null; CH.id=0; burst({type:'lowpass',freq:260,q:1,dur:.2,gain:.25}); try{ save(); }catch(e){} } { const cb=document.getElementById('charBox'); if(cb&&cb.parentNode!==document.getElementById('bagMe')) document.getElementById('bagMe').appendChild(cb); } $('#station').hidden=true; setTimeout(()=>{ stOpen=false; },50); if(!coarse&&state==='play') lockReq(); }
 function canMake(r,times=1){ if(GM!=='s') return true; for(const k in r.i) if(!invHas(+k,r.i[k]*times)) return false; if((r.st==='f'||r.st==='o')&&fuelUnits()<times) return false; return true; }
 function make(r,times){ times=Math.max(1,times|0); if(!canMake(r,times)) return;
   if(GM!=='s'){ let i=HOT.indexOf(r.o); if(i<0){ i=HOT[sel]===REMOTE?HOT.findIndex(x=>!x):sel; if(i<0) i=sel; HOT[i]=r.o; saveHot(); renderBar(); } selectSlot(i); snd.place(3,7); toast(`${MATS[r.o].n} صار في يدك`); return; }
@@ -6353,7 +6365,7 @@ function jobTick(dt){ for(const k of ['f','o']){ const j=JOBS[k]; if(!j) continu
   if(j.t>=(k==='o'?3:4)){ j.t=0; j.left--; invAdd(j.o,1); tone({f0:660,f1:990,dur:.12,gain:.08,type:'triangle'}); toast(`جهز من ${ST_NAME[k]}: ${MATS[j.o].n}`);
     if(j.left<=0){ const q=JOBS[k+'q']; JOBS[k]=q&&q.length?q.shift():null; } if(stOpen) renderStation(); } } }
 function renderStation(){
-  $('#station').classList.toggle('mccOn',stKind==='h'||stKind==='c'); if(stKind==='h'||stKind==='c'){ mccRender(); return; } $('#stList').closest('.stCard').classList.remove('mcc');
+  $('#station').classList.toggle('mccOn',stKind==='h'||stKind==='c'||stKind==='x'); if(stKind==='h'||stKind==='c'||stKind==='x'){ mccRender(); return; } $('#stList').closest('.stCard').classList.remove('mcc');
   const list=$('#stList'); list.innerHTML=''; $('#stT').textContent=ST_NAME[stKind];
   const show=RECIPES.filter(r=>stKind==='c'?(r.st==='h'||r.st==='c'):r.st===stKind);
   const j=JOBS[stKind]; $('#stNote').textContent=GM!=='s'?'في وضع الإبداع الصنع مجاني، والغرض يصير في يدك مباشرة':(stKind==='f'||stKind==='o'?`الوقود: ${ar(fuelUnits())} (جذع=4، ألواح=2، عصا=1)`+(j?` · جاري: ${MATS[j.o].n} باقي ${ar(j.left)}`:''):stKind==='h'?'للمزيد ضع «طاولة صناعة» وافتحها':'');
@@ -6375,7 +6387,7 @@ const mccCanon=(()=>{ const c=[]; return m=>{ if(c[m]!==undefined) return c[m]; 
 const MCC_SHAPED=[], MCC_LESS=[];
 function mccShape(o,n,pat,keys){ if(!o||!MATS[o]) return; for(const k in keys) if(!keys[k]) return; MCC_SHAPED.push({o,n,pat,keys,w:Math.max(...pat.map(r=>r.length)),h:pat.length}); }
 function mccBuild(){ if(MCC_SHAPED.length||MCC_LESS.length) return; const I=MCI, P=7, S=3, T=STICK, GI=I('سبيكة ذهب'), NI=I('سبيكة نذرايت');
-  mccShape(STICK,4,['P','P'],{P}); mccShape(CRAFT,1,['PP','PP'],{P}); mccShape(CHEST,1,['PPP','P.P','PPP'],{P}); mccShape(FURN,1,['SSS','S.S','SSS'],{S});
+  mccShape(STICK,4,['P','P'],{P}); mccShape(CRAFT,1,['PP','PP'],{P}); mccShape(CHEST,1,['PPP','P.P','PPP'],{P}); mccShape(CHESTB,1,['CC'],{C:CHEST}); mccShape(FURN,1,['SSS','S.S','SSS'],{S});
   mccShape(OVEN,1,['SSS','P.P','SSS'],{S,P}); mccShape(TORCH,4,['C','T'],{C:COAL,T}); mccShape(BED,1,['WWW','PPP'],{W:WOOL,P}); mccShape(BREAD,1,['XXX'],{X:WHEAT});
   mccShape(51,1,['PP','PP','PP'],{P}); mccShape(53,1,['II','II','II'],{I:INGOT});
   const tierMat={'خشب':P,'حجر':S,'ذهب':GI,'حديد':INGOT,'ألماس':DIAM};
@@ -6414,7 +6426,8 @@ const mccSurv=()=>GM==='s';
 function mccTake(m,n){ if(!mccSurv()) return n; const have=invCount(m), t=Math.min(n,have); if(t>0) invTake(m,t); return t; }
 function mccGive(m,n){ if(!mccSurv()||n<=0) return; const a=invAdd(m,n); if(a<n){ spawnDrop(m,n-a,P.x,P.y+1,P.z); } }
 function mccReturnAll(){ for(let i=0;i<MCC.grid.length;i++){ const s=MCC.grid[i]; if(s){ mccGive(s.m,s.n); MCC.grid[i]=null; } } if(MCC.cur){ mccGive(MCC.cur.m,MCC.cur.n); MCC.cur=null; } mccCurUI(); }
-function mccSlot(i,right){ const g=MCC.grid, s=g[i], c=MCC.cur;
+function mccSlot(i,right){ slotOp(MCC.grid,i,right); }
+function slotOp(g,i,right){ const s=g[i], c=MCC.cur;
   if(!c){ if(!s) return; if(right){ const h=Math.ceil(s.n/2); MCC.cur={m:s.m,n:h}; s.n-=h; if(!s.n) g[i]=null; } else { MCC.cur=s; g[i]=null; } }
   else if(!s){ if(right){ g[i]={m:c.m,n:1}; c.n--; if(!c.n) MCC.cur=null; } else { g[i]=c; MCC.cur=null; } }
   else if(s.m===c.m){ const S=stackOf(s.m); if(right){ if(s.n<S){ s.n++; c.n--; if(!c.n) MCC.cur=null; } } else { const t=Math.min(c.n,S-s.n); s.n+=t; c.n-=t; if(!c.n) MCC.cur=null; } }
@@ -6422,11 +6435,12 @@ function mccSlot(i,right){ const g=MCC.grid, s=g[i], c=MCC.cur;
   snd.click&&snd.click(); mccRender(); }
 // survival inventory squares: the bag (counts) and the 9 real hotbar squares
 function mccBagClick(st,right,shift){ if(!st) return; const [m,n]=st, S=stackOf(m);
+  if(shift&&!MCC.cur&&stOpen&&stKind==='x'&&chestOpen){ const t=chestPut(m,n); if(t>0){ SV.inv[m]=invCount(m)-t; if(SV.inv[m]<=0) delete SV.inv[m]; invChanged(); snd.click&&snd.click(); } mccRender(); return; }
   if(MCC.cur){ mccBagDrop(right); return; }
   if(shift){ let left=n; const h=hn(); for(let i=0;i<9&&left>0;i++){ if(HOT[i]&&baseOf(HOT[i])===m&&h[i]<S){ const t=Math.min(left,S-h[i]); h[i]+=t; left-=t; } } for(let i=0;i<9&&left>0;i++){ if(!HOT[i]){ const t=Math.min(left,S); HOT[i]=m; h[i]=t; left-=t; } } saveHot(); invChanged(); mccRender(); return; }
   const t=right?Math.ceil(n/2):n; SV.inv[m]=invCount(m)-t; if(SV.inv[m]<=0) delete SV.inv[m]; MCC.cur={m,n:t}; invChanged(); snd.click&&snd.click(); mccRender(); }
 function mccBagDrop(right){ const c=MCC.cur; if(!c) return; const t=right?1:c.n; SV.inv[c.m]=invCount(c.m)+t; c.n-=t; if(!c.n) MCC.cur=null; invChanged(); snd.click&&snd.click(); mccRender(); }
-function mccHotClick(i,right,shift){ const h=hn(), m=HOT[i]&&HOT[i]!==REMOTE?baseOf(HOT[i]):0, n=m?h[i]:0, S=stackOf(m||(MCC.cur&&MCC.cur.m)), c=MCC.cur;
+function mccHotClick(i,right,shift){ if(shift&&!MCC.cur&&stOpen&&stKind==='x'&&chestOpen&&HOT[i]&&HOT[i]!==REMOTE){ const m=baseOf(HOT[i]), h=hn(), n=GM==='s'?h[i]:stackOf(m), t=chestPut(m,n); if(t>0&&GM==='s'){ h[i]-=t; SV.inv[m]=invCount(m)-t; if(SV.inv[m]<=0) delete SV.inv[m]; if(!h[i]) HOT[i]=0; saveHot(); invChanged(); renderBar(); } snd.click&&snd.click(); mccRender(); return; } const h=hn(), m=HOT[i]&&HOT[i]!==REMOTE?baseOf(HOT[i]):0, n=m?h[i]:0, S=stackOf(m||(MCC.cur&&MCC.cur.m)), c=MCC.cur;
   if(shift&&m&&!c){ HOT[i]=0; h[i]=0; saveHot(); invChanged(); mccRender(); return; }   // to the bag (the counts stay, only the square empties)
   if(!c){ if(!m) return; const t=right?Math.ceil(n/2):n; h[i]-=t; SV.inv[m]=invCount(m)-t; if(SV.inv[m]<=0) delete SV.inv[m]; if(!h[i]) HOT[i]=0; MCC.cur={m,n:t}; }
   else if(!m){ const t=right?1:c.n; HOT[i]=c.m; h[i]=t; SV.inv[c.m]=invCount(c.m)+t; c.n-=t; if(!c.n) MCC.cur=null; }
@@ -6457,16 +6471,17 @@ function mccFill(x){ mccReturnAll(); const N=MCC.N, put=(i,k)=>{ let m=k; if(mcc
   mccRender(); }
 // ---- drawing
 const mccIco=(m,n)=>`<b class="mccI" style="${iconStyle(m)}"></b>${n>1?`<small>${n}</small>`:''}`;
-function mccCurUI(){ const el=$('#mccCur'); if(!el) return; const c=MCC.cur; el.hidden=!c; if(c) el.innerHTML=mccIco(c.m,c.n); }
-function mccRender(){ mccBuild(); const N=MCC.N, L=$('#stList'); const card=L.closest('.stCard'); card.classList.add('mcc'); const invMode=N===2&&mccSurv(); card.classList.toggle('mccInvMode',invMode); $('#stNote').textContent=''; $('#stT').textContent=invMode?'المخزون':N===2?'الصنع':'طاولة الصناعة';
-  const res=mccMatch(); if(res) mccLast=res.o;
+function mccCurUI(){ const el=$('#mccCur'); if(!el) return; const c=MCC.cur; el.hidden=!c; if(c){ el.innerHTML=mccIco(c.m,c.n); el.style.transform=`translate(${PTR[0]-20}px,${PTR[1]-20}px)`; } }
+function mccRender(){ if(bagOpen&&!stOpen){ mccCurUI(); renderBag(); return; } mccBuild(); const N=MCC.N, L=$('#stList'), CHX=stKind==='x'&&!!chestOpen; const card=L.closest('.stCard'); card.classList.add('mcc'); const invMode=N===2&&mccSurv(); card.classList.toggle('mccInvMode',invMode); $('#stNote').textContent=''; $('#stT').textContent=CHX?(CH.N>27?'صندوق كبير':'صندوق'):invMode?'المخزون':N===2?'الصنع':'طاولة الصناعة'; card.classList.toggle('mccChest',CHX);
+  const res=CHX?null:mccMatch(); if(res) mccLast=res.o;
   let h='';
   const gridH=()=>{ let g=`<div class="mccGrid" style="--n:${N}">`; for(let i=0;i<N*N;i++){ const s=MCC.grid[i]; g+=`<button class="mccS" data-g="${i}">${s?mccIco(s.m,s.n):''}</button>`; } return g+`</div><div class="mccArrow">${PIXARROW}</div><button class="mccS big${res?'':' off'}" data-r="1" title="${res?MATS[res.o].n:''}">${res?mccIco(res.o,res.n):''}</button>`; };
   if(invMode){ const arm=SV.ar||0;
-    h+=`<div class="mccTopInv"><div class="mccArm">${['⛑','🦺','👖','🥾'].map((ic,k)=>k===1&&arm?`<button class="mccS" data-arm="1">${mccIco(arm,1)}</button>`:`<button class="mccS ph" data-arm="${k===1?1:0}"><span>${ic}</span></button>`).join('')}</div><div class="mccPlayer"></div><div class="mccCraftBox"><div class="mccLab sm">الصنع</div><div class="mccTop">${gridH()}</div></div><button class="mccBookB${MCC.book?' on':''}" title="كتاب الوصفات">📖</button></div>
+    h+=`<div class="mccTopInv"><div class="mccArm">${['⛑','🦺','👖','🥾'].map((ic,k)=>k===1&&arm?`<button class="mccS" data-arm="1">${mccIco(arm,1)}</button>`:`<button class="mccS ph" data-arm="${k===1?1:0}"><span>${ic}</span></button>`).join('')}</div><div class="mccPlayer"></div><div class="mccCraftBox"><div class="mccLab sm">الصنع</div><div class="mccTop">${gridH()}</div></div><button class="mccBookB${MCC.book?' on':''}" title="كتاب الوصفات">${BOOKICO}</button></div>
       <p class="mccName">${res?MATS[res.o].n+(res.n>1?' ×'+res.n:''):''}</p>`; }
-  else h+=`<div class="mccTop">${gridH()}<button class="mccBookB${MCC.book?' on':''}" title="كتاب الوصفات">📖</button></div><p class="mccName">${res?MATS[res.o].n+(res.n>1?' ×'+res.n:''):'حط المواد في المربعات بالشكل الصحيح'}</p>`;
-  if(MCC.book){ h+=`<div class="mccBook"><input class="mccQ" placeholder="ابحث عن وصفة…" value=""><div class="mccBL">`; const list=mccBookList().slice(0,160);
+  else if(CHX){ const a=CHESTS[chestOpen]||[]; h+=`<div class="mccInv chestG">`; for(let i=0;i<CH.N;i++){ const s=a[i]; h+=`<button class="mccS" data-c="${i}"${s?` title="${MATS[s.m].n}"`:''}>${s?mccIco(s.m,s.n):''}</button>`; } h+=`</div>`; }
+  else h+=`<div class="mccTop">${gridH()}<button class="mccBookB${MCC.book?' on':''}" title="كتاب الوصفات">${BOOKICO}</button></div><p class="mccName">${res?MATS[res.o].n+(res.n>1?' ×'+res.n:''):'حط المواد في المربعات بالشكل الصحيح'}</p>`;
+  if(MCC.book&&!CHX){ h+=`<div class="mccBook"><input class="mccQ" placeholder="ابحث عن وصفة…" value=""><div class="mccBL">`; const list=mccBookList().slice(0,160);
     list.forEach((x,i)=>{ h+=`<button class="mccS sm${x.can?'':' off'}" data-b="${i}" title="${MATS[x.r.o].n}">${mccIco(x.r.o,x.r.n)}</button>`; }); h+=`</div></div>`; MCC._bl=list; }
   if(mccSurv()){
     // 27 squares in 3 rows of 9; a weapon fills as many squares as its size, never split across rows
@@ -6498,8 +6513,9 @@ function mccRender(){ mccBuild(); const N=MCC.N, L=$('#stList'); const card=L.cl
   L.querySelectorAll('[data-i]').forEach(b=>{ b.onmousedown=e=>{ e.preventDefault(); mccInvClick(+b.dataset.i,e.button===2); }; b.oncontextmenu=e=>e.preventDefault(); b.ontouchstart=e=>{ e.preventDefault(); mccInvClick(+b.dataset.i,false); }; });
   const on=(sel,f)=>L.querySelectorAll(sel).forEach(b=>{ b.onmousedown=e=>{ e.preventDefault(); f(b,e.button===2,e.shiftKey); }; b.oncontextmenu=e=>e.preventDefault(); b.ontouchstart=e=>{ e.preventDefault(); f(b,false,false); }; });
   on('[data-bs]',(b,r,sh)=>mccBagClick(MCC._bag[+b.dataset.bs],r,sh)); on('[data-be]',(b,r)=>mccBagDrop(r)); on('[data-h]',(b,r,sh)=>mccHotClick(+b.dataset.h,r,sh));
-  const rb=L.querySelector('[data-r]'); rb.onmousedown=e=>{ e.preventDefault(); mccCraft(e.shiftKey); }; rb.oncontextmenu=e=>e.preventDefault(); rb.ontouchstart=e=>{ e.preventDefault(); mccCraft(false); };
-  L.querySelector('.mccBookB').onclick=()=>{ MCC.book=!MCC.book; mccRender(); };
+  const rb=L.querySelector('[data-r]'); if(rb){ rb.onmousedown=e=>{ e.preventDefault(); mccCraft(e.shiftKey); }; rb.oncontextmenu=e=>e.preventDefault(); rb.ontouchstart=e=>{ e.preventDefault(); mccCraft(false); }; }
+  { const bb=L.querySelector('.mccBookB'); if(bb) bb.onclick=()=>{ MCC.book=!MCC.book; mccRender(); }; }
+  on('[data-c]',(b,r,sh)=>chestSlotClick(+b.dataset.c,r,sh));
   L.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>mccFill(MCC._bl[+b.dataset.b]));
   const q=L.querySelector('.mccQ'); if(q){ q.value=MCC.q; q.oninput=()=>{ MCC.q=q.value; clearTimeout(MCC._qt); MCC._qt=setTimeout(()=>{ const p=q.selectionStart; mccRender(); const q2=$('#stList .mccQ'); if(q2){ q2.focus(); try{ q2.setSelectionRange(p,p); }catch(e){} } },250); }; }
   mccCurUI(); }
@@ -6522,7 +6538,8 @@ function mccKey(e){ const H=MCC.hover; if(!H||!mccSurv()) return false; const c=
     const fw=new THREE.Vector3(-Math.sin(P.yaw),0,-Math.cos(P.yaw)); spawnDrop(m,t,P.x+fw.x*1.2,P.y+1.2,P.z+fw.z*1.2); MCC.hover=null; invChanged(); renderBar(); mccRender(); return true; }
   return false; }
 function mccOpen(k){ const N=k==='h'?2:3; if(MCC.N!==N||MCC.grid.length!==N*N){ mccReturnAll(); MCC.N=N; MCC.grid=new Array(N*N).fill(null); } }
-addEventListener('pointermove',e=>{ const el=$('#mccCur'); if(el&&!el.hidden){ el.style.transform=`translate(${e.clientX-20}px,${e.clientY-20}px)`; } },{passive:true});
+var PTR=[0,0];
+addEventListener('pointermove',e=>{ PTR[0]=e.clientX; PTR[1]=e.clientY; const el=$('#mccCur'); if(el&&!el.hidden){ el.style.transform=`translate(${e.clientX-20}px,${e.clientY-20}px)`; } },{passive:true});
 
 const isStation=m=>m===CRAFT||m===FURN||m===OVEN, stOf=m=>m===CRAFT?'c':m===FURN?'f':'o';
 const stationOf=b=>{ if(!b) return null; if(isStation(b.m)) return b; if(b.m===EXTB){ const t=tableOfExt(b); if(t) return t; } return null; };
@@ -6600,8 +6617,9 @@ function graveOnDeath(){ if(GM!=='s') return; const GR=MCI('قبر'); if(!GR) re
 let chestOpen=null;
 function chest3d(){ const ui=$('#chestUI'); let c=ui.querySelector('.ch3d'); if(!c){ c=document.createElement('div'); c.className='ch3d'; c.innerHTML='<div class="cbx"><i class="f fr"></i><i class="f bk"></i><i class="f lf"></i><i class="f rt"></i><i class="f bt"></i><i class="f in"></i><div class="lid"><i class="f fr"></i><i class="f bk"></i><i class="f lf"></i><i class="f rt"></i><i class="f tp"></i><b class="lock"></b></div><div class="glow"></div></div>'; ui.insertBefore(c,ui.firstChild); }
   ui.classList.remove('imm'); void ui.offsetWidth; ui.classList.toggle('imm',modOn('chest')); ui.querySelectorAll('.chGrid button').forEach((b,i)=>b.style.setProperty('--i',i)); }
-function openChest(b){ chestOpen=chestKey(b); CHESTS[chestOpen]=CHESTS[chestOpen]||{}; renderChest(); $('#chestUI').hidden=false; chest3d(); keys.clear(); mineHeld=false; if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){} burst({type:'lowpass',freq:300,q:1,dur:.25,gain:.3}); }
-function closeChest(){ $('#chestUI').hidden=true; chestOpen=null; if(!coarse&&state==='play') lockReq(); burst({type:'lowpass',freq:260,q:1,dur:.2,gain:.25}); }
+function openChest(b){ const t=chestMain(b); if(!t) return; chestOpen=chestKey(t); CH.N=t.m===CHESTB?54:27; CH.id=t.id; chestSlots(chestOpen,CH.N); openStation('x'); CHL.add(t.id); burst({type:'lowpass',freq:300,q:1,dur:.25,gain:.3}); return;
+  chest3d(); keys.clear(); mineHeld=false; if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){} burst({type:'lowpass',freq:300,q:1,dur:.25,gain:.3}); }
+function closeChest(){ if(stOpen&&stKind==='x'){ closeStation(); return; } $('#chestUI').hidden=true; chestOpen=null; if(!coarse&&state==='play') lockReq(); burst({type:'lowpass',freq:260,q:1,dur:.2,gain:.25}); }
 function renderChest(){ const c=CHESTS[chestOpen]; if(!c) return; const mk=(box,list,from)=>{ box.innerHTML=''; for(const k of Object.keys(list)){ const m=+k, n=list[k]; if(!n||!MATS[m]) continue; const bt=document.createElement('button'); bt.title=MATS[m].n; bt.innerHTML=`<b style="${iconStyle(m)}"></b><i>${ar(n)}</i>`;
       bt.onclick=e=>{ const q=e.shiftKey?1:n; if(from==='in'){ const got=invAdd(m,q); c[m]-=got; if(c[m]<=0) delete c[m]; } else { invTake(m,q); c[m]=(c[m]||0)+q; } renderChest(); }; box.appendChild(bt); } };
   const bag={}; for(const k in SV.inv){ const n=bagCount(+k); if(n>0) bag[k]=n; } mk($('#chIn'),c,'in'); mk($('#chMe'),bag,'me'); }
@@ -7323,7 +7341,7 @@ function renderTabs(){
     b.addEventListener('click',()=>{ bagTab=i; renderTabs(); renderBag(); }); bagTabs.appendChild(b); });
 }
 let bagShape=0;
-function renderBag(){
+function renderBag(){ if(BAGSHUT){ document.body.classList.remove('mcInv'); return; }   // closed: a late redraw (a timer) must not bring it back
   { const cb=$('#charBox'); if(cb&&bagBody.contains(cb)) $('#bagMe').appendChild(cb); }
   document.body.classList.toggle('svBag',bagTab!==CATS.length+1); document.body.classList.toggle('bagC',GM!=='s'); bagBody.classList.remove('scr');
   if(bagTab!==CATS.length+1){ renderMcInv(); return; }
@@ -7461,7 +7479,7 @@ function isoClass(m){ const M=MATS[m]; const key=M.t[0]+'_'+M.t[1]; if(ISO.done.
   face(M.t[0],28,14,-28,14,32,3,0); face(M.t[1],28,14,0,31,4,17,.2); face(M.t[1],28,-14,0,31,32,31,.4); x.setTransform(1,0,0,1,0,0);
   if(!ISO.css){ ISO.css=document.createElement('style'); document.head.appendChild(ISO.css); }
   ISO.css.sheet.insertRule(`.ic${key}{background-image:url(${cv.toDataURL()})}`,ISO.css.sheet.cssRules.length); ISO.done.add(key); return 'ic'+key; }
-function blockIcon(m){ const M=MATS[m]; if(!M) return ''; if(M.k!==0||!M.t||M.shp) return `<b class="${M.shp?'shp s'+M.shp:''}" style="${iconStyle(m)}"></b>`;
+function blockIcon(m){ const M=MATS[m]; if(!M) return ''; if((M.k!==0&&!M.isoI)||!M.t||M.shp) return `<b class="${M.shp?'shp s'+M.shp:''}" style="${iconStyle(m)}"></b>`;
   let k=''; try{ k=isoClass(m); }catch(e){ return `<b style="${iconStyle(m)}"></b>`; } return `<span class="isoI ${k}"></span>`; }
 function mcSlot(cls,m,cnt,attrs){ const b=document.createElement('button'); b.className=cls; if(attrs) for(const k in attrs) b.dataset[k]=attrs[k]; if(m&&MATS[m]){ b.title=MATS[m].n; b.innerHTML=blockIcon(m)+(cnt>0?`<i>${ar(cnt)}</i>`:''); } return b; }
 let invRow=0, ledOpen=false, lvOpen=false, medOpen=false; const LED_OFF=false;
@@ -7535,9 +7553,9 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
     const pl=mk('div','tvPlayer'); pl.style.gridColumn='2 / 4'; pl.style.gridRow='1 / 3'; pl.appendChild($('#charBox')); area.appendChild(pl);
     bagCraftUI(area,u,showPrev);
     if(sv){ const L=bagLayout(), occ=bagOcc(L);
-      for(let i=0;i<BAGN;i++) if(!occ[i]){ const c=mcSlot('tvS bcell',0,0,{c:i}); c.style.gridColumn=String(i%BAGW+1); c.style.gridRow=String((i/BAGW|0)+3); area.appendChild(c); }
+      for(let i=0;i<BAGN;i++) if(!occ[i]){ const c=mcSlot('tvS bcell',0,0,{c:i}); c.addEventListener('pointerdown',e=>{ if(!MCC.cur) return; e.preventDefault(); e.stopPropagation(); mccBagDrop(e.button===2); }); c.style.gridColumn=String(i%BAGW+1); c.style.gridRow=String((i/BAGW|0)+3); area.appendChild(c); }
       for(let i=0;i<BAGN;i++){ const m=L[i]; if(!m) continue; const [w,h]=sizeOf(m), n=bagLayout.cnt[i], big=w>1||h>1; const c=mcSlot('tvS bcell'+(big?' big':''),m,n,{c:i}); if(big) c.innerHTML=(w>1?bigIcoHTML(m):blockIcon(m))+(n>1?`<i>${ar(n)}</i>`:'');
-        c.addEventListener('pointerdown',e=>{ startDrag(e,m,-1); drag.cell=i; const p=cellAt(e.clientX,e.clientY); drag.off=p>=0?[p%BAGW-i%BAGW,(p/BAGW|0)-(i/BAGW|0)]:[0,0]; }); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0));
+        c.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); const r=e.button===2; if(MCC.cur){ mccBagDrop(r); return; } mccBagClick([m,n],r,e.shiftKey); }); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0));
         c.style.gridColumn=`${i%BAGW+1} / span ${w}`; c.style.gridRow=`${(i/BAGW|0)+3} / span ${h}`; area.appendChild(c); } }
     else for(let i=0;i<27;i++){ const c=mcSlot('tvS',0,0); c.style.gridColumn=String(i%9+1); c.style.gridRow=String((i/9|0)+3); area.appendChild(c); } }
   wrap.appendChild(area);
@@ -7549,15 +7567,17 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
   // the hand row: 0 | 1..9 | right hand  (DOM order = HOT index so slotEls() matches)
   const hb=mk('div','tvHot'); hb.id='mcHot';
   HOT.forEach((m,i)=>{ const cn=sv&&m&&m!==REMOTE?hn()[i]:0; const c=mcSlot('tvS slot hand'+(i===sel?' on':'')+(i>=9?' side':''),m,cn,{i}); at(c,i===9?2:i===10?66:10+6*i,33,5,5); c.title=String(i===9?0:i===10?'−':i+1);
-    if(m){ c.addEventListener('pointerdown',e=>{ e.stopPropagation(); startDrag(e,m,i); }); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0)); }
-    c.addEventListener('click',()=>{ if(!drag) selectSlot(i); }); hb.appendChild(c); });
+    const mcClick=sv&&invView==='inv'&&!ledOpen;   // the inventory: Minecraft clicks on the hand row too
+    if(mcClick){ c.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); if(HOT[i]===REMOTE){ toast('جهاز التحكم يبقى في الشريط'); return; } mccHotClick(i,e.button===2,e.shiftKey); }); if(m){ c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0)); } }
+    else if(m){ c.addEventListener('pointerdown',e=>{ e.stopPropagation(); startDrag(e,m,i); }); c.addEventListener('pointerenter',()=>showPrev(m)); c.addEventListener('pointerleave',()=>showPrev(0)); }
+    if(!mcClick) c.addEventListener('click',()=>{ if(!drag) selectSlot(i); }); hb.appendChild(c); });
   wrap.appendChild(hb);
   // --- under the panel: LED | 7 more categories, shape, crafting | the inventory (the survival bag)
   { const lt=mkTab('إضاءة الليد: اللون، الحركة، التشغيل والإطفاء',0,ledOpen,()=>{ ledOpen=!ledOpen; renderBag(); },'ledT'); lt.innerHTML='<span class="bulb"></span>'; wrap.appendChild(at(lt,2,41,5,5)); }
   // the middle of the row: the sub-options of the chosen option — a category's shapes; the box's options (crafting table … level)
   const subAt=(e,k)=>wrap.appendChild(at(e,10+6*k,41,5,5));
   if(invView==='inv'&&!ledOpen){
-    subAt(mkTab('طاولة الصناعة (3×3)',CRAFT,false,()=>{ closeBag(); setTimeout(()=>openStation('h'),60); },'craftT'),0);
+    subAt(mkTab('',0,false,null,'blank'),0);
     { const md=mkTab('الإسعاف: باندج وإبرة دم من الفايبر',BANDAGE,medOpen,()=>{ medOpen=!medOpen; lvOpen=false; renderBag(); },'medT'); subAt(md,1); }
     for(let k=2;k<8;k++) subAt(mkTab('',0,false,null,'blank'),k);
     const lv=mkTab('الليفل: ليفل شخصيتك وتطويرها (الدمج، الجوع، السرعة…)',0,lvOpen,()=>{ lvOpen=!lvOpen; medOpen=false; renderBag(); },'lvT'); lv.innerHTML=`<span class="lvI">${ar(lvState().lv)}</span>`; subAt(lv,8); }
@@ -7565,7 +7585,7 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
   else for(let k=0;k<9;k++) subAt(mkTab('',0,false,null,'blank'),k);
   wrap.appendChild(at(mkTab('المخزون',CHEST,invView==='inv'&&!ledOpen,()=>{ if(invView==='inv'&&!ledOpen){ lvOpen=false; medOpen=false; } invView='inv'; ledOpen=false; renderBag(); },'inv'),66,41,5,5));
   bagBody.appendChild(wrap); requestAnimationFrame(fitBag);
-  bagBody.onpointerdown=e=>{ if(!e.target.closest('.tvBag')) closeBag(); }; }
+  bagBody.onpointerdown=e=>{ if(!e.target.closest('.tvBag')) closeBag(); }; bagBody.oncontextmenu=e=>e.preventDefault(); mccCurUI(); }
 // keep the whole bag (tabs included) in the middle of the screen and inside it
 function fitBag(){ const w=bagBody&&bagBody.querySelector('.tvBag'); if(!w) return; w.style.transform=''; const r=w.getBoundingClientRect(); if(!r.height) return;
   const s=Math.min(1,(innerWidth-20)/r.width,(innerHeight-20)/r.height), dx=innerWidth/2-(r.left+r.width/2), dy=innerHeight/2-(r.top+r.height/2);
@@ -7618,7 +7638,7 @@ function lvPanel(){ const L=lvState(), p=document.createElement('div'); p.classN
 // ---- the survival bag's crafting 2 x 2 (Minecraft's inventory crafting): drag items onto the four squares, click the result to make it
 // (Shift: as many as you can); a square clicked gives its items back. Items in the squares leave the inventory until made or given back.
 function bagCraftReset(){ if(MCC.N!==2||MCC.grid.length!==4){ mccReturnAll(); MCC.N=2; MCC.grid=[null,null,null,null]; } }
-function bagCraftReturn(){ if(MCC.N===2&&MCC.grid.some(x=>x)){ mccReturnAll(); } }
+function bagCraftReturn(){ if(MCC.cur||(MCC.N===2&&MCC.grid.some(x=>x))){ mccReturnAll(); } }
 function bagCraftPut(i,m,n){ bagCraftReset(); m=baseOf(m); const g=MCC.grid, s=g[i]; if(s&&s.m!==m){ mccGive(s.m,s.n); g[i]=null; } const S=stackOf(m); const have=g[i]?g[i].n:0; n=Math.min(n,S-have); if(n<=0) return false;
   if(GM==='s'){ const t=mccTake(m,n); if(t<=0) return false; n=t; } g[i]={m,n:have+n}; snd.pop&&snd.pop(); return true; }
 function bagCraftMake(all){ let made=0, o=0; for(let k=0;k<(all?64:1);k++){ const r=mccMatch(); if(!r) break; o=r.o;
@@ -7629,12 +7649,13 @@ function bagCraftMake(all){ let made=0, o=0; for(let k=0;k<(all?64:1);k++){ cons
 const PIXARROW5='<svg viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><path fill="#7cbd2a" d="M1 0h2v1H1zM0 1h4v1H0zM0 2h5v1H0zM0 3h4v1H0zM1 4h2v1H1z"/></svg>';
 function bagCraftUI(area,u,showPrev){ mccBuild(); bagCraftReset(); const res=mccMatch();
   [[6,1],[7,1],[6,2],[7,2]].forEach(([cx,cy],i)=>{ const s=MCC.grid[i]; const c=mcSlot('tvS cg',s?s.m:0,s?s.n:0,{g:i}); c.style.gridColumn=String(cx); c.style.gridRow=String(cy);
-    if(s){ c.title=MATS[s.m].n+' (اضغط ليرجع)'; c.onclick=()=>{ const t=MCC.grid[i]; if(t){ mccGive(t.m,t.n); MCC.grid[i]=null; snd.click&&snd.click(); renderBag(); } }; c.addEventListener('pointerenter',()=>showPrev(s.m)); c.addEventListener('pointerleave',()=>showPrev(0)); }
-    else c.title='اسحب مادة هنا للصنع'; area.appendChild(c); });
+    if(s){ c.title=MATS[s.m].n; c.addEventListener('pointerenter',()=>showPrev(s.m)); c.addEventListener('pointerleave',()=>showPrev(0)); }
+    c.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); bagCraftReset(); const t=MCC.grid[i]; if(e.shiftKey&&t&&!MCC.cur){ MCC.grid[i]=null; mccGive(t.m,t.n); renderBag(); return; } mccSlot(i,e.button===2); });
+    area.appendChild(c); });
   const ar_=document.createElement('div'); ar_.className='tvCArrow'; ar_.innerHTML=PIXARROW5; Object.assign(ar_.style,{position:'absolute',left:42*u+'px',top:3*u+'px',width:5*u+'px',height:5*u+'px'}); area.appendChild(ar_);
   const out=mcSlot('tvS cres'+(res?'':' off'),res?res.o:0,res&&res.n>1?res.n:0); Object.assign(out.style,{position:'absolute',left:48*u+'px',top:3*u+'px'});
   out.title=res?`${MATS[res.o].n}${res.n>1?' ×'+res.n:''} — اضغط للصنع (Shift: كل اللي تقدر)`:'حط المواد في المربعات الأربعة';
-  if(res){ out.onclick=e=>bagCraftMake(e.shiftKey); out.addEventListener('pointerenter',()=>showPrev(res.o)); out.addEventListener('pointerleave',()=>showPrev(0)); } area.appendChild(out); }
+  if(res){ out.addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); mccCraft(e.shiftKey); }); out.addEventListener('pointerenter',()=>showPrev(res.o)); out.addEventListener('pointerleave',()=>showPrev(0)); } area.appendChild(out); }
 function craftCellAt(x,y){ const el=document.elementFromPoint(x,y); const c=el&&el.closest&&el.closest('.tvS.cg'); return c?+c.dataset.g:-1; }
 function startDrag(e,m,from=-1){ e.preventDefault(); drag={m,from,x:e.clientX,y:e.clientY,el:null,over:null}; }
 function slotAt(x,y){ const el=document.elementFromPoint(x,y); const sl=el&&el.closest&&el.closest('.slot'); return sl?+sl.dataset.i:-1; }
@@ -7674,9 +7695,10 @@ function saveHot(){ settings.hot=HOT.slice(); saveSettings(); if(bagOpen) render
 function putInSlot(i,m){ if(HOT[i]===REMOTE){ toast('هذه الخانة فيها جهاز تحكم رافعة'); return; }
   if(GM==='s'){ const h=hn(); HOT[i]=0; h[i]=0; const av=bagCount(baseOf(m)); if(av<=0){ toast('ما بقى منه شي في الحقيبة'); renderBar(); return; } h[i]=Math.min(av,stackOf(baseOf(m))); }
   snd.pop(); HOT[i]=m; settings.hot=HOT.slice(); saveSettings(); renderBar(); selectSlot(i); renderBag(); const sl=slotEls()[i]; sl.classList.add('pop'); setTimeout(()=>sl.classList.remove('pop'),300); }
-$('#bagCraft').addEventListener('click',()=>{ closeBag(); setTimeout(()=>openStation('h'),60); });
-function openBag(){ if(GM==='s'&&!openBag.done){ invView='inv'; openBag.done=1; } if(bagTab===CATS.length+1) bagTab=0; $('#bagCraft').hidden=false; bagOpen=true; $('#bagMe').appendChild($('#charBox')); renderTabs(); renderBag(); $('#bag').hidden=false; keys.clear(); jumpHeld=downHeld=upHeld=false; liftDir=0; joy.on=false; joyEl.hidden=true; looks.clear(); if(document.pointerLockElement) try{document.exitPointerLock();}catch(e){} }
-function closeBag(){ bagCraftReturn(); document.body.classList.remove('mcInv'); if($('#charBox').parentNode!==$('#bagMe')) $('#bagMe').appendChild($('#charBox')); $('#bag').hidden=true; setTimeout(()=>{bagOpen=false;},50); if(!coarse&&state==='play') lockReq(); }
+$('#bagCraft').remove();
+function openBag(){ if(GM==='s'&&!openBag.done){ invView='inv'; openBag.done=1; } if(bagTab===CATS.length+1) bagTab=0; bagOpen=true; BAGSHUT=false; $('#bagMe').appendChild($('#charBox')); renderTabs(); renderBag(); $('#bag').hidden=false; keys.clear(); jumpHeld=downHeld=upHeld=false; liftDir=0; joy.on=false; joyEl.hidden=true; looks.clear(); if(document.pointerLockElement) try{document.exitPointerLock();}catch(e){} }
+var BAGSHUT=false;
+function closeBag(){ bagCraftReturn(); BAGSHUT=true; document.body.classList.remove('mcInv'); if($('#charBox').parentNode!==$('#bagMe')) $('#bagMe').appendChild($('#charBox')); $('#bag').hidden=true; setTimeout(()=>{bagOpen=false;},50); if(!coarse&&state==='play') lockReq(); }
 $('#bBag').addEventListener('click',openBag);
 $('#bEngine').addEventListener('click',toggleEngine);
 $('#gUp').addEventListener('click',()=>shiftGear(1)); $('#gDown').addEventListener('click',()=>shiftGear(-1)); $('#dUp').addEventListener('click',()=>gearArrow(true)); $('#dDn').addEventListener('click',()=>gearArrow(false)); $('#dMd').addEventListener('click',()=>{ if(V) driveMode(((V.dm??1)+1)%3-(V.dm??1)); });
@@ -8456,7 +8478,7 @@ function prewarmBag(){ if(bagOpen||prewarmBag.done) return; prewarmBag.done=1; c
 $('#loreGo').addEventListener('click',loreClose); $('#loreX').addEventListener('click',loreClose); $('#lore').addEventListener('click',e=>{ if(e.target.id==='lore') loreClose(); });
 addEventListener('keydown',e=>{ if(!$('#lore').hidden&&['Enter','Escape','Space'].includes(e.code)){ e.preventDefault(); e.stopImmediatePropagation(); loreClose(); } },true);
 document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('.btn,.tab,.chip,.sw,.hb,.sz')) snd.click(); });
-function menuMode(){ const inG=!!(started&&CUR); $('#mIsl').hidden=!(inG&&islEditing()); $('#mQuit').hidden=inG; $('#mMore').hidden=!(inG&&isStudio()); document.querySelectorAll('#pMore [data-w]').forEach(b=>b.hidden=!(CUR&&b.dataset.w===CUR.id)); if(inG&&in3D) menu3D(false); $('#menu').classList.toggle('blur',inG); $('#menu').classList.toggle('lobby',!inG); $('#mResume').hidden=!inG; $('#mSave').hidden=!inG; $('#mExit').hidden=!inG; $('#mPlay').hidden=inG; $('#mNet').hidden=inG; $('#pauseT').textContent='قائمة اللعبة · '+NET_VER; $('#mHost').hidden=!(inG&&CUR&&!CUR.mp&&!isStudio()); $('#mSave').hidden=!inG||!!(CUR&&CUR.mp); if(inG&&CUR&&CUR.mp) $('#mExit').textContent='مغادرة اللعبة الأونلاين'; else $('#mExit').textContent='حفظ والخروج للقائمة'; }
+function menuMode(){ const inG=!!(started&&CUR); $('#mIsl').hidden=!(inG&&islEditing()); $('#mQuit').hidden=inG; $('#mMore').hidden=!(inG&&isStudio()); document.querySelectorAll('#pMore [data-w]').forEach(b=>b.hidden=!(CUR&&b.dataset.w===CUR.id)); if(inG&&in3D) menu3D(false); $('#menu').classList.toggle('blur',inG); $('#menu').classList.toggle('lobby',!inG); $('#mResume').hidden=!inG; { const dm=document.getElementById('mDevMode'); if(dm) dm.hidden=inG||!DEVOWN; } $('#mSave').hidden=!inG; $('#mExit').hidden=!inG; $('#mPlay').hidden=inG; $('#mNet').hidden=inG; $('#pauseT').textContent='قائمة اللعبة · '+NET_VER; $('#mHost').hidden=!(inG&&CUR&&!CUR.mp&&!isStudio()); $('#mSave').hidden=!inG||!!(CUR&&CUR.mp); if(inG&&CUR&&CUR.mp) $('#mExit').textContent='مغادرة اللعبة الأونلاين'; else $('#mExit').textContent='حفظ والخروج للقائمة'; }
 $('#mResume').addEventListener('click',()=>{ if(!busy&&CUR) startPlay(); });
 $('#mSave').addEventListener('click',()=>{ if(CUR&&CUR.id==='__menu'){ devSave(); return; } if(CUR&&CUR.id==='__char'){ charStudioSave(); return; } save(); $('#mInfo').textContent=`تم الحفظ · ${new Date().toLocaleTimeString('ar-SA-u-nu-latn',{hour:'2-digit',minute:'2-digit'})}`; toast('تم حفظ العالم'); });
 
@@ -14597,5 +14619,56 @@ function meDraw(){ const cv=$('#mePx'), x=cv.getContext('2d'); x.imageSmoothingE
   x.clearRect(0,0,256,256); x.drawImage(c,0,0,256,256); x.strokeStyle='rgba(0,0,0,.18)'; x.lineWidth=1; for(let i=1;i<32;i++){ x.beginPath(); x.moveTo(i*8+.5,0); x.lineTo(i*8+.5,256); x.stroke(); x.beginPath(); x.moveTo(0,i*8+.5); x.lineTo(256,i*8+.5); x.stroke(); }
   $('#meTileN').textContent=ME.m.tiles[ME.tile]?'معدّلة في مودك':'الأصلية'; }
 
-})();
 
+
+// ---- developer mode (players with the Developer edition on Premium Games): the developer menu, workshop and editors in this
+// same game. Switching it on or off starts the game again (Premium Games starts it again for you).
+var DEVOWN=false;
+{ const box=$('#mPlay').parentNode, b=document.createElement('button'); b.id='mDevMode'; b.className='btn wide'; b.hidden=true;
+  b.textContent=IS_DEV()?'الخروج من وضع المطور':'وضع المطور'; const cr=document.getElementById('mCred'); if(cr&&cr.parentNode) cr.parentNode.insertBefore(b,cr.nextSibling); else box.appendChild(b);
+  const T=window.TVDESK&&TVDESK.devMode;
+  if(T) Promise.resolve(T()).then(r=>{ DEVOWN=!!(r&&r.own); menuMode(); }).catch(()=>{});
+  b.addEventListener('click',()=>{ if(busy||!T||!DEVOWN) return; b.disabled=true; b.textContent='جارٍ إعادة تشغيل اللعبة…';
+    Promise.resolve(T(!IS_DEV())).then(()=>{ try{ saveSettings(); }catch(e){} setTimeout(()=>location.reload(),150); }).catch(()=>{ b.disabled=false; }); }); }
+
+// ================= chests like Minecraft: a small chest (27 squares) and a big chest (54, 2 m wide) =================
+var CH={N:27,id:0}; const CHL=new Set();
+const BOOKICO='<svg viewBox="0 0 8 8" width="22" height="22" shape-rendering="crispEdges" aria-hidden="true"><path fill="#6b3a1e" d="M1 1h6v6H1z"/><path fill="#e9e2cf" d="M2 2h4v1H2zM2 4h4v1H2z"/><path fill="#3d1f0e" d="M1 1h1v6H1z"/></svg>';
+function chestMain(b){ if(!b) return null; if(b.m===CHEST||b.m===CHESTB) return b; if(b.m!==CHESTBX) return null;
+  for(let r=0;r<4;r++){ const d=TBL_D[r], id=getId(b.x-d[0]+1,b.y+1,b.z-d[1]+1), t0=id&&B(id), t=t0&&t0.px?B(t0.ref):t0; if(t&&t.m===CHESTB&&t.x===b.x-d[0]&&t.z===b.z-d[1]&&t.y===b.y&&((t.r||0)&3)===r) return t; } return null; }
+function extOfChest(t){ const d=TBL_D[(t.r||0)&3], x=t.x+d[0], z=t.z+d[1]; const id=getId(x+1,t.y+1,z+1), b=id&&B(id); return b&&b.m===CHESTBX&&b.x===x&&b.z===z?b:null; }
+// a chest's things: N squares of {m, n}; older worlds kept counts per item, they are laid out in squares the first time it opens
+function chestSlots(key,N){ let c=CHESTS[key]; if(Array.isArray(c)){ while(c.length<N) c.push(null); return c; }
+  const a=new Array(N).fill(null); let i=0;
+  if(c) for(const k in c){ const m=+k; let n=c[k]|0; if(!MATS[m]||n<=0) continue; const S=stackOf(m); while(n>0&&i<N){ const t=Math.min(S,n); a[i++]={m,n:t}; n-=t; } if(n>0) spawnDrop(m,n,P.x,P.y+1,P.z); }
+  CHESTS[key]=a; return a; }
+function chestItems(c){ const out=[]; if(Array.isArray(c)){ for(const s of c) if(s&&s.n>0&&MATS[s.m]) out.push([s.m,s.n]); } else if(c){ for(const k in c) if(c[k]>0) out.push([+k,c[k]]); } return out; }
+function chestPut(m,n){ const a=CHESTS[chestOpen]; if(!a||!Array.isArray(a)) return 0; const S=stackOf(m); let left=n;
+  for(const s of a){ if(left<=0) break; if(s&&s.m===m&&s.n<S){ const t=Math.min(left,S-s.n); s.n+=t; left-=t; } }
+  for(let i=0;i<a.length&&left>0;i++) if(!a[i]){ const t=Math.min(left,S); a[i]={m,n:t}; left-=t; } return n-left; }
+function chestSlotClick(i,right,shift){ const a=CHESTS[chestOpen]; if(!a) return; const s=a[i];
+  if(shift&&s&&!MCC.cur){ if(mccSurv()){ const got=invAdd(s.m,s.n); s.n-=got; if(s.n<=0) a[i]=null; }
+    else { let k=HOT.indexOf(s.m); if(k<0){ k=HOT.findIndex(x=>!x); if(k>=0){ HOT[k]=s.m; saveHot(); renderBar(); } } a[i]=null; }
+    snd.click&&snd.click(); mccRender(); return; }
+  slotOp(a,i,right); }
+// the model: a wooden box with a dark frame and an iron latch; the lid opens while the chest is open
+const _chP={};
+function chestParts(big){ const W=big?1.92:.88, cx=big?.5:0, D=.88, H=.6, LH=.2, zf=D/2;
+  const wood=tileMat(7,big?4:2,1), woodL=tileMat(7,big?4:2,2), dk=PHM(0x4b2f17,10), inner=PHM(0x22160b,4), iron=PHM(0xa9adb3,70), ironD=PHM(0x3b3f45,30);
+  const body=bake(g=>{ g.add(bx(W,H,D,wood,cx,H/2,0)); g.add(bx(W-.08,.01,D-.08,inner,cx,H+.004,0));
+    for(const [x,z] of [[cx-W/2+.035,-zf+.035],[cx+W/2-.035,-zf+.035],[cx-W/2+.035,zf-.035],[cx+W/2-.035,zf-.035]]) g.add(bx(.075,H+.004,.075,dk,x,H/2,z));
+    g.add(bx(W+.006,.07,D+.006,dk,cx,.035,0)); g.add(bx(W+.006,.05,D+.006,dk,cx,H-.025,0));
+    if(big) g.add(bx(.05,H,.02,dk,cx,H/2,zf+.006));
+    g.add(bx(.14,.08,.03,iron,cx,H-.06,zf+.015)); });
+  const lid=bake(g=>{ g.add(bx(W,LH,D,woodL,0,LH/2,zf)); g.add(bx(W+.006,.05,D+.006,dk,0,LH-.025,zf)); g.add(bx(W+.006,.045,D+.006,dk,0,.0225,zf));
+    for(const x of [-W/2+.035,W/2-.035]) for(const z of [.035,D-.035]) g.add(bx(.075,LH+.004,.075,dk,x,LH/2,z));
+    g.add(bx(.12,.17,.04,iron,0,.01,D+.02)); g.add(bx(.035,.06,.01,ironD,0,-.01,D+.042)); });
+  return {body,lid,hx:cx,hy:H,hz:-zf}; }
+function chestModel(piv,b,res){ const big=b.m===CHESTB, P=_chP[big?1:0]||(_chP[big?1:0]=chestParts(big)); addBaked(piv,P.body);
+  const L=new THREE.Group(); L.position.set(P.hx,P.hy,P.hz); piv.add(L); addBaked(L,P.lid); res.lid=L; }
+function chestLidTick(dt){ if(!CHL.size) return; for(const id of [...CHL]){ const md=models.get(id); if(!md||!md.lid){ CHL.delete(id); continue; }
+    const want=stOpen&&stKind==='x'&&CH.id===id?1:0; md.lidA=(md.lidA||0)+(want-(md.lidA||0))*Math.min(1,dt*8); md.lid.rotation.x=-md.lidA*1.2;
+    if(!want&&md.lidA<0.005){ md.lidA=0; md.lid.rotation.x=0; CHL.delete(id); } } }
+{ const base=doorTick; doorTick=function(dt){ base.apply(this,arguments); try{ chestLidTick(dt); }catch(e){} }; }
+for(const c of CATS){ const i=c[1].indexOf(CHEST); if(i>=0&&!c[1].includes(CHESTB)) c[1].splice(i+1,0,CHESTB); }
+})();
