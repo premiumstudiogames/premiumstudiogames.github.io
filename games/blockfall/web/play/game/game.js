@@ -2151,17 +2151,19 @@ function bulletImpact(hb,d0){ const p=hb.p, n=hb.n, bl=hitBlock(hb.block), mm=bl
   fxSprite(p.x+n[0]*.06,p.y+n[1]*.06,p.z+n[2]*.06,col.getHex(),.14,.9,{grow:2.6,op:.55,v:[n[0]*.5,.25,n[2]*.5],drag:2});
   if(k==='stone'||k==='soft'&&Math.random()<.3){ for(let i=0;i<4;i++) fxChunk(p.x,p.y,p.z,0xffd890,.008,.18,[n[0]*5+(Math.random()-.5)*5,n[1]*5+Math.random()*3,n[2]*5+(Math.random()-.5)*5],9.8,{spin:0}); fxSprite(p.x+n[0]*.03,p.y+n[1]*.03,p.z+n[2]*.03,0xffc070,.08,.05,{add:1}); }
   if(Math.random()<.5) burst({type:'bandpass',freq:k==='wood'?700:k==='stone'?2600:1200,q:1.5,dur:.04,gain:.05}); }
-function gunReload(){ const d0=GUN.def; if(!d0||GUN.reload>0) return; const m=GUN.m, need=gunCap(d0,m)-gunMag(m); if(need<=0) return;
+function gunReload(){ const d0=GUN.def; if(!d0||GUN.reload>0) return; const m=GUN.m, need=gunCap(d0,m)+(gunMag(m)>0&&!d0.revolver&&!d0.launcher&&!d0.shell&&d0.cls!=='lmg'?1:0)-gunMag(m); if(need<=0) return;
   if(GM==='s'&&!invHas(ammoId(d0,m),1)){ toast(`ما عندك ${ammoName(d0,m)} · اصنعها من طاولة الصنع`); return; }
   GUN.burst=0; GUN.trig=false;
   if(d0.shell){ GUN.shells=1; GUN.reloadT=d0.reload; GUN.reload=d0.reload; clack(1100,.1,.15); return; }
   const empty=GUN.mags[m]===0; GUN.reloadT=d0.reload*(empty&&!d0.launcher&&!d0.revolver?1.18:1)*gstat(d0,m).rel; GUN.reload=GUN.reloadT; GUN.reloadEmpty=empty;
-  const T=GUN.reloadT; clack(1250,T*.18,.2); clack(800,T*.55,.25); clack(2400,T*.6,.12); if(empty&&!d0.launcher) { clack(1900,T*.82,.22); clack(1400,T*.9,.2); } }
+  const T=GUN.reloadT; if(!d0.revolver&&!d0.launcher&&!d0.shell&&GUN.model&&GUN.model.userData.mag) setTimeout(()=>{ try{ if(!GUN.model||!GUN.model.userData.mag) return; const mg=GUN.model.userData.mag, p=new THREE.Vector3(); mg.getWorldPosition(p); const w=gunLocalWorld(mg.position.clone().add(new THREE.Vector3(0,-.12,0))); fxChunk(w.x,w.y,w.z,0x222326,.05,6,[P.vx*.5,-.5,P.vz*.5],9.8,{bounce:.25,spin:3}); }catch(e){} },T*280);
+  clack(1250,T*.18,.2); clack(800,T*.55,.25); clack(2400,T*.6,.12); if(empty&&!d0.launcher) { clack(1900,T*.82,.22); clack(1400,T*.9,.2); } }
 function gunReloadDone(){ const d0=GUN.def, m=GUN.m;
   if(d0.shell&&GUN.shells){ if(GM==='s'){ if(!invHas(ammoId(d0,m),1)){ GUN.shells=0; return; } invTake(ammoId(d0,m),1); } GUN.mags[m]++; GUN.loaded[m]=ammoName(d0,m); clack(1600,0,.18);
     if(GUN.mags[m]<gunCap(d0,m)&&(GM!=='s'||invHas(ammoId(d0,m),1))){ GUN.reload=d0.reload; } else { GUN.shells=0; if(d0.mode==='pump'||gunMode(d0,m)==='pump'){ GUN.cycT=.5; GUN.cyc=.5; clack(900,.05,.2); clack(1500,.2,.2); } }
     gunHud(); return; }
-  let need=gunCap(d0,m)-gunMag(m); if(GM==='s'){ const id=ammoId(d0,m), have=invCount(id), t=Math.min(need,have); if(t>0) invTake(id,t); need=t; } GUN.mags[m]+=need;
+  const ch=!GUN.reloadEmpty&&!d0.revolver&&!d0.launcher&&!d0.shell&&d0.cls!=='lmg'&&!d0.look.mini?1:0;   // a round still in the chamber: one more than the magazine holds
+  let need=gunCap(d0,m)+ch-gunMag(m); if(GM==='s'){ const id=ammoId(d0,m), have=invCount(id), t=Math.min(need,have); if(t>0) invTake(id,t); need=t; } GUN.mags[m]+=need;
   if(need>0) GUN.loaded[m]=ammoName(d0,m); gunHud(); }
 function gunTrigger(on){ if(!GUN.def) return; GUN.trig=on; const d0=GUN.def, mode=gunMode(d0,GUN.m); if(!on) return;
   if(GUN.reload>0&&!(d0.shell&&GUN.shells)) return;
@@ -2217,7 +2219,7 @@ function scopeDraw(on,d0,m,gs){ const el=$('#scope'); if(!el) return; if(!on){ i
   const x=cv.getContext('2d'), a=attOf(m), acog=a.opt==='acog', cx=W/2, cy=H/2, R=Math.min(W,H)*(acog?.36:.44), col=RC_COL[a.rc||0], t=performance.now()/1000;
   x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,W,H);
   // the housing: black round the lens, a soft dark edge inside it, a faint tint of the glass
-  x.fillStyle='#050505'; x.beginPath(); x.rect(0,0,W,H); x.arc(cx,cy,R,0,Math.PI*2,true); x.fill('evenodd');
+  const LW=Math.hypot(W,H); x.strokeStyle='#050505'; x.lineWidth=LW; x.beginPath(); x.arc(cx,cy,R+LW/2-1,0,Math.PI*2); x.stroke();
   const g=x.createRadialGradient(cx,cy,R*.82,cx,cy,R); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.85)'); x.fillStyle=g; x.beginPath(); x.arc(cx,cy,R,0,7); x.fill();
   x.fillStyle='rgba(120,160,190,.045)'; x.beginPath(); x.arc(cx,cy,R,0,7); x.fill();
   x.save(); x.beginPath(); x.arc(cx,cy,R,0,7); x.clip(); x.strokeStyle=col==='#111'?'#111':'#0c0c0c'; x.fillStyle=col;
@@ -5947,7 +5949,7 @@ let _fullT=0;
 function stackOf(m){ const M=MATS[m]; if(!M) return stackMax(); if(M.k===12||M.k===11||M.k===13) return 1; if(M.rocket) return Math.min(4,stackMax()); return stackMax(); }
 // how many squares an item takes in a bag: [wide, tall]
 const WIDEICO={};
-function wideIcon(m){ const M=MATS[baseOf(m)]; if(!M||M.k!==12||!GUNDEF[M.gun]) return ''; if(WIDEICO[M.gun]) return WIDEICO[M.gun];
+function wideIcon(m){ const M=MATS[baseOf(m)]; if(baseOf(m)===BED) return bedWideIcon(); if(!M||M.k!==12||!GUNDEF[M.gun]) return ''; if(WIDEICO[M.gun]) return WIDEICO[M.gun];
   const {V}=gunProfile(GUNDEF[M.gun]); let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; const top=new Map();
   for(const c of V.C.values()){ if(c.p==='war'&&!/rpg|pzf/.test(GUNDEF[M.gun].look.lt||'')) continue; x0=Math.min(x0,c.x); x1=Math.max(x1,c.x); y0=Math.min(y0,c.y); y1=Math.max(y1,c.y); const k=c.x+','+c.y, z=c.o+c.d/2, o=top.get(k); if(!o||z>=o.z) top.set(k,{c:c.c,z}); }
   const W=x1-x0+1, H=y1-y0+1, cv=document.createElement('canvas'); cv.width=W+2; cv.height=H+2; const x=cv.getContext('2d');
@@ -5955,6 +5957,12 @@ function wideIcon(m){ const M=MATS[baseOf(m)]; if(!M||M.k!==12||!GUNDEF[M.gun]) 
   x.fillStyle='rgba(0,0,0,.55)'; for(const k of top.keys()){ const [a,b]=k.split(',').map(Number); x.fillRect(a-x0,y1-b,3,3); }
   for(const [k,v] of top){ const [a,b]=k.split(',').map(Number); x.fillStyle='#'+(v.c>>>0).toString(16).padStart(6,'0'); x.fillRect(a-x0+1,y1-b+1,1,1); }
   return WIDEICO[M.gun]=cv.toDataURL(); }
+// the bed in the bag: its side, 2 : 1 (it is 1 m x 2 m, two squares)
+function bedWideIcon(){ if(WIDEICO.__bed) return WIDEICO.__bed; const cv=document.createElement('canvas'); cv.width=40; cv.height=20; const x=cv.getContext('2d'), R=(c,a,b,w,h)=>{ x.fillStyle=c; x.fillRect(a,b,w,h); };
+  R('rgba(0,0,0,.5)',0,2,3,18); R('rgba(0,0,0,.5)',2,9,38,9);
+  R('#6a4526',1,2,2,17); R('#4e3018',1,2,2,1); R('#7a5230',3,12,36,3); R('#5a3a20',3,15,2,4); R('#5a3a20',35,15,2,4); R('#6a4526',37,8,2,11);
+  R('#e9e5da',3,9,34,3); R('#ffffff',4,7,8,3); R('#d8d4ca',4,9,8,1); R('#b3302c',12,8,25,4); R('#8a2420',12,11,25,1); R('#d8463e',12,8,25,1); R('#f6f3ea',12,8,2,4);
+  return WIDEICO.__bed=cv.toDataURL(); }
 const bigIcoHTML=m=>{ const u=wideIcon(m); return u?`<b class="wideIco" style="background-image:url(${u})"></b>`:blockIcon(m); };
 function sizeOf(m){ const M=MATS[baseOf(m)]; if(!M) return [1,1];   // squares in the bag: 1 · 2 side by side · 4 square · 6 rectangle
   if(M.k===12&&GUNDEF[M.gun]){ const d=GUNDEF[M.gun]; if(d.look&&d.look.mini) return [3,2]; return {pistol:[1,1],magnum:[1,1],smg:[2,1],ar:[2,2],shotgun:[2,2],dmr:[3,2],sniper:[3,2],lmg:[3,2],launcher:[3,2]}[d.cls]||[1,1]; }
@@ -8921,7 +8929,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
   if(camMode===1){ const tx=P.x,ty=smoothY+1.55,tz=P.z; tpd=3.4; const hh=ray(tx,ty,tz,-fx,-fy,-fz,tpd); if(hh) tpd=Math.max(0.5,hh.t*C-0.25);
     camera.position.set(tx-fx*tpd,ty-fy*tpd,tz-fz*tpd); }
   else camera.position.set(P.x,smoothY+EYE-(P.snk||0)*0.28,P.z);
-  { const tf=(+settings.fov||80)*(spr&&mv?1.1:1); if(Math.abs(camera.fov-tf)>0.05){ camera.fov+=(tf-camera.fov)*Math.min(1,dt*10); camera.updateProjectionMatrix(); } }
+  { const az=GUN.def?1/(GUN.zNow||1):1, tf=(+settings.fov||80)*(spr&&mv&&az>.99?1.1:1)*az; if(Math.abs(camera.fov-tf)>0.02){ camera.fov=az<.99?tf:camera.fov+(tf-camera.fov)*Math.min(1,dt*10); camera.updateProjectionMatrix(); } }   // aiming zooms (it used to be pulled back to the normal view every frame)
   camera.rotation.set(P.pitch,P.yaw,0);
   let introOn=false; if(INTRO>0&&!V){ INTRO=Math.max(0,INTRO-dt); introOn=INTRO>0; const k=1-INTRO/INTRO_T, e=k*k*(3-2*k), hgt=(1-e)*16, back=(1-e)*6;
     const q1=camera.quaternion.clone(); const cx=P.x+Math.sin(P.yaw)*back, cz=P.z+Math.cos(P.yaw)*back; camera.position.set(cx+(camera.position.x-P.x)*e,camera.position.y+hgt,cz+(camera.position.z-P.z)*e);
