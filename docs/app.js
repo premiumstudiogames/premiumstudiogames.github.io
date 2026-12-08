@@ -74,26 +74,26 @@ $("#ver").textContent = "v" + SITE_VERSION + (PS ? " · App " + PS.version : "")
 
 /* ---------------- catalogue ---------------- */
 const GAMES = [
-  {id:"blockfall", title:"BLOCKFALL 3001", ar:false, pcOnly:true, sub:"بناء · نجاة · عالم مفتوح",
+  {id:"blockfall", title:"BLOCK I", ar:false, pcOnly:true, sub:"بناء · نجاة · عالم مفتوح",
    tagline:"عالم ما بعد الحرب. اجمع، اصنع، ابنِ مركبتك، وانجُ.",
    about:["سنة 3001. ثلاث سنوات مرّت على الحرب النووية والبيولوجية اللي بدأت في 2998 ودمّرت العالم. اللي بقى: أنقاض، مرتزقة، وزومبي، وأنت.",
           "اجمع بلوكات بأحجام مختلفة من 20 سم إلى متر كامل، اصنع أدواتك وأسلحتك، وابنِ مركباتك فوق منصة الرفع."],
    feat:["قصة من 5 فصول تغطي 2998 إلى 3001","بلوكات بأحجام مختلفة ومركبات تبنيها بنفسك","صناعة مثل ماينكرافت وأكثر من 100 سلاح واقعي","زومبي بستة أنواع ومرتزقة بالـ AK-47","دعم يد PS5 و Xbox"],
    tags:["بناء","نجاة","قصة","أكشن"],
-   editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول العالم مجانًا"},{id:"std",name:"BLOCKFALL 3001",price:39.99,d:"اللعبة كاملة"},{id:"gold",name:"BLOCKFALL 3001 Gold",price:99.99,d:"الإصدار الذهبي",gold:true}]},
+   editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول العالم مجانًا"},{id:"std",name:"BLOCK I",price:39.99,d:"اللعبة كاملة"},{id:"gold",name:"BLOCK I Gold",price:99.99,d:"الإصدار الذهبي",gold:true}]},
   // the Developer edition is its own program; it shows only for players who have it (the studio gives it)
-  {id:"blockfall-dev", title:"BLOCKFALL 3001 المطور", en:"BLOCKFALL 3001 DEV", ar:false, pcOnly:true, hidden:true, from:"blockfall", sub:"نسخة المطورين",
-   tagline:"نسخة المطورين من BLOCKFALL 3001: قائمة المطور وورشة المشاريع.",
-   about:["برنامج مستقل عن BLOCKFALL 3001 العادية، له أيقونته وعوالمه وإعداداته.", "يعطيها الاستوديو للمطورين."],
+  {id:"blockfall-dev", title:"BLOCK I المطور", en:"BLOCK I DEV", ar:false, pcOnly:true, hidden:true, from:"blockfall", sub:"نسخة المطورين",
+   tagline:"نسخة المطورين من BLOCK I: قائمة المطور وورشة المشاريع.",
+   about:["برنامج مستقل عن BLOCK I العادية، له أيقونته وعوالمه وإعداداته.", "يعطيها الاستوديو للمطورين."],
    feat:["قائمة المطور","ورشة المشاريع","عوالم وإعدادات مستقلة"], tags:["مطورين"],
-   editions:[{id:"dev",name:"BLOCKFALL 3001 المطور",price:null,studio:true,d:"قائمة المطور وورشة المشاريع"}]},
+   editions:[{id:"dev",name:"BLOCK I المطور",price:null,studio:true,d:"قائمة المطور وورشة المشاريع"}]},
   // BLOCKFALL rebuilt on our own engine (Premium Engine): its own game, only on Premium Games
-  {id:"blockfall-pge", title:"BLOCKFALL 3001 · Premium Engine", en:"BLOCKFALL 3001 · PREMIUM ENGINE", ar:false, sub:"على محرك Premium Engine · حصريًا على Premium Games",
-   tagline:"عالم BLOCKFALL 3001 مبني من جديد على محركنا Premium Engine.",
-   about:["نفس عالم BLOCKFALL 3001 بأرضه وأشجاره وكهوفه وبحيراته وبلوكاته بأحجامها من 20 سم إلى متر، شغّال على محرك Premium Engine.", "موجودة على متجر Premium Games بس، وتتحدّث تلقائيًا من التطبيق."],
+  {id:"blockfall-pge", title:"BLOCK I · Premium Engine", en:"BLOCK I · PREMIUM ENGINE", ar:false, sub:"على محرك Premium Engine · حصريًا على Premium Games",
+   tagline:"عالم BLOCK I مبني من جديد على محركنا Premium Engine.",
+   about:["نفس عالم BLOCK I بأرضه وأشجاره وكهوفه وبحيراته وبلوكاته بأحجامها من 20 سم إلى متر، شغّال على محرك Premium Engine.", "موجودة على متجر Premium Games بس، وتتحدّث تلقائيًا من التطبيق."],
    feat:["محرك Premium Engine","عالم من −98 إلى +302 متر","بلوكات من 20 سم إلى متر بتسعة أشكال","تعديلاتك على العالم تنحفظ"],
    tags:["بناء","عالم مفتوح","Premium Engine"],
-   editions:[{id:"std",name:"BLOCKFALL 3001 · Premium Engine",price:0,d:"مجانية"}]},
+   editions:[{id:"std",name:"BLOCK I · Premium Engine",price:0,d:"مجانية"}]},
   {id:"last-recording", title:"التسجيل الأخير", en:"THE LAST RECORDING", ar:true, sub:"رعب نفسي · قصة · أونلاين",
    tagline:"شريط واحد. ليلة واحدة. مول ما يطلع منه أحد.",
    about:["ليلة 3 نوفمبر 1999، الساعة 3:33 الفجر. مول متعدد الطوابق بإضاءة نيون، وكاميرا فيديو قديمة في يدك ما زالت تسجّل.",
@@ -832,16 +832,16 @@ function renderWorkshop(){
   watchWorkshop();
   const canPlay = ownedEds("blockfall").length > 0;
   if (PS && PS.myWorlds && MYWORLDS === null) { MYWORLDS = []; PS.myWorlds().then(l => { MYWORLDS = l || []; renderWorkshop(); }).catch(() => {}); }
-  box.innerHTML = `<p class="muted">عوالم BLOCKFALL 3001 سواها اللاعبين. اضغط «اشترك» وتلقاه في عوالمك أول ما تشغّل اللعبة.</p>
+  box.innerHTML = `<p class="muted">عوالم BLOCK I سواها اللاعبين. اضغط «اشترك» وتلقاه في عوالمك أول ما تشغّل اللعبة.</p>
     ${PS && PS.workshopUpload ? `<div class="panel ws-up"><h3>ارفع عالم من عوالمك</h3>${MYWORLDS && MYWORLDS.length ? `<div class="row" style="gap:8px;flex-wrap:wrap"><select id="wsW">${MYWORLDS.map(w => `<option value="${esc(w.id)}">${esc(w.name)} (${mb(w.size)})</option>`).join("")}</select><input id="wsT" maxlength="60" placeholder="اسم العالم في الورشة"><input id="wsD" maxlength="600" placeholder="وصف (اختياري)"><button class="btn buy" type="button" id="wsGo">ارفع</button></div><div class="err" id="wsE"></div>` : '<span class="muted">العب BLOCKFALL مرة من بريميوم عشان تطلع عوالمك هنا.</span>'}</div>` : ""}
     <div class="ws-grid">${WORKSHOP.length ? WORKSHOP.map((w, i) => `<div class="ws"><span class="ws-art" data-cover="blockfall"></span><div class="ws-b"><b>${esc(w.title)}</b><small class="muted">@${esc(w.authorName || "")} · ${mb(w.size || 0)} · <span class="num">${w.subs || 0}</span> مشترك</small>${w.desc ? `<p>${esc(w.desc)}</p>` : ""}
-      <div class="row" style="gap:6px">${!PS ? '<span class="muted" style="font-size:12px">الاشتراك من التطبيق</span>' : !canPlay ? '<span class="muted" style="font-size:12px">تحتاج BLOCKFALL 3001</span>' : WSUBS[w.id] ? '<span class="st inst">✓ مشترك · يدخل عوالمك</span>' : `<button class="btn mini buy" type="button" data-wss="${i}">اشترك</button>`}${w.author === user.uid ? `<button class="btn mini danger" type="button" data-wsx="${i}">احذف</button>` : ""}</div></div></div>`).join("") : '<p class="muted">ما فيه عوالم للحين. كن أول واحد يرفع.</p>'}</div>`;
+      <div class="row" style="gap:6px">${!PS ? '<span class="muted" style="font-size:12px">الاشتراك من التطبيق</span>' : !canPlay ? '<span class="muted" style="font-size:12px">تحتاج BLOCK I</span>' : WSUBS[w.id] ? '<span class="st inst">✓ مشترك · يدخل عوالمك</span>' : `<button class="btn mini buy" type="button" data-wss="${i}">اشترك</button>`}${w.author === user.uid ? `<button class="btn mini danger" type="button" data-wsx="${i}">احذف</button>` : ""}</div></div></div>`).join("") : '<p class="muted">ما فيه عوالم للحين. كن أول واحد يرفع.</p>'}</div>`;
   box.querySelectorAll("[data-cover]").forEach(el => cover(el, el.dataset.cover));
   const go = $("#wsGo"); if (go) go.onclick = async () => { go.disabled = true; go.textContent = "يرفع…"; const sel = $("#wsW");
     try { await PS.workshopUpload(sel.value, $("#wsT").value.trim() || sel.options[sel.selectedIndex].text.replace(/ \(.*$/, ""), $("#wsD").value.trim()); toast("ارتفع عالمك للورشة ✓"); }
     catch(e) { $("#wsE").textContent = String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""); } go.disabled = false; go.textContent = "ارفع"; };
   box.querySelectorAll("[data-wss]").forEach(b => b.onclick = async () => { const w = WORKSHOP[+b.dataset.wss]; b.disabled = true; b.textContent = "ينزّل…";
-    try { await PS.workshopGet(w.id, w.title, w.mode); WSUBS[w.id] = 1; updateDoc(doc(fs, "workshop", w.id), {subs:increment(1)}).catch(() => {}); toast("✓ يدخل عوالمك أول ما تشغّل BLOCKFALL"); renderWorkshop(); }
+    try { await PS.workshopGet(w.id, w.title, w.mode); WSUBS[w.id] = 1; updateDoc(doc(fs, "workshop", w.id), {subs:increment(1)}).catch(() => {}); toast("✓ يدخل عوالمك أول ما تشغّل BLOCK I"); renderWorkshop(); }
     catch(e) { toast("ما تم: " + String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "")); b.disabled = false; b.textContent = "اشترك"; } });
   box.querySelectorAll("[data-wsx]").forEach(b => b.onclick = () => deleteDoc(doc(fs, "workshop", WORKSHOP[+b.dataset.wsx].id)).catch(e => toast(e.code)));
 }

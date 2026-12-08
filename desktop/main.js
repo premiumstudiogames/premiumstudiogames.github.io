@@ -42,8 +42,8 @@ const EDITIONS = ['demo', 'std', 'gold', 'dev'];
 // BLOCKFALL is one game: Demo, Standard and Gold share one install and the player picks the edition inside its launcher.
 // The Developer edition is its own program (its own folder, data and icon), only for players who own it.
 const BFV = {
-  blockfall: { dir: 'TERRAVOLT', exe: 'BLOCKFALL3001.exe', data: '.terravolt', name: 'BLOCKFALL 3001' },
-  'blockfall-dev': { dir: 'BLOCKFALL3001-Dev', exe: 'BLOCKFALL3001-Dev.exe', data: '.terravolt-dev', name: 'BLOCKFALL 3001 المطور' }
+  blockfall: { dir: 'TERRAVOLT', exe: 'BLOCKFALL3001.exe', data: '.terravolt', name: 'BLOCK I' },
+  'blockfall-dev': { dir: 'BLOCKFALL3001-Dev', exe: 'BLOCKFALL3001-Dev.exe', data: '.terravolt-dev', name: 'BLOCK I المطور' }
 };
 function bfv(game) { const v = BFV[game] || BFV.blockfall, dir = path.join(LOCAL, 'Programs', v.dir);
   return { dir, exe: path.join(dir, v.exe), image: v.exe, data: path.join(app.getPath('appData'), v.data), name: v.name }; }
@@ -121,7 +121,7 @@ function writeBfAccount() {
   }
 }
 
-// BLOCKFALL 3001 on Premium Engine reads the same account file in its own data folder (editions of BLOCKFALL, cloud saves, servers)
+// BLOCK I on Premium Engine reads the same account file in its own data folder (editions of BLOCKFALL, cloud saves, servers)
 const PGE_ACCOUNT = { 'blockfall-pge': 'blockfall-3001' };
 function writePgeAccount(game) {
   const dirName = PGE_ACCOUNT[game]; if (!dirName) return;
@@ -930,8 +930,8 @@ function migrateReg() {
     if (changed) writeReg(reg).catch(() => {});
   } catch (e) {}
 }
-// Older versions installed BLOCKFALL once per edition ("BLOCKFALL 3001 Gold", "… Demo"…): merge them into one
-// "BLOCKFALL 3001" install with one icon. The launcher keeps the player's edition choice, so our old license.json goes.
+// Older versions installed BLOCKFALL once per edition ("BLOCK I Gold", "… Demo"…): merge them into one
+// "BLOCK I" install with one icon. The launcher keeps the player's edition choice, so our old license.json goes.
 function migrateBf() {
   try {
     const reg = readReg(), old = Object.entries(reg).filter(([k, v]) => v.type === 'bf-launcher' && !BFV[k]);
@@ -1030,6 +1030,8 @@ async function autoUpdateGames() {
     for (const [id, g] of Object.entries(inst)) {
       if (busy.has(id) || running.has(id)) continue;
       const m = games[g.game]; if (!m) continue;
+      // a renamed game takes its new name (library, icons) without being installed again
+      if ((g.type === 'bf-launcher' || g.type === 'pge') && m.name && g.name !== m.name) { try { const reg = readReg(); if (reg[id]) { removeShortcuts(reg[id]); reg[id].name = reg[id].base = m.name; await writeReg(reg); makeShortcuts(id, reg[id]); send('ps:installed-changed', {}); updateTray(); } } catch (e) {} }
       try {
         if (g.type === 'bf-launcher') { await bfAppUpdate(m, g.game); continue; }
         if (g.type !== 'manifest' && g.type !== 'pge') continue;
@@ -1168,10 +1170,12 @@ async function install(id, opts) {
     }
 
     const reg = readReg(), bf = m.type === 'bf-launcher', one = bf || m.type === 'pge';   // one install for every edition
+    const prevG = reg[id];
     reg[id] = { type: m.type, game: info.game, base: m.name, name: one ? m.name : edTitle(m.name, edition), version, entry, demoPatch: Array.isArray(m.demoPatch) ? m.demoPatch : undefined, account: m.account || undefined, icon: bf ? 'resources/app/icon.ico' : m.type === 'pge' ? entry : 'icon.ico', edition: one ? undefined : edition,
       size: await dirSize(bf ? V.dir : gameDir(id, m)), installedAt: Date.now(), lastPlayed: (readReg()[id] || {}).lastPlayed };
     if (bf) writeBfAccount();
     await writeReg(reg);
+    if (prevG && prevG.name && prevG.name !== reg[id].name) removeShortcuts(prevG);   // the game was renamed: its icons under the old name go
     makeShortcuts(id, reg[id]);
     sendProg({ id, phase: 'done' });
     if (isCon(id) === consoleOn) send('ps:installed-changed', {}); updateTray();

@@ -1,4 +1,4 @@
-// BLOCKFALL 3001 on Premium Engine: what the game's Windows app gave it (window.TVDESK), here from the same code:
+// BLOCK I on Premium Engine: what the game's Windows app gave it (window.TVDESK), here from the same code:
 // net.js (host / join / LAN), servers.js (servers, the Premium Games account), premium.js (cloud saves, trophies, Premium
 // Games' close / focus), preload.js (TVDESK itself). They were written for Electron; a small Electron here runs them
 // (ipcMain / ipcRenderer in one process, the page as the one window).
@@ -36,7 +36,7 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire }) {
   // the edition: the best one the player owns on Premium Games
   const owned = () => { const a = (SRV.rawAccount() || {}).owned || {}; const o = a.blockfall || a['blockfall-pge'] || []; return ['gold', 'std', 'demo'].find(e => o.includes(e)) || 'demo'; };
   ipcMain.handle('ps-editions', () => ({ owned: [owned()], names: { demo: 'Demo', std: 'Standard', gold: 'Gold' }, current: owned(), fromStudio: !!(SRV.account() || {}).username, devLauncher: false }));
-  ipcMain.handle('launcher-variant', () => ({ dev: false, brand: 'BLOCKFALL 3001' }));
+  ipcMain.handle('launcher-variant', () => ({ dev: false, brand: 'BLOCK I' }));
   for (const ch of ['srv-start', 'srv-stop', 'srv-local', 'srv-boot', 'srv-save', 'srv-running', 'game-running', 'cdn-installed', 'cdn-info']) if (!handlers.has(ch)) handlers.set(ch, () => ch === 'srv-local' || ch === 'srv-running' ? null : { ok: false, err: 'من تطبيق Premium Games' });
   // ---- the page side: the app's preload gives the page TVDESK
   const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');

@@ -1,4 +1,4 @@
-// BLOCKFALL 3001 on Premium Engine.
+// BLOCK I on Premium Engine.
 // The ground is made by BLOCKFALL's own rules (the same noise, height formula, mountains, biomes and their colours, lakes and
 // trees as the game, from the same seed), in 16 m chunks on the engine's background threads: 20 cm blocks in the near
 // layer (0 - 20 m, like the game), 1 m blocks below it and in the mountains. The world is 400 m tall like the game's.
@@ -151,7 +151,7 @@ const VPROFK = ["farmer","farmer","librarian","smith","shepherd","nitwit","trade
 const MOB_IDS = {"MUT_R":64,"WOOL":69,"BEEF":129,"LEATHER":133,"CHKR":131,"FEATHER":134,"ROTTEN":135,"INGOT":67,"COAL":119,"GUNP":413,"WHEAT":124,"BREAD":125,"SEEDS":123,"TORCH":120,"BED":121,"STEAK":130,"DIAM":88,"CHEST":122};
 const ARMOR = {"138":0.4,"139":0.65,"374":0.2,"375":0.35,"376":0.3,"377":0.78};   // armour id -> the part of the damage it takes
 // ===================================================================================================================
-// THE GAME: menus, worlds, hotbar, bag, build menu, moving like the game. Same names, keys and feel as BLOCKFALL 3001.
+// THE GAME: menus, worlds, hotbar, bag, build menu, moving like the game. Same names, keys and feel as BLOCK I.
 // ===================================================================================================================
 // keys (as in the game): WASD move · Space jump (twice quickly: fly in creative) · Shift sneak (down while flying)
 // Ctrl or W twice: sprint · 1-9 / mouse wheel: hotbar · E: bag · C: build menu (size and shape) · Esc: game menu
@@ -265,13 +265,13 @@ caveBg.add('panel', { w: '100%', h: '100%', bg: ['#00000040', '#000000a0'] });
 function menuBack(c) { const pl = c && !CUR && PLACE[c.id]; pauseBg.set({ visible: !!(CUR && c && c !== bag && c !== build && c.id !== 'station' && c.id !== 'chestW' && c.id !== 'villW') }); dirtBg.set({ visible: pl === 'dirt' }); caveBg.set({ visible: pl === 'cave' });
   bigLogo.set({ visible: !CUR && (!c || c === mainMenu) }); adBox.set({ visible: !CUR && c === mainMenu }); }
 
-// ---- the big logo over the main menu: BLOCKFALL 3001 / ابنِ · ركّب · انطلق
+// ---- the big logo over the main menu: BLOCK I / ابنِ · ركّب · انطلق
 const bigLogo = ui.create('panel', { id: 'bigLogo', anchor: 'top', y: 18, w: 640, h: 110, layout: 'column', align: 'center', visible: false, pass: true, z: 4 });
-bigLogo.add('text', { text: 'BLOCKFALL 3001', font: 'disp', size: 64, color: '#e9e9e9', align: 'center', h: 64, pass: true,
+bigLogo.add('text', { text: 'BLOCK I', font: 'disp', size: 64, color: '#e9e9e9', align: 'center', h: 64, pass: true,
   textShadow: [[0, 2, '#b9b9b9'], [0, 4, '#9a9a9a'], [0, 6, '#6e6e6e'], [0, 8, '#3c3c3c'], [0, 12, '#00000066']] });
 bigLogo.add('text', { text: 'ابنِ · ركّب · انطلق', font: 'body6', size: 22, color: '#ffeb3b', textShadow: [2, 2, '#3f3f00'], align: 'center', h: 40, pass: true, bold: true });
 // ---- the news box over the buttons (the game's adBox: three slides that change every few seconds)
-const ADS = [{ img: 'ui/ad0.jpg', k: 'BLOCKFALL 3001 Gold', t: 'النسخة الذهبية', p: 'كل شي في اللعبة · قريباً في المتجر' }, { img: 'ui/ad1.jpg', k: 'تحديث', t: 'البناء السريع', p: 'امسك كليك يمين وابنِ جدار كامل بضغطة' }, { img: 'ui/ad2.jpg', k: 'مدعوم', t: 'يد PS5 و Xbox', p: 'وصّلها والعب على طول' }];
+const ADS = [{ img: 'ui/ad0.jpg', k: 'BLOCK I Gold', t: 'النسخة الذهبية', p: 'كل شي في اللعبة · قريباً في المتجر' }, { img: 'ui/ad1.jpg', k: 'تحديث', t: 'البناء السريع', p: 'امسك كليك يمين وابنِ جدار كامل بضغطة' }, { img: 'ui/ad2.jpg', k: 'مدعوم', t: 'يد PS5 و Xbox', p: 'وصّلها والعب على طول' }];
 const adBox = ui.create('panel', { id: 'adBox', anchor: 'top-left', x: 106, y: 28, w: 147, h: 147, bg: '#111111', border: { width: 3, color: '#000000' }, layout: 'free', visible: false, clip: true, z: 3 });
 const adImg = adBox.add('image', { image: ADS[0].img, fit: 'cover', w: '100%', h: '100%', pass: true });
 adBox.add('panel', { w: '100%', h: '100%', bg: ['#00000000', '#000000d9'], pass: true });
@@ -391,7 +391,7 @@ btn(helpMenu, 'رجوع', () => show(mainMenu), { id: 'bHelpBack' });
 const credM = card('mCred', 520, 720, { gap: 8 }); title(credM, 'الكريدت');
 const credBox = credM.add('panel', { h: 'fill', clip: true, layout: 'free', bg: '#00000040' });
 const credRoll = credBox.add('panel', { anchor: 'top', y: 400, w: 'fill', h: 'auto', layout: 'column', gap: 2, align: 'center' });
-const CRED = [['big', 'BLOCKFALL 3001'], ['p', 'ابنِ · ركّب · انطلق'], ['h', 'تطوير ونشر'], ['p', 'PREMIUM STUDIO'], ['h', 'الفكرة والإخراج'], ['p', 'صاحب اللعبة'], ['h', 'البرمجة والتصميم'], ['p', 'Claude · Anthropic'],
+const CRED = [['big', 'BLOCK I'], ['p', 'ابنِ · ركّب · انطلق'], ['h', 'تطوير ونشر'], ['p', 'PREMIUM STUDIO'], ['h', 'الفكرة والإخراج'], ['p', 'صاحب اللعبة'], ['h', 'البرمجة والتصميم'], ['p', 'Claude · Anthropic'],
   ['h', 'الموسيقى'], ['p', 'موسيقى اللعبة المولّدة'], ['h', 'بيانات خريطة الأرض'], ['p', 'Natural Earth · world-atlas'], ['h', 'محرك اللعبة'], ['p', 'Premium Engine'], ['h', 'الخطوط'], ['p', 'Pixelify Sans · Reem Kufi · IBM Plex Sans Arabic'],
   ['h', 'شكر خاص'], ['p', 'لكل من يلعب ويبني ويركّب'], ['gap', ''], ['big', 'شكرًا']];
 for (const [k, t] of CRED) { if (k === 'big') credRoll.add('text', { text: t, font: 'disp', size: 32, color: '#e9e9e9', align: 'center', h: 52, textShadow: OUT });
