@@ -131,6 +131,11 @@ jobs:
           mkdir -p selftest
           cat > selftest/play.drive <<'EOF'
           until document.querySelector('#bigLogo.reveal') ~900
+          until document.getElementById('sb')&&!document.getElementById('sb').hidden ~600
+          wait 20
+          shot start
+          clickel [data-play]
+          wait 10
           shot menu
           clickel #mPlay
           wait 30
@@ -170,6 +175,7 @@ jobs:
           cat selftest/play.drive.log || true
           grep -v "^\[prof\]" selftest/log.txt | head -80 || true
           grep -q "until ok: document.querySelector('#bigLogo.reveal')" selftest/play.drive.log
+          grep -q "until ok: document.getElementById('sb')" selftest/play.drive.log
           grep -q "until ok: !document.getElementById('hud').hidden" selftest/play.drive.log
           grep -q "^quit" selftest/play.drive.log
 
