@@ -646,6 +646,10 @@ const AVAR=[
 const AMOD={}; for(const v of AVAR){ AMOD[v[0]]=v[6]; mcI('guns',v[0],iconAmmo(v[2],v[3],v[4]),{k:9,ammo:1}); }
 RAM['قنبلة 40 ملم حارقة']={ex:'thermo',v:46,war:'gren',col:0xb84a1a,d:.04,grav:9.8}; mcI('guns','قنبلة 40 ملم حارقة',iconRocket(RAM['قنبلة 40 ملم حارقة']),{k:9,rocket:1});
 for(const w of WLIST) if(w[3]&&Array.isArray(w[2])&&w[2].includes('قنبلة 40 ملم')) w[2].push('قنبلة 40 ملم حارقة');
+// the weapons bench's icon: a steel bench with a rifle on it
+const GUNB_ICON=mcT('طاولة أسلحة#i',()=>{ clr(); px(2,15,rgb(0x6a6e74),28,4); px(2,15,rgb(0x9aa0a6),28,1); px(4,19,rgb(0x3a3d42),3,11); px(25,19,rgb(0x3a3d42),3,11); px(6,25,rgb(0x4a4d52),20,2);
+  px(5,10,rgb(0x7a4a26),6,4); px(10,10,rgb(0x26282b),13,3); px(22,10,rgb(0x26282b),8,2); px(15,13,rgb(0x26282b),3,2); px(10,10,rgb(0x4a4d52),13,1); px(4,4,rgb(0x5a3a1e),24,1); px(20,5,rgb(0x8a3020),5,4); });
+const SMOKE_ICON=mcT('قنبلة دخانية#i',()=>{ clr(); px(10,8,rgb(0x55603f),12,20); px(10,8,rgb(0x6e7a52),3,20); px(19,8,rgb(0x3e472e),3,20); px(10,14,rgb(0xe8e8e8),12,3); px(11,4,rgb(0x8a8e94),10,5); px(11,4,rgb(0xb8bcc2),10,1); px(20,5,rgb(0x5a5e64),3,12); px(7,2,rgb(0xc9ced3),5,4); px(8,3,rgb(0x55603f),3,2); px(12,22,rgb(0x2a2f22),8,2); });
 // ================= ATTACHMENTS (00.00.92): parts that clamp onto a weapon, each in a slot; the gunsmith (K) fits and adjusts them
 // opt: sight · muz: muzzle · und: under the handguard · side: beside it · mag: magazine. zoom: magnification (an array: variable)
 const ATT={
@@ -872,6 +876,8 @@ for(const m of [FIBER,BANDAGE,SYRINGE,NEST,NESTH]) MCID[MATS[m].n]=m;
 MATS.push({n:'طرف السرير',k:2,t:[BED_TOP,BED_SIDE,8],i:121,hide:1}); const BEDX=MATS.length-1;
 // a big chest (54 squares, 2 m wide) is its own item: chests never join
 MATS.push({n:'صندوق كبير',k:2,t:[122,123,122],i:123,isoI:1}); const CHESTB=MATS.length-1; MATS.push({n:'صندوق كبير',k:2,t:[122,123,122],i:123,isoI:1,hide:1}); const CHESTBX=MATS.length-1;
+MATS.push({n:'طاولة أسلحة',k:2,t:[GUNB_ICON,GUNB_ICON,GUNB_ICON],i:GUNB_ICON}); const GUNB=MATS.length-1;
+MATS.push({n:'قنبلة دخانية',k:9,t:[SMOKE_ICON,SMOKE_ICON,SMOKE_ICON],i:SMOKE_ICON,smoke:1}); const SMOKE=MATS.length-1;
 // the old rocket launcher is the RPG-7, the old rocket is its PG-7V round
 Object.assign(MATS[BAZ],{n:'RPG-7',k:12,gun:'RPG-7',i:RPG7_ICON,t:[RPG7_ICON,RPG7_ICON,RPG7_ICON]}); MCID['RPG-7']=BAZ;
 Object.assign(MATS[ROCKET],{n:'PG-7V',i:PG7_ICON,t:[PG7_ICON,PG7_ICON,PG7_ICON],rocket:1}); MCID['PG-7V']=ROCKET;
@@ -1186,6 +1192,7 @@ function makeModel0(b){
   if(b.m===TWHEEL){ piv.scale.x=e*0.45; const st=new THREE.Group(); st.position.y=.5; piv.add(st); const sp=new THREE.Group(); st.add(sp); addBaked(sp,twheelBaked()); res.spin=sp; res.steer=st; return res; }
   if(b.m===CHEST||b.m===CHESTB){ chestModel(piv,b,res); return res; }
   if(b.m===CHESTBX) return res;
+  if(b.m===GUNB){ addBaked(piv,gunBenchBaked()); return res; }
   if(b.m===BED){ addBaked(piv,bedBaked(b.md&&b.md.bc||0)); return res; }
   if(typeof BEDX!=='undefined'&&b.m===BEDX) return res;
   if(b.m===CRAFT){ addBaked(piv,tableBaked()); return res; }
@@ -2146,6 +2153,7 @@ function gunFire(){ const d0=GUN.def, m=GUN.m; if(!d0) return;
   for(let k=0;k<pel;k++){ const a=Math.random()*6.283, rr2=Math.sqrt(Math.random())*sp, d=fw.clone().addScaledVector(right,Math.cos(a)*rr2).addScaledVector(up,Math.sin(a)*rr2+up0).normalize();
     const r=bShot(o,d,vel,rng); let end=r.end, pierced=0; const hits=[];
     for(const h of r.mobs){ const fall=Math.max(.35,1-Math.max(0,h.t-rng*.5)/rng); hits.push([h,fall]); pierced++; if(!prc||pierced>=prc){ end=h.pt; break; } }
+    if(SMK.clouds.length) smkShot(o,end);
     const land=()=>{ for(const [h,fall] of hits){ if(!SHEEP.includes(h.sh)) continue; gunHitMob(h.sh,dmg*fall,h.d,h.pt,h.head); if(Math.random()<.7){ const bs=gunRay(h.pt.clone().addScaledVector(h.d,.6),h.d,3.5); if(bs.block) decal(bs.block.p.x,bs.block.p.y,bs.block.p.z,bs.block.n,0x5a0606,.18+Math.random()*.22,40,.9); } if(am.fire){ h.sh.burn=Math.max(h.sh.burn||0,3); } }
       if(r.block&&(pierced===0||prc)){ bulletImpact(r.block,d0); if(am.fire&&Math.random()<(pel>1?.15:.6)) ZONES.push({p:r.block.p.clone(),r:1.2,t:0,life:2.5,type:'fire'}); } };
     const tFly=hits.length?hits[0][0].time:r.time; if(tFly>.035) setTimeout(land,Math.min(1200,tFly*1000)); else land();   // far away: it arrives a moment later
@@ -2290,7 +2298,7 @@ function smithOpen(){ const d0=GUN.def; if(!d0) return; if(d0.launcher){ toast('
   el.hidden=false; clack(1500,0,.12); clack(900,.12,.1); smithRender(); }
 function smithClose(){ GUN.smith=false; const el=document.getElementById('smith'); if(el) el.hidden=true; if(!coarse&&state==='play'&&!bagOpen) try{ lockReq(); }catch(e){} }
 function smithFit(slot,k){ const d0=GUN.def, m=GUN.m; if(!d0) return; const a=attOf(m), old=a[slot]||null; if(old===k) return;
-  if(k&&GM==='s'){ const id=MCI(ATT[k].n); if(!invHas(id,1)){ toast('ما عندك '+ATT[k].n+' · تنصنع من طاولة الصناعة'); return; } invTake(id,1); }
+  if(k&&GM==='s'){ const id=MCI(ATT[k].n); if(!invHas(id,1)){ toast('ما عندك '+ATT[k].n+' · تنصنع من طاولة الأسلحة'); return; } invTake(id,1); }
   if(old&&GM==='s'){ const r=invAdd(MCI(ATT[old].n),1); if(r===false) spawnDrop(MCI(ATT[old].n),1,P.x,P.y+1,P.z); }
   if(k) a[slot]=k; else delete a[slot];
   if(slot==='opt'){ a.zoom=k==='scope'?(d0.cls==='sniper'?8:6):0; }
@@ -4228,7 +4236,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.95';
+const NET_VER='00.00.96';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -4397,6 +4405,8 @@ function shapeTris(sh){ if(_shp[sh]) return _shp[sh]; const T=[];
   else if(sh===4){ const p=[]; for(let i=0;i<=10;i++){ const a=i/10*Math.PI; p.push([Math.sin(a)*.5,.5+Math.cos(a)*.5]); } prismX(p); }
   else if(sh===5) prismX([[0,0],[.5,0],[0,1]]);
   else if(sh===8) prismX([[0,0],[1,.5],[0,1]]);
+  else if(sh===20||sh===21){ const r2=Math.SQRT1_2, sft=sh===20?[0,1,0]:[0,0,1], V=(i,j,k)=>{ const kk=.002+k; return [i-sft[0], .5-r2*(j-.5)+r2*kk-sft[1], .5+r2*(j-.5)+r2*kk-sft[2]]; };
+    for(const f of [[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],[[0,0,1],[1,0,1],[1,1,1],[0,1,1]],[[0,0,0],[1,0,0],[1,0,1],[0,0,1]],[[0,1,0],[1,1,0],[1,1,1],[0,1,1]],[[0,0,0],[0,1,0],[0,1,1],[0,0,1]],[[1,0,0],[1,1,0],[1,1,1],[1,0,1]]]){ const q=f.map(a=>V(...a)); T.push([q[0],q[1],q[2]],[q[0],q[2],q[3]]); } }
   else if(sh===7){ const A=[.5,1,.5], q=[[0,0,0],[1,0,0],[1,0,1],[0,0,1]]; for(let i=0;i<4;i++) T.push([q[i],q[(i+1)%4],A]); T.push([q[0],q[1],q[2]],[q[0],q[2],q[3]]); }
   else prismY([[0,0],[1,0],[1,1],[0,1]],0,1);
   return _shp[sh]=T; }
@@ -5228,7 +5238,7 @@ function useEgg(m){ const kind=MATS[m].egg; let t=null;
 function liftRailSnap(){ try{ if(!hit||hit.veh||!TRACKS.length) return null; const hx=(hit.p?hit.p[0]:hit.x+.5)*C, hz=(hit.p?hit.p[2]:hit.z+.5)*C;
   const n=trackNearest(hx,hz,1.8); if(!n) return null; const pr=projOn(n.T,hx,hz); if(!pr||pr.d>1.8) return null; const pt=trkPointAt(n.T,Math.max(0,Math.min(n.T.c.L,pr.s))).p;
   const g=groundAt(pt[0],pt[2],pt[1]+1.2); const y=Math.round(((g===null?pt[1]:g))/C); return [Math.round(pt[0]/C-2.5),y,Math.round(pt[2]/C-2.5)]; }catch(e){ return null; } }
-function doPlace(){ if(introLock()) return; if(!V&&!REM&&HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].egg&&!isEvent()){ useEgg(HOT[sel]); return; } if(!V&&!REM){ const vm=sheepAim(); if(vm&&vm.kind==='villager'){ openVill(vm); return; } } if((isEvent()||islLocked())&&!(HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].k===5)){ evLockMsg(); return; }
+function doPlace(){ if(introLock()) return; if(!V&&!REM&&HOT[sel]===SMOKE){ smkThrow(); return; } if(!V&&!REM&&HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].egg&&!isEvent()){ useEgg(HOT[sel]); return; } if(!V&&!REM){ const vm=sheepAim(); if(vm&&vm.kind==='villager'){ openVill(vm); return; } } if((isEvent()||islLocked())&&!(HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].k===5)){ evLockMsg(); return; }
   if((HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!V&&!REM){ fireRocket(); return; }
   if(!V&&!REM&&hit&&!hit.veh&&stationOf(B(hit.id))){ openStation(stOf(stationOf(B(hit.id)).m)); return; }
   if(!V&&!REM&&hit&&!hit.veh){ const hb=B(hit.id); if(hb&&(hb.m===BED||hb.m===BEDX)){ const bm=bedMain(hb); if(bm){ useBed(bm); return; } } if(hb&&(hb.m===CHEST||hb.m===CHESTB||hb.m===CHESTBX)){ openChest(hb); return; } }
@@ -5287,6 +5297,7 @@ function doPlace0(){
     if(boxPlayer(...bx)){ toast('ابتعد قليلًا، القطعة ستكون فوقك'); return; }
     v.list.push(nb); rebuildVehicle(v); snd.place(s,m); return;
   }
+  if(!SHP&&MATS[m]&&MATS[m].k===0&&!isStation(m)){ const wb=hitBlock(hit); if(wb&&wb.sh===1&&tiltPlace(wb,m)) return; }
   let onRailLift=false; if(m===LIFT){ const rs=liftRailSnap(); if(rs){ o[0]=rs[0]; o[1]=rs[1]; o[2]=rs[2]; onRailLift=true; } else if(hit.n[1]!==1){ toast('ضع الرافعة على سطح الأرض'); return; } }
   const pl=canPut(o[0],o[1],o[2],s);
   if(!pl){ toast('المكان مشغول، جرّب حجمًا أصغر'); return; }
@@ -6314,10 +6325,10 @@ function MC_RECIPES(){ const I=MCI, out=[], r=(o,n,i,st)=>{ if(!o) return; for(c
     const EX=[STICK,LEATHER,7,GL,RS,GI,CU,IN].filter(Boolean), cands=[[]]; for(const a of EX) cands.push([a]); for(let x=0;x<EX.length;x++) for(let y=x;y<EX.length;y++) cands.push([EX[x],EX[y]]); for(let x=0;x<EX.length;x++) for(let y=x;y<EX.length;y++) for(let z=y;z<EX.length;z++) cands.push([EX[x],EX[y],EX[z]]);
     const uniq=b=>{ for(const c of cands){ const o={...b}; for(const x of c) o[x]=(o[x]||0)+1; if(tot(o)>9) continue; const k=key(o); if(!used.has(k)){ used.add(k); return o; } } return b; };
     const WR={pistol:{[IN]:3,[CU]:1},magnum:{[IN]:4,[CU]:1},smg:{[IN]:4,[CU]:2},ar:{[IN]:5,[CU]:2},dmr:{[IN]:5,[GL]:1},sniper:{[IN]:4,[GL]:2,[DIAM]:1},shotgun:{[IN]:4,7:2},lmg:{[IN]:6,[CU]:2},launcher:{[IN]:5,[GP]:2}};
-    for(const w of WLIST){ const c=Object.assign({},WR[w[1]]); if(w[4].fur==='wood'&&c[IN]>3){ c[IN]-=1; c[7]=(c[7]||0)+1; } if(w[4].mini){ c[DIAM]=1; } r(I(w[0]),1,uniq(c),'c'); }
-    for(const a of AMMO){ const big=a[1]==='B', sh=a[1]==='s'; r(I(a[0]),a[4],uniq(big?{[CU]:1,[IN]:1,[GP]:2}:sh?{[CU]:1,[GP]:1,[I('ورق')]:1}:{[CU]:1,[GP]:1}),'c'); }
-    for(const v of AVAR){ const ex=v[6].pierce>0?{[IN]:1}:v[6].tracer?{[RS]:1}:v[6].fire?{[COAL]:1}:v[6].pellets===1?{[IN]:1,[I('ورق')]:1}:{[GI]:1}; r(I(v[0]),v[5],uniq(Object.assign({[CU]:1,[GP]:1},ex)),'c'); }
-    for(const [n,rm] of Object.entries(RAM)){ const c=rm.ex==='g40'?{[CU]:1,[GP]:2}:rm.ex==='thermo'?{[IN]:2,[GP]:3,[COAL]:2}:rm.ex==='tandem'?{[IN]:3,[GP]:4}:rm.ex==='frag'?{[IN]:3,[GP]:3}:{[IN]:2,[GP]:3}; r(I(n),rm.ex==='g40'?3:1,uniq(c),'c'); } }
+    for(const w of WLIST){ const c=Object.assign({},WR[w[1]]); if(w[4].fur==='wood'&&c[IN]>3){ c[IN]-=1; c[7]=(c[7]||0)+1; } if(w[4].mini){ c[DIAM]=1; } r(I(w[0]),1,uniq(c),'g'); }
+    for(const a of AMMO){ const big=a[1]==='B', sh=a[1]==='s'; r(I(a[0]),a[4],uniq(big?{[CU]:1,[IN]:1,[GP]:2}:sh?{[CU]:1,[GP]:1,[I('ورق')]:1}:{[CU]:1,[GP]:1}),'g'); }
+    for(const v of AVAR){ const ex=v[6].pierce>0?{[IN]:1}:v[6].tracer?{[RS]:1}:v[6].fire?{[COAL]:1}:v[6].pellets===1?{[IN]:1,[I('ورق')]:1}:{[GI]:1}; r(I(v[0]),v[5],uniq(Object.assign({[CU]:1,[GP]:1},ex)),'g'); }
+    for(const [n,rm] of Object.entries(RAM)){ const c=rm.ex==='g40'?{[CU]:1,[GP]:2}:rm.ex==='thermo'?{[IN]:2,[GP]:3,[COAL]:2}:rm.ex==='tandem'?{[IN]:3,[GP]:4}:rm.ex==='frag'?{[IN]:3,[GP]:3}:{[IN]:2,[GP]:3}; r(I(n),rm.ex==='g40'?3:1,uniq(c),'g'); } }
  r(I('مرحاض'),1,{3:5,[INGOT]:1},'c'); r(I('كتاب'),1,{[I('ورق')]:3,[LEATHER]:1},'c'); r(I('TNT'),1,{[I('بارود')]:5,4:4},'c'); r(I('حزمة قش'),1,{[WHEAT]:9},'c'); r(I('فانوس قرع'),1,{[I('قرع')]:1,[TORCH]:1},'h');
   r(I('قوس'),1,{[STICK]:3,[I('خيط')]:3},'c'); r(I('سهم'),4,{[I('صوان')]:1,[STICK]:1,[FEATHER]:1},'h'); r(I('درع خشبي واقي'),1,{7:6,[INGOT]:1},'c'); r(I('صنارة صيد'),1,{[STICK]:3,[I('خيط')]:2},'c');
   r(I('ولاعة'),1,{[INGOT]:1,[I('صوان')]:1},'h'); r(I('مقص'),1,{[INGOT]:2},'h'); r(I('دلو'),1,{[INGOT]:3},'c'); r(I('بوصلة'),1,{[INGOT]:4,[I('غبار ريدستون')]:1},'c'); r(I('ساعة'),1,{[GI]:4,[I('غبار ريدستون')]:1},'c');
@@ -6346,7 +6357,7 @@ const fuelUnits=()=>SV.fuel+FUEL.reduce((a,[m,u])=>a+invCount(m)*u,0);
 function takeFuel(){ if(SV.fuel>0){ SV.fuel--; return true; } for(const [m,u] of FUEL) if(invHas(m,1)){ invTake(m,1); SV.fuel+=u-1; return true; } return false; }
 const JOBS={f:null,o:null};
 let stOpen=false, stKind='h';
-const ST_NAME={h:'الصناعة باليد',c:'طاولة الصناعة',f:'فرن المعادن',o:'فرن الطبخ'};
+const ST_NAME={h:'الصناعة باليد',c:'طاولة الصناعة',f:'فرن المعادن',o:'فرن الطبخ',g:'طاولة الأسلحة'};
 function openStation(k){
   if(k==='h'||k==='c') mccOpen(k);
   if(k!=='x'&&chestOpen) chestOpen=null;
@@ -6364,8 +6375,8 @@ function make(r,times){ times=Math.max(1,times|0); if(!canMake(r,times)) return;
 function jobTick(dt){ for(const k of ['f','o']){ const j=JOBS[k]; if(!j) continue; j.t+=dt;
   if(j.t>=(k==='o'?3:4)){ j.t=0; j.left--; invAdd(j.o,1); tone({f0:660,f1:990,dur:.12,gain:.08,type:'triangle'}); toast(`جهز من ${ST_NAME[k]}: ${MATS[j.o].n}`);
     if(j.left<=0){ const q=JOBS[k+'q']; JOBS[k]=q&&q.length?q.shift():null; } if(stOpen) renderStation(); } } }
-function renderStation(){
-  $('#station').classList.toggle('mccOn',stKind==='h'||stKind==='c'||stKind==='x'); if(stKind==='h'||stKind==='c'||stKind==='x'){ mccRender(); return; } $('#stList').closest('.stCard').classList.remove('mcc');
+function renderStation(){ if(stKind==='g'){ gbRender(); return; }
+  $('#station').classList.toggle('mccOn',stKind==='h'||stKind==='c'||stKind==='x'); if(stKind==='h'||stKind==='c'||stKind==='x'){ mccRender(); return; } $('#stList').closest('.stCard').classList.remove('mcc','gbCard');
   const list=$('#stList'); list.innerHTML=''; $('#stT').textContent=ST_NAME[stKind];
   const show=RECIPES.filter(r=>stKind==='c'?(r.st==='h'||r.st==='c'):r.st===stKind);
   const j=JOBS[stKind]; $('#stNote').textContent=GM!=='s'?'في وضع الإبداع الصنع مجاني، والغرض يصير في يدك مباشرة':(stKind==='f'||stKind==='o'?`الوقود: ${ar(fuelUnits())} (جذع=4، ألواح=2، عصا=1)`+(j?` · جاري: ${MATS[j.o].n} باقي ${ar(j.left)}`:''):stKind==='h'?'للمزيد ضع «طاولة صناعة» وافتحها':'');
@@ -6387,7 +6398,7 @@ const mccCanon=(()=>{ const c=[]; return m=>{ if(c[m]!==undefined) return c[m]; 
 const MCC_SHAPED=[], MCC_LESS=[];
 function mccShape(o,n,pat,keys){ if(!o||!MATS[o]) return; for(const k in keys) if(!keys[k]) return; MCC_SHAPED.push({o,n,pat,keys,w:Math.max(...pat.map(r=>r.length)),h:pat.length}); }
 function mccBuild(){ if(MCC_SHAPED.length||MCC_LESS.length) return; const I=MCI, P=7, S=3, T=STICK, GI=I('سبيكة ذهب'), NI=I('سبيكة نذرايت');
-  mccShape(STICK,4,['P','P'],{P}); mccShape(CRAFT,1,['PP','PP'],{P}); mccShape(CHEST,1,['PPP','P.P','PPP'],{P}); mccShape(CHESTB,1,['CC'],{C:CHEST}); mccShape(FURN,1,['SSS','S.S','SSS'],{S});
+  mccShape(STICK,4,['P','P'],{P}); mccShape(CRAFT,1,['PP','PP'],{P}); mccShape(CHEST,1,['PPP','P.P','PPP'],{P}); mccShape(CHESTB,1,['CC'],{C:CHEST}); mccShape(GUNB,1,['III','PCP','P.P'],{I:INGOT,P,C:CRAFT}); mccShape(FURN,1,['SSS','S.S','SSS'],{S});
   mccShape(OVEN,1,['SSS','P.P','SSS'],{S,P}); mccShape(TORCH,4,['C','T'],{C:COAL,T}); mccShape(BED,1,['WWW','PPP'],{W:WOOL,P}); mccShape(BREAD,1,['XXX'],{X:WHEAT});
   mccShape(51,1,['PP','PP','PP'],{P}); mccShape(53,1,['II','II','II'],{I:INGOT});
   const tierMat={'خشب':P,'حجر':S,'ذهب':GI,'حديد':INGOT,'ألماس':DIAM};
@@ -6472,7 +6483,7 @@ function mccFill(x){ mccReturnAll(); const N=MCC.N, put=(i,k)=>{ let m=k; if(mcc
 // ---- drawing
 const mccIco=(m,n)=>`<b class="mccI" style="${iconStyle(m)}"></b>${n>1?`<small>${n}</small>`:''}`;
 function mccCurUI(){ const el=$('#mccCur'); if(!el) return; const c=MCC.cur; el.hidden=!c; if(c){ el.innerHTML=mccIco(c.m,c.n); el.style.transform=`translate(${PTR[0]-20}px,${PTR[1]-20}px)`; } }
-function mccRender(){ if(bagOpen&&!stOpen){ mccCurUI(); renderBag(); return; } mccBuild(); const N=MCC.N, L=$('#stList'), CHX=stKind==='x'&&!!chestOpen; const card=L.closest('.stCard'); card.classList.add('mcc'); const invMode=N===2&&mccSurv(); card.classList.toggle('mccInvMode',invMode); $('#stNote').textContent=''; $('#stT').textContent=CHX?(CH.N>27?'صندوق كبير':'صندوق'):invMode?'المخزون':N===2?'الصنع':'طاولة الصناعة'; card.classList.toggle('mccChest',CHX);
+function mccRender(){ if(bagOpen&&!stOpen){ mccCurUI(); renderBag(); return; } mccBuild(); const N=MCC.N, L=$('#stList'), CHX=stKind==='x'&&!!chestOpen; const card=L.closest('.stCard'); card.classList.add('mcc'); const invMode=N===2&&mccSurv(); card.classList.toggle('mccInvMode',invMode); $('#stNote').textContent=''; $('#stT').textContent=CHX?(CH.N>27?'صندوق كبير':'صندوق'):invMode?'المخزون':N===2?'الصنع':'طاولة الصناعة'; card.classList.toggle('mccChest',CHX); card.classList.remove('gbCard');
   const res=CHX?null:mccMatch(); if(res) mccLast=res.o;
   let h='';
   const gridH=()=>{ let g=`<div class="mccGrid" style="--n:${N}">`; for(let i=0;i<N*N;i++){ const s=MCC.grid[i]; g+=`<button class="mccS" data-g="${i}">${s?mccIco(s.m,s.n):''}</button>`; } return g+`</div><div class="mccArrow">${PIXARROW}</div><button class="mccS big${res?'':' off'}" data-r="1" title="${res?MATS[res.o].n:''}">${res?mccIco(res.o,res.n):''}</button>`; };
@@ -6541,7 +6552,7 @@ function mccOpen(k){ const N=k==='h'?2:3; if(MCC.N!==N||MCC.grid.length!==N*N){ 
 var PTR=[0,0];
 addEventListener('pointermove',e=>{ PTR[0]=e.clientX; PTR[1]=e.clientY; const el=$('#mccCur'); if(el&&!el.hidden){ el.style.transform=`translate(${e.clientX-20}px,${e.clientY-20}px)`; } },{passive:true});
 
-const isStation=m=>m===CRAFT||m===FURN||m===OVEN, stOf=m=>m===CRAFT?'c':m===FURN?'f':'o';
+const isStation=m=>m===CRAFT||m===FURN||m===OVEN||m===GUNB, stOf=m=>m===CRAFT?'c':m===FURN?'f':m===GUNB?'g':'o';
 const stationOf=b=>{ if(!b) return null; if(isStation(b.m)) return b; if(b.m===EXTB){ const t=tableOfExt(b); if(t) return t; } return null; };
 // ---------- sheep ----------
 const SHEEP=[], shMat={wool:new THREE.MeshLambertMaterial({color:0xefede6}),skin:new THREE.MeshLambertMaterial({color:0x3b3633}),eye:new THREE.MeshLambertMaterial({color:0x111111}),pink:new THREE.MeshLambertMaterial({color:0xd99a9a})};
@@ -11618,12 +11629,12 @@ try{ RECIPES.push(R_(CRYS,1,{[DIAM]:2,[OBSID]:4},'c')); }catch(e){}
 try{ const I=INGOT, PL=7, GP=MCI('بارود'), CU=MCI('سبيكة نحاس')||INGOT, GL=MCI('زجاج')||DIAM, CO=COAL, RS=MCI('ريدستون')||CO;
   const GCOST={pistol:[6,0,1,2],magnum:[8,0,1,3],smg:[12,0,1,4],ar:[18,0,2,6],dmr:[22,0,3,8],sniper:[26,2,3,10],shotgun:[14,0,4,5],lmg:[34,0,2,12],launcher:[30,0,2,20]};
   for(const w of WLIST){ const id=MCI(w[0]), d=GUNDEF[w[0]]; if(!id||!d) continue; const c=GCOST[d.cls]||[16,0,2,6], o={[I]:c[0]+(d.look.big?2:0)+(d.look.mini?20:0)};
-    if(c[2]) o[PL]=c[2]; if(c[1]) o[GL]=c[1]; if(GP) o[GP]=c[3]; RECIPES.push(R_(id,1,o,'c')); }
-  for(const a of AMMO){ const id=MCI(a[0]); if(!id) continue; const n=a[4]||10, o={[CU]:a[1]==='B'||a[1]==='R'?2:1}; if(GP) o[GP]=a[1]==='s'?1:a[1]==='B'?2:1; RECIPES.push(R_(id,n,o,'c')); }
-  for(const v of AVAR){ const id=MCI(v[0]); if(!id) continue; const m=v[6]||{}, n=v[5]||6, o={[CU]:1}; if(GP) o[GP]=1+(m.fire?1:0); if(m.pierce) o[I]=1; if(m.fire) o[CO]=1; if(m.tracer) o[RS]=1; RECIPES.push(R_(id,n,o,'c')); }
-  for(const [n,r] of Object.entries(RAM)){ const id=MCI(n); if(!id||id===ROCKET&&false) continue; const o={[I]:r.war==='gren'?1:3}; if(GP) o[GP]=r.war==='gren'?2:5; if(r.ex==='thermo'||r.ex==='fire') o[CO]=2; RECIPES.push(R_(id,r.war==='gren'?2:1,o,'c')); }
+    if(c[2]) o[PL]=c[2]; if(c[1]) o[GL]=c[1]; if(GP) o[GP]=c[3]; RECIPES.push(R_(id,1,o,'g')); }
+  for(const a of AMMO){ const id=MCI(a[0]); if(!id) continue; const n=a[4]||10, o={[CU]:a[1]==='B'||a[1]==='R'?2:1}; if(GP) o[GP]=a[1]==='s'?1:a[1]==='B'?2:1; RECIPES.push(R_(id,n,o,'g')); }
+  for(const v of AVAR){ const id=MCI(v[0]); if(!id) continue; const m=v[6]||{}, n=v[5]||6, o={[CU]:1}; if(GP) o[GP]=1+(m.fire?1:0); if(m.pierce) o[I]=1; if(m.fire) o[CO]=1; if(m.tracer) o[RS]=1; RECIPES.push(R_(id,n,o,'g')); }
+  for(const [n,r] of Object.entries(RAM)){ const id=MCI(n); if(!id||id===ROCKET&&false) continue; const o={[I]:r.war==='gren'?1:3}; if(GP) o[GP]=r.war==='gren'?2:5; if(r.ex==='thermo'||r.ex==='fire') o[CO]=2; RECIPES.push(R_(id,r.war==='gren'?2:1,o,'g')); }
   const AC={rdot:{[I]:2,[GL]:1,[RS]:1},holo:{[I]:3,[GL]:1,[RS]:1},acog:{[I]:4,[GL]:2},scope:{[I]:5,[GL]:3},sup:{[I]:6,[CO]:2},comp:{[I]:3},fh:{[I]:2},vgrip:{[I]:1,[PL]:1},agrip:{[I]:1,[PL]:1},bipod:{[I]:3},laser:{[I]:2,[CU]:2,[RS]:2},light:{[I]:2,[CU]:2,[GL]:1},xmag:{[I]:3},drum:{[I]:7}};
-  for(const [k,a] of Object.entries(ATT)){ const id=MCI(a.n); if(id&&AC[k]) RECIPES.push(R_(id,1,AC[k],'c')); } }catch(e){ console.warn('gun recipes',e); }
+  for(const [k,a] of Object.entries(ATT)){ const id=MCI(a.n); if(id&&AC[k]) RECIPES.push(R_(id,1,AC[k],'g')); } }catch(e){ console.warn('gun recipes',e); }
 try{ const cat=CATS.find(c=>c[0]==='الموارد'); if(cat) cat[1].push(CRYS,SOCK,SOCKF,DSCALE); }catch(e){}
 // the dragon's land: a red, ashen sky; no zombies there, only the dragon
 { const base=envTick; envTick=function(dt){ if(GENV!=='dragon') return base.apply(this,arguments); const keep=ENV.t, kw=ENV.cur; ENV.t=.73; ENV.cur='clear'; Object.assign(ENV.mix,{cl:.25,dark:0,rain:0,fog:1}); const r=base.apply(this,arguments); ENV.t=keep; ENV.cur=kw;
@@ -14671,4 +14682,114 @@ function chestLidTick(dt){ if(!CHL.size) return; for(const id of [...CHL]){ cons
     if(!want&&md.lidA<0.005){ md.lidA=0; md.lid.rotation.x=0; CHL.delete(id); } } }
 { const base=doorTick; doorTick=function(dt){ base.apply(this,arguments); try{ chestLidTick(dt); }catch(e){} }; }
 for(const c of CATS){ const i=c[1].indexOf(CHEST); if(i>=0&&!c[1].includes(CHESTB)) c[1].splice(i+1,0,CHESTB); }
+// ================= the weapons bench: make weapons, their ammunition and attachments; pick a weapon and adjust it =================
+// It is made at the crafting table (iron on top, the crafting table in the middle, planks for legs).
+function gunBenchBaked(){ if(gunBenchBaked.g) return gunBenchBaked.g; return gunBenchBaked.g=bake(g=>{
+  const steel=PHM(0x7c8188,70), stDk=PHM(0x3c4046,30), leg=PHM(0x2e3135,30), wood=tileMat(7,2,1), blk=PHM(0x1f2124,50), brn=PHM(0x6a4222,14), grn=PHM(0x4a5a2a,12), peg=PHM(0x7a5a38,8), red=PHM(0xa8302a,30);
+  g.add(bx(.96,.05,.86,steel,0,.72,.02)); g.add(bx(.98,.03,.88,stDk,0,.685,.02));
+  for(const [x,z] of [[-.43,-.36],[.43,-.36],[-.43,.4],[.43,.4]]) g.add(bx(.07,.67,.07,leg,x,.335,z));
+  g.add(bx(.86,.03,.76,wood,0,.2,.02)); g.add(bx(.86,.05,.04,leg,0,.55,.4));
+  // the pegboard at the back with a rifle and a pistol on it
+  g.add(bx(.94,.24,.03,peg,0,.86,-.43)); g.add(bx(.5,.04,.02,blk,.02,.9,-.41)); g.add(bx(.18,.016,.02,blk,.34,.905,-.41)); g.add(bx(.12,.06,.02,brn,-.27,.885,-.41)); g.add(bx(.04,.07,.02,blk,.06,.86,-.41));
+  g.add(bx(.12,.03,.02,blk,-.32,.79,-.41)); g.add(bx(.03,.06,.02,blk,-.36,.765,-.41));
+  // on the bench: a rifle being worked on, a vise, a box of rounds, a red toolbox
+  g.add(bx(.44,.06,.08,blk,-.02,.775,.08)); g.add(bx(.26,.022,.022,blk,.33,.78,.08)); g.add(bx(.16,.07,.07,brn,-.32,.77,.08)); g.add(bx(.05,.1,.05,blk,.04,.72+.05,.15)); g.add(bx(.12,.035,.03,stDk,0,.815,.08));
+  g.add(bx(.13,.07,.12,stDk,.38,.78,.3)); g.add(bx(.03,.03,.16,steel,.38,.8,.3));
+  g.add(bx(.18,.09,.12,grn,-.3,.79,.28)); g.add(bx(.18,.015,.12,PHM(0x5a6a3a,10),-.3,.84,.28));
+  g.add(bx(.2,.1,.1,red,.14,.795,-.24)); g.add(bx(.08,.02,.02,stDk,.14,.855,-.24)); }); }
+const GB={tab:'make',cat:'w',sel:0};
+function gbRecipes(){ const seen=new Set(), out=[]; for(const r of RECIPES){ if(r.st!=='g'||seen.has(r.o)||!MATS[r.o]) continue; seen.add(r.o); out.push(r); } return out; }
+function gbCatOf(o){ return o===SMOKE||WEAPON_IDS.includes(o)?'w':ATT_IDS.includes(o)?'p':'a'; }
+function gbMyGuns(){ const out=[]; HOT.forEach((m,i)=>{ if(m&&m!==REMOTE&&MATS[m]&&MATS[m].k===12) out.push({m,i}); });
+  if(GM==='s') for(const k in SV.inv){ const m=+k; if(MATS[m]&&MATS[m].k===12&&bagCount(m)>0&&!out.some(x=>x.m===m)) out.push({m,i:-1}); } return out; }
+function gbRender(){ const L=$('#stList'), card=L.closest('.stCard'); $('#station').classList.add('mccOn'); card.classList.add('mcc','gbCard'); card.classList.remove('mccChest','mccInvMode'); $('#stT').textContent='طاولة الأسلحة'; $('#stNote').textContent='';
+  const sv=GM==='s'; let h=`<div class="gbTabs"><button class="gbT${GB.tab==='make'?' on':''}" data-t="make">صنع</button><button class="gbT${GB.tab==='mod'?' on':''}" data-t="mod">تعديل السلاح</button></div>`;
+  if(GB.tab==='make'){ const all=gbRecipes(), list=all.filter(r=>gbCatOf(r.o)===GB.cat); if(!list.some(r=>r.o===GB.sel)) GB.sel=list.length?list[0].o:0;
+    h+=`<div class="gbCats">${[['w','الأسلحة'],['a','الذخيرة'],['p','القطع']].map(([k,n])=>`<button class="gbC${GB.cat===k?' on':''}" data-c="${k}">${n}</button>`).join('')}</div><div class="gbBody"><div class="mccInv gbList">`;
+    for(const r of list) h+=`<button class="mccS${r.o===GB.sel?' sel':''}${sv&&!canMake(r)?' off':''}" data-o="${r.o}" title="${MATS[r.o].n}">${mccIco(r.o,r.n>1?r.n:0)}</button>`;
+    h+=`</div>`; const r=list.find(x=>x.o===GB.sel);
+    if(r){ const ing=Object.entries(r.i).map(([k,n])=>{ const have=invCount(+k), ok=!sv||have>=n; return `<div class="gbIng${ok?'':' miss'}"><span class="mccS sm">${mccIco(+k,0)}</span><b>${MATS[+k].n}</b><i>×${ar(n)}${sv?` · عندك ${ar(have)}`:''}</i></div>`; }).join('');
+      h+=`<div class="gbInfo"><div class="gbHead"><span class="mccS big">${mccIco(r.o,r.n>1?r.n:0)}</span><div><h3>${MATS[r.o].n}</h3><p>${r.n>1?'يطلع منه '+ar(r.n):''}</p></div></div><div class="gbIngs">${ing}</div><div class="gbBtns"><button class="btn gbMk" data-n="1"${canMake(r,1)?'':' disabled'}>اصنع</button><button class="btn gbMk" data-n="5"${canMake(r,5)?'':' disabled'}>×5</button></div></div>`; }
+    h+=`</div>`; }
+  else { const g=gbMyGuns(); h+=`<p class="gbNote">اختر سلاح وتفتح لك ورشة التركيب: المنظار، كاتم الصوت، القبضة، الليزر، المخزن…</p><div class="mccInv gbList">`;
+    h=h.replace(/<div class="mccInv gbList">$/,'<div class="gbGuns">'); for(const x of g) h+=`<button class="gbGun" data-g="${x.m}" data-i="${x.i}"><span class="mccS sm">${mccIco(x.m,0)}</span><b>${MATS[x.m].n}</b><i>${x.i>=0?'في يدك':'في الحقيبة'}</i></button>`; h+=`</div>`;
+    if(!g.length) h+=`<p class="gbNote">ما عندك سلاح. اصنع واحد من «صنع».</p>`; }
+  L.innerHTML=h;
+  L.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ GB.tab=b.dataset.t; snd.click&&snd.click(); gbRender(); });
+  L.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ GB.cat=b.dataset.c; GB.sel=0; snd.click&&snd.click(); gbRender(); });
+  L.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{ GB.sel=+b.dataset.o; snd.click&&snd.click(); gbRender(); });
+  L.querySelectorAll('.gbMk').forEach(b=>b.onclick=()=>{ const r=gbRecipes().find(x=>x.o===GB.sel); if(r) make(r,+b.dataset.n); });
+  L.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>gbModify(+b.dataset.g,+b.dataset.i)); }
+function gbModify(m,i){ if(i<0){ i=HOT.findIndex((x,k)=>!x&&k<9); if(i<0) i=sel===9||sel===10?0:sel; putInSlot(i,m); } else selectSlot(i);
+  closeStation(); setTimeout(()=>{ if(GUN.def) smithOpen(); else toast('امسك السلاح عشان تعدله'); },80); }
+{ for(const c of CATS){ const i=c[1].indexOf(CRAFT); if(i>=0&&!c[1].includes(GUNB)) c[1].splice(i+1,0,GUNB); } }
+
+// ================= cubes on a wedge's slope: a full block put on the sloped face lies on it, turned with the wedge =================
+// shape 20 lives in the cell above the wedge (in the wedge's own frame), 21 in front of it; drawn flush on the slope
+function wedgeL2W(r,v){ let [X,Y,Z]=v; const tlt=r>>2; if(tlt===1){ Y=-Y; X=-X; } else if(tlt===2){ const t=Y; Y=-Z; Z=t; } for(let i=0;i<(r&3);i++){ const t=X; X=Z; Z=-t; } return [Math.round(X),Math.round(Y),Math.round(Z)]; }
+function tiltPlace(wb,m){ const r=wb.r||0, s=wb.s, n=hit.n; let ln=null;
+  for(const a of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){ const w=wedgeL2W(r,a); if(w[0]===n[0]&&w[1]===n[1]&&w[2]===n[2]){ ln=a; break; } }
+  if(!ln||!(ln[1]===1||ln[2]===1)) return false;   // the wedge's flat faces: an ordinary block
+  for(const [a,sh] of ln[2]===1?[[[0,0,1],21],[[0,1,0],20]]:[[[0,1,0],20],[[0,0,1],21]]){ const d=wedgeL2W(r,a), x=wb.x+d[0]*s, y=wb.y+d[1]*s, z=wb.z+d[2]*s;
+    if(y<0||y+s>HC) continue; const pl=canPut(x,y,z,s); if(!pl||overlapsPlayer([x,y,z],s)) continue;
+    pl.forEach(id=>removeBlock(id)); addBlock(x,y,z,s,m,true,{r,sh}); flushDirty(); snd.place(s,m); return true; }
+  toast('ما فيه مكان للقطعة على الميلان'); return true; }
+
+// ================= smoke grenade: throw it (right click), it pops after a moment and a thick cloud stands for a while;
+// bullets that pass through it punch a tunnel in the smoke that slowly fills back in =================
+const SMK={nades:[],clouds:[],tex:null};
+function smkTex(){ if(SMK.tex) return SMK.tex; const c=document.createElement('canvas'); c.width=c.height=64; const x=c.getContext('2d');
+  const g=x.createRadialGradient(32,32,2,32,32,31); g.addColorStop(0,'rgba(255,255,255,.95)'); g.addColorStop(.55,'rgba(255,255,255,.55)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,64,64);
+  for(let i=0;i<40;i++){ const a=Math.random()*6.283, r=Math.random()*18, rr=4+Math.random()*8; const gg=x.createRadialGradient(32+Math.cos(a)*r,32+Math.sin(a)*r,0,32+Math.cos(a)*r,32+Math.sin(a)*r,rr); gg.addColorStop(0,'rgba(255,255,255,.25)'); gg.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=gg; x.fillRect(0,0,64,64); }
+  return SMK.tex=new THREE.CanvasTexture(c); }
+function smkThrow(){ if(GM==='s'){ if(!invHas(SMOKE,1)) return; invTake(SMOKE,1,true); renderBar(); }
+  const fw=camera.getWorldDirection(new THREE.Vector3()), p=camera.position.clone().addScaledVector(fw,.45); p.y-=.12;
+  const g=new THREE.Group(); const bd=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.13,10),PHM(0x55603f,20)); bd.castShadow=true; g.add(bd);
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.03,10),PHM(0x9aa0a6,60)); cap.position.y=.08; g.add(cap); g.position.copy(p); scene.add(g);
+  SMK.nades.push({g,p,v:fw.clone().multiplyScalar(14).add(new THREE.Vector3(P.vx||0,2.4,P.vz||0)),t:0,rest:false,spin:new THREE.Vector3(Math.random()*9,Math.random()*9,Math.random()*9)});
+  swing=.3; burst({type:'bandpass',freq:700,q:2,dur:.08,gain:.12}); }
+function smkCloud(pos){ const N=300, R=4.4, H=3.1, c={p:pos.clone(),t:0,life:24,fade:6,puffs:[],grp:new THREE.Group(),r:R,h:H}; scene.add(c.grp); const tex=smkTex();
+  for(let i=0;i<N;i++){ let x,y,z; do{ x=Math.random()*2-1; y=Math.random(); z=Math.random()*2-1; }while(x*x+y*y+z*z>1);
+    const mat=new THREE.SpriteMaterial({map:tex,color:0xc2c6c9,transparent:true,opacity:0,depthWrite:false,fog:true}); mat.rotation=Math.random()*6.283; const sp=new THREE.Sprite(mat); sp.position.copy(pos); c.grp.add(sp);
+    c.puffs.push({sp,to:new THREE.Vector3(pos.x+x*R,pos.y+.2+y*H,pos.z+z*R),sz:1.1+Math.random()*.9,del:Math.random()*2.2+Math.hypot(x,y,z)*.8,hole:0,push:new THREE.Vector3(),rs:(Math.random()-.5)*.25,op:.42+Math.random()*.2}); }
+  SMK.clouds.push(c); burst({type:'lowpass',freq:500,q:.7,dur:2.2,gain:.35}); return c; }
+// a bullet from a to b: every puff near the line is cleared and pushed aside; they fill back in over a few seconds
+function smkShot(a,b){ const ab=b.clone().sub(a), L=ab.length(); if(L<1e-3) return; ab.divideScalar(L); const q=new THREE.Vector3();
+  for(const c of SMK.clouds){ if(c.t>c.life+c.fade) continue; const t0=Math.max(0,Math.min(L,c.p.clone().sub(a).dot(ab))); if(a.clone().addScaledVector(ab,t0).distanceTo(c.p)>c.r+c.h+2) continue;
+    for(const f of c.puffs){ const pp=f.sp.position, t=Math.max(0,Math.min(L,q.copy(pp).sub(a).dot(ab))), cl=a.clone().addScaledVector(ab,t), d=pp.distanceTo(cl), R=1.15+f.sz*.25;
+      if(d<R){ const k=1-d/R; f.hole=Math.max(f.hole,Math.min(1,k*1.6)); const away=pp.clone().sub(cl); if(away.lengthSq()<1e-4) away.set(Math.random()-.5,Math.random()-.5,Math.random()-.5); away.normalize(); f.push.addScaledVector(away,k*.55); } } } }
+function smkTick(dt){ if(!SMK.nades.length&&!SMK.clouds.length) return;
+  for(const n of [...SMK.nades]){ n.t+=dt;
+    if(!n.rest){ n.v.y-=9.8*dt; const step=n.v.clone().multiplyScalar(dt), len=step.length();
+      if(len>1e-5){ const d=step.clone().divideScalar(len), h=pick(n.p.x,n.p.y,n.p.z,d.x,d.y,d.z,(len+.04)/C);
+        if(h&&h.t*C<=len+.04){ n.p.addScaledVector(d,Math.max(0,h.t*C-.04)); const nn=h.n||[0,1,0], N=new THREE.Vector3(nn[0],nn[1],nn[2]); const vn=n.v.dot(N); n.v.addScaledVector(N,-1.45*vn).multiplyScalar(.45);
+          if(Math.abs(vn)>1.5) burst({type:'bandpass',freq:1800,q:3,dur:.05,gain:.08}); if(nn[1]>0.5&&n.v.length()<.9){ n.rest=true; n.v.set(0,0,0); } }
+        else n.p.add(step); }
+      n.g.rotation.x+=n.spin.x*dt; n.g.rotation.z+=n.spin.z*dt; }
+    else { n.g.rotation.x+=(Math.PI/2-n.g.rotation.x)*Math.min(1,dt*8); }
+    n.g.position.copy(n.p); if(n.p.y<-200) n.t=99;
+    if(!n.burst&&n.t>1.6&&(n.rest||n.t>4)){ n.cl=smkCloud(n.p.clone()); n.burst=1; }
+    if(n.burst&&n.cl&&n.cl.t<n.cl.life&&Math.random()<dt*30) fxSprite(n.p.x,n.p.y+.08,n.p.z,0xd0d4d6,.18,1.2,{grow:3,op:.5,v:[(Math.random()-.5)*.6,1.4,(Math.random()-.5)*.6],drag:1});
+    if((n.burst&&n.cl&&n.cl.t>n.cl.life)||n.t>90){ scene.remove(n.g); SMK.nades.splice(SMK.nades.indexOf(n),1); } }
+  const light=Math.max(.22,Math.min(1.15,hemiL.intensity*.85+dl.intensity*.55)); let veil=0;
+  for(const c of [...SMK.clouds]){ c.t+=dt; const end=c.life+c.fade; if(c.t>end){ scene.remove(c.grp); c.puffs.forEach(f=>f.sp.material.dispose()); SMK.clouds.splice(SMK.clouds.indexOf(c),1); continue; }
+    const life=c.t<c.life?1:1-(c.t-c.life)/c.fade;
+    for(const f of c.puffs){ const g=Math.max(0,Math.min(1,(c.t-f.del*.5)/2.6)), e=1-Math.pow(1-g,3);
+      f.hole=Math.max(0,f.hole-dt/3.2); f.push.multiplyScalar(Math.max(0,1-dt*.6));
+      f.sp.position.copy(c.p).lerp(f.to,e).add(f.push); f.sp.position.x+=Math.sin(c.t*.3+f.del*3)*.15*e; f.sp.position.y+=c.t*.012*e;
+      const sz=f.sz*(.25+.75*e)*(1+c.t*.012); f.sp.scale.set(sz,sz,1); f.sp.material.rotation+=f.rs*dt;
+      f.sp.material.opacity=f.op*Math.min(1,g*3)*life*(1-f.hole); f.sp.material.color.setRGB(.76*light,.775*light,.79*light); }
+    // the camera inside the cloud: everything goes grey (less where a bullet has just cleared the way)
+    const cp=camera.position, dx=(cp.x-c.p.x)/(c.r*.9), dy=(cp.y-c.p.y-.2)/(c.h*.95), dz=(cp.z-c.p.z)/(c.r*.9), inside=1-Math.min(1,Math.sqrt(dx*dx+Math.max(0,dy)*Math.max(0,dy)+dz*dz));
+    if(inside>0&&c.t>1) veil=Math.max(veil,Math.min(1,inside*2.2)*life*Math.min(1,(c.t-1)/2)); }
+  let el=document.getElementById('smkVeil'); if(veil>0.01){ if(!el){ el=document.createElement('div'); el.id='smkVeil'; el.style.cssText='position:fixed;inset:0;pointer-events:none;background:#b9bdc0'; const hd=document.getElementById('hud'); if(hd&&hd.parentNode) hd.parentNode.insertBefore(el,hd); else document.body.appendChild(el); } el.hidden=false; el.style.opacity=String(Math.min(.93,veil*.95)); el.style.filter=`brightness(${light})`; } else if(el) el.hidden=true; }
+{ const base=doorTick; doorTick=function(dt){ base.apply(this,arguments); try{ smkTick(dt); }catch(e){ console.warn('smoke',e); } }; }
+try{ RECIPES.push(R_(SMOKE,2,{[INGOT]:1,[MCI('بارود')]:1,[COAL]:2},'g')); }catch(e){}
+{ const gc=CATS.find(c=>c[1].some(m=>WEAPON_IDS.includes(m))); if(gc&&!gc[1].includes(SMOKE)) gc[1].push(SMOKE); }
+
+// enemies can't see you through the smoke (they go on to where they last saw you)
+function smkBlocks(ax,ay,az,bx,by,bz){ for(const c of SMK.clouds){ if(c.t<2||c.t>c.life+c.fade*.5) continue; const R=c.r*.8, H=c.h*.8;
+    for(let k=1;k<12;k++){ const t=k/12, x=ax+(bx-ax)*t, y=ay+(by-ay)*t, z=az+(bz-az)*t, dx=(x-c.p.x)/R, dy=(y-c.p.y-.2)/H, dz=(z-c.p.z)/R; if(dy>-.1&&dx*dx+dy*dy+dz*dz<1) return true; } } return false; }
+{ const base=zLOS; zLOS=function(m){ if(SMK.clouds.length&&smkBlocks(m.x,m.y+1.5,m.z,P.x,P.y+1.5,P.z)){ m.losT=.5; return false; } return base.apply(this,arguments); }; }
+
 })();
