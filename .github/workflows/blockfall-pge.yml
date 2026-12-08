@@ -229,27 +229,52 @@ jobs:
         with:
           name: blockfall-pge-windows
           path: dist
-      - name: Publish to games/blockfall/dist
+      - name: Versions made before the versions list (once; skipped when their release is there)
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REPO="${{ github.repository }}"; mkdir -p /tmp/old
+          for c in b633b8b06f7c8e4bf3d87bd7cd338d13a0550e39 214bacc72fb1aed33c8e1a340b7ec9c98702b961 eb15a658d8082d145e9f63ec373d0f6320b146dc 31bc350953c2727e85225bd0843ab13f7ffc470d; do
+            git fetch -q --depth=1 origin "$c" || continue
+            git show "$c:games/blockfall/dist/version.json" > /tmp/old/v.json || continue
+            V=$(node -e 'process.stdout.write(require("/tmp/old/v.json").version)'); F=$(node -e 'process.stdout.write(require("/tmp/old/v.json").file)')
+            if gh release view "blockfall-$V" -R "$REPO" >/dev/null 2>&1; then echo "blockfall-$V is there"; else
+              git show "$c:games/blockfall/dist/$F" > "/tmp/old/$F" && gh release create "blockfall-$V" -R "$REPO" --title "BLOCK I $V" --notes "BLOCK I $V" --target "$c" "/tmp/old/$F" && echo "made blockfall-$V"; fi
+          done
+      - name: Publish to games/blockfall/dist (and keep this version on the game's releases, for the versions list in the game)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           GAME_VER=$(cat dist/game_ver.txt); ENGINE_VER=$(cat dist/engine_ver.txt)
           Z=dist/BLOCKI-PremiumEngine-Windows.zip
           SHA=$(sha256sum "$Z" | cut -d' ' -f1); SIZE=$(stat -c %s "$Z")
-          cp "$Z" /tmp/bf.zip
+          mkdir -p /tmp/rel && cp "$Z" /tmp/rel/BLOCKI-PremiumEngine-Windows.zip
+          # the game version is the original one; a newer build of the same game (runtime fixes) is base-1, base-2, ... so Premium Games updates it
+          VER=$(node -e '
+            const fs = require("fs"); const [base, sha256] = process.argv.slice(1); let old = {}; try { old = JSON.parse(fs.readFileSync("games/blockfall/dist/version.json", "utf8")); } catch (e) {}
+            let ver = base; const m = String(old.version || "").match(/^(.*?)(?:-(\d+))?$/); if (m && m[1] === base) ver = old.sha256 === sha256 ? old.version : base + "-" + ((+m[2] || 0) + 1);
+            process.stdout.write(ver);' "$GAME_VER" "$SHA")
+          REPO="${{ github.repository }}"; TAG="blockfall-$VER"
+          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --title "BLOCK I $VER" --notes "BLOCK I $VER (runtime $ENGINE_VER)" --target "$GITHUB_SHA"
+          gh release upload "$TAG" /tmp/rel/BLOCKI-PremiumEngine-Windows.zip -R "$REPO" --clobber
+          URL="https://github.com/$REPO/releases/download/$TAG/BLOCKI-PremiumEngine-Windows.zip"
           git config user.name "Premium Games bot"; git config user.email "actions@users.noreply.github.com"
           for i in 1 2 3 4 5; do
             git fetch -q origin main && git reset -q --hard origin/main
-            mkdir -p games/blockfall/dist; git rm -q --ignore-unmatch "games/blockfall/dist/*.zip"; cp /tmp/bf.zip games/blockfall/dist/BLOCKI-PremiumEngine-Windows.zip
+            mkdir -p games/blockfall/dist; git rm -q --ignore-unmatch "games/blockfall/dist/*.zip"; cp /tmp/rel/BLOCKI-PremiumEngine-Windows.zip games/blockfall/dist/BLOCKI-PremiumEngine-Windows.zip
             node -e '
-              const fs = require("fs"); const [base, eng, sha256, size] = process.argv.slice(1);
-              let old = {}; try { old = JSON.parse(fs.readFileSync("games/blockfall/dist/version.json", "utf8")); } catch (e) {}
-              // the game version is the original one; a newer build of the same game (runtime fixes) is base-1, base-2, ... so Premium Games updates it
-              let ver = base; const m = String(old.version || "").match(/^(.*?)(?:-(\d+))?$/);
-              if (m && m[1] === base) ver = old.sha256 === sha256 ? old.version : base + "-" + ((+m[2] || 0) + 1);
-              fs.writeFileSync("games/blockfall/dist/version.json", JSON.stringify({ name: "BLOCK I · Premium Engine", version: ver, engine: eng,
-                file: "BLOCKI-PremiumEngine-Windows.zip", zipRoot: "BLOCK I - Premium Engine/", exe: "BLOCK I.exe", sha256, size: +size }, null, 2) + "\n");' "$GAME_VER" "$ENGINE_VER" "$SHA" "$SIZE"
+              const fs = require("fs"); const [ver, base, eng, sha256, size, url] = process.argv.slice(1);
+              const cur = { name: "BLOCK I · Premium Engine", version: ver, engine: eng, file: "BLOCKI-PremiumEngine-Windows.zip", zipRoot: "BLOCK I - Premium Engine/", exe: "BLOCK I.exe", sha256, size: +size };
+              fs.writeFileSync("games/blockfall/dist/version.json", JSON.stringify(cur, null, 2) + "\n");
+              // every version the player can pick in the game (newest first), with what changed in it
+              let L = { versions: [] }; try { L = JSON.parse(fs.readFileSync("games/blockfall/dist/versions.json", "utf8")); } catch (e) {}
+              let notes = []; try { notes = JSON.parse(fs.readFileSync("games/blockfall/NOTES.json", "utf8"))[base] || []; } catch (e) {}
+              L.versions = [Object.assign({}, cur, { url, date: new Date().toISOString().slice(0, 10), notes })].concat((L.versions || []).filter(v => v.version !== ver));
+              fs.writeFileSync("games/blockfall/dist/versions.json", JSON.stringify(L, null, 1) + "\n");' "$VER" "$GAME_VER" "$ENGINE_VER" "$SHA" "$SIZE" "$URL"
             git add games/blockfall/dist
             git diff --cached --quiet && break
-            git commit -q -m "BLOCK I on Premium Engine $GAME_VER (runtime $ENGINE_VER): Windows build" && git push -q origin HEAD:main && break
+            git commit -q -m "BLOCK I on Premium Engine $VER (runtime $ENGINE_VER): Windows build" && git push -q origin HEAD:main && break
             sleep 5
           done

@@ -1,0 +1,74 @@
+{
+ "versions": [
+  {
+   "name": "BLOCK I · Premium Engine",
+   "version": "00.00.96",
+   "engine": "00.20.02",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "c07d830af82ba9b5ca8512a019b99d69470131a14812a21d364c38bcf0920bf3",
+   "size": 42525598,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.00.96/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-08",
+   "notes": [
+    "طاولة الأسلحة: تصنع الأسلحة والذخيرة والقطع وتعدّل سلاحك",
+    "المكعب على وجه المثلث المايل ينحط مايل معه",
+    "القنبلة الدخانية: الرصاص يفتح فيها فتحات، والأعداء ما يشوفونك من خلالها"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
+   "version": "00.00.95",
+   "engine": "00.20.02",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "69b06bcb35ef02595a32d78a10624e3b19370fe53a7f04d440c6fcaa8aaa1bf0",
+   "size": 42518964,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.00.95/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-08",
+   "notes": [
+    "اسم اللعبة الجديد: BLOCK I",
+    "وضع المطور",
+    "الكرافتنج نفس ماينكرافت في الشنطة وطاولة الكرافتنج",
+    "صندوق صغير وصندوق كبير بشاشة ماينكرافت",
+    "ظل الرافعة ما عاد يرجف"
+   ]
+  },
+  {
+   "name": "BLOCKFALL 3001 · Premium Engine",
+   "version": "00.00.94",
+   "engine": "00.20.02",
+   "file": "BLOCKFALL3001-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCKFALL 3001 - Premium Engine/",
+   "exe": "BLOCKFALL 3001.exe",
+   "sha256": "be40f88ee91f463084eec3404715a76bf809e04bdda57e125e569adc7559867e",
+   "size": 42523777,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.00.94/BLOCKFALL3001-PremiumEngine-Windows.zip",
+   "date": "2026-12-08",
+   "notes": [
+    "القائمة الرئيسية ما عادت تطلع آخر لقطة من اللعب",
+    "أغراض الكرياتيف تبقى لما تحوّل سرفايفل",
+    "الدم والجوع والعطش فوق مربعات اليد",
+    "الكرتون والإعلانات رجعت"
+   ]
+  },
+  {
+   "name": "BLOCKFALL 3001 · Premium Engine",
+   "version": "00.00.93",
+   "engine": "00.20.01",
+   "file": "BLOCKFALL3001-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCKFALL 3001 - Premium Engine/",
+   "exe": "BLOCKFALL 3001.exe",
+   "sha256": "fd9e6603906fec87bdac4e479cb05e28194c6515a87e16618536004d8fe3fc54",
+   "size": 42523093,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.00.93/BLOCKFALL3001-PremiumEngine-Windows.zip",
+   "date": "2026-12-07",
+   "notes": [
+    "البناء من المنتصف، وتدوير القطعة، والبناء بالسحب",
+    "تغيير سرفايفل وكرياتيف من الإعدادات وأنت في اللعب"
+   ]
+  }
+ ]
+}

@@ -98,6 +98,8 @@ G.Storage = Storage; G.localStorage = storageProxy(new Storage('localStorage', t
 // ---- navigator, screen, location
 let padsCache = null, padsFrame = -1;
 G.navigator = { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 PremiumEngine/' + H.version, appVersion: '5.0', platform: 'Win32', vendor: 'Premium Engine',
+  // there for WebRTC libraries (PeerJS / webrtc-adapter) to see a Chromium they support; there is no camera or microphone
+  webkitGetUserMedia(c, ok, err) { setTimeout(() => { if (err) err({ name: 'NotSupportedError', message: 'no media devices' }); }, 0); },
   language: 'ar', languages: ['ar', 'en'], hardwareConcurrency: H.cpus, deviceMemory: 8, maxTouchPoints: 0, onLine: true, cookieEnabled: true, doNotTrack: null, pdfViewerEnabled: false, webdriver: false,
   getGamepads() { if (padsFrame !== frameNo) { padsFrame = frameNo; const list = JSON.parse(N.pads()); padsCache = [null, null, null, null]; list.forEach((p, i) => { if (i < 4) padsCache[i] = { id: p.id, index: i, connected: true, mapping: 'standard', timestamp: performance.now(), axes: p.axes, buttons: p.buttons.map(v => ({ pressed: v > .5, touched: v > 0, value: v })), vibrationActuator: { playEffect: (t, o) => { N.rumble(p.index, o.weakMagnitude || 0, o.strongMagnitude || 0, o.duration || 200); return Promise.resolve('complete'); }, reset() {} } }; }); } return padsCache; },
   clipboard: { writeText: t => { N.clipboard(String(t)); return Promise.resolve(); }, readText: () => Promise.resolve(N.clipboard(null)), write: () => Promise.resolve(), read: () => Promise.resolve([]) },

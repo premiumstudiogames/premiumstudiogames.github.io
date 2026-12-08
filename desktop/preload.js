@@ -30,6 +30,7 @@ if (ok) {
     fullscreen: on => ipcRenderer.invoke('ps:fullscreen', !!on),
     screenshots: gid => ipcRenderer.invoke('ps:screenshots', gid),
     verify: id => ipcRenderer.invoke('ps:verify', id),
+    setAuto: (id, on) => ipcRenderer.invoke('ps:autoupdate', id, !!on),
     shareGame: id => ipcRenderer.invoke('ps:shareGame', id),
     myWorlds: () => ipcRenderer.invoke('ps:myWorlds'),
     workshopUpload: (w, t, d) => ipcRenderer.invoke('ps:workshopUpload', w, t, d),

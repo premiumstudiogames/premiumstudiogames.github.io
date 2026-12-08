@@ -1,3 +1,4 @@
+#include <cstdlib>
 // Premium Web Runtime: the window, input events, GL contexts, pictures, the frame loop's native half, and the module.
 #include "pw.h"
 #include <SDL.h>
@@ -107,7 +108,9 @@ PW_FN(init) { PW_ARGS(6)
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1); SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8); SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-  Uint32 fl = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) | (B(env, a[5]) && !full ? SDL_WINDOW_MAXIMIZED : 0);
+  // PW_HIDDEN=1: no window on screen (a game's server running in the background on this PC)
+  const char* hidEnv = getenv("PW_HIDDEN"); const bool hidden = hidEnv && hidEnv[0] == '1';
+  Uint32 fl = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (hidden ? SDL_WINDOW_HIDDEN : ((full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) | (B(env, a[5]) && !full ? SDL_WINDOW_MAXIMIZED : 0)));
   g_win = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w > 0 ? w : 1280, h > 0 ? h : 720, fl);
   if (g_win) SDL_SetWindowMinimumSize(g_win, std::min(800, w > 0 ? w : 800), std::min(500, h > 0 ? h : 500));
   if (!g_win) { logLine(std::string("window: ") + SDL_GetError()); return boolean(env, false); }

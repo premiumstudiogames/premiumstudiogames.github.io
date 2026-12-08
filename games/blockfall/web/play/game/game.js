@@ -3537,7 +3537,7 @@ const ENGSND={
 const SFX={ctx:null,master:null,noise:null,vol:settings.vol??0.8,loops:{}};
 function audioInit(){
   if(SFX.ctx){ if(SFX.ctx.state==='suspended') SFX.ctx.resume(); return; }
-  try{ const A=window.AudioContext||window.webkitAudioContext; if(!A) return; const c=new A(); SFX.ctx=c;
+  try{ const A=window.AudioContext||window.webkitAudioContext; if(!A||window.__HL) return; const c=new A(); SFX.ctx=c;
     SFX.master=c.createGain(); SFX.master.gain.value=SFX.vol; SFX.master.connect(c.destination);
     const buf=c.createBuffer(1,c.sampleRate*2,c.sampleRate), d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; SFX.noise=buf;
     startLoops(); }catch(e){ SFX.ctx=null; }
@@ -4236,7 +4236,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.96';
+const NET_VER='00.00.97';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -14791,5 +14791,170 @@ try{ RECIPES.push(R_(SMOKE,2,{[INGOT]:1,[MCI('بارود')]:1,[COAL]:2},'g')); }
 function smkBlocks(ax,ay,az,bx,by,bz){ for(const c of SMK.clouds){ if(c.t<2||c.t>c.life+c.fade*.5) continue; const R=c.r*.8, H=c.h*.8;
     for(let k=1;k<12;k++){ const t=k/12, x=ax+(bx-ax)*t, y=ay+(by-ay)*t, z=az+(bz-az)*t, dx=(x-c.p.x)/R, dy=(y-c.p.y-.2)/H, dz=(z-c.p.z)/R; if(dy>-.1&&dx*dx+dy*dy+dz*dz<1) return true; } } return false; }
 { const base=zLOS; zLOS=function(m){ if(SMK.clouds.length&&smkBlocks(m.x,m.y+1.5,m.z,P.x,P.y+1.5,P.z)){ m.losT=.5; return false; } return base.apply(this,arguments); }; }
+
+// ================= THE START SCREEN: play · versions · servers · news =================
+// It opens when the game starts (over the main menu), and from the main menu's «السيرفرات والإصدارات».
+// Versions: picking one closes the game, Premium Games puts that version in and opens it. Servers: your servers, made and run
+// on this PC (in the background, even after you close the game, until you stop it), their team, code, bans and world.
+const SB={tab:'play',view:'list',id:null,vinfo:null,mine:null,pub:null,loc:null,acc:null,busy:false,err:''};
+const sbT=()=>{ try{ return window.TVDESK||null; }catch(e){ return null; } };
+const sbEsc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const sbV=async p=>{ const r=await p; if(!r||r.ok===false) throw new Error(r&&r.err||'صار خطأ'); return 'v' in r?r.v:r; };
+const SB_ROLE={owner:'المالك',admin:'مدير',mod:'مشرف',member:'عضو'};
+{ const css=document.createElement('style'); css.textContent=`
+#sb{position:fixed;inset:0;z-index:58;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);direction:rtl}
+#sb[hidden]{display:none!important}
+#sb .sbCard{width:min(900px,96vw);height:min(600px,94vh);display:flex;flex-direction:column;background:#c6c6c6;color:#3f3f3f;border:3px solid #000;box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555;font:600 15px var(--body)}
+#sb .sbHead{display:flex;align-items:center;gap:12px;padding:12px 16px 0}
+#sb .sbLogo{font:900 30px 'Pixelify Sans',var(--display);color:#2b2b2b;letter-spacing:.06em;margin-inline-end:auto;direction:ltr}
+#sb .sbTabs{display:flex;gap:6px;padding:10px 16px 0}
+#sb .sbTab{font:800 15px var(--body);padding:7px 16px;border:2px solid #000;background:#c6c6c6;color:#3f3f3f;box-shadow:inset 2px 2px 0 #fff,inset -2px -2px 0 #8b8b8b;cursor:pointer}
+#sb .sbTab.on{background:#4a4d52;color:#fff;box-shadow:inset 2px 2px 0 #2a2c30,inset -2px -2px 0 #6a6e74}
+#sb .sbBody{flex:1;overflow-y:auto;margin:10px 16px;padding:12px;background:#8b8b8b;border:2px solid #000;box-shadow:inset 2px 2px 0 #555,inset -2px -2px 0 #fff;color:#fff}
+#sb .sbFoot{padding:0 16px 10px;font:600 12px var(--body);color:#444;display:flex;gap:14px}
+#sb .sbBtn{font:800 15px var(--body);padding:7px 14px;border:2px solid #000;background:#7d7d7d;color:#fff;text-shadow:1px 1px 0 #333;box-shadow:inset 2px 2px 0 #b5b5b5,inset -2px -3px 0 #4a4a4a;cursor:pointer;white-space:nowrap}
+#sb .sbBtn:disabled{opacity:.45;cursor:default}#sb .sbBtn.go{background:#3f8f2f;box-shadow:inset 2px 2px 0 #7fd06a,inset -2px -3px 0 #24561b}#sb .sbBtn.red{background:#a0302a;box-shadow:inset 2px 2px 0 #e07a74,inset -2px -3px 0 #5a1a16}
+#sb .sbBtn.big{font-size:22px;padding:14px 40px}
+#sb h3{margin:4px 0 8px;font:800 17px var(--body);color:#fff;text-shadow:1px 1px 0 #333}
+#sb .sbRow{display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;background:#6f6f6f;border:2px solid #000;box-shadow:inset 2px 2px 0 #9a9a9a,inset -2px -2px 0 #4a4a4a}
+#sb .sbRow .sbMain{flex:1;min-width:0}#sb .sbRow b{display:block;font:800 15px var(--body)}#sb .sbRow small{display:block;opacity:.85;font:600 12px var(--body)}
+#sb .sbTag{display:inline-block;font:700 11px var(--body);padding:1px 6px;margin-inline-start:6px;background:#ffd23a;color:#000;border:1px solid #000}
+#sb .sbTag.on{background:#5fd35f}#sb .sbTag.gray{background:#c9c9c9}
+#sb .sbNote{margin:6px 0 10px;font:600 13px var(--body);color:#f2f2f2}#sb .sbErr{color:#ffb0a8;font:700 13px var(--body);margin:6px 0}
+#sb .sbForm{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin-bottom:10px}
+#sb input,#sb select,#sb textarea{font:600 14px var(--body);padding:6px 8px;background:#1d1f23;color:#fff;border:2px solid #000;box-sizing:border-box;width:100%}
+#sb .sbLine{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}#sb .sbLine input,#sb .sbLine select{width:auto;flex:1;min-width:120px}
+#sb .sbSec{margin-bottom:14px;padding-bottom:10px;border-bottom:2px solid #6a6a6a}
+#sb .sbCode{font:900 24px 'Pixelify Sans',monospace;letter-spacing:.18em;direction:ltr;background:#1d1f23;padding:4px 12px;border:2px solid #000;display:inline-block}
+#sb .sbNews li{margin:3px 0}#sb .sbPlay{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;height:100%}
+#sb .sbInfo{display:grid;grid-template-columns:auto auto;gap:4px 16px;font:700 14px var(--body)}#sb .sbInfo span{opacity:.8}`; document.head.appendChild(css); }
+function sbEl(){ let el=document.getElementById('sb'); if(el) return el; el=document.createElement('div'); el.id='sb'; el.hidden=true;
+  el.innerHTML=`<div class="sbCard"><div class="sbHead"><div class="sbLogo">BLOCK I</div><button class="sbBtn" data-sbx>إغلاق</button></div>
+    <div class="sbTabs">${[['play','العب'],['ver','الإصدارات'],['srv','السيرفرات'],['news','الأخبار']].map(([k,n])=>`<button class="sbTab" data-sbt="${k}">${n}</button>`).join('')}</div>
+    <div class="sbBody"></div><div class="sbFoot"></div></div>`;
+  document.body.appendChild(el);
+  el.querySelector('[data-sbx]').onclick=sbClose; el.querySelectorAll('[data-sbt]').forEach(b=>b.onclick=()=>{ SB.tab=b.dataset.sbt; SB.view='list'; SB.err=''; try{ snd.click&&snd.click(); }catch(e){} sbDraw(); if(SB.tab==='srv') sbLoadSrv(); if((SB.tab==='ver'||SB.tab==='news')&&!SB.vinfo) sbLoadVer(); });
+  el.addEventListener('pointerdown',e=>{ if(e.target===el) sbClose(); });
+  return el; }
+function sbOpen(tab){ if(window.__HL) return; const el=sbEl(); SB.tab=tab||'play'; SB.view='list'; SB.err=''; el.hidden=false; if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){}
+  sbDraw(); sbAcc(); if(SB.tab==='srv') sbLoadSrv(); if(!SB.vinfo) sbLoadVer(); }
+function sbClose(){ const el=document.getElementById('sb'); if(el) el.hidden=true; }
+async function sbAcc(){ const T=sbT(); try{ SB.acc=T&&T.ps?await sbV(T.ps.account()):null; }catch(e){ SB.acc=null; } sbFoot(); }
+function sbFoot(){ const f=document.querySelector('#sb .sbFoot'); if(!f) return; const cur=(SB.vinfo&&SB.vinfo.current)||NET_VER;
+  f.innerHTML=`<span>الإصدار: <b dir="ltr">${sbEsc(cur)}</b></span><span>الحساب: <b>${SB.acc&&SB.acc.signedIn?sbEsc(SB.acc.username):'مو مسجّل'}</b></span>${SB.loc?`<span>سيرفر شغال على جهازك: <b>${sbEsc(SB.loc.name||'')}</b></span>`:''}`; }
+async function sbLoadVer(){ const T=sbT(); if(!T||!T.versions){ SB.vinfo={list:[],err:'الإصدارات من تطبيق Premium Games',current:NET_VER,auto:true,app:false}; sbDraw(); return; }
+  try{ SB.vinfo=await T.versions.info(); }catch(e){ SB.vinfo={list:[],err:e.message,current:NET_VER,auto:true,app:false}; } if(!SB.vinfo.current) SB.vinfo.current=NET_VER; sbDraw(); }
+async function sbLoadSrv(){ const T=sbT(); if(!T||!T.srv){ SB.err='السيرفرات تشتغل من نسخة الكمبيوتر'; sbDraw(); return; }
+  SB.err=''; SB.mine=null; SB.pub=null; sbDraw();
+  try{ SB.loc=T.srv.local?await T.srv.local():null; }catch(e){ SB.loc=null; }
+  try{ SB.mine=await sbV(T.srv.mine()); }catch(e){ SB.mine=[]; SB.err=e.message; }
+  try{ const all=await sbV(T.srv.list()); SB.pub=all.filter(s=>s.public&&!SB.mine.some(m=>m.id===s.id)); }catch(e){ SB.pub=[]; }
+  sbFoot(); sbDraw(); }
+function sbDraw(){ const el=sbEl(), B=el.querySelector('.sbBody'); el.querySelectorAll('[data-sbt]').forEach(b=>b.classList.toggle('on',b.dataset.sbt===SB.tab)); sbFoot();
+  if(SB.tab==='play') return sbPlay(B); if(SB.tab==='ver') return sbVer(B); if(SB.tab==='news') return sbNews(B); return SB.view==='new'?sbNew(B):SB.view==='edit'?sbEdit(B):sbSrv(B); }
+function sbPlay(B){ const ed=window.TV_EDITION||'';
+  B.innerHTML=`<div class="sbPlay"><button class="sbBtn go big" data-play>العب</button><div class="sbInfo"><span>الإصدار</span><b dir="ltr">${sbEsc((SB.vinfo&&SB.vinfo.current)||NET_VER)}</b><span>النسخة</span><b>${ed==='dev'?'المطور':ed==='gold'?'Gold':ed==='demo'?'Demo':'Standard'}</b><span>الحساب</span><b>${SB.acc&&SB.acc.signedIn?sbEsc(SB.acc.username):'مو مسجّل'}</b></div>
+    <div class="sbLine"><button class="sbBtn" data-go="srv">السيرفرات</button><button class="sbBtn" data-go="ver">الإصدارات</button><button class="sbBtn" data-go="news">الأخبار</button></div></div>`;
+  B.querySelector('[data-play]').onclick=()=>{ try{ snd.click&&snd.click(); }catch(e){} sbClose(); };
+  B.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>el_tab(b.dataset.go)); }
+function el_tab(t){ const b=document.querySelector(`#sb [data-sbt="${t}"]`); if(b) b.click(); }
+function sbVer(B){ const V=SB.vinfo; if(!V){ B.innerHTML='<p class="sbNote">جارٍ جلب الإصدارات…</p>'; return; }
+  const list=V.list||[], latest=list[0]&&list[0].version, cur=V.current;
+  let h=`<div class="sbRow"><div class="sbMain"><b>التحديث التلقائي</b><small>${V.auto?'اللعبة تتحدّث لحالها لآخر إصدار':'اللعبة تبقى على الإصدار اللي اخترته'}</small></div><button class="sbBtn${V.auto?'':' go'}" data-auto>${V.auto?'وقّفه':'شغّله'}</button></div>`;
+  if(!V.app) h+=`<p class="sbNote">تغيير الإصدار يشتغل لما تفتح اللعبة من تطبيق Premium Games.</p>`;
+  if(V.err) h+=`<p class="sbErr">${sbEsc(V.err)}</p>`;
+  for(const v of list){ const isCur=v.version===cur, isNew=v.version===latest;
+    h+=`<div class="sbRow"><div class="sbMain"><b dir="ltr" style="text-align:right">${sbEsc(v.version)}${isNew?'<span class="sbTag on">الأحدث</span>':''}${isCur?'<span class="sbTag">اللي تلعبه</span>':''}</b><small>${sbEsc(v.date||'')}${v.notes&&v.notes.length?' · '+sbEsc(v.notes.slice(0,2).join(' · ')):''}</small></div><button class="sbBtn${isCur?'':' go'}" data-v="${sbEsc(v.version)}"${isCur||!V.app?' disabled':''}>${isCur?'شغّالة':'العب هذي'}</button></div>`; }
+  if(!list.length&&!V.err) h+='<p class="sbNote">ما فيه إصدارات.</p>';
+  B.innerHTML=h;
+  B.querySelector('[data-auto]').onclick=async()=>{ const T=sbT(); try{ await sbV(T.versions.auto(!V.auto)); V.auto=!V.auto; toast(V.auto?'التحديث التلقائي شغّال':'وقّفت التحديث التلقائي'); }catch(e){ toast(e.message); } sbDraw(); };
+  B.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{ const v=b.dataset.v, isNew=v===latest;
+    if(!confirm(`اللعبة بتتسكر وترجع تفتح بالإصدار ${v}.`+(isNew?'':'\nالتحديث التلقائي بيوقف عشان تبقى على هذا الإصدار.')+'\nالعوالم اللي لعبتها في إصدار أحدث ممكن ما تشتغل صح في إصدار أقدم.')) return;
+    b.disabled=true; b.textContent='يجهّز…'; try{ save(); }catch(e){} try{ saveSettings(); }catch(e){} try{ await sbV(sbT().versions.pick(v,isNew)); toast('اللعبة تتسكر وترجع بالإصدار '+v); }catch(e){ toast(e.message); b.disabled=false; b.textContent='العب هذي'; } }); }
+function sbNews(B){ const V=SB.vinfo; if(!V){ B.innerHTML='<p class="sbNote">جارٍ جلب الأخبار…</p>'; return; }
+  const list=(V.list||[]).filter(v=>v.notes&&v.notes.length); if(!list.length){ B.innerHTML=`<p class="sbNote">${V.err?sbEsc(V.err):'ما فيه أخبار للحين.'}</p>`; return; }
+  B.innerHTML=list.map(v=>`<div class="sbSec"><h3 dir="ltr" style="text-align:right">${sbEsc(v.version)} <small style="opacity:.75;font-size:12px">${sbEsc(v.date||'')}</small></h3><ul class="sbNews">${v.notes.map(n=>`<li>${sbEsc(n)}</li>`).join('')}</ul></div>`).join(''); }
+function sbSrvRow(s,mine){ const here=SB.loc&&SB.loc.id===s.id, P=s.perms||{};
+  const st=s.online?`شغال عند ${sbEsc(s.host.name)} · ${s.host.players}/${s.max} لاعب`:'مو شغال الحين';
+  let btns=''; if(s.online) btns+=`<button class="sbBtn go" data-join="${s.id}">ادخل</button>`;
+  if(mine&&!s.online&&P.start&&!SB.loc) btns+=`<button class="sbBtn go" data-start="${s.id}">شغّله على جهازي</button>`;
+  if(here) btns+=`<button class="sbBtn red" data-stop>أوقفه</button>`;
+  if(mine&&(P.settings||P.members||P.ban||P.del||P.world)) btns+=`<button class="sbBtn" data-edit="${s.id}">إدارة</button>`;
+  if(mine&&s.myRole&&s.myRole!=='owner') btns+=`<button class="sbBtn" data-leave="${s.id}">اطلع منه</button>`;
+  return `<div class="sbRow"><div class="sbMain"><b>${sbEsc(s.name)}${s.online?'<span class="sbTag on">شغال</span>':'<span class="sbTag gray">طافي</span>'}${here?'<span class="sbTag">على جهازك</span>':''}${s.myRole?`<span class="sbTag gray">${SB_ROLE[s.myRole]||''}</span>`:''}</b><small>${s.mode==='c'?'إبداعي':'نجاة'} · صاحبه ${sbEsc(s.owner)} · ${st}${s.public?'':' · خاص'}</small></div>${btns}</div>`; }
+function sbSrv(B){ let h='';
+  if(SB.acc&&!SB.acc.signedIn) h+='<p class="sbErr">سجّل دخولك في تطبيق Premium Games وافتح اللعبة منه عشان تستخدم السيرفرات.</p>';
+  if(SB.loc) h+=`<div class="sbRow"><div class="sbMain"><b>${sbEsc(SB.loc.name||'سيرفر')} شغال على جهازك${SB.loc.stopping?' · يوقف…':''}</b><small>يبقى شغال حتى لو سكّرت اللعبة، لين توقفه.</small></div><button class="sbBtn red" data-stop${SB.loc.stopping?' disabled':''}>أوقفه</button></div>`;
+  h+=`<div class="sbLine"><h3 style="flex:1;margin:0">سيرفراتك</h3><button class="sbBtn go" data-new>+ سيرفر جديد</button><button class="sbBtn" data-reload>تحديث</button></div>`;
+  if(SB.err) h+=`<p class="sbErr">${sbEsc(SB.err)}</p>`;
+  if(!SB.mine) h+='<p class="sbNote">جارٍ جلب السيرفرات…</p>'; else if(!SB.mine.length) h+='<p class="sbNote">ما عندك سيرفرات. سوّ واحد واعزم أصحابك.</p>'; else h+=SB.mine.map(s=>sbSrvRow(s,true)).join('');
+  h+='<h3 style="margin-top:14px">سيرفرات عامة</h3>'; if(!SB.pub) h+='<p class="sbNote">…</p>'; else if(!SB.pub.length) h+='<p class="sbNote">ما فيه سيرفرات عامة شغالة.</p>'; else h+=SB.pub.map(s=>sbSrvRow(s,false)).join('');
+  h+=`<div class="sbLine" style="margin-top:12px"><input id="sbCodeIn" placeholder="عندك كود سيرفر؟ اكتبه هنا" maxlength="12" dir="ltr"><button class="sbBtn go" data-code>ادخل بالكود</button></div>`;
+  B.innerHTML=h; sbSrvWire(B); }
+function sbJoin(code){ sbClose(); try{ show('#pNet'); }catch(e){} netJoin(code,''); }
+function sbSrvWire(B){ const T=sbT();
+  const all=[...(SB.mine||[]),...(SB.pub||[])], byId=id=>all.find(s=>s.id===id);
+  B.querySelectorAll('[data-join]').forEach(b=>b.onclick=()=>{ const s=byId(b.dataset.join); if(s) sbJoin(s.code); });
+  B.querySelectorAll('[data-start]').forEach(b=>b.onclick=async()=>{ b.disabled=true; b.textContent='يشتغل…'; try{ await sbV(T.srv.start(b.dataset.start,NET_VER)); toast('السيرفر اشتغل على جهازك'); }catch(e){ toast(e.message); } sbLoadSrv(); });
+  B.querySelectorAll('[data-stop]').forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await T.srv.stop(); toast('السيرفر يحفظ العالم ويوقف…'); }catch(e){ toast(e.message); } setTimeout(sbLoadSrv,1200); });
+  B.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{ SB.view='edit'; SB.id=b.dataset.edit; SB.s=null; sbDraw(); sbLoadOne(); });
+  B.querySelectorAll('[data-leave]').forEach(b=>b.onclick=async()=>{ if(!confirm('تطلع من فريق هذا السيرفر؟')) return; try{ const me=SB.acc; const s=byId(b.dataset.leave); const m=s&&s.members.find(x=>x.name===(me&&me.username)); await sbV(T.srv.removeMember(b.dataset.leave,m?m.uid:'')); }catch(e){ toast(e.message); } sbLoadSrv(); });
+  const n=B.querySelector('[data-new]'); if(n) n.onclick=()=>{ SB.view='new'; sbDraw(); };
+  const r=B.querySelector('[data-reload]'); if(r) r.onclick=sbLoadSrv;
+  const c=B.querySelector('[data-code]'); if(c) c.onclick=()=>{ const v=(B.querySelector('#sbCodeIn').value||'').trim(); if(v) sbJoin(v); }; }
+function sbNew(B){ B.innerHTML=`<h3>سيرفر جديد</h3><div class="sbForm"><label>الاسم</label><input id="sbN" maxlength="32" placeholder="سيرفر ${sbEsc(SB.acc&&SB.acc.username||'')}"><label>الوصف</label><input id="sbD" maxlength="160">
+    <label>الوضع</label><select id="sbM"><option value="s">نجاة (سرفايفل)</option><option value="c">إبداعي (كرياتيف)</option></select><label>أقصى عدد لاعبين</label><input id="sbX" type="number" min="2" max="20" value="8">
+    <label>يظهر للكل</label><select id="sbP"><option value="1">عام: يظهر في السيرفرات العامة</option><option value="0">خاص: بالكود بس</option></select></div>
+    <p class="sbNote">السيرفر يشتغل على جهازك. لما تشغّله يقعد شغال في الخلفية حتى لو سكّرت اللعبة، وأصحابك يدخلون بالكود أو من السيرفرات العامة.</p>
+    <div class="sbLine"><button class="sbBtn go" data-mk>سوّ السيرفر</button><button class="sbBtn" data-back>رجوع</button></div><p class="sbErr" id="sbE"></p>`;
+  B.querySelector('[data-back]').onclick=()=>{ SB.view='list'; sbDraw(); };
+  B.querySelector('[data-mk]').onclick=async e=>{ const b=e.target; b.disabled=true; try{ const s=await sbV(sbT().srv.create({name:B.querySelector('#sbN').value,desc:B.querySelector('#sbD').value,mode:B.querySelector('#sbM').value,max:+B.querySelector('#sbX').value||8,public:B.querySelector('#sbP').value==='1'}));
+      toast('✓ انسوّى السيرفر «'+s.name+'»'); SB.view='edit'; SB.id=s.id; SB.s=s; sbDraw(); }catch(er){ B.querySelector('#sbE').textContent=er.message; b.disabled=false; } }; }
+async function sbLoadOne(){ try{ SB.s=await sbV(sbT().srv.get(SB.id)); }catch(e){ SB.s={err:e.message}; } sbDraw(); }
+function sbEdit(B){ const s=SB.s; if(!s){ B.innerHTML='<p class="sbNote">جارٍ جلب السيرفر…</p>'; return; } if(s.err){ B.innerHTML=`<p class="sbErr">${sbEsc(s.err)}</p><button class="sbBtn" data-back>رجوع</button>`; B.querySelector('[data-back]').onclick=()=>{ SB.view='list'; sbLoadSrv(); }; return; }
+  const P=s.perms||{}, here=SB.loc&&SB.loc.id===s.id, me=SB.acc&&SB.acc.username; let h=`<div class="sbLine"><h3 style="flex:1;margin:0">${sbEsc(s.name)}</h3>`;
+  if(s.online) h+=`<button class="sbBtn go" data-join>ادخل</button>`; else if(P.start&&!SB.loc) h+=`<button class="sbBtn go" data-start>شغّله على جهازي</button>`; if(here) h+=`<button class="sbBtn red" data-stop>أوقفه</button>`;
+  h+=`<button class="sbBtn" data-back>رجوع</button></div><p class="sbNote">${s.online?`شغال عند ${sbEsc(s.host.name)} · ${s.host.players}/${s.max} لاعب`:'مو شغال الحين'} · ${s.mode==='c'?'إبداعي':'نجاة'} · العالم ${s.worldSize?Math.max(1,Math.round(s.worldSize/1024))+' ك.ب':'جديد'}</p>`;
+  h+=`<div class="sbSec"><h3>كود الدخول</h3><div class="sbLine"><span class="sbCode">${sbEsc(s.code.slice(0,4))} ${sbEsc(s.code.slice(4))}</span>${P.settings?'<button class="sbBtn" data-newcode>كود جديد</button>':''}</div><p class="sbNote">أصحابك يكتبونه في «ادخل بالكود» وهو شغال.</p></div>`;
+  if(P.settings) h+=`<div class="sbSec"><h3>الإعدادات</h3><div class="sbForm"><label>الاسم</label><input id="esN" maxlength="32" value="${sbEsc(s.name)}"><label>الوصف</label><input id="esD" maxlength="160" value="${sbEsc(s.desc)}">
+    <label>الوضع</label><select id="esM"><option value="s"${s.mode!=='c'?' selected':''}>نجاة</option><option value="c"${s.mode==='c'?' selected':''}>إبداعي</option></select><label>أقصى عدد</label><input id="esX" type="number" min="2" max="20" value="${s.max}">
+    <label>الظهور</label><select id="esP"><option value="1"${s.public?' selected':''}>عام</option><option value="0"${s.public?'':' selected'}>خاص</option></select></div><button class="sbBtn go" data-save>احفظ</button></div>`;
+  if(P.world){ const ws=(WLD.list||[]).filter(w=>w&&w.id&&!String(w.id).startsWith('__')&&!w.srv);
+    h+=`<div class="sbSec"><h3>العالم</h3><p class="sbNote">تقدر تحط واحد من عوالمك في السيرفر (السيرفر لازم يكون طافي).</p><div class="sbLine"><select id="esW">${ws.map(w=>`<option value="${sbEsc(w.id)}">${sbEsc(w.name)}</option>`).join('')||'<option value="">ما عندك عوالم</option>'}</select><button class="sbBtn" data-world${ws.length&&!s.online?'':' disabled'}>انقله للسيرفر</button></div></div>`; }
+  h+=`<div class="sbSec"><h3>الفريق (${s.members.length})</h3>`;
+  for(const m of s.members){ const canRole=P.roles&&m.role!=='owner'&&(s.myRole==='owner'||m.role!=='admin'), canKick=P.members&&m.role!=='owner'&&(s.myRole==='owner'||m.role!=='admin')&&m.name!==me;
+    h+=`<div class="sbRow"><div class="sbMain"><b>${sbEsc(m.name)}${m.name===me?'<span class="sbTag gray">أنت</span>':''}</b></div>${canRole?`<select data-role="${sbEsc(m.uid)}" style="width:auto">${['admin','mod','member'].filter(r=>r!=='admin'||s.myRole==='owner').map(r=>`<option value="${r}"${m.role===r?' selected':''}>${SB_ROLE[r]}</option>`).join('')}</select>`:`<span class="sbTag gray">${SB_ROLE[m.role]||m.role}</span>`}${canKick?`<button class="sbBtn red" data-kick="${sbEsc(m.uid)}">شيله</button>`:''}</div>`; }
+  if(P.members) h+=`<div class="sbLine"><input id="esU" placeholder="اسم المستخدم" dir="ltr" maxlength="20"><select id="esR" style="flex:0">${['member','mod',...(s.myRole==='owner'?['admin']:[])].map(r=>`<option value="${r}">${SB_ROLE[r]}</option>`).join('')}</select><button class="sbBtn go" data-add>أضف للفريق</button></div>`;
+  h+='</div>';
+  if(P.ban) h+=`<div class="sbSec"><h3>المحظورين</h3>${(s.bans||[]).map(n=>`<div class="sbRow"><div class="sbMain"><b dir="ltr" style="text-align:right">${sbEsc(n)}</b></div><button class="sbBtn" data-unban="${sbEsc(n)}">فك الحظر</button></div>`).join('')||'<p class="sbNote">ما فيه أحد محظور.</p>'}<div class="sbLine"><input id="esB" placeholder="اسم اللاعب" dir="ltr" maxlength="20"><button class="sbBtn red" data-ban>احظره</button></div></div>`;
+  if(s.myRole==='owner'){ const others=s.members.filter(m=>m.role!=='owner'); h+=`<div class="sbSec"><h3>نقل الملكية</h3><div class="sbLine"><select id="esT">${others.map(m=>`<option value="${sbEsc(m.uid)}">${sbEsc(m.name)}</option>`).join('')||'<option value="">لازم يكون فيه عضو ثاني بالفريق</option>'}</select><button class="sbBtn" data-transfer${others.length?'':' disabled'}>انقل الملكية</button></div></div>`; }
+  if(P.del) h+=`<div class="sbSec" style="border:0"><button class="sbBtn red" data-del>احذف السيرفر</button></div>`;
+  h+='<p class="sbErr" id="esE"></p>'; B.innerHTML=h;
+  const T=sbT().srv, err=t=>{ const e=B.querySelector('#esE'); if(e) e.textContent=t; else toast(t); };
+  const act=async(f,okMsg)=>{ try{ const r=await f(); if(r&&r.id) SB.s=r; else await sbLoadOne(); if(okMsg) toast(okMsg); sbDraw(); }catch(e){ err(e.message); } };
+  const q=k=>B.querySelector(k), on=(k,f)=>{ const b=q(k); if(b) b.onclick=f; };
+  on('[data-back]',()=>{ SB.view='list'; sbLoadSrv(); });
+  on('[data-join]',()=>sbJoin(s.code));
+  on('[data-start]',async e=>{ e.target.disabled=true; e.target.textContent='يشتغل…'; try{ await sbV(T.start(s.id,NET_VER)); toast('السيرفر اشتغل على جهازك'); try{ SB.loc=await T.local(); }catch(er){} }catch(er){ err(er.message); } sbLoadOne(); });
+  on('[data-stop]',async()=>{ try{ await T.stop(); toast('السيرفر يحفظ العالم ويوقف…'); }catch(er){} setTimeout(async()=>{ try{ SB.loc=await T.local(); }catch(er){} sbLoadOne(); },1500); });
+  on('[data-newcode]',()=>act(()=>sbV(T.newCode(s.id)),'✓ كود جديد'));
+  on('[data-save]',()=>act(()=>sbV(T.settings(s.id,{name:q('#esN').value,desc:q('#esD').value,mode:q('#esM').value,max:+q('#esX').value||8,public:q('#esP').value==='1'})),'✓ انحفظت الإعدادات'));
+  on('[data-world]',()=>{ const id=q('#esW').value; if(!id) return; const json=localStorage.getItem('qitaa-w-'+id); if(!json){ err('هذا العالم ما له حفظ'); return; } if(!confirm('عالم السيرفر الحالي بينمسح ويحل مكانه هذا العالم. أكيد؟')) return; act(()=>sbV(T.importWorld(s.id,json)),'✓ انتقل العالم للسيرفر'); });
+  B.querySelectorAll('[data-role]').forEach(sl=>sl.onchange=()=>act(()=>sbV(T.role(s.id,sl.dataset.role,sl.value)),'✓ تغيّرت الرتبة'));
+  B.querySelectorAll('[data-kick]').forEach(b=>b.onclick=()=>{ if(confirm('تشيله من الفريق؟')) act(()=>sbV(T.removeMember(s.id,b.dataset.kick)),'✓ انشال من الفريق'); });
+  on('[data-add]',()=>act(()=>sbV(T.add(s.id,q('#esU').value,q('#esR').value)),'✓ انضاف للفريق'));
+  B.querySelectorAll('[data-unban]').forEach(b=>b.onclick=()=>act(()=>sbV(T.ban(s.id,b.dataset.unban,false)),'✓ انفك الحظر'));
+  on('[data-ban]',()=>{ const n=q('#esB').value.trim(); if(n) act(()=>sbV(T.ban(s.id,n,true)),'✓ انحظر'); });
+  on('[data-transfer]',()=>{ const u=q('#esT').value; if(u&&confirm('تنقل ملكية السيرفر؟ بتصير مدير.')) act(()=>sbV(T.transfer(s.id,u)),'✓ انتقلت الملكية'); });
+  on('[data-del]',async()=>{ if(!confirm('تحذف السيرفر وعالمه نهائيًا؟ ما ينرجع.')) return; try{ await sbV(T.del(s.id)); toast('انحذف السيرفر'); SB.view='list'; sbLoadSrv(); }catch(e){ err(e.message); } }); }
+// the server on this PC started / stopped: the list follows
+try{ const T=sbT(); if(T&&T.srv&&T.srv.onLocal) T.srv.onLocal(()=>{ const el=document.getElementById('sb'); if(el&&!el.hidden&&SB.tab==='srv'){ if(SB.view==='edit') { (async()=>{ try{ SB.loc=await T.srv.local(); }catch(e){} sbLoadOne(); })(); } else sbLoadSrv(); } else { (async()=>{ try{ SB.loc=await T.srv.local(); }catch(e){} sbFoot(); })(); } }); }catch(e){}
+// the main menu's button, and the online panel's «السيرفرات» go here
+{ const box=$('#mPlay').parentNode, b=document.createElement('button'); b.id='mHub'; b.className='btn wide'; b.textContent='السيرفرات والإصدارات'; const st=document.getElementById('mStory'); if(st&&st.parentNode) st.parentNode.insertBefore(b,st.nextSibling); else box.appendChild(b); b.addEventListener('click',()=>{ if(!busy) sbOpen('srv'); }); }
+{ const base=menuMode; menuMode=function(){ const r=base.apply(this,arguments); const b=document.getElementById('mHub'); if(b) b.hidden=!!(started&&CUR); return r; }; }
+document.querySelectorAll('.nTab[data-t="srv"]').forEach(b=>b.addEventListener('click',e=>{ e.stopImmediatePropagation(); sbOpen('srv'); },true));
+// it opens when the game starts (not for a server running in the background, nor while something else is on screen)
+{ let tries=0; const go=()=>{ if(window.__HL) return; let srv=null; try{ srv=new URLSearchParams(location.search).get('srv'); }catch(e){} if(srv) return;
+    if(!window.__msOK||started||busy||!document.querySelector('#bigLogo.reveal')){ if(tries++<200) setTimeout(go,300); return; } if(state==='menu'&&!started) sbOpen('play'); }; setTimeout(go,800); }
 
 })();
