@@ -4223,7 +4223,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.93';
+const NET_VER='00.00.94';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -9129,7 +9129,7 @@ function frame(t){
   if(settings.shadows!==false){ updateShadowCam(); dl.castShadow=true; } else dl.castShadow=false;
   uni.uShOn.value=settings.shadows!==false&&dl.shadow.map?1:0;
   { const g=gqWhich(), hq=g==='high'||(g==='custom'&&PP.on); uni.uSoftSh.value=uni.uShOn.value&&g!=='low'&&!settings.lite?1:0; uni.uVol.value=hq&&uni.uShOn.value&&!under?(settings.volK??1):0; }
-  if(state==='menu'&&!started||state==='prev'){ MS.tick(dt); placePanels(); const tm=renderer.toneMapping, ex=renderer.toneMappingExposure; renderer.toneMapping=THREE.NoToneMapping; renderer.render(MS.sc,MS.cam); renderer.toneMapping=tm; renderer.toneMappingExposure=ex; }
+  if(state==='menu'&&!started||state==='prev'){ MS.tick(dt); placePanels(); renderer.setRenderTarget(null); const tm=renderer.toneMapping, ex=renderer.toneMappingExposure; renderer.toneMapping=THREE.NoToneMapping; renderer.render(MS.sc,MS.cam); renderer.toneMapping=tm; renderer.toneMappingExposure=ex; }
   else if(bagOpen&&!(NET.on&&false)&&(frame.bagF=(frame.bagF||0)+1)>2){ /* the world is hidden behind the bag: keep the last picture, don't redraw it every frame */ }
   else { if(!bagOpen) frame.bagF=0; uni.uTime.value=t/1000; { const _t=pT(); faceCull(); PROF.cur.cull=(PROF.cur.cull||0)+pT()-_t; } const _r=pT(); renderMain(t); PROF.cur.render=(PROF.cur.render||0)+pT()-_r; }
   if(dl.shadow.map&&uni.uShMap.value!==dl.shadow.map.texture){ uni.uShMap.value=dl.shadow.map.texture; uni.uShM.value=dl.shadow.matrix; uni.uShTex.value=1/dl.shadow.mapSize.x; }
@@ -11985,7 +11985,7 @@ function voxCamLight(){ const c=camera.position, sv=uni.sun&&uni.sun.value; let 
     voxCamLight(); const h0=hemiL.intensity, d0=dl.intensity; hemiL.intensity=h0*(.04+.96*VCAM.open); dl.intensity=d0*(.12+.88*VCAM.sun);
     try{ return lumWrap.call(this,base,arguments); } finally{ hemiL.intensity=h0; dl.intensity=d0; } }; }
 // render as usual, then measure the frame's brightness for the next one (one frame late, like an eye)
-function lumWrap(base,args){ const r=base.apply(this,args); try{ if(PP.rt){ ppComp.uniforms.avg.value=lumPass(PP.rt.texture); } }catch(e){ console.warn('lum',e); } return r; }
+function lumWrap(base,args){ const r=base.apply(this,args); const prev=renderer.getRenderTarget(); try{ if(PP.rt){ ppComp.uniforms.avg.value=lumPass(PP.rt.texture); } }catch(e){ console.warn('lum',e); } finally{ renderer.setRenderTarget(prev); } return r; }
 
 
 // ---- light in the air: sun shafts. Bright sky is pulled toward the sun on screen, so wherever walls, trees or
