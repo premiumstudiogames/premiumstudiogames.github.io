@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('TVDESK', {
     onFinal: f => ipcRenderer.on('srv-final', () => f())
   },
   devMode: on => ipcRenderer.invoke('bf-devmode', on),
+  versions: { info: () => ipcRenderer.invoke('bf-versions'), pick: (v, latest) => ipcRenderer.invoke('bf-version-pick', v, !!latest), auto: on => ipcRenderer.invoke('bf-autoupdate', !!on) },
   edition: () => { try { return new URLSearchParams(location.search).get('ed') || ''; } catch (e) { return ''; } },
   platform: process.platform,
   quit: () => ipcRenderer.send('tv-quit'),

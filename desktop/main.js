@@ -817,7 +817,7 @@ async function launchWithUpdate(id, edition, opts) {
   const pb = g && parentalBlocks(g.game || id.split('--')[0]); if (pb) { flash('🔒 ' + pb); throw new Error(pb); }
   if (g && !running.has(id) && !isCon(id)) showSplash(id);
   if (g && (g.type === 'manifest' || g.type === 'pge') && !busy.has(id) && !running.has(id)) {
-    try {
+    try { if (g.noAuto) throw 0;
       const m = ((await fetchManifest()).games || {})[g.game];
       if (m && JSON.stringify(m.account || null) !== JSON.stringify(readReg()[id].account || null)) { const reg = readReg(); reg[id].account = m.account || undefined; await writeReg(reg); }
       if (m) { const l = await latestOf(m); if (l.version && (!g.version || newerVersion(l.version, g.version))) { splashStatus('يحمّل التحديث ' + l.version + '…'); await install(id); } }
@@ -884,6 +884,21 @@ function launchGame(id, edition, opts) {
 // A Premium Engine game: its own program. It's told it runs from Premium Games (and on the console or the PC),
 // and writes its trophies to an events file that is read here and put on the player's account.
 const pgeProcs = new Map();   // install key -> child process
+// a game's server running on this PC (the game starts it in the background; see its desk.js): stop it the way the game does
+async function stopPgeServer(game) {
+  const dn = PGE_ACCOUNT[game]; if (!dn) return; const sd = path.join(app.getPath('appData'), 'PremiumGames', dn, 'server');
+  let r = null; try { r = JSON.parse(fs.readFileSync(path.join(sd, 'running.json'), 'utf8')); } catch (e) { return; }
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  if (!r || !r.pid || !alive(r.pid)) return;
+  try { fs.writeFileSync(path.join(sd, 'stop'), '1'); } catch (e) { return; }
+  for (let i = 0; i < 60 && alive(r.pid); i++) await new Promise(res => setTimeout(res, 500));
+  if (alive(r.pid)) { try { process.kill(r.pid); } catch (e) {} }
+  flash('🖥 السيرفر اللي على جهازك وقف عشان التحديث، شغّله من جديد من اللعبة'); }
+const PGE_WANT = new Map();   // install key -> {v, noAuto}: the version the game asked to switch to (it then closes with code 75)
+function pgeEvent(id, g, l) {
+  let m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l); if (m) { grantTrophy(g.game || id, m[1]); return; }
+  m = /^version ([0-9][0-9.\-]{2,19})( noauto)?$/.exec(l); if (m) { PGE_WANT.set(id, { v: m[1], noAuto: !!m[2] }); return; }
+  m = /^autoupdate ([01])$/.exec(l); if (m) { const reg = readReg(); if (reg[id]) { reg[id].noAuto = m[1] === '0' || undefined; writeReg(reg).catch(() => {}); } } }
 const PGE_EVENTS = id => path.join(app.getPath('userData'), 'events', id + '.txt');
 function launchPge(id, g) {
   const old = pgeProcs.get(id); if (old && old.exitCode === null) { focusGame(id); if (splashKey === id) closeSplash(); return; }
@@ -893,18 +908,19 @@ function launchPge(id, g) {
   const cm = isCon(id);   // the console's install is the game's console version (controller menus, lighter graphics)
   const exe = path.join(dir, g.entry);
   const child = require('child_process').spawn(exe, [], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false,
-    env: { ...process.env, PREMIUM_GAMES: '1', PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '' } });
+    env: { ...process.env, PREMIUM_GAMES: '1', PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '', PREMIUM_GAMES_VERSION: g.version || '', PREMIUM_GAMES_AUTOUPDATE: g.noAuto ? '0' : '1' } });
   pgeProcs.set(id, child);
   let read = 0;
   const poll = setInterval(() => {   // trophies the game wrote
     try { const b = fs.readFileSync(ev, 'utf8'); if (b.length <= read) return; const lines = b.slice(read).split('\n'); read = b.length - lines[lines.length - 1].length;
-      for (const l of lines.slice(0, -1)) { const m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l.trim()); if (m) grantTrophy(g.game || id, m[1]); } } catch (e) {}
+      for (const l of lines.slice(0, -1)) pgeEvent(id, g, l.trim()); } catch (e) {}
   }, 1000);
   child.on('error', e => { child.spawnError = String(e && e.message || e); });
   child.on('exit', code => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id);
-    try { const b = fs.readFileSync(ev, 'utf8').slice(read); for (const l of b.split('\n')) { const m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l.trim()); if (m) grantTrophy(g.game || id, m[1]); } } catch (e) {}
+    try { const b = fs.readFileSync(ev, 'utf8').slice(read); for (const l of b.split('\n')) pgeEvent(id, g, l.trim()); } catch (e) {}
     // 75 = the game asked to start again (e.g. switching to developer mode): it is started again from here so it stays tracked
-    if (code === 75) { setTimeout(() => { try { launchPge(id, readReg()[id] || g); } catch (e) { markStopped(id); } }, 300); return; }
+    if (code === 75) { const want = PGE_WANT.get(id); PGE_WANT.delete(id);
+      setTimeout(async () => { try { if (want) { await install(id, { version: want.v, noAuto: want.noAuto }); } launchPge(id, readReg()[id] || g); } catch (e) { flash('ما قدرت أغيّر الإصدار: ' + (e.message || e)); try { launchPge(id, readReg()[id] || g); } catch (er) { markStopped(id); } } }, 300); return; }
     markStopped(id); });
   if (cm) { const game = g.game || id; csLog('game-start', { game, key: id, version: g.version || '', from: 'console' }); csGame(game, r => ({ sessions: r.sessions + 1, last: Date.now(), version: g.version || r.version })); }
   setTimeout(() => { if (splashKey === id) closeSplash(); }, 2500);
@@ -1039,6 +1055,7 @@ async function autoUpdateGames() {
       try {
         if (g.type === 'bf-launcher') { await bfAppUpdate(m, g.game); continue; }
         if (g.type !== 'manifest' && g.type !== 'pge') continue;
+        if (g.noAuto) continue;   // the player picked a version / turned auto-updates off in the game
         const l = latest[g.game] || (latest[g.game] = await latestOf(m));
         if (l.version && (!g.version || newerVersion(l.version, g.version))) await install(id);
       } catch (e) { /* offline or a failed download: tried again at the next check */ }
@@ -1144,7 +1161,9 @@ async function install(id, opts) {
       // Most come twice: the PC version and a console version (full controller play, console menus, at most 2 GB), which
       // goes into console\ inside the game's folder and is what runs in console mode.
       // The console installs only the console version (or the game itself when it has none), the PC only the PC version.
-      const j = await fetchJSON(m.dist + 'version.json'); version = j.version;
+      let j = await fetchJSON(m.dist + 'version.json'); version = j.version;
+      if (opts.version && opts.version !== j.version) { const vl = await fetchJSON(m.dist + 'versions.json'), e = ((vl && vl.versions) || []).find(x => x.version === opts.version);
+        if (!e) throw new Error('الإصدار ' + opts.version + ' مو موجود'); j = e; version = e.version; }
       const bad = x => !x || typeof x !== 'object' || !x.file || /[\\/]|\.\./.test(x.file) || !x.exe || /[\\/]|\.\./.test(x.exe) || !/^[0-9a-f]{64}$/.test(x.sha256 || '') || /\.\./.test(x.zipRoot || '');
       const pick = isCon(id) && j.console ? j.console : j;
       if (bad(pick)) throw new Error('بيانات التحديث غير صالحة');
@@ -1154,7 +1173,7 @@ async function install(id, opts) {
       await fsp.mkdir(path.dirname(stage), { recursive: true });
       await fsp.rm(stage, { recursive: true, force: true });
       tmpZip = path.join(app.getPath('temp'), `ps-${id}-${Date.now()}.zip`);
-      await download(m.dist + encodeURIComponent(pick.file), tick, tmpZip);
+      await download(pick.url && /^https:\/\//.test(pick.url) ? pick.url : m.dist + encodeURIComponent(pick.file), tick, tmpZip);
       const h = crypto.createHash('sha256'); await new Promise((res, rej) => fs.createReadStream(tmpZip).on('data', d => h.update(d)).on('end', res).on('error', rej));
       if (h.digest('hex') !== pick.sha256) throw new Error('الملف وصل ناقص، جرّب مرة ثانية');
       const raw = stage + '.zip-out';
@@ -1167,6 +1186,7 @@ async function install(id, opts) {
       await fsp.rm(raw, { recursive: true, force: true });
       sendProg({ id, phase: 'extract', received, total: received });
       const old = pgeProcs.get(id); if (old) await stopGame(id).catch(() => {});
+      await stopPgeServer(info.game);   // a server of this game running in the background holds its files: it saves and stops first
       await swapDir(stage, gameDir(id)); stage = null;
       entry = pick.exe;
     } else {
@@ -1175,7 +1195,8 @@ async function install(id, opts) {
 
     const reg = readReg(), bf = m.type === 'bf-launcher', one = bf || m.type === 'pge';   // one install for every edition
     const prevG = reg[id];
-    reg[id] = { type: m.type, game: info.game, base: m.name, name: one ? m.name : edTitle(m.name, edition), version, entry, demoPatch: Array.isArray(m.demoPatch) ? m.demoPatch : undefined, account: m.account || undefined, icon: bf ? 'resources/app/icon.ico' : m.type === 'pge' ? entry : 'icon.ico', edition: one ? undefined : edition,
+    const keepNoAuto = prevG && prevG.noAuto;
+    reg[id] = { noAuto: opts.version ? (opts.noAuto !== false) : keepNoAuto || undefined, type: m.type, game: info.game, base: m.name, name: one ? m.name : edTitle(m.name, edition), version, entry, demoPatch: Array.isArray(m.demoPatch) ? m.demoPatch : undefined, account: m.account || undefined, icon: bf ? 'resources/app/icon.ico' : m.type === 'pge' ? entry : 'icon.ico', edition: one ? undefined : edition,
       size: await dirSize(bf ? V.dir : gameDir(id, m)), installedAt: Date.now(), lastPlayed: (readReg()[id] || {}).lastPlayed };
     if (bf) writeBfAccount();
     await writeReg(reg);
@@ -1523,6 +1544,11 @@ async function power(what) {
 // back to the console screen when a game closes (like a console does)
 ipcMain.handle('ps:focusMain', guard(async () => { if (mainWin && !mainWin.isDestroyed()) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } return true; }));
 // game properties: check the files (download again what's wrong or missing), put the icon back on the desktop
+// auto-updates on/off for a game (the game's own versions screen does the same); on again = back to the newest version
+ipcMain.handle('ps:autoupdate', guard(async (id, on) => { id = fromPage(id); const reg = readReg(); if (!validId(id) || !reg[id]) throw new Error('مو مثبتة');
+  reg[id].noAuto = on ? undefined : true; await writeReg(reg); send('ps:installed-changed', {});
+  if (on && !running.has(id) && (reg[id].type === 'pge' || reg[id].type === 'manifest')) { const m = ((await fetchManifest()).games || {})[reg[id].game]; if (m) { const l = await latestOf(m); if (l.version && l.version !== reg[id].version) await install(id, { edition: reg[id].edition }); } }
+  return true; }));
 ipcMain.handle('ps:verify', guard(async id => { id = fromPage(id); if (!validId(id) || !readReg()[id]) throw new Error('مو مثبتة'); if (running.has(id)) throw new Error('اقفل اللعبة أول'); await install(id, { force: true, edition: readReg()[id].edition }); return true; }));
 ipcMain.handle('ps:shortcut', guard(async id => { id = fromPage(id); if (isCon(id)) throw new Error('ألعاب الكونسل تشتغل من الكونسل بس'); const g = readReg()[id]; if (!g) throw new Error('مو مثبتة'); makeShortcuts(id, g); return true; }));
 /* ---- Workshop: share BLOCKFALL worlds; subscribed ones go into your worlds next time you play ---- */

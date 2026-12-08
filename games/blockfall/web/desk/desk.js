@@ -5,7 +5,8 @@
 'use strict';
 const fs = require('fs'), path = require('path'), Module = require('module'), os = require('os');
 module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire }) {
-  const GAMEDIR = DATA;   // premium_account.json comes from the Premium Games app
+  const GAMEDIR = DATA;
+  if (process.env.BF_PEEROPTS) { try { G.__PEEROPTS = JSON.parse(process.env.BF_PEEROPTS); } catch (e) {} }   // tests: a local connection server   // premium_account.json comes from the Premium Games app
   const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
   // ---- ipc in one process
   const handlers = new Map(), ons = new Map(), pageLs = new Map();
@@ -43,14 +44,79 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire }) {
   ipcMain.handle('bf-devmode', (e, on) => { if (on != null && devOwned()) { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(DEVF, JSON.stringify({ on: !!on })); } catch (er) {} } return { own: devOwned(), on: devOn() }; });
   ipcMain.handle('ps-editions', () => ({ owned: [owned()], names: { demo: 'Demo', std: 'Standard', gold: 'Gold' }, current: owned(), fromStudio: !!(SRV.account() || {}).username, devLauncher: false }));
   ipcMain.handle('launcher-variant', () => ({ dev: false, brand: 'BLOCK I' }));
+  // ---- versions: the list of the game's versions; picking one closes the game and Premium Games puts that version in, then opens it
+  const EVF = process.env.PREMIUM_GAMES_EVENTS || '';
+  const VURL = process.env.BF_VERSIONS_URL || 'https://raw.githubusercontent.com/premiumstudiogames/premiumstudiogames.github.io/main/games/blockfall/dist/versions.json';
+  ipcMain.handle('bf-versions', async () => { let list = null, err = '';
+    try { const r = await fetch(VURL + (VURL.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json(); list = Array.isArray(j.versions) ? j.versions : []; }
+    catch (e) { err = 'ما قدرت أجيب قائمة الإصدارات، تأكد من الإنترنت'; }
+    return { list, err, current: process.env.PREMIUM_GAMES_VERSION || '', auto: process.env.PREMIUM_GAMES_AUTOUPDATE !== '0', app: !!EVF }; });
+  ipcMain.handle('bf-version-pick', (e, v, latest) => { v = String(v || '');
+    if (!EVF) return { ok: false, err: 'افتح اللعبة من تطبيق Premium Games عشان تغيّر الإصدار' };
+    if (!/^[0-9][0-9.\-]{2,19}$/.test(v)) return { ok: false, err: 'إصدار غلط' };
+    try { fs.appendFileSync(EVF, 'version ' + v + (latest ? '' : ' noauto') + '\n'); } catch (err) { return { ok: false, err: 'ما قدرت أكلم Premium Games' }; }
+    setTimeout(() => { G.__pwExitCode = 75; quit(); }, 400); return { ok: true }; });
+  ipcMain.handle('bf-autoupdate', (e, on) => { if (!EVF) return { ok: false, err: 'افتح اللعبة من تطبيق Premium Games' };
+    try { fs.appendFileSync(EVF, 'autoupdate ' + (on ? 1 : 0) + '\n'); process.env.PREMIUM_GAMES_AUTOUPDATE = on ? '1' : '0'; return { ok: true }; } catch (err) { return { ok: false, err: err.message }; } });
+  // ---- servers on this PC: a server runs as a second copy of the game with no window (PW_HIDDEN), in its own data folder
+  // (DATA/server). It stays on after you close the game, until you stop it. Its state is in DATA/server/running.json.
+  const SDIR = process.env.PW_SERVER ? DATA : path.join(DATA, 'server'), RUNF = path.join(SDIR, 'running.json'), STOPF = path.join(SDIR, 'stop');
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  const localSrv = () => { const r = readJSON(RUNF); if (!r || !r.pid || !alive(r.pid)) return null; return { id: r.id, name: r.name, stopping: fs.existsSync(STOPF) }; };
+  if (!process.env.PW_SERVER) {
+    let lastLocal = JSON.stringify(localSrv());
+    setInterval(() => { const n = JSON.stringify(localSrv()); if (n !== lastLocal) { lastLocal = n; WC.send('srv-local', n === 'null' ? 'stopped' : 'started'); } }, 1500);
+    ipcMain.handle('srv-start', async (e, id) => {
+      if (localSrv()) return { ok: false, err: 'فيه سيرفر شغال على جهازك الحين، أوقفه أول' };
+      const a = SRV.rawAccount(); if (!a || !a.username) return { ok: false, err: 'سجّل دخولك في Premium Games أول' };
+      try { fs.mkdirSync(SDIR, { recursive: true }); fs.rmSync(STOPF, { force: true }); fs.rmSync(RUNF, { force: true });
+        fs.copyFileSync(path.join(DATA, 'premium_account.json'), path.join(SDIR, 'premium_account.json')); } catch (err) { return { ok: false, err: 'ما قدرت أجهز مجلد السيرفر' }; }
+      let sea = false; try { sea = require('node:sea').isSea(); } catch (er) {}
+      // the same program and game; without the options of this window (its log, size, test script, data folder)
+      const skip = new Set(['--drive', '--log', '--size', '--data']), rest = []; const av = process.argv.slice(2);
+      for (let i = 0; i < av.length; i++) { if (skip.has(av[i])) { i++; continue; } if (av[i] === '--full') continue; rest.push(av[i]); }
+      const args = (sea ? [] : [process.argv[1]]).concat(rest, ['--log', path.join(SDIR, 'log.txt')]);
+      if (process.env.BF_SERVER_DRIVE) args.push('--drive', process.env.BF_SERVER_DRIVE);   // tests: a script for the server copy
+      const env = Object.assign({}, process.env, { PW_SERVER: String(id), PW_HIDDEN: '1', PW_DATA: SDIR, PREMIUM_GAMES: '0', PREMIUM_CONSOLE: '0' }); delete env.PREMIUM_GAMES_EVENTS;
+      try { const c = require('child_process').spawn(process.execPath, args, { detached: true, stdio: 'ignore', env, windowsHide: true }); c.unref();
+        fs.writeFileSync(RUNF, JSON.stringify({ id: String(id), name: '', pid: c.pid, at: Date.now() })); } catch (err) { return { ok: false, err: 'ما قدرت أشغل السيرفر: ' + err.message }; }
+      // wait until it says it's up (or that it failed)
+      for (let k = 0; k < 120; k++) { await new Promise(r => setTimeout(r, 500)); const r = readJSON(RUNF) || {};
+        if (r.err) { fs.rmSync(RUNF, { force: true }); return { ok: false, err: r.err }; } if (r.up) return { ok: true }; if (!alive(r.pid)) return { ok: false, err: 'السيرفر وقف وهو يشتغل' }; }
+      return { ok: true };
+    });
+    ipcMain.handle('srv-stop', () => { if (localSrv()) { try { fs.writeFileSync(STOPF, '1'); } catch (e) {} } return { ok: true }; });
+    ipcMain.handle('srv-local', () => localSrv());
+  } else {
+    // this copy IS the server: its world from the cloud, hosting with the server's code; saves go back to the cloud
+    const id = process.env.PW_SERVER; let boot = null, finalDone = null;
+    const setRun = o => { try { const r = readJSON(RUNF) || {}; fs.writeFileSync(RUNF, JSON.stringify(Object.assign(r, { id, pid: process.pid }, o))); } catch (e) {} };
+    setRun({});
+    ipcMain.handle('srv-boot', async () => {
+      if (boot) return { ok: true, v: boot };
+      try { const r = await SRV.startHosting(id); boot = { id, name: r.s.name, code: r.s.code, mode: r.s.mode, seed: r.s.seed, max: r.s.max, public: r.s.public, world: r.world, bans: r.bans, members: r.s.members.map(m => ({ uid: m.uid, name: m.name, role: m.role })) };
+        setRun({ name: r.s.name, up: true }); return { ok: true, v: boot }; }
+      catch (err) { setRun({ err: err.message }); setTimeout(() => quit(), 300); return { ok: false, err: err.message }; } });
+    ipcMain.on('srv-status', (e, st) => { try { SRV.status(st || {}); } catch (err) {} });
+    ipcMain.handle('srv-save', async (e, json, final) => {
+      try { if (typeof json !== 'string' || json.length > 40e6) throw new Error('العالم كبير مرة'); const v = await SRV.save(id, json); return { ok: true, v }; }
+      catch (err) { return { ok: false, err: err.message }; } finally { if (final && finalDone) finalDone(); } });
+    ipcMain.handle('srv-local', () => ({ id, name: boot ? boot.name : '', stopping: false }));
+    // asked to stop: the world is saved one last time, the server is let go, then this copy closes
+    const stop = () => { if (finalDone) return; finalDone = () => { finalDone = () => {}; Promise.resolve(SRV.release()).catch(() => {}).finally(() => { try { fs.rmSync(RUNF, { force: true }); fs.rmSync(STOPF, { force: true }); } catch (e) {} quit(); }); };
+      WC.send('srv-final'); setTimeout(() => finalDone && finalDone(), 20000); };
+    setInterval(() => { if (fs.existsSync(STOPF)) stop(); }, 1000);
+    closedFs.push(() => { try { fs.rmSync(RUNF, { force: true }); } catch (e) {} });
+  }
   for (const ch of ['srv-start', 'srv-stop', 'srv-local', 'srv-boot', 'srv-save', 'srv-running', 'game-running', 'cdn-installed', 'cdn-info']) if (!handlers.has(ch)) handlers.set(ch, () => ch === 'srv-local' || ch === 'srv-running' ? null : { ok: false, err: 'من تطبيق Premium Games' });
   // ---- the page side: the app's preload gives the page TVDESK
   const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const nick = () => { const a = SRV.account() || {}; return a.username || process.env.PREMIUM_GAMES_USER || 'Player'; };
   new Function('require', 'process', 'location', pre)(r => r === 'electron' ? electron : require(r), { platform: 'win32' }, { search: '?nick=' + encodeURIComponent(nick()) + '&ed=' + edition() });
   // cloud saves come before the game reads its storage; trophies while it runs; saves go up when it closes
-  return { query: '?nick=' + encodeURIComponent(nick()) + '&ed=' + edition() + (process.env.PREMIUM_CONSOLE === '1' ? '&console=1' : ''),
-    before: () => PSI.beforeGame(), started: () => { PSI.startTick(() => WIN); trophies(); setInterval(trophies, 20000); }, after: () => { trophies(); return PSI.afterGame(); } };
+  return { query: '?nick=' + encodeURIComponent(nick()) + '&ed=' + edition() + (process.env.PREMIUM_CONSOLE === '1' ? '&console=1' : '') + (process.env.PW_SERVER ? '&srv=' + encodeURIComponent(process.env.PW_SERVER) + '&hl=1' : ''),
+    // a server copy never touches the player's cloud saves or trophies
+    before: () => process.env.PW_SERVER ? null : PSI.beforeGame(), started: () => { if (process.env.PW_SERVER) return; PSI.startTick(() => WIN); trophies(); setInterval(trophies, 20000); }, after: () => { if (process.env.PW_SERVER) return; trophies(); return PSI.afterGame(); } };
   // trophies earned in the game also go to Premium Games for this edition (its events file: "trophy <id>" lines)
   function trophies() { const ev = process.env.PREMIUM_GAMES_EVENTS; if (!ev) return; let tro = {}; try { tro = JSON.parse(G.localStorage.getItem('qitaa-settings') || '{}').tro || {}; } catch (e) { return; }
     const sent = trophies.sent || (trophies.sent = new Set()); const lines = Object.keys(tro).filter(k => /^[A-Za-z0-9_-]{1,40}$/.test(k) && !sent.has(k)); if (!lines.length) return;

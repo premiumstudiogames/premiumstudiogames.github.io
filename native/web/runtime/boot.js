@@ -14,6 +14,8 @@ const meta = JSON.parse(fs.readFileSync(path.join(GAME, 'game.json'), 'utf8'));
 const DATA = process.env.PW_DATA || (args.includes('--data') ? path.resolve(args[args.indexOf('--data') + 1]) : null) || path.join(process.platform === 'win32' ? (process.env.APPDATA || os.homedir()) : path.join(os.homedir(), '.local', 'share'), 'PremiumGames', meta.id || 'game');
 fs.mkdirSync(DATA, { recursive: true });
 const modPath = [path.join(HERE, 'premium_web.node'), path.join(HERE, '..', 'premium_web.node'), process.env.PW_MODULE || ''].find(p => p && fs.existsSync(p));
+// online play's WebRTC add-on first: its own C++ code must not bind to the copies inside premium_web.node (Linux)
+try { require(path.join(HERE, 'node_modules', 'node-datachannel', 'build', 'Release', 'node_datachannel.node')); } catch (e) {}
 const N = require(modPath);
 const size = (opt('--size') || meta.size || '1280x720').split('x').map(Number);
 const logFile = opt('--log') || path.join(DATA, 'log.txt');
@@ -80,7 +82,15 @@ const host = {
   dialog: (kind, msg, def) => { if (kind === 'alert') { N.messageBox(0, meta.title || '', msg); return undefined; } if (kind === 'confirm') return N.messageBox(1, meta.title || '', msg); return N.promptBox(meta.title || '', msg, def == null ? '' : String(def)); },
   openFiles: (desc, pats, many) => N.openFiles(desc || '', pats || '', !!many),
   worker, indexedDB: adopt => indexedDBHost(adopt),
-  rtc: () => { try { return require(path.join(HERE, 'node_modules', 'node-datachannel', 'polyfill')); } catch (e) { try { return require('node-datachannel/polyfill'); } catch (e2) { log('webrtc: ' + e2.message); return null; } } },
+  rtc: () => { let P; try { P = require(path.join(HERE, 'node_modules', 'node-datachannel', 'polyfill')); } catch (e) { try { P = require('node-datachannel/polyfill'); } catch (e2) { log('webrtc: ' + e2.message); return null; } }
+    // what the page hands in (settings, descriptions, candidates) is made in the page's own world: copied into this one first,
+    // or libdatachannel can't read it (IceServer config error: bad_cast / invalid media description)
+    const own = v => v == null || typeof v !== 'object' ? v : JSON.parse(JSON.stringify(v));
+    class PC extends P.RTCPeerConnection { constructor(cfg) { super(own(cfg)); }
+      createDataChannel(label, o) { return super.createDataChannel(String(label), own(o)); }
+      setLocalDescription(d) { return super.setLocalDescription(own(d)); } setRemoteDescription(d) { return super.setRemoteDescription(own(d)); }
+      addIceCandidate(c) { return super.addIceCandidate(own(c)); } setConfiguration(c) { return super.setConfiguration ? super.setConfiguration(own(c)) : undefined; } }
+    return Object.assign({}, P, { RTCPeerConnection: PC }); },
   download: (href, name) => { try { let bytes; const b = G.__blobs.get(href); if (b) bytes = b._bytesSync(); else if (/^data:/.test(href)) bytes = dataUrl(href).bytes; if (!bytes) return; const dir = path.join(os.homedir(), 'Downloads'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name || 'download'), bytes); log('saved ' + path.join(dir, name)); } catch (e) { log(e); } },
 };
 function relaunch() { if (process.env.PREMIUM_GAMES === '1') { G.__pwExitCode = 75; quitPage(); return; }   // Premium Games starts it again (code 75) so it stays tracked
