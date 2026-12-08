@@ -1146,6 +1146,8 @@ const buildGrid=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMate
   void main(){ float d=length(vP-uCtr)/uR; if(d>1.0) discard; float fade=1.0-smoothstep(.35,1.0,d);
     float mi=ln(vP,uMin,1.0), ma=ln(vP-uOrg,uMaj,1.8); float a=max(mi*.5,ma)*fade; if(a<.01) discard;
     vec3 c=uOk>.5?vec3(1.0):vec3(1.0,.45,.35); gl_FragColor=vec4(c,a*.9); }`}));
+const faceArrow=(()=>{ const sh=new THREE.Shape(); sh.moveTo(0,.5); sh.lineTo(.32,.05); sh.lineTo(.12,.05); sh.lineTo(.12,-.4); sh.lineTo(-.12,-.4); sh.lineTo(-.12,.05); sh.lineTo(-.32,.05); sh.closePath();
+  const m=new THREE.Mesh(new THREE.ShapeGeometry(sh),new THREE.MeshBasicMaterial({color:0xffd34a,transparent:true,opacity:1,depthWrite:false,side:THREE.DoubleSide})); m.geometry.rotateX(-Math.PI/2); m.renderOrder=4; m.visible=false; scene.add(m); return m; })();
 buildGrid.visible=false; buildGrid.frustumCulled=false; buildGrid.renderOrder=3; scene.add(buildGrid);
 function buildGridAt(hit,o,s,ok){ const n=hit.n, k=n[0]?0:n[1]?1:2, R=Math.max(1.6,s*C*1.6), M=buildGrid.material.uniforms;
   // the plane lies on the face the piece will sit against; its two in-plane axes are the other two world axes
@@ -2320,6 +2322,7 @@ addEventListener('keydown',e=>{ if(state!=='play'||bagOpen) return; const c=e.co
   if(!gunHeld()||e.repeat) return; const tag=(document.activeElement&&document.activeElement.tagName)||''; if(tag==='INPUT'||tag==='TEXTAREA') return;
   if(c==='KeyK'){ smithOpen(); } else if(c==='KeyI'){ gunInspect(); } else if(c==='KeyL'){ gunDevToggle(); } else if(c==='PageUp'){ gunZeroStep(1); } else if(c==='PageDown'){ gunZeroStep(-1); } else return;
   e.preventDefault(); e.stopImmediatePropagation(); },true);
+addEventListener('wheel',e=>{ if(state==='play'&&e.altKey&&!gunHeld()&&HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].k!==9){ rotShape(e.deltaY>0?1:-1); e.preventDefault(); e.stopImmediatePropagation(); return; } },{capture:true,passive:false});
 addEventListener('wheel',e=>{ if(state!=='play'||!GUN.def||GUN.ads<.5||GUN.smith) return; if(gunZoomStep(e.deltaY<0?1:-1)){ e.preventDefault(); e.stopImmediatePropagation(); } },{capture:true,passive:false});
 function gunInspect(){ if(!GUN.def||GUN.reload>0||GUN.smith) return; GUN.insp=2.6; clack(1200,.1,.08); clack(1700,.9,.06); }
 let _aimF=0; function applyAimFov(a){ const z=GUN.def?(GUN.gs?GUN.gs.zoom:GUN.def.zoom):1, f=1/(1+(z-1)*a); GUN.zNow=1+(z-1)*a; if(Math.abs(f-_aimF)<1e-4) return; _aimF=f; const base=+settings.fov||80; camera.fov=base*f; camera.updateProjectionMatrix(); fpCam.fov=70*(1-.25*a); fpCam.updateProjectionMatrix(); }
@@ -4220,7 +4223,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.92';
+const NET_VER='00.00.93';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5203,7 +5206,8 @@ let PLACED=0;
 let PROT=0;
 const ROTN=['','مقلوب','على جنبه'];
 function shapeR(){ return ((quarter(P.yaw)+PROT)&3)|((PROT>>2)<<2); }
-function rotShape(){ PROT=(PROT+1)%12; const t=PROT>>2, y=PROT&3; toast(`اتجاه الشكل: ${['أمام','يمين','خلف','يسار'][y]}${t?' · '+ROTN[t]:''}`); }
+function placeR(){ return (quarter(P.yaw)+PROT)&3; }   // which way a piece faces: where you look, turned by R / Alt + wheel
+function rotShape(d){ d=d||1; PROT=holdShape()?(PROT+d+12)%12:(((PROT&3)+d+4)%4); const t=PROT>>2, y=PROT&3; toast(`${holdShape()?'اتجاه الشكل':'اتجاه القطعة'}: ${['أمام','يمين','خلف','يسار'][y]}${t?' · '+ROTN[t]:''}`); }
 const holdShape=()=>!!(HOT[sel]&&MATS[HOT[sel]]&&MATS[HOT[sel]].shp);
 function useEgg(m){ const kind=MATS[m].egg; let t=null;
   if(hit&&hit.p&&!hit.veh){ t=new THREE.Vector3(hit.p[0]*C+(hit.n?hit.n[0]*.4:0),hit.p[1]*C+.6,hit.p[2]*C+(hit.n?hit.n[2]*.4:0)); }
@@ -5232,6 +5236,29 @@ function doPlace(){ if(introLock()) return; if(!V&&!REM&&HOT[sel]&&MATS[HOT[sel]
       if(!invHas(baseOf(m),1)){ toast(`ما عندك ${MATS[baseOf(m)].n}، اجمعه أو اصنعه`); return; }
       const c=PLACED; doPlace0(); if(PLACED!==c) invTake(baseOf(m),1,true); return; } }
   doPlace0(); }
+// ---- building a row or a wall by dragging: the first piece goes down on the press; hold the button and move, a row (or a wall /
+// a floor, on the surface you started on) follows the crosshair, in whole pieces lined up with the first; letting go builds it
+let DRAG=null; const DRAG_MAX=144;
+const dragGhost=(()=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xffd34a,transparent:true,opacity:.18,depthWrite:false}));
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0xffd34a,transparent:true,opacity:.9}))); m.visible=false; scene.add(m); return m; })();
+function dragCan(m){ const M=MATS[m]; return !!(M&&!V&&!REM&&hit&&!hit.veh&&(M.k===0||M.shp)&&!isStation(m)&&!isDoor(m)&&m!==BED&&m!==V20&&m!==LIFT&&m!==RAIL&&!isRail(m)&&!(window.__ELECD&&window.__ELECD[m])); }
+function dragStart(){ const m=HOT[sel]; DRAG=null; if(!dragCan(m)){ doPlace(); return; } const s=curSize(), o=placeSpot(hit,s), n=hit.n.slice(), c0=PLACED; doPlace();
+  if(PLACED===c0) return; const k=n[0]?0:n[1]?1:2; const SH=MATS[m].shp||0; DRAG={m:baseOf(m),s,o,n,k,surf:(n[k]>0?o[k]:o[k]+s),r:SH?shapeR():placeR(),sh:SH}; }
+function dragTick(){ if(!DRAG||!placeHeld){ dragGhost.visible=false; return; } const D=DRAG, k=D.k, cp=Math.cos(P.pitch), dir=[-Math.sin(P.yaw)*cp,Math.sin(P.pitch),-Math.cos(P.yaw)*cp], cam=[camera.position.x/C,camera.position.y/C,camera.position.z/C];
+  if(Math.abs(dir[k])<1e-4){ return; } const t=(D.surf-cam[k])/dir[k]; if(t<=0||t*C>40){ return; } const p=[cam[0]+dir[0]*t,cam[1]+dir[1]*t,cam[2]+dir[2]*t];
+  const c=D.o.slice(); for(let a=0;a<3;a++) if(a!==k) c[a]=D.o[a]+Math.round((p[a]-D.s/2-D.o[a])/D.s)*D.s;
+  const lo=[0,1,2].map(a=>Math.min(D.o[a],c[a])), hi=[0,1,2].map(a=>Math.max(D.o[a],c[a])+D.s); let n=1; for(let a=0;a<3;a++) n*=(hi[a]-lo[a])/D.s;
+  if(n>DRAG_MAX){ // too big: shorten the longer side
+    for(let a=0;a<3&&n>DRAG_MAX;a++){ if(a===k) continue; while(n>DRAG_MAX&&hi[a]-lo[a]>D.s){ if(c[a]>D.o[a]) hi[a]-=D.s; else lo[a]+=D.s; n=1; for(let b=0;b<3;b++) n*=(hi[b]-lo[b])/D.s; } } }
+  D.lo=lo; D.hi=hi; D.n=n; dragGhost.visible=n>1; ghost.visible=false; if(n>1){ dragGhost.scale.set((hi[0]-lo[0])*C,(hi[1]-lo[1])*C,(hi[2]-lo[2])*C); dragGhost.position.set((lo[0]+hi[0])/2*C,(lo[1]+hi[1])/2*C,(lo[2]+hi[2])/2*C); }
+  const tEl=$('#target'); if(tEl&&n>1) tEl.textContent=`${ar(n)} قطعة · اترك الزر وتنبني`; }
+function dragEnd(){ const D=DRAG; DRAG=null; dragGhost.visible=false; if(!D||!D.lo||D.n<=1) return; let built=0, short=false;
+  for(let y=D.lo[1];y<D.hi[1];y+=D.s) for(let z=D.lo[2];z<D.hi[2];z+=D.s) for(let x=D.lo[0];x<D.hi[0];x+=D.s){
+    if(x===D.o[0]&&y===D.o[1]&&z===D.o[2]) continue;
+    if(GM==='s'&&!invHas(baseOf(D.m),1)){ short=true; break; }
+    const pl=canPut(x,y,z,D.s); if(!pl||overlapsPlayer([x,y,z],D.s)) continue; if(entHits(x*C,y*C,z*C,(x+D.s)*C,(y+D.s)*C,(z+D.s)*C,null)) continue;
+    pl.forEach(id=>removeBlock(id)); if(addBlock(x,y,z,D.s,D.m,true,{r:D.r,sh:D.sh})){ built++; if(GM==='s') invTake(baseOf(D.m),1,true); } }
+  if(built){ flushDirty(); snd.place(D.s,D.m); PLACED+=built-1; toast(`بنيت ${ar(built+1)} قطعة`+(short?' · خلصت القطع اللي معك':'')); } else if(short) toast('ما عندك قطع كفاية'); }
 function doPlace0(){
   if(V||!hit||REM) return;
   swing=0.25;
@@ -5269,22 +5296,22 @@ function doPlace0(){
   if(false){ const rs=0, q=0; if(hit.n[1]!==1){ toast('السكة تنحط على سطح الأرض'); return; }
     const p1=canPut(q[0],q[1],q[2],rs,1); if(!p1){ toast('المكان مشغول، جرّب حجمًا أصغر'); return; }
     p1.forEach(id=>removeBlock(id)); const id=addBlock(q[0],q[1],q[2],rs,m,true,{sy:1,r:quarter(P.yaw)}); flushDirty(); snd.place(rs,m); if(id) railFixAround(B(id)); return; }
-  if(isStation(m)){ const r=quarter(P.yaw), q=placeSpot(hit,5), p1=canPut(q[0],q[1],q[2],5); if(!p1||overlapsPlayer(q,5)){ toast('يحتاج مكانًا بحجم متر'); return; }
+  if(isStation(m)){ const r=placeR(), q=placeSpot(hit,5), p1=canPut(q[0],q[1],q[2],5); if(!p1||overlapsPlayer(q,5)){ toast('يحتاج مكانًا بحجم متر'); return; }
     let ex=null, p2=[]; if(m===CRAFT){ const d=TBL_D[r]; ex=[q[0]+d[0],q[1],q[2]+d[1]]; p2=canPut(ex[0],ex[1],ex[2],5); if(!p2||overlapsPlayer(ex,5)){ toast('طاولة الصناعة طولها مترين، ما فيه مكان كافٍ جنبها'); return; } }
     p1.forEach(id=>removeBlock(id)); p2.forEach(id=>removeBlock(id)); addBlock(q[0],q[1],q[2],5,m,true,{r}); if(ex) addBlock(ex[0],ex[1],ex[2],5,EXTB,true); flushDirty(); snd.place(5,m); return; }
-  if(m===BED){ const r=quarter(P.yaw), q=placeSpot(hit,5), p1=canPut(q[0],q[1],q[2],5,3); if(!p1||overlapsPlayer(q,5)){ toast('السرير يحتاج مكانًا بعرض متر'); return; }
+  if(m===BED){ const r=placeR(), q=placeSpot(hit,5), p1=canPut(q[0],q[1],q[2],5,3); if(!p1||overlapsPlayer(q,5)){ toast('السرير يحتاج مكانًا بعرض متر'); return; }
     const d=TBL_D[r], ex=[q[0]+d[0],q[1],q[2]+d[1]], p2=canPut(ex[0],ex[1],ex[2],5,3); if(!p2||overlapsPlayer(ex,5)){ toast('السرير طوله مترين، ما فيه مكان كافٍ قدامه'); return; }
     p1.forEach(id=>removeBlock(id)); p2.forEach(id=>removeBlock(id)); addBlock(q[0],q[1],q[2],5,BED,true,{r,sy:3}); addBlock(ex[0],ex[1],ex[2],5,BEDX,true,{r,sy:3}); flushDirty(); snd.place(5,m); return; }
-  if(isDoor(m)){ const r=quarter(P.yaw), p2=canPut(o[0],o[1],o[2],5,10); if(!p2){ toast('الباب يحتاج مكانًا بعرض متر وارتفاع مترين'); return; }
+  if(isDoor(m)){ const r=placeR(), p2=canPut(o[0],o[1],o[2],5,10); if(!p2){ toast('الباب يحتاج مكانًا بعرض متر وارتفاع مترين'); return; }
     if(boxPlayer(o[0]*C,o[1]*C,o[2]*C,o[0]*C+1,o[1]*C+2,o[2]*C+1)){ toast('ابتعد قليلًا، الباب سيكون فوقك'); return; }
     p2.forEach(id=>removeBlock(id)); addBlock(o[0],o[1],o[2],5,m,true,{sy:10,r}); refreshDoorsAround(o[0],o[1],o[2],r); flushDirty(); snd.place(5,m);
     { const d=doorAt(o[0],o[1],o[2],r); if(d){ const pr=doorPartner(d); if(pr){ refreshDoor(d); toast('صار بابًا مزدوجًا'); } } } return; }
-  if(m===V20){ const r=quarter(P.yaw), ex=v20Ext(o[0],o[1],o[2],r), pls=[pl];
+  if(m===V20){ const r=placeR(), ex=v20Ext(o[0],o[1],o[2],r), pls=[pl];
     for(const [x,y,z] of ex){ const p2=canPut(x,y,z,5); if(!p2){ toast('محرك V20 طوله 3 أمتار، لا يوجد مكان كافٍ خلفه'); return; } if(overlapsPlayer([x,y,z],5)){ toast('ابتعد قليلًا، المحرك سيكون فوقك'); return; } pls.push(p2); }
     pls.forEach(p=>p.forEach(id=>removeBlock(id)));
     addBlock(o[0],o[1],o[2],10,V20,true,{r}); for(const [x,y,z] of ex) addBlock(x,y,z,5,EXTB,true); flushDirty(); snd.place(5,V20); return; }
   for(const id of pl) removeBlock(id);
-  addBlock(o[0],o[1],o[2],s,m,true,Object.assign({r:isWheelM(m)?wheelR(hit):SHP?shapeR():quarter(P.yaw),sh:SHP},m===BED?{sy:Math.max(1,Math.round(s*0.56))}:(window.__ELECD&&window.__ELECD[m])?{sy:Math.max(1,Math.round(s*Math.min(1,window.__ELECD[m].h)))}:{})); flushDirty(); snd.place(s,m);
+  addBlock(o[0],o[1],o[2],s,m,true,Object.assign({r:isWheelM(m)?wheelR(hit):SHP?shapeR():placeR(),sh:SHP},m===BED?{sy:Math.max(1,Math.round(s*0.56))}:(window.__ELECD&&window.__ELECD[m])?{sy:Math.max(1,Math.round(s*Math.min(1,window.__ELECD[m].h)))}:{})); flushDirty(); snd.place(s,m);
   if(m===LIFT&&onRailLift) toast('🚆 الرافعة ركبت على السكة: ابنِ القطار فوقها بكفرات القطار، وإذا كسرتها ينزل على السكة على طول');
   if(m===LIFT){ try{ liftAssemble(o[0]+','+o[1]+','+o[2]); }catch(e){ console.error(e); } HOT[sel]=REMOTE; REMLINK[sel]=o[0]+','+o[1]+','+o[2]; saveHot(); saveRem(); renderBar(); selectSlot(sel);
     toast(coarse?'صار جهاز التحكم في يدك: ▲ للرفع و▼ للتنزيل':'صار جهاز التحكم في يدك: الزر الأيمن أو ↑ للرفع، والأيسر أو ↓ للتنزيل'); }
@@ -5915,7 +5942,7 @@ function loadStats(sv){ setTimeout(()=>{ try{ applyArmorVis(); }catch(e){} },0);
   if(st.apples!==undefined&&!st.inv) SV.inv[APPLE]=st.apples; delete SV.apples;
   if(!Array.isArray(st.hn)){ SV.hn=new Array(10).fill(0); HOT.forEach((m,k)=>{ if(m&&m!==REMOTE&&MATS[m]) SV.hn[k]=Math.min(bagCount(baseOf(m)),stackOf(baseOf(m))); }); }
   invChanged(); }
-function setMode(m){ GM=m; setTimeout(renderBar,0); if(m==='s'&&P.fly){ P.fly=false; P.vy=0; } $('#stats').hidden=m!=='s'; statsUI(true); syncHud(); }
+function setMode(m){ GM=m; setTimeout(()=>{ try{ gmSync(); }catch(e){} },0); setTimeout(renderBar,0); if(m==='s'&&P.fly){ P.fly=false; P.vy=0; } $('#stats').hidden=m!=='s'; statsUI(true); syncHud(); }
 function statsUI(force){ if(GM!=='s') return; const now=performance.now(); if(!force&&now-SV.ui<150) return; SV.ui=now;
   const els=document.querySelectorAll('#stats .st'), v=[SV.hp,SV.food,SV.water,SV.sta,SV.pee||0,SV.poo||0];
   els.forEach((e,i)=>{ e.querySelector('u').style.width=Math.max(0,Math.min(100,v[i])).toFixed(1)+'%'; if(i<4) e.classList.toggle('low',v[i]<20); else e.classList.toggle('full',v[i]>=85); });
@@ -7134,7 +7161,7 @@ function save(){ if(CUR&&started) try{ saveIcon(); }catch(e){}
     const vs=vehicles.map(v=>({p:[+v.pos.x.toFixed(3),+v.pos.y.toFixed(3),+v.pos.z.toFixed(3),+v.yaw.toFixed(4)],b:v.list.map(b=>b.md?[b.x,b.y,b.z,b.s,b.m,b.r||0,b.sh||0,b.md]:[b.x,b.y,b.z,b.s,b.m,b.r||0,b.sh||0]),on:v.on?1:0,wh:v.whole?1:0,hb:v.hb?1:0,ld:v.load?1:0}));
     let p=[P.x,P.y,P.z,P.yaw,P.pitch];
     if(V){ const s=seatTop(V); p=[s[0],s[1],s[2],V.yaw,-0.2]; }
-    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,gn:{mg:GUN.mags,ld:GUN.loaded,md:GUN.mode,rs:GUN.rsel,at:GUN.att},tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:GM==='s'?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null,bleed:!!SV.bleed,oh:SV.oh||0}:null,cs:CHESTS}));
+    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,gn:{mg:GUN.mags,ld:GUN.loaded,md:GUN.mode,rs:GUN.rsel,at:GUN.att},tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:(GM==='s'||SV.inv)?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null,bleed:!!SV.bleed,oh:SV.oh||0}:null,cs:CHESTS}));
     CUR.t=Date.now(); saveWL();
   }catch(e){}
 }
@@ -7173,9 +7200,9 @@ function look(dx,dy,k){ if(state==='play'&&introLock()) return;
 }
 let locked=false, mdrag=null, bagOpen=false;
 const lockReq=()=>{ try{ const r=touchEl.requestPointerLock(); if(r&&r.catch) r.catch(()=>{}); }catch(err){} };
-function mouseBtnDown(b){ if(REM){ liftDir=b===2?1:b===0?-1:0; liftT=0; } else if(b===0) breakPress(); else if(b===2){ if(gunHeld()){ GUN.adsWant=true; } else { placeHeld=true; doPlace(); } } }
+function mouseBtnDown(b){ if(REM){ liftDir=b===2?1:b===0?-1:0; liftT=0; } else if(b===0) breakPress(); else if(b===2){ if(gunHeld()){ GUN.adsWant=true; } else { placeHeld=true; dragStart(); } } }
 touchEl.addEventListener('mousedown',e=>{ if(state!=='play'||!locked) return; mouseBtnDown(e.button); });
-addEventListener('mouseup',e=>{ if(state!=='play'||!locked) return; if(e.button===2){ GUN.adsWant=false; placeHeld=false; } if(e.button===0){ sweepLast=null; breakRelease(); } if(REM&&!(e.buttons&3)) liftDir=0; });
+addEventListener('mouseup',e=>{ if(state!=='play'||!locked) return; if(e.button===2){ GUN.adsWant=false; placeHeld=false; dragEnd(); } if(e.button===0){ sweepLast=null; breakRelease(); } if(REM&&!(e.buttons&3)) liftDir=0; });
 touchEl.addEventListener('pointerdown',e=>{
   if(state!=='play') return;
   if(e.pointerType==='mouse'){
@@ -8787,6 +8814,14 @@ sS.addEventListener('input',()=>{ settings.sens=+sS.value; syncSet(); saveSettin
 { const sync=()=>document.querySelectorAll('.cldB').forEach(b=>b.classList.toggle('on',+b.dataset.v===(settings.cld??0)));
   document.querySelectorAll('.cldB').forEach(b=>b.addEventListener('click',()=>{ settings.cld=+b.dataset.v; saveSettings(); sync(); })); sync(); }
 document.querySelectorAll('.wxB').forEach(b=>b.addEventListener('click',()=>setWeather(b.dataset.w)));
+// ---- survival / creative, changed while playing (like Minecraft's game mode): the world remembers it; what you carried in survival stays
+function gmSync(){ const f=$('#gmF'); if(!f) return; const lock=!CUR||!started||!!(CUR.story)||!!CUR.ev||!!CUR.isl||(NET.on&&NET.role!=='host');
+  f.hidden=!CUR||!started; document.querySelectorAll('.gmB').forEach(b=>{ b.classList.toggle('on',b.dataset.m===GM); b.disabled=lock; });
+  const h=$('#gmHint'); if(h) h.textContent=lock?'وضع اللعب ثابت في هذا العالم (القصة، الفعاليات، أو عالم صاحبك).':'تقدر تغيّره وأنت داخل اللعبة، زي ماينكرافت. أغراضك في السرفايفل تبقى محفوظة.'; }
+function gameModeSwitch(m){ if(!CUR||m===GM) return; if(CUR.story||CUR.ev||CUR.isl||(NET.on&&NET.role!=='host')){ gmSync(); return; }
+  if(m==='s'&&SV.dead) SV.dead=false; CUR.mode=m; setMode(m); if(m==='s'&&!SV.hp) SV.hp=100; try{ saveWL(); save(); }catch(e){}
+  toast(m==='s'?'صار العالم سرفايفل: الجوع والصحة والأغراض محسوبة':'صار العالم كرياتيف: كل شيء متاح وتقدر تطير (مرتين مسافة)'); gmSync(); }
+document.querySelectorAll('.gmB').forEach(b=>b.addEventListener('click',()=>gameModeSwitch(b.dataset.m)));
 document.querySelectorAll('.tmB').forEach(b=>b.addEventListener('click',()=>b.dataset.t==='auto'?setTime(null,true):setTime(+b.dataset.t,false)));
 $('#sTime').addEventListener('input',e=>setTime(+e.target.value/24,false));
 if(ENV.wx!=='auto') ENV.cur=ENV.wx; syncEnvUI();
@@ -8993,20 +9028,25 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
       ok=!!canPut(o[0],o[1],o[2],s)&&!overlapsPlayer(o,s)&&!(HOT[sel]===LIFT&&hit.n[1]!==1);
     }
     if(!hit.veh&&!emptyHand()&&MATS[HOT[sel]]&&MATS[HOT[sel]].k<4&&HOT[sel]!==RAIL&&settings.bgrid!==false) buildGridAt(hit,o,s,ok); else buildGrid.visible=false;
+    { const m=HOT[sel], M=MATS[m], faces=!hit.veh&&m&&M&&!emptyHand()&&(M.k===2||M.shp||isStation(m)||isDoor(m)||m===V20); faceArrow.visible=!!faces;
+    }
     outline.visible=true; outline.scale.set(e*1.01,by*1.01,e*1.01);
     if(isCarW(b.m)){ const dd=TDIM(b.m), w=dd.H*2*e*1.02, dm=dd.R*2*e*1.01; if((b.r||0)&1&&!hit.veh) outline.scale.set(dm,dm,w); else outline.scale.set(w,dm,dm); }
     ghost.visible=!emptyHand()&&MATS[HOT[sel]].k<4; ghost.scale.setScalar(s*C*0.999);
+    if((HOT[sel]===BED||HOT[sel]===CRAFT)&&!hit.veh){ const q=placeSpot(hit,5), d=TBL_D[placeR()], h=HOT[sel]===BED?3:5; ghost.scale.set((5+Math.abs(d[0]))*C,h*C,(5+Math.abs(d[1]))*C); ghost.position.set((q[0]+2.5+d[0]/2)*C,(q[1]+h/2)*C,(q[2]+2.5+d[1]/2)*C);
+      const ex=[q[0]+d[0],q[1],q[2]+d[1]]; ok=!!canPut(q[0],q[1],q[2],5,h)&&!!canPut(ex[0],ex[1],ex[2],5,h)&&!overlapsPlayer(q,5)&&!overlapsPlayer(ex,5); }
     if(isDoor(HOT[sel])&&!hit.veh){ ghost.scale.set(1,2,1); ghost.position.y+=0.5; ok=!!canPut(o[0],o[1],o[2],5,10); ghostMat.color.setHex(ok?0xffffff:0xff5a3c); }
     if(HOT[sel]===RAIL){ ghost.visible=false; }
     if(updateModAim()){ outline.visible=false;
       if(placeHeld&&GM!=='s'&&modAim.d&&!modAim.d.full&&sweepLast!==modAim.d.k+modAim.d.i&&Math.abs(angDiff(P.yaw-sweepYaw))+Math.abs(P.pitch-sweepPitch)>0.03){ sweepYaw=P.yaw; sweepPitch=P.pitch; if(modEngine(false)) sweepLast=modAim.d?modAim.d.k+modAim.d.i:null; } }
-    ghostMat.color.setHex(ok?0xffffff:0xff5a3c); ghostMat.opacity=ok?0.22:0.3;
+    ghostMat.color.setHex(ok?0xffffff:0xff5a3c); ghostMat.opacity=ok?0.22:0.3; dragTick();
+    if(faceArrow.visible){ const d=TBL_D[placeR()]; faceArrow.position.set(ghost.position.x,ghost.position.y+ghost.scale.y/2+.02,ghost.position.z); faceArrow.rotation.set(0,Math.atan2(d[0],d[1])+Math.PI,0); faceArrow.scale.setScalar(Math.max(.4,Math.min(ghost.scale.x,ghost.scale.z)*.85)); }
     if(HOT[sel]===LIFT&&!hit.veh&&!REM&&!V){ ghost.visible=false; { const rs=liftRailSnap(); if(rs) liftHolo(true,rs[0]*C,rs[1]*C,rs[2]*C,!!canPut(rs[0],rs[1],rs[2],5)); else liftHolo(true,o[0]*C,o[1]*C,o[2]*C,ok); } } else liftHolo(false);
     const seat=b.m===SEAT; isLift=!hit.veh&&b.m===LIFT;
     tEl.textContent=isLift?`رافعة هيدروليكية · ارتفاع ${ar((b.sy*C).toFixed(1))} م`
       :b.m===EXTB&&!hit.veh&&tableOfExt(b)?'طاولة صناعة · 1 × 2 م':b.m===CRAFT?'طاولة صناعة · 1 × 2 م':`${MATS[b.m].n} · `+(isCarW(b.m)?`قطر ${ar(Math.round(TDIM(b.m).R*2*b.s*20/5)*5)} × عرض ${ar(Math.round(TDIM(b.m).H*2*b.s*20))} سم`:`${ar(b.s*20)} سم`)+(isCarW(b.m)?` · تعليق ${(SUSP[b.md&&b.md.su]||SUSP[47]).n}${b.md&&b.md.su?'':' (افتراضي)'}`:'')+(ENG[b.m]?` · ${fmtHP(engineHP(ENG[b.m],b.md).total)}`+(ENG[b.m].elec?` · عزم ${ENG[b.m].nm.toLocaleString('en-US')} نيوتن·م`:'')+(b.md?` · تيربو ${modCount(b.md,'t')} · سوبر ${modCount(b.md,'s')}`:''):'')+(ENG[b.m]&&HOT[sel]&&MATS[HOT[sel]].k===6?' · ضع على المكان الأخضر، واسحب لتركيب أكثر من واحد، واكسر للفك':'')+(hit.veh?' · مركبة':'')+(seat&&hit.veh&&!coarse?' · اضغط F للركوب':'');
     const dr=!hit.veh&&isDoor(b.m), sta=!hit.veh&&!!stationOf(b); rEl.hidden=!(seat||dr||sta); rEl.textContent=sta?'افتح':dr?(b.open?'أغلق الباب':'افتح الباب'):'اركب';
-  } else { outline.visible=ghost.visible=buildGrid.visible=false; liftHolo(false); tEl.textContent=''; rEl.hidden=true; slotMarks.forEach(m=>m.visible=false); modAim=null; }
+  } else { outline.visible=ghost.visible=buildGrid.visible=faceArrow.visible=false; liftHolo(false); tEl.textContent=''; rEl.hidden=true; slotMarks.forEach(m=>m.visible=false); modAim=null; }
   $('#remote').hidden=!REM;
   if(REM){ const id=remoteLiftId(); const hh=LA?(LA.L.sy0*C+LA.off):(id?B(id).sy*C:0); $('#rH').textContent=hh.toFixed(1)+' m'; }
 }
