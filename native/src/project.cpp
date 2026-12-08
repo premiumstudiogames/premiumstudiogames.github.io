@@ -195,7 +195,7 @@ Project makeTemplate(const std::string& kind, const std::string& name) {
     { Actor w = newActor("Empty", "BlockWorld"); w.script = "SC_BlockWorld"; A.push_back(w); }
     P.scripts["SC_BlockWorld"] = {"SC_BlockWorld", SC_BLOCKS};
   }
-  if (kind == "FirstPerson" || kind == "ThirdPerson") { L.world.gi = true; L.world.ssr = true; L.world.atmosphere = true; L.world.volFog = 0.006f; L.world.volFogHeight = 30;
+  if (kind == "FirstPerson" || kind == "ThirdPerson") { L.world.gi = true; L.world.ssr = true;
     L.world.gameMode = kind;
     { Actor ps = newActor("PlayerStart", "PlayerStart"); ps.p = {0, 1, 10}; A.push_back(ps); }
     float W[4][4] = {{0, -15, 30, 1}, {0, 15, 30, 1}, {-15, 0, 1, 30}, {15, 0, 1, 30}};

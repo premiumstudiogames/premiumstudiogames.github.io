@@ -967,6 +967,7 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
   float farD = std::max(20.f, quality.shadowDistance); int n = 4;
   float splits[5] = {0.05f, 0, 0, 0, farD};
   for (int i = 1; i < n; i++) { float t = i / (float)n; splits[i] = 0.75f * (0.05f * std::pow(farD / 0.05f, t)) + 0.25f * (0.05f + (farD - 0.05f) * t); }   // between log and even slices
+  glActiveTexture(GL_TEXTURE18); glBindTexture(GL_TEXTURE_2D, 0); glBindSampler(18, 0); glActiveTexture(GL_TEXTURE0);
   glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_); glViewport(0, 0, SHADOW_SIZE * 2, SHADOW_SIZE * 2); glClear(GL_DEPTH_BUFFER_BIT); glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
   glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.6f, 2.f); glEnable(GL_SCISSOR_TEST);
   for (int i = 0; i < n; i++) {
@@ -1226,8 +1227,11 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         glUniform4f(U(p, "uDepthR"), depthR_[0], depthR_[1], depthR_[2], depthR_[3]); }
       { bool soft = softOk_ && quality.softShadows && !capturing_ && !giCapturing_ && f.world.shadowSoftness > 0 && hasShadow;   // soft shadows: the same shadow texture read as depth
         glUniform1i(U(p, "uPCSS"), soft ? 1 : 0); glUniform1f(U(p, "uSoft"), 0.012f * f.world.shadowSoftness); glUniform1i(U(p, "uShadowRaw"), 18); glUniform1f(U(p, "uNoiseT"), noiseT);
-        glActiveTexture(GL_TEXTURE18); glBindTexture(GL_TEXTURE_2D, giCapturing_ ? giShadowTex_ : shadowTex_); glBindSampler(18, rawSampler_);
+        // the shadow texture on a second unit only while soft shadows read it (bound there while the next shadow pass draws into it,
+        // Mesa's software driver deadlocked)
+        glActiveTexture(GL_TEXTURE18); if (soft) { glBindTexture(GL_TEXTURE_2D, giCapturing_ ? giShadowTex_ : shadowTex_); glBindSampler(18, rawSampler_); } else { glBindTexture(GL_TEXTURE_2D, 0); glBindSampler(18, 0); }
         bool cs = csOn && !pre && P.preDepth; glUniform1i(U(p, "uHasCS"), cs ? 1 : 0); glUniform1i(U(p, "uCSDepth"), 19);
+        if (!cs) { glActiveTexture(GL_TEXTURE19); glBindTexture(GL_TEXTURE_2D, 0); }
         if (cs) { glActiveTexture(GL_TEXTURE19); glBindTexture(GL_TEXTURE_2D, P.preDepth); M4(p, "uCSVP", vp); glUniform2f(U(p, "uCSProj"), camJ.proj[2][2], camJ.proj[3][2]); glUniform1f(U(p, "uCSLen"), 0.45f); }
         glActiveTexture(GL_TEXTURE0); }
       int n = 0, sun = 0; int types[8] = {0}; glm::vec3 pos[8], dir[8], col[8]; float in[8], rg[8], cs[8];
@@ -1677,6 +1681,7 @@ void Renderer::giShadow(const Frame& f) {
     glBindFramebuffer(GL_FRAMEBUFFER, giShadowFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, giShadowTex_, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); }
   glm::vec3 d = glm::normalize(sun->dir), up = std::abs(d.y) > 0.99f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0), c = (giMin_ + giMax_) * 0.5f; float r = glm::length(giMax_ - giMin_) * 0.5f + 2;
   glm::mat4 view = glm::lookAt(c - d * r * 2.f, c, up), vp = glm::ortho(-r, r, -r, r, 0.f, r * 4) * view;
+  glActiveTexture(GL_TEXTURE18); glBindTexture(GL_TEXTURE_2D, 0); glBindSampler(18, 0); glActiveTexture(GL_TEXTURE0);
   glBindFramebuffer(GL_FRAMEBUFFER, giShadowFbo_); glViewport(0, 0, GS, GS); glEnable(GL_SCISSOR_TEST); glScissor(0, 0, GS, GS); glClear(GL_DEPTH_BUFFER_BIT);
   glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.6f, 2.f);
   glUseProgram(depth_); M4(depth_, "uVP", vp); glUniform1i(U(depth_, "uBaseTex"), 1); glUniform1i(U(depth_, "uBones"), 7);
