@@ -1136,6 +1136,27 @@ const ghostMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opac
 const ghost=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),ghostMat);
 ghost.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.8})));
 ghost.visible=false; scene.add(ghost);
+// ---- the building grid: drawn on the surface you build on, round where you point. Thin lines every 20 cm (the smallest piece),
+// strong lines every piece-size (on the world's grid, or round the piece when it is centred), fading out from the crosshair
+const buildGrid=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({transparent:true,depthWrite:false,extensions:{derivatives:true},polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
+  uniforms:{uS:{value:1},uCtr:{value:new THREE.Vector2()},uOrg:{value:new THREE.Vector2()},uMin:{value:.2},uMaj:{value:1},uR:{value:1.5},uOk:{value:1}},
+  vertexShader:'varying vec2 vP;uniform vec2 uCtr;uniform float uS;void main(){ vP=uCtr+position.xy*uS; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader:`varying vec2 vP;uniform vec2 uCtr,uOrg;uniform float uMin,uMaj,uR,uOk;
+  float ln(vec2 p,float step,float w){ vec2 g=abs(fract(p/step-.5)-.5)*step/fwidth(p); return 1.0-min(min(g.x,g.y)/w,1.0); }
+  void main(){ float d=length(vP-uCtr)/uR; if(d>1.0) discard; float fade=1.0-smoothstep(.35,1.0,d);
+    float mi=ln(vP,uMin,1.0), ma=ln(vP-uOrg,uMaj,1.8); float a=max(mi*.5,ma)*fade; if(a<.01) discard;
+    vec3 c=uOk>.5?vec3(1.0):vec3(1.0,.45,.35); gl_FragColor=vec4(c,a*.9); }`}));
+buildGrid.visible=false; buildGrid.frustumCulled=false; buildGrid.renderOrder=3; scene.add(buildGrid);
+function buildGridAt(hit,o,s,ok){ const n=hit.n, k=n[0]?0:n[1]?1:2, R=Math.max(1.6,s*C*1.6), M=buildGrid.material.uniforms;
+  // the plane lies on the face the piece will sit against; its two in-plane axes are the other two world axes
+  const face=(n[k]>0?o[k]:o[k]+s)*C+(n[k]>0?.004:-.004), ax=k===0?[2,1]:k===1?[0,2]:[0,1], hp=[hit.p[0]*C,hit.p[1]*C,hit.p[2]*C];
+  const cu=hp[ax[0]], cv=hp[ax[1]]; buildGrid.scale.set(R*2,R*2,1); buildGrid.rotation.set(0,0,0);
+  if(k===0){ buildGrid.rotation.y=Math.PI/2; buildGrid.position.set(face,cv,cu); }
+  else if(k===1){ buildGrid.rotation.x=-Math.PI/2; buildGrid.position.set(cu,face,cv); }
+  else buildGrid.position.set(cu,cv,face);
+  // in the plane's own coordinates: for the side faces x runs along -z (k 0) or x (k 2), for the top x and -z
+  const sgnU=k===0?-1:1, sgnV=k===1?-1:1; M.uCtr.value.set(cu*sgnU,cv*sgnV); M.uR.value=R; M.uS.value=R*2; M.uMin.value=C; M.uMaj.value=s*C; M.uOk.value=ok?1:0;
+  const centred=settings.snap==='center'; M.uOrg.value.set(centred?o[ax[0]]*C*sgnU:0,centred?o[ax[1]]*C*sgnV:0); buildGrid.visible=true; }
 
 // ---------- models (seat, wheel, propeller, lift) ----------
 const L=c=>new THREE.MeshLambertMaterial({color:c});
@@ -5120,8 +5141,12 @@ const quarter=y=>((Math.round(y/(Math.PI/2))%4)+4)%4;
 function placeSpot(h,s){
   const a=[h.x+h.n[0],h.y+h.n[1],h.z+h.n[2]], hb=hitBlock(h), ho=[hb.x,hb.y,hb.z], o=[0,0,0];
   for(let k=0;k<3;k++){
-    if(h.n[k]) o[k]=h.n[k]>0?a[k]:a[k]-(s-1);
+    if(h.n[k]) o[k]=h.n[k]>0?(k===1&&hb.k===1&&!h.veh?ho[1]:a[k]):a[k]-(s-1);   // on grass / flowers: on the ground, in their place
     else if(settings.snap==='grid'&&!h.veh) o[k]=Math.floor(h.p[k]/s)*s;
+    else if(settings.snap!=='free'){ const ext=k===1?(hb.sy||hb.s):hb.s;
+      // centre: its middle goes where you point, in 20 cm steps; on a piece you built as big as it (or bigger, in whole pieces) it
+      // lines up with that piece, in the square of it you point at (walls and towers come out straight)
+      if(!h.veh&&hb.p&&ext>=s&&ext%s===0){ const pp=Math.min(Math.max(h.p[k],ho[k]),ho[k]+ext-1e-3); o[k]=ho[k]+Math.floor((pp-ho[k])/s)*s; } else o[k]=Math.round(h.p[k]-s/2); }
     else { const ext=k===1?(hb.sy||hb.s):hb.s, p=Math.min(Math.max(h.p[k],ho[k]),ho[k]+ext-1e-3); o[k]=ho[k]+Math.floor((p-ho[k])/s)*s; }
   }
   return o;
@@ -7633,10 +7658,12 @@ $('#bagClose').addEventListener('click',closeBag);
 $('#bag').addEventListener('pointerdown',e=>{ if(e.target.id==='bag') closeBag(); });
 renderBar(); selectSize(settings.size??4); setHeld();
 let buildOpen=false;
-if(!settings.snap) settings.snap='free';
+if(!settings.snap||!settings.snapV2){ settings.snap='center'; settings.snapV2=1; }   // 00.00.93: building centred on the crosshair by default
 function syncSnap(){ document.querySelectorAll('.snapB').forEach(b=>b.classList.toggle('on',b.dataset.snap===settings.snap));
-  $('#snapHint').textContent=settings.snap==='grid'?'القطعة تتحرك بخطوات بحجمها كاملًا، فالقطعة بحجم متر تتحرك مترًا مترًا على شبكة العالم.':'القطعة تلتصق بحافة القطعة التي تشير إليها وتتحرك بحرية أكبر.'; }
+  $('#snapHint').textContent=settings.snap==='center'?'القطعة يكون نصها في المكان اللي تأشر عليه وتتحرك بخطوات 20 سم. وعلى قطعة بنيتها بنفس حجمها أو أكبر تنصف معها تمام، عشان الجدران والأبراج تطلع مستقيمة.':settings.snap==='grid'?'القطعة تتحرك بخطوات بحجمها كاملًا، فالقطعة بحجم متر تتحرك مترًا مترًا على شبكة العالم.':'القطعة تلتصق بحافة القطعة التي تشير إليها وتتحرك بحرية أكبر.'; }
 document.querySelectorAll('.snapB').forEach(b=>b.addEventListener('click',()=>{ settings.snap=b.dataset.snap; saveSettings(); syncSnap(); }));
+function syncBGrid(){ document.querySelectorAll('.bgridB').forEach(b=>b.classList.toggle('on',(b.dataset.g==='1')===(settings.bgrid!==false))); }
+document.querySelectorAll('.bgridB').forEach(b=>b.addEventListener('click',()=>{ settings.bgrid=b.dataset.g==='1'; saveSettings(); syncBGrid(); })); syncBGrid();
 syncSnap();
 if(!settings.shape) settings.shape='cube';
 function syncShape(){ document.querySelectorAll('.shapeB').forEach(b=>b.classList.toggle('on',b.dataset.shape===settings.shape)); }
@@ -8965,6 +8992,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
       ghost.position.set((o[0]+s/2)*C,(o[1]+s/2)*C,(o[2]+s/2)*C); ghost.rotation.set(0,0,0);
       ok=!!canPut(o[0],o[1],o[2],s)&&!overlapsPlayer(o,s)&&!(HOT[sel]===LIFT&&hit.n[1]!==1);
     }
+    if(!hit.veh&&!emptyHand()&&MATS[HOT[sel]]&&MATS[HOT[sel]].k<4&&HOT[sel]!==RAIL&&settings.bgrid!==false) buildGridAt(hit,o,s,ok); else buildGrid.visible=false;
     outline.visible=true; outline.scale.set(e*1.01,by*1.01,e*1.01);
     if(isCarW(b.m)){ const dd=TDIM(b.m), w=dd.H*2*e*1.02, dm=dd.R*2*e*1.01; if((b.r||0)&1&&!hit.veh) outline.scale.set(dm,dm,w); else outline.scale.set(w,dm,dm); }
     ghost.visible=!emptyHand()&&MATS[HOT[sel]].k<4; ghost.scale.setScalar(s*C*0.999);
@@ -8978,7 +9006,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
     tEl.textContent=isLift?`رافعة هيدروليكية · ارتفاع ${ar((b.sy*C).toFixed(1))} م`
       :b.m===EXTB&&!hit.veh&&tableOfExt(b)?'طاولة صناعة · 1 × 2 م':b.m===CRAFT?'طاولة صناعة · 1 × 2 م':`${MATS[b.m].n} · `+(isCarW(b.m)?`قطر ${ar(Math.round(TDIM(b.m).R*2*b.s*20/5)*5)} × عرض ${ar(Math.round(TDIM(b.m).H*2*b.s*20))} سم`:`${ar(b.s*20)} سم`)+(isCarW(b.m)?` · تعليق ${(SUSP[b.md&&b.md.su]||SUSP[47]).n}${b.md&&b.md.su?'':' (افتراضي)'}`:'')+(ENG[b.m]?` · ${fmtHP(engineHP(ENG[b.m],b.md).total)}`+(ENG[b.m].elec?` · عزم ${ENG[b.m].nm.toLocaleString('en-US')} نيوتن·م`:'')+(b.md?` · تيربو ${modCount(b.md,'t')} · سوبر ${modCount(b.md,'s')}`:''):'')+(ENG[b.m]&&HOT[sel]&&MATS[HOT[sel]].k===6?' · ضع على المكان الأخضر، واسحب لتركيب أكثر من واحد، واكسر للفك':'')+(hit.veh?' · مركبة':'')+(seat&&hit.veh&&!coarse?' · اضغط F للركوب':'');
     const dr=!hit.veh&&isDoor(b.m), sta=!hit.veh&&!!stationOf(b); rEl.hidden=!(seat||dr||sta); rEl.textContent=sta?'افتح':dr?(b.open?'أغلق الباب':'افتح الباب'):'اركب';
-  } else { outline.visible=ghost.visible=false; liftHolo(false); tEl.textContent=''; rEl.hidden=true; slotMarks.forEach(m=>m.visible=false); modAim=null; }
+  } else { outline.visible=ghost.visible=buildGrid.visible=false; liftHolo(false); tEl.textContent=''; rEl.hidden=true; slotMarks.forEach(m=>m.visible=false); modAim=null; }
   $('#remote').hidden=!REM;
   if(REM){ const id=remoteLiftId(); const hh=LA?(LA.L.sy0*C+LA.off):(id?B(id).sy*C:0); $('#rH').textContent=hh.toFixed(1)+' m'; }
 }
