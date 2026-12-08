@@ -13,8 +13,15 @@ function splitSpaces(s) { const out = []; let d = 0, q = null, cur = '';
   for (let i = 0; i < s.length; i++) { const c = s[i]; if (q) { cur += c; if (c === q) q = null; continue; } if (c === '"' || c === "'") { q = c; cur += c; continue; } if (c === '(') d++; if (c === ')') d--;
     if (d === 0 && /\s/.test(c)) { if (cur) out.push(cur); cur = ''; } else if (d === 0 && c === '/' ) { if (cur) out.push(cur); out.push('/'); cur = ''; } else cur += c; }
   if (cur) out.push(cur); return out; }
+// env(): the safe-area insets and the like are 0 on a computer screen; the fallback (or 0px) is used. It used to read as 0 for the
+// whole calc() round it, so calc(env(safe-area-inset-bottom, 0px) + 66px) came out as 0 (things meant above the hotbar sat on it)
+function envSub(v) { if (v.indexOf('env(') < 0) return v; let out = '', i = 0;
+  for (;;) { const j = v.indexOf('env(', i); if (j < 0) { out += v.slice(i); break; } if (j > 0 && /[\w-]/.test(v[j - 1])) { out += v.slice(i, j + 4); i = j + 4; continue; }
+    out += v.slice(i, j); let d = 1, k = j + 4; for (; k < v.length && d; k++) { if (v[k] === '(') d++; else if (v[k] === ')') d--; }
+    const inner = v.slice(j + 4, k - 1), c = inner.indexOf(','); out += c < 0 ? '0px' : envSub(inner.slice(c + 1).trim()); i = k; }
+  return out; }
 function parseDecls(text) { const out = [];
-  for (let part of splitTop(text, ';')) { const c = part.indexOf(':'); if (c < 0) continue; const name = part.slice(0, c).trim(); let v = part.slice(c + 1).trim(); if (!name) continue;
+  for (let part of splitTop(text, ';')) { const c = part.indexOf(':'); if (c < 0) continue; const name = part.slice(0, c).trim(); let v = envSub(part.slice(c + 1).trim()); if (!name) continue;
     let imp = false; const m = /!\s*important\s*$/i.exec(v); if (m) { imp = true; v = v.slice(0, m.index).trim(); } out.push([name.startsWith('--') ? name : name.toLowerCase(), v, imp]); }
   return out; }
 // a style sheet -> { rules: [{sel, decls, media, order}], keyframes: {name: [...]}, }

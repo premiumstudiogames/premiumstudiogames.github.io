@@ -331,7 +331,7 @@ input[type=range]{width:100%;accent-color:var(--sun)}
 #gmDesc{font-size:13px!important;opacity:.8}
 @media (max-height:520px){ #menu .logo{font-size:44px!important} #menu .btn{font-size:17px;padding:6px 12px} #menu .btn.big{font-size:19px;padding:7px 12px} #menu .card h2{font-size:22px} }
 /* survival HUD */
-#stats{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 66px);display:flex;gap:10px;direction:ltr;pointer-events:none}
+#stats{position:absolute;left:50%;transform:translateX(-50%);bottom:74px;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);display:flex;gap:10px;direction:ltr;pointer-events:none}
 #stats .st{display:flex;align-items:center;gap:4px;background:rgba(16,26,36,.5);padding:3px 6px;border-radius:8px}
 #stats i{width:15px;height:15px;display:block}#stats svg{width:15px;height:15px;display:block}
 #stats b{display:block;width:62px;height:7px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}
