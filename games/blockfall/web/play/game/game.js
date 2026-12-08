@@ -8819,7 +8819,8 @@ function gmSync(){ const f=$('#gmF'); if(!f) return; const lock=!CUR||!started||
   f.hidden=!CUR||!started; document.querySelectorAll('.gmB').forEach(b=>{ b.classList.toggle('on',b.dataset.m===GM); b.disabled=lock; });
   const h=$('#gmHint'); if(h) h.textContent=lock?'وضع اللعب ثابت في هذا العالم (القصة، الفعاليات، أو عالم صاحبك).':'تقدر تغيّره وأنت داخل اللعبة، زي ماينكرافت. أغراضك في السرفايفل تبقى محفوظة.'; }
 function gameModeSwitch(m){ if(!CUR||m===GM) return; if(CUR.story||CUR.ev||CUR.isl||(NET.on&&NET.role!=='host')){ gmSync(); return; }
-  if(m==='s'&&SV.dead) SV.dead=false; CUR.mode=m; setMode(m); if(m==='s'&&!SV.hp) SV.hp=100; try{ saveWL(); save(); }catch(e){}
+  if(m==='s'){ if(SV.dead) SV.dead=false; const h=hn(); HOT.forEach((x,i)=>{ if(!x||x===REMOTE||!MATS[x]) return; const b=baseOf(x); if((h[i]||0)<=0){ const n=Math.max(1,Math.min(stackOf(b),64)); SV.inv[b]=(SV.inv[b]||0)+n; h[i]=n; } }); invChanged&&invChanged(); }
+  CUR.mode=m; setMode(m); if(m==='s'&&!SV.hp) SV.hp=100; try{ saveWL(); save(); }catch(e){}
   toast(m==='s'?'صار العالم سرفايفل: الجوع والصحة والأغراض محسوبة':'صار العالم كرياتيف: كل شيء متاح وتقدر تطير (مرتين مسافة)'); gmSync(); }
 document.querySelectorAll('.gmB').forEach(b=>b.addEventListener('click',()=>gameModeSwitch(b.dataset.m)));
 document.querySelectorAll('.tmB').forEach(b=>b.addEventListener('click',()=>b.dataset.t==='auto'?setTime(null,true):setTime(+b.dataset.t,false)));
@@ -10410,9 +10411,10 @@ TICKS.push((pd,dt)=>storyTick(pd));
 #adBox[hidden]{display:none!important}.netCode{display:flex;flex-direction:column;align-items:center;gap:6px;margin:6px 0 10px;padding:10px;border:2px solid #000;background:rgba(0,0,0,.35)}.netCode b{font:900 34px 'Pixelify Sans',monospace;letter-spacing:6px;color:#ffcf4a;text-shadow:0 3px 0 #000}.netCode small{opacity:.85}.isoI{position:absolute;left:50%;top:50%;width:calc(var(--cs,48px)*.74);height:calc(var(--cs,48px)*.74);transform:translate(-50%,-50%);background-size:100% 100%;image-rendering:pixelated;pointer-events:none}.tvPrev .isoI{width:100%;height:100%}#menu.blur #adBox .ad{padding:8px 9px}#menu.blur #adBox b{font-size:clamp(14px,1.5vw,20px)}#menu.blur #adBox i{font-size:10px;margin-top:2px}#menu.blur #adBox .k{font-size:9px;padding:1px 5px}#menu.blur #adBox .dots{left:7px;bottom:6px}#menu.blur #adBox .dots u{width:6px;height:6px}
 #m3cam #pMain,#menu.blur #pMain{justify-content:flex-end!important}#m3cam #pMain{padding-bottom:5.5vh!important;overflow-x:hidden!important}#m3cam #pMain .foot{display:block!important;min-height:18px;text-align:center}#pMain .mGrid{overflow:hidden}
 #m3cam #pMain .tag,#m3cam #pMain #pauseT,#m3cam #pMain h1.logo,#m3cam #pMain .tip{display:none}#m3cam #pMain .foot{margin:4px 0 0;font-size:12px}#pMain .mGrid>.btn{min-height:0;padding-top:7px!important;padding-bottom:9px!important}#pMain .mGrid>.btn.big{font-size:20px}`; document.head.appendChild(css);
-  let cur=0; const go=i=>{ cur=(i+AD.length)%AD.length; box.querySelectorAll('.ad').forEach((e,j)=>e.classList.toggle('on',j===cur)); box.querySelectorAll('.dots u').forEach((e,j)=>e.classList.toggle('on',j===cur)); };
-  setInterval(()=>{ if(!box.hidden&&box.offsetParent) go(cur+1); },6000);
-  box.addEventListener('click',e=>{ const a=AD[cur]; if(a.go) a.go(); else go(cur+1); });
+  // the slides: the cartoon (added first, when it's set up) and the ads; the cartoon stays longer
+  let cur=0; const slides=()=>[...box.querySelectorAll('.ad')], go=i=>{ const S=slides(); cur=(i+S.length)%S.length; S.forEach((e,j)=>e.classList.toggle('on',j===cur)); box.querySelectorAll('.dots u').forEach((e,j)=>e.classList.toggle('on',j===cur)); };
+  window.adCur=()=>slides()[cur]; const tick=()=>{ const sl=slides()[cur]; setTimeout(()=>{ if(!box.hidden&&box.offsetParent&&!(typeof CART!=='undefined'&&CART.big)) go(cur+1); tick(); },sl&&sl.classList.contains('cart')?30000:7000); }; tick();
+  box.addEventListener('click',e=>{ const sl=slides()[cur]; if(sl&&sl.classList.contains('cart')) return; const a=AD[+sl.dataset.i]; if(a&&a.go) a.go(); else go(cur+1); });
   // the square takes all the free height above the options (and never more than the width)
   window.adFit=function(){ const c=$('#pMain'); if(!c||c.hidden) return; box.style.width=box.style.height='0px'; const cs=getComputedStyle(c), padX=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight);
     let used=0; for(const ch of c.children){ if(ch===box||ch.hidden||getComputedStyle(ch).display==='none') continue; used+=ch.offsetHeight+parseFloat(getComputedStyle(ch).marginTop||0)+parseFloat(getComputedStyle(ch).marginBottom||0); }
@@ -10431,11 +10433,11 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // ---------------- the cartoon «THE LAST LAUGH» (episode 1) in the menu's top-left square: it plays there quietly; click it (or
 // anything up there) and it comes to the middle of the screen, big, with its sound — the menu music and sounds go quiet.
 // MPEG-1 (JSMpeg) so it plays the same in a browser and in the game's own engine; streamed from the site, not in the download.
-var CART={p:null,big:false,paused:false,ready:false,url:(()=>{ try{ const o=localStorage.getItem('bf-cart-url'); if(o) return o; }catch(e){} return 'https://premiumstudiogames.github.io/games/blockfall/media/ep01.ts'; })(),
+var CART={p:null,big:false,paused:false,ready:false,url:(()=>{ try{ const o=localStorage.getItem('bf-cart-url'); if(o) return o; }catch(e){} return 'https://premiumstudiogames.github.io/media/blockfall/ep01.ts'; })(),   // (the site is the docs folder: the old games/ path was a 404)
   title:'الضحكة الأخيرة · الحلقة 1'};
 function cartBox(){ return document.getElementById('adBox'); }
 // where the small one sits: in the promo square when the menu has room for it, otherwise a card at the top left of the view
-function cartSlot(){ const box=cartBox(); if(box&&!box.hidden&&box.offsetParent&&box.offsetWidth>100) return box.querySelector('.cart');
+function cartSlot(){ const box=cartBox(); if(box&&!box.hidden&&box.offsetParent&&box.offsetWidth>100) return box.querySelector('.cart');   // (it keeps playing while an ad is showing)
   return document.getElementById('cartMini'); }
 function cartPlace(){ const card=document.getElementById('cartMini'), box=cartBox(); if(!card) return; const inBox=!!(box&&!box.hidden&&box.offsetParent&&box.offsetWidth>100);
   const menuUp=state!=='play'&&!$('#menu').hidden&&!$('#pMain').hidden; card.hidden=inBox||!menuUp||CART.big;
@@ -10443,8 +10445,9 @@ function cartPlace(){ const card=document.getElementById('cartMini'), box=cartBo
     card.style.left=Math.round(pm.right+22)+'px'; card.style.top=Math.round(Math.max(16,logo&&logo.height?logo.bottom+14:24))+'px'; card.style.width=Math.round(w)+'px'; }
   const hold=document.getElementById('cartHold'), slot=cartSlot(); if(hold&&slot&&!CART.big&&hold.parentNode!==slot) slot.appendChild(hold); }
 function cartSetup(){ const box=cartBox(); if(document.getElementById('cartHold')) return;
-  if(box){ box.querySelectorAll('.ad,.dots').forEach(e=>e.hidden=true); const c=document.createElement('div'); c.className='ad on cart'; box.appendChild(c);
-    box.addEventListener('click',e=>{ e.stopImmediatePropagation(); cartBigOpen(); },true); }   // the cartoon takes the square
+  if(box){ box.querySelectorAll('.ad').forEach(e=>e.classList.remove('on')); const c=document.createElement('div'); c.className='ad on cart'; box.insertBefore(c,box.firstChild);
+    const dots=box.querySelector('.dots'); if(dots){ dots.querySelectorAll('u').forEach(u=>u.classList.remove('on')); const u=document.createElement('u'); u.className='on'; dots.insertBefore(u,dots.firstChild); }
+    box.addEventListener('click',e=>{ const sl=window.adCur&&window.adCur(); if(sl&&sl.classList.contains('cart')){ e.stopImmediatePropagation(); cartBigOpen(); } },true); }   // the cartoon is the first slide of the square; the ads come after it
   const card=document.createElement('div'); card.id='cartMini'; card.hidden=true; card.addEventListener('click',()=>cartBigOpen()); document.body.appendChild(card);
   const hold=document.createElement('div'); hold.id='cartHold'; hold.innerHTML=`<canvas id="cartCv" width="960" height="540"></canvas><span class="k">كرتون</span><b>${CART.title}</b><i>اضغط عشان تشوفه كبير</i>`;
   const big=document.createElement('div'); big.id='cartBig'; big.hidden=true; big.innerHTML=`<div class="cbIn"><div class="cbT"><b>${CART.title}</b><button class="cbX" title="رجوع">✕</button></div><div class="cbV"></div><div class="cbBar"><button class="cbP" title="تشغيل / إيقاف">❚❚</button><span class="cbH">اضغط الفيديو للإيقاف · Esc للرجوع</span><button class="cbR" title="من البداية">⟲</button></div></div>`; document.body.appendChild(big);
