@@ -790,7 +790,7 @@ bool Renderer::init() {
   // Windows stalls under it): there they start off, like a weak graphics setting (a game or the editor can turn them back on)
   { const char* r = (const char*)glGetString(GL_RENDERER); std::string rn = r ? r : ""; for (auto& c : rn) c = (char)std::tolower((unsigned char)c);
     softwareGL_ = rn.find("llvmpipe") != std::string::npos || rn.find("softpipe") != std::string::npos || rn.find("swiftshader") != std::string::npos || rn.find("software") != std::string::npos || rn.find("gdi generic") != std::string::npos;
-    if (softwareGL_) { quality.softShadows = false; quality.contactShadows = false; quality.volumetric = false; } }
+    if (softwareGL_) { quality.softShadows = false; quality.contactShadows = false; quality.volumetric = false; quality.atmoSky = false; } }
   std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN, voxFs = std::string(VOX_FS_HEAD) + lightLib() + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + lightLib() + WAT_FS_MAIN;
   std::string litVs = std::string(SKIN_LIB) + LIT_VS_MAIN, depthVs = std::string(SKIN_LIB) + DEPTH_VS_MAIN;
   lit_ = compile(litVs.c_str(), litFs.c_str(), "lit"); vox_ = compile(VOX_VS, voxFs.c_str(), "voxels"); wat_ = compile(VOX_VS, watFs.c_str(), "water"); flat_ = compile(FLAT_VS, FLAT_FS, "flat"); depth_ = compile(depthVs.c_str(), DEPTH_FS, "depth"); vdepth_ = compile(VDEPTH_VS, VDEPTH_FS, "voxel depth"); idp_ = compile(depthVs.c_str(), ID_FS, "id");
@@ -1346,8 +1346,13 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       M4(sky_, "uInvVP", glm::inverse(vp)); V3(sky_, "uTop", under ? bgLin : untonemap(f.world.skyTop, expo)); V3(sky_, "uHor", bgLin);
       V3(sky_, "uSunC", under ? glm::vec3(0) : lin(f.world.sunDisc) * 4.f); V3(sky_, "uSunD", glm::normalize(f.world.sunDiscDir)); glUniform1f(U(sky_, "uSunR"), f.world.sunSize);
       glUniform1f(U(sky_, "uMoon"), under ? 0.f : f.world.moon); glUniform1f(U(sky_, "uStars"), under ? 0.f : f.world.stars);
-      glUniform1i(U(sky_, "uAtmo"), atmoOn && !under ? 1 : 0); glUniform1f(U(sky_, "uHaze"), f.world.haze);
-      if (atmoOn && !under) { V3(sky_, "uAtmoSun", atmoSunCol * ATMO_K); V3(sky_, "uSunD", atmoSunD); V3(sky_, "uSunC", atmoSunCol); glUniform1f(U(sky_, "uSunR"), std::max(f.world.sunSize * 0.35f, 0.0047f)); }
+      // the per pixel sky (light scattered along each ray) needs a graphics card: without one (software drivers, Mesa 24 on Windows
+      // stalled under it) the same sky is drawn as a gradient of its own colours worked out on the CPU (overhead, horizon, the sun)
+      bool atmoPx = atmoOn && !under && quality.atmoSky;
+      if (atmoOn && !under && !atmoPx) { glm::vec3 sd = atmoSunD; V3(sky_, "uTop", atmoSky(glm::vec3(0, 1, 0), sd, f.world.haze) * atmoSunCol * ATMO_K); V3(sky_, "uHor", fogLin);
+        V3(sky_, "uSunC", atmoSunCol * atmoTrans); V3(sky_, "uSunD", sd); }
+      glUniform1i(U(sky_, "uAtmo"), atmoPx ? 1 : 0); glUniform1f(U(sky_, "uHaze"), f.world.haze);
+      if (atmoPx) { V3(sky_, "uAtmoSun", atmoSunCol * ATMO_K); V3(sky_, "uSunD", atmoSunD); V3(sky_, "uSunC", atmoSunCol); glUniform1f(U(sky_, "uSunR"), std::max(f.world.sunSize * 0.35f, 0.0047f)); }
       glDrawArrays(GL_TRIANGLES, 0, 3); glDepthMask(GL_TRUE); glEnable(GL_DEPTH_TEST); glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); if (needVel) glDisablei(GL_BLEND, 1); glDepthMask(GL_TRUE); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     // the block world first (opaque, large): no blending; with MSAA the cut-out edges cover part of each pixel

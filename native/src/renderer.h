@@ -67,7 +67,7 @@ public:
   // aa: how edges are smoothed (AA_MSAA uses msaa samples; AA_TAA: temporal, from jittered frames, also smooths shimmering and noise)
   enum { AA_OFF = 0, AA_FXAA = 1, AA_MSAA = 2, AA_TAA = 3 };
   static int aaFromName(const std::string& n, int fallback);
-  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; bool softShadows = true, contactShadows = true, volumetric = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
+  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; bool softShadows = true, contactShadows = true, volumetric = true, atmoSky = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
   // the physical sky's light for a sun direction: the sun's colour after the air, the sky's light on the ground (irradiance), the horizon
   struct AtmoLight { glm::vec3 sunTrans{1}, skyUp{0}, horizon{0}; };
   static AtmoLight atmoLight(glm::vec3 sunDir, float haze = 1);

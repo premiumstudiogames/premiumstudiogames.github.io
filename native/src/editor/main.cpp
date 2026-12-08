@@ -581,7 +581,11 @@ int main(int argc, char** argv) {
           std::string bad; for (auto& l : pge::logLines()) if (l.text.find("material graph's shader did not build") != std::string::npos) bad = l.text; check(bad.empty(), "no material graph failed to build " + bad.substr(0, 400)); }
         // the light: physical sky, volumetric fog, soft shadows that harden where things touch, contact shadows
         if (giWait < 0 && rs > 0 && frame >= rs + 342 && frame <= rs + 359) { pge::WorldSettings& W2 = ed.L().world;
-          if (giWait < 0 && rs > 0 && frame == rs + 342) { ed.R.quality.softShadows = ed.R.quality.contactShadows = ed.R.quality.volumetric = true; W2.atmosphere = false; W2.volFog = 0; W2.shadowSoftness = 1; ed.shotFile = mtest + "/gfx-base.bmp"; }
+          if (giWait < 0 && rs > 0 && frame == rs + 342) { ed.R.quality.softShadows = ed.R.quality.contactShadows = ed.R.quality.volumetric = true;
+#ifndef _WIN32
+            ed.R.quality.atmoSky = true;   // (the Windows runner's Mesa 24 stalls under the per pixel sky: there the CPU gradient is tested)
+#endif
+ W2.atmosphere = false; W2.volFog = 0; W2.shadowSoftness = 1; ed.shotFile = mtest + "/gfx-base.bmp"; }
           if (giWait < 0 && rs > 0 && frame == rs + 344) W2.atmosphere = true;
           if (giWait < 0 && rs > 0 && frame == rs + 347) ed.shotFile = mtest + "/gfx-sky.bmp";
           if (giWait < 0 && rs > 0 && frame == rs + 349) { double dd = 0; cornerLum(mtest + "/gfx-sky.bmp", &dd, mtest + "/gfx-base.bmp"); St a = stats(mtest + "/gfx-sky.bmp");
@@ -596,7 +600,7 @@ int main(int argc, char** argv) {
           if (giWait < 0 && rs > 0 && frame == rs + 359) { St a = stats(mtest + "/gfx-soft.bmp"); check(std::isfinite(a.mean) && a.mean > 5, "Soft shadows: a picture (" + f2(a.mean) + ")");
             pge::Level lv; lv.world.atmosphere = true; lv.world.haze = 2; lv.world.volFog = 0.03f; lv.world.volFogHeight = 12; lv.world.shadowSoftness = 2; pge::Level back;
             check(pge::levelFromJson(pge::levelToJson(lv), back) && back.world.atmosphere && back.world.haze == 2 && back.world.volFog == 0.03f && back.world.volFogHeight == 12 && back.world.shadowSoftness == 2, "…the sky, fog and shadows are kept with the level");
-            W2.shadowSoftness = 1; bool sw = ed.R.softwareGL(); ed.R.quality.softShadows = ed.R.quality.contactShadows = ed.R.quality.volumetric = !sw; } }
+            W2.shadowSoftness = 1; bool sw = ed.R.softwareGL(); ed.R.quality.softShadows = ed.R.quality.contactShadows = ed.R.quality.volumetric = ed.R.quality.atmoSky = !sw; } }
         if (giWait < 0 && rs > 0 && frame == rs + 370) {
           check(glGetError() == GL_NO_ERROR, "no OpenGL errors");
           { std::string bad; for (auto& l : pge::logLines()) if (l.text.rfind("error: shader", 0) == 0 || l.text.rfind("error: program", 0) == 0) bad = l.text; check(bad.empty(), "every shader compiles " + bad); }

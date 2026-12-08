@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
   }
   R.quality.aa = Renderer::aaFromName(P.antiAliasing, Renderer::AA_MSAA);   // Project Settings > Rendering
   if (console && cj.contains("quality") && cj["quality"].is_object() && cj["quality"].contains("aa") && cj["quality"]["aa"].is_string()) R.quality.aa = Renderer::aaFromName(cj["quality"]["aa"].get<std::string>(), R.quality.aa);
-  if (low) { R.quality.aa = Renderer::AA_OFF; R.quality.msaa = 0; R.quality.ssao = false; R.quality.bloom = false; R.quality.shadowDistance = 40; R.quality.softShadows = false; R.quality.contactShadows = false; R.quality.volumetric = false; }
+  if (low) { R.quality.aa = Renderer::AA_OFF; R.quality.msaa = 0; R.quality.ssao = false; R.quality.bloom = false; R.quality.shadowDistance = 40; R.quality.softShadows = false; R.quality.contactShadows = false; R.quality.volumetric = false; R.quality.atmoSky = false; }
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;   // the pause menu works with a controller
   Game G(P, P.startLevel); G.setConsole(console); progress("starting the game"); if (!G.start()) { showError(P.name, "The start level could not be loaded.", W.win); closeWindow(W); return 1; }
   bool running = true, paused = false, focused = true; Uint64 last = SDL_GetPerformanceCounter(); size_t seenLog = 0; std::string lastError; double errorUntil = 0;
