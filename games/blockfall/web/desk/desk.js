@@ -1,4 +1,4 @@
-// BLOCKFALL 3001 on Premium Engine: what the game's Windows app gave it (window.TVDESK), here from the same code:
+// BLOCK I on Premium Engine: what the game's Windows app gave it (window.TVDESK), here from the same code:
 // net.js (host / join / LAN), servers.js (servers, the Premium Games account), premium.js (cloud saves, trophies, Premium
 // Games' close / focus), preload.js (TVDESK itself). They were written for Electron; a small Electron here runs them
 // (ipcMain / ipcRenderer in one process, the page as the one window).
@@ -35,15 +35,21 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire }) {
   ipcMain.on('game-fullscreen', (e, on) => N.fullscreen(!!on)); ipcMain.on('tv-fullscreen', (e, on) => N.fullscreen(!!on));
   // the edition: the best one the player owns on Premium Games
   const owned = () => { const a = (SRV.rawAccount() || {}).owned || {}; const o = a.blockfall || a['blockfall-pge'] || []; return ['gold', 'std', 'demo'].find(e => o.includes(e)) || 'demo'; };
+  // developer mode: for players who have the Developer edition; on/off is kept next to the game's data and applies when the game starts
+  const DEVF = path.join(DATA, 'devmode.json');
+  const devOwned = () => (((SRV.rawAccount() || {}).owned || {})['blockfall-dev'] || []).length > 0;
+  const devOn = () => devOwned() && !!(readJSON(DEVF) || {}).on;
+  const edition = () => devOn() ? 'dev' : owned();
+  ipcMain.handle('bf-devmode', (e, on) => { if (on != null && devOwned()) { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(DEVF, JSON.stringify({ on: !!on })); } catch (er) {} } return { own: devOwned(), on: devOn() }; });
   ipcMain.handle('ps-editions', () => ({ owned: [owned()], names: { demo: 'Demo', std: 'Standard', gold: 'Gold' }, current: owned(), fromStudio: !!(SRV.account() || {}).username, devLauncher: false }));
-  ipcMain.handle('launcher-variant', () => ({ dev: false, brand: 'BLOCKFALL 3001' }));
+  ipcMain.handle('launcher-variant', () => ({ dev: false, brand: 'BLOCK I' }));
   for (const ch of ['srv-start', 'srv-stop', 'srv-local', 'srv-boot', 'srv-save', 'srv-running', 'game-running', 'cdn-installed', 'cdn-info']) if (!handlers.has(ch)) handlers.set(ch, () => ch === 'srv-local' || ch === 'srv-running' ? null : { ok: false, err: 'من تطبيق Premium Games' });
   // ---- the page side: the app's preload gives the page TVDESK
   const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const nick = () => { const a = SRV.account() || {}; return a.username || process.env.PREMIUM_GAMES_USER || 'Player'; };
-  new Function('require', 'process', 'location', pre)(r => r === 'electron' ? electron : require(r), { platform: 'win32' }, { search: '?nick=' + encodeURIComponent(nick()) + '&ed=' + owned() });
+  new Function('require', 'process', 'location', pre)(r => r === 'electron' ? electron : require(r), { platform: 'win32' }, { search: '?nick=' + encodeURIComponent(nick()) + '&ed=' + edition() });
   // cloud saves come before the game reads its storage; trophies while it runs; saves go up when it closes
-  return { query: '?nick=' + encodeURIComponent(nick()) + '&ed=' + owned() + (process.env.PREMIUM_CONSOLE === '1' ? '&console=1' : ''),
+  return { query: '?nick=' + encodeURIComponent(nick()) + '&ed=' + edition() + (process.env.PREMIUM_CONSOLE === '1' ? '&console=1' : ''),
     before: () => PSI.beforeGame(), started: () => { PSI.startTick(() => WIN); trophies(); setInterval(trophies, 20000); }, after: () => { trophies(); return PSI.afterGame(); } };
   // trophies earned in the game also go to Premium Games for this edition (its events file: "trophy <id>" lines)
   function trophies() { const ev = process.env.PREMIUM_GAMES_EVENTS; if (!ev) return; let tro = {}; try { tro = JSON.parse(G.localStorage.getItem('qitaa-settings') || '{}').tro || {}; } catch (e) { return; }

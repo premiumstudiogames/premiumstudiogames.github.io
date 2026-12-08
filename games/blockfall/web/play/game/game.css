@@ -1206,3 +1206,11 @@ body.lite #bag .tvBag .tvSw>*.on{box-shadow:0 0 0 calc(var(--u)*.6) #e9ebec!impo
 #reticle.rc1 b{background:#38e05a;box-shadow:0 0 6px #38e05a}#reticle.rc1.r-holo b{background:none;border-color:rgba(56,224,90,.9);box-shadow:0 0 6px rgba(56,224,90,.6)}#reticle.rc1.r-holo::after{background:#38e05a}
 #reticle.rc2 b{background:#111;box-shadow:none}#reticle.rc2.r-holo b{background:none;border-color:rgba(10,10,10,.9);box-shadow:none}#reticle.rc2.r-holo::after{background:#111}
 body.lite #smith{background:#121416;box-shadow:none}
+/* chests: Minecraft's chest screen (the chest's squares, then the bag and the hand row) */
+.mccInv.chestG{max-height:none;overflow:visible;margin:2px 0 8px}
+#station .stCard.mcc.mccChest .mccName,#station .stCard.mcc.mccChest .mccBookB{display:none}
+#chestUI{display:none!important}
+.mccBookB svg{display:block;margin:auto}
+#station .stCard.mcc.mccChest{width:min(560px,96vw)}
+#station .stCard.mcc.mccChest .mccInv{grid-template-columns:repeat(9,44px);max-height:none;overflow:visible;gap:3px}
+#station .stCard.mcc.mccChest .mccS{width:44px;height:44px}

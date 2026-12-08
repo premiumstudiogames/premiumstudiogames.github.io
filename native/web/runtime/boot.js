@@ -66,7 +66,7 @@ function indexedDBHost(adopt) {
     deleteDatabase(name) { const r = req(); dbs.delete(name); try { fs.unlinkSync(file(name)); } catch (e) {} later(() => r._fire('success')); return r; }, databases: () => Promise.resolve([...dbs.keys()].map(name => ({ name }))), cmp: (a, b) => a < b ? -1 : a > b ? 1 : 0 }; }
 let quitting = false;
 function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQuit) G.__pwOnQuit(); for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); N.quit();
-  const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => process.exit(0), 50)); }
+  const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => process.exit(G.__pwExitCode || 0), 50)); }
 const host = {
   console: pageConsole, log: s => log(s), t0: N.now(), prof: !!process.env.PW_PROF, glDebug: !!process.env.PW_GLDEBUG, version: require(path.join(HERE, 'package.json')).version, cpus: Math.max(2, os.cpus().length), pageUrl: PAGE_URL, dataDir: DATA,
   setTimeout, setInterval, clearTimeout: h => { clearTimeout(h); clearInterval(h); },
@@ -83,7 +83,8 @@ const host = {
   rtc: () => { try { return require(path.join(HERE, 'node_modules', 'node-datachannel', 'polyfill')); } catch (e) { try { return require('node-datachannel/polyfill'); } catch (e2) { log('webrtc: ' + e2.message); return null; } } },
   download: (href, name) => { try { let bytes; const b = G.__blobs.get(href); if (b) bytes = b._bytesSync(); else if (/^data:/.test(href)) bytes = dataUrl(href).bytes; if (!bytes) return; const dir = path.join(os.homedir(), 'Downloads'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name || 'download'), bytes); log('saved ' + path.join(dir, name)); } catch (e) { log(e); } },
 };
-function relaunch() { const { spawn } = require('child_process'); let sea = false; try { sea = require('node:sea').isSea(); } catch (e) {} const c = spawn(process.execPath, sea ? args : process.argv.slice(1), { detached: true, stdio: 'ignore' }); c.unref(); quitPage(); }
+function relaunch() { if (process.env.PREMIUM_GAMES === '1') { G.__pwExitCode = 75; quitPage(); return; }   // Premium Games starts it again (code 75) so it stays tracked
+  const { spawn } = require('child_process'); let sea = false; try { sea = require('node:sea').isSea(); } catch (e) {} const c = spawn(process.execPath, sea ? args : process.argv.slice(1), { detached: true, stdio: 'ignore' }); c.unref(); quitPage(); }
 G.__pw = N; G.__host = host;
 // the game's own desktop side (game.json "host": a Node module next to the game) — e.g. BLOCKFALL's TVDESK
 const deskHost = meta.host ? (() => { try { return require(path.join(GAME, meta.host))({ G, N, vm, ctx, log, DATA, quit: quitPage, rtRequire: require }); } catch (e) { log('[host] ' + (e && e.stack || e)); return null; } })() : null;

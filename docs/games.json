@@ -3,7 +3,7 @@
   "games": {
     "blockfall": {
       "type": "bf-launcher",
-      "name": "BLOCKFALL 3001",
+      "name": "BLOCK I",
       "parts": "https://abdullra7manx-cmyk.github.io/terravolt/dl/parts.json",
       "gameManifest": "https://abdullra7manx-cmyk.github.io/terravolt/mc/game/version_manifest_v2.json",
       "zipRoot": "BLOCKFALL3001/",
@@ -17,7 +17,7 @@
       "site": "https://abdullra7manx-cmyk.github.io/terravolt/",
       "achievements": {
         "platinum": {
-          "name": "بلاتينيوم BLOCKFALL",
+          "name": "بلاتينيوم BLOCK I",
           "desc": "اجمع كل الـ 100 تروفي",
           "tier": "platinum"
         },
@@ -525,7 +525,7 @@
     },
     "blockfall-dev": {
       "type": "bf-launcher",
-      "name": "BLOCKFALL 3001 المطور",
+      "name": "BLOCK I المطور",
       "parts": "https://abdullra7manx-cmyk.github.io/terravolt/dl-dev/parts.json",
       "gameManifest": "https://abdullra7manx-cmyk.github.io/terravolt/mc/game/version_manifest_v2.json",
       "zipRoot": "BLOCKFALL3001-Dev/",
@@ -536,7 +536,7 @@
     },
     "blockfall-pge": {
       "type": "pge",
-      "name": "BLOCKFALL 3001 · Premium Engine",
+      "name": "BLOCK I · Premium Engine",
       "dist": "https://raw.githubusercontent.com/premiumstudiogames/premiumstudiogames.github.io/main/games/blockfall/dist/",
       "installSize": 7000000,
       "achievements": {}
