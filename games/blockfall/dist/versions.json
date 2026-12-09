@@ -2,6 +2,26 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.00.98",
+   "engine": "00.20.03",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "7bd1179c0e698f135917bb44f4435b004c0ee0b93c543ef62468889298294ae5",
+   "size": 42539260,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.00.98/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-09",
+   "notes": [
+    "القائمة الرئيسية بترتيب جديد: طور القصة بالأصفر فوق، وبعدها اللعب، السيرفرات والشبكة، شخصيتي والماركت، الإعدادات والتروفيات",
+    "الإعلانات والكرتون صارت ثابتة فوق خيارات القائمة الرئيسية بس، وما تطلع في الإعدادات ولا غيرها",
+    "قائمة اللعبة (الإيقاف) فيها صورة من عالمك مكان الإعلانات",
+    "«طريقة اللعب» و«وضع المطور» صاروا في الإعدادات، و«جزر المبدعين» في اللعب عبر الشبكة",
+    "وضع المطور: تقدر تتحرك وأنت تعدّل المركبات، والمسافة ما عاد تطلعك وتعيد التحميل",
+    "وضع المشاهد وقت التعديل: ما يبان إلا رأسك شفاف وعيونه بيضاء مضيئة"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.00.97",
    "engine": "00.20.03",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
