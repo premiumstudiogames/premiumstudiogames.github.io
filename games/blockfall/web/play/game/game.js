@@ -26,6 +26,40 @@ function noise(hex,amt,sz=1,y0=0,y1=TSL){ const k=RS/TSL;
     for(let yy=y;yy<Math.min(H,y+g);yy++)for(let xx=x;xx<Math.min(W,x+g);xx++){ const o=(yy*W+xx)*4; d[o]=r; d[o+1]=gg; d[o+2]=b; d[o+3]=255; } }
   ax.putImageData(im,X0,Y0); }
 function bevel(a=0.1){ px(0,0,`rgba(255,255,255,${a})`,TSL,1); px(0,0,`rgba(255,255,255,${a})`,1,TSL); px(0,TSL-1,`rgba(0,0,0,${a*1.6})`,TSL,1); px(TSL-1,0,`rgba(0,0,0,${a*1.6})`,1,TSL); }
+// ---- realistic ground (00.01.03): soil and grass made pixel by pixel from layered noise that wraps around the tile (no seams),
+// at whatever size the tile is drawn (32 px icons, 100 px = 1 cm in the world). Same colours as before, more like the real thing.
+function tNoise(seed){ const H=(x,y,G)=>{ x=((x%G)+G)%G; y=((y%G)+G)%G; let h=(x*374761393+y*668265263+seed*2246822519)|0; h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967296; };
+  return (u,v,G)=>{ const x=u*G, y=v*G, x0=Math.floor(x), y0=Math.floor(y), fx=x-x0, fy=y-y0, sx=fx*fx*(3-2*fx), sy=fy*fy*(3-2*fy);
+    const a=H(x0,y0,G), b=H(x0+1,y0,G), c=H(x0,y0+1,G), d=H(x0+1,y0+1,G); return a+(b-a)*sx+(c-a)*sy+(a-b-c+d)*sx*sy; }; }
+const _tnA=tNoise(11), _tnB=tNoise(29), _tnC=tNoise(53);
+function fbm2(n,u,v,g0,oct){ let s=0,a=1,t=0,g=g0; for(let i=0;i<oct;i++){ s+=n(u,v,g)*a; t+=a; a*=.5; g*=2; } return s/t; }
+// write a tile pixel by pixel: f(u,v,N) gives [r,g,b] for the pixel at (u,v) in 0..1
+function tPix(f,y0f=0,y1f=1){ const k=RS/TSL, T=ax.getTransform(), X0=Math.round(T.e), Y0=Math.round(T.f), N=Math.round(TSL*k), ya=Math.round(y0f*N), yb=Math.round(y1f*N);
+  if(N<=0||yb<=ya) return; const im=ax.getImageData(X0,Y0+ya,N,yb-ya), d=im.data;
+  for(let y=ya;y<yb;y++) for(let x=0;x<N;x++){ const c=f((x+.5)/N,(y+.5)/N,N,x,y); if(!c) continue; const o=((y-ya)*N+x)*4; d[o]=Math.max(0,Math.min(255,c[0]))|0; d[o+1]=Math.max(0,Math.min(255,c[1]))|0; d[o+2]=Math.max(0,Math.min(255,c[2]))|0; d[o+3]=255; }
+  ax.putImageData(im,X0,Y0+ya); }
+const _hx=h=>[h>>16&255,h>>8&255,h&255];
+// soil: lumpy brown with darker damp patches, crumbs, little stones with a lit top and a shadow under them
+function realDirt(seed=1){ const st=[]; const R=mulberry(9001+seed); for(let i=0;i<22;i++) st.push([R(),R(),0.008+R()*0.018,R()<.5?[132,118,100]:[112,96,78],R()*6.28]);
+  tPix((u,v,N)=>{ const lo=fbm2(_tnA,u,v,3,3), mid=fbm2(_tnB,u,v,12,2), fine=_tnC(u,v,Math.min(N,100)), f=0.78+lo*0.34+(mid-.5)*0.16+(fine-.5)*0.09, damp=Math.max(0,fbm2(_tnB,u+.37,v+.11,4,2)-.55)*0.9;
+    let c=[127*f*(1-damp*.35),86*f*(1-damp*.38),52*f*(1-damp*.3)];
+    if(mid>.72) c=c.map(x=>x*1.12); if(fine>.93) c=c.map(x=>x*0.72);   // crumbs: light tops, dark gaps
+    for(const [sx,sy,r,col,a] of st){ let dx=u-sx, dy=v-sy; dx-=Math.round(dx); dy-=Math.round(dy); const q=(dx*dx)/(r*r*1.4)+(dy*dy)/(r*r*.8); if(q<1){ const lit=1.18-((dx+dy)/r)*0.25-q*0.25; return col.map(x=>x*lit*(0.92+fine*.16)); } if(q<1.7&&dy>0) c=c.map(x=>x*0.8); }
+    return c; }); }
+function realGrassTop(hex=0x67aa45,seed=1){ const B=_hx(hex), R=mulberry(777+seed), bl=[]; for(let i=0;i<520;i++) bl.push([R(),R(),R()*6.28,0.012+R()*0.03,0.78+R()*0.5]);
+  tPix((u,v,N)=>{ const lo=fbm2(_tnA,u+.13,v+.71,3,3), mid=fbm2(_tnB,u,v,10,2), fine=_tnC(u+.5,v,Math.min(N,100)), dry=Math.max(0,lo-.62)*1.6;
+    const f=0.72+mid*0.4+(fine-.5)*0.18; return [B[0]*f*(1+dry*.5),B[1]*f*(1+dry*.12),B[2]*f*(1-dry*.25)]; });
+  // blades seen from above: thin strokes, a darker base and a lighter tip
+  const k=RS/TSL; for(const [x,y,a,l,f] of bl){ const L=l*TSL, w=Math.max(0.32,0.5/k*1.6); ax.lineWidth=w; ax.lineCap='round';
+    for(const ox of [-TSL,0,TSL]) for(const oy of [-TSL,0,TSL]){ const X=x*TSL+ox, Y=y*TSL+oy; if(X<-3||Y<-3||X>TSL+3||Y>TSL+3) continue;
+      ax.strokeStyle=rgb(hex,f*0.82); ax.beginPath(); ax.moveTo(X,Y); ax.lineTo(X+Math.cos(a)*L*.55,Y+Math.sin(a)*L*.55); ax.stroke();
+      ax.strokeStyle=rgb(hex,f*1.12); ax.beginPath(); ax.moveTo(X+Math.cos(a)*L*.5,Y+Math.sin(a)*L*.5); ax.lineTo(X+Math.cos(a)*L,Y+Math.sin(a)*L); ax.stroke(); } } }
+// the grass edge on the side of a block: blades of different lengths hanging over the soil, shaded underneath
+function realGrassFringe(hex=0x67aa45){ const R=mulberry(4711), cols=[]; const n=Math.round(TSL*3); for(let i=0;i<n;i++) cols.push([i/n*TSL,0.14+R()*0.16+(R()<.15?0.08:0),R()]);
+  for(const [x,h,r] of cols){ const H=h*TSL; ax.fillStyle='rgba(30,18,8,.35)'; ax.fillRect(x,0,TSL/n*1.6,H+0.9);
+    const g=ax.createLinearGradient(0,0,0,H); g.addColorStop(0,rgb(hex,1.08+r*.1)); g.addColorStop(.7,rgb(hex,.86+r*.1)); g.addColorStop(1,rgb(hex,.62)); ax.fillStyle=g;
+    ax.beginPath(); const w=TSL/n*1.5; ax.moveTo(x-w*.2,0); ax.lineTo(x+w*1.2,0); ax.lineTo(x+w*.5+(r-.5)*w,H); ax.closePath(); ax.fill(); }
+  ax.fillStyle=rgb(hex,.9); ax.fillRect(0,0,TSL,TSL*0.06); }
 function grassTop(hex){ noise(hex,0.22); for(let i=0;i<60;i++){ const x=rr()*TSL|0,y=rr()*TSL|0; px(x,y,rgb(hex,rr()<0.5?0.75:1.2),1,2); } }
 function grassSide(hex){ noise(0x8b5d3b,0.25); for(let i=0;i<14;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(rr()<0.5?0x6a4227:0xa47552),2,2);
   for(let x=0;x<TSL;x++){ const h=6+(rr()*5|0); for(let y=0;y<h;y++) px(x,y,rgb(hex,1+(rr()-0.5)*0.25)); px(x,h,rgb(hex,0.7)); } }
@@ -36,9 +70,9 @@ function paint(hex){ noise(hex,0.07); bevel(0.12); }
 function flower(petal,center){ px(15,12,rgb(0x3f8a2e),2,20); px(11,22,rgb(0x4f9c38),4,2); px(17,18,rgb(0x4f9c38),4,2);
   px(12,4,rgb(petal),8,8); px(10,6,rgb(petal),12,4); px(14,2,rgb(petal),4,12); px(14,6,rgb(center),4,4); px(13,5,rgb(petal,1.2),2,2); }
 const TILES=[
- ()=>grassTop(0x67aa45),                       //0 grass top
- ()=>grassSide(0x67aa45),                      //1 grass side
- ()=>{ noise(0x8b5d3b,0.25); for(let i=0;i<14;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(rr()<0.5?0x6a4227:0xa47552),2,2); }, //2 dirt
+ ()=>realGrassTop(0x67aa45,1),                 //0 grass top
+ ()=>{ realDirt(1); realGrassFringe(0x67aa45); },   //1 grass side
+ ()=>realDirt(1), //2 dirt
  ()=>{ noise(0x8e9196,0.16,2); for(let i=0;i<5;i++){ let x=rr()*TSL|0,y=rr()*TSL|0; for(let k=0;k<9;k++){ px(x,y,rgb(0x6c6f74)); x+=(rr()*3|0)-1; y+=1; } } for(let i=0;i<10;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(0xb4b7bb),2,1); }, //3 stone
  ()=>{ noise(0xe3cf90,0.12); for(let i=0;i<30;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(0xc9b475)); }, //4 sand
  ()=>{ for(let x=0;x<TSL;x+=2){ const f=0.8+rr()*0.35; for(let y=0;y<TSL;y++) px(x,y,rgb(0x7a5230,f*(1+(rr()-0.5)*0.1)),2,1); } for(let i=0;i<5;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(0x4a3018),1,6+(rr()*8|0)); }, //5 log side
@@ -59,7 +93,7 @@ const TILES=[
  ()=>{ for(let y=0;y<TSL;y++){ const f=1.08-y/TSL*0.18; for(let x=0;x<TSL;x++) px(x,y,rgb(0xaeb8c0,f*(1+(rr()-0.5)*0.05))); } px(0,0,rgb(0x7d8890),TSL,2); px(0,TSL-2,rgb(0x6c767e),TSL,2); px(0,0,rgb(0x7d8890),2,TSL); px(TSL-2,0,rgb(0x6c767e),2,TSL);
    for(const [x,y] of [[5,5],[25,5],[5,25],[25,25]]){ px(x,y,rgb(0x5f6970),3,3); px(x,y,rgb(0xe5ebef),1,1); } }, //10 metal
  ()=>paint(0xebe8e0), ()=>paint(0x3f6fd2),     //11 white, 12 blue
- ()=>grassTop(0x89c257), ()=>grassSide(0x89c257), //13,14 light grass
+ ()=>realGrassTop(0x89c257,2), ()=>{ realDirt(1); realGrassFringe(0x89c257); }, //13,14 light grass
  ()=>{ for(let i=0;i<13;i++){ let x=2+rr()*28,h=12+rr()*18,sl=(rr()-0.5)*0.5,col=rgb(0x4f9a35,0.8+rr()*0.5); for(let y=0;y<h;y++){ px(x|0,TSL-1-y,col,rr()<0.5?2:1,1); x+=sl; } } }, //15 tall grass
  ()=>flower(0xe0483e,0xf5d33d), ()=>flower(0xf5d33d,0xb06a1e), ()=>flower(0xf3f1ea,0xf5c33d), ()=>flower(0x8e5ad6,0xf5d33d), //16-19
  ()=>{ px(0,0,rgb(0x45484d),TSL,TSL); for(let i=0;i<14;i++){ const w=6+rr()*8|0,h=5+rr()*7|0,x=rr()*TSL|0,y=rr()*TSL|0,f=0.85+rr()*0.35; for(const dx of [0,-TSL])for(const dy of [0,-TSL]){ px(x+dx+1,y+dy+1,rgb(0x666a71,f),w-2,h-2); px(x+dx+1,y+dy+1,rgb(0x7d8188,f),w-2,1); } } }, //20 cobble
@@ -786,7 +820,7 @@ function cmProc(i){ cmRun(()=>{ const cv=CMS.cv;
   if(i===13){ ax.drawImage(cv,0,0,RS,RS,(13%AC)*RS,Math.floor(13/AC)*RS,RS,RS); return; }
   tile(i,TILES[i]);
   if(i===1||i===14){ const sx=(2%AC)*RS, sy=Math.floor(2/AC)*RS; ax.drawImage(cv,sx,sy,RS,RS,(i%AC)*RS,Math.floor(i/AC)*RS,RS,RS);
-    tile(i,()=>{ for(let x=0;x<TSL;x++){ const h=6+(rr()*5|0); for(let y=0;y<h;y++) px(x,y,rgb(0x67aa45,1+(rr()-0.5)*0.25)); px(x,h,rgb(0x67aa45,0.7)); } }); } }); }
+    tile(i,()=>realGrassFringe(i===14?0x89c257:0x67aa45)); } }); }
 // a block's own pixel art (carved blocks, mods): its 32 px picture, each pixel made bigger
 function cmOwn(i){ const S=32, src=ATLAS32.cv.getContext('2d').getImageData((i%AC)*S,Math.floor(i/AC)*S,S,S).data, N=100, out=CMS.ctx.createImageData(N,N), o=out.data;
   for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const q=(Math.min(S-1,((y+.5)*S/N)|0)*S+Math.min(S-1,((x+.5)*S/N)|0))*4, p=(y*N+x)*4; o[p]=src[q]; o[p+1]=src[q+1]; o[p+2]=src[q+2]; o[p+3]=src[q+3]; }
@@ -1019,9 +1053,12 @@ const vec3 QPF=vec3(256.*256.*256.,256.*256.,256.); const vec4 QUF=(255./256.)/v
 float qUnpack(vec4 v){return dot(v,QUF);}
 uniform float uSoftSh;uniform float uVol;uniform float uShRange;
 float qIgn(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
-float qShadow(vec3 N){ if(uShOn<0.5) return 1.0; vec4 sc=uShM*vec4(vW+N*0.035,1.0); vec3 p=sc.xyz/sc.w;
+float gNdl=1.0;   // how square the sun hits this surface (set just before the shadow lookup)
+// the lookup is pushed off the surface more the lower the sun hits it: without that, a big flat floor in a low sun got fine shadow
+// stripes that crawled while you moved ("shadow acne")
+float qShadow(vec3 N){ if(uShOn<0.5) return 1.0; float sl=1.0-clamp(gNdl,0.0,1.0); vec4 sc=uShM*vec4(vW+N*(0.035+0.11*sl),1.0); vec3 p=sc.xyz/sc.w;
   if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0||p.z>1.0) return 1.0;
-  float z=p.z-0.0005, s=0.0; vec2 e=min(p.xy,1.0-p.xy); float fade=smoothstep(0.0,0.06,min(e.x,e.y));
+  float z=p.z-0.0005-0.0016*sl, s=0.0; vec2 e=min(p.xy,1.0-p.xy); float fade=smoothstep(0.0,0.06,min(e.x,e.y));
   if(uSoftSh>0.5){
     // soft shadows that harden where things touch (like the engine's / Unreal's): the blockers round the point, how far above it they are
     // sets how wide the filter is; a shadow falling far (a tree's on the ground) is soft, where a block meets the floor it is sharp
@@ -1095,7 +1132,7 @@ vec4 tx=texture2DGradEXT(cmA,cmUV(t,cN,col,row),vec2(tGx.x*cN/${CMS.W}.0,-tGx.y*
 bool gr=vT<1.5||abs(vT-13.0)<0.5||abs(vT-14.0)<0.5;
 float gmk=0.0;
 if(gr){ float gm=smoothstep(0.02,0.1,tx.g-max(tx.r,tx.b)); gmk=gm; tx.rgb=mix(tx.rgb,clamp(tx.rgb*vC,0.0,1.0),gm); }
-else { float k=smoothstep(0.45,1.3,gL*cN); if(abs(vT-${GRID_T}.0)<0.5) k=smoothstep(0.9,2.2,gL*cN); tx.rgb=mix(tx.rgb,vC,k); }   // (the design floor keeps its grid lines)
+else { float k=smoothstep(2.5,6.0,gL*cN);   /* up to 4 texels a pixel the mip levels keep it clean; past that it melts into the average colour */ tx.rgb=mix(tx.rgb,vC,k); }   // (the design floor keeps its grid lines)
 // the bumps, the little shadows and the corner darkening of each texel are drawn only while a texel is bigger than a screen pixel:
 // smaller than that (far away, or a surface seen almost edge-on) they turned into a moving, wavy pattern on the blocks
 { float aa=smoothstep(0.3,0.9,gL*cN); relief*=1.0-aa; bumpN*=1.0-aa; tAO=mix(tAO,1.0,aa); pShadow=mix(pShadow,1.0,aa); }
@@ -1107,7 +1144,7 @@ if(uAut>0.0){ float l0=dot(base,vec3(.3,.59,.11));
 vec3 N=normalize(normalize(vN)+bumpN);
 float h0=dot(tx.rgb,vec3(.3,.59,.11)), ks=lf?0.0:0.04+0.18*smoothstep(0.5,0.9,h0), shin=20.0+50.0*h0;
 float wet=lf?0.0:uWet*smoothstep(0.2,0.8,normalize(vN).y)*(1.0-vDk); base*=1.0-wet*0.38; ks+=wet*0.55; shin=mix(shin,110.0,wet);   // rain: dark, shiny ground
-float d=max(dot(N,sun),0.0);
+float d=max(dot(N,sun),0.0); gNdl=max(dot(normalize(vN),sun),0.0);
 float ao=mix(0.5,1.0,pow(vA/3.0,0.85));
 vec3 amb=mix(gndC,skyC,N.y*0.5+0.5);
 // directional face shading: top 100%, bottom 50%, north/south 80%, east/west 60%
@@ -4256,7 +4293,9 @@ function globeAfterEnv(){ if(!isEarth()||state!=='play') return; const A=Math.ma
   const sc=Math.max(1,near*6/150); sky.scale.setScalar(sc); stars.scale.setScalar(sc); sunDisc.position.copy(camera.position).addScaledVector(SUN,150*sc); sunDisc.scale.setScalar(sc);
   if(A>60){ const k=smooth(12000,90000,A), f=1+A/30; uni.fogNear.value*=f; uni.fogFar.value*=f; scene.fog.near*=f; scene.fog.far*=f;
     if(k>0){ const blk=_gBlk; sky.material.uniforms.top.value.lerp(blk,k); sky.material.uniforms.hor.value.lerp(blk,k*.9); scene.background.lerp(blk,k); stars.visible=true; stars.material.opacity=Math.max(stars.material.opacity,k); } }
-  water.visible=floor.visible=A<400; }
+  water.visible=floor.visible=A<400;
+  // under the ground (digging down) the far sea level and the stand-in floor must not show: they were a blue and a pale sheet you could walk through
+  if(camera.position.y<0.3) floor.visible=false; if(camera.position.y<WATER-0.05) water.visible=false; }   /* below sea level the real water (if any) is drawn by the world itself */
 const _gBlk=new THREE.Color(0x000004);
 const globeSpeed=()=>isEarth()&&P.fly?1+Math.max(0,P.y-WATER)/20:1;
 function cTopSolid(x,z){ for(let y=CY_MAX-5;y>=HC;y-=5){ if(cGet(x,y,z)>0) return y+5; } return null; }
@@ -4268,7 +4307,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.02';
+const NET_VER='00.01.03';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5333,11 +5372,17 @@ function dragCan(m){ const M=MATS[m]; return !!(M&&!V&&!REM&&hit&&!hit.veh&&(M.k
 function dragStart(){ const m=HOT[sel]; DRAG=null; if(!dragCan(m)){ doPlace(); return; } const s=curSize(), o=placeSpot(hit,s), n=hit.n.slice(), c0=PLACED; doPlace();
   if(PLACED===c0) return; const k=n[0]?0:n[1]?1:2; const SH=MATS[m].shp||0; DRAG={m:baseOf(m),s,o,n,k,surf:(n[k]>0?o[k]:o[k]+s),r:SH?shapeR():placeR(),sh:SH}; }
 function dragTick(){ if(!DRAG||!placeHeld){ dragGhost.visible=false; return; } const D=DRAG, k=D.k, cp=Math.cos(P.pitch), dir=[-Math.sin(P.yaw)*cp,Math.sin(P.pitch),-Math.cos(P.yaw)*cp], cam=[camera.position.x/C,camera.position.y/C,camera.position.z/C];
-  if(Math.abs(dir[k])<1e-4){ return; } const t=(D.surf-cam[k])/dir[k]; if(t<=0||t*C>40){ return; } const p=[cam[0]+dir[0]*t,cam[1]+dir[1]*t,cam[2]+dir[2]*t];
-  const c=D.o.slice(); for(let a=0;a<3;a++) if(a!==k) c[a]=D.o[a]+Math.round((p[a]-D.s/2-D.o[a])/D.s)*D.s;
+  // the surface the drag slides on: the face you started on, or — started on the side of a block and looking down/up more than at it —
+  // the level of that first piece, so a row of blocks beside each other goes along the ground instead of turning into a wall.
+  // A surface seen almost edge-on is never used (it threw the end of the drag far away and built a big wall somewhere else).
+  let pk=k, ps=D.surf; if(k!==1&&Math.abs(dir[1])>Math.abs(dir[k])){ pk=1; ps=D.o[1]+D.s/2; }
+  if(Math.abs(dir[pk])<0.18) return;
+  const t=(ps-cam[pk])/dir[pk]; if(t<=0) return; const p=[cam[0]+dir[0]*t,cam[1]+dir[1]*t,cam[2]+dir[2]*t];
+  { const d0=Math.hypot((D.o[0]+D.s/2)-cam[0],(D.o[1]+D.s/2)-cam[1],(D.o[2]+D.s/2)-cam[2]); if(Math.hypot(p[0]-cam[0],p[1]-cam[1],p[2]-cam[2])>d0+12/C) return; }   // at most 12 m further than the first piece
+  const c=D.o.slice(); for(let a=0;a<3;a++) if(a!==pk) c[a]=D.o[a]+Math.round((p[a]-D.s/2-D.o[a])/D.s)*D.s;
   const lo=[0,1,2].map(a=>Math.min(D.o[a],c[a])), hi=[0,1,2].map(a=>Math.max(D.o[a],c[a])+D.s); let n=1; for(let a=0;a<3;a++) n*=(hi[a]-lo[a])/D.s;
   if(n>DRAG_MAX){ // too big: shorten the longer side
-    for(let a=0;a<3&&n>DRAG_MAX;a++){ if(a===k) continue; while(n>DRAG_MAX&&hi[a]-lo[a]>D.s){ if(c[a]>D.o[a]) hi[a]-=D.s; else lo[a]+=D.s; n=1; for(let b=0;b<3;b++) n*=(hi[b]-lo[b])/D.s; } } }
+    for(let a=0;a<3&&n>DRAG_MAX;a++){ if(a===pk) continue; while(n>DRAG_MAX&&hi[a]-lo[a]>D.s){ if(c[a]>D.o[a]) hi[a]-=D.s; else lo[a]+=D.s; n=1; for(let b=0;b<3;b++) n*=(hi[b]-lo[b])/D.s; } } }
   D.lo=lo; D.hi=hi; D.n=n; dragGhost.visible=n>1; ghost.visible=false; if(n>1){ dragGhost.scale.set((hi[0]-lo[0])*C,(hi[1]-lo[1])*C,(hi[2]-lo[2])*C); dragGhost.position.set((lo[0]+hi[0])/2*C,(lo[1]+hi[1])/2*C,(lo[2]+hi[2])/2*C); }
   const tEl=$('#target'); if(tEl&&n>1) tEl.textContent=`${ar(n)} قطعة · اترك الزر وتنبني`; }
 function dragEnd(){ const D=DRAG; DRAG=null; dragGhost.visible=false; if(!D||!D.lo||D.n<=1) return; let built=0, short=false;
@@ -5417,7 +5462,7 @@ function liftLoad(lb){
   const top=lb.y+lb.sy, vis=new Set(), st=[];
   for(let z=lb.z;z<lb.z+5;z++)for(let x=lb.x;x<lb.x+5;x++){ const id=getId(x,top,z); if(id>0&&!vis.has(id)&&B(id).p&&B(id).m!==LIFT){ vis.add(id); st.push(id); } }
   while(st.length){ const id=st.pop(); let over=false;
-    forFaceNeighbors(B(id),getId,n=>{ if(n>0&&!vis.has(n)&&B(n).p&&B(n).m!==LIFT){ vis.add(n); st.push(n); if(vis.size>500){over=true;return false;} } });
+    forFaceNeighbors(B(id),getId,n=>{ if(n>0&&!vis.has(n)&&B(n).p&&B(n).m!==LIFT){ vis.add(n); st.push(n); if(vis.size>200000){over=true;return false;} } });   // (no weight limit: it lifts whatever is on it)
     if(over) return null; }
   return [...vis].map(id=>B(id));
 }
@@ -5471,8 +5516,9 @@ function liftStart(lid,dir){
 }
 function liftStep(dt){
   const A=LA;
-  if(A.holding){ A.v+=clamp(A.dir*1.6-A.v,6*dt); }
-  else { const kt=Math.max(A.lo,Math.min(A.hi,Math.round(A.off/C)))*C, d=kt-A.off; A.v=clamp(d*9,1.6); if(Math.abs(d)<0.004){ A.off=kt; liftCommit(); return; } }
+  if(A.holding){ A.v+=clamp(A.dir*1.35-A.v,4.5*dt); A.settle=0; }
+  else { const kt=Math.max(A.lo,Math.min(A.hi,Math.round((A.off+A.v*0.06)/C)))*C, d=kt-A.off; A.settle=(A.settle||0)+dt; A.v+=(d*170-A.v*17)*dt; if((Math.abs(d)<0.0015&&Math.abs(A.v)<0.02)||A.settle>1.2){ A.off=kt; liftCommit(); return; } }
+  A.stepAcc=(A.stepAcc||0)+Math.abs(A.v)*dt; if(A.stepAcc>=C){ A.stepAcc-=C; try{ burst({type:'bandpass',freq:240,q:6,dur:.05,gain:.05}); }catch(e){} }   // a soft click every 20 cm
   let no=A.off+A.v*dt;
   while(no/C>A.hi+1e-6){ if(liftValid(A.hi+1)) A.hi++; else { no=A.hi*C; if(A.v>0.3){ snd.clank(); if(!A.warned){ toast(A.L.sy0+A.hi>=LIFT_MAX?'الرافعة في أعلى ارتفاع':'لا توجد مساحة كافية'); A.warned=true; } } A.v=0; break; } }
   while(no/C<A.lo-1e-6){ if(liftValid(A.lo-1)) A.lo--; else { no=A.lo*C; if(A.v<-0.3){ snd.clank(); if(!A.warned){ toast(A.L.sy0+A.lo<=LIFT_MIN?'الرافعة في أدنى ارتفاع':'لا توجد مساحة كافية'); A.warned=true; } } A.v=0; break; } }
@@ -5606,6 +5652,7 @@ function makeVehicle(list,pos,yaw){
 }
 function removeVehicle(v){ scene.remove(v.group); v.group.traverse(o=>{ if(o.userData.own) o.geometry.dispose(); }); const i=vehicles.indexOf(v); if(i>=0) vehicles.splice(i,1); if(V===v){ V=null; syncHud(); } }
 function rebuildVehicle(v){
+  if(v.rb){ v._q=v.rb.q.clone(); v._vel=v.rb.vel.clone(); v._w=v.rb.w.clone(); v.rb=null; }   // the body is re-measured (mass, balance) and keeps moving as it was
   for(const c of [...v.group.children]){ v.group.remove(c); if(c.userData.own) c.geometry.dispose(); }
   if(!v.list.length){ removeVehicle(v); return; }
   v.list.forEach((b,i)=>{ b.id=i+1; b.sy=b.s; });
@@ -5709,6 +5756,7 @@ function vehicleSpecs(v){
   v.hp=hp; v.hpMax=hp+hpT+hpS; v.tMul=hp?hpT/hp:0; v.sMul=hp?hpS/hp:0; const kwMax=kw*(1+v.sMul+v.tMul); v.kwMax=Math.round(kwMax); const vt=kw>0?Math.cbrt(kwMax*1000/(0.45*v.area)):0; v.vtop=Math.min(70,vt*0.92); v.rpm=900; v.gear=1;
 }
 function physVehicle(v,dt,ctl){
+  if(rbEligible(v)){ rbVehicle(v,dt,ctl); return; }
   const fly=v.pr>0, m=v.mass, G=9.8;
   v.stepCd=Math.max(0,v.stepCd-dt);
   if(v.starting>0){ v.starting-=dt; if(v.starting<=0){ v.on=true; snd.start(); syncHud(); } }
@@ -9038,7 +9086,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
     let c=v===V?ctlV:null;
     if(!c&&inV&&v.kw>0) c={f:ctlV.f*ci.o.get(v),t:0,brake:ctlV.brake||v.hb};   // coupled locomotives that are running pull together
     else if(!c&&inV) c={f:0,t:0,brake:ctlV.brake||v.hb};                       // air brakes on every car
-    else if(!c&&v.hb) c={f:0,t:0,brake:true};                                    // hand brake                                                                     // air brakes on every wagon
+    else if(!c&&(v.hb||v.pb)) c={f:0,t:0,brake:true,park:1};   // the hand brake stays on after you get out                                    // hand brake                                                                     // air brakes on every wagon
     physVehicle(v,dt,c); }
   railTick(dt);
   // standing on (or inside) a vehicle on foot: move with it
@@ -9298,7 +9346,7 @@ function captureLayout(camOnly){
     lay.blocks=blocks;
     lay.vehicles=vehicles.filter(v=>Math.abs(v.pos.x-SPX)<42&&Math.abs(v.pos.z-SPZ)<42).map(v=>({p:[v.pos.x-SPX,v.pos.y-MO.y*C,v.pos.z-SPZ,v.yaw],b:v.list.map(b=>({x:b.x,y:b.y,z:b.z,s:b.s,sy:b.s,m:b.m,r:b.r||0,md:b.md||null}))})); }
   if(DEV.cam) lay.cam=DEV.cam;
-  { const cs=Object.assign({},lay.cams||{}); for(const k in DEV.cams){ if(DEV.cams[k]) cs[k]=DEV.cams[k]; else delete cs[k]; } lay.cams=cs; }
+  { const cs=Object.assign({},lay.cams||{}); for(const k in DEV.cams){ if(DEV.cams[k]) cs[k]=DEV.cams[k]; else delete cs[k]; } lay.cams=cs; if(DEV.char!==undefined){ if(DEV.char) lay.char=DEV.char; else delete lay.char; } }
   return lay; }
 const DEV={cam:null,cams:{},saving:false,obj:null,resetT:0};
 function devCamNow(){ return DEV.cam||(menuLayout()||{}).cam||MS.defTop; }
@@ -9599,7 +9647,7 @@ const MS=(()=>{
   const STOP={top:{p:[2,2.1,14.5],l:[2.6,1.1,0],c:[0,0]},dirt:{p:[2,-4.7,14.5],l:[2,-4.7,0],c:[0,1]},cave:{p:[2,CY+cyy(11),14.5],l:[cx(-14),CY+cyy(-14),-14],c:[0,2]},
     right:{p:[7.1,1.25,9.7],l:[9.9,0.9,5.7],c:[1,0]},sky:{p:[2,2.1,14.5],l:[2,40,9],c:[0,-1]},left:{p:[-13,1.75,9.6],l:[-10.6,1.0,-1],c:[-1,0]}};
   // the player's own character, waiting on the grass to the right
-  let av=buildChar(settings.char); shadowify(av.root); const AVP=[8.4,0,6.2]; av.root.position.set(...AVP); av.root.rotation.y=2.48; sc.add(av.root);   // on the grass to the right of the main menu: always in sight there
+  let av=buildChar(settings.char); shadowify(av.root); let AVP=[8.4,0,6.2]; const AVP0=AVP.slice(); av.root.position.set(...AVP); av.root.rotation.y=2.48; sc.add(av.root);   // on the grass to the right of the main menu: always in sight there
   let avYaw=2.48;
   for(let i=0;i<12;i++){ const a=rnd()*6.28, r=0.6+rnd()*1.4; spr(rnd()<0.6?18:[15,16,29,30][rnd()*4|0],AVP[0]+Math.cos(a)*r,AVP[2]+Math.sin(a)*r,0.35); }
   tree(18.5,-3,3,0.5,2,6); pine(10.5,-6,4.5,0.6,2); tree(-15,-2,2.8,0.4,1.8,6);
@@ -9616,18 +9664,55 @@ const MS=(()=>{
       fragmentShader:'uniform vec3 top;uniform vec3 hor;varying vec3 vP;void main(){float h=clamp(normalize(vP).y,0.0,1.0);gl_FragColor=vec4(mix(hor,top,pow(h,0.55)),1.0);}'}));
     sky.renderOrder=-1; sky.frustumCulled=false; sc.add(sky); sc.userData.sky=sky;
     const sd=new THREE.Mesh(new THREE.CircleGeometry(9,24),new THREE.MeshBasicMaterial({color:0xfff6d8,fog:false})); sd.position.set(-120,150,-200); sd.lookAt(0,0,0); sc.add(sd); sc.userData.sunD=sd; }
-  // mountains behind the car: built from the game's own blocks (grass, dirt, stone, snow), all on a grid
-  { const B=3, gm=[tileMat(1,1,1,1),tileMat(1,1,1,1),tileMat(1,1,1,0),tileMat(1,1,1,2),tileMat(1,1,1,1),tileMat(1,1,1,1)], st=tileMat(3), dt=tileMat(2), sn=tileMat(10);
-    const peaks=[[-30,-64,30,30],[8,-80,40,34],[42,-66,26,26],[-62,-84,34,32],[70,-88,38,34],[-10,-104,46,40],[28,-52,14,16],[-48,-50,12,14],[100,-70,24,26],[-95,-66,26,28]];
-    const H=(x,z)=>{ let h=0; for(const [px,pz,ph,pr] of peaks){ const d=Math.hypot(x-px,z-pz)/pr; if(d<1) h=Math.max(h,ph*Math.pow(1-d,1.15)); } return h+(Math.sin(x*0.21)+Math.cos(z*0.17))*1.2; };
-    const cols=new Map(); for(let x=-126;x<=126;x+=B) for(let z=-140;z<=-34;z+=B){ const n=Math.max(0,Math.round(H(x,z)/B)); if(n) cols.set(x+','+z,n); }
-    const lists={g:[],s:[],d:[],w:[]};
-    for(const [k,n] of cols){ const [x,z]=k.split(',').map(Number), nb=[[B,0],[-B,0],[0,B],[0,-B]].map(([dx,dz])=>cols.get((x+dx)+','+(z+dz))||0);
-      for(let i=0;i<n;i++){ if(i<n-1&&nb.every(h=>h>i)) continue; const top=i===n-1, y=i*B;
-        const t=top?(y>=27?'w':y>=15?'s':'g'):(i>=n-2&&y<15?'d':'s'); lists[t].push([x,y+B/2-0.4,z]); } }
-    const box=new THREE.BoxGeometry(B,B,B), m4=new THREE.Matrix4();
-    for(const [k,mat] of [['g',gm],['s',st],['d',dt],['w',[st,st,sn,st,st,st]]]){ const L=lists[k]; if(!L.length) continue; const im=new THREE.InstancedMesh(box,mat,L.length);
-      L.forEach((p,i)=>{ m4.makeTranslation(p[0],p[1],p[2]); im.setMatrixAt(i,m4); }); im.receiveShadow=true; sc.add(im); } }
+  // mountains behind the car (00.01.03): made of 20 cm blocks like the world (grass on top, a band of soil, rock, snow up high),
+  // one mesh of their outside faces only; a small waterfall comes down from the mountains and a river runs off to the left
+  { const S=0.2, peaks=[[-30,-64,30,30],[8,-80,40,34],[42,-66,26,26],[-62,-84,34,32],[70,-88,38,34],[-10,-104,46,40],[28,-56,16,16],[-48,-50,12,14],[100,-70,24,26],[-95,-66,26,28]];
+    const RV=x=>-37.5+Math.sin(x*0.045)*2.2+Math.sin(x*0.11)*0.8;          // the river's middle line (z) for an x, from the falls (x 24) to the left edge
+    const FX=24, FZ=-43.5;                                                  // the foot of the falls
+    const nz=(x,z)=>Math.sin(x*0.21)+Math.cos(z*0.17)+Math.sin(x*0.9+z*0.7)*0.35+Math.sin(x*2.3-z*1.9)*0.12;
+    const H=(x,z)=>{ let h=0; for(const [px,pz,ph,pr] of peaks){ const d=Math.hypot(x-px,z-pz)/pr; if(d<1) h=Math.max(h,ph*Math.pow(1-d,1.15)); } h+=nz(x,z)*1.2;
+      if(x<FX+3){ const dr=Math.abs(z-RV(x)); if(dr<5) h=Math.min(h,Math.max(-1,(dr-2.4)*1.6)); }                                   // the river's bed
+      { const dx=Math.abs(x-FX); if(dx<1.6&&z>FZ-6&&z<FZ+1) h=Math.min(h,Math.max(0,(FZ-z)*2.4)+ (dx>1.1?(dx-1.1)*4:0)); }            // the notch the water falls down
+      return h; };
+    const x0=-128, x1=128, z0=-140, z1=-33, NX=Math.round((x1-x0)/S), NZ=Math.round((z1-z0)/S), hg=new Int16Array(NX*NZ);
+    for(let j=0;j<NZ;j++) for(let i=0;i<NX;i++){ const x=x0+(i+.5)*S, z=z0+(j+.5)*S; hg[j*NX+i]=Math.max(0,Math.round(H(x,z)/S)); }
+    const hAt=(i,j)=>i<0||j<0||i>=NX||j>=NZ?0:hg[j*NX+i];
+    const pos=[], col=[], nor=[], ind=[]; let vc=0;
+    const shade=(x,z,k)=>1+(Math.sin(x*12.9898+z*78.233)*43758.5453%1)*k;
+    const cGrass=[0.36,0.6,0.25], cDirt=[0.5,0.34,0.21], cStone=[0.52,0.53,0.55], cSnow=[0.93,0.95,0.97];
+    const topCol=(lv)=>{ const y=lv*S; return y>=27?cSnow:y>=16?cStone:cGrass; };
+    const sideCol=(lv,top)=>{ const y=lv*S; return y>=27&&lv>=top-3?cSnow:(top*S<16&&lv>=top-1?cGrass:(lv>=top-3&&top*S<16?cDirt:cStone)); };
+    const quad=(a,b,c,d,n,cl,f)=>{ pos.push(...a,...b,...c,...d); for(let k=0;k<4;k++){ nor.push(...n); col.push(cl[0]*f,cl[1]*f,cl[2]*f); } ind.push(vc,vc+1,vc+2,vc,vc+2,vc+3); vc+=4; };
+    // tops: runs along x of the same height
+    for(let j=0;j<NZ;j++){ let i=0; while(i<NX){ const h=hg[j*NX+i]; if(!h){ i++; continue; } let e=i+1; while(e<NX&&hg[j*NX+e]===h&&e-i<40) e++;
+        const y=h*S, za=z0+j*S, zb=za+S, xa=x0+i*S, xb=x0+e*S; quad([xa,y,zb],[xb,y,zb],[xb,y,za],[xa,y,za],[0,1,0],topCol(h),0.92+((i*7+j*13)%9)*0.02); i=e; } }
+    // sides: where a column stands above its neighbour (cut into the soil band and the rock below it)
+    const sideRun=(dir)=>{ const [dx,dz]=dir, alongX=dz!==0;
+      const outer=alongX?NZ:NX, inner=alongX?NX:NZ;
+      for(let o=0;o<outer;o++){ let a=0; while(a<inner){ const i=alongX?a:o, j=alongX?o:a, h=hg[j*NX+i], hn=hAt(i+dx,j+dz); if(h<=hn){ a++; continue; }
+          let e=a+1; while(e<inner){ const i2=alongX?e:o, j2=alongX?o:e; if(hg[j2*NX+i2]!==h||hAt(i2+dx,j2+dz)!==hn) break; e++; } if(e-a>40) e=a+40;
+          const bands=[]; for(let lv=hn;lv<h;lv++){ const c=sideCol(lv,h); if(bands.length&&bands[bands.length-1][2]===c) bands[bands.length-1][1]=lv+1; else bands.push([lv,lv+1,c]); }
+          for(const [l0,l1,c] of bands){ const ya=l0*S, yb=l1*S; let A,Bp,Cp,D,n;
+            if(alongX){ const z=z0+(j+(dz>0?1:0))*S, xa=x0+a*S, xb=x0+e*S; n=[0,0,dz]; if(dz>0){ A=[xa,ya,z];Bp=[xb,ya,z];Cp=[xb,yb,z];D=[xa,yb,z]; } else { A=[xb,ya,z];Bp=[xa,ya,z];Cp=[xa,yb,z];D=[xb,yb,z]; } }
+            else { const x=x0+(i+(dx>0?1:0))*S, za=z0+a*S, zb=z0+e*S; n=[dx,0,0]; if(dx>0){ A=[x,ya,zb];Bp=[x,ya,za];Cp=[x,yb,za];D=[x,yb,zb]; } else { A=[x,ya,za];Bp=[x,ya,zb];Cp=[x,yb,zb];D=[x,yb,za]; } }
+            quad(A,Bp,Cp,D,n,c,(dz>0?0.86:dz<0?0.7:dx>0?0.8:0.74)*(0.95+((a*5+o*3+l0)%7)*0.015)); } a=e; } } };
+    sideRun([0,1]); sideRun([0,-1]); sideRun([1,0]); sideRun([-1,0]);
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.setIndex(ind);
+    const mnt=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true})); mnt.receiveShadow=true; mnt.castShadow=false; sc.add(mnt);
+    // water: a moving stripe texture for the falls and a ripple one for the river
+    const wtx=(fall)=>{ const cv=document.createElement('canvas'); cv.width=64; cv.height=128; const x=cv.getContext('2d'); x.fillStyle=fall?'#cfe6f2':'#3f86b8'; x.fillRect(0,0,64,128);
+      const R=mulberry(fall?5:6); for(let k=0;k<(fall?90:60);k++){ x.fillStyle=fall?`rgba(255,255,255,${.35+R()*.5})`:`rgba(190,225,245,${.15+R()*.3})`; const w=fall?1+R()*3:4+R()*14, h=fall?10+R()*40:1+R()*2; x.fillRect(R()*64,R()*128,w,h); }
+      const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; };
+    const fallT=wtx(true), rivT=wtx(false);
+    { const fallH=Math.max(4,H(FX,FZ-7)), pg=new THREE.PlaneGeometry(2.2,fallH,1,8); const fm=new THREE.Mesh(pg,new THREE.MeshBasicMaterial({map:fallT,transparent:true,opacity:.92,depthWrite:false}));
+      fallT.repeat.set(1,fallH/6); fm.position.set(FX,fallH/2,FZ-3.2); fm.rotation.x=-0.42; sc.add(fm);
+      fm.onBeforeRender=()=>{ fallT.offset.y=(performance.now()/1000*1.6)%1; };
+      // mist at the foot of the falls
+      for(let k=0;k<6;k++){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xeaf4ff,transparent:true,opacity:.45,depthWrite:false})); sp.position.set(FX+(k-2.5)*.6,.6+k%2*.4,FZ+.6); sp.scale.setScalar(2.4+k%3*.6); sc.add(sp); } }
+    { const pts=[]; for(let x=FX;x>=-130;x-=1) pts.push([x,RV(x)]); const P_=[], I=[], U=[]; pts.forEach(([x,z],k)=>{ const w=k<4?1.4+k*.4:2.8; P_.push(x,.06,z-w/2,x,.06,z+w/2); U.push(0,k*.25,1,k*.25); if(k){ const b=(k-1)*2; I.push(b,b+2,b+1,b+1,b+2,b+3); } });
+      const rg=new THREE.BufferGeometry(); rg.setAttribute('position',new THREE.Float32BufferAttribute(P_,3)); rg.setAttribute('uv',new THREE.Float32BufferAttribute(U,2)); rg.setIndex(I); rg.computeVertexNormals();
+      const rm=new THREE.Mesh(rg,new THREE.MeshPhongMaterial({map:rivT,color:0xa8d4f0,shininess:90,specular:0x99bbdd,transparent:true,opacity:.9,side:THREE.DoubleSide})); rm.receiveShadow=true; sc.add(rm);
+      rm.onBeforeRender=()=>{ rivT.offset.y=(performance.now()/1000*0.35)%1; }; } }
   // bake everything static into a few meshes (fast and smooth)
   { const baked=bake(g=>g.add(deco)); const holder=new THREE.Group(); addBaked(holder,baked); holder.traverse(o=>{ if(o.isMesh){ o.castShadow=o.material!==hillM&&o.material!==cloudM&&!o.material.userData.noSh; o.receiveShadow=true; } }); sc.add(holder); }
   let surfHolder=null;
@@ -9680,8 +9765,9 @@ const MS=(()=>{
     const d0=Math.abs(y+0.1), d1=Math.abs(y+8.2), fd=Math.min(d0,d1), op=Math.max(0,1-fd/1.1); $('#mfade').style.opacity=0; }
   const DEF_TOP={p:[...STOP.top.p],l:[...STOP.top.l]};
   // each page's own view (set in the developer's menu-background world); a page without one keeps its built-in view
-  const DEF_ST={}; for(const k of ['dirt','cave','left']) DEF_ST[k]={p:[...STOP[k].p],l:[...STOP[k].l]};
-  function camsApply(lay){ const cs=lay&&lay.cams||{}; for(const k in DEF_ST){ const c=cs[k]||DEF_ST[k]; STOP[k].p=[...c.p]; STOP[k].l=[...c.l]; if(st.cur===k&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } } }
+  const DEF_ST={}; for(const k of ['dirt','cave','left','right']) DEF_ST[k]={p:[...STOP[k].p],l:[...STOP[k].l]};
+  function camsApply(lay){ const cs=lay&&lay.cams||{};
+    { const ch=lay&&lay.char; AVP=ch&&ch.p?ch.p.slice():AVP0.slice(); if(ch&&isFinite(ch.yaw)) avYaw=ch.yaw; if(av&&av.root){ av.root.position.set(...AVP); av.root.rotation.y=avYaw; } } /* where your character stands */ for(const k in DEF_ST){ const c=cs[k]||DEF_ST[k]; STOP[k].p=[...c.p]; STOP[k].l=[...c.l]; if(st.cur===k&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } } }
   camsApply(menuLayout());
   function applyLayout(lay){ buildSurface(lay); const c=lay&&lay.cam?lay.cam:DEF_TOP; STOP.top.p=[...c.p]; STOP.top.l=[...c.l]; camsApply(lay); if(st.cur==='top'&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } setTimeout(()=>{ if(typeof layoutBoards==='function') layoutBoards(); },0); }
   { const c=menuLayout(); if(c&&c.cam){ STOP.top.p=[...c.cam.p]; STOP.top.l=[...c.cam.l]; st.P.set(...c.cam.p); st.L.set(...c.cam.l); } }
@@ -15137,17 +15223,20 @@ for(const t of ['keydown','keyup']) addEventListener(t,e=>{ if(state!=='play') r
 
 // ================= developer: the background of every menu page — the main menu, the settings, the worlds/online pages, «طريقة اللعب».
 // In the menu-background world: stand where you want the page's view, press «ثبّت هنا», look at it with «شوف», and «احفظ الخلفية».
-{ const PAGES=[['top','القائمة الرئيسية'],['cave','الإعدادات'],['dirt','العوالم والشبكة'],['left','طريقة اللعب']];
+{ const PAGES=[['top','القائمة الرئيسية'],['cave','الإعدادات (الكهف)'],['dirt','العوالم والشبكة (التراب)'],['right','شخصيتي (مكان الشخصية)'],['left','طريقة اللعب']];
   const box=$('#pMore .btns'), old=$('#dvCam'); document.querySelectorAll('#pMore [data-prev]').forEach(b=>b.remove());
   const wrap=document.createElement('div'); wrap.className='dvPages'; wrap.dataset.w='__menu';
-  wrap.innerHTML='<p class="dvH">خلفية كل قائمة: وقف وطالع المكان اللي تبيه، واضغط «ثبّت هنا»</p>'+PAGES.map(([k,n])=>`<div class="dvRow" data-k="${k}"><b>${n}</b><button class="btn" data-pin>ثبّت هنا</button><button class="btn" data-see>شوف</button><button class="btn" data-def>الافتراضي</button></div>`).join('');
+  wrap.innerHTML='<p class="dvH">خلفية كل قائمة: امشِ لمكان في هالعالم وطالع اللي تبيه، وبعدين «ثبّت هنا» للقائمة اللي تبيها (لـ«شخصيتي» وقف مكان ما تبي الشخصية توقف). «شوف» يوريك القائمة، وفي الأخير «احفظ الخلفية».</p>'+PAGES.map(([k,n])=>`<div class="dvRow" data-k="${k}"><b>${n}</b><button class="btn" data-pin>ثبّت هنا</button><button class="btn" data-see>شوف</button><button class="btn" data-def>الافتراضي</button></div>`).join('');
   if(old) old.replaceWith(wrap); else box.insertBefore(wrap,box.firstChild);
   const camHere=()=>{ const p=camera.position, d=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion); return {p:[p.x-SPX,p.y-MO.y*C,p.z-SPZ],l:[p.x-SPX+d.x*10,p.y-MO.y*C+d.y*10,p.z-SPZ+d.z*10]}; };
   const name=k=>(PAGES.find(x=>x[0]===k)||[0,''])[1];
   wrap.addEventListener('click',e=>{ const b=e.target.closest('button'), row=e.target.closest('.dvRow'); if(!b||!row) return; const k=row.dataset.k;
-    if(b.hasAttribute('data-pin')){ if(k==='top') pinMenuCam(); else { DEV.cams[k]=camHere(); toast('ثبّتنا خلفية «'+name(k)+'» هنا، اضغط «احفظ الخلفية» عشان تنحفظ'); } show('#pMain'); }
+    if(b.hasAttribute('data-pin')){ if(k==='top') pinMenuCam(); else if(k==='right'){ // the character stands where you stand; the view is from 2.5 m in front of it
+        const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), ch={p:[P.x-SPX,P.y-MO.y*C,P.z-SPZ],yaw:P.yaw+Math.PI}; DEV.char=ch;
+        DEV.cams.right={p:[ch.p[0]+fx*2.6-fz*0.9,ch.p[1]+1.25,ch.p[2]+fz*2.6+fx*0.9],l:[ch.p[0]-fz*0.5,ch.p[1]+0.9,ch.p[2]+fx*0.5]}; toast('شخصيتك بتوقف هنا (مكانك الحين)، اضغط «احفظ الخلفية» عشان تنحفظ'); }
+      else { DEV.cams[k]=camHere(); toast('ثبّتنا خلفية «'+name(k)+'» هنا، اضغط «احفظ الخلفية» عشان تنحفظ'); } show('#pMain'); }
     else if(b.hasAttribute('data-see')){ $('#pMore').hidden=true; devPreview(k); }
-    else if(b.hasAttribute('data-def')){ if(k==='top'){ DEV.cam=MS.defTop; devCamShow(); } else DEV.cams[k]=null; toast('رجعت خلفية «'+name(k)+'» للافتراضي، اضغط «احفظ الخلفية» عشان تنحفظ'); } });
+    else if(b.hasAttribute('data-def')){ if(k==='top'){ DEV.cam=MS.defTop; devCamShow(); } else { DEV.cams[k]=null; if(k==='right') DEV.char=null; } toast('رجعت خلفية «'+name(k)+'» للافتراضي، اضغط «احفظ الخلفية» عشان تنحفظ'); } });
   // the rows show only in the menu-background world
   { const base=menuMode; menuMode=function(){ const r=base.apply(this,arguments); wrap.hidden=!(CUR&&CUR.id==='__menu'); return r; }; }
   const st=document.createElement('style'); st.textContent=`#pMore .dvPages{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}#pMore .dvPages[hidden]{display:none!important}
@@ -15268,7 +15357,11 @@ TICKS.push((pd,dt)=>{ const d=Math.min(.05,pd||.016);
 const TOOLK=[[0,[.34,-.3,-.5,.45,-.35,.3]],[.28,[.44,-.14,-.42,-.2,-.08,1.0]],[.55,[.14,-.37,-.63,1.0,-.72,-.3]],[1,[.34,-.3,-.5,.45,-.35,.3]]];
 function toolPose(){ const u=swing>0?Math.min(1,Math.max(0,1-swing/0.25)):1; let a=TOOLK[0],b=TOOLK[1]; for(let i=0;i<TOOLK.length-1;i++) if(u>=TOOLK[i][0]&&u<=TOOLK[i+1][0]){ a=TOOLK[i]; b=TOOLK[i+1]; break; }
   const f=(u-a[0])/Math.max(1e-6,b[0]-a[0]), e=f*f*(3-2*f), v=a[1].map((x,i)=>x+(b[1][i]-x)*e); fpArm.position.set(v[0],v[1],v[2]); fpArm.rotation.set(v[3],v[4],v[5]); fpArm.userData.tp=1; }
-{ const base=poseAvatar; poseAvatar=function(av,dt,speed,seated){ const r=base.apply(this,arguments); if(seated||av!==avatar||REM) return r;
+{ const base=poseAvatar; poseAvatar=function(av,dt,speed,seated){ const r=base.apply(this,arguments);
+    // driving: the right hand on the wheel, the left elbow resting out on the open window
+    if(seated&&av===avatar&&V){ av.armR.rotation.set(-1.12,0,-.1); av.armL.rotation.set(-.5,0,-.92); if(av.handItem) av.handItem.visible=false; return r; }
+    if(av.handItem) av.handItem.visible=true;
+    if(seated||av!==avatar||REM) return r;
     const M_=MATS[HOT[sel]];
     if(M_&&M_.k===11){ const u=swing>0?1-swing/0.25:1, lift=u<.3?u/.3:u<.6?1-(u-.3)/.3:0; av.armR.rotation.x=-.35-lift*1.9+(u>=.3&&u<.6?.9*(u-.3)/.3:0); av.armR.rotation.z=swing>0?(-.5+u*.8):0; }
     else if(M_&&(M_.k===12||M_.k===10)){ av.armR.rotation.x=-1.48; av.armR.rotation.z=-.06; av.armL.rotation.x=-1.32; av.armL.rotation.z=.48; if(av.handItem) av.handItem.rotation.x=1.48; }
@@ -15295,5 +15388,136 @@ setTimeout(()=>{ try{ if(typeof MS!=='undefined'&&MS&&MS.setChar) MS.setChar(); 
   const sync=()=>{ document.querySelectorAll('.alB').forEach(b=>b.classList.toggle('on',b.dataset.al===settings.align)); const h=document.getElementById('alHint');
     if(h) h.textContent=settings.align==='mid'?'القطعة (محرك، كفر، كرسي، بلوكة…) يكون نصها على نص البلوكة اللي تأشر عليها بالضبط.':settings.align==='edge'?'القطعة يكون نصها على الخط اللي بين البلوكة اللي تأشر عليها واللي جنبها (الجهة الأقرب لمكان العلامة).':'القطعة تنحط حسب «طريقة الالتصاق» فوق.'; };
   document.querySelectorAll('.alB').forEach(b=>b.addEventListener('click',()=>{ settings.align=b.dataset.al; saveSettings(); sync(); })); sync(); }
+
+// ================= vehicle physics (00.01.03): a real rigid body for every wheeled vehicle =================
+// The body has its mass where its blocks are (centre of mass, inertia), it is pushed by gravity, air and each wheel: every wheel has
+// its own suspension (a spring and a damper that carries its share of the weight) and its own tyre — the tyre grips the ground up to
+// its load × grip, forwards (drive and brakes) and sideways (cornering), sharing the same grip (a tyre spinning or locked slides).
+// So the weight moves to the front when braking, the body leans in corners, a car on two wheels can tip over, jumps fly and land on
+// the springs, drifts happen when the rear tyres give up. Its blocks hit the world: a hit pushes it back and turns it, with friction.
+const RBH=1/120, RBG=9.8;
+const _rv1=new THREE.Vector3(), _rv2=new THREE.Vector3(), _rm3=new THREE.Matrix3();
+function rbEligible(v){ return settings.vphys!==0&&v.wheels&&v.wheels.length>0&&!v.trw&&!(v.pr>0)&&!v.boat&&!v.jetN; }
+function rbInit(v){ let M=0; const com=new THREE.Vector3(), parts=[];
+  for(const b of v.list){ const e=ENG[b.m], vol=Math.pow(b.s*C,3), mm=(e?e.kg/0.35:vol*(PROPS[b.m]?350:(DENS[b.m]||800)))*0.35; parts.push([b,mm]); M+=mm; com.x+=b.lc[0]*mm; com.y+=b.lc[1]*mm; com.z+=b.lc[2]*mm; }
+  if(M<=0) M=1; com.multiplyScalar(1/M); const scale=v.mass/M; let Ix=0,Iy=0,Iz=0;
+  for(const [b,mm0] of parts){ const mm=mm0*scale, dx=b.lc[0]-com.x, dy=b.lc[1]-com.y, dz=b.lc[2]-com.z, s2=Math.pow(b.s*C,2)/6;
+    Ix+=mm*(dy*dy+dz*dz+s2); Iy+=mm*(dx*dx+dz*dz+s2); Iz+=mm*(dx*dx+dy*dy+s2); }
+  const q=v._q?v._q.clone():new THREE.Quaternion().setFromEuler(new THREE.Euler(v.tx||0,v.yaw,v.tz||0,'YXZ'));
+  const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(q);
+  const vel=v._vel?v._vel.clone():fwd.clone().multiplyScalar(v.sp||0).add(new THREE.Vector3(0,Math.max(-20,v.vy||0),0));
+  const pos=new THREE.Vector3(v.pos.x,v.rY!=null?v.rY:v.pos.y,v.pos.z), cw=com.clone().applyQuaternion(q).add(pos);
+  // the points of the body that can touch the world: every outside block (its middle and its lower corners), wheels excluded
+  const pts=[]; for(const b of v.hull){ if(b.round) continue; const h=b.s*C/2*0.94; pts.push([b.lc[0],b.lc[1],b.lc[2]]);
+    for(const [a,c] of [[-1,-1],[1,-1],[-1,1],[1,1]]) pts.push([b.lc[0]+a*h,b.lc[1]-h,b.lc[2]+c*h]); if(pts.length>900) break; }
+  { let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9]; for(const b of v.list){ if(isWheelM(b.m)) continue; const h=b.s*C/2; for(let k=0;k<3;k++){ mn[k]=Math.min(mn[k],b.lc[k]-h); mx[k]=Math.max(mx[k],b.lc[k]+h); } }
+    for(const x of [mn[0],mx[0]]) for(const y of [mn[1],mx[1]]) for(const z of [mn[2],mx[2]]) pts.push([x*0.98+com.x*0.02,y,z*0.98+com.z*0.02]); }
+  const nW=v.wheels.length;
+  for(const w of v.wheels){ w.x=0; w.trav=Math.min(.3,w.r*.75); const S=SUSP[(v.list.find(b=>b.mg===w.g)||{}).md?.su]||null; w.fq=S?(S===SUSP[46]?2.1:S===SUSP[48]?1.15:1.55):1.55; w.mu=(S?S.grip:1.05); }
+  v.rb={com,I:new THREE.Vector3(Ix||1,Iy||1,Iz||1),q,vel,w:v._w?v._w.clone():new THREE.Vector3(),cw,pts,nW,rest:0,flipT:0,acc:0};
+  v._q=v._vel=v._w=null; }
+// the world at a point: is it solid there, and if so which way and how far out
+function rbSolid(x,y,z){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Math.floor(z/C); if(cy<CY_MIN) return true;
+  if(cy<0||cy>=HC) return cGet(cx,cy,cz)>0; const id=getId(cx,cy,cz); if(!id) return false; const b=B(id); return !!b&&b.k!==1&&b.k!==9; }
+function rbPush(x,y,z){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Math.floor(z/C), fx=x/C-cx, fy=y/C-cy, fz=z/C-cz;
+  // the nearest free side of the solid cell the point is in (the ground first: a point just under the top comes out upwards)
+  const cand=[[0,1,0,(1-fy)*C],[0,-1,0,fy*C],[1,0,0,(1-fx)*C],[-1,0,0,fx*C],[0,0,1,(1-fz)*C],[0,0,-1,fz*C]];
+  let best=null; for(const c of cand){ if(rbSolid((cx+.5+c[0])*C,(cy+.5+c[1])*C,(cz+.5+c[2])*C)) continue; const d=c[3]*(c[1]===1?0.7:1); if(!best||d<best[3]) best=c; }
+  if(!best){ return [0,1,0,(1-fy)*C+C]; } return best; }
+function rbInvI(v,q){ const R=_rm3.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)), I=v.rb.I;
+  const Rt=R.clone().transpose(), D=new THREE.Matrix3().set(1/I.x,0,0,0,1/I.y,0,0,0,1/I.z); return R.clone().multiply(D).multiply(Rt); }
+// engine drive force on the ground (N), with the gearbox rules the game already has
+function rbDrive(v,ctl,vabs){ const thr=ctl?ctl.f:0, m=v.mass; if(!thr||!(v.on&&v.kw>0&&v.wh>0)) return 0;
+  if(!v.gbt){ if(v===V&&!v.gbWarn){ v.gbWarn=1; toast('المحرك بدون قير: ركّب «قير عادي» أو «قير أوتوماتيك» على المحرك'); } return 0; }
+  const gs=Math.max(4,v.vtop/5), heat=v.temp>110?0.45:1; let gOK=v.gbt===2||(v.gbt===1&&(thr<0?v.mg===-1:v.mg>=1));
+  if(v.gbt===1&&thr>0&&v.mg>=1&&vabs>v.mg*gs*1.05) gOK=false; if(!gOK) return 0;
+  const lowG=v.gbt===1?Math.max(.55,1.25-(v.mg-1)*.12):1; const Pw=v.kw*1000*Math.abs(thr)*(1+v.sMul+v.tMul*v.boost)*heat*lowG*DMODE[v.dm??1].p;
+  let F=Math.sign(thr)*Math.min(Pw/Math.max(vabs,1.5),m*RBG*1.4*(v.dm===2?1.12:v.dm===0?0.8:1)); if(thr<0) F*=0.5; return F; }
+function rbVehicle(v,dt,ctl){ if(!v.rb) rbInit(v); const R=v.rb, m=v.mass;
+  if(v.starting>0){ v.starting-=dt; if(v.starting<=0){ v.on=true; snd.start(); syncHud(); } }
+  // asleep when standing still with nobody driving (a block change, a push or a driver wakes it)
+  if((!ctl||ctl.park)&&R.rest>1.2&&!v.on){ R.vel.set(0,0,0); R.w.set(0,0,0); rbPose(v); return; }
+  const fwd0=_rv1.set(0,0,-1).applyQuaternion(R.q), vabs=Math.abs(R.vel.dot(fwd0));
+  const thr=ctl?ctl.f:0; v.thr=thr; const brake=!!(ctl&&ctl.brake);
+  // steering like a driver: quick to turn, a little less at speed
+  if(ctl){ const maxSteer=1-Math.min(0.55,vabs/40); v.steer+=clamp(ctl.t*maxSteer-v.steer,(ctl.t?2.8:4.5)*dt); } else v.steer+=clamp(-v.steer,4*dt);
+  const Fdrive=rbDrive(v,ctl,vabs); const driven=v.wheels.length||1;
+  let n=Math.min(8,Math.ceil(dt/RBH)), h=dt/n; let contacts=0;
+  for(let it=0;it<n;it++){ contacts=rbSub(v,h,Fdrive/driven,brake,ctl); }
+  // upside down and stopped: after a moment it is turned back onto its wheels
+  const up=_rv1.set(0,1,0).applyQuaternion(R.q); if(up.y<0.35&&R.vel.length()<1.2){ R.flipT+=dt; if(R.flipT>2.5){ const yaw=Math.atan2(-_rv2.set(0,0,-1).applyQuaternion(R.q).x,-_rv2.z); R.q.setFromEuler(new THREE.Euler(0,yaw,0,'YXZ')); R.cw.y+=1.2; R.w.set(0,0,0); R.vel.set(0,0,0); R.flipT=0; if(v===V) toast('رجّعنا المركبة على كفراتها'); } } else R.flipT=0;
+  R.rest=((!ctl||ctl.park)&&R.vel.lengthSq()<0.0025&&R.w.lengthSq()<0.0025&&contacts>0)?R.rest+dt:0;
+  rbPose(v); rbTail(v,dt,thr,vabs); }
+function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,1,0).applyQuaternion(q).clone(), fwd=new THREE.Vector3(0,0,-1).applyQuaternion(q), right=new THREE.Vector3(1,0,0).applyQuaternion(q);
+  const F=new THREE.Vector3(0,-m*RBG,0), T=new THREE.Vector3(), pos=R.cw.clone().sub(R.com.clone().applyQuaternion(q)), Ii=rbInvI(v,q); let contacts=0;
+  const addF=(f,p)=>{ F.add(f); T.add(p.clone().sub(R.cw).cross(f)); };
+  const share=m*RBG/R.nW;
+  for(const w of v.wheels){ const hub=new THREE.Vector3(w.lc[0],w.lc[1],w.lc[2]).applyQuaternion(q).add(pos), r=w.r, T0=w.trav;
+    // the ground under the tyre (a circle rolling over the blocks: a step becomes a ramp the wheel climbs)
+    const fx=fwd.x, fz=fwd.z, fl=Math.hypot(fx,fz)||1; let g=-1e9; for(const k of [-.85,-.5,0,.5,.85]){ const d=k*r, gy=groundAt(hub.x+fx/fl*d,hub.z+fz/fl*d,hub.y+r*0.9); if(gy===null) continue; const cap=gy+Math.sqrt(Math.max(0,r*r-d*d))-r; if(cap>g) g=cap; }
+    const bottom=hub.y-r, x=g-bottom, k=share*Math.pow(2*Math.PI*w.fq,2)/RBG, c=2*0.42*Math.sqrt(k*share/RBG);
+    if(g<-1e8||x<-0.75*T0){ w.x+=( -0.7*T0-w.x)*Math.min(1,h*20); w.on=0; continue; }
+    const xd=(x-(w.xp!=null?w.xp:x))/h; w.xp=x; w.x=Math.max(-0.7*T0,Math.min(T0,x)); w.on=1; contacts++;
+    let N=share+k*x+c*xd; if(x>T0) N+=k*12*(x-T0)+c*2*Math.max(0,xd); N=Math.max(0,N)*Math.max(0,up.y);   // bump stop past the travel
+    if(N<=0) continue; const cp=new THREE.Vector3(hub.x,g,hub.z);
+    addF(new THREE.Vector3(0,N,0),cp);
+    // the tyre: its heading (front wheels steer), the ground speed under it, and how hard it can push
+    let fw=fwd.clone(); if(w.front) fw.applyAxisAngle(up,-v.steer*0.5); fw.y=0; if(fw.lengthSq()<1e-6) continue; fw.normalize(); const sw=new THREE.Vector3(-fw.z,0,fw.x);
+    const vp=R.vel.clone().add(R.w.clone().cross(cp.clone().sub(R.cw))), vl=vp.dot(fw), vs=vp.dot(sw), mu=(w.mu||1.05)*N, mw=m/R.nW;
+    let Fl=FdW; if(brake){ Fl=-clamp(vl*mw/h*0.5,mu*0.95); } else if(!FdW){ Fl=-clamp(vl*mw/h*0.12,0.018*N+(ctl?0:0.04*N)); }   // brakes / rolling resistance (and parking when nobody drives)
+    let Fy=-clamp(vs*Math.min(mw/h*0.5,8*N/(Math.abs(vl)+1)),mu);
+    const tot=Math.hypot(Fl,Fy); if(tot>mu){ Fl*=mu/tot; Fy*=mu/tot; w.slip=tot/mu; } else w.slip=0;   // the friction circle: drive and cornering share the grip
+    addF(fw.clone().multiplyScalar(Fl).add(sw.clone().multiplyScalar(Fy)),cp); w.vl=vl; }
+  // air
+  { const sp=R.vel.length(); if(sp>0.1) F.add(R.vel.clone().multiplyScalar(-0.5*1.2*0.38*v.area*sp)); }
+  // integrate
+  R.vel.add(F.multiplyScalar(h/m)); R.w.add(T.applyMatrix3(Ii).multiplyScalar(h)); R.w.multiplyScalar(1-0.25*h);
+  R.cw.add(R.vel.clone().multiplyScalar(h));
+  { const wq=new THREE.Quaternion(R.w.x*h*0.5,R.w.y*h*0.5,R.w.z*h*0.5,0).multiply(q); q.x+=wq.x; q.y+=wq.y; q.z+=wq.z; q.w+=wq.w; q.normalize(); }
+  // the blocks against the world: pushed out, the push turns the body, with friction
+  const pos2=R.cw.clone().sub(R.com.clone().applyQuaternion(q)), Ii2=rbInvI(v,q); let push=new THREE.Vector3();
+  for(const P_ of R.pts){ const p=new THREE.Vector3(P_[0],P_[1],P_[2]).applyQuaternion(q).add(pos2); if(!rbSolid(p.x,p.y,p.z)) continue; const nb=rbPush(p.x,p.y,p.z), nrm=new THREE.Vector3(nb[0],nb[1],nb[2]), depth=nb[3];
+    const r=p.clone().sub(R.cw), vp=R.vel.clone().add(R.w.clone().cross(r)), vn=vp.dot(nrm); contacts++;
+    if(vn<0){ const rn=r.clone().cross(nrm), den=1/m+rn.clone().applyMatrix3(Ii2).cross(r).dot(nrm), J=-(1+0.12)*vn/den;
+      R.vel.add(nrm.clone().multiplyScalar(J/m)); R.w.add(rn.applyMatrix3(Ii2).multiplyScalar(J));
+      const vt=vp.clone().sub(nrm.clone().multiplyScalar(vn)), vtl=vt.length(); if(vtl>1e-4){ const tdir=vt.multiplyScalar(-1/vtl), rt=r.clone().cross(tdir), dt2=1/m+rt.clone().applyMatrix3(Ii2).cross(r).dot(tdir), Jt=Math.min(vtl/dt2,0.6*J);
+        R.vel.add(tdir.clone().multiplyScalar(Jt/m)); R.w.add(rt.applyMatrix3(Ii2).multiplyScalar(Jt)); } }
+    const want=nrm.multiplyScalar(Math.min(depth,0.25)); if(Math.abs(want.x)>Math.abs(push.x)) push.x=want.x; if(Math.abs(want.y)>Math.abs(push.y)) push.y=want.y; if(Math.abs(want.z)>Math.abs(push.z)) push.z=want.z; }
+  R.cw.add(push.multiplyScalar(0.7));
+  // other vehicles: a body inside another one is pushed out sideways and loses that speed
+  if(vehicles.length>1){ for(const o of vehicles){ if(o===v||Math.hypot(o.pos.x-pos2.x,o.pos.z-pos2.z)>o.rad+v.rad) continue; for(const b of v.hull){ if(b.round) continue; const p=new THREE.Vector3(b.lc[0],b.lc[1],b.lc[2]).applyQuaternion(q).add(pos2), hh=b.s*C/2*0.8;
+      if(entHits(p.x-hh,p.y-hh,p.z-hh,p.x+hh,p.y+hh,p.z+hh,v)){ const d=new THREE.Vector3(p.x-o.pos.x,0,p.z-o.pos.z); if(d.lengthSq()<1e-6) d.set(1,0,0); d.normalize(); const vn=R.vel.dot(d); if(vn<0) R.vel.addScaledVector(d,-vn*1.1); R.cw.addScaledVector(d,0.02); if(o.rb){ o.rb.vel.addScaledVector(d,vn*0.5*v.mass/Math.max(1,o.mass)); o.rb.rest=0; } break; } } } }
+  return contacts; }
+// where the body is now, in the fields the rest of the game reads (heading, speed, tilt, ground)
+function rbPose(v){ const R=v.rb, q=R.q, pos=R.cw.clone().sub(R.com.clone().applyQuaternion(q)); v.pos.x=pos.x; v.pos.y=pos.y; v.pos.z=pos.z; v.rY=pos.y; v.so=0; v.sv=0; v.oy=0;
+  const f=_rv2.set(0,0,-1).applyQuaternion(q); v.yaw=Math.atan2(-f.x,-f.z); const e=new THREE.Euler().setFromQuaternion(q,'YXZ'); v.tx=e.x; v.tz=e.z;
+  v.sp=R.vel.x*f.x+R.vel.y*f.y+R.vel.z*f.z; v.vy=R.vel.y; v.g=v.wheels.some(w=>w.on); v.air=v.g?0:(v.air||0)+0.016; v.lat=0;
+  v.trkLift=0; v.group.position.set(pos.x,pos.y,pos.z); v.group.quaternion.copy(q); }
+// wheels you can see (spring travel, spin, steering), engine sound / smoke / turbo / heat / gears — as before
+function rbTail(v,dt,thr,vabs){
+  for(const w of v.wheels){ w.off+=((w.x||0)-w.r*0.04-w.off)*Math.min(1,dt*25); w.g.position.y=w.by+w.off; w.sp.rotation.x-=(w.on?(w.vl||v.sp):v.sp*0.98)*dt/Math.max(0.05,w.r*0.92); w.st.rotation.y=w.front?-v.steer*0.5:0; }
+  { const near=camera.position.distanceToSquared(v.group.position)<60*60; for(const w of v.wheels) if(w.du) tireDefUpdate(v,w,near); }
+  v.pspin=(v.pspin||0)+((v.on?34:0)-(v.pspin||0))*Math.min(1,dt*1.5); for(const sp of v.props) sp.rotation.y+=dt*v.pspin;
+  if(v.on) smokeTick(v,dt,thr);
+  // tyres squeal and leave smoke when they slide
+  { const sl=v.wheels.reduce((a,w)=>Math.max(a,w.on&&w.slip>1.0?w.slip:0),0); if(sl&&vabs>4&&Math.random()<dt*10) burst({type:'bandpass',freq:1500+Math.random()*700,q:5,dur:0.09,gain:0.035*Math.min(2,sl)}); }
+  if(v.turbo){ const tgt=v.on&&thr>0?Math.min(1,0.25+v.rpm/4200):0; const was=v.boost; v.boost+=(tgt-v.boost)*Math.min(1,dt*(tgt>v.boost?1.3:5)); if(was>0.45&&tgt===0&&v===V){ burst({type:'bandpass',freq:2600,freq2:900,q:1.2,dur:0.45,gain:0.18*Math.min(3,v.turbo)}); } }
+  { const load=v.on?(0.25+Math.abs(thr)*(1+v.tMul+v.sMul)):0, cool=v.on?(0.35+v.cool*1.6+vabs*0.02):1.2; v.temp+=(load*4.2-cool*(v.temp-20)*0.05)*dt; v.temp=Math.max(20,Math.min(140,v.temp));
+    if(v.on&&v.temp>110&&v===V&&!v.hotWarn){ v.hotWarn=1; toast(v.cool<1?'المحرك يسخن: ركّب رديتر لتبريده':'المحرك يسخن، خفّف السرعة'); } if(v.temp<95) v.hotWarn=0; if(v.on&&v.temp>110&&Math.random()<dt*3) smokeTick(v,0,1); }
+  if(v.kw>0){ const gs=Math.max(4,v.vtop/5); v.gear=v.gbt===1?Math.max(-1,v.mg):Math.min(5,Math.floor(vabs/gs)+1); const ctl=v===V; const inG=v.gbt===1?(v.mg>=1?Math.min(1.08,vabs/(v.mg*gs)):v.mg===-1?Math.min(1,vabs/gs):0):(vabs-(v.gear-1)*gs)/gs;
+    const target=v.on?850+(v.gbt===1&&v.mg===0?(thr?Math.abs(thr)*5600:0):(ctl?inG*5200*(v.gbt===1?1:Math.min(1,vabs/2))+(thr?700:0):0)):(v.starting>0?260+Math.sin(performance.now()*0.05)*120:0); v.rpm+=(target*(v.on?DMODE[v.dm??1].r:1)-v.rpm)*Math.min(1,dt*(v.dm===2?9:v.dm===0?4:6)); } }
+
+// ================= the lift turns what is on it (like Scrap Mechanic): with the remote in your hand, R turns the load a quarter turn
+function liftTurn(){ const id=remoteLiftId(); if(!id||LA) return; const lb=B(id), load=liftLoad(lb); if(!load||!load.length){ toast('ما فيه شي فوق الرافعة'); return; }
+  const cx=lb.x+2.5, cz=lb.z+2.5, old=load.map(b=>({x:b.x,y:b.y,z:b.z,s:b.s,sy:b.sy,m:b.m,r:b.r||0,t:b.t,sh:b.sh,md:b.md}));
+  const neu=old.map(b=>{ const [qx,qz]=rotQ(b.x+b.s/2-cx,b.z+b.s/2-cz,1); return {...b,x:Math.round(cx+qx-b.s/2),z:Math.round(cz+qz-b.s/2),r:isWheelM(b.m)?((b.r&3)^1):((((b.r&3)+1)%4)|(b.r&~3)),md:mdTurn(b.md?clone(b.md):null,1)}; });
+  load.forEach(b=>removeBlock(b.id)); let ok=true; for(const b of neu){ if(!canPutB({...b,sy:b.sy})&&!canPut(b.x,b.y,b.z,b.s,b.sy)){ ok=false; break; } }
+  const put=L=>L.forEach(b=>addBlock(b.x,b.y,b.z,b.s,b.m,true,{sy:b.sy,r:b.r,t:b.t,sh:b.sh,md:b.md}));
+  if(ok){ put(neu); try{ burst({type:'bandpass',freq:320,freq2:180,q:3,dur:.35,gain:.12}); }catch(e){} } else { put(old); toast('ما فيه مكان يلف فيه'); } flushDirty(); }
+addEventListener('keydown',e=>{ if(state!=='play'||!REM||e.code!=='KeyR'||e.repeat) return; e.preventDefault(); e.stopImmediatePropagation(); liftTurn(); },true);
+
+// «خلفية القائمة» in the developer menu opens straight onto the backgrounds page
+{ const mb=$('#mDev'); if(mb){ mb.textContent='خلفيات القوائم'; mb.addEventListener('click',()=>{ window.__bgOpen=1; },true); }
+  TICKS.push(()=>{ if(!window.__bgOpen||state!=='play'||!CUR||CUR.id!=='__menu'||introLock()) return; window.__bgOpen=0; setTimeout(()=>{ try{ openMenu(); show('#pMore'); }catch(e){} },400); }); }
 
 })();
