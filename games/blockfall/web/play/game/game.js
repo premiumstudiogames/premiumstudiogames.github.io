@@ -1072,7 +1072,8 @@ if(!lf&&vB.z>=0.0&&vD<RD){
   for(int i=0;i<28;i++){ if(float(i)>=NS) break; vec2 q=(floor(clamp(uv,0.001,0.999)*cN)+0.5)/cN; float h=dot(texture2DLodEXT(cmA,cmUV(q,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
     h=mix(h,smoothstep(0.15,0.75,h),uDeep);
     if(dep>=(1.0-h)*D) break; uv+=dUV; dep+=D/NS; }
-  float fade=1.0-smoothstep(RD-6.0,RD,vD); t=mix(t,clamp(uv,0.001,0.999),fade); relief=dep/D*fade;
+  // the depth trick shifts the picture with the view: only where it reads as depth — never on a surface seen nearly edge-on or with texels smaller than a pixel (there it looked like the texture sliding while you move)
+  float fade=(1.0-smoothstep(RD-6.0,RD,vD))*(1.0-smoothstep(0.3,0.9,gL*cN))*smoothstep(0.22,0.5,Vt.z); t=mix(t,clamp(uv,0.001,0.999),fade); relief=dep/D*fade;
   // each texture pixel acts like a tiny block: its side facing a lower neighbour catches light, the other side shades
   vec2 q=(floor(t*cN)+0.5)/cN; float hq=dot(texture2DLodEXT(cmA,cmUV(q,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
   vec2 qa=clamp(q+vec2(1.0/cN,0.0),0.0,0.999), qb=clamp(q+vec2(0.0,1.0/cN),0.0,0.999), qc=clamp(q-vec2(1.0/cN,0.0),0.0,0.999), qd=clamp(q-vec2(0.0,1.0/cN),0.0,0.999);
@@ -4267,7 +4268,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.01';
+const NET_VER='00.01.02';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
