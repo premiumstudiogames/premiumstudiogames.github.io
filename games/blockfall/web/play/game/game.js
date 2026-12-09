@@ -650,6 +650,10 @@ for(const w of WLIST) if(w[3]&&Array.isArray(w[2])&&w[2].includes('قنبلة 40
 const GUNB_ICON=mcT('طاولة أسلحة#i',()=>{ clr(); px(2,15,rgb(0x6a6e74),28,4); px(2,15,rgb(0x9aa0a6),28,1); px(4,19,rgb(0x3a3d42),3,11); px(25,19,rgb(0x3a3d42),3,11); px(6,25,rgb(0x4a4d52),20,2);
   px(5,10,rgb(0x7a4a26),6,4); px(10,10,rgb(0x26282b),13,3); px(22,10,rgb(0x26282b),8,2); px(15,13,rgb(0x26282b),3,2); px(10,10,rgb(0x4a4d52),13,1); px(4,4,rgb(0x5a3a1e),24,1); px(20,5,rgb(0x8a3020),5,4); });
 const SMOKE_ICON=mcT('قنبلة دخانية#i',()=>{ clr(); px(10,8,rgb(0x55603f),12,20); px(10,8,rgb(0x6e7a52),3,20); px(19,8,rgb(0x3e472e),3,20); px(10,14,rgb(0xe8e8e8),12,3); px(11,4,rgb(0x8a8e94),10,5); px(11,4,rgb(0xb8bcc2),10,1); px(20,5,rgb(0x5a5e64),3,12); px(7,2,rgb(0xc9ced3),5,4); px(8,3,rgb(0x55603f),3,2); px(12,22,rgb(0x2a2f22),8,2); });
+// the wheel mount (20 cm): a yellow plate with a dark ring and the hub in the middle — put a tyre on it and it sits on its centre
+const MOUNT_T=mcT('قاعدة كفر#t',()=>{ clr(); px(0,0,rgb(0xc9a22e),32,32); px(0,0,rgb(0xd8b545),32,1); px(0,0,rgb(0xd8b545),1,32); px(0,31,rgb(0x9c7c1e),32,1); px(31,0,rgb(0x9c7c1e),1,32);
+  for(let y=0;y<32;y++) for(let x=0;x<32;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d>=9.6&&d<=12.8) px(x,y,rgb(0x141210)); else if(d>12.6&&d<13.4) px(x,y,rgb(0xb08e24)); }
+  px(13,13,rgb(0x141210),6,6); px(13,13,rgb(0x3a3631),6,1); });
 // ================= ATTACHMENTS (00.00.92): parts that clamp onto a weapon, each in a slot; the gunsmith (K) fits and adjusts them
 // opt: sight · muz: muzzle · und: under the handguard · side: beside it · mag: magazine. zoom: magnification (an array: variable)
 const ATT={
@@ -878,6 +882,7 @@ MATS.push({n:'طرف السرير',k:2,t:[BED_TOP,BED_SIDE,8],i:121,hide:1}); co
 MATS.push({n:'صندوق كبير',k:2,t:[122,123,122],i:123,isoI:1}); const CHESTB=MATS.length-1; MATS.push({n:'صندوق كبير',k:2,t:[122,123,122],i:123,isoI:1,hide:1}); const CHESTBX=MATS.length-1;
 MATS.push({n:'طاولة أسلحة',k:2,t:[GUNB_ICON,GUNB_ICON,GUNB_ICON],i:GUNB_ICON}); const GUNB=MATS.length-1;
 MATS.push({n:'قنبلة دخانية',k:9,t:[SMOKE_ICON,SMOKE_ICON,SMOKE_ICON],i:SMOKE_ICON,smoke:1}); const SMOKE=MATS.length-1;
+MATS.push({n:'قاعدة كفر',k:0,t:[MOUNT_T,MOUNT_T,MOUNT_T],i:MOUNT_T,hard:1.2,own:1}); const MOUNT=MATS.length-1; MCID['قاعدة كفر']=MOUNT;   // own: its picture fills each face whatever its size
 // the old rocket launcher is the RPG-7, the old rocket is its PG-7V round
 Object.assign(MATS[BAZ],{n:'RPG-7',k:12,gun:'RPG-7',i:RPG7_ICON,t:[RPG7_ICON,RPG7_ICON,RPG7_ICON]}); MCID['RPG-7']=BAZ;
 Object.assign(MATS[ROCKET],{n:'PG-7V',i:PG7_ICON,t:[PG7_ICON,PG7_ICON,PG7_ICON],rocket:1}); MCID['PG-7V']=ROCKET;
@@ -903,7 +908,7 @@ function oreRows(){ const dev=devLoad('bf-dev-gen').ores||{};
   return ORE_DEF.map(([k,m,dm,n,sz,y0,y1,t,mt])=>{ const o=dev[k]||{}; if(o.on===false) return [m,dm,0,0,0,0,0,mt]; const lo=o.y0!=null?+o.y0:y0, hi=o.y1!=null?+o.y1:y1;
     return [m,dm,Math.max(0,Math.min(200,o.n!=null?+o.n:n)),Math.max(1,Math.min(64,o.sz!=null?+o.sz:sz)),Math.min(lo,hi),Math.max(lo,hi),o.t!=null?(o.t?1:0):t,mt]; }); }
 function oreRefresh(){ ORES=oreRows(); }
-const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
+const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
 const SIZES=[1,2,3,4,5];
 function iconStyle(m){ const i=MATS[m].i; return `background-image:var(--atlas);background-size:${AC*100}% ${AC*100}%;background-position:${(i%AC)/(AC-1)*100}% ${Math.floor(i/AC)/(AC-1)*100}%`; }
 
@@ -1201,7 +1206,7 @@ function makeModel0(b){
   if(b.m===SEAT){
     addBaked(piv,seatBaked());
   } else if(isCarW(b.m)){
-    const W=tireBaked(b.m===WHEEL_OS?1:b.m===WHEEL_OB?2:0); const st=new THREE.Group(); st.position.y=.5; piv.add(st); addBaked(st,W.steer);
+    const W=tireBaked(b.m===WHEEL_OS?1:b.m===WHEEL_OB?2:0); const st=new THREE.Group(); st.position.y=.5; if(b.md&&b.md.sd) st.position.x=b.md.sd*(.5-TDIM(b.m).H); piv.add(st); addBaked(st,W.steer);
     if(b.md&&SUSP[b.md.su]) addBaked(st,coilBaked(b.md.su));
     const sp=new THREE.Group(); st.add(sp); addBaked(sp,W.spin); res.spin=sp; res.steer=st;
   } else if(b.m===PROP||b.m===PROP_M||b.m===PROP_L){
@@ -1333,7 +1338,8 @@ function updateModAim(){
   return true;
 }
 function setEngineMd(hb,veh,md){
-  const clean=(md.su||modCount(md,'t')||modCount(md,'s')||(md.h&&(md.h[0]||md.h[1]))||(md.r&&md.r[0])||(md.x&&md.x[0])||(md.g&&md.g[0])||(md.p&&md.p[0])||(md.b&&md.b[0]))?md:null;
+  if(hb.md&&hb.md.sd&&md&&md.sd==null) md=Object.assign({},md,{sd:hb.md.sd});
+  const clean=(md.sd||md.su||modCount(md,'t')||modCount(md,'s')||(md.h&&(md.h[0]||md.h[1]))||(md.r&&md.r[0])||(md.x&&md.x[0])||(md.g&&md.g[0])||(md.p&&md.p[0])||(md.b&&md.b[0]))?md:null;
   if(clean&&clean.r) { clean.r=clean.r[0]||0; clean.x=clean.x[0]||0; clean.g=clean.g[0]||0; clean.p=clean.p?clean.p[0]||0:0; clean.b=clean.b?clean.b[0]||0:0; }
   if(veh){ hb.md=clean; rebuildVehicle(veh); }
   else { const o=hb; removeBlock(o.id); addBlock(o.x,o.y,o.z,o.s,o.m,true,{sy:o.sy,r:o.r,t:o.t,md:clean}); flushDirty(); }
@@ -3185,8 +3191,10 @@ function depthless(m){ return m; }
 const models=new Map();
 
 // ---------- character ----------
-const CHAR_DEF={skin:0xe0b48c,hair:0x2a1c12,hs:1,head:1,outfit:0,shirt:0x2f7fd8,pants:0x2b3a55,shoes:0x2a2a2e};
+const CHAR_DEF={skin:0xe0b48c,hair:0x2a1c12,hs:1,head:0,outfit:0,shirt:0x2f7fd8,pants:0x2b3a55,shoes:0x2a2a2e};
 settings.char=Object.assign({},CHAR_DEF,settings.char||{});
+// (00.00.99) the shemagh isn't part of the default look any more: characters that had it only because it was the default lose it once
+if(!settings.noGhutra){ settings.noGhutra=1; if(settings.char.head===1) settings.char.head=0; try{ saveSettings(); }catch(e){} }
 const ghCv=document.createElement('canvas'); ghCv.width=ghCv.height=16; { const c=ghCv.getContext('2d'); c.fillStyle='#f4f1ea'; c.fillRect(0,0,16,16); c.fillStyle='#c4362f'; for(let y=0;y<16;y+=4)for(let x=0;x<16;x+=4) if(((x+y)/4)%2===0) c.fillRect(x,y,2,2); }
 const ghTex=new THREE.CanvasTexture(ghCv); ghTex.magFilter=THREE.NearestFilter; ghTex.wrapS=ghTex.wrapT=THREE.RepeatWrapping; ghTex.repeat.set(3,3);
 function shadowify(o){ o.traverse(c=>{ if(c.isMesh){ c.castShadow=true; c.receiveShadow=true; } }); }
@@ -4126,7 +4134,7 @@ function wkInit(){
     const n=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||4)-1));
     for(let i=0;i<n;i++){ const w=new Worker(url); w.busy=0; w.onmessage=e=>{ const d=e.data; w.busy--; if(d.ms!=null){ const k='w_'+d.type; PERF[k]=(PERF[k]||d.ms)*.8+d.ms*.2; } const f=WK.cb.get(d.id); WK.cb.delete(d.id); if(d.type==='err'){ console.error('worker:',d.msg); WK.errors=(WK.errors||0)+1; } if(f) f(d.type==='err'?null:d); };
       w.onerror=e=>{ console.error('worker error',e.message); WK.errors=(WK.errors||0)+1; };
-      w.postMessage({type:'init',mats:MATS.map(m=>m?{t:m.t,k:m.k,tr:m.tr}:null),tavg:TAVG}); WK.pool.push(w); }
+      w.postMessage({type:'init',mats:MATS.map(m=>m?{t:m.t,k:m.k,tr:m.tr,own:m.own}:null),tavg:TAVG}); WK.pool.push(w); }
     WK.ok=true; }catch(e){ console.warn('no workers, building on the main thread',e); WK.ok=false; }
   return WK.ok; }
 const wkCfg=()=>({seed,GENV,SPX,SPZ,WSZ,GOX,GOZ,ORES,BIOV,BSCALE});
@@ -4236,7 +4244,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.00.98';
+const NET_VER='00.00.99';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -4461,7 +4469,7 @@ function buildGeoArrays(list,get,kindOf){
           for(const c of cs){
             const w=[0,0,0]; w[a]=p; w[u]=c[0]; w[v]=c[1];
             pos.push(w[0]*C,w[1]*C,w[2]*C); nor.push(n[0],n[1],n[2]); col.push(...(tile===0||tile===1||tile===13||tile===14?biomeTint(o[0],o[2]):TAVG[tile])); tl.push(tile);
-            if(a===0) bu.push((w[2]-o[2])/s,(w[1]-o[1])/s,s); else if(a===2) bu.push((w[0]-o[0])/s,(w[1]-o[1])/s,s); else bu.push((w[0]-o[0])/s,(w[2]-o[2])/s,s);
+            const bz=M.own?-1:s; if(a===0) bu.push((w[2]-o[2])/s,(w[1]-o[1])/s,bz); else if(a===2) bu.push((w[0]-o[0])/s,(w[1]-o[1])/s,bz); else bu.push((w[0]-o[0])/s,(w[2]-o[2])/s,bz);
             const iu=c[0]===u0?u0:u1-1, ou=c[0]===u0?u0-1:u1, iv=c[1]===v0?v0:v1-1, ov=c[1]===v0?v0-1:v1;
             const s1=g2(ou,iv), s2=g2(iu,ov), cc=g2(ou,ov); const val=(s1&&s2)?0:3-(s1+s2+cc); av.push(val); ao.push(val);
           }
@@ -5111,8 +5119,16 @@ function placeSpawn(){
 
 // ---------- raycast ----------
 const TDIM=m=>m===WHEEL_OB?{R:.474,H:.156}:m===WHEEL_OS?{R:.49,H:.25}:{R:.49,H:.25};
+// a tyre put on the side of something sits against it (it's narrower than its cube): how far it is from the cube's middle, in cells, [x,z]
+// a tyre put against the side of a block: it sits right against it (no gap), and on a wheel mount it goes on the mount's centre.
+// Returns which way along its axle it leans (+1/-1, in its own turn), or 0
+function wheelFit(o,s,m){ if(!isCarW(m)||!hit||hit.n[1]!==0) return 0; const hb=hitBlock(hit); if(!hb) return 0;
+  if(hb.m===MOUNT){ const ho=[hb.x,hb.y,hb.z]; for(let k=0;k<3;k++) if(!hit.n[k]) o[k]=ho[k]+Math.round((hb.s-s)/2); }
+  if(hit.veh) return hit.n[0]?-hit.n[0]:0;
+  return wheelR(hit)===0?-hit.n[0]:hit.n[2]; }
+function wOff(b){ const sd=b&&b.md&&b.md.sd; if(!sd||!isCarW(b.m)) return [0,0]; const d=sd*(.5-TDIM(b.m).H)*b.s, r=(b.r||0)&3; return r===0?[d,0]:r===1?[0,-d]:r===2?[-d,0]:[0,d]; }
 // exact ray vs tyre cylinder (cell units); returns t or -1
-function tyreRay(b,px,py,pz,dx,dy,dz){ const d=TDIM(b.m), s=b.s, Rc=d.R*s, Hc=d.H*s, cx=b.x+s/2, cy=b.y+s/2, cz=b.z+s/2, ax=((b.r||0)&1)?2:0;
+function tyreRay(b,px,py,pz,dx,dy,dz){ const d=TDIM(b.m), s=b.s, Rc=d.R*s, Hc=d.H*s, wo=wOff(b), cx=b.x+s/2+wo[0], cy=b.y+s/2, cz=b.z+s/2+wo[1], ax=((b.r||0)&1)?2:0;
   const o=[px-cx,py-cy,pz-cz], v=[dx,dy,dz], u=ax, a1=1, a2=ax===0?2:0;
   let best=-1; const ok=t=>{ if(t>=0&&(best<0||t<best)) best=t; };
   const A=v[a1]*v[a1]+v[a2]*v[a2], B=2*(o[a1]*v[a1]+o[a2]*v[a2]), Cq=o[a1]*o[a1]+o[a2]*o[a2]-Rc*Rc;
@@ -5129,7 +5145,7 @@ function rayGrid(get,px,py,pz,dx,dy,dz,maxD,blk){
     const id=get(ix,iy,iz);
     if(id>0){ const b=blk&&blk(id);
       if(b&&isCarW(b.m)){ const th=tyreRay(b,px,py,pz,dx,dy,dz);
-        if(th>=0&&th<=maxT){ const q=[px+dx*th,py+dy*th,pz+dz*th], c=[b.x+b.s/2,b.y+b.s/2,b.z+b.s/2], ax=((b.r||0)&1)?2:0, dd=TDIM(b.m);
+        if(th>=0&&th<=maxT){ const q=[px+dx*th,py+dy*th,pz+dz*th], c=[b.x+b.s/2+wOff(b)[0],b.y+b.s/2,b.z+b.s/2+wOff(b)[1]], ax=((b.r||0)&1)?2:0, dd=TDIM(b.m);
           let nn=[0,0,0]; const ou=q[ax]-c[ax]; if(Math.abs(Math.abs(ou)-dd.H*b.s)<0.02) nn[ax]=Math.sign(ou); else { const a1=1,a2=ax===0?2:0, r1=q[a1]-c[a1], r2=q[a2]-c[a2]; if(Math.abs(r1)>Math.abs(r2)) nn[a1]=Math.sign(r1); else nn[a2]=Math.sign(r2); }
           const cl=(k)=>Math.min([b.x,b.y,b.z][k]+b.s-1,Math.max([b.x,b.y,b.z][k],Math.floor(q[k])));
           return {x:cl(0),y:cl(1),z:cl(2),n:nn,id,t:th,p:q}; } }
@@ -5186,7 +5202,7 @@ function suspInstall(remove){
   if(cur===m){ toast('هذا التعليق مركّب من قبل'); return; }
   setEngineMd(hb,hit.veh,{su:m}); snd.clank(); toast(`رُكّب تعليق ${SUSP[m].n} على الإطار`);
 }
-const FIXED_SIZE={[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:8,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
+const FIXED_SIZE={[MOUNT]:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:8,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
 const curSize=()=>FIXED_SIZE[HOT[sel]]||SIZES[sizeI];
 const emptyHand=()=>!HOT[sel];
 function wheelR(h){ return h.n[1]===0?(h.n[0]!==0?0:1):quarter(P.yaw); }
@@ -5284,14 +5300,14 @@ function doPlace0(){
   if(HOT[sel]&&MATS[HOT[sel]].k===5){ prefabPlace(HOT[sel]); return; }
   if(HOT[sel]&&MATS[HOT[sel]].k===11) return;
   if(emptyHand()){ toast('الخانة فارغة، اسحب مادة إليها من الحقيبة'); return; }
-  const SHP=MATS[HOT[sel]].shp||0, m=baseOf(HOT[sel]), s=curSize(), o=placeSpot(hit,s);
+  const SHP=MATS[HOT[sel]].shp||0, m=baseOf(HOT[sel]), s=curSize(), o=placeSpot(hit,s), WSD=wheelFit(o,s,m);
   if(!hit.veh){ const a=[hit.x+hit.n[0],hit.y+hit.n[1],hit.z+hit.n[2]]; if(a[1]<0||a[1]>=HC){ cPlace(a,m); return; } if(o[1]<0||o[1]+s>HC){ toast('هنا حد الطبقة الناعمة، جرّب حجمًا أصغر'); return; } }
   if(hit.veh){
     const v=hit.veh;
     if(m===LIFT){ toast('الرافعة توضع على الأرض فقط'); return; }
     if(isDoor(m)){ toast('الأبواب توضع في المباني وليس على المركبات'); return; }
     for(let y=o[1];y<o[1]+s;y++)for(let z=o[2];z<o[2]+s;z++)for(let x=o[0];x<o[0]+s;x++) if(v.get(x,y,z)){ toast('المكان مشغول، جرّب حجمًا أصغر'); return; }
-    const nb={x:o[0],y:o[1],z:o[2],s,sy:s,m,k:MATS[m].k,t:0.92+0.12*Math.random(),sh:SHP,r:isWheelM(m)?0:SHP?(((shapeR()&3)-quarter(v.yaw)+4)%4|(shapeR()&~3)):(quarter(P.yaw)-quarter(v.yaw)+4)%4};
+    const nb={x:o[0],y:o[1],z:o[2],s,sy:s,m,k:MATS[m].k,t:0.92+0.12*Math.random(),sh:SHP,md:WSD?{sd:WSD}:null,r:isWheelM(m)?0:SHP?(((shapeR()&3)-quarter(v.yaw)+4)%4|(shapeR()&~3)):(quarter(P.yaw)-quarter(v.yaw)+4)%4};
     const bx=vbox(v,nb);
     if(boxHits(...bx)||entHits(...bx,v)){ toast('القطعة ستصطدم بشيء'); return; }
     if(boxPlayer(...bx)){ toast('ابتعد قليلًا، القطعة ستكون فوقك'); return; }
@@ -5331,7 +5347,7 @@ function doPlace0(){
     pls.forEach(p=>p.forEach(id=>removeBlock(id)));
     addBlock(o[0],o[1],o[2],10,V20,true,{r}); for(const [x,y,z] of ex) addBlock(x,y,z,5,EXTB,true); flushDirty(); snd.place(5,V20); return; }
   for(const id of pl) removeBlock(id);
-  addBlock(o[0],o[1],o[2],s,m,true,Object.assign({r:isWheelM(m)?wheelR(hit):SHP?shapeR():placeR(),sh:SHP},m===BED?{sy:Math.max(1,Math.round(s*0.56))}:(window.__ELECD&&window.__ELECD[m])?{sy:Math.max(1,Math.round(s*Math.min(1,window.__ELECD[m].h)))}:{})); flushDirty(); snd.place(s,m);
+  addBlock(o[0],o[1],o[2],s,m,true,Object.assign({r:isWheelM(m)?wheelR(hit):SHP?shapeR():placeR(),sh:SHP},WSD?{md:{sd:WSD}}:{},m===BED?{sy:Math.max(1,Math.round(s*0.56))}:(window.__ELECD&&window.__ELECD[m])?{sy:Math.max(1,Math.round(s*Math.min(1,window.__ELECD[m].h)))}:{})); flushDirty(); snd.place(s,m);
   if(m===LIFT&&onRailLift) toast('🚆 الرافعة ركبت على السكة: ابنِ القطار فوقها بكفرات القطار، وإذا كسرتها ينزل على السكة على طول');
   if(m===LIFT){ try{ liftAssemble(o[0]+','+o[1]+','+o[2]); }catch(e){ console.error(e); } HOT[sel]=REMOTE; REMLINK[sel]=o[0]+','+o[1]+','+o[2]; saveHot(); saveRem(); renderBar(); selectSlot(sel);
     toast(coarse?'صار جهاز التحكم في يدك: ▲ للرفع و▼ للتنزيل':'صار جهاز التحكم في يدك: الزر الأيمن أو ↑ للرفع، والأيسر أو ↓ للتنزيل'); }
@@ -5542,7 +5558,7 @@ function rebuildVehicle(v){
   const czl=(mnz+mxz)/2*C;
   for(const b of v.list){
     let exp=false; forFaceNeighbors(b,v.get,n=>{ if(n===0){exp=true;return false;} });
-    b.lc=[(b.x+b.s/2)*C,(b.y+b.s/2)*C,(b.z+b.s/2)*C]; b.h=isCarW(b.m)?TDIM(b.m).R*b.s*C:b.s*C/2;
+    { const wo=wOff(b); b.lc=[(b.x+b.s/2+wo[0])*C,(b.y+b.s/2)*C,(b.z+b.s/2+wo[1])*C]; } b.h=isCarW(b.m)?TDIM(b.m).R*b.s*C:b.s*C/2;
     if(exp&&b.k!==1) v.hull.push(b);
     top=Math.max(top,(b.y+b.s)*C); rad=Math.max(rad,Math.hypot(b.lc[0],b.lc[2])+b.h*1.42);
     if(b.m===SEAT&&!v.seat) v.seat=b;
@@ -9047,17 +9063,17 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
   let isLift=false;
   if(hit){
     const b=hitBlock(hit), e=b.s*C, by=(b.sy||b.s)*C;
-    const s=curSize(), o=placeSpot(hit,s);
+    const s=curSize(), o=placeSpot(hit,s); try{ wheelFit(o,s,baseOf(HOT[sel])); }catch(e){}
     let ok;
     if(hit.veh){
       const v=hit.veh, c=Math.cos(v.yaw), sn=Math.sin(v.yaw);
       const L2W=(lx,ly,lz)=>[v.pos.x+lx*c+lz*sn,v.rY+ly,v.pos.z-lx*sn+lz*c];
-      outline.position.set(...L2W((b.x+b.s/2)*C,(b.y+b.s/2)*C,(b.z+b.s/2)*C)); outline.rotation.set(0,v.yaw,0);
+      { const wo=wOff(b); outline.position.set(...L2W((b.x+b.s/2+wo[0])*C,(b.y+b.s/2)*C,(b.z+b.s/2+wo[1])*C)); } outline.rotation.set(0,v.yaw,0);
       ghost.position.set(...L2W((o[0]+s/2)*C,(o[1]+s/2)*C,(o[2]+s/2)*C)); ghost.rotation.set(0,v.yaw,0);
       ok=HOT[sel]!==LIFT;
       if(ok) for(let y=o[1];y<o[1]+s&&ok;y++)for(let z=o[2];z<o[2]+s&&ok;z++)for(let x=o[0];x<o[0]+s;x++) if(v.get(x,y,z)){ok=false;break;}
     } else {
-      outline.position.set((b.x+b.s/2)*C,b.y*C+by/2,(b.z+b.s/2)*C); outline.rotation.set(0,0,0);
+      { const wo=wOff(b); outline.position.set((b.x+b.s/2+wo[0])*C,b.y*C+by/2,(b.z+b.s/2+wo[1])*C); } outline.rotation.set(0,0,0);
       ghost.position.set((o[0]+s/2)*C,(o[1]+s/2)*C,(o[2]+s/2)*C); ghost.rotation.set(0,0,0);
       ok=!!canPut(o[0],o[1],o[2],s)&&!overlapsPlayer(o,s)&&!(HOT[sel]===LIFT&&hit.n[1]!==1);
     }
@@ -9215,8 +9231,9 @@ function captureLayout(camOnly){
     lay.blocks=blocks;
     lay.vehicles=vehicles.filter(v=>Math.abs(v.pos.x-SPX)<42&&Math.abs(v.pos.z-SPZ)<42).map(v=>({p:[v.pos.x-SPX,v.pos.y-MO.y*C,v.pos.z-SPZ,v.yaw],b:v.list.map(b=>({x:b.x,y:b.y,z:b.z,s:b.s,sy:b.s,m:b.m,r:b.r||0,md:b.md||null}))})); }
   if(DEV.cam) lay.cam=DEV.cam;
+  { const cs=Object.assign({},lay.cams||{}); for(const k in DEV.cams){ if(DEV.cams[k]) cs[k]=DEV.cams[k]; else delete cs[k]; } lay.cams=cs; }
   return lay; }
-const DEV={cam:null,saving:false,obj:null,resetT:0};
+const DEV={cam:null,cams:{},saving:false,obj:null,resetT:0};
 function devCamNow(){ return DEV.cam||(menuLayout()||{}).cam||MS.defTop; }
 function pinMenuCam(){
   const p=camera.position, d=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
@@ -9229,7 +9246,7 @@ function devReset(){
   if(performance.now()-DEV.resetT>3000){ DEV.resetT=performance.now(); $('#dvReset').textContent='متأكد؟ اضغط مرة ثانية'; setTimeout(()=>{ $('#dvReset').textContent='رجّع الافتراضي'; },3000); return; }
   DEV.resetT=0; $('#dvReset').textContent='رجّع الافتراضي';
   try{ localStorage.removeItem(LAYKEY); localStorage.removeItem('qitaa-w-__menu'); }catch(e){}
-  DEV.cam=null; MS.applyLayout(null); loadedId=null; CUR=null; openWorld(DEVW); toast('رجعت الخلفية الافتراضية'); }
+  DEV.cam=null; DEV.cams={}; MS.applyLayout(null); loadedId=null; CUR=null; openWorld(DEVW); toast('رجعت الخلفية الافتراضية'); }
 // a visible camera standing where the main-menu view is taken from
 function devCamShow(){
   if(DEV.obj){ scene.remove(DEV.obj); DEV.obj=null; }
@@ -9513,10 +9530,10 @@ const MS=(()=>{
   const far=new THREE.PointLight(0xffc27a,1.2,22,1.5); far.position.set(cx(-36),CY+cyy(-36),-36); sc.add(far);
   // camera stops
   const STOP={top:{p:[2,2.1,14.5],l:[2.6,1.1,0],c:[0,0]},dirt:{p:[2,-4.7,14.5],l:[2,-4.7,0],c:[0,1]},cave:{p:[2,CY+cyy(11),14.5],l:[cx(-14),CY+cyy(-14),-14],c:[0,2]},
-    right:{p:[13.6,1.25,4.4],l:[16.4,0.9,0.4],c:[1,0]},sky:{p:[2,2.1,14.5],l:[2,40,9],c:[0,-1]},left:{p:[-13,1.75,9.6],l:[-10.6,1.0,-1],c:[-1,0]}};
+    right:{p:[7.1,1.25,9.7],l:[9.9,0.9,5.7],c:[1,0]},sky:{p:[2,2.1,14.5],l:[2,40,9],c:[0,-1]},left:{p:[-13,1.75,9.6],l:[-10.6,1.0,-1],c:[-1,0]}};
   // the player's own character, waiting on the grass to the right
-  let av=buildChar(settings.char); shadowify(av.root); const AVP=[14.9,0,0.9]; av.root.position.set(...AVP); av.root.rotation.y=Math.PI-0.5; sc.add(av.root);
-  let avYaw=Math.PI-0.5;
+  let av=buildChar(settings.char); shadowify(av.root); const AVP=[8.4,0,6.2]; av.root.position.set(...AVP); av.root.rotation.y=2.48; sc.add(av.root);   // on the grass to the right of the main menu: always in sight there
+  let avYaw=2.48;
   for(let i=0;i<12;i++){ const a=rnd()*6.28, r=0.6+rnd()*1.4; spr(rnd()<0.6?18:[15,16,29,30][rnd()*4|0],AVP[0]+Math.cos(a)*r,AVP[2]+Math.sin(a)*r,0.35); }
   tree(18.5,-3,3,0.5,2,6); pine(10.5,-6,4.5,0.6,2); tree(-15,-2,2.8,0.4,1.8,6);
   { const t=makeModel({x:0,y:0,z:0,s:5,sy:5,m:CRAFT,r:0}).g; t.position.set(-12.6,0,0.2); t.rotation.y=0.35; surf.add(t); const f=makeModel({x:0,y:0,z:0,s:5,sy:5,m:FURN,r:0}).g; f.position.set(-9.6,0,0.3); f.rotation.y=0.2; surf.add(f); const o=makeModel({x:0,y:0,z:0,s:5,sy:5,m:OVEN,r:0}).g; o.position.set(-8.3,0,0.4); o.rotation.y=-0.2; surf.add(o); }
@@ -9580,7 +9597,7 @@ const MS=(()=>{
   function spin(d){ avYaw+=d; av.root.rotation.y=avYaw; }
   const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
   function tick(dt){
-    av.root.visible=st.cur==='right';
+    av.root.visible=st.cur==='right'||st.cur==='top';
     if(st.t<1){ st.t=Math.min(1,st.t+Math.min(dt,1/30)/1.6); const e=ease(st.t), a=st.from;
       st.P.set(...a.p.toArray().map((v,i)=>v+(st.to.p[i]-v)*e)); st.L.set(...a.l.toArray().map((v,i)=>v+(st.to.l[i]-v)*e)); }
     const w=innerWidth,h=innerHeight; if(cam.aspect!==w/h){ cam.aspect=w/h; cam.updateProjectionMatrix(); }
@@ -9595,7 +9612,11 @@ const MS=(()=>{
     // soft fade while the camera passes through the ground layers
     const d0=Math.abs(y+0.1), d1=Math.abs(y+8.2), fd=Math.min(d0,d1), op=Math.max(0,1-fd/1.1); $('#mfade').style.opacity=0; }
   const DEF_TOP={p:[...STOP.top.p],l:[...STOP.top.l]};
-  function applyLayout(lay){ buildSurface(lay); const c=lay&&lay.cam?lay.cam:DEF_TOP; STOP.top.p=[...c.p]; STOP.top.l=[...c.l]; if(st.cur==='top'&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } setTimeout(()=>{ if(typeof layoutBoards==='function') layoutBoards(); },0); }
+  // each page's own view (set in the developer's menu-background world); a page without one keeps its built-in view
+  const DEF_ST={}; for(const k of ['dirt','cave','left']) DEF_ST[k]={p:[...STOP[k].p],l:[...STOP[k].l]};
+  function camsApply(lay){ const cs=lay&&lay.cams||{}; for(const k in DEF_ST){ const c=cs[k]||DEF_ST[k]; STOP[k].p=[...c.p]; STOP[k].l=[...c.l]; if(st.cur===k&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } } }
+  camsApply(menuLayout());
+  function applyLayout(lay){ buildSurface(lay); const c=lay&&lay.cam?lay.cam:DEF_TOP; STOP.top.p=[...c.p]; STOP.top.l=[...c.l]; camsApply(lay); if(st.cur==='top'&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } setTimeout(()=>{ if(typeof layoutBoards==='function') layoutBoards(); },0); }
   { const c=menuLayout(); if(c&&c.cam){ STOP.top.p=[...c.cam.p]; STOP.top.l=[...c.cam.l]; st.P.set(...c.cam.p); st.L.set(...c.cam.l); } }
   const tcam=new THREE.PerspectiveCamera();
   function stopPose(k){ const S=STOP[k]; tcam.position.set(...S.p); tcam.lookAt(new THREE.Vector3(...S.l)); return {P:tcam.position.clone(),Q:tcam.quaternion.clone()}; }
@@ -14973,8 +14994,10 @@ document.querySelectorAll('.nTab[data-t="srv"]').forEach(b=>b.addEventListener('
   const ev=$('#mEv'), nb=$('#pNet > [data-back]'); if(ev&&nb){ ev.classList.remove('wide','oddw'); ev.classList.add('netEv'); nb.parentNode.insertBefore(ev,nb); }
   const eb=$('#pEvents [data-back]'); if(eb) eb.dataset.back='#pNet';
   const st=document.createElement('style'); st.textContent=`
-#pMain .mGrid>#mStory{background:#f2c230!important;color:#241a00!important;text-shadow:none!important;margin-bottom:10px!important;box-shadow:inset 0 -4px 0 #a57d0c,inset 0 2px 0 #ffe58a!important}
+#pMain .mGrid>#mStory{background:#f2c230!important;color:#241a00!important;text-shadow:none!important;margin-bottom:26px!important;box-shadow:inset 0 -4px 0 #a57d0c,inset 0 2px 0 #ffe58a!important}
 #pMain .mGrid>#mStory:hover{background:#ffd447!important}
+#pMain .mGrid>#mPlay{background:#3e9a3a!important;color:#fff!important;box-shadow:inset 0 -4px 0 #24661f,inset 0 2px 0 #6fd06a!important}#pMain .mGrid>#mPlay:hover{background:#4cb547!important}
+#m3cam #pMain{padding-bottom:2vh!important}
 #pNet .netEv{width:100%;margin:0 0 8px!important}
 #adBox,#pauseShot{align-self:stretch!important;margin:0 0 10px!important}
 #pauseShot{position:relative;flex:none;border:3px solid #000;box-shadow:inset 0 0 0 2px rgba(255,255,255,.12),0 8px 18px rgba(0,0,0,.4);overflow:hidden;background:#111}
@@ -15025,5 +15048,41 @@ function playBlur(){ const a=document.activeElement; if(a&&a!==document.body&&a!
 for(const t of ['keydown','keyup']) addEventListener(t,e=>{ if(state!=='play') return; const a=document.activeElement; if(!a||a===document.body||a===document.documentElement||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable) return;
   if(a.closest&&a.closest('#vChat,#chatBox,#netChat')) return; playBlur(); if(e.code==='Space'||e.code==='Enter'||e.code==='NumpadEnter') e.preventDefault(); },true);
 { const base=openWorld; openWorld=function(){ playBlur(); return base.apply(this,arguments); }; }
+
+// ================= settings (00.00.99): the list of pages on the left, big and clear; the page itself beside it on a dark card =================
+{ const base=boardSpec; boardSpec=function(id){ if(id==='#pSet'){ const W=innerWidth,H=innerHeight, w=Math.max(320,W-44); return {stop:'cave',w,h:H,cx:22+w/2,cy:H/2}; } return base.apply(this,arguments); }; }
+{ const st=document.createElement('style'); st.textContent=`
+#pSet .setWrap{gap:28px!important;width:100%;max-height:calc(100vh - 110px)}
+#pSet .setNav{flex:0 0 min(300px,30vw)!important;gap:10px!important}
+#pSet .setNav .btn{font-size:20px!important;padding:11px 16px 13px!important;justify-content:center;text-align:center;min-height:0}
+#pSet .setNav .btn.on{background:#f2c230!important;color:#241a00!important;text-shadow:none!important;box-shadow:inset 0 -4px 0 #a57d0c!important}
+#pSet .setNav [data-back]{margin-top:12px!important}
+#pSet .setBody{flex:0 1 760px!important;background:rgba(10,12,16,.72);border:3px solid #000;box-shadow:inset 0 0 0 2px rgba(255,255,255,.08);padding:16px 20px!important;overflow-y:auto;max-height:calc(100vh - 150px)}
+#pSet .setBody>*,#pSet .sg>*{flex-shrink:0!important}
+#pSet>h2{text-align:left;margin-left:6px}`; document.head.appendChild(st); }
+
+// ================= a page that's closed is closed: in the pause menu some pages are forced to show (display:…!important), so a closed
+// one stayed on screen over the page you opened (e.g. «المزيد من الخيارات» in the editing worlds came up behind the menu)
+{ const st=document.createElement('style'); st.textContent=panels.map(id=>`#menu ${id}[hidden],#menu.blur ${id}[hidden],#m3cam ${id}[hidden]`).join(',')+'{display:none!important}'; document.head.appendChild(st); }
+
+// ================= developer: the background of every menu page — the main menu, the settings, the worlds/online pages, «طريقة اللعب».
+// In the menu-background world: stand where you want the page's view, press «ثبّت هنا», look at it with «شوف», and «احفظ الخلفية».
+{ const PAGES=[['top','القائمة الرئيسية'],['cave','الإعدادات'],['dirt','العوالم والشبكة'],['left','طريقة اللعب']];
+  const box=$('#pMore .btns'), old=$('#dvCam'); document.querySelectorAll('#pMore [data-prev]').forEach(b=>b.remove());
+  const wrap=document.createElement('div'); wrap.className='dvPages'; wrap.dataset.w='__menu';
+  wrap.innerHTML='<p class="dvH">خلفية كل قائمة: وقف وطالع المكان اللي تبيه، واضغط «ثبّت هنا»</p>'+PAGES.map(([k,n])=>`<div class="dvRow" data-k="${k}"><b>${n}</b><button class="btn" data-pin>ثبّت هنا</button><button class="btn" data-see>شوف</button><button class="btn" data-def>الافتراضي</button></div>`).join('');
+  if(old) old.replaceWith(wrap); else box.insertBefore(wrap,box.firstChild);
+  const camHere=()=>{ const p=camera.position, d=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion); return {p:[p.x-SPX,p.y-MO.y*C,p.z-SPZ],l:[p.x-SPX+d.x*10,p.y-MO.y*C+d.y*10,p.z-SPZ+d.z*10]}; };
+  const name=k=>(PAGES.find(x=>x[0]===k)||[0,''])[1];
+  wrap.addEventListener('click',e=>{ const b=e.target.closest('button'), row=e.target.closest('.dvRow'); if(!b||!row) return; const k=row.dataset.k;
+    if(b.hasAttribute('data-pin')){ if(k==='top') pinMenuCam(); else { DEV.cams[k]=camHere(); toast('ثبّتنا خلفية «'+name(k)+'» هنا، اضغط «احفظ الخلفية» عشان تنحفظ'); } show('#pMain'); }
+    else if(b.hasAttribute('data-see')){ $('#pMore').hidden=true; devPreview(k); }
+    else if(b.hasAttribute('data-def')){ if(k==='top'){ DEV.cam=MS.defTop; devCamShow(); } else DEV.cams[k]=null; toast('رجعت خلفية «'+name(k)+'» للافتراضي، اضغط «احفظ الخلفية» عشان تنحفظ'); } });
+  // the rows show only in the menu-background world
+  { const base=menuMode; menuMode=function(){ const r=base.apply(this,arguments); wrap.hidden=!(CUR&&CUR.id==='__menu'); return r; }; }
+  const st=document.createElement('style'); st.textContent=`#pMore .dvPages{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}#pMore .dvPages[hidden]{display:none!important}
+#pMore .dvH{margin:0 0 4px;font-size:14px;opacity:.85}#pMore .dvRow{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px;align-items:center}
+#pMore .dvRow b{font:800 15px var(--body,system-ui);text-align:start}#pMore .dvRow .btn{margin:0!important;font-size:14px!important;padding:6px 4px 8px!important;min-height:0}
+#pMore{z-index:5;max-width:min(620px,94vw)!important;width:min(620px,94vw)!important}`; document.head.appendChild(st); }
 
 })();
