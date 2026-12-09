@@ -2,6 +2,21 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.02",
+   "engine": "00.20.03",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "1c9fa9aa2a6b440b37cf4e10a0b85bfd9843ddd20a66f35d004c97e4469d680e",
+   "size": 42552800,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.02/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-09",
+   "notes": [
+    "إصلاح تكسشر البلوكات اللي كان يتحرك أو يتشوه وأنت تمشي، خصوصًا لما تطالع الأرض أو الجدار من زاوية مايلة"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.01",
    "engine": "00.20.03",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
