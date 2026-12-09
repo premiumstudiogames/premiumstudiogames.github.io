@@ -2,6 +2,27 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.00.99",
+   "engine": "00.20.03",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "27a7fe839693e062cae73e8e02c9bdc7250b95a077b925da7073b098c71b93c1",
+   "size": 42541971,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.00.99/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-09",
+   "notes": [
+    "بلوكة جديدة: قاعدة كفر (20 سم)، تحطها على السيارة والكفر يركب على نصها",
+    "الكفرات صارت تلصق في البلوكة اللي تحطها عليها، بدون فراغ",
+    "القائمة الرئيسية: «اللعب» أخضر، «طور القصة» أعلى، والخيارات نازلة تحت",
+    "شخصيتك واقفة على يمين القائمة الرئيسية على طول، وبدون شماغ",
+    "الإعدادات: القوائم على اليسار، أكبر وأوضح",
+    "وضع المطور: تقدر تعدّل خلفية كل قائمة (الرئيسية، الإعدادات، العوالم والشبكة، طريقة اللعب)",
+    "«المزيد من الخيارات» ما عاد تطلع خلف القائمة"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.00.98",
    "engine": "00.20.03",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
