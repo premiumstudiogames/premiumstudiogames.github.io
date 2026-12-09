@@ -922,6 +922,7 @@ try{ Object.assign(settings,JSON.parse(localStorage.getItem('qitaa-settings')||'
 if(Array.isArray(settings.hot)&&(settings.hot.length>=9&&settings.hot.length<=11)&&settings.hot.every(m=>m===0||MATS[m])&&settings.v===3) HOT=settings.hot.slice();
 while(HOT.length<11) HOT.push(0);
 settings.v=3; if(!settings.fv2){ settings.fv2=1; if(+settings.fov<80) settings.fov=80; }
+if(!settings.fv3){ settings.fv3=1; if(+settings.fov>=80) settings.fov=70; } /* (00.01.01) a human eye's view: things look their real size */
 function saveSettings(){ try{ localStorage.setItem('qitaa-settings',JSON.stringify(settings)); }catch(e){} }
 
 // ---------- renderer ----------
@@ -5106,7 +5107,7 @@ function clearWorld(){ WK.epoch++; WK.genIn.clear(); WK.ready.length=0; wFront=[
 function topSolid(x,z){ { const t=cTopSolid(x,z); if(t!==null) return t; } for(let y=HC-1;y>=0;y--){ const id=getId(x,y,z); if(id&&B(id).k!==1) return y+1; } return terrainCells(x,z); }
 // ---------- player ----------
 const P={x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,g:false,fly:false};
-const PW=0.4, PH=1.95, EYE=1.78;   // Steve is 200 cm: eyes in his 50 cm head; 1.95 m for collisions so 2 m doorways still fit
+const PW=0.3, PH=1.85, EYE=1.66;   // a real person: 1.78 m tall, eyes at 1.66 m, 60 cm across; 1.85 m for collisions (2 m doorways fit)
 let smoothY=0;
 function boxHits(x0,y0,z0,x1,y1,z1){ if(isEvent()&&cityHit(x0,y0,z0,x1,y1,z1)) return true;
   const a=Math.floor(x0/C),b=Math.floor((x1-1e-4)/C),c=Math.floor(y0/C),d=Math.floor((y1-1e-4)/C),e=Math.floor(z0/C),f=Math.floor((z1-1e-4)/C);
@@ -5226,6 +5227,9 @@ function placeSpot(h,s){
   const a=[h.x+h.n[0],h.y+h.n[1],h.z+h.n[2]], hb=hitBlock(h), ho=[hb.x,hb.y,hb.z], o=[0,0,0];
   for(let k=0;k<3;k++){
     if(h.n[k]) o[k]=h.n[k]>0?(k===1&&hb.k===1&&!h.veh?ho[1]:a[k]):a[k]-(s-1);   // on grass / flowers: on the ground, in their place
+    else if((settings.align==='mid'||settings.align==='edge')&&hb){ const ext=k===1?(hb.sy||hb.s):hb.s;
+      // centred on the block you point at, or on the line between it and the next block (the side of it you point nearer to)
+      if(settings.align==='mid') o[k]=ho[k]+Math.round((ext-s)/2); else { const B=(h.p[k]-ho[k])<ext/2?ho[k]:ho[k]+ext; o[k]=B-Math.round(s/2); } }
     else if(settings.snap==='grid'&&!h.veh) o[k]=Math.floor(h.p[k]/s)*s;
     else if(settings.snap!=='free'){ const ext=k===1?(hb.sy||hb.s):hb.s;
       // centre: its middle goes where you point, in 20 cm steps; on a piece you built as big as it (or bigger, in whole pieces) it
@@ -5549,6 +5553,8 @@ function doorTick(dt){ for(const lf of doorAnims){ const t=lf.userData.target||0
 // ---------- vehicles ----------
 const vehicles=[]; let V=null;
 const vcam={yaw:0,pitch:0.32,cy:0,d:6};
+// an engine's push against its block ([x,z]) turns with the design
+function mdTurn(md,k){ if(md&&Array.isArray(md.eo)&&k){ const [a,b]=rotQ(md.eo[0],md.eo[1],k); md.eo=[a,b]; } return md; }
 function rotQ(x,z,k){ for(let i=0;i<k;i++){ const t=x; x=z; z=-t; } return [x,z]; }
 function forFaceNeighbors(b,get,cb){
   const o=[b.x,b.y,b.z],d=[b.s,b.sy||b.s,b.s],q=[0,0,0];
@@ -5563,7 +5569,7 @@ function vehFromWorld(ids,k0){
   const list=[];
   for(const id of ids){ const b=B(id);
     const [cx,cz]=rotQ(b.x+b.s/2-px,b.z+b.s/2-pz,(4-k0)%4);
-    list.push({x:Math.round(cx-b.s/2),y:b.y-py,z:Math.round(cz-b.s/2),s:b.s,sy:b.s,m:b.m,k:b.k,t:b.t,sh:b.sh||0,md:b.md||null,r:isWheelM(b.m)?0:((((b.r||0)&3)-k0+4)%4|((b.r||0)&~3))}); }
+    list.push({x:Math.round(cx-b.s/2),y:b.y-py,z:Math.round(cz-b.s/2),s:b.s,sy:b.s,m:b.m,k:b.k,t:b.t,sh:b.sh||0,md:mdTurn(b.md?clone(b.md):null,(4-k0)%4),r:isWheelM(b.m)?0:((((b.r||0)&3)-k0+4)%4|((b.r||0)&~3))}); }
   ids.forEach(id=>removeBlock(id)); flushDirty();
   return makeVehicle(list,{x:px*C,y:py*C,z:pz*C},k0*Math.PI/2);
 }
@@ -5852,7 +5858,7 @@ const dockG=new THREE.BoxGeometry(1,1,1), dockE=new THREE.EdgesGeometry(dockG);
 function dockBox(i){ if(!dockBoxes[i]){ const m=new THREE.Mesh(dockG,dockMat.clone()); m.add(new THREE.LineSegments(dockE,dockEdgeMat.clone())); m.renderOrder=3; scene.add(m); dockBoxes[i]=m; } return dockBoxes[i]; }
 function dockPlacement(v,L){
   const k=quarter(v.yaw);
-  const rot=v.list.map(b=>{ const [cx,cz]=rotQ(b.x+b.s/2,b.z+b.s/2,k); return {x:Math.round(cx-b.s/2),y:b.y,z:Math.round(cz-b.s/2),s:b.s,m:b.m,t:b.t,sh:b.sh,md:b.md,r:((((b.r||0)&3)+k)%4|((b.r||0)&~3))}; });
+  const rot=v.list.map(b=>{ const [cx,cz]=rotQ(b.x+b.s/2,b.z+b.s/2,k); return {x:Math.round(cx-b.s/2),y:b.y,z:Math.round(cz-b.s/2),s:b.s,m:b.m,t:b.t,sh:b.sh,md:mdTurn(b.md?clone(b.md):null,k),r:((((b.r||0)&3)+k)%4|((b.r||0)&~3))}; });
   let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(const b of rot){ x0=Math.min(x0,b.x); x1=Math.max(x1,b.x+b.s); z0=Math.min(z0,b.z); z1=Math.max(z1,b.z+b.s); }
   const ox=Math.round(L.x+2.5-(x0+x1)/2), oz=Math.round(L.z+2.5-(z0+z1)/2);
   // lowest layer that sits over the lift platform
@@ -5988,7 +5994,7 @@ function prefabPlace(kind){
   let k=quarter(P.yaw); const des=VEHD(kind)||vehBase(kind);
   let onTrk=null; if(RAILK){ onTrk=trackNearest((hit.x+.5)*C,(hit.z+.5)*C,3.5); if(onTrk) k=Math.abs(onTrk.t[0])>Math.abs(onTrk.t[1])?1:0; }
   if(RAILK&&isRail(hb.m)){ const ax=railShape(hb)==='EW'?1:0; if((k&1)!==ax) k=(k+1)%4; }
-  const rot=des.map(([x,y,z,s,m,r,sh,md,sy])=>{ const [cx,cz]=rotQ(x+s/2,z+s/2,k); return {x:Math.round(cx-s/2),y,z:Math.round(cz-s/2),s,m,sh,md:md?clone(md):null,r:((r||0)+k)%4,sy:sy||s}; });
+  const rot=des.map(([x,y,z,s,m,r,sh,md,sy])=>{ const [cx,cz]=rotQ(x+s/2,z+s/2,k); return {x:Math.round(cx-s/2),y,z:Math.round(cz-s/2),s,m,sh,md:mdTurn(md?clone(md):null,k),r:((((r||0)&3)+k)%4|((r||0)&~3)),sy:sy||s}; });   // (keeps a shape upside down / on its side)
   let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(const b of rot){ x0=Math.min(x0,b.x); x1=Math.max(x1,b.x+b.s); z0=Math.min(z0,b.z); z1=Math.max(z1,b.z+b.s); }
   let tx,tz,ty;
   if(onLift){ tx=hb.x+2.5; tz=hb.z+2.5; ty=hb.y+hb.sy; }
@@ -9060,7 +9066,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
     outline.visible=ghost.visible=false; $('#bRide').hidden=false; $('#bRide').textContent='انزل';
     fpv.visible=false;
     if(V.seat){ if(avatar.root.parent!==V.group) V.group.add(avatar.root); const st=V.seat, e=st.s*C; avatar.root.visible=true;
-      avatar.root.position.set(st.lc[0],st.y*C+0.39*e-0.74,st.lc[2]+0.05*e); avatar.root.rotation.y=(st.r||0)*Math.PI/2; avatar.head.rotation.x=0; poseAvatar(avatar,dt,0,true); bodyShape(avatar,GM==='s'?SV.w:0,GM==='s'?SV.mu:0); }
+      avatar.root.position.set(st.lc[0],st.y*C+0.27*e-0.86,st.lc[2]+0.05*e); /* the hips on the cushion: a seated person's head is ~0.9 m above it */ avatar.root.rotation.y=(st.r||0)*Math.PI/2; avatar.head.rotation.x=0; poseAvatar(avatar,dt,0,true); bodyShape(avatar,GM==='s'?SV.w:0,GM==='s'?SV.mu:0); }
     return;
   }
   const l=Math.hypot(mx,mz); if(l>1){mx/=l;mz/=l;}
@@ -15268,5 +15274,25 @@ function toolPose(){ const u=swing>0?Math.min(1,Math.max(0,1-swing/0.25)):1; let
     else { av.armR.rotation.z=0; av.armL.rotation.z=0; }
     if(av.handItem&&!(M_&&(M_.k===12||M_.k===10))) av.handItem.rotation.x=0;
     return r; }; }
+
+// ================= a real person's proportions (00.01.01): 1.78 m tall, legs 88 cm (hips at 0.88 m), a 26 cm head, shoulders 45 cm wide.
+// The old body was 1.8 m with a 40 cm head and short legs, so sitting in a car of real size it put the head through the roof.
+const RB={leg:.88/.76,lift:.12,head:.66,w:.82};
+function realBody(av){ if(!av||!av.legL||av._rb) return av; av._rb=1;
+  for(const l of [av.legL,av.legR]){ l.position.y*=RB.leg; l.scale.y=RB.leg; }
+  if(av.body){ av.body.position.y+=RB.lift; av.body.scale.x=RB.w; av.body.scale.z=RB.w; }
+  for(const a of [av.armL,av.armR]){ a.position.y+=RB.lift; a.position.x*=RB.w; a.scale.x=a.scale.z=RB.w; }
+  if(av.head){ av.head.position.y+=RB.lift; av.head.scale.setScalar(RB.head); }
+  return av; }
+{ const base=buildChar; buildChar=function(){ return realBody(base.apply(this,arguments)); }; }
+try{ realBody(avatar); }catch(e){}
+setTimeout(()=>{ try{ if(typeof MS!=='undefined'&&MS&&MS.setChar) MS.setChar(); }catch(e){} },1500);
+{ const base=bodyShape; bodyShape=function(av){ const r=base.apply(this,arguments); if(av&&av._rb){ av.body.scale.x*=RB.w; av.body.scale.z*=RB.w; for(const a of [av.armL,av.armR]) { a.scale.x*=RB.w; a.scale.z*=RB.w; } for(const l of [av.legL,av.legR]) l.scale.y=RB.leg; } return r; }; }
+
+// ---- build settings: where a piece goes on the block you point at (in its middle, or between two blocks)
+{ if(!settings.align) settings.align='off';
+  const sync=()=>{ document.querySelectorAll('.alB').forEach(b=>b.classList.toggle('on',b.dataset.al===settings.align)); const h=document.getElementById('alHint');
+    if(h) h.textContent=settings.align==='mid'?'القطعة (محرك، كفر، كرسي، بلوكة…) يكون نصها على نص البلوكة اللي تأشر عليها بالضبط.':settings.align==='edge'?'القطعة يكون نصها على الخط اللي بين البلوكة اللي تأشر عليها واللي جنبها (الجهة الأقرب لمكان العلامة).':'القطعة تنحط حسب «طريقة الالتصاق» فوق.'; };
+  document.querySelectorAll('.alB').forEach(b=>b.addEventListener('click',()=>{ settings.align=b.dataset.al; saveSettings(); sync(); })); sync(); }
 
 })();
