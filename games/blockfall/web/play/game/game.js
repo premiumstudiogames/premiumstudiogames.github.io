@@ -9703,7 +9703,10 @@ const MS=(()=>{
     const RV=x=>-37.5+Math.sin(x*0.045)*2.2+Math.sin(x*0.11)*0.8;          // the river's middle line (z) for an x, from the falls (x 24) to the left edge
     const FX=24, FZ=-43.5;                                                  // the foot of the falls
     const nz=(x,z)=>Math.sin(x*0.21)+Math.cos(z*0.17)+Math.sin(x*0.9+z*0.7)*0.35+Math.sin(x*2.3-z*1.9)*0.12;
-    const H=(x,z)=>{ let h=0; for(const [px,pz,ph,pr] of peaks){ const d=Math.hypot(x-px,z-pz)/pr; if(d<1) h=Math.max(h,ph*Math.pow(1-d,1.15)); } h+=nz(x,z)*1.2;
+    // real mountains, not cones: each peak's mass is broken by ridges, gullies and shoulders (noise at several sizes)
+    const rg=(x,z,f,sd)=>1-Math.abs(2*fbm(x*f,z*f,sd)-1);
+    const H=(x,z)=>{ let h=0; for(const [px,pz,ph,pr] of peaks){ const d=Math.hypot(x-px,z-pz)/(pr*(0.8+0.45*fbm(x*.02,z*.02,931))); if(d<1) h=Math.max(h,ph*Math.pow(1-d,1.3)*(0.72+0.5*fbm(x*.035,z*.035,932))); }
+      const m=Math.min(1,h/10); h+=m*(Math.pow(rg(x,z,.045,933),2)*7+Math.pow(rg(x,z,.11,934),2)*2.4-2.6)+(fbm(x*.08,z*.08,935)-.5)*1.6+nz(x,z)*.5;
       if(x<FX+3){ const dr=Math.abs(z-RV(x)); if(dr<5) h=Math.min(h,Math.max(-1,(dr-2.4)*1.6)); }                                   // the river's bed
       { const dx=Math.abs(x-FX); if(dx<1.6&&z>FZ-6&&z<FZ+1) h=Math.min(h,Math.max(0,(FZ-z)*2.4)+ (dx>1.1?(dx-1.1)*4:0)); }            // the notch the water falls down
       return h; };
@@ -9713,22 +9716,27 @@ const MS=(()=>{
     const pos=[], col=[], nor=[], ind=[]; let vc=0;
     const shade=(x,z,k)=>1+(Math.sin(x*12.9898+z*78.233)*43758.5453%1)*k;
     const cGrass=[0.36,0.6,0.25], cDirt=[0.5,0.34,0.21], cStone=[0.52,0.53,0.55], cSnow=[0.93,0.95,0.97];
-    const topCol=(lv)=>{ const y=lv*S; return y>=27?cSnow:y>=16?cStone:cGrass; };
+    const stp=(i,j)=>{ const h=hg[j*NX+i]; return Math.max(Math.abs(h-hAt(i+1,j)),Math.abs(h-hAt(i-1,j)),Math.abs(h-hAt(i,j+1)),Math.abs(h-hAt(i,j-1))); };
+    const snowL=(i,j)=>27+fbm(i*.05,j*.05,936)*5;
+    const topCol=(lv,i,j)=>{ const y=lv*S; if(i==null) return y>=27?cSnow:y>=16?cStone:cGrass; const st=stp(i,j); return y>=snowL(i,j)&&st<4?cSnow:(st>=3||y>=17+fbm(i*.04,j*.04,937)*5)?cStone:cGrass; };
     const sideCol=(lv,top)=>{ const y=lv*S; return y>=27&&lv>=top-3?cSnow:(top*S<16&&lv>=top-1?cGrass:(lv>=top-3&&top*S<16?cDirt:cStone)); };
     // each face gets the real block texture of what it is (grass top / grass side / soil / stone / snow), one repeat per 20 cm block
     const BK={}, bkOf=(cl,top)=>cl===cGrass?(top?'gT':'gS'):cl===cDirt?'di':cl===cSnow?'sn':'st';
     const quad=(a,b,c,d,n,cl,f)=>{ const k=bkOf(cl,n[1]===1), q=BK[k]||(BK[k]={pos:[],nor:[],col:[],uv:[],ind:[],vc:0}); q.pos.push(...a,...b,...c,...d);
       for(const p of [a,b,c,d]){ q.nor.push(...n); q.col.push(f,f,f); if(n[1]) q.uv.push(p[0]/S,p[2]/S); else if(n[2]) q.uv.push(p[0]/S*n[2],p[1]/S); else q.uv.push(-p[2]/S*n[0],p[1]/S); }
       q.ind.push(q.vc,q.vc+1,q.vc+2,q.vc,q.vc+2,q.vc+3); q.vc+=4; vc+=4; };
+    // what each column's top is (grass / stone where it's steep or high / snow), its sides follow it
+    const TCC=[cGrass,cStone,cSnow], TC=new Uint8Array(NX*NZ); for(let j=0;j<NZ;j++) for(let i=0;i<NX;i++){ const h=hg[j*NX+i]; if(h){ const c=topCol(h,i,j); TC[j*NX+i]=c===cGrass?0:c===cStone?1:2; } }
+    const sideC=(lv,top,i,j)=>{ const t=TC[j*NX+i]; if(t===2) return lv>=top-3?cSnow:cStone; if(t===1) return cStone; return lv>=top-1?cGrass:lv>=top-4?cDirt:cStone; };
     // tops: runs along x of the same height
-    for(let j=0;j<NZ;j++){ let i=0; while(i<NX){ const h=hg[j*NX+i]; if(!h){ i++; continue; } let e=i+1; while(e<NX&&hg[j*NX+e]===h&&e-i<40) e++;
-        const y=h*S, za=z0+j*S, zb=za+S, xa=x0+i*S, xb=x0+e*S; quad([xa,y,zb],[xb,y,zb],[xb,y,za],[xa,y,za],[0,1,0],topCol(h),0.92+((i*7+j*13)%9)*0.02); i=e; } }
+    for(let j=0;j<NZ;j++){ let i=0; while(i<NX){ const h=hg[j*NX+i]; if(!h){ i++; continue; } const tc=TC[j*NX+i]; let e=i+1; while(e<NX&&hg[j*NX+e]===h&&TC[j*NX+e]===tc&&e-i<40) e++;
+        const y=h*S, za=z0+j*S, zb=za+S, xa=x0+i*S, xb=x0+e*S; quad([xa,y,zb],[xb,y,zb],[xb,y,za],[xa,y,za],[0,1,0],TCC[tc],0.9+((i*7+j*13)%9)*0.025); i=e; } }
     // sides: where a column stands above its neighbour (cut into the soil band and the rock below it)
     const sideRun=(dir)=>{ const [dx,dz]=dir, alongX=dz!==0;
       const outer=alongX?NZ:NX, inner=alongX?NX:NZ;
       for(let o=0;o<outer;o++){ let a=0; while(a<inner){ const i=alongX?a:o, j=alongX?o:a, h=hg[j*NX+i], hn=hAt(i+dx,j+dz); if(h<=hn){ a++; continue; }
-          let e=a+1; while(e<inner){ const i2=alongX?e:o, j2=alongX?o:e; if(hg[j2*NX+i2]!==h||hAt(i2+dx,j2+dz)!==hn) break; e++; } if(e-a>40) e=a+40;
-          const bands=[]; for(let lv=hn;lv<h;lv++){ const c=sideCol(lv,h); if(bands.length&&bands[bands.length-1][2]===c) bands[bands.length-1][1]=lv+1; else bands.push([lv,lv+1,c]); }
+          let e=a+1; while(e<inner){ const i2=alongX?e:o, j2=alongX?o:e; if(hg[j2*NX+i2]!==h||hAt(i2+dx,j2+dz)!==hn||TC[j2*NX+i2]!==TC[j*NX+i]) break; e++; } if(e-a>40) e=a+40;
+          const bands=[]; for(let lv=hn;lv<h;lv++){ const c=sideC(lv,h,i,j); if(bands.length&&bands[bands.length-1][2]===c) bands[bands.length-1][1]=lv+1; else bands.push([lv,lv+1,c]); }
           for(const [l0,l1,c] of bands){ const ya=l0*S, yb=l1*S; let A,Bp,Cp,D,n;
             if(alongX){ const z=z0+(j+(dz>0?1:0))*S, xa=x0+a*S, xb=x0+e*S; n=[0,0,dz]; if(dz>0){ A=[xa,ya,z];Bp=[xb,ya,z];Cp=[xb,yb,z];D=[xa,yb,z]; } else { A=[xb,ya,z];Bp=[xa,ya,z];Cp=[xa,yb,z];D=[xb,yb,z]; } }
             else { const x=x0+(i+(dx>0?1:0))*S, za=z0+a*S, zb=z0+e*S; n=[dx,0,0]; if(dx>0){ A=[x,ya,zb];Bp=[x,ya,za];Cp=[x,yb,za];D=[x,yb,zb]; } else { A=[x,ya,za];Bp=[x,ya,zb];Cp=[x,yb,zb];D=[x,yb,za]; } }
@@ -9738,7 +9746,15 @@ const MS=(()=>{
           t.magFilter=THREE.NearestFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=8; t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; };
       const TI={gT:MATS[1].t[0],gS:MATS[1].t[1],di:MATS[2].t[1],st:MATS[3].t[1],sn:(MATS[SNOWB]&&MATS[SNOWB].t?MATS[SNOWB].t[0]:MATS[3].t[1])};
       for(const k in BK){ const q=BK[k], g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(q.pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(q.nor,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(q.col,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(q.uv,2)); g.setIndex(q.ind);
-        const mt=new THREE.MeshLambertMaterial({map:tileT(TI[k]),vertexColors:true}); mt.userData.noSh=1; const mnt=new THREE.Mesh(g,mt); mnt.receiveShadow=true; mnt.castShadow=false; sc.add(mnt); } }
+        const mt=new THREE.MeshLambertMaterial({map:tileT(TI[k]),vertexColors:true}); mt.userData.noSh=1; const mnt=new THREE.Mesh(g,mt); mnt.receiveShadow=true; mnt.castShadow=false; sc.add(mnt); }
+      // forests on the lower grassy slopes, made of blocks like the world's trees (a trunk and a crown of leaves)
+      { const R=mulberry(77), spots=[]; for(let t=0;t<9000&&spots.length<520;t++){ const i=(R()*NX)|0, j=(R()*NZ)|0, h=hg[j*NX+i], y=h*S; if(TC[j*NX+i]!==0||y<0.6||y>15||stp(i,j)>1) continue; const x=x0+(i+.5)*S, z=z0+(j+.5)*S; if(x<FX+4&&Math.abs(z-RV(x))<5) continue; if(R()>0.55+fbm(x*.03,z*.03,938)*.6) continue; spots.push([x,y,z,R()]); }
+        const tT=tileT(MATS[5].t[1]); tT.repeat.set(2,10); const lT=tileT(MATS[6].t[0]); lT.repeat.set(9,9);
+        const trunkM=new THREE.MeshLambertMaterial({map:tT}), leafM=new THREE.MeshLambertMaterial({map:lT,color:0xd8ecc8});
+        const tg=new THREE.BoxGeometry(.4,1,.4), lg=new THREE.BoxGeometry(1,1,1), tr=new THREE.InstancedMesh(tg,trunkM,spots.length), lv=new THREE.InstancedMesh(lg,leafM,spots.length*2), m4=new THREE.Matrix4(), q0=new THREE.Quaternion();
+        spots.forEach(([x,y,z,r],k)=>{ const th=2+r*2.4, cw=1.6+r*1.4; m4.compose(new THREE.Vector3(x,y+th/2,z),q0,new THREE.Vector3(1,th,1)); tr.setMatrixAt(k,m4);
+          m4.compose(new THREE.Vector3(x,y+th+cw*.35,z),q0,new THREE.Vector3(cw,cw*.9,cw)); lv.setMatrixAt(k*2,m4); m4.compose(new THREE.Vector3(x,y+th+cw*.95,z),q0,new THREE.Vector3(cw*.6,cw*.6,cw*.6)); lv.setMatrixAt(k*2+1,m4); });
+        tr.receiveShadow=lv.receiveShadow=true; sc.add(tr); sc.add(lv); } }
     // water: a moving stripe texture for the falls and a ripple one for the river
     const wtx=(fall)=>{ const cv=document.createElement('canvas'); cv.width=64; cv.height=128; const x=cv.getContext('2d'); x.fillStyle=fall?'#cfe6f2':'#3f86b8'; x.fillRect(0,0,64,128);
       const R=mulberry(fall?5:6); for(let k=0;k<(fall?90:60);k++){ x.fillStyle=fall?`rgba(255,255,255,${.35+R()*.5})`:`rgba(190,225,245,${.15+R()*.3})`; const w=fall?1+R()*3:4+R()*14, h=fall?10+R()*40:1+R()*2; x.fillRect(R()*64,R()*128,w,h); }
