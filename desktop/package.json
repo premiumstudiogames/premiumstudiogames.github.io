@@ -1,7 +1,7 @@
 {
   "name": "premium-studio",
   "productName": "Premium Studio",
-  "version": "0.0.48",
+  "version": "0.0.49",
   "description": "Premium Games — game library and launcher",
   "author": "Premium Games",
   "license": "UNLICENSED",
@@ -17,19 +17,58 @@
   },
   "devDependencies": {
     "electron": "33.4.11",
-    "electron-builder": "25.1.8"
+    "electron-builder": "25.1.8",
+    "@electron/fuses": "1.8.0",
+    "terser": "5.36.0"
   },
   "build": {
     "appId": "com.premiumstudio.client",
     "productName": "Premium Studio",
     "copyright": "© 2026 Premium Games",
-    "directories": { "buildResources": "build", "output": "dist" },
-    "files": ["main.js", "preload.js", "game-preload.js", "tv-preload.js", "recorder-preload.js",
-      "recorder.html", "offline.html", "cc.html", "cc.js", "cc.css", "cc-preload.js", "pad-preload.js", "build/icon.png", "build/icon.ico"],
-    "extraResources": [{ "from": "build/PremiumPad.exe", "to": "PremiumPad.exe" }],
-    "protocols": [{ "name": "Premium Games", "schemes": ["premiumstudio"] }],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "boot.html",
+      "preload.js",
+      "game-preload.js",
+      "tv-preload.js",
+      "recorder-preload.js",
+      "recorder.html",
+      "offline.html",
+      "cc.html",
+      "cc.js",
+      "cc.css",
+      "cc-preload.js",
+      "pad-preload.js",
+      "build/icon.png",
+      "build/icon.ico"
+    ],
+    "extraResources": [
+      {
+        "from": "build/PremiumPad.exe",
+        "to": "PremiumPad.exe"
+      }
+    ],
+    "protocols": [
+      {
+        "name": "Premium Games",
+        "schemes": [
+          "premiumstudio"
+        ]
+      }
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
       "artifactName": "PremiumStudioSetup.exe",
       "legalTrademarks": "Premium Games"
@@ -44,6 +83,14 @@
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
     },
-    "publish": [{ "provider": "github", "owner": "premiumstudiogames", "repo": "premiumstudiogames.github.io", "releaseType": "release" }]
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "premiumstudiogames",
+        "repo": "premiumstudiogames.github.io",
+        "releaseType": "release"
+      }
+    ],
+    "afterPack": "build/falcon-afterpack.js"
   }
 }
