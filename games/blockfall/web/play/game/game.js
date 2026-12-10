@@ -4106,7 +4106,7 @@ function oreVeins(cx,cz){ const out=new Map(); if(!ORES) return out;
     for(let c=0;c<n;c++){ let X=(r()*16)|0, Z=(r()*16)|0; const u=e[6]?(r()+r())/2:r(); let Y=Math.floor(e[4]+(e[5]-e[4])*u+WATER);
       for(let k=0;k<sz;k++){ if(!out.has(X+','+Y+','+Z)) out.set(X+','+Y+','+Z,o); const d=(r()*6)|0; if(d===0) X++; else if(d===1) X--; else if(d===2) Z++; else if(d===3) Z--; else if(d===4) Y++; else Y--; X=X<0?0:X>15?15:X; Z=Z<0?0:Z>15?15:Z; } } }
   return out; }
-function genDeep(ch){ const OV=oreVeins(Math.floor(ch.x0/CS),Math.floor(ch.z0/CS)), g=ch.gc, x0=ch.x0, z0=ch.z0, sd=seed, top=ch.ctop, R=mulberry(Math.imul(ch.cx+3,73517)^Math.imul(ch.cz+11,31337)^sd), flat=GENV==='flat'||GENV==='flat1'||GENV==='dge', city=isEvent(), bandTop=HC*C;
+function genDeep(ch){ const OV=oreVeins(Math.floor(ch.x0/CS),Math.floor(ch.z0/CS)), g=ch.gc, x0=ch.x0, z0=ch.z0, sd=seed, top=ch.ctop, R=mulberry(Math.imul(ch.cx+3,73517)^Math.imul(ch.cz+11,31337)^sd), flat=GENV==='flat'||GENV==='flat1'||GENV==='dge'||GENV==='zc', city=isEvent(), bandTop=HC*C;
   for(let Z=0;Z<CBW;Z++)for(let X=0;X<CBW;X++){ const s=top[X+CBW*Z], mx=(x0+X*5+2.5)*C, mz=(z0+Z*5+2.5)*C;
     let steep=0; if(s>bandTop){ for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const X2=X+dx, Z2=Z+dz; const t2=(X2>=0&&Z2>=0&&X2<CBW&&Z2<CBW)?top[X2+CBW*Z2]:terrainH(x0+X2*5+2,z0+Z2*5+2); steep=Math.max(steep,Math.abs(t2-s)); } }
     for(let Y=0;Y<NCY;Y++){ const yc=CY_MIN+Y*5; if(yc>=0&&yc<HC) continue; const my=yc*C+.5;   // centre of the 1 m block (m)
@@ -4194,9 +4194,9 @@ function runDeep(n){ while(n-->0&&DEEPQ.length){ const ch=DEEPQ.shift(); if(!ch.
 // The worker runs the very same functions as the game (their source is copied in), so there's one copy of the world rules.
 const WK={pool:[],ok:false,seq:0,cb:new Map(),epoch:0,genIn:new Map(),meshIn:0};
 function wkSource(){
-  const F={climate,terrainOffset,pickBiome,biome2,caveBiome,nz,spl,bioCat,genBiome2,oreVeins,h2,vn,fbm,mulberry,smooth,hashf,terrainCells,terrainH,portalSite,inPortalZone,earthCells,landAt,eBit,earthBiome,lonOf,latOf,gxOf,gzOf,biomeAt,biomeTint,cityGround,cityW,roadLine,edgeHW,cityTop,isEarth,isEvent,deepOn,mountainM,caveAir,h3,vn3,cIdx,bandCave,deepPrep,genDeep,genNatural,buildGeoArrays,shapeTris,buildCoarseArrays,globePixels};
+  const F={zcCells,climate,terrainOffset,pickBiome,biome2,caveBiome,nz,spl,bioCat,genBiome2,oreVeins,h2,vn,fbm,mulberry,smooth,hashf,terrainCells,terrainH,portalSite,inPortalZone,earthCells,landAt,eBit,earthBiome,lonOf,latOf,gxOf,gzOf,biomeAt,biomeTint,cityGround,cityW,roadLine,edgeHW,cityTop,isEarth,isEvent,deepOn,mountainM,caveAir,h3,vn3,cIdx,bandCave,deepPrep,genDeep,genNatural,buildGeoArrays,shapeTris,buildCoarseArrays,globePixels};
   const K={BIO,BMAT,MCI2,GPAL,C,HC,CS,WATER,CELLS,CY_MIN,CY_MAX,NCY,CBW,CCELLS,BEDROCK,SNOWB,GRAVEL,CLAYB,STUMP,LIFT,ORE,DIAORE,COALORE,EARTH_W,EARTH_H,EM_X,EM_Y,CITY_Y,RIY,ROX,ROZ,RD,SIDEW,BTINT,CHM,WMETERS,GOLDORE,CUORE,LAPORE,REDORE,EMORE,DSLATE,TUFFB,OBSID,DGOLDORE,DREDORE,DLAPORE,GRIDF,DRB1:MCI('حجر أسود'),DRB2:MCI('بازلت'),DRB3:MCI('ماغما')};
-  let src='"use strict";\nvar seed=1,GENV=2,SPX=500,SPZ=500,WSZ=1000,GOX=0,GOZ=0,ORES=null,EBITS=null,MATS=[],TAVG=[],genMode=true,BIOV=0,BSCALE=1;\nconst _bt=new Map(), _shp={}, _clim=new Map();\n';
+  let src='"use strict";\nvar ZCI=20000,ZCM=800,ZCW=21600,seed=1,GENV=2,SPX=500,SPZ=500,WSZ=1000,GOX=0,GOZ=0,ORES=null,EBITS=null,MATS=[],TAVG=[],genMode=true,BIOV=0,BSCALE=1;\nconst _bt=new Map(), _shp={}, _clim=new Map();\n';
   for(const k in K) src+=`const ${k}=${JSON.stringify(K[k])};\n`;
   for(const k in F){ const t=F[k].toString(); src+=(/^function[\s(]/.test(t)||/^function /.test(t))?t+'\n':`const ${k}=${t};\n`; }
   src+='function earthMask(){ return EBITS; }\n';
@@ -4354,8 +4354,10 @@ function cTopSolid(x,z){ for(let y=CY_MAX-5;y>=HC;y-=5){ if(cGet(x,y,z)>0) retur
 // ---------- world data (streamed chunks) ----------
 const WMETERS=4000, WC=WMETERS*5, NCW=WC/CS;  // capacity: 20000 cells, 500 chunks per side; each world uses WSZ of it
 let WSZ=1000, GOX=0, GOZ=0;   // world size (m) · global offset of the local window for Earth-scale worlds (m, multiple of 8)
-const isEarth=()=>GENV===3||GENV===4, isEvent=()=>GENV===4;
-const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1000+cz;
+const isEarth=()=>GENV===3||GENV===4, isEvent=()=>GENV===4, isWin=()=>isEarth()||GENV==='zc';   // isWin: worlds bigger than the 4 km window (the window slides)
+// the Zombie City island: 20 km × 20 km of meadow (mostly flat, now and then a low rise), all grass, the sea all round
+const ZCI=20000, ZCM=800, ZCW=ZCI+2*ZCM;
+const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1000+cz;
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
@@ -4756,7 +4758,11 @@ function caveBiome(mx,my,mz,surf){ const c=climate(mx,mz), dp=surf-my;
   if(c.C>.5&&vn3(mx/60,my/30,mz/60,seed+803)>.38) return 'dripstone_caves';
   return null; }
 // biomes from temperature and humidity: plains, forest, jungle, savanna, desert, snowy
-function biomeAt(mx,mz){ if(BIOV>=2&&GENV===5) return biome2(mx,mz); if(GENV==='flat'||(GENV==='flat1'||GENV==='dge')) return 'plains'; if(isEarth()) return earthBiome(mx+GOX,mz+GOZ); let t=fbm(mx*0.0035,mz*0.0035,seed+101), h=fbm(mx*0.0035,mz*0.0035,seed+202);
+// the island's ground (in cells) at a global point: land 1 m above the sea, low rises here and there, a beach slope into the sea
+function zcCells(gx,gz){ const d=Math.min(gx-ZCM,gz-ZCM,ZCM+ZCI-gx,ZCM+ZCI-gz)+(fbm(gx*.004,gz*.004,seed+71)-.5)*90, sea=Math.round(WATER/C);
+  const land=sea+5, hill=Math.max(0,fbm(gx/260,gz/260,seed+72)-.56)/.44, rise=Math.round(Math.pow(hill,1.6)*34), small=Math.round((fbm(gx/45,gz/45,seed+73)-.5)*2.2);
+  let h=land+rise+small; if(d<140){ const k=Math.max(0,d)/140; h=Math.round((sea-1)+(h-(sea-1))*(k*k*(3-2*k))); if(d<0) h=Math.max(3,Math.round(sea-2+d/18)); } return h; }
+function biomeAt(mx,mz){ if(BIOV>=2&&GENV===5) return biome2(mx,mz); if(GENV==='flat'||GENV==='zc'||(GENV==='flat1'||GENV==='dge')) return 'plains'; if(isEarth()) return earthBiome(mx+GOX,mz+GOZ); let t=fbm(mx*0.0035,mz*0.0035,seed+101), h=fbm(mx*0.0035,mz*0.0035,seed+202);
   { const d=Math.hypot(mx-SPX,mz-SPZ), w=1-smooth(40,90,d); t=t+(0.48-t)*w; h=h+(0.5-h)*w; }   // start in green plains
   if(t<0.36) return 'snow'; if(t>0.6&&h<0.44) return 'desert'; if(t>0.56&&h<0.56) return 'savanna'; if(h>0.62) return t>0.52?'jungle':'forest'; return 'plains'; }
 const BTINT={plains:[1,1,1],forest:[0.78,0.92,0.68],jungle:[0.55,1.08,0.5],savanna:[1.45,1.12,0.52],snow:[2.3,2.25,2.45],desert:[1.3,1.1,0.6]};
@@ -4764,6 +4770,7 @@ const _bt=new Map(); function biomeTint(x,z){ const k=(x>>3)*100000+(z>>3); let 
     if(BIOV>=2&&GENV===5){ const a=[0,0,0]; let n=0; for(let dz=-6;dz<=6;dz+=4)for(let dx=-6;dx<=6;dx+=4){ const t=(BIO[biomeAt((x+.5)*C+dx,(z+.5)*C+dz)]||{}).tint||BTINT.plains; a[0]+=t[0]; a[1]+=t[1]; a[2]+=t[2]; n++; } v=[a[0]/n,a[1]/n,a[2]/n]; }   /* colours blend across borders */ if(_bt.size>40000) _bt.clear(); _bt.set(k,v); } return v; }
 function terrainCells(x,z){
   if((GENV==='flat1'||GENV==='dge')) return 25;
+  if(GENV==='zc') return zcCells((x+.5)*C+GOX,(z+.5)*C+GOZ);
   if(GENV==='ocean'){ const mx=(x+0.5)*C, mz=(z+0.5)*C, f=fbm(mx*0.006,mz*0.006,seed+91), far=Math.hypot(mx-SPX,mz-SPZ); let h=2+Math.round(fbm(mx*0.03,mz*0.03,seed+3)*1.6);
     if(f>0.74&&far>90){ const k=Math.min(1,(f-0.74)/0.06); h=Math.round(h+(15-h)*k+(vn(mx*.2,mz*.2,seed+8)-.5)*2*k); } return Math.max(2,h); }   // the endless sea: a sandy floor, a rare little island
   if(isEarth()) return earthCells(x,z);
@@ -4854,12 +4861,12 @@ function genNatural(ch){
   const okLand=(x,z)=>H(x,z)*C>WATER+0.7&&!nearSpawn(x,z)&&!inPortalZone(x*C,z*C)&&biomeAt(x*C,z*C)!=='desert';
   const rp=(mg)=>[x0+mg+(R()*(CS-2*mg)|0), z0+mg+(R()*(CS-2*mg)|0)];
   // spawn lift
-  if(GENV!=='flat'&&GENV!=='flat1'&&GENV!=='ocean'&&!isEarth()){ const lx=Math.round((SPX+2.5)/C), lz=Math.round((SPZ-0.5)/C); if(inC(lx,lz,5)) addBlock(lx,topAt(lx,lz,5),lz,5,LIFT,true); }
+  if(GENV!=='flat'&&GENV!=='flat1'&&GENV!=='ocean'&&GENV!=='zc'&&!isEarth()){ const lx=Math.round((SPX+2.5)/C), lz=Math.round((SPZ-0.5)/C); if(inC(lx,lz,5)) addBlock(lx,topAt(lx,lz,5),lz,5,LIFT,true); }
   if(B2){ genBiome2(ch,H,BIOc,R,topAt,canPlace,tryAdd,center,inC,nearSpawn); return; }
   for(const QD of [[0,0],[1,0],[0,1],[1,1]]){ const QX=x0+QD[0]*40, QZ=z0+QD[1]*40; const rp=(mg)=>[QX+mg+(R()*(40-2*mg)|0), QZ+mg+(R()*(40-2*mg)|0)];
   const forest=fbm((QX+20)*C*0.01,(QZ+20)*C*0.01,sd+50);
   const cb=biomeAt((QX+20)*C,(QZ+20)*C), bmul={plains:0.8,forest:1.8,jungle:2.4,savanna:0.35,snow:0.6,desert:0}[cb];
-  const nt=(GENV==='flat'||(GENV==='flat1'||GENV==='dge')||GENV==='dragon'||inCityC||inPortalZone(x0*C+8,z0*C+8))?-1:Math.max(0,Math.floor(((forest-0.42)*14+R()*0.9+(cb==='forest'||cb==='jungle'?2:0))*bmul));
+  const nt=(GENV==='flat'||GENV==='zc'||(GENV==='flat1'||GENV==='dge')||GENV==='dragon'||inCityC||inPortalZone(x0*C+8,z0*C+8))?-1:Math.max(0,Math.floor(((forest-0.42)*14+R()*0.9+(cb==='forest'||cb==='jungle'?2:0))*bmul));
   if(GENV>=2&&nt>=0){
     // trees of many sizes: shrub, small, medium, large, giant (broadleaf or pine)
     const SZ=[{ts:1,n:[4,6],cr:4,bs:2},{ts:1,n:[7,10],cr:6,bs:3},{ts:2,n:[4,6],cr:8,bs:4},{ts:3,n:[5,7],cr:11,bs:5},{ts:4,n:[6,8],cr:14,bs:5}];
@@ -4900,12 +4907,12 @@ function genNatural(ch){
       for(let i=0;i<4;i++) center(cx+(R()-0.5)*12,ty-3+(R()*8|0),cz+(R()-0.5)*12,1,6);
     }
   }
-  if(!(GENV==='flat'||(GENV==='flat1'||GENV==='dge')||GENV==='dragon'||inCityC||inPortalZone(x0*C+8,z0*C+8))&&rocky(QX+20,QZ+20)>0.66&&R()<0.8){
+  if(!(GENV==='flat'||GENV==='zc'||(GENV==='flat1'||GENV==='dge')||GENV==='dragon'||inCityC||inPortalZone(x0*C+8,z0*C+8))&&rocky(QX+20,QZ+20)>0.66&&R()<0.8){
     const [x,z]=rp(6); if(okLand(x,z)){ const c=2+(R()*4|0);
       for(let i=0;i<c;i++){ const s=1+(R()*4|0), px=x+((R()-0.5)*8|0), pz=z+((R()-0.5)*8|0); if(!inC(px,pz,s)) continue;
         const y=topAt(px,pz,s); if(tryAdd(px,y,pz,s,GENV>=2&&R()<0.18?ORE:R()<0.6?3:19)&&R()<0.35&&s>1) tryAdd(px+(R()*(s-1)|0),y+s,pz+(R()*(s-1)|0),Math.max(1,s-2),3); } }
   }
-  if(!(GENV==='flat'||(GENV==='flat1'||GENV==='dge')||GENV==='dragon'||inCityC||inPortalZone(x0*C+8,z0*C+8))&&R()<0.45){
+  if(!(GENV==='flat'||GENV==='zc'||(GENV==='flat1'||GENV==='dge')||GENV==='dragon'||inCityC||inPortalZone(x0*C+8,z0*C+8))&&R()<0.45){
     const [x,z]=rp(5); if(okLand(x,z)){ const c=2+(R()*3|0); for(let i=0;i<c;i++){ const s=2+(R()*2|0), px=x+((R()-0.5)*6|0), pz=z+((R()-0.5)*6|0); if(!inC(px,pz,s)) continue; tryAdd(px,topAt(px,pz,s)+(i>2?2:0),pz,s,6); } }
   }
   const fl=[15,16,29,30], nf=(GENV==='flat'||(GENV==='flat1'||GENV==='dge')||GENV==='dragon'||inCityC||inPortalZone(x0*C+8,z0*C+8))?0:12+(R()*30|0);
@@ -7386,6 +7393,7 @@ function buildWorld(sd,sv,onProgress,done){
   V=null; for(const v of [...vehicles]) removeVehicle(v);
   clearWorld(); seed=sd; CHESTS=(sv&&sv.cs)||{}; TORCHES.clear(); CROPS.clear(); LIGHTB.clear(); for(const mb of [...MOBS]) removeMob(mb);
   if(sv) edits=new Map(sv.edits||[]);
+  if(GENV==='zc'&&!String(GEN_WID||'').startsWith('__')) try{ zcMerge(); }catch(e){ console.warn('zc map',e); }
   let px=SPX+0.1, pz=SPZ+1.1; if(sv&&sv.p){ px=sv.p[0]; pz=sv.p[2]; }
   loadAround(px,pz,onProgress,()=>{
     clearLinks(); const vs0=vehicles.length;
@@ -7932,7 +7940,7 @@ const matColor=(()=>{ const out={}; const c=document.createElement('canvas'); c.
     out[m]=n?`rgb(${r/n|0},${g/n|0},${b/n|0})`:'#888'; }
   out[SEAT]='#d23b3b'; out[WHEEL]='#26262b'; out[PROP]='#f2b632'; out[LIFT]='#f0b22e'; return out; })();
 // terrain picture, 1 pixel = 2 m, built in slices so the game doesn't freeze
-function buildMapBase(done){ const SPAN=isEarth()?WMETERS:WSZ;
+function buildMapBase(done){ const SPAN=isWin()?WMETERS:WSZ;
   const N=500, cv=document.createElement('canvas'); cv.width=cv.height=N; const cx=cv.getContext('2d'), img=cx.createImageData(N,N), d=img.data;
   let row=0; MAP.building=true; const sd=seed;
   const step=()=>{ const t0=performance.now();
@@ -7949,7 +7957,7 @@ function buildMapBase(done){ const SPAN=isEarth()?WMETERS:WSZ;
     if(row<N) setTimeout(step,0); else { cx.putImageData(img,0,0); MAP.base=cv; MAP.baseSeed=sd; MAP.building=false; if(sd!==seed) buildMapBase(); done&&done(); } };
   step();
 }
-function mapEditsOnly(){ const out=[]; if(isEarth()) return out; for(const [key,e] of edits){ const cx=Math.floor(key/1000), cz=key%1000; if(chunkArr[cx*NCW+cz]) continue; for(const p of e.p) out.push(p); } return out; }
+function mapEditsOnly(){ const out=[]; if(isWin()) return out; for(const [key,e] of edits){ const cx=Math.floor(key/1000), cz=key%1000; if(chunkArr[cx*NCW+cz]) continue; for(const p of e.p) out.push(p); } return out; }
 const MT=new Map(); let _atlasPix=null; const MPX=4;
 function mapTile(ch){ if(!_atlasPix) _atlasPix=ax.getImageData(0,0,TS*AC,TS*AC).data;
   const W=CS*MPX, cv=document.createElement('canvas'); cv.width=cv.height=W; const c2=cv.getContext('2d'), img=c2.createImageData(W,W), d=img.data, AW=TS*AC;
@@ -7989,7 +7997,7 @@ function mapTiles(x,X,Z,ppm){ const t0=performance.now(), e=CS*C*ppm, w=MAP.cv.c
 function builtBlocks(){
   const out=[];
   for(const ch of loaded) for(let i=ch.nat;i<ch.b.length;i++){ const b=ch.b[i]; if(b&&!b.px) out.push([b.x,b.y,b.z,b.s,b.m]); }
-  if(!isEarth()) for(const [key,e] of edits){ const cx=Math.floor(key/1000), cz=key%1000; const ch=chunkArr[cx*NCW+cz]; if(ch) continue; for(const p of e.p) out.push(p); }
+  if(!isWin()) for(const [key,e] of edits){ const cx=Math.floor(key/1000), cz=key%1000; const ch=chunkArr[cx*NCW+cz]; if(ch) continue; for(const p of e.p) out.push(p); }
   out.sort((a,b)=>a[1]+a[3]-(b[1]+b[3]));
   return out;
 }
@@ -7998,7 +8006,7 @@ function drawMapOld(){
   const w=cv.clientWidth, h=cv.clientHeight, dpr=Math.min(devicePixelRatio,2);
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
   x.setTransform(dpr,0,0,dpr,0,0); x.fillStyle='#2e6f9a'; x.fillRect(0,0,w,h);
-  const SPAN=isEarth()?WMETERS:WSZ, ppm=Math.min(w,h)/SPAN*MAP.zoom;   // pixels per meter
+  const SPAN=isWin()?WMETERS:WSZ, ppm=Math.min(w,h)/SPAN*MAP.zoom;   // pixels per meter
   const ox=w/2-MAP.cx*ppm, oz=h/2-MAP.cz*ppm, X=m=>ox+m*ppm, Z=m=>oz+m*ppm;
   x.imageSmoothingEnabled=MAP.zoom<3;
   if(MAP.base) x.drawImage(MAP.base,X(0),Z(0),SPAN*ppm,SPAN*ppm);
@@ -8041,7 +8049,7 @@ const JMS=Object.assign({mini:1,shape:'sq',zoom:4,size:2,beams:1},settings.jm||{
 const JM_TYPES={region:['منطقة','📍'],city:['مدينة','🏙'],country:['دولة','🏳'],kingdom:['مملكة','👑']};
 const JM_COLS=['#e8423f','#f08a24','#f2c230','#5cbf3a','#22b5a8','#2f7fe0','#7a4fe0','#d64fb0','#ffffff','#2a2a2a'];
 const RCH=16, RW=RCH*16;   // region: 16×16 chunks, 256×256 px (1 px = 1 m)
-const jmOX=()=>isEarth()?GOX:0, jmOZ=()=>isEarth()?GOZ:0;
+const jmOX=()=>isWin()?GOX:0, jmOZ=()=>isWin()?GOZ:0;
 const jmWK=()=>isEarth()?'earth':'w:'+(CUR&&CUR.id||'x');
 const jmSK=()=>isEarth()?'earth':'s:'+seed+':'+GENV;
 const jmPG=()=>{ const p=V?V.pos:P; return [p.x+jmOX(),p.z+jmOZ(),p.y]; };
@@ -8205,6 +8213,7 @@ function jmPaintDraw(x,X,Z,w,h,ppm){ const P_=JM.paint; if(!P_) return; const q=
 // ---- drawing (shared by minimap and full map)
 function jmRender(x,w,h,cx,cz,ppm,o){ const mode=o.mode, X=g=>w/2+(g-cx)*ppm, Z=g=>h/2+(g-cz)*ppm, ox=jmOX(), oz=jmOZ();
   x.fillStyle=mode==='cave'?'#020203':'#08090b'; x.fillRect(0,0,w,h); x.imageSmoothingEnabled=ppm<1;
+  if(GENV==='zc'&&mode!=='cave'){ const im=zcMapImg(), pad=1200; x.imageSmoothingEnabled=true; x.drawImage(im,X(-pad),Z(-pad),(ZCW+2*pad)*ppm,(ZCW+2*pad)*ppm); x.imageSmoothingEnabled=ppm<1; }   // the island and its sea are on the map from the start
   const gx0=cx-w/2/ppm, gx1=cx+w/2/ppm, gz0=cz-h/2/ppm, gz1=cz+h/2/ppm, lit=[];
   if(mode==='cave'){ for(const [ch,e] of JM.cave){ const [gx,gz]=jmGC(ch), px=Math.round(X(gx*CHM)), pz=Math.round(Z(gz*CHM)); x.drawImage(e.cv,px,pz,Math.round(X((gx+1)*CHM))-px,Math.round(Z((gz+1)*CHM))-pz); } }
   else { const sy=mode==='topo'?RW:0;
@@ -8334,7 +8343,7 @@ function jmCtxMenu(cx,cy){ const [gx,gz]=jmAt(cx,cy), m=$('#jmCtx'); m.hidden=fa
   m.querySelectorAll('button').forEach(b=>b.onclick=()=>{ m.hidden=true; const a=b.dataset.a;
     if(a==='wp'){ const p=jmNewWp(gx,gz,null); jmWpEdit(p); }
     if(a==='terr'){ jmPaintStart(null); jmBrush(gx,gz); jmPaintUI(); drawMap(); }
-    if(a==='tp'){ const lx=gx-jmOX(), lz=gz-jmOZ(), lim=isEarth()?WC*C:WSZ; if(lx<1||lz<1||lx>lim-1||lz>lim-1){ toast('المكان بعيد خارج العالم المحمّل'); return; }
+    if(a==='tp'){ const lx=gx-jmOX(), lz=gz-jmOZ(), lim=isWin()?WC*C:WSZ; if(lx<1||lz<1||lx>lim-1||lz>lim-1){ toast('المكان بعيد خارج العالم المحمّل'); return; }
       if(V) exitVehicle(); const cx2=Math.floor(lx/C), cz2=Math.floor(lz/C); P.x=lx; P.z=lz; P.y=Math.max(P.y,(deepOn()?terrainH(cx2,cz2):terrainCells(cx2,cz2)*C)+3); P.vx=P.vy=P.vz=0; P.fly=true; syncHud(); toast('انتقلت · الطيران مفعّل'); closeMap(); } }); }
 { const cv=$('#mapCv'), ptrs=new Map(); let pinch=0, moved=0, lpT=0, lastClick=0, painting=false, panBtn=false;
   cv.addEventListener('contextmenu',e=>{ e.preventDefault(); if(!JM.paint&&moved<6) jmCtxMenu(e.clientX,e.clientY); });
@@ -9002,8 +9011,9 @@ function loadScreen(on,name,boot){ const el=$('#loadScr');
 const EARTH_SPOTS=[[46.5,10.6],[-1.4,36.9],[-3.2,-60.1],[36.6,-119.4],[35.5,138.6],[57.1,-4.6],[-43.9,-70.2],[-24.8,133.2],[54.2,-104.8],[26.1,32.6],[61.2,99.8],[64.1,-19.5]];
 var GEN_WID='';
 function worldSetup(w,sv){ GEN_WID=w&&w.id||''; if(w&&sv&&sv.wm&&w.gv==null){ for(const k of ['gv','gr','size','bv','lb','sp']) if(w[k]==null&&sv.wm[k]!=null) w[k]=sv.wm[k]; }   // worlds brought in from files: the save knows its generator
-  GENR=(w&&w.gr)|0; GENV=w.gv||1; BIOV=(w&&w.bv)|0; BSCALE=w&&w.lb?4:1; _clim.clear(); WSZ=isEarth()?WMETERS:(w.size||1000); SPX=SPZ=isEarth()?WMETERS/2:(w.id&&w.id.startsWith('__')?500:WSZ/2);
+  GENR=(w&&w.gr)|0; GENV=w.gv||1; BIOV=(w&&w.bv)|0; BSCALE=w&&w.lb?4:1; _clim.clear(); WSZ=isWin()?WMETERS:(w.size||1000); SPX=SPZ=isWin()?WMETERS/2:(w.id&&w.id.startsWith('__')?500:WSZ/2);
   if(isEarth()){ if(sv&&sv.go){ GOX=sv.go[0]; GOZ=sv.go[1]; } else { const sp=w.sp||[0,0]; GOX=Math.round((gxOf(sp[1])-SPX)/CHM)*CHM; GOZ=Math.round((gzOf(sp[0])-SPZ)/CHM)*CHM; } }
+  else if(GENV==='zc'){ if(sv&&sv.go){ GOX=sv.go[0]; GOZ=sv.go[1]; } else { GOX=Math.round((ZCW/2-SPX)/CHM)*CHM; GOZ=Math.round((ZCW/2-SPZ)/CHM)*CHM; } }
   else { GOX=GOZ=0; }
   _bt.clear(); MAP.baseSeed=null; MAP.base=null; try{ MT.clear(); }catch(e){} try{ cityClearAll(); }catch(e){} camera.far=isEvent()?9000:260; camera.updateProjectionMatrix(); }
 function newWorld(name,mode,o){ o=o||{};
@@ -9062,7 +9072,7 @@ function miniUI(){ return; const now=performance.now(); if(now-miniT<200) return
   $('#coords').textContent=isEarth()?`${latOf(p.z+GOZ).toFixed(4)}°, ${lonOf(p.x+GOX).toFixed(4)}° · Y ${f(p.y-WATER)}`:`X ${f(p.x-SPX)}  Y ${f(p.y-WATER)}  Z ${f(p.z-SPZ)}`;
   const cv=$('#miniCv'), x=cv.getContext('2d'), N=cv.width, R=60, s=N/(2*R); // R meters around the player
   x.save(); x.fillStyle='#2e6f9a'; x.fillRect(0,0,N,N); x.beginPath(); x.arc(N/2,N/2,N/2,0,7); x.clip();
-  x.imageSmoothingEnabled=false; if(MAP.base){ const mpp=(isEarth()?WMETERS:WSZ)/500; x.drawImage(MAP.base,(p.x-R)/mpp,(p.z-R)/mpp,2*R/mpp,2*R/mpp,0,0,N,N); }
+  x.imageSmoothingEnabled=false; if(MAP.base){ const mpp=(isWin()?WMETERS:WSZ)/500; x.drawImage(MAP.base,(p.x-R)/mpp,(p.z-R)/mpp,2*R/mpp,2*R/mpp,0,0,N,N); }
   if(isEvent()){ x.fillStyle='#e9e1d0'; for(const L of CBOX.values()) for(const b of L){ const bx=b[0]-GOX, bz=b[2]-GOZ; if(Math.abs(bx-p.x)>R+60||Math.abs(bz-p.z)>R+60) continue; x.fillRect((bx-p.x+R)*s,(bz-p.z+R)*s,Math.max(1,(b[3]-b[0])*s),Math.max(1,(b[5]-b[2])*s)); } }
   for(const [bx,,bz,bs,m] of builtBlocks()){ const mx=bx*C, mz=bz*C; if(Math.abs(mx-p.x)>R||Math.abs(mz-p.z)>R) continue; x.fillStyle=matColor[m]||'#fff'; const e=Math.max(2,bs*C*s); x.fillRect((mx-p.x+R)*s,(mz-p.z+R)*s,e,e); }
   for(const v of vehicles){ if(v===V) continue; x.fillStyle='#ffd23d'; x.fillRect((v.pos.x-p.x+R)*s-4,(v.pos.z-p.z+R)*s-4,8,8); }
@@ -9345,7 +9355,7 @@ function frame(t){
   if(mapOpen){ mapT-=dt; if(mapT<=0){ mapT=JM.follow||JM.dirty?0.1:0.5; drawMap(); } }
   else if(!started&&BUB.st!=='trans'){ if(avatar.root.parent!==scene) scene.add(avatar.root); avatar.root.visible=true; fpv.visible=false; avatar.root.position.set(SPX+0.6,topSolid(Math.floor((SPX+0.6)/C),Math.floor((SPZ+1.6)/C))*C,SPZ+1.6); avatar.root.rotation.y=orbit+Math.PI; poseAvatar(avatar,dt,0,false); avatar.armR.rotation.x=-2.6+Math.sin(t/300)*0.35; orbit+=dt*0.07; camera.position.set(SPX+Math.sin(orbit)*30,14,SPZ+Math.cos(orbit)*30); camera.lookAt(SPX,4,SPZ); }
   FRN++; let heavy=false;
-  { const _t=pT(); if(state==='play'&&!busy&&!GLOBE.high){ const sx=V?V.pos.x:P.x, sz=V?V.pos.z:P.z; if(isEarth()&&(Math.abs(sx-SPX)>1400||Math.abs(sz-SPZ)>1400)) rebase(sx,sz); else if(WK.ok){ if(FRN%4===0) streamChunks(sx,sz,0); wkApplyReady(5); } else if(FRN%2===0){ const n0=loaded.size; if(DEEPQ.length) { runDeep(1); heavy=true; } else { streamChunks(sx,sz,6); heavy=loaded.size!==n0; } } }
+  { const _t=pT(); if(state==='play'&&!busy&&!GLOBE.high){ const sx=V?V.pos.x:P.x, sz=V?V.pos.z:P.z; if(isWin()&&(Math.abs(sx-SPX)>1400||Math.abs(sz-SPZ)>1400)) rebase(sx,sz); else if(WK.ok){ if(FRN%4===0) streamChunks(sx,sz,0); wkApplyReady(5); } else if(FRN%2===0){ const n0=loaded.size; if(DEEPQ.length) { runDeep(1); heavy=true; } else { streamChunks(sx,sz,6); heavy=loaded.size!==n0; } } }
   else if(DEEPQ.length) runDeep(busy?4:1); PROF.cur['chunks']=(PROF.cur['chunks']||0)+pT()-_t; }
   { const _t=pT(); if(dirty.size&&(!heavy||busy)){ const t0=performance.now(); for(const ch of dirty){ dirty.delete(ch); buildChunk(ch); if(performance.now()-t0>(busy?40:WK.ok?5:7)) break; } } PROF.cur['mesh']=(PROF.cur['mesh']||0)+pT()-_t; }
   water.material.uniforms.cam.value.copy(camera.position);
@@ -11722,6 +11732,11 @@ try{ const I=INGOT, PL=7; RECIPES.push(R_(HELM,1,{[PL]:8,[I]:1},'c')); for(const
 const SEA_EV={thumb:()=>seaThumb(),id:'ev_sea',ev:2,name:'بحر بلا نهاية',mode:'s',seed:77031,gv:'ocean',size:4000,
   desc:'نجاة في وسط البحر: ما فيه أرض، بس طوف صغير تحتك. البراميل والصناديق والخشب تجي مع الموج: اسحبها وخذ اللي فيها، وابنِ قاعدتك فوق الماي، كبّرها لين تصير مدينة، وسوّ قوارب تتنقل فيها.'};
 EVENTS.push(SEA_EV);
+// ---- مدينة الزومبي: a 20 × 20 km meadow island in the sea, the whole map known from the start; its town is built by the developer
+// (المطور ← جزر المبدعين ← مدينة الزومبي ← «عدّل الخريطة») and goes out to everyone with the official publish
+const ZC_EV={id:'ev_zc',ev:3,name:'مدينة الزومبي',mode:'s',seed:61407,gv:'zc',size:ZCW,thumb:()=>zcThumb(),
+  desc:'جزيرة مرج خضراء 20 × 20 كم يحيطها البحر، أغلبها مسطحة مع هضبات خفيفة، والخريطة كلها مكشوفة من أول ما تدخل. نجاة والزومبي يطلعون بالليل.'};
+EVENTS.push(ZC_EV);
 const SEA={items:[],t:0};
 const seaOn=()=>GENV==='ocean'&&started&&CUR;
 const LOOT={barrel:[[7,2,5,5],[5,1,2,2],[6,2,4,2],[MCI('بذور قمح'),1,3,1],[MCI('خبز'),1,2,1],[MCI('دجاج نيء'),1,2,1],[MCI('ريشة'),1,3,1],[MCI('فحم'),1,2,1],[MCI('شعلة'),1,2,1]],
@@ -12336,7 +12351,7 @@ ppComp.uniforms.gr={value:null}; ppComp.uniforms.gk={value:0};
 // It never holds blocks: when you walk closer the real chunk loads and its sheet hides. Shared edge samples, so neighbouring sheets meet without cracks.
 const FAR={m:new Map(),mat:null,key:'',q:[],t:0,ST:2};
 function farKey(){ return (CUR&&CUR.id)+'|'+seed+'|'+GENV+'|'+WSZ; }
-function farOn(){ return state==='play'&&started&&!isEvent()&&!isEarth()&&!(GLOBE&&GLOBE.high); }
+function farOn(){ return state==='play'&&started&&!isEvent()&&!isWin()&&!(GLOBE&&GLOBE.high); }
 function farHeight(mx,mz){ const x=Math.floor(mx/C), z=Math.floor(mz/C); let h=terrainCells(x,z)*C; if(deepOn()){ try{ h=Math.max(h,terrainH(x,z)); }catch(e){} } return h; }
 function farColor(mx,mz,h,out){ farColor0(mx,mz,h,out); for(let i=0;i<3;i++) out[i]=Math.pow(Math.min(1,out[i]),2.2); }   // texture colours are sRGB, vertex colours are linear
 function farColor0(mx,mz,h,out){ let c;
@@ -12355,7 +12370,7 @@ function farPatch(cx,cz){ const S=FAR.ST, n=Math.round(CHM/S), W=n+1, x0=cx*CHM,
   const m=new THREE.Mesh(g,FAR.mat); m.matrixAutoUpdate=false; m.receiveShadow=false; m.castShadow=false; scene.add(m); return m; }
 function farClear(){ for(const [,m] of FAR.m){ scene.remove(m); m.geometry.dispose(); } FAR.m.clear(); FAR.q=[]; }
 function farFull(cx,cz){ const ch=chunkArr[cx*NCW+cz]; return !!(ch&&ch.loaded&&ch.dmF); }
-TICKS.push((pd,dt)=>{ if(!farOn()){ if(FAR.m.size&&(!started||isEvent()||isEarth())) farClear(); return; }
+TICKS.push((pd,dt)=>{ if(!farOn()){ if(FAR.m.size&&(!started||isEvent()||isWin())) farClear(); return; }
   farCam(); const k=farKey(); if(k!==FAR.key){ farClear(); FAR.key=k; }
   const R=vdChunks(), ccx=Math.floor(P.x/CHM), ccz=Math.floor(P.z/CHM);
   FAR.t-=dt; if(FAR.t<=0){ FAR.t=.4; FAR.q=[];
@@ -16014,5 +16029,40 @@ TICKS.push((pd,dt)=>{ GUN.heat=Math.max(0,GUN.heat-dt*2.2); const F=GUN.fix; if(
     // mag changes: the gun held at a different angle each time
     if(GUN.reload>0&&!GUN.reloadEmpty&&!d0.shell&&!d0.launcher){ const p=1-GUN.reload/GUN.reloadT, k=Math.sin(Math.min(1,p*1.1)*Math.PI);
       if(GUN.rlv===1){ g.rotation.z+=.25*k; g.rotation.x+=.12*k; g.position.y-=.015*k; } else if(GUN.rlv===2){ g.rotation.z-=.35*k; g.rotation.y-=.2*k; g.position.x+=.02*k; } } }; }
+
+
+// ================= مدينة الزومبي (00.01.08) =================
+const ZC_LS='bf-dev-zc';   // {edits:[[chunk key, its edits], ...]} — the town the developer built on the island
+OFF_KEYS.push(ZC_LS); OFF_NAMES[ZC_LS]='خريطة مدينة الزومبي';
+// the developer's (or the official) town goes into a player's island wherever the player hasn't changed that chunk himself
+function zcMerge(){ const Z=devLoad(ZC_LS); if(!Z||!Array.isArray(Z.edits)) return; for(const [k,e] of Z.edits) if(!edits.has(k)) edits.set(k,e); }
+// the whole island on the map: one picture (24 m a pixel) of the meadow, its rises, the beach and the sea
+let ZCIMG=null; function zcMapImg(){ if(ZCIMG&&ZCIMG._seed===seed) return ZCIMG; const pad=1200, span=ZCW+2*pad, N=Math.round(span/24), c=document.createElement('canvas'); c.width=c.height=N; const x=c.getContext('2d'), im=x.createImageData(N,N), sea=Math.round(WATER/C);
+  for(let j=0;j<N;j++) for(let i=0;i<N;i++){ const gx=-pad+(i+.5)*span/N, gz=-pad+(j+.5)*span/N, h=zcCells(gx,gz), o=(j*N+i)*4; let r,g,b;
+    if(h<sea){ const dp=Math.min(1,(sea-h)/10); r=40-20*dp; g=110-40*dp; b=170-30*dp; } else if(h<=sea+1){ r=214; g=198; b=146; } else { const k=Math.min(1,(h-sea-5)/30), sh=.9+((i*7+j*13)%5)*.02; r=(94+40*k)*sh; g=(156+20*k)*sh; b=(70+22*k)*sh; }
+    im.data[o]=r; im.data[o+1]=g; im.data[o+2]=b; im.data[o+3]=255; }
+  x.putImageData(im,0,0); ZCIMG=c; ZCIMG._seed=seed; return c; }
+function zcThumb(){ const c=document.createElement('canvas'); c.width=150; c.height=84; const x=c.getContext('2d'); const g=x.createLinearGradient(0,0,0,84); g.addColorStop(0,'#3a4a5e'); g.addColorStop(.55,'#7b8a6a'); g.addColorStop(1,'#4f7a3a'); x.fillStyle=g; x.fillRect(0,0,150,84);
+  x.fillStyle='#22282e'; for(let i=0;i<14;i++){ const w=6+((i*37)%9), h=10+((i*53)%26); x.fillRect(8+i*10,62-h,w,h); } x.fillStyle='#5a9a3a'; x.fillRect(0,62,150,22);
+  x.fillStyle='#6abf4b'; for(const [px,py] of [[30,70],[60,74],[96,68],[120,75]]){ x.fillRect(px,py,4,8); x.fillRect(px-3,py+2,3,3); x.fillRect(px+4,py+1,3,3); x.fillStyle='#d23'; x.fillRect(px+1,py+1,2,1); x.fillStyle='#6abf4b'; }
+  x.fillStyle='#fff'; x.font='900 15px sans-serif'; x.textAlign='center'; x.fillText('🧟',75,24); return c; }
+// ---- the developer edits the island: a creative copy of it; «احفظ الخريطة» keeps the town for the official publish
+const ZC_EDIT={id:'__zc_edit',name:'تعديل مدينة الزومبي',mode:'c',seed:ZC_EV.seed,gv:'zc',size:ZCW};
+function zcEditOpen(){ if(busy||!IS_DEV()) return; try{ closeHub(true); }catch(e){} ZCEDIT.pend=true; openWorld(ZC_EDIT); }
+const ZCEDIT={pend:false};
+function zcEditSave(){ if(!(CUR&&CUR.id==='__zc_edit')) return; for(const ch of loaded){ const e=chunkEdits(ch); if(e) edits.set(ch.key,e); else edits.delete(ch.key); }
+  try{ save(); }catch(e){} if(!lsPut(ZC_LS,{v:1,edits:[...edits]})) return; toast('💾 انحفظت خريطة مدينة الزومبي ('+ar(edits.size)+' قطعة) · انشرها مع النسخة الأساسية عشان توصل للكل'); }
+TICKS.push(()=>{ const on=!!(state==='play'&&CUR&&CUR.id==='__zc_edit'); let el=document.getElementById('zcBar');
+  if(on&&!el){ el=document.createElement('div'); el.id='zcBar'; el.dir='rtl'; el.innerHTML='<b>🧟 تعديل مدينة الزومبي</b><span>ابنِ المدينة بالبناء العادي، وبعدين احفظ</span><button class="pri" data-a="s">💾 احفظ الخريطة</button><button data-a="x">خروج</button>';
+    el.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;background:rgba(18,20,24,.9);border:3px solid #000;padding:6px 10px;color:#eee;font:700 13px var(--body,system-ui)';
+    el.querySelectorAll('button').forEach(b=>{ b.style.cssText='font:800 13px var(--body,system-ui);background:'+(b.classList.contains('pri')?'#2f9a3f':'#3a3f47')+';color:#fff;border:2px solid #000;padding:5px 10px;cursor:pointer'; });
+    el.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.a==='s') zcEditSave(); else { try{ openMenu(); }catch(_){} setTimeout(()=>{ try{ $('#mExit').click(); }catch(_){} },60); } }); document.body.appendChild(el); }
+  if(el) el.hidden=!on; });
+addEventListener('keydown',e=>{ if(e.code==='KeyP'&&e.ctrlKey&&state==='play'&&CUR&&CUR.id==='__zc_edit'){ e.preventDefault(); zcEditSave(); } },true);
+// the hub's island editor gets the map button for this island
+{ const base=evEditor; evEditor=function(C2,D,e){ const r=base.apply(this,arguments); if(e&&e.id==='ev_zc'){ const box=document.createElement('div'); box.className='evBox';
+      const Z=devLoad(ZC_LS), n=Z&&Array.isArray(Z.edits)?Z.edits.length:0;
+      box.innerHTML=`<h4>🧟 خريطة المدينة</h4><p class="hint">تفتح نسخة من الجزيرة بوضع الإبداع، تبني المباني والطرق بالبناء العادي، وتحفظ بزر «احفظ الخريطة» فوق (أو Ctrl+P). اللي تحفظه يطلع لكل اللاعبين بعد ما تنشر النسخة الأساسية. محفوظ الحين: ${ar(n)} قطعة.</p><button class="dhBtn pri" data-zc>افتح الخريطة للتعديل</button>`;
+      box.querySelector('[data-zc]').onclick=()=>zcEditOpen(); const host=C2.querySelector('.evBox')&&C2.querySelector('.evBox').parentNode||C2; host.appendChild(box); } return r; }; }
 
 })();
