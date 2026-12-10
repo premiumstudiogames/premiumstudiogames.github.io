@@ -3475,7 +3475,7 @@ function buildChar(o){
   return {root,head,legL,legR,armL,armR,body,mats:[skin,shirt,pants,shoes,hair,white,pupil,mouth,dark,thob]};
 }
 let avatar=buildChar(settings.char); shadowify(avatar.root); scene.add(avatar.root); avatar.root.visible=false;
-let walkPh=0, camMode=0, swing=0;
+let walkPh=0, camMode=0, swing=0; const TPV={d:null};
 function poseAvatar(av,dt,speed,seated){
   if(seated){ av.legL.rotation.x=av.legR.rotation.x=Math.PI/2; av.armL.rotation.x=av.armR.rotation.x=1.05; return; }
   if(REM&&av===avatar){ walkPh+=dt*speed*2.6; const a=Math.min(1,speed/4)*0.7; av.legL.rotation.x=Math.sin(walkPh)*a; av.legR.rotation.x=-Math.sin(walkPh)*a; av.armL.rotation.x=-Math.sin(walkPh)*a*0.8; av.armR.rotation.x=0.95; return; }
@@ -9195,8 +9195,14 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
   if(P.g&&!P.fly){ stepD+=Math.hypot(P.vx,P.vz)*dt; if(stepD>0.6){ stepD=0; const id=getId(Math.floor(P.x/C),Math.floor((P.y-0.05)/C),Math.floor(P.z/C)); if(id) snd.step(B(id).m); } }
   if(P.y>smoothY&&P.y-smoothY<0.6) smoothY+=(P.y-smoothY)*Math.min(1,dt*14); else smoothY=P.y;
   let tpd=0; const cpp=Math.cos(P.pitch), fx=-Math.sin(P.yaw)*cpp, fy=Math.sin(P.pitch), fz=-Math.cos(P.yaw)*cpp;
-  if(camMode===1){ const tx=P.x,ty=smoothY+1.55,tz=P.z; tpd=3.4; const hh=ray(tx,ty,tz,-fx,-fy,-fz,tpd); if(hh) tpd=Math.max(0.5,hh.t*C-0.25);
-    camera.position.set(tx-fx*tpd,ty-fy*tpd,tz-fz*tpd); }
+  if(camMode===1){ // over the right shoulder, like real third-person games: closer when holding a gun, closer still when aiming;
+    // walls pull it in at once and it eases back out; a little lag on height so steps don't jolt it
+    const gunIn=!!(GUN.def&&!V), ads=gunIn?(GUN.ads||0):0, want=(gunIn?2.5:3.3)*(1-ads*0.42), side=(gunIn?0.62:0.5)*(1-ads*0.25);
+    const rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw), hx=P.x, hy=smoothY+(P.snk?1.25:1.6), hz=P.z;
+    let sd=side; { const hs=ray(hx,hy,hz,rx,0,rz,side+0.3); if(hs) sd=Math.max(0,hs.t*C-0.3); }
+    const px=hx+rx*sd, py=hy+0.12, pz=hz+rz*sd; let d=want; { const hh=ray(px,py,pz,-fx,-fy,-fz,want+0.3); if(hh) d=Math.max(0.35,hh.t*C-0.3); }
+    TPV.d=TPV.d==null?d:(d<TPV.d?d:TPV.d+(d-TPV.d)*Math.min(1,dt*5)); tpd=TPV.d;
+    camera.position.set(px-fx*tpd,py-fy*tpd,pz-fz*tpd); }
   else camera.position.set(P.x,smoothY+EYE-(P.snk||0)*0.28,P.z);
   { const az=GUN.def?1/(GUN.zNow||1):1, tf=(+settings.fov||80)*(spr&&mv&&az>.99?1.1:1)*az; if(Math.abs(camera.fov-tf)>0.02){ camera.fov=az<.99?tf:camera.fov+(tf-camera.fov)*Math.min(1,dt*10); camera.updateProjectionMatrix(); } }   // aiming zooms (it used to be pulled back to the normal view every frame)
   camera.rotation.set(P.pitch,P.yaw,0);
@@ -15465,7 +15471,9 @@ function toolPose(){ const u=swing>0?Math.min(1,Math.max(0,1-swing/0.25)):1; let
     if(seated||av!==avatar||REM) return r;
     const M_=MATS[HOT[sel]];
     if(M_&&M_.k===11){ const u=swing>0?1-swing/0.25:1, lift=u<.3?u/.3:u<.6?1-(u-.3)/.3:0; av.armR.rotation.x=-.35-lift*1.9+(u>=.3&&u<.6?.9*(u-.3)/.3:0); av.armR.rotation.z=swing>0?(-.5+u*.8):0; }
-    else if(M_&&(M_.k===12||M_.k===10)){ av.armR.rotation.x=-1.48; av.armR.rotation.z=-.06; av.armL.rotation.x=-1.32; av.armL.rotation.z=.48; if(av.handItem) av.handItem.rotation.x=1.48; }
+    else if(M_&&(M_.k===12||M_.k===10)){ // both hands on the gun, aimed where you look (up and down with the view), tighter when aiming
+      const pa=Math.max(-1.1,Math.min(1.1,P.pitch)), ads=GUN.ads||0, r=av.armR.rotation, l=av.armL.rotation;
+      r.x=-1.48-pa; r.y=-.08*ads; r.z=-.06; l.x=-1.36-pa; l.y=.12; l.z=.5+ads*.06; if(av.handItem){ av.handItem.rotation.x=1.48; av.handItem.rotation.y=.08*ads; } av.head.rotation.x=pa*.85; }
     else { av.armR.rotation.z=0; av.armL.rotation.z=0; }
     if(av.handItem&&!(M_&&(M_.k===12||M_.k===10))) av.handItem.rotation.x=0;
     return r; }; }
