@@ -15662,7 +15662,7 @@ function bgCamOf(k){ const c=k==='top'?devCamNow():MS.stopOf(k); return c; }
 function bgScene(k){ const c=bgCamOf(k); if(!c) return; try{ show(BG_PANEL[k]); }catch(e){} MS.go(k,true);
   const dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2];
   const lay0=menuLayout()||{}; BGE={k,p:new THREE.Vector3(...c.p),yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),keys:new Set(),see:false,mb:(lay0.mb||[]).map(b=>b.slice()),cut:(lay0.cut||[]).slice(),mat:1,size:0.2,hist:[],dirty:false}; MS.setFree(BGE); document.body.classList.add('bgEditing');
-  bgBar(`<b>${bgName(k)}</b><span class="h">${k==='right'?'طالع المكان اللي تبي الشخصية توقف فيه واضغط «حط الشخصية هنا»، وبعدين خلّ الكاميرا مكان ما تبي':'حرّك الكاميرا: W A S D، و Q/E نزول وطلوع، Shift أسرع، واسحب بالماوس عشان تلف'}</span>
+  bgBar(`<b>${bgName(k)}</b><span class="h">${k==='right'?'طالع المكان اللي تبي الشخصية توقف فيه واضغط «حط الشخصية هنا»، وبعدين خلّ الكاميرا مكان ما تبي':'الكاميرا: W A S D، و Q/E نزول وطلوع، Shift أسرع، واسحب بالزر اليمين عشان تلف'}</span>
     ${k==='right'?'<button data-a="char">حط الشخصية هنا (C)</button>':''}<button class="pri" data-a="pin">ثبّت واحفظ (Enter)</button><button data-a="see">شوف (O)</button><button data-a="def">الافتراضي</button><button data-a="x">خروج</button>
     <div class="bgBuild"><span class="h">البناء: ضغطة يسار تحط، Shift + يسار تشيل، الزر اليمين مع السحب تلف، Ctrl+Z ترجع</span><span class="bgSz">${[[0.2,'20 سم'],[0.5,'50 سم'],[1,'1 م']].map(([v,n])=>`<button data-sz="${v}" class="${v===0.2?'on':''}">${n}</button>`).join('')}</span>
       <span class="bgMats">${BG_MATS().map(m=>`<button data-m="${m}" title="${esc(MATS[m].n)}" class="${m===1?'on':''}" style="${iconStyle(m)}"></button>`).join('')}</span></div>`,true);
