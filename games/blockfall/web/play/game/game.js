@@ -13615,9 +13615,14 @@ function hubDraw(){ const el=hubEl(), C2=el.querySelector('.dhCont'), D=el.query
     const g=C2.querySelector('.dhGrid'); g.innerHTML=hubTiles(L); hubWireTiles(g); hubDetails(); el.querySelector('.dhS1').textContent=L.length+' عنصر · اضغط مرتين عشان تفتح'; return; }
   if(a==='lib'){ C2.innerHTML=`<div class="dhBar"><b>${title}</b></div>`; for(const id of ['libAsk','libList']){ let n=document.getElementById(id); if(!n){ n=document.createElement('div'); n.id=id; } C2.appendChild(n); } $('#libAsk').hidden=true; LIB_TAB=b; libDraw(); D.innerHTML=`<h3>${title}</h3><p>${{mine:'كل اللي عدّلته أو اخترعته. ارفعه للسحابة، خلّه عام، أو شاركه مع مطور.',others:'المشاريع العامة حق المطورين الثانيين: جرّبها أو انسخها لمكتبتك.',new:'اخترع بلوكة أو وحش من الصفر، وبعدها انحته زي أي مشروع.',team:'عدّلوا مع بعض في نفس الوقت، أو بالتناوب عن طريق السحابة.'}[b]||''}</p>`; el.querySelector('.dhS1').textContent=''; return; }
   if(a==='tools'){ C2.innerHTML=`<div class="dhBar"><b>${title}</b></div><div class="dhPane"></div>`; const P=C2.querySelector('.dhPane'), bt=$('#pDevM .btns');
-    for(const n of [...bt.children]) if(n.id!=='mProj'&&n.id!=='mLib') P.appendChild(n);
+    // copies that press the real buttons (the real ones stay in the developer menu, so redrawing this pane never loses them)
+    { const h=document.createElement('h5'); h.className='dhSub'; h.textContent='خلفيات القوائم'; P.appendChild(h);
+      for(const [k,n] of BGP){ const b=document.createElement('button'); b.className='btn'+(k==='build'?'':' pri'); b.textContent=n; b.onclick=()=>bgEdit(k); P.appendChild(b); }
+      const h2=document.createElement('h5'); h2.className='dhSub'; h2.textContent='أدوات ثانية'; P.appendChild(h2); }
+    for(const n of [...bt.children]){ if(n.id==='mProj'||n.id==='mLib'||n.id==='mDev') continue; const c=document.createElement('button'); c.className='btn'; c.textContent=n.textContent;
+      const fi=n.querySelector&&n.querySelector('input[type=file]'); c.onclick=()=>{ if(fi) fi.click(); else n.click(); }; P.appendChild(c); }
     P.onclick=e=>{ if(e.target.closest('.btn')) closeHub(true); };
-    D.innerHTML='<h3>أدوات المطور</h3><p>خلفية القائمة الرئيسية، جلود المخلوقات وخصائصها، وتصدير كل تعديلاتك في ملف أو استيرادها.</p>'; el.querySelector('.dhS1').textContent=''; } }
+    D.innerHTML='<h3>أدوات المطور</h3><p>كل خلفية لها زر لحالها: تفتح عالم الخلفيات وانت واقف في مكانها، تمشي وتطالع وتضغط «ثبّت واحفظ». وجلود المخلوقات وخصائصها، وتصدير تعديلاتك أو استيرادها.</p>'; el.querySelector('.dhS1').textContent=''; } }
 const hubTiles=L=>L.map(it=>`<div class="dhTile${it.ed?' ed':''}${HUB.sel&&HUB.sel.kind===it.kind&&String(HUB.sel.id)===String(it.id)?' sel':''}" data-id="${esc(it.id)}"><div class="th">${hubThumb(it)}</div><div class="st" style="background:${it.col}"></div><div class="nm" title="${esc(it.name)}">${esc(it.name)}</div><div class="ty">${it.ty}</div></div>`).join('')||'<p style="color:#777;padding:10px">ما فيه شي</p>';
 function hubWireTiles(g){ const L=hubItems(); g.querySelectorAll('.dhTile').forEach(t=>{ const it=L.find(x=>String(x.id)===t.dataset.id); if(!it) return;
   t.onclick=()=>{ HUB.sel=it; g.querySelectorAll('.dhTile').forEach(o=>o.classList.toggle('sel',o===t)); hubDetails(); }; t.ondblclick=()=>hubOpen(it); }); }
@@ -15541,8 +15546,48 @@ function liftTurn(){ const id=remoteLiftId(); if(!id||LA) return; const lb=B(id)
 addEventListener('keydown',e=>{ if(state!=='play'||!REM||e.code!=='KeyR'||e.repeat) return; e.preventDefault(); e.stopImmediatePropagation(); liftTurn(); },true);
 
 // «خلفية القائمة» in the developer menu opens straight onto the backgrounds page
-{ const mb=$('#mDev'); if(mb){ mb.textContent='خلفيات القوائم'; mb.addEventListener('click',()=>{ window.__bgOpen=1; },true); }
-  TICKS.push(()=>{ if(!window.__bgOpen||state!=='play'||!CUR||CUR.id!=='__menu'||introLock()) return; window.__bgOpen=0; setTimeout(()=>{ try{ openMenu(); show('#pMore'); }catch(e){} },400); }); }
+// ---- menu backgrounds, one button each (أدوات المطور): opens the backgrounds world standing where that background is seen
+//      from, with a bar of its own: «ثبّت واحفظ» (P), «شوف» (O), «الافتراضي», «خروج». No going through other pages.
+var BGP=[['top','خلفية القائمة الرئيسية'],['cave','خلفية الإعدادات (الكهف)'],['dirt','خلفية العوالم (منطقة التراب)'],['right','مكان الشخصية'],['left','خلفية طريقة اللعب'],['build','بناء عالم الخلفيات']];
+let BGF=null;
+{ const mb=$('#mDev'); if(mb) mb.textContent='بناء عالم الخلفيات'; }
+function bgEdit(k){ if(busy||!IS_DEV()) return; try{ closeHub(true); }catch(e){} window.__bgK=k;
+  if(started&&CUR&&CUR.id==='__menu'){ window.__bgK=0; try{ if(state!=='play'){ const rb=$('#mResume'); if(rb&&!rb.hidden) rb.click(); } }catch(e){} bgFocus(k); return; }
+  $('#mDev').click(); }
+TICKS.push(()=>{ if(BGF&&!(CUR&&CUR.id==='__menu')) bgClose();
+  if(!window.__bgK||state!=='play'||!CUR||CUR.id!=='__menu'||introLock()) return; const k=window.__bgK; window.__bgK=0; setTimeout(()=>bgFocus(k),300); });
+const bgName=k=>(BGP.find(x=>x[0]===k)||[0,''])[1];
+function bgView(k){ const lay=menuLayout()||{};
+  if(k==='right'&&(DEV.char||lay.char)){ const ch=DEV.char||lay.char; P.x=SPX+ch.p[0]; P.y=ch.p[1]+MO.y*C; P.z=SPZ+ch.p[2]; P.yaw=ch.yaw-Math.PI; P.pitch=-0.15; P.fly=false; }
+  else { const c=k==='top'?devCamNow():(DEV.cams[k]||(lay.cams||{})[k]); if(!c) return;
+    P.x=SPX+c.p[0]; P.y=c.p[1]+MO.y*C-EYE; P.z=SPZ+c.p[2]; const dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2]; P.yaw=Math.atan2(-dx,-dz); P.pitch=Math.atan2(dy,Math.hypot(dx,dz)); P.fly=true; }
+  P.vx=P.vy=P.vz=0; smoothY=P.y; }
+function bgFocus(k){ BGF={k}; let el=document.getElementById('bgBar');
+  if(!el){ el=document.createElement('div'); el.id='bgBar'; el.dir='rtl'; document.body.appendChild(el);
+    const st=document.createElement('style'); st.textContent=`#bgBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:130;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw;
+      background:rgba(18,20,24,.9);border:3px solid #000;padding:8px 12px;font:700 14px var(--body,system-ui);color:#eee}#bgBar b{color:#ffd23a;font-size:16px}#bgBar .h{opacity:.8;font-size:13px}
+      #bgBar button{font:800 14px var(--body,system-ui);background:#3a3f47;color:#fff;border:2px solid #000;padding:6px 12px;cursor:pointer}#bgBar button.pri{background:#2f9a3f}#bgBar button:hover{filter:brightness(1.15)}`; document.head.appendChild(st);
+    el.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b||!BGF) return; e.stopPropagation(); const a=b.dataset.a; if(a==='pin') bgPin(); else if(a==='see') bgSee(); else if(a==='def') bgDef(); else if(a==='x') bgExit(); }); }
+  const build=k==='build';
+  el.innerHTML=`<b>${bgName(k)}</b><span class="h">${build?'ابنِ واكسر براحتك، وبعدين احفظ':k==='right'?'وقف مكان ما تبي الشخصية توقف وطالع اتجاهها':'امشِ وطالع المكان اللي تبيه يطلع ورا القائمة'}</span>
+    <button class="pri" data-a="pin">${build?'احفظ البناء':'ثبّت واحفظ'} (P)</button>${build?'':'<button data-a="see">شوف (O)</button><button data-a="def">الافتراضي</button>'}<button data-a="x">خروج</button>`;
+  el.hidden=false; if(!build) bgView(k); try{ devCamShow(); }catch(e){} toast(bgName(k)+': '+(build?'تقدر تبني الحين':'انت الحين في مكانها')); }
+function bgClose(){ BGF=null; const el=document.getElementById('bgBar'); if(el) el.hidden=true; }
+const bgCamHere=()=>{ const p=camera.position, d=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion); return {p:[p.x-SPX,p.y-MO.y*C,p.z-SPZ],l:[p.x-SPX+d.x*10,p.y-MO.y*C+d.y*10,p.z-SPZ+d.z*10]}; };
+function bgPin(){ const k=BGF&&BGF.k; if(!k) return;
+  if(k==='top') DEV.cam=bgCamHere();
+  else if(k==='right'){ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), ch={p:[P.x-SPX,P.y-MO.y*C,P.z-SPZ],yaw:P.yaw+Math.PI}; DEV.char=ch;
+    DEV.cams.right={p:[ch.p[0]+fx*2.6-fz*0.9,ch.p[1]+1.25,ch.p[2]+fz*2.6+fx*0.9],l:[ch.p[0]-fz*0.5,ch.p[1]+0.9,ch.p[2]+fx*0.5]}; }
+  else if(k!=='build') DEV.cams[k]=bgCamHere();
+  devSave(); try{ MS.applyLayout(menuLayout()); devCamShow(); }catch(e){} toast(k==='build'?'انحفظ عالم الخلفيات':'انحفظت «'+bgName(k)+'» هنا'); }
+function bgDef(){ const k=BGF&&BGF.k; if(!k||k==='build') return; if(k==='top') DEV.cam=MS.defTop; else { DEV.cams[k]=null; if(k==='right') DEV.char=null; } devSave(); try{ MS.applyLayout(menuLayout()); devCamShow(); }catch(e){} bgView(k); toast('رجعت «'+bgName(k)+'» للافتراضي'); }
+function bgSee(){ const k=BGF&&BGF.k; if(!k||k==='build') return; const el=document.getElementById('bgBar'); if(el) el.hidden=true; devPreview(k); }
+function bgExit(){ bgClose(); try{ openMenu(); }catch(e){} setTimeout(()=>{ try{ $('#mExit').click(); }catch(e){} },60); }
+TICKS.push(()=>{ if(BGF&&!PREV&&state==='play'){ const el=document.getElementById('bgBar'); if(el&&el.hidden) el.hidden=false; } });   // back from «شوف»
+addEventListener('keydown',e=>{ if(!BGF||state!=='play'||e.repeat) return; const t=e.target; if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA')) return;
+  if(e.code==='KeyP'){ e.preventDefault(); e.stopImmediatePropagation(); bgPin(); } else if(e.code==='KeyO'&&BGF.k!=='build'){ e.preventDefault(); e.stopImmediatePropagation(); bgSee(); } },true);
+{ const st=document.createElement('style'); st.textContent='#pMore .dvPages{display:none!important}#devHub .dhPane .dhSub{width:100%;margin:10px 0 2px;color:#ffd23a;font:800 14px var(--body,system-ui)}'; document.head.appendChild(st); }
+
 
 
 // ================= developer: the lift editor (المطور ← المشاريع ← الآلات ← الرافع) =================
