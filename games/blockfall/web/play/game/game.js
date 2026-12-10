@@ -382,6 +382,22 @@ mcI('items','جهاز لاسلكي',()=>{ px(18,1,rgb(0x2a2c2f),2,9); px(18,1,rg
 const ROCKLOOK={'أنديزيت':{bx:2,by:2,shades:[0.78,0.88,0.97,1.06,1.16]},'ديوريت':{bx:1,by:1,speck:[[0x7a7a7c,26],[0x5e5e60,10]],shades:[0.9,0.95,1,1.04,1.07]},'جرانيت':{bx:1,by:1,speck:[[0x6e4234,22],[0xc49a8a,18]]},'ديب سليت':{bx:3,by:0,shades:[0.7,0.84,0.96,1.06,1.18]},'توف':{bx:1,by:1,speck:[[0x4e4e46,20],[0x8e8e84,14]]},'كالسايت':{bx:1,by:1,shades:[0.92,0.96,1,1.03,1.06]},'بازلت':{bx:0,by:3,shades:[0.72,0.86,0.97,1.08,1.2]},'حجر أسود':{bx:1,by:1,shades:[0.7,0.85,0.97,1.1,1.25],speck:[[0x4a3a5a,8]]}};
 for(const [n,h] of [['أنديزيت',0x8a8a8c],['ديوريت',0xcfcfcf],['جرانيت',0x9a6a58],['ديب سليت',0x4a4a50],['توف',0x6c6c64],['كالسايت',0xe2e2de],['بازلت',0x4a4a50],['حجر أسود',0x2a2630]]){
   mcB('stone',n,tStone(h,ROCKLOOK[n]),null,null,Object.assign({hard:2.4},ROCK)); mcB('stone',n+' مصقول',tPolished(h),null,null,Object.assign({hard:2.4},ROCK)); }
+// roads (00.01.08): real asphalt (fine dark aggregate, a few pale stones, worn patches), its painted lines, a packed dirt road
+// and a paved road. Tyres grip asphalt best (see roadGrip).
+const tAsph=(h,o={})=>()=>{ noise(h,.22); for(let i=0;i<70;i++){ const x=rr()*TSL|0,y=rr()*TSL|0, c=rr(); px(x,y,rgb(c<.55?mix(h,0xffffff,.28):c<.8?mix(h,0,.35):mix(h,0x9a8f80,.45)),1,1); }
+  for(let i=0;i<5;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(mix(h,0xffffff,.12)),3+(rr()*4|0),2);
+  if(o.crack){ for(let k=0;k<2;k++){ let x=rr()*TSL|0,y=rr()*TSL|0; for(let j=0;j<14;j++){ px(x,y,rgb(mix(h,0,.55))); x=(x+((rr()*3|0)-1)+TSL)%TSL; y=(y+1)%TSL; } } }
+  if(o.line){ const c=o.line, y0=o.dbl?10:13, w=o.dbl?3:6, n=o.dash?TSL/2:TSL; const paint=yy=>{ for(let x=0;x<n;x++) for(let y=yy;y<yy+w;y++) if(rr()>.06) px(x,y,rgb(c,.92+rr()*.12)); };
+    paint(y0); if(o.dbl) paint(y0+w+3); } };
+const tAsphSide=h=>()=>{ noise(mix(h,0x6a5a48,.25),.2,2); px(0,0,rgb(h,.95),TSL,6); for(let i=0;i<20;i++) px(rr()*TSL|0,6+rr()*26|0,rgb(0x9a8a74),2,2); };
+mcB('stone','طريق اسفلت',tAsph(0x2c2d30),tAsphSide(0x2c2d30),null,Object.assign({hard:2.2},ROCK));
+mcB('stone','طريق اسفلت قديم',tAsph(0x4a4b4e,{crack:1}),tAsphSide(0x4a4b4e),null,Object.assign({hard:2.2},ROCK));
+mcB('stone','طريق اسفلت خط أبيض',tAsph(0x2c2d30,{line:0xeeeeea}),tAsphSide(0x2c2d30),null,Object.assign({hard:2.2},ROCK));
+mcB('stone','طريق اسفلت خط أبيض متقطع',tAsph(0x2c2d30,{line:0xeeeeea,dash:1}),tAsphSide(0x2c2d30),null,Object.assign({hard:2.2},ROCK));
+mcB('stone','طريق اسفلت خط أصفر',tAsph(0x2c2d30,{line:0xf0c21a}),tAsphSide(0x2c2d30),null,Object.assign({hard:2.2},ROCK));
+mcB('stone','طريق اسفلت خطين أصفر',tAsph(0x2c2d30,{line:0xf0c21a,dbl:1}),tAsphSide(0x2c2d30),null,Object.assign({hard:2.2},ROCK));
+mcB('stone','طريق تراب',()=>{ noise(0x8a6a48,.2,2); for(const y0 of [5,21]) for(let y=y0;y<y0+6;y++) for(let x=0;x<TSL;x++) if(rr()<.7) px(x,y,rgb(0x6e5236,.9+rr()*.15)); for(let i=0;i<26;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(rr()<.5?0xa89478:0x5a4430),2,2); },null,()=>realDirt(3),Object.assign({hard:0.6},DIG));
+mcB('stone','طريق مرصّف',()=>{ px(0,0,rgb(0x5a5a5c),TSL,TSL); for(let r=0;r<4;r++){ const off=r%2?4:0; for(let c=-1;c<4;c++){ const x0=c*8+off, f=.85+rr()*.3, col=rr()<.18?0x8a6a5a:0x9a9a9c; for(let y=r*8+1;y<r*8+8;y++) for(let x=x0+1;x<x0+8;x++) if(x>=0&&x<TSL) px(x,y,rgb(col,f*(1+(rr()-.5)*.08))); } } },null,null,Object.assign({hard:2},ROCK));
 mcB('stone','حجر أملس',tSmooth(0xa0a0a2),null,null,Object.assign({hard:2.6},ROCK));
 mcB('stone','حجر مرصوف طحلبي',mcCobble(0x7a7a7c,true),null,null,Object.assign({hard:2.6},ROCK));
 mcB('stone','طوب حجري',tBricks(0x8a8a8c,0x5a5a5c),null,null,Object.assign({hard:2.6},ROCK));
@@ -15591,8 +15607,8 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
     addF(new THREE.Vector3(0,N,0),cp);
     // the tyre: its heading (front wheels steer), the ground speed under it, and how hard it can push
     let fw=fwd.clone(); if(w.front) fw.applyAxisAngle(up,-v.steer*0.5); fw.y=0; if(fw.lengthSq()<1e-6) continue; fw.normalize(); const sw=new THREE.Vector3(-fw.z,0,fw.x);
-    const vp=R.vel.clone().add(R.w.clone().cross(cp.clone().sub(R.cw))), vl=vp.dot(fw), vs=vp.dot(sw), mu=(w.mu||1.05)*N, mw=m/R.nW;
-    let Fl=FdW; if(brake){ Fl=-clamp(vl*mw/h*0.5,mu*0.95); } else if(!FdW){ Fl=-clamp(vl*mw/h*0.12,0.018*N+(ctl?0:0.04*N)); }   // brakes / rolling resistance (and parking when nobody drives)
+    const vp=R.vel.clone().add(R.w.clone().cross(cp.clone().sub(R.cw))), vl=vp.dot(fw), vs=vp.dot(sw), GQ=roadGrip(hub.x,g,hub.z,w), mu=(w.mu||1.05)*N*GQ[0], mw=m/R.nW;
+    let Fl=FdW; if(brake){ Fl=-clamp(vl*mw/h*0.5,mu*0.95); } else if(!FdW){ Fl=-clamp(vl*mw/h*0.12,0.018*N*GQ[1]+(ctl?0:0.04*N)); }   // brakes / rolling resistance (and parking when nobody drives)
     let Fy=-clamp(vs*Math.min(mw/h*0.5,8*N/(Math.abs(vl)+1)),mu);
     const tot=Math.hypot(Fl,Fy); if(tot>mu){ Fl*=mu/tot; Fy*=mu/tot; w.slip=tot/mu; } else w.slip=0;   // the friction circle: drive and cornering share the grip
     addF(fw.clone().multiplyScalar(Fl).add(sw.clone().multiplyScalar(Fy)),cp); w.vl=vl; }
@@ -15632,6 +15648,16 @@ function rbMobs(v){ const R=v.rb; if(!R||typeof SHEEP==='undefined'||!SHEEP.leng
     if(hitSp>2.2&&now-(sh._vh||0)>0.4){ sh._vh=now; const d=new THREE.Vector3(pv.x,0.35,pv.z).normalize(); try{ gunHitMob(sh,hitSp*hitSp*2,d,new THREE.Vector3(sh.x,sh.y+0.8,sh.z),false); }catch(e){}
       sh.kx=(sh.kx||0)+pv.x*0.6; sh.kz=(sh.kz||0)+pv.z*0.6; sh.vy=Math.max(sh.vy||0,1.5+hitSp*0.15); R.vel.multiplyScalar(Math.max(0.85,1-60/Math.max(200,v.mass))); try{ snd.clank&&snd.clank(); }catch(e){} } } }
 // a hard knock: a tree trunk it hits breaks and the tree falls; a hard enough crash breaks a small piece off the vehicle
+// what the tyre stands on decides its grip [grip, rolling resistance]: asphalt holds best, then paving and concrete,
+// a dirt road, dirt, grass, gravel and sand, and snow and ice are slippery
+const ROADG=(()=>{ const G={}; const set=(names,g,r)=>{ for(const n of names){ const id=typeof n==='number'?n:MCI(n); if(id) G[id]=[g,r]; } };
+  set(['طريق اسفلت','طريق اسفلت خط أبيض','طريق اسفلت خط أبيض متقطع','طريق اسفلت خط أصفر','طريق اسفلت خطين أصفر'],1.22,1); set(['طريق اسفلت قديم'],1.12,1.05);
+  set(['طريق مرصّف',8,9,10,19,3],1.02,1.05); set([23,24],1.15,1); set(['طريق تراب'],.86,1.3); set([2,20],.78,1.5); set([1,13],.72,1.7);
+  set(['حصى',GRAVEL],.66,1.9); set([4,'رمل أحمر'],.55,3.2); set([SNOWB,'ثلج'],.42,2); set(['جليد','جليد مضغوط','جليد أزرق'],.16,.8); set(['طين مبلل','طين'],.5,2.4); set([7,5],.9,1.1);
+  return G; })();
+function roadGrip(x,y,z,w){ const cx=Math.floor(x/C), cy=Math.floor((y-0.02)/C), cz=Math.floor(z/C), k=cx*73856093^cy*19349663^cz*83492791; if(w&&w._gk===k) return w._gq;
+  let q=[.9,1.2]; if(cy>=0&&cy<HC){ const id=getId(cx,cy,cz), b=id&&B(rid(id)); if(b&&ROADG[b.m]) q=ROADG[b.m]; else if(b) q=[.95,1.1]; } else q=[.85,1.3];
+  if(w){ w._gk=k; w._gq=q; } return q; }
 function rbLogAt(p){ const cy=Math.floor(p.y/C); if(cy<0||cy>=HC) return null; const id=getId(Math.floor(p.x/C),cy,Math.floor(p.z/C)), b=id&&B(rid(id)); return b&&(b.m===5||b.m===STUMP)?b:null; }
 // the trunk blocks it went through: knocked out, the tree falls; the car loses a little speed for each
 function rbFell(v,L){ const R=v.rb; let n=0; for(const b of L){ if(B(b.id)!==b) continue; n++; removeBlock(b.id); try{ debrisBurst(b,new THREE.Vector3((b.x+b.s/2)*C,(b.y+b.s/2)*C,(b.z+b.s/2)*C)); }catch(e){} }
