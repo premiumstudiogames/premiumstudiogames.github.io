@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ar" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>Premium Games</title>
+<style>
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;background:#000;overflow:hidden;cursor:default;user-select:none}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9vh;font-family:"Segoe UI",Tahoma,sans-serif;transition:opacity 1s}
+  body.out{opacity:0}
+  .a{opacity:0;transform:translateY(10px);transition:opacity .9s,transform .9s}
+  body.s1 .main,body.s2 .row{opacity:1;transform:none}
+  .main{display:flex;flex-direction:column;align-items:center;gap:18px}
+  .mark{height:clamp(64px,11vh,104px);padding:0 .28em;display:inline-flex;align-items:center;background:#000;border:2px solid #3a3a3a;border-radius:12px;font:700 clamp(48px,8.4vh,80px)/1 "Segoe UI",sans-serif;letter-spacing:-.01em}
+  .mark i{font-style:normal;color:#fff}.mark i+i{color:#ffcc1f}
+  .word{font:700 clamp(20px,3.4vh,32px) "Segoe UI",sans-serif;letter-spacing:.32em;color:#eaeaea;padding-left:.32em}
+  .word span{color:#d9b25f}
+  .row{display:flex;align-items:center;gap:clamp(22px,4vw,56px)}
+  .it{display:flex;align-items:center;gap:10px}
+  .it b{display:block;font:700 13px "Segoe UI",sans-serif;letter-spacing:.2em;color:#e4e4e4}
+  .it small{display:block;margin-top:3px;font:500 11px Tahoma,sans-serif;color:#b9a06a;direction:rtl;text-align:left}
+  .pe{width:30px;height:30px;border-radius:8px;background:linear-gradient(#0a84ff,#003c96);display:grid;place-items:center;font:800 13px "Segoe UI",sans-serif;color:#fff}
+  .sep{width:1px;height:30px;background:#2c2c2c}
+  .it .pe+div b span{color:#5aa9ff}
+</style>
+</head>
+<body>
+  <div class="main a">
+    <span class="mark"><i>P</i><i>G</i></span>
+    <div class="word">PREMIUM <span>GAMES</span></div>
+  </div>
+  <div class="row a">
+    <div class="it">
+      <svg viewBox="0 0 64 72" width="28" height="32"><path d="M32 3 L59 13 V35 C59 52 47 63 32 69 C17 63 5 52 5 35 V13 Z" fill="#0d0d0f" stroke="#d9b25f" stroke-width="4"/><path d="M47 24 C41 15 26 15 20 25 C16 32 17 41 22 48 L27 55 L29 45 C25 41 25 34 29 30 C33 27 38 28 41 31 L50 31 C52 31 52 28 50 27 Z" fill="#e9e9e9"/><path d="M41 31 L50 31 L44 36 Z" fill="#d9b25f"/><circle cx="35" cy="26" r="2.6" fill="#0d0d0f"/></svg>
+      <div><b>FALCON</b><small>محمي بنظام فالكون</small></div>
+    </div>
+    <i class="sep"></i>
+    <div class="it"><span class="pe">PE</span><div><b>PREMIUM <span>ENGINE</span></b></div></div>
+    <i class="sep"></i>
+    <div class="it">
+      <svg viewBox="0 0 40 40" width="30" height="30"><g transform="translate(20 20)"><ellipse rx="5.2" ry="10" cy="-8.5" fill="#c9374a"/><ellipse rx="5.2" ry="10" cy="-8.5" fill="#d9475a" transform="rotate(72)"/><ellipse rx="5.2" ry="10" cy="-8.5" fill="#c9374a" transform="rotate(144)"/><ellipse rx="5.2" ry="10" cy="-8.5" fill="#d9475a" transform="rotate(216)"/><ellipse rx="5.2" ry="10" cy="-8.5" fill="#c9374a" transform="rotate(288)"/><circle r="4.6" fill="#ffcc1f"/></g></svg>
+      <div><b>FLOWERS</b><small>مجموعة فلاورز القابضة</small></div>
+    </div>
+  </div>
+<script>
+  setTimeout(() => document.body.classList.add('s1'), 150);
+  setTimeout(() => document.body.classList.add('s2'), 900);
+  // the app fades it out when the store is ready (at least ~3.5 s)
+  window.addEventListener('message', e => { if (e.data === 'out') document.body.classList.add('out'); });
+</script>
+</body>
+</html>

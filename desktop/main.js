@@ -12,6 +12,10 @@ const SITE = 'https://premiumstudiogames.github.io/';
 const SITE_ORIGIN = new URL(SITE).origin;
 const VERSION_LABEL = app.getVersion().split('.').map(n => n.padStart(2, '0')).join('.');
 const ICON = path.join(__dirname, 'build', 'icon.ico');
+// Falcon 🦅: the installed app refuses to run with debugging / remote-control switches (its fuses already turn off
+// running as plain Node, NODE_OPTIONS and --inspect; this catches Chromium's own remote debugging)
+if (app.isPackaged && process.argv.some(x => /^--(remote-debugging-port|remote-debugging-pipe|inspect|inspect-brk|js-flags)/.test(x))) {
+  try { require('electron').dialog.showErrorBox('Falcon', 'Premium Games ما يشتغل مع أدوات التصحيح أو التحكم عن بعد.'); } catch (e) {} app.exit(3); }
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'psgame',
@@ -135,6 +139,12 @@ function writePgeAccount(game) {
 
 /* ---------------- windows ---------------- */
 let mainWin = null;
+let bootDone = false;
+function bootScreen() {
+  try { const { screen } = require('electron'), wa = screen.getPrimaryDisplay().workAreaSize;
+    const w = new BrowserWindow({ width: Math.min(1100, wa.width), height: Math.min(620, wa.height), center: true, frame: false, resizable: false, show: false, backgroundColor: '#000000', title: 'Premium Games', icon: ICON, skipTaskbar: false,
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    w.loadFile(path.join(__dirname, 'boot.html')); w.once('ready-to-show', () => { if (!w.isDestroyed()) w.show(); }); return w; } catch (e) { return null; } }
 const gameWins = new Map();
 
 function isTrusted(frameUrl) {
@@ -159,7 +169,13 @@ function createMain(hash, query) {
     backgroundColor: '#0a0d14', title: 'Premium Games', icon: ICON, autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
   });
-  mainWin.once('ready-to-show', () => { if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); });
+  // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
+  // first, the first time the store opens after the app starts; it fades out once the store is ready (at least ~3.5 s)
+  const bootW = bootDone ? null : bootScreen(); bootDone = true; const t0 = Date.now(); let readyMain = false;
+  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); };
+  mainWin.once('ready-to-show', () => { readyMain = true; if (!bootW) { showMain(); return; }
+    setTimeout(() => { try { bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); setTimeout(() => { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 3500 - (Date.now() - t0))); });
+  if (bootW) setTimeout(() => { if (!readyMain) { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); } }, 15000);
   const saveWin = () => { try { if (!mainWin || mainWin.isDestroyed() || mainWin.isMinimized()) return; const b = mainWin.getNormalBounds();
     fs.writeFileSync(WF, JSON.stringify({ x: b.x, y: b.y, w: b.width, h: b.height, max: mainWin.isMaximized() })); } catch (e) {} };
   mainWin.on('resize', saveWin); mainWin.on('move', saveWin); mainWin.on('maximize', saveWin); mainWin.on('unmaximize', saveWin);
