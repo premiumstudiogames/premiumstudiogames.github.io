@@ -2,6 +2,24 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.10",
+   "engine": "00.20.05",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "63b96b09c63625299bd16e22fe2add3f6cd7a12a6f847d9469d5cf022eeaa3e4",
+   "size": 42908779,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.10/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-10",
+   "notes": [
+    "صلّحنا طيران السيارات من جذوره: سطر في حساب التصادم كان معطّل من 00.01.05، فلما يلمس جسم السيارة أي بلوك كانت تغوص في الأرض وبعدها تنطلق للسماء",
+    "الاصطدام بالجدار أو المبنى صار واقعي: السيارة توقف مكانها بدون ما ترتد بعيد أو تطلع فوق الجدار أو تلف",
+    "أي خطوة فيزياء تطلع غلط تنلغى فوراً بدل ما ترمي السيارة",
+    "رجع تلميح عصا التحكم في أجهزة اللمس"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.09",
    "engine": "00.20.05",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
