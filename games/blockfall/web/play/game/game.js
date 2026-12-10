@@ -4361,7 +4361,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.09';
+const NET_VER='00.01.10';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -8805,7 +8805,8 @@ let INTRO=0, introNext=false, introPend=false; const INTRO_T=2.2; const introLoc
 function startPlay(){ if(islGate()) return; if(!$('#islOv').hidden) islHide(); $('#bigLogo').classList.add('off'); if(introNext){ introPend=true; introNext=false; } setTimeout(()=>{ try{ deliverStash(); }catch(e){} },800); if(coarse){ try{ const el=document.documentElement; const p=el.requestFullscreen?el.requestFullscreen({navigationUI:'hide'}):null; if(p&&p.then) p.then(()=>{ try{ screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{}); }catch(e){} }).catch(()=>{}); }catch(e){} } clearTimeout(keysT); $('#keys').style.opacity=1; keysT=setTimeout(()=>{ $('#keys').style.opacity=0; },10000);
   state='play'; started=true; $('#menu').hidden=true; $('#hud').hidden=false; syncHud(); syncDev();
   setTimeout(()=>{ try{ prewarmBag(); }catch(e){} },1200);
-  if(!settings.loreSeen&&!(CUR&&CUR.id&&CUR.id.startsWith('__'))){ $('#lore').hidden=false; } else if(!coarse) lockReq();   // (never in the editing worlds) if(coarse) $('#joyHint').hidden=false;
+  if(!settings.loreSeen&&!(CUR&&CUR.id&&CUR.id.startsWith('__'))){ $('#lore').hidden=false; } else if(!coarse) lockReq();   // (never in the editing worlds)
+  if(coarse) $('#joyHint').hidden=false;
   last=performance.now();
 }
 function loreClose(){ if($('#lore').hidden) return; $('#lore').hidden=true; settings.loreSeen=true; saveSettings(); if(!coarse&&state==='play') lockReq(); }
@@ -15734,7 +15735,11 @@ function rbVehicle(v,dt,ctl){ if(!v.rb) rbInit(v); const R=v.rb, m=v.mass;
   const Fdrive=rbDrive(v,ctl,vabs); const driven=v.wheels.length||1;
   // fixed 1/120 s steps (the same physics at any frame rate); the drawn car sits between the last two steps (no judder)
   let contacts=R.lastC||0; R.acc=Math.min(0.1,(R.acc||0)+dt); if(!R.pcw){ R.pcw=R.cw.clone(); R.pq=R.q.clone(); }
-  while(R.acc>=RBH){ R.pcw.copy(R.cw); R.pq.copy(R.q); contacts=rbSub(v,RBH,Fdrive/driven,brake,ctl); R.acc-=RBH; } R.lastC=contacts; try{ rbMobs(v); }catch(e){ console.warn('rbMobs',e); }
+  while(R.acc>=RBH){ R.pcw.copy(R.cw); R.pq.copy(R.q); const v0=R.vel.clone(), w0=R.w.clone();
+    try{ contacts=rbSub(v,RBH,Fdrive/driven,brake,ctl); }catch(e){ if(!R.errSaid){ R.errSaid=1; console.error('vehicle physics',e); } R.cw.copy(R.pcw); R.q.copy(R.pq); R.vel.copy(v0).multiplyScalar(0.5); R.w.set(0,0,0); }
+    // a step that went wrong (not a number, or a jump no car can make) is undone instead of throwing the car away
+    if(!Number.isFinite(R.cw.x+R.cw.y+R.cw.z+R.vel.x+R.vel.y+R.vel.z+R.q.w)||R.vel.length()>Math.max(160,v0.length()+25)){ R.cw.copy(R.pcw); R.q.copy(R.pq); R.vel.copy(v0); R.w.copy(w0).multiplyScalar(0.5); }
+    R.acc-=RBH; } R.lastC=contacts; try{ rbMobs(v); }catch(e){ console.warn('rbMobs',e); }
   if(R.brk&&R.brk.size){ const L=[...R.brk]; R.brk=null; rbFell(v,L); const T=R.tree; R.tree=null; if(T&&T.vn>5.5) R.hit=T; }
   if(R.hit){ const H_=R.hit; R.hit=null; try{ rbImpact(v,H_); }catch(e){ console.warn(e); } }
   if(!v.rb){ rbInit(v); rbPose(v); return; }   // a piece broke off: the body was re-measured
@@ -15769,16 +15774,30 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
   R.cw.add(R.vel.clone().multiplyScalar(h));
   { const wq=new THREE.Quaternion(R.w.x*h*0.5,R.w.y*h*0.5,R.w.z*h*0.5,0).multiply(q); q.x+=wq.x; q.y+=wq.y; q.z+=wq.z; q.w+=wq.w; q.normalize(); }
   // the blocks against the world: pushed out, the push turns the body, with friction
-  const pos2=R.cw.clone().sub(R.com.clone().applyQuaternion(q)), Ii2=rbInvI(v,q); let push=new THREE.Vector3();
+  const pos2=R.cw.clone().sub(R.com.clone().applyQuaternion(q)), Ii2=rbInvI(v,q); let push=new THREE.Vector3(); const vIn=R.vel.clone(), nSide=new THREE.Vector3(), sideP=new THREE.Vector3(); let sideK=0;
   for(const P_ of R.pts){ const p=new THREE.Vector3(P_[0],P_[1],P_[2]).applyQuaternion(q).add(pos2); if(!rbSolid(p.x,p.y,p.z)) continue;
-    { const lb=rbLogAt(p); if(lb&&((R.brk&&R.brk.has(lb))||R.vel.length()>3)){ if(!R.brk) R.brk=new Set(); if(!R.brk.has(lb)){ R.brk.add(lb); if(!R.tree) R.tree={p:p.clone(),loc:P_,vn:R.vel.length(),n:R.vel.clone().setY(0).normalize().negate()}; } continue; } }   // a trunk it drives into at speed gives way (no bounce, no flip) const nb=rbPush(p.x,p.y,p.z,R.vel), nrm=new THREE.Vector3(nb[0],nb[1],nb[2]), depth=nb[3];
-    const r=p.clone().sub(R.cw), vp=R.vel.clone().add(R.w.clone().cross(r)), vn=vp.dot(nrm); contacts++;
-    if(vn<0){ const rn=r.clone().cross(nrm), den=1/m+rn.clone().applyMatrix3(Ii2).cross(r).dot(nrm), J=-(1+0.12)*vn/den;
+    { const lb=rbLogAt(p); if(lb&&((R.brk&&R.brk.has(lb))||R.vel.length()>3)){ if(!R.brk) R.brk=new Set(); if(!R.brk.has(lb)){ R.brk.add(lb); if(!R.tree) R.tree={p:p.clone(),loc:P_,vn:R.vel.length(),n:R.vel.clone().setY(0).normalize().negate()}; } continue; } }   // a trunk it drives into at speed gives way (no bounce, no flip)
+    const nb=rbPush(p.x,p.y,p.z,R.vel), nrm=new THREE.Vector3(nb[0],nb[1],nb[2]), depth=nb[3];
+    const r0=p.clone().sub(R.cw), vp=R.vel.clone().add(R.w.clone().cross(r0)), vn=vp.dot(nrm); contacts++;
+    // a knock from the side or the front (a wall, a building): a car's body gives (it crumples) instead of acting like a
+    // stiff pole — hardly any bounce, and the blow acts near the height of its weight, so it doesn't tip up and climb
+    const side=Math.abs(nrm.y)<0.5, r=r0;
+    if(side){ if(vn<0){ nSide.add(nrm); sideP.add(p); sideK++; if(-vn>2.5&&(!R.hit||-vn>R.hit.vn)) R.hit={p:p.clone(),loc:P_,vn:-vn,n:nrm.clone()}; } }   // all the side knocks of this step act together, below
+    else if(vn<0){ const rn=r.clone().cross(nrm), den=1/m+rn.clone().applyMatrix3(Ii2).cross(r).dot(nrm), J=-(1+0.12)*vn/den;
       if(-vn>2.5&&(!R.hit||-vn>R.hit.vn)) R.hit={p:p.clone(),loc:P_,vn:-vn,n:nrm.clone()};   // the hardest knock of this frame (trees, damage)
       R.vel.add(nrm.clone().multiplyScalar(J/m)); R.w.add(rn.applyMatrix3(Ii2).multiplyScalar(J));
       const vt=vp.clone().sub(nrm.clone().multiplyScalar(vn)), vtl=vt.length(); if(vtl>1e-4){ const tdir=vt.multiplyScalar(-1/vtl), rt=r.clone().cross(tdir), dt2=1/m+rt.clone().applyMatrix3(Ii2).cross(r).dot(tdir), Jt=Math.min(vtl/dt2,0.6*J);
         R.vel.add(tdir.clone().multiplyScalar(Jt/m)); R.w.add(rt.applyMatrix3(Ii2).multiplyScalar(Jt)); } }
     const want=nrm.multiplyScalar(Math.min(depth,0.25)); if(Math.abs(want.x)>Math.abs(push.x)) push.x=want.x; if(Math.abs(want.y)>Math.abs(push.y)) push.y=want.y; if(Math.abs(want.z)>Math.abs(push.z)) push.z=want.z; }
+  // many points of the body hit the same wall in one step: together they must not throw it back (a crash stops a car)
+  // one impulse at the middle of where it touched: the speed into the wall is taken away (a crash stops it, hardly any
+  // bounce), the blow acts near the height of its weight (it doesn't tip up and climb), and it scrapes along with friction
+  if(sideK&&nSide.lengthSq()>1e-6){ nSide.y=0; if(nSide.lengthSq()>1e-6){ nSide.normalize(); const P=sideP.multiplyScalar(1/sideK), r0=P.clone().sub(R.cw), r=r0.clone().setY(r0.y*0.25);
+    const vp=R.vel.clone().add(R.w.clone().cross(r0)), vn=vp.dot(nSide);
+    if(vn<0){ const e=-vn>4?0.03:0.12, rn=r.clone().cross(nSide), den=1/m+rn.clone().applyMatrix3(Ii2).cross(r).dot(nSide), J=-(1+e)*vn/den;
+      R.vel.addScaledVector(nSide,J/m); R.w.add(rn.applyMatrix3(Ii2).multiplyScalar(J*0.5));
+      const vt=vp.clone().addScaledVector(nSide,-vn); vt.y=0; const vtl=vt.length(); if(vtl>1e-4){ const Jt=Math.min(vtl*m*0.5,0.35*J); R.vel.addScaledVector(vt,-Jt/(vtl*m)); } }
+    const away=R.vel.dot(nSide), ok=0.05*Math.max(0,-vIn.dot(nSide))+0.3; if(away>ok) R.vel.addScaledVector(nSide,ok-away); } }
   push.multiplyScalar(0.7); if(push.y>0.03) push.y=0.03; R.cw.add(push);   // never popped up more than 3 cm a step (no launching)
   // other vehicles: a body inside another one is pushed out sideways and loses that speed
   if(vehicles.length>1){ for(const o of vehicles){ if(o===v||Math.hypot(o.pos.x-pos2.x,o.pos.z-pos2.z)>o.rad+v.rad) continue; for(const b of v.hull){ if(b.round) continue; const p=new THREE.Vector3(b.lc[0],b.lc[1],b.lc[2]).applyQuaternion(q).add(pos2), hh=b.s*C/2*0.8;
