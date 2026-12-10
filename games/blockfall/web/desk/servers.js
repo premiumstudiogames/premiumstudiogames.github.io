@@ -33,10 +33,13 @@ module.exports = function setup(ipcMain, ctx) {
   // the Premium Games account: the file it writes for this game when it starts it, else (the game started on its own,
   // from its own shortcut) the one Premium Games keeps for itself — so you're signed in either way
   const PS_USER = process.env.APPDATA ? path.join(process.env.APPDATA, 'Premium Studio', 'ps-user.json') : '';
-  function rawAccount() { const a = rd(ACC_FILE); if (a && a.username) return a;
+  function rawAccount0() { const a = rd(ACC_FILE); if (a && a.username) return a;
     const u = PS_USER ? rd(PS_USER) : null; if (!u || !u.username) return a || null;
     const o = u.owned || {}; const eds = [...new Set([...(o.blockfall || []), ...(o['blockfall-pge'] || [])])].filter(e => e !== 'dev');
     return { ...u, owned: { ...o, blockfall: eds }, source: 'premium-studio' }; }
+  // Falcon (sealed builds): what the player owns comes from the online check, never from the file
+  function rawAccount() { const a = rawAccount0(); if (!a || !ctx.ticket) return a;
+    return { ...a, owned: ctx.ticket.owned({ uid: a.uid || a.localId || '', refresh: a.refreshToken || a.refresh_token || a.refresh || '', idToken: a.idToken || '', exp: +a.exp || 0 }) }; }
   function account() {
     const p = rawAccount() || {}, own = {};   // the account always comes from the Premium Games app
     const username = String(p.username || own.username || '').slice(0, 20), name = String(p.name || own.name || p.username || '').slice(0, 32);

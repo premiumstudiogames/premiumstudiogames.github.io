@@ -8516,10 +8516,23 @@ function netHostUI(){ const on=NET.role==='host', i=NET.info; $('#hForm').hidden
   for(const p of list){ const r=document.createElement('div'); r.className='netRow'; r.innerHTML='<b></b><button class="btn bad">طرد</button>'; r.querySelector('b').textContent=p.name; r.querySelector('button').onclick=()=>{ try{ NETX.send(p.id,JSON.stringify({t:'deny',why:'طردك صاحب اللعبة'})); NETX.kick(p.id,'طردك صاحب اللعبة'); }catch(e){} }; L.appendChild(r); }
   $('#hCount').textContent=`${list.length+1} / ${NET.max}`; }
 function psVerifier(){ try{ const T=window.TVDESK&&window.TVDESK.ps; return T&&T.verify?(tok,name)=>T.verify(tok,name):null; }catch(e){ return null; } }
+// ---- Falcon 🦅 referee (the host): a player who moves faster than the game allows, teleports over and over, or floods the
+// host with messages is warned in the log; three strikes in a minute and Falcon sends them out. Survival worlds only
+// (creative has flying and free movement); vehicles get their own speed.
+function falconKick(p,why){ console.warn('[falcon] '+p.name+': '+why); try{ NETX.send(p.id,JSON.stringify({t:'deny',why:'🦅 فالكون: '+why})); NETX.kick(p.id,'falcon'); }catch(e){} netSys(`🦅 فالكون طلّع ${p.name}: ${why}`); }
+function falconStrike(p,why,msg){ const now=performance.now(), R=p.fr||(p.fr={h:[],tp:[],st:[]}); R.st=R.st.filter(t=>now-t<60000); R.st.push(now); console.warn('[falcon] strike '+R.st.length+' '+p.name+': '+why); if(R.st.length>=3&&!p.frOut){ p.frOut=1; falconKick(p,msg); } }
+function falconFlood(p){ const now=performance.now(), F=p.ff||(p.ff={t:now,n:0}); if(now-F.t>1000){ F.t=now; F.n=0; } if(++F.n>400){ if(F.n===401) falconStrike(p,'flood','رسائل كثيرة مرة (أداة غش)'); return false; } return true; }
+function falconRef(p,s){ if(!s.slice(0,5).every(Number.isFinite)||Math.abs(s[0])>1e7||Math.abs(s[2])>1e7||Math.abs(s[1])>1e5) return false;
+  if(!CUR||CUR.mode!=='s') return true;
+  const now=performance.now(), R=p.fr||(p.fr={h:[],tp:[],st:[]}), veh=s[5]?1:0;
+  if(p.s&&Math.hypot(s[0]-p.s[0],s[2]-p.s[2])>120){ R.tp=R.tp.filter(t=>now-t<20000); R.tp.push(now); R.h=[]; if(R.tp.length>4){ R.tp=[]; falconStrike(p,'teleports','انتقال متكرر غير طبيعي'); } }
+  R.h.push([now,s[0],s[2],veh]); while(R.h.length>2&&now-R.h[1][0]>1500) R.h.shift();
+  const a=R.h[0], T=(now-a[0])/1000; if(T>=1.5){ const d=Math.hypot(s[0]-a[1],s[2]-a[2]), lim=((veh||a[3])?400:22)*T+8; if(d>lim){ R.h=[[now,s[0],s[2],veh]]; falconStrike(p,'speed '+(d/T).toFixed(0)+' m/s','سرعة حركة غير طبيعية'); } }
+  return true; }
 function netOnHostEv(ev){ if(NET.role!=='host') return;
   if(ev.ev==='join'){ NET.peers.set(ev.id,{id:ev.id,ip:ev.ip,ok:false,name:'…'}); return; }
   if(ev.ev==='leave'){ const p=NET.peers.get(ev.id); if(!p) return; NET.peers.delete(ev.id); netPeerDrop(p); if(p.ok){ netAll({t:'pl',id:ev.id}); netSys(`${p.name} طلع`); } netHostUI(); return; }
-  if(ev.ev!=='msg') return; const p=NET.peers.get(ev.from); if(!p) return; let d; try{ d=JSON.parse(ev.d); }catch(e){ return; } if(!d||typeof d!=='object') return;
+  if(ev.ev!=='msg') return; const p=NET.peers.get(ev.from); if(!p) return; let d; try{ d=JSON.parse(ev.d); }catch(e){ return; } if(!d||typeof d!=='object') return; if(p.ok&&!falconFlood(p)) return;
   if(!p.ok){ if(d.t!=='hello') return;
     const deny=why=>{ try{ NETX.send(ev.from,JSON.stringify({t:'deny',why})); NETX.kick(ev.from,why); }catch(e){} };
     // every player must prove their Premium Studio account: the host checks the sign-in token with Google and that the username is theirs
@@ -8538,7 +8551,7 @@ function netOnHostEv(ev){ if(NET.role!=='host') return;
       wr:saveWires(), el:window.__saveElec?__saveElec():null, vs:vehicles.map(vPack),
       players:[...(window.__HL?[]:[{id:0,name:netNick(),char:settings.char,s:netMyState()}]),...[...NET.peers.values()].filter(q=>q.ok&&q.id!==ev.from).map(q=>({id:q.id,name:q.name,char:q.char,s:q.s}))]});
     netAll({t:'pj',id:ev.from,name:p.name,char:p.char},ev.from); netSys(`${p.name} دخل اللعبة`); netHostUI(); return; }
-  if(d.t==='st'&&Array.isArray(d.s)){ netStIn(p,d.s.slice(0,7).map(Number)); if(d.s[6]) p.sw=.25; netAll({t:'st',id:p.id,s:p.s},p.id); return; }
+  if(d.t==='st'&&Array.isArray(d.s)){ const s7=d.s.slice(0,7).map(Number); if(!falconRef(p,s7)) return; netStIn(p,s7); if(d.s[6]) p.sw=.25; netAll({t:'st',id:p.id,s:p.s},p.id); return; }
   if(d.t==='ops'&&Array.isArray(d.ops)){ const ops=d.ops.slice(0,4000); netApplyOps(ops); netAll({t:'ops',ops,from:p.id},p.id); return; }
   if(d.t==='vp'){ vPoseIn(d); netAll(d,p.id); return; }
   if(d.t==='vc'&&typeof d.d==='string'&&d.d.length<20000){ const m={t:'vc',id:p.id,d:d.d,r:d.r?1:0,ch:d.ch|0}; netAll(m,p.id); try{ vcIn(p.id,m); }catch(e){} return; }
