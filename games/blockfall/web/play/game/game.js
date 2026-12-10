@@ -5666,7 +5666,7 @@ function makeVehicle(list,pos,yaw){
 }
 function removeVehicle(v){ scene.remove(v.group); v.group.traverse(o=>{ if(o.userData.own) o.geometry.dispose(); }); const i=vehicles.indexOf(v); if(i>=0) vehicles.splice(i,1); if(V===v){ V=null; syncHud(); } }
 function rebuildVehicle(v){
-  if(v.rb){ v._q=v.rb.q.clone(); v._vel=v.rb.vel.clone(); v._w=v.rb.w.clone(); v.rb=null; }   // the body is re-measured (mass, balance) and keeps moving as it was
+  if(v.rb){ v._q=v.rb.q.clone(); v._vel=v.rb.vel.clone(); v._w=v.rb.w.clone(); v.rb=null; } v._bb=null;   // the body is re-measured (mass, balance) and keeps moving as it was
   for(const c of [...v.group.children]){ v.group.remove(c); if(c.userData.own) c.geometry.dispose(); }
   if(!v.list.length){ removeVehicle(v); return; }
   v.list.forEach((b,i)=>{ b.id=i+1; b.sy=b.s; });
@@ -15468,11 +15468,17 @@ function rbInit(v){ let M=0; const com=new THREE.Vector3(), parts=[];
 // the world at a point: is it solid there, and if so which way and how far out
 function rbSolid(x,y,z){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Math.floor(z/C); if(cy<CY_MIN) return true;
   if(cy<0||cy>=HC) return cGet(cx,cy,cz)>0; const id=getId(cx,cy,cz); if(!id) return false; const b=B(id); if(b&&VLEAF&&isLeafM(b.m)){ VLEAF.add(b); return false; } return !!b&&b.k!==1&&b.k!==9; }
-function rbPush(x,y,z){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Math.floor(z/C), fx=x/C-cx, fy=y/C-cy, fz=z/C-cz;
-  // the nearest free side of the solid cell the point is in (the ground first: a point just under the top comes out upwards)
+function rbPush(x,y,z,vel){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Math.floor(z/C), fx=x/C-cx, fy=y/C-cy, fz=z/C-cz;
+  // the nearest free side of the solid cell the point is in. Out the top only when the point is just under it (the ground,
+  // a step); hitting a trunk or a wall from the side pushes back against the way it was going, never up into the air.
   const cand=[[0,1,0,(1-fy)*C],[0,-1,0,fy*C],[1,0,0,(1-fx)*C],[-1,0,0,fx*C],[0,0,1,(1-fz)*C],[0,0,-1,fz*C]];
-  let best=null; for(const c of cand){ if(rbSolid((cx+.5+c[0])*C,(cy+.5+c[1])*C,(cz+.5+c[2])*C)) continue; const d=c[3]*(c[1]===1?0.7:1); if(!best||d<best[3]) best=c; }
-  if(!best){ return [0,1,0,(1-fy)*C+C]; } return best; }
+  const sp=vel?Math.hypot(vel.x,vel.z):0, hx=sp>0.3?vel.x/sp:0, hz=sp>0.3?vel.z/sp:0;
+  let best=null; for(const c of cand){ if(rbSolid((cx+.5+c[0])*C,(cy+.5+c[1])*C,(cz+.5+c[2])*C)) continue; let d=c[3];
+    if(c[1]===1) d*=c[3]<0.09?0.7:3;                                  // up: only for a shallow dip into the top
+    else if(c[1]===0){ const al=c[0]*hx+c[2]*hz; if(al>0.3) d*=2.5; else if(al<-0.3) d*=0.8; }   // sideways: the side it came from
+    if(!best||d<best[4]) best=[c[0],c[1],c[2],c[3],d]; }
+  if(!best){ if(sp>0.3) return [-hx,0,-hz,0.03,0]; return [0,1,0,Math.min(0.05,(1-fy)*C),0]; }   // buried (inside a trunk or the ground): back out the way it came, gently
+  return best; }
 function rbInvI(v,q){ const R=_rm3.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)), I=v.rb.I;
   const Rt=R.clone().transpose(), D=new THREE.Matrix3().set(1/I.x,0,0,0,1/I.y,0,0,0,1/I.z); return R.clone().multiply(D).multiply(Rt); }
 // engine drive force on the ground (N), with the gearbox rules the game already has
@@ -15493,7 +15499,7 @@ function rbVehicle(v,dt,ctl){ if(!v.rb) rbInit(v); const R=v.rb, m=v.mass;
   const Fdrive=rbDrive(v,ctl,vabs); const driven=v.wheels.length||1;
   // fixed 1/120 s steps (the same physics at any frame rate); the drawn car sits between the last two steps (no judder)
   let contacts=R.lastC||0; R.acc=Math.min(0.1,(R.acc||0)+dt); if(!R.pcw){ R.pcw=R.cw.clone(); R.pq=R.q.clone(); }
-  while(R.acc>=RBH){ R.pcw.copy(R.cw); R.pq.copy(R.q); contacts=rbSub(v,RBH,Fdrive/driven,brake,ctl); R.acc-=RBH; } R.lastC=contacts; if(R.hit){ const H_=R.hit; R.hit=null; try{ rbImpact(v,H_); }catch(e){ console.warn(e); } }
+  while(R.acc>=RBH){ R.pcw.copy(R.cw); R.pq.copy(R.q); contacts=rbSub(v,RBH,Fdrive/driven,brake,ctl); R.acc-=RBH; } R.lastC=contacts; try{ rbMobs(v); }catch(e){ console.warn('rbMobs',e); } if(R.hit){ const H_=R.hit; R.hit=null; try{ rbImpact(v,H_); }catch(e){ console.warn(e); } }
   // upside down and stopped: after a moment it is turned back onto its wheels
   const up=_rv1.set(0,1,0).applyQuaternion(R.q); if(up.y<0.35&&R.vel.length()<1.2){ R.flipT+=dt; if(R.flipT>2.5){ const yaw=Math.atan2(-_rv2.set(0,0,-1).applyQuaternion(R.q).x,-_rv2.z); R.q.setFromEuler(new THREE.Euler(0,yaw,0,'YXZ')); R.cw.y+=1.2; R.w.set(0,0,0); R.vel.set(0,0,0); R.flipT=0; if(v===V) toast('رجّعنا المركبة على كفراتها'); } } else R.flipT=0;
   R.rest=((!ctl||ctl.park)&&R.vel.lengthSq()<0.0025&&R.w.lengthSq()<0.0025&&contacts>0)?R.rest+dt:0;
@@ -15526,7 +15532,7 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
   { const wq=new THREE.Quaternion(R.w.x*h*0.5,R.w.y*h*0.5,R.w.z*h*0.5,0).multiply(q); q.x+=wq.x; q.y+=wq.y; q.z+=wq.z; q.w+=wq.w; q.normalize(); }
   // the blocks against the world: pushed out, the push turns the body, with friction
   const pos2=R.cw.clone().sub(R.com.clone().applyQuaternion(q)), Ii2=rbInvI(v,q); let push=new THREE.Vector3();
-  for(const P_ of R.pts){ const p=new THREE.Vector3(P_[0],P_[1],P_[2]).applyQuaternion(q).add(pos2); if(!rbSolid(p.x,p.y,p.z)) continue; const nb=rbPush(p.x,p.y,p.z), nrm=new THREE.Vector3(nb[0],nb[1],nb[2]), depth=nb[3];
+  for(const P_ of R.pts){ const p=new THREE.Vector3(P_[0],P_[1],P_[2]).applyQuaternion(q).add(pos2); if(!rbSolid(p.x,p.y,p.z)) continue; const nb=rbPush(p.x,p.y,p.z,R.vel), nrm=new THREE.Vector3(nb[0],nb[1],nb[2]), depth=nb[3];
     const r=p.clone().sub(R.cw), vp=R.vel.clone().add(R.w.clone().cross(r)), vn=vp.dot(nrm); contacts++;
     if(vn<0){ const rn=r.clone().cross(nrm), den=1/m+rn.clone().applyMatrix3(Ii2).cross(r).dot(nrm), J=-(1+0.12)*vn/den;
       if(-vn>2.5&&(!R.hit||-vn>R.hit.vn)) R.hit={p:p.clone(),loc:P_,vn:-vn,n:nrm.clone()};   // the hardest knock of this frame (trees, damage)
@@ -15534,12 +15540,24 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
       const vt=vp.clone().sub(nrm.clone().multiplyScalar(vn)), vtl=vt.length(); if(vtl>1e-4){ const tdir=vt.multiplyScalar(-1/vtl), rt=r.clone().cross(tdir), dt2=1/m+rt.clone().applyMatrix3(Ii2).cross(r).dot(tdir), Jt=Math.min(vtl/dt2,0.6*J);
         R.vel.add(tdir.clone().multiplyScalar(Jt/m)); R.w.add(rt.applyMatrix3(Ii2).multiplyScalar(Jt)); } }
     const want=nrm.multiplyScalar(Math.min(depth,0.25)); if(Math.abs(want.x)>Math.abs(push.x)) push.x=want.x; if(Math.abs(want.y)>Math.abs(push.y)) push.y=want.y; if(Math.abs(want.z)>Math.abs(push.z)) push.z=want.z; }
-  R.cw.add(push.multiplyScalar(0.7));
+  push.multiplyScalar(0.7); if(push.y>0.03) push.y=0.03; R.cw.add(push);   // never popped up more than 3 cm a step (no launching)
   // other vehicles: a body inside another one is pushed out sideways and loses that speed
   if(vehicles.length>1){ for(const o of vehicles){ if(o===v||Math.hypot(o.pos.x-pos2.x,o.pos.z-pos2.z)>o.rad+v.rad) continue; for(const b of v.hull){ if(b.round) continue; const p=new THREE.Vector3(b.lc[0],b.lc[1],b.lc[2]).applyQuaternion(q).add(pos2), hh=b.s*C/2*0.8;
       if(entHits(p.x-hh,p.y-hh,p.z-hh,p.x+hh,p.y+hh,p.z+hh,v)){ const d=new THREE.Vector3(p.x-o.pos.x,0,p.z-o.pos.z); if(d.lengthSq()<1e-6) d.set(1,0,0); d.normalize(); const vn=R.vel.dot(d); if(vn<0) R.vel.addScaledVector(d,-vn*1.1); R.cw.addScaledVector(d,0.02); if(o.rb){ o.rb.vel.addScaledVector(d,vn*0.5*v.mass/Math.max(1,o.mass)); o.rb.rest=0; } break; } } } }
   return contacts; }
 // where the body is now, in the fields the rest of the game reads (heading, speed, tilt, ground)
+// creatures in the way: never inside the car — they're knocked aside, hurt by how fast it hits them (killed when it's fast)
+function rbMobs(v){ const R=v.rb; if(!R||typeof SHEEP==='undefined'||!SHEEP.length) return; const sp=R.vel.length(); const now=performance.now()/1000;
+  if(!v._bb){ const b=[1e9,1e9,1e9,-1e9,-1e9,-1e9]; for(const h of v.list){ if(!h.lc) continue; const e=h.s*C/2; b[0]=Math.min(b[0],h.lc[0]-e); b[1]=Math.min(b[1],h.lc[1]-e); b[2]=Math.min(b[2],h.lc[2]-e); b[3]=Math.max(b[3],h.lc[0]+e); b[4]=Math.max(b[4],h.lc[1]+e); b[5]=Math.max(b[5],h.lc[2]+e); } v._bb=b; }
+  const bb=v._bb, qi=R.q.clone().invert(), org=v.group.position;
+  for(const sh of SHEEP){ if(sh.dead||sh.hp<=0) continue; if(Math.abs(sh.x-org.x)>v.rad+1.5||Math.abs(sh.z-org.z)>v.rad+1.5) continue;
+    const r=(sh.rad||0.35), loc=new THREE.Vector3(sh.x-org.x,sh.y+0.6-org.y,sh.z-org.z).applyQuaternion(qi);
+    if(loc.y+0.6<bb[1]||loc.y-0.6>bb[4]) continue; const dx0=loc.x-(bb[0]-r), dx1=(bb[3]+r)-loc.x, dz0=loc.z-(bb[2]-r), dz1=(bb[5]+r)-loc.z; if(dx0<=0||dx1<=0||dz0<=0||dz1<=0) continue;
+    const m=Math.min(dx0,dx1,dz0,dz1), out=new THREE.Vector3(m===dx0?-1:m===dx1?1:0,0,m===dz0?-1:m===dz1?1:0).applyQuaternion(R.q); out.y=0; out.normalize();
+    sh.x+=out.x*(m+0.02); sh.z+=out.z*(m+0.02);                                            // out of the body
+    const pv=R.vel.clone().add(R.w.clone().cross(new THREE.Vector3(sh.x-R.cw.x,0,sh.z-R.cw.z))), hitSp=Math.max(0,-pv.dot(out)*-1);
+    if(hitSp>2.2&&now-(sh._vh||0)>0.4){ sh._vh=now; const d=new THREE.Vector3(pv.x,0.35,pv.z).normalize(); try{ gunHitMob(sh,hitSp*hitSp*2,d,new THREE.Vector3(sh.x,sh.y+0.8,sh.z),false); }catch(e){}
+      sh.kx=(sh.kx||0)+pv.x*0.6; sh.kz=(sh.kz||0)+pv.z*0.6; sh.vy=Math.max(sh.vy||0,1.5+hitSp*0.15); R.vel.multiplyScalar(Math.max(0.85,1-60/Math.max(200,v.mass))); try{ snd.clank&&snd.clank(); }catch(e){} } } }
 // a hard knock: a tree trunk it hits breaks and the tree falls; a hard enough crash breaks a small piece off the vehicle
 function rbImpact(v,H){ const cx=Math.floor(H.p.x/C), cy=Math.floor(H.p.y/C), cz=Math.floor(H.p.z/C);
   if(cy>=0&&cy<HC){ const id=getId(cx,cy,cz), b=id&&B(rid(id)); if(b&&(b.m===5||b.m===STUMP)&&H.vn>3){ const R=v.rb; removeBlock(b.id); try{ debrisBurst(b,new THREE.Vector3((b.x+b.s/2)*C,(b.y+b.s/2)*C,(b.z+b.s/2)*C)); }catch(e){}
