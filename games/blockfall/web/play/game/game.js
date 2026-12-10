@@ -15993,7 +15993,7 @@ const malOK=d0=>d0&&!d0.launcher&&!d0.revolver&&!d0.shell;
     const du=gunDu(m), worn=1+Math.pow((100-du)/22,2), hot=1+Math.max(0,GUN.heat-18)*.06, pBase=(d0.cls==='pistol'?.0012:d0.cls==='lmg'?.0016:.0013)*worn*hot;
     if(malOK(d0)&&gunMag(m)>0&&Math.random()<pBase*.35){ GUN.mal={type:'misfire',known:false}; GUN.malSaid=0; clack(2100,0,.14); GUN.trig=false; GUN.burst=0; toast('🚫 الطلقة ما انطلقت! R تصلحه'); GUN.malSaid=1; return; }
     const before=gunMag(m); const r=base.apply(this,arguments);
-    if(gunMag(m)<before){ GUN.du[m]=Math.max(0,du-(d0.cls==='lmg'||d0.cls==='ar'?.035:d0.cls==='sniper'?.05:.025)); GUN.heat+=1;
+    if(gunMag(m)<before){ GUN.du[m]=Math.max(0,du-(d0.cls==='lmg'||d0.cls==='ar'?.035:d0.cls==='sniper'?.05:.025)); GUN.heat=Math.min(60,GUN.heat+1);
       if(malOK(d0)&&Math.random()<pBase){ const x=Math.random(), type=d0.mode==='bolt'||d0.mode==='pump'?'fte':x<.45?'fte':x<.85?'ftf':'jam'; GUN.mal={type,known:false}; GUN.malSaid=0; GUN.trig=false; GUN.burst=0; } }
     return r; }; }
 { const base=gunTrigger; gunTrigger=function(on){ if(on&&GUN.fix) return; if(on&&GUN.mal&&GUN.def){ GUN.trig=on; gunFire(); return; } return base.apply(this,arguments); }; }
