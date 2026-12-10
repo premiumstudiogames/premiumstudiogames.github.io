@@ -2679,8 +2679,8 @@ function gunModel(name,fp,att){ const d0=GUNDEF[name]; if(!d0) return new THREE.
   const SC=fp?(cls==='launcher'?.8:1):1; g.scale.setScalar(SC); const sightY=(A.sight+.5)*S, sx=(A.sightX||0)*S;
   const rear=-(0-ox)*S; // z of the very back of the weapon (butt plate)
   const pist=cls==='pistol'||cls==='magnum';
-  const az=-(pist?.3:cls==='launcher'?.16:.19)+(A.sr-ox)*S*SC;   // the back of the sight sits a hand's width in front of the eye
-  U.ads=[-sx*SC,-sightY*SC,az]; U.hip=[pist?.15:.17,pist?-.14:-.15,az-(pist?.03:.07)];
+  const az=-(pist?.34:cls==='launcher'?.2:.27)+(A.sr-ox)*S*SC;   // the rear sight a little further from the eye (like a real cheek weld): the receiver stays low in the view
+  U.ads=[-sx*SC,-sightY*SC-.004,az]; U.hip=[pist?.13:.14,pist?-.12:-.118,az-(pist?.0:.02)];   // at the hip the whole weapon is in view, above the hotbar
   Object.assign(g.userData,U);
   if(fp) g.traverse(c=>{ if(c.isMesh){ c.renderOrder=11; } }); else g.traverse(c=>{ if(c.isMesh){ c.castShadow=true; } });
   return g; }
@@ -3603,8 +3603,8 @@ function setHeld(){
       else if(M.k===5){ item=new THREE.Group(); const t=M.i, g=new THREE.PlaneGeometry(.26,.26), uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,(t%AC+uv.getX(i))/AC,1-(Math.floor(t/AC)+1-uv.getY(i))/AC);
         const p=new THREE.Mesh(g,heldMat); p.rotation.set(-0.2,0.5,0); item.add(p); tpItem=item.clone(); }
       else if(M.k===11){ item=toolModel(TOOLS[m]); item.scale.setScalar(.72); item.rotation.set(-0.5,0.2,0.45); item.position.set(0,-.04,-.02); tpItem=toolModel(TOOLS[m]); tpItem.scale.setScalar(1.5); tpItem.rotation.set(-0.3,0,-0.15); tpItem.position.set(0,-0.02,-.06); }
-      else if(M.k===12){ item=gunModel(M.gun,true,attOf(m)); tpItem=gunModel(M.gun,false,attOf(m)); tpItem.scale.setScalar(1.6); tpItem.rotation.set(-Math.PI/2,0,0); tpItem.position.set(0,-.02,-.1); }
-      else if(M.k===10){ item=bazookaModel(); item.scale.setScalar(.55); item.position.set(.02,-.02,.05); tpItem=bazookaModel(); tpItem.rotation.x=-Math.PI/2; tpItem.position.set(0,.05,-.1); }
+      else if(M.k===12){ item=gunModel(M.gun,true,attOf(m)); tpItem=gunModel(M.gun,false,attOf(m)); tpItem.userData.tpGun=GUNDEF[M.gun]?GUNDEF[M.gun].cls:'ar'; }   // third person: held in both hands at the shoulder (see the pose below)
+      else if(M.k===10){ item=bazookaModel(); item.scale.setScalar(.55); item.position.set(.02,-.02,.05); tpItem=bazookaModel(); tpItem.userData.tpGun='launcher'; }
       else if(M.k===2){ const md=makeModel({x:0,y:0,z:0,s:5,sy:5,m,r:0}); item=md.g; item.traverse(c=>{ if(c.isMesh) c.material=Array.isArray(c.material)?c.material.map(depthless):depthless(c.material); });
         item.scale.setScalar(m===LIFT?.16:.2); item.position.set(-.1,-.1,-.1); const w=new THREE.Group(); w.add(item); item=w; item.rotation.set(.2,.6,0);
         tpItem=makeModel({x:0,y:0,z:0,s:5,sy:5,m,r:0}).g; tpItem.scale.setScalar(.28); tpItem.position.set(-.14,-.1,-.14); const w2=new THREE.Group(); w2.add(tpItem); tpItem=w2; }
@@ -3612,7 +3612,9 @@ function setHeld(){
   if(item&&(HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!REM){ item.traverse(c=>{ if(c.isMesh){ c.renderOrder=11; c.material=depthless(c.material); } }); item.scale.setScalar(0.85); item.position.set(0,0,0); item.rotation.set(0,Math.PI,0); held=new THREE.Group(); held.add(item); held.position.set(.27,-.24,-.48); fpv.add(held); fpArm.position.set(.3,-.38,-.42); }
   else if(item&&MATS[HOT[sel]]&&MATS[HOT[sel]].k===12&&!REM){ fpArm.visible=false; held=item; fpv.add(held); GUN.model=item; GUN.muz=item.userData.muzzle; }
   else if(item){ item.traverse(c=>{ if(c.isMesh) c.renderOrder=11; }); held=new THREE.Group(); held.add(item); held.position.set(.005,.115,-.07); fpArm.add(held); }
-  if(tpItem){ const h=new THREE.Group(); h.position.set(0,-.72,-.08); h.add(tpItem); avatar.armR.add(h); avatar.handItem=h; }
+  if(avatar.gunTP){ avatar.gunTP.parent&&avatar.gunTP.parent.remove(avatar.gunTP); avatar.gunTP=null; }
+  if(tpItem&&tpItem.userData.tpGun){ const h=new THREE.Group(); h.add(tpItem); h.userData.cls=tpItem.userData.tpGun; avatar.root.add(h); avatar.gunTP=h; }
+  else if(tpItem){ const h=new THREE.Group(); h.position.set(0,-.72,-.08); h.add(tpItem); avatar.armR.add(h); avatar.handItem=h; }
 }
 // remote control of a hydraulic lift (held in the hand, wired to the lift)
 let REM=null;
@@ -15464,16 +15466,23 @@ TICKS.push((pd,dt)=>{ const d=Math.min(.05,pd||.016);
 const TOOLK=[[0,[.34,-.3,-.5,.45,-.35,.3]],[.28,[.44,-.14,-.42,-.2,-.08,1.0]],[.55,[.14,-.37,-.63,1.0,-.72,-.3]],[1,[.34,-.3,-.5,.45,-.35,.3]]];
 function toolPose(){ const u=swing>0?Math.min(1,Math.max(0,1-swing/0.25)):1; let a=TOOLK[0],b=TOOLK[1]; for(let i=0;i<TOOLK.length-1;i++) if(u>=TOOLK[i][0]&&u<=TOOLK[i+1][0]){ a=TOOLK[i]; b=TOOLK[i+1]; break; }
   const f=(u-a[0])/Math.max(1e-6,b[0]-a[0]), e=f*f*(3-2*f), v=a[1].map((x,i)=>x+(b[1][i]-x)*e); fpArm.position.set(v[0],v[1],v[2]); fpArm.rotation.set(v[3],v[4],v[5]); fpArm.userData.tp=1; }
+function tpAimArm(A,w){ const p=A.parent; if(!p) return; p.updateMatrixWorld(true); const t=p.worldToLocal(w.clone()).sub(A.position); if(t.lengthSq()<1e-6) return; t.normalize(); A.quaternion.setFromUnitVectors(_tpDown,t); }
+const _tpDown=new THREE.Vector3(0,-1,0);
 { const base=poseAvatar; poseAvatar=function(av,dt,speed,seated){ const r=base.apply(this,arguments);
+    if(av.gunTP) av.gunTP.visible=!seated&&!REM;
     // driving: the right hand on the wheel, the left elbow resting out on the open window
     if(seated&&av===avatar&&V){ av.armR.rotation.set(-1.12,0,-.1); av.armL.rotation.set(-.5,0,-.92); if(av.handItem) av.handItem.visible=false; return r; }
     if(av.handItem) av.handItem.visible=true;
     if(seated||av!==avatar||REM) return r;
     const M_=MATS[HOT[sel]];
     if(M_&&M_.k===11){ const u=swing>0?1-swing/0.25:1, lift=u<.3?u/.3:u<.6?1-(u-.3)/.3:0; av.armR.rotation.x=-.35-lift*1.9+(u>=.3&&u<.6?.9*(u-.3)/.3:0); av.armR.rotation.z=swing>0?(-.5+u*.8):0; }
-    else if(M_&&(M_.k===12||M_.k===10)){ // both hands on the gun, aimed where you look (up and down with the view), tighter when aiming
-      const pa=Math.max(-1.1,Math.min(1.1,P.pitch)), ads=GUN.ads||0, r=av.armR.rotation, l=av.armL.rotation;
-      r.x=-1.48-pa; r.y=-.08*ads; r.z=-.06; l.x=-1.36-pa; l.y=.12; l.z=.5+ads*.06; if(av.handItem){ av.handItem.rotation.x=1.48; av.handItem.rotation.y=.08*ads; } av.head.rotation.x=pa*.85; }
+    else if(M_&&(M_.k===12||M_.k===10)&&av.gunTP){ // shouldered like a real shooter: the stock at the right shoulder, the muzzle where you look,
+      // the right hand on the grip and the left on the handguard (the arms are aimed at those points every frame), cheek down when aiming
+      const h=av.gunTP, cls=h.userData.cls, pist=cls==='pistol'||cls==='magnum', ads=GUN.ads||0, run=GUN.spr||0, pa=Math.max(-1.2,Math.min(1.2,P.pitch))*(1-run)-run*.55;
+      if(pist) h.position.set(.05,1.36+ads*.06,-.42-ads*.06); else h.position.set(.15-ads*.05,1.34+ads*.03,-.18-ads*.03);
+      h.rotation.set(pa,run*.6,0,'YXZ'); h.updateMatrixWorld(true);
+      const fore=pist?new THREE.Vector3(-.01,-.06,.03):cls==='launcher'?new THREE.Vector3(0,-.08,-.35):new THREE.Vector3(0,-.05,cls==='smg'?-.22:cls==='sniper'||cls==='lmg'?-.42:-.32);
+      tpAimArm(av.armR,h.localToWorld(new THREE.Vector3(0,-.05,.03))); tpAimArm(av.armL,h.localToWorld(fore)); av.head.rotation.x=pa*.9; }
     else { av.armR.rotation.z=0; av.armL.rotation.z=0; }
     if(av.handItem&&!(M_&&(M_.k===12||M_.k===10))) av.handItem.rotation.x=0;
     return r; }; }
