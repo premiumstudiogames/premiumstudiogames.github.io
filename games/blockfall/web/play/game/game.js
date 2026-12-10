@@ -4612,7 +4612,8 @@ function landAt(gx,gz){ earthMask(); const wx=gx+(fbm(gx/9000,gz/9000,77)-.5)*70
   const a=eBit(ix,iy), b=eBit(ix+1,iy), c=eBit(ix,iy+1), d=eBit(ix+1,iy+1); const v=(a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+d*tx)*ty; return v; }
 const lonOf=gx=>gx/111319.49-180, latOf=gz=>90-gz/111132.95;
 const gxOf=lon=>(lon+180)*111319.49, gzOf=lat=>(90-lat)*111132.95;
-function earthBiome(gx,gz){ const lat=latOf(gz), lon=lonOf(gx), al=Math.abs(lat), n=fbm(gx/60000,gz/60000,301), n2=fbm(gx/25000,gz/25000,302);
+function earthBiome(gx,gz){ const lat=latOf(gz), lon=lonOf(gx), al=Math.abs(lat); let n=fbm(gx/60000,gz/60000,301), n2=fbm(gx/25000,gz/25000,302);
+  if(BIOV>=3){ n=n*.45+fbm(gx/300,gz/300,303)*.55; n2=n2*.35+fbm(gx/240,gz/240,304)*.65; }   // new worlds: the climate zone stays, the biomes in it are Minecraft-sized (a few hundred metres)
   if(al>63||lat<-58) return 'snow';
   if(al>55) return n>.5?'snow':'forest';
   const sahara=lat>14&&lat<33&&lon>-17&&lon<62, aus=lat<-19&&lat>-32&&lon>117&&lon<145, swUS=lat>26&&lat<37&&lon>-117&&lon<-104, kala=lat<-18&&lat>-28&&lon>15&&lon<25, gobi=lat>38&&lat<46&&lon>90&&lon<112, atac=lat<-18&&lat>-28&&lon>-71&&lon<-68;
@@ -9794,7 +9795,7 @@ const MS=(()=>{
   { const c=menuLayout(); if(c&&c.cam){ STOP.top.p=[...c.cam.p]; STOP.top.l=[...c.cam.l]; st.P.set(...c.cam.p); st.L.set(...c.cam.l); } }
   const tcam=new THREE.PerspectiveCamera();
   function stopPose(k){ const S=STOP[k]; tcam.position.set(...S.p); tcam.lookAt(new THREE.Vector3(...S.l)); return {P:tcam.position.clone(),Q:tcam.quaternion.clone()}; }
-  return {sc,cam,go,tick,view,done:()=>st.t>=1,setChar,spin,paintAt,cur:()=>st.cur,applyLayout,stopPose,defTop:DEF_TOP};
+  return {sc,cam,go,tick,view,done:()=>st.t>=1,setChar,spin,paintAt,cur:()=>st.cur,applyLayout,stopPose,defTop:DEF_TOP,stopOf:k=>STOP[k]?{p:[...STOP[k].p],l:[...STOP[k].l]}:null};
 })();
 window.__msOK=true;
 setTimeout(()=>{ if(!started){ renderWorlds(); curPanel=''; show('#pMain'); } },0);
@@ -15559,8 +15560,8 @@ TICKS.push(()=>{ if(BGF&&!(CUR&&CUR.id==='__menu')) bgClose();
 const bgName=k=>(BGP.find(x=>x[0]===k)||[0,''])[1];
 function bgView(k){ const lay=menuLayout()||{};
   if(k==='right'&&(DEV.char||lay.char)){ const ch=DEV.char||lay.char; P.x=SPX+ch.p[0]; P.y=ch.p[1]+MO.y*C; P.z=SPZ+ch.p[2]; P.yaw=ch.yaw-Math.PI; P.pitch=-0.15; P.fly=false; }
-  else { const c=k==='top'?devCamNow():(DEV.cams[k]||(lay.cams||{})[k]); if(!c) return;
-    P.x=SPX+c.p[0]; P.y=c.p[1]+MO.y*C-EYE; P.z=SPZ+c.p[2]; const dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2]; P.yaw=Math.atan2(-dx,-dz); P.pitch=Math.atan2(dy,Math.hypot(dx,dz)); P.fly=true; }
+  else { const c=k==='top'?devCamNow():(DEV.cams[k]||(lay.cams||{})[k]||MS.stopOf(k)); if(!c) return;
+    P.x=SPX+c.p[0]; P.y=c.p[1]+MO.y*C-EYE; P.z=SPZ+c.p[2]; const dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2]; P.yaw=Math.atan2(-dx,-dz); P.pitch=Math.atan2(dy,Math.hypot(dx,dz)); P.fly=k!=='right'; }
   P.vx=P.vy=P.vz=0; smoothY=P.y; }
 function bgFocus(k){ BGF={k}; let el=document.getElementById('bgBar');
   if(!el){ el=document.createElement('div'); el.id='bgBar'; el.dir='rtl'; document.body.appendChild(el);
@@ -15629,7 +15630,7 @@ function liftEdOpen(){ if(!IS_DEV()) return; if(LFE) liftEdClose();
   rebuild(); setU(1);
   el.querySelectorAll('[data-k]').forEach(i=>i.addEventListener('input',()=>{ const k=i.dataset.k; LFE.edit[k]=i.type==='color'?i.value:+i.value; const b=q(`[data-v="${k}"]`); if(b) b.textContent=i.value; rebuild(); }));
   q('#lfU').oninput=e=>{ LFE.play=0; setU(+e.target.value/1000); };
-  q('#lfH').oninput=e=>{ LFE.h=+e.target.value; rebuild(); };
+  q('#lfH').oninput=e=>{ LFE.h=+e.target.value; LFE.dist=Math.max(3.2,LFE.h*C*1.7+1.2); rebuild(); };
   q('#lfLoop').onchange=e=>{ LFE.loop=e.target.checked; };
   q('#lfPlay').onclick=()=>{ setU(0); LFE.play=1; };
   q('#lfShut').onclick=()=>{ LFE.play=0; setU(0); };
