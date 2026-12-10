@@ -15996,10 +15996,10 @@ TICKS.push((pd,dt)=>{ GUN.heat=Math.max(0,GUN.heat-dt*2.2); const F=GUN.fix; if(
 { const base=gunAnimModel; gunAnimModel=function(dt){ base.apply(this,arguments); const g=GUN.model; if(!g||!GUN.def) return; const U=g.userData, d0=GUN.def;
     const ease=q=>q<.5?2*q*q:1-Math.pow(-2*q+2,2)/2, pulse=(p,a,b)=>p<a||p>b?0:Math.sin((p-a)/(b-a)*Math.PI);
     const handTo=(tgt,k)=>{ if(U.lh&&k>0) U.lh.position.lerp(tgt,Math.min(1,k)); };
-    const bolt=U.bolt||U.slide, bz=bolt?bolt.userData.z0:0, bt=bolt?bolt.position.clone().add(new THREE.Vector3(-.035,.035,.03)):null;
+    const bolt=U.bolt||U.slide, bz=bolt?bolt.userData.z0:0, bt=bolt?bolt.position.clone().add(new THREE.Vector3(-.02,-.01,-.03)):null;   // the hand meets the charging handle from below-front, staying low in the view
     const F=GUN.fix;
     if(F){ const p=F.t/F.T, inK=ease(Math.min(1,p/.15))*ease(Math.min(1,(1-p)/.12)), side=F.v===1?-1:1;
-      g.rotation.z+=side*(F.type==='jam'?.85:.55)*inK; g.rotation.x+=.15*inK; g.position.x-=.04*inK; g.position.y+=.015*inK;
+      g.rotation.z+=side*(F.type==='jam'?.6:.38)*inK; g.rotation.x+=.1*inK; g.rotation.y+=.12*inK; g.position.x+=.01*inK; g.position.y-=.035*inK; g.position.z-=.03*inK;
       let pulls=[]; if(F.type==='misfire') pulls=[[.3,.62]]; else if(F.type==='fte') pulls=[[.25,.5],[.55,.8]]; else if(F.type==='ftf') pulls=[[.4,.58],[.6,.76]]; else pulls=[[.22,.36],[.4,.54],[.58,.72],[.76,.9]];
       if(F.type==='ftf'&&U.mag){ const M=U.mag, out=p<.12?p/.12:p<.82?1:p<.92?1-(p-.82)/.1:0; M.position.copy(M.userData.p0); M.position.y-=out*.26; M.visible=!(p>.14&&p<.8); handTo(M.position.clone().add(U.lh?U.lh.userData.magOff:new THREE.Vector3()),p<.1||p>.84?1:0); }
       let pk=0; for(const [a,b] of pulls) pk=Math.max(pk,pulse(p,a-.05,b)); if(bt) handTo(bt,(p>.15&&p<.94)?1:0); if(bolt){ bolt.position.z=bz+pk*.07; if(F.type==='jam') g.position.y+=Math.sin(F.t*40)*.004*pk; }
