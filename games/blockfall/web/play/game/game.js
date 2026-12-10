@@ -372,6 +372,12 @@ const MC_SPECS=[];
 const mcB=(cat,n,top,side,bot,o={})=>{ const t0=mcT(n+'#t',top), t1=side?mcT(n+'#s',side):t0, t2=bot?mcT(n+'#b',bot):t0; MC_SPECS.push(Object.assign({cat,n,k:0,t:[t0,t1,t2]},o)); };
 const mcI=(cat,n,icon,o={})=>{ const i=mcT(n+'#i',icon); MC_SPECS.push(Object.assign({cat,n,k:9,i,t:[i,i,i]},o)); };
 const ROCK={mine:'rock'}, DIG={mine:'dig'}, WOODM={mine:'wood'};
+// a candle: held, it lights around you; put down, it lights the place
+mcI('items','شمعة',()=>{ px(9,28,rgb(0x8a6a2a),14,2); px(10,27,rgb(0xc9a441),12,1); px(13,12,rgb(0xf1ead6),6,15); px(13,12,rgb(0xfffaf0),2,15); px(17,12,rgb(0xd8cfb8),2,15); px(14,11,rgb(0xe6dcc4),4,1);
+  px(15,8,rgb(0x2a2420),2,4); px(14,3,rgb(0xff9a1a),4,6); px(15,2,rgb(0xffd84a),2,6); px(15,5,rgb(0xfff6c0),2,3); },{k:1});
+// a radio (walkie-talkie): talk to players far away on the same channel
+mcI('items','جهاز لاسلكي',()=>{ px(18,1,rgb(0x2a2c2f),2,9); px(18,1,rgb(0x55595e),1,9); px(10,9,rgb(0x1e2023),13,21); px(11,10,rgb(0x34373b),11,19); px(12,11,rgb(0x9fe07a),9,5); px(12,11,rgb(0xc8f5a8),9,1);
+  for(let y=18;y<27;y+=2) px(12,y,rgb(0x15171a),9,1); px(22,13,rgb(0xd8a41e),2,4); px(9,14,rgb(0x2a2c2f),1,6); px(13,8,rgb(0xb02a22),3,1); },{k:9});
 // stones
 const ROCKLOOK={'أنديزيت':{bx:2,by:2,shades:[0.78,0.88,0.97,1.06,1.16]},'ديوريت':{bx:1,by:1,speck:[[0x7a7a7c,26],[0x5e5e60,10]],shades:[0.9,0.95,1,1.04,1.07]},'جرانيت':{bx:1,by:1,speck:[[0x6e4234,22],[0xc49a8a,18]]},'ديب سليت':{bx:3,by:0,shades:[0.7,0.84,0.96,1.06,1.18]},'توف':{bx:1,by:1,speck:[[0x4e4e46,20],[0x8e8e84,14]]},'كالسايت':{bx:1,by:1,shades:[0.92,0.96,1,1.03,1.06]},'بازلت':{bx:0,by:3,shades:[0.72,0.86,0.97,1.08,1.2]},'حجر أسود':{bx:1,by:1,shades:[0.7,0.85,0.97,1.1,1.25],speck:[[0x4a3a5a,8]]}};
 for(const [n,h] of [['أنديزيت',0x8a8a8c],['ديوريت',0xcfcfcf],['جرانيت',0x9a6a58],['ديب سليت',0x4a4a50],['توف',0x6c6c64],['كالسايت',0xe2e2de],['بازلت',0x4a4a50],['حجر أسود',0x2a2630]]){
@@ -960,10 +966,7 @@ function oreRows(){ const dev=devLoad('bf-dev-gen').ores||{};
   return ORE_DEF.map(([k,m,dm,n,sz,y0,y1,t,mt])=>{ const o=dev[k]||{}; if(o.on===false) return [m,dm,0,0,0,0,0,mt]; const lo=o.y0!=null?+o.y0:y0, hi=o.y1!=null?+o.y1:y1;
     return [m,dm,Math.max(0,Math.min(200,o.n!=null?+o.n:n)),Math.max(1,Math.min(64,o.sz!=null?+o.sz:sz)),Math.min(lo,hi),Math.max(lo,hi),o.t!=null?(o.t?1:0):t,mt]; }); }
 function oreRefresh(){ ORES=oreRows(); }
-const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,MCI('شمعة'),BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
-// a candle: held, it lights around you; put down, it lights the place
-mcI('items','شمعة',()=>{ px(9,28,rgb(0x8a6a2a),14,2); px(10,27,rgb(0xc9a441),12,1); px(13,12,rgb(0xf1ead6),6,15); px(13,12,rgb(0xfffaf0),2,15); px(17,12,rgb(0xd8cfb8),2,15); px(14,11,rgb(0xe6dcc4),4,1);
-  px(15,8,rgb(0x2a2420),2,4); px(14,3,rgb(0xff9a1a),4,6); px(15,2,rgb(0xffd84a),2,6); px(15,5,rgb(0xfff6c0),2,3); },{k:1});
+const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,MCI('شمعة'),MCI('جهاز لاسلكي'),BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
 const SIZES=[1,2,3,4,5];
 function iconStyle(m){ const i=MATS[m].i; return `background-image:var(--atlas);background-size:${AC*100}% ${AC*100}%;background-position:${(i%AC)/(AC-1)*100}% ${Math.floor(i/AC)/(AC-1)*100}%`; }
 
@@ -8511,6 +8514,7 @@ function netOnHostEv(ev){ if(NET.role!=='host') return;
   if(d.t==='st'&&Array.isArray(d.s)){ netStIn(p,d.s.slice(0,7).map(Number)); if(d.s[6]) p.sw=.25; netAll({t:'st',id:p.id,s:p.s},p.id); return; }
   if(d.t==='ops'&&Array.isArray(d.ops)){ const ops=d.ops.slice(0,4000); netApplyOps(ops); netAll({t:'ops',ops,from:p.id},p.id); return; }
   if(d.t==='vp'){ vPoseIn(d); netAll(d,p.id); return; }
+  if(d.t==='vc'&&typeof d.d==='string'&&d.d.length<20000){ const m={t:'vc',id:p.id,d:d.d,r:d.r?1:0,ch:d.ch|0}; netAll(m,p.id); try{ vcIn(p.id,m); }catch(e){} return; }
   if(d.t==='chat'){ const t=String(d.v||'').slice(0,200); if(!t.trim()) return; netAll({t:'chat',id:p.id,n:p.name,v:t},p.id); netChatAdd(p.name,t); return; }
   if(d.t==='claim+'){ const c=jmClean('n'+p.id+'-'+Date.now().toString(36),Object.assign({},d.c,{o:'p:'+p.name,local:true})); if(c){ JM.local.push(c); jmLocalSave(); netClaimsPush(); } return; }
   if(d.t==='claim-'){ JM.local=JM.local.filter(c=>!(c.id===d.id&&c.o==='p:'+p.name)); jmLocalSave(); netClaimsPush(); return; } }
@@ -8539,6 +8543,7 @@ function netOnClientEv(ev){ if(NET.role!=='client') return;
   if(d.t==='pl'){ const p=NET.peers.get(d.id); if(p){ netPeerDrop(p); NET.peers.delete(d.id); netSys(`${p.name} طلع`); } return; }
   if(d.t==='ops'&&Array.isArray(d.ops)){ if(started) netApplyOps(d.ops); else for(const op of d.ops) if(Array.isArray(op)){ if(NET_NOPOS.has(op[0])) (NET.pend0=NET.pend0||[]).push(op); else netPend(op[1],op[3],op); } return; }
   if(d.t==='chat'){ netChatAdd(String(d.n||'').slice(0,20),String(d.v||'').slice(0,200)); return; }
+  if(d.t==='vc'){ try{ vcIn(d.id,d); }catch(e){} return; }
   if(d.t==='vp'){ vPoseIn(d); return; }
   if(d.t==='tm'){ if(isFinite(d.v)){ ENV.t=d.v; ENV.auto=true; } if(d.w&&ENV.cur!==d.w){ try{ setWeather(d.w); }catch(e){} } return; }
   if(d.t==='claims'&&Array.isArray(d.v)){ NET.claims=d.v.map(c=>jmClean(c.id,Object.assign({},c,{local:false}))).filter(Boolean); jmNetClaims(); return; } }
@@ -15850,5 +15855,65 @@ function liftEdClose(){ if(!LFE) return; cancelAnimationFrame(LFE.raf); try{ LFE
 // the title stays at the top of every main-menu page, so the pages start under it
 { const base=boardSpec; boardSpec=function(id){ const r=base.apply(this,arguments); if(!r||id==='#pMain'||id==='#pDev'||!r.h) return r; const L=document.getElementById('bigLogo'); if(!L) return r;
     const T=Math.min(innerHeight*0.24,(L.getBoundingClientRect().bottom||0)+6); if(T<=0) return r; const top=r.cy-r.h/2; if(top>=T) return r; const nh=Math.max(220,r.h-(T-top)); return Object.assign({},r,{h:nh,cy:T+nh/2}); }; }
+
+
+// ================= voice chat (00.01.08) =================
+// Hold Y to talk. Close by: players within 40 m hear you from where you stand (quieter further away, left/right).
+// Holding a radio (جهاز لاسلكي): you talk on its channel and everyone with a radio on that channel hears you, at any
+// distance, through the radio's sound (narrow band, a click and a hiss at the ends). R with the radio in hand changes channel.
+// The microphone: the engine's own (premiumEngine.mic) in the PC version, the browser's in a browser.
+const RADIO=MCI('جهاز لاسلكي');
+const VC={cap:null,talk:false,radioTx:false,ch:settings.vch||1,acc:[],t:0,peers:new Map(),hud:null,opening:false};
+const VC_RATE=16000, VC_RANGE=40;
+const vcHasRadio=()=>!!RADIO&&(HOT.includes(RADIO)||(GM==='s'&&invCount(RADIO)>0));
+const vcHoldRadio=()=>!!RADIO&&HOT[sel]===RADIO;
+// µ-law: 16-bit samples to 8 bits (speech-quality), then base64 for the JSON messages
+function vcEnc(i16){ const u=new Uint8Array(i16.length); for(let i=0;i<i16.length;i++){ let x=i16[i], sgn=x<0?0x80:0; if(x<0) x=-x; x=Math.min(32635,x)+132; let e=7; for(let m=0x4000;(x&m)===0&&e>0;m>>=1) e--; const mant=(x>>(e+3))&15; u[i]=~(sgn|(e<<4)|mant)&255; }
+  let b=''; for(let i=0;i<u.length;i+=4096) b+=String.fromCharCode.apply(null,u.subarray(i,i+4096)); return btoa(b); }
+function vcDec(s){ let b; try{ b=atob(s); }catch(e){ return null; } const out=new Float32Array(b.length); for(let i=0;i<b.length;i++){ const u=~b.charCodeAt(i)&255, sgn=u&0x80, e=(u>>4)&7, m=u&15; let x=((m<<3)+132)<<e; x-=132; out[i]=(sgn?-x:x)/32768; } return out; }
+async function vcMic(){ if(VC.cap) return true; if(VC.opening) return false; VC.opening=true;
+  try{ const PE=window.premiumEngine;
+    if(PE&&PE.mic){ if(!PE.mic.open(VC_RATE)){ toast('🎙️ ما لقيت مايكروفون في جهازك'); return false; } VC.cap={k:'pe',mic:PE.mic}; return true; }
+    if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ toast('🎙️ المايك ما يشتغل هنا'); return false; }
+    const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}); audioInit(); const c=SFX.ctx; if(!c){ toast('🎙️ الصوت مقفل'); return false; }
+    const src=c.createMediaStreamSource(st), sp=c.createScriptProcessor(2048,1,1), mute=c.createGain(); mute.gain.value=0; const step=c.sampleRate/VC_RATE; let pos=0;
+    sp.onaudioprocess=e=>{ const d=e.inputBuffer.getChannelData(0); for(;pos<d.length;pos+=step){ const v=Math.max(-1,Math.min(1,d[pos|0])); VC.acc.push(v*32767|0); } pos-=d.length; if(VC.acc.length>VC_RATE*2) VC.acc.splice(0,VC.acc.length-VC_RATE); };
+    src.connect(sp); sp.connect(mute); mute.connect(c.destination); VC.cap={k:'web',st,sp,src}; return true; }
+  catch(e){ toast('🎙️ ما قدرت أفتح المايك'); return false; } finally{ VC.opening=false; } }
+function vcSendChunk(i16){ if(!NET.on||!i16.length) return; const radio=VC.radioTx?1:0, m={t:'vc',d:vcEnc(i16),r:radio,ch:VC.ch};
+  if(NET.role==='host') netAll(Object.assign({id:0},m)); else netSend(0,m); }
+function vcTick(dt){ if(!VC.cap) return; let got=null;
+  if(VC.cap.k==='pe'){ const a=VC.cap.mic.read(); if(a&&a.length) got=Array.from(a); } else if(VC.acc.length){ got=VC.acc; VC.acc=[]; }
+  if(!VC.talk){ VC.buf=null; return; } if(got){ VC.buf=(VC.buf||[]).concat(got); }
+  while(VC.buf&&VC.buf.length>=VC_RATE*0.08){ const part=VC.buf.splice(0,VC_RATE*0.08|0); vcSendChunk(Int16Array.from(part)); } }
+// someone's voice: queued back to back per speaker, through the radio's sound or placed where they stand
+function vcIn(id,d){ if(!d||typeof d.d!=='string'||d.d.length>20000) return; audioInit(); const c=SFX.ctx; if(!c) return; const pcm=vcDec(d.d); if(!pcm||!pcm.length) return;
+  const p=NET.peers.get(id); let gain=1, pan=0; const radio=d.r===1;
+  if(radio){ if(!vcHasRadio()||(d.ch|0)!==VC.ch) return; gain=0.9; }
+  else { if(!p||!p.s) return; const x=p.s[0]-jmOX(), y=p.s[1]+1.5, z=p.s[2]-jmOZ(); const L=s2Place(x,y,z,VC_RANGE); if(!L) return; gain=Math.min(1.4,L.g*1.6+0.05); pan=L.p; }
+  let S=VC.peers.get(id); if(!S){ S={ph:0,last:0}; VC.peers.set(id,S); }
+  const now=c.currentTime; if(S.ph<now+0.04) S.ph=now+0.08; if(S.ph>now+0.6) S.ph=now+0.08;          // a short jitter buffer; too far behind -> catch up
+  const buf=c.createBuffer(1,pcm.length,VC_RATE); buf.getChannelData(0).set(pcm); const src=c.createBufferSource(); src.buffer=buf;
+  const g=c.createGain(); g.gain.value=gain; let n=src;
+  if(radio){ const hp=c.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=380; const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2900; const ws=c.createWaveShaper(); const cv=new Float32Array(256); for(let i=0;i<256;i++){ const x=i/128-1; cv[i]=Math.tanh(x*2.2); } ws.curve=cv;
+    n.connect(hp); hp.connect(lp); lp.connect(ws); n=ws; if(now-S.last>0.5) vcRadioClick(S.ph); }
+  n.connect(g); if(pan&&c.createStereoPanner){ const sp=c.createStereoPanner(); sp.pan.value=pan; g.connect(sp); sp.connect(SFX.master); } else g.connect(SFX.master);
+  src.start(S.ph); S.ph+=pcm.length/VC_RATE; S.last=now; S.name=p?p.name:'لاعب'; S.radio=radio; S.until=now+pcm.length/VC_RATE+0.15; vcHud(); }
+function vcRadioClick(t){ const c=SFX.ctx; if(!c||!SFX.noise) return; const s=c.createBufferSource(); s.buffer=SFX.noise; const f=c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=2200; f.Q.value=0.8; const g=c.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(0.16,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.14); s.connect(f); f.connect(g); g.connect(SFX.master); s.start(t); s.stop(t+0.16); }
+// who's talking (top left), and your own state
+function vcHud(){ let el=VC.hud; if(!el){ el=VC.hud=document.createElement('div'); el.id='vcHud'; document.body.appendChild(el); const st=document.createElement('style');
+    st.textContent='#vcHud{position:fixed;left:12px;top:120px;z-index:30;display:flex;flex-direction:column;gap:4px;pointer-events:none;direction:rtl;font:700 13px var(--body,system-ui)}#vcHud div{background:rgba(0,0,0,.55);color:#fff;padding:4px 10px;border-radius:4px;border:2px solid #000}#vcHud .me{background:rgba(40,140,60,.8)}#vcHud .rd{background:rgba(160,110,20,.85)}'; document.head.appendChild(st); }
+  const c=SFX.ctx, now=c?c.currentTime:0, rows=[]; if(VC.talk) rows.push(`<div class="me">${VC.radioTx?'📻 تتكلم على القناة '+VC.ch:'🎙️ تتكلم'}</div>`);
+  for(const [,S] of VC.peers) if(S.until>now) rows.push(`<div class="${S.radio?'rd':''}">${S.radio?'📻':'🔊'} ${esc(S.name||'لاعب')}</div>`); el.innerHTML=rows.join(''); el.hidden=!rows.length||state!=='play'; }
+// Y: push to talk
+addEventListener('keydown',async e=>{ if(state!=='play'||e.code!=='KeyY'||e.repeat||e.ctrlKey||e.metaKey) return; const t=e.target; if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA')) return;
+  if(!NET.on){ toast('🎙️ المحادثة الصوتية تشتغل لما تلعب مع غيرك أونلاين'); return; } const ok=await vcMic(); if(!ok) return; VC.talk=true; VC.radioTx=vcHoldRadio(); if(VC.radioTx) vcRadioClick(SFX.ctx?SFX.ctx.currentTime:0); vcHud(); });
+addEventListener('keyup',e=>{ if(e.code!=='KeyY') return; if(VC.talk){ VC.talk=false; if(VC.buf&&VC.buf.length) vcSendChunk(Int16Array.from(VC.buf)); VC.buf=null; if(VC.radioTx) vcRadioClick(SFX.ctx?SFX.ctx.currentTime:0); VC.radioTx=false; vcHud(); } });
+addEventListener('blur',()=>{ VC.talk=false; VC.radioTx=false; });
+// R with the radio in hand: the next channel (1-9)
+addEventListener('keydown',e=>{ if(state!=='play'||e.code!=='KeyR'||e.repeat||!vcHoldRadio()||V) return; e.preventDefault(); e.stopImmediatePropagation(); VC.ch=VC.ch%9+1; settings.vch=VC.ch; saveSettings(); toast('📻 القناة '+VC.ch); },true);
+TICKS.push((pd,dt)=>{ try{ vcTick(dt); }catch(e){} if(VC.hud&&(VC.t=(VC.t||0)+dt)>0.25){ VC.t=0; vcHud(); } });
+// the radio in hand shows its channel
+{ const base=selectSlot; selectSlot=function(i){ const r=base.apply(this,arguments); try{ if(HOT[i]===RADIO) toast('📻 جهاز لاسلكي · القناة '+VC.ch+' · اضغط Y وتكلم، و R تغيّر القناة'); }catch(e){} return r; }; }
 
 })();

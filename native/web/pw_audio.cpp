@@ -283,8 +283,23 @@ PW_FN(auDecode) { PW_ARGS(2) size_t n; uint8_t* p = bytes(env, a[0], &n); if (!p
   ma_decoder_uninit(&d); size_t frames = all.size() / std::max(1, ch); napi_value r; napi_create_array_with_length(env, ch, &r);
   for (int c = 0; c < ch; c++) { std::vector<float> one(frames); for (size_t i = 0; i < frames; i++) one[i] = all[i * ch + c]; napi_set_element(env, r, c, arraybuffer(env, one.data(), one.size() * 4)); }
   return r; }
+// ---------------------------------------------------------------- microphone (voice chat)
+// micOpen(rate) -> 1 if a capture device started (mono, 16-bit); micRead() -> ArrayBuffer of the samples since the last read;
+// micClose(). The device thread only appends to a queue (capped at 4 s); the page drains it every frame.
+struct Mic { ma_device dev; bool ok = false; std::mutex mx; std::vector<int16_t> q; };
+static Mic* g_mic = nullptr;
+static void micCb(ma_device* d, void*, const void* in, ma_uint32 frames) { (void)d; Mic* m = g_mic; if (!m || !in) return; const int16_t* s = (const int16_t*)in;
+  std::lock_guard<std::mutex> l(m->mx); if (m->q.size() > (size_t)m->dev.sampleRate * 4) m->q.clear(); m->q.insert(m->q.end(), s, s + frames); }
+PW_FN(micOpen) { PW_ARGS(1) if (g_mic) return num(env, 1); int rate = (int)D(env, a[0]); if (rate < 8000 || rate > 48000) rate = 16000; Mic* m = new Mic();
+  ma_device_config c = ma_device_config_init(ma_device_type_capture); c.capture.format = ma_format_s16; c.capture.channels = 1; c.sampleRate = (ma_uint32)rate; c.dataCallback = micCb; c.periodSizeInFrames = rate / 50;
+  g_mic = m; if (ma_device_init(nullptr, &c, &m->dev) != MA_SUCCESS) { g_mic = nullptr; delete m; logLine("voice: no microphone"); return num(env, 0); }
+  if (ma_device_start(&m->dev) != MA_SUCCESS) { g_mic = nullptr; ma_device_uninit(&m->dev); delete m; logLine("voice: the microphone would not start"); return num(env, 0); }
+  m->ok = true; return num(env, 1); }
+PW_FN(micRead) { Mic* m = g_mic; if (!m) return null_(env); std::vector<int16_t> v; { std::lock_guard<std::mutex> l(m->mx); v.swap(m->q); } return arraybuffer(env, v.data(), v.size() * 2); }
+PW_FN(micClose) { Mic* m = g_mic; if (m) { g_mic = nullptr; ma_device_uninit(&m->dev); delete m; } return undef(env); }
 void bindAudio(Exports& x) {
 #define R(n) x.fn(#n, n);
+  R(micOpen) R(micRead) R(micClose)
   R(auOpen) R(auTime) R(auRunning) R(auNode) R(auFree) R(auConnect) R(auDisconnect) R(auParam) R(auValue) R(auEvent) R(auCancel) R(auParamNow) R(auStart) R(auStop) R(auSet) R(auBuffer) R(auBufferFree) R(auUse) R(auWaveTable) R(auCurve) R(auListener) R(auEnded) R(auSamples) R(auReduction) R(auDecode)
 #undef R
 }

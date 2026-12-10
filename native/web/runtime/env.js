@@ -276,7 +276,9 @@ G.__pwPaintDirty = true;
 // rate frames wait for the screen (no tearing); above it they don't
 G.premiumEngine = Object.assign(G.premiumEngine || {}, {
   setFrameRate(n) { n = +n || 0; const hz = N.refreshRate ? N.refreshRate() : 60; N.vsync(n > 0 && n <= hz); G.__pwFrameMs = n > 0 ? 1000 / n : 0; if (N.waitFrame) N.waitFrame(0); return n; },
-  refreshRate() { return N.refreshRate ? N.refreshRate() : 60; } });
+  refreshRate() { return N.refreshRate ? N.refreshRate() : 60; },
+  // the microphone for voice chat: open(rate) -> true when it started; read() -> Int16Array of what came in since the last read
+  mic: N.micOpen ? { open(rate) { return !!N.micOpen(+rate || 16000); }, read() { const b = N.micRead(); return b ? new G.Int16Array(b) : null; }, close() { N.micClose(); } } : null });
 let styling = false;
 G.__pwStyleNow = () => { if (styling) return; styling = true; try { G.__css.styleAll(performance.now()); } finally { styling = false; } };
 G.__pwLayoutNow = () => { G.__pwStyleNow(); if (layAny) { const full = layFull || !G.__layout.relayout(layEls); G.__pwLayoutDirty = false; if (full) G.__layout.layoutPage(); G.__pwPaintDirty = false; G.__pwMatrixDirty = false; } else if (G.__pwPaintDirty || G.__pwMatrixDirty) { G.__pwPaintDirty = false; G.__pwMatrixDirty = false; const r = G.__layout.root; if (r) G.__layout.matrices(r, null, null); } };
