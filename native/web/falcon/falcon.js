@@ -13,7 +13,7 @@ if (cmd !== 'seal' || !ROOT || !SEA_IN || !SEA_OUT || !TESTKEY_OUT) { console.er
 const terser = require('terser');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const walk = (d, base = d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => { const p = path.join(d, e.name); return e.isDirectory() ? walk(p, base) : [path.relative(base, p).split(path.sep).join('/')]; });
-const opts = { compress: false, mangle: { keep_fnames: true, keep_classnames: true }, keep_fnames: true, keep_classnames: true, format: { comments: false, ascii_only: false } };
+const opts = { parse: { bare_returns: true }, compress: false, mangle: { keep_fnames: true, keep_classnames: true }, keep_fnames: true, keep_classnames: true, format: { comments: false, ascii_only: false } };
 (async () => {
   const t0 = Date.now();
   // ---- 1. mask
