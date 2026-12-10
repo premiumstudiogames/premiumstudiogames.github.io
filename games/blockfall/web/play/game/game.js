@@ -4322,7 +4322,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.06';
+const NET_VER='00.01.07';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -13665,8 +13665,10 @@ function hubDraw(){ const el=hubEl(), C2=el.querySelector('.dhCont'), D=el.query
   if(a==='lib'){ C2.innerHTML=`<div class="dhBar"><b>${title}</b></div>`; for(const id of ['libAsk','libList']){ let n=document.getElementById(id); if(!n){ n=document.createElement('div'); n.id=id; } C2.appendChild(n); } $('#libAsk').hidden=true; LIB_TAB=b; libDraw(); D.innerHTML=`<h3>${title}</h3><p>${{mine:'كل اللي عدّلته أو اخترعته. ارفعه للسحابة، خلّه عام، أو شاركه مع مطور.',others:'المشاريع العامة حق المطورين الثانيين: جرّبها أو انسخها لمكتبتك.',new:'اخترع بلوكة أو وحش من الصفر، وبعدها انحته زي أي مشروع.',team:'عدّلوا مع بعض في نفس الوقت، أو بالتناوب عن طريق السحابة.'}[b]||''}</p>`; el.querySelector('.dhS1').textContent=''; return; }
   if(a==='tools'){ C2.innerHTML=`<div class="dhBar"><b>${title}</b></div><div class="dhPane"></div>`; const P=C2.querySelector('.dhPane'), bt=$('#pDevM .btns');
     // copies that press the real buttons (the real ones stay in the developer menu, so redrawing this pane never loses them)
-    { const h=document.createElement('h5'); h.className='dhSub'; h.textContent='خلفيات القوائم'; P.appendChild(h);
-      for(const [k,n] of BGP){ const b=document.createElement('button'); b.className='btn'+(k==='build'?'':' pri'); b.textContent=n; b.onclick=()=>bgEdit(k); P.appendChild(b); }
+    { const sec=(t,mode,list)=>{ const h=document.createElement('h5'); h.className='dhSub'; h.textContent=t; P.appendChild(h); for(const [k,n] of list){ const b=document.createElement('button'); b.className='btn'+(mode==='build'?' pri':''); b.textContent=n; b.onclick=()=>bgEdit(k,mode); P.appendChild(b); } };
+      const pages=BGP.filter(x=>x[0]!=='build'&&x[0]!=='right');
+      sec('بناء الخلفيات (تتحرك وتبني فيها)','build',pages.map(([k,n])=>[k,n.replace('خلفية ','')]));
+      sec('كاميرا الخلفيات','cam',BGP.filter(x=>x[0]!=='build'));
       const h2=document.createElement('h5'); h2.className='dhSub'; h2.textContent='أدوات ثانية'; P.appendChild(h2); }
     for(const n of [...bt.children]){ if(n.id==='mProj'||n.id==='mLib'||n.id==='mDev') continue; const c=document.createElement('button'); c.className='btn'; c.textContent=n.textContent;
       const fi=n.querySelector&&n.querySelector('input[type=file]'); c.onclick=()=>{ if(fi) fi.click(); else n.click(); }; P.appendChild(c); }
@@ -15641,10 +15643,10 @@ const BG_PANEL={top:'#pMain',cave:'#pSet',dirt:'#pWorlds',right:'#pChar',left:'#
 let BGF=null, BGE=null;
 { const mb=$('#mDev'); if(mb) mb.textContent='بناء عالم الخلفيات'; }
 const bgName=k=>(BGP.find(x=>x[0]===k)||[0,''])[1];
-function bgEdit(k){ if(busy||!IS_DEV()) return; try{ closeHub(true); }catch(e){}
+function bgEdit(k,mode){ if(busy||!IS_DEV()) return; try{ closeHub(true); }catch(e){}
   if(k==='build'){ window.__bgK=k; if(started&&CUR&&CUR.id==='__menu'){ window.__bgK=0; bgFocusBuild(); return; } $('#mDev').click(); return; }
   if(started&&CUR){ toast('نطلع للقائمة الرئيسية ونفتح «'+bgName(k)+'»'); try{ openMenu(); }catch(e){} setTimeout(()=>{ try{ $('#mExit').click(); }catch(e){} },60); }
-  let n=0; const t=setInterval(()=>{ n++; const lobby=state==='menu'&&!started&&window.__msOK; if(lobby&&!busy){ clearInterval(t); bgScene(k); } else if(n>200){ clearInterval(t); toast('ما قدرت أفتح القائمة الرئيسية'); } },100); }
+  let n=0; const t=setInterval(()=>{ n++; const lobby=state==='menu'&&!started&&window.__msOK; if(lobby&&!busy){ clearInterval(t); bgScene(k,mode); } else if(n>200){ clearInterval(t); toast('ما قدرت أفتح القائمة الرئيسية'); } },100); }
 function bgBar(html,on){ let el=document.getElementById('bgBar');
   if(!el){ el=document.createElement('div'); el.id='bgBar'; el.dir='rtl'; document.body.appendChild(el);
     const st=document.createElement('style'); st.textContent=`#bgBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:140;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw;
@@ -15659,39 +15661,68 @@ function bgBar(html,on){ let el=document.getElementById('bgBar');
   if(html!=null) el.innerHTML=html; el.hidden=!on; return el; }
 // --- in the menu's scene
 function bgCamOf(k){ const c=k==='top'?devCamNow():MS.stopOf(k); return c; }
-function bgScene(k){ const c=bgCamOf(k); if(!c) return; try{ show(BG_PANEL[k]); }catch(e){} MS.go(k,true);
-  const dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2];
-  const lay0=menuLayout()||{}; BGE={k,p:new THREE.Vector3(...c.p),yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),keys:new Set(),see:false,mb:(lay0.mb||[]).map(b=>b.slice()),cut:(lay0.cut||[]).slice(),mat:1,size:0.2,hist:[],dirty:false}; MS.setFree(BGE); document.body.classList.add('bgEditing');
-  bgBar(`<b>${bgName(k)}</b><span class="h">${k==='right'?'طالع المكان اللي تبي الشخصية توقف فيه واضغط «حط الشخصية هنا»، وبعدين خلّ الكاميرا مكان ما تبي':'الكاميرا: W A S D، و Q/E نزول وطلوع، Shift أسرع، واسحب بالزر اليمين عشان تلف'}</span>
-    ${k==='right'?'<button data-a="char">حط الشخصية هنا (C)</button>':''}<button class="pri" data-a="pin">ثبّت واحفظ (Enter)</button><button data-a="see">شوف (O)</button><button data-a="def">الافتراضي</button><button data-a="x">خروج</button>
-    <div class="bgBuild"><span class="h">البناء: ضغطة يسار تحط، Shift + يسار تشيل، الزر اليمين مع السحب تلف، Ctrl+Z ترجع</span><span class="bgSz">${[[0.2,'20 سم'],[0.5,'50 سم'],[1,'1 م']].map(([v,n])=>`<button data-sz="${v}" class="${v===0.2?'on':''}">${n}</button>`).join('')}</span>
-      <span class="bgMats">${BG_MATS().map(m=>`<button data-m="${m}" title="${esc(MATS[m].n)}" class="${m===1?'on':''}" style="${iconStyle(m)}"></button>`).join('')}</span></div>`,true);
-  bgGhostOn(true);
-  toast('تعدّل «'+bgName(k)+'» داخل القائمة نفسها'); }
+// Two separate tools for each menu page:
+//  • «بناء» (build): you're a spectator inside that background — the mouse looks around (locked like in the game), W A S D move,
+//    Space up, Shift down, Ctrl faster; left click breaks, right click places, 1-9 / the wheel pick the block, C changes the size
+//    (20 cm / 50 cm / 1 m), Ctrl+Z undoes, Enter saves the building.
+//  • «كاميرا» (camera): only where the page's view is taken from (and, for «مكان الشخصية», where the character stands).
+function bgScene(k,mode){ mode=mode||'build'; const c=bgCamOf(k); if(!c) return; try{ show(BG_PANEL[k]); }catch(e){} MS.go(k,true);
+  const dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2], lay0=menuLayout()||{};
+  BGE={k,mode,p:new THREE.Vector3(...c.p),yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),keys:new Set(),see:false,mb:(lay0.mb||[]).map(b=>b.slice()),cut:(lay0.cut||[]).slice(),slot:0,page:0,size:0.2,hist:[],dirty:false};
+  MS.setFree(BGE); document.body.classList.add('bgEditing'); document.body.classList.toggle('bgBuilding',mode==='build');
+  const B=mode==='build';
+  bgBar(`<b>${B?'بناء':'كاميرا'} · ${bgName(k)}</b><span class="h">${B?'اضغط على الشاشة وتتحرك فيها: الماوس تلف، W A S D تمشي، Space فوق، Shift تحت، Ctrl أسرع · يسار تكسر، يمين تحط، 1-9 أو العجلة البلوكة، C الحجم، Ctrl+Z ترجع، Esc تطلّع الماوس':k==='right'?'طالع المكان اللي تبي الشخصية توقف فيه واضغط «حط الشخصية هنا»، وبعدين خلّ الكاميرا مكان ما تبي':'حرّك الكاميرا: W A S D، Q/E نزول وطلوع، Shift أسرع، واسحب بالماوس عشان تلف'}</span>
+    ${!B&&k==='right'?'<button data-a="char">حط الشخصية هنا (C)</button>':''}<button class="pri" data-a="pin">${B?'احفظ البناء':'ثبّت الكاميرا واحفظ'} (Enter)</button><button data-a="see">شوف (O)</button>${B?'':'<button data-a="def">الافتراضي</button>'}<button data-a="x">خروج</button>`,true);
+  bgHotbar(B); bgGhostOn(B); bgCross(B); toast(B?'اضغط على الشاشة عشان تبدأ تبني':'تضبط كاميرا «'+bgName(k)+'»'); }
+const bgMatAt=i=>{ const L=BG_MATS(); return L[(BGE.page*9+i)%L.length]; };
+function bgHotbar(on){ let el=document.getElementById('bgHot'); if(!on){ if(el) el.hidden=true; return; }
+  if(!el){ el=document.createElement('div'); el.id='bgHot'; document.body.appendChild(el); const st=document.createElement('style');
+    st.textContent=`#bgHot{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:140;display:flex;gap:4px;background:rgba(0,0,0,.55);padding:5px;border:3px solid #000;direction:ltr}
+#bgHot b{width:44px;height:44px;border:3px solid #555;image-rendering:pixelated;position:relative}#bgHot b.on{border-color:#ffd23a}#bgHot i{position:absolute;left:2px;top:0;font:800 11px var(--body,system-ui);color:#fff;text-shadow:0 1px 2px #000}
+#bgHot span{align-self:center;color:#ffd23a;font:800 13px var(--body,system-ui);padding:0 8px;white-space:nowrap}#bgCross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;z-index:139;pointer-events:none}
+#bgCross:before,#bgCross:after{content:'';position:absolute;background:#fff;mix-blend-mode:difference}#bgCross:before{left:10px;top:0;width:2px;height:22px}#bgCross:after{top:10px;left:0;height:2px;width:22px}
+body.bgBuilding #m3d{cursor:none}`; document.head.appendChild(st); }
+  el.hidden=false; const name=MATS[bgMatAt(BGE.slot)]?MATS[bgMatAt(BGE.slot)].n:'';
+  el.innerHTML=Array.from({length:9},(_,i)=>`<b class="${i===BGE.slot?'on':''}" style="${iconStyle(bgMatAt(i))}"><i>${i+1}</i></b>`).join('')+`<span>${esc(name)} · ${BGE.size===1?'1 م':Math.round(BGE.size*100)+' سم'}</span>`; }
+function bgCross(on){ let el=document.getElementById('bgCross'); if(!el){ el=document.createElement('div'); el.id='bgCross'; document.body.appendChild(el); } el.hidden=!on; }
 function bgSceneSave(){ const lay=captureLayout(true); if(BGE){ lay.mb=BGE.mb.map(b=>b.slice()); lay.cut=BGE.cut.slice(); BGE.dirty=false; } try{ localStorage.setItem(LAYKEY,JSON.stringify(lay)); }catch(e){ toast('ما قدرت أحفظ، المساحة ممتلئة'); return false; } try{ MS.applyLayout(lay); }catch(e){} return true; }
 function bgCamNowFree(){ const d=new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(BGE.pitch,BGE.yaw,0,'YXZ')); const p=BGE.p; return {p:[p.x,p.y,p.z],l:[p.x+d.x*10,p.y+d.y*10,p.z+d.z*10]}; }
-function bgScenePin(){ if(!BGE) return; const k=BGE.k, c=bgCamNowFree(); if(k==='top') DEV.cam=c; else DEV.cams[k]=c; if(bgSceneSave()) toast('انحفظت «'+bgName(k)+'» (المكان والبناء)'); }
-function bgSceneChar(){ if(!BGE) return; const rc=new THREE.Raycaster(), d=new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(BGE.pitch,BGE.yaw,0,'YXZ')); rc.set(BGE.p,d); rc.far=40;
-  const av=MS.avRoot&&MS.avRoot(); const hits=rc.intersectObjects(MS.sc.children,true).filter(h=>{ let o=h.object; while(o){ if(o===av) return false; o=o.parent; } return h.face&&h.face.normal&&Math.abs(h.face.normal.y)>.5; });
-  if(!hits.length){ toast('طالع على أرض عشان تحط الشخصية'); return; } const h=hits[0].point, yaw=Math.atan2(BGE.p.x-h.x,BGE.p.z-h.z);
-  DEV.char={p:[h.x,h.y,h.z],yaw}; if(bgSceneSave()) toast('الشخصية بتوقف هنا، وانحفظت'); }
-function bgSceneDef(){ if(!BGE) return; const k=BGE.k; if(k==='top') DEV.cam=MS.defTop; else { DEV.cams[k]=null; if(k==='right') DEV.char=null; } bgSceneSave(); const c=bgCamOf(k), dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2];
-  BGE.p.set(...c.p); BGE.yaw=Math.atan2(-dx,-dz); BGE.pitch=Math.atan2(dy,Math.hypot(dx,dz)); toast('رجعت «'+bgName(k)+'» للافتراضي'); }
-function bgSceneSee(){ if(!BGE) return; BGE.see=!BGE.see; if(BGE.see){ MS.setFree(null); MS.go(BGE.k,true); document.body.classList.remove('bgEditing'); } else { MS.setFree(BGE); document.body.classList.add('bgEditing'); }
-  const b=document.querySelector('#bgBar [data-a="see"]'); if(b) b.textContent=BGE.see?'رجوع للتعديل (O)':'شوف (O)'; }
-function bgSceneExit(){ if(BGE&&BGE.dirty&&!confirm('فيه بناء ما انحفظ، تطلع بدون حفظ؟')) return; if(BGE&&BGE.dirty){ const l=menuLayout()||{}; MS.mbBuild(l.mb); MS.caveBuild(l.cut); } bgGhostOn(false); BGE=null; MS.setFree(null); document.body.classList.remove('bgEditing'); bgBar(null,false); try{ show('#pMain'); }catch(e){} }
+function bgScenePin(){ if(!BGE) return; const k=BGE.k;
+  if(BGE.mode==='build'){ if(bgSceneSave()) toast('انحفظ البناء'); return; }
+  const c=bgCamNowFree(); if(k==='top') DEV.cam=c; else DEV.cams[k]=c; if(bgSceneSave()) toast('انحفظت كاميرا «'+bgName(k)+'»'); }
+function bgSceneChar(){ if(!BGE) return; const h=bgPick(innerWidth/2,innerHeight/2); if(!h||h.n[1]!==1){ toast('طالع على أرض عشان تحط الشخصية'); return; }
+  DEV.char={p:[h.p.x,h.p.y,h.p.z],yaw:Math.atan2(BGE.p.x-h.p.x,BGE.p.z-h.p.z)}; if(bgSceneSave()) toast('الشخصية بتوقف هنا، وانحفظت'); }
+function bgSceneDef(){ if(!BGE||BGE.mode==='build') return; const k=BGE.k; if(k==='top') DEV.cam=MS.defTop; else { DEV.cams[k]=null; if(k==='right') DEV.char=null; } bgSceneSave(); const c=bgCamOf(k), dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2];
+  BGE.p.set(...c.p); BGE.yaw=Math.atan2(-dx,-dz); BGE.pitch=Math.atan2(dy,Math.hypot(dx,dz)); toast('رجعت كاميرا «'+bgName(k)+'» للافتراضي'); }
+function bgSceneSee(){ if(!BGE) return; BGE.see=!BGE.see; if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){}
+  if(BGE.see){ MS.setFree(null); MS.go(BGE.k,true); document.body.classList.remove('bgEditing','bgBuilding'); bgHotbar(false); bgCross(false); }
+  else { MS.setFree(BGE); document.body.classList.add('bgEditing'); document.body.classList.toggle('bgBuilding',BGE.mode==='build'); bgHotbar(BGE.mode==='build'); bgCross(BGE.mode==='build'); }
+  const b=document.querySelector('#bgBar [data-a="see"]'); if(b) b.textContent=BGE.see?'رجوع (O)':'شوف (O)'; }
+function bgSceneExit(){ if(BGE&&BGE.dirty&&!confirm('فيه بناء ما انحفظ، تطلع بدون حفظ؟')) return; if(BGE&&BGE.dirty){ const l=menuLayout()||{}; MS.mbBuild(l.mb); MS.caveBuild(l.cut); }
+  if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){} bgGhostOn(false); bgHotbar(false); bgCross(false); BGE=null; MS.setFree(null); document.body.classList.remove('bgEditing','bgBuilding'); bgBar(null,false); try{ show('#pMain'); }catch(e){} }
+const bgLocked=()=>!!document.pointerLockElement;
 addEventListener('keydown',e=>{ if(!BGE) return; const t=e.target; if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA')) return; e.stopImmediatePropagation();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){ e.preventDefault(); bgUndo(); return; }
-  if(e.code==='Enter'||e.code==='KeyP'){ e.preventDefault(); bgScenePin(); } else if(e.code==='KeyO'){ bgSceneSee(); } else if(e.code==='KeyC'&&BGE.k==='right') bgSceneChar(); else if(e.code==='Escape') bgSceneExit(); else BGE.keys.add(e.code); },true);
+  if(e.code==='Enter'){ e.preventDefault(); bgScenePin(); return; } if(e.code==='KeyO'){ bgSceneSee(); return; }
+  if(e.code==='Escape'){ if(bgLocked()) return; bgSceneExit(); return; }
+  if(BGE.mode==='build'){ if(/^Digit[1-9]$/.test(e.code)){ BGE.slot=+e.code.slice(5)-1; bgHotbar(true); return; } if(e.code==='KeyC'&&!e.ctrlKey){ BGE.size=BGE.size===0.2?0.5:BGE.size===0.5?1:0.2; bgHotbar(true); return; }
+    if(e.code==='KeyQ'){ BGE.page=Math.max(0,BGE.page-1); bgHotbar(true); return; } if(e.code==='KeyE'){ BGE.page=(BGE.page+1)%Math.max(1,Math.ceil(BG_MATS().length/9)); bgHotbar(true); return; } }
+  else if(e.code==='KeyC'&&BGE.k==='right'){ bgSceneChar(); return; } else if(e.code==='KeyP'){ bgScenePin(); return; }
+  e.preventDefault(); BGE.keys.add(e.code); },true);
 addEventListener('keyup',e=>{ if(BGE){ BGE.keys.delete(e.code); e.stopImmediatePropagation(); } },true);
 addEventListener('blur',()=>{ if(BGE) BGE.keys.clear(); });
+addEventListener('wheel',e=>{ if(!BGE||BGE.mode!=='build'||BGE.see||e.target.closest&&e.target.closest('#bgBar')) return; e.preventDefault(); e.stopImmediatePropagation(); BGE.slot=(BGE.slot+(e.deltaY>0?1:8))%9; bgHotbar(true); },{capture:true,passive:false});
 { let drag=null; addEventListener('contextmenu',e=>{ if(BGE&&!BGE.see) e.preventDefault(); },true);
-  addEventListener('pointerdown',e=>{ if(!BGE||BGE.see||e.target.closest('#bgBar')) return; if(e.button===2){ drag=[e.clientX,e.clientY]; e.preventDefault(); return; }
-    if(e.button===0){ e.preventDefault(); e.stopImmediatePropagation(); bgBuildAt(e.clientX,e.clientY,e.shiftKey); } },true);
-  addEventListener('pointermove',e=>{ if(!BGE) return; BGE.mx=e.clientX; BGE.my=e.clientY; if(!drag) return; BGE.yaw-=(e.clientX-drag[0])*.004; BGE.pitch=Math.max(-1.5,Math.min(1.5,BGE.pitch-(e.clientY-drag[1])*.004)); drag=[e.clientX,e.clientY]; },true);
+  addEventListener('pointerdown',e=>{ if(!BGE||BGE.see||(e.target.closest&&(e.target.closest('#bgBar')||e.target.closest('#bgHot')))) return; e.preventDefault(); e.stopImmediatePropagation();
+    if(BGE.mode==='build'){ if(!bgLocked()){ try{ (document.getElementById('m3d')||document.body).requestPointerLock(); }catch(err){} return; }
+      bgBuildAt(innerWidth/2,innerHeight/2,e.button===0); return; }
+    if(e.button===0) drag=[e.clientX,e.clientY]; },true);
+  addEventListener('pointermove',e=>{ if(!BGE||BGE.see) return;
+    if(BGE.mode==='build'){ if(bgLocked()){ BGE.yaw-=(e.movementX||0)*.0025; BGE.pitch=Math.max(-1.55,Math.min(1.55,BGE.pitch-(e.movementY||0)*.0025)); } return; }
+    if(!drag) return; BGE.yaw-=(e.clientX-drag[0])*.004; BGE.pitch=Math.max(-1.5,Math.min(1.5,BGE.pitch-(e.clientY-drag[1])*.004)); drag=[e.clientX,e.clientY]; },true);
   addEventListener('pointerup',()=>{ drag=null; },true); }
-// what's under the mouse in the menu's scene
-function bgPick(mx,my){ const cam=MS.cam, rc=new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(mx/innerWidth*2-1,-(my/innerHeight)*2+1),cam); rc.far=120;
+// what's under a point of the screen in the menu's scene
+function bgPick(mx,my){ const cam=MS.cam, rc=new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(mx/innerWidth*2-1,-(my/innerHeight)*2+1),cam); rc.far=40;
   const sky=MS.sc.userData.sky, av=MS.avRoot&&MS.avRoot(); const hits=rc.intersectObjects(MS.sc.children,true).filter(h=>{ if(!h.face||h.object===sky||h.object===BGE_GHOST||h.object.isSprite||h.object.isLine) return false; let o=h.object; while(o){ if(o===av) return false; o=o.parent; } const mt=h.object.material; if(mt&&mt.transparent&&mt.opacity<0.95&&!mt.map) return false; return true; });
   if(!hits.length) return null; const h=hits[0], nm=new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld); let n=h.face.normal.clone();
   if(h.instanceId!=null&&h.object.isInstancedMesh){ const im=new THREE.Matrix4(); h.object.getMatrixAt(h.instanceId,im); n.applyMatrix3(new THREE.Matrix3().getNormalMatrix(im)); } n.applyMatrix3(nm).normalize();
@@ -15699,23 +15730,26 @@ function bgPick(mx,my){ const cam=MS.cam, rc=new THREE.Raycaster(); rc.setFromCa
   return {p:h.point,n:ax,o:h.object,id:h.instanceId}; }
 const bgSnap=(v,s)=>(Math.floor(v/s+1e-6)+0.5)*s;
 function bgCellFor(h,s){ return [bgSnap(h.p.x+h.n[0]*s*0.5,s),bgSnap(h.p.y+h.n[1]*s*0.5,s),bgSnap(h.p.z+h.n[2]*s*0.5,s)]; }
-function bgBuildAt(mx,my,remove){ const h=bgPick(mx,my); if(!h){ toast('ما فيه شي هنا'); return; }
+function bgBuildAt(mx,my,remove){ const h=bgPick(mx,my); if(!h) return;
   if(remove){ if(h.o.userData.mb&&h.id!=null){ const i=h.o.userData.mb[h.id]; const b=BGE.mb[i]; BGE.mb.splice(i,1); BGE.hist.push(['add',b]); }
     else if(h.o.userData.cave&&h.id!=null){ const ck=h.o.userData.cells[h.id]; if(!BGE.cut.includes(ck)){ BGE.cut.push(ck); BGE.hist.push(['uncut',ck]); } }
-    else { toast('هذا جزء ثابت من الخلفية ما ينشال، تقدر تبني فوقه'); return; } }
-  else { const s=BGE.size, c=bgCellFor(h,s), b=[+c[0].toFixed(3),+c[1].toFixed(3),+c[2].toFixed(3),s,BGE.mat]; if(BGE.mb.some(o=>Math.abs(o[0]-b[0])<1e-3&&Math.abs(o[1]-b[1])<1e-3&&Math.abs(o[2]-b[2])<1e-3&&o[3]===s)) return; BGE.mb.push(b); BGE.hist.push(['del',b]); if(BGE.mb.length>40000){ BGE.mb.pop(); toast('وصلت الحد'); return; } }
+    else { toast('هذا جزء ثابت من الخلفية ما ينكسر، تقدر تبني فوقه'); return; } }
+  else { const s=BGE.size, c=bgCellFor(h,s), m=bgMatAt(BGE.slot), b=[+c[0].toFixed(3),+c[1].toFixed(3),+c[2].toFixed(3),s,m]; if(BGE.mb.some(o=>Math.abs(o[0]-b[0])<1e-3&&Math.abs(o[1]-b[1])<1e-3&&Math.abs(o[2]-b[2])<1e-3&&o[3]===s)) return;
+    if(BGE.mb.length>=40000){ toast('وصلت الحد'); return; } BGE.mb.push(b); BGE.hist.push(['del',b]); }
   BGE.dirty=true; MS.mbBuild(BGE.mb); MS.caveBuild(BGE.cut); try{ snd.click&&snd.click(); }catch(e){} }
 function bgUndo(){ if(!BGE||!BGE.hist.length) return; const [t,v]=BGE.hist.pop(); if(t==='del'){ const i=BGE.mb.indexOf(v); if(i>=0) BGE.mb.splice(i,1); } else if(t==='add') BGE.mb.push(v); else if(t==='uncut'){ const i=BGE.cut.indexOf(v); if(i>=0) BGE.cut.splice(i,1); }
   BGE.dirty=true; MS.mbBuild(BGE.mb); MS.caveBuild(BGE.cut); }
 // the outline of where the next block goes
 let BGE_GHOST=null; function bgGhostOn(on){ if(on&&!BGE_GHOST){ BGE_GHOST=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0xffd23a,depthTest:false,transparent:true})); BGE_GHOST.renderOrder=9; }
   if(BGE_GHOST){ if(on) MS.sc.add(BGE_GHOST); else MS.sc.remove(BGE_GHOST); BGE_GHOST.visible=false; } }
-const BG_MATS=()=>{ const out=[1,2,3,19,4,5,6,27,7,8,9,10,11,12,13,14,20,21,22,23,24,25,26,28,ORE,DIAORE]; for(let m=1;m<MATS.length&&out.length<48;m++){ const M=MATS[m]; if(M&&M.k===0&&M.t&&!M.egg&&!M.gun&&!out.includes(m)&&M.mc) out.push(m); } return out.filter(m=>MATS[m]&&MATS[m].t&&MATS[m].k===0); };
+const BG_MATS=()=>{ const out=[1,2,3,19,4,5,6,27,7,8,9,10,11,12,13,14,20,21,22,23,24,25,26,28,ORE,DIAORE]; for(let m=1;m<MATS.length&&out.length<72;m++){ const M=MATS[m]; if(M&&M.k===0&&M.t&&!M.egg&&!M.gun&&!out.includes(m)&&M.mc) out.push(m); } return out.filter(m=>MATS[m]&&MATS[m].t&&MATS[m].k===0); };
 { let last=performance.now(); const fly=()=>{ requestAnimationFrame(fly); const now=performance.now(), dt=Math.min(.05,(now-last)/1000); last=now; if(!BGE||BGE.see){ if(BGE_GHOST) BGE_GHOST.visible=false; return; }
-    if(BGE_GHOST&&BGE.mx!=null&&(BGE._gt=(BGE._gt||0)+dt)>0.05){ BGE._gt=0; const h=bgPick(BGE.mx,BGE.my); if(h){ const s=BGE.size, c=bgCellFor(h,s); BGE_GHOST.position.set(...c); BGE_GHOST.scale.setScalar(s*1.01); BGE_GHOST.visible=true; } else BGE_GHOST.visible=false; } const K=BGE.keys, sp=(K.has('ShiftLeft')||K.has('ShiftRight')?9:3)*dt;
+    const K=BGE.keys, B=BGE.mode==='build';
+    if(B&&BGE_GHOST&&(BGE._gt=(BGE._gt||0)+dt)>0.05){ BGE._gt=0; const h=bgPick(innerWidth/2,innerHeight/2); if(h){ const s=BGE.size, c=bgCellFor(h,s); BGE_GHOST.position.set(...c); BGE_GHOST.scale.setScalar(s*1.01); BGE_GHOST.visible=true; } else BGE_GHOST.visible=false; }
+    const sp=(B?(K.has('ControlLeft')||K.has('ControlRight')?9:3):(K.has('ShiftLeft')||K.has('ShiftRight')?9:3))*dt;
     const f=new THREE.Vector3(-Math.sin(BGE.yaw),0,-Math.cos(BGE.yaw)), r=new THREE.Vector3(Math.cos(BGE.yaw),0,-Math.sin(BGE.yaw));
     if(K.has('KeyW')||K.has('ArrowUp')) BGE.p.addScaledVector(f,sp); if(K.has('KeyS')||K.has('ArrowDown')) BGE.p.addScaledVector(f,-sp); if(K.has('KeyD')||K.has('ArrowRight')) BGE.p.addScaledVector(r,sp); if(K.has('KeyA')||K.has('ArrowLeft')) BGE.p.addScaledVector(r,-sp);
-    if(K.has('KeyE')||K.has('Space')) BGE.p.y+=sp; if(K.has('KeyQ')) BGE.p.y-=sp; }; fly(); }
+    if(B){ if(K.has('Space')) BGE.p.y+=sp; if(K.has('ShiftLeft')||K.has('ShiftRight')) BGE.p.y-=sp; } else { if(K.has('KeyE')||K.has('Space')) BGE.p.y+=sp; if(K.has('KeyQ')) BGE.p.y-=sp; } }; fly(); }
 // --- the backgrounds world (its blocks)
 TICKS.push(()=>{ if(BGF&&!(CUR&&CUR.id==='__menu')) bgClose();
   if(!window.__bgK||state!=='play'||!CUR||CUR.id!=='__menu'||introLock()) return; window.__bgK=0; setTimeout(()=>bgFocusBuild(),300); });
