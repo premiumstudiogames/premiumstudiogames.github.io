@@ -73,7 +73,7 @@ const TILES=[
  ()=>realGrassTop(0x67aa45,1),                 //0 grass top
  ()=>{ realDirt(1); realGrassFringe(0x67aa45); },   //1 grass side
  ()=>realDirt(1), //2 dirt
- ()=>{ noise(0x8e9196,0.16,2); for(let i=0;i<5;i++){ let x=rr()*TSL|0,y=rr()*TSL|0; for(let k=0;k<9;k++){ px(x,y,rgb(0x6c6f74)); x+=(rr()*3|0)-1; y+=1; } } for(let i=0;i<10;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(0xb4b7bb),2,1); }, //3 stone
+ ()=>mcRock(0x808082,{bx:1,by:0})(), //3 stone (Minecraft's)
  ()=>{ noise(0xe3cf90,0.12); for(let i=0;i<30;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(0xc9b475)); }, //4 sand
  ()=>{ for(let x=0;x<TSL;x+=2){ const f=0.8+rr()*0.35; for(let y=0;y<TSL;y++) px(x,y,rgb(0x7a5230,f*(1+(rr()-0.5)*0.1)),2,1); } for(let i=0;i<5;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(0x4a3018),1,6+(rr()*8|0)); }, //5 log side
  ()=>{ for(let y=0;y<TSL;y++)for(let x=0;x<TSL;x++){ const d=Math.hypot(x-15.5,y-15.5); px(x,y, d>14?rgb(0x6b4628,1+(rr()-0.5)*0.2):rgb((Math.floor(d/2.3)%2)?0xb48a55:0x9c7243,1+(rr()-0.5)*0.06)); } }, //6 log top
@@ -96,7 +96,7 @@ const TILES=[
  ()=>realGrassTop(0x89c257,2), ()=>{ realDirt(1); realGrassFringe(0x89c257); }, //13,14 light grass
  ()=>{ for(let i=0;i<13;i++){ let x=2+rr()*28,h=12+rr()*18,sl=(rr()-0.5)*0.5,col=rgb(0x4f9a35,0.8+rr()*0.5); for(let y=0;y<h;y++){ px(x|0,TSL-1-y,col,rr()<0.5?2:1,1); x+=sl; } } }, //15 tall grass
  ()=>flower(0xe0483e,0xf5d33d), ()=>flower(0xf5d33d,0xb06a1e), ()=>flower(0xf3f1ea,0xf5c33d), ()=>flower(0x8e5ad6,0xf5d33d), //16-19
- ()=>{ px(0,0,rgb(0x45484d),TSL,TSL); for(let i=0;i<14;i++){ const w=6+rr()*8|0,h=5+rr()*7|0,x=rr()*TSL|0,y=rr()*TSL|0,f=0.85+rr()*0.35; for(const dx of [0,-TSL])for(const dy of [0,-TSL]){ px(x+dx+1,y+dy+1,rgb(0x666a71,f),w-2,h-2); px(x+dx+1,y+dy+1,rgb(0x7d8188,f),w-2,1); } } }, //20 cobble
+ ()=>mcCobble(0x7c7c7e)(), //20 cobble (Minecraft's)
  ()=>{ for(let y=0;y<TSL;y++){ const f=0.94+0.08*Math.sin(y*0.7); for(let x=0;x<TSL;x++) px(x,y,rgb(0xb07a52,f*(1+(rr()-0.5)*0.1))); } }, //21 clay
  ()=>paint(0xe9822e), ()=>paint(0x2f9e5a), ()=>paint(0x2a2a30), ()=>paint(0xf0cb3a), ()=>paint(0x7b4fc0), //22-26
  ()=>planks(0x6a4528),                         //27 dark planks
@@ -254,7 +254,19 @@ TILES[30]=()=>{ ax.fillStyle=rgb(0x141417); ax.beginPath(); ax.arc(16,16,15,0,7)
 const MCT={}; const mcT=(key,fn)=>{ if(MCT[key]!=null) return MCT[key]; TILES.push(fn); return MCT[key]=TILES.length-1; };
 const mix=(a,b,t)=>{ const r=(a>>16&255)+((b>>16&255)-(a>>16&255))*t, g=(a>>8&255)+((b>>8&255)-(a>>8&255))*t, bl=(a&255)+((b&255)-(a&255))*t; return (r<<16)|(g<<8)|bl; };
 // --- block patterns
-const tStone=(h,crack)=>()=>{ noise(h,0.16,2); for(let i=0;i<5;i++){ let x=rr()*TSL|0,y=rr()*TSL|0; for(let k=0;k<8;k++){ px(x,y,rgb(crack||mix(h,0,0.25))); x+=(rr()*3|0)-1; y+=1; } } for(let i=0;i<8;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(h,1.18),2,1); };
+// Minecraft-style rock: a 16 × 16 pixel grid (each pixel 2 × 2 here), tones in small smeared clusters, tiling seamlessly
+const mcGrid=fn=>{ for(let y=0;y<16;y++)for(let x=0;x<16;x++) px(x*2,y*2,fn(x,y),2,2); };
+const mcField=(bx,by)=>{ const r=[]; for(let i=0;i<256;i++) r.push(rr()); const f=new Array(256); for(let y=0;y<16;y++)for(let x=0;x<16;x++){ let s=0,w=0; for(let dy=-by;dy<=by;dy++)for(let dx=-bx;dx<=bx;dx++){ const ww=1/(1+Math.abs(dx)+Math.abs(dy)*1.5); s+=r[((y+dy+16)%16)*16+((x+dx+16)%16)]*ww; w+=ww; } f[y*16+x]=s/w+r[y*16+x]*0.12; }
+  const ord=f.map((v,i)=>[v,i]).sort((a,b)=>a[0]-b[0]), rk=new Array(256); ord.forEach(([,i],k)=>{ rk[i]=k/255; }); return rk; };
+const mcRock=(h,o={})=>()=>{ const F=mcField(o.bx??1,o.by??0), S=o.shades||[0.8,0.89,0.96,1.03,1.12], W=o.w||[0.07,0.2,0.42,0.22,0.09]; const cum=[]; let c=0; for(const w of W){ c+=w; cum.push(c); }
+  mcGrid((x,y)=>{ const v=F[y*16+x]; let i=0; while(i<cum.length-1&&v>cum[i]) i++; const cc=o.col&&o.col[i]; return cc!=null?rgb(cc):rgb(h,S[i]); });
+  if(o.speck) for(const [col,n] of o.speck) for(let i=0;i<n;i++){ const x=rr()*16|0,y=rr()*16|0; px(x*2,y*2,rgb(col),2,2); if(rr()<0.4) px(((x+1)%16)*2,y*2,rgb(col),2,2); } };
+const mcCobble=(h,moss)=>()=>{ const pts=[]; for(let i=0;i<11;i++) pts.push([rr()*16,rr()*16,0.8+rr()*0.36]);
+  mcGrid((x,y)=>{ let d1=1e9,d2=1e9,k=0; for(let i=0;i<pts.length;i++) for(const ox of [-16,0,16])for(const oy of [-16,0,16]){ const d=Math.hypot(x+.5-pts[i][0]-ox,y+.5-pts[i][1]-oy); if(d<d1){ d2=d1; d1=d; k=i; } else if(d<d2) d2=d; }
+    if(d2-d1<1.05) return rgb(h,0.52+rr()*0.07); const p=pts[k]; let t=1; { let ex=x+.5-p[0], ey=y+.5-p[1]; ex-=Math.round(ex/16)*16; ey-=Math.round(ey/16)*16; t=ex+ey<-1.6?1.14:ex+ey>2.4?0.86:1; }
+    if(moss&&rr()<0.2) return rgb(0x5d7d33,0.85+rr()*0.3); return rgb(h,p[2]*t*(1+(rr()-.5)*0.07)); }); };
+const tStone0=(h,crack)=>()=>{ noise(h,0.16,2); for(let i=0;i<5;i++){ let x=rr()*TSL|0,y=rr()*TSL|0; for(let k=0;k<8;k++){ px(x,y,rgb(crack||mix(h,0,0.25))); x+=(rr()*3|0)-1; y+=1; } } for(let i=0;i<8;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(h,1.18),2,1); };
+const tStone=(h,o)=>mcRock(h,o||{bx:2,by:1});
 const tSmooth=h=>()=>{ noise(h,0.05); bevel(0.14); };
 const tPolished=h=>()=>{ noise(h,0.07); px(0,0,rgb(h,1.15),TSL,2); px(0,0,rgb(h,1.15),2,TSL); px(0,TSL-2,rgb(h,0.72),TSL,2); px(TSL-2,0,rgb(h,0.72),2,TSL); };
 const tBricks=(h,m,rows=4)=>()=>{ const H=TSL/rows; for(let r=0;r<rows;r++){ const off=r%2?H:0; for(let x=-H;x<TSL;x+=H*2){ const f=0.9+rr()*0.2; for(let y=r*H;y<r*H+H;y++)for(let xx=x+off;xx<x+off+H*2;xx++) if(xx>=0&&xx<TSL) px(xx,y,rgb(h,f*(1+(rr()-0.5)*0.08))); px(x+off,r*H,rgb(m),1,H); } px(0,r*H,rgb(m),TSL,1); } };
@@ -361,10 +373,11 @@ const mcB=(cat,n,top,side,bot,o={})=>{ const t0=mcT(n+'#t',top), t1=side?mcT(n+'
 const mcI=(cat,n,icon,o={})=>{ const i=mcT(n+'#i',icon); MC_SPECS.push(Object.assign({cat,n,k:9,i,t:[i,i,i]},o)); };
 const ROCK={mine:'rock'}, DIG={mine:'dig'}, WOODM={mine:'wood'};
 // stones
+const ROCKLOOK={'أنديزيت':{bx:2,by:2,shades:[0.78,0.88,0.97,1.06,1.16]},'ديوريت':{bx:1,by:1,speck:[[0x7a7a7c,26],[0x5e5e60,10]],shades:[0.9,0.95,1,1.04,1.07]},'جرانيت':{bx:1,by:1,speck:[[0x6e4234,22],[0xc49a8a,18]]},'ديب سليت':{bx:3,by:0,shades:[0.7,0.84,0.96,1.06,1.18]},'توف':{bx:1,by:1,speck:[[0x4e4e46,20],[0x8e8e84,14]]},'كالسايت':{bx:1,by:1,shades:[0.92,0.96,1,1.03,1.06]},'بازلت':{bx:0,by:3,shades:[0.72,0.86,0.97,1.08,1.2]},'حجر أسود':{bx:1,by:1,shades:[0.7,0.85,0.97,1.1,1.25],speck:[[0x4a3a5a,8]]}};
 for(const [n,h] of [['أنديزيت',0x8a8a8c],['ديوريت',0xcfcfcf],['جرانيت',0x9a6a58],['ديب سليت',0x4a4a50],['توف',0x6c6c64],['كالسايت',0xe2e2de],['بازلت',0x4a4a50],['حجر أسود',0x2a2630]]){
-  mcB('stone',n,tStone(h),null,null,Object.assign({hard:2.4},ROCK)); mcB('stone',n+' مصقول',tPolished(h),null,null,Object.assign({hard:2.4},ROCK)); }
+  mcB('stone',n,tStone(h,ROCKLOOK[n]),null,null,Object.assign({hard:2.4},ROCK)); mcB('stone',n+' مصقول',tPolished(h),null,null,Object.assign({hard:2.4},ROCK)); }
 mcB('stone','حجر أملس',tSmooth(0xa0a0a2),null,null,Object.assign({hard:2.6},ROCK));
-mcB('stone','حجر مرصوف طحلبي',()=>{ tStone(0x7a7a7c)(); for(let i=0;i<30;i++) px(rr()*30|0,rr()*30|0,rgb(0x4f7a2e),3,2); },null,null,Object.assign({hard:2.6},ROCK));
+mcB('stone','حجر مرصوف طحلبي',mcCobble(0x7a7a7c,true),null,null,Object.assign({hard:2.6},ROCK));
 mcB('stone','طوب حجري',tBricks(0x8a8a8c,0x5a5a5c),null,null,Object.assign({hard:2.6},ROCK));
 mcB('stone','طوب حجري طحلبي',()=>{ tBricks(0x8a8a8c,0x5a5a5c)(); for(let i=0;i<24;i++) px(rr()*30|0,rr()*30|0,rgb(0x4f7a2e),3,2); },null,null,Object.assign({hard:2.6},ROCK));
 mcB('stone','طوب حجري مشقق',()=>{ tBricks(0x8a8a8c,0x5a5a5c)(); stroke(0x3a3a3c,1,[4,2,9,10,6,16,12,24]); stroke(0x3a3a3c,1,[22,6,26,14,20,22]); },null,null,Object.assign({hard:2.6},ROCK));
@@ -947,7 +960,10 @@ function oreRows(){ const dev=devLoad('bf-dev-gen').ores||{};
   return ORE_DEF.map(([k,m,dm,n,sz,y0,y1,t,mt])=>{ const o=dev[k]||{}; if(o.on===false) return [m,dm,0,0,0,0,0,mt]; const lo=o.y0!=null?+o.y0:y0, hi=o.y1!=null?+o.y1:y1;
     return [m,dm,Math.max(0,Math.min(200,o.n!=null?+o.n:n)),Math.max(1,Math.min(64,o.sz!=null?+o.sz:sz)),Math.min(lo,hi),Math.max(lo,hi),o.t!=null?(o.t?1:0):t,mt]; }); }
 function oreRefresh(){ ORES=oreRows(); }
-const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
+const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,MCI('شمعة'),BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
+// a candle: held, it lights around you; put down, it lights the place
+mcI('items','شمعة',()=>{ px(9,28,rgb(0x8a6a2a),14,2); px(10,27,rgb(0xc9a441),12,1); px(13,12,rgb(0xf1ead6),6,15); px(13,12,rgb(0xfffaf0),2,15); px(17,12,rgb(0xd8cfb8),2,15); px(14,11,rgb(0xe6dcc4),4,1);
+  px(15,8,rgb(0x2a2420),2,4); px(14,3,rgb(0xff9a1a),4,6); px(15,2,rgb(0xffd84a),2,6); px(15,5,rgb(0xfff6c0),2,3); },{k:1});
 const SIZES=[1,2,3,4,5];
 function iconStyle(m){ const i=MATS[m].i; return `background-image:var(--atlas);background-size:${AC*100}% ${AC*100}%;background-position:${(i%AC)/(AC-1)*100}% ${Math.floor(i/AC)/(AC-1)*100}%`; }
 
@@ -4322,7 +4338,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.07';
+const NET_VER='00.01.08';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -4390,7 +4406,7 @@ function addBlock(x,y,z,s,m,p,o={}){
   const lid=ch.b.length; if(lid>65535) return 0;
   const id=ch.slot*65536+lid;
   const b={id,lid,x,y,z,s,sy:o.sy||s,m,k:MATS[m].k,p:!!p,r:o.r||0,sh:o.sh||0,md:o.md||null,t:o.t||(0.92+0.12*hashf(x,y*3+m,z)),pr:[]};
-  ch.b.push(b); fillIn(ch,b,lid); if(m===STUMP) STUMPS.add(b); if(m===TORCH) TORCHES.add(b); if((GLOWM||(GLOWM=new Set([TORCH,MCI('حجر متوهج'),MCI('فانوس البحر'),MCI('شروملايت'),MCI('ماغما'),MCI('فانوس قرع')].filter(Boolean)))).has(m)) LIGHTB.add(b); if(m===CROP0||m===CROP1) CROPS.add(b);
+  ch.b.push(b); fillIn(ch,b,lid); if(m===STUMP) STUMPS.add(b); if(m===TORCH) TORCHES.add(b); if((GLOWM||(GLOWM=new Set([TORCH,MCI('شمعة'),MCI('حجر متوهج'),MCI('فانوس البحر'),MCI('شروملايت'),MCI('ماغما'),MCI('فانوس قرع')].filter(Boolean)))).has(m)) LIGHTB.add(b); if(m===CROP0||m===CROP1) CROPS.add(b);
   for(const c2 of chunksOf(x,z,s)) if(c2&&c2!==ch) addProxy(b,c2);
   if(b.k!==1) wClearBox(x,y,z,s,b.sy);
   if(b.k===2||m===STUMP){ const md=makeModel(b); scene.add(md.g); models.set(id,md); }
@@ -8018,7 +8034,7 @@ const JMDB={p:null, open(){ return this.p||(this.p=new Promise(res=>{ try{ const
   async put(k,v){ const d=await this.open(); if(!d) return; try{ d.transaction('t','readwrite').objectStore('t').put(v,k); }catch(e){} } };
 const jmCanvas=(w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; };
 function jmInitColors(){ JM.rgb=[]; for(const k in matColor){ const q=String(matColor[k]).match(/\d+/g); if(q) JM.rgb[k]=[+q[0],+q[1],+q[2]]; }
-  JM.glow=new Set([TORCH,MCI('حجر متوهج'),MCI('فانوس البحر'),MCI('شروملايت'),MCI('ماغما'),MCI('فانوس قرع')].filter(Boolean)); }
+  JM.glow=new Set([TORCH,MCI('شمعة'),MCI('حجر متوهج'),MCI('فانوس البحر'),MCI('شروملايت'),MCI('ماغما'),MCI('فانوس قرع')].filter(Boolean)); }
 const _jmTC=[]; const jmTree=m=>{ let v=_jmTC[m]; if(v===undefined){ const b=baseOf(m), M=MATS[b]; v=_jmTC[m]=(b===5||b===6||b===26||b===27||b===STUMP)||!!(M&&(M.tr&&/أوراق/.test(M.n)||/^جذع /.test(M.n))); } return v; };
 const TOPO=[[-1,[86,160,80]],[6,[128,184,88]],[16,[196,204,120]],[32,[200,168,104]],[55,[160,126,96]],[80,[200,196,190]],[95,[250,250,252]]];
 function topoCol(h){ if(h<TOPO[0][0]) return TOPO[0][1]; for(let i=0;i<TOPO.length-1;i++){ const a=TOPO[i], b=TOPO[i+1]; if(h>=a[0]&&h<b[0]){ const t=(h-a[0])/(b[0]-a[0]); return [a[1][0]+(b[1][0]-a[1][0])*t,a[1][1]+(b[1][1]-a[1][1])*t,a[1][2]+(b[1][2]-a[1][2])*t]; } } return TOPO[TOPO.length-1][1]; }
@@ -9282,8 +9298,8 @@ function skyMods(dt){ modT+=dt; const on=modOn('cube');
   const op=on&&!under?stars.material.opacity:0; aurora.visible=op>0.02; if(aurora.visible){ aurora.position.set(camera.position.x,camera.position.y+36,camera.position.z); aurora.material.uniforms.op.value=op; } }
 // dynamic hand light
 const handPL=new THREE.PointLight(0xffb060,0,8,2); scene.add(handPL);
-function handLight(){ const on=modOn('light')&&state==='play'&&HOT[sel]===TORCH&&!V; const w=on?1.25+Math.sin(performance.now()*.017)*.06+Math.sin(performance.now()*.041)*.04:0;
-  if(on){ const fw=_lv.set(0,0,-1).applyQuaternion(camera.quaternion); uni.uHand.value.set(P.x+fw.x*.4,P.y+1.35,P.z+fw.z*.4,w); handPL.position.set(P.x+fw.x*.4,P.y+1.35,P.z+fw.z*.4); } else if(caveK>0.05&&state==='play'){ uni.uHand.value.set(P.x,P.y+1.5,P.z,.55*caveK); } else uni.uHand.value.w=0; handPL.intensity=w*1.4; }
+function handLight(){ const hm=HOT[sel], cdl=hm&&hm===MCI('شمعة'), on=state==='play'&&(hm===TORCH||cdl)&&!V; const w=on?(cdl?0.85:1.25)+Math.sin(performance.now()*.017)*.06+Math.sin(performance.now()*.041)*.04:0;   /* only a torch or a candle in your hand lights around you */
+  if(on){ const fw=_lv.set(0,0,-1).applyQuaternion(camera.quaternion); uni.uHand.value.set(P.x+fw.x*.4,P.y+1.35,P.z+fw.z*.4,w); handPL.position.set(P.x+fw.x*.4,P.y+1.35,P.z+fw.z*.4); } else uni.uHand.value.w=0; handPL.intensity=w*1.4; }
 const TICKS=[(pd,dt)=>{ try{ liftAsmTick(dt); }catch(e){} },(pd,dt)=>{ zArrowTick(pd); ragTick(pd); ZNOISE.t-=pd; },(pd,dt)=>{ fpv.position.y+=(0-fpv.position.y)*Math.min(1,dt*13); },(pd,dt)=>ashTick(dt),(pd,dt)=>gunTick(pd),(pd,dt)=>fxTick(pd),(pd,dt)=>zoneTick(pd),(pd,dt)=>jmTick(pd,dt),(pd,dt)=>lightTick(dt),pd=>mineTick(pd),pd=>dropTick(pd),pd=>sheepTick(pd),pd=>cropTick(pd),()=>torchTick(),pd=>fellTick(pd),(pd,dt)=>partTick(dt),(pd,dt)=>jobTick(dt),(pd,dt)=>stumpTick(dt),pd=>rocketTick(pd)];
 let _tickErrT=0; function tickErr(e){ const n=performance.now(); if(n-_tickErrT>5000){ _tickErrT=n; console.error('tick error',e); } }
 // frame profiler: time per system, spikes kept for F3 and tests
@@ -13351,7 +13367,7 @@ const lsPut=(k,o)=>{ try{ localStorage.setItem(k,JSON.stringify(o)); return true
 const newId=p=>p+Math.random().toString(36).slice(2,8);
 const itemId=n=>MCI(n)||Math.max(0,MATS.findIndex(M=>M&&M.n===n));   // any kind of item by its name
 // ---- inventions at work: light, fuel, what they drop, where they spawn, the inventory tab
-{ GLOWM=new Set([TORCH,MCI('حجر متوهج'),MCI('فانوس البحر'),MCI('شروملايت'),MCI('ماغما'),MCI('فانوس قرع')].filter(Boolean)); for(const id in NBID){ const m=NBID[id]; if(MATS[m]&&MATS[m].glow) GLOWM.add(m); } }
+{ GLOWM=new Set([TORCH,MCI('شمعة'),MCI('حجر متوهج'),MCI('فانوس البحر'),MCI('شروملايت'),MCI('ماغما'),MCI('فانوس قرع')].filter(Boolean)); for(const id in NBID){ const m=NBID[id]; if(MATS[m]&&MATS[m].glow) GLOWM.add(m); } }
 for(const id in NEWDEF.blocks){ const d=NEWDEF.blocks[id], m=NBID[id]; if(!m) continue;
   if(+d.fuel>0) FUEL.push([m,Math.min(600,+d.fuel)]);
   if(d.ore&&+d.ore.n>0) ORE_DEF.push(['nb_'+id,m,0,+d.ore.n|0,Math.max(1,+d.ore.sz|0||6),+d.ore.y0||-60,+d.ore.y1||40,1,0]); }
