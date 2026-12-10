@@ -4322,7 +4322,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isEarth()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*1
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.05';
+const NET_VER='00.01.06';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -9639,11 +9639,24 @@ const MS=(()=>{
     if(z!==11&&!(open(x+1,y,z)||open(x-1,y,z)||open(x,y+1,z)||open(x,y-1,z)||open(x,y,z+1)||open(x,y,z-1))) continue;
     const pick=()=>{ const r=rnd(); return r<0.035?DIAORE:r<0.09?ORE:r<0.26?19:r<0.3&&y>2?2:3; };
     const sp=rnd(); const n=sp<0.45?1:sp<0.8?2:sp<0.95?3:5;  // split some cells into smaller blocks (50, 33, 20 cm)
-    if(n===1){ const m=pick(); (pos[m]=pos[m]||[]).push([x,CY+y,z,1]); }
-    else { const s0=1/n; for(let a=0;a<n;a++)for(let b2=0;b2<n;b2++)for(let c=0;c<n;c++){ const m=pick(); (pos[m]=pos[m]||[]).push([x-0.5+s0*(a+.5),CY+y-0.5+s0*(b2+.5),z-0.5+s0*(c+.5),s0]); } } }
-  for(const k in pos){ const arr=pos[k]; if(!arr.length) continue; const im=new THREE.InstancedMesh(cube(+k,1),lam,arr.length); const mt=new THREE.Matrix4();
-    const q=new THREE.Quaternion(), sv=new THREE.Vector3(), pv=new THREE.Vector3();
-    arr.forEach((p,i)=>{ const k2=p[3]*(p[3]<1?1.02:1+rnd()*0.06); sv.set(k2,k2,k2); pv.set(p[0],p[1],p[2]); mt.compose(pv,q,sv); im.setMatrixAt(i,mt); }); im.receiveShadow=true; sc.add(im); }
+    const ck=x+','+(CY+y)+','+z;
+    if(n===1){ const m=pick(); (pos[m]=pos[m]||[]).push([x,CY+y,z,1,ck,1+rnd()*0.06]); }
+    else { const s0=1/n; for(let a=0;a<n;a++)for(let b2=0;b2<n;b2++)for(let c=0;c<n;c++){ const m=pick(); (pos[m]=pos[m]||[]).push([x-0.5+s0*(a+.5),CY+y-0.5+s0*(b2+.5),z-0.5+s0*(c+.5),s0,ck,1.02]); } } }
+  // the cave's blocks (1 m cells, some split smaller); cells the developer dug out (lay.cut) are left out
+  const caveMs=[], posKeys=new Set(); for(const k in pos) for(const p of pos[k]) posKeys.add(p[4]);
+  function caveBuild(cut){ for(const o of caveMs) sc.remove(o); caveMs.length=0; const CUT=new Set(cut||[]), extra={}, known=new Set(posKeys);
+    // a dug-out cell shows the rock behind it (the cells next to it that weren't drawn because nothing could see them)
+    for(const ck of CUT){ const [x,y,z]=ck.split(',').map(Number); for(const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){ const X=x+dx, Y=y+dy, Z=z+dz, k2=X+','+Y+','+Z; if(known.has(k2)||CUT.has(k2)||open(X,Y-CY,Z)||Z>11) continue; const h=(Math.sin(X*12.9898+Y*78.233+Z*37.719)*43758.5453)%1, m=Math.abs(h)<0.06?ORE:Math.abs(h)<0.22?19:3; (extra[m]=extra[m]||[]).push([X,Y,Z,1,k2,1]); known.add(k2); } }
+    const all={}; for(const k in pos) all[k]=pos[k].slice(); for(const k in extra) all[k]=(all[k]||[]).concat(extra[k]);
+    for(const k in all){ const arr=all[k].filter(p=>!CUT.has(p[4])); if(!arr.length) continue; const im=new THREE.InstancedMesh(cube(+k,1),lam,arr.length); const mt=new THREE.Matrix4();
+      const q=new THREE.Quaternion(), sv=new THREE.Vector3(), pv=new THREE.Vector3();
+      arr.forEach((p,i)=>{ const k2=p[3]*p[5]; sv.set(k2,k2,k2); pv.set(p[0],p[1],p[2]); mt.compose(pv,q,sv); im.setMatrixAt(i,mt); }); im.receiveShadow=true; im.userData.cave=1; im.userData.cells=arr.map(p=>p[4]); sc.add(im); caveMs.push(im); } }
+  caveBuild((menuLayout()||{}).cut);
+  // blocks the developer built right in the menu (lay.mb: [x,y,z,size m,block]), one instanced mesh per block type
+  const mbMs=[]; function mbBuild(list){ for(const o of mbMs) sc.remove(o); mbMs.length=0; const by={}; (list||[]).forEach((b,i)=>{ if(MATS[b[4]]) (by[b[4]]=by[b[4]]||[]).push([b,i]); });
+    for(const m in by){ const arr=by[m], M=MATS[+m], im=new THREE.InstancedMesh(cube(+m,1),M&&(M.k===1||M.tr)?lamA:lam,arr.length), mt=new THREE.Matrix4(), q=new THREE.Quaternion();
+      arr.forEach(([b],i)=>{ mt.compose(new THREE.Vector3(b[0],b[1],b[2]),q,new THREE.Vector3(b[3],b[3],b[3])); im.setMatrixAt(i,mt); }); im.castShadow=im.receiveShadow=true; im.userData.mb=arr.map(a=>a[1]); sc.add(im); mbMs.push(im); } }
+  mbBuild((menuLayout()||{}).mb);
   // mine rail with a small mine cart on the cave floor
   { const floorAt=z=>{ const x=Math.round(cx(z)); for(let y=-7;y<=7;y++) if(open(x,y,z)) return CY+y-0.5; return CY-2; };
     const iron=new THREE.MeshLambertMaterial({color:0x8a9096}), wood=new THREE.MeshLambertMaterial({map:tt(MATS[7].t[1])}), dark=new THREE.MeshLambertMaterial({color:0x3a3d42}), rust=new THREE.MeshLambertMaterial({color:0x6b4a32});
@@ -9826,11 +9839,11 @@ const MS=(()=>{
   function camsApply(lay){ const cs=lay&&lay.cams||{};
     { const ch=lay&&lay.char; AVP=ch&&ch.p?ch.p.slice():AVP0.slice(); if(ch&&isFinite(ch.yaw)) avYaw=ch.yaw; if(av&&av.root){ av.root.position.set(...AVP); av.root.rotation.y=avYaw; } } /* where your character stands */ for(const k in DEF_ST){ const c=cs[k]||DEF_ST[k]; STOP[k].p=[...c.p]; STOP[k].l=[...c.l]; if(st.cur===k&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } } }
   camsApply(menuLayout());
-  function applyLayout(lay){ buildSurface(lay); const c=lay&&lay.cam?lay.cam:DEF_TOP; STOP.top.p=[...c.p]; STOP.top.l=[...c.l]; camsApply(lay); if(st.cur==='top'&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } setTimeout(()=>{ if(typeof layoutBoards==='function') layoutBoards(); },0); }
+  function applyLayout(lay){ buildSurface(lay); try{ caveBuild(lay&&lay.cut); mbBuild(lay&&lay.mb); }catch(e){ console.warn(e); } const c=lay&&lay.cam?lay.cam:DEF_TOP; STOP.top.p=[...c.p]; STOP.top.l=[...c.l]; camsApply(lay); if(st.cur==='top'&&st.t>=1){ st.P.set(...c.p); st.L.set(...c.l); } setTimeout(()=>{ if(typeof layoutBoards==='function') layoutBoards(); },0); }
   { const c=menuLayout(); if(c&&c.cam){ STOP.top.p=[...c.cam.p]; STOP.top.l=[...c.cam.l]; st.P.set(...c.cam.p); st.L.set(...c.cam.l); } }
   const tcam=new THREE.PerspectiveCamera();
   function stopPose(k){ const S=STOP[k]; tcam.position.set(...S.p); tcam.lookAt(new THREE.Vector3(...S.l)); return {P:tcam.position.clone(),Q:tcam.quaternion.clone()}; }
-  return {sc,cam,go,tick,view,done:()=>st.t>=1,setChar,spin,paintAt,cur:()=>st.cur,applyLayout,stopPose,defTop:DEF_TOP,stopOf:k=>STOP[k]?{p:[...STOP[k].p],l:[...STOP[k].l]}:null,setFree:f=>{ st.free=f; },avRoot:()=>av&&av.root};
+  return {sc,cam,go,tick,view,done:()=>st.t>=1,setChar,spin,paintAt,cur:()=>st.cur,applyLayout,stopPose,defTop:DEF_TOP,stopOf:k=>STOP[k]?{p:[...STOP[k].p],l:[...STOP[k].l]}:null,setFree:f=>{ st.free=f; },caveBuild,mbBuild,avRoot:()=>av&&av.root};
 })();
 window.__msOK=true;
 setTimeout(()=>{ if(!started){ renderWorlds(); curPanel=''; show('#pMain'); } },0);
@@ -15637,21 +15650,27 @@ function bgBar(html,on){ let el=document.getElementById('bgBar');
     const st=document.createElement('style'); st.textContent=`#bgBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:140;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw;
       background:rgba(18,20,24,.92);border:3px solid #000;padding:8px 12px;font:700 14px var(--body,system-ui);color:#eee}#bgBar b{color:#ffd23a;font-size:16px}#bgBar .h{opacity:.85;font-size:13px}
       #bgBar button{font:800 14px var(--body,system-ui);background:#3a3f47;color:#fff;border:2px solid #000;padding:6px 12px;cursor:pointer}#bgBar button.pri{background:#2f9a3f}#bgBar button:hover{filter:brightness(1.15)}
-      body.bgEditing #m3cam{visibility:hidden!important}body.bgEditing #m3d{cursor:grab}`; document.head.appendChild(st);
+      body.bgEditing #m3cam{visibility:hidden!important}body.bgEditing #m3d{cursor:crosshair}
+      #bgBar .bgBuild{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;border-top:2px solid #000;padding-top:6px}#bgBar .bgSz button{padding:4px 8px}#bgBar .bgSz button.on{background:#c9a21a;color:#000}
+      #bgBar .bgMats{display:flex;flex-wrap:wrap;gap:3px;max-width:900px;justify-content:center}#bgBar .bgMats button{width:30px;height:30px;padding:0;border:2px solid #000;image-rendering:pixelated}#bgBar .bgMats button.on{outline:3px solid #ffd23a}`; document.head.appendChild(st);
     el.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; e.stopPropagation(); const a=b.dataset.a;
+      { const sz=e.target.closest('[data-sz]'), mm=e.target.closest('[data-m]'); if(BGE&&sz){ BGE.size=+sz.dataset.sz; el.querySelectorAll('[data-sz]').forEach(x=>x.classList.toggle('on',x===sz)); return; } if(BGE&&mm){ BGE.mat=+mm.dataset.m; el.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x===mm)); return; } }
       if(a==='pin') (BGE?bgScenePin:bgPin)(); else if(a==='see') bgSceneSee(); else if(a==='def') (BGE?bgSceneDef:bgDef)(); else if(a==='x') (BGE?bgSceneExit:bgExit)(); else if(a==='char') bgSceneChar(); }); }
   if(html!=null) el.innerHTML=html; el.hidden=!on; return el; }
 // --- in the menu's scene
 function bgCamOf(k){ const c=k==='top'?devCamNow():MS.stopOf(k); return c; }
 function bgScene(k){ const c=bgCamOf(k); if(!c) return; try{ show(BG_PANEL[k]); }catch(e){} MS.go(k,true);
   const dx=c.l[0]-c.p[0], dy=c.l[1]-c.p[1], dz=c.l[2]-c.p[2];
-  BGE={k,p:new THREE.Vector3(...c.p),yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),keys:new Set(),see:false}; MS.setFree(BGE); document.body.classList.add('bgEditing');
+  const lay0=menuLayout()||{}; BGE={k,p:new THREE.Vector3(...c.p),yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz)),keys:new Set(),see:false,mb:(lay0.mb||[]).map(b=>b.slice()),cut:(lay0.cut||[]).slice(),mat:1,size:0.2,hist:[],dirty:false}; MS.setFree(BGE); document.body.classList.add('bgEditing');
   bgBar(`<b>${bgName(k)}</b><span class="h">${k==='right'?'طالع المكان اللي تبي الشخصية توقف فيه واضغط «حط الشخصية هنا»، وبعدين خلّ الكاميرا مكان ما تبي':'حرّك الكاميرا: W A S D، و Q/E نزول وطلوع، Shift أسرع، واسحب بالماوس عشان تلف'}</span>
-    ${k==='right'?'<button data-a="char">حط الشخصية هنا (C)</button>':''}<button class="pri" data-a="pin">ثبّت واحفظ (Enter)</button><button data-a="see">شوف (O)</button><button data-a="def">الافتراضي</button><button data-a="x">خروج</button>`,true);
+    ${k==='right'?'<button data-a="char">حط الشخصية هنا (C)</button>':''}<button class="pri" data-a="pin">ثبّت واحفظ (Enter)</button><button data-a="see">شوف (O)</button><button data-a="def">الافتراضي</button><button data-a="x">خروج</button>
+    <div class="bgBuild"><span class="h">البناء: ضغطة يسار تحط، Shift + يسار تشيل، الزر اليمين مع السحب تلف، Ctrl+Z ترجع</span><span class="bgSz">${[[0.2,'20 سم'],[0.5,'50 سم'],[1,'1 م']].map(([v,n])=>`<button data-sz="${v}" class="${v===0.2?'on':''}">${n}</button>`).join('')}</span>
+      <span class="bgMats">${BG_MATS().map(m=>`<button data-m="${m}" title="${esc(MATS[m].n)}" class="${m===1?'on':''}" style="${iconStyle(m)}"></button>`).join('')}</span></div>`,true);
+  bgGhostOn(true);
   toast('تعدّل «'+bgName(k)+'» داخل القائمة نفسها'); }
-function bgSceneSave(){ const lay=captureLayout(true); try{ localStorage.setItem(LAYKEY,JSON.stringify(lay)); }catch(e){ toast('ما قدرت أحفظ، المساحة ممتلئة'); return false; } try{ MS.applyLayout(lay); }catch(e){} return true; }
+function bgSceneSave(){ const lay=captureLayout(true); if(BGE){ lay.mb=BGE.mb.map(b=>b.slice()); lay.cut=BGE.cut.slice(); BGE.dirty=false; } try{ localStorage.setItem(LAYKEY,JSON.stringify(lay)); }catch(e){ toast('ما قدرت أحفظ، المساحة ممتلئة'); return false; } try{ MS.applyLayout(lay); }catch(e){} return true; }
 function bgCamNowFree(){ const d=new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(BGE.pitch,BGE.yaw,0,'YXZ')); const p=BGE.p; return {p:[p.x,p.y,p.z],l:[p.x+d.x*10,p.y+d.y*10,p.z+d.z*10]}; }
-function bgScenePin(){ if(!BGE) return; const k=BGE.k, c=bgCamNowFree(); if(k==='top') DEV.cam=c; else DEV.cams[k]=c; if(bgSceneSave()) toast('انحفظت «'+bgName(k)+'»'); }
+function bgScenePin(){ if(!BGE) return; const k=BGE.k, c=bgCamNowFree(); if(k==='top') DEV.cam=c; else DEV.cams[k]=c; if(bgSceneSave()) toast('انحفظت «'+bgName(k)+'» (المكان والبناء)'); }
 function bgSceneChar(){ if(!BGE) return; const rc=new THREE.Raycaster(), d=new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(BGE.pitch,BGE.yaw,0,'YXZ')); rc.set(BGE.p,d); rc.far=40;
   const av=MS.avRoot&&MS.avRoot(); const hits=rc.intersectObjects(MS.sc.children,true).filter(h=>{ let o=h.object; while(o){ if(o===av) return false; o=o.parent; } return h.face&&h.face.normal&&Math.abs(h.face.normal.y)>.5; });
   if(!hits.length){ toast('طالع على أرض عشان تحط الشخصية'); return; } const h=hits[0].point, yaw=Math.atan2(BGE.p.x-h.x,BGE.p.z-h.z);
@@ -15660,15 +15679,40 @@ function bgSceneDef(){ if(!BGE) return; const k=BGE.k; if(k==='top') DEV.cam=MS.
   BGE.p.set(...c.p); BGE.yaw=Math.atan2(-dx,-dz); BGE.pitch=Math.atan2(dy,Math.hypot(dx,dz)); toast('رجعت «'+bgName(k)+'» للافتراضي'); }
 function bgSceneSee(){ if(!BGE) return; BGE.see=!BGE.see; if(BGE.see){ MS.setFree(null); MS.go(BGE.k,true); document.body.classList.remove('bgEditing'); } else { MS.setFree(BGE); document.body.classList.add('bgEditing'); }
   const b=document.querySelector('#bgBar [data-a="see"]'); if(b) b.textContent=BGE.see?'رجوع للتعديل (O)':'شوف (O)'; }
-function bgSceneExit(){ BGE=null; MS.setFree(null); document.body.classList.remove('bgEditing'); bgBar(null,false); try{ show('#pMain'); }catch(e){} }
+function bgSceneExit(){ if(BGE&&BGE.dirty&&!confirm('فيه بناء ما انحفظ، تطلع بدون حفظ؟')) return; if(BGE&&BGE.dirty){ const l=menuLayout()||{}; MS.mbBuild(l.mb); MS.caveBuild(l.cut); } bgGhostOn(false); BGE=null; MS.setFree(null); document.body.classList.remove('bgEditing'); bgBar(null,false); try{ show('#pMain'); }catch(e){} }
 addEventListener('keydown',e=>{ if(!BGE) return; const t=e.target; if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA')) return; e.stopImmediatePropagation();
+  if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){ e.preventDefault(); bgUndo(); return; }
   if(e.code==='Enter'||e.code==='KeyP'){ e.preventDefault(); bgScenePin(); } else if(e.code==='KeyO'){ bgSceneSee(); } else if(e.code==='KeyC'&&BGE.k==='right') bgSceneChar(); else if(e.code==='Escape') bgSceneExit(); else BGE.keys.add(e.code); },true);
 addEventListener('keyup',e=>{ if(BGE){ BGE.keys.delete(e.code); e.stopImmediatePropagation(); } },true);
 addEventListener('blur',()=>{ if(BGE) BGE.keys.clear(); });
-{ let drag=null; addEventListener('pointerdown',e=>{ if(!BGE||BGE.see||e.target.closest('#bgBar')||e.button!==0) return; drag=[e.clientX,e.clientY]; },true);
-  addEventListener('pointermove',e=>{ if(!drag||!BGE) return; BGE.yaw-=(e.clientX-drag[0])*.004; BGE.pitch=Math.max(-1.5,Math.min(1.5,BGE.pitch-(e.clientY-drag[1])*.004)); drag=[e.clientX,e.clientY]; },true);
+{ let drag=null; addEventListener('contextmenu',e=>{ if(BGE&&!BGE.see) e.preventDefault(); },true);
+  addEventListener('pointerdown',e=>{ if(!BGE||BGE.see||e.target.closest('#bgBar')) return; if(e.button===2){ drag=[e.clientX,e.clientY]; e.preventDefault(); return; }
+    if(e.button===0){ e.preventDefault(); e.stopImmediatePropagation(); bgBuildAt(e.clientX,e.clientY,e.shiftKey); } },true);
+  addEventListener('pointermove',e=>{ if(!BGE) return; BGE.mx=e.clientX; BGE.my=e.clientY; if(!drag) return; BGE.yaw-=(e.clientX-drag[0])*.004; BGE.pitch=Math.max(-1.5,Math.min(1.5,BGE.pitch-(e.clientY-drag[1])*.004)); drag=[e.clientX,e.clientY]; },true);
   addEventListener('pointerup',()=>{ drag=null; },true); }
-{ let last=performance.now(); const fly=()=>{ requestAnimationFrame(fly); const now=performance.now(), dt=Math.min(.05,(now-last)/1000); last=now; if(!BGE||BGE.see) return; const K=BGE.keys, sp=(K.has('ShiftLeft')||K.has('ShiftRight')?9:3)*dt;
+// what's under the mouse in the menu's scene
+function bgPick(mx,my){ const cam=MS.cam, rc=new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(mx/innerWidth*2-1,-(my/innerHeight)*2+1),cam); rc.far=120;
+  const sky=MS.sc.userData.sky, av=MS.avRoot&&MS.avRoot(); const hits=rc.intersectObjects(MS.sc.children,true).filter(h=>{ if(!h.face||h.object===sky||h.object===BGE_GHOST||h.object.isSprite||h.object.isLine) return false; let o=h.object; while(o){ if(o===av) return false; o=o.parent; } const mt=h.object.material; if(mt&&mt.transparent&&mt.opacity<0.95&&!mt.map) return false; return true; });
+  if(!hits.length) return null; const h=hits[0], nm=new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld); let n=h.face.normal.clone();
+  if(h.instanceId!=null&&h.object.isInstancedMesh){ const im=new THREE.Matrix4(); h.object.getMatrixAt(h.instanceId,im); n.applyMatrix3(new THREE.Matrix3().getNormalMatrix(im)); } n.applyMatrix3(nm).normalize();
+  const ax=Math.abs(n.x)>Math.abs(n.y)&&Math.abs(n.x)>Math.abs(n.z)?[Math.sign(n.x),0,0]:Math.abs(n.y)>Math.abs(n.z)?[0,Math.sign(n.y),0]:[0,0,Math.sign(n.z)];
+  return {p:h.point,n:ax,o:h.object,id:h.instanceId}; }
+const bgSnap=(v,s)=>(Math.floor(v/s+1e-6)+0.5)*s;
+function bgCellFor(h,s){ return [bgSnap(h.p.x+h.n[0]*s*0.5,s),bgSnap(h.p.y+h.n[1]*s*0.5,s),bgSnap(h.p.z+h.n[2]*s*0.5,s)]; }
+function bgBuildAt(mx,my,remove){ const h=bgPick(mx,my); if(!h){ toast('ما فيه شي هنا'); return; }
+  if(remove){ if(h.o.userData.mb&&h.id!=null){ const i=h.o.userData.mb[h.id]; const b=BGE.mb[i]; BGE.mb.splice(i,1); BGE.hist.push(['add',b]); }
+    else if(h.o.userData.cave&&h.id!=null){ const ck=h.o.userData.cells[h.id]; if(!BGE.cut.includes(ck)){ BGE.cut.push(ck); BGE.hist.push(['uncut',ck]); } }
+    else { toast('هذا جزء ثابت من الخلفية ما ينشال، تقدر تبني فوقه'); return; } }
+  else { const s=BGE.size, c=bgCellFor(h,s), b=[+c[0].toFixed(3),+c[1].toFixed(3),+c[2].toFixed(3),s,BGE.mat]; if(BGE.mb.some(o=>Math.abs(o[0]-b[0])<1e-3&&Math.abs(o[1]-b[1])<1e-3&&Math.abs(o[2]-b[2])<1e-3&&o[3]===s)) return; BGE.mb.push(b); BGE.hist.push(['del',b]); if(BGE.mb.length>40000){ BGE.mb.pop(); toast('وصلت الحد'); return; } }
+  BGE.dirty=true; MS.mbBuild(BGE.mb); MS.caveBuild(BGE.cut); try{ snd.click&&snd.click(); }catch(e){} }
+function bgUndo(){ if(!BGE||!BGE.hist.length) return; const [t,v]=BGE.hist.pop(); if(t==='del'){ const i=BGE.mb.indexOf(v); if(i>=0) BGE.mb.splice(i,1); } else if(t==='add') BGE.mb.push(v); else if(t==='uncut'){ const i=BGE.cut.indexOf(v); if(i>=0) BGE.cut.splice(i,1); }
+  BGE.dirty=true; MS.mbBuild(BGE.mb); MS.caveBuild(BGE.cut); }
+// the outline of where the next block goes
+let BGE_GHOST=null; function bgGhostOn(on){ if(on&&!BGE_GHOST){ BGE_GHOST=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0xffd23a,depthTest:false,transparent:true})); BGE_GHOST.renderOrder=9; }
+  if(BGE_GHOST){ if(on) MS.sc.add(BGE_GHOST); else MS.sc.remove(BGE_GHOST); BGE_GHOST.visible=false; } }
+const BG_MATS=()=>{ const out=[1,2,3,19,4,5,6,27,7,8,9,10,11,12,13,14,20,21,22,23,24,25,26,28,ORE,DIAORE]; for(let m=1;m<MATS.length&&out.length<48;m++){ const M=MATS[m]; if(M&&M.k===0&&M.t&&!M.egg&&!M.gun&&!out.includes(m)&&M.mc) out.push(m); } return out.filter(m=>MATS[m]&&MATS[m].t&&MATS[m].k===0); };
+{ let last=performance.now(); const fly=()=>{ requestAnimationFrame(fly); const now=performance.now(), dt=Math.min(.05,(now-last)/1000); last=now; if(!BGE||BGE.see){ if(BGE_GHOST) BGE_GHOST.visible=false; return; }
+    if(BGE_GHOST&&BGE.mx!=null&&(BGE._gt=(BGE._gt||0)+dt)>0.05){ BGE._gt=0; const h=bgPick(BGE.mx,BGE.my); if(h){ const s=BGE.size, c=bgCellFor(h,s); BGE_GHOST.position.set(...c); BGE_GHOST.scale.setScalar(s*1.01); BGE_GHOST.visible=true; } else BGE_GHOST.visible=false; } const K=BGE.keys, sp=(K.has('ShiftLeft')||K.has('ShiftRight')?9:3)*dt;
     const f=new THREE.Vector3(-Math.sin(BGE.yaw),0,-Math.cos(BGE.yaw)), r=new THREE.Vector3(Math.cos(BGE.yaw),0,-Math.sin(BGE.yaw));
     if(K.has('KeyW')||K.has('ArrowUp')) BGE.p.addScaledVector(f,sp); if(K.has('KeyS')||K.has('ArrowDown')) BGE.p.addScaledVector(f,-sp); if(K.has('KeyD')||K.has('ArrowRight')) BGE.p.addScaledVector(r,sp); if(K.has('KeyA')||K.has('ArrowLeft')) BGE.p.addScaledVector(r,-sp);
     if(K.has('KeyE')||K.has('Space')) BGE.p.y+=sp; if(K.has('KeyQ')) BGE.p.y-=sp; }; fly(); }
