@@ -63,7 +63,7 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire, falc
   // (DATA/server). It stays on after you close the game, until you stop it. Its state is in DATA/server/running.json.
   const SDIR = process.env.PW_SERVER ? DATA : path.join(DATA, 'server'), RUNF = path.join(SDIR, 'running.json'), STOPF = path.join(SDIR, 'stop');
   const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-  const localSrv = () => { const r = readJSON(RUNF); if (!r || !r.pid || !alive(r.pid)) return null; return { id: r.id, name: r.name, stopping: fs.existsSync(STOPF) }; };
+  const localSrv = () => { const r = readJSON(RUNF); if (!r || !((r.gpid && alive(r.gpid)) || (r.pid && alive(r.pid)))) return null; return { id: r.id, name: r.name, stopping: fs.existsSync(STOPF), restarts: r.restarts || 0 }; };
   if (!process.env.PW_SERVER) {
     let lastLocal = JSON.stringify(localSrv());
     setInterval(() => { const n = JSON.stringify(localSrv()); if (n !== lastLocal) { lastLocal = n; WC.send('srv-local', n === 'null' ? 'stopped' : 'started'); } }, 1500);
@@ -78,21 +78,27 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire, falc
       for (let i = 0; i < av.length; i++) { if (skip.has(av[i])) { i++; continue; } if (av[i] === '--full') continue; rest.push(av[i]); }
       const args = (sea ? [] : [process.argv[1]]).concat(rest, ['--log', path.join(SDIR, 'log.txt')]);
       if (process.env.BF_SERVER_DRIVE) args.push('--drive', process.env.BF_SERVER_DRIVE);   // tests: a script for the server copy
-      const env = Object.assign({}, process.env, { PW_SERVER: String(id), PW_HIDDEN: '1', PW_DATA: SDIR, PREMIUM_GAMES: '0', PREMIUM_CONSOLE: '0' }); delete env.PREMIUM_GAMES_EVENTS;
+      const env = Object.assign({}, process.env, { PW_SERVER: String(id), PW_HIDDEN: '1', PW_DATA: SDIR, PW_GUARD: '1', PREMIUM_GAMES: '0', PREMIUM_CONSOLE: '0' }); delete env.PREMIUM_GAMES_EVENTS;   // PW_GUARD: it runs under the guardian (restarts after a crash)
       try { const c = require('child_process').spawn(process.execPath, args, { detached: true, stdio: 'ignore', env, windowsHide: true }); c.unref();
-        fs.writeFileSync(RUNF, JSON.stringify({ id: String(id), name: '', pid: c.pid, at: Date.now() })); } catch (err) { return { ok: false, err: 'ما قدرت أشغل السيرفر: ' + err.message }; }
+        fs.writeFileSync(RUNF, JSON.stringify({ id: String(id), name: '', pid: c.pid, gpid: c.pid, at: Date.now() })); } catch (err) { return { ok: false, err: 'ما قدرت أشغل السيرفر: ' + err.message }; }
       // wait until it says it's up (or that it failed)
       for (let k = 0; k < 120; k++) { await new Promise(r => setTimeout(r, 500)); const r = readJSON(RUNF) || {};
-        if (r.err) { fs.rmSync(RUNF, { force: true }); return { ok: false, err: r.err }; } if (r.up) return { ok: true }; if (!alive(r.pid)) return { ok: false, err: 'السيرفر وقف وهو يشتغل' }; }
+        if (r.err) { fs.rmSync(RUNF, { force: true }); return { ok: false, err: r.err }; } if (r.up) return { ok: true }; if (!alive(r.gpid || r.pid)) return { ok: false, err: 'السيرفر وقف وهو يشتغل' }; }
       return { ok: true };
     });
     ipcMain.handle('srv-stop', () => { if (localSrv()) { try { fs.writeFileSync(STOPF, '1'); } catch (e) {} } return { ok: true }; });
     ipcMain.handle('srv-local', () => localSrv());
+    // dual servers: this player keeps a crashed server's game going and takes the server over (when their rank allows it)
+    ipcMain.handle('srv-adopt', async (e, sid) => { try { return await SRV.adopt(String(sid)); } catch (err) { return { ok: false, err: err.message }; } });
+    ipcMain.handle('srv-save', async (e, json) => { try { if (typeof json !== 'string' || json.length > 40e6) throw new Error('العالم كبير مرة'); return { ok: true, v: await SRV.saveAdopted(json) }; } catch (err) { return { ok: false, err: err.message }; } });
+    ipcMain.handle('srv-release', async () => { try { await SRV.releaseAdopted(); } catch (err) {} return { ok: true }; });
   } else {
     // this copy IS the server: its world from the cloud, hosting with the server's code; saves go back to the cloud
     const id = process.env.PW_SERVER; let boot = null, finalDone = null;
     const setRun = o => { try { const r = readJSON(RUNF) || {}; fs.writeFileSync(RUNF, JSON.stringify(Object.assign(r, { id, pid: process.pid }, o))); } catch (e) {} };
-    setRun({});
+    setRun({ beat: Date.now() });
+    // heartbeat for the guardian: only while frames run (a hung game gets restarted)
+    setInterval(() => { if (Date.now() - (global.__pwLastFrame || Date.now()) < 20000) setRun({ beat: Date.now() }); }, 5000);
     ipcMain.handle('srv-boot', async () => {
       if (boot) return { ok: true, v: boot };
       try { const r = await SRV.startHosting(id); boot = { id, name: r.s.name, code: r.s.code, mode: r.s.mode, seed: r.s.seed, max: r.s.max, public: r.s.public, world: r.world, bans: r.bans, members: r.s.members.map(m => ({ uid: m.uid, name: m.name, role: m.role })) };

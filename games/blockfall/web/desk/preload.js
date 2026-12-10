@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld('TVDESK', {
     ban: (id, name, on) => ipcRenderer.invoke('srv-ban', id, name, !!on), del: id => ipcRenderer.invoke('srv-delete', id), upgrade: id => ipcRenderer.invoke('srv-upgrade', id), importWorld: (id, json) => ipcRenderer.invoke('srv-import', id, json),
     running: () => ipcRenderer.invoke('srv-running'), stop: () => ipcRenderer.invoke('srv-stop'), local: () => ipcRenderer.invoke('srv-local'), onLocal: f => ipcRenderer.on('srv-local', (e, st) => f(st)), start: (id, ver, o) => ipcRenderer.invoke('srv-start', id, ver, o || {}),
     boot: () => ipcRenderer.invoke('srv-boot'), status: st => ipcRenderer.send('srv-status', st), save: (json, final) => ipcRenderer.invoke('srv-save', json, !!final),
+    adopt: id => ipcRenderer.invoke('srv-adopt', id), release: () => ipcRenderer.invoke('srv-release'),
     onFinal: f => ipcRenderer.on('srv-final', () => f())
   },
   devMode: on => ipcRenderer.invoke('bf-devmode', on),

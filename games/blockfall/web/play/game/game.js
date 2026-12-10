@@ -4079,8 +4079,8 @@ function cRef(x,y,z){ if(y<CY_MIN||y>=CY_MAX) return 0; const ch=chunkAt(x,z); i
   const bx=ch.x0+X*5, by=CY_MIN+Y*5, bz=ch.z0+Z*5;
   cs.b.push({id:cs.slot*65536+lid,lid,x:bx,y:by,z:bz,s:5,sy:5,m,k:MATS[m].k,p:false,r:0,sh:0,md:null,t:0.92+0.12*hashf(bx,by*3+m,bz),pr:[],ci,cw:ch}); cs.map.set(ci,lid); return cs.slot*65536+lid; }
 function cMark(x,y,z){ for(let cz=Math.floor((z-1)/CS);cz<=Math.floor((z+5)/CS);cz++)for(let cx=Math.floor((x-1)/CS);cx<=Math.floor((x+5)/CS);cx++){ if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const c=chunkArr[cx*NCW+cz]; if(c){ c.cdirty=true; dirty.add(c); } } }
-function cRemove(cs,lid){ const b=cs.b[lid]; if(!b) return; if(NET.on&&!genMode) netOpOut(['c',b.x,b.y,b.z,0]); const ch=b.cw; if(ch.loaded&&ch.gc){ ch.gc[b.ci]=0; ch.cedit.set(b.ci,0); } cs.b[lid]=null; cs.map.delete(b.ci); if(!genMode) cMark(b.x,b.y,b.z); }
-function cSet(x,y,z,m){ const ch=chunkAt(x,z); if(!ch||!ch.gc) return false; if(NET.on&&!genMode) netOpOut(['c',x,y,z,m]); const ci=cIdx(((x-ch.x0)/5)|0,((y-CY_MIN)/5)|0,((z-ch.z0)/5)|0); ch.gc[ci]=m; ch.cedit.set(ci,m);
+function cRemove(cs,lid){ const b=cs.b[lid]; if(!b) return; if(!genMode) netOpOut(['c',b.x,b.y,b.z,0]); const ch=b.cw; if(ch.loaded&&ch.gc){ ch.gc[b.ci]=0; ch.cedit.set(b.ci,0); } cs.b[lid]=null; cs.map.delete(b.ci); if(!genMode) cMark(b.x,b.y,b.z); }
+function cSet(x,y,z,m){ const ch=chunkAt(x,z); if(!ch||!ch.gc) return false; if(!genMode) netOpOut(['c',x,y,z,m]); const ci=cIdx(((x-ch.x0)/5)|0,((y-CY_MIN)/5)|0,((z-ch.z0)/5)|0); ch.gc[ci]=m; ch.cedit.set(ci,m);
   const l=ch.cs.map.get(ci); if(l!=null){ ch.cs.b[l]=null; ch.cs.map.delete(ci); } cMark(x,y,z); return true; }
 // placing in the deep layers: always a 1 m block
 function cPlace(a,m){ const x=Math.floor(a[0]/5)*5, z=Math.floor(a[2]/5)*5, y=CY_MIN+Math.floor((a[1]-CY_MIN)/5)*5;
@@ -4361,7 +4361,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.08';
+const NET_VER='00.01.09';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -4433,11 +4433,11 @@ function addBlock(x,y,z,s,m,p,o={}){
   for(const c2 of chunksOf(x,z,s)) if(c2&&c2!==ch) addProxy(b,c2);
   if(b.k!==1) wClearBox(x,y,z,s,b.sy);
   if(b.k===2||m===STUMP){ const md=makeModel(b); scene.add(md.g); models.set(id,md); }
-  if(!genMode){ markDirty(b); bandEdge(b); if(NET.on) netOpOut(b.md?['a',x,y,z,s,m,b.sy,b.r,b.sh,b.md]:['a',x,y,z,s,m,b.sy,b.r,b.sh]); } return id;
+  if(!genMode){ markDirty(b); bandEdge(b); netOpOut(b.md?['a',x,y,z,s,m,b.sy,b.r,b.sh,b.md]:['a',x,y,z,s,m,b.sy,b.r,b.sh]); } return id;
 }
 function removeBlock(id){
   const ch=slots[id>>>16]; if(!ch) return; if(ch.coarse){ cRemove(ch,id&65535); return; } const b=ch.b[id&65535]; if(!b||b.px) return;
-  if(NET.on&&!genMode) netOpOut(['r',b.x,b.y,b.z]);
+  if(!genMode) netOpOut(['r',b.x,b.y,b.z]);
   fillIn(ch,b,0); ch.b[b.lid]=null;
   for(const [c2,lid] of b.pr) if(c2.loaded&&c2.b[lid]&&c2.b[lid].ref===b.id){ fillIn(c2,b,0); c2.b[lid]=null; }
   b.pr=[];
@@ -7374,6 +7374,27 @@ function readWorld(id){ try{ const s=JSON.parse(localStorage.getItem('qitaa-w-'+
 // save confirmation: the same small icon fades in at the corner, stays 5 s, fades out
 let _svT=0, _svL=0;
 function saveIcon(){ const n=performance.now(); if(n-_svL<8000) return; _svL=n; const e=$('#cornerIco'); e.classList.add('on'); clearTimeout(_svT); _svT=setTimeout(()=>{ if($('#loadScr').hidden) e.classList.remove('on'); },5600); }
+// ---- the world journal (dual servers, part 1): every change to a world this PC owns (its own world, or the world it hosts)
+// is written to a journal on the disk as it happens; a save starts a new journal (named in the save, "jid") once the save
+// itself is safely on the disk. Opening a world replays its journal on top of its save, so a crash or a power cut loses
+// at most the last fraction of a second.
+const JOUR={key:'',replay:false,n:0};
+const jourOK=()=>{ try{ return !!(window.__host&&__host.journal&&__host.storageFlush); }catch(e){ return false; } };
+function jourAdd(op){ if(!JOUR.key||JOUR.replay||NET.role==='client'||!CUR||(CUR.mp&&NET.role!=='host')) return; try{ __host.journal.append(JOUR.key,JSON.stringify(op)); JOUR.n++; }catch(e){} }
+function jourRotate(jid){ const old=JOUR.key; try{ __host.storageFlush(); }catch(e){ return; } JOUR.key=CUR.id+'.'+jid; JOUR.n=0;
+  // changes still waiting for their chunk to load go on into the new journal
+  for(const L of NET.pend.values()) for(const op of L) try{ __host.journal.append(JOUR.key,JSON.stringify(op)); }catch(e){}
+  if(NET.pend0) for(const op of NET.pend0) try{ __host.journal.append(JOUR.key,JSON.stringify(op)); }catch(e){}
+  if(old&&old!==JOUR.key) try{ __host.journal.drop(old); }catch(e){} }
+function jourResume(sv){ JOUR.key=''; if(!jourOK()||!CUR||CUR.mp||NET.role==='client'||isStudio()) return; const jid=sv&&sv.jid; if(!jid) { JOUR.key=CUR.id+'.'+(Date.now().toString(36)); return; }
+  const key=CUR.id+'.'+jid; let txt=''; try{ txt=__host.journal.read(key); }catch(e){}
+  // older journals of this world (from before its last good save) are not needed
+  try{ for(const k of __host.journal.list()) if(k!==key&&k.startsWith(CUR.id+'.')&&k.slice(CUR.id.length+1).indexOf('.')<0) __host.journal.drop(k); }catch(e){}
+  JOUR.key=key; if(!txt) return; let n=0, ok=0; JOUR.replay=true; NET.rx=true;
+  try{ for(const line of txt.split('\n')){ if(!line) continue; let op; try{ op=JSON.parse(line); }catch(e){ continue; } if(!Array.isArray(op)) continue; n++; try{ if(netApply1(op)) ok++; }catch(e){} } }finally{ JOUR.replay=false; NET.rx=false; }
+  try{ flushDirty(); }catch(e){} console.log('[journal] '+CUR.id+': '+n+' changes after the save, '+ok+' applied now (the rest when their chunks load)');
+  if(n) toast('🛡 رجّعنا آخر تعديلاتك بعد ما انقفلت اللعبة فجأة'); }
+{ const base=loadStats; loadStats=function(sv){ const r=base.apply(this,arguments); try{ jourResume(sv); }catch(e){ console.warn('journal',e); } return r; }; }
 function save(){ if(CUR&&started) try{ saveIcon(); }catch(e){}
   if(!started||!CUR) return;
   if(isStudio()&&!DEV.saving) return;
@@ -7383,9 +7404,10 @@ function save(){ if(CUR&&started) try{ saveIcon(); }catch(e){}
     const vs=vehicles.map(v=>({p:[+v.pos.x.toFixed(3),+v.pos.y.toFixed(3),+v.pos.z.toFixed(3),+v.yaw.toFixed(4)],b:v.list.map(b=>b.md?[b.x,b.y,b.z,b.s,b.m,b.r||0,b.sh||0,b.md]:[b.x,b.y,b.z,b.s,b.m,b.r||0,b.sh||0]),on:v.on?1:0,wh:v.whole?1:0,hb:v.hb?1:0,ld:v.load?1:0}));
     let p=[P.x,P.y,P.z,P.yaw,P.pitch];
     if(V){ const s=seatTop(V); p=[s[0],s[1],s[2],V.yaw,-0.2]; }
-    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,gn:{mg:GUN.mags,ld:GUN.loaded,md:GUN.mode,rs:GUN.rsel,at:GUN.att,du:GUN.du},tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:(GM==='s'||SV.inv)?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null,bleed:!!SV.bleed,oh:SV.oh||0}:null,cs:CHESTS}));
-    CUR.t=Date.now(); saveWL();
-  }catch(e){}
+    const jid=jourOK()&&NET.role!=='client'?Date.now().toString(36)+Math.random().toString(36).slice(2,6):'';
+    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,jid,at:Date.now(),seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,gn:{mg:GUN.mags,ld:GUN.loaded,md:GUN.mode,rs:GUN.rsel,at:GUN.att,du:GUN.du},tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:(GM==='s'||SV.inv)?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null,bleed:!!SV.bleed,oh:SV.oh||0}:null,cs:CHESTS}));
+    CUR.t=Date.now(); saveWL(); if(jid) jourRotate(jid);
+  }catch(e){ console.warn('save',e); }
 }
 function readSave(){ return WLD.last?readWorld(WLD.last):null; }
 function buildWorld(sd,sv,onProgress,done){
@@ -8415,16 +8437,16 @@ const NETX=(()=>{ const D=()=>DESK&&DESK.net, L=[], emit=ev=>{ for(const f of L)
     const gone=()=>{ conn._dead=true; if(st.conns.get(id)===conn){ st.conns.delete(id); if(joined) emit({ev:'leave',id}); } };
     conn.on('close',gone); conn.on('error',gone);
     try{ conn.peerConnection&&conn.peerConnection.addEventListener('iceconnectionstatechange',()=>{ const s=conn.peerConnection.iceConnectionState; if(s==='failed'||s==='closed') { try{ conn.close(); }catch(e){} gone(); } }); }catch(e){} }
-  function p2pHost(fixed){ return new Promise((res,rej)=>{ let tries=0;
+  function p2pHost(fixed,maxTries){ return new Promise((res,rej)=>{ let tries=0;
     const go=()=>{ const code=fixed||mkCode(); let ok=false; const p=new window.Peer(PRE+code.toLowerCase(),Object.assign({config:ICE,debug:0},window.__PEEROPTS||{}));
       const to=setTimeout(()=>{ if(!ok){ try{ p.destroy(); }catch(e){} rej(new Error('سيرفر الاتصال ما رد')); } },15000);
       p.on('open',()=>{ ok=true; clearTimeout(to); st.peer=p; st.code=code; p.on('connection',onConn);
         p.on('disconnected',()=>{ if(st.peer===p&&!p.destroyed) setTimeout(()=>{ try{ if(st.peer===p&&!p.destroyed) p.reconnect(); }catch(e){} },1500); }); res(code); });
-      p.on('error',e=>{ if(ok) return; clearTimeout(to); try{ p.destroy(); }catch(_){} if(e&&e.type==='unavailable-id'&&++tries<(fixed?8:5)) setTimeout(go,fixed?4000:0); else rej(new Error(e&&e.type==='unavailable-id'&&fixed?'رمز السيرفر مستخدم الحين، يمكن السيرفر شغال عند أحد ثاني':e&&e.type||'خطأ')); }); };
+      p.on('error',e=>{ if(ok) return; clearTimeout(to); try{ p.destroy(); }catch(_){} if(e&&e.type==='unavailable-id'&&++tries<(maxTries||(fixed?8:5))) setTimeout(go,fixed?4000:0); else rej(new Error(e&&e.type==='unavailable-id'&&fixed?'رمز السيرفر مستخدم الحين، يمكن السيرفر شغال عند أحد ثاني':e&&e.type||'خطأ')); }); };
     go(); }); }
-  function p2pJoin(code){ return new Promise(res=>{ let done=false; const p=new window.Peer(undefined,Object.assign({config:ICE,debug:0},window.__PEEROPTS||{}));
+  function p2pJoin(code,ms){ return new Promise(res=>{ let done=false; const p=new window.Peer(undefined,Object.assign({config:ICE,debug:0},window.__PEEROPTS||{}));
     const fin=r=>{ if(done) return; done=true; clearTimeout(to); if(!r.ok){ try{ p.destroy(); }catch(e){} } res(r); };
-    const to=setTimeout(()=>fin({ok:false,err:'ما قدرنا نوصل لجهاز صاحب اللعبة. تأكد من الرمز وإنه فاتح الاستضافة'}),40000);
+    const to=setTimeout(()=>fin({ok:false,err:'ما قدرنا نوصل لجهاز صاحب اللعبة. تأكد من الرمز وإنه فاتح الاستضافة'}),ms||40000);
     p.on('error',e=>fin({ok:false,err:e&&e.type==='peer-unavailable'?'الرمز غلط أو صاحب اللعبة قفل الاستضافة':e&&e.type==='network'||e&&e.type==='server-error'?'ما قدرنا نوصل لسيرفر الاتصال، تأكد من الإنترنت':'مشكلة اتصال ('+(e&&e.type||'?')+')'}));
     p.on('open',()=>{ const c=p.connect(PRE+code.toLowerCase(),{reliable:true,serialization:'raw'}); wire(c);
       c.on('open',()=>{ if(done) return; st.peer=p; st.hostConn=c; st.via='p2p'; fin({ok:true}); });
@@ -8436,15 +8458,15 @@ const NETX=(()=>{ const D=()=>DESK&&DESK.net, L=[], emit=ev=>{ for(const f of L)
   return {
     can:()=>!!D()||hasP2P(), lanOK:()=>!!D(), isCode,
     async host(o){ let r={ok:false,err:''}; if(D()){ try{ r=await D().host(o)||{ok:false}; }catch(e){ r={ok:false,err:e.message}; } }
-      let code='', perr=''; if(hasP2P()){ try{ code=await p2pHost(o&&o.code); }catch(e){ perr=e.message; } } else perr='المتصفح ما يدعم';
+      let code='', perr=''; if(hasP2P()){ try{ code=await p2pHost(o&&o.code,o&&o.tries); }catch(e){ perr=e.message; } } else perr='المتصفح ما يدعم';
       if(!r.ok&&!code) return {ok:false,err:[r.err,perr].filter(Boolean).join(' · ')};
       return Object.assign({ips:[],port:0,upnp:{ok:false}},r.ok?r:{},{ok:true,code,lanOn:!!r.ok,codeErr:perr}); },
     stop(){ try{ D()&&D().stop(); }catch(e){} for(const c of st.conns.values()){ c._dead=true; try{ c.close(); }catch(e){} } st.conns.clear(); if(st.peer){ try{ st.peer.destroy(); }catch(e){} st.peer=null; } st.code=''; },
     send(to,d){ if(st.via==='p2p'){ if(st.hostConn&&st.hostConn.open) st.hostConn._tvSend(d); return; }
       if(typeof to==='number'&&to>=100000){ const c=st.conns.get(to); if(c) c._tvSend(d); return; } try{ D()&&D().send(to,d); }catch(e){} },
     kick(id,why){ if(typeof id==='number'&&id>=100000){ const c=st.conns.get(id); if(c){ setTimeout(()=>{ try{ c.close(); }catch(e){} },400); } return; } try{ D()&&D().kick(id,why); }catch(e){} },
-    async join(addr){ this.leave(); const a=String(addr||'').replace(/[\s\-]/g,'');
-      if(isCode(a)){ if(!hasP2P()) return {ok:false,err:'الاتصال بالرمز ما يشتغل هنا'}; return p2pJoin(a.toUpperCase()); }
+    async join(addr,ms){ this.leave(); const a=String(addr||'').replace(/[\s\-]/g,'');
+      if(isCode(a)){ if(!hasP2P()) return {ok:false,err:'الاتصال بالرمز ما يشتغل هنا'}; return p2pJoin(a.toUpperCase(),ms); }
       if(!D()) return {ok:false,err:'الدخول بالعنوان يشتغل في نسخة البي سي، استخدم رمز اللعبة'}; st.via='ws'; return D().join(addr); },
     leave(){ if(st.via==='p2p'){ const c=st.hostConn; st.hostConn=null; st.via=null; if(c){ c._dead=true; try{ c.close(); }catch(e){} } if(st.peer){ try{ st.peer.destroy(); }catch(e){} st.peer=null; } return; } st.via=null; try{ D()&&D().leave(); }catch(e){} },
     async lan(){ return D()?(await D().lan())||[]:[]; },
@@ -8456,9 +8478,9 @@ const netCan=()=>NETX.can();
 function netSend(to,d){ if(!NET.on) return; try{ NETX.send(to,JSON.stringify(d)); }catch(e){} }
 const netAll=(d,except)=>{ if(NET.role==='host'){ for(const id of NET.peers.keys()) if(id!==except&&NET.peers.get(id).ok) netSend(id,d); } else if(NET.role==='client') netSend(0,d); };
 // ---- block changes made here go to the others
-function netOpOut(op){ if(!NET.on||NET.rx||genMode) return; NET.ops.push(op); }
-function netFlushOps(){ if(!NET.ops.length) return; const ops=NET.ops; NET.ops=[]; NET.nOut=(NET.nOut||0)+ops.length; if(NET.role==='host') netAll({t:'ops',ops,from:0}); else netSend(0,{t:'ops',ops}); }
-function netApplyOps(ops){ NET.rx=true; let any=false; NET.nIn=(NET.nIn||0)+ops.length; try{ for(const op of ops){ if(!Array.isArray(op)) continue; if(netApply1(op)){ any=true; NET.nOk=(NET.nOk||0)+1; } else NET.lastBad=JSON.stringify(op); } }finally{ NET.rx=false; } if(any) flushDirty(); }
+function netOpOut(op){ if(!genMode&&!NET.rx) jourAdd(op); if(!NET.on||NET.rx||genMode) return; NET.ops.push(op); }
+function netFlushOps(){ if(!NET.ops.length||NET.mig) return; const ops=NET.ops; NET.ops=[]; NET.nOut=(NET.nOut||0)+ops.length; if(NET.role==='host') netAll({t:'ops',ops,from:0}); else netSend(0,{t:'ops',ops}); }
+function netApplyOps(ops){ NET.rx=true; let any=false; NET.nIn=(NET.nIn||0)+ops.length; try{ for(const op of ops){ if(!Array.isArray(op)) continue; if(netApply1(op)){ any=true; NET.nOk=(NET.nOk||0)+1; if(NET.role==='host') jourAdd(op); } else NET.lastBad=JSON.stringify(op); } }finally{ NET.rx=false; } if(any) flushDirty(); }
 function netKeyOf(x,z){ const ch=chunkAt(x,z); return ch; }
 function netApply1(op){ const [k,x,y,z]=op; if(![x,y,z].every(Number.isFinite)) return false;
   if(k==='wa'){ const id=op[4]|0, pts=op[5]; if(!Array.isArray(pts)||!pts.length||pts.length>80||WIRES.some(W=>W.id===id)) return false; if(!pts.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))) return false; addWire({id,pts,t:op[6]===WBIG?WBIG:WR},true); return true; }
@@ -8471,7 +8493,7 @@ function netApply1(op){ const [k,x,y,z]=op; if(![x,y,z].every(Number.isFinite)) 
   if(k==='r'){ const id=getId(x,y,z); if(!id) return false; const b=B(rid(id)); if(!b||b.x!==x||b.y!==y||b.z!==z) return false; removeBlock(b.id); return true; }
   return false; }
 function netPend(x,z,op){ const key=Math.floor(x/CS)+','+Math.floor(z/CS); let L=NET.pend.get(key); if(!L){ L=[]; NET.pend.set(key,L); } if(L.length<5000) L.push(op); }
-function netChunkReady(ch){ if(!NET.on||!NET.pend.size) return; const key=ch.cx+','+ch.cz, L=NET.pend.get(key); if(!L) return; const keep=[]; NET.rx=true; const g0=genMode; genMode=true;
+function netChunkReady(ch){ if(!NET.pend.size) return; const key=ch.cx+','+ch.cz, L=NET.pend.get(key); if(!L) return; const keep=[]; NET.rx=true; const g0=genMode; genMode=true;
   try{ for(const op of L){ if(op[0]==='c'&&!ch.deepReady){ keep.push(op); continue; } netApply1(op); } }finally{ genMode=g0; NET.rx=false; } if(keep.length) NET.pend.set(key,keep); else NET.pend.delete(key); dirty.add(ch); }
 // ---- other players
 function netPeerAv(p){ if(p.av) return; try{ p.av=buildChar(p.char&&typeof p.char==='object'?p.char:settings.char); shadowify(p.av.root); scene.add(p.av.root); }catch(e){ p.av=null; }
@@ -8491,7 +8513,8 @@ function netPeersFrame(dt){ const box=$('#netLbl'); box.hidden=!(state==='play'&
     if(p.tag){ _nv.set(c[0],c[1]+(veh?.9:2.05),c[2]).project(camera); const vis=_nv.z<1&&Math.abs(_nv.x)<1.1&&Math.abs(_nv.y)<1.1&&camera.position.distanceTo(r.position)<64; p.tag.style.display=vis?'':'none'; if(vis) p.tag.style.transform=`translate(${((_nv.x+1)/2*innerWidth).toFixed(1)}px,${((1-_nv.y)/2*innerHeight).toFixed(1)}px) translate(-50%,-100%)`; } } }
 function netMyState(){ const p=V?V.pos:P, [gx,gz]=[p.x+jmOX(),p.z+jmOZ()]; return [+gx.toFixed(2),+(V?p.y+1.2:P.y).toFixed(2),+gz.toFixed(2),+((V?V.yaw:P.yaw)).toFixed(3),+P.pitch.toFixed(2),V?(V.nid||1):0,swing>0.2?1:0]; }
 // ---- per frame (runs even with the menu open, the host keeps serving)
-function netFrame(dt){ if(!NET.on) return; netFlushOps(); NET.sendT-=dt;
+function netFrame(dt){ if(dt>0) NET.fps=(NET.fps||60)*.98+Math.min(240,1/dt)*.02; if(!NET.on) return; netFlushOps(); NET.sendT-=dt; if(NET.mig) return;
+  if(NET.role==='host'){ NET.hrT=(NET.hrT||0)-dt; if(NET.hrT<=0){ NET.hrT=15; netHeirsPush(); } } else if(NET.role==='client'){ NET.cpT=(NET.cpT||0)-dt; if(NET.cpT<=0){ NET.cpT=30; netSend(0,{t:'cp',cap:netCap()}); } }
   if(NET.sendT<=0&&started){ NET.sendT=.1; const s=netMyState(); if(NET.role==='host'){ if(!window.__HL) netAll({t:'st',id:0,s}); } else netSend(0,{t:'st',s}); }
   if(NET.role==='host'){ NET.timeT-=dt; if(NET.timeT<=0){ NET.timeT=8; netAll({t:'tm',v:ENV.t,w:ENV.cur}); } }
   if(started) netPeersFrame(dt); }
@@ -8502,9 +8525,9 @@ async function netHostStart(){ if(!netCan()){ toast('الاستضافة تشتغ
   $('#hStart').disabled=true; $('#hStat').textContent='جارٍ فتح اللعبة للشبكة…';
   try{ const r=await NETX.host({name,max,port:+$('#hPort').value||47800,world:CUR.name,mode:CUR.mode,host:netNick(),ver:NET_VER,pub:$('#hPub').checked});
     if(!r||!r.ok){ $('#hStat').textContent='ما قدرت أفتح الاستضافة: '+(r&&r.err||'خطأ'); $('#hStart').disabled=false; return; }
-    Object.assign(NET,{on:true,role:'host',id:0,name,max,pass,info:r}); $('#hStat').textContent=''; NET.peers.clear(); NET.pend.clear(); save(); netHostUI(); toast('🌐 لعبتك صارت أونلاين'); netSys('فتحت اللعبة للشبكة');
+    Object.assign(NET,{on:true,role:'host',id:0,name,max,pass,info:r}); $('#hStat').textContent=''; NET.peers.clear(); save(); netHostUI(); toast('🌐 لعبتك صارت أونلاين'); netSys('فتحت اللعبة للشبكة');
   }catch(e){ $('#hStat').textContent='ما قدرت أفتح الاستضافة: '+e.message; } $('#hStart').disabled=false; }
-function netHostStop(silent){ if(NET.role!=='host') return; try{ NETX.stop(); }catch(e){} for(const p of NET.peers.values()) netPeerDrop(p); NET.peers.clear(); NET.on=false; NET.role=null; NET.info=null; if(!silent) toast('وقفت الاستضافة'); netHostUI(); }
+function netHostStop(silent,end){ if(NET.role!=='host') return; if(end) try{ for(const p of NET.peers.values()) if(p.ok) NETX.send(p.id,JSON.stringify({t:'end',why:typeof end==='string'?end:'صاحب اللعبة قفل الاستضافة'})); }catch(e){} NET.interim=false; if(end) setTimeout(()=>{ if(NET.role!=='host') try{ NETX.stop(); }catch(e){} },500); else try{ NETX.stop(); }catch(e){} if(SRVM.adopted){ clearInterval(SRVM.saveT); const T=SRV_T(); Promise.resolve(srvSave(false)).finally(()=>{ try{ T&&T.release&&T.release(); }catch(e){} }); SRVM.on=false; SRVM.adopted=false; } for(const p of NET.peers.values()) netPeerDrop(p); NET.peers.clear(); NET.on=false; NET.role=null; NET.info=null; if(!silent) toast('وقفت الاستضافة'); netHostUI(); }
 function netHostUI(){ const on=NET.role==='host', i=NET.info; $('#hForm').hidden=on; $('#hLive').hidden=!on; $('#mHost').textContent=on?'🌐 الاستضافة شغالة':'فتح للشبكة (هوست)';
   if(!on){ let why=''; if(!netCan()){ let desk=false; try{ desk=!!(window.TVDESK||parent.TVDESK); }catch(e){} why=desk?'تطبيق البي سي عندك قديم وما فيه الأونلاين. حدّث التطبيق.':'الاستضافة تشتغل من تطبيق البي سي بس، في المتصفح ما تقدر تفتح منفذ.'; } $('#hStat').textContent=why; return; }
   const ips=(i.ips||[]).map(a=>`<code>${a}:${i.port}</code>`).join(' ');
@@ -8531,7 +8554,7 @@ function falconRef(p,s){ if(!s.slice(0,5).every(Number.isFinite)||Math.abs(s[0])
   return true; }
 function netOnHostEv(ev){ if(NET.role!=='host') return;
   if(ev.ev==='join'){ NET.peers.set(ev.id,{id:ev.id,ip:ev.ip,ok:false,name:'…'}); return; }
-  if(ev.ev==='leave'){ const p=NET.peers.get(ev.id); if(!p) return; NET.peers.delete(ev.id); netPeerDrop(p); if(p.ok){ netAll({t:'pl',id:ev.id}); netSys(`${p.name} طلع`); } netHostUI(); return; }
+  if(ev.ev==='leave'){ const p=NET.peers.get(ev.id); if(!p) return; NET.peers.delete(ev.id); netPeerDrop(p); if(p.ok&&!p.reclaim){ netAll({t:'pl',id:ev.id}); netSys(`${p.name} طلع`); } netHostUI(); netHeirsPush(); return; }
   if(ev.ev!=='msg') return; const p=NET.peers.get(ev.from); if(!p) return; let d; try{ d=JSON.parse(ev.d); }catch(e){ return; } if(!d||typeof d!=='object') return; if(p.ok&&!falconFlood(p)) return;
   if(!p.ok){ if(d.t!=='hello') return;
     const deny=why=>{ try{ NETX.send(ev.from,JSON.stringify({t:'deny',why})); NETX.kick(ev.from,why); }catch(e){} };
@@ -8544,13 +8567,17 @@ function netOnHostEv(ev){ if(NET.role!=='host') return;
     if(NET.pass&&d.pass!==NET.pass){ deny('كلمة السر غلط'); return; }
     if(NET.srv){ const nm=String(d.name||'').toLowerCase().trim(); if(NET.srv.bans.has(nm)){ deny('أنت محظور من هذا السيرفر'); return; } if(!NET.srv.pub&&!(p.uid?NET.srv.uids.has(p.uid):NET.srv.team.has(nm))){ deny('هذا السيرفر خاص بأعضاء فريقه'); return; } }
     if([...NET.peers.values()].filter(q=>q.ok).length+(window.__HL?0:1)>=NET.max){ deny('اللعبة مليانة'); return; }
-    p.name=String(d.name||'لاعب').slice(0,20).replace(/[<>]/g,''); p.char=d.char&&typeof d.char==='object'&&JSON.stringify(d.char).length<300000?d.char:null; p.ok=true;
+    p.cap=netCapClean(d.cap); p.name=String(d.name||'لاعب').slice(0,20).replace(/[<>]/g,''); p.char=d.char&&typeof d.char==='object'&&JSON.stringify(d.char).length<300000?d.char:null; p.ok=true;
     for(const ch of loaded){ const e=chunkEdits(ch); if(e) edits.set(ch.key,e); else edits.delete(ch.key); }
     const pp=V?V.pos:P;
     netSend(ev.from,{t:'welcome',id:ev.from,w:netWorldInfo(),go:[GOX,GOZ],edits:[...edits],tm:ENV.t,wx:ENV.cur,spawn:[pp.x+jmOX(),P.y,pp.z+jmOZ()],claims:netClaimsList(),
       wr:saveWires(), el:window.__saveElec?__saveElec():null, vs:vehicles.map(vPack),
       players:[...(window.__HL?[]:[{id:0,name:netNick(),char:settings.char,s:netMyState()}]),...[...NET.peers.values()].filter(q=>q.ok&&q.id!==ev.from).map(q=>({id:q.id,name:q.name,char:q.char,s:q.s}))]});
-    netAll({t:'pj',id:ev.from,name:p.name,char:p.char},ev.from); netSys(`${p.name} دخل اللعبة`); netHostUI(); return; }
+    if(d.reclaim&&NET.interim&&netCanStart(p.uid)){ p.reclaim=true; netSys('🖥 السيرفر الأصلي رجع، نسلّمه اللعبة…'); netHostUI(); return; }
+    netAll({t:'pj',id:ev.from,name:p.name,char:p.char},ev.from); netSys(`${p.name} دخل اللعبة`); netHostUI(); netHeirsPush(); return; }
+  if(d.t==='cp'){ p.cap=netCapClean(d.cap); return; }
+  if(d.t==='handback'&&p.reclaim){ migHandback(); return; }
+  if(p.reclaim) return;
   if(d.t==='st'&&Array.isArray(d.s)){ const s7=d.s.slice(0,7).map(Number); if(!falconRef(p,s7)) return; netStIn(p,s7); if(d.s[6]) p.sw=.25; netAll({t:'st',id:p.id,s:p.s},p.id); return; }
   if(d.t==='ops'&&Array.isArray(d.ops)){ const ops=d.ops.slice(0,4000); netApplyOps(ops); netAll({t:'ops',ops,from:p.id},p.id); return; }
   if(d.t==='vp'){ vPoseIn(d); netAll(d,p.id); return; }
@@ -8568,16 +8595,19 @@ async function netJoin(addr,pass){ if(!netCan()){ toast('اللعب عبر ال�
   try{ const r=await NETX.join(addr); if(!r||!r.ok){ $('#nStat').textContent='ما قدرت أتصل: '+(r&&r.err||'العنوان ما يرد'); return; } }catch(e){ $('#nStat').textContent='ما قدرت أتصل: '+e.message; return; }
   Object.assign(NET,{on:true,role:'client',id:-1,joinTo:addr}); NET.peers.clear(); NET.pend.clear(); NET.ops=[];
   let tok=''; try{ const T=window.TVDESK&&window.TVDESK.ps; if(T&&T.idToken){ const r=await T.idToken(); if(r&&r.ok) tok=r.v; } }catch(e){}
-  netSend(0,{t:'hello',name:netNick(),char:settings.char,ver:NET_VER,proto:NET_PROTO,pass:pass||'',tok});
+  netSend(0,{t:'hello',name:netNick(),char:settings.char,ver:NET_VER,proto:NET_PROTO,pass:pass||'',tok,cap:netCap(),mig:NET.mig?1:0});
   $('#nStat').textContent='اتصلت، جارٍ استلام العالم…'; }
-function netLeave(why){ if(NET.role!=='client') return; try{ NETX.leave(); }catch(e){} for(const p of NET.peers.values()) netPeerDrop(p); NET.peers.clear(); NET.on=false; NET.role=null; NET.pend.clear();
+function netLeave(why){ if(NET.role!=='client') return; clearInterval(NET.migT); NET.mig=null; NET.hr=null; NET.reclaim=false; migBar(''); try{ NETX.leave(); }catch(e){} for(const p of NET.peers.values()) netPeerDrop(p); NET.peers.clear(); NET.on=false; NET.role=null; NET.pend.clear();
   if(started&&CUR&&CUR.mp){ try{ save(); }catch(e){} started=false; CUR=null; loadedId=null; hornOff(); try{ MS.go('top',true); menu3D(true); }catch(e){} curPanel=''; openMenu(); show('#pNet'); menuMode(); $('#stats').hidden=true; }
   if(why){ $('#nStat').textContent=why; toast(why); } }
 function netOnClientEv(ev){ if(NET.role!=='client') return;
-  if(ev.ev==='closed'){ netLeave(ev.why||'انقطع الاتصال باللعبة'); return; }
+  if(ev.ev==='closed'){ if(NET.reclaim){ srvReclaimFail(); return; } if(NET.mig){ NET.mig.busy=false; return; } if(migStart('lost')) return; netLeave(ev.why||'انقطع الاتصال باللعبة'); return; }
   if(ev.ev!=='msg') return; let d; try{ d=JSON.parse(ev.d); }catch(e){ return; } if(!d||typeof d!=='object') return;
   if(d.t==='deny'){ netLeave('رفض الدخول: '+String(d.why||'').slice(0,120)); return; }
-  if(d.t==='welcome'){ netEnter(d); return; }
+  if(d.t==='welcome'){ if(NET.reclaim){ srvReclaimMerge(d); return; } if(NET.mig&&migRejoin(d)) return; netEnter(d); return; }
+  if(d.t==='hr'){ NET.hr=d; return; }
+  if(d.t==='end'){ NET.hr=null; netLeave(String(d.why||'صاحب اللعبة قفلها').slice(0,120)); return; }
+  if(d.t==='mig2'){ migStart('back'); return; }
   if(d.t==='st'){ let p=NET.peers.get(d.id); if(!p) return; netStIn(p,(d.s||[]).slice(0,7).map(Number)); if(d.s&&d.s[6]) p.sw=.25; return; }
   if(d.t==='pj'){ NET.peers.set(d.id,{id:d.id,name:String(d.name||'لاعب').slice(0,20),char:d.char,ok:true}); netSys(`${String(d.name).slice(0,20)} دخل اللعبة`); return; }
   if(d.t==='pl'){ const p=NET.peers.get(d.id); if(p){ netPeerDrop(p); NET.peers.delete(d.id); netSys(`${p.name} طلع`); } return; }
@@ -8599,6 +8629,88 @@ function netEnter(d){ const w0=d.w||{}; const key='mp-'+(NET.joinTo||'x').replac
   buildWorld(w.seed,sv,progress,()=>{ busy=false; loadScreen(false); CUR=w; loadedId=w.id; loadStats(sv); setMode(w.mode); started=true; $('#mInfo').textContent=''; startPlay();
     if(isFinite(d.tm)) ENV.t=d.tm; JM.wk=''; setTimeout(()=>{ jmReset(); jmNetClaims(); },0); for(const [key,L] of NET.pend){ const [cx,cz]=key.split(',').map(Number), ch=chunkArr[cx*NCW+cz]; if(ch&&ch.loaded) netChunkReady(ch); } if(NET.pend0){ const L0=NET.pend0; NET.pend0=null; netApplyOps(L0); }
     netSys(`دخلت «${w.name}»`); }); }
+// ================= DUAL SERVERS (السيرفرات المزدوجة) =================
+// Every online game keeps a ready replacement host: each player holds a live copy of the world (all changes reach them),
+// and the host keeps everyone told who takes over, in order ("heirs"): for a server, team members who may run it first,
+// then the strongest device (cores, smooth frames). If the host vanishes (crash, power, closed game), the first heir
+// becomes the host on the same code within seconds and the rest reconnect to it — nobody goes back to the menu. Ending it
+// on purpose («وقف الاستضافة», stopping a server) still ends it for everyone. When a crashed server comes back (its
+// guardian restarted it), it takes the world back from the stand-in host and everyone moves back to it.
+function netCap(){ let c=2; try{ c=navigator.hardwareConcurrency||2; }catch(e){} let m=4; try{ m=navigator.deviceMemory||4; }catch(e){} return {c:Math.min(64,c|0),m:Math.min(64,+m||4),f:Math.round(Math.min(240,NET.fps||60))}; }
+function netCapClean(c){ c=c&&typeof c==='object'?c:{}; return {c:Math.max(1,Math.min(64,c.c|0||2)),m:Math.max(.5,Math.min(64,+c.m||4)),f:Math.max(1,Math.min(240,c.f|0||30))}; }
+const netScore=c=>c?c.c*8+Math.min(c.f,144)*.6+c.m*2:0;
+function netCanStart(uid){ if(!NET.srv||!uid) return false; const r=(NET.srv.roles||[]).find(m=>m.uid===uid); return !!(r&&['owner','admin','mod'].includes(r.role)); }
+function netHeirs(){ const L=[...NET.peers.values()].filter(p=>p.ok&&!p.reclaim);
+  L.sort((a,b)=>(netCanStart(b.uid)-netCanStart(a.uid))||(netScore(b.cap)-netScore(a.cap))||(a.id-b.id)); return L.map(p=>({id:p.id,n:p.name})); }
+function netHeirsPush(){ if(NET.role!=='host') return; const code=NETX.code(); if(!code) return; const S=NET.srv;
+  const msg={t:'hr',l:netHeirs(),code,name:NET.name,max:NET.max,pass:NET.pass||'',w:netWorldInfo(),interim:NET.interim?1:0,
+    srv:S?{id:S.id,code:S.code,name:S.name,max:S.max,pub:!!S.pub,bans:[...(S.bans||[])],team:[...(S.team||[])],uids:[...(S.uids||[])],roles:S.roles||[]}:null};
+  for(const p of NET.peers.values()) if(p.ok&&!p.reclaim) netSend(p.id,msg); }
+function migBar(t){ let b=$('#migBar'); if(!t){ if(b) b.remove(); return; } if(!b){ b=document.createElement('div'); b.id='migBar'; b.style.cssText='position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:70;background:rgba(10,14,20,.86);border:2px solid #ffd23a;color:#fff;font:700 14px var(--display,sans-serif);padding:7px 16px;direction:rtl;pointer-events:none;white-space:nowrap'; document.body.appendChild(b); } b.textContent=t; }
+// the host is gone: 'lost' (crash / closed) or 'back' (a stand-in host hands the game back to the server)
+function migStart(why){ const H=NET.hr; if(!H||!H.code||!started||!CUR||!CUR.mp) return false;
+  try{ NETX.leave(); }catch(e){}
+  for(const p of NET.peers.values()) netPeerDrop(p); NET.peers.clear();
+  const ids=why==='back'?[]:(H.l||[]).map(x=>x.id), rank=ids.indexOf(NET.id);
+  NET.mig={t0:performance.now(),why,code:H.code,rank,hostTried:false,busy:false,H}; NET.role='client';
+  const first=(H.l||[])[0]; migBar(why==='back'?'🖥 السيرفر رجع… نرجع له':rank===0?'⚡ صاحب اللعبة طلع… أنت صرت المستضيف الجديد':'⚡ صاحب اللعبة طلع… ننقل اللعبة'+(first?` إلى ${first.n}`:''));
+  netSys(why==='back'?'السيرفر الأصلي رجع، ننقل له':'انقطع صاحب اللعبة، نكمل بدون ما نوقف'); clearInterval(NET.migT); NET.migT=setInterval(migStep,1500); migStep(); return true; }
+async function migStep(){ const M=NET.mig; if(!M){ clearInterval(NET.migT); return; } const el=(performance.now()-M.t0)/1000;
+  if(M.joined&&performance.now()-M.wait>20000){ M.joined=false; M.busy=false; try{ NETX.leave(); }catch(e){} }
+  if(M.busy) return;
+  if(el>150){ clearInterval(NET.migT); NET.mig=null; migBar(''); NET.hr=null; netLeave('انقطع الاتصال باللعبة وما قدر أحد يكمل الاستضافة'); return; }
+  M.busy=true;
+  try{
+    // my turn to host: heir n waits n × 15 s (the earlier heirs had their chance)
+    if(M.rank>=0&&!M.hostTried&&el>=M.rank*15+1){ M.hostTried=true; const H=M.H;
+      const r=await NETX.host({name:H.name,max:H.max,port:47800,world:CUR.name,mode:CUR.mode,host:netNick(),ver:NET_VER,pub:false,code:M.code,tries:M.rank===0?12:3}).catch(e=>({ok:false,err:e.message}));
+      if(NET.mig!==M) return;
+      if(r&&r.ok&&r.code===M.code){ migPromote(r); return; }
+      try{ NETX.stop(); }catch(e){} }
+    // otherwise: join whoever hosts the code now
+    if(M.rank!==0||M.hostTried){ const r=await NETX.join(M.code,9000).catch(e=>({ok:false})); if(NET.mig!==M) return;
+      if(r&&r.ok){ M.joined=true; let tok=''; try{ const T=window.TVDESK&&window.TVDESK.ps; if(T&&T.idToken){ const q=await T.idToken(); if(q&&q.ok) tok=q.v; } }catch(e){}
+        netSend(0,{t:'hello',name:netNick(),char:settings.char,ver:NET_VER,proto:NET_PROTO,pass:M.H.pass||'',tok,cap:netCap(),mig:1}); M.wait=performance.now(); return; } }
+  }finally{ if(NET.mig===M) M.busy=!!M.joined; } }
+// this player becomes the host: same code, same world (its own live copy)
+function migPromote(r){ const M=NET.mig, H=M.H; clearInterval(NET.migT); NET.mig=null;
+  Object.assign(NET,{on:true,role:'host',id:0,name:H.name,max:H.max,pass:H.pass||'',info:r,ops:[],hr:null,interim:!!H.srv});
+  NET.peers.clear();
+  if(H.srv){ const S=H.srv; NET.srv={id:S.id,code:S.code,name:S.name,max:S.max,pub:!!S.pub,bans:new Set(S.bans||[]),team:new Set(S.team||[]),uids:new Set(S.uids||[]),roles:S.roles||[]}; migAdopt(S); }
+  // from now on this PC owns the world: its changes go to its journal, and it is saved here
+  try{ JOUR.key=CUR.id+'.'+Date.now().toString(36); save(); }catch(e){}
+  migBar(''); netHostUI(); toast('⚡ صرت أنت المستضيف، اللعبة كملت بدون توقف'); netSys('صرت المستضيف الجديد'); }
+// a stand-in host of a server: if this player may run the server, it takes the server over (cloud saves continue)
+async function migAdopt(S){ const T=SRV_T(); if(!T||!T.adopt) return; let r=null; for(let k=0;k<8&&NET.role==='host'&&NET.srv&&NET.srv.id===S.id;k++){ try{ r=await T.adopt(S.id); }catch(e){ r={ok:false,err:e.message}; } if(r&&r.ok) break; await new Promise(z=>setTimeout(z,15000)); }
+  if(!r||!r.ok||NET.role!=='host') return; Object.assign(SRVM,{on:true,adopted:true,id:S.id,code:S.code,name:S.name,max:S.max,pub:!!S.pub,bans:NET.srv.bans,team:NET.srv.team,uids:NET.srv.uids,roles:S.roles||[]});
+  netSys('🖥 السيرفر صار شغال عندك ويحفظ في السحابة'); clearInterval(SRVM.saveT); SRVM.saveT=setInterval(()=>srvSave(false),120000); srvSave(false); }
+// back in a game after the host changed: the world here is already up to date, so no reload
+function migRejoin(d){ const M=NET.mig, w=d.w||{}; if(!CUR||!CUR.mp||(w.seed|0)!==(CUR.seed|0)) return false;
+  clearInterval(NET.migT); NET.mig=null; NET.role='client'; NET.on=true; NET.id=d.id; NET.peers.clear();
+  for(const q of d.players||[]) NET.peers.set(q.id,{id:q.id,name:String(q.name||'لاعب').slice(0,20),char:q.char,s:q.s,ok:true});
+  NET.claims=(d.claims||[]).map(c=>jmClean(c.id,c)).filter(Boolean); try{ jmNetClaims(); }catch(e){}
+  if(isFinite(d.tm)) ENV.t=d.tm; migBar(''); const host=(d.players||[]).find(q=>q.id===0); toast('⚡ رجعنا للعبة'+(host?` · المستضيف الحين ${host.name}`:'')); netSys('رجعنا للعبة'+(host?` عند ${host.name}`:''));
+  netFlushOps(); return true; }
+// a stand-in host hands the game back to the server that came back
+function migHandback(){ if(NET.role!=='host') return; netSys('🖥 نرجّع اللعبة للسيرفر الأصلي');
+  const hr=NET.peers.size?{t:'hr',l:[],code:NETX.code(),name:NET.name,max:NET.max,pass:NET.pass||'',w:netWorldInfo()}:null;
+  for(const p of NET.peers.values()) if(p.ok&&!p.reclaim){ netSend(p.id,hr); netSend(p.id,{t:'mig2'}); }
+  NET.hr=hr||{l:[],code:NETX.code(),name:NET.name,max:NET.max,pass:NET.pass||'',w:netWorldInfo()}; if(SRVM.adopted){ clearInterval(SRVM.saveT); SRVM.on=false; SRVM.adopted=false; try{ SRV_T().release&&SRV_T().release(); }catch(e){} }
+  setTimeout(()=>{ try{ NETX.stop(); }catch(e){} NET.interim=false; NET.role='client'; NET.id=-1; migStart('back'); },600); }
+// ---- the server's side of coming back: its code is held by a stand-in host → it joins, takes the world, and restarts
+async function srvReclaim(code){ NET.reclaim=true; const r=await NETX.join(code,15000).catch(e=>({ok:false})); if(!r||!r.ok){ NET.reclaim=false; return false; }
+  Object.assign(NET,{on:true,role:'client',id:-1,joinTo:code}); NET.peers.clear();
+  let tok=''; try{ const T=window.TVDESK&&window.TVDESK.ps; if(T&&T.idToken){ const q=await T.idToken(); if(q&&q.ok) tok=q.v; } }catch(e){}
+  netSend(0,{t:'hello',name:netNick(),char:settings.char,ver:NET_VER,proto:NET_PROTO,pass:'',tok,cap:netCap(),reclaim:1}); console.log('[server] reclaiming the world from the stand-in host'); return true; }
+function srvReclaimFail(){ NET.reclaim=false; NET.on=false; NET.role=null; }
+function srvReclaimMerge(d){ try{ const key='qitaa-w-'+CUR.id; const sv=JSON.parse(localStorage.getItem(key)||'null')||{v:5,seed:CUR.seed};
+    const go=sv.go||[0,0], dgo=d.go||[0,0];
+    if(Array.isArray(d.edits)) sv.edits=d.edits; if(Array.isArray(d.wr)) sv.wr=d.wr; if(d.el&&typeof d.el==='object') sv.el=d.el;
+    if(Array.isArray(d.vs)) sv.vs=d.vs.filter(x=>x&&Array.isArray(x.p)&&Array.isArray(x.b)).map(x=>Object.assign({},x,{p:[x.p[0]+dgo[0]-go[0],x.p[1],x.p[2]+dgo[1]-go[1],x.p[3]]}));
+    sv.go=dgo; sv.at=Date.now(); sv.jid=''; localStorage.setItem(key,JSON.stringify(sv)); try{ __host.storageFlush(); }catch(e){}
+    console.log('[server] took the world back ('+(sv.edits||[]).length+' chunks), restarting to host it'); netSend(0,{t:'handback'}); }
+  catch(e){ console.warn('reclaim',e); }
+  setTimeout(()=>{ window.__pwExitCode=4; try{ __host.quit(); }catch(e){} },1500); }
 // ---- chat (Enter)
 function netSys(t){ netChatAdd('',t); }
 function netChatAdd(n,t){ const L=$('#chatLog'); if(!L) return; const r=document.createElement('div'); r.className='chMsg'; if(n){ const b=document.createElement('b'); b.textContent=n+': '; r.appendChild(b); } else r.classList.add('sys'); r.appendChild(document.createTextNode(t)); L.appendChild(r); while(L.children.length>40) L.firstChild.remove(); r._t=performance.now(); L.classList.add('show'); clearTimeout(L._h); L._h=setTimeout(()=>{ if(!NET.chatOpen) L.classList.remove('show'); },9000); }
@@ -8620,7 +8732,7 @@ $('#mNet').addEventListener('click',()=>{ show('#pNet'); netRenderLan(); netLanP
 $('#nJoin').addEventListener('click',()=>netJoin($('#nAddr').value,$('#nPass').value));
 document.querySelectorAll('.nTab').forEach(b=>b.addEventListener('click',()=>{ document.querySelectorAll('.nTab').forEach(q=>q.classList.toggle('on',q===b)); document.querySelectorAll('.nPg').forEach(p=>p.hidden=p.dataset.p!==b.dataset.t); if(b.dataset.t==='srv') srvBrowse(); }));
 $('#mHost').addEventListener('click',()=>{ $('#hName').placeholder=`${netNick()} · ${CUR?CUR.name:''}`; netHostUI(); show('#pHost'); });
-$('#hStart').addEventListener('click',netHostStart); $('#hStop').addEventListener('click',()=>netHostStop());
+$('#hStart').addEventListener('click',netHostStart); $('#hStop').addEventListener('click',()=>netHostStop(false,true));
 addEventListener('beforeunload',()=>{ try{ if(NET.role==='host') NETX.stop(); else if(NET.role==='client') NETX.leave(); }catch(e){} });
 
 
@@ -9023,7 +9135,7 @@ function loadScreen(on,name,boot){ const el=$('#loadScr');
   else LS.done=true; }
 const EARTH_SPOTS=[[46.5,10.6],[-1.4,36.9],[-3.2,-60.1],[36.6,-119.4],[35.5,138.6],[57.1,-4.6],[-43.9,-70.2],[-24.8,133.2],[54.2,-104.8],[26.1,32.6],[61.2,99.8],[64.1,-19.5]];
 var GEN_WID='';
-function worldSetup(w,sv){ GEN_WID=w&&w.id||''; if(w&&sv&&sv.wm&&w.gv==null){ for(const k of ['gv','gr','size','bv','lb','sp']) if(w[k]==null&&sv.wm[k]!=null) w[k]=sv.wm[k]; }   // worlds brought in from files: the save knows its generator
+function worldSetup(w,sv){ GEN_WID=w&&w.id||''; if(NET.role!=='client'){ NET.pend.clear(); NET.pend0=null; } JOUR.key=''; if(w&&sv&&sv.wm&&w.gv==null){ for(const k of ['gv','gr','size','bv','lb','sp']) if(w[k]==null&&sv.wm[k]!=null) w[k]=sv.wm[k]; }   // worlds brought in from files: the save knows its generator
   GENR=(w&&w.gr)|0; GENV=w.gv||1; BIOV=(w&&w.bv)|0; BSCALE=w&&w.lb?4:1; _clim.clear(); WSZ=isWin()?WMETERS:(w.size||1000); SPX=SPZ=isWin()?WMETERS/2:(w.id&&w.id.startsWith('__')?500:WSZ/2);
   if(isEarth()){ if(sv&&sv.go){ GOX=sv.go[0]; GOZ=sv.go[1]; } else { const sp=w.sp||[0,0]; GOX=Math.round((gxOf(sp[1])-SPX)/CHM)*CHM; GOZ=Math.round((gzOf(sp[0])-SPZ)/CHM)*CHM; } }
   else if(GENV==='zc'){ if(sv&&sv.go){ GOX=sv.go[0]; GOZ=sv.go[1]; } else { GOX=Math.round((ZCW/2-SPX)/CHM)*CHM; GOZ=Math.round((ZCW/2-SPZ)/CHM)*CHM; } }
@@ -11003,19 +11115,25 @@ async function srvBoot(){ const T=SRV_T(); let q=null; try{ q=new URLSearchParam
   Object.assign(SRVM,{on:true,id:b.id,code:b.code,name:b.name,max:b.max,pub:!!b.public,bans:new Set((b.bans||[]).map(x=>String(x).toLowerCase())),team:new Set((b.members||[]).map(m=>String(m.name).toLowerCase())),uids:new Set((b.members||[]).map(m=>m.uid).filter(Boolean)),roles:b.members||[]});
   // the world's own seed wins (a world moved in from someone's PC keeps its terrain); a fresh server uses the server seed
   let wj=null; if(b.world){ try{ const j=JSON.parse(b.world); if(j&&j.v===5) wj=j; }catch(e){} }
+  // after a crash (the guardian started it again) this PC's own save is newer than the cloud one: it wins, and its journal replays
+  let loc=null; try{ loc=JSON.parse(localStorage.getItem('qitaa-w-srv_'+b.id)||'null'); }catch(e){} const useLocal=!!(loc&&loc.v===5&&(loc.at||0)>((wj&&wj.at)||0));
+  if(useLocal){ wj=loc; console.log('[server] using this PC\'s newer save of the world'); }
   const w={id:'srv_'+b.id,name:b.name,mode:b.mode==='c'?'c':'s',seed:wj&&Number.isFinite(wj.seed)?wj.seed:(b.seed|0),t:Date.now(),gv:wj&&wj.wm&&wj.wm.gv?wj.wm.gv:5,gr:wj&&wj.wm?wj.wm.gr|0:0,bv:wj&&wj.wm?wj.wm.bv|0:0,lb:wj&&wj.wm?wj.wm.lb|0:0,size:wj&&wj.wm&&wj.wm.size?wj.wm.size:1000,sp:wj&&wj.wm&&wj.wm.sp||null,srv:b.id};
-  if(wj) localStorage.setItem('qitaa-w-'+w.id,b.world); else localStorage.removeItem('qitaa-w-'+w.id);
+  if(!useLocal){ if(wj) localStorage.setItem('qitaa-w-'+w.id,b.world); else localStorage.removeItem('qitaa-w-'+w.id); }
   const prevLast=WLD.last; let tries=0; const go=()=>{ if(busy||(!window.__msOK&&tries++<40)){ setTimeout(go,400); return; } openWorld(w); const wait=setInterval(()=>{ if(started&&CUR===w){ clearInterval(wait); WLD.last=prevLast; saveWL(); srvHost(); } },500); }; go(); }
 async function srvHost(){ const b=SRVM; let bar=$('#srvBar'); if(!bar){ bar=document.createElement('div'); bar.id='srvBar'; document.body.appendChild(bar); }
   if(window.__HL){ bar.style.display='none'; try{ P.fly=true; }catch(e){} }
   const paint=()=>{ const n=[...NET.peers.values()].filter(p=>p.ok).length+(window.__HL?0:1); bar.className=NET.role==='host'?'':'off'; bar.innerHTML=`🖥 <b></b> <span dir="ltr">${b.code.slice(0,4)} ${b.code.slice(4)}</span> <i>${NET.role==='host'?'أونلاين':'مو متصل'}</i> 👥 ${n}/${b.max}`; bar.querySelector('b').textContent=b.name; };
   for(let k=0;k<6;k++){ const r=await NETX.host({name:b.name,max:b.max,port:47800,world:b.name,mode:(CUR&&CUR.mode)||'s',host:netNick(),ver:NET_VER,pub:true,code:b.code}).catch(e=>({ok:false,err:e.message}));
-    if(r&&r.ok&&r.code){ Object.assign(NET,{on:true,role:'host',id:0,name:b.name,max:b.max,pass:'',info:r,srv:SRVM}); NET.peers.clear(); NET.pend.clear(); netHostUI(); toast('🖥 السيرفر شغال، أصحابك يدخلون من «السيرفرات»'); netSys('السيرفر صار أونلاين'); break; }
-    try{ NETX.stop(); }catch(e){} paint(); toast('السيرفر ما اتصل للحين ('+(r&&r.err||'خطأ')+')، أحاول مرة ثانية…'); await new Promise(z=>setTimeout(z,5000)); }
+    if(r&&r.ok&&r.code){ Object.assign(NET,{on:true,role:'host',id:0,name:b.name,max:b.max,pass:'',info:r,srv:SRVM}); NET.peers.clear(); netHostUI(); toast('🖥 السيرفر شغال، أصحابك يدخلون من «السيرفرات»'); netSys('السيرفر صار أونلاين'); break; }
+    try{ NETX.stop(); }catch(e){}
+    // the code is held: a player kept the game going while this server was down → take the world back from them
+    if(r&&/مستخدم/.test((r.err||'')+(r.codeErr||''))&&await srvReclaim(b.code)){ paint(); return; }
+    paint(); toast('السيرفر ما اتصل للحين ('+(r&&r.err||'خطأ')+')، أحاول مرة ثانية…'); await new Promise(z=>setTimeout(z,5000)); }
   paint(); setInterval(paint,2000);
   const T=SRV_T(); const status=()=>{ try{ T.status({players:[...(window.__HL?[]:[netNick()]),...[...NET.peers.values()].filter(p=>p.ok).map(p=>p.name)],ver:NET_VER}); }catch(e){} }; status(); setInterval(status,15000);
   setInterval(()=>srvSave(false),180000);
-  try{ T.onFinal(()=>srvSave(true)); }catch(e){} }
+  try{ T.onFinal(()=>{ try{ netAll({t:'end',why:'السيرفر توقف'}); }catch(e){} srvSave(true); }); }catch(e){} }
 let _srvSaving=false;
 async function srvSave(final){ const T=SRV_T(); if(!SRVM.on||!T||!CUR) return; if(_srvSaving&&!final) return; _srvSaving=true;
   try{ save(); const json=localStorage.getItem('qitaa-w-'+CUR.id); if(json){ const r=await T.save(json,!!final); if(!final) toast(r&&r.ok?'☁️ انحفظ عالم السيرفر':'ما انحفظ عالم السيرفر في السحابة: '+(r&&r.err||'')); } }catch(e){} _srvSaving=false; }
