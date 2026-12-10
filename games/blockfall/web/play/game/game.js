@@ -7360,7 +7360,7 @@ function save(){ if(CUR&&started) try{ saveIcon(); }catch(e){}
     const vs=vehicles.map(v=>({p:[+v.pos.x.toFixed(3),+v.pos.y.toFixed(3),+v.pos.z.toFixed(3),+v.yaw.toFixed(4)],b:v.list.map(b=>b.md?[b.x,b.y,b.z,b.s,b.m,b.r||0,b.sh||0,b.md]:[b.x,b.y,b.z,b.s,b.m,b.r||0,b.sh||0]),on:v.on?1:0,wh:v.whole?1:0,hb:v.hb?1:0,ld:v.load?1:0}));
     let p=[P.x,P.y,P.z,P.yaw,P.pitch];
     if(V){ const s=seatTop(V); p=[s[0],s[1],s[2],V.yaw,-0.2]; }
-    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,gn:{mg:GUN.mags,ld:GUN.loaded,md:GUN.mode,rs:GUN.rsel,at:GUN.att},tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:(GM==='s'||SV.inv)?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null,bleed:!!SV.bleed,oh:SV.oh||0}:null,cs:CHESTS}));
+    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,gn:{mg:GUN.mags,ld:GUN.loaded,md:GUN.mode,rs:GUN.rsel,at:GUN.att,du:GUN.du},tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:(GM==='s'||SV.inv)?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null,bleed:!!SV.bleed,oh:SV.oh||0}:null,cs:CHESTS}));
     CUR.t=Date.now(); saveWL();
   }catch(e){}
 }
@@ -7377,7 +7377,7 @@ function buildWorld(sd,sv,onProgress,done){
     if(sv&&Array.isArray(sv.lk)) for(const [ia,ib,ea,eb,g] of sv.lk){ const a=vehicles[vs0+ia], b=vehicles[vs0+ib]; if(a&&b&&a!==b) addLink(a,b,ea,eb,g); }
     placeSpawn();
     { // every world keeps its own hotbar and remote links
-      HOT=(sv&&Array.isArray(sv.hot)?sv.hot:String(GEN_WID||'').startsWith('__')?DEFHOT:new Array(11).fill(0)).map(m=>m&&MATS[m]?m:0); while(HOT.length<11) HOT.push(0); REMLINK=Object.assign({},sv&&sv.rem||{}); sel=Math.min(10,Math.max(0,sv&&sv.sel||0)); { const gn=sv&&sv.gn||{}; GUN.mags=Object.assign({},gn.mg||{}); GUN.loaded=Object.assign({},gn.ld||{}); GUN.mode=Object.assign({},gn.md||{}); GUN.rsel=Object.assign({},gn.rs||{}); GUN.att=JSON.parse(JSON.stringify(gn.at||{})); GUN.m=0; GUN.def=null; }
+      HOT=(sv&&Array.isArray(sv.hot)?sv.hot:String(GEN_WID||'').startsWith('__')?DEFHOT:new Array(11).fill(0)).map(m=>m&&MATS[m]?m:0); while(HOT.length<11) HOT.push(0); REMLINK=Object.assign({},sv&&sv.rem||{}); sel=Math.min(10,Math.max(0,sv&&sv.sel||0)); { const gn=sv&&sv.gn||{}; GUN.mags=Object.assign({},gn.mg||{}); GUN.loaded=Object.assign({},gn.ld||{}); GUN.mode=Object.assign({},gn.md||{}); GUN.rsel=Object.assign({},gn.rs||{}); GUN.att=JSON.parse(JSON.stringify(gn.at||{})); GUN.du=Object.assign({},gn.du||{}); GUN.mal=null; GUN.fix=null; GUN.m=0; GUN.def=null; }
       HOT.forEach((m,i)=>{ if(m===REMOTE&&!REMLINK[i]) HOT[i]=LIFT; }); for(const i in REMLINK) if(HOT[i]!==REMOTE) delete REMLINK[i];
       saveHot(); saveRem(); renderBar(); syncRemote(); setHeld(); }
     setTimeout(()=>{ if(MAP.baseSeed!==seed&&!MAP.building) buildMapBase(()=>{ if(mapOpen) drawMap(); }); },300);
@@ -15932,5 +15932,61 @@ addEventListener('keydown',e=>{ if(state!=='play'||e.code!=='KeyR'||e.repeat||!v
 TICKS.push((pd,dt)=>{ try{ vcTick(dt); }catch(e){} if(VC.hud&&(VC.t=(VC.t||0)+dt)>0.25){ VC.t=0; vcHud(); } });
 // the radio in hand shows its channel
 { const base=selectSlot; selectSlot=function(i){ const r=base.apply(this,arguments); try{ if(HOT[i]===RADIO) toast('📻 جهاز لاسلكي · القناة '+VC.ch+' · اضغط Y وتكلم، و R تغيّر القناة'); }catch(e){} return r; }; }
+
+
+// ================= real weapon handling like Escape from Tarkov (00.01.08) =================
+// Wear: every weapon wears a little with each shot (its state shows when you inspect it, I). Malfunctions: the worse its
+// state and the hotter it runs, the likelier it jams — a misfire (the round doesn't go off), a stovepipe (the empty case
+// stuck in the ejection port), a feed failure (a round stuck between the magazine and the chamber) or a hard jam (the bolt
+// stuck). A jammed gun only clicks; R clears it (each kind its own way, longer for the harder ones; quicker once you've
+// inspected it with I and know what it is), and the round that jammed is lost. Chambering and reloading aren't the same
+// motion every time: each reload picks one of several ways (pull the handle, slap it, over the top, canted).
+GUN.du=GUN.du||{}; GUN.mal=null; GUN.fix=null; GUN.heat=0; GUN.chv=0; GUN.rlv=0;
+const MAL_N={misfire:'الطلقة ما انطلقت',fte:'الظرف انحشر في فتحة القذف',ftf:'طلقة انحشرت بين المخزن والحجرة',jam:'الترباس معلّق (عطل قوي)'};
+const MAL_T={misfire:1.1,fte:1.4,ftf:2.5,jam:3.4};
+const gunDu=m=>{ const v=GUN.du[m]; return v==null?100:v; };
+const malOK=d0=>d0&&!d0.launcher&&!d0.revolver&&!d0.shell;
+{ const base=gunFire; gunFire=function(){ const d0=GUN.def, m=GUN.m; if(!d0) return base.apply(this,arguments);
+    if(GUN.fix) return;
+    if(GUN.mal){ clack(2100,0,.14); GUN.trig=false; GUN.burst=0; if(!GUN.malSaid){ GUN.malSaid=1; toast('🚫 السلاح علّق! R تصلحه · I تفحص وش العطل'); } return; }
+    const du=gunDu(m), worn=1+Math.pow((100-du)/22,2), hot=1+Math.max(0,GUN.heat-18)*.06, pBase=(d0.cls==='pistol'?.0012:d0.cls==='lmg'?.0016:.0013)*worn*hot;
+    if(malOK(d0)&&gunMag(m)>0&&Math.random()<pBase*.35){ GUN.mal={type:'misfire',known:false}; GUN.malSaid=0; clack(2100,0,.14); GUN.trig=false; GUN.burst=0; toast('🚫 الطلقة ما انطلقت! R تصلحه'); GUN.malSaid=1; return; }
+    const before=gunMag(m); const r=base.apply(this,arguments);
+    if(gunMag(m)<before){ GUN.du[m]=Math.max(0,du-(d0.cls==='lmg'||d0.cls==='ar'?.035:d0.cls==='sniper'?.05:.025)); GUN.heat+=1;
+      if(malOK(d0)&&Math.random()<pBase){ const x=Math.random(), type=d0.mode==='bolt'||d0.mode==='pump'?'fte':x<.45?'fte':x<.85?'ftf':'jam'; GUN.mal={type,known:false}; GUN.malSaid=0; GUN.trig=false; GUN.burst=0; } }
+    return r; }; }
+{ const base=gunTrigger; gunTrigger=function(on){ if(on&&GUN.fix) return; if(on&&GUN.mal&&GUN.def){ GUN.trig=on; gunFire(); return; } return base.apply(this,arguments); }; }
+{ const base=gunReload; gunReload=function(){ const d0=GUN.def; if(!d0) return;
+    if(GUN.mal&&!GUN.fix){ const ty=GUN.mal.type, T=MAL_T[ty]*(GUN.mal.known?.75:1); GUN.fix={type:ty,t:0,T,v:(Math.random()*3)|0}; GUN.trig=false; GUN.burst=0;
+      clack(1300,T*.2,.2); clack(900,T*.45,.22); if(ty==='ftf'){ clack(1500,T*.15,.2); clack(1250,T*.85,.22); } if(ty==='jam'){ clack(700,T*.3,.25); clack(700,T*.5,.25); clack(1600,T*.75,.2); } clack(1900,T*.92,.2); return; }
+    if(GUN.fix) return; GUN.chv=(Math.random()*4)|0; GUN.rlv=(Math.random()*3)|0; return base.apply(this,arguments); }; }
+{ const base=gunInspect; gunInspect=function(){ const r=base.apply(this,arguments); const d0=GUN.def, m=GUN.m; if(!d0) return r;
+    setTimeout(()=>{ if(GUN.def!==d0) return; const du=Math.round(gunDu(m)); if(GUN.mal){ GUN.mal.known=true; toast('🔍 '+MAL_N[GUN.mal.type]+' · R تصلحه · حالة السلاح '+du+'%'); } else toast('🔍 حالة السلاح '+du+'%'+(du<60?' · كثير التعليق، صلّحه أو بدّله':du<85?' · يعلّق أحياناً':'')); },1300); return r; }; }
+TICKS.push((pd,dt)=>{ GUN.heat=Math.max(0,GUN.heat-dt*2.2); const F=GUN.fix; if(!F) return; if(!GUN.def){ GUN.fix=null; return; } F.t+=dt;
+  if(F.t>=F.T){ const m=GUN.m, d0=GUN.def; if((F.type==='misfire'||F.type==='ftf')&&GUN.mags[m]>0) GUN.mags[m]--; GUN.mal=null; GUN.fix=null; GUN.malSaid=0;
+    try{ if(F.type!=='fte'&&GUN.model){ const p=new THREE.Vector3(); GUN.model.getWorldPosition(p); fxChunk(p.x,p.y,p.z,new THREE.Color(0xc9a040),.03,1.5,[(Math.random()+.5)*2,2.5,(Math.random()-.5)],6,{bounce:.4,spin:12}); } }catch(e){}
+    gunHud(); toast('✔️ صلّحته، جاهز'); } });
+// the motions: clearing each kind of jam, and the different ways of chambering / reloading, on top of the normal ones
+{ const base=gunAnimModel; gunAnimModel=function(dt){ base.apply(this,arguments); const g=GUN.model; if(!g||!GUN.def) return; const U=g.userData, d0=GUN.def;
+    const ease=q=>q<.5?2*q*q:1-Math.pow(-2*q+2,2)/2, pulse=(p,a,b)=>p<a||p>b?0:Math.sin((p-a)/(b-a)*Math.PI);
+    const handTo=(tgt,k)=>{ if(U.lh&&k>0) U.lh.position.lerp(tgt,Math.min(1,k)); };
+    const bolt=U.bolt||U.slide, bz=bolt?bolt.userData.z0:0, bt=bolt?bolt.position.clone().add(new THREE.Vector3(-.035,.035,.03)):null;
+    const F=GUN.fix;
+    if(F){ const p=F.t/F.T, inK=ease(Math.min(1,p/.15))*ease(Math.min(1,(1-p)/.12)), side=F.v===1?-1:1;
+      g.rotation.z+=side*(F.type==='jam'?.85:.55)*inK; g.rotation.x+=.15*inK; g.position.x-=.04*inK; g.position.y+=.015*inK;
+      let pulls=[]; if(F.type==='misfire') pulls=[[.3,.62]]; else if(F.type==='fte') pulls=[[.25,.5],[.55,.8]]; else if(F.type==='ftf') pulls=[[.4,.58],[.6,.76]]; else pulls=[[.22,.36],[.4,.54],[.58,.72],[.76,.9]];
+      if(F.type==='ftf'&&U.mag){ const M=U.mag, out=p<.12?p/.12:p<.82?1:p<.92?1-(p-.82)/.1:0; M.position.copy(M.userData.p0); M.position.y-=out*.26; M.visible=!(p>.14&&p<.8); handTo(M.position.clone().add(U.lh?U.lh.userData.magOff:new THREE.Vector3()),p<.1||p>.84?1:0); }
+      let pk=0; for(const [a,b] of pulls) pk=Math.max(pk,pulse(p,a-.05,b)); if(bt) handTo(bt,(p>.15&&p<.94)?1:0); if(bolt){ bolt.position.z=bz+pk*.07; if(F.type==='jam') g.position.y+=Math.sin(F.t*40)*.004*pk; }
+      if(F.type==='jam'){ for(const [a,b] of pulls) if(p>a&&p<a+.03) g.rotation.x-=.08; }
+      return; }
+    // chambering after an empty reload: four ways, one picked at random each time
+    if(GUN.reload>0&&GUN.reloadEmpty&&!d0.revolver&&!d0.launcher&&!d0.shell&&bolt){ const p=1-GUN.reload/GUN.reloadT; if(p>.7){ const q=(p-.7)/.3, k=pulse(q,0,1);
+        if(GUN.chv===1){ g.rotation.z-=.7*k; g.rotation.y+=.25*k; if(bt) handTo(bt.clone().add(new THREE.Vector3(.07,.06,0)),k*1.4); }          // over the top: rolled to the left, the hand comes over
+        else if(GUN.chv===2){ g.rotation.z+=.25*k; if(bt) handTo(bt.clone().add(new THREE.Vector3(-.02,-.01,-.02)),pulse(q,0,.45)*1.6); bolt.position.z=bz+(q>.12&&q<.3?.07*pulse(q,.12,.3):0); g.position.y-=.02*pulse(q,.15,.3); }   // a quick slap of the handle
+        else if(GUN.chv===3){ g.rotation.z+=.95*k; g.rotation.x+=.18*k; g.position.x-=.05*k; if(bt) handTo(bt.clone().add(new THREE.Vector3(-.02,-.05,.02)),k*1.3); }   // canted right over, the hand from under
+      } }
+    // mag changes: the gun held at a different angle each time
+    if(GUN.reload>0&&!GUN.reloadEmpty&&!d0.shell&&!d0.launcher){ const p=1-GUN.reload/GUN.reloadT, k=Math.sin(Math.min(1,p*1.1)*Math.PI);
+      if(GUN.rlv===1){ g.rotation.z+=.25*k; g.rotation.x+=.12*k; g.position.y-=.015*k; } else if(GUN.rlv===2){ g.rotation.z-=.35*k; g.rotation.y-=.2*k; g.position.x+=.02*k; } } }; }
 
 })();
