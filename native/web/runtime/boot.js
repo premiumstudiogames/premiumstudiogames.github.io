@@ -6,6 +6,27 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), os = require('os'), v8 = require('v8'), crypto = require('crypto');
 const { Worker: ThreadWorker } = require('worker_threads');
+// ---- the guardian (dual servers): a server copy runs under a small watcher with no window. If the server stops by itself
+// (a crash, or no frame for 90 s), the watcher starts it again in 3 s with the same world (its save + journal); a stop
+// that was asked for (exit code 0) ends both. More than 5 crashes in 10 minutes: it stays stopped and says why.
+if (process.env.PW_GUARD === '1') {
+  const D = process.env.PW_DATA || '.', RUNF = path.join(D, 'running.json'), STOPF = path.join(D, 'stop'), LOG = path.join(D, 'guardian.txt');
+  const rd = () => { try { return JSON.parse(fs.readFileSync(RUNF, 'utf8')); } catch (e) { return {}; } };
+  const wr = o => { try { fs.writeFileSync(RUNF, JSON.stringify(Object.assign(rd(), o, { gpid: process.pid }))); } catch (e) {} };
+  const glog = t => { try { fs.appendFileSync(LOG, new Date().toISOString() + ' ' + t + '\n'); } catch (e) {} };
+  let sea = false; try { sea = require('node:sea').isSea(); } catch (e) {}
+  const cargs = sea ? process.argv.slice(2) : process.argv.slice(1); const env = Object.assign({}, process.env); delete env.PW_GUARD;
+  let child = null, crashes = [], started = 0;
+  const start = () => { started = Date.now(); child = require('child_process').spawn(process.execPath, cargs, { env, stdio: 'ignore', windowsHide: true }); wr({ pid: child.pid, beat: Date.now() }); glog('server started (pid ' + child.pid + ')');
+    child.on('exit', (code, sig) => { child = null; glog('server exited code=' + code + ' signal=' + sig);
+      if (fs.existsSync(STOPF) || code === 0 || code === 3) { try { fs.rmSync(STOPF, { force: true }); if (code !== 3 && !rd().err) fs.rmSync(RUNF, { force: true }); } catch (e) {} process.exit(0); }
+      const now = Date.now(); crashes = crashes.filter(t => now - t < 600000); if (code !== 4) crashes.push(now);   // 4: restarting on purpose (took its world back)
+      if (crashes.length > 5) { wr({ err: 'السيرفر طاح أكثر من 5 مرات في 10 دقايق، فوقّفناه. شوف السجل في مجلد السيرفر', pid: 0 }); glog('too many crashes, giving up'); process.exit(1); }
+      wr({ restarting: now, restarts: (rd().restarts || 0) + 1 }); setTimeout(start, 3000); }); };
+  // a server that hangs (no frame for 90 s) is stopped, so it starts again
+  setInterval(() => { if (!child || Date.now() - started < 120000) return; const r = rd(); if (r.beat && Date.now() - r.beat > 90000) { glog('no heartbeat for ' + Math.round((Date.now() - r.beat) / 1000) + ' s, restarting'); try { child.kill(); } catch (e) {} } }, 10000);
+  start(); return;
+}
 const HERE = __dirname;
 const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
@@ -44,8 +65,37 @@ const pageConsole = { log: consoleOf(''), info: consoleOf(''), debug: () => {}, 
 // storage: one JSON file per kind, written a moment after changes and when the game closes
 const pending = new Map(); let saveTimer = null;
 function storageSave(name, map) { pending.set(name, map); if (!saveTimer) saveTimer = setTimeout(flushStorage, 800); }
-function flushStorage() { saveTimer = null; for (const [name, map] of pending) { const f = path.join(DATA, name + '.json'); const tmp = f + '.tmp'; try { fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(map))); fs.renameSync(tmp, f); } catch (e) { log('storage: ' + e.message); } } pending.clear(); }
-function storageLoad(name) { try { return JSON.parse(fs.readFileSync(path.join(DATA, name + '.json'), 'utf8')); } catch (e) { return null; } }
+// Crash-safe: each file carries its own SHA-256 (the "__pws" entry, so it stays plain JSON that older versions still
+// read), is written to a temporary file, flushed to the disk (fsync), then renamed over the old one in one step; the last
+// good copies are kept (name.1.json … name.5.json, a new one at most every 2 minutes). Loading checks the hash; a torn or
+// damaged file falls back to the newest good copy.
+function durableWrite(f, data) { const tmp = f + '.tmp'; const fd = fs.openSync(tmp, 'w'); try { fs.writeSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, f); if (process.platform !== 'win32') { try { const d = fs.openSync(path.dirname(f), 'r'); fs.fsyncSync(d); fs.closeSync(d); } catch (e) {} } }
+const sha256 = t => crypto.createHash('sha256').update(t).digest('hex');
+function sealText(json) { const h = '{"__pws":"' + sha256(json) + '"'; return json === '{}' ? h + '}' : h + ',' + json.slice(1); }
+function openText(txt) { if (txt == null) return null; let o; try { o = JSON.parse(txt); } catch (e) { return null; } if (!o || typeof o !== 'object') return null;
+  if (!('__pws' in o)) return o; const h = o.__pws; delete o.__pws; return sha256(JSON.stringify(o)) === h ? o : null; }
+const bakAt = new Map();
+function storageWrite(name, json) { const f = path.join(DATA, name + '.json');
+  // keep the copy that is there now (if it is good) as a backup, at most every 2 minutes
+  try { const now = Date.now(); if (fs.existsSync(f) && now - (bakAt.get(name) || 0) > 120000) { let cur = null; try { cur = fs.readFileSync(f, 'utf8'); } catch (e) {} if (openText(cur) != null) { for (let i = 4; i >= 1; i--) { const a = path.join(DATA, name + '.' + i + '.json'); if (fs.existsSync(a)) fs.renameSync(a, path.join(DATA, name + '.' + (i + 1) + '.json')); } fs.copyFileSync(f, path.join(DATA, name + '.1.json')); } bakAt.set(name, now); } } catch (e) { log('storage backup: ' + e.message); }
+  durableWrite(f, sealText(json)); }
+function flushStorage() { saveTimer = null; for (const [name, map] of pending) { try { storageWrite(name, JSON.stringify(Object.fromEntries(map))); } catch (e) { log('storage: ' + e.message); } } pending.clear(); }
+function storageLoad(name) { const rd = f => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return null; } };
+  const main = rd(path.join(DATA, name + '.json')); let o = openText(main);
+  if (o == null) for (let i = 1; i <= 5 && o == null; i++) { o = openText(rd(path.join(DATA, name + '.' + i + '.json'))); if (o != null) { log('[storage] ' + name + ': the file was damaged, restored the backup ' + i); try { if (main != null) fs.copyFileSync(path.join(DATA, name + '.json'), path.join(DATA, name + '.damaged-' + Date.now() + '.json')); } catch (e) {} } }
+  return o; }
+// the world journal (write-ahead log): the game appends each change as one line; lines reach the disk within ~0.3 s
+// (fsync), so a crash or power cut loses at most that; a torn last line is dropped when it is read back
+const JDIR = path.join(DATA, 'journal'); const jFd = new Map(); let jDirty = new Set(), jTimer = null;
+const jFile = k => path.join(JDIR, String(k).replace(/[^\w.\-]/g, '_') + '.wal');
+function jSync() { jTimer = null; for (const k of jDirty) { const fd = jFd.get(k); if (fd != null) { try { fs.fsyncSync(fd); } catch (e) {} } } jDirty.clear(); }
+const journal = {
+  append(k, line) { try { let fd = jFd.get(k); if (fd == null) { fs.mkdirSync(JDIR, { recursive: true }); fd = fs.openSync(jFile(k), 'a'); jFd.set(k, fd); }
+    fs.writeSync(fd, String(line).replace(/\n/g, ' ') + '\n'); jDirty.add(k); if (!jTimer) jTimer = setTimeout(jSync, 300); return true; } catch (e) { log('journal: ' + e.message); return false; } },
+  read(k) { try { const t = fs.readFileSync(jFile(k), 'utf8'); const i = t.lastIndexOf('\n'); return i < 0 ? '' : t.slice(0, i); } catch (e) { return ''; } },
+  drop(k) { const fd = jFd.get(k); if (fd != null) { try { fs.closeSync(fd); } catch (e) {} jFd.delete(k); } jDirty.delete(k); try { fs.rmSync(jFile(k), { force: true }); } catch (e) {} },
+  list() { try { return fs.readdirSync(JDIR).filter(f => f.endsWith('.wal')).map(f => f.slice(0, -4)); } catch (e) { return []; } } };
 // workers: Node threads; the worker's code runs as the thread's own global script (self = the global)
 function worker(src, onMsg, onErr) { const w = new ThreadWorker(path.join(HERE, 'worker.js'), { workerData: { src } });
   w.on('message', d => { try { onMsg(d); } catch (e) { log(e); } }); w.on('error', e => { log('worker: ' + (e && e.stack || e)); try { onErr(e); } catch (er) {} }); w.unref && 0;
@@ -55,7 +105,7 @@ function indexedDBHost(adopt) {
   const dir = path.join(DATA, 'idb'); fs.mkdirSync(dir, { recursive: true }); const dbs = new Map();
   const file = name => path.join(dir, encodeURIComponent(name) + '.v8');
   const load = name => { let d = dbs.get(name); if (d) return d; d = { version: 0, stores: new Map() }; try { const raw = v8.deserialize(fs.readFileSync(file(name))); d.version = raw.version; for (const [k, v] of raw.stores) d.stores.set(k, new Map(v)); } catch (e) {} dbs.set(name, d); return d; };
-  const save = name => { const d = dbs.get(name); if (!d) return; clearTimeout(d.t); d.t = setTimeout(() => { try { fs.writeFileSync(file(name), v8.serialize({ version: d.version, stores: [...d.stores].map(([k, m]) => [k, [...m]]) })); } catch (e) { log('idb: ' + e.message); } }, 500); };
+  const save = name => { const d = dbs.get(name); if (!d) return; clearTimeout(d.t); d.t = setTimeout(() => { try { durableWrite(file(name), v8.serialize({ version: d.version, stores: [...d.stores].map(([k, m]) => [k, [...m]]) })); } catch (e) { log('idb: ' + e.message); } }, 500); };
   const req = () => { const r = { result: undefined, error: null, readyState: 'pending', onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null, _ls: {}, addEventListener(t, f) { (this._ls[t] || (this._ls[t] = [])).push(f); }, removeEventListener() {} };
     r._fire = (t, extra) => { const e = Object.assign({ type: t, target: r, currentTarget: r }, extra || {}); if (r['on' + t]) r['on' + t](e); for (const f of r._ls[t] || []) f(e); }; return r; };
   const later = f => setImmediate(() => { try { f(); } catch (e) { log(e); } });
@@ -76,7 +126,7 @@ function indexedDBHost(adopt) {
   return { open(name, ver) { const r = req(); later(() => { const d = load(name); const db = makeDb(name); r.result = db; if (ver && ver > d.version) { const old = d.version; d.version = ver; r.transaction = db.transaction([], 'versionchange'); r._fire('upgradeneeded', { oldVersion: old, newVersion: ver }); save(name); } r.readyState = 'done'; r._fire('success'); }); return r; },
     deleteDatabase(name) { const r = req(); dbs.delete(name); try { fs.unlinkSync(file(name)); } catch (e) {} later(() => r._fire('success')); return r; }, databases: () => Promise.resolve([...dbs.keys()].map(name => ({ name }))), cmp: (a, b) => a < b ? -1 : a > b ? 1 : 0 }; }
 let quitting = false;
-function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQuit) G.__pwOnQuit(); for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); N.quit();
+function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQuit) G.__pwOnQuit(); for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); jSync(); N.quit();
   const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => process.exit(G.__pwExitCode || 0), 50)); }
 const host = {
   console: pageConsole, log: s => log(s), t0: N.now(), prof: !!process.env.PW_PROF, glDebug: !!process.env.PW_GLDEBUG, version: require(path.join(HERE, 'package.json')).version, cpus: Math.max(2, os.cpus().length), pageUrl: PAGE_URL, dataDir: DATA,
@@ -86,7 +136,7 @@ const host = {
   utf8: s => { const b = Buffer.from(s, 'utf8'); return new G.Uint8Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }, utf8decode: u8 => Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength).toString('utf8'),
   randomFill: a => { crypto.randomFillSync(a); return a; }, uuid: () => crypto.randomUUID(),
   readUrl: u => { if (/^data:/.test(u)) return dataUrl(u).bytes; const p = localPath(u); return p ? readFile(p) : null; }, localPath, readFile, dataUrl, fetch: (u, o) => fetch(u, o),
-  storageLoad, storageSave, screenSize: () => { const s = N.size(); return [Math.max(s[0], 1920), Math.max(s[1], 1080)]; },
+  storageLoad, storageSave, storageFlush: () => { clearTimeout(saveTimer); flushStorage(); }, journal, screenSize: () => { const s = N.size(); return [Math.max(s[0], 1920), Math.max(s[1], 1080)]; },
   navigate: u => { if (/^https?:/.test(u) && !localPath(u)) N.openUrl(u); else host.reload(); }, reload: () => { flushStorage(); log('reload'); relaunch(); }, quit: quitPage, quitPage,
   dialog: (kind, msg, def) => { if (kind === 'alert') { N.messageBox(0, meta.title || '', msg); return undefined; } if (kind === 'confirm') return N.messageBox(1, meta.title || '', msg); return N.promptBox(meta.title || '', msg, def == null ? '' : String(def)); },
   openFiles: (desc, pats, many) => N.openFiles(desc || '', pats || '', !!many),
@@ -153,7 +203,7 @@ let frames = 0;
 // PW_CPUPROF=from:to:file — a CPU profile of those frames (tests)
 const cpuProf = process.env.PW_CPUPROF ? (() => { const [a, b, f] = process.env.PW_CPUPROF.split(':'); const ins = require('inspector'); const ss = new ins.Session(); ss.connect(); return { a: +a, b: +b, f, ss }; })() : null;
 function frame() { if (quitting) return; if (cpuProf) { if (frames === cpuProf.a) { cpuProf.ss.post('Profiler.enable'); cpuProf.ss.post('Profiler.start'); } if (frames === cpuProf.b) cpuProf.ss.post('Profiler.stop', (e, r) => { if (!e) fs.writeFileSync(cpuProf.f, JSON.stringify(r.profile)); }); }
-  try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; if (G.__pwFrameMs && !drive) N.waitFrame(G.__pwFrameMs); setImmediate(frame); }
+  global.__pwLastFrame = Date.now(); try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; if (G.__pwFrameMs && !drive) N.waitFrame(G.__pwFrameMs); setImmediate(frame); }
 setImmediate(frame);
 })();
 process.on('uncaughtException', e => log('[uncaught] ' + (e && e.stack || e)));

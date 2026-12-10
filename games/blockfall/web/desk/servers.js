@@ -208,6 +208,7 @@ module.exports = function setup(ipcMain, ctx) {
 
   // ---- running a free server on this PC
   let RUN = null;   // {id, code, beatT, list, ver}
+  let ADOPT = null;   // {id, cs}: a server this player took over (dual servers)
   async function claim(id) {
     const a = account(), s = await getS(id), m = (s.members || {})[a.uid];
     if (!m || !can(m.role, 'start')) throw new Error('رتبتك ما تسمح بتشغيل السيرفر');
@@ -275,6 +276,11 @@ module.exports = function setup(ipcMain, ctx) {
     async startHosting(id) { const r = await claim(id); let world = r.world; if (!world) { try { world = fs.readFileSync(localW(id), 'utf8'); } catch (e) { world = null; } } else saveLocal(id, world); return { s: r.s, world, bans: r.bans }; },
     status, release, running: () => RUN && RUN.id,
     async save(id, json) { saveLocal(id, json); return uploadWorld(id, json); },
+    // dual servers: a player who kept a server's game going (its server crashed) takes the server over when they may run it.
+    // Their copy of the world has no chest contents (those live only on the server), so a save keeps the cloud's chests.
+    async adopt(id) { const r = await claim(id); ADOPT = { id, cs: null }; try { const w = r.world ? JSON.parse(r.world) : null; ADOPT.cs = w && w.cs || null; } catch (e) {} return { ok: true }; },
+    async saveAdopted(json) { if (!ADOPT) throw new Error('السيرفر مو شغال عندك'); let o = JSON.parse(json); if ((!o.cs || !Object.keys(o.cs).length) && ADOPT.cs) o.cs = ADOPT.cs; json = JSON.stringify(o); saveLocal(ADOPT.id, json); return uploadWorld(ADOPT.id, json); },
+    async releaseAdopted() { ADOPT = null; await release(); },
     async info(id) { return view(await getS(id)); }
   };
 };
