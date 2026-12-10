@@ -2,6 +2,22 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.07",
+   "engine": "00.20.03",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "58596b4fd852e78961bdae0e34a460d34b038b6e3eeb71b40592cc74d7e8c7f9",
+   "size": 42584513,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.07/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-10",
+   "notes": [
+    "بناء الخلفيات بوضع السبكتاتر: تدخل الخلفية وتتحرك فيها بالماوس و W A S D و Space و Shift، يسار تكسر، يمين تحط، 1-9 أو العجلة للبلوكة، C للحجم (20 سم، 50 سم، 1 م)، Ctrl+Z ترجع، Enter تحفظ، وتقدر تحفر في الكهف",
+    "كاميرا الخلفيات صارت أداة لحالها في أدوات المطور"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.05",
    "engine": "00.20.03",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
