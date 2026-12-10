@@ -10026,11 +10026,15 @@ function splashRun(){ const el=$('#splash'); if(!el) return; el.hidden=false; el
     el.querySelector('.spBar i').style.width=Math.min(fin?100:bw,(T/3.4)*100)+'%';
     if(T>3.6&&(fin||T>14)){ end(); return; } requestAnimationFrame(draw); }
   requestAnimationFrame(draw); }
+// ---------- the boot screen (black): Falcon, the game, Premium Games and Premium Engine; then it fades into the game ----------
+function bootRun(next){ const el=$('#boot'); if(!el||window.__HL){ if(el) el.hidden=true; next(); return; } let gone=false;
+  const go=()=>{ if(gone) return; gone=true; el.classList.add('a1','a2','a3','out'); next(); setTimeout(()=>{ el.hidden=true; },1200); };
+  setTimeout(()=>el.classList.add('a1'),150); setTimeout(()=>el.classList.add('a2'),750); setTimeout(()=>el.classList.add('a3'),1350); setTimeout(go,4000); el.onclick=go; }
 // ---------- boot ----------
 setTimeout(()=>{
   const w=WLD.list.find(x=>x.id===WLD.last), sv=w?readWorld(w.id):null; worldSetup(sv?w:{gv:2},sv);
   busy=true; last=performance.now(); requestAnimationFrame(frame); applyMods();
-  loadScreen(true,'',true); splashRun();
+  loadScreen(true,'',true); bootRun(splashRun);
   if(!sv){ busy=false; $('#mInfo').textContent=''; loadScreen(false); }
   if(sv) buildWorld(sv.seed,sv,progress,()=>{ busy=false; loadScreen(false); introNext=true;
     if(sv){ CUR=w; loadedId=w.id; loadStats(sv); GM=w.mode; } $('#mInfo').textContent=sv?`آخر عالم: «${w.name}»`:''; });
