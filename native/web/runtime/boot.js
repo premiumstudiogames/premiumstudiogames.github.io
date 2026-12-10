@@ -24,7 +24,16 @@ const log = (...a) => { const s = a.map(x => typeof x === 'string' ? x : x && x.
 // ---- URLs of the game's files: the page lives at app://game/<page>
 let PAGE_URL = 'https://game.premium/' + (meta.page || 'play/index.html');
 function localPath(u) { let url; try { url = new URL(u, 'https://game.premium/' + (meta.page || 'play/index.html')); } catch (e) { return null; } if (url.host !== 'game.premium') return null; const p = path.join(GAME, decodeURIComponent(url.pathname)); if (!p.startsWith(GAME)) return null; return p; }
-function readFile(p) { try { const b = fs.readFileSync(p); return new Uint8Array(b.buffer, b.byteOffset, b.length); } catch (e) { return null; } }
+// Falcon: a sealed build keeps the game's page code in game/game.falcon (AES-256-GCM); it is opened here, in memory only
+const FALCON = globalThis[Symbol.for('premium.falcon')] || null;
+const VAULT = (() => { if (!FALCON) return null; const f = path.join(GAME, 'game.falcon'); if (!fs.existsSync(f)) return null;
+  try { const b = fs.readFileSync(f); if (b.subarray(0, 5).toString() !== 'PWFV1') throw new Error('not a vault');
+    const d = crypto.createDecipheriv('aes-256-gcm', FALCON.key, b.subarray(5, 17)); d.setAuthTag(b.subarray(17, 33));
+    const j = JSON.parse(require('zlib').gunzipSync(Buffer.concat([d.update(b.subarray(33)), d.final()])).toString('utf8'));
+    const m = new Map(); for (const k in j) m.set(k, Buffer.from(j[k], 'base64')); return m; }
+  catch (e) { N.messageBox(0, 'Falcon', 'ملفات اللعبة تالفة. أعد تثبيتها من Premium Games.'); process.exit(3); } })();
+function readFile(p) { if (VAULT) { const rel = path.relative(GAME, path.resolve(p)).split(path.sep).join('/'); const v = VAULT.get(rel); if (v) return new Uint8Array(v.buffer, v.byteOffset, v.length); }
+  try { const b = fs.readFileSync(p); return new Uint8Array(b.buffer, b.byteOffset, b.length); } catch (e) { return null; } }
 function dataUrl(u) { const c = u.indexOf(','); const head = u.slice(5, c), body = u.slice(c + 1); const b64 = /;base64/i.test(head); const type = head.replace(/;.*$/, '');
   const buf = b64 ? Buffer.from(body, 'base64') : Buffer.from(decodeURIComponent(body), 'utf8'); return { type, bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.length) }; }
 // ---- the page's world
@@ -97,7 +106,7 @@ function relaunch() { if (process.env.PREMIUM_GAMES === '1') { G.__pwExitCode = 
   const { spawn } = require('child_process'); let sea = false; try { sea = require('node:sea').isSea(); } catch (e) {} const c = spawn(process.execPath, sea ? args : process.argv.slice(1), { detached: true, stdio: 'ignore' }); c.unref(); quitPage(); }
 G.__pw = N; G.__host = host;
 // the game's own desktop side (game.json "host": a Node module next to the game) — e.g. BLOCKFALL's TVDESK
-const deskHost = meta.host ? (() => { try { return require(path.join(GAME, meta.host))({ G, N, vm, ctx, log, DATA, quit: quitPage, rtRequire: require }); } catch (e) { log('[host] ' + (e && e.stack || e)); return null; } })() : null;
+const deskHost = meta.host ? (() => { try { return require(path.join(GAME, meta.host))({ G, N, vm, ctx, log, DATA, quit: quitPage, rtRequire: require, falcon: FALCON ? { secret: crypto.createHash('sha256').update(FALCON.key).update('ticket').digest(), test: FALCON.test } : null }); } catch (e) { log('[host] ' + (e && e.stack || e)); return null; } })() : null;
 if (deskHost && deskHost.query) { PAGE_URL += deskHost.query; host.pageUrl = PAGE_URL; }
 const run = (file, code) => vm.runInContext(code === undefined ? fs.readFileSync(file, 'utf8') : code, ctx, { filename: file });
 for (const f of ['glenums.js', 'dom.js', 'selectors.js', 'css.js', 'canvas.js', 'webgl.js', 'layout.js', 'paint.js', 'svg.js', 'forms.js', 'audio.js', 'net.js', 'env.js']) { const p = path.join(HERE, f); if (fs.existsSync(p)) run(p); }
@@ -119,7 +128,7 @@ for (const f of [['', 'Roboto-Medium.ttf'], ['', 'NotoSansArabic-Medium.ttf'], [
 if (!SYS) for (const p of ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf']) if (fs.existsSync(p)) N.fontLoad('', 400, false, p);
 // ---- the page
 const pageFile = path.join(GAME, meta.page || 'play/index.html');
-run('page-setup', `(() => { const d = new Document(); globalThis.document = d; d.ownerDocument = null; __dom.parseDocument(${JSON.stringify(fs.readFileSync(pageFile, 'utf8'))}, d);
+run('page-setup', `(() => { const d = new Document(); globalThis.document = d; d.ownerDocument = null; __dom.parseDocument(${JSON.stringify(Buffer.from(readFile(pageFile) || '').toString('utf8'))}, d);
   const fix = n => { for (const c of n.childNodes) { c.ownerDocument = d; fix(c); } }; fix(d); __css.uaSheet(); __pwResize(); })();`);
 // styles in document order
 run('page-styles', '__pwStylesChanged()');
@@ -134,6 +143,10 @@ run('page-scripts', `(() => { const d = document; for (const el of [...d.querySe
 log('page ready in ' + (Date.now() - t0) + ' ms');
 setTimeout(() => { try { G.document.readyState = 'complete'; G.document.dispatchEvent(new G.Event('readystatechange')); G.dispatchEvent(new G.Event('load')); } catch (e) { log(e); } }, 0);
 if (deskHost && deskHost.started) try { deskHost.started(); } catch (e) { log(e); }
+// Falcon's watch: no debugger or inspector may join the running game (a sealed build only)
+if (FALCON && !FALCON.test) { const ins = require('inspector');
+  const bad = why => { log('[falcon] ' + why); try { flushStorage(); } catch (e) {} N.messageBox(0, 'Falcon', 'اكتشفنا أداة تعديل أو تصحيح شغالة على اللعبة، فتسكّرت. سكّر الأداة وافتح اللعبة من جديد.'); process.exit(3); };
+  setInterval(() => { try { if (ins.url()) bad('inspector'); } catch (e) {} if (N.falconCheck && N.falconCheck()) bad('debugger'); }, 2000).unref(); }
 // ---- frames: as fast as the screen shows them (present waits for it); timers and worker messages run in between
 const drive = opt('--drive') ? require(path.join(HERE, 'drive.js'))(opt('--drive'), { G, N, ctx, log, vm }) : null;
 let frames = 0;

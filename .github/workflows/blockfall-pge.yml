@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: blockfall-pge-${{ github.ref }}
@@ -66,9 +67,16 @@ jobs:
           (cd "$D/runtime" && npm install --omit=dev --no-audit --no-fund && ls node_modules)
           # the game, as it is
           cp -r games/blockfall/web "$D/game"
-          # the program: Node with the start script inside, the game's icon and name
+          cp native/THIRD_PARTY.md "$D/" 2>/dev/null || true
+          # Falcon 🦅 (the engine's protection): scripts masked, the game's code sealed in game/game.falcon, every file
+          # hashed and signed (falcon.sig), and the start script sealed with it. The test key never goes in the zip.
+          (cd native/web/falcon && npm install --no-save --no-audit --no-fund terser@5.36.0 > /dev/null)
+          node native/web/falcon/falcon.js seal "$D" native/web/pack/sea-main.js native/web/pack/sea-main.sealed.js falcon-test.key
+          echo "::add-mask::$(cat falcon-test.key)"; mkdir -p falconkey && mv falcon-test.key falconkey/
+          # the program: Node with the (sealed) start script inside, the game's icon and name
           cd native/web/pack
-          node --experimental-sea-config sea-config.json
+          node -e 'const c=require("./sea-config.json"); c.main="sea-main.sealed.js"; require("fs").writeFileSync("sea-config.sealed.json", JSON.stringify(c))'
+          node --experimental-sea-config sea-config.sealed.json
           cp "$(command -v node)" "../../../$D/BLOCK I.exe"
           gh release download v2.0.0 -R electron/rcedit -p rcedit-x64.exe -D . --clobber
           ./rcedit-x64.exe "../../../$D/BLOCK I.exe" --set-icon ../../../docs/icons/blockfall.ico \
@@ -77,7 +85,6 @@ jobs:
             --set-version-string InternalName "BLOCK I" --set-file-version "$(echo "$GAMEVER" | awk -F. '{printf "%d.%d.%d.0",$1,$2,$3}')" --set-product-version "$GAMEVER"
           npx -y postject@1.0.0-alpha.6 "../../../$D/BLOCK I.exe" NODE_SEA_BLOB sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 --overwrite
           cd ../../..
-          cp native/THIRD_PARTY.md "$D/" 2>/dev/null || true
           ls -la "$D" "$D/runtime"
 
       - name: Zip
@@ -93,6 +100,13 @@ jobs:
           name: blockfall-pge-windows
           path: dist
 
+      # Falcon's test key: lets this run's play test drive the sealed game; kept one day, deleted once published
+      - uses: actions/upload-artifact@v4
+        with:
+          name: falcon-testkey
+          path: falconkey
+          retention-days: 1
+
   # ---- the play test in the cloud: software OpenGL (the runner has no GPU)
   test-cloud:
     needs: windows
@@ -106,6 +120,10 @@ jobs:
         with:
           name: blockfall-pge-windows
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: falcon-testkey
+          path: falconkey
       - name: Unzip
         shell: bash
         run: mkdir -p out && 7z x dist/BLOCKI-PremiumEngine-Windows.zip -oout -y > /dev/null && ls out
@@ -126,7 +144,7 @@ jobs:
           GALLIUM_DRIVER: llvmpipe
         run: |
           # a copy to play, with Mesa's software OpenGL next to the program (its DLLs are found there)
-          rm -rf testrun && cp -r "out/BLOCK I - Premium Engine" testrun && cp "$(cygpath -u "$MESA_DIR")"/*.dll testrun/
+          rm -rf testrun && cp -r "out/BLOCK I - Premium Engine" testrun && cp "$(cygpath -u "$MESA_DIR")"/*.dll testrun/ && cp falconkey/falcon-test.key testrun/
           export SDL_OPENGL_LIBRARY="$(cygpath -w "$PWD/testrun/opengl32.dll")"
           mkdir -p selftest
           cat > selftest/play.drive <<'EOF'
@@ -197,12 +215,17 @@ jobs:
         with:
           name: blockfall-pge-windows
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: falcon-testkey
+          path: falconkey
       - name: Plays on this PC (the menus, a new world, walking, breaking, building)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Remove-Item -Recurse -Force out, selftest -ErrorAction SilentlyContinue
           Expand-Archive dist/BLOCKI-PremiumEngine-Windows.zip -DestinationPath out
+          Copy-Item falconkey/falcon-test.key 'out/BLOCK I - Premium Engine/falcon-test.key'
           New-Item -ItemType Directory selftest | Out-Null
           $drive = @(
             "until document.querySelector('#bigLogo.reveal') ~900", 'shot menu', 'clickel #mPlay', 'wait 30', 'clickel #wNew', 'wait 30', 'shot newworld', 'clickel #wCreate',
@@ -235,6 +258,12 @@ jobs:
         with:
           name: blockfall-pge-windows
           path: dist
+      - name: Falcon's test key is not needed any more
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[] | select(.name=="falcon-testkey") | .id'); do gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" && echo "deleted the test key"; done
       - name: Versions made before the versions list (once; skipped when their release is there)
         shell: bash
         env:

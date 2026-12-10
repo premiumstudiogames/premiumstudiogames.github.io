@@ -283,12 +283,20 @@ PW_FN(openFiles) { PW_ARGS(3) std::string desc = S(env, a[0]), pats = S(env, a[1
 PW_FN(profTake) { static const char* nm[PK_N] = {"shape", "glyph", "atlas", "canvas", "switch", "draws", "resolve"}; std::string s;
   for (int k = 0; k < PK_N; k++) { s += (s.empty() ? "" : " ") + std::string(nm[k]) + " " + std::to_string((int)g_prof[k]); g_prof[k] = 0; } return str(env, s); }
 PW_FN(stats) { return str(env, statsCanvas() + " " + statsImages() + " " + statsGL()); }
+// Falcon: 1 when a debugger is attached to the game (Windows: IsDebuggerPresent / CheckRemoteDebuggerPresent; Linux: TracerPid)
+PW_FN(falconCheck) {
+#ifdef _WIN32
+  BOOL remote = FALSE; CheckRemoteDebuggerPresent(GetCurrentProcess(), &remote); return num(env, (IsDebuggerPresent() || remote) ? 1 : 0);
+#else
+  std::ifstream f("/proc/self/status"); std::string line; while (std::getline(f, line)) if (line.rfind("TracerPid:", 0) == 0) return num(env, std::atoi(line.c_str() + 10) != 0 ? 1 : 0); return num(env, 0);
+#endif
+}
 PW_FN(now) { using namespace std::chrono; return num(env, duration<double, std::milli>(steady_clock::now().time_since_epoch()).count()); }
 
 void bindMain(Exports& x) {
   x.fn("init", init); x.fn("size", size); x.fn("poll", poll); x.fn("pads", pads); x.fn("rumble", rumble); x.fn("present", present); x.fn("vsync", vsync); x.fn("pointerLock", pointerLock);
   x.fn("cursor", cursor); x.fn("title", title); x.fn("fullscreen", fullscreen); x.fn("clipboard", clipboard); x.fn("quit", quit); x.fn("log", log); x.fn("openUrl", openUrl);
-  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("stats", stats); x.fn("profTake", profTake); x.fn("refreshRate", refreshRate); x.fn("waitFrame", waitFrame); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
+  x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("falconCheck", falconCheck); x.fn("stats", stats); x.fn("profTake", profTake); x.fn("refreshRate", refreshRate); x.fn("waitFrame", waitFrame); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
 }
 }
 

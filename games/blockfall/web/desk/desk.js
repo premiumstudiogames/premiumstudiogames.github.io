@@ -4,7 +4,7 @@
 // (ipcMain / ipcRenderer in one process, the page as the one window).
 'use strict';
 const fs = require('fs'), path = require('path'), Module = require('module'), os = require('os');
-module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire }) {
+module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire, falcon }) {
   const GAMEDIR = DATA;
   if (process.env.BF_PEEROPTS) { try { G.__PEEROPTS = JSON.parse(process.env.BF_PEEROPTS); } catch (e) {} }   // tests: a local connection server   // premium_account.json comes from the Premium Games app
   const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
@@ -27,7 +27,8 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire }) {
   const load0 = Module._load; Module._load = function (req, parent, isMain) { if (req === 'electron') return electron; if (req === 'ws' && wsPath) return load0.call(this, wsPath, parent, isMain); return load0.apply(this, arguments); };
   // ---- the main process side, like the game's Windows app
   const NETM = require('./net'); NETM.setupIPC(ipcMain, () => WIN);
-  const SRV = require('./servers')(ipcMain, { GAMEDIR });
+  const TICKET = require('./falcon')({ falcon, DATA, log });   // Falcon: editions checked with Premium Games (sealed builds)
+  const SRV = require('./servers')(ipcMain, { GAMEDIR, ticket: TICKET });
   const PSI = require('./premium')({ SRV, GAMEDIR, getWin: () => WIN, getGame: () => WIN, app, dev: false });
   // جزر المبدعين أونلاين: publish an island, list everyone's, fetch one to play (answers are JSON strings)
   const ISLN = require('./islands')({ SRV }); G.BFISL = { list: () => ISLN.list(), get: id => ISLN.get(String(id)), remove: id => ISLN.remove(String(id)), publish: (meta, json, old) => ISLN.publish(String(meta), String(json), old ? String(old) : ''), me: () => ISLN.me() };
