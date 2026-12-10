@@ -5297,7 +5297,7 @@ function suspInstall(remove){
   setEngineMd(hb,hit.veh,{su:m}); snd.clank(); toast(`رُكّب تعليق ${SUSP[m].n} على الإطار`);
 }
 const FIXED_SIZE={[MOUNT]:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:5,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
-const MICRO_I=5, microOn=()=>sizeI===MICRO_I&&!FIXED_SIZE[HOT[sel]];
+const MICRO_I=5, microG=()=>FIXED_SIZE[HOT[sel]]?0:sizeI===5?1:sizeI===6?5:sizeI===7?10:0, microOn=()=>microG()>0;   // the small sizes: 1, 5 and 10 cm pieces inside a 20 cm cell
 const curSize=()=>FIXED_SIZE[HOT[sel]]||SIZES[sizeI]||1;
 const emptyHand=()=>!HOT[sel];
 function wheelR(h){ return h.n[1]===0?(h.n[0]!==0?0:1):quarter(P.yaw); }
@@ -7406,7 +7406,7 @@ addEventListener('keydown',e=>{
   if(typeof chestOpen!=='undefined'&&chestOpen){ if(e.code==='Escape'||e.code==='KeyE') closeChest(); return; }
   if(AM.open&&e.code==='Escape'){ ammoClose(); return; }
   if(mapOpen){ if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')) return; if(e.code==='Escape'){ if(JM.paint) jmPaintEnd(false); else if(JM.panel) jmPanel(null); else closeMap(); } else if(e.code==='KeyM'||e.code==='KeyJ') closeMap(); return; }
-  if(buildOpen){ if(e.code==='Escape'||e.code==='KeyC') closeBuild(); else if(/^Digit[1-6]$/.test(e.code)) selectSize(+e.code.slice(5)-1); return; }
+  if(buildOpen){ if(e.code==='Escape'||e.code==='KeyC') closeBuild(); else if(/^Digit[1-8]$/.test(e.code)) selectSize(+e.code.slice(5)-1); return; }
   if(e.code==='KeyC'&&!V){ openBuild(); return; }
   const k=e.code; if(k==='F3'){ e.preventDefault(); CB.f3=performance.now(); return; } if(k==='KeyG'&&keys.has('F3')){ CB.f3used=1; cbToggle(); return; } if(keys.has(k)) return; keys.add(k);
   if(k==='Space'){ const t=performance.now(); if(t-lastSpace<300&&!V&&GM!=='s'&&!isEvent()){ P.fly=!P.fly; syncHud(); toast(P.fly?'الطيران مفعّل':'الطيران متوقف'); } lastSpace=t; e.preventDefault(); }
@@ -7466,6 +7466,7 @@ function placeBarSel(){ const b=barEl; if(!b) return; let el=document.getElement
 function selectSlot(i){ if(sel!==i){ snd.click(); if(state==='play') fpv.position.y=-.16; if(typeof RAILA!=='undefined'&&RAILA){ RAILA=null; railMark(false); } if(typeof TRK!=='undefined'){ TRK=null; } } sel=i; { const br=document.getElementById('bRot'); if(br) br.hidden=!!V||!holdShape(); } syncRemote(); setHeld(); syncHud&&state==='play'&&syncHud(); slotEls().forEach((c,j)=>c.classList.toggle('on',j===i)); const el=$('#slotName'); el.textContent=HOT[i]?MATS[HOT[i]].n+(HOT[i]===LIFT?' · 100 سم':''):'خانة فارغة'; el.classList.add('show'); clearTimeout(nameT); nameT=setTimeout(()=>el.classList.remove('show'),1200); placeBarSel(); }
 SIZES.forEach((s,i)=>{ const b=document.createElement('button'); b.className='sz'; const w=4+s*3; b.innerHTML=`<i style="width:${w}px;height:${w}px"></i>${ar(s*20)}`; b.setAttribute('aria-label',`${s*20} سم`); b.addEventListener('click',()=>selectSize(i)); sizesEl.appendChild(b); });
 { const b=document.createElement('button'); b.className='sz'; b.innerHTML='<i style="width:2px;height:2px"></i>'+ar(1); b.setAttribute('aria-label','1 سم'); b.title='1 سم: قطع صغيرة داخل مربع 20 سم'; b.addEventListener('click',()=>selectSize(MICRO_I)); sizesEl.appendChild(b); }
+for(const [cm,i,w] of [[5,6,3],[10,7,4]]){ const b=document.createElement('button'); b.className='sz'; b.innerHTML=`<i style="width:${w}px;height:${w}px"></i>`+ar(cm); b.setAttribute('aria-label',cm+' سم'); b.title=cm+' سم'; b.addEventListener('click',()=>selectSize(i)); sizesEl.appendChild(b); }
 function selectSize(i){ sizeI=i; settings.size=i; saveSettings&&saveSettings(); [...sizesEl.children].forEach((c,j)=>c.classList.toggle('on',j===i)); }
 const bagBody=$('#bagBody');
 let bagTab=0;
@@ -15278,19 +15279,22 @@ function microRay(b,px,py,pz,dx,dy,dz){ const V=microList(b); if(!V.size) return
     let k=tm[0]<tm[1]?(tm[0]<tm[2]?0:2):(tm[1]<tm[2]?1:2); c[k]+=st[k]; if(c[k]<0||c[k]>=MI) return null; tm[k]+=td[k]; n=[0,0,0]; n[k]=-st[k]; }
   return null; }
 function microSet(b,mut){ const M=microList(b); mut(M); const {x,y,z}=b; removeBlock(b.id); if(M.size) addBlock(x,y,z,1,MICRO,true,{md:{mv:microPack(M)}}); flushDirty(); }
-function microPlace(m){ if(!hit||hit.veh){ if(hit&&hit.veh) toast('القطع 1 سم تنحط في العالم بس، مو على المركبات'); return; }
-  const q=[0,1,2].map(k=>Math.floor((hit.p[k]+hit.n[k]*0.025)*MI)), cell=q.map(v=>Math.floor(v/MI)), loc=q.map((v,k)=>v-cell[k]*MI), key=loc[0]+MI*(loc[1]+MI*loc[2]);
+function microPlace(m){ if(!hit||hit.veh){ if(hit&&hit.veh) toast('القطع الصغيرة (1 و5 و10 سم) تنحط في العالم بس، مو على المركبات'); return; }
+  const g=microG()||1, q=microSpot(g), cell=q.map(v=>Math.floor(v/MI)), loc=q.map((v,k)=>v-cell[k]*MI), key=loc[0]+MI*(loc[1]+MI*loc[2]);
+  const keys=[]; for(let dz=0;dz<g;dz++) for(let dy=0;dy<g;dy++) for(let dx=0;dx<g;dx++) keys.push((loc[0]+dx)+MI*((loc[1]+dy)+MI*(loc[2]+dz)));
   if(cell[1]<0||cell[1]>=HC){ toast('هنا ما ينبنى'); return; }
   const id=getId(cell[0],cell[1],cell[2]), cur=id>0?B(id):null;
   if(cur&&cur.m!==MICRO){ toast('المكان مشغول'); return; }
-  if(cur){ microSet(cur,M=>M.set(key,m)); }
-  else { if(overlapsPlayer(cell,1)&&boxPlayer((cell[0]+loc[0]/MI)*C,(cell[1]+loc[1]/MI)*C,(cell[2]+loc[2]/MI)*C,(cell[0]+(loc[0]+1)/MI)*C,(cell[1]+(loc[1]+1)/MI)*C,(cell[2]+(loc[2]+1)/MI)*C)){ toast('ابتعد قليلًا'); return; }
-    if(!canPut(cell[0],cell[1],cell[2],1)){ toast('المكان مشغول'); return; } addBlock(cell[0],cell[1],cell[2],1,MICRO,true,{md:{mv:[key,m]}}); flushDirty(); }
+  if(cur){ microSet(cur,M=>{ for(const k of keys) M.set(k,m); }); }
+  else { if(overlapsPlayer(cell,1)&&boxPlayer((cell[0]+loc[0]/MI)*C,(cell[1]+loc[1]/MI)*C,(cell[2]+loc[2]/MI)*C,(cell[0]+(loc[0]+g)/MI)*C,(cell[1]+(loc[1]+g)/MI)*C,(cell[2]+(loc[2]+g)/MI)*C)){ toast('ابتعد قليلًا'); return; }
+    if(!canPut(cell[0],cell[1],cell[2],1)){ toast('المكان مشغول'); return; } addBlock(cell[0],cell[1],cell[2],1,MICRO,true,{md:{mv:keys.flatMap(k=>[k,m])}}); flushDirty(); }
   snd.place(1,m); }
-{ const base=doBreak; doBreak=function(){ try{ if(hit&&!hit.veh&&hit.mv!=null){ const b=hitBlock(hit); if(b&&b.m===MICRO){ swing=0.25; microSet(b,M=>M.delete(hit.mv)); snd.brk(b.md&&b.md.mv?b.md.mv[1]:3); hit=null; return; } } }catch(e){ console.warn('micro',e); } return base.apply(this,arguments); }; }
+// where a piece of g cm goes (in 1 cm steps, lined up on its own size inside the cell)
+function microSpot(g){ return [0,1,2].map(k=>Math.floor((hit.p[k]+hit.n[k]*0.5*g/MI)*MI/g)*g); }
+{ const base=doBreak; doBreak=function(){ try{ if(hit&&!hit.veh&&hit.mv!=null){ const b=hitBlock(hit); if(b&&b.m===MICRO){ swing=0.25; const g=microG()||1, k0=hit.mv, x=(k0%MI)-(k0%MI)%g, y=(((k0/MI)|0)%MI)-(((k0/MI)|0)%MI)%g, z=((k0/(MI*MI))|0)-((k0/(MI*MI))|0)%g; microSet(b,M=>{ for(let dz=0;dz<g;dz++) for(let dy=0;dy<g;dy++) for(let dx=0;dx<g;dx++) M.delete((x+dx)+MI*((y+dy)+MI*(z+dz))); }); snd.brk(b.md&&b.md.mv?b.md.mv[1]:3); hit=null; return; } } }catch(e){ console.warn('micro',e); } return base.apply(this,arguments); }; }
 // aiming at a piece: the outline is that piece; with the 1 cm size the ghost is the piece you'd put
-{ const st=TICKS; st.push(()=>{ try{ if(state!=='play'||!hit) return; if(hit.mv!=null&&!hit.veh){ const b=hitBlock(hit); if(b&&b.m===MICRO){ const k=hit.mv, x=k%MI, y=((k/MI)|0)%MI, z=(k/(MI*MI))|0; outline.scale.setScalar(C/MI*1.04); outline.position.set((b.x+(x+.5)/MI)*C,(b.y+(y+.5)/MI)*C,(b.z+(z+.5)/MI)*C); } }
-    if(microOn()&&ghost.visible&&!hit.veh){ const q=[0,1,2].map(k=>Math.floor((hit.p[k]+hit.n[k]*0.025)*MI)); ghost.scale.setScalar(C/MI); ghost.position.set((q[0]+.5)/MI*C,(q[1]+.5)/MI*C,(q[2]+.5)/MI*C); } }catch(e){} }); }
+{ const st=TICKS; st.push(()=>{ try{ if(state!=='play'||!hit) return; if(hit.mv!=null&&!hit.veh){ const b=hitBlock(hit); if(b&&b.m===MICRO){ const g=microG()||1, k=hit.mv, x=(k%MI)-(k%MI)%g, y=(((k/MI)|0)%MI)-(((k/MI)|0)%MI)%g, z=((k/(MI*MI))|0)-((k/(MI*MI))|0)%g; outline.scale.setScalar(C/MI*g*1.02); outline.position.set((b.x+(x+g/2)/MI)*C,(b.y+(y+g/2)/MI)*C,(b.z+(z+g/2)/MI)*C); } }
+    if(microOn()&&ghost.visible&&!hit.veh){ const g=microG(), q=microSpot(g); ghost.scale.setScalar(C/MI*g); ghost.position.set((q[0]+g/2)/MI*C,(q[1]+g/2)/MI*C,(q[2]+g/2)/MI*C); } }catch(e){} }); }
 
 // ================= wrists and ankles for every creature (and you): the hand and the foot are their own pieces on a joint at the end of
 // each arm and leg. They follow the limb like real ones: the foot stays flat when the leg swings and pushes off behind, the hand bends
