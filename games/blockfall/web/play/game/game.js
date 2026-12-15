@@ -9452,7 +9452,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
     if(HOT[sel]===LIFT&&!hit.veh&&!REM&&!V){ ghost.visible=false; { const rs=liftRailSnap(); if(rs) liftHolo(true,rs[0]*C,rs[1]*C,rs[2]*C,!!canPut(rs[0],rs[1],rs[2],5)); else liftHolo(true,o[0]*C,o[1]*C,o[2]*C,ok); } } else liftHolo(false);
     const seat=b.m===SEAT; isLift=!hit.veh&&b.m===LIFT;
     tEl.textContent=isLift?`رافعة هيدروليكية · ارتفاع ${ar((b.sy*C).toFixed(1))} م`
-      :b.m===EXTB&&!hit.veh&&tableOfExt(b)?'طاولة صناعة · 1 × 2 م':b.m===CRAFT?'طاولة صناعة · 1 × 2 م':`${MATS[b.m].n} · `+(isCarW(b.m)?`قطر ${ar(Math.round(TDIM(b.m).R*2*b.s*20/5)*5)} × عرض ${ar(Math.round(TDIM(b.m).H*2*b.s*20))} سم`:`${ar(b.s*20)} سم`)+(isCarW(b.m)?` · تعليق ${(SUSP[b.md&&b.md.su]||SUSP[47]).n}${b.md&&b.md.su?'':' (افتراضي)'}`:'')+(ENG[b.m]?` · ${fmtHP(engineHP(ENG[b.m],b.md).total)}`+(ENG[b.m].elec?` · عزم ${ENG[b.m].nm.toLocaleString('en-US')} نيوتن·م`:'')+(b.md?` · تيربو ${modCount(b.md,'t')} · سوبر ${modCount(b.md,'s')}`:''):'')+(ENG[b.m]&&HOT[sel]&&MATS[HOT[sel]].k===6?' · ضع على المكان الأخضر، واسحب لتركيب أكثر من واحد، واكسر للفك':'')+(hit.veh?' · مركبة':'')+(seat&&hit.veh&&!coarse?' · اضغط F للركوب':'');
+      :b.m===EXTB&&!hit.veh&&tableOfExt(b)?'طاولة صناعة · 1 × 2 م':b.m===CRAFT?'طاولة صناعة · 1 × 2 م':`${MATS[b.m].n} · `+(isCarW(b.m)?`قطر ${ar(Math.round(TDIM(b.m).R*2*b.s*20/5)*5)} × عرض ${ar(Math.round(TDIM(b.m).H*2*b.s*20))} سم`:`${ar(b.s*20)} سم`)+(isCarW(b.m)?(()=>{ const su=b._su!==undefined?b._su:(b.md&&b.md.su); return SUSP[su]?` · تعليق ${SUSP[su].n}`:' · بدون تعليق'; })():'')+(ENG[b.m]?` · ${fmtHP(engineHP(ENG[b.m],b.md).total)}`+(ENG[b.m].elec?` · عزم ${ENG[b.m].nm.toLocaleString('en-US')} نيوتن·م`:'')+(b.md?` · تيربو ${modCount(b.md,'t')} · سوبر ${modCount(b.md,'s')}`:''):'')+(ENG[b.m]&&HOT[sel]&&MATS[HOT[sel]].k===6?' · ضع على المكان الأخضر، واسحب لتركيب أكثر من واحد، واكسر للفك':'')+(hit.veh?' · مركبة':'')+(seat&&hit.veh&&!coarse?' · اضغط F للركوب':'');
     const dr=!hit.veh&&isDoor(b.m), sta=!hit.veh&&!!stationOf(b); rEl.hidden=!(seat||dr||sta); rEl.textContent=sta?'افتح':dr?(b.open?'أغلق الباب':'افتح الباب'):'اركب';
   } else { outline.visible=ghost.visible=buildGrid.visible=faceArrow.visible=false; liftHolo(false); tEl.textContent=''; rEl.hidden=true; slotMarks.forEach(m=>m.visible=false); modAim=null; }
   $('#remote').hidden=!REM;
@@ -16558,6 +16558,20 @@ img.lgImg.big{max-height:clamp(60px,12vh,150px);max-width:70vw;vertical-align:mi
 `; document.head.appendChild(st); }
 
 // ================= 00.01.12 =================
+
+// ---------- zombie voices: throat clicks, wet gurgles and torn screeches (original sounds, made here — not copied from any game) ----------
+function zClicks(pos,n,rate,f,gain,delay){ let t=delay||0; for(let i=0;i<n;i++){ const k=Math.random(); s2Noise({pos,freq:f*(.75+k*.6),q:5+k*6,dur:.014+k*.012,gain:gain*(.6+k*.5),a:.001,delay:t,white:true}); if(Math.random()<.35) s2Tone({pos,f0:f*.32*(.8+k*.4),dur:.025,gain:gain*.35,wave:'square',a:.001,rel:.015,delay:t}); t+=(1/rate)*(.55+Math.random()*.9)*(Math.random()<.12?2.6:1); } return t; }
+function zGurgle(pos,dur,pit,gain,delay){ s2Noise({pos,freq:220*pit,freq2:140*pit,q:2.5,dur,gain,brown:true,a:.05,delay}); s2Tone({pos,f0:58*pit,f1:46*pit,dur,gain:gain*.9,wave:'sawtooth',formants:[[300*pit,6,1],[640*pit,7,.4]],trem:17+Math.random()*8,tremD:.8,a:.05,rel:.25,delay}); }
+{ const base=zVoice; zVoice=function(m,kind){ if(!isZom(m)||kind==='hiss') return base.apply(this,arguments); const pos=s2Place(m.x,m.y+1.5,m.z,40); if(!pos) return;
+    const T=m.zt, pit=T==='runner'?1.25:T==='brute'?.65:T==='boomer'?.85:T==='crawler'?1.1:1, r=Math.random, L=m.zl||1, big=1+.06*(L-1);
+    if(kind==='groan'){ const t=zClicks(pos,8+(r()*14|0),10+r()*9,1700*pit,.2*big,0); if(r()<.6) zGurgle(pos,.6+r()*.7,pit,.07,t*.4); if(r()<.4) zClicks(pos,4+(r()*6|0),14,1400*pit,.16,t+.15); }
+    else if(kind==='scream'){ const t=zClicks(pos,5,22,1900*pit,.22,0), f=(430+r()*120)*pit;
+      s2Tone({pos,f0:f,f1:f*.62,dur:.95,gain:.34*big,wave:'sawtooth',formants:[[1250*pit,3,1],[2800,5,.75],[620*pit,4,.4]],vib:19+r()*8,vibD:f*.12,trem:31,tremD:.35,a:.015,rel:.35,delay:t});
+      s2Noise({pos,freq:2600,freq2:1500,q:.8,dur:.9,gain:.16,white:true,a:.02,delay:t}); zGurgle(pos,.45,pit,.06,t+.7); }
+    else if(kind==='attack'){ const f=(300+r()*80)*pit; s2Tone({pos,f0:f,f1:f*.5,dur:.34,gain:.32*big,wave:'sawtooth',formants:[[1000*pit,3,1],[2400,5,.5]],vib:26,vibD:f*.1,a:.006,rel:.14}); s2Noise({pos,freq:1800,q:.9,dur:.28,gain:.14,white:true}); zClicks(pos,3,26,2000*pit,.2,.28); }
+    else if(kind==='hurt'){ const f=(380+r()*90)*pit; s2Tone({pos,f0:f,f1:f*.7,dur:.22,gain:.28,wave:'sawtooth',formants:[[1400*pit,4,1]],vib:30,vibD:f*.08,a:.004,rel:.1}); zClicks(pos,4,24,1800*pit,.18,.16); }
+    else if(kind==='die'){ const f=170*pit; s2Tone({pos,f0:f,f1:f*.35,dur:1.2,gain:.3,wave:'sawtooth',formants:[[700*pit,4,1],[1600,6,.4]],vib:12,vibD:f*.1,trem:14,tremD:.6,a:.02,rel:.6}); zGurgle(pos,1.1,pit,.1,.2); zClicks(pos,6,6,1400*pit,.14,.6); }
+    else return base.apply(this,arguments); }; }
 // ---------- zombies go for villagers too: whichever living thing is nearer (you or a villager) is the one they chase ----------
 function zVilTarget(m){ const T=ZT[m.zt]; if(T.boom) return null; m.vtT=(m.vtT||0)-1;
   if(m.vtT>0){ if(m.vt&&(m.vt.hp<=0||!SHEEP.includes(m.vt))) m.vt=null; return m.vt||null; } m.vtT=12;
@@ -16583,10 +16597,10 @@ function bloodify(av,seed){ const r=zRand(seed||7), mats=[0x3e0303,0x5e0707,0x7a
   const part=(g,n,yLo,yHi,back)=>{ if(!g) return; const inv=new THREE.Matrix4().copy(g.matrixWorld).invert(), bb=new THREE.Box3(), tb=new THREE.Box3(), M=new THREE.Matrix4();
     g.traverse(c=>{ if(!c.isMesh||!c.geometry) return; if(!c.geometry.boundingBox) c.geometry.computeBoundingBox(); tb.copy(c.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv,c.matrixWorld)); bb.union(tb); });
     if(bb.isEmpty()) return; const W=bb.max.x-bb.min.x, H=bb.max.y-bb.min.y;
-    for(let i=0;i<n;i++){ const bk=back&&r()<.35, z=bk?bb.max.z+.004:bb.min.z-.004, w=W*(.14+r()*.32), h=H*(.05+r()*.16), x=bb.min.x+w/2+r()*Math.max(0,W-w), y=bb.min.y+H*(yLo+r()*(yHi-yLo));
+    for(let i=0;i<n;i++){ const bk=back&&r()<.45, z=bk?bb.max.z+.004:bb.min.z-.004, w=W*(.14+r()*.32), h=H*(.05+r()*.16), x=bb.min.x+w/2+r()*Math.max(0,W-w), y=bb.min.y+H*(yLo+r()*(yHi-yLo));
       g.add(mesh(boxG(+w.toFixed(3),+h.toFixed(3),.012),mats[r()*3|0],x,y,z));
       if(r()<.55){ const dw=Math.max(.015,Math.min(w*.3,.035)), dh=h*(1+r()*1.6); g.add(mesh(boxG(+dw.toFixed(3),+dh.toFixed(3),.012),mats[0],x+(r()-.5)*w*.5,y-h/2-dh/2+.006,bk?z+.001:z-.001)); } } };
-  part(av.head,3,.05,.4,false); part(av.body,7,.15,.95,true); part(av.armL,3,.02,.5,false); part(av.armR,3,.02,.5,false); part(av.legL,2,.1,.8,false); part(av.legR,2,.1,.8,false); }
+  part(av.head,3,.05,.4,false); part(av.body,10,.15,.95,true); part(av.armL,3,.02,.6,true); part(av.armR,3,.02,.6,true); part(av.legL,3,.1,.85,true); part(av.legR,3,.1,.85,true); }
 // ---------- the developer: draw the game's logo pixel by pixel ----------
 const PXE={W:100,H:32,px:[],tool:'pen',size:1,col:'#e9e9e9',grid:true,mirror:false,undo:[],redo:[],el:null,cv:null,cell:8,down:false,last:null,btn:0};
 const PXE_PAL=['#ffffff','#e9e9e9','#b9b9b9','#9a9a9a','#7c7c7c','#5d5d5d','#3e3e3e','#1d1d1d','#000000','#ffeb3b','#ffb020','#ff6a2a','#e02424','#9a1010','#ff6ab0','#8a3ad0','#2a5ae0','#4aa8ff','#3ac0a0','#3a9a2a','#8ad04a','#8a5a34','#c89a74','#f2d2b0'];
