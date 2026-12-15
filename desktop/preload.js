@@ -56,6 +56,8 @@ if (ok) {
     getRunning: () => ipcRenderer.invoke('ps:getRunning'),
     stop: id => ipcRenderer.invoke('ps:stop', id),
     setCover: (id, dataUrl) => ipcRenderer.invoke('ps:setCover', id, dataUrl),
+    gameIcons: () => ipcRenderer.invoke('ps:gameIcons'),
+    onIconsChanged: cb => { const f = () => cb(); ipcRenderer.on('ps:icons-changed', f); return () => ipcRenderer.removeListener('ps:icons-changed', f); },
     onRunning: cb => { const f = (e, r) => cb(r); ipcRenderer.on('ps:running', f); return () => ipcRenderer.removeListener('ps:running', f); },
     engine: {
       status: () => ipcRenderer.invoke('eng:status'),

@@ -4387,7 +4387,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.12';
+const NET_VER='00.01.13';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -16602,7 +16602,14 @@ function bloodify(av,seed){ const r=zRand(seed||7), mats=[0x3e0303,0x5e0707,0x7a
       if(r()<.55){ const dw=Math.max(.015,Math.min(w*.3,.035)), dh=h*(1+r()*1.6); g.add(mesh(boxG(+dw.toFixed(3),+dh.toFixed(3),.012),mats[0],x+(r()-.5)*w*.5,y-h/2-dh/2+.006,bk?z+.001:z-.001)); } } };
   part(av.head,3,.05,.4,false); part(av.body,10,.15,.95,true); part(av.armL,3,.02,.6,true); part(av.armR,3,.02,.6,true); part(av.legL,3,.1,.85,true); part(av.legR,3,.1,.85,true); }
 // ---------- the developer: draw the game's logo pixel by pixel ----------
-const PXE={W:100,H:32,px:[],tool:'pen',size:1,col:'#e9e9e9',grid:true,mirror:false,undo:[],redo:[],el:null,cv:null,cell:8,down:false,last:null,btn:0};
+// two things are drawn here: the game's name (logo) and the game's icon (how it looks from outside: the desktop shortcut and its tile in Premium Games)
+const ICON_LS='bf-dev-icon'; OFF_KEYS.push(ICON_LS); OFF_NAMES[ICON_LS]='أيقونة اللعبة'; OFF_WHOLE.add(ICON_LS);
+const ICON_BASE='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACh0lEQVR42u1Zu24TQRQ9d3YwsZPCWBQhwZJpED1d+ADEJyCRFr4hv0C+IEpDzx/QQEGbH6DahggJ5CaOQx7aoYjA64k9L6+X2Z17G8vaeew9uufcx9KwP1JI2KQQSNqkpMQByFIHQKZOAZF8BBAlrgGcBVgDOAtwHcAakHQWMCPQ9k5Jnl3/Ni7odzbaDYBtQds1QtrzJDgCmqQDtoBVPgAQAEGzQ2/L5rg5kZ9dGP3Z3dyY88AeAYL+bTh6/Qjde3FHwKvjHOdXhZM/zhQoR0DW8Nq57I83AH/t4lph/8P3qHj/8e1jJ7HyBkCK2Yby74OuaIzwLfMnOAJiqw+obgqkBYBYAoBwfTmKjAKeWUDSYhcWzRLPL4s5HSIAX39MqvVWAf1edhcAIkApaxF08nPqXwkuEkGdApkADt/sOkdGsHUzvHj/rcZS2JECmWhrM1QWjVII6IMUQbEXyQEAKABfTmecOSgU7oNwUyh8Pp3eEZcCCqJhMMgqD7spaugbK75DVun8y6O8fRoQXQRUbIl/FWAAGIAgDeh1BD69exKXJ4H6I0Obj82OSC8CpoZZWyzmGwe0N9xRLIIMAAPAADAAFShqE9VUjoY9Y74/ycdGh5+PBsHrASD/ZZ4Zjh5uea23mX4eU4B7AUvJqzxm8C7DMFpzFUiez2nv6baqkoPjydXc/8FWZ+nzEE0w7dc1yEWjWANYA/4jZ33PV5b9tA4AdM7onNY1Aph4aYJ3nTEZGzmtn88UYABWpICqWSOUIW9TyMTH8q70bGegXDluq/VdnLPlfdN9i/brpp+naxBTgAHQNECteSq7ikbU8aFd2jilO2fLs6v27/p6/T6bZtjqDqaAZn8A1EKv7/pIR34AAAAASUVORK5CYII=';
+const ICON_ORIG={px:null}; { const im=new Image(); im.onload=()=>{ try{ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'); g.drawImage(im,0,0); const d=g.getImageData(0,0,64,64).data, o=new Array(4096).fill('');
+    for(let i=0;i<4096;i++) if(d[i*4+3]>127) o[i]='#'+[d[i*4],d[i*4+1],d[i*4+2]].map(v=>v.toString(16).padStart(2,'0')).join(''); ICON_ORIG.px=o; }catch(e){} }; im.src=ICON_BASE; }
+const PXM={ logo:{key:LOGO_LS,W:100,H:32,title:'ارسم شعار اللعبة',hint:'الشعار يطلع في القائمة وشاشة التحميل وشاشة البداية',orig:()=>pxeOriginal(),crop:true,K:12},
+  icon:{key:ICON_LS,W:64,H:64,title:'ارسم أيقونة اللعبة',hint:'الأيقونة تطلع على سطح المكتب وفي مكتبة Premium Games',orig:()=>ICON_ORIG.px?ICON_ORIG.px.slice():new Array(4096).fill(''),crop:false,K:4} };
+const PXE={mode:'logo',W:100,H:32,px:[],tool:'pen',size:1,col:'#e9e9e9',grid:true,mirror:false,undo:[],redo:[],el:null,cv:null,cell:8,down:false,last:null,btn:0};
 const PXE_PAL=['#ffffff','#e9e9e9','#b9b9b9','#9a9a9a','#7c7c7c','#5d5d5d','#3e3e3e','#1d1d1d','#000000','#ffeb3b','#ffb020','#ff6a2a','#e02424','#9a1010','#ff6ab0','#8a3ad0','#2a5ae0','#4aa8ff','#3ac0a0','#3a9a2a','#8ad04a','#8a5a34','#c89a74','#f2d2b0'];
 function pxeOriginal(){ const W=PXE.W, H=PXE.H, S=10, cv=document.createElement('canvas'); cv.width=W*S; cv.height=H*S; const c=cv.getContext('2d');
   let fs=220; c.font=`900 ${fs}px 'Pixelify Sans', monospace`; const txt='BLOCK I'; let tw=c.measureText(txt).width*1.06; fs=Math.floor(fs*Math.min((W-8)*S/tw,(H-9)*S/(fs*.78))); c.font=`900 ${fs}px 'Pixelify Sans', monospace`;
@@ -16614,10 +16621,10 @@ function pxeOriginal(){ const W=PXE.W, H=PXE.H, S=10, cv=document.createElement(
   for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(M[y*W+x]) out[y*W+x]='#e9e9e9';
   const solid=out.map(v=>!!v); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ if(solid[y*W+x]) continue; let n=0; for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++){ const X=x+i, Y=y+j; if(X>=0&&Y>=0&&X<W&&Y<H&&solid[Y*W+X]) n=1; } if(n) out[y*W+x]='#1d1d1d'; }
   return out; }
-function pxeLoad(cb){ let L={}; try{ L=devLoad(LOGO_LS)||{}; }catch(e){} PXE.px=new Array(PXE.W*PXE.H).fill('');
+function pxeLoad(cb){ const M=PXM[PXE.mode]; let L={}; try{ L=devLoad(M.key)||{}; }catch(e){} PXE.px=new Array(PXE.W*PXE.H).fill('');
   if(L.px&&typeof L.px.d==='string'&&L.px.d.startsWith('data:image/')){ const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=PXE.W; c.height=PXE.H; const g=c.getContext('2d'); g.drawImage(im,0,0); const d=g.getImageData(0,0,PXE.W,PXE.H).data;
-      for(let i=0;i<PXE.W*PXE.H;i++) PXE.px[i]=d[i*4+3]>127?'#'+[d[i*4],d[i*4+1],d[i*4+2]].map(v=>v.toString(16).padStart(2,'0')).join(''):''; cb(); }; im.onerror=()=>{ PXE.px=pxeOriginal(); cb(); }; im.src=L.px.d; return; }
-  const go=()=>{ PXE.px=pxeOriginal(); cb(); }; try{ if(document.fonts&&document.fonts.load) document.fonts.load("900 40px 'Pixelify Sans'").then(go,go); else go(); }catch(e){ go(); } }
+      for(let i=0;i<PXE.W*PXE.H;i++) PXE.px[i]=d[i*4+3]>127?'#'+[d[i*4],d[i*4+1],d[i*4+2]].map(v=>v.toString(16).padStart(2,'0')).join(''):''; cb(); }; im.onerror=()=>{ PXE.px=M.orig(); cb(); }; im.src=L.px.d; return; }
+  const go=()=>{ PXE.px=M.orig(); cb(); }; try{ if(document.fonts&&document.fonts.load) document.fonts.load("900 40px 'Pixelify Sans'").then(go,go); else go(); }catch(e){ go(); } }
 function pxeDraw(){ const cv=PXE.cv; if(!cv) return; const W=PXE.W, H=PXE.H, s=PXE.cell, c=cv.getContext('2d'); cv.width=W*s; cv.height=H*s;
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const v=PXE.px[y*W+x]; c.fillStyle=v||(((x>>1)+(y>>1))%2?'#2c2f34':'#24272b'); c.fillRect(x*s,y*s,s,s); }
   if(PXE.grid&&s>=5){ c.fillStyle='rgba(255,255,255,.07)'; for(let x=1;x<W;x++) c.fillRect(x*s,0,1,H*s); for(let y=1;y<H;y++) c.fillRect(0,y*s,W*s,1);
@@ -16644,32 +16651,32 @@ function pxeUp(){ PXE.down=false; PXE.last=null; }
 function pxeUndo(){ if(!PXE.undo.length) return; PXE.redo.push(PXE.px.slice()); PXE.px=PXE.undo.pop(); pxeDraw(); pxeBtns(); }
 function pxeRedo(){ if(!PXE.redo.length) return; PXE.undo.push(PXE.px.slice()); PXE.px=PXE.redo.pop(); pxeDraw(); pxeBtns(); }
 function pxeSave(){ const W=PXE.W, H=PXE.H; let x0=W, y0=H, x1=-1, y1=-1; for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(PXE.px[y*W+x]){ x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
-  if(x1<0){ toast('الشعار فاضي، ارسم شي أول'); return; }
+  if(x1<0){ toast('الرسمة فاضية، ارسم شي أول'); return; } const M=PXM[PXE.mode]; if(!M.crop){ x0=0; y0=0; x1=W-1; y1=H-1; }
   const small=document.createElement('canvas'); small.width=W; small.height=H; const g=small.getContext('2d'), id=g.createImageData(W,H);
   for(let i=0;i<W*H;i++){ const v=PXE.px[i]; if(!v) continue; const n=parseInt(v.slice(1),16); id.data[i*4]=n>>16&255; id.data[i*4+1]=n>>8&255; id.data[i*4+2]=n&255; id.data[i*4+3]=255; } g.putImageData(id,0,0);
-  const K=12, big=document.createElement('canvas'); big.width=(x1-x0+1)*K; big.height=(y1-y0+1)*K; const b=big.getContext('2d'); b.imageSmoothingEnabled=false;
+  const K=M.K, big=document.createElement('canvas'); big.width=(x1-x0+1)*K; big.height=(y1-y0+1)*K; const b=big.getContext('2d'); b.imageSmoothingEnabled=false;
   for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const v=PXE.px[y*W+x]; if(v){ b.fillStyle=v; b.fillRect((x-x0)*K,(y-y0)*K,K,K); } }
-  try{ localStorage.setItem(LOGO_LS,JSON.stringify({img:big.toDataURL('image/png'),px:{w:W,h:H,d:small.toDataURL('image/png')},t:Date.now()})); }catch(e){ toast('ما قدرت أحفظ الشعار'); return; }
-  logoApply(); pxeClose(); toast('✅ انحفظ الشعار · انشر تعديلات المطور عشان يوصل للكل'); try{ hubDraw(); }catch(e){} }
+  try{ localStorage.setItem(M.key,JSON.stringify({img:big.toDataURL('image/png'),px:{w:W,h:H,d:small.toDataURL('image/png')},t:Date.now()})); }catch(e){ toast('ما قدرت أحفظ'); return; }
+  logoApply(); iconApply(); pxeClose(); toast('✅ انحفظ · انشر تعديلات المطور عشان يوصل للكل'); try{ hubDraw(); }catch(e){} }
 function pxeKey(e){ if(!PXE.el) return; const k=e.code; e.stopPropagation();
   if(k==='Escape'){ e.preventDefault(); pxeClose(); return; } if((e.ctrlKey||e.metaKey)&&k==='KeyZ'){ e.preventDefault(); e.shiftKey?pxeRedo():pxeUndo(); return; } if((e.ctrlKey||e.metaKey)&&k==='KeyY'){ e.preventDefault(); pxeRedo(); return; }
   if(e.target&&e.target.tagName==='INPUT') return; const t={KeyB:'pen',KeyE:'erase',KeyG:'fill',KeyI:'pick'}[k]; if(t){ PXE.tool=t; pxeBtns(); } const z={Digit1:1,Digit2:2,Digit3:3,Digit4:4}[k]; if(z){ PXE.size=z; pxeBtns(); } }
-function pxeFit(){ if(!PXE.el) return; PXE.cell=Math.max(3,Math.min(14,Math.floor(Math.min((innerWidth-60)/PXE.W,(innerHeight-250)/PXE.H)))); pxeDraw(); }
+function pxeFit(){ if(!PXE.el) return; PXE.cell=Math.max(3,Math.min(PXE.mode==='icon'?9:14,Math.floor(Math.min((innerWidth-60)/PXE.W,(innerHeight-250)/PXE.H)))); pxeDraw(); }
 function pxeClose(){ if(!PXE.el) return; PXE.el.remove(); PXE.el=null; PXE.cv=null; PXE.down=false; window.removeEventListener('keydown',pxeKey,true); window.removeEventListener('keyup',pxeStop,true); window.removeEventListener('resize',pxeFit); }
 function pxeStop(e){ if(PXE.el) e.stopPropagation(); }
-function pxeOpen(){ if(PXE.el) return; if(!IS_DEV()){ toast('هذا للمطور بس'); return; } PXE.undo=[]; PXE.redo=[];
+function pxeOpen(mode){ if(PXE.el) return; if(!IS_DEV()){ toast('هذا للمطور بس'); return; } PXE.mode=PXM[mode]?mode:'logo'; const M=PXM[PXE.mode]; PXE.W=M.W; PXE.H=M.H; PXE.undo=[]; PXE.redo=[];
   const el=document.createElement('div'); el.id='pxEd'; PXE.el=el;
-  el.innerHTML=`<div class="pxTop"><b>ارسم شعار اللعبة · ${PXE.W}×${PXE.H} بكسل</b><span class="grow"></span><button data-u title="تراجع (Ctrl+Z)">↶ تراجع</button><button data-r title="إعادة (Ctrl+Y)">↷ إعادة</button><button class="pri" data-s>احفظ الشعار</button><button data-x>إلغاء</button></div>
+  el.innerHTML=`<div class="pxTop"><b>${M.title} · ${PXE.W}×${PXE.H} بكسل</b><span class="grow"></span><button data-u title="تراجع (Ctrl+Z)">↶ تراجع</button><button data-r title="إعادة (Ctrl+Y)">↷ إعادة</button><button class="pri" data-s>احفظ</button><button data-x>إلغاء</button></div>
 <div class="pxBar"><span class="lb">الأداة</span><button data-t="pen" title="قلم (B)">✏ قلم</button><button data-t="erase" title="ممحاة (E) · أو الزر الأيمن">ممحاة</button><button data-t="fill" title="تعبئة (G)">تعبئة</button><button data-t="pick" title="قطّارة: تاخذ اللون من الرسمة (I)">قطّارة</button>
 <span class="sep"></span><span class="lb">حجم الفرشاة</span><button data-z="1" title="(1)">بكسل واحد</button><button data-z="2" title="(2)">4 بكسلات · 2×2</button><button data-z="3" title="(3)">9 · 3×3</button><button data-z="4" title="(4)">16 · 4×4</button>
-<span class="sep"></span><button data-m title="اللي ترسمه يمين يترسم يسار">مرآة</button><button data-g>الشبكة</button><button data-o>رجّع الشعار الأصلي</button><button data-k>امسح الكل</button></div>
+<span class="sep"></span><button data-m title="اللي ترسمه يمين يترسم يسار">مرآة</button><button data-g>الشبكة</button><button data-o>رجّع الأصلي</button><button data-k>امسح الكل</button></div>
 <div class="pxPal">${PXE_PAL.map(c=>`<button data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}<input type="color" id="pxCol" title="لون من اختيارك"></div>
-<div class="pxWrap"><canvas></canvas></div><div class="pxHint">الزر الأيسر يرسم · الأيمن يمسح · الشعار يطلع في القائمة وشاشة التحميل وشاشة البداية</div>`;
+<div class="pxWrap"><canvas></canvas></div><div class="pxHint">الزر الأيسر يرسم · الأيمن يمسح · ${M.hint}</div>`;
   document.body.appendChild(el); PXE.cv=el.querySelector('canvas');
   const on=(sel,fn)=>el.querySelectorAll(sel).forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); fn(b); }));
   on('[data-t]',b=>{ PXE.tool=b.dataset.t; pxeBtns(); }); on('[data-z]',b=>{ PXE.size=+b.dataset.z; pxeBtns(); }); on('[data-c]',b=>{ PXE.col=b.dataset.c; if(PXE.tool==='erase'||PXE.tool==='pick') PXE.tool='pen'; pxeBtns(); });
   on('[data-u]',pxeUndo); on('[data-r]',pxeRedo); on('[data-s]',pxeSave); on('[data-x]',pxeClose); on('[data-g]',()=>{ PXE.grid=!PXE.grid; pxeDraw(); pxeBtns(); }); on('[data-m]',()=>{ PXE.mirror=!PXE.mirror; pxeDraw(); pxeBtns(); });
-  on('[data-o]',()=>{ pxeSnap(); PXE.px=pxeOriginal(); pxeDraw(); }); on('[data-k]',()=>{ pxeSnap(); PXE.px.fill(''); pxeDraw(); });
+  on('[data-o]',()=>{ pxeSnap(); PXE.px=PXM[PXE.mode].orig(); pxeDraw(); }); on('[data-k]',()=>{ pxeSnap(); PXE.px.fill(''); pxeDraw(); });
   el.querySelector('#pxCol').addEventListener('input',e=>{ PXE.col=e.target.value; if(PXE.tool!=='fill') PXE.tool='pen'; pxeBtns(); });
   PXE.cv.addEventListener('pointerdown',pxeDown); PXE.cv.addEventListener('pointermove',pxeMove); PXE.cv.addEventListener('pointerup',pxeUp); PXE.cv.addEventListener('pointercancel',pxeUp); PXE.cv.addEventListener('contextmenu',e=>e.preventDefault());
   for(const ev of ['pointerdown','mousedown','click','wheel','contextmenu']) el.addEventListener(ev,e=>e.stopPropagation());
@@ -16677,15 +16684,42 @@ function pxeOpen(){ if(PXE.el) return; if(!IS_DEV()){ toast('هذا للمطور
   if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){}
   pxeLoad(()=>{ pxeFit(); pxeBtns(); }); pxeFit(); pxeBtns(); }
 { const base=logoApply; logoApply=function(){ const r=base.apply(this,arguments); try{ let L={}; try{ L=devLoad(LOGO_LS)||{}; }catch(e){} document.querySelectorAll('img.lgImg').forEach(im=>im.classList.toggle('px',!!L.px)); }catch(e){} return r; }; }
-{ const base=hubDraw; hubDraw=function(){ const r=base.apply(this,arguments); try{ const w=document.querySelector('#devHub .lgSec'); if(w&&!w.querySelector('[data-lgd]')){ const b=document.createElement('button'); b.className='dhBtn pri'; b.dataset.lgd=1; b.textContent='ارسم الشعار بكسل بكسل'; b.onclick=e=>{ e.stopPropagation(); pxeOpen(); };
-      const up=w.querySelector('[data-lgp]'); if(up){ up.classList.remove('pri'); w.insertBefore(b,up); w.insertBefore(document.createTextNode(' '),up); } else w.appendChild(b); } }catch(e){ console.warn('pixel logo',e); } return r; }; }
+{ const base=hubDraw; hubDraw=function(){ const r=base.apply(this,arguments); try{ const w=document.querySelector('#devHub .lgSec'); if(w&&!w.querySelector('[data-lgd]')){ const b=document.createElement('button'); b.className='dhBtn pri'; b.dataset.lgd=1; b.textContent='ارسم الشعار بكسل بكسل'; b.onclick=e=>{ e.stopPropagation(); pxeOpen('logo'); };
+      const up=w.querySelector('[data-lgp]'); if(up){ up.classList.remove('pri'); w.insertBefore(b,up); w.insertBefore(document.createTextNode(' '),up); } else w.appendChild(b);
+      let I={}; try{ I=devLoad(ICON_LS)||{}; }catch(e){} const sec=document.createElement('div'); sec.className='lgSec icSec';
+      sec.innerHTML=`<h5 class="dhSub">أيقونة اللعبة</h5><div class="lgPrev"><img class="icPrev" src="${I.img||ICON_BASE}"></div><button class="dhBtn pri" data-icd>ارسم الأيقونة بكسل بكسل</button> <button class="dhBtn" data-icr ${I.img?'':'disabled'}>رجّع الأيقونة الأصلية</button><p class="lgNote">شكل اللعبة من برا: أيقونتها على سطح المكتب وصورتها في مكتبة Premium Games. توصل للاعبين بعد ما تنشر تعديلات المطور.</p>`;
+      w.after(sec); sec.querySelector('[data-icd]').onclick=e=>{ e.stopPropagation(); pxeOpen('icon'); };
+      sec.querySelector('[data-icr]').onclick=e=>{ e.stopPropagation(); try{ localStorage.setItem(ICON_LS,JSON.stringify({img:'',t:Date.now()})); }catch(er){} iconApply(); toast('رجعت الأيقونة الأصلية'); try{ hubDraw(); }catch(er){} }; } }catch(e){ console.warn('pixel logo',e); } return r; }; }
+// the icon the game has now (the developers' published one, or none): kept where the game's desktop side reads it and tells Premium Games
+function iconApply(){ let I={}; try{ I=devLoad(ICON_LS)||{}; }catch(e){} const img=typeof I.img==='string'&&I.img.startsWith('data:image/png')?I.img:'';
+  try{ if((localStorage.getItem('bf-game-icon')||'')!==img) localStorage.setItem('bf-game-icon',img); }catch(e){} }
+setTimeout(()=>{ try{ iconApply(); }catch(e){} },2000); setInterval(()=>{ try{ iconApply(); }catch(e){} },15000);
+
+// ---------- the zombies' recorded voices (the sounds the owner chose): decoded once, played at the zombie's place ----------
+const ZS={src:(window.TV_ASSETS||{}).zsfx||null,buf:{},busy:false,ready:false,live:0};
+function zsLoad(){ if(ZS.ready||ZS.busy||!ZS.src) return; const c=SFX.ctx; if(!c) return; ZS.busy=true; const jobs=[];
+  for(const k in ZS.src){ ZS.buf[k]=[]; ZS.src[k].forEach((b64,i)=>{ jobs.push(new Promise(res=>{ try{ const bin=atob(b64), u=new Uint8Array(bin.length); for(let j=0;j<bin.length;j++) u[j]=bin.charCodeAt(j);
+      c.decodeAudioData(u.buffer,b=>{ ZS.buf[k][i]=b; res(); },()=>res()); }catch(e){ res(); } })); }); }
+  Promise.all(jobs).then(()=>{ for(const k in ZS.buf) ZS.buf[k]=ZS.buf[k].filter(Boolean); ZS.ready=true; ZS.busy=false; ZS.src=null; }); }
+setInterval(()=>{ try{ zsLoad(); }catch(e){} },1500);
+function zsPlay(m,kind){ const L=ZS.buf[kind]; if(!ZS.ready||!L||!L.length) return false; const c=SFX.ctx; if(!c) return false;
+  const now=c.currentTime; if(kind==='groan'&&((m._vEnd||0)>now||ZS.live>=6)) return true;   // one voice at a time per zombie, and the crowd never drowns the rest
+  if(ZS.live>=10&&kind!=='die') return true;
+  const pos=s2Place(m.x,m.y+1.5,m.z,kind==='scream'?48:36); if(!pos) return true;
+  const T=m.zt, base=T==='brute'?.8:T==='runner'?1.12:T==='crawler'?1.05:T==='boomer'?.9:1, rate=base*(.93+Math.random()*.14)*(1-.025*((m.zl||1)-1));
+  const b=L[Math.random()*L.length|0], src=c.createBufferSource(); src.buffer=b; src.playbackRate.value=rate;
+  const vol=(kind==='scream'?.95:kind==='attack'?.85:kind==='hurt'?.7:kind==='die'?.85:.6)*(T==='brute'?1.15:1);
+  src.connect(s2Out(c,now,pos.g*vol,pos.p)); src.start(now); ZS.live++; src.onended=()=>{ ZS.live=Math.max(0,ZS.live-1); };
+  m._vEnd=now+b.duration/rate; return true; }
+{ const base=zVoice; zVoice=function(m,kind){ if(isZom(m)&&kind!=='hiss'){ try{ if(zsPlay(m,kind)) return; }catch(e){} } return base.apply(this,arguments); }; }
 { const st=document.createElement('style'); st.textContent=`
 #pxEd{position:fixed;inset:0;z-index:140;background:#16181b;color:#e6e6e6;display:flex;flex-direction:column;align-items:stretch;font:700 13px var(--body,system-ui);direction:rtl;user-select:none}
 #pxEd button{font:700 13px var(--body,system-ui);background:#2c3138;color:#e6e6e6;border:2px solid #000;padding:6px 10px;cursor:pointer}#pxEd button:hover{background:#383e47}#pxEd button.on{background:#e0b020;color:#1a1400}#pxEd button.pri{background:#3a9a2a;color:#fff}#pxEd button:disabled{opacity:.4;cursor:default}
 #pxEd .pxTop{display:flex;gap:6px;align-items:center;padding:10px 12px;background:#20242a;border-bottom:2px solid #000}#pxEd .pxTop b{font-size:15px}#pxEd .grow{flex:1}
 #pxEd .pxBar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:8px 12px;background:#1c1f24}#pxEd .lb{opacity:.7;margin:0 4px}#pxEd .sep{width:2px;height:24px;background:#000;margin:0 6px}
 #pxEd .pxPal{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 12px 8px;background:#1c1f24;border-bottom:2px solid #000}#pxEd .pxPal button{width:26px;height:26px;padding:0}#pxEd .pxPal button.on{outline:3px solid #fff;outline-offset:-1px}#pxEd #pxCol{width:40px;height:28px;border:2px solid #000;background:none;padding:0}
-#pxEd .pxWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:auto}#pxEd canvas{border:2px solid #000;cursor:crosshair;image-rendering:pixelated;box-shadow:0 6px 30px rgba(0,0,0,.6)}
+#pxEd .pxWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:auto}#devHub .icSec img.icPrev{width:96px;height:96px;image-rendering:pixelated}
+#pxEd canvas{border:2px solid #000;cursor:crosshair;image-rendering:pixelated;box-shadow:0 6px 30px rgba(0,0,0,.6)}
 #pxEd .pxHint{text-align:center;opacity:.6;padding:8px;font-weight:600}
 img.lgImg.px{image-rendering:pixelated}
 `; document.head.appendChild(st); }
