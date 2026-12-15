@@ -2,6 +2,28 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.15",
+   "engine": "00.20.08",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "408f5174b3a18d9e0764b1d54a40f3b226764f8123e93a9f99d085bda28ef2cd",
+   "size": 43490547,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.15/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-15",
+   "notes": [
+    "صوت فيزيائي مثل Sound Physics Remastered: اللعبة تقيس المكان اللي أنت فيه بأشعة صوت تطلع منك للبلوكات حولك",
+    "صدى قصير في الغرف الصغيرة، وصدى طويل وعميق في الكهوف الكبيرة، وصدى راجع (إيكو) في الكهوف الضخمة، وتقريباً بدون صدى تحت السماء المفتوحة",
+    "مادة البلوكات تفرق: الحجر يرجّع الصوت، والخشب أقل، والتراب أقل، والصوف والأوراق تبلعه",
+    "الأصوات ورا الصخر والجدران توصلك مكتومة وأخف، والصوت يلف من حول الحواف والفتحات",
+    "أصوات الهواء والبحر تخف وتنكتم كل ما نزلت تحت الأرض، وتحت الماء كل الأصوات مكتومة",
+    "أصواتك أنت (السلاح، الأدوات، المركبة) لها صدى المكان بعد",
+    "في الإعدادات › الصوت: تشغيل وإطفاء الصدى الواقعي، وقوة الصدى",
+    "المحرك: الفلاتر صارت محمية من الانهيار، وصدى الموسيقى صار أخف على المعالج"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.14",
    "engine": "00.20.07",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
