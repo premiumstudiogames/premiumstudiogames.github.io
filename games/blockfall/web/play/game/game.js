@@ -16268,7 +16268,13 @@ let ZCUR=null;
     if(m&&m.zt&&ZT[m.zt]&&why===ZT[m.zt].n){ n*=m.zdm||1; infBite(m); }   // a zombie's own blow is a bite: it infects in every mode
     return base.call(this,n,why,armorable); }; }
 // faster zombies at higher levels
-{ const base=zMove; zMove=function(m,spd,dt){ if(m.zsp&&spd>0) spd*=m.zsp; if(zLight(m)&&spd>0){ if(m.st==='chase') spd*=.65; } if(zClimb(m,dt)) return true; return base.call(this,m,spd,dt); }; }
+// the ground far below (the usual look reaches 2 m down; a zombie that came over a wall jumps down further)
+function deepGround(x,z,y){ for(let k=0;k<8;k++){ const g=groundAt(x,z,y-k*2); if(g!==null) return g; } return null; }
+function zDrop(m,spd,dt){ if(m.fall!=null){ m.vy-=20*dt; m.y+=m.vy*dt; const yaw=m.yaw; m.x-=Math.sin(yaw)*1.2*dt; m.z-=Math.cos(yaw)*1.2*dt; if(m.y<=m.fall){ m.y=m.fall; m.vy=0; m.fall=null; m.flinch=1; m.dropUntil=0; } return true; }
+  if(!(m.dropUntil&&performance.now()<m.dropUntil)||spd<=0) return false; const yaw=m.yaw, nx=m.x-Math.sin(yaw)*.5, nz=m.z-Math.cos(yaw)*.5;
+  if(groundAt(nx,nz,m.y+1.2)!==null) return false; if(pHits(nx,m.y+.05,nz)) return false; const g=deepGround(nx,nz,m.y+1.2); if(g===null||m.y-g>ZCL_MAX+1) return false;
+  m.x=nx; m.z=nz; m.fall=g; m.vy=1.5; return true; }
+{ const base=zMove; zMove=function(m,spd,dt){ if(m.zsp&&spd>0) spd*=m.zsp; if(zLight(m)&&spd>0){ if(m.st==='chase') spd*=.65; } if(zDrop(m,spd,dt)) return true; if(zClimb(m,dt)) return true; return base.call(this,m,spd,dt); }; }
 // ---------- light: zombies keep out of bright light ----------
 function zLight(m){ m.ltT=(m.ltT||0)-1; if(m.ltT<=0){ m.ltT=20; m.lit=nearTorch(m.x,m.z,7); } return m.lit; }
 { const base=zMove; zMove=function(m,spd,dt){ if(spd>0&&m.st!=='chase'){ const yaw=m.yaw+m.side, nx=m.x-Math.sin(yaw)*.9, nz=m.z-Math.cos(yaw)*.9;
@@ -16381,7 +16387,7 @@ function zClimb(m,dt){ if(settings.diff!=='hard'||m.zt==='crawler'||!ZT[m.zt]||Z
   const need=W.top-W.base, myH=W.base+idx*ZCL_STEP;
   m.yaw=Math.atan2(-W.fx,-W.fz); m.x+=(W.x-W.fx*.5-m.x)*Math.min(1,dt*3)+(idx%2?.12:-.12)*dt; m.z+=(W.z-W.fz*.5-m.z)*Math.min(1,dt*3);
   if(myH+1.7>=W.top||idx*ZCL_STEP+1.7>=need){ // high enough: it pulls itself up and over
-    m.y=Math.min(W.top,m.y+dt*2.2); if(m.y>=W.top-.02){ m.x=W.x+W.fx*.35; m.z=W.z+W.fz*.35; m.y=W.top; m.vy=0; m.cl=null; m.pf=null; m.dropUntil=performance.now()+5000; return true; } }
+    m.y=Math.min(W.top,m.y+dt*2.2); if(m.y>=W.top-.02){ m.x=W.x+W.fx*.35; m.z=W.z+W.fz*.35; m.y=W.top; m.vy=0; m.cl=null; m.pf=null; m.dropUntil=performance.now()+15000; return true; } }
   else m.y+=(myH-m.y)*Math.min(1,dt*3);   // it climbs onto the one under it and waits for the next
   m.vy=0; m.climbing=1; return true; }
 // over the top it jumps straight down after you (the path finder would look for a way round)
