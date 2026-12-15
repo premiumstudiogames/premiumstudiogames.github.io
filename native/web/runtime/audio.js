@@ -19,7 +19,7 @@ class AudioParam {
 class AudioNode extends EventTarget {
   constructor(ctx, type, extra, ins, outs) { super(); this.context = ctx; this._id = nextId++; this._type = type; N.auNode(this._id, type, extra || 0); this.numberOfInputs = ins ?? 1; this.numberOfOutputs = outs ?? 1; this.channelCount = 2; this.channelCountMode = 'max'; this.channelInterpretation = 'speakers'; this._outs = new Set(); reg.register(this, this._id); }
   connect(d, out, inp) { out = out || 0; if (d instanceof AudioParam) { N.auConnect(this._id, out, d._n._id, -1 - d._k); this._outs.add(d._n); return; } if (!d || d._id === undefined) throw new TypeError('connect: not an AudioNode');
-    const target = d._input || d; N.auConnect(this._id, out, target._id, inp || 0); this._outs.add(target); (target._ins || (target._ins = new Set())).add(this); return d; }
+    const target = d._input || d; N.auConnect(this._id, out, target._id, inp || 0); this._outs.add(target); return d; }   // (no link back from the target: a shared output — the game's master volume — would keep every finished sound alive and mixing forever)
   disconnect(d, out) { if (d === undefined || typeof d === 'number') { N.auDisconnect(this._id, -1, typeof d === 'number' ? d : -1); this._outs.clear(); return; }
     if (d instanceof AudioParam) { N.auDisconnect(this._id, d._n._id, out ?? -1); return; } const target = d._input || d; N.auDisconnect(this._id, target._id, out ?? -1); this._outs.delete(target); }
 }

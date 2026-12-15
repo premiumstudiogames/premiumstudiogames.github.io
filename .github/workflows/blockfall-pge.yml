@@ -84,6 +84,7 @@ jobs:
             --set-version-string CompanyName "Premium Studio" --set-version-string OriginalFilename "BLOCK I.exe" \
             --set-version-string InternalName "BLOCK I" --set-file-version "$(echo "$GAMEVER" | awk -F. '{printf "%d.%d.%d.0",$1,$2,$3}')" --set-product-version "$GAMEVER"
           npx -y postject@1.0.0-alpha.6 "../../../$D/BLOCK I.exe" NODE_SEA_BLOB sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 --overwrite
+          node gui-subsystem.js "../../../$D/BLOCK I.exe"
           cd ../../..
           ls -la "$D" "$D/runtime"
 

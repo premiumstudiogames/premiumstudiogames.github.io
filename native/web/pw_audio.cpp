@@ -53,6 +53,8 @@ struct Node {
   int id = 0, type = 0, chans = 2; bool ended = false, started = false, stopped = false, endSent = false; double start = 1e30, stop = 1e30, offset = 0, duration = -1;
   std::vector<std::pair<int, int>> in[8];   // per input: (node, output)
   std::vector<Buf> out[2]; long long stamp = -1;   // per output: channels x Q
+  std::vector<Buf> scr[8];   // scratch inputs, kept between blocks (no allocation on the sound thread)
+  bool quiet = false; long long quietFrames = 0;   // this block's output is silence (nothing upstream sounds, tails rung out)
   std::unordered_map<int, Param> p;   // params by index
   // kind specifics
   int wave = 0; std::vector<float> table; double phase = 0;   // oscillator (custom: table)
@@ -75,6 +77,9 @@ struct Engine {
   std::vector<int> endedOut; std::mutex endMx; bool running = true;
   double lx = 0, ly = 0, lz = 0, fx = 0, fy = 0, fz = -1, ux = 0, uy = 1, uz = 0;   // listener
   float mix[Q * 2]; int mixLeft = 0; long long quantum = 0;
+  std::vector<std::function<void()>> run;   // the commands being applied (capacity kept)
+  std::vector<int> freeIds, freeRun;   // nodes the page let go of: removed together, once per block
+  std::vector<std::unique_ptr<Node>> trash; std::mutex trashMx;   // deleted on the page's thread, never on the sound thread
 };
 static Engine* E = nullptr;
 enum { DEST = 1, GAIN, OSC, BUFSRC, BIQUAD, DELAY, COMP, CONVOLVER, STEREOPAN, PANNER, SHAPER, ANALYSER, CONSTSRC, MERGER, SPLITTER, MEDIA };
@@ -82,9 +87,12 @@ enum { DEST = 1, GAIN, OSC, BUFSRC, BIQUAD, DELAY, COMP, CONVOLVER, STEREOPAN, P
 static void evalParam(Param& P, double t0) ;
 static const std::vector<Buf>& pull(int id, int output);
 // mix a node's input into chans channels (up / down mixing like the speakers rules)
+static void zeroOut(std::vector<Buf>& v, int ch) { if ((int)v.size() != ch) v.resize(ch); for (auto& b : v) { if (b.size() != (size_t)Q) b.assign(Q, 0.f); else std::fill(b.begin(), b.end(), 0.f); } }
+// is everything feeding this input silent this block? (pulls them, so they are up to date)
+static bool inSilent(Node& n, int input) { for (auto [src, o] : n.in[input]) { auto it = E->nodes.find(src); if (it == E->nodes.end()) continue; pull(src, o); if (!it->second->quiet) return false; } return true; }
 static void mixInput(Node& n, int input, std::vector<Buf>& dst, int chans) {
-  dst.assign(chans, Buf(Q, 0.f));
-  for (auto [src, o] : n.in[input]) { auto it = E->nodes.find(src); if (it == E->nodes.end()) continue; const auto& s = pull(src, o); int sc = (int)s.size(); if (!sc) continue;
+  zeroOut(dst, chans);
+  for (auto [src, o] : n.in[input]) { auto it = E->nodes.find(src); if (it == E->nodes.end()) continue; const auto& s = pull(src, o); int sc = (int)s.size(); if (!sc || it->second->quiet) continue;
     for (int c = 0; c < chans; c++) { float* d = dst[c].data();
       if (sc == chans) { const float* x = s[c].data(); for (int i = 0; i < Q; i++) d[i] += x[i]; }
       else if (sc == 1) { const float* x = s[0].data(); for (int i = 0; i < Q; i++) d[i] += x[i]; }
@@ -146,16 +154,30 @@ static const std::vector<Buf>& pull(int id, int output) {
   static const std::vector<Buf> none; auto it = E->nodes.find(id); if (it == E->nodes.end()) return none; Node& n = *it->second; output = std::clamp(output, 0, 1);
   if (n.stamp == E->quantum) return n.out[output]; n.stamp = E->quantum;
   double t0 = E->quantum * (double)Q / E->rate, dt = 1.0 / E->rate; auto& out = n.out[0];
-  auto silent = [&](int ch) { out.assign(ch, Buf(Q, 0.f)); };
+  auto silent = [&](int ch) { zeroOut(out, ch); };
   auto P = [&](int k) -> Param& { Param& p = n.p[k]; evalParam(p, t0); return p; };
+  // a node with nothing sounding into it gives silence at no cost (in a browser, finished sounds stop being processed too);
+  // filters, delays and reverbs first let their tails ring out
+  const bool wasQuiet = n.quiet; n.quiet = false;
+  auto hush = [&](int ch) { if (!(wasQuiet && (int)out.size() == ch)) zeroOut(out, ch); n.quiet = true; };
+  if (n.type != DEST && n.type != OSC && n.type != CONSTSRC && n.type != BUFSRC) {
+    bool s0 = true; int ins = n.type == MERGER ? std::min(n.inputs, 8) : 1; for (int k = 0; k < ins && s0; k++) s0 = inSilent(n, k);
+    if (s0) { n.quietFrames += Q; bool tailDone = true;
+      if (n.type == BIQUAD) { for (auto& z : n.z) for (double v : z) if (std::fabs(v) > 1e-9) tailDone = false; if (tailDone) for (auto& z : n.z) for (double& v : z) v = 0; }
+      else if (n.type == DELAY) tailDone = n.dline.empty() || n.quietFrames > (long long)n.dline[0].size() + Q;
+      else if (n.type == CONVOLVER) tailDone = !n.ir || n.quietFrames > (long long)n.ir->len() + 4 * 256 + Q;
+      if (tailDone) { int ch = n.type == STEREOPAN || n.type == PANNER || n.type == CONVOLVER ? 2 : std::max(1, (int)out.size()); hush(n.type == MERGER ? n.inputs : ch); if (n.type == SPLITTER) zeroOut(n.out[1], 1); return n.out[output]; } }
+    else n.quietFrames = 0; }
   switch (n.type) {
     case DEST: case GAIN: { int ch = n.type == DEST ? 2 : inputChannels(n, 0); mixInput(n, 0, out, ch); if (n.type == GAIN) { Param& g = P(0); for (auto& c : out) for (int i = 0; i < Q; i++) c[i] *= g.out[i]; } break; }
-    case OSC: case CONSTSRC: { Param& f = P(0); Param& d = P(1); silent(1); float* o = out[0].data();
+    case OSC: case CONSTSRC: { if (n.ended || t0 + Q * dt <= n.start) { if (!n.ended && t0 >= n.stop) n.ended = true; hush(1); break; }
+      Param& f = P(0); Param& d = P(1); silent(1); float* o = out[0].data();
       for (int i = 0; i < Q; i++) { double t = t0 + i * dt; if (t < n.start || t >= n.stop) { if (t >= n.stop && !n.ended) n.ended = true; continue; } n.started = true;
         if (n.type == CONSTSRC) { o[i] = f.out[i]; continue; }
         double fr = f.out[i] * std::pow(2.0, d.out[i] / 1200.0); double dph = fr / E->rate; o[i] = oscSample(n.wave, n.phase, std::fabs(dph), n.table); n.phase += dph; n.phase -= std::floor(n.phase); }
       break; }
-    case BUFSRC: { Param& r = P(0); Param& d = P(1); int ch = n.buf ? std::max(1, (int)n.buf->ch.size()) : 1; silent(ch); if (!n.buf || !n.buf->len()) { for (int i = 0; i < Q; i++) if (t0 + i * dt >= n.stop) n.ended = true; break; }
+    case BUFSRC: { int ch = n.buf ? std::max(1, (int)n.buf->ch.size()) : 1; if (n.ended || t0 + Q * dt <= n.start) { if (!n.ended && t0 >= n.stop) n.ended = true; hush(ch); break; }
+      Param& r = P(0); Param& d = P(1); silent(ch); if (!n.buf || !n.buf->len()) { for (int i = 0; i < Q; i++) if (t0 + i * dt >= n.stop) n.ended = true; break; }
       const ABuffer& B = *n.buf; double len = (double)B.len(); double ls = n.loopStart * B.rate, le = n.loopEnd > 0 ? std::min(len, n.loopEnd * B.rate) : len; if (le <= ls) { ls = 0; le = len; }
       double stopAt = n.stop; if (n.duration >= 0 && !n.loop) stopAt = std::min(stopAt, n.start + n.duration);
       for (int i = 0; i < Q; i++) { double t = t0 + i * dt; if (t < n.start) continue; if (t >= stopAt || n.ended) { n.ended = true; continue; }
@@ -169,7 +191,7 @@ static const std::vector<Buf>& pull(int id, int output) {
       double b[3], a[3]; for (int i = 0; i < Q; i += 16) { biquadCoefs(n.ftype, f.out[i] * std::pow(2.0, dt_.out[i] / 1200.0), q.out[i], g.out[i], E->rate, b, a);
         for (int c = 0; c < ch && c < 2; c++) { double* z = n.z[c]; for (int k = i; k < std::min(Q, i + 16); k++) { double x = out[c][k]; double y = b[0] * x + b[1] * z[0] + b[2] * z[1] - a[1] * z[2] - a[2] * z[3]; z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = y; if (std::fabs(y) < 1e-30) y = 0; out[c][k] = (float)y; } } }
       break; }
-    case DELAY: { int ch = std::max(1, inputChannels(n, 0)); std::vector<Buf> in; mixInput(n, 0, in, ch); Param& d = P(0); if ((int)n.dline.size() != ch) n.dline.assign(ch, Buf(n.dline.empty() ? (size_t)(E->rate * 3) : n.dline[0].size(), 0.f));
+    case DELAY: { int ch = std::max(1, inputChannels(n, 0)); auto& in = n.scr[0]; mixInput(n, 0, in, ch); Param& d = P(0); if ((int)n.dline.size() != ch) n.dline.assign(ch, Buf(n.dline.empty() ? (size_t)(E->rate * 3) : n.dline[0].size(), 0.f));
       silent(ch); size_t L = n.dline[0].size();
       for (int i = 0; i < Q; i++) { double ds = std::clamp((double)d.out[i] * E->rate, 0.0, (double)L - 2); for (int c = 0; c < ch; c++) { Buf& dl = n.dline[c]; dl[n.dpos] = in[c][i]; double rp = (double)n.dpos - ds; while (rp < 0) rp += L; size_t a = (size_t)rp; double f = rp - a; out[c][i] = (float)(dl[a] + (dl[(a + 1) % L] - dl[a]) * f); } n.dpos = (n.dpos + 1) % L; }
       break; }
@@ -180,14 +202,14 @@ static const std::vector<Buf>& pull(int id, int output) {
         double over = db - T, gr; if (over <= -K / 2) gr = 0; else if (over >= K / 2) gr = over - over / R; else { double x = over + K / 2; gr = (1 - 1 / R) * x * x / (2 * std::max(K, 1e-6)); }
         n.env = gr > n.env ? att * n.env + (1 - att) * gr : rel * n.env + (1 - rel) * gr; double g = std::pow(10, -n.env / 20) * makeup; for (int c = 0; c < ch; c++) out[c][i] = (float)(out[c][i] * g); }
       n.reduction = (float)-n.env; break; }
-    case CONVOLVER: { std::vector<Buf> in; mixInput(n, 0, in, 2); silent(2); if (n.conv.empty()) break; for (int c = 0; c < 2 && c < (int)n.conv.size(); c++) convRun(n.conv[c], in[c].data(), out[c].data()); break; }
-    case STEREOPAN: { int ich = inputChannels(n, 0); std::vector<Buf> in; mixInput(n, 0, in, std::min(2, ich)); Param& p = P(0); silent(2);
+    case CONVOLVER: { auto& in = n.scr[0]; mixInput(n, 0, in, 2); silent(2); if (n.conv.empty()) break; for (int c = 0; c < 2 && c < (int)n.conv.size(); c++) convRun(n.conv[c], in[c].data(), out[c].data()); break; }
+    case STEREOPAN: { int ich = inputChannels(n, 0); auto& in = n.scr[0]; mixInput(n, 0, in, std::min(2, ich)); Param& p = P(0); silent(2);
       for (int i = 0; i < Q; i++) { double pan = std::clamp((double)p.out[i], -1.0, 1.0);
         if (ich == 1) { double x = (pan + 1) / 2; out[0][i] = (float)(in[0][i] * std::cos(x * M_PI / 2)); out[1][i] = (float)(in[0][i] * std::sin(x * M_PI / 2)); }
         else { double x = pan <= 0 ? pan + 1 : pan; double gl = std::cos(x * M_PI / 2), gr = std::sin(x * M_PI / 2);
           if (pan <= 0) { out[0][i] = (float)(in[0][i] + in[1][i] * gl); out[1][i] = (float)(in[1][i] * gr); } else { out[0][i] = (float)(in[0][i] * gl); out[1][i] = (float)(in[1][i] + in[0][i] * gr); } } }
       break; }
-    case PANNER: { std::vector<Buf> in; mixInput(n, 0, in, 1); silent(2); Param& px = P(0); Param& py = P(1); Param& pz = P(2);
+    case PANNER: { auto& in = n.scr[0]; mixInput(n, 0, in, 1); silent(2); Param& px = P(0); Param& py = P(1); Param& pz = P(2);
       double dx = px.out[0] - E->lx, dy = py.out[0] - E->ly, dz = pz.out[0] - E->lz; double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
       // azimuth in the listener's frame
       double rx = E->fy * E->uz - E->fz * E->uy, ry = E->fz * E->ux - E->fx * E->uz, rz = E->fx * E->uy - E->fy * E->ux; double rl = std::sqrt(rx * rx + ry * ry + rz * rz) + 1e-9; rx /= rl; ry /= rl; rz /= rl;
@@ -199,8 +221,8 @@ static const std::vector<Buf>& pull(int id, int output) {
       for (auto& c : out) for (int i = 0; i < Q; i++) { double v = (std::clamp((double)c[i], -1.0, 1.0) + 1) / 2 * (L - 1); size_t a = (size_t)v; double f = v - a; c[i] = (float)(n.curve[a] + (n.curve[std::min(a + 1, L - 1)] - n.curve[a]) * f); }
       break; }
     case ANALYSER: { int ch = std::max(1, inputChannels(n, 0)); mixInput(n, 0, out, ch); if (n.ring.size() != 32768) n.ring.assign(32768, 0.f); for (int i = 0; i < Q; i++) { float v = 0; for (auto& c : out) v += c[i]; n.ring[n.ringPos] = v / ch; n.ringPos = (n.ringPos + 1) % n.ring.size(); } break; }
-    case MERGER: { silent(n.inputs); for (int k = 0; k < n.inputs && k < 8; k++) { std::vector<Buf> in; mixInput(n, k, in, 1); out[k] = in[0]; } break; }
-    case SPLITTER: { std::vector<Buf> in; int ch = std::max(1, inputChannels(n, 0)); mixInput(n, 0, in, ch); out.assign(1, in[0]); n.out[1].assign(1, ch > 1 ? in[1] : Buf(Q, 0.f)); break; }
+    case MERGER: { silent(n.inputs); for (int k = 0; k < n.inputs && k < 8; k++) { auto& in = n.scr[k]; mixInput(n, k, in, 1); std::copy(in[0].begin(), in[0].end(), out[k].begin()); } break; }
+    case SPLITTER: { auto& in = n.scr[0]; int ch = std::max(1, inputChannels(n, 0)); mixInput(n, 0, in, ch); zeroOut(out, 1); zeroOut(n.out[1], 1); std::copy(in[0].begin(), in[0].end(), out[0].begin()); if (ch > 1) std::copy(in[1].begin(), in[1].end(), n.out[1][0].begin()); break; }
     default: silent(1);
   }
   if ((n.type == OSC || n.type == CONSTSRC || n.type == BUFSRC) && n.ended && !n.endSent) { n.endSent = true; std::lock_guard<std::mutex> l(E->endMx); E->endedOut.push_back(n.id); }
@@ -209,7 +231,13 @@ static void render(float* o, ma_uint32 frames) {
   ma_uint32 done = 0;
   while (done < frames) {
     if (E->mixLeft == 0) {
-      { std::vector<std::function<void()>> c; { std::lock_guard<std::mutex> l(E->mx); c.swap(E->cmds); } for (auto& f : c) f(); }
+      { { std::lock_guard<std::mutex> l(E->mx); E->run.swap(E->cmds); E->freeRun.swap(E->freeIds); } for (auto& f : E->run) f(); E->run.clear();
+        // the nodes the page let go of: out of the graph together (one pass, however many), deleted later off this thread
+        if (!E->freeRun.empty()) { auto& F = E->freeRun; std::sort(F.begin(), F.end()); auto gone = [&](int id) { return std::binary_search(F.begin(), F.end(), id); };
+          { std::lock_guard<std::mutex> l(E->trashMx); for (int id : F) { auto it = E->nodes.find(id); if (it == E->nodes.end()) continue; E->trash.push_back(std::move(it->second)); E->nodes.erase(it); } }
+          for (auto& [k, n] : E->nodes) { for (auto& v : n->in) if (!v.empty()) v.erase(std::remove_if(v.begin(), v.end(), [&](auto& p) { return gone(p.first); }), v.end());
+            for (auto& [pk, P] : n->p) if (!P.in.empty()) P.in.erase(std::remove_if(P.in.begin(), P.in.end(), [&](auto& p) { return gone(p.first); }), P.in.end()); }
+          F.clear(); } }
       auto& d = pull(1, 0); for (int i = 0; i < Q; i++) { float l = d.size() > 0 ? d[0][i] : 0, r = d.size() > 1 ? d[1][i] : l; E->mix[i * 2] = std::clamp(l, -1.f, 1.f); E->mix[i * 2 + 1] = std::clamp(r, -1.f, 1.f); }
       E->quantum++; E->mixLeft = Q; }
     ma_uint32 take = std::min<ma_uint32>(frames - done, (ma_uint32)E->mixLeft); int off = Q - E->mixLeft;
@@ -221,7 +249,7 @@ static void cmd(std::function<void()> f) { if (!E) return; std::lock_guard<std::
 static std::thread* g_fallback = nullptr;
 
 // ---------------------------------------------------------------- JavaScript
-PW_FN(auOpen) { if (E) return num(env, E->rate); E = new Engine(); ma_device_config c = ma_device_config_init(ma_device_type_playback); c.playback.format = ma_format_f32; c.playback.channels = 2; c.sampleRate = 48000; c.dataCallback = cb; c.periodSizeInFrames = 512;
+PW_FN(auOpen) { if (E) return num(env, E->rate); E = new Engine(); E->cmds.reserve(4096); E->run.reserve(4096); E->freeIds.reserve(4096); E->freeRun.reserve(4096); E->trash.reserve(8192); ma_device_config c = ma_device_config_init(ma_device_type_playback); c.playback.format = ma_format_f32; c.playback.channels = 2; c.sampleRate = 48000; c.dataCallback = cb; c.periodSizeInFrames = 480; c.periods = 2; c.performanceProfile = ma_performance_profile_low_latency;   // ~20 ms from a sound being started to hearing it
   if (ma_device_init(nullptr, &c, &E->dev) == MA_SUCCESS) { E->rate = E->dev.sampleRate; E->ok = ma_device_start(&E->dev) == MA_SUCCESS; }
   if (!E->ok) { logLine("audio: no sound device; sound runs silent"); g_fallback = new std::thread([] { std::vector<float> buf(1024 * 2); auto t = std::chrono::steady_clock::now();
       for (;;) { t += std::chrono::microseconds((long long)(1024 * 1e6 / E->rate)); std::this_thread::sleep_until(t); render(buf.data(), 1024); } }); g_fallback->detach(); }
@@ -229,8 +257,12 @@ PW_FN(auOpen) { if (E) return num(env, E->rate); E = new Engine(); ma_device_con
 PW_FN(auTime) { return num(env, E ? (double)E->frames.load() / E->rate : 0); }
 PW_FN(auRunning) { PW_ARGS(1) if (E) E->running = B(env, a[0]); return undef(env); }
 // node(id, type, opts...) — params get their defaults from JS (param(id, k, value, min, max, krate))
-PW_FN(auNode) { PW_ARGS(3) int id = I(env, a[0]), type = I(env, a[1]), extra = I(env, a[2]); cmd([id, type, extra] { auto n = std::make_unique<Node>(); n->id = id; n->type = type; n->inputs = type == MERGER ? std::max(1, extra) : 1; n->outputs = type == SPLITTER ? std::max(1, extra) : 1; if (type == DELAY) n->dline.assign(1, Buf((size_t)(E->rate * std::max(0.01, extra / 1000.0)) + 4, 0.f)); E->nodes[id] = std::move(n); }); return undef(env); }
-PW_FN(auFree) { PW_ARGS(1) int id = I(env, a[0]); cmd([id] { E->nodes.erase(id); for (auto& [k, n] : E->nodes) { for (auto& v : n->in) v.erase(std::remove_if(v.begin(), v.end(), [&](auto& p) { return p.first == id; }), v.end()); for (auto& [pk, P] : n->p) P.in.erase(std::remove_if(P.in.begin(), P.in.end(), [&](auto& p) { return p.first == id; }), P.in.end()); } }); return undef(env); }
+PW_FN(auNode) { PW_ARGS(3) int id = I(env, a[0]), type = I(env, a[1]), extra = I(env, a[2]); if (!E) return undef(env);
+  // made here, on the page's thread (the sound thread only links it in)
+  auto n = std::make_shared<std::unique_ptr<Node>>(std::make_unique<Node>()); Node& N_ = **n; N_.id = id; N_.type = type; N_.inputs = type == MERGER ? std::max(1, extra) : 1; N_.outputs = type == SPLITTER ? std::max(1, extra) : 1;
+  if (type == DELAY) N_.dline.assign(1, Buf((size_t)(E->rate * std::max(0.01, extra / 1000.0)) + 4, 0.f));
+  cmd([id, n] { E->nodes[id] = std::move(*n); }); return undef(env); }
+PW_FN(auFree) { PW_ARGS(1) int id = I(env, a[0]); if (!E) return undef(env); { std::lock_guard<std::mutex> l(E->mx); E->freeIds.push_back(id); } return undef(env); }
 // connect(src, output, dst, input) / connect to a param: (src, output, dst, -1-param)
 PW_FN(auConnect) { PW_ARGS(4) int s = I(env, a[0]), o = I(env, a[1]), d = I(env, a[2]), i = I(env, a[3]); cmd([=] { auto it = E->nodes.find(d); if (it == E->nodes.end()) return; if (i >= 0) { auto& v = it->second->in[std::min(i, 7)]; if (std::find(v.begin(), v.end(), std::make_pair(s, o)) == v.end()) v.push_back({s, o}); }
     else { auto& P = it->second->p[-1 - i]; if (std::find(P.in.begin(), P.in.end(), std::make_pair(s, o)) == P.in.end()) P.in.push_back({s, o}); } }); return undef(env); }
@@ -271,7 +303,7 @@ PW_FN(auWaveTable) { PW_ARGS(3) int id = I(env, a[0]); size_t nr, ni; float* re 
 PW_FN(auCurve) { PW_ARGS(2) int id = I(env, a[0]); size_t n; float* p = (float*)bytes(env, a[1], &n); std::vector<float> c; if (p) c.assign(p, p + n / 4); cmd([id, c] { auto it = E->nodes.find(id); if (it != E->nodes.end()) it->second->curve = c; }); return undef(env); }
 PW_FN(auListener) { PW_ARGS(9) double v[9]; for (int i = 0; i < 9; i++) v[i] = D(env, a[i]); cmd([=] { E->lx = v[0]; E->ly = v[1]; E->lz = v[2]; E->fx = v[3]; E->fy = v[4]; E->fz = v[5]; E->ux = v[6]; E->uy = v[7]; E->uz = v[8]; }); return undef(env); }
 // what ended since last time (sources): their ids
-PW_FN(auEnded) { napi_value r; napi_create_array(env, &r); if (!E) return r; std::vector<int> e; { std::lock_guard<std::mutex> l(E->endMx); e.swap(E->endedOut); } for (size_t i = 0; i < e.size(); i++) napi_set_element(env, r, (uint32_t)i, inum(env, e[i])); return r; }
+PW_FN(auEnded) { napi_value r; napi_create_array(env, &r); if (!E) return r; { std::vector<std::unique_ptr<Node>> t; { std::lock_guard<std::mutex> l(E->trashMx); t.swap(E->trash); } } std::vector<int> e; { std::lock_guard<std::mutex> l(E->endMx); e.swap(E->endedOut); } for (size_t i = 0; i < e.size(); i++) napi_set_element(env, r, (uint32_t)i, inum(env, e[i])); return r; }
 // an analyser's last n samples (time domain, -1..1)
 PW_FN(auSamples) { PW_ARGS(2) int id = I(env, a[0]); int n = std::max(32, I(env, a[1])); std::vector<float> s(n, 0.f); { std::lock_guard<std::mutex> l(E->mx); auto it = E->nodes.find(id); if (it != E->nodes.end() && !it->second->ring.empty()) { auto& R = it->second->ring; size_t p = it->second->ringPos; for (int i = 0; i < n; i++) s[i] = R[(p + R.size() - n + i) % R.size()]; } }
   return arraybuffer(env, s.data(), s.size() * 4); }

@@ -823,6 +823,7 @@ function showSplash(key) {
 }
 function splashStatus(t) { if (splash && !splash.isDestroyed()) splash.webContents.executeJavaScript(`document.getElementById('st').textContent=${JSON.stringify(t)}`).catch(() => {}); }
 function closeSplash() { splashKey = ''; if (splash && !splash.isDestroyed()) splash.destroy(); splash = null; }
+ipcMain.handle('ps:gameIcons', guard(async () => { const out = {}; try { for (const f of fs.readdirSync(ICONS)) if (f.endsWith('.png') && f.length < 80) out[f.slice(0, -4)] = 'data:image/png;base64,' + fs.readFileSync(path.join(ICONS, f)).toString('base64'); } catch (e) {} return out; }));
 ipcMain.handle('ps:setCover', guard(async (id, dataUrl) => {
   if (!validId(id) || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,') || dataUrl.length > 3e6) return false;
   await fsp.mkdir(COVERS, { recursive: true }); await fsp.writeFile(path.join(COVERS, id + '.png'), Buffer.from(dataUrl.split(',')[1], 'base64')); return true;
@@ -914,7 +915,22 @@ const PGE_WANT = new Map();   // install key -> {v, noAuto}: the version the gam
 function pgeEvent(id, g, l) {
   let m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l); if (m) { grantTrophy(g.game || id, m[1]); return; }
   m = /^version ([0-9][0-9.\-]{2,19})( noauto)?$/.exec(l); if (m) { PGE_WANT.set(id, { v: m[1], noAuto: !!m[2] }); return; }
-  m = /^autoupdate ([01])$/.exec(l); if (m) { const reg = readReg(); if (reg[id]) { reg[id].noAuto = m[1] === '0' || undefined; writeReg(reg).catch(() => {}); } } }
+  m = /^autoupdate ([01])$/.exec(l); if (m) { const reg = readReg(); if (reg[id]) { reg[id].noAuto = m[1] === '0' || undefined; writeReg(reg).catch(() => {}); } }
+  m = /^icon (.{1,600})$/.exec(l); if (m) gameIconSet(id, g, m[1].trim()); }
+// the game's own icon (its developers drew it in the game): the desktop shortcut and the library tile use it instead of the built-in one
+const ICONS = path.join(app.getPath('userData'), 'icons');
+const iconGid = (id, g) => g.game || plainKey(id).split('--')[0];
+function pngToIco(png) { const h = Buffer.alloc(22); h.writeUInt16LE(0, 0); h.writeUInt16LE(1, 2); h.writeUInt16LE(1, 4); h.writeUInt8(0, 6); h.writeUInt8(0, 7); h.writeUInt8(0, 8); h.writeUInt8(0, 9); h.writeUInt16LE(1, 10); h.writeUInt16LE(32, 12); h.writeUInt32LE(png.length, 14); h.writeUInt32LE(22, 18); return Buffer.concat([h, png]); }
+function gameIconSet(id, g, file) {
+  const gid = iconGid(id, g); if (!validId(gid)) return; const png = path.join(ICONS, gid + '.png'), ico = path.join(ICONS, gid + '.ico');
+  try {
+    if (file === 'none') { if (!fs.existsSync(png)) return; fs.rmSync(png, { force: true }); fs.rmSync(ico, { force: true }); }
+    else { const b = fs.readFileSync(file); if (b.length > 2e6 || b.readUInt32BE(0) !== 0x89504e47) return; let same = false; try { same = fs.readFileSync(png).equals(b); } catch (e) {} if (same) return;
+      fs.mkdirSync(ICONS, { recursive: true }); fs.writeFileSync(png, b); fs.writeFileSync(ico, pngToIco(b)); }
+  } catch (e) { return; }
+  const reg = readReg(); for (const [k, v] of Object.entries(reg)) if (iconGid(k, v) === gid && !isCon(k)) { removeShortcuts(v); makeShortcuts(k, v); }
+  send('ps:icons-changed', {}); }
+const gameIconFile = (id, g) => { const f = path.join(ICONS, iconGid(id, g) + '.ico'); return fs.existsSync(f) ? f : null; };
 const PGE_EVENTS = id => path.join(app.getPath('userData'), 'events', id + '.txt');
 function launchPge(id, g) {
   const old = pgeProcs.get(id); if (old && old.exitCode === null) { focusGame(id); if (splashKey === id) closeSplash(); return; }
@@ -1289,7 +1305,7 @@ function makeShortcuts(id, g) {
       fs.mkdirSync(path.dirname(p), { recursive: true });
       shell.writeShortcutLink(p, 'create', {
         target: process.execPath, args: `--launch=${id}`, cwd: path.dirname(process.execPath),
-        icon: path.join(gameDir(id, g), g.icon || 'icon.ico'), iconIndex: 0, description: g.name + ' — Premium Games'
+        icon: gameIconFile(id, g) || path.join(gameDir(id, g), g.icon || 'icon.ico'), iconIndex: 0, description: g.name + ' — Premium Games'
       });
     } catch (e) {}
   }
