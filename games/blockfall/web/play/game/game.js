@@ -378,6 +378,16 @@ mcI('items','شمعة',()=>{ px(9,28,rgb(0x8a6a2a),14,2); px(10,27,rgb(0xc9a441)
 // a radio (walkie-talkie): talk to players far away on the same channel
 mcI('items','جهاز لاسلكي',()=>{ px(18,1,rgb(0x2a2c2f),2,9); px(18,1,rgb(0x55595e),1,9); px(10,9,rgb(0x1e2023),13,21); px(11,10,rgb(0x34373b),11,19); px(12,11,rgb(0x9fe07a),9,5); px(12,11,rgb(0xc8f5a8),9,1);
   for(let y=18;y<27;y+=2) px(12,y,rgb(0x15171a),9,1); px(22,13,rgb(0xd8a41e),2,4); px(9,14,rgb(0x2a2c2f),1,6); px(13,8,rgb(0xb02a22),3,1); },{k:9});
+// ---- 00.01.11: the infection cure — a reusable injector (like Resident Evil's), single-use needle heads, three serums
+mcI('items','جهاز الحقن',()=>{ px(3,12,rgb(0x3a3f45),20,8); px(3,12,rgb(0x6a7078),20,2); px(4,18,rgb(0x2a2e33),19,2);
+  for(let i=0;i<3;i++){ px(6+i*5,14,rgb(0x9fd8e8),3,4); px(6+i*5,14,rgb(0xd8f4fa),1,4); }
+  px(23,14,rgb(0x8a9098),4,4); px(27,15,rgb(0xc8ced6),3,2); px(30,15.5,rgb(0xe8eef4),2,1);
+  px(7,20,rgb(0x2a2e33),6,9); px(8,21,rgb(0x3a3f45),4,7); px(13,20,rgb(0x2a2e33),2,4); px(14,22,rgb(0x55595e),2,1); },{k:9});
+mcI('items','رأس حقن',()=>{ px(6,13,rgb(0x8a9098),9,6); px(6,13,rgb(0xc8ced6),9,2); px(15,14,rgb(0xa8aeb6),5,4); px(20,15,rgb(0xd8dee6),6,2); px(26,15.5,rgb(0xf4f8fc),4,1); px(4,12,rgb(0x5a6068),2,8); },{k:9});
+mcI('items','رأس حقن مكسور',()=>{ px(6,13,rgb(0x6a7078),9,6); px(6,13,rgb(0x9aa0a8),9,2); px(15,14,rgb(0x8a9098),5,4); px(20,15,rgb(0xb8bec6),3,2); px(23,12,rgb(0xb8bec6),2,3); px(25,10,rgb(0xb8bec6),2,2);
+  px(4,12,rgb(0x4a5058),2,8); px(10,15,rgb(0x2a2e33),1,3); px(11,14,rgb(0x2a2e33),1,1); px(26,18,rgb(0xb8bec6),2,1); px(28,20,rgb(0xb8bec6),1,1); },{k:9});
+for(const [n,c,d] of [['مصل أحمر',0xd8323a,0x8a1418],['مصل أصفر',0xf2c62e,0xa07a10],['مصل أخضر',0x3ec85a,0x1a7a2e]])
+  mcI('items',n,()=>{ px(12,4,rgb(0x5a6068),8,4); px(12,4,rgb(0x8a9098),8,1); px(11,8,rgb(0xcfe6ee),10,20); px(12,12,rgb(c),8,15); px(12,12,rgb(d),2,15); px(18,13,rgb(0xffffff),1,10); px(12,26,rgb(d),8,1); px(11,27,rgb(0x9ab0b8),10,1); },{k:9});
 // stones
 const ROCKLOOK={'أنديزيت':{bx:2,by:2,shades:[0.78,0.88,0.97,1.06,1.16]},'ديوريت':{bx:1,by:1,speck:[[0x7a7a7c,26],[0x5e5e60,10]],shades:[0.9,0.95,1,1.04,1.07]},'جرانيت':{bx:1,by:1,speck:[[0x6e4234,22],[0xc49a8a,18]]},'ديب سليت':{bx:3,by:0,shades:[0.7,0.84,0.96,1.06,1.18]},'توف':{bx:1,by:1,speck:[[0x4e4e46,20],[0x8e8e84,14]]},'كالسايت':{bx:1,by:1,shades:[0.92,0.96,1,1.03,1.06]},'بازلت':{bx:0,by:3,shades:[0.72,0.86,0.97,1.08,1.2]},'حجر أسود':{bx:1,by:1,shades:[0.7,0.85,0.97,1.1,1.25],speck:[[0x4a3a5a,8]]}};
 for(const [n,h] of [['أنديزيت',0x8a8a8c],['ديوريت',0xcfcfcf],['جرانيت',0x9a6a58],['ديب سليت',0x4a4a50],['توف',0x6c6c64],['كالسايت',0xe2e2de],['بازلت',0x4a4a50],['حجر أسود',0x2a2630]]){
@@ -982,7 +992,7 @@ function oreRows(){ const dev=devLoad('bf-dev-gen').ores||{};
   return ORE_DEF.map(([k,m,dm,n,sz,y0,y1,t,mt])=>{ const o=dev[k]||{}; if(o.on===false) return [m,dm,0,0,0,0,0,mt]; const lo=o.y0!=null?+o.y0:y0, hi=o.y1!=null?+o.y1:y1;
     return [m,dm,Math.max(0,Math.min(200,o.n!=null?+o.n:n)),Math.max(1,Math.min(64,o.sz!=null?+o.sz:sz)),Math.min(lo,hi),Math.max(lo,hi),o.t!=null?(o.t?1:0):t,mt]; }); }
 function oreRefresh(){ ORES=oreRows(); }
-const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,MCI('شمعة'),MCI('جهاز لاسلكي'),BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
+const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,MCI('شمعة'),MCI('جهاز لاسلكي'),BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,MCI('جهاز الحقن'),MCI('رأس حقن'),MCI('رأس حقن مكسور'),MCI('مصل أحمر'),MCI('مصل أصفر'),MCI('مصل أخضر'),NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
 const SIZES=[1,2,3,4,5];
 function iconStyle(m){ const i=MATS[m].i; return `background-image:var(--atlas);background-size:${AC*100}% ${AC*100}%;background-position:${(i%AC)/(AC-1)*100}% ${Math.floor(i/AC)/(AC-1)*100}%`; }
 
@@ -3501,7 +3511,7 @@ function poseAvatar(av,dt,speed,seated){
 }
 function rebuildAvatar(keepMenu){
   const par=avatar.root.parent, vis=avatar.root.visible; if(par) par.remove(avatar.root);
-  avatar=buildChar(settings.char); shadowify(avatar.root); (par||scene).add(avatar.root); avatar.root.visible=vis; try{ applyArmorVis(); }catch(e){}
+  avatar=buildChar(myChar()); shadowify(avatar.root); (par||scene).add(avatar.root); avatar.root.visible=vis; try{ applyArmorVis(); }catch(e){}
   if(window.__msOK&&!keepMenu) MS.setChar();
   if(preview){ preview.scene.remove(preview.av.root); preview.av=buildChar(settings.char); preview.scene.add(preview.av.root); }
   setHeld();
@@ -3598,7 +3608,7 @@ function tileBox(m,size){
 function setHeld(){
   if(fpArm) fpv.remove(fpArm); if(held) fpv.remove(held); GUN.model=null; GUN.muz=null; GUN.def=null; setTimeout(()=>{ try{ gunHud(); }catch(e){} },0);
   if(avatar.handItem){ avatar.handItem.parent&&avatar.handItem.parent.remove(avatar.handItem); avatar.handItem=null; }
-  const o=settings.char, MOf=o.mil&&OUTFITS.find(x=>x.id===o.mil), sleeve=MOf?new THREE.Color(MOf.c[0]).getHex():o.outfit===1?0xf3f1ea:o.shirt;
+  const o=myChar(), MOf=o.mil&&OUTFITS.find(x=>x.id===o.mil), sleeve=MOf?new THREE.Color(MOf.c[0]).getHex():o.outfit===1?0xf3f1ea:o.shirt;
   const add=(par,g,m,x,y,z)=>{ const k=new THREE.Mesh(g,m); k.position.set(x,y,z); k.renderOrder=10; par.add(k); return k; };
   fpArm=new THREE.Group(); fpArm.position.set(.33,-.3,-.5); fpArm.rotation.set(.32,-.28,.08);
   const sk=o.skin, skD=new THREE.Color(sk).multiplyScalar(.86).getHex();
@@ -4361,7 +4371,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.10';
+const NET_VER='00.01.11';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -6152,13 +6162,13 @@ function hornOff(){ if(!HORN.on) return; HORN.on=false; const c=actx(); $('#bHor
   HORN.g.gain.setTargetAtTime(0,c.currentTime,0.03); const os=HORN.os; setTimeout(()=>os.forEach(o=>{ try{o.stop();}catch(e){} }),250); }
 // ---------- survival ----------
 const SV={w:0,mu:0,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,ui:0,hurtT:0,inv:{},fuel:0};
-function loadStats(sv){ setTimeout(()=>{ try{ applyArmorVis(); }catch(e){} },0);  const st=sv&&sv.st||{}; Object.assign(SV,{lvl:null,bleed:false,oh:0,pee:0,poo:0,w:0,mu:0,sn:null,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,fuel:0,ar:0,bed:null,hn:null,bl:null},st);   /* everything a world keeps is reset first: nothing comes along from the last world */ SV.inv=Object.assign({},st.inv||Object.assign({},modsKit()));   /* a new world: an empty bag (a mod's starting kit only) */
+function loadStats(sv){ setTimeout(()=>{ try{ applyArmorVis(); }catch(e){} },0);  const st=sv&&sv.st||{}; Object.assign(SV,{inf:0,infE:0,hpB:null,inj:null,turned:null,nests:null,alt:null,lvl:null,bleed:false,oh:0,pee:0,poo:0,w:0,mu:0,sn:null,hp:100,food:100,water:100,sta:100,air:10,dead:false,tired:false,fuel:0,ar:0,bed:null,hn:null,bl:null},st);   /* everything a world keeps is reset first: nothing comes along from the last world */ SV.inv=Object.assign({},st.inv||Object.assign({},modsKit()));   /* a new world: an empty bag (a mod's starting kit only) */
   if(st.apples!==undefined&&!st.inv) SV.inv[APPLE]=st.apples; delete SV.apples;
   if(!Array.isArray(st.hn)){ SV.hn=new Array(10).fill(0); HOT.forEach((m,k)=>{ if(m&&m!==REMOTE&&MATS[m]) SV.hn[k]=Math.min(bagCount(baseOf(m)),stackOf(baseOf(m))); }); }
   invChanged(); }
 function setMode(m){ GM=m; setTimeout(()=>{ try{ gmSync(); }catch(e){} },0); setTimeout(renderBar,0); if(m==='s'&&P.fly){ P.fly=false; P.vy=0; } $('#stats').hidden=m!=='s'; statsUI(true); syncHud(); }
 function statsUI(force){ if(GM!=='s') return; const now=performance.now(); if(!force&&now-SV.ui<150) return; SV.ui=now;
-  const els=document.querySelectorAll('#stats .st'), v=[SV.hp,SV.food,SV.water,SV.sta,SV.pee||0,SV.poo||0];
+  const els=document.querySelectorAll('#stats .st'), v=[SV.hp/hpMax()*100,SV.food,SV.water,SV.sta,SV.pee||0,SV.poo||0]; { const hs=els[0]; if(hs) hs.classList.toggle('buff',hpMax()>100); }
   els.forEach((e,i)=>{ e.querySelector('u').style.width=Math.max(0,Math.min(100,v[i])).toFixed(1)+'%'; if(i<4) e.classList.toggle('low',v[i]<20); else e.classList.toggle('full',v[i]>=85); });
 }
 function hurt(n,why,armorable){ if(GM!=='s'||SV.dead||n<=0) return; n*=MODR.dmg*(1-0.03*lvUp('hp')); if(n<=0) return; if(armorable&&SV.ar&&ARMOR[SV.ar]) n*=1-ARMOR[SV.ar].red;
@@ -6180,7 +6190,7 @@ function survivalTick(dt,mv,spr){
   if(SV.sta<2) SV.tired=true; else if(SV.sta>30) SV.tired=false;
   if(SV.bleed){ hurt(dt*0.55,'النزيف'); SV.bleedT=(SV.bleedT||0)-dt; if(SV.bleedT<=0){ SV.bleedT=20; toast('🩸 تنزف! استخدم باندج'); } }
   if(SV.food<=0||SV.water<=0) hurt(dt*1.2,SV.water<=0?'العطش':'الجوع');
-  else if(SV.food>60&&SV.water>60&&SV.hp<100&&!SV.bleed) SV.hp=Math.min(100,SV.hp+dt*0.6*(1+0.15*lvUp('hp')));   // a wound doesn't heal by itself
+  else if(SV.food>60&&SV.water>60&&SV.hp<100&&!SV.bleed) SV.hp=Math.min(hpMax(),SV.hp+dt*0.6*(1+0.15*lvUp('hp')));   // a wound doesn't heal by itself
   if(!V&&isWaterW(P.x,smoothY+EYE,P.z)){ SV.air-=dt; if(SV.air<0) hurt(dt*8,'الغرق'); } else SV.air=Math.min(10,SV.air+dt*4);
   statsUI();
   if(!V){ const cd=canDrink(); if(cd!==SV.cd){ SV.cd=cd; $('#bDrink').hidden=!cd||!coarse; } }
@@ -6191,7 +6201,7 @@ function eat(m){ if(GM!=='s'||SV.dead) return;
   if(!m||!MATS[m].food||!invHas(m,1)){ m=HOT[sel]&&MATS[HOT[sel]].food&&invHas(HOT[sel],1)?HOT[sel]:[STEAK,CHKC,MUT_C,BREAD,APPLE,BEEF,CHKR,MUT_R,ROTTEN].find(f=>invHas(f,1)); }
   if(!m){ toast('ما عندك أكل: اكسر أوراق الشجر للتفاح، أو اصطد خروف واطبخ لحمه'); return; }
   if(SV.food>=98){ invTake(m,1); SV.w=Math.min(1,SV.w+0.06); toast(`أكلت وأنت شبعان · وزنك يزيد (${shapeName(SV.w,SV.mu)})`); statsUI(true); return; }
-  invTake(m,1,true); SV.food=Math.min(100,SV.food+MATS[m].food); SV.poo=Math.min(100,(SV.poo||0)+MATS[m].food*0.25); SV.hp=Math.min(100,SV.hp+(m===MUT_C?10:3)); burst({type:'bandpass',freq:900,q:2,dur:.12,gain:.3}); setTimeout(()=>burst({type:'bandpass',freq:700,q:2,dur:.1,gain:.25}),150);
+  invTake(m,1,true); SV.food=Math.min(100,SV.food+MATS[m].food); SV.poo=Math.min(100,(SV.poo||0)+MATS[m].food*0.25); SV.hp=Math.min(hpMax(),SV.hp+(m===MUT_C?10:3)); burst({type:'bandpass',freq:900,q:2,dur:.12,gain:.3}); setTimeout(()=>burst({type:'bandpass',freq:700,q:2,dur:.1,gain:.25}),150);
   if(m===ROTTEN&&Math.random()<0.6){ SV.food=Math.max(0,SV.food-8); toast('اللحم المتعفن خرّب معدتك… جوعك زاد'); } else if((m===MUT_R||m===BEEF||m===CHKR)&&Math.random()<0.4){ SV.food=Math.max(0,SV.food-4); toast('أكلت لحمًا نيئًا… الأفضل تطبخه'); } else toast(`أكلت ${MATS[m].n} · باقي ${ar(invCount(m))}`); statsUI(true); }
 // the toilet: U anywhere (a toilet block is cleaner)
 function relieve(){ if(GM!=='s'||SV.dead) return; const p=SV.pee||0, q=SV.poo||0; if(p<15&&q<15){ toast('ما تحتاج الحمام الحين'); return; }
@@ -6946,7 +6956,7 @@ function spawnZombie(zt,x,y,z){ const md=zombieModel(zt), T=ZT[zt]; md.g.positio
   const m={...md,kind:'zombie',zt,hostile:true,x,y,z,yaw:Math.random()*6.28,vy:0,hp:T.hp,st:'wander',t:Math.random()*3,ph:Math.random()*6,flee:0,baaT:2+Math.random()*7,hurtT:0,kx:0,kz:0,atk:0,fuse:0,H:T.h,att:0,aT:0,twT:1+Math.random()*4,tw:0,side:0,sideT:0,sun:0,sunT:0,lunge:0,draw:0,lastSeen:0,seen:null,flinch:0};
   SHEEP.push(m); return m; }
 function zSky(x,y,z){ const cx=Math.floor(x/C), cz=Math.floor(z/C), t=topSolid(cx,cz); return t===null||y>=t*C-.4; }
-function zombieSpawner(sim){ const hostile=SHEEP.filter(m=>m.hostile).length, night=SUN.y<-.02, cap=night?14:8; if(hostile>=cap||GM!=='s') return;
+function zombieSpawner(sim){ const hostile=SHEEP.filter(m=>m.hostile).length, night=SUN.y<-.02, cap=(night?14:8)+nestCapBonus(); if(hostile>=cap) return;
   const a=Math.random()*6.283, d=16+Math.random()*24, x=P.x+Math.cos(a)*d, z=P.z+Math.sin(a)*d;
   if(!chunkAt(Math.floor(x/C),Math.floor(z/C))||!inSim(x,z)||nearTorch(x,z)) return;
   // dark places first: try a floor near your height that has a roof over it
@@ -6991,7 +7001,7 @@ function zMove(m,spd,dt){ const T=ZT[m.zt]; let moving=false;
   return moving; }
 function zTick(m,dt){ const T=ZT[m.zt]; m.t-=dt; m.hurtT=Math.max(0,m.hurtT-dt); m.atk=Math.max(0,m.atk-dt); m.sideT-=dt; if(m.sideT<=0) m.side*=Math.max(0,1-dt*4); m.flinch=Math.max(0,m.flinch-dt*4);
   m.sunT-=dt; if(m.sunT<=0){ m.sunT=.6; m.sun=SUN.y>.06&&zSky(m.x,m.y+1,m.z)?1:0; }
-  const dx=P.x-m.x, dz=P.z-m.z, dy=P.y-m.y, d=Math.hypot(dx,dz), alive=GM==='s'&&!SV.dead&&!V;
+  const dx=P.x-m.x, dz=P.z-m.z, dy=P.y-m.y, d=Math.hypot(dx,dz), alive=!SV.dead&&!V&&!INF.turning;
   // seeing: short sight in the sun, long in the dark; they also hear guns
   m.losT=(m.losT||0)-dt; if(m.losT<=0&&alive&&d<T.see) m.los=zLOS(m);
   const see=alive&&d<(m.sun?7:T.see)&&Math.abs(dy)<8&&(d<4||m.los||m.lastSeen>0);
@@ -7107,7 +7117,7 @@ function mobSpawner(dt){ mobSpawnT-=dt; if(mobSpawnT>0||busy) return; mobSpawnT=
   const ch=sim[Math.random()*sim.length|0], x=(ch.x0+Math.random()*CS)*C, z=(ch.z0+Math.random()*CS)*C, d=Math.hypot(x-P.x,z-P.z); if(d<12) return;
   { const vc=SHEEP.filter(m=>m.kind==='villager').length; if(vc<4&&SUN.y>-.02&&Math.random()<.15){ const n=1+(Math.random()*3|0), pf=Math.random()<.15?'trader':null; for(let i=0;i<n;i++) spawnVillager(x+(Math.random()-.5)*5,z+(Math.random()-.5)*5,pf||undefined); return; } }
   if(passive<capP&&Math.random()<.5) spawnMob(['sheep','sheep','cow','cow','chicken'][Math.random()*5|0],x,z);
-  if(GM==='s') zombieSpawner(sim); }
+  zombieSpawner(sim); }
 // mobs belong to their chunk: when it unloads they go with it
 function mobsUnloadChunk(ch){ for(const m of [...SHEEP]){ if(m.x>=ch.x0*C&&m.x<(ch.x0+CS)*C&&m.z>=ch.z0*C&&m.z<(ch.z0+CS)*C) removeMob(m); } }
 function hostileAI(m,dt){ const dx=P.x-m.x, dz=P.z-m.z, d=Math.hypot(dx,dz), see=GM==='s'&&!SV.dead&&!V&&d<20;
@@ -7244,7 +7254,7 @@ function vHead(){ const v=vOpen; if(!v) return; const L=vLevel(v); $('#vcName').
   btn('👋 سلام',ask('سلام')); btn('❓ وش تسوي؟',ask('وش تسوي؟')); btn('🤝 نتصاحب؟',ask('نتصاحب؟')); btn('🛒 تجارة',ask('تجارة'));
   btn('🎁 هدية',()=>{ vLog('خذ هذي هدية','p'); vGift(v); }); if(v.fr>=50) btn(v.follow?'✋ خلك هنا':'🚶 تعال معي',ask(v.follow?'خلك هنا':'تعال معي')); btn('💡 نصيحة',ask('ساعدني')); }
 function vShowTrades(v){ const box=$('#vcTr'); if(!box) return; const P_=VPROF[v.prof]; box.innerHTML=''; if(!P_.tr){ box.hidden=true; return; } box.hidden=false;
-  for(const t of [P_.tr,P_.tr2,P_.tr3]){ if(!t) continue; const b=document.createElement('button'); b.type='button'; const ok=GM==='s'&&vHasAll(t[0]); b.className=ok?'ok':'';
+  for(const t of [P_.tr,P_.tr2,P_.tr3,...(P_.trx||[])]){ if(!t) continue; const b=document.createElement('button'); b.type='button'; const ok=GM==='s'&&vHasAll(t[0]); b.className=ok?'ok':'';
     const ic=([m])=>m==='cubes'?'':`<i style="${iconStyle(m)}"></i>`; b.innerHTML=`<span>${t[0].map(x=>ic(x)+vItemName(x)).join(' + ')}</span><em>⬅</em><span>${t[1].map(x=>ic(x)+vItemName(x)).join(' + ')}</span>`; b.onclick=()=>vTrade(v,t); box.appendChild(b); } }
 function openVill(v){ vEnsureUI(); if(v.flee>0&&v.fr<20){ vSay(v,'ابعد عني!','no'); return; } vOpen=v; v.talk=true; $('#vcLog').innerHTML=''; $('#vcTr').hidden=true; vHead(); $('#vChat').hidden=false; keys.clear(); mineHeld=false;
   if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){}
@@ -7405,7 +7415,7 @@ function save(){ if(CUR&&started) try{ saveIcon(); }catch(e){}
     let p=[P.x,P.y,P.z,P.yaw,P.pitch];
     if(V){ const s=seatTop(V); p=[s[0],s[1],s[2],V.yaw,-0.2]; }
     const jid=jourOK()&&NET.role!=='client'?Date.now().toString(36)+Math.random().toString(36).slice(2,6):'';
-    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,jid,at:Date.now(),seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,gn:{mg:GUN.mags,ld:GUN.loaded,md:GUN.mode,rs:GUN.rsel,at:GUN.att,du:GUN.du},tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:(GM==='s'||SV.inv)?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null,bleed:!!SV.bleed,oh:SV.oh||0}:null,cs:CHESTS}));
+    localStorage.setItem('qitaa-w-'+CUR.id,JSON.stringify({v:5,jid,at:Date.now(),seed,wm:{gv:CUR.gv,gr:CUR.gr|0,size:CUR.size,sp:CUR.sp||null,bv:CUR.bv|0,lb:CUR.lb|0},go:[GOX,GOZ],edits:[...edits],vs,lk:LINKS.map(L=>[vehicles.indexOf(L.a),vehicles.indexOf(L.b),L.ia,L.ib,+L.g.toFixed(3)]),p,hot:HOT.slice(),rem:REMLINK,sel,gn:{mg:GUN.mags,ld:GUN.loaded,md:GUN.mode,rs:GUN.rsel,at:GUN.att,du:GUN.du},tr:saveTracks(),wr:saveWires(),el:window.__saveElec?__saveElec():null,st:(GM==='s'||SV.inv)?{pee:SV.pee||0,poo:SV.poo||0,hp:SV.hp,food:SV.food,water:SV.water,sta:SV.sta,inv:SV.inv,fuel:SV.fuel,w:SV.w,mu:SV.mu,ar:SV.ar||0,bed:SV.bed||null,hn:hn().slice(),bl:SV.bl||null,lvl:SV.lvl||null,bleed:!!SV.bleed,oh:SV.oh||0,inf:SV.inf||0,infE:SV.infE||0,hpB:SV.hpB||null,inj:SV.inj||null,turned:SV.turned||null,nests:SV.nests||null,alt:SV.alt||null}:null,cs:CHESTS}));
     CUR.t=Date.now(); saveWL(); if(jid) jourRotate(jid);
   }catch(e){ console.warn('save',e); }
 }
@@ -7831,7 +7841,7 @@ function bleedStart(){ SV.bleed=true; SV.bleedT=20; toast('🩸 تنزف! دمك
 function bleedUI(){ let b=document.getElementById('bleedB'); if(!b){ b=document.createElement('div'); b.id='bleedB'; b.innerHTML='<i></i><span>نزيف</span>'; document.body.appendChild(b); } b.hidden=!(GM==='s'&&SV.bleed&&!SV.dead&&state==='play'); }
 setInterval(()=>{ try{ bleedUI(); }catch(e){} },500);
 function useMed(m){ if(GM!=='s'||SV.dead) return; if(!invHas(m,1)) return; const k=MATS[m].med;
-  if(k==='band'){ if(!SV.bleed&&SV.hp>=100){ toast('ما تنزف ودمك كامل، خلّ الباندج لوقته'); return; } invTake(m,1,true); const was=SV.bleed; SV.bleed=false; SV.hp=Math.min(100,SV.hp+10); toast(was?'🩹 وقف النزيف · دمك زاد 10%':'🩹 دمك زاد 10%'); }
+  if(k==='band'){ if(!SV.bleed&&SV.hp>=100){ toast('ما تنزف ودمك كامل، خلّ الباندج لوقته'); return; } invTake(m,1,true); const was=SV.bleed; SV.bleed=false; SV.hp=Math.min(hpMax(),SV.hp+10); toast(was?'🩹 وقف النزيف · دمك زاد 10%':'🩹 دمك زاد 10%'); }
   else if(k==='syr'){ if(SV.hp>=100&&(SV.oh||0)>=30){ toast('دمك في أعلى شي يقدر يوصله'); return; } invTake(m,1,true); SV.bleed=false; SV.hp=100; SV.oh=Math.min(30,(SV.oh||0)+10); toast('💉 دمك تعبّى 100% · وعندك حماية زيادة'); }
   try{ tone({f0:420,f1:700,dur:.18,gain:.12,type:'triangle'}); }catch(e){} statsUI(true); bleedUI(); }
 // making them from fiber (like Rust: from what you carry, no grid)
@@ -8511,7 +8521,7 @@ function netPeersFrame(dt){ const box=$('#netLbl'); box.hidden=!(state==='play'&
     if(veh){ p.av.legL.rotation.x=p.av.legR.rotation.x=Math.PI/2; } else { p.av.legL.rotation.x=Math.sin(p.ph)*a; p.av.legR.rotation.x=-Math.sin(p.ph)*a; p.av.armL.rotation.x=-Math.sin(p.ph)*a*.8; p.av.armR.rotation.x=Math.sin(p.ph)*a*.8-((p.sw||0)>0?Math.sin(p.sw/.25*Math.PI)*1.2:0); }
     if(p.sw>0) p.sw-=dt;
     if(p.tag){ _nv.set(c[0],c[1]+(veh?.9:2.05),c[2]).project(camera); const vis=_nv.z<1&&Math.abs(_nv.x)<1.1&&Math.abs(_nv.y)<1.1&&camera.position.distanceTo(r.position)<64; p.tag.style.display=vis?'':'none'; if(vis) p.tag.style.transform=`translate(${((_nv.x+1)/2*innerWidth).toFixed(1)}px,${((1-_nv.y)/2*innerHeight).toFixed(1)}px) translate(-50%,-100%)`; } } }
-function netMyState(){ const p=V?V.pos:P, [gx,gz]=[p.x+jmOX(),p.z+jmOZ()]; return [+gx.toFixed(2),+(V?p.y+1.2:P.y).toFixed(2),+gz.toFixed(2),+((V?V.yaw:P.yaw)).toFixed(3),+P.pitch.toFixed(2),V?(V.nid||1):0,swing>0.2?1:0]; }
+function netMyState(){ const p=V?V.pos:P, [gx,gz]=[p.x+jmOX(),p.z+jmOZ()]; return [+gx.toFixed(2),+(V?p.y+1.2:P.y).toFixed(2),+gz.toFixed(2),+((V?V.yaw:P.yaw)).toFixed(3),+P.pitch.toFixed(2),V?(V.nid||1):0,swing>0.2?1:0,Math.round(SV.inf||0)]; }
 // ---- per frame (runs even with the menu open, the host keeps serving)
 function netFrame(dt){ if(dt>0) NET.fps=(NET.fps||60)*.98+Math.min(240,1/dt)*.02; if(!NET.on) return; netFlushOps(); NET.sendT-=dt; if(NET.mig) return;
   if(NET.role==='host'){ NET.hrT=(NET.hrT||0)-dt; if(NET.hrT<=0){ NET.hrT=15; netHeirsPush(); } } else if(NET.role==='client'){ NET.cpT=(NET.cpT||0)-dt; if(NET.cpT<=0){ NET.cpT=30; netSend(0,{t:'cp',cap:netCap()}); } }
@@ -8572,13 +8582,13 @@ function netOnHostEv(ev){ if(NET.role!=='host') return;
     const pp=V?V.pos:P;
     netSend(ev.from,{t:'welcome',id:ev.from,w:netWorldInfo(),go:[GOX,GOZ],edits:[...edits],tm:ENV.t,wx:ENV.cur,spawn:[pp.x+jmOX(),P.y,pp.z+jmOZ()],claims:netClaimsList(),
       wr:saveWires(), el:window.__saveElec?__saveElec():null, vs:vehicles.map(vPack),
-      players:[...(window.__HL?[]:[{id:0,name:netNick(),char:settings.char,s:netMyState()}]),...[...NET.peers.values()].filter(q=>q.ok&&q.id!==ev.from).map(q=>({id:q.id,name:q.name,char:q.char,s:q.s}))]});
+      players:[...(window.__HL?[]:[{id:0,name:netNick(),char:myChar(),s:netMyState()}]),...[...NET.peers.values()].filter(q=>q.ok&&q.id!==ev.from).map(q=>({id:q.id,name:q.name,char:q.char,s:q.s}))]});
     if(d.reclaim&&NET.interim&&netCanStart(p.uid)){ p.reclaim=true; netSys('🖥 السيرفر الأصلي رجع، نسلّمه اللعبة…'); netHostUI(); return; }
     netAll({t:'pj',id:ev.from,name:p.name,char:p.char},ev.from); netSys(`${p.name} دخل اللعبة`); netHostUI(); netHeirsPush(); return; }
   if(d.t==='cp'){ p.cap=netCapClean(d.cap); return; }
   if(d.t==='handback'&&p.reclaim){ migHandback(); return; }
   if(p.reclaim) return;
-  if(d.t==='st'&&Array.isArray(d.s)){ const s7=d.s.slice(0,7).map(Number); if(!falconRef(p,s7)) return; netStIn(p,s7); if(d.s[6]) p.sw=.25; netAll({t:'st',id:p.id,s:p.s},p.id); return; }
+  if(d.t==='st'&&Array.isArray(d.s)){ const s7=d.s.slice(0,8).map(Number); if(!falconRef(p,s7)) return; netStIn(p,s7); if(d.s[6]) p.sw=.25; netAll({t:'st',id:p.id,s:p.s},p.id); return; }
   if(d.t==='ops'&&Array.isArray(d.ops)){ const ops=d.ops.slice(0,4000); netApplyOps(ops); netAll({t:'ops',ops,from:p.id},p.id); return; }
   if(d.t==='vp'){ vPoseIn(d); netAll(d,p.id); return; }
   if(d.t==='vc'&&typeof d.d==='string'&&d.d.length<20000){ const m={t:'vc',id:p.id,d:d.d,r:d.r?1:0,ch:d.ch|0}; netAll(m,p.id); try{ vcIn(p.id,m); }catch(e){} return; }
@@ -8595,7 +8605,7 @@ async function netJoin(addr,pass){ if(!netCan()){ toast('اللعب عبر ال�
   try{ const r=await NETX.join(addr); if(!r||!r.ok){ $('#nStat').textContent='ما قدرت أتصل: '+(r&&r.err||'العنوان ما يرد'); return; } }catch(e){ $('#nStat').textContent='ما قدرت أتصل: '+e.message; return; }
   Object.assign(NET,{on:true,role:'client',id:-1,joinTo:addr}); NET.peers.clear(); NET.pend.clear(); NET.ops=[];
   let tok=''; try{ const T=window.TVDESK&&window.TVDESK.ps; if(T&&T.idToken){ const r=await T.idToken(); if(r&&r.ok) tok=r.v; } }catch(e){}
-  netSend(0,{t:'hello',name:netNick(),char:settings.char,ver:NET_VER,proto:NET_PROTO,pass:pass||'',tok,cap:netCap(),mig:NET.mig?1:0});
+  netSend(0,{t:'hello',name:netNick(),char:myChar(),ver:NET_VER,proto:NET_PROTO,pass:pass||'',tok,cap:netCap(),mig:NET.mig?1:0});
   $('#nStat').textContent='اتصلت، جارٍ استلام العالم…'; }
 function netLeave(why){ if(NET.role!=='client') return; clearInterval(NET.migT); NET.mig=null; NET.hr=null; NET.reclaim=false; migBar(''); try{ NETX.leave(); }catch(e){} for(const p of NET.peers.values()) netPeerDrop(p); NET.peers.clear(); NET.on=false; NET.role=null; NET.pend.clear();
   if(started&&CUR&&CUR.mp){ try{ save(); }catch(e){} started=false; CUR=null; loadedId=null; hornOff(); try{ MS.go('top',true); menu3D(true); }catch(e){} curPanel=''; openMenu(); show('#pNet'); menuMode(); $('#stats').hidden=true; }
@@ -8608,7 +8618,7 @@ function netOnClientEv(ev){ if(NET.role!=='client') return;
   if(d.t==='hr'){ NET.hr=d; return; }
   if(d.t==='end'){ NET.hr=null; netLeave(String(d.why||'صاحب اللعبة قفلها').slice(0,120)); return; }
   if(d.t==='mig2'){ migStart('back'); return; }
-  if(d.t==='st'){ let p=NET.peers.get(d.id); if(!p) return; netStIn(p,(d.s||[]).slice(0,7).map(Number)); if(d.s&&d.s[6]) p.sw=.25; return; }
+  if(d.t==='st'){ let p=NET.peers.get(d.id); if(!p) return; netStIn(p,(d.s||[]).slice(0,8).map(Number)); if(d.s&&d.s[6]) p.sw=.25; return; }
   if(d.t==='pj'){ NET.peers.set(d.id,{id:d.id,name:String(d.name||'لاعب').slice(0,20),char:d.char,ok:true}); netSys(`${String(d.name).slice(0,20)} دخل اللعبة`); return; }
   if(d.t==='pl'){ const p=NET.peers.get(d.id); if(p){ netPeerDrop(p); NET.peers.delete(d.id); netSys(`${p.name} طلع`); } return; }
   if(d.t==='ops'&&Array.isArray(d.ops)){ if(started) netApplyOps(d.ops); else for(const op of d.ops) if(Array.isArray(op)){ if(NET_NOPOS.has(op[0])) (NET.pend0=NET.pend0||[]).push(op); else netPend(op[1],op[3],op); } return; }
@@ -8670,7 +8680,7 @@ async function migStep(){ const M=NET.mig; if(!M){ clearInterval(NET.migT); retu
     // otherwise: join whoever hosts the code now
     if(M.rank!==0||M.hostTried){ const r=await NETX.join(M.code,9000).catch(e=>({ok:false})); if(NET.mig!==M) return;
       if(r&&r.ok){ M.joined=true; let tok=''; try{ const T=window.TVDESK&&window.TVDESK.ps; if(T&&T.idToken){ const q=await T.idToken(); if(q&&q.ok) tok=q.v; } }catch(e){}
-        netSend(0,{t:'hello',name:netNick(),char:settings.char,ver:NET_VER,proto:NET_PROTO,pass:M.H.pass||'',tok,cap:netCap(),mig:1}); M.wait=performance.now(); return; } }
+        netSend(0,{t:'hello',name:netNick(),char:myChar(),ver:NET_VER,proto:NET_PROTO,pass:M.H.pass||'',tok,cap:netCap(),mig:1}); M.wait=performance.now(); return; } }
   }finally{ if(NET.mig===M) M.busy=!!M.joined; } }
 // this player becomes the host: same code, same world (its own live copy)
 function migPromote(r){ const M=NET.mig, H=M.H; clearInterval(NET.migT); NET.mig=null;
@@ -8701,7 +8711,7 @@ function migHandback(){ if(NET.role!=='host') return; netSys('🖥 نرجّع ا
 async function srvReclaim(code){ NET.reclaim=true; const r=await NETX.join(code,15000).catch(e=>({ok:false})); if(!r||!r.ok){ NET.reclaim=false; return false; }
   Object.assign(NET,{on:true,role:'client',id:-1,joinTo:code}); NET.peers.clear();
   let tok=''; try{ const T=window.TVDESK&&window.TVDESK.ps; if(T&&T.idToken){ const q=await T.idToken(); if(q&&q.ok) tok=q.v; } }catch(e){}
-  netSend(0,{t:'hello',name:netNick(),char:settings.char,ver:NET_VER,proto:NET_PROTO,pass:'',tok,cap:netCap(),reclaim:1}); console.log('[server] reclaiming the world from the stand-in host'); return true; }
+  netSend(0,{t:'hello',name:netNick(),char:myChar(),ver:NET_VER,proto:NET_PROTO,pass:'',tok,cap:netCap(),reclaim:1}); console.log('[server] reclaiming the world from the stand-in host'); return true; }
 function srvReclaimFail(){ NET.reclaim=false; NET.on=false; NET.role=null; }
 function srvReclaimMerge(d){ try{ const key='qitaa-w-'+CUR.id; const sv=JSON.parse(localStorage.getItem(key)||'null')||{v:5,seed:CUR.seed};
     const go=sv.go||[0,0], dgo=d.go||[0,0];
@@ -13286,13 +13296,13 @@ const DGN_DEF=[
 ];
 // what the chests hold
 const DG_LOOT=()=>{ const I=n=>MCI(n), k=(n,a,b,w)=>[I(n),a,b,w];
-  return {war:[[INGOT,1,4,4],[COAL,2,6,3],[HELM,1,1,1],k('سلك كهرباء',2,6,1),[CRYS,1,1,1],k('بارود',2,5,2),k('Glock 17',1,1,1),k('AK-47',1,1,.6),k('M4A1',1,1,.5),k('9×19 ملم',8,20,2),k('7.62×39 ملم',10,25,2),k('5.56×45 ملم',10,25,2),k('منظار نقطة حمراء',1,1,.6),k('مقبض عمودي',1,1,.6),k('كاتم صوت',1,1,.3),k('مخزن ممتد',1,1,.5)],
+  return {war:[k('رأس حقن',1,2,1.2),k('مصل أحمر',1,1,1),[INGOT,1,4,4],[COAL,2,6,3],[HELM,1,1,1],k('سلك كهرباء',2,6,1),[CRYS,1,1,1],k('بارود',2,5,2),k('Glock 17',1,1,1),k('AK-47',1,1,.6),k('M4A1',1,1,.5),k('9×19 ملم',8,20,2),k('7.62×39 ملم',10,25,2),k('5.56×45 ملم',10,25,2),k('منظار نقطة حمراء',1,1,.6),k('مقبض عمودي',1,1,.6),k('كاتم صوت',1,1,.3),k('مخزن ممتد',1,1,.5)],
     keep:[[INGOT,2,5,4],[COAL,3,8,3],[7,4,10,2],[DIAM,1,2,1],k('سبيكة ذهب',1,3,2)],
     temple:[[DIAM,1,3,3],k('سبيكة ذهب',2,5,3),k('سبيكة نحاس',2,5,3),[CRYS,1,1,1],k('زمرد',1,3,2)],
-    crypt:[[INGOT,1,3,3],[COAL,2,6,3],[DIAM,1,2,2],[CRYS,1,1,1],k('عظمة',2,6,2)],
+    crypt:[k('رأس حقن',1,2,1.5),k('مصل أحمر',1,1,1.5),k('مصل أصفر',1,1,.5),[INGOT,1,3,3],[COAL,2,6,3],[DIAM,1,2,2],[CRYS,1,1,1],k('عظمة',2,6,2)],
     mine:[[DIAM,2,4,3],[INGOT,3,6,4],[COAL,4,10,4],k('سبيكة نحاس',2,6,3)],
     magic:[[CRYS,1,2,3],[DIAM,1,3,2],[OBSID,2,4,2],k('شظية أميثيست',2,5,2)],
-    lab:[k('بطارية صغيرة',1,2,2),k('سلك كهرباء',4,10,3),[INGOT,2,5,3],k('سبيكة نحاس',2,6,3),[CRYS,1,1,1]]}; };
+    lab:[k('رأس حقن',1,3,3),k('مصل أحمر',1,2,3),k('مصل أصفر',1,1,1.4),k('مصل أخضر',1,1,.7),k('جهاز الحقن',1,1,.5),k('بطارية صغيرة',1,2,2),k('سلك كهرباء',4,10,3),[INGOT,2,5,3],k('سبيكة نحاس',2,6,3),[CRYS,1,1,1]]}; };
 function dgLoot(kind,sd){ const T=(DG_LOOT()[kind]||[]).filter(e=>e[0]&&MATS[e[0]]), r=mulberry(sd>>>0), out={}, tot=T.reduce((a,e)=>a+e[3],0); if(!tot) return out;
   const n=3+(r()*3|0); for(let i=0;i<n;i++){ let q=r()*tot; for(const e of T){ q-=e[3]; if(q<=0){ out[e[0]]=(out[e[0]]||0)+e[1]+(r()*(e[2]-e[1]+1)|0); break; } } } return out; }
 // ---- designs. A design is kept in 20 cm cells (one cell = the game's smallest block): a key per cell → the block's kind.
@@ -16218,5 +16228,285 @@ addEventListener('keydown',e=>{ if(e.code==='KeyP'&&e.ctrlKey&&state==='play'&&C
       const Z=devLoad(ZC_LS), n=Z&&Array.isArray(Z.edits)?Z.edits.length:0;
       box.innerHTML=`<h4>🧟 خريطة المدينة</h4><p class="hint">تفتح نسخة من الجزيرة بوضع الإبداع، تبني المباني والطرق بالبناء العادي، وتحفظ بزر «احفظ الخريطة» فوق (أو Ctrl+P). اللي تحفظه يطلع لكل اللاعبين بعد ما تنشر النسخة الأساسية. محفوظ الحين: ${ar(n)} قطعة.</p><button class="dhBtn pri" data-zc>افتح الخريطة للتعديل</button>`;
       box.querySelector('[data-zc]').onclick=()=>zcEditOpen(); const host=C2.querySelector('.evBox')&&C2.querySelector('.evBox').parentNode||C2; host.appendChild(box); } return r; }; }
+
+
+// ================= 00.01.11: ZOMBIES & INFECTION (نظام الزومبي والعدوى) =================
+// As agreed with the project owner (see the design note): five zombie levels that follow the player's level (by chance,
+// never a hard rule); nests that grow a level each in-game day (to 5), each spreading its danger 10 chunks around (+2
+// per level) with more and stronger zombies; zombies keep to the dark and shun bright light; a bite infects (5–15% by
+// the zombie's level) and the infection then climbs 1% a minute through five stages to the turn; the injector (kept,
+// reusable) takes single-use needle heads (they break, and you keep the broken one) and up to three serums at once:
+// red 5%, yellow 10% + health up to 135% for an hour, green 20% + thirst, hunger and stamina full; mixed, the cures add
+// up and the extras drop to +10% health / +35% each. The turn: the old character becomes a zombie that stays in the
+// world, its things go to a grave (not its clothes), and a new character carries on at the same level. On the hardest
+// difficulty zombies climb on each other to get over a wall (up to 10 m).
+const INJ=MCI('جهاز الحقن'), NEEDLE=MCI('رأس حقن'), NEEDLEX=MCI('رأس حقن مكسور'), SERUM={r:MCI('مصل أحمر'),y:MCI('مصل أصفر'),g:MCI('مصل أخضر')};
+const SER_N={r:'الأحمر',y:'الأصفر',g:'الأخضر'}, SER_C={r:'#d8323a',y:'#f2c62e',g:'#3ec85a'}, SER_CURE={r:5,y:10,g:20};
+const INF={turning:false,stage:0,tw:{t:3,a:0,x:0,y:0},flash:0};
+{ const b=stackOf; stackOf=function(m){ return m===INJ?1:b(m); }; }
+LVUP.push(['end','التحمل','تقاوم العدوى وقت أطول قبل ما تتحول (10 ثواني لكل نقطة)']);
+// ---------- the character this world plays as (after a turn: the new one) ----------
+function myChar(){ return (SV&&SV.alt&&typeof SV.alt==='object')?SV.alt:settings.char; }
+// ---------- health above 100% (yellow serum) ----------
+function hpMax(){ const b=SV&&SV.hpB; return b&&b.t>0?b.m:100; }
+// ---------- zombie levels ----------
+const ZL_W=[60,25,10,4,1];
+function plBand(){ let lv=1; try{ lv=lvState().lv||1; }catch(e){} return lv<20?1:lv<40?2:lv<60?3:lv<80?4:5; }
+function zLevelPick(shift){ const t=Math.max(1,Math.min(5,plBand()+(shift|0))); let tot=0; const w=[1,2,3,4,5].map(k=>{ const v=ZL_W[Math.abs(k-t)]; tot+=v; return v; }); let r=Math.random()*tot; for(let k=0;k<5;k++){ r-=w[k]; if(r<=0) return k+1; } return t; }
+const ZL_EYE=[0xd8c050,0xe89a30,0xf06a2a,0xff3a2a,0xff1040];
+function zLevelApply(m,L,boost){ m.zl=L; const k=1+.45*(L-1); m.hp*=k*(boost||1); m.zdm=(1+.25*(L-1))*(boost||1); m.zsp=1+.06*(L-1); m.zinf=5+2.5*(L-1);
+  try{ m.g.scale.setScalar(1+.035*(L-1)); if(m.hb&&m.head){ const hs=m.hb.geometry.parameters.width||.42, mt=new THREE.MeshBasicMaterial({color:ZL_EYE[L-1]});
+    for(const sx of [-1,1]){ const e=new THREE.Mesh(boxG(hs*.13,hs*.08,.012),mt); e.position.set(sx*hs*.22,m.hb.position.y+hs*.12,-hs/2-.008); m.head.add(e); } } }catch(e){} }
+{ const base=spawnZombie; spawnZombie=function(zt,x,y,z){ const m=base.apply(this,arguments); try{ if(m&&!m.zl){ const N=nestAt(x,z); zLevelApply(m,zLevelPick(N?Math.floor((N.lv-1)/2):0),N?1+.1*(N.lv-1):1); } }catch(e){ console.warn('zlevel',e); } return m; }; }
+// the zombie whose turn it is (its bite, its strength)
+let ZCUR=null;
+{ const base=zTick; zTick=function(m,dt){ ZCUR=m; const calm=m.calm>0; if(calm){ m.calm-=dt; if(m.st==='chase') m.st='wander'; m.lastSeen=0; m.seen=null; INF.turning=true; }
+    try{ return base.apply(this,arguments); } finally{ ZCUR=null; if(calm) INF.turning=false; } }; }
+// dying for another reason ends that life's infection too (the turn is its own ending)
+{ const base=respawn; respawn=function(){ const r=base.apply(this,arguments); if(!INF.turning){ SV.inf=0; SV.infE=0; INF.stage=0; try{ infUI(true); }catch(e){} } return r; }; }
+{ const base=hurt; hurt=function(n,why,armorable){ const m=ZCUR;
+    if(m&&m.zt&&ZT[m.zt]&&why===ZT[m.zt].n){ n*=m.zdm||1; infBite(m); }   // a zombie's own blow is a bite: it infects in every mode
+    return base.call(this,n,why,armorable); }; }
+// faster zombies at higher levels
+{ const base=zMove; zMove=function(m,spd,dt){ if(m.zsp&&spd>0) spd*=m.zsp; if(zLight(m)&&spd>0){ if(m.st==='chase') spd*=.65; } if(zClimb(m,dt)) return true; return base.call(this,m,spd,dt); }; }
+// ---------- light: zombies keep out of bright light ----------
+function zLight(m){ m.ltT=(m.ltT||0)-1; if(m.ltT<=0){ m.ltT=20; m.lit=nearTorch(m.x,m.z,7); } return m.lit; }
+{ const base=zMove; zMove=function(m,spd,dt){ if(spd>0&&m.st!=='chase'){ const yaw=m.yaw+m.side, nx=m.x-Math.sin(yaw)*.9, nz=m.z-Math.cos(yaw)*.9;
+      if(!m.lit&&nearTorch(nx,nz,6.5)){ m.yaw+=Math.PI*(.6+Math.random()*.6); m.st='wander'; m.t=1.5; return false; } }
+    return base.call(this,m,spd,dt); }; }
+// ---------- nests: levels (one per in-game day, to 5), influence 10 chunks (+2 a level) ----------
+function nestBook(){ if(!SV.nests||typeof SV.nests!=='object') SV.nests={}; return SV.nests; }
+function nestLv(rec){ return Math.max(1,Math.min(5,1+Math.max(0,worldDay()-(rec.born|0)))); }
+function nestR(lv){ return (10+2*(lv-1))*CHM; }
+function nestAt(x,z){ let best=null; const bk=nestBook(); for(const k in bk){ const r=bk[k], lv=nestLv(r), d=Math.hypot(r.x-x,r.z-z); if(d<=nestR(lv)&&(!best||lv>best.lv||(lv===best.lv&&d<best.d))) best={k,lv,d,r}; } return best; }
+function nestCapBonus(){ const N=nestAt(P.x,P.z); return N?3+N.lv*2:0; }
+{ const base=nestScan; nestScan=function(){ const r=base.apply(this,arguments); const bk=nestBook();
+    for(const [k,n] of NESTS){ if(n.dead){ if(bk[k]){ delete bk[k]; } continue; } if(!bk[k]&&B(n.b.id)===n.b){ bk[k]={x:(n.b.x+n.b.s/2)*C,y:n.b.y*C,z:(n.b.z+n.b.s/2)*C,born:worldDay()}; } }
+    return r; }; }
+// near a nest the spawner tries more often (more zombies, and its own levels)
+{ const base=zombieSpawner; zombieSpawner=function(sim){ base.call(this,sim); const N=nestAt(P.x,P.z); if(N){ for(let i=0;i<N.lv;i++) if(Math.random()<.5) base.call(this,sim); } }; }
+// what it does to the place: darker, a red haze toward the heart; and you know its level when you are close
+function nestFx(dt){ const N=nestAt(P.x,P.z); let el=document.getElementById('nestFx'); if(!el){ el=document.createElement('div'); el.id='nestFx'; document.body.appendChild(el); }
+  const k=N&&state==='play'?Math.max(0,1-N.d/nestR(N.lv))*(.35+.13*N.lv):0; el.style.opacity=k.toFixed(3);
+  if(N&&N.d<45&&state==='play'){ if(nestFx.k!==N.k+N.lv){ nestFx.k=N.k+N.lv; toast(`💀 عش زومبي قريب · المستوى ${N.lv}`+(N.lv<5?' · يكبر كل يوم':' · أقصى مستوى')); } } else if(!N) nestFx.k=null; }
+// ---------- infection ----------
+function infStage(v){ return v<=0?0:Math.min(5,Math.ceil(v/20)); }
+function infBite(m){ if(SV.dead||INF.turning) return; const add=m.zinf||5, was=SV.inf||0; SV.inf=Math.min(100,was+add); infUI(true);
+  INF.flash=1; if(was<=0) toast(`🦠 انعضّيت! صرت مصاب بالعدوى ${Math.round(SV.inf)}% · عالجها بجهاز الحقن والمصل`);
+  try{ tone({f0:90,f1:60,dur:.35,gain:.18,type:'sawtooth'}); }catch(e){} }
+function infTick(dt){ if(state!=='play'||busy||SV.dead||INF.turning) return; dt=Math.min(dt,.1);
+  if(SV.hpB&&SV.hpB.t>0){ SV.hpB.t-=dt; if(SV.hpB.t<=0){ SV.hpB=null; if(SV.hp>100) SV.hp=100; toast('انتهى مفعول زيادة الصحة'); statsUI(true); } }
+  if((SV.inf||0)>0){ SV.inf=Math.min(100,SV.inf+dt/60);
+    if(SV.inf>=100){ SV.infE=(SV.infE||0)+dt; if(SV.infE>=10*lvUp('end')) infTurn(); } else SV.infE=0; }
+  infUI(); infFx(dt); }
+function infUI(force){ let b=document.getElementById('infB'); if(!b){ b=document.createElement('div'); b.id='infB'; b.innerHTML='<i>☣</i><div><b></b><u><s></s></u></div>'; document.body.appendChild(b); }
+  const v=SV.inf||0, st=infStage(v), on=v>0&&state==='play'&&!SV.dead; b.hidden=!on; if(!on) return;
+  const now=performance.now(); if(!force&&now-(infUI.t||0)<250) return; infUI.t=now;
+  b.className='st'+st; b.querySelector('b').textContent=`العدوى ${v<1?v.toFixed(1):Math.floor(v)}% · المرحلة ${['','الأولى','الثانية','الثالثة','الرابعة','الخامسة'][st]}`; b.querySelector('s').style.width=Math.min(100,v).toFixed(1)+'%';
+  if(st!==INF.stage){ if(st>INF.stage&&INF.stage>0) toast(st>=4?`☣ العدوى وصلت المرحلة ${['','الأولى','الثانية','الثالثة','الرابعة','الخامسة'][st]} · عيونك بدت تحمر`:`☣ العدوى وصلت المرحلة ${['','الأولى','الثانية','الثالثة','الرابعة','الخامسة'][st]}`); INF.stage=st; } }
+// the symptoms: from 61% the eyes redden and twitch, worse with every percent; the last 5% are violent
+function infFx(dt){ const v=SV.inf||0; let el=document.getElementById('infFx'); if(!el){ el=document.createElement('div'); el.id='infFx'; document.body.appendChild(el); }
+  INF.flash=Math.max(0,INF.flash-dt*2.5);
+  let red=0; if(v>60) red=v<=80?(v-60)/20*.32:.32+(v-80)/20*.38; if(v>=95) red+=.12+Math.sin(performance.now()/180)*.1;
+  el.style.opacity=Math.min(.95,red+INF.flash*.45).toFixed(3); el.classList.toggle('hard',v>=95);
+  // the eyes move by themselves: short jerks, more often and bigger as it grows
+  const T=INF.tw; T.t-=dt; if(v>60&&T.t<=0){ const k=v<=80?(v-60)/20:1+(v-80)/20*1.6+(v>=95?2:0); T.t=v>=95?.5+Math.random()*1.2:v>80?2+Math.random()*3:5+Math.random()*7; T.a=.18; T.x=(Math.random()-.5)*.022*k; T.y=(Math.random()-.5)*.03*k; }
+  T.a=Math.max(0,T.a-dt); }
+// the twitch is drawn on top of where you look, it never moves your aim
+{ const base=renderMain; renderMain=function(t){ const T=INF.tw, on=T.a>0&&state==='play'&&!SV.dead; let ox=0, oy=0; if(on){ const f=Math.sin(T.a/.18*Math.PI); ox=T.x*f; oy=T.y*f; camera.rotation.x+=ox; camera.rotation.y+=oy; }
+    try{ return base.apply(this,arguments); } finally{ if(on){ camera.rotation.x-=ox; camera.rotation.y-=oy; } } }; }
+// red eyes on the character (yours in third person, and the other players' from their shared state)
+function eyeTint(av,v){ if(!av||!av.mats||av.mats.length<7) return; const k=v<=60?0:Math.min(1,(v-60)/40), w=av.mats[5], pu=av.mats[6]; if(!w||!pu||!w.color) return;
+  if(av._eyeK===Math.round(k*20)) return; av._eyeK=Math.round(k*20);
+  w.color.setHex(0xf6f6f2).lerp(new THREE.Color(0xd01818),k*.85); pu.color.setHex(0x1d2733).lerp(new THREE.Color(0x5a0000),k); if(w.emissive) w.emissive.setHex(k>.6?0x300000:0); }
+setInterval(()=>{ try{ eyeTint(avatar,SV.inf||0); if(NET.on) for(const p of NET.peers.values()) if(p.av&&p.s) eyeTint(p.av,+p.s[7]||0); }catch(e){} },300);
+// the eyes twitch on others too
+{ const base=poseAvatar; poseAvatar=function(av,dt,speed,seated){ const r=base.apply(this,arguments); try{ let v=0; if(av===avatar) v=SV.inf||0; else if(NET.on) for(const p of NET.peers.values()) if(p.av===av&&p.s){ v=+p.s[7]||0; break; }
+      if(v>60&&av.head){ av._tw=(av._tw||0)-dt; if(av._tw<=0){ av._tw=v>=95?.4+Math.random():v>80?1.5+Math.random()*2.5:4+Math.random()*5; av._twA=(Math.random()-.5)*(v>80?.5:.25); av._twT=.15; } av._twT=Math.max(0,(av._twT||0)-dt); av.head.rotation.z=av._twT>0?av._twA*Math.sin(av._twT/.15*Math.PI):0; } }catch(e){} return r; }; }
+// ---------- the turn ----------
+const ALT_SKIN=[0xe0b48c,0xc89064,0x9a6a48,0x6e4a32,0xf0c8a0,0xb07a52], ALT_HAIR=[0x1a1410,0x3a2a1a,0x6a4a2a,0xc8a060,0x2a2a2a,0x8a3a1a], ALT_SHIRT=[0x2f7fd8,0xd83a3a,0x3aa860,0xe0a030,0x7a4ad8,0x404448,0xe8e8e0,0x2a6a6a], ALT_PANTS=[0x2b3a55,0x3a3a3a,0x4a3a2a,0x5a5a6a,0x2a4a2a];
+function altChar(old){ const pick=(L,no)=>{ const a=L.filter(c=>c!==no); return a[Math.random()*a.length|0]; };
+  return Object.assign({},CHAR_DEF,{skin:pick(ALT_SKIN,old.skin),hair:pick(ALT_HAIR,old.hair),hs:1+(Math.random()*4|0),head:0,outfit:0,shirt:pick(ALT_SHIRT,old.shirt),pants:pick(ALT_PANTS,old.pants),shoes:0x2a2a2e}); }
+function infTurn(){ if(INF.turning) return; INF.turning=true; const p=V?V.pos:P, old=JSON.parse(JSON.stringify(myChar())), name=netNick();
+  try{ if(bagOpen) closeBag(); if(mapOpen) closeMap(); if(stOpen) closeStation(); injClose(); }catch(e){} if(V) try{ exitVehicle(); }catch(e){}
+  keys.clear(); mineHeld=false; try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){}
+  // the screen goes red, then black
+  let ov=document.getElementById('turnOv'); if(!ov){ ov=document.createElement('div'); ov.id='turnOv'; document.body.appendChild(ov); }
+  ov.innerHTML='<div><b>تحوّلت إلى زومبي</b><span>شخصيتك السابقة صارت زومبي في العالم · أغراضك في قبر جنبها</span></div>'; ov.hidden=false; ov.className='on';
+  try{ tone({f0:70,f1:30,dur:2.2,gain:.3,type:'sawtooth'}); }catch(e){}
+  setTimeout(()=>{ try{
+      // its things go to a grave close to where it fell (not its clothes: those stay on it)
+      const ar=SV.ar|0; SV.ar=0; try{ applyArmorVis(); }catch(e){} try{ graveOnDeath(); }catch(e){ console.warn('grave',e); }
+      // it stays in the world, as a zombie
+      const rec={id:'t'+Date.now().toString(36),x:p.x,y:p.y,z:p.z,c:old,n:name,ar,lv:Math.max(1,Math.min(5,plBand()))}; if(!Array.isArray(SV.turned)) SV.turned=[]; SV.turned.push(rec); const tm=turnedSpawn(rec); if(tm) tm.calm=30;   // it wakes slowly: the new you gets time to get away
+      // a new character, same level
+      SV.alt=altChar(old); Object.assign(SV,{inf:0,infE:0,hpB:null,bleed:false,oh:0}); INF.stage=0; INF.tw.a=0;
+      respawn(); rebuildAvatar(true); try{ if(NET.on){ const ch=myChar(); if(NET.role==='host'){ netAll({t:'ch',id:0,char:ch}); } else netSend(0,{t:'ch',char:ch}); } }catch(e){}
+      try{ jmDeath&&0; }catch(e){} try{ save(); }catch(e){}
+    }catch(e){ console.warn('turn',e); }
+    INF.turning=false; ov.className='out'; setTimeout(()=>{ ov.hidden=true; },1200); infUI(true); statsUI(true);
+    toast('🧍 هذي شخصيتك الجديدة · نفس مستواك · شخصيتك القديمة صارت زومبي وأغراضها في القبر'); if(!coarse) setTimeout(()=>{ if(state==='play') lockReq(); },300); },3200); }
+// the turned character: its own look (sickly skin, red eyes), it walks the world like any zombie and comes back when you return
+function turnedModel(rec){ const c=Object.assign({},rec.c); if(!c.custom){ c.skin=new THREE.Color(c.skin||0xe0b48c).lerp(new THREE.Color(0x7d8a6a),.65).getHex(); }
+  const av=buildChar(c); shadowify(av.root); try{ eyeTint(av,100); }catch(e){}
+  if(rec.ar&&ARMOR[rec.ar]){ try{ const col=ARMOR[rec.ar].col, mt=new THREE.MeshLambertMaterial({color:col}); av.body.add(mesh(boxG(.62,.66,.34),mt,0,1.08,0)); }catch(e){} }
+  const hip=new THREE.Group(), torso=new THREE.Group(); av.root.add(hip); av.root.add(torso);
+  return {g:av.root,head:av.head,legs:[av.legL,av.legR],arms:[av.armL,av.armR],hip,torso,hb:null,av}; }
+function turnedSpawn(rec){ if(SHEEP.some(m=>m.tid===rec.id)) return null; if(!chunkAt(Math.floor(rec.x/C),Math.floor(rec.z/C))) return null;
+  const g=groundAt(rec.x,rec.z,rec.y+2); const y=g===null?rec.y:g; const md=turnedModel(rec), T=ZT.walker; md.g.position.set(rec.x,y,rec.z); scene.add(md.g);
+  const m={...md,kind:'zombie',zt:'walker',hostile:true,x:rec.x,y,z:rec.z,yaw:Math.random()*6.28,vy:0,hp:T.hp,st:'wander',t:2,ph:0,flee:0,baaT:3,hurtT:0,kx:0,kz:0,atk:0,fuse:0,H:1.85,att:0,aT:0,twT:2,tw:0,side:0,sideT:0,sun:0,sunT:0,lunge:0,draw:0,lastSeen:0,seen:null,flinch:0,tid:rec.id,tname:rec.n};
+  zLevelApply(m,rec.lv||1,1); SHEEP.push(m); return m; }
+function turnedTick(){ if(state!=='play'||!Array.isArray(SV.turned)||!SV.turned.length) return;
+  for(const rec of SV.turned){ const m=SHEEP.find(q=>q.tid===rec.id); if(m){ rec.x=m.x; rec.y=m.y; rec.z=m.z; continue; } if(Math.hypot(rec.x-P.x,rec.z-P.z)<48) turnedSpawn(rec); } }
+setInterval(()=>{ try{ turnedTick(); }catch(e){} },2000);
+// killing it frees it (it is gone from the world for good); higher levels give more, and sometimes the cure
+{ const base=killMob; killMob=function(m,byPlayer=true){ const r=base.apply(this,arguments);
+    try{ if(m&&m.tid&&Array.isArray(SV.turned)){ SV.turned=SV.turned.filter(x=>x.id!==m.tid); toast('🪦 ارتاحت شخصيتك القديمة'); }
+      if(m&&m.zt&&byPlayer){ const L=m.zl||1; if(L>1) lvXp((L-1)*3);
+        if(GM==='s'){ const R=Math.random, y=m.y+.6; if(R()<.05+.01*L) spawnDrop(NEEDLE,1,m.x,y,m.z); if(R()<.04+.01*L) spawnDrop(SERUM.r,1,m.x,y,m.z); if(R()<.015+.006*L) spawnDrop(SERUM.y,1,m.x,y,m.z); if(R()<.006+.004*L) spawnDrop(SERUM.g,1,m.x,y,m.z); if(R()<.004) spawnDrop(INJ,1,m.x,y,m.z); } } }catch(e){ console.warn('zkill',e); }
+    return r; }; }
+// ---------- hardest difficulty: they climb on each other (up to 10 m) ----------
+const ZCL_STEP=1.35, ZCL_MAX=10;
+function zWallAhead(m){ const yaw=m.yaw, fx=-Math.sin(yaw), fz=-Math.cos(yaw), ax=m.x+fx*.75, az=m.z+fz*.75;
+  const g0=groundAt(ax,az,m.y+1.2); if(g0!==null&&g0-m.y<=1.25) return null;   // not a wall: it can walk or jump it
+  // the first place up the wall to stand on (2 m free above it), at most 10 m up
+  for(let h=m.y+1.25;h<=m.y+ZCL_MAX+.01;h+=C){ const g=groundAt(ax,az,h+.05); if(g!==null&&Math.abs(g-h)<C*1.01&&!pHits(ax,g+.05,az)&&!pHits(ax,g+1.7,az)) return {x:ax,z:az,top:g,fx,fz}; }
+  return null; }
+function zClimb(m,dt){ if(settings.diff!=='hard'||m.zt==='crawler'||!ZT[m.zt]||ZT[m.zt].bow||ZT[m.zt].boom){ m.cl=null; return false; }
+  if(m.st!=='chase'&&!m.cl) return false;
+  if(!m.cl){ m.clT=(m.clT||0)-dt; if(m.clT>0) return false; m.clT=.4; const W=zWallAhead(m); if(!W) return false; m.cl={...W,base:m.y,t0:performance.now()}; }
+  const W=m.cl; if(performance.now()-W.t0>25000||m.hp<=0){ m.cl=null; return false; }
+  // the pile at this wall: everyone climbing the same spot, in the order they came
+  const pile=SHEEP.filter(o=>o.cl&&Math.hypot(o.cl.x-W.x,o.cl.z-W.z)<2.2&&Math.abs(o.cl.top-W.top)<.5).sort((a,b)=>a.cl.t0-b.cl.t0), idx=pile.indexOf(m);
+  const need=W.top-W.base, myH=W.base+idx*ZCL_STEP;
+  m.yaw=Math.atan2(-W.fx,-W.fz); m.x+=(W.x-W.fx*.45-m.x)*Math.min(1,dt*3)+(idx%2?.12:-.12)*dt; m.z+=(W.z-W.fz*.45-m.z)*Math.min(1,dt*3);
+  if(myH+1.7>=W.top||idx*ZCL_STEP+1.7>=need){ // high enough: it pulls itself up and over
+    m.y=Math.min(W.top,m.y+dt*2.2); if(m.y>=W.top-.02){ m.x=W.x+W.fx*.35; m.z=W.z+W.fz*.35; m.y=W.top; m.vy=0; m.cl=null; return true; } }
+  else m.y+=(myH-m.y)*Math.min(1,dt*3);   // it climbs onto the one under it and waits for the next
+  m.vy=0; m.climbing=1; return true; }
+{ const base=zAnim; zAnim=function(m,dt,moving,run,spd){ const r=base.apply(this,arguments); if(m.cl&&m.arms&&m.arms.length===2){ const t=performance.now()/1000; m.arms[0].rotation.x=2.7+Math.sin(t*6)*.25; m.arms[1].rotation.x=2.7+Math.cos(t*6)*.25; m.g.position.set(m.x,m.y,m.z); } return r; }; }
+// ---------- the injector ----------
+function injState(){ if(!SV.inj||typeof SV.inj!=='object') SV.inj={s:['','',''],h:0}; if(!Array.isArray(SV.inj.s)) SV.inj.s=['','','']; return SV.inj; }
+function injHave(){ return GM!=='s'||invHas(INJ,1)||HOT.includes(INJ); }
+function injPlan(list){ const n=list.length, cure=list.reduce((a,k)=>a+SER_CURE[k],0), y=list.includes('y'), g=list.includes('g'); const out=[`يعالج ${cure}% من العدوى`];
+  if(n===1){ if(y) out.push('الصحة القصوى 135% لمدة ساعة'); if(g) out.push('يعبّي العطش والجوع والطاقة'); }
+  else if(n>1){ if(y) out.push('الصحة القصوى +10% لمدة ساعة'); if(g) out.push('العطش والجوع والطاقة +35%'); }
+  return {cure,txt:out}; }
+function injApply(list){ const n=list.length, P_=injPlan(list), was=SV.inf||0; SV.inf=Math.max(0,was-P_.cure); if(SV.inf<=0){ SV.infE=0; }
+  const y=list.includes('y'), g=list.includes('g');
+  if(y){ const m=n===1?135:110; if(!SV.hpB||SV.hpB.t<=0||SV.hpB.m<=m) SV.hpB={m,t:3600}; else SV.hpB.t=Math.max(SV.hpB.t,3600); }
+  if(g){ if(n===1){ SV.food=100; SV.water=100; SV.sta=100; SV.tired=false; } else { SV.food=Math.min(100,SV.food+35); SV.water=Math.min(100,SV.water+35); SV.sta=Math.min(100,SV.sta+35); } }
+  statsUI(true); infUI(true);
+  toast('💉 '+P_.txt.join(' · ')+(was>0?` · العدوى ${Math.round(was)}% ← ${Math.round(SV.inf)}%`:'')); }
+function injLoad(i,k){ const S=injState(), cur=S.s[i]; if(cur===k) return;
+  if(k&&GM==='s'){ if(!invHas(SERUM[k],1)){ toast('ما عندك المصل '+SER_N[k]); return; } invTake(SERUM[k],1); }
+  if(cur&&GM==='s') invAdd(SERUM[cur],1); S.s[i]=k||''; try{ tone({f0:900,f1:1200,dur:.06,gain:.08,type:'triangle'}); }catch(e){} injRender(); setHeldIfInj(); }
+function injHead(){ const S=injState(); if(S.h===1){ toast('فيه رأس جديد مركّب'); return; }
+  if(GM==='s'&&!invHas(NEEDLE,1)){ toast('ما عندك رأس حقن'); return; } if(GM==='s') invTake(NEEDLE,1);
+  if(S.h===2) invAdd(NEEDLEX,1);   // the broken one comes off into your bag
+  S.h=1; try{ tone({f0:600,f1:300,dur:.08,gain:.1,type:'square'}); }catch(e){} injRender(); setHeldIfInj(); }
+function injUse(){ if(SV.dead||INF.turning) return; const S=injState(), list=S.s.filter(Boolean);
+  if(!injHave()){ toast('ما عندك جهاز حقن'); return; }
+  if(S.h!==1){ toast(S.h===2?'الرأس مكسور، ركّب رأس جديد (H)':'ركّب رأس حقن أول (H)'); injOpen(); return; }
+  if(!list.length){ toast('حط مصل في الجهاز أول (H)'); injOpen(); return; }
+  if(INF.injT) return; injClose(); INF.injT=1.1; INF.injL=list;
+  try{ tone({f0:220,f1:160,dur:.25,gain:.12,type:'square'}); setTimeout(()=>{ try{ burst({type:'highpass',freq:2500,q:.8,dur:.5,gain:.18}); }catch(e){} },380); }catch(e){} }
+function injTick(dt){ if(!INF.injT) return; INF.injT-=dt; if(INF.injT>0) return; INF.injT=0; const S=injState(), list=INF.injL||[]; S.s=['','','']; S.h=2; injApply(list); setHeldIfInj();
+  try{ tone({f0:1400,f1:500,dur:.12,gain:.1,type:'triangle'}); }catch(e){} }
+function injOpen(){ if(!injHave()){ toast('ما عندك جهاز حقن'); return; } let ui=document.getElementById('injUI'); if(!ui){ ui=document.createElement('div'); ui.id='injUI'; document.body.appendChild(ui); ui.addEventListener('mousedown',e=>e.stopPropagation()); }
+  ui.hidden=false; keys.clear(); mineHeld=false; try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){} injRender(); }
+function injClose(){ const ui=document.getElementById('injUI'); if(!ui||ui.hidden) return; ui.hidden=true; if(!coarse&&state==='play'&&!bagOpen) lockReq(); }
+function injRender(){ const ui=document.getElementById('injUI'); if(!ui||ui.hidden) return; const S=injState(), list=S.s.filter(Boolean), pl=injPlan(list), cnt=k=>GM==='s'?invCount(SERUM[k]):'∞';
+  const head=S.h===1?'<b class="ok">رأس جديد ✓</b>':S.h===2?'<b class="bad">الرأس مكسور</b>':'<b class="bad">ما فيه رأس</b>';
+  ui.innerHTML=`<div class="injBox"><div class="injH"><b>💉 جهاز الحقن</b><span>3 خانات للمصل · تختار واحد أو اثنين أو ثلاثة مع بعض</span><button class="injX" data-x>✕</button></div>
+    <div class="injDev"><div class="injBody">${S.s.map((k,i)=>`<i class="vial${k?' '+k:''}" style="${k?'--c:'+SER_C[k]:''}"><em>${i+1}</em></i>`).join('')}</div><div class="injNeedle h${S.h}"></div></div>
+    <div class="injSlots">${S.s.map((k,i)=>`<div class="injSlot"><h6>الخانة ${i+1}</h6>${['r','y','g'].map(c=>`<button class="sr ${c}${k===c?' on':''}" data-i="${i}" data-k="${c}" ${GM==='s'&&!invHas(SERUM[c],1)&&k!==c?'disabled':''}><i style="background:${SER_C[c]}"></i>${SER_N[c]} <small>${cnt(c)}</small></button>`).join('')}<button class="sr e${!k?' on':''}" data-i="${i}" data-k="">فاضية</button></div>`).join('')}</div>
+    <div class="injHead">الرأس: ${head} <button data-head ${S.h===1||(GM==='s'&&!invHas(NEEDLE,1))?'disabled':''}>ركّب رأس جديد <small>(عندك ${GM==='s'?invCount(NEEDLE):'∞'})</small></button>${S.h===2?'<em>المكسور يرجع لشنطتك</em>':''}</div>
+    <div class="injSum">${list.length?pl.txt.join(' · ')+(list.length>1?' <em>(الدمج: العلاج يتجمع، والإضافات تقل)</em>':''):'حط مصل في خانة وحدة على الأقل'}</div>
+    <div class="injBtns"><button class="pri" data-go ${S.h!==1||!list.length?'disabled':''}>احقن الحين</button><button data-x>سكّر</button></div>
+    <p class="injHint">وأنت ماسك الجهاز: زر الفأرة الأيمن يحقن · H يفتح هذي اللوحة</p></div>`;
+  ui.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>injClose()); ui.querySelectorAll('.sr').forEach(b=>b.onclick=()=>injLoad(+b.dataset.i,b.dataset.k));
+  const hb=ui.querySelector('[data-head]'); if(hb) hb.onclick=injHead; const go=ui.querySelector('[data-go]'); if(go) go.onclick=()=>injUse(); }
+// keys: H opens it (any time you have one), right click with it in hand injects
+addEventListener('keydown',e=>{ if(state!=='play'||e.repeat||V) return; const ui=document.getElementById('injUI');
+  if(e.code==='Escape'&&ui&&!ui.hidden){ e.preventDefault(); e.stopImmediatePropagation(); injClose(); return; }
+  if(e.code!=='KeyH') return; const t=e.target; if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA')) return; if(!injHave()) return; e.preventDefault(); e.stopImmediatePropagation(); if(ui&&!ui.hidden) injClose(); else injOpen(); },true);
+addEventListener('dblclick',e=>{ const el=e.target&&e.target.closest&&e.target.closest('[data-m]'); if(el&&+el.dataset.m===INJ){ e.preventDefault(); injOpen(); } },true);
+{ const base=doPlace; doPlace=function(){ if(!V&&!REM&&HOT[sel]===INJ&&state==='play'){ injUse(); return; } return base.apply(this,arguments); }; }
+{ const base=selectSlot; selectSlot=function(i){ const r=base.apply(this,arguments); try{ if(HOT[i]===INJ){ const S=injState(), n=S.s.filter(Boolean).length; toast(`💉 جهاز الحقن · ${n?n+' مصل':'فاضي'} · ${S.h===1?'الرأس جاهز':S.h===2?'الرأس مكسور':'بدون رأس'} · زر يمين يحقن · H للتعبئة`); } }catch(e){} return r; }; }
+// what it looks like in your hand: a pistol-shaped injector with three vials you can see and the needle at the front
+function injModel(fp){ const S=injState(), g=new THREE.Group(), M=c=>fp?fpMat(c):new THREE.MeshLambertMaterial({color:c}), add=(w,h,d,c,x,y,z)=>{ const o=new THREE.Mesh(boxG(w,h,d),M(c)); o.position.set(x,y,z); g.add(o); return o; };
+  add(.06,.07,.26,0x3a3f45,0,0,0); add(.062,.02,.26,0x6a7078,0,.04,0); add(.05,.12,.06,0x2a2e33,0,-.08,.08).rotation.x=-.25; add(.02,.03,.04,0x55595e,0,-.035,.03);
+  for(let i=0;i<3;i++){ const k=S.s[i]; add(.064,.035,.05,k?new THREE.Color(SER_C[k]).getHex():0x9fd8e8,0,.012,-.08+i*.065); }
+  add(.03,.03,.04,0x8a9098,0,0,-.15); if(S.h===1) add(.008,.008,.08,0xe8eef4,0,0,-.21); else if(S.h===2){ add(.008,.008,.03,0xb8bec6,0,0,-.18); add(.008,.008,.025,0xb8bec6,.01,.012,-.2).rotation.z=.8; }
+  if(fp) g.traverse(o=>{ if(o.isMesh) o.renderOrder=11; }); return g; }
+function setHeldIfInj(){ if(HOT[sel]===INJ) try{ setHeld(); }catch(e){} }
+{ const base=setHeld; setHeld=function(){ const r=base.apply(this,arguments); try{ if(HOT[sel]===INJ&&!REM&&!V){ if(held){ held.parent&&held.parent.remove(held); }
+      const it=injModel(true); it.rotation.set(.1,Math.PI+.1,0); it.scale.setScalar(1.25); held=new THREE.Group(); held.add(it); held.position.set(.02,.09,-.12); fpArm.add(held);
+      if(avatar.handItem){ avatar.handItem.parent&&avatar.handItem.parent.remove(avatar.handItem); } const tp=injModel(false); tp.scale.setScalar(1.4); tp.rotation.set(-Math.PI/2,0,0); const h=new THREE.Group(); h.position.set(0,-.72,-.08); h.add(tp); avatar.armR.add(h); avatar.handItem=h; } }catch(e){ console.warn('injHeld',e); } return r; }; }
+// the jab: the arm brings it to the neck, holds, and comes back
+TICKS.push((pd,dt)=>{ try{ injTick(dt); infTick(dt); nestFx(dt); if(fpArm&&HOT[sel]===INJ){ const t=INF.injT>0?1-INF.injT/1.1:0, k=INF.injT>0?Math.sin(Math.min(1,t*1.6)*Math.PI*.5)*(t>.75?1-(t-.75)/.25:1):0;
+      fpArm.position.set(.33-.28*k,-.3+.12*k,-.5+.18*k); fpArm.rotation.set(.32-.4*k,-.28+1.2*k,.08+.5*k); } }catch(e){} });
+// ---------- the trader sells the cure ----------
+try{ VPROF.trader.trx=[[[['cubes',4]],[[NEEDLE,2]]],[[['cubes',6]],[[SERUM.r,1]]],[[['cubes',14]],[[SERUM.y,1]]],[[['cubes',22]],[[SERUM.g,1]]],[[['cubes',35]],[[INJ,1]]]]; }catch(e){}
+// ---------- crafting: at the crafting table ----------
+try{ const G_=MCI('زجاج'), BT=MCI('زجاجة'), LT=MCI('جلد'), RS=MCI('غبار ريدستون'), AU=MCI('سبيكة ذهب'), EM=MCI('زمرد');
+  RECIPES.push(R_(INJ,1,{[INGOT]:4,[G_]:2,[LT]:1},'c')); RECIPES.push(R_(NEEDLE,4,{[INGOT]:1},'c'));
+  RECIPES.push(R_(SERUM.r,1,{[ROTTEN]:3,[RS]:1,[BT]:1},'c')); RECIPES.push(R_(SERUM.y,1,{[ROTTEN]:4,[AU]:1,[BT]:1},'c')); RECIPES.push(R_(SERUM.g,1,{[ROTTEN]:5,[EM]:1,[FIBER]:8,[BT]:1},'c')); }catch(e){ console.warn('inj recipes',e); }
+// ---------- the sea-side crates carry some too ----------
+try{ LOOT.crate.push([NEEDLE,1,2,1],[SERUM.r,1,1,1],[SERUM.y,1,1,.4]); }catch(e){}
+// ---------- multiplayer: a player's new look after a turn reaches everyone ----------
+{ const base=netOnHostEv; netOnHostEv=function(ev){ if(ev&&ev.ev==='msg'){ const p=NET.peers.get(ev.from); let d=null; try{ d=JSON.parse(ev.d); }catch(e){}
+      if(p&&p.ok&&d&&d.t==='ch'&&d.char&&typeof d.char==='object'){ p.char=d.char; netPeerDrop(p); netAll({t:'ch',id:p.id,char:p.char},p.id); return; } }
+    return base.apply(this,arguments); }; }
+{ const base=netOnClientEv; netOnClientEv=function(ev){ if(ev&&ev.ev==='msg'){ let d=null; try{ d=JSON.parse(ev.d); }catch(e){}
+      if(d&&d.t==='ch'&&d.char&&typeof d.char==='object'){ const p=NET.peers.get(d.id); if(p){ p.char=d.char; netPeerDrop(p); } return; } }
+    return base.apply(this,arguments); }; }
+// ---------- a world opens: its own character and state ----------
+{ const base=loadStats; loadStats=function(sv){ const r=base.apply(this,arguments); try{ INF.stage=infStage(SV.inf||0); INF.turning=false; rebuildAvatar(true); infUI(true); }catch(e){} return r; }; }
+// ---------- the developer: the game's logo (menu, loading, boot screen) ----------
+const LOGO_LS='bf-dev-logo'; OFF_KEYS.push(LOGO_LS); OFF_NAMES[LOGO_LS]='شعار اللعبة'; OFF_WHOLE.add(LOGO_LS);
+function logoApply(){ let L={}; try{ L=devLoad(LOGO_LS)||{}; }catch(e){}
+  const img=typeof L.img==='string'&&L.img.startsWith('data:image/')?L.img:'';
+  const set=(el,cls)=>{ if(!el) return; const badge=el.querySelector('.ed'); if(img){ if(!el.querySelector('img.lgImg')){ if(el.dataset.txt===undefined) el.dataset.txt=[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(''); [...el.childNodes].forEach(n=>{ if(n.nodeType===3) n.remove(); }); const im=document.createElement('img'); im.className='lgImg '+(cls||''); el.insertBefore(im,el.firstChild); } el.querySelector('img.lgImg').src=img; }
+      else { const im=el.querySelector('img.lgImg'); if(im){ im.remove(); el.insertBefore(document.createTextNode(el.dataset.txt||'BLOCK I'),el.firstChild); } } if(badge) el.appendChild(badge); };
+  set(document.querySelector('#bigLogo .t'),'big'); set(document.querySelector('#boot .bgame'),'boot'); set(document.querySelector('#loadScr .lsBig'),'ls'); }
+setTimeout(()=>{ try{ logoApply(); }catch(e){} },0); setTimeout(()=>{ try{ logoApply(); }catch(e){} },3000);
+function logoPick(){ const f=document.createElement('input'); f.type='file'; f.accept='image/png,image/jpeg,image/webp'; f.onchange=()=>{ const file=f.files&&f.files[0]; if(!file) return; const rd=new FileReader();
+    rd.onload=()=>{ const im=new Image(); im.onload=()=>{ const k=Math.min(1,1200/im.width,600/im.height), cv=document.createElement('canvas'); cv.width=Math.max(1,Math.round(im.width*k)); cv.height=Math.max(1,Math.round(im.height*k)); cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+        const url=cv.toDataURL('image/png'); try{ localStorage.setItem(LOGO_LS,JSON.stringify({img:url,t:Date.now()})); }catch(e){ toast('الصورة كبيرة مرة، جرّب أصغر'); return; } logoApply(); toast('✅ تغيّر شعار اللعبة · انشر تعديلات المطور عشان يوصل للكل'); try{ hubDraw(); }catch(e){} };
+      im.onerror=()=>toast('ما قدرت أفتح الصورة'); im.src=rd.result; }; rd.readAsDataURL(file); }; f.click(); }
+function logoReset(){ try{ localStorage.setItem(LOGO_LS,JSON.stringify({img:'',t:Date.now()})); }catch(e){} logoApply(); toast('رجع الشعار الأصلي'); try{ hubDraw(); }catch(e){} }
+{ const base=hubDraw; hubDraw=function(){ const r=base.apply(this,arguments); try{ if(HUB.sec==='tools'){ const P_=document.querySelector('#devHub .dhPane'); if(P_&&!P_.querySelector('.lgSec')){ const w=document.createElement('div'); w.className='lgSec';
+        let L={}; try{ L=devLoad(LOGO_LS)||{}; }catch(e){}
+        w.innerHTML=`<h5 class="dhSub">شعار اللعبة</h5><div class="lgPrev">${L.img?`<img src="${L.img}">`:'<b>BLOCK I</b>'}</div><button class="dhBtn pri" data-lgp>ارفع صورة للشعار</button> <button class="dhBtn" data-lgr ${L.img?'':'disabled'}>رجّع الشعار الأصلي</button><p class="lgNote">يظهر في القائمة الرئيسية وشاشة التحميل وشاشة البداية. PNG بخلفية شفافة أفضل.</p>`;
+        P_.insertBefore(w,P_.firstChild); w.querySelector('[data-lgp]').onclick=e=>{ e.stopPropagation(); logoPick(); }; w.querySelector('[data-lgr]').onclick=e=>{ e.stopPropagation(); logoReset(); }; } } }catch(e){ console.warn('logo tool',e); } return r; }; }
+// ---------- styles ----------
+{ const st=document.createElement('style'); st.textContent=`
+#infB{position:fixed;left:14px;top:calc(50% - 30px);z-index:9;display:flex;align-items:center;gap:8px;direction:rtl;background:rgba(12,14,10,.72);border:2px solid #000;padding:6px 10px 7px;pointer-events:none;font:700 12px var(--body);color:#e6ffd8}
+#infB>i{font-style:normal;font-size:22px;color:#8ae04a;text-shadow:0 0 6px #4a9a1a}#infB b{display:block;white-space:nowrap}#infB u{display:block;height:6px;width:150px;background:#1e2a16;margin-top:4px;border:1px solid #000}#infB s{display:block;height:100%;background:linear-gradient(90deg,#7ad03a,#c8e04a)}
+#infB.st3 s{background:linear-gradient(90deg,#c8d03a,#e0a030)}#infB.st4 s{background:linear-gradient(90deg,#e0a030,#e04a2a)}#infB.st5 s{background:linear-gradient(90deg,#e04a2a,#ff1030)}#infB.st4>i,#infB.st5>i{color:#ff4a3a;text-shadow:0 0 8px #a00}
+#infB.st5{animation:infP 1s infinite}@keyframes infP{50%{box-shadow:0 0 14px #a0101a}}
+#infFx{position:fixed;inset:0;z-index:8;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 38%,rgba(150,0,0,.55) 72%,rgba(70,0,0,.92) 100%)}#infFx.hard{background:radial-gradient(ellipse at center,rgba(120,0,0,.12) 20%,rgba(170,0,0,.65) 65%,rgba(60,0,0,.97) 100%)}
+#nestFx{position:fixed;inset:0;z-index:7;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(40,6,10,.55) 85%,rgba(20,0,4,.8) 100%);mix-blend-mode:multiply}
+#turnOv{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#000;opacity:0;transition:opacity .9s;pointer-events:none}#turnOv.on{opacity:1;animation:tOv 3.2s both}#turnOv.out{opacity:0}
+@keyframes tOv{0%{background:#7a0000;opacity:.2}35%{background:#5a0000;opacity:1}100%{background:#000;opacity:1}}#turnOv div{text-align:center;direction:rtl}#turnOv b{display:block;font:900 clamp(26px,4vw,52px) var(--display);color:#ff3a2a;text-shadow:3px 3px 0 #000}#turnOv span{display:block;margin-top:10px;font:700 15px var(--body);color:#ddd}
+#injUI{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(0,0,0,.55);direction:rtl}#injUI[hidden]{display:none}
+.injBox{width:min(640px,94vw);background:#1b1d20;border:3px solid #000;box-shadow:0 0 0 2px #3a3d42,0 12px 40px rgba(0,0,0,.6);padding:14px 16px;color:#eee;font:600 13px var(--body)}
+.injH{display:flex;align-items:center;gap:10px}.injH b{font:900 20px var(--display)}.injH span{color:#9aa;font-size:12px;flex:1}.injX{background:#2a2d31;color:#ddd;border:2px solid #000;width:30px;height:30px;cursor:pointer}
+.injDev{position:relative;height:74px;margin:12px auto 8px;width:330px;direction:ltr}.injBody{position:absolute;left:30px;top:14px;width:230px;height:44px;background:linear-gradient(#5a6068,#2e3236);border:3px solid #000;display:flex;gap:10px;justify-content:center;align-items:center}
+.injBody .vial{position:relative;width:52px;height:24px;border:2px solid #000;background:rgba(160,216,232,.25);box-shadow:inset 0 0 0 2px rgba(255,255,255,.1)}.injBody .vial.r,.injBody .vial.y,.injBody .vial.g{background:var(--c);box-shadow:inset 0 3px 0 rgba(255,255,255,.35)}.injBody .vial em{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font:700 11px var(--body);color:#9aa;font-style:normal}
+.injBody:after{content:'';position:absolute;left:52px;bottom:-30px;width:30px;height:30px;background:#2a2e33;border:3px solid #000;border-top:0}.injNeedle{position:absolute;left:262px;top:30px;width:30px;height:12px;background:#8a9098;border:2px solid #000}.injNeedle.h1:after{content:'';position:absolute;left:28px;top:3px;width:34px;height:3px;background:#e8eef4;border:1px solid #000}.injNeedle.h2:after{content:'';position:absolute;left:28px;top:3px;width:10px;height:3px;background:#b8bec6;border:1px solid #000;transform:rotate(-30deg);transform-origin:left}
+.injSlots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.injSlot{background:#24272b;border:2px solid #000;padding:7px}.injSlot h6{margin:0 0 6px;font:800 12px var(--body);color:#ccc}
+.injSlot .sr{display:flex;align-items:center;gap:6px;width:100%;margin:3px 0;padding:5px 7px;background:#2e3236;color:#ddd;border:2px solid #000;cursor:pointer;font:700 12px var(--body)}.injSlot .sr i{width:12px;height:12px;border:1px solid #000;flex:none}.injSlot .sr small{margin-inline-start:auto;color:#8a9;font-weight:600}
+.injSlot .sr.on{background:#3a4a2a;border-color:#9ae04a;color:#fff}.injSlot .sr.e.on{background:#3a3d42;border-color:#aaa}.injSlot .sr:disabled{opacity:.4;cursor:default}
+.injHead{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.injHead .ok{color:#9ae04a}.injHead .bad{color:#ff6a5a}.injHead button{background:#2e3236;color:#ddd;border:2px solid #000;padding:5px 9px;cursor:pointer;font:700 12px var(--body)}.injHead button:disabled{opacity:.45}.injHead em{color:#9aa;font-style:normal;font-size:11px}
+.injSum{margin-top:10px;padding:8px 10px;background:#141618;border:2px solid #000;color:#d8f0c0;min-height:20px}.injSum em{color:#9aa;font-style:normal;font-size:11px}
+.injBtns{display:flex;gap:8px;margin-top:12px}.injBtns button{padding:9px 18px;border:3px solid #000;background:#2e3236;color:#eee;font:800 14px var(--body);cursor:pointer}.injBtns .pri{background:#3a8a2a}.injBtns button:disabled{opacity:.45;cursor:default}
+.injHint{margin:10px 0 0;color:#8a9;font-size:11px}
+#stats .st.buff u{background:linear-gradient(90deg,#e05a4a,#f2c62e)!important}
+img.lgImg.big{max-height:clamp(60px,12vh,150px);max-width:70vw;vertical-align:middle;image-rendering:auto}img.lgImg.boot{max-height:22vh;max-width:70vw}img.lgImg.ls{max-height:14vh;max-width:70vw}
+.lgSec .lgPrev{background:#111;border:2px solid #000;padding:10px;text-align:center;margin:6px 0}.lgSec .lgPrev img{max-height:90px;max-width:100%}.lgSec .lgPrev b{font:900 28px 'Pixelify Sans',var(--display);color:#eee}.lgSec .lgNote{color:#888;font-size:12px}
+`; document.head.appendChild(st); }
 
 })();
