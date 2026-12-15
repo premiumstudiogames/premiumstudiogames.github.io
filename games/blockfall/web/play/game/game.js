@@ -55,11 +55,9 @@ function realGrassTop(hex=0x67aa45,seed=1){ const B=_hx(hex), R=mulberry(777+see
       ax.strokeStyle=rgb(hex,f*0.82); ax.beginPath(); ax.moveTo(X,Y); ax.lineTo(X+Math.cos(a)*L*.55,Y+Math.sin(a)*L*.55); ax.stroke();
       ax.strokeStyle=rgb(hex,f*1.12); ax.beginPath(); ax.moveTo(X+Math.cos(a)*L*.5,Y+Math.sin(a)*L*.5); ax.lineTo(X+Math.cos(a)*L,Y+Math.sin(a)*L); ax.stroke(); } } }
 // the grass edge on the side of a block: blades of different lengths hanging over the soil, shaded underneath
-function realGrassFringe(hex=0x67aa45){ const R=mulberry(4711), cols=[]; const n=Math.round(TSL*3); for(let i=0;i<n;i++) cols.push([i/n*TSL,0.14+R()*0.16+(R()<.15?0.08:0),R()]);
-  for(const [x,h,r] of cols){ const H=h*TSL; ax.fillStyle='rgba(30,18,8,.35)'; ax.fillRect(x,0,TSL/n*1.6,H+0.9);
-    const g=ax.createLinearGradient(0,0,0,H); g.addColorStop(0,rgb(hex,1.08+r*.1)); g.addColorStop(.7,rgb(hex,.86+r*.1)); g.addColorStop(1,rgb(hex,.62)); ax.fillStyle=g;
-    ax.beginPath(); const w=TSL/n*1.5; ax.moveTo(x-w*.2,0); ax.lineTo(x+w*1.2,0); ax.lineTo(x+w*.5+(r-.5)*w,H); ax.closePath(); ax.fill(); }
-  ax.fillStyle=rgb(hex,.9); ax.fillRect(0,0,TSL,TSL*0.06); }
+function realGrassFringe(hex=0x67aa45){ const R=mulberry(4711);
+  for(let x=0;x<TSL;x++){ const h=3+(R()*3|0)+(R()<.2?1:0)+(R()<.08?2:0); for(let y=0;y<h;y++) px(x,y,rgb(hex,1.07-y*.035+(R()-.5)*.1),1,1); px(x,h,rgb(hex,.66),1,1); }
+  px(0,0,rgb(hex,1.02),TSL,1); }
 function grassTop(hex){ noise(hex,0.22); for(let i=0;i<60;i++){ const x=rr()*TSL|0,y=rr()*TSL|0; px(x,y,rgb(hex,rr()<0.5?0.75:1.2),1,2); } }
 function grassSide(hex){ noise(0x8b5d3b,0.25); for(let i=0;i<14;i++) px(rr()*TSL|0,rr()*TSL|0,rgb(rr()<0.5?0x6a4227:0xa47552),2,2);
   for(let x=0;x<TSL;x++){ const h=6+(rr()*5|0); for(let y=0;y<h;y++) px(x,y,rgb(hex,1+(rr()-0.5)*0.25)); px(x,h,rgb(hex,0.7)); } }
@@ -733,6 +731,11 @@ const SMOKE_ICON=mcT('قنبلة دخانية#i',()=>{ clr(); px(10,8,rgb(0x5560
 // the wheel mount (20 cm): a yellow plate with a dark ring and the hub in the middle — put a tyre on it and it sits on its centre
 // the floor of the editing worlds: white with a black line every metre and a light one every 20 cm (a design grid)
 const GRID_T=mcT('أرضية التصميم#t',()=>{ clr(); px(0,0,rgb(0xeeeeee),32,32); for(let k=0;k<32;k+=6.4){ const q=Math.round(k); px(q,0,rgb(0xc4c4c4),1,32); px(0,q,rgb(0xc4c4c4),32,1); } px(0,0,rgb(0x111111),2,32); px(30,0,rgb(0x111111),2,32); px(0,0,rgb(0x111111),32,2); px(0,30,rgb(0x111111),32,2); });
+const SUSP_T=[[0xd9503a,'رياضي'],[0xf0b22e,'عادي'],[0x2f6fd8,'أوفرود']].map(([c,n])=>({
+  s:mcT('تعليق '+n+'#s',()=>{ clr(); px(0,0,rgb(0x2a2c30),32,32); px(0,0,rgb(0x3a3d42),32,2); px(0,30,rgb(0x1a1b1e),32,2); px(13,2,rgb(0x8a9098),6,28); px(14,2,rgb(0xc8ccd2),2,28);
+    for(let y=4;y<28;y+=4){ px(7,y,rgb(c),18,2); px(7,y+2,rgb(c,.65),18,1); } px(5,1,rgb(0x55585e),22,3); px(5,28,rgb(0x55585e),22,3); }),
+  t:mcT('تعليق '+n+'#t',()=>{ clr(); px(0,0,rgb(0x2a2c30),32,32); for(let y=0;y<32;y++) for(let x=0;x<32;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d>=7&&d<=11) px(x,y,rgb(c,d<9?1:.7)); else if(d<4) px(x,y,rgb(0xc8ccd2)); }
+    px(0,0,rgb(0x55585e),32,2); px(0,30,rgb(0x55585e),32,2); px(0,0,rgb(0x55585e),2,32); px(30,0,rgb(0x55585e),2,32); }) }));
 const MOUNT_T=mcT('قاعدة كفر#t',()=>{ clr(); px(0,0,rgb(0xc9a22e),32,32); px(0,0,rgb(0xd8b545),32,1); px(0,0,rgb(0xd8b545),1,32); px(0,31,rgb(0x9c7c1e),32,1); px(31,0,rgb(0x9c7c1e),1,32);
   for(let y=0;y<32;y++) for(let x=0;x<32;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d>=9.6&&d<=12.8) px(x,y,rgb(0x141210)); else if(d>12.6&&d<13.4) px(x,y,rgb(0xb08e24)); }
   px(13,13,rgb(0x141210),6,6); px(13,13,rgb(0x3a3631),6,1); });
@@ -864,9 +867,16 @@ function cmRun(f){ const kRS=RS, kAx=ax, kRR=rr; RS=100; ax=CMS.ctx; rr=CMS.rr||
 // a tile from its drawing (grass sides: earth with the grass fringe on top; the light grass top is the grass top)
 function cmProc(i){ cmRun(()=>{ const cv=CMS.cv;
   if(i===13){ ax.drawImage(cv,0,0,RS,RS,(13%AC)*RS,Math.floor(13/AC)*RS,RS,RS); return; }
-  tile(i,TILES[i]);
+  tile(i,TILES[i]); if(CM_SEAM.has(i)) cmSeam(i);
   if(i===1||i===14){ const sx=(2%AC)*RS, sy=Math.floor(2/AC)*RS; ax.drawImage(cv,sx,sy,RS,RS,(i%AC)*RS,Math.floor(i/AC)*RS,RS,RS);
     tile(i,()=>realGrassFringe(i===14?0x89c257:0x67aa45)); } }); }
+// the natural textures lie on the world a metre at a time: they are made seamless, so dirt next to dirt (or stone, sand…)
+// reads as one surface with no line where one metre meets the next
+const CM_SEAM=new Set([0,2,3,4,13,21]);
+function cmSeam(i){ const N=100, x0=(i%AC)*N, y0=Math.floor(i/AC)*N, g=CMS.ctx, src=g.getImageData(x0,y0,N,N), a=src.data, out=g.createImageData(N,N), o=out.data, h=N>>1;
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const m=Math.max(Math.abs(x+.5-h),Math.abs(y+.5-h))/h, w=Math.min(1,Math.max(0,(m-.5)/.42)), k=w*w*(3-2*w), p=(y*N+x)*4, q=(((y+h)%N)*N+((x+h)%N))*4;
+    for(let c=0;c<4;c++) o[p+c]=a[p+c]*(1-k)+a[q+c]*k; }
+  g.putImageData(out,x0,y0); }
 // a block's own pixel art (carved blocks, mods): its 32 px picture, each pixel made bigger
 function cmOwn(i){ const S=32, src=ATLAS32.cv.getContext('2d').getImageData((i%AC)*S,Math.floor(i/AC)*S,S,S).data, N=100, out=CMS.ctx.createImageData(N,N), o=out.data;
   for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const q=(Math.min(S-1,((y+.5)*S/N)|0)*S+Math.min(S-1,((x+.5)*S/N)|0))*4, p=(y*N+x)*4; o[p]=src[q]; o[p+1]=src[q+1]; o[p+2]=src[q+2]; o[p+3]=src[q+3]; }
@@ -880,6 +890,7 @@ const cmTex=new THREE.CanvasTexture(CMS.cv); cmTex.magFilter=THREE.NearestFilter
 const cmRedo=(i,own)=>{ i=+i; if(own) CMS.over.add(i); else CMS.over.delete(i); if(own) cmOwn(i); else cmProc(i); cmTex.needsUpdate=true; };
 // the shader's part: where a face pixel is in the sheet (N = the block's centimetres)
 const CM_GLSL=`uniform sampler2D cmA;
+vec2 cmWr(vec2 u,bool wx,bool wy){ return vec2(wx?fract(u.x):clamp(u.x,0.001,0.999),wy?fract(u.y):clamp(u.y,0.001,0.999)); }
 vec2 cmUV(vec2 t,float N,float col,float row){ float y0=0.0;
   vec2 p=vec2(col*N+floor(clamp(t.x,0.0,0.9999)*N)+0.5, y0+row*N+floor(clamp(1.0-t.y,0.0,0.9999)*N)+0.5); return vec2(p.x/${CMS.W}.0,1.0-p.y/${CMS.H}.0); }`;
 TAVG[1]=TAVG[2]; TAVG[14]=TAVG[2];
@@ -909,7 +920,7 @@ const MATS=[null,
  {n:'برتقالي',k:0,t:[22,22,22]},{n:'أخضر',k:0,t:[23,23,23]},{n:'أسود',k:0,t:[24,24,24]},{n:'أصفر',k:0,t:[25,25,25]},
  {n:'بنفسجي',k:0,t:[26,26,26]},{n:'ألواح داكنة',k:0,t:[27,27,27]},{n:'أوراق صنوبر',k:0,t:[28,28,28]},
  {n:'رافعة هيدروليكية',k:2,i:32},{n:'زهرة بيضاء',k:1,t:[18,18,18]},{n:'زهرة بنفسجية',k:1,t:[19,19,19]},
- {n:'مروحة متوسطة',k:2,i:33},{n:'مروحة كبيرة',k:2,i:34},{n:'محرك V3 · 150 حصان',k:2,i:35},{n:'محرك V4 · 260 حصان',k:2,i:36},{n:'محرك V6 · 420 حصان',k:2,i:37},{n:'محرك V8 · 650 حصان',k:2,i:38},{n:'محرك V12 · 1,000 حصان',k:2,i:39},{n:'جهاز تحكم الرافعة',k:4,i:40},{n:'رودستر «سهم» جاهز',k:5,i:41},{n:'رودستر «سهم» بالقطع',k:5,i:42},{n:'بيك أب «صخر» جاهز',k:5,i:43},{n:'بيك أب «صخر» بالقطع',k:5,i:44},{n:'تيربو',k:6,i:45},{n:'سوبر تشارجر',k:6,i:46},{n:'مشعب متعدد المخارج',k:6,i:47},{n:'تعليق رياضي',k:7,i:48},{n:'تعليق عادي',k:7,i:49},{n:'تعليق أوفرود',k:7,i:50},{n:'محرك V20 · 3,000 حصان',k:2,i:51},{n:'جزء محرك',k:8,i:51},{n:'باب خشب',k:2,i:52},{n:'باب بلاستيك',k:2,i:53},{n:'باب حديد',k:2,i:54},{n:'باب مصفح',k:2,i:55},{n:'رديتر',k:6,i:56},{n:'بوري (عادم)',k:6,i:57},{n:'قير عادي',k:6,i:58},{n:'قير أوتوماتيك',k:6,i:59},{n:'طاولة صناعة',k:2,i:61},{n:'فرن معادن',k:2,i:62},{n:'فرن طبخ',k:2,i:64},{n:'صخرة حديد',k:0,t:[65,65,65]},{n:'تفاحة',k:9,i:66,t:[66,66,66],food:22},{n:'لحم خروف نيء',k:9,i:67,t:[67,67,67],food:8},{n:'لحم خروف مطبوخ',k:9,i:68,t:[68,68,68],food:40},{n:'خام حديد',k:9,i:69,t:[69,69,69]},{n:'سبيكة حديد',k:9,i:70,t:[70,70,70]},{n:'عصا',k:9,i:71,t:[71,71,71]},{n:'صوف',k:0,t:[72,72,72]},{n:'كونكريت أبيض',k:0,t:[73,73,73]},{n:'كونكريت رمادي فاتح',k:0,t:[74,74,74]},{n:'كونكريت رمادي',k:0,t:[75,75,75]},{n:'كونكريت أسود',k:0,t:[76,76,76]},{n:'كونكريت أحمر',k:0,t:[77,77,77]},{n:'كونكريت برتقالي',k:0,t:[78,78,78]},{n:'كونكريت أصفر',k:0,t:[79,79,79]},{n:'كونكريت ليموني',k:0,t:[80,80,80]},{n:'كونكريت أخضر',k:0,t:[81,81,81]},{n:'كونكريت سماوي',k:0,t:[82,82,82]},{n:'كونكريت أزرق فاتح',k:0,t:[83,83,83]},{n:'كونكريت أزرق',k:0,t:[84,84,84]},{n:'كونكريت بنفسجي',k:0,t:[85,85,85]},{n:'كونكريت وردي غامق',k:0,t:[86,86,86]},{n:'كونكريت وردي',k:0,t:[87,87,87]},{n:'كونكريت بني',k:0,t:[88,88,88]}];
+ {n:'مروحة متوسطة',k:2,i:33},{n:'مروحة كبيرة',k:2,i:34},{n:'محرك V3 · 150 حصان',k:2,i:35},{n:'محرك V4 · 260 حصان',k:2,i:36},{n:'محرك V6 · 420 حصان',k:2,i:37},{n:'محرك V8 · 650 حصان',k:2,i:38},{n:'محرك V12 · 1,000 حصان',k:2,i:39},{n:'جهاز تحكم الرافعة',k:4,i:40},{n:'رودستر «سهم» جاهز',k:5,i:41},{n:'رودستر «سهم» بالقطع',k:5,i:42},{n:'بيك أب «صخر» جاهز',k:5,i:43},{n:'بيك أب «صخر» بالقطع',k:5,i:44},{n:'تيربو',k:6,i:45},{n:'سوبر تشارجر',k:6,i:46},{n:'مشعب متعدد المخارج',k:6,i:47},{n:'تعليق رياضي',k:0,t:[0,0,0],i:48,hard:1.2,own:1},{n:'تعليق عادي',k:0,t:[0,0,0],i:49,hard:1.2,own:1},{n:'تعليق أوفرود',k:0,t:[0,0,0],i:50,hard:1.2,own:1},{n:'محرك V20 · 3,000 حصان',k:2,i:51},{n:'جزء محرك',k:8,i:51},{n:'باب خشب',k:2,i:52},{n:'باب بلاستيك',k:2,i:53},{n:'باب حديد',k:2,i:54},{n:'باب مصفح',k:2,i:55},{n:'رديتر',k:6,i:56},{n:'بوري (عادم)',k:6,i:57},{n:'قير عادي',k:6,i:58},{n:'قير أوتوماتيك',k:6,i:59},{n:'طاولة صناعة',k:2,i:61},{n:'فرن معادن',k:2,i:62},{n:'فرن طبخ',k:2,i:64},{n:'صخرة حديد',k:0,t:[65,65,65]},{n:'تفاحة',k:9,i:66,t:[66,66,66],food:22},{n:'لحم خروف نيء',k:9,i:67,t:[67,67,67],food:8},{n:'لحم خروف مطبوخ',k:9,i:68,t:[68,68,68],food:40},{n:'خام حديد',k:9,i:69,t:[69,69,69]},{n:'سبيكة حديد',k:9,i:70,t:[70,70,70]},{n:'عصا',k:9,i:71,t:[71,71,71]},{n:'صوف',k:0,t:[72,72,72]},{n:'كونكريت أبيض',k:0,t:[73,73,73]},{n:'كونكريت رمادي فاتح',k:0,t:[74,74,74]},{n:'كونكريت رمادي',k:0,t:[75,75,75]},{n:'كونكريت أسود',k:0,t:[76,76,76]},{n:'كونكريت أحمر',k:0,t:[77,77,77]},{n:'كونكريت برتقالي',k:0,t:[78,78,78]},{n:'كونكريت أصفر',k:0,t:[79,79,79]},{n:'كونكريت ليموني',k:0,t:[80,80,80]},{n:'كونكريت أخضر',k:0,t:[81,81,81]},{n:'كونكريت سماوي',k:0,t:[82,82,82]},{n:'كونكريت أزرق فاتح',k:0,t:[83,83,83]},{n:'كونكريت أزرق',k:0,t:[84,84,84]},{n:'كونكريت بنفسجي',k:0,t:[85,85,85]},{n:'كونكريت وردي غامق',k:0,t:[86,86,86]},{n:'كونكريت وردي',k:0,t:[87,87,87]},{n:'كونكريت بني',k:0,t:[88,88,88]}];
 const CRAFT=59,FURN=60,OVEN=61,ORE=62,APPLE=63,MUT_R=64,MUT_C=65,IRONORE=66,INGOT=67,STICK=68,WOOL=69, CON0=70, CONN=16;
 MATS.push({n:'أصل الجذع',k:0,t:[6,5,6],i:89}); const STUMP=MATS.length-1;
 MATS.push({n:'خام ألماس',k:0,t:[91,91,91]}); const DIAORE=MATS.length-1; MATS.push({n:'ألماس',k:9,i:92,t:[92,92,92]}); const DIAM=MATS.length-1;
@@ -965,6 +976,8 @@ MATS.push({n:'صندوق كبير',k:2,t:[122,123,122],i:123,isoI:1}); const CHE
 MATS.push({n:'طاولة أسلحة',k:2,t:[GUNB_ICON,GUNB_ICON,GUNB_ICON],i:GUNB_ICON}); const GUNB=MATS.length-1;
 MATS.push({n:'قنبلة دخانية',k:9,t:[SMOKE_ICON,SMOKE_ICON,SMOKE_ICON],i:SMOKE_ICON,smoke:1}); const SMOKE=MATS.length-1;
 MATS.push({n:'قاعدة كفر',k:0,t:[MOUNT_T,MOUNT_T,MOUNT_T],i:MOUNT_T,hard:1.2,own:1}); const MOUNT=MATS.length-1; MCID['قاعدة كفر']=MOUNT;
+// (00.01.12) the suspension pieces are built onto the vehicle like the wheel base, and the wheel goes on them (Trailmakers-style)
+for(const [id,T_] of [[46,SUSP_T[0]],[47,SUSP_T[1]],[48,SUSP_T[2]]]){ MATS[id].t=[T_.t,T_.s,T_.t]; }
 MATS.push({n:'قطع 1 سم',k:2,t:[8,8,8],i:8,hide:1}); const MICRO=MATS.length-1;   // a 20 cm cell holding 1 cm pieces (md.mv: [index, kind, …], index = x+20*(y+20*z))
 MATS.push({n:'أرضية التصميم',k:0,t:[GRID_T,GRID_T,GRID_T],i:GRID_T,hard:1e9,hide:1}); const GRIDF=MATS.length-1;   // own: its picture fills each face whatever its size
 // the old rocket launcher is the RPG-7, the old rocket is its PG-7V round
@@ -1149,17 +1162,18 @@ bool lf=abs(vT-7.0)<0.5||abs(vT-28.0)<0.5;
 float relief=0.0; vec3 bumpN=vec3(0.0); float pShadow=1.0, tAO=1.0;
 float RD=mix(14.0,26.0,uDeep);
 if(!lf&&vB.z>=0.0&&vD<RD){
+  bool wx=abs(vT-6.0)>0.5, wy=wx&&abs(vT-1.0)>0.5&&abs(vT-14.0)>0.5;   // world-laid textures wrap into the next metre; grass sides keep their top
   vec3 nl=abs(vNL); vec3 Ta=nl.x>0.5?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0), Ba=nl.y>0.5?vec3(0.0,0.0,1.0):vec3(0.0,1.0,0.0), Nf=normalize(vN);
   vec3 Vw=normalize(cameraPosition-vW); vec3 Vt=vec3(dot(Vw,Ta),dot(Vw,Ba),max(dot(Vw,Nf),0.12));
   float D=mix(0.035,0.16,uDeep); float NS=mix(10.0,28.0,uDeep); vec2 dUV=-Vt.xy/Vt.z*D/NS; float dep=0.0; vec2 uv=t;
-  for(int i=0;i<28;i++){ if(float(i)>=NS) break; vec2 q=(floor(clamp(uv,0.001,0.999)*cN)+0.5)/cN; float h=dot(texture2DLodEXT(cmA,cmUV(q,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
+  for(int i=0;i<28;i++){ if(float(i)>=NS) break; vec2 q=(floor(cmWr(uv,wx,wy)*cN)+0.5)/cN; float h=dot(texture2DLodEXT(cmA,cmUV(q,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
     h=mix(h,smoothstep(0.15,0.75,h),uDeep);
     if(dep>=(1.0-h)*D) break; uv+=dUV; dep+=D/NS; }
   // the depth trick shifts the picture with the view: only where it reads as depth — never on a surface seen nearly edge-on or with texels smaller than a pixel (there it looked like the texture sliding while you move)
-  float fade=(1.0-smoothstep(RD-6.0,RD,vD))*(1.0-smoothstep(0.3,0.9,gL*cN))*smoothstep(0.22,0.5,Vt.z); t=mix(t,clamp(uv,0.001,0.999),fade); relief=dep/D*fade;
+  float fade=(1.0-smoothstep(RD-6.0,RD,vD))*(1.0-smoothstep(0.3,0.9,gL*cN))*smoothstep(0.22,0.5,Vt.z); t=cmWr(mix(t,uv,fade),wx,wy); relief=dep/D*fade;
   // each texture pixel acts like a tiny block: its side facing a lower neighbour catches light, the other side shades
   vec2 q=(floor(t*cN)+0.5)/cN; float hq=dot(texture2DLodEXT(cmA,cmUV(q,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
-  vec2 qa=clamp(q+vec2(1.0/cN,0.0),0.0,0.999), qb=clamp(q+vec2(0.0,1.0/cN),0.0,0.999), qc=clamp(q-vec2(1.0/cN,0.0),0.0,0.999), qd=clamp(q-vec2(0.0,1.0/cN),0.0,0.999);
+  vec2 qa=cmWr(q+vec2(1.0/cN,0.0),wx,wy), qb=cmWr(q+vec2(0.0,1.0/cN),wx,wy), qc=cmWr(q-vec2(1.0/cN,0.0),wx,wy), qd=cmWr(q-vec2(0.0,1.0/cN),wx,wy);
   float ha=dot(texture2DLodEXT(cmA,cmUV(qa,cN,col,row),0.0).rgb,vec3(.3,.59,.11)), hb=dot(texture2DLodEXT(cmA,cmUV(qb,cN,col,row),0.0).rgb,vec3(.3,.59,.11));
   vec2 f=fract(t*cN); float ex=smoothstep(0.75,1.0,f.x)*(hq-ha), ey=smoothstep(0.75,1.0,f.y)*(hq-hb);
   bumpN=(Ta*ex+Ba*ey)*mix(3.5,9.0,uDeep)*fade;
@@ -1170,7 +1184,7 @@ if(!lf&&vB.z>=0.0&&vD<RD){
     // self shadow: march from the found point toward the sun; if a taller pixel is in the way, it is in shade
     vec3 Ls=vec3(dot(sun,Ta),dot(sun,Ba),dot(sun,Nf));
     if(Ls.z>0.05){ vec2 sd=Ls.xy/Ls.z*D/12.0; vec2 su=t; float sdp=dep;
-      for(int i=0;i<12;i++){ su+=sd; sdp-=D/12.0; if(sdp<=0.0) break; vec2 sq=(floor(clamp(su,0.001,0.999)*cN)+0.5)/cN; float sh2=dot(texture2DLodEXT(cmA,cmUV(sq,cN,col,row),0.0).rgb,vec3(.3,.59,.11)); sh2=smoothstep(0.15,0.75,sh2);
+      for(int i=0;i<12;i++){ su+=sd; sdp-=D/12.0; if(sdp<=0.0) break; vec2 sq=(floor(cmWr(su,wx,wy)*cN)+0.5)/cN; float sh2=dot(texture2DLodEXT(cmA,cmUV(sq,cN,col,row),0.0).rgb,vec3(.3,.59,.11)); sh2=smoothstep(0.15,0.75,sh2);
         if((1.0-sh2)*D<sdp-0.002){ pShadow=0.5; break; } }
       pShadow=mix(1.0,pShadow,fade); } } }
 vec4 tx=texture2DGradEXT(cmA,cmUV(t,cN,col,row),vec2(tGx.x*cN/${CMS.W}.0,-tGx.y*cN/${CMS.H}.0),vec2(tGy.x*cN/${CMS.W}.0,-tGy.y*cN/${CMS.H}.0));if(tx.a<0.5)discard;
@@ -1232,9 +1246,9 @@ const water=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),new THREE.ShaderMa
   uniforms:{col:{value:new THREE.Color(0x3f9bcc)},cam:{value:new THREE.Vector3()},R:{value:38},fogCol:uni.fogCol,fogNear:uni.fogNear,fogFar:uni.fogFar,uTime:uni.uTime,skyC:uni.skyC,sunC:uni.sunC,sun:uni.sun},
   vertexShader:'varying vec3 vW;varying float vD;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}',
   fragmentShader:'uniform vec3 col;uniform vec3 cam;uniform float R;uniform vec3 fogCol;uniform float fogNear;uniform float fogFar;uniform float uTime;uniform vec3 skyC;uniform vec3 sunC;uniform vec3 sun;varying vec3 vW;varying float vD;'+WATER_FS+'void main(){float d=length(vW.xz-cam.xz);if(d<R&&vW.x>0.0&&vW.z>0.0&&vW.x<1000.0&&vW.z<1000.0)discard;vec3 V=normalize(cameraPosition-vW);vec3 c=waterShade(vW,vec3(0.0,1.0,0.0),V,uTime);float f=smoothstep(fogNear,fogFar,vD);gl_FragColor=vec4(mix(c,fogCol,f),mix(0.8,1.0,f));}'}));
-water.rotation.x=-Math.PI/2; water.position.set(500,WATER,500); water.renderOrder=2; scene.add(water);
+water.rotation.x=-Math.PI/2; water.position.set(500,WATER,500); water.renderOrder=2; water.visible=false;   // the flat far-sea sheet is gone: it showed as a blue layer under the ground
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),new THREE.MeshBasicMaterial({color:0xc9b77d}));
-floor.rotation.x=-Math.PI/2; floor.position.set(500,-0.01,500); scene.add(floor);
+floor.rotation.x=-Math.PI/2; floor.position.set(500,-0.01,500); floor.visible=false;   // the stand-in floor is gone: it showed as a pale layer under the ground
 
 const outline=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0x111111,transparent:true,opacity:.75}));
 outline.visible=false; scene.add(outline);
@@ -1300,7 +1314,7 @@ function makeModel0(b){
     addBaked(piv,seatBaked());
   } else if(isCarW(b.m)){
     const W=tireBaked(b.m===WHEEL_OS?1:b.m===WHEEL_OB?2:0); const st=new THREE.Group(); st.position.y=.5; if(b.md&&b.md.sd) st.position.x=b.md.sd*(.5-TDIM(b.m).H); piv.add(st); addBaked(st,W.steer);
-    if(b.md&&SUSP[b.md.su]) addBaked(st,coilBaked(b.md.su));
+    { const su=b._su!==undefined?b._su:(b.md&&b.md.su); if(SUSP[su]) addBaked(st,coilBaked(su)); }
     const sp=new THREE.Group(); st.add(sp); addBaked(sp,W.spin); res.spin=sp; res.steer=st;
   } else if(b.m===PROP||b.m===PROP_M||b.m===PROP_L){
     const big=b.m===PROP_L, med=b.m===PROP_M;
@@ -3315,6 +3329,8 @@ const CHAR_DEF={skin:0xe0b48c,hair:0x2a1c12,hs:1,head:0,outfit:0,shirt:0x2f7fd8,
 settings.char=Object.assign({},CHAR_DEF,settings.char||{});
 // (00.00.99) the shemagh isn't part of the default look any more: characters that had it only because it was the default lose it once
 if(!settings.noGhutra){ settings.noGhutra=1; if(settings.char.head===1) settings.char.head=0; try{ saveSettings(); }catch(e){} }
+// (00.01.12) the base character wears nothing on the head: the shemagh and agal are an extra you pick yourself in «شخصيتي»
+if(!settings.noGhutra2){ settings.noGhutra2=1; if(settings.char.head===1) settings.char.head=0; try{ saveSettings(); }catch(e){} }
 const ghCv=document.createElement('canvas'); ghCv.width=ghCv.height=16; { const c=ghCv.getContext('2d'); c.fillStyle='#f4f1ea'; c.fillRect(0,0,16,16); c.fillStyle='#c4362f'; for(let y=0;y<16;y+=4)for(let x=0;x<16;x+=4) if(((x+y)/4)%2===0) c.fillRect(x,y,2,2); }
 const ghTex=new THREE.CanvasTexture(ghCv); ghTex.magFilter=THREE.NearestFilter; ghTex.wrapS=ghTex.wrapT=THREE.RepeatWrapping; ghTex.repeat.set(3,3);
 function shadowify(o){ o.traverse(c=>{ if(c.isMesh){ c.castShadow=true; c.receiveShadow=true; } }); }
@@ -4355,7 +4371,7 @@ function globeAfterEnv(){ if(!isEarth()||state!=='play') return; const A=Math.ma
   const sc=Math.max(1,near*6/150); sky.scale.setScalar(sc); stars.scale.setScalar(sc); sunDisc.position.copy(camera.position).addScaledVector(SUN,150*sc); sunDisc.scale.setScalar(sc);
   if(A>60){ const k=smooth(12000,90000,A), f=1+A/30; uni.fogNear.value*=f; uni.fogFar.value*=f; scene.fog.near*=f; scene.fog.far*=f;
     if(k>0){ const blk=_gBlk; sky.material.uniforms.top.value.lerp(blk,k); sky.material.uniforms.hor.value.lerp(blk,k*.9); scene.background.lerp(blk,k); stars.visible=true; stars.material.opacity=Math.max(stars.material.opacity,k); } }
-  water.visible=floor.visible=A<400;
+  water.visible=floor.visible=false;
   // under the ground (digging down) the far sea level and the stand-in floor must not show: they were a blue and a pale sheet you could walk through
   if(camera.position.y<0.3) floor.visible=false; if(camera.position.y<WATER-0.05) water.visible=false; }   /* below sea level the real water (if any) is drawn by the world itself */
 const _gBlk=new THREE.Color(0x000004);
@@ -4371,7 +4387,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.11';
+const NET_VER='00.01.12';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5276,8 +5292,9 @@ function maskOf(b){ if(!b||!maskedKind(b.m)) return null; const s=b.s;
   const S=shapeBox(b); if(!S) return null; const sh=.15;
   return (dx,dy,dz)=>{ const x=b.x+dx+.5, y=b.y+dy+.5, z=b.z+dz+.5; return x>S[0]+sh&&x<S[3]-sh&&y>S[1]+sh&&y<S[4]-sh&&z>S[2]+sh&&z<S[5]-sh; }; }
 function canPutB(b){ const mk=maskOf(b), pl=new Set(); if(b.y<0||b.y+b.s>HC) return null; for(let dy=0;dy<b.s;dy++) for(let dz=0;dz<b.s;dz++) for(let dx=0;dx<b.s;dx++){ if(mk&&!mk(dx,dy,dz)) continue; if(!chunkAt(b.x+dx,b.z+dz)) return null; const id=getId(b.x+dx,b.y+dy,b.z+dz); if(id>0){ const o=B(id); if(!o||o.k!==1) return null; pl.add(id); } else if(id<0) return null; } return pl; }
+function wheelMd(sd){ const hb=hit?hitBlock(hit):null; if(hb&&SUSP[hb.m]) return {sd,su:hb.m,sb:1}; const now=performance.now(); if(now-(wheelMd.t||0)>60000){ wheelMd.t=now; setTimeout(()=>toast('الكفر بدون تعليق يكون قاسي: ركّب قطعة التعليق أول، بعدين الكفر عليها'),50); } return {sd}; }
 function wheelFit(o,s,m){ if(!isCarW(m)||!hit||hit.n[1]!==0) return 0; const hb=hitBlock(hit); if(!hb) return 0;
-  if(hb.m===MOUNT){ const ho=[hb.x,hb.y,hb.z]; for(let k=0;k<3;k++) if(!hit.n[k]) o[k]=ho[k]+Math.round((hb.s-s)/2); }
+  if(hb.m===MOUNT||SUSP[hb.m]){ const ho=[hb.x,hb.y,hb.z]; for(let k=0;k<3;k++) if(!hit.n[k]) o[k]=ho[k]+Math.round((hb.s-s)/2); }
   if(hit.veh) return hit.n[0]?-hit.n[0]:0;
   return wheelR(hit)===0?-hit.n[0]:hit.n[2]; }
 function wOff(b){ if(b&&b.md&&b.md.eo&&ENG[b.m]&&b.m!==V20) return [b.md.eo[0]*b.s,b.md.eo[1]*b.s]; const sd=b&&b.md&&b.md.sd; if(!sd||!isCarW(b.m)) return [0,0]; const d=sd*(.5-TDIM(b.m).H)*b.s, r=(b.r||0)&3; return r===0?[d,0]:r===1?[0,-d]:r===2?[-d,0]:[0,d]; }
@@ -5355,7 +5372,14 @@ function vbox(v,b,shrink=0.006){ const c=Math.cos(v.yaw),s=Math.sin(v.yaw),f=Mat
   return [wx-h,wy-hy,wz-h,wx+h,wy+hy,wz+h]; }
 function _unusedFit(o,s){ for(const k of [0,2]){ const a=Math.floor(o[k]/CS), b=Math.floor((o[k]+s-1)/CS); if(a!==b){ const left=b*CS-s, right=b*CS; o[k]=(o[k]-left<=right-o[k])?left:right; } } return o; }
 const wedgeOK=m=>settings.shape==='wedge'&&MATS[m].k===0;
+const SUSP_NONE={n:'بدون',k:240,d:22,grip:0.95,climb:0.8,col:0x555555};   // a wheel bolted straight on: stiff and harsh
 const SUSP={46:{n:'رياضي',k:170,d:16,grip:1.22,climb:0.9,col:0xd9503a},47:{n:'عادي',k:95,d:10,grip:1.05,climb:1.1,col:0xf0b22e},48:{n:'أوفرود',k:55,d:7,grip:0.95,climb:1.55,col:0x2f6fd8,res:1}};
+// which suspension each wheel rides on: the suspension piece its inner side sits against (built in that order: piece, then wheel).
+// Old vehicles whose wheels had the suspension put on the tyre keep it.
+function wheelsSusp(list){ const sus=list.filter(b=>SUSP[b.m]);
+  for(const b of list){ if(!isCarW(b.m)) continue; let su=0; const S=b.s, ax=((b.r||0)&1)?2:0, o=[0,1,2].filter(k=>k!==ax), bp=[b.x,b.y,b.z];
+    for(const q of sus){ const qp=[q.x,q.y,q.z], qs=q.s; if(!(qp[ax]+qs===bp[ax]||bp[ax]+S===qp[ax])) continue; let ok=true; for(const k of o){ const c=qp[k]+qs/2; if(c<=bp[k]||c>=bp[k]+S){ ok=false; break; } } if(ok){ su=q.m; break; } }
+    if(!su&&b.md&&b.md.su&&!b.md.sb) su=b.md.su; b._su=su; } }
 function suspInstall(remove){
   const m=HOT[sel], hb=hit?hitBlock(hit):null;
   if(!hb||!isCarW(hb.m)){ toast('وجّه العلامة إلى إطار لتركّب التعليق'); return; }
@@ -5364,7 +5388,7 @@ function suspInstall(remove){
   if(cur===m){ toast('هذا التعليق مركّب من قبل'); return; }
   setEngineMd(hb,hit.veh,{su:m}); snd.clank(); toast(`رُكّب تعليق ${SUSP[m].n} على الإطار`);
 }
-const FIXED_SIZE={[MOUNT]:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:5,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
+const FIXED_SIZE={[MOUNT]:1,46:1,47:1,48:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:5,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
 const MICRO_I=5, microG=()=>FIXED_SIZE[HOT[sel]]?0:sizeI===5?1:sizeI===6?5:sizeI===7?10:0, microOn=()=>microG()>0;   // the small sizes: 1, 5 and 10 cm pieces inside a 20 cm cell
 const curSize=()=>FIXED_SIZE[HOT[sel]]||SIZES[sizeI]||1;
 const emptyHand=()=>!HOT[sel];
@@ -5476,9 +5500,9 @@ function doPlace0(){
     const v=hit.veh;
     if(m===LIFT){ toast('الرافعة توضع على الأرض فقط'); return; }
     if(isDoor(m)){ toast('الأبواب توضع في المباني وليس على المركبات'); return; }
-    { const mk=maskedKind(m)?maskOf({x:o[0],y:o[1],z:o[2],s,sy:s,m,r:isWheelM(m)?0:(quarter(P.yaw)-quarter(v.yaw)+4)%4,md:WSD?{sd:WSD}:(()=>{ const eo=engFit(m,(quarter(P.yaw)-quarter(v.yaw)+4)%4); return eo?{eo}:null; })()}):null;
+    { const mk=maskedKind(m)?maskOf({x:o[0],y:o[1],z:o[2],s,sy:s,m,r:isWheelM(m)?0:(quarter(P.yaw)-quarter(v.yaw)+4)%4,md:WSD?wheelMd(WSD):(()=>{ const eo=engFit(m,(quarter(P.yaw)-quarter(v.yaw)+4)%4); return eo?{eo}:null; })()}):null;
       for(let y=o[1];y<o[1]+s;y++)for(let z=o[2];z<o[2]+s;z++)for(let x=o[0];x<o[0]+s;x++) if((!mk||mk(x-o[0],y-o[1],z-o[2]))&&v.get(x,y,z)){ toast('المكان مشغول، جرّب حجمًا أصغر'); return; } }
-    const nb={x:o[0],y:o[1],z:o[2],s,sy:s,m,k:MATS[m].k,t:0.92+0.12*Math.random(),sh:SHP,md:WSD?{sd:WSD}:null,r:isWheelM(m)?0:SHP?(((shapeR()&3)-quarter(v.yaw)+4)%4|(shapeR()&~3)):(quarter(P.yaw)-quarter(v.yaw)+4)%4};
+    const nb={x:o[0],y:o[1],z:o[2],s,sy:s,m,k:MATS[m].k,t:0.92+0.12*Math.random(),sh:SHP,md:WSD?wheelMd(WSD):null,r:isWheelM(m)?0:SHP?(((shapeR()&3)-quarter(v.yaw)+4)%4|(shapeR()&~3)):(quarter(P.yaw)-quarter(v.yaw)+4)%4};
     const bx=vbox(v,nb);
     if(boxHits(...bx)||entHits(...bx,v)){ toast('القطعة ستصطدم بشيء'); return; }
     if(boxPlayer(...bx)){ toast('ابتعد قليلًا، القطعة ستكون فوقك'); return; }
@@ -5486,7 +5510,7 @@ function doPlace0(){
   }
   if(!SHP&&MATS[m]&&MATS[m].k===0&&!isStation(m)){ const wb=hitBlock(hit); if(wb&&wb.sh===1&&tiltPlace(wb,m)) return; }
   let onRailLift=false; if(m===LIFT){ const rs=liftRailSnap(); if(rs){ o[0]=rs[0]; o[1]=rs[1]; o[2]=rs[2]; onRailLift=true; } else if(hit.n[1]!==1){ toast('ضع الرافعة على سطح الأرض'); return; } }
-  const MB=maskedKind(m)?{x:o[0],y:o[1],z:o[2],s,sy:s,m,r:isWheelM(m)?wheelR(hit):placeR(),md:WSD?{sd:WSD}:(()=>{ const eo=engFit(m,placeR()); return eo?{eo}:null; })()}:null;
+  const MB=maskedKind(m)?{x:o[0],y:o[1],z:o[2],s,sy:s,m,r:isWheelM(m)?wheelR(hit):placeR(),md:WSD?wheelMd(WSD):(()=>{ const eo=engFit(m,placeR()); return eo?{eo}:null; })()}:null;
   const pl=MB?canPutB(MB):canPut(o[0],o[1],o[2],s);
   if(!pl){ toast('المكان مشغول، جرّب حجمًا أصغر'); return; }
   const e=s*C;
@@ -5732,6 +5756,7 @@ function rebuildVehicle(v){
   let top=0,rad=0,mnx=1e9,mxx=-1e9,mnz=1e9,mxz=-1e9;
   for(const b of v.list){ mnx=Math.min(mnx,b.x); mxx=Math.max(mxx,b.x+b.s); mnz=Math.min(mnz,b.z); mxz=Math.max(mxz,b.z+b.s); }
   const czl=(mnz+mxz)/2*C;
+  try{ wheelsSusp(v.list); }catch(e){ console.warn('susp',e); }
   for(const b of v.list){
     let exp=false; forFaceNeighbors(b,v.get,n=>{ if(n===0){exp=true;return false;} });
     { const wo=wOff(b); b.lc=[(b.x+b.s/2+wo[0])*C,(b.y+b.s/2)*C,(b.z+b.s/2+wo[1])*C]; } b.h=isCarW(b.m)?TDIM(b.m).R*b.s*C:b.s*C/2;
@@ -5740,7 +5765,7 @@ function rebuildVehicle(v){
     if(b.m===SEAT&&(!v.seat||b===v._seatPick)) v.seat=b;
     if(b.k===2){ const md=makeModel({...b,r:isWheelM(b.m)?0:b.r}); v.group.add(md.g); b.mg=md.g; if(ENG[b.m]) v.engs.push(b);
       if(b.m===TWHEEL) v.trw++;
-      if(isWheelM(b.m)){ const S=SUSP[b.md&&b.md.su]||SUSP[47]; sk+=S.k; sd+=S.d; sg+=S.grip; scl+=S.climb; v.wr=Math.max(v.wr||0,b.h); b.round=1; v.wh++; v.wheels.push({sp:md.spin,st:md.steer,r:b.h,front:b.lc[2]<czl-0.05,g:md.g,by:md.g.position.y,lc:b.lc,off:0}); if(isCarW(b.m)) try{ tireDefSetup(v.wheels[v.wheels.length-1]); }catch(e){ console.warn('tdef',e); } }
+      if(isWheelM(b.m)){ const S=SUSP[b._su]||SUSP_NONE; sk+=S.k; sd+=S.d; sg+=S.grip; scl+=S.climb; v.wr=Math.max(v.wr||0,b.h); b.round=1; v.wh++; v.wheels.push({sp:md.spin,st:md.steer,r:b.h,front:b.lc[2]<czl-0.05,g:md.g,by:md.g.position.y,lc:b.lc,off:0}); if(isCarW(b.m)) try{ tireDefSetup(v.wheels[v.wheels.length-1]); }catch(e){ console.warn('tdef',e); } }
       if(PROPS[b.m]){ v.pr++; v.props.push(md.spin); } }
   }
   v.top=top; v.rad=rad; v.len=Math.max(0.6,(mxz-mnz)*C); v.wid=Math.max(0.6,(mxx-mnx)*C);
@@ -7748,7 +7773,7 @@ function ledPanel(){ const L=ledCfg(); const p=document.createElement('div'); p.
   const rw=document.createElement('div'); rw.className='tvBr'; rw.innerHTML=`<span>السطوع</span><input type="range" min="10" max="100" value="${L.b}"><b>${L.b}%</b>`; const rg=rw.querySelector('input'); rg.oninput=()=>{ L.b=+rg.value; rw.querySelector('b').textContent=L.b+'%'; ledSave(); }; p.appendChild(rw);
   const ob=document.createElement('button'); ob.className='tvOn'+(L.on?' on':''); ob.textContent=L.on?'الإضاءة: تشتغل':'الإضاءة: طافية'; ob.onclick=()=>{ L.on=L.on?0:1; ledSave(); renderBag(); }; p.appendChild(ob);
   return p; }
-function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv'); const sv=GM==='s'; applyLed();
+function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv'); const sv=GM==='s'; applyLed(); if(sv&&invView==='cat') invView='inv';
   const tabs=mcInvTabs(), PER=9, pages=Math.max(1,Math.ceil(tabs.length/PER)); invPage=Math.max(0,Math.min(pages-1,invPage));
   // the bag drawn exactly like the one built in the world «الحقيبة الحالية»: everything on a grid of small squares (u); a slot is 5 x 5 of
   // them with one between slots; the light panel is 73 x 40, the dark frame around it all 83 x 63; flat colours, no shadows
@@ -7762,7 +7787,8 @@ function renderMcInv(){ bagBody.innerHTML=''; document.body.classList.add('mcInv
   const catTab=t=>{ if(!t) return mkTab('',0,false,null,'blank'); const [i,[nm,ms]]=t; return mkTab(nm,i===0?1:ms[0],invView==='cat'&&!ledOpen&&bagTab===i,()=>{ bagTab=i; invView='cat'; ledOpen=false; invRow=0; renderBag(); }); };
   const arrow=(d)=>{ const b=mk('button','tvArrow '+(d<0?'l':'r'),PIXARROW_L); b.title=(d<0?'الصفحة السابقة':'الصفحة التالية')+` (${invPage+1}/${pages})`; b.onclick=()=>{ invPage=(invPage+d+pages)%pages; snd.click&&snd.click(); renderBag(); }; return b; };
   // --- top: arrow, 9 tabs, arrow (on the dark frame; the chosen tab gets a frame of the panel's colour that joins the panel)
-  wrap.appendChild(at(arrow(-1),1,-7,7,7)); for(let k=0;k<9;k++) wrap.appendChild(at(catTab(pageTabs[k]),10+6*k,-6,5,5)); wrap.appendChild(at(arrow(1),65,-7,7,7));
+  // (survival has only its bag: the block categories are for creative)
+  if(!sv){ wrap.appendChild(at(arrow(-1),1,-7,7,7)); for(let k=0;k<9;k++) wrap.appendChild(at(catTab(pageTabs[k]),10+6*k,-6,5,5)); wrap.appendChild(at(arrow(1),65,-7,7,7)); }
   // --- the panel
   wrap.appendChild(at(mk('div','tvPanel'),0,0,73,40));
   // left: the category name and the picture of the block under the pointer
@@ -7857,7 +7883,7 @@ function medPanel(){ const p=document.createElement('div'); p.className='tvLvPan
     if(!can) row.classList.add('off'); p.appendChild(row); }
   return p; }
 // ---- the character's level (survival): experience from mining, fighting and crafting; each level gives a point to raise one ability
-const LVUP=[['dmg','الدمج','ضربك وسلاحك أقوى'],['food','الجوع','تجوع وتعطش أبطأ'],['spd','السرعة','تمشي وتركض أسرع'],['hp','الصحة','تتعافى أسرع ويخف الضرر عليك'],['sta','الطاقة','تتعب أبطأ وأنت تركض'],['mine','التعدين','تكسر البلوكات أسرع']], LVMAX=10;
+const LVUP=[['dmg','الدمج','ضرب أقوى'],['food','الجوع','جوع أبطأ'],['spd','السرعة','حركة أسرع'],['hp','الصحة','تعافي أسرع'],['sta','الطاقة','تعب أبطأ'],['mine','التعدين','تكسير أسرع']], LVMAX=10;
 function lvState(){ const L=SV.lvl&&typeof SV.lvl==='object'?SV.lvl:(SV.lvl={lv:1,xp:0,pts:0,up:{}}); if(!L.up) L.up={}; return L; }
 const lvNeed=lv=>20+(lv-1)*15;
 const lvUp=k=>Math.max(0,Math.min(LVMAX,+lvState().up[k]||0));
@@ -9426,7 +9452,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
     if(HOT[sel]===LIFT&&!hit.veh&&!REM&&!V){ ghost.visible=false; { const rs=liftRailSnap(); if(rs) liftHolo(true,rs[0]*C,rs[1]*C,rs[2]*C,!!canPut(rs[0],rs[1],rs[2],5)); else liftHolo(true,o[0]*C,o[1]*C,o[2]*C,ok); } } else liftHolo(false);
     const seat=b.m===SEAT; isLift=!hit.veh&&b.m===LIFT;
     tEl.textContent=isLift?`رافعة هيدروليكية · ارتفاع ${ar((b.sy*C).toFixed(1))} م`
-      :b.m===EXTB&&!hit.veh&&tableOfExt(b)?'طاولة صناعة · 1 × 2 م':b.m===CRAFT?'طاولة صناعة · 1 × 2 م':`${MATS[b.m].n} · `+(isCarW(b.m)?`قطر ${ar(Math.round(TDIM(b.m).R*2*b.s*20/5)*5)} × عرض ${ar(Math.round(TDIM(b.m).H*2*b.s*20))} سم`:`${ar(b.s*20)} سم`)+(isCarW(b.m)?` · تعليق ${(SUSP[b.md&&b.md.su]||SUSP[47]).n}${b.md&&b.md.su?'':' (افتراضي)'}`:'')+(ENG[b.m]?` · ${fmtHP(engineHP(ENG[b.m],b.md).total)}`+(ENG[b.m].elec?` · عزم ${ENG[b.m].nm.toLocaleString('en-US')} نيوتن·م`:'')+(b.md?` · تيربو ${modCount(b.md,'t')} · سوبر ${modCount(b.md,'s')}`:''):'')+(ENG[b.m]&&HOT[sel]&&MATS[HOT[sel]].k===6?' · ضع على المكان الأخضر، واسحب لتركيب أكثر من واحد، واكسر للفك':'')+(hit.veh?' · مركبة':'')+(seat&&hit.veh&&!coarse?' · اضغط F للركوب':'');
+      :b.m===EXTB&&!hit.veh&&tableOfExt(b)?'طاولة صناعة · 1 × 2 م':b.m===CRAFT?'طاولة صناعة · 1 × 2 م':`${MATS[b.m].n} · `+(isCarW(b.m)?`قطر ${ar(Math.round(TDIM(b.m).R*2*b.s*20/5)*5)} × عرض ${ar(Math.round(TDIM(b.m).H*2*b.s*20))} سم`:`${ar(b.s*20)} سم`)+(isCarW(b.m)?(()=>{ const su=b._su!==undefined?b._su:(b.md&&b.md.su); return SUSP[su]?` · تعليق ${SUSP[su].n}`:' · بدون تعليق'; })():'')+(ENG[b.m]?` · ${fmtHP(engineHP(ENG[b.m],b.md).total)}`+(ENG[b.m].elec?` · عزم ${ENG[b.m].nm.toLocaleString('en-US')} نيوتن·م`:'')+(b.md?` · تيربو ${modCount(b.md,'t')} · سوبر ${modCount(b.md,'s')}`:''):'')+(ENG[b.m]&&HOT[sel]&&MATS[HOT[sel]].k===6?' · ضع على المكان الأخضر، واسحب لتركيب أكثر من واحد، واكسر للفك':'')+(hit.veh?' · مركبة':'')+(seat&&hit.veh&&!coarse?' · اضغط F للركوب':'');
     const dr=!hit.veh&&isDoor(b.m), sta=!hit.veh&&!!stationOf(b); rEl.hidden=!(seat||dr||sta); rEl.textContent=sta?'افتح':dr?(b.open?'أغلق الباب':'افتح الباب'):'اركب';
   } else { outline.visible=ghost.visible=buildGrid.visible=faceArrow.visible=false; liftHolo(false); tEl.textContent=''; rEl.hidden=true; slotMarks.forEach(m=>m.visible=false); modAim=null; }
   $('#remote').hidden=!REM;
@@ -15708,7 +15734,7 @@ function rbInit(v){ let M=0; const com=new THREE.Vector3(), parts=[];
   { let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9]; for(const b of v.list){ if(isWheelM(b.m)) continue; const h=b.s*C/2; for(let k=0;k<3;k++){ mn[k]=Math.min(mn[k],b.lc[k]-h); mx[k]=Math.max(mx[k],b.lc[k]+h); } }
     for(const x of [mn[0],mx[0]]) for(const y of [mn[1],mx[1]]) for(const z of [mn[2],mx[2]]) pts.push([x*0.98+com.x*0.02,y,z*0.98+com.z*0.02]); }
   const nW=v.wheels.length;
-  for(const w of v.wheels){ w.x=0; w.trav=Math.min(.3,w.r*.75); const S=SUSP[(v.list.find(b=>b.mg===w.g)||{}).md?.su]||null; w.fq=S?(S===SUSP[46]?2.1:S===SUSP[48]?1.15:1.55):1.55; w.mu=(S?S.grip:1.05); }
+  for(const w of v.wheels){ w.x=0; w.trav=Math.min(.3,w.r*.75); const S=SUSP[(v.list.find(b=>b.mg===w.g)||{})._su]||null; w.fq=S?(S===SUSP[46]?2.1:S===SUSP[48]?1.15:1.55):2.6; w.mu=(S?S.grip:0.95); w.su=S?1:0; }
   v.rb={com,I:new THREE.Vector3(Ix||1,Iy||1,Iz||1),q,vel,w:v._w?v._w.clone():new THREE.Vector3(),cw,pts,nW,rest:0,flipT:0,acc:0};
   v._q=v._vel=v._w=null; }
 // the world at a point: is it solid there, and if so which way and how far out
@@ -15725,6 +15751,12 @@ function rbPush(x,y,z,vel){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Mat
     if(!best||d<best[4]) best=[c[0],c[1],c[2],c[3],d]; }
   if(!best){ if(sp>0.3) return [-hx,0,-hz,0.03,0]; return [0,1,0,Math.min(0.05,(1-fy)*C),0]; }   // buried (inside a trunk or the ground): back out the way it came, gently
   return best; }
+// the ground a tyre can stand on: the first top below the probe. A block that reaches up past the axle is a wall, not ground
+// (the body hits it), and a probe that starts inside a block is in a wall — the tyre must never climb it and throw the car up
+function rbWheelGround(x,z,fromY,maxTop){ const cx=Math.floor(x/C), cz=Math.floor(z/C); if(!chunkAt(cx,cz)) return null; let cy=Math.floor(fromY/C);
+  const solid=c=>{ if(c<CY_MIN) return true; if(c<0||c>=HC) return cGet(cx,c,cz)>0; const id=getId(cx,c,cz); if(!id) return false; const b=B(id); return !!b&&b.k!==1&&b.k!==9&&!(VLEAF&&isLeafM(b.m)); };
+  if(solid(cy)) return null;
+  for(let i=0;i<12;i++){ cy--; if(solid(cy)){ const top=(cy+1)*C; return top>maxTop?null:top; } } return null; }
 function rbInvI(v,q){ const R=_rm3.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)), I=v.rb.I;
   const Rt=R.clone().transpose(), D=new THREE.Matrix3().set(1/I.x,0,0,0,1/I.y,0,0,0,1/I.z); return R.clone().multiply(D).multiply(Rt); }
 // engine drive force on the ground (N), with the gearbox rules the game already has
@@ -15763,11 +15795,11 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
   const share=m*RBG/R.nW;
   for(const w of v.wheels){ const hub=new THREE.Vector3(w.lc[0],w.lc[1],w.lc[2]).applyQuaternion(q).add(pos), r=w.r, T0=w.trav;
     // the ground under the tyre (a circle rolling over the blocks: a step becomes a ramp the wheel climbs)
-    const fx=fwd.x, fz=fwd.z, fl=Math.hypot(fx,fz)||1; let g=-1e9; for(const k of [-.85,-.5,0,.5,.85]){ const d=k*r, gy=groundAt(hub.x+fx/fl*d,hub.z+fz/fl*d,hub.y+r*0.9); if(gy===null) continue; const cap=gy+Math.sqrt(Math.max(0,r*r-d*d))-r; if(cap>g) g=cap; }
-    const bottom=hub.y-r, x=g-bottom, k=share*Math.pow(2*Math.PI*w.fq,2)/RBG, c=2*0.42*Math.sqrt(k*share/RBG);
+    const fx=fwd.x, fz=fwd.z, fl=Math.hypot(fx,fz)||1; let g=-1e9; for(const k of [-.85,-.5,0,.5,.85]){ const d=k*r, gy=rbWheelGround(hub.x+fx/fl*d,hub.z+fz/fl*d,hub.y+r*0.9,hub.y+0.01); if(gy===null) continue; const cap=gy+Math.sqrt(Math.max(0,r*r-d*d))-r; if(cap>g) g=cap; }
+    const bottom=hub.y-r, x=g-bottom, k=share*Math.pow(2*Math.PI*w.fq,2)/RBG, c=2*0.62*Math.sqrt(k*share/RBG);   // well damped: it settles at once, no bouncing
     if(g<-1e8||x<-0.75*T0){ w.x+=( -0.7*T0-w.x)*Math.min(1,h*20); w.on=0; continue; }
     const xd=clamp((x-(w.xp!=null?w.xp:x))/h,2.5); w.xp=x;   /* a 20 cm block edge is a ramp, not a hammer blow */ w.x=Math.max(-0.7*T0,Math.min(T0,x)); w.on=1; contacts++;
-    let N=share+k*x+c*xd; if(x>T0) N+=k*12*(x-T0)+c*2*Math.max(0,xd); N=Math.max(0,N)*Math.max(0,up.y);   // bump stop past the travel
+    let N=share+k*x+c*xd; if(x>T0) N+=k*3*(x-T0)+c*Math.max(0,xd); N=Math.min(Math.max(0,N),share*4.5)*Math.max(0,up.y);   // bump stop past the travel (firm, but a tyre never throws the car into the air)
     if(N<=0) continue; const cp=new THREE.Vector3(hub.x,g,hub.z);
     addF(new THREE.Vector3(0,N,0),cp);
     // the tyre: its heading (front wheels steer), the ground speed under it, and how hard it can push
@@ -15781,6 +15813,7 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
   { const sp=R.vel.length(); if(sp>0.1) F.add(R.vel.clone().multiplyScalar(-0.5*1.2*0.38*v.area*sp)); }
   // integrate
   R.vel.add(F.multiplyScalar(h/m)); R.w.add(T.applyMatrix3(Ii).multiplyScalar(h)); R.w.multiplyScalar(1-0.25*h);
+  { const wu=R.w.dot(up), on=contacts>0; const kk=1-(on?2.2:0.6)*h; R.w.set(up.x*wu+(R.w.x-up.x*wu)*kk,up.y*wu+(R.w.y-up.y*wu)*kk,up.z*wu+(R.w.z-up.z*wu)*kk); }   // rolling and pitching die down quickly (on the ground more): the car stays flat and calm
   R.cw.add(R.vel.clone().multiplyScalar(h));
   { const wq=new THREE.Quaternion(R.w.x*h*0.5,R.w.y*h*0.5,R.w.z*h*0.5,0).multiply(q); q.x+=wq.x; q.y+=wq.y; q.z+=wq.z; q.w+=wq.w; q.normalize(); }
   // the blocks against the world: pushed out, the push turns the body, with friction
@@ -16244,20 +16277,23 @@ const INJ=MCI('جهاز الحقن'), NEEDLE=MCI('رأس حقن'), NEEDLEX=MCI('
 const SER_N={r:'الأحمر',y:'الأصفر',g:'الأخضر'}, SER_C={r:'#d8323a',y:'#f2c62e',g:'#3ec85a'}, SER_CURE={r:5,y:10,g:20};
 const INF={turning:false,stage:0,tw:{t:3,a:0,x:0,y:0},flash:0};
 { const b=stackOf; stackOf=function(m){ return m===INJ?1:b(m); }; }
-LVUP.push(['end','التحمل','تقاوم العدوى وقت أطول قبل ما تتحول (10 ثواني لكل نقطة)']);
+LVUP.push(['end','التحمل','تحوّل أبطأ']);
 // ---------- the character this world plays as (after a turn: the new one) ----------
 function myChar(){ return (SV&&SV.alt&&typeof SV.alt==='object')?SV.alt:settings.char; }
 // ---------- health above 100% (yellow serum) ----------
 function hpMax(){ const b=SV&&SV.hpB; return b&&b.t>0?b.m:100; }
 // ---------- zombie levels ----------
 const ZL_W=[60,25,10,4,1];
+// only the real zombies bite, climb, have levels and hunt villagers (the mercenaries, allies, jinn and dev creatures share the mob code but are not zombies)
+const ZOMBIE_T=new Set(['walker','runner','crawler','brute','boomer','archer']);
+const isZom=m=>!!(m&&m.zt&&ZOMBIE_T.has(m.zt));
 function plBand(){ let lv=1; try{ lv=lvState().lv||1; }catch(e){} return lv<20?1:lv<40?2:lv<60?3:lv<80?4:5; }
 function zLevelPick(shift){ const t=Math.max(1,Math.min(5,plBand()+(shift|0))); let tot=0; const w=[1,2,3,4,5].map(k=>{ const v=ZL_W[Math.abs(k-t)]; tot+=v; return v; }); let r=Math.random()*tot; for(let k=0;k<5;k++){ r-=w[k]; if(r<=0) return k+1; } return t; }
 const ZL_EYE=[0xd8c050,0xe89a30,0xf06a2a,0xff3a2a,0xff1040];
 function zLevelApply(m,L,boost){ m.zl=L; const k=1+.45*(L-1); m.hp*=k*(boost||1); m.zdm=(1+.25*(L-1))*(boost||1); m.zsp=1+.06*(L-1); m.zinf=5+2.5*(L-1);
   try{ m.g.scale.setScalar(1+.035*(L-1)); if(m.hb&&m.head){ const hs=m.hb.geometry.parameters.width||.42, mt=new THREE.MeshBasicMaterial({color:ZL_EYE[L-1]});
     for(const sx of [-1,1]){ const e=new THREE.Mesh(boxG(hs*.13,hs*.08,.012),mt); e.position.set(sx*hs*.22,m.hb.position.y+hs*.12,-hs/2-.008); m.head.add(e); } } }catch(e){} }
-{ const base=spawnZombie; spawnZombie=function(zt,x,y,z){ const m=base.apply(this,arguments); try{ if(m&&!m.zl){ const N=nestAt(x,z); zLevelApply(m,zLevelPick(N?Math.floor((N.lv-1)/2):0),N?1+.1*(N.lv-1):1); } }catch(e){ console.warn('zlevel',e); } return m; }; }
+{ const base=spawnZombie; spawnZombie=function(zt,x,y,z){ const m=base.apply(this,arguments); try{ if(m&&!m.zl&&isZom(m)){ const N=nestAt(x,z); zLevelApply(m,zLevelPick(N?Math.floor((N.lv-1)/2):0),N?1+.1*(N.lv-1):1); } }catch(e){ console.warn('zlevel',e); } return m; }; }
 // the zombie whose turn it is (its bite, its strength)
 let ZCUR=null;
 { const base=zTick; zTick=function(m,dt){ ZCUR=m; const calm=m.calm>0; if(calm){ m.calm-=dt; if(m.st==='chase') m.st='wander'; m.lastSeen=0; m.seen=null; INF.turning=true; }
@@ -16265,7 +16301,8 @@ let ZCUR=null;
 // dying for another reason ends that life's infection too (the turn is its own ending)
 { const base=respawn; respawn=function(){ const r=base.apply(this,arguments); if(!INF.turning){ SV.inf=0; SV.infE=0; INF.stage=0; try{ infUI(true); }catch(e){} } return r; }; }
 { const base=hurt; hurt=function(n,why,armorable){ const m=ZCUR;
-    if(m&&m.zt&&ZT[m.zt]&&why===ZT[m.zt].n){ n*=m.zdm||1; infBite(m); }   // a zombie's own blow is a bite: it infects in every mode
+    if(isZom(m)&&why===ZT[m.zt].n){ n*=m.zdm||1; infBite(m); }
+    else if(why==='هجمة زومبي') infBite({zinf:5});   // the old plain zombie bites too   // a zombie's own blow is a bite: it infects in every mode
     return base.call(this,n,why,armorable); }; }
 // faster zombies at higher levels
 // the ground far below (the usual look reaches 2 m down; a zombie that came over a wall jumps down further)
@@ -16274,10 +16311,10 @@ function zDrop(m,spd,dt){ if(m.fall!=null){ m.vy-=20*dt; m.y+=m.vy*dt; const yaw
   if(!(m.dropUntil&&performance.now()<m.dropUntil)||spd<=0) return false; const yaw=m.yaw, nx=m.x-Math.sin(yaw)*.5, nz=m.z-Math.cos(yaw)*.5;
   if(groundAt(nx,nz,m.y+1.2)!==null) return false; if(pHits(nx,m.y+.05,nz)) return false; const g=deepGround(nx,nz,m.y+1.2); if(g===null||m.y-g>ZCL_MAX+1) return false;
   m.x=nx; m.z=nz; m.fall=g; m.vy=1.5; return true; }
-{ const base=zMove; zMove=function(m,spd,dt){ if(m.zsp&&spd>0) spd*=m.zsp; if(zLight(m)&&spd>0){ if(m.st==='chase') spd*=.65; } if(zDrop(m,spd,dt)) return true; if(zClimb(m,dt)) return true; return base.call(this,m,spd,dt); }; }
+{ const base=zMove; zMove=function(m,spd,dt){ if(!isZom(m)) return base.call(this,m,spd,dt); if(m.zsp&&spd>0) spd*=m.zsp; if(zLight(m)&&spd>0){ if(m.st==='chase') spd*=.65; } if(zDrop(m,spd,dt)) return true; if(zClimb(m,dt)) return true; return base.call(this,m,spd,dt); }; }
 // ---------- light: zombies keep out of bright light ----------
 function zLight(m){ m.ltT=(m.ltT||0)-1; if(m.ltT<=0){ m.ltT=20; m.lit=nearTorch(m.x,m.z,7); } return m.lit; }
-{ const base=zMove; zMove=function(m,spd,dt){ if(spd>0&&m.st!=='chase'){ const yaw=m.yaw+m.side, nx=m.x-Math.sin(yaw)*.9, nz=m.z-Math.cos(yaw)*.9;
+{ const base=zMove; zMove=function(m,spd,dt){ if(spd>0&&m.st!=='chase'&&isZom(m)&&!m.vt){ const yaw=m.yaw+m.side, nx=m.x-Math.sin(yaw)*.9, nz=m.z-Math.cos(yaw)*.9;
       if(!m.lit&&nearTorch(nx,nz,6.5)){ m.yaw+=Math.PI*(.6+Math.random()*.6); m.st='wander'; m.t=1.5; return false; } }
     return base.call(this,m,spd,dt); }; }
 // ---------- nests: levels (one per in-game day, to 5), influence 10 chunks (+2 a level) ----------
@@ -16356,6 +16393,7 @@ function infTurn(){ if(INF.turning) return; INF.turning=true; const p=V?V.pos:P,
 function turnedModel(rec){ const c=Object.assign({},rec.c); if(!c.custom){ c.skin=new THREE.Color(c.skin||0xe0b48c).lerp(new THREE.Color(0x7d8a6a),.65).getHex(); }
   const av=buildChar(c); shadowify(av.root); try{ eyeTint(av,100); }catch(e){}
   if(rec.ar&&ARMOR[rec.ar]){ try{ const col=ARMOR[rec.ar].col, mt=new THREE.MeshLambertMaterial({color:col}); av.body.add(mesh(boxG(.62,.66,.34),mt,0,1.08,0)); }catch(e){} }
+  try{ bloodify(av,String(rec.id||'x').split('').reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)); }catch(e){ console.warn('blood',e); }
   const hip=new THREE.Group(), torso=new THREE.Group(); av.root.add(hip); av.root.add(torso);
   return {g:av.root,head:av.head,legs:[av.legL,av.legR],arms:[av.armL,av.armR],hip,torso,hb:null,av}; }
 function turnedSpawn(rec){ if(SHEEP.some(m=>m.tid===rec.id)) return null; if(!chunkAt(Math.floor(rec.x/C),Math.floor(rec.z/C))) return null;
@@ -16517,6 +16555,139 @@ function logoReset(){ try{ localStorage.setItem(LOGO_LS,JSON.stringify({img:'',t
 #stats .st.buff u{background:linear-gradient(90deg,#e05a4a,#f2c62e)!important}
 img.lgImg.big{max-height:clamp(60px,12vh,150px);max-width:70vw;vertical-align:middle;image-rendering:auto}img.lgImg.boot{max-height:22vh;max-width:70vw}img.lgImg.ls{max-height:14vh;max-width:70vw}
 .lgSec .lgPrev{background:#111;border:2px solid #000;padding:10px;text-align:center;margin:6px 0}.lgSec .lgPrev img{max-height:90px;max-width:100%}.lgSec .lgPrev b{font:900 28px 'Pixelify Sans',var(--display);color:#eee}.lgSec .lgNote{color:#888;font-size:12px}
+`; document.head.appendChild(st); }
+
+// ================= 00.01.12 =================
+
+// ---------- zombie voices: throat clicks, wet gurgles and torn screeches (original sounds, made here — not copied from any game) ----------
+function zClicks(pos,n,rate,f,gain,delay){ let t=delay||0; for(let i=0;i<n;i++){ const k=Math.random(); s2Noise({pos,freq:f*(.75+k*.6),q:5+k*6,dur:.014+k*.012,gain:gain*(.6+k*.5),a:.001,delay:t,white:true}); if(Math.random()<.35) s2Tone({pos,f0:f*.32*(.8+k*.4),dur:.025,gain:gain*.35,wave:'square',a:.001,rel:.015,delay:t}); t+=(1/rate)*(.55+Math.random()*.9)*(Math.random()<.12?2.6:1); } return t; }
+function zGurgle(pos,dur,pit,gain,delay){ s2Noise({pos,freq:220*pit,freq2:140*pit,q:2.5,dur,gain,brown:true,a:.05,delay}); s2Tone({pos,f0:58*pit,f1:46*pit,dur,gain:gain*.9,wave:'sawtooth',formants:[[300*pit,6,1],[640*pit,7,.4]],trem:17+Math.random()*8,tremD:.8,a:.05,rel:.25,delay}); }
+{ const base=zVoice; zVoice=function(m,kind){ if(!isZom(m)||kind==='hiss') return base.apply(this,arguments); const pos=s2Place(m.x,m.y+1.5,m.z,40); if(!pos) return;
+    const T=m.zt, pit=T==='runner'?1.25:T==='brute'?.65:T==='boomer'?.85:T==='crawler'?1.1:1, r=Math.random, L=m.zl||1, big=1+.06*(L-1);
+    if(kind==='groan'){ const t=zClicks(pos,8+(r()*14|0),10+r()*9,1700*pit,.2*big,0); if(r()<.6) zGurgle(pos,.6+r()*.7,pit,.07,t*.4); if(r()<.4) zClicks(pos,4+(r()*6|0),14,1400*pit,.16,t+.15); }
+    else if(kind==='scream'){ const t=zClicks(pos,5,22,1900*pit,.22,0), f=(430+r()*120)*pit;
+      s2Tone({pos,f0:f,f1:f*.62,dur:.95,gain:.34*big,wave:'sawtooth',formants:[[1250*pit,3,1],[2800,5,.75],[620*pit,4,.4]],vib:19+r()*8,vibD:f*.12,trem:31,tremD:.35,a:.015,rel:.35,delay:t});
+      s2Noise({pos,freq:2600,freq2:1500,q:.8,dur:.9,gain:.16,white:true,a:.02,delay:t}); zGurgle(pos,.45,pit,.06,t+.7); }
+    else if(kind==='attack'){ const f=(300+r()*80)*pit; s2Tone({pos,f0:f,f1:f*.5,dur:.34,gain:.32*big,wave:'sawtooth',formants:[[1000*pit,3,1],[2400,5,.5]],vib:26,vibD:f*.1,a:.006,rel:.14}); s2Noise({pos,freq:1800,q:.9,dur:.28,gain:.14,white:true}); zClicks(pos,3,26,2000*pit,.2,.28); }
+    else if(kind==='hurt'){ const f=(380+r()*90)*pit; s2Tone({pos,f0:f,f1:f*.7,dur:.22,gain:.28,wave:'sawtooth',formants:[[1400*pit,4,1]],vib:30,vibD:f*.08,a:.004,rel:.1}); zClicks(pos,4,24,1800*pit,.18,.16); }
+    else if(kind==='die'){ const f=170*pit; s2Tone({pos,f0:f,f1:f*.35,dur:1.2,gain:.3,wave:'sawtooth',formants:[[700*pit,4,1],[1600,6,.4]],vib:12,vibD:f*.1,trem:14,tremD:.6,a:.02,rel:.6}); zGurgle(pos,1.1,pit,.1,.2); zClicks(pos,6,6,1400*pit,.14,.6); }
+    else return base.apply(this,arguments); }; }
+// ---------- zombies go for villagers too: whichever living thing is nearer (you or a villager) is the one they chase ----------
+function zVilTarget(m){ const T=ZT[m.zt]; if(T.boom) return null; m.vtT=(m.vtT||0)-1;
+  if(m.vtT>0){ if(m.vt&&(m.vt.hp<=0||!SHEEP.includes(m.vt))) m.vt=null; return m.vt||null; } m.vtT=12;
+  const range=m.sun?7:Math.min(T.see,22); let best=null, bd=range;
+  for(const v of SHEEP){ if(v.kind!=='villager'||v.hp<=0) continue; const d=Math.hypot(v.x-m.x,v.z-m.z); if(d<bd&&Math.abs(v.y-m.y)<6){ bd=d; best=v; } }
+  if(best){ const dp=Math.hypot(P.x-m.x,P.z-m.z), you=GM==='s'&&!SV.dead&&!V&&!INF.turning; if(you&&(dp<bd||(m.st==='chase'&&!m.vt&&dp<bd+4))) best=null; }
+  m.vt=best; return best; }
+function zHitVil(m,v){ const T=ZT[m.zt], dmg=(T.dmg||5)*(m.zdm||1), dd=Math.max(.01,Math.hypot(v.x-m.x,v.z-m.z)), nx=(v.x-m.x)/dd, nz=(v.z-m.z)/dd;
+  v.hp-=dmg; v.hurtT=.3; v.flee=Math.max(v.flee||0,4); v.kx=nx*3; v.kz=nz*3; v.vy=Math.max(v.vy||0,1.5);
+  try{ bleed(v.x,v.y+1.2,v.z,[nx,0,nz],6); }catch(e){} try{ vVoice(v,'hurt'); }catch(e){}
+  if(v.hp<=0){ try{ bleed(v.x,v.y+.6,v.z,[0,1,0],18); }catch(e){} killMob(v,false); m.vt=null; m.vtT=0; } }
+{ const base=zTick; zTick=function(m,dt){ if(!isZom(m)||m.calm>0) return base.apply(this,arguments); const v=zVilTarget(m);
+    if(!v){ if(m.vt0){ m.vt0=0; m.vHit=0; if(m.st==='hunt'){ m.st='wander'; m.seen=null; } } return base.apply(this,arguments); }
+    m.vt0=1; const T=ZT[m.zt], d=Math.hypot(v.x-m.x,v.z-m.z); m.st='hunt'; m.seen={x:v.x,z:v.z}; m.lastSeen=0;
+    const was=INF.turning; INF.turning=true; let r; try{ r=base.apply(this,arguments); } finally{ INF.turning=was; } if(r==='dead') return r;
+    if(d<T.reach+.6&&Math.abs(v.y-m.y)<1.8){ m.yaw=Math.atan2(-(v.x-m.x),-(v.z-m.z)); m.st='hunt';
+      if(m.att<=0&&!m.atk&&!(m.vHit>0)){ m.att=T.slam?.75:.42; m.aT=m.att; m.atk=T.slam?1.8:1.05; m.vHit=m.att*.6; try{ zVoice(m,'attack'); }catch(e){} } }
+    if(m.vHit>0){ m.vHit-=dt; if(m.vHit<=0){ m.vHit=0; if(SHEEP.includes(v)&&v.hp>0&&Math.hypot(v.x-m.x,v.z-m.z)<T.reach+1) zHitVil(m,v); } }
+    return r; }; }
+// ---------- blood on your old character once it has turned ----------
+function bloodify(av,seed){ const r=zRand(seed||7), mats=[0x3e0303,0x5e0707,0x7a0d0d].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  av.root.updateMatrixWorld(true);
+  const part=(g,n,yLo,yHi,back)=>{ if(!g) return; const inv=new THREE.Matrix4().copy(g.matrixWorld).invert(), bb=new THREE.Box3(), tb=new THREE.Box3(), M=new THREE.Matrix4();
+    g.traverse(c=>{ if(!c.isMesh||!c.geometry) return; if(!c.geometry.boundingBox) c.geometry.computeBoundingBox(); tb.copy(c.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv,c.matrixWorld)); bb.union(tb); });
+    if(bb.isEmpty()) return; const W=bb.max.x-bb.min.x, H=bb.max.y-bb.min.y;
+    for(let i=0;i<n;i++){ const bk=back&&r()<.45, z=bk?bb.max.z+.004:bb.min.z-.004, w=W*(.14+r()*.32), h=H*(.05+r()*.16), x=bb.min.x+w/2+r()*Math.max(0,W-w), y=bb.min.y+H*(yLo+r()*(yHi-yLo));
+      g.add(mesh(boxG(+w.toFixed(3),+h.toFixed(3),.012),mats[r()*3|0],x,y,z));
+      if(r()<.55){ const dw=Math.max(.015,Math.min(w*.3,.035)), dh=h*(1+r()*1.6); g.add(mesh(boxG(+dw.toFixed(3),+dh.toFixed(3),.012),mats[0],x+(r()-.5)*w*.5,y-h/2-dh/2+.006,bk?z+.001:z-.001)); } } };
+  part(av.head,3,.05,.4,false); part(av.body,10,.15,.95,true); part(av.armL,3,.02,.6,true); part(av.armR,3,.02,.6,true); part(av.legL,3,.1,.85,true); part(av.legR,3,.1,.85,true); }
+// ---------- the developer: draw the game's logo pixel by pixel ----------
+const PXE={W:100,H:32,px:[],tool:'pen',size:1,col:'#e9e9e9',grid:true,mirror:false,undo:[],redo:[],el:null,cv:null,cell:8,down:false,last:null,btn:0};
+const PXE_PAL=['#ffffff','#e9e9e9','#b9b9b9','#9a9a9a','#7c7c7c','#5d5d5d','#3e3e3e','#1d1d1d','#000000','#ffeb3b','#ffb020','#ff6a2a','#e02424','#9a1010','#ff6ab0','#8a3ad0','#2a5ae0','#4aa8ff','#3ac0a0','#3a9a2a','#8ad04a','#8a5a34','#c89a74','#f2d2b0'];
+function pxeOriginal(){ const W=PXE.W, H=PXE.H, S=10, cv=document.createElement('canvas'); cv.width=W*S; cv.height=H*S; const c=cv.getContext('2d');
+  let fs=220; c.font=`900 ${fs}px 'Pixelify Sans', monospace`; const txt='BLOCK I'; let tw=c.measureText(txt).width*1.06; fs=Math.floor(fs*Math.min((W-8)*S/tw,(H-9)*S/(fs*.78))); c.font=`900 ${fs}px 'Pixelify Sans', monospace`;
+  c.textAlign='center'; c.textBaseline='alphabetic'; c.fillStyle='#fff'; if('letterSpacing' in c) c.letterSpacing=Math.round(fs*.06)+'px'; c.fillText(txt,W*S/2,(H*S+fs*.72)/2-2.5*S);
+  const d=c.getImageData(0,0,cv.width,cv.height).data, M=new Uint8Array(W*H);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ let a=0; for(let j=2;j<S;j+=3) for(let i=2;i<S;i+=3) a+=d[((y*S+j)*cv.width+x*S+i)*4+3]>110?1:0; M[y*W+x]=a>=5?1:0; }
+  const out=new Array(W*H).fill(''), sh=['#b9b9b9','#7c7c7c','#3e3e3e'], at=(x,y)=>x>=0&&y>=0&&x<W&&y<H?M[y*W+x]:0;
+  for(let k=3;k>=1;k--) for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(at(x,y-k)&&!at(x,y)) out[y*W+x]=sh[k-1];
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(M[y*W+x]) out[y*W+x]='#e9e9e9';
+  const solid=out.map(v=>!!v); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ if(solid[y*W+x]) continue; let n=0; for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++){ const X=x+i, Y=y+j; if(X>=0&&Y>=0&&X<W&&Y<H&&solid[Y*W+X]) n=1; } if(n) out[y*W+x]='#1d1d1d'; }
+  return out; }
+function pxeLoad(cb){ let L={}; try{ L=devLoad(LOGO_LS)||{}; }catch(e){} PXE.px=new Array(PXE.W*PXE.H).fill('');
+  if(L.px&&typeof L.px.d==='string'&&L.px.d.startsWith('data:image/')){ const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=PXE.W; c.height=PXE.H; const g=c.getContext('2d'); g.drawImage(im,0,0); const d=g.getImageData(0,0,PXE.W,PXE.H).data;
+      for(let i=0;i<PXE.W*PXE.H;i++) PXE.px[i]=d[i*4+3]>127?'#'+[d[i*4],d[i*4+1],d[i*4+2]].map(v=>v.toString(16).padStart(2,'0')).join(''):''; cb(); }; im.onerror=()=>{ PXE.px=pxeOriginal(); cb(); }; im.src=L.px.d; return; }
+  const go=()=>{ PXE.px=pxeOriginal(); cb(); }; try{ if(document.fonts&&document.fonts.load) document.fonts.load("900 40px 'Pixelify Sans'").then(go,go); else go(); }catch(e){ go(); } }
+function pxeDraw(){ const cv=PXE.cv; if(!cv) return; const W=PXE.W, H=PXE.H, s=PXE.cell, c=cv.getContext('2d'); cv.width=W*s; cv.height=H*s;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const v=PXE.px[y*W+x]; c.fillStyle=v||(((x>>1)+(y>>1))%2?'#2c2f34':'#24272b'); c.fillRect(x*s,y*s,s,s); }
+  if(PXE.grid&&s>=5){ c.fillStyle='rgba(255,255,255,.07)'; for(let x=1;x<W;x++) c.fillRect(x*s,0,1,H*s); for(let y=1;y<H;y++) c.fillRect(0,y*s,W*s,1);
+    c.fillStyle='rgba(255,255,255,.16)'; for(let x=10;x<W;x+=10) c.fillRect(x*s,0,1,H*s); for(let y=8;y<H;y+=8) c.fillRect(0,y*s,W*s,1); }
+  if(PXE.mirror){ c.fillStyle='rgba(255,200,40,.6)'; c.fillRect(W*s/2-1,0,2,H*s); } }
+function pxeSnap(){ PXE.undo.push(PXE.px.slice()); if(PXE.undo.length>80) PXE.undo.shift(); PXE.redo.length=0; pxeBtns(); }
+function pxeBtns(){ const el=PXE.el; if(!el) return; el.querySelector('[data-u]').disabled=!PXE.undo.length; el.querySelector('[data-r]').disabled=!PXE.redo.length;
+  el.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===PXE.tool)); el.querySelectorAll('[data-z]').forEach(b=>b.classList.toggle('on',+b.dataset.z===PXE.size));
+  el.querySelectorAll('[data-c]').forEach(b=>b.classList.toggle('on',b.dataset.c===PXE.col)); el.querySelector('#pxCol').value=PXE.col; el.querySelector('[data-g]').classList.toggle('on',PXE.grid); el.querySelector('[data-m]').classList.toggle('on',PXE.mirror); }
+function pxeStamp(x,y,col){ const n=PXE.size, o=Math.floor((n-1)/2), W=PXE.W, H=PXE.H, put=(cx)=>{ for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const X=cx-o+i, Y=y-o+j; if(X>=0&&Y>=0&&X<W&&Y<H) PXE.px[Y*W+X]=col; } };
+  put(x); if(PXE.mirror) put(W-1-x-(n-1)+2*o); }
+function pxeFill(x,y,col){ const W=PXE.W, H=PXE.H, from=PXE.px[y*W+x]; if(from===col) return; const st=[[x,y]];
+  while(st.length){ const [a,b]=st.pop(); if(a<0||b<0||a>=W||b>=H||PXE.px[b*W+a]!==from) continue; PXE.px[b*W+a]=col; st.push([a+1,b],[a-1,b],[a,b+1],[a,b-1]); } }
+function pxeAt(e){ const r=PXE.cv.getBoundingClientRect(); return [Math.floor((e.clientX-r.left)/r.width*PXE.W),Math.floor((e.clientY-r.top)/r.height*PXE.H)]; }
+function pxePaint(x,y){ const er=PXE.tool==='erase'||PXE.btn===2; pxeStamp(x,y,er?'':PXE.col); }
+function pxeLine(a,b){ let [x0,y0]=a; const [x1,y1]=b, dx=Math.abs(x1-x0), dy=-Math.abs(y1-y0), sx=x0<x1?1:-1, sy=y0<y1?1:-1; let er=dx+dy;
+  for(let k=0;k<400;k++){ pxePaint(x0,y0); if(x0===x1&&y0===y1) break; const e2=2*er; if(e2>=dy){ er+=dy; x0+=sx; } if(e2<=dx){ er+=dx; y0+=sy; } } }
+function pxeDown(e){ e.preventDefault(); e.stopPropagation(); const [x,y]=pxeAt(e); if(x<0||y<0||x>=PXE.W||y>=PXE.H) return; PXE.btn=e.button;
+  if(PXE.tool==='pick'){ const v=PXE.px[y*PXE.W+x]; if(v){ PXE.col=v; PXE.tool='pen'; pxeBtns(); } return; }
+  pxeSnap(); if(PXE.tool==='fill'&&e.button!==2){ pxeFill(x,y,PXE.col); pxeDraw(); return; }
+  PXE.down=true; PXE.last=[x,y]; pxePaint(x,y); pxeDraw(); try{ PXE.cv.setPointerCapture(e.pointerId); }catch(er){} }
+function pxeMove(e){ if(!PXE.down) return; e.preventDefault(); const p=pxeAt(e); p[0]=Math.max(0,Math.min(PXE.W-1,p[0])); p[1]=Math.max(0,Math.min(PXE.H-1,p[1])); if(PXE.last&&p[0]===PXE.last[0]&&p[1]===PXE.last[1]) return; pxeLine(PXE.last||p,p); PXE.last=p; pxeDraw(); }
+function pxeUp(){ PXE.down=false; PXE.last=null; }
+function pxeUndo(){ if(!PXE.undo.length) return; PXE.redo.push(PXE.px.slice()); PXE.px=PXE.undo.pop(); pxeDraw(); pxeBtns(); }
+function pxeRedo(){ if(!PXE.redo.length) return; PXE.undo.push(PXE.px.slice()); PXE.px=PXE.redo.pop(); pxeDraw(); pxeBtns(); }
+function pxeSave(){ const W=PXE.W, H=PXE.H; let x0=W, y0=H, x1=-1, y1=-1; for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(PXE.px[y*W+x]){ x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
+  if(x1<0){ toast('الشعار فاضي، ارسم شي أول'); return; }
+  const small=document.createElement('canvas'); small.width=W; small.height=H; const g=small.getContext('2d'), id=g.createImageData(W,H);
+  for(let i=0;i<W*H;i++){ const v=PXE.px[i]; if(!v) continue; const n=parseInt(v.slice(1),16); id.data[i*4]=n>>16&255; id.data[i*4+1]=n>>8&255; id.data[i*4+2]=n&255; id.data[i*4+3]=255; } g.putImageData(id,0,0);
+  const K=12, big=document.createElement('canvas'); big.width=(x1-x0+1)*K; big.height=(y1-y0+1)*K; const b=big.getContext('2d'); b.imageSmoothingEnabled=false;
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const v=PXE.px[y*W+x]; if(v){ b.fillStyle=v; b.fillRect((x-x0)*K,(y-y0)*K,K,K); } }
+  try{ localStorage.setItem(LOGO_LS,JSON.stringify({img:big.toDataURL('image/png'),px:{w:W,h:H,d:small.toDataURL('image/png')},t:Date.now()})); }catch(e){ toast('ما قدرت أحفظ الشعار'); return; }
+  logoApply(); pxeClose(); toast('✅ انحفظ الشعار · انشر تعديلات المطور عشان يوصل للكل'); try{ hubDraw(); }catch(e){} }
+function pxeKey(e){ if(!PXE.el) return; const k=e.code; e.stopPropagation();
+  if(k==='Escape'){ e.preventDefault(); pxeClose(); return; } if((e.ctrlKey||e.metaKey)&&k==='KeyZ'){ e.preventDefault(); e.shiftKey?pxeRedo():pxeUndo(); return; } if((e.ctrlKey||e.metaKey)&&k==='KeyY'){ e.preventDefault(); pxeRedo(); return; }
+  if(e.target&&e.target.tagName==='INPUT') return; const t={KeyB:'pen',KeyE:'erase',KeyG:'fill',KeyI:'pick'}[k]; if(t){ PXE.tool=t; pxeBtns(); } const z={Digit1:1,Digit2:2,Digit3:3,Digit4:4}[k]; if(z){ PXE.size=z; pxeBtns(); } }
+function pxeFit(){ if(!PXE.el) return; PXE.cell=Math.max(3,Math.min(14,Math.floor(Math.min((innerWidth-60)/PXE.W,(innerHeight-250)/PXE.H)))); pxeDraw(); }
+function pxeClose(){ if(!PXE.el) return; PXE.el.remove(); PXE.el=null; PXE.cv=null; PXE.down=false; window.removeEventListener('keydown',pxeKey,true); window.removeEventListener('keyup',pxeStop,true); window.removeEventListener('resize',pxeFit); }
+function pxeStop(e){ if(PXE.el) e.stopPropagation(); }
+function pxeOpen(){ if(PXE.el) return; if(!IS_DEV()){ toast('هذا للمطور بس'); return; } PXE.undo=[]; PXE.redo=[];
+  const el=document.createElement('div'); el.id='pxEd'; PXE.el=el;
+  el.innerHTML=`<div class="pxTop"><b>ارسم شعار اللعبة · ${PXE.W}×${PXE.H} بكسل</b><span class="grow"></span><button data-u title="تراجع (Ctrl+Z)">↶ تراجع</button><button data-r title="إعادة (Ctrl+Y)">↷ إعادة</button><button class="pri" data-s>احفظ الشعار</button><button data-x>إلغاء</button></div>
+<div class="pxBar"><span class="lb">الأداة</span><button data-t="pen" title="قلم (B)">✏ قلم</button><button data-t="erase" title="ممحاة (E) · أو الزر الأيمن">ممحاة</button><button data-t="fill" title="تعبئة (G)">تعبئة</button><button data-t="pick" title="قطّارة: تاخذ اللون من الرسمة (I)">قطّارة</button>
+<span class="sep"></span><span class="lb">حجم الفرشاة</span><button data-z="1" title="(1)">بكسل واحد</button><button data-z="2" title="(2)">4 بكسلات · 2×2</button><button data-z="3" title="(3)">9 · 3×3</button><button data-z="4" title="(4)">16 · 4×4</button>
+<span class="sep"></span><button data-m title="اللي ترسمه يمين يترسم يسار">مرآة</button><button data-g>الشبكة</button><button data-o>رجّع الشعار الأصلي</button><button data-k>امسح الكل</button></div>
+<div class="pxPal">${PXE_PAL.map(c=>`<button data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}<input type="color" id="pxCol" title="لون من اختيارك"></div>
+<div class="pxWrap"><canvas></canvas></div><div class="pxHint">الزر الأيسر يرسم · الأيمن يمسح · الشعار يطلع في القائمة وشاشة التحميل وشاشة البداية</div>`;
+  document.body.appendChild(el); PXE.cv=el.querySelector('canvas');
+  const on=(sel,fn)=>el.querySelectorAll(sel).forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); fn(b); }));
+  on('[data-t]',b=>{ PXE.tool=b.dataset.t; pxeBtns(); }); on('[data-z]',b=>{ PXE.size=+b.dataset.z; pxeBtns(); }); on('[data-c]',b=>{ PXE.col=b.dataset.c; if(PXE.tool==='erase'||PXE.tool==='pick') PXE.tool='pen'; pxeBtns(); });
+  on('[data-u]',pxeUndo); on('[data-r]',pxeRedo); on('[data-s]',pxeSave); on('[data-x]',pxeClose); on('[data-g]',()=>{ PXE.grid=!PXE.grid; pxeDraw(); pxeBtns(); }); on('[data-m]',()=>{ PXE.mirror=!PXE.mirror; pxeDraw(); pxeBtns(); });
+  on('[data-o]',()=>{ pxeSnap(); PXE.px=pxeOriginal(); pxeDraw(); }); on('[data-k]',()=>{ pxeSnap(); PXE.px.fill(''); pxeDraw(); });
+  el.querySelector('#pxCol').addEventListener('input',e=>{ PXE.col=e.target.value; if(PXE.tool!=='fill') PXE.tool='pen'; pxeBtns(); });
+  PXE.cv.addEventListener('pointerdown',pxeDown); PXE.cv.addEventListener('pointermove',pxeMove); PXE.cv.addEventListener('pointerup',pxeUp); PXE.cv.addEventListener('pointercancel',pxeUp); PXE.cv.addEventListener('contextmenu',e=>e.preventDefault());
+  for(const ev of ['pointerdown','mousedown','click','wheel','contextmenu']) el.addEventListener(ev,e=>e.stopPropagation());
+  window.addEventListener('keydown',pxeKey,true); window.addEventListener('keyup',pxeStop,true); window.addEventListener('resize',pxeFit);
+  if(document.pointerLockElement) try{ document.exitPointerLock(); }catch(e){}
+  pxeLoad(()=>{ pxeFit(); pxeBtns(); }); pxeFit(); pxeBtns(); }
+{ const base=logoApply; logoApply=function(){ const r=base.apply(this,arguments); try{ let L={}; try{ L=devLoad(LOGO_LS)||{}; }catch(e){} document.querySelectorAll('img.lgImg').forEach(im=>im.classList.toggle('px',!!L.px)); }catch(e){} return r; }; }
+{ const base=hubDraw; hubDraw=function(){ const r=base.apply(this,arguments); try{ const w=document.querySelector('#devHub .lgSec'); if(w&&!w.querySelector('[data-lgd]')){ const b=document.createElement('button'); b.className='dhBtn pri'; b.dataset.lgd=1; b.textContent='ارسم الشعار بكسل بكسل'; b.onclick=e=>{ e.stopPropagation(); pxeOpen(); };
+      const up=w.querySelector('[data-lgp]'); if(up){ up.classList.remove('pri'); w.insertBefore(b,up); w.insertBefore(document.createTextNode(' '),up); } else w.appendChild(b); } }catch(e){ console.warn('pixel logo',e); } return r; }; }
+{ const st=document.createElement('style'); st.textContent=`
+#pxEd{position:fixed;inset:0;z-index:140;background:#16181b;color:#e6e6e6;display:flex;flex-direction:column;align-items:stretch;font:700 13px var(--body,system-ui);direction:rtl;user-select:none}
+#pxEd button{font:700 13px var(--body,system-ui);background:#2c3138;color:#e6e6e6;border:2px solid #000;padding:6px 10px;cursor:pointer}#pxEd button:hover{background:#383e47}#pxEd button.on{background:#e0b020;color:#1a1400}#pxEd button.pri{background:#3a9a2a;color:#fff}#pxEd button:disabled{opacity:.4;cursor:default}
+#pxEd .pxTop{display:flex;gap:6px;align-items:center;padding:10px 12px;background:#20242a;border-bottom:2px solid #000}#pxEd .pxTop b{font-size:15px}#pxEd .grow{flex:1}
+#pxEd .pxBar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:8px 12px;background:#1c1f24}#pxEd .lb{opacity:.7;margin:0 4px}#pxEd .sep{width:2px;height:24px;background:#000;margin:0 6px}
+#pxEd .pxPal{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 12px 8px;background:#1c1f24;border-bottom:2px solid #000}#pxEd .pxPal button{width:26px;height:26px;padding:0}#pxEd .pxPal button.on{outline:3px solid #fff;outline-offset:-1px}#pxEd #pxCol{width:40px;height:28px;border:2px solid #000;background:none;padding:0}
+#pxEd .pxWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:auto}#pxEd canvas{border:2px solid #000;cursor:crosshair;image-rendering:pixelated;box-shadow:0 6px 30px rgba(0,0,0,.6)}
+#pxEd .pxHint{text-align:center;opacity:.6;padding:8px;font-weight:600}
+img.lgImg.px{image-rendering:pixelated}
 `; document.head.appendChild(st); }
 
 })();
