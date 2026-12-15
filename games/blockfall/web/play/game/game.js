@@ -3684,9 +3684,9 @@ const SFX={ctx:null,master:null,noise:null,vol:settings.vol??0.8,loops:{}};
 function audioInit(){
   if(SFX.ctx){ if(SFX.ctx.state==='suspended') SFX.ctx.resume(); return; }
   try{ const A=window.AudioContext||window.webkitAudioContext; if(!A||window.__HL) return; const c=new A(); SFX.ctx=c;
-    SFX.master=c.createGain(); SFX.master.gain.value=SFX.vol; SFX.master.connect(c.destination);
+    SFX.master=c.createGain(); SFX.master.gain.value=SFX.vol; SFX.master.connect(c.destination); try{ spInit(c); }catch(e){ console.warn('sound physics',e); }
     const buf=c.createBuffer(1,c.sampleRate*2,c.sampleRate), d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; SFX.noise=buf;
-    startLoops(); }catch(e){ SFX.ctx=null; }
+    startLoops(); try{ if(SFX.amb){ SFX.loops.wind.disconnect(); SFX.loops.wind.connect(SFX.amb); } }catch(e){} }catch(e){ SFX.ctx=null; }
 }
 // ---------- main-menu music: decoded once, looped with overlapping copies so there is never a gap ----------
 const MUS_SRC=(window.TV_ASSETS||{}).music||{};
@@ -3715,8 +3715,8 @@ const PIECES={
   city:{n:'ليل الرياض',bpm:80,root:50,scale:[0,2,3,5,7,9,10],prog:[[0,3,7,10],[5,9,12,15],[10,14,17,21],[3,7,10,14]],inst:'ep',pad:.3,dens:.4,oct:1,bass:2},
   day:{n:'صباح البناء',bpm:70,root:52,scale:[0,2,4,7,9],prog:[[0,4,7],[-3,0,4],[5,9,12],[7,11,14]],inst:'piano',pad:.35,dens:.42,oct:1}};
 function genBus(c){ if(GEN.bus) return; const bus=c.createGain(); bus.gain.value=0; const dry=c.createGain(); dry.gain.value=.7; const wet=c.createGain(); wet.gain.value=.55;
-  const conv=c.createConvolver(); const L=c.sampleRate*3.2, ir=c.createBuffer(2,L,c.sampleRate); for(let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch); for(let i=0;i<L;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/L,2.6); } conv.buffer=ir;
-  const inp=c.createGain(); inp.connect(dry); inp.connect(conv); conv.connect(wet); dry.connect(bus); wet.connect(bus); bus.connect(c.destination); GEN.bus=bus; GEN.inp=inp; GEN.wet=wet; }
+  const V=genVerb(c);
+  const inp=c.createGain(); inp.connect(dry); inp.connect(V.inp); V.out.connect(wet); dry.connect(bus); wet.connect(bus); bus.connect(c.destination); GEN.bus=bus; GEN.inp=inp; GEN.wet=wet; }
 function gNote(c,inst,f,t,dur,vel){ const g=c.createGain(); g.connect(GEN.inp); const v=vel*.16;
   if(inst==='piano'||inst==='ep'){ const parts=inst==='ep'?[[1,1],[2,.25],[4,.08]]:[[1,1],[2,.42],[3,.18],[4,.08]]; for(const [h,a] of parts){ const o=c.createOscillator(); o.type='sine'; o.frequency.value=f*h*(1+(h>1?(Math.random()-.5)*.002:0)); const og=c.createGain(); og.gain.setValueAtTime(0.0001,t); og.gain.exponentialRampToValueAtTime(v*a,t+.008); og.gain.exponentialRampToValueAtTime(0.0001,t+Math.min(4,dur*(inst==='ep'?1.4:2.2))/h); o.connect(og); og.connect(g); o.start(t); o.stop(t+4.2); }
     if(inst==='ep'){ const tr=c.createOscillator(), tg=c.createGain(); tr.frequency.value=4.5; tg.gain.value=.25; tr.connect(tg); tg.connect(g.gain); g.gain.value=.8; tr.start(t); tr.stop(t+3); } }
@@ -3781,11 +3781,11 @@ function burst(o){ const c=actx(); if(!c) return; const t=c.currentTime+(o.delay
   const src=c.createBufferSource(); src.buffer=SFX.noise; src.playbackRate.value=o.rate||1;
   const f=c.createBiquadFilter(); f.type=o.type||'lowpass'; f.frequency.setValueAtTime(o.freq||800,t); if(o.freq2) f.frequency.exponentialRampToValueAtTime(o.freq2,t+o.dur); f.Q.value=o.q||0.7;
   const g=c.createGain(); env(g,t,o.a||0.003,o.gain||0.3,o.dur||0.1);
-  src.connect(f); f.connect(g); g.connect(SFX.master); src.start(t,Math.random()); src.stop(t+(o.dur||0.1)+0.05); }
+  src.connect(f); f.connect(g); g.connect(SFX.near||SFX.master); src.start(t,Math.random()); src.stop(t+(o.dur||0.1)+0.05); }
 function tone(o){ const c=actx(); if(!c) return; const t=c.currentTime+(o.delay||0);
   const osc=c.createOscillator(); osc.type=o.type||'sine'; osc.frequency.setValueAtTime(o.f0,t); if(o.f1) osc.frequency.exponentialRampToValueAtTime(o.f1,t+o.dur);
   const g=c.createGain(); env(g,t,o.a||0.004,o.gain||0.2,o.dur);
-  osc.connect(g); g.connect(SFX.master); osc.start(t); osc.stop(t+o.dur+0.05); }
+  osc.connect(g); g.connect(SFX.near||SFX.master); osc.start(t); osc.stop(t+o.dur+0.05); }
 const MAT_SND=m=>{ if([3,19,8,9,20,60,61,62].includes(m)||(m>=70&&m<86)) return 'stone'; if([5,7,26,59].includes(m)||m===STUMP) return 'wood'; if([4].includes(m)) return 'sand'; if([6,27,18,15,16,29,30].includes(m)) return 'leaf'; return 'soft'; };
 const snd={
   place(s,m){ PLACED++; STATS.plc++; actPush('place'); const k=MATK(m), p=hit&&hit.p?s2Place(hit.p[0]*C,hit.p[1]*C,hit.p[2]*C):null; s2Crunch(k,.85+s*.05,p||{g:1,p:0},.8); s2Tone({pos:p||{g:1,p:0},f0:(k==='wood'?200:k==='stone'?150:110)*(1-s*.06),f1:60,dur:.08,gain:.18,wave:'sine'}); },
@@ -3830,13 +3830,13 @@ function s2Bufs(){ const c=SFX.ctx; if(!c||S2.pink) return; const n=c.sampleRate
 const _s2v=new THREE.Vector3(), _s2r=new THREE.Vector3();
 function s2Place(x,y,z,maxD=24){ if(x==null) return {g:1,p:0}; const o=camera.position; _s2v.set(x-o.x,y-o.y,z-o.z); const d=_s2v.length(); if(d>maxD) return null;
   _s2r.set(1,0,0).applyQuaternion(camera.quaternion); const p=d>0.01?Math.max(-1,Math.min(1,_s2v.dot(_s2r)/d)):0; return {g:Math.min(1,1/(1+Math.pow(d/5,1.35)))*(1-Math.pow(d/maxD,3)),p:p*Math.min(1,d/3)}; }
-function s2Out(c,t,gain,pan,dur){ const g=c.createGain(); g.gain.value=gain; let n=g; if(c.createStereoPanner&&pan){ const sp=c.createStereoPanner(); sp.pan.value=pan; g.connect(sp); sp.connect(SFX.master); } else g.connect(SFX.master); return g; }
+function s2Out(c,t,gain,pan,dur,pos){ const g=c.createGain(); g.gain.value=gain; s2Route(c,g,pos,pan); return g; }
 // noise grain: filtered noise with a sharp attack (the building block of crunchy digging sounds)
 function s2Noise(o){ const c=actx(); if(!c) return; s2Bufs(); const L=o.pos||{g:1,p:0}; const t=c.currentTime+(o.delay||0), dur=o.dur||.06;
   const src=c.createBufferSource(); src.buffer=o.brown?S2.brown:o.white?SFX.noise:S2.pink; src.playbackRate.value=o.rate||1;
   const f=c.createBiquadFilter(); f.type=o.type||'bandpass'; f.frequency.setValueAtTime(o.freq||1200,t); if(o.freq2) f.frequency.exponentialRampToValueAtTime(o.freq2,t+dur); f.Q.value=o.q??1;
   const g=c.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(o.gain||.2,t+(o.a||.002)); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-  src.connect(f); f.connect(g); g.connect(s2Out(c,t,L.g,L.p)); src.start(t,Math.random()*2); src.stop(t+dur+.05); }
+  src.connect(f); f.connect(g); g.connect(s2Out(c,t,L.g,L.p,dur,o.pos)); src.start(t,Math.random()*2); src.stop(t+dur+.05); }
 function s2Tone(o){ const c=actx(); if(!c) return; const L=o.pos||{g:1,p:0}; const t=c.currentTime+(o.delay||0), dur=o.dur||.1;
   const osc=c.createOscillator(); osc.type=o.wave||'sine'; osc.frequency.setValueAtTime(o.f0,t); if(o.f1) osc.frequency.exponentialRampToValueAtTime(o.f1,t+dur);
   let node=osc; if(o.vib){ const l=c.createOscillator(), lg=c.createGain(); l.frequency.value=o.vib; lg.gain.value=o.vibD||o.f0*.04; l.connect(lg); lg.connect(osc.frequency); l.start(t); l.stop(t+dur+.05); }
@@ -3844,7 +3844,7 @@ function s2Tone(o){ const c=actx(); if(!c) return; const L=o.pos||{g:1,p:0}; con
   else if(o.lp){ const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.setValueAtTime(o.lp,t); if(o.lp2) lp.frequency.linearRampToValueAtTime(o.lp2,t+dur*.5); if(o.lp3) lp.frequency.linearRampToValueAtTime(o.lp3,t+dur); lp.Q.value=o.lpq||4; osc.connect(lp); last=lp; }
   const g=c.createGain(), a=o.a||.005, rel=o.rel||dur*.5; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(o.gain||.1,t+a); g.gain.setValueAtTime(o.gain||.1,t+Math.max(a,dur-rel)); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
   if(o.trem){ const am=c.createGain(); am.gain.value=1; const l=c.createOscillator(), lg=c.createGain(); l.frequency.value=o.trem; lg.gain.value=o.tremD||.4; l.connect(lg); lg.connect(am.gain); l.start(t); l.stop(t+dur+.05); last.connect(am); am.connect(g); } else last.connect(g);
-  g.connect(s2Out(c,t,L.g,L.p)); osc.start(t); osc.stop(t+dur+.05); }
+  g.connect(s2Out(c,t,L.g,L.p,dur,o.pos)); osc.start(t); osc.stop(t+dur+.05); }
 // material families
 const MATK=m=>{ if(m===1||m===17) return 'grass'; if(m===2||m===20||m===CROP0||m===SEEDS) return 'dirt'; if(m===4) return 'sand'; if(m===6||m===27) return 'leaf';
   if([15,16,18,29,30].includes(m)) return 'plant'; if([5,7,26,59].includes(m)||m===STUMP||m===CHEST||m===CHESTB||m===CHESTBX||m===BED) return 'wood'; if(m===9||m===INGOT) return 'metal'; if(m===WOOL) return 'wool'; return 'stone'; };
@@ -3882,7 +3882,7 @@ function s2Bird(){ const a=Math.random()*6.28, d=6+Math.random()*14, pos=s2Place
 function s2Cricket(){ const a=Math.random()*6.28, d=4+Math.random()*12, pos=s2Place(camera.position.x+Math.cos(a)*d,camera.position.y-1,camera.position.z+Math.sin(a)*d,22); if(!pos) return;
   const f=4300+Math.random()*500; for(let i=0;i<3+(Math.random()*3|0);i++) s2Tone({pos,f0:f,dur:.05,gain:.022,trem:55,tremD:.9,delay:i*.12,a:.004}); }
 function s2Ocean(c){ if(S2.ocean) return S2.ocean; s2Bufs(); const mk=(buf,type,freq,q)=>{ const s=c.createBufferSource(); s.buffer=buf; s.loop=true; s.playbackRate.value=.9; const f=c.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q; const g=c.createGain(); g.gain.value=0; s.connect(f); f.connect(g); s.start(); return {g,f}; };
-  const pan=c.createStereoPanner?c.createStereoPanner():null, mix=c.createGain(); mix.gain.value=1; if(pan){ mix.connect(pan); pan.connect(SFX.master); } else mix.connect(SFX.master);
+  const pan=c.createStereoPanner?c.createStereoPanner():null, mix=c.createGain(); mix.gain.value=1; if(pan){ mix.connect(pan); pan.connect(SFX.amb||SFX.master); } else mix.connect(SFX.amb||SFX.master);
   const body=mk(S2.brown,'lowpass',520,.6), foam=mk(S2.pink,'highpass',1800,.5); body.g.connect(mix); foam.g.connect(mix); return S2.ocean={body,foam,pan}; }
 function s2Ambient(dt){ const c=actx(); if(!c) return; const A=S2.amb, playing=state==='play'&&!busy&&started; A.t+=dt;
   // probe water around the listener twice a second
@@ -3899,7 +3899,7 @@ function s2Ambient(dt){ const c=actx(); if(!c) return; const A=S2.amb, playing=s
   if(day&&bio!=='snow'){ A.bird-=dt; if(A.bird<=0){ A.bird=(bio==='desert'?9:2.5)+Math.random()*(bio==='desert'?14:7); if(A.beach<.7) s2Bird(); } }
   if(night&&bio!=='snow'&&wild){ A.crk-=dt; if(A.crk<=0){ A.crk=.6+Math.random()*1.4; s2Cricket(); } } }
 
-function loopNode(make){ const c=SFX.ctx, g=c.createGain(); g.gain.value=0; make(c,g); g.connect(SFX.master); return g; }
+function loopNode(make){ const c=SFX.ctx, g=c.createGain(); g.gain.value=0; make(c,g); g.connect(SFX.near||SFX.master); return g; }
 function startLoops(){
   const c=SFX.ctx, L=SFX.loops;
   // engine: two detuned saws through a lowpass
@@ -3948,7 +3948,7 @@ function audioTick(dt){
   const lifting=playing&&LA&&Math.abs(LA.v)>0.02;
   L.hyd.gain.setTargetAtTime(lifting?0.09:0,t,0.06); if(lifting) L.ho.frequency.setTargetAtTime(52+Math.abs(LA.v)*14,t,0.1);
   L.wind.gain.setTargetAtTime(playing||!started?0.035+0.02*Math.sin(t*0.3)+ENV.mix.rain*0.09:0,t,0.5); L.wf.frequency.setTargetAtTime(300+120*Math.sin(t*0.17),t,0.5);
-  try{ s2Ambient(dt); }catch(e){}
+  try{ s2Ambient(dt); }catch(e){} try{ spTick(dt); }catch(e){}
 }
 
 // ---------- time of day & weather ----------
@@ -4387,7 +4387,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.14';
+const NET_VER='00.01.15';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -9263,7 +9263,7 @@ async function renderTop(){ const el=$('#topList'); const mine=scoreOf(STATS);
 // ---------- train sounds: the famous brake squeal, air hiss, flange screech in curves, rail joints ----------
 const TSND={nodes:null,brk:false,dist:0};
 function trainSoundNodes(){ const c=actx(); if(!c) return null; if(TSND.nodes) return TSND.nodes;
-  const out=c.createGain(); out.gain.value=0; out.connect(SFX.master);
+  const out=c.createGain(); out.gain.value=0; out.connect(SFX.near||SFX.master);
   // metal-on-metal squeal: a few close high partials with wobble, plus filtered grinding noise
   const sq=c.createGain(); sq.gain.value=0; sq.connect(out); const oscs=[];
   for(const [f,g] of [[2380,.5],[2930,.35],[3460,.22],[4710,.12]]){ const o=c.createOscillator(); o.type=f===2380?'sawtooth':'sine'; o.frequency.value=f; const gg=c.createGain(); gg.gain.value=g; const bp=c.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=f; bp.Q.value=6; o.connect(bp); bp.connect(gg); gg.connect(sq);
@@ -16695,6 +16695,108 @@ function iconApply(){ let I={}; try{ I=devLoad(ICON_LS)||{}; }catch(e){} const i
   try{ if((localStorage.getItem('bf-game-icon')||'')!==img) localStorage.setItem('bf-game-icon',img); }catch(e){} }
 setTimeout(()=>{ try{ iconApply(); }catch(e){} },2000); setInterval(()=>{ try{ iconApply(); }catch(e){} },15000);
 
+// ================= 00.01.15 · SOUND PHYSICS =================
+// The sound follows the place you are in, like Sound Physics Remastered: rays go out from your ears into the blocks around
+// you; how many come back, from how far and off what (stone rings, wool and leaves swallow it) sets a reverb that is short
+// and tight in a small room, long and deep in a big cave, with an echo in huge caverns, and almost nothing under the open
+// sky. Sounds with blocks between them and you come through muffled and quieter; the open-air sounds (wind, waves) fade
+// and dull as you go underground; under water everything is dull.
+// The reverb is an algorithmic one (Schroeder–Moorer: eight damped comb filters into four allpasses, per ear): its length
+// and brightness move smoothly with the place, and it costs little.
+const SPH={verb:null,gen:null,rays:[],res:[],ri:0,t:0,env:{wet:0,rt:.5,damp:6000,pre:.01,echo:0,eT:.3,sky:1,hit:0},cache:new Map(),
+  on:()=>settings.sphys!==0, amt:()=>settings.sphysAmt??1};
+{ const N=40, ga=Math.PI*(3-Math.sqrt(5)); for(let i=0;i<N;i++){ const y=1-2*(i+.5)/N, r=Math.sqrt(1-y*y), a=i*ga; SPH.rays.push([Math.cos(a)*r,y,Math.sin(a)*r]); SPH.res.push({d:-1,r:0,up:y}); } }
+// how much a block gives the sound back (1 = all) and how much it stops it going through
+function spMat(m){ let v=SPH.cache.get(m); if(v) return v; const n=(MATS[m]&&MATS[m].n)||'';
+  v= /صوف|سجاد|قماش|كنب|سرير|ستار|قش|إسفنج|اسفنج|وسادة|لباد/.test(n)?{r:.12,t:.55}
+   : /ورق|أوراق|اوراق|ثلج|عشب طويل|زهر|نبات|شجيرة/.test(n)||isLeafM(m)?{r:.18,t:.12}
+   : /زجاج/.test(n)?{r:.85,t:.35}
+   : /ماء|حمم/.test(n)?{r:.55,t:.4}
+   : /خشب|لوح|جذع|برميل|صندوق|رف|باب|طاولة|كرسي/.test(n)?{r:.45,t:.7}
+   : /تراب|عشب|رمل|طين|حصى|فطر|سماد|تربة/.test(n)?{r:.38,t:.9}
+   : /حجر|صخر|رخام|طوب|خرسانة|بلاط|معدن|حديد|ذهب|نحاس|ألماس|الماس|بازلت|جرانيت|غرانيت|أوبسيديان|خام|بيدروك|ديب|جليد|كوارتز|فحم|زمرد|حمراء|بريزمارين|سبيكة/.test(n)?{r:.92,t:1}
+   : {r:.6,t:.85};
+  SPH.cache.set(m,v); return v; }
+// the block in a 20 cm cell: its material, or 0 for air (things you walk through are air to the sound too)
+function spCell(cx,cy,cz){ if(cy<CY_MIN) return BEDROCK; if(cy>=HC) return 0;
+  if(cy<0){ const v=cGet(cx,cy,cz); return v<0?BEDROCK:v; }
+  const id=getId(cx,cy,cz); if(!id) return 0; const b=B(id); if(!b||b.k===9) return 0; return b.m||1; }
+// a ray through the cells (Amanatides–Woo): how far to the first block, and which; -1 when it gets away
+function spRay(ox,oy,oz,dx,dy,dz,maxD){ let cx=Math.floor(ox/C), cy=Math.floor(oy/C), cz=Math.floor(oz/C);
+  const sx=dx>0?1:-1, sy=dy>0?1:-1, sz=dz>0?1:-1, ix=dx?Math.abs(C/dx):1e9, iy=dy?Math.abs(C/dy):1e9, iz=dz?Math.abs(C/dz):1e9;
+  let tx=dx?((dx>0?(cx+1)*C-ox:ox-cx*C)/Math.abs(dx)):1e9, ty=dy?((dy>0?(cy+1)*C-oy:oy-cy*C)/Math.abs(dy)):1e9, tz=dz?((dz>0?(cz+1)*C-oz:oz-cz*C)/Math.abs(dz)):1e9, t=0;
+  for(let k=0;k<900&&t<maxD;k++){ if(tx<ty&&tx<tz){ cx+=sx; t=tx; tx+=ix; } else if(ty<tz){ cy+=sy; t=ty; ty+=iy; } else { cz+=sz; t=tz; tz+=iz; }
+    if(cy>=HC&&dy>0) return {d:-1,m:0}; const m=spCell(cx,cy,cz); if(m) return {d:t,m}; } return {d:-1,m:0}; }
+// how much the blocks between a sound and you stop it (0 = clear … 1 = through a lot of rock)
+function spThrough(ax,ay,az,bx,by,bz){ const dx=bx-ax, dy=by-ay, dz=bz-az, L=Math.hypot(dx,dy,dz); if(L<.8) return 0; const ux=dx/L, uy=dy/L, uz=dz/L;
+  let cx=Math.floor(ax/C), cy=Math.floor(ay/C), cz=Math.floor(az/C); const sx=ux>0?1:-1, sy=uy>0?1:-1, sz=uz>0?1:-1, ix=ux?Math.abs(C/ux):1e9, iy=uy?Math.abs(C/uy):1e9, iz=uz?Math.abs(C/uz):1e9;
+  let tx=ux?((ux>0?(cx+1)*C-ax:ax-cx*C)/Math.abs(ux)):1e9, ty=uy?((uy>0?(cy+1)*C-ay:ay-cy*C)/Math.abs(uy)):1e9, tz=uz?((uz>0?(cz+1)*C-az:az-cz*C)/Math.abs(uz)):1e9, t=0, th=0;
+  const end=L-.55;   // the block the sound comes from (the one you are breaking…) does not hide it
+  for(let k=0;k<1200;k++){ let nt; if(tx<ty&&tx<tz){ cx+=sx; nt=tx; tx+=ix; } else if(ty<tz){ cy+=sy; nt=ty; ty+=iy; } else { cz+=sz; nt=tz; tz+=iz; }
+    if(nt>=end) break; const m=nt>.25?spCell(cx,cy,cz):0; if(m) th+=C*spMat(m).t; t=nt; if(th>6) break; }
+  return 1-Math.exp(-th*1.15); }
+function spOcc(x,y,z){ const o=camera.position; let a=spThrough(o.x,o.y,o.z,x,y,z); if(a<.25) return a;
+  // sound bends around edges: the easiest of a few nearby paths (over, and to either side) is the one you hear
+  const dx=x-o.x, dz=z-o.z, L=Math.hypot(dx,dz)||1, px=-dz/L*1.6, pz=dx/L*1.6;
+  for(const [ex,ey,ez] of [[0,1.8,0],[px,.3,pz],[-px,.3,-pz]]){ const b=spThrough(o.x,o.y,o.z,x+ex,y+ey,z+ez)*1.0+.08; if(b<a) a=b; if(a<.25) break; } return Math.min(1,a); }
+// ---- the reverb
+function mkVerb(c,opt){ opt=opt||{}; const sr=c.sampleRate, inp=c.createGain(), out=c.createGain(); out.gain.value=0;
+  const hp=c.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=opt.hp||140; const pre=c.createDelay(.3); pre.delayTime.value=opt.pre||.012; inp.connect(hp); hp.connect(pre);
+  const mg=c.createChannelMerger(2), combs=[], CD=[1116,1188,1277,1356,1422,1491,1557,1617], AD=[556,441,341,225], sc=(opt.size||1)*sr/44100, q=128/sr;
+  for(let ch=0;ch<2;ch++){ const sum=c.createGain(); sum.gain.value=.124;   // eight combs, each fed sqrt(1-g²): the tail keeps the loudness of what went in, whatever its length
+    for(const d0 of CD){ const D=Math.max(q*1.05,(d0+ch*23)*sc/sr-q), dl=c.createDelay(.2); dl.delayTime.value=D; const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=6000; lp.Q.value=-3.0103; const fb=c.createGain(); fb.gain.value=.7; const ig=c.createGain(); ig.gain.value=.7;
+      pre.connect(ig); ig.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(sum); combs.push({D:D+q,fb,lp,ig}); }
+    let node=sum; for(const a0 of AD){ const D=Math.max(q*1.05,(a0+ch*23)*sc/sr-q), v=c.createGain(), dl=c.createDelay(.1), fb=c.createGain(), ng=c.createGain(), o=c.createGain(); dl.delayTime.value=D; fb.gain.value=.5; ng.gain.value=-.5;
+      node.connect(v); v.connect(dl); dl.connect(fb); fb.connect(v); v.connect(ng); ng.connect(o); dl.connect(o); node=o; }
+    node.connect(mg,0,ch); }
+  mg.connect(out);
+  // a single echo off far walls (huge caverns)
+  const eDl=c.createDelay(1.5), eLp=c.createBiquadFilter(), eFb=c.createGain(), eG=c.createGain(); eDl.delayTime.value=.3; eLp.type='lowpass'; eLp.frequency.value=2200; eLp.Q.value=-3.0103; eFb.gain.value=.28; eG.gain.value=0;
+  hp.connect(eDl); eDl.connect(eLp); eLp.connect(eFb); eFb.connect(eDl); eLp.connect(eG); eG.connect(out);
+  const V={inp,out,combs,pre,eDl,eG,
+    set(rt,damp,wet,preT,echo,eT,tc){ const t=c.currentTime, k=tc||.35; for(const cb of combs){ const g=Math.min(.97,Math.pow(10,-3*cb.D/Math.max(.08,rt))); cb.fb.gain.setTargetAtTime(g,t,k); cb.ig.gain.setTargetAtTime(Math.sqrt(1-g*g),t,k); cb.lp.frequency.setTargetAtTime(damp,t,k); }
+      out.gain.setTargetAtTime(wet,t,k); pre.delayTime.setTargetAtTime(Math.min(.25,preT),t,k); eG.gain.setTargetAtTime(echo,t,k); if(echo>.002) eDl.delayTime.setTargetAtTime(Math.min(1.4,eT),t,k*2); } };
+  return V; }
+function spInit(c){ if(SFX.world) return;
+  SFX.world=c.createGain(); SFX.wlp=c.createBiquadFilter(); SFX.wlp.type='lowpass'; SFX.wlp.frequency.value=22000; SFX.wlp.Q.value=.6; SFX.world.connect(SFX.wlp); SFX.wlp.connect(SFX.master);
+  SFX.amb=c.createGain(); SFX.alp=c.createBiquadFilter(); SFX.alp.type='lowpass'; SFX.alp.frequency.value=22000; SFX.amb.connect(SFX.alp); SFX.alp.connect(SFX.world);
+  SPH.verb=mkVerb(c); SPH.verb.out.connect(SFX.world);
+  // the sounds that do not say where they are (your gun, your tools, the vehicle you drive) are at your ears: they reverberate too
+  SFX.near=c.createGain(); SFX.near.connect(SFX.world); SFX.nearSend=c.createGain(); SFX.nearSend.gain.value=.8; SFX.near.connect(SFX.nearSend); SFX.nearSend.connect(SPH.verb.inp); }
+// every frame: a few rays; a few times a second the place is worked out again and the sound eases into it
+function spTick(dt){ const c=SFX.ctx; if(!c||!SPH.verb) return; const playing=state==='play'&&!busy&&started; SPH.t+=dt;
+  if(playing&&SPH.on()){ const o=camera.position; for(let k=0;k<8;k++){ const i=SPH.ri; SPH.ri=(SPH.ri+1)%SPH.rays.length; const [dx,dy,dz]=SPH.rays[i], r=spRay(o.x,o.y,o.z,dx,dy,dz,48), R=SPH.res[i]; R.d=r.d; R.r=r.d>=0?spMat(r.m).r:0; } }
+  if(SPH.t<.2) return; SPH.t=0; const E=SPH.env, t=c.currentTime;
+  let wet=0, rt=.3, damp=9000, pre=.005, echo=0, eT=.3, sky=1;
+  if(playing&&SPH.on()){ let hits=0, sumD=0, sumR=0, far=0, up=0, upOpen=0; for(const R of SPH.res){ if(R.up>.35){ up++; if(R.d<0) upOpen++; } if(R.d>=0){ hits++; sumD+=R.d; sumR+=R.r; if(R.d>far) far=R.d; } }
+    const n=SPH.res.length, enc=hits/n; sky=up?upOpen/up:1; const mfp=hits?sumD/hits:48, refl=hits?sumR/hits:0, A=SPH.amt();
+    const closed=Math.pow(enc,1.6)*(1-.85*sky);   // how shut-in the place is
+    rt=Math.min(5.5,(.25+mfp*.19)*(.35+refl*.9))*(.4+.6*closed)+.15;   // a bigger, harder space rings longer
+    damp=1400+refl*8500-Math.min(2500,mfp*90);   // soft walls and big spaces lose the highs
+    wet=Math.min(.9,closed*(.18+.5*refl)*(.55+.45*Math.min(1,mfp/10))*A); pre=Math.min(.12,mfp*2/343*.5);   // a small room rings, but less than a hall
+    if(mfp>9&&closed>.35){ eT=Math.min(1.3,(far*.6+mfp*.4)*2/343); echo=Math.min(.35,(mfp-9)/25)*closed*refl*A; }
+    E.hit=enc; E.mfp=mfp; E.refl=refl; }
+  if(!playing) sky=1; E.sky=sky; E.wet=wet; E.rt=rt; E.damp=damp; E.pre=pre; E.echo=echo; E.eT=eT;
+  SPH.verb.set(rt,Math.max(900,damp),wet,pre,echo,eT,.4);
+  // the open air (wind, waves) fades and dulls underground; under water everything is dull
+  SFX.amb.gain.setTargetAtTime(.15+.85*sky,t,.5); SFX.alp.frequency.setTargetAtTime(700+21000*Math.pow(sky,1.6),t,.5);
+  SFX.wlp.frequency.setTargetAtTime(under?650:22000,t,.12); }
+// the sound's way out: muffled through blocks, and its share of the reverb (more of it the farther it is)
+function s2Route(c,g,pos,pan){ let n=g; const o=pos&&pos.o||0;
+  if(o>.03){ const f=c.createBiquadFilter(); f.type='lowpass'; f.frequency.value=22000*Math.pow(.028,o); f.Q.value=.5; n.connect(f); n=f; }
+  let p=n; if(c.createStereoPanner&&pan){ const sp=c.createStereoPanner(); sp.pan.value=pan*(1-.5*o); n.connect(sp); p=sp; }
+  p.connect(SFX.world||SFX.master);
+  if(SPH.verb&&SPH.on()){ const s=c.createGain(); s.gain.value=(.55+.45*Math.min(1,(pos&&pos.d||0)/12))*(1-.35*o); n.connect(s); s.connect(SPH.verb.inp); } }
+{ const base=s2Place; s2Place=function(x,y,z,maxD){ const r=base.apply(this,arguments); if(!r||x==null) return r; const o=camera.position; r.d=Math.hypot(x-o.x,y-o.y,z-o.z);
+    if(SPH.on()&&state==='play'){ try{ r.o=spOcc(x,y,z); r.g*=1-.72*r.o; }catch(e){ r.o=0; } } return r; }; }
+// the in-game music's own hall: the same reverb (it used to be a long convolution, heavy on the sound thread)
+function genVerb(c){ if(SPH.gen) return SPH.gen; const V=mkVerb(c,{size:1.15,hp:90,pre:.02}); V.set(2.8,5200,.55,.02,0,.3,.05); return SPH.gen=V; }
+// settings
+{ const sync=()=>{ const on=settings.sphys!==0; document.querySelectorAll('.spB').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===on)); const f=$('#spAmtF'); if(f) f.style.opacity=on?1:.45;
+    const r=$('#sSpA'); if(r){ r.value=SPH.amt(); $('#oSpA').textContent=Math.round(SPH.amt()*100)+'%'; } };
+  document.querySelectorAll('.spB').forEach(b=>b.addEventListener('click',()=>{ settings.sphys=+b.dataset.v; saveSettings(); sync(); }));
+  const r=$('#sSpA'); if(r) r.addEventListener('input',()=>{ settings.sphysAmt=+r.value; saveSettings(); sync(); }); sync(); }
+
 // ---------- the zombies' recorded voices (the sounds the owner chose): decoded once, played at the zombie's place ----------
 const ZS={src:(window.TV_ASSETS||{}).zsfx||null,buf:{},busy:false,ready:false,live:0};
 function zsLoad(){ if(ZS.ready||ZS.busy||!ZS.src) return; const c=SFX.ctx; if(!c) return; ZS.busy=true; const jobs=[];
@@ -16709,7 +16811,7 @@ function zsPlay(m,kind){ const L=ZS.buf[kind]; if(!ZS.ready||!L||!L.length) retu
   const T=m.zt, base=T==='brute'?.8:T==='runner'?1.12:T==='crawler'?1.05:T==='boomer'?.9:1, rate=base*(.93+Math.random()*.14)*(1-.025*((m.zl||1)-1));
   const b=L[Math.random()*L.length|0], src=c.createBufferSource(); src.buffer=b; src.playbackRate.value=rate;
   const vol=(kind==='scream'?.95:kind==='attack'?.85:kind==='hurt'?.7:kind==='die'?.85:.6)*(T==='brute'?1.15:1);
-  src.connect(s2Out(c,now,pos.g*vol,pos.p)); src.start(now); ZS.live++; src.onended=()=>{ ZS.live=Math.max(0,ZS.live-1); };
+  src.connect(s2Out(c,now,pos.g*vol,pos.p,0,pos)); src.start(now); ZS.live++; src.onended=()=>{ ZS.live=Math.max(0,ZS.live-1); };
   m._vEnd=now+b.duration/rate; return true; }
 { const base=zVoice; zVoice=function(m,kind){ if(isZom(m)&&kind!=='hiss'){ try{ if(zsPlay(m,kind)) return; }catch(e){} } return base.apply(this,arguments); }; }
 { const st=document.createElement('style'); st.textContent=`
