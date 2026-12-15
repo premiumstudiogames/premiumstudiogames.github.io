@@ -2,6 +2,25 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.13",
+   "engine": "00.20.06",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "aa8b54e2a03995f5c69dfca8569f845d3dbfc845257fda6c1fc22d6267e7e3e1",
+   "size": 43367634,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.13/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-15",
+   "notes": [
+    "أصوات الزومبي الجديدة: نفس الأصوات اللي اخترتها (طقطقة، زمجرة، صرخات، هجوم، ألم وموت)، كل زومبي بصوته ومكانه",
+    "الأصوات ما عاد فيها تقطيع ولا تأخير: الأصوات اللي خلصت كانت تبقى شغالة في الخلفية وتتراكم لين يثقل الصوت كله، انحلت من الأساس في المحرك",
+    "تأخير الصوت صار أقل (حوالي 20 جزء من الثانية)",
+    "وضع المطور: رسم أيقونة اللعبة بكسل بكسل (64×64)، وبعد ما تنشر تعديلات المطور تصير أيقونتها على سطح المكتب وصورتها في مكتبة Premium Games",
+    "ما عاد تنفتح نافذة الكود السوداء مع اللعبة"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.12",
    "engine": "00.20.05",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
