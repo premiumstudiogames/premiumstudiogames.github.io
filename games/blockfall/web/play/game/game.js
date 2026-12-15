@@ -16450,7 +16450,7 @@ function injModel(fp){ const S=injState(), g=new THREE.Group(), M=c=>fp?fpMat(c)
   if(fp) g.traverse(o=>{ if(o.isMesh) o.renderOrder=11; }); return g; }
 function setHeldIfInj(){ if(HOT[sel]===INJ) try{ setHeld(); }catch(e){} }
 { const base=setHeld; setHeld=function(){ const r=base.apply(this,arguments); try{ if(HOT[sel]===INJ&&!REM&&!V){ if(held){ held.parent&&held.parent.remove(held); }
-      const it=injModel(true); it.rotation.set(.1,Math.PI+.1,0); it.scale.setScalar(1.25); held=new THREE.Group(); held.add(it); held.position.set(.02,.09,-.12); fpArm.add(held);
+      const it=injModel(true); it.rotation.set(.05,.12,0); it.scale.setScalar(.62); held=new THREE.Group(); held.add(it); held.position.set(.0,.075,-.05); fpArm.add(held);
       if(avatar.handItem){ avatar.handItem.parent&&avatar.handItem.parent.remove(avatar.handItem); } const tp=injModel(false); tp.scale.setScalar(1.4); tp.rotation.set(-Math.PI/2,0,0); const h=new THREE.Group(); h.position.set(0,-.72,-.08); h.add(tp); avatar.armR.add(h); avatar.handItem=h; } }catch(e){ console.warn('injHeld',e); } return r; }; }
 // the jab: the arm brings it to the neck, holds, and comes back
 TICKS.push((pd,dt)=>{ try{ injTick(dt); infTick(dt); nestFx(dt); if(fpArm&&HOT[sel]===INJ){ const t=INF.injT>0?1-INF.injT/1.1:0, k=INF.injT>0?Math.sin(Math.min(1,t*1.6)*Math.PI*.5)*(t>.75?1-(t-.75)/.25:1):0;
