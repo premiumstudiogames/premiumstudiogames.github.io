@@ -16418,8 +16418,8 @@ function injOpen(){ if(!injHave()){ toast('ما عندك جهاز حقن'); retu
 function injClose(){ const ui=document.getElementById('injUI'); if(!ui||ui.hidden) return; ui.hidden=true; if(!coarse&&state==='play'&&!bagOpen) lockReq(); }
 function injRender(){ const ui=document.getElementById('injUI'); if(!ui||ui.hidden) return; const S=injState(), list=S.s.filter(Boolean), pl=injPlan(list), cnt=k=>GM==='s'?invCount(SERUM[k]):'∞';
   const head=S.h===1?'<b class="ok">رأس جديد ✓</b>':S.h===2?'<b class="bad">الرأس مكسور</b>':'<b class="bad">ما فيه رأس</b>';
-  ui.innerHTML=`<div class="injBox"><div class="injH"><b>💉 جهاز الحقن</b><span>3 خانات للمصل · تختار واحد أو اثنين أو ثلاثة مع بعض</span><button class="injX" data-x>✕</button></div>
-    <div class="injDev"><div class="injBody">${S.s.map((k,i)=>`<i class="vial${k?' '+k:''}" style="${k?'--c:'+SER_C[k]:''}"><em>${i+1}</em></i>`).join('')}</div><div class="injNeedle h${S.h}"></div></div>
+  ui.innerHTML=`<div class="injBox"><div class="injH"><b>جهاز الحقن</b><span>3 خانات للمصل · تختار واحد أو اثنين أو ثلاثة مع بعض</span><button class="injX" data-x>✕</button></div>
+    <div class="injDev"><div class="injBody">${S.s.map((k,i)=>`<i class="vial${k?' '+k:''}" style="${k?'background:'+SER_C[k]+';box-shadow:inset 0 3px 0 rgba(255,255,255,.35)':''}"><em>${i+1}</em></i>`).join('')}</div><div class="injNeedle h${S.h}"></div></div>
     <div class="injSlots">${S.s.map((k,i)=>`<div class="injSlot"><h6>الخانة ${i+1}</h6>${['r','y','g'].map(c=>`<button class="sr ${c}${k===c?' on':''}" data-i="${i}" data-k="${c}" ${GM==='s'&&!invHas(SERUM[c],1)&&k!==c?'disabled':''}><i style="background:${SER_C[c]}"></i>${SER_N[c]} <small>${cnt(c)}</small></button>`).join('')}<button class="sr e${!k?' on':''}" data-i="${i}" data-k="">فاضية</button></div>`).join('')}</div>
     <div class="injHead">الرأس: ${head} <button data-head ${S.h===1||(GM==='s'&&!invHas(NEEDLE,1))?'disabled':''}>ركّب رأس جديد <small>(عندك ${GM==='s'?invCount(NEEDLE):'∞'})</small></button>${S.h===2?'<em>المكسور يرجع لشنطتك</em>':''}</div>
     <div class="injSum">${list.length?pl.txt.join(' · ')+(list.length>1?' <em>(الدمج: العلاج يتجمع، والإضافات تقل)</em>':''):'حط مصل في خانة وحدة على الأقل'}</div>
@@ -16447,6 +16447,8 @@ function setHeldIfInj(){ if(HOT[sel]===INJ) try{ setHeld(); }catch(e){} }
 // the jab: the arm brings it to the neck, holds, and comes back
 TICKS.push((pd,dt)=>{ try{ injTick(dt); infTick(dt); nestFx(dt); if(fpArm&&HOT[sel]===INJ){ const t=INF.injT>0?1-INF.injT/1.1:0, k=INF.injT>0?Math.sin(Math.min(1,t*1.6)*Math.PI*.5)*(t>.75?1-(t-.75)/.25:1):0;
       fpArm.position.set(.33-.28*k,-.3+.12*k,-.5+.18*k); fpArm.rotation.set(.32-.4*k,-.28+1.2*k,.08+.5*k); } }catch(e){} });
+// the injector panel and the turn take the mouse: that must not open the pause menu
+{ const base=openMenu; openMenu=function(){ const ui=document.getElementById('injUI'); if(state==='play'&&((ui&&!ui.hidden)||INF.turning)) return; return base.apply(this,arguments); }; }
 // ---------- the trader sells the cure ----------
 try{ VPROF.trader.trx=[[[['cubes',4]],[[NEEDLE,2]]],[[['cubes',6]],[[SERUM.r,1]]],[[['cubes',14]],[[SERUM.y,1]]],[[['cubes',22]],[[SERUM.g,1]]],[[['cubes',35]],[[INJ,1]]]]; }catch(e){}
 // ---------- crafting: at the crafting table ----------
