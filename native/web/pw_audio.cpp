@@ -24,30 +24,35 @@ struct Node;
 // ---- AudioParam: a value over time (events) plus what other nodes put into it
 struct Ev { int type; double t, v, tc, dur; std::shared_ptr<Buf> curve; };   // 0 set 1 linear 2 exp 3 target 4 curve
 struct Param {
-  double value = 0, def = 0, mn = -3.4e38, mx = 3.4e38; std::vector<Ev> ev; double lastT = 0, lastV = 0; bool krate = false;
+  // the value over time. Events are consumed as the sound reaches them, so working out a sample costs the same however long
+  // the game has been automating this value (it used to go through every event ever set, every sample: a value the game moves
+  // each frame — a volume, an engine's pitch — slowed the whole mix down more and more until the sound broke up and lagged)
+  double value = 0, def = 0, mn = -3.4e38, mx = 3.4e38; bool krate = false;
+  double baseT = 0;   // value holds from baseT (a ramp to the next event starts here)
+  std::vector<Ev> ev; size_t h = 0;   // the events not reached yet (from h)
+  int act = -1; Ev on{}; double onV0 = 0;   // an ongoing setTarget (3) or value curve (4), started by an event already passed
   std::vector<std::pair<int, int>> in;   // node id, output
   float out[Q]; float cur = 0;
-  double at(double t) {   // the intrinsic value at time t
-    if (ev.empty()) return value;
-    // events up to t: the value they leave, ramps towards the next
-    double v = value, pt = 0; size_t i = 0; double baseT = 0, baseV = value;
-    for (; i < ev.size(); i++) { const Ev& e = ev[i]; if (e.t > t) break;
-      switch (e.type) {
-        case 0: v = e.v; break;
-        case 1: case 2: v = e.v; break;
-        case 3: { // approach e.v from the value when it started
-          double start = v; double tt = t; size_t j = i + 1; if (j < ev.size() && ev[j].t <= t) tt = ev[j].t; v = e.v + (start - e.v) * std::exp(-(tt - e.t) / std::max(1e-9, e.tc)); break; }
-        case 4: { double rel = (t - e.t) / std::max(1e-9, e.dur); const Buf& c = *e.curve; if (c.empty()) break; if (rel >= 1) v = c.back(); else { double k = rel * (c.size() - 1); size_t a = (size_t)k; double f = k - a; v = c[a] + (c[std::min(a + 1, c.size() - 1)] - c[a]) * f; } break; } }
-      baseT = e.t; baseV = v; pt = e.t; }
-    (void)pt;
-    // a ramp ahead: from the last event (or the start value) to it
-    if (i < ev.size() && (ev[i].type == 1 || ev[i].type == 2)) { const Ev& e = ev[i]; double t0 = i ? baseT : lastT, v0 = i ? baseV : lastV; if (!i) { t0 = std::min(t0, t); }
-      double f = e.t > t0 ? (t - t0) / (e.t - t0) : 1; f = std::clamp(f, 0.0, 1.0);
-      if (e.type == 1) v = v0 + (e.v - v0) * f; else { if (v0 * e.v > 0) v = v0 * std::pow(e.v / v0, f); else v = f >= 1 ? e.v : v0; } }
-    return v; }
-  // keep only what still matters (the events up to now become the starting value)
-  void prune(double now) { size_t k = 0; while (k + 1 < ev.size() && ev[k + 1].t <= now && ev[k].type != 4 && ev[k + 1].type != 1 && ev[k + 1].type != 2 && ev[k].type != 3) k++;
-    if (k > 0) { double v = at(ev[k - 1].t + 1e-12); (void)v; value = at(ev[k].t); lastT = ev[k].t; lastV = value; ev.erase(ev.begin(), ev.begin() + k); } }
+  double held(double t) const {   // the value from the events already passed
+    if (act == 3) return on.v + (onV0 - on.v) * std::exp(-(t - on.t) / std::max(1e-9, on.tc));
+    if (act == 4 && on.curve && !on.curve->empty()) { const Buf& c = *on.curve; double rel = (t - on.t) / std::max(1e-9, on.dur); if (rel >= 1) return c.back(); if (rel <= 0) return c.front();
+      double k = rel * (c.size() - 1); size_t a = (size_t)k; double f = k - a; return c[a] + (c[std::min(a + 1, c.size() - 1)] - c[a]) * f; }
+    return value; }
+  double at(double t) {
+    while (h < ev.size() && ev[h].t <= t) { const Ev& e = ev[h];
+      if (e.type == 3) { onV0 = held(e.t); value = onV0; baseT = e.t; on = e; act = 3; }
+      else if (e.type == 4) { value = held(e.t); baseT = e.t; on = e; act = 4; }
+      else { value = e.v; baseT = e.t; act = -1; }
+      h++; }
+    if (act == 4 && t >= on.t + on.dur) { value = held(t); baseT = on.t + on.dur; act = -1; }
+    if (h < ev.size() && (ev[h].type == 1 || ev[h].type == 2)) { const Ev& e = ev[h]; double t0 = baseT, v0 = act >= 0 ? held(baseT) : value;
+      double f = e.t > t0 ? std::clamp((t - t0) / (e.t - t0), 0.0, 1.0) : 1.0;
+      if (e.type == 1) return v0 + (e.v - v0) * f; if (v0 * e.v > 0) return v0 * std::pow(e.v / v0, f); return f >= 1 ? e.v : v0; }
+    return held(t); }
+  void compact() { if (h) { ev.erase(ev.begin(), ev.begin() + h); h = 0; } }
+  bool still() const { return ev.empty() && act < 0; }
+  // the value now becomes the start of what comes next (setting .value, or a ramp put on a value that was standing still)
+  void settle(double now) { if (act >= 0) { value = held(now); act = -1; } baseT = now; }
 };
 struct Node {
   int id = 0, type = 0, chans = 2; bool ended = false, started = false, stopped = false, endSent = false; double start = 1e30, stop = 1e30, offset = 0, duration = -1;
@@ -101,12 +106,12 @@ static void mixInput(Node& n, int input, std::vector<Buf>& dst, int chans) {
 static int inputChannels(Node& n, int input) { int m = 1; for (auto [src, o] : n.in[input]) { auto it = E->nodes.find(src); if (it == E->nodes.end()) continue; const auto& s = pull(src, o); m = std::max(m, (int)s.size()); } return m; }
 static void evalParam(Param& P, double t0) {
   double dt = 1.0 / E->rate;
-  if (P.ev.empty()) { float v = (float)std::clamp(P.value, P.mn, P.mx); for (int i = 0; i < Q; i++) P.out[i] = v; }
+  if (P.still()) { float v = (float)std::clamp(P.value, P.mn, P.mx); for (int i = 0; i < Q; i++) P.out[i] = v; }
   else if (P.krate) { float v = (float)std::clamp(P.at(t0), P.mn, P.mx); for (int i = 0; i < Q; i++) P.out[i] = v; }
   else for (int i = 0; i < Q; i++) P.out[i] = (float)std::clamp(P.at(t0 + i * dt), P.mn, P.mx);
   for (auto [src, o] : P.in) { if (!E->nodes.count(src)) continue; const auto& s = pull(src, o); if (s.empty()) continue; for (int i = 0; i < Q; i++) { float v = 0; for (auto& c : s) v += c[i]; P.out[i] += v / s.size(); } }
   P.cur = P.out[Q - 1];
-  P.prune(t0); }
+  P.compact(); }
 // ---- FFT (radix 2) for the convolver and analysers
 static void fft(std::vector<std::complex<float>>& a, bool inv) { size_t n = a.size();
   for (size_t i = 1, j = 0; i < n; i++) { size_t bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) std::swap(a[i], a[j]); }
@@ -227,6 +232,8 @@ static const std::vector<Buf>& pull(int id, int output) {
   }
   if ((n.type == OSC || n.type == CONSTSRC || n.type == BUFSRC) && n.ended && !n.endSent) { n.endSent = true; std::lock_guard<std::mutex> l(E->endMx); E->endedOut.push_back(n.id); }
   return n.out[output]; }
+// many sounds at once never crack into harsh clipping: above 0.9 the peak is rounded off smoothly (never past 1)
+static inline float soft(float x) { float a = std::fabs(x); if (!(a > 0.9f)) return std::isfinite(x) ? x : 0.f; return std::copysign(0.9f + 0.1f * std::tanh((a - 0.9f) / 0.1f), x); }
 static void render(float* o, ma_uint32 frames) {
   ma_uint32 done = 0;
   while (done < frames) {
@@ -238,10 +245,12 @@ static void render(float* o, ma_uint32 frames) {
           for (auto& [k, n] : E->nodes) { for (auto& v : n->in) if (!v.empty()) v.erase(std::remove_if(v.begin(), v.end(), [&](auto& p) { return gone(p.first); }), v.end());
             for (auto& [pk, P] : n->p) if (!P.in.empty()) P.in.erase(std::remove_if(P.in.begin(), P.in.end(), [&](auto& p) { return gone(p.first); }), P.in.end()); }
           F.clear(); } }
-      auto& d = pull(1, 0); for (int i = 0; i < Q; i++) { float l = d.size() > 0 ? d[0][i] : 0, r = d.size() > 1 ? d[1][i] : l; E->mix[i * 2] = std::clamp(l, -1.f, 1.f); E->mix[i * 2 + 1] = std::clamp(r, -1.f, 1.f); }
+      auto& d = pull(1, 0); for (int i = 0; i < Q; i++) { float l = d.size() > 0 ? d[0][i] : 0, r = d.size() > 1 ? d[1][i] : l; E->mix[i * 2] = soft(l); E->mix[i * 2 + 1] = soft(r); }
       E->quantum++; E->mixLeft = Q; }
     ma_uint32 take = std::min<ma_uint32>(frames - done, (ma_uint32)E->mixLeft); int off = Q - E->mixLeft;
     std::memcpy(o + done * 2, E->mix + off * 2, take * 2 * sizeof(float)); done += take; E->mixLeft -= take; }
+  { static FILE* dump = nullptr; static bool tried = false; if (!tried) { tried = true; const char* f = std::getenv("PW_AUDIO_DUMP"); if (f && *f) dump = std::fopen(f, "wb"); }
+    if (dump) std::fwrite(o, sizeof(float), frames * 2, dump); }   // tests: what is heard, written out (raw 32-bit float stereo)
   E->frames += frames; }
 static void cb(ma_device* d, void* out, const void*, ma_uint32 frames) { (void)d; if (!E->running) { std::memset(out, 0, frames * 2 * sizeof(float)); return; } render((float*)out, frames); }
 static void cmd(std::function<void()> f) { if (!E) return; std::lock_guard<std::mutex> l(E->mx); E->cmds.push_back(std::move(f)); }
@@ -249,7 +258,7 @@ static void cmd(std::function<void()> f) { if (!E) return; std::lock_guard<std::
 static std::thread* g_fallback = nullptr;
 
 // ---------------------------------------------------------------- JavaScript
-PW_FN(auOpen) { if (E) return num(env, E->rate); E = new Engine(); E->cmds.reserve(4096); E->run.reserve(4096); E->freeIds.reserve(4096); E->freeRun.reserve(4096); E->trash.reserve(8192); ma_device_config c = ma_device_config_init(ma_device_type_playback); c.playback.format = ma_format_f32; c.playback.channels = 2; c.sampleRate = 48000; c.dataCallback = cb; c.periodSizeInFrames = 480; c.periods = 2; c.performanceProfile = ma_performance_profile_low_latency;   // ~20 ms from a sound being started to hearing it
+PW_FN(auOpen) { if (E) return num(env, E->rate); E = new Engine(); E->cmds.reserve(4096); E->run.reserve(4096); E->freeIds.reserve(4096); E->freeRun.reserve(4096); E->trash.reserve(8192); ma_device_config c = ma_device_config_init(ma_device_type_playback); c.playback.format = ma_format_f32; c.playback.channels = 2; c.sampleRate = 48000; c.dataCallback = cb; c.periodSizeInFrames = 480; c.periods = 3;   // 10 ms blocks, three of them: quick, with room for a busy moment (no crackle)
   if (ma_device_init(nullptr, &c, &E->dev) == MA_SUCCESS) { E->rate = E->dev.sampleRate; E->ok = ma_device_start(&E->dev) == MA_SUCCESS; }
   if (!E->ok) { logLine("audio: no sound device; sound runs silent"); g_fallback = new std::thread([] { std::vector<float> buf(1024 * 2); auto t = std::chrono::steady_clock::now();
       for (;;) { t += std::chrono::microseconds((long long)(1024 * 1e6 / E->rate)); std::this_thread::sleep_until(t); render(buf.data(), 1024); } }); g_fallback->detach(); }
@@ -269,17 +278,17 @@ PW_FN(auConnect) { PW_ARGS(4) int s = I(env, a[0]), o = I(env, a[1]), d = I(env,
 // disconnect(src, dst or -1 for all, output or -1)
 PW_FN(auDisconnect) { PW_ARGS(3) int s = I(env, a[0]), d = I(env, a[1]), o = I(env, a[2]); cmd([=] { for (auto& [k, n] : E->nodes) { if (d >= 0 && k != d) continue; auto pred = [&](auto& p) { return p.first == s && (o < 0 || p.second == o); };
       for (auto& v : n->in) v.erase(std::remove_if(v.begin(), v.end(), pred), v.end()); for (auto& [pk, P] : n->p) P.in.erase(std::remove_if(P.in.begin(), P.in.end(), pred), P.in.end()); } }); return undef(env); }
-PW_FN(auParam) { PW_ARGS(6) int id = I(env, a[0]), k = I(env, a[1]); double v = D(env, a[2]), mn = D(env, a[3]), mx = D(env, a[4]); bool kr = B(env, a[5]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; P.value = P.def = v; P.mn = mn; P.mx = mx; P.krate = kr; P.lastV = v; }); return undef(env); }
+PW_FN(auParam) { PW_ARGS(6) int id = I(env, a[0]), k = I(env, a[1]); double v = D(env, a[2]), mn = D(env, a[3]), mx = D(env, a[4]); bool kr = B(env, a[5]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; P.value = P.def = v; P.mn = mn; P.mx = mx; P.krate = kr; P.baseT = 0; P.act = -1; }); return undef(env); }
 // value(id, k, v): the value now (also clears events, like setting .value in a browser)
-PW_FN(auValue) { PW_ARGS(3) int id = I(env, a[0]), k = I(env, a[1]); double v = D(env, a[2]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; double now = E->quantum * (double)Q / E->rate; P.ev.erase(std::remove_if(P.ev.begin(), P.ev.end(), [&](const Ev& e) { return e.t <= now; }), P.ev.end()); P.value = v; P.lastV = v; P.lastT = now; }); return undef(env); }
+PW_FN(auValue) { PW_ARGS(3) int id = I(env, a[0]), k = I(env, a[1]); double v = D(env, a[2]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; double now = E->quantum * (double)Q / E->rate; P.compact(); P.ev.erase(std::remove_if(P.ev.begin(), P.ev.end(), [&](const Ev& e) { return e.t <= now; }), P.ev.end()); P.act = -1; P.value = v; P.baseT = now; }); return undef(env); }
 // event(id, k, type, t, v, tc | dur, curve)
 PW_FN(auEvent) { PW_ARGS(7) int id = I(env, a[0]), k = I(env, a[1]), type = I(env, a[2]); double t = D(env, a[3]), v = D(env, a[4]), x = D(env, a[5]); std::shared_ptr<Buf> curve;
   if (type == 4) { size_t n; float* p = (float*)bytes(env, a[6], &n); curve = std::make_shared<Buf>(p, p + n / 4); }
   cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; double now = E->quantum * (double)Q / E->rate;
-    if (P.ev.empty()) { P.lastT = now; P.lastV = P.value; }
+    P.compact(); if (P.ev.empty()) P.settle(now);
     Ev e{type, std::max(t, 0.0), v, type == 3 ? x : 0, type == 4 ? x : 0, curve}; auto pos = std::upper_bound(P.ev.begin(), P.ev.end(), e.t, [](double tt, const Ev& q) { return tt < q.t; }); P.ev.insert(pos, e); }); return undef(env); }
 // cancel(id, k, t, hold)
-PW_FN(auCancel) { PW_ARGS(4) int id = I(env, a[0]), k = I(env, a[1]); double t = D(env, a[2]); bool hold = B(env, a[3]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; double hv = P.at(t);
+PW_FN(auCancel) { PW_ARGS(4) int id = I(env, a[0]), k = I(env, a[1]); double t = D(env, a[2]); bool hold = B(env, a[3]); cmd([=] { auto it = E->nodes.find(id); if (it == E->nodes.end()) return; Param& P = it->second->p[k]; P.compact(); double hv = Param(P).at(t);
     P.ev.erase(std::remove_if(P.ev.begin(), P.ev.end(), [&](const Ev& e) { return e.t >= t; }), P.ev.end()); if (hold) P.ev.push_back({0, t, hv, 0, 0, nullptr}); }); return undef(env); }
 PW_FN(auParamNow) { PW_ARGS(2) if (!E) return num(env, 0); int id = I(env, a[0]), k = I(env, a[1]); std::lock_guard<std::mutex> l(E->mx); auto it = E->nodes.find(id); if (it == E->nodes.end()) return num(env, 0); auto pi = it->second->p.find(k); return num(env, pi == it->second->p.end() ? 0 : pi->second.cur); }
 // start(id, when, offset, duration) / stop(id, when)

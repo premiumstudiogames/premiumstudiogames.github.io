@@ -922,15 +922,18 @@ const ICONS = path.join(app.getPath('userData'), 'icons');
 const iconGid = (id, g) => g.game || plainKey(id).split('--')[0];
 function pngToIco(png) { const h = Buffer.alloc(22); h.writeUInt16LE(0, 0); h.writeUInt16LE(1, 2); h.writeUInt16LE(1, 4); h.writeUInt8(0, 6); h.writeUInt8(0, 7); h.writeUInt8(0, 8); h.writeUInt8(0, 9); h.writeUInt16LE(1, 10); h.writeUInt16LE(32, 12); h.writeUInt32LE(png.length, 14); h.writeUInt32LE(22, 18); return Buffer.concat([h, png]); }
 function gameIconSet(id, g, file) {
-  const gid = iconGid(id, g); if (!validId(gid)) return; const png = path.join(ICONS, gid + '.png'), ico = path.join(ICONS, gid + '.ico');
+  const gid = iconGid(id, g); if (!validId(gid)) return; const png = path.join(ICONS, gid + '.png');
+  const olds = () => { try { return fs.readdirSync(ICONS).filter(f => f.startsWith(gid + '-') && f.endsWith('.ico')); } catch (e) { return []; } };
   try {
-    if (file === 'none') { if (!fs.existsSync(png)) return; fs.rmSync(png, { force: true }); fs.rmSync(ico, { force: true }); }
-    else { const b = fs.readFileSync(file); if (b.length > 2e6 || b.readUInt32BE(0) !== 0x89504e47) return; let same = false; try { same = fs.readFileSync(png).equals(b); } catch (e) {} if (same) return;
-      fs.mkdirSync(ICONS, { recursive: true }); fs.writeFileSync(png, b); fs.writeFileSync(ico, pngToIco(b)); }
+    if (file === 'none') { if (!fs.existsSync(png)) return; fs.rmSync(png, { force: true }); for (const f of olds()) fs.rmSync(path.join(ICONS, f), { force: true }); }
+    else { const b = fs.readFileSync(file); if (b.length > 2e6 || b.readUInt32BE(0) !== 0x89504e47) return; let same = false; try { same = fs.readFileSync(png).equals(b); } catch (e) {} if (same && olds().length) return;
+      fs.mkdirSync(ICONS, { recursive: true }); for (const f of olds()) fs.rmSync(path.join(ICONS, f), { force: true });
+      // a new file name every time: Windows keeps shortcut icons by file name, so the desktop shows the new one at once
+      fs.writeFileSync(png, b); fs.writeFileSync(path.join(ICONS, gid + '-' + require('crypto').createHash('sha1').update(b).digest('hex').slice(0, 10) + '.ico'), pngToIco(b)); }
   } catch (e) { return; }
   const reg = readReg(); for (const [k, v] of Object.entries(reg)) if (iconGid(k, v) === gid && !isCon(k)) { removeShortcuts(v); makeShortcuts(k, v); }
   send('ps:icons-changed', {}); }
-const gameIconFile = (id, g) => { const f = path.join(ICONS, iconGid(id, g) + '.ico'); return fs.existsSync(f) ? f : null; };
+const gameIconFile = (id, g) => { const gid = iconGid(id, g); try { const f = fs.readdirSync(ICONS).find(f => f.startsWith(gid + '-') && f.endsWith('.ico')); return f ? path.join(ICONS, f) : null; } catch (e) { return null; } };
 const PGE_EVENTS = id => path.join(app.getPath('userData'), 'events', id + '.txt');
 function launchPge(id, g) {
   const old = pgeProcs.get(id); if (old && old.exitCode === null) { focusGame(id); if (splashKey === id) closeSplash(); return; }
