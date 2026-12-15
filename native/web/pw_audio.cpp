@@ -194,7 +194,8 @@ static const std::vector<Buf>& pull(int id, int output) {
       break; }
     case BIQUAD: { int ch = inputChannels(n, 0); mixInput(n, 0, out, ch); Param& f = P(0); Param& q = P(1); Param& g = P(2); Param& dt_ = P(3);
       double b[3], a[3]; for (int i = 0; i < Q; i += 16) { biquadCoefs(n.ftype, f.out[i] * std::pow(2.0, dt_.out[i] / 1200.0), q.out[i], g.out[i], E->rate, b, a);
-        for (int c = 0; c < ch && c < 2; c++) { double* z = n.z[c]; for (int k = i; k < std::min(Q, i + 16); k++) { double x = out[c][k]; double y = b[0] * x + b[1] * z[0] + b[2] * z[1] - a[1] * z[2] - a[2] * z[3]; z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = y; if (std::fabs(y) < 1e-30) y = 0; out[c][k] = (float)y; } } }
+        for (int c = 0; c < ch && c < 2; c++) { double* z = n.z[c]; for (int k = i; k < std::min(Q, i + 16); k++) { double x = out[c][k]; double y = b[0] * x + b[1] * z[0] + b[2] * z[1] - a[1] * z[2] - a[2] * z[3]; if (!std::isfinite(y)) { y = 0; z[0] = z[1] = z[2] = z[3] = 0; x = 0; }   // a filter that blew up starts again from silence (one bad value must never silence the game)
+            z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = y; if (std::fabs(y) < 1e-30) y = 0; out[c][k] = (float)y; } } }
       break; }
     case DELAY: { int ch = std::max(1, inputChannels(n, 0)); auto& in = n.scr[0]; mixInput(n, 0, in, ch); Param& d = P(0); if ((int)n.dline.size() != ch) n.dline.assign(ch, Buf(n.dline.empty() ? (size_t)(E->rate * 3) : n.dline[0].size(), 0.f));
       silent(ch); size_t L = n.dline[0].size();
