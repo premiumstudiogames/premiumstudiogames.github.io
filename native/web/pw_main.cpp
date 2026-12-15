@@ -192,6 +192,9 @@ PW_FN(cursor) { PW_ARGS(1) std::string k = S(env, a[0]); static std::map<std::st
     k == "not-allowed" ? SDL_SYSTEM_CURSOR_NO : k == "wait" || k == "progress" ? SDL_SYSTEM_CURSOR_WAITARROW : k == "ew-resize" || k == "col-resize" ? SDL_SYSTEM_CURSOR_SIZEWE : k == "ns-resize" || k == "row-resize" ? SDL_SYSTEM_CURSOR_SIZENS : SDL_SYSTEM_CURSOR_ARROW;
   SDL_Cursor*& c = cache[k]; if (!c) c = SDL_CreateSystemCursor(sc); if (c) SDL_SetCursor(c); return undef(env); }
 PW_FN(title) { PW_ARGS(1) if (g_win) SDL_SetWindowTitle(g_win, S(env, a[0]).c_str()); return undef(env); }
+// the window's icon (the taskbar / title bar) from an image file's bytes (png): the game's own icon, when its developers drew one
+PW_FN(winIcon) { PW_ARGS(1) if (!g_win) return undef(env); size_t n; uint8_t* p = bytes(env, a[0], &n); if (!p || !n) return undef(env); int w, h, ch; unsigned char* px = stbi_load_from_memory(p, (int)n, &w, &h, &ch, 4); if (!px) return undef(env);
+  SDL_Surface* sf = SDL_CreateRGBSurfaceWithFormatFrom(px, w, h, 32, w * 4, SDL_PIXELFORMAT_RGBA32); if (sf) { SDL_SetWindowIcon(g_win, sf); SDL_FreeSurface(sf); } stbi_image_free(px); return undef(env); }
 PW_FN(fullscreen) { PW_ARGS(1) napi_valuetype t; napi_typeof(env, a[0], &t); if (g_win && t != napi_undefined) SDL_SetWindowFullscreen(g_win, B(env, a[0]) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); return boolean(env, g_win && (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP)); }
 PW_FN(clipboard) { PW_ARGS(1) if (!isNull(env, a[0])) { SDL_SetClipboardText(S(env, a[0]).c_str()); return undef(env); } char* t = SDL_GetClipboardText(); std::string s = t ? t : ""; SDL_free(t); return str(env, s); }
 PW_FN(quit) { if (g_win) { SDL_DestroyWindow(g_win); g_win = nullptr; } return undef(env); }
@@ -295,7 +298,7 @@ PW_FN(now) { using namespace std::chrono; return num(env, duration<double, std::
 
 void bindMain(Exports& x) {
   x.fn("init", init); x.fn("size", size); x.fn("poll", poll); x.fn("pads", pads); x.fn("rumble", rumble); x.fn("present", present); x.fn("vsync", vsync); x.fn("pointerLock", pointerLock);
-  x.fn("cursor", cursor); x.fn("title", title); x.fn("fullscreen", fullscreen); x.fn("clipboard", clipboard); x.fn("quit", quit); x.fn("log", log); x.fn("openUrl", openUrl);
+  x.fn("cursor", cursor); x.fn("title", title); x.fn("winIcon", winIcon); x.fn("fullscreen", fullscreen); x.fn("clipboard", clipboard); x.fn("quit", quit); x.fn("log", log); x.fn("openUrl", openUrl);
   x.fn("imgDecode", imgDecode); x.fn("imgFromRGBA", imgFromRGBA); x.fn("imgFree", imgFree); x.fn("srcPixels", srcPixels); x.fn("encode", encode); x.fn("now", now); x.fn("falconCheck", falconCheck); x.fn("stats", stats); x.fn("profTake", profTake); x.fn("refreshRate", refreshRate); x.fn("waitFrame", waitFrame); x.fn("messageBox", messageBox); x.fn("promptBox", promptBox); x.fn("openFiles", openFiles); x.fn("screenshot", screenshot);
 }
 }

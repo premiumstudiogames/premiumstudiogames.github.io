@@ -123,12 +123,15 @@ module.exports = function desk({ G, N, vm, ctx, log, DATA, quit, rtRequire, falc
   // cloud saves come before the game reads its storage; trophies while it runs; saves go up when it closes
   return { query: '?nick=' + encodeURIComponent(nick()) + '&ed=' + edition() + (process.env.PREMIUM_CONSOLE === '1' ? '&console=1' : '') + (process.env.PW_SERVER ? '&srv=' + encodeURIComponent(process.env.PW_SERVER) + '&hl=1' : ''),
     // a server copy never touches the player's cloud saves or trophies
-    before: () => process.env.PW_SERVER ? null : PSI.beforeGame(), started: () => { if (process.env.PW_SERVER) return; PSI.startTick(() => WIN); trophies(); setInterval(trophies, 20000); }, after: () => { if (process.env.PW_SERVER) return; trophies(); return PSI.afterGame(); } };
+    before: () => process.env.PW_SERVER ? null : PSI.beforeGame(), started: () => { if (process.env.PW_SERVER) return; gameIcon.ready = true; PSI.startTick(() => WIN); trophies(); setInterval(trophies, 20000); }, after: () => { if (process.env.PW_SERVER) return; trophies(); return PSI.afterGame(); } };
   // the game's icon the developers published: Premium Games gets it ("icon <png file>" / "icon none") for the desktop shortcut and the library tile
-  function gameIcon() { const ev = process.env.PREMIUM_GAMES_EVENTS; if (!ev) return; let img = ''; try { img = G.localStorage.getItem('bf-game-icon') || ''; } catch (e) { return; }
-    const h = require('crypto').createHash('sha1').update(img).digest('hex'); if (gameIcon.last === h) return;
-    try { let line = 'icon none'; if (/^data:image\/png;base64,/.test(img)) { const f = require('path').join(DATA, 'game-icon.png'); fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(f, Buffer.from(img.split(',')[1], 'base64')); line = 'icon ' + f; }
-      fs.appendFileSync(ev, line + '\n'); gameIcon.last = h; } catch (e) {} }
+  function gameIcon() { if (!gameIcon.ready) return; let img = ''; try { img = G.localStorage.getItem('bf-game-icon') || ''; } catch (e) { return; } if (gameIcon.last === img) return;
+    const png = /^data:image\/png;base64,/.test(img) ? Buffer.from(img.split(',')[1], 'base64') : null;
+    if (png && N.winIcon) { try { N.winIcon(png); } catch (e) {} }   // this window (title bar, taskbar) at once
+    const ev = process.env.PREMIUM_GAMES_EVENTS; if (!ev) { gameIcon.last = img; return; }
+    try { let line = 'icon none'; if (png) { const f = require('path').join(DATA, 'game-icon.png'); fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(f, png); line = 'icon ' + f; }
+      fs.appendFileSync(ev, line + '\n'); gameIcon.last = img; } catch (e) {} }
+  if (!process.env.PW_SERVER) setInterval(gameIcon, 3000);
   // trophies earned in the game also go to Premium Games for this edition (its events file: "trophy <id>" lines)
   function trophies() { gameIcon(); const ev = process.env.PREMIUM_GAMES_EVENTS; if (!ev) return; let tro = {}; try { tro = JSON.parse(G.localStorage.getItem('qitaa-settings') || '{}').tro || {}; } catch (e) { return; }
     const sent = trophies.sent || (trophies.sent = new Set()); const lines = Object.keys(tro).filter(k => /^[A-Za-z0-9_-]{1,40}$/.test(k) && !sent.has(k)); if (!lines.length) return;
