@@ -16284,7 +16284,7 @@ function nestCapBonus(){ const N=nestAt(P.x,P.z); return N?3+N.lv*2:0; }
     for(const [k,n] of NESTS){ if(n.dead){ if(bk[k]){ delete bk[k]; } continue; } if(!bk[k]&&B(n.b.id)===n.b){ bk[k]={x:(n.b.x+n.b.s/2)*C,y:n.b.y*C,z:(n.b.z+n.b.s/2)*C,born:worldDay()}; } }
     return r; }; }
 // near a nest the spawner tries more often (more zombies, and its own levels)
-{ const base=zombieSpawner; zombieSpawner=function(sim){ base.call(this,sim); const N=nestAt(P.x,P.z); if(N){ for(let i=0;i<N.lv;i++) if(Math.random()<.5) base.call(this,sim); } }; }
+{ const base=zombieSpawner; zombieSpawner=function(sim){ if(CUR&&String(CUR.id).startsWith('__')) return; base.call(this,sim); const N=nestAt(P.x,P.z); if(N){ for(let i=0;i<N.lv;i++) if(Math.random()<.5) base.call(this,sim); } }; }
 // what it does to the place: darker, a red haze toward the heart; and you know its level when you are close
 function nestFx(dt){ const N=nestAt(P.x,P.z); let el=document.getElementById('nestFx'); if(!el){ el=document.createElement('div'); el.id='nestFx'; document.body.appendChild(el); }
   const k=N&&state==='play'?Math.max(0,1-N.d/nestR(N.lv))*(.35+.13*N.lv):0; el.style.opacity=k.toFixed(3);
@@ -16367,23 +16367,25 @@ setInterval(()=>{ try{ turnedTick(); }catch(e){} },2000);
     return r; }; }
 // ---------- hardest difficulty: they climb on each other (up to 10 m) ----------
 const ZCL_STEP=1.35, ZCL_MAX=10;
-function zWallAhead(m){ const yaw=m.yaw, fx=-Math.sin(yaw), fz=-Math.cos(yaw), ax=m.x+fx*.75, az=m.z+fz*.75;
+function zWallAhead(m){ const yaw=m.yaw, fx=-Math.sin(yaw), fz=-Math.cos(yaw); let ax=m.x+fx*.6, az=m.z+fz*.6; for(const k of [.6,.95,1.3,1.75]){ const g=groundAt(m.x+fx*k,m.z+fz*k,m.y+1.2); if(g===null||g-m.y>1.25){ ax=m.x+fx*k; az=m.z+fz*k; break; } }
   const g0=groundAt(ax,az,m.y+1.2); if(g0!==null&&g0-m.y<=1.25) return null;   // not a wall: it can walk or jump it
   // the first place up the wall to stand on (2 m free above it), at most 10 m up
   for(let h=m.y+1.25;h<=m.y+ZCL_MAX+.01;h+=C){ const g=groundAt(ax,az,h+.05); if(g!==null&&Math.abs(g-h)<C*1.01&&!pHits(ax,g+.05,az)&&!pHits(ax,g+1.7,az)) return {x:ax,z:az,top:g,fx,fz}; }
   return null; }
 function zClimb(m,dt){ if(settings.diff!=='hard'||m.zt==='crawler'||!ZT[m.zt]||ZT[m.zt].bow||ZT[m.zt].boom){ m.cl=null; return false; }
-  if(m.st!=='chase'&&!m.cl) return false;
+  if(m.st!=='chase'&&m.st!=='hunt'&&!m.cl) return false;
   if(!m.cl){ m.clT=(m.clT||0)-dt; if(m.clT>0) return false; m.clT=.4; const W=zWallAhead(m); if(!W) return false; m.cl={...W,base:m.y,t0:performance.now()}; }
   const W=m.cl; if(performance.now()-W.t0>25000||m.hp<=0){ m.cl=null; return false; }
   // the pile at this wall: everyone climbing the same spot, in the order they came
   const pile=SHEEP.filter(o=>o.cl&&Math.hypot(o.cl.x-W.x,o.cl.z-W.z)<2.2&&Math.abs(o.cl.top-W.top)<.5).sort((a,b)=>a.cl.t0-b.cl.t0), idx=pile.indexOf(m);
   const need=W.top-W.base, myH=W.base+idx*ZCL_STEP;
-  m.yaw=Math.atan2(-W.fx,-W.fz); m.x+=(W.x-W.fx*.45-m.x)*Math.min(1,dt*3)+(idx%2?.12:-.12)*dt; m.z+=(W.z-W.fz*.45-m.z)*Math.min(1,dt*3);
+  m.yaw=Math.atan2(-W.fx,-W.fz); m.x+=(W.x-W.fx*.5-m.x)*Math.min(1,dt*3)+(idx%2?.12:-.12)*dt; m.z+=(W.z-W.fz*.5-m.z)*Math.min(1,dt*3);
   if(myH+1.7>=W.top||idx*ZCL_STEP+1.7>=need){ // high enough: it pulls itself up and over
-    m.y=Math.min(W.top,m.y+dt*2.2); if(m.y>=W.top-.02){ m.x=W.x+W.fx*.35; m.z=W.z+W.fz*.35; m.y=W.top; m.vy=0; m.cl=null; return true; } }
+    m.y=Math.min(W.top,m.y+dt*2.2); if(m.y>=W.top-.02){ m.x=W.x+W.fx*.35; m.z=W.z+W.fz*.35; m.y=W.top; m.vy=0; m.cl=null; m.pf=null; m.dropUntil=performance.now()+5000; return true; } }
   else m.y+=(myH-m.y)*Math.min(1,dt*3);   // it climbs onto the one under it and waits for the next
   m.vy=0; m.climbing=1; return true; }
+// over the top it jumps straight down after you (the path finder would look for a way round)
+{ const base=pfSteer; pfSteer=function(m,tx,ty,tz){ if(m.dropUntil&&performance.now()<m.dropUntil) return {x:tx,z:tz}; return base.apply(this,arguments); }; }
 { const base=zAnim; zAnim=function(m,dt,moving,run,spd){ const r=base.apply(this,arguments); if(m.cl&&m.arms&&m.arms.length===2){ const t=performance.now()/1000; m.arms[0].rotation.x=2.7+Math.sin(t*6)*.25; m.arms[1].rotation.x=2.7+Math.cos(t*6)*.25; m.g.position.set(m.x,m.y,m.z); } return r; }; }
 // ---------- the injector ----------
 function injState(){ if(!SV.inj||typeof SV.inj!=='object') SV.inj={s:['','',''],h:0}; if(!Array.isArray(SV.inj.s)) SV.inj.s=['','','']; return SV.inj; }
