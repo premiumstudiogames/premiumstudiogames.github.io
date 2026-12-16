@@ -2,6 +2,25 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.18",
+   "engine": "00.20.08",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "26f33a67c6fbb25f97b1fbc584afcd933450a6f32e5ad067f283a8f51e456a54",
+   "size": 43438542,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.18/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-16",
+   "notes": [
+    "باركور: التعلق والطلوع على الحواف لين مترين تقريباً (قفزة قدام الجدار)",
+    "القفز فوق الحواجز لين متر وأنت راكض بدون ما توقف",
+    "الجري على الجدار جنبك وأنت راكض في الهواء، ومسافة تقفز منه للجهة الثانية",
+    "الانزلاق: Shift وأنت راكض، وتعدي من تحت الفتحات اللي ارتفاعها متر",
+    "الشقلبة: اضغط Shift قبل ما توصل الأرض من مكان عالي، وما ينقص دمك (أو ينقص أقل بكثير من مكان عالي جداً)"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.17",
    "engine": "00.20.08",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
