@@ -4732,7 +4732,7 @@ const DEEPQ=[];
 function runDeep(n){ while(n-->0&&DEEPQ.length){ const ch=DEEPQ.shift(); if(!ch.loaded||!ch.gc) { n++; continue; }
     const t0=performance.now(); genDeep(ch); const ed=edits.get(ch.key);
     if(ed&&ed.c) for(const [ci,m] of ed.c){ if(ci>=0&&ci<CCELLS&&(m===0||MATS[m])){ ch.gc[ci]=m; ch.cedit.set(ci,m); } }
-    ch.deepReady=true; ch.cdirty=true; dirty.add(ch); if(NET.on&&NET.pend.size) netChunkReady(ch);
+    ch.deepReady=true; ch.cdirty=true; dirty.add(ch); try{ lzDeepReady(ch); }catch(e){ console.warn('skin',e); } if(NET.on&&NET.pend.size) netChunkReady(ch);
     for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const cx=ch.cx+dx, cz=ch.cz+dz; if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const nb=chunkArr[cx*NCW+cz]; if(nb&&nb.deepReady){ nb.cdirty=true; dirty.add(nb); } }
     PERF.deep=(PERF.deep||0)*.8+(performance.now()-t0)*.2; } }
 // ================= worker threads: chunk generation + meshing off the main thread (like Minecraft's chunk builder) =================
@@ -4906,7 +4906,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.18';
+const NET_VER='00.01.19';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -16315,7 +16315,7 @@ function rbDrive(v,ctl,vabs){ const thr=ctl?ctl.f:0, m=v.mass; if(!thr||!(v.on&&
   if(v.gbt===1&&thr>0&&v.mg>=1&&vabs>v.mg*gs*1.05) gOK=false; if(!gOK) return 0;
   const lowG=v.gbt===1?Math.max(.55,1.25-(v.mg-1)*.12):1; const Pw=v.kw*1000*Math.abs(thr)*(1+v.sMul+v.tMul*v.boost)*heat*lowG*DMODE[v.dm??1].p;
   let F=Math.sign(thr)*Math.min(Pw/Math.max(vabs,1.5),m*RBG*1.4*(v.dm===2?1.12:v.dm===0?0.8:1)); if(thr<0) F*=0.5; return F; }
-function rbVehicle(v,dt,ctl){ RBSC.clear(); if(!v.rb) rbInit(v); const R=v.rb, m=v.mass;
+function rbVehicle(v,dt,ctl){ RBSC.clear(); RBCOL.clear(); if(!v.rb) rbInit(v); const R=v.rb, m=v.mass;
   if(v.starting>0){ v.starting-=dt; if(v.starting<=0){ v.on=true; snd.start(); syncHud(); } }
   // asleep when standing still with nobody driving (a block change, a push or a driver wakes it)
   if((!ctl||ctl.park)&&R.rest>1.2&&!v.on){ R.vel.set(0,0,0); R.w.set(0,0,0); R.acc=0; if(R.pcw){ R.pcw.copy(R.cw); R.pq.copy(R.q); } rbPose(v); return; }
@@ -16345,16 +16345,17 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
   for(const w of v.wheels){ const hub=new THREE.Vector3(w.lc[0],w.lc[1],w.lc[2]).applyQuaternion(q).add(pos), r=w.r, T0=w.trav;
     // the ground under the tyre (a circle rolling over the blocks: a step becomes a ramp the wheel climbs)
     const fx=fwd.x, fz=fwd.z, fl=Math.hypot(fx,fz)||1; let g=-1e9; for(const k of RB_TK){ const d=k*r, gy=rbWheelGround(hub.x+fx/fl*d,hub.z+fz/fl*d,hub.y+r*0.9,hub.y+0.01); if(gy===null) continue; const cap=gy+Math.sqrt(Math.max(0,r*r-d*d))-r; if(cap>g) g=cap; }
+    let snx=0, sny=1, snz=0, ramp=false; { const Sf=rbSurf(hub.x,hub.z,hub.y+r*0.9); if(Sf){ const ge=Sf.y+r/Sf.ny-r; if(ge>g-0.25){ snx=Sf.nx; sny=Sf.ny; snz=Sf.nz; if(ge>g){ g=ge; ramp=Sf.ramp; } } } }   // the slope under it
     const bottom=hub.y-r, x=g-bottom, k=share*Math.pow(2*Math.PI*w.fq,2)/RBG, c=2*0.62*Math.sqrt(k*share/RBG);   // well damped: it settles at once, no bouncing
     if(g<-1e8||x<-0.75*T0){ w.x+=( -0.7*T0-w.x)*Math.min(1,h*20); w.on=0; continue; }
     const xd=clamp((x-(w.xp!=null?w.xp:x))/h,2.5); w.xp=x;   /* a 20 cm block edge is a ramp, not a hammer blow */ w.x=Math.max(-0.7*T0,Math.min(T0,x)); w.on=1; contacts++;
     let N=share+k*x+c*xd; if(x>T0) N+=k*3*(x-T0)+c*Math.max(0,xd); N=Math.min(Math.max(0,N),share*4.5)*Math.max(0,up.y);   // bump stop past the travel (firm, but a tyre never throws the car into the air)
-    if(N<=0) continue; const cp=new THREE.Vector3(hub.x,g,hub.z);
-    addF(new THREE.Vector3(0,N,0),cp);
+    if(N<=0) continue; const cp=new THREE.Vector3(hub.x,g,hub.z), sn=new THREE.Vector3(snx,sny,snz);
+    addF(sn.clone().multiplyScalar(N),cp);   // the ground pushes square to its slope
     // the tyre: its heading (front wheels steer), the ground speed under it, and how hard it can push
-    let fw=fwd.clone(); if(w.front) fw.applyAxisAngle(up,-v.steer*0.5); fw.y=0; if(fw.lengthSq()<1e-6) continue; fw.normalize(); const sw=new THREE.Vector3(-fw.z,0,fw.x);
-    const vp=R.vel.clone().add(R.w.clone().cross(cp.clone().sub(R.cw))), vl=vp.dot(fw), vs=vp.dot(sw), GQ=roadGrip(hub.x,g,hub.z,w), mu=(w.mu||1.05)*N*GQ[0], mw=m/R.nW;
-    let Fl=FdW; if(brake){ Fl=-clamp(vl*mw/h*0.5,mu*0.95); } else if(!FdW){ Fl=-clamp(vl*mw/h*0.12,0.018*N*GQ[1]+(ctl?0:0.04*N)); }   // brakes / rolling resistance (and parking when nobody drives)
+    let fw=fwd.clone(); if(w.front) fw.applyAxisAngle(up,-v.steer*0.5); fw.addScaledVector(sn,-fw.dot(sn)); if(fw.lengthSq()<1e-6) continue; fw.normalize(); const sw=new THREE.Vector3().crossVectors(fw,sn);
+    const vp=R.vel.clone().add(R.w.clone().cross(cp.clone().sub(R.cw))), vl=vp.dot(fw), vs=vp.dot(sw), GQ=roadGrip(hub.x,g,hub.z,w), mu=(w.mu||1.05)*N*GQ[0]*(ramp?1.4:1), mw=m/R.nW;   /* block edges bite like a tread */
+    let Fl=FdW; if(brake||!ctl||ctl.park){ Fl=-clamp(vl*mw/h*0.5,mu*0.95); } else if(!FdW){ Fl=-clamp(vl*mw/h*0.12,0.018*N*GQ[1]+(ctl?0:0.04*N)); }   // brakes / rolling resistance (and parking when nobody drives)
     let Fy=-clamp(vs*Math.min(mw/h*0.5,8*N/(Math.abs(vl)+1)),mu);
     const tot=Math.hypot(Fl,Fy); if(tot>mu){ Fl*=mu/tot; Fy*=mu/tot; w.slip=tot/mu; } else w.slip=0;   // the friction circle: drive and cornering share the grip
     addF(fw.clone().multiplyScalar(Fl).add(sw.clone().multiplyScalar(Fy)),cp); w.vl=vl; }
@@ -16369,7 +16370,8 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
   const pos2=R.cw.clone().sub(R.com.clone().applyQuaternion(q)), Ii2=rbInvI(v,q); let push=new THREE.Vector3(), stairUp=0; const vIn=R.vel.clone(), nSide=new THREE.Vector3(), sideP=new THREE.Vector3(); let sideK=0;
   for(const P_ of R.pts){ _rvP.set(P_[0],P_[1],P_[2]).applyQuaternion(q).add(pos2); if(!rbSolid(_rvP.x,_rvP.y,_rvP.z)) continue; const p=_rvP.clone();
     { const lb=rbLogAt(p); if(lb&&((R.brk&&R.brk.has(lb))||R.vel.length()>1.8||lb.m===CACTUS)){ if(!R.brk) R.brk=new Set(); if(!R.brk.has(lb)){ R.brk.add(lb); if(!R.tree) R.tree={p:p.clone(),loc:P_,vn:R.vel.length(),n:R.vel.clone().setY(0).normalize().negate()}; } continue; } }   // a trunk it drives into at speed gives way (no bounce, no flip)
-    const nb=rbPush(p.x,p.y,p.z,R.vel), nrm=new THREE.Vector3(nb[0],nb[1],nb[2]), depth=nb[3];
+    let nb=null; { const Sf=rbSurf(p.x,p.z,p.y); if(Sf&&Sf.ramp&&Sf.y>=p.y&&Sf.y-p.y<=0.45&&!rbSolid(p.x,Sf.y+0.1,p.z)) nb=[0,1,0,Sf.y-p.y,0]; }   // the bumper on a slope's step: it scrapes up it
+    if(!nb) nb=rbPush(p.x,p.y,p.z,R.vel); const nrm=new THREE.Vector3(nb[0],nb[1],nb[2]), depth=nb[3];
     const r0=p.clone().sub(R.cw), vp=R.vel.clone().add(R.w.clone().cross(r0)), vn=vp.dot(nrm); contacts++;
     // a knock from the side or the front (a wall, a building): a car's body gives (it crumples) instead of acting like a
     // stiff pole — hardly any bounce, and the blow acts near the height of its weight, so it doesn't tip up and climb
@@ -17753,35 +17755,50 @@ try{ rwApply(); }catch(e){ console.warn('arsenal apply',e); }
 // The 20 m band keeps its fine grid; above and below it the ground is stored as 1 m cells. What you build there now keeps its
 // real size (any piece, 1 cm to 1 m): it lives in its chunk as «loose» blocks with their own mesh, collisions, saving and network.
 const lzKey=(ch,x,y,z)=>((y-CY_MIN)*CS+(z-ch.z0))*CS+(x-ch.x0);
-function lzAt(x,y,z){ const ch=chunkAt(x,z); if(!ch||!ch.lz) return null; return ch.lz.occ.get(lzKey(ch,x,y,z))||null; }
+function lzAt(x,y,z){ const ch=chunkAt(x,z); if(!ch||!ch.lz) return null; const b=ch.lz.occ.get(lzKey(ch,x,y,z)); if(b) return b;
+  if(ch.lzD){ const lid=lzDget(ch,x,y,z); if(lid&&ch.lzs) return ch.lzs.b[lid]||null; } return null; }
+// the generated skin of a chunk: per 1 m column, the piece standing in each 20 cm cell (0 = none)
+function lzDget(ch,x,y,z){ const lx=x-ch.x0, lz=z-ch.z0, c=ch.lzD[((lx/5)|0)+CBW*((lz/5)|0)]; if(!c||y<c.y0||y>=c.y0+c.ny) return 0; return c.a[((y-c.y0)*5+(lz%5))*5+(lx%5)]; }
+function lzDset(ch,x,y,z,v,only){ const lx=x-ch.x0, lz=z-ch.z0, c=ch.lzD[((lx/5)|0)+CBW*((lz/5)|0)]; if(!c||y<c.y0||y>=c.y0+c.ny) return; const i=((y-c.y0)*5+(lz%5))*5+(lx%5); if(only==null||c.a[i]===only) c.a[i]=v; }
 function lzSolid(x,y,z){ const b=lzAt(x,y,z); return !!b&&b.k!==1&&b.k!==9; }
 const lzOut=(y,sy)=>y<0||y+sy>HC;
 const lzStraddle=(y,sy)=>(y<HC&&y+sy>HC)||(y<0&&y+sy>0);
 function lzCanPut(x,y,z,s,sy){ sy=sy||s; if(y<CY_MIN||y+sy>CY_MAX||lzStraddle(y,sy)) return null; const pl=new Set();
   for(let yy=y;yy<y+sy;yy++)for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++){ const ch=chunkAt(xx,zz); if(!ch||!ch.gc) return null; if(cGet(xx,yy,zz)!==0) return null;
-    const b=ch.lz&&ch.lz.occ.get(lzKey(ch,xx,yy,zz)); if(b){ if(b.k!==1) return null; pl.add(b.id); } }
+    const b=lzAt(xx,yy,zz); if(b){ if(b.k!==1) return null; pl.add(b.id); } }
   return pl; }
 function lzSlot(ch){ if(ch.lzs) return ch.lzs; if(!freeSlots.length) return null; const s=freeSlots.pop(); ch.lzs={lzSlotObj:1,owner:ch,b:[null],slot:s}; slots[s]=ch.lzs; return ch.lzs; }
-function lzHome(ch){ return ch.lz||(ch.lz={occ:new Map(),list:new Set(),mesh:null}); }
+function lzHome(ch){ return ch.lz||(ch.lz={occ:new Map(),list:new Set(),sl:Array.from({length:16},()=>new Set()),sm:new Array(16).fill(null),ds:new Set()}); }
+// a chunk's loose blocks are meshed in 16 parts of 4 × 4 m: a change rebuilds only its part (and the part next to it)
+const lzSec=(ch,x,z)=>Math.min(3,Math.max(0,((x-ch.x0)/20)|0))+4*Math.min(3,Math.max(0,((z-ch.z0)/20)|0));
+function lzAllDirty(ch){ const L=ch.lz; if(!L) return; for(let k=0;k<16;k++) L.ds.add(k); LZD.add(ch); }
 // mark (or clear) the cells of a loose block in every loaded chunk it covers
-function lzFill(b,on,only){ for(let yy=b.y;yy<b.y+b.sy;yy++)for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++){ const c=chunkAt(xx,zz); if(!c||(only&&c!==only)) continue; const L=lzHome(c), k=lzKey(c,xx,yy,zz);
+function lzFill(b,on,only){ if(b.gen){ const ch=b.cw; if(!ch.lzD||(only&&only!==ch)) return; for(let yy=b.y;yy<b.y+b.sy;yy++)for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++) lzDset(ch,xx,yy,zz,on?b.lid:0,on?null:b.lid); return; }
+  for(let yy=b.y;yy<b.y+b.sy;yy++)for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++){ const c=chunkAt(xx,zz); if(!c||(only&&c!==only)) continue; const L=lzHome(c), k=lzKey(c,xx,yy,zz);
     if(on) L.occ.set(k,b); else if(L.occ.get(k)===b) L.occ.delete(k); } }
 function lzRec(b){ return b.md?[b.x,b.y,b.z,b.s,b.m,b.sy,b.r,b.sh||0,b.md]:[b.x,b.y,b.z,b.s,b.m,b.sy,b.r,b.sh||0]; }
 function lzAdd(x,y,z,s,m,p,o={}){ const ch=chunkAt(x,z); if(!ch||!MATS[m]) return 0; const S=lzSlot(ch); if(!S) return 0; const lid=S.b.length; if(lid>65535) return 0;
   const id=S.slot*65536+lid, b={id,lid,x,y,z,s,sy:o.sy||s,m,k:MATS[m].k,p:!!p,r:o.r||0,sh:o.sh||0,md:o.md||null,t:o.t||(0.92+0.12*hashf(x,y*3+m,z)),pr:[],lz:1,cw:ch};
-  S.b.push(b); lzHome(ch).list.add(b); lzFill(b,true);
+  S.b.push(b); { const L=lzHome(ch); L.list.add(b); L.sl[lzSec(ch,x,z)].add(b); } lzFill(b,true);
   if(b.k===2||m===STUMP){ const md=makeModel(b); scene.add(md.g); models.set(id,md); }
   if(m===TORCH) TORCHES.add(b); if(GLOWM&&GLOWM.has(m)) LIGHTB.add(b);
   lzDirtyB(b); if(!genMode) netOpOut(b.md?['a',x,y,z,s,m,b.sy,b.r,b.sh,b.md]:['a',x,y,z,s,m,b.sy,b.r,b.sh]); return id; }
-function lzRemove(b){ const ch=b.cw; if(!genMode) netOpOut(['r',b.x,b.y,b.z]); lzFill(b,false); if(ch.lz) ch.lz.list.delete(b); if(ch.lzs) ch.lzs.b[b.lid]=null;
+function lzRemove(b){ const ch=b.cw; if(!genMode) netOpOut(['r',b.x,b.y,b.z]); if(b.gen&&!genMode) (ch.lzGone||(ch.lzGone=new Set())).add(b.x+','+b.y+','+b.z); lzFill(b,false); if(ch.lz){ ch.lz.list.delete(b); ch.lz.sl[lzSec(ch,b.x,b.z)].delete(b); } if(ch.lzs) ch.lzs.b[b.lid]=null;
   const md=models.get(b.id); if(md){ scene.remove(md.g); models.delete(b.id); } TORCHES.delete(b); LIGHTB.delete(b); lzDirtyB(b); }
 const LZD=new Set();
-function lzDirtyB(b){ for(let cz=Math.floor((b.z-1)/CS);cz<=Math.floor((b.z+b.s)/CS);cz++)for(let cx=Math.floor((b.x-1)/CS);cx<=Math.floor((b.x+b.s)/CS);cx++){ if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const c=chunkArr[cx*NCW+cz]; if(c){ LZD.add(c); c.cdirty=true; dirty.add(c); } } }
+function lzDirtyB(b){ for(let cz=Math.floor((b.z-1)/CS);cz<=Math.floor((b.z+b.s)/CS);cz++)for(let cx=Math.floor((b.x-1)/CS);cx<=Math.floor((b.x+b.s)/CS);cx++){ if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const c=chunkArr[cx*NCW+cz]; if(!c) continue; c.cdirty=true; dirty.add(c);
+    const L=c.lz; if(!L) continue; const a=lzSec(c,b.x-1,b.z-1), e=lzSec(c,b.x+b.s,b.z+b.s); for(let sz=(a/4|0);sz<=(e/4|0);sz++)for(let sx=a%4;sx<=e%4;sx++) L.ds.add(sx+4*sz); LZD.add(c); } }
 const lzGet=(x,y,z)=>{ const b=lzAt(x,y,z); if(b) return b.id; if(y<0||y>=HC) return cGet(x,y,z)!==0?-1:0; return getMeshW(x,y,z); };
 const lzKind=id=>{ const b=B(id); return !b?0:b.sh?3:isLeafM(b.m)?4:b.k; };
-function lzMesh(ch){ const L=ch.lz; if(!L) return; if(L.mesh){ scene.remove(L.mesh); L.mesh.geometry.dispose(); L.mesh=null; } if(!L.list.size||!ch.loaded) return;
-  const list=[...L.list]; const m=new THREE.Mesh(buildGeo(list,lzGet,lzKind),blockMat); m.castShadow=m.receiveShadow=true; scene.add(m); L.mesh=m; }
-TICKS.push(()=>{ if(!LZD.size) return; for(const ch of LZD){ LZD.delete(ch); try{ lzMesh(ch); }catch(e){ console.warn('loose mesh',e); } } });
+function lzMesh(ch,k){ const L=ch.lz; if(!L) return; const o=L.sm[k]; if(o){ scene.remove(o); o.geometry.dispose(); L.sm[k]=null; } const S=L.sl[k]; if(!S.size||!ch.loaded) return;
+  const m=new THREE.Mesh(buildGeo([...S],lzGet,lzKind),blockMat); m.castShadow=m.receiveShadow=true; scene.add(m); L.sm[k]=m; }
+function lzDispose(L){ for(let k=0;k<16;k++){ const o=L.sm[k]; if(o){ scene.remove(o); o.geometry.dispose(); L.sm[k]=null; } } }
+// a few parts each frame (a mountain coming into view never stops the game)
+TICKS.push(()=>{ if(!LZD.size) return; const t0=performance.now();
+  while(LZD.size){ let ch=null, bd=1e18; for(const c of LZD){ if(!c.lz||!c.loaded||!c.lz.ds.size){ LZD.delete(c); continue; } const d=(c.x0+CS/2-P.x/C)**2+(c.z0+CS/2-P.z/C)**2; if(d<bd){ bd=d; ch=c; } }   // the nearest first
+    if(!ch) return; const L=ch.lz;
+    for(const k of L.ds){ L.ds.delete(k); try{ lzMesh(ch,k); }catch(e){ console.warn('loose mesh',e); } if(performance.now()-t0>(LZD.size>6?8:5)) return; }
+    LZD.delete(ch); } });
 // the world's own functions learn about loose blocks
 { const b0=getId; getId=function(x,y,z){ if(y<0||y>=HC){ const b=lzAt(x,y,z); if(b) return b.id; } return b0(x,y,z); }; }
 { const b0=canPlace; canPlace=function(x,y,z,s,sy){ sy=sy||s; if(lzOut(y,sy)) return !!lzCanPut(x,y,z,s,sy); return b0.apply(this,arguments); }; }
@@ -17790,15 +17807,17 @@ TICKS.push(()=>{ if(!LZD.size) return; for(const ch of LZD){ LZD.delete(ch); try
 { const b0=canPutB; canPutB=function(b){ if(lzOut(b.y,b.sy||b.s)) return lzCanPut(b.x,b.y,b.z,b.s,b.sy||b.s); return b0.apply(this,arguments); }; }
 { const b0=addBlock; addBlock=function(x,y,z,s,m,p,o={}){ if(lzOut(y,(o&&o.sy)||s)) return lzAdd(x,y,z,s,m,p,o||{}); return b0.apply(this,arguments); }; }
 { const b0=removeBlock; removeBlock=function(id){ const S=slots[id>>>16]; if(S&&S.lzSlotObj){ const b=S.b[id&65535]; if(b) lzRemove(b); return; } return b0.apply(this,arguments); }; }
-{ const b0=chunkEdits; chunkEdits=function(ch){ let e=b0.apply(this,arguments); if(ch.lz&&ch.lz.list.size){ e=e||{r:[],p:[]}; e.z=[...ch.lz.list].map(lzRec); } return e; }; }
-{ const b0=finishGen; finishGen=function(ch){ const r=b0.apply(this,arguments); const ed=edits.get(ch.key); if(ed&&ed.z){ const g=genMode; genMode=true; try{ for(const [x,y,z,s,m,sy,rr,sh,md] of ed.z) if(MATS[m]&&lzCanPut(x,y,z,s,sy||s)) lzAdd(x,y,z,s,m,true,{sy:sy||s,r:rr||0,sh:sh||0,md:md||null}); } finally{ genMode=g; } }
+{ const b0=chunkEdits; chunkEdits=function(ch){ let e=b0.apply(this,arguments); if(!ch.lzDone&&!ch.deepReady){ const o=edits.get(ch.key); if(o&&(o.z||o.zg)){ e=e||{r:[],p:[]}; if(o.z) e.z=o.z; if(o.zg) e.zg=o.zg; } return e; }   // its loose blocks aren't back yet: keep what was saved
+    if(ch.lz&&ch.lz.list.size){ const z=[]; for(const b of ch.lz.list) if(!b.gen) z.push(lzRec(b)); if(z.length){ e=e||{r:[],p:[]}; e.z=z; } }
+    if(ch.lzGone&&ch.lzGone.size){ e=e||{r:[],p:[]}; e.zg=[...ch.lzGone]; } return e; }; }
+{ const b0=finishGen; finishGen=function(ch){ const r=b0.apply(this,arguments); if(ch.deepReady) lzDeepReady(ch);
     // a neighbour's loose blocks that reach into this chunk
-    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){ const n=chunkArr[(ch.cx+dx)*NCW+(ch.cz+dz)]; if(!n||n===ch||!n.lz) continue; for(const b of n.lz.list) if(b.x+b.s>ch.x0&&b.z+b.s>ch.z0&&b.x<ch.x0+CS&&b.z<ch.z0+CS) lzFill(b,true,ch); }
-    if(ch.lz) LZD.add(ch); return r; }; }
+    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){ const n=chunkArr[(ch.cx+dx)*NCW+(ch.cz+dz)]; if(!n||n===ch||!n.lz) continue; for(const b of n.lz.list) if(!b.gen&&b.x+b.s>ch.x0&&b.z+b.s>ch.z0&&b.x<ch.x0+CS&&b.z<ch.z0+CS) lzFill(b,true,ch); }
+    if(ch.lz) lzAllDirty(ch); return r; }; }
 { const b0=unloadChunk; unloadChunk=function(ch){ const L=ch.lz; const r=b0.apply(this,arguments);
-    if(L){ if(L.mesh){ scene.remove(L.mesh); L.mesh.geometry.dispose(); L.mesh=null; } for(const b of L.list){ const md=models.get(b.id); if(md){ scene.remove(md.g); models.delete(b.id); } TORCHES.delete(b); LIGHTB.delete(b);
-        for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++){ const c=chunkAt(xx,zz); if(c&&c!==ch&&c.lz) for(let yy=b.y;yy<b.y+b.sy;yy++){ const k=lzKey(c,xx,yy,zz); if(c.lz.occ.get(k)===b) c.lz.occ.delete(k); } } } }
-    ch.lz=null; if(ch.lzs){ slots[ch.lzs.slot]=null; freeSlots.push(ch.lzs.slot); ch.lzs=null; } LZD.delete(ch); return r; }; }
+    if(L){ lzDispose(L); for(const b of L.list){ const md=models.get(b.id); if(md){ scene.remove(md.g); models.delete(b.id); } TORCHES.delete(b); LIGHTB.delete(b);
+        if(b.gen) continue; for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++){ const c=chunkAt(xx,zz); if(c&&c!==ch&&c.lz) for(let yy=b.y;yy<b.y+b.sy;yy++){ const k=lzKey(c,xx,yy,zz); if(c.lz.occ.get(k)===b) c.lz.occ.delete(k); } } } }
+    ch.lz=null; ch.lzD=null; ch.lzGone=null; ch.lzDone=false; if(ch.lzs){ slots[ch.lzs.slot]=null; freeSlots.push(ch.lzs.slot); ch.lzs=null; } LZD.delete(ch); return r; }; }
 try{ const c=CATS.find(c=>c[0]==='النباتات'); if(c&&!c[1].includes(CACTUS)) c[1].push(CACTUS); }catch(e){}
 // ---------------- engines have health: bullets and blasts damage them, an iron ingot repairs them ----------------
 const engHp=b=>b&&b.md&&b.md.eh!=null?b.md.eh:100;
@@ -17887,4 +17906,85 @@ function pHitsFull(x,y,z){ return boxHits(x-PW,y,z-PW,x+PW,y+PH,z+PW); }
 function pkLand(vyB){ PK.rollAbs=1; const recent=performance.now()-PK.shiftT<450||keys.has('ShiftLeft')||keys.has('ShiftRight');
   if(vyB<-9&&recent&&!PK.st){ PK.st='roll'; PK.t=0; PK.rollAbs=vyB>-24?0:.35; const s=Math.hypot(P.vx,P.vz); PK.rv=Math.max(4,s); pkSnd(240,.22,.18); burst({type:'lowpass',freq:380,q:.6,dur:.35,gain:.18,delay:.1}); } }
 function pkRollTick(dt){ if(PK.st!=='roll') return; PK.t+=dt; const k=Math.min(1,PK.t/.6); PK.cp=-k*Math.PI*2; PK.camDy=.9*Math.sin(k*Math.PI); const [fx,fz]=[-Math.sin(P.yaw),-Math.cos(P.yaw)]; P.vx=fx*PK.rv*(1-k*.4); P.vz=fz*PK.rv*(1-k*.4); if(k>=1){ PK.st=null; PK.cp=0; PK.camDy=0; } }
+// ================= 00.01.19 · mountains keep their fine outside above the 20 m band; vehicles climb real slopes =================
+// Above the band the ground is stored as 1 m cells. The outside of a mountain now gets the same skin as the band's ground: its
+// 20 cm surface made of mixed pieces (20 to 80 cm) over 1 m blocks inside. The skin is made again from the seed every time the
+// chunk loads (only what the player broke is saved), and it lives with the chunk's loose blocks (mesh, collisions, mining).
+function lzDeepReady(ch){ if(ch.lzDone||!ch.loaded) return; ch.lzDone=true; const g=genMode; genMode=true;
+  try{ try{ skinGen(ch); }catch(e){ console.warn('mountain skin',e); }
+    const ed=edits.get(ch.key);
+    if(ed&&ed.zg&&ch.lz){ ch.lzGone=new Set(ed.zg); for(const k of ed.zg){ const [x,y,z]=k.split(',').map(Number), b=lzAt(x,y,z); if(b&&b.gen&&b.x===x&&b.y===y&&b.z===z) lzRemove(b); } }
+    if(ed&&ed.z) for(const [x,y,z,s,m,sy,rr,sh,md] of ed.z) if(MATS[m]&&lzCanPut(x,y,z,s,sy||s)) lzAdd(x,y,z,s,m,true,{sy:sy||s,r:rr||0,sh:sh||0,md:md||null});
+  } finally{ genMode=g; }
+  if(ch.lz) lzAllDirty(ch); }
+function skinGen(ch){ if(!deepOn()||isEvent()||!ch.gc||!ch.ctop) return; const x0=ch.x0, z0=ch.z0, top=ch.ctop, bandTop=HC*C, g=ch.gc;
+  let any=false; for(let i=0;i<top.length;i++) if(top[i]>bandTop-1.2){ any=true; break; } if(!any) return;
+  const sd=seed, R=mulberry((Math.imul(ch.cx+5,40503)^Math.imul(ch.cz+9,24593)^sd^0x5a17)>>>0), B2=BIOV>=2&&GENV===5;
+  const hf=new Int16Array(CS*CS), base=new Int16Array(CBW*CBW).fill(-1), info=new Array(CBW*CBW); let ylo=1e9, yhi=-1e9;
+  for(let Z=0;Z<CBW;Z++)for(let X=0;X<CBW;X++){ const s=top[X+CBW*Z]; if(s<=bandTop-1.2) continue; let mn=1e9, mx=-1e9;
+    for(let z=Z*5;z<Z*5+5;z++)for(let x=X*5;x<X*5+5;x++){ const h=Math.min(CY_MAX-5,Math.round(terrainH(x0+x,z0+z)/C)); hf[x+z*CS]=h; if(h<mn) mn=h; if(h>mx) mx=h; }
+    if(mx<=HC) continue; const b=Math.max(HC,Math.floor((mn-1)/5)*5); base[X+CBW*Z]=b; if(b<ylo) ylo=b; if(mx>yhi) yhi=mx;
+    let steep=0; for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const X2=X+dx, Z2=Z+dz; const t2=(X2>=0&&Z2>=0&&X2<CBW&&Z2<CBW)?top[X2+CBW*Z2]:terrainH(x0+X2*5+2,z0+Z2*5+2); steep=Math.max(steep,Math.abs(t2-s)); }
+    info[X+CBW*Z]={s,steep,bio:B2?biomeAt((x0+X*5+2.5)*C,(z0+Z*5+2.5)*C):null,keep:new Set(),cave:new Set(),cm:new Map()}; }
+  if(yhi<=ylo) return;
+  // the 1 m cells of the outside layer are opened up (a cell the player built or dug keeps what they did)
+  for(let Z=0;Z<CBW;Z++)for(let X=0;X<CBW;X++){ const b=base[X+CBW*Z]; if(b<0) continue; const I=info[X+CBW*Z];
+    for(let yc=b;yc<yhi+5&&yc<CY_MAX;yc+=5){ const Y=(yc-CY_MIN)/5, ci=cIdx(X,Y,Z); if(ch.cedit.has(ci)){ I.keep.add(yc); continue; } const m=g[ci];
+      if(m) I.cm.set(yc,m); else if(yc*C+.5<I.s) I.cave.add(yc); g[ci]=0; } }
+  const ny=yhi-ylo, occ=new Uint8Array(CS*CS*ny), oi=(x,y,z)=>((y-ylo)*CS+z)*CS+x;   // local x,z
+  const need=(x,y,z)=>{ const X=(x/5)|0, Z=(z/5)|0, b=base[X+CBW*Z]; if(b<0||y<b||y>=hf[x+z*CS]) return false; const I=info[X+CBW*Z], yc=b+Math.floor((y-b)/5)*5; return !I.keep.has(yc)&&!I.cave.has(yc); };
+  const fits=(x,y,z,s)=>{ if(x+s>CS||z+s>CS||y+s>yhi) return false; for(let yy=y;yy<y+s;yy++)for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++) if(!need(xx,yy,zz)||occ[oi(xx,yy,zz)]) return false; return true; };
+  // what the mountain is made of there (the same rules as its 1 m cells: grass, snow, stone, the biome's own ground)
+  const mat=(x,y,z,s,isTop)=>{ const X=(x/5)|0, Z=(z/5)|0, I=info[X+CBW*Z], h=hf[x+z*CS], my=(y+s/2)*C, d=isTop?0:Math.max(1,(h-(y+s))*C+.2), steep=I.steep, q2=h3(x0+x,y,z0+z,sd+79);
+    if(!isTop){ const yc=base[X+CBW*Z]+Math.floor((y-base[X+CBW*Z])/5)*5, cm=I.cm.get(yc); if(cm&&cm!==1&&cm!==SNOWB&&cm!==BMAT.snow) return cm; }
+    if(B2){ const b=I.bio;
+      if(b==='jagged_peaks'||b==='frozen_peaks'||b==='snowy_slopes'||b==='grove') return d<1?(b==='frozen_peaks'&&q2<.35?BMAT.pice:steep>3.2&&b!=='grove'?3:BMAT.snow):d<3?(b==='frozen_peaks'?BMAT.pice:steep>2.2?3:BMAT.snow):3;
+      if(b==='stony_peaks'||b==='stony_shore') return d<1&&q2<.25?BMAT.gravel:3;
+      if(b==='badlands') return d<1?BMAT.rsand:BMAT.tcs[Math.floor(my*1.3+fbm(x0*C*.02,z0*C*.02,sd+81)*4)&7];
+      return d<1?1:d<4?2:3; }
+    return steep>2.2?3:d<1?(my>bandTop+50?SNOWB:1):d<4?2:3; };
+  const S=lzSlot(ch); if(!S) return; const L=lzHome(ch);
+  ch.lzD=new Array(CBW*CBW).fill(null); for(let Z=0;Z<CBW;Z++)for(let X=0;X<CBW;X++){ const b=base[X+CBW*Z]; if(b<0) continue; let mx=b; for(let z=Z*5;z<Z*5+5;z++)for(let x=X*5;x<X*5+5;x++) mx=Math.max(mx,hf[x+z*CS]); if(mx>b) ch.lzD[X+CBW*Z]={y0:b,ny:mx-b,a:new Uint16Array(25*(mx-b))}; }
+  for(let y=ylo;y<yhi;y++)for(let z=0;z<CS;z++)for(let x=0;x<CS;x++){
+    if(occ[oi(x,y,z)]||!need(x,y,z)) continue;
+    let smax=1; for(let s=2;s<=5;s++){ if(fits(x,y,z,s)) smax=s; else break; }
+    const topOf=s=>{ for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++) if(hf[xx+zz*CS]<=y+s) return true; return false; };
+    let s=smax, isTop=topOf(s);   // inside the mountain: the biggest piece that fits; on its outside: the band's mix of sizes
+    if(isTop){ const sm=Math.min(4,smax); s=sm; if(sm>1){ const r=R(); s=r<0.4?sm:r<0.75?sm-1:1+(R()*sm|0); } isTop=topOf(s); }
+    const m=mat(x,y,z,s,isTop); const lid=S.b.length; if(lid>65535){ console.warn('mountain skin: too many pieces'); break; }
+    const wx=x0+x, wz=z0+z, b={id:S.slot*65536+lid,lid,x:wx,y,z:wz,s,sy:s,m,k:MATS[m].k,p:false,r:0,sh:0,md:null,t:0.92+0.12*hashf(wx,y*3+m,wz),lz:1,gen:1,cw:ch};
+    S.b.push(b); L.list.add(b); L.sl[lzSec(ch,wx,wz)].add(b);
+    for(let yy=y;yy<y+s;yy++)for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++){ occ[oi(xx,yy,zz)]=1; lzDset(ch,x0+xx,yy,z0+zz,lid); } }
+  // the 1 m mesh of this chunk and its neighbours changed (opened cells)
+  ch.cdirty=true; dirty.add(ch); for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const cx=ch.cx+dx, cz=ch.cz+dz; if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const nb=chunkArr[cx*NCW+cz]; if(nb&&nb.deepReady){ nb.cdirty=true; dirty.add(nb); lzAllDirty(nb); } }
+  lzAllDirty(ch); }
+// the top of the ground there (spawning, teleports) sees the skin
+const lzDcol=(ch,x,z)=>ch&&ch.lzD?ch.lzD[(((x-ch.x0)/5)|0)+CBW*(((z-ch.z0)/5)|0)]:null;
+{ const b0=topSolid; topSolid=function(x,z){ const ch=chunkAt(x,z), D=lzDcol(ch,x,z); if(D){ for(let y=D.y0+D.ny-1;y>=D.y0;y--){ const b=lzAt(x,y,z); if(b&&b.k!==1) return y+1; } } return b0.apply(this,arguments); }; }
+{ const b0=cTopSolid; cTopSolid=function(x,z){ const t=b0.apply(this,arguments), ch=chunkAt(x,z), D=lzDcol(ch,x,z); if(D){ for(let y=D.y0+D.ny-1;y>=Math.max(D.y0,t==null?HC:t);y--){ const b=lzAt(x,y,z); if(b&&b.k!==1) return y+1; } } return t; }; }
+
+// ---------------- vehicles on slopes ----------------
+// The ground a vehicle drives on is the terrain's slope, not its staircase: the tops of the 1 m columns around it (each corner
+// of a column takes the highest neighbour that is at most 1 m higher and wide enough to stand on) make a smooth surface. Its
+// tilt decides everything a real car feels: the tyres push along it, gravity pulls the car down it, a steep slope needs power
+// and grip (block edges bite like an off-road tread), and a slope too steep for the tyres makes them slip and the car slide.
+const RBCOL=new Map(), RB_LIM=1.05;
+// the top of one 20 cm column below a start height: NaN = nothing found, Infinity = the start is inside a block (a wall)
+function rbColTop(cx,cz,sy){ const k=((sy+800)*65536+(cz&65535))*65536+(cx&65535); let r=RBCOL.get(k); if(r!==undefined) return r;
+  r=NaN; if(chunkAt(cx,cz)){ const solid=c=>{ const q=rbCell(cx,c,cz); return q===1||(q===2&&!VLEAF); };
+    if(solid(sy)) r=Infinity; else { let cy=sy; for(let i=0;i<40;i++){ cy--; if(solid(cy)){ r=(cy+1)*C; break; } } } }
+  RBCOL.set(k,r); return r; }
+const _rsf={y:0,nx:0,ny:1,nz:0,ramp:false,hs:0};
+// the slope at a point: its 1 m square's corners each stand on the highest of the four 20 cm columns that meet there (a block
+// at most 1 m higher than the ground here, and wide enough to drive onto, counts; a wall or a lone post doesn't)
+function rbSurf(x,z,y0){ const sy=Math.floor((y0+RB_LIM+0.2)/C), qx=Math.floor(x/C), qz=Math.floor(z/C), hs=rbColTop(qx,qz,sy); if(!(hs>-1e9&&hs<1e9)) return null;
+  const ix=Math.floor(x), iz=Math.floor(z);
+  const corner=(gx,gz)=>{ const X=gx*5, Z=gz*5; let v=-Infinity;
+    for(let a=-1;a<=0;a++)for(let b=-1;b<=0;b++){ const fx=X+a, fz=Z+b, h=rbColTop(fx,fz,sy); if(!(h>v)||h>hs+RB_LIM) continue;
+      if(h>hs+0.3){ const ox=Math.sign(fx+.5-x/C)*5, oz=Math.sign(fz+.5-z/C)*5, w=rbColTop(fx+ox,fz+oz,sy); if(!(w>=h-0.05)) continue; }   // a step up must be wide enough to stand on
+      v=h; } return v>-1e9?v:hs; };
+  const c00=corner(ix,iz), c10=corner(ix+1,iz), c01=corner(ix,iz+1), c11=corner(ix+1,iz+1), fx=x-ix, fz=z-iz;
+  const y=(c00*(1-fx)+c10*fx)*(1-fz)+(c01*(1-fx)+c11*fx)*fz, gx=(1-fz)*(c10-c00)+fz*(c11-c01), gz=(1-fx)*(c01-c00)+fx*(c11-c10), l=Math.hypot(gx,1,gz);
+  _rsf.y=Math.max(y,hs); _rsf.yi=y; _rsf.nx=-gx/l; _rsf.ny=1/l; _rsf.nz=-gz/l; _rsf.ramp=y>hs+0.02; _rsf.hs=hs; return _rsf; }
+
 })();
