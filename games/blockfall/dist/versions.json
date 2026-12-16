@@ -2,6 +2,27 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.17",
+   "engine": "00.20.08",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "bea3e925d26652af306197242fb49ee106b05ebd6c419748e8e419f2483335dc",
+   "size": 43435338,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.17/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-16",
+   "notes": [
+    "حرية بناء كاملة في كل الارتفاعات: فوق الجبال وتحت الأرض تبني بأي حجم (من 1 سم لين متر) مو بس بلوكات متر",
+    "القيادة أسلس: المركبة تطلع بلوكات 20 سم كأنها درج وما توقف فجأة، والفيزياء أخف بكثير (لاج أقل)",
+    "الصاروخ ما يخفي المركبة: يكسر منها جزء كبير ويطيّر قطعها ويدفعها",
+    "المحرك له صحة: الرصاص والانفجارات تضرّه، يدخّن، ولو خرب ما يشتغل · صلّحه بسبيكة حديد (يمين على المحرك)",
+    "كل أنواع الشجر تطيح لما تصدمها بالمركبة",
+    "صبار حقيقي مثل ماينكرافت، ويطيح لما تصدمه المركبة",
+    "الجني: جسم مثل الإنسان، أسود مثل الظلام، يختفي في الظلام ويصير ظل شفاف في النور، عيونه بيضاء منورة، ويوقف من بعيد جنب الجدران والشجر يطالعك"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.16",
    "engine": "00.20.08",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
