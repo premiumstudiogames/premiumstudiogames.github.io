@@ -18043,8 +18043,9 @@ function rbSurf(x,z,y0){ const sy=Math.floor((y0+RB_LIM+0.2)/C), qx=Math.floor(x
 const nrmR=n=>n[0]>0?0:n[2]<0?1:n[0]<0?2:3;   // a piece faces out of the face it was put on (its model is built facing +x)
 function rodM(a,b,r,m){ const A=new THREE.Vector3(...a), Bv=new THREE.Vector3(...b), d=Bv.clone().sub(A), L=d.length(); const o=new THREE.Mesh(cylG(r,L,10),m);
   o.position.copy(A).addScaledVector(d,.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); return o; }
-const SUSM={blk:L(0x2b2d32),arm:L(0xc9cfd6)};
-function suspModel(piv,b,res){ const S=SUSP[b.m]||SUSP[47], spring=PHM(S.col,60), sph=r=>new THREE.SphereGeometry(r,10,8);
+var _susm;   // made on first use: a held hub or suspension is drawn while the game is still starting, before this part of the file has run
+function SUSMf(){ return _susm||(_susm={blk:L(0x2b2d32),arm:L(0xc9cfd6)}); }
+function suspModel(piv,b,res){ const SUSM=SUSMf(); const S=SUSP[b.m]||SUSP[47], spring=PHM(S.col,60), sph=r=>new THREE.SphereGeometry(r,10,8);
   // on the chassis: the mounting plate, the pivots of both arms and the top of the coil-over
   piv.add(bx(.06,.86,.52,SUSM.blk,-.47,.5,0)); piv.add(bx(.16,.08,.18,SUSM.blk,-.38,.93,0)); piv.add(bx(.05,.16,.12,SUSM.blk,-.43,.86,0));
   for(const z of [-.19,.19]) piv.add(cy(.04,.1,MM.steel,-.42,.26,z,Math.PI/2)); for(const z of [-.15,.15]) piv.add(cy(.035,.09,MM.steel,-.42,.68,z,Math.PI/2));
@@ -18063,7 +18064,7 @@ function suspModel(piv,b,res){ const S=SUSP[b.m]||SUSP[47], spring=PHM(S.col,60)
     const c=Math.cos(a1), s=Math.sin(a1), bxp=-.42+.55*c-.04*s, byp=.26+.55*s+.04*c, dx=T[0]-bxp, dy=T[1]-byp, Ln=Math.hypot(dx,dy);
     coil.position.set(bxp,byp,0); coil.rotation.z=Math.atan2(-dx,dy); coil.scale.y=Ln/L0; };
   sa(0); res.sa=sa; res.g.userData.sa=sa; }
-function hubModel(piv,b,res){ const led=new THREE.MeshBasicMaterial({color:0x3fe0d0});
+function hubModel(piv,b,res){ const SUSM=SUSMf(); const led=new THREE.MeshBasicMaterial({color:0x3fe0d0});
   piv.add(bx(.12,.92,.92,SUSM.blk,-.44,.5,0)); for(const y of [.18,.82]) for(const z of [-.32,.32]) piv.add(cy(.06,.05,MM.chrome,-.37,y,z,0,0,Math.PI/2));
   piv.add(cy(.27,.42,MM.steel,-.15,.5,0,0,0,Math.PI/2)); piv.add(cy(.36,.07,SUSM.blk,.1,.5,0,0,0,Math.PI/2)); piv.add(cy(.13,.36,MM.chrome,.32,.5,0,0,0,Math.PI/2));
   piv.add(bx(.12,.08,.02,led,-.15,.66,.28)); }
