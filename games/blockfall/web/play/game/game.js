@@ -8665,10 +8665,14 @@ function topoCol(h){ if(h<TOPO[0][0]) return TOPO[0][1]; for(let i=0;i<TOPO.leng
 function jmBuild(ch){ const N=CBW, SL=CS*CS, G=ch.g, NONE=-32768, gc=ch.gc&&ch.deepReady?ch.gc:null;
   const hs=new Int16Array(N*N).fill(NONE), gs=new Int16Array(N*N).fill(NONE), ms=new Uint16Array(N*N), ws=new Int16Array(N*N).fill(-1), glows=[];
   const cnt=new Map(); let topY=-1; for(const b of ch.b) if(b&&!b.px){ const t=b.y+(b.sy||b.s)-1; if(t>topY) topY=t; } topY=Math.min(HC-1,topY);
+  // (00.01.20) the top of each metre column, so its scan starts there instead of at the chunk's highest block
+  const ctop=new Int16Array(N*N).fill(-1); for(const e of ch.b){ if(!e) continue; const b=e.px?B(e.ref):e; if(!b) continue; const t=Math.min(HC-1,b.y+(b.sy||b.s)-1);
+    const X0=Math.max(0,Math.floor((b.x-ch.x0)/5)), X1=Math.min(N-1,Math.floor((b.x+b.s-1-ch.x0)/5)), Z0=Math.max(0,Math.floor((b.z-ch.z0)/5)), Z1=Math.min(N-1,Math.floor((b.z+b.s-1-ch.z0)/5));
+    for(let Z=Z0;Z<=Z1;Z++) for(let X=X0;X<=X1;X++){ const q=X+N*Z; if(t>ctop[q]) ctop[q]=t; } }
   for(let Z=0;Z<N;Z++) for(let X=0;X<N;X++){ const i=X+N*Z; let y=NONE, m=0, gy=NONE, cb=NONE, cbm=0;
     if(gc) for(let Y=NCY-1;Y>=0;Y--){ const yc=CY_MIN+Y*5; if(yc>=0&&yc<HC){ if(y!==NONE) break; Y=((0-CY_MIN)/5)|0; continue; } const q=gc[cIdx(X,Y,Z)]; if(!q) continue; if(yc>=HC){ if(y===NONE){ y=yc+4; m=q; if(!jmTree(q)){ gy=y; break; } } else if(!jmTree(q)){ gy=yc+4; break; } } else { cb=yc+4; cbm=q; break; } }
     if(y===NONE||gy===NONE){ // the fine 20 cm band: the highest block among the 5×5 cells of this metre
-      for(let yy=topY;yy>=0&&gy===NONE;yy--){ cnt.clear(); let hit=0, nt=0;
+      for(let yy=Math.min(topY,ctop[i]);yy>=0&&gy===NONE;yy--){ cnt.clear(); let hit=0, nt=0;
         for(let sz=0;sz<5;sz++) for(let sx=0;sx<5;sx++){ const v=G[X*5+sx+CS*(Z*5+sz)+SL*yy]; if(!v) continue; const e=ch.b[v], b=e&&e.px?B(e.ref):e; if(!b) continue; const M=MATS[b.m]; if(!M||(M.k===1&&!JM.glow.has(b.m))) continue; hit++; cnt.set(b.m,(cnt.get(b.m)||0)+1); if(!jmTree(b.m)) nt++; }
         if(!hit) continue; let bm=0, bc=0; for(const [k,c] of cnt) if(c>bc){ bc=c; bm=k; }
         if(y===NONE){ y=yy; m=bm; } if(nt) gy=yy; }
@@ -12971,10 +12975,15 @@ function voxRegion(a0,a1,b0,b1,c0,c1){ const {NX,NY,NZ}=VOX, d=VOX.data;
     for(const b of ch.b){ if(!b||b.hid) continue; const sy=b.sy||b.s; if(b.x+b.s<=a0||b.x>=a1||b.y+sy<=b0||b.y>=b1||b.z+b.s<=c0||b.z>=c1) continue; const v=voxVal(b.m); if(!v) continue;   // (a block being broken: open, light gets into its pits)
       const i0=Math.max(a0,b.x), i1=Math.min(a1,b.x+b.s), j0=Math.max(b0,b.y), j1=Math.min(b1,b.y+sy), k0=Math.max(c0,b.z), k1=Math.min(c1,b.z+b.s);
       for(let k=k0;k<k1;k++){ const kk=vMod(k,NZ)*NY*NX; for(let j=j0;j<j1;j++){ const r=kk+J[j-b0]; for(let i=i0;i<i1;i++){ const q=r+I[i-a0]; if(d[q]<v) d[q]=v; } } } } }
-  // ground below the generated surface is solid too (never above the real ground of the column: dug paths, lower patches)
-  for(let k=c0;k<c1;k++) for(let i=a0;i<a1;i++){ let jt; try{ jt=Math.floor((terrainCells(i,k)*C-1)/C); }catch(e){ continue; } jt=Math.min(b1,jt);
-    if(jt>b0&&!d[at(i,jt-1,k)]){ for(let j=jt-2;j>=b0;j--) if(d[at(i,j,k)]){ jt=j; break; } }
-    for(let j=b0;j<jt;j++) d[at(i,j,k)]=255; }
+  // loose blocks (the mountains' skin, what is built above or below the band) and the 1 m cells (rock, mountains) are solid too
+  for(const ch of seen){ if(ch.lz) for(const b of ch.lz.list){ const sy=b.sy||b.s; if(b.x+b.s<=a0||b.x>=a1||b.y+sy<=b0||b.y>=b1||b.z+b.s<=c0||b.z>=c1) continue; const v=voxVal(b.m); if(!v) continue;
+      const i0=Math.max(a0,b.x), i1=Math.min(a1,b.x+b.s), j0=Math.max(b0,b.y), j1=Math.min(b1,b.y+sy), k0=Math.max(c0,b.z), k1=Math.min(c1,b.z+b.s);
+      for(let k=k0;k<k1;k++){ const kk=vMod(k,NZ)*NY*NX; for(let j=j0;j<j1;j++){ const r=kk+J[j-b0]; for(let i=i0;i<i1;i++){ const q=r+I[i-a0]; if(d[q]<v) d[q]=v; } } } }
+    if(!ch.gc||!ch.deepReady) continue; const g=ch.gc;
+    for(let Y=Math.max(0,Math.floor((b0-CY_MIN)/5));Y<Math.min(NCY,Math.ceil((b1-CY_MIN)/5));Y++){ const yc=CY_MIN+Y*5; if(yc>=0&&yc<HC) continue; const j0=Math.max(b0,yc), j1=Math.min(b1,yc+5);
+      for(let Z=0;Z<CBW;Z++){ const z0=ch.z0+Z*5, k0=Math.max(c0,z0), k1=Math.min(c1,z0+5); if(k0>=k1) continue;
+        for(let X=0;X<CBW;X++){ const x0=ch.x0+X*5, i0=Math.max(a0,x0), i1=Math.min(a1,x0+5); if(i0>=i1) continue; const m=g[cIdx(X,Y,Z)]; if(!m) continue; const v=voxVal(m); if(!v) continue;
+          for(let k=k0;k<k1;k++){ const kk=vMod(k,NZ)*NY*NX; for(let j=j0;j<j1;j++){ const r=kk+J[j-b0]; for(let i=i0;i<i1;i++){ const q=r+I[i-a0]; if(d[q]<v) d[q]=v; } } } } } } }
   voxSend(a0,a1,b0,b1,c0,c1); }
 // send a box of the ring to the GPU (split where it wraps)
 let _vbuf=null;
@@ -12987,7 +12996,7 @@ function voxSend(a0,a1,b0,b1,c0,c1){ const {NX,NY,NZ}=VOX, d=VOX.data, tp=render
       gl.texSubImage3D(gl.TEXTURE_3D,0,x,y,z,w,h,dp,gl.RED,gl.UNSIGNED_BYTE,_vbuf.subarray(0,n)); } }
   catch(e){ console.warn('vox send',e); VOX.tex.needsUpdate=true; } }
 // where the ring should be now (1 m steps across, 4 m steps up and down)
-function voxWant(){ const S=VOX.S; return [Math.floor(P.x/S/5)*5-VOX.NX/2, Math.floor(P.y/4)*20-Math.round(VOX.NY*.4), Math.floor(P.z/S/5)*5-VOX.NZ/2]; }
+function voxWant(){ const S=VOX.S; return [Math.floor(P.x/S/20)*20-VOX.NX/2, Math.floor(P.y/4)*20-Math.round(VOX.NY*.4), Math.floor(P.z/S/20)*20-VOX.NZ/2]; }
 function voxFill(){ const [x,y,z]=voxWant(); VW.x=x; VW.y=y; VW.z=z; VW.ok=false; voxRegion(x,x+VOX.NX,y,y+VOX.NY,z,z+VOX.NZ); VOX.tex.needsUpdate=true; VW.ok=true; voxOrigin(); VOX.dirty=false; VOXQ.length=0; }
 function voxOrigin(){ const S=VOX.S; VOX.ox=VW.x*S; VOX.oy=VW.y*S; VOX.oz=VW.z*S; uni.uVoxO.value.set(VOX.ox,VOX.oy,VOX.oz); }
 // follow the player: only the strips that came into view are filled
@@ -12999,7 +13008,7 @@ function voxFollow(){ const [x,y,z]=voxWant(), {NX,NY,NZ}=VOX; if(x===VW.x&&y===
   if(y>o.y) voxRegion(x,x+NX,o.y+NY,y+NY,z,z+NZ); else if(y<o.y) voxRegion(x,x+NX,y,o.y,z,z+NZ); }
 function voxMark(x,y,z,s,sy){ if(VOX.tex&&VW.ok) VOXQ.push([x,x+s,y,y+(sy||s),z,z+s]); }
 // a chunk that arrives inside the ring (loading, a teleport) is filled in too
-{ const base=finishGen; finishGen=function(ch){ const r=base.apply(this,arguments); try{ if(VOX.tex&&VW.ok&&ch.x0+CS>VW.x&&ch.x0<VW.x+VOX.NX&&ch.z0+CS>VW.z&&ch.z0<VW.z+VOX.NZ) VOXQ.push([ch.x0,ch.x0+CS,0,HC,ch.z0,ch.z0+CS]); }catch(e){} return r; }; }
+{ const base=finishGen; finishGen=function(ch){ const r=base.apply(this,arguments); try{ if(VOX.tex&&VW.ok&&ch.x0+CS>VW.x&&ch.x0<VW.x+VOX.NX&&ch.z0+CS>VW.z&&ch.z0<VW.z+VOX.NZ) VOXQ.push([ch.x0,ch.x0+CS,VW.y,VW.y+VOX.NY,ch.z0,ch.z0+CS]); }catch(e){} return r; }; }
 { const base=addBlock; addBlock=function(x,y,z,s,m,p,o){ const r=base.apply(this,arguments); if(!genMode) voxMark(x,y,z,s,o&&o.sy); return r; }; }
 { const base=removeBlock; removeBlock=function(id){ const b=B(id); const r=base.apply(this,arguments); if(!genMode&&b) voxMark(b.x,b.y,b.z,b.s,b.sy); return r; }; }
 // ---- grass under something turns to dirt, like Minecraft: a solid block resting on a grass block (on half its top or more)
@@ -17826,7 +17835,7 @@ function lzAdd(x,y,z,s,m,p,o={}){ const ch=chunkAt(x,z); if(!ch||!MATS[m]) retur
 function lzRemove(b){ const ch=b.cw; if(!genMode) netOpOut(['r',b.x,b.y,b.z]); if(b.gen&&!genMode) (ch.lzGone||(ch.lzGone=new Set())).add(b.x+','+b.y+','+b.z); lzFill(b,false); if(ch.lz){ ch.lz.list.delete(b); ch.lz.sl[lzSec(ch,b.x,b.z)].delete(b); } if(ch.lzs) ch.lzs.b[b.lid]=null;
   const md=models.get(b.id); if(md){ scene.remove(md.g); models.delete(b.id); } TORCHES.delete(b); LIGHTB.delete(b); lzDirtyB(b); }
 const LZD=new Set();
-function lzDirtyB(b){ for(let cz=Math.floor((b.z-1)/CS);cz<=Math.floor((b.z+b.s)/CS);cz++)for(let cx=Math.floor((b.x-1)/CS);cx<=Math.floor((b.x+b.s)/CS);cx++){ if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const c=chunkArr[cx*NCW+cz]; if(!c) continue; c.cdirty=true; dirty.add(c);
+function lzDirtyB(b){ if(!genMode) try{ voxMark(b.x,b.y,b.z,b.s,b.sy); }catch(e){} for(let cz=Math.floor((b.z-1)/CS);cz<=Math.floor((b.z+b.s)/CS);cz++)for(let cx=Math.floor((b.x-1)/CS);cx<=Math.floor((b.x+b.s)/CS);cx++){ if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const c=chunkArr[cx*NCW+cz]; if(!c) continue; c.cdirty=true; dirty.add(c);
     const L=c.lz; if(!L) continue; const a=lzSec(c,b.x-1,b.z-1), e=lzSec(c,b.x+b.s,b.z+b.s); for(let sz=(a/4|0);sz<=(e/4|0);sz++)for(let sx=a%4;sx<=e%4;sx++) L.ds.add(sx+4*sz); LZD.add(c); } }
 const lzGet=(x,y,z)=>{ const b=lzAt(x,y,z); if(b) return b.id; if(y<0||y>=HC) return cGet(x,y,z)!==0?-1:0; return getMeshW(x,y,z); };
 const lzKind=id=>{ const b=B(id); return !b?0:b.sh?3:isLeafM(b.m)?4:b.k; };
@@ -17956,7 +17965,7 @@ function lzDeepReady(ch){ if(ch.lzDone||!ch.loaded) return; ch.lzDone=true; cons
     if(ed&&ed.zg&&ch.lz){ ch.lzGone=new Set(ed.zg); for(const k of ed.zg){ const [x,y,z]=k.split(',').map(Number), b=lzAt(x,y,z); if(b&&b.gen&&b.x===x&&b.y===y&&b.z===z) lzRemove(b); } }
     if(ed&&ed.z) for(const [x,y,z,s,m,sy,rr,sh,md] of ed.z) if(MATS[m]&&lzCanPut(x,y,z,s,sy||s)) lzAdd(x,y,z,s,m,true,{sy:sy||s,r:rr||0,sh:sh||0,md:md||null});
   } finally{ genMode=g; }
-  if(ch.lz) lzAllDirty(ch); }
+  if(ch.lz) lzAllDirty(ch); try{ if(VOX.tex&&VW.ok) VOXQ.push([ch.x0,ch.x0+CS,VW.y,VW.y+VOX.NY,ch.z0,ch.z0+CS]); }catch(e){} }
 function skinGen(ch){ if(!deepOn()||isEvent()||!ch.gc||!ch.ctop) return; const x0=ch.x0, z0=ch.z0, top=ch.ctop, bandTop=HC*C, g=ch.gc;
   let any=false; for(let i=0;i<top.length;i++) if(top[i]>bandTop-1.2){ any=true; break; } if(!any) return;
   const sd=seed, R=mulberry((Math.imul(ch.cx+5,40503)^Math.imul(ch.cz+9,24593)^sd^0x5a17)>>>0), B2=BIOV>=2&&GENV===5;
