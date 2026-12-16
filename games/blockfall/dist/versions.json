@@ -2,6 +2,25 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.20-1",
+   "engine": "00.20.08",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "6f94ee1dc090b24a69e564228dd5f62c44f8138397d30115b4ab5c09cc68bdc1",
+   "size": 43563326,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.20-1/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-16",
+   "notes": [
+    "تعليق مثل تريل ميكر: قطعة التعليق (60 سم: ذراعين فوق وتحت + نابض وماصّة) تنركّب على جنب الشاسيه، بعدها «محور كفر» على طرفها، بعدها الكفر على المحور",
+    "التعليق يتحرك مع الكفر وهو يمشي على الأرض: الذراعين يميلون والنابض ينضغط والمحور يطلع وينزل",
+    "الشخصية رجعت بمقاسات الإنسان الحقيقية (مو شكل ستيف)، ولها ركب وأكواع تنثني وهي تمشي، وتقعد في المركبة ورجولها نازلة",
+    "لاج أقل بكثير في السرعات العالية: إضاءة الظلال والكهوف تتحدث بس للجزء الجديد قدامك بدل ما تنبني كلها كل 8 متر، والكسر والبناء ما يعيدونها كلها، والخريطة الصغيرة أخف",
+    "ظلال الجبال العالية وسطحها صارت تدخل في الإضاءة"
+   ]
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.20",
    "engine": "00.20.08",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
