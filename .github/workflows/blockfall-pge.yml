@@ -207,8 +207,11 @@ jobs:
           quit
           EOF
           sed -i 's/^          //' selftest/play.drive
+          ( for i in $(seq 1 40); do sleep 30; powershell -NoProfile -Command "Get-Process | Where-Object { \$_.ProcessName -like 'BLOCK*' } | ForEach-Object { 'mon {0} cpu={1:N1}s ws={2:N0}MB priv={3:N0}MB thr={4}' -f \$_.ProcessName,\$_.CPU,(\$_.WorkingSet64/1MB),(\$_.PrivateMemorySize64/1MB),\$_.Threads.Count }; \$o=Get-CimInstance Win32_OperatingSystem; 'mon free={0:N0}MB' -f (\$o.FreePhysicalMemory/1KB)" || true; wc -c selftest/play.drive.log 2>/dev/null || true; done ) &
+          export PW_CPUPROF="20:70:$(cygpath -w "$PWD/selftest/menu.cpuprofile")"
           timeout 900 "testrun/BLOCK I.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
           cat selftest/play.drive.log || true
+          node src/.github/diag/proftop.mjs selftest/menu.cpuprofile 45 || true
           grep -v "^\[prof\]" selftest/log.txt | tail -300 || true
           grep -q "until ok: document.querySelector('#bigLogo.reveal')" selftest/play.drive.log
           grep -q "until ok: document.getElementById('sb')" selftest/play.drive.log
