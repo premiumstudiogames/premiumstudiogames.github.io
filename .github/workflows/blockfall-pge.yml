@@ -207,6 +207,7 @@ jobs:
           quit
           EOF
           sed -i 's/^          //' selftest/play.drive
+          ( for i in $(seq 1 40); do sleep 30; powershell -NoProfile -Command "Get-Process | Where-Object { \$_.ProcessName -like 'BLOCK*' } | ForEach-Object { 'mon {0} cpu={1:N1}s ws={2:N0}MB priv={3:N0}MB thr={4}' -f \$_.ProcessName,\$_.CPU,(\$_.WorkingSet64/1MB),(\$_.PrivateMemorySize64/1MB),\$_.Threads.Count }; \$o=Get-CimInstance Win32_OperatingSystem; 'mon free={0:N0}MB' -f (\$o.FreePhysicalMemory/1KB)" || true; wc -c selftest/play.drive.log 2>/dev/null || true; done ) &
           timeout 900 "testrun/BLOCK I.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
           cat selftest/play.drive.log || true
           grep -v "^\[prof\]" selftest/log.txt | tail -300 || true
