@@ -1348,6 +1348,7 @@ const RW_ICON={}; for(const w of RLIST) RW_ICON[w[0]]=mcT(w[0]+'#i',rvIcon(w[4])
 const RA_ICON={}; for(const a of RAMMO) RA_ICON[a[0]]=a[1]==='s'?mcT(a[0]+'#i',iconAmmo(a[1],a[2],a[3])):mcT(a[0]+'#i',iconAmmo2(a[1],a[2],a[3]));
 for(const n of Object.keys(RAM2)) RA_ICON[n]=mcT(n+'#i',iconRocket(RAM2[n]));
 const RW_CUSTOM_N=24, RW_CUSTOM_ICON=mcT('سلاح مخصص#i',()=>{ clr(); px(4,12,rgb(0x2c2f33),24,5); px(20,10,rgb(0x2c2f33),6,2); px(8,16,rgb(0x2c2f33),4,9); px(4,12,rgb(0x4a4f56),24,1); px(24,4,rgb(0xe2b52a),6,6); px(26,5,rgb(0x1c1d20),2,4); });
+mcT('x#1',()=>{ clr(); }); mcT('x#2',()=>{ clr(); });
 AC=Math.ceil(Math.sqrt(TILES.length));
 { const maxPx=16384; while(texRes>16&&texRes*AC>maxPx) texRes/=2; }
 const ATLAS32=drawAtlas(32); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32;     // the 32 px atlas is used for icons and average colours
