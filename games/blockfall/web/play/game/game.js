@@ -10032,31 +10032,31 @@ let _tickErrT=0; function tickErr(e){ const n=performance.now(); if(n-_tickErrT>
 // frame profiler: time per system, spikes kept for F3 and tests
 const PROF={cur:{},spikes:[],frames:0,longs:[],worst:0}; const pT=()=>performance.now();
 try{ new PerformanceObserver(l=>{ for(const e of l.getEntries()){ PROF.longs.push([Math.round(e.startTime),Math.round(e.duration)]); if(PROF.longs.length>200) PROF.longs.shift(); } }).observe({entryTypes:['longtask']}); }catch(e){}
-function frame(t){
+function frame(t){ frame.n=(frame.n|0)+1; if(frame.n<4||frame.n%30===0) console.log('[mk] frame',frame.n,state,performance.now()|0);
   requestAnimationFrame(frame); const _F0=pT(), _gap=t-last; PROF.cur={};
   const dt=Math.max(0,Math.min(0.05,(t-last)/1000)); last=t;
   const LIVE=state==='play'||(state==='menu'&&started&&CUR&&(NET.role==='host'||NET.role==='client'));
-  { const _t=pT(); if(LIVE){ try{ update(dt); }catch(e){ tickErr(e); } } PROF.cur['update']=(PROF.cur['update']||0)+pT()-_t; }
+  { const _t=pT(); if(LIVE){ try{ update(dt); }catch(e){ tickErr(e); } } PROF.cur['update']=(PROF.cur['update']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s update',performance.now()|0); }
   { const _t=pT(); if(LIVE&&!busy){ const pd=dt; for(const f of TICKS){ try{ f(pd,dt); }catch(e){ tickErr(e); } } }
-  else if(!started&&!busy){ sheepTick(dt); } PROF.cur['ticks']=(PROF.cur['ticks']||0)+pT()-_t; }
+  else if(!started&&!busy){ sheepTick(dt); } PROF.cur['ticks']=(PROF.cur['ticks']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s ticks',performance.now()|0); }
   try{ netFrame(dt); }catch(e){ tickErr(e); }
   if(mapOpen){ mapT-=dt; if(mapT<=0){ mapT=JM.follow||JM.dirty?0.1:0.5; drawMap(); } }
   else if(!started&&BUB.st!=='trans'){ if(avatar.root.parent!==scene) scene.add(avatar.root); avatar.root.visible=true; fpv.visible=false; avatar.root.position.set(SPX+0.6,topSolid(Math.floor((SPX+0.6)/C),Math.floor((SPZ+1.6)/C))*C,SPZ+1.6); avatar.root.rotation.y=orbit+Math.PI; poseAvatar(avatar,dt,0,false); avatar.armR.rotation.x=-2.6+Math.sin(t/300)*0.35; orbit+=dt*0.07; camera.position.set(SPX+Math.sin(orbit)*30,14,SPZ+Math.cos(orbit)*30); camera.lookAt(SPX,4,SPZ); }
   FRN++; let heavy=false;
   { const _t=pT(); if(state==='play'&&!busy&&!GLOBE.high){ const sx=V?V.pos.x:P.x, sz=V?V.pos.z:P.z; if(isWin()&&(Math.abs(sx-SPX)>1400||Math.abs(sz-SPZ)>1400)) rebase(sx,sz); else if(WK.ok){ if(FRN%4===0) streamChunks(sx,sz,0); wkApplyReady(5); } else if(FRN%2===0){ const n0=loaded.size; if(DEEPQ.length) { runDeep(1); heavy=true; } else { streamChunks(sx,sz,6); heavy=loaded.size!==n0; } } }
-  else if(DEEPQ.length) runDeep(busy?4:1); PROF.cur['chunks']=(PROF.cur['chunks']||0)+pT()-_t; }
-  { const _t=pT(); if(dirty.size&&(!heavy||busy)){ const t0=performance.now(); for(const ch of dirty){ dirty.delete(ch); buildChunk(ch); if(performance.now()-t0>(busy?40:WK.ok?5:7)) break; } } PROF.cur['mesh']=(PROF.cur['mesh']||0)+pT()-_t; }
+  else if(DEEPQ.length) runDeep(busy?4:1); PROF.cur['chunks']=(PROF.cur['chunks']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s chunks',performance.now()|0); }
+  { const _t=pT(); if(dirty.size&&(!heavy||busy)){ const t0=performance.now(); for(const ch of dirty){ dirty.delete(ch); buildChunk(ch); if(performance.now()-t0>(busy?40:WK.ok?5:7)) break; } } PROF.cur['mesh']=(PROF.cur['mesh']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s mesh',performance.now()|0); }
   water.material.uniforms.cam.value.copy(camera.position);
-  { const _t=pT(); wT-=dt; try{ if(wT<=0){ wT=0.12; waterTick(); } if(wDirty.size) flushWater(busy?40:1); }catch(e){ tickErr(e); } PROF.cur['water']=(PROF.cur['water']||0)+pT()-_t; }
+  { const _t=pT(); wT-=dt; try{ if(wT<=0){ wT=0.12; waterTick(); } if(wDirty.size) flushWater(busy?40:1); }catch(e){ tickErr(e); } PROF.cur['water']=(PROF.cur['water']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s water',performance.now()|0); }
   water.position.x=floor.position.x=camera.position.x; water.position.z=floor.position.z=camera.position.z;
   caveT-=dt; if(caveT<=0){ caveT=.3; const cx=Math.floor(camera.position.x/C), cz=Math.floor(camera.position.z/C); caveTg=(state==='play'&&chunkAt(cx,cz)&&camera.position.y<topSolid(cx,cz)*C-3)?1:0; } caveK+=(caveTg-caveK)*Math.min(1,dt*1.5);
   const u=isWaterW(camera.position.x,camera.position.y,camera.position.z)||(camera.position.y<WATER&&!chunkAt(Math.floor(camera.position.x/C),Math.floor(camera.position.z/C)));
   if(u!==under){ under=u; if(u){ scene.background.copy(DEEP); scene.fog.color.copy(DEEP); uni.fogCol.value.copy(DEEP); scene.fog.near=uni.fogNear.value=1; scene.fog.far=uni.fogFar.value=14; } }
   MM.beacon.color.setHex((liftDir||LA)&&(t%400)<200?0xffa21a:0x7a4a10);
   sky.position.copy(camera.position);
-  { const _t=pT(); envTick(state==='play'||!started?dt:0); PROF.cur['env']=(PROF.cur['env']||0)+pT()-_t; }
+  { const _t=pT(); envTick(state==='play'||!started?dt:0); PROF.cur['env']=(PROF.cur['env']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s env',performance.now()|0); }
   sunDisc.position.copy(camera.position).addScaledVector(SUN,150); sunDisc.scale.setScalar(1); try{ globeTick(); globeAfterEnv(); }catch(e){ tickErr(e); } sunDisc.lookAt(camera.position);
-  { const _t=pT(); skyMods(dt); leafTick(dt); handLight(); cbTick(); try{ cityTick(); }catch(e){ console.error(e); } PROF.cur['misc']=(PROF.cur['misc']||0)+pT()-_t; }
+  { const _t=pT(); skyMods(dt); leafTick(dt); handLight(); cbTick(); try{ cityTick(); }catch(e){ console.error(e); } PROF.cur['misc']=(PROF.cur['misc']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s misc',performance.now()|0); }
   clouds.position.set(camera.position.x,isEvent()?240:0,camera.position.z); clouds.children.forEach(c=>{ c.position.x+=dt*0.8; if(c.position.x>120) c.position.x-=240; });
   sky.visible=!under;
   if(settings.shadows!==false){ updateShadowCam(); dl.castShadow=true; } else dl.castShadow=false;
@@ -10066,8 +10066,8 @@ function frame(t){
   else if(bagOpen&&!(NET.on&&false)&&(frame.bagF=(frame.bagF||0)+1)>2){ /* the world is hidden behind the bag: keep the last picture, don't redraw it every frame */ }
   else { if(!bagOpen) frame.bagF=0; uni.uTime.value=t/1000; { const _t=pT(); faceCull(); PROF.cur.cull=(PROF.cur.cull||0)+pT()-_t; } const _r=pT(); renderMain(t); PROF.cur.render=(PROF.cur.render||0)+pT()-_r; }
   if(dl.shadow.map&&uni.uShMap.value!==dl.shadow.map.texture){ uni.uShMap.value=dl.shadow.map.texture; uni.uShM.value=dl.shadow.matrix; uni.uShTex.value=1/dl.shadow.mapSize.x; }
-  { const _t=pT(); renderPreview(dt); PROF.cur['preview']=(PROF.cur['preview']||0)+pT()-_t; }
-  { const _t=pT(); audioTick(dt); smokeUpdate(dt); dockUpdate(dt); doorTick(dt); PROF.cur['audio']=(PROF.cur['audio']||0)+pT()-_t; }
+  { const _t=pT(); renderPreview(dt); PROF.cur['preview']=(PROF.cur['preview']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s preview',performance.now()|0); }
+  { const _t=pT(); audioTick(dt); smokeUpdate(dt); dockUpdate(dt); doorTick(dt); PROF.cur['audio']=(PROF.cur['audio']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s audio',performance.now()|0); }
   { const tot=pT()-_F0, js=tot-(PROF.cur.render||0); PROF.frames++; if(state==='play'&&!busy&&(js>25||_gap>80)){ PROF.spikes.push({t:Math.round(t),gap:Math.round(_gap),js:Math.round(js),...Object.fromEntries(Object.entries(PROF.cur).map(([k,v])=>[k,Math.round(v)]))}); if(PROF.spikes.length>200) PROF.spikes.shift(); } PROF.worst=Math.max(PROF.worst*.995,js); }
 }
 
@@ -10833,6 +10833,7 @@ function diffSync(){ const d=settings.diff||'normal'; document.querySelectorAll(
   sg.querySelectorAll('.dfB').forEach(b=>b.addEventListener('click',()=>{ settings.diff=b.dataset.d; saveSettings(); diffSync(); toast('الصعوبة: '+DIFF[b.dataset.d].n); }));
   applyPR(); gqSync(); diffSync(); }
 
+try{console.log('[mk] L10836',performance.now()|0);}catch(e){}
 // ================= GORE: maximum blood (setting: blood level high / normal / off) =================
 const GORE=()=>settings.gore==null?2:+settings.gore;   // 2 max, 1 normal, 0 off
 const RED=[0x8a0000,0xa00808,0x6a0000,0xc01010,0x500000];
@@ -10890,8 +10891,10 @@ TICKS.push(()=>{ if(GM!=='s'||SV.hp>=30||SV.dead){ if(goreEl.classList.contains(
 { const sg=document.querySelector('.sg[data-g="play"]'); if(sg){ const f=document.createElement('div'); f.className='field'; f.innerHTML='<label>مستوى الدم</label><div class="opts"><button class="chip grB" data-v="2">أعلى مستوى 🩸</button><button class="chip grB" data-v="1">عادي</button><button class="chip grB" data-v="0">بدون دم</button></div><div class="hint">أعلى مستوى: رذاذ ودم على الجدران وبرك تحت الجثث وتقطيع أطراف بالانفجارات وتفجير الرأس بالهيدشوت</div>';
   sg.appendChild(f); const sync=()=>f.querySelectorAll('.grB').forEach(b=>b.classList.toggle('on',+b.dataset.v===GORE())); f.querySelectorAll('.grB').forEach(b=>b.addEventListener('click',()=>{ settings.gore=+b.dataset.v; saveSettings(); sync(); })); sync(); } }
 
+try{console.log('[mk] L10893',performance.now()|0);}catch(e){}
 // ================= CORPSES: stay 20 minutes, carry on the shoulder (F), drag (hold F), throw (fire) =================
 
+try{console.log('[mk] L10895',performance.now()|0);}catch(e){}
 // ================= HUMAN ENEMIES: mercenaries with AK-47, and an armored heavy with a machine gun =================
 ZT.raider={n:'مرتزق',hp:18,spd:1.1,run:3.8,dmg:6,reach:1.3,h:1.85,s:1,see:48,w:0,human:1,gun:'Assault Rifle',rpm:600,burst:[3,6],pause:[.7,1.5],mag:30,reload:2.6,acc:.5,range:[11,24]};
 ZT.heavy={n:'المدرّع',hp:75,spd:.6,run:1.5,dmg:4,reach:1.5,h:2.3,s:1.25,see:50,w:0,human:1,gun:'M249',rpm:650,burst:[8,16],pause:[1.2,2.4],mag:100,reload:5.5,acc:.3,range:[7,18],armor:.65,slam:1};
@@ -11028,6 +11031,7 @@ TICKS.push((pd)=>{ if(GM!=='s'||!started||state!=='play') return; const s=CUR&&C
 { const base=zVoice; zVoice=function(m,kind){ const T=m&&m.zt&&ZT[m.zt]; if(T&&T.human){ if(kind==='hurt'||kind==='attack'){ const pos=s2Place(m.x,m.y+1.5,m.z,30); if(pos) burst({type:'bandpass',freq:m.zt==='heavy'?220:340,q:2,dur:.18,gain:.25}); } return; } return base.apply(this,arguments); }; }
 
 
+try{console.log('[mk] L11031',performance.now()|0);}catch(e){}
 // ================= STORY MODE: "BLOCK I · The Last War" (2998/01/01 → 3001/01/01) =================
 // five chapters · cinematics with letterbox and voiced-style subtitles · allies who follow and fight · places built in the world
 // set pieces: missile salvos, nuclear flashes and mushroom clouds, jets, sirens, an evacuation helicopter · a warlord, "الذيب"
@@ -11598,6 +11602,7 @@ TICKS.push(()=>{ const R=corpseTarget(); if(R&&!CARRY&&state==='play'){ crpHint.
   for(const R of RAGS){ if(R.carry||R.ang<1.4) continue; const p=R.pv.position, d=bodyDir(R), hy=groundAt(p.x+d.x*1.5,p.z+d.z*1.5,p.y+1.2), my=groundAt(p.x+d.x*.8,p.z+d.z*.8,p.y+1.2); const top=Math.max(hy??-1e9,my??-1e9); if(top>p.y+.05&&top<p.y+.9) p.y+=(top-.05-p.y)*.25; } });
 { const base=explode; explode=function(p,type){ const cf=EXCFG[type]||EXCFG.n; for(const R of RAGS){ if(R.carry) continue; const c=corpseCenter(R), dx=c.x-p.x, dz=c.z-p.z, d=Math.hypot(dx,dz,c.y-p.y); if(d<cf.dmgR*1.4){ const f=(1-d/(cf.dmgR*1.4))*9; R.vx+=dx/(d||1)*f; R.vz+=dz/(d||1)*f; R.vy+=f*.9; R.spin+=(Math.random()-.5)*f; R.angV+=(Math.random()-.5)*f; R.bounced=0; R.t=Math.min(R.t,1); } } return base.apply(this,arguments); }; }
 
+try{console.log('[mk] L11601',performance.now()|0);}catch(e){}
 // ================= EFFORTLESS BUILDING: hold right-click to build a wall / floor / box, hold left-click to clear one =================
 // hold right click (or L2/LT) on a surface with a block in hand → that spot is the first corner; aim at the second corner and let go → it is filled
 // hold left click (or R2/RT) on a block → first corner; aim and let go → everything in between is broken (in survival hold Shift too)
@@ -11663,6 +11668,7 @@ addEventListener('keydown',e=>{ if(EB.mode&&e.code==='Escape'){ ebCancel(); toas
 
 
 
+try{console.log('[mk] L11666',performance.now()|0);}catch(e){}
 // ================= SERVERS (game side) =================
 // A server started from the launcher opens here in "server mode": its world comes from the cloud, it hosts with the
 // server's fixed code, checks the team list and bans, reports who is playing, and hands its world back to be saved.
@@ -11717,6 +11723,7 @@ async function srvBrowse(){ const L=$('#sList'), T=SRV_T(); if(!L) return;
       d.querySelector('button').onclick=()=>{ if(s.online) netJoin(s.code,''); }; L.appendChild(d); } };
   $('#sQ').oninput=draw; draw(); }
 
+try{console.log('[mk] L11720',performance.now()|0);}catch(e){}
 // ================= ELECTRICITY: wires =================
 // A wire is a 5×5 cm black cable you stretch from point to point: press on a surface, drag, let go. It runs straight along
 // the surface and turns corners neatly (it never cuts through the air diagonally). Each free end shows the four coloured cores.
@@ -11825,6 +11832,7 @@ addEventListener('keydown',e=>{ if(!WD.a) return; if(e.code==='Escape'){ wireCan
 
 
 
+try{console.log('[mk] L11828',performance.now()|0);}catch(e){}
 // ================= THE JINN: a floating shape of dark smoke with ember eyes =================
 // It only walks the night. It drifts a little above the ground on a twisting tail of smoke, is barely visible until it
 // notices you, then thickens, whispers, and sometimes vanishes in a puff and appears right behind you. Sunlight ends it.
@@ -11891,6 +11899,7 @@ function jinnTick(m,dt){ const t=performance.now()/1000;
 
 
 
+try{console.log('[mk] L11894',performance.now()|0);}catch(e){}
 // ================= CREATURES IN 512 =================
 // Every creature texture is drawn at 512×512: the 16-px design is the layout, painted soft, then given fine grain,
 // fabric weave on clothes, mottled skin and shaded edges. Shared detail layers are made once; each texture once.
@@ -11917,6 +11926,7 @@ function mobHi(t,kind){ if(!t||window.__HL||t.userData.hi) return t; try{ t.imag
 { const base=humanFace; humanFace=function(){ return mobHi(base.apply(this,arguments),'face'); }; }
 mobHi(mobGrain(),'grain');   // animals, villagers and everything else built from plain coloured boxes share this one
 
+try{console.log('[mk] L11920',performance.now()|0);}catch(e){}
 // ================= FEMALES: every kind has a female =================
 // Natural spawns are half and half (zombies, the jinn, villagers, sheep); the story's soldiers stay as written unless you
 // use their female egg. Females get long hair, a slimmer build and (zombies) a skirt; the ewe has no horns.
@@ -11948,6 +11958,7 @@ function femHumanoid(md,zt){ const T=ZT[zt]||{}, hb=md.hb, hs=hb&&hb.geometry.pa
 { const base=spawnZombie; spawnZombie=function(zt){ const m=base.apply(this,arguments); if(m&&m.fem&&FEM_NAMES[zt]) m.nm=FEM_NAMES[zt]; return m; }; }
 
 
+try{console.log('[mk] L11951',performance.now()|0);}catch(e){}
 // ================= 64-PIXEL CREATURES: every creature (and your own character) is painted at 64×64 per face =================
 // Zombies and soldiers get full 64-px paintings (skin with rot and veins, faces with real eyes and teeth, torn and
 // bloody clothes, camo blobs). Everything with a plain colour (animals, villagers, your character, gear) gets a
@@ -12058,6 +12069,7 @@ for(const h of [...HAIRS,0x3a2414,0x1e1612,0x6a4024]) DET_BY_COLOR.set(h,'hair')
   ghTex.minFilter=THREE.LinearMipmapLinearFilter; ghTex.generateMipmaps=true; ghTex.needsUpdate=true; }
 try{ if(typeof avatar!=='undefined'&&avatar) rebuildAvatar(true); }catch(e){ console.warn('avatar 64',e); }
 
+try{console.log('[mk] L12061',performance.now()|0);}catch(e){}
 // ================= DEVELOPER EDITION: skin editor (Minecraft-style) + creature stats =================
 // Every box of a creature (and of your character) has six faces, each a 64×64 picture. In the developer edition you
 // can paint those pixels straight on the 3D model or on a big 2D grid, then save. Saved skins are used for every
@@ -12272,6 +12284,7 @@ function statOpen(){ if(!IS_DEV()) return; let el=document.getElementById('stEd'
     b1.addEventListener('click',()=>{ if(busy||!IS_DEV()) return; skOpen(); }); b2.addEventListener('click',()=>{ if(busy||!IS_DEV()) return; statOpen(); }); } }
 { const base=boardSpec; boardSpec=function(id){ if(id==='#pDev'){ const W=innerWidth; return {stop:'top',w:200,h:156,cx:W-16-100,cy:14+78}; } return base.apply(this,arguments); }; }
 
+try{console.log('[mk] L12275',performance.now()|0);}catch(e){}
 // ================= middle click: pick the block you're looking at into your hand (like Minecraft) =================
 function pickBlock(){ if(state!=='play'||!hit||hit.veh||V) return; const b=hitBlock(hit); if(!b) return; let m=baseOf(b.m); if(!MATS[m]) m=b.m; if(!MATS[m]) return;
   const si=SIZES.indexOf(b.s); if(si>=0&&si!==sizeI) selectSize(si);              // same size too
@@ -12282,6 +12295,7 @@ function pickBlock(){ if(state!=='play'||!hit||hit.veh||V) return; const b=hitBl
 { const base=mouseBtnDown; mouseBtnDown=function(b){ if(b===1&&!REM){ pickBlock(); return; } return base.apply(this,arguments); }; }
 touchEl.addEventListener('mousedown',e=>{ if(e.button===1) e.preventDefault(); });   // no auto-scroll on the middle button
 
+try{console.log('[mk] L12285',performance.now()|0);}catch(e){}
 // ================= STANDING ON VEHICLES: no more getting stuck on top of them =================
 // A vehicle's top is found exactly (feet rest on it, not on the 20 cm block grid), a player who ends up a little inside
 // one is lifted out, a vehicle you stand on carries you with it, and getting out puts you beside it on the ground.
@@ -12298,6 +12312,7 @@ function vehTopUnder(x,y,z,up,down){ let best=null; for(const v of vehicles){ if
       if(g===null||Math.abs(g-v.pos.y)>2.5) continue; if(pHits(x,g+.01,z)||entHits(x-PW,g+.01,z-PW,x+PW,g+PH,z+PW,null)) continue; P.x=x; P.y=g+.01; P.z=z; smoothY=P.y; break; }
     return r; }; }
 
+try{console.log('[mk] L12301',performance.now()|0);}catch(e){}
 // ================= BOATS: build a hull on the water, put a helm on it, right-click the helm =================
 const HELM=MCI('دفة قارب'); window.__HELMID=HELM; FIXED_SIZE[HELM]=5;
 window.__helmModel=(piv,b,res)=>{ const W=new THREE.MeshPhongMaterial({color:0x8a5428,shininess:35,specular:0x3a2412}), D=new THREE.MeshPhongMaterial({color:0x4e2c12,shininess:25}), Br=new THREE.MeshPhongMaterial({color:0xd0a040,shininess:110,specular:0xfff0b0}), Gl=new THREE.MeshPhongMaterial({color:0x9ad8f0,shininess:120,transparent:true,opacity:.6});
@@ -12442,6 +12457,7 @@ function boatPhys(v,dt,ctl){ const t=performance.now()/1000, c=Math.cos(v.yaw), 
       toast(v.jetN>0&&!(bp.hp>0)?'⛵ قارب نفاث · W قدام · A و D للدفة':bp.hp>0?`⛵ قارب · ${Math.round(bp.tot)} حصان (${Math.round(bp.hp)} توصل للمروحة) · W قدام · S ورا · A و D للدفة`:bp.engs?(bp.noGear?'⚙️ ركّب «جير قارب» على المحرك (مكان القير)':bp.noProp?'⚙️ ركّب «مروحة قارب» على جير القارب':'🔋 ركّب «بطارية محرك» على المحرك (المكان الأخضر)'):'⛵ القارب يحتاج محرك سيارة تركّب عليه: «بطارية محرك» و«جير قارب» وعلى الجير «مروحة قارب» (أو محرك نفاث عليه بطارية)'); } return r; }; }
 try{ const I=INGOT, PL=7; RECIPES.push(R_(HELM,1,{[PL]:8,[I]:1},'c')); for(const [n,o] of BPROPS) RECIPES.push(R_(MCI(n),1,{[I]:o.n*2},'c')); RECIPES.push(R_(BGEAR,1,{[I]:6},'c')); RECIPES.push(R_(MCI('بطارية محرك'),1,{[I]:2,[MCI('سبيكة نحاس')]:3},'c')); RECIPES.push(R_(MCI('محرك نفاث'),1,{[I]:14,[MCI('سبيكة نحاس')]:6},'c')); }catch(e){}
 
+try{console.log('[mk] L12445',performance.now()|0);}catch(e){}
 // ================= THE OCEAN EVENT: endless sea, drifting barrels, build from nothing =================
 // Survival on open water: you start on a 2×2 raft. Barrels, crates and floating wood drift past; right-click them
 // (or swim into them) to take what's inside, then build your base out over the water, then cities, then boats.
@@ -12504,6 +12520,7 @@ function seaThumb(){ const c=document.createElement('canvas'); c.width=150; c.he
     return [v.pos.x+lx*c+lz*s,v.pos.y+st.y*C,v.pos.z-lx*s+lz*c]; }; }
 
 
+try{console.log('[mk] L12507',performance.now()|0);}catch(e){}
 // ================= THE DRAGON PORTAL =================
 // ground below a point, looking much further down than groundAt (which only looks 2 m)
 function gAt(x,z,fromY,depth=60){ for(let k=0;k*2<depth;k++){ const g=groundAt(x,z,fromY-k*2); if(g!==null) return g; } return null; }
@@ -12663,6 +12680,7 @@ try{ const cat=CATS.find(c=>c[0]==='الموارد'); if(cat) cat[1].push(CRYS,S
     if(!under&&caveK<.01){ scene.background.copy(hor); scene.fog.color.copy(hor); uni.fogCol.value.copy(hor); scene.fog.near=uni.fogNear.value=25; scene.fog.far=uni.fogFar.value=Math.min(scene.fog.far,170); } return r; }; }
 { const base=zombieSpawner; zombieSpawner=function(){ if(GENV==='dragon') return; return base.apply(this,arguments); }; }
 
+try{console.log('[mk] L12666',performance.now()|0);}catch(e){}
 // ================= THE THREE-HEADED DRAGON =================
 // Huge and black, with wings, arms and legs. Walks on four, rears up and walks on two to breathe fire. Three heads,
 // each its own: the king with two great horns, the broken one with a snapped horn and a scar, the thorned one with a
@@ -12856,6 +12874,7 @@ TICKS.push((pd,dt)=>{ if(DRG) drgTick(Math.min(.05,pd));
   // the dragon's land: it waits in the arena until it is beaten
   if(started&&CUR&&GENV==='dragon'&&!DRG&&!drgDead()&&chunkAt(Math.floor(SPX/C),Math.floor((SPZ-45)/C))&&gAt(SPX,SPZ-45,40)!==null) spawnDragon(SPX,SPZ-45,false,false); });
 
+try{console.log('[mk] L12859',performance.now()|0);}catch(e){}
 // ================= PATHFINDING: creatures find their way around walls, up steps and down drops =================
 // Our own A* over a half-metre grid. Each node is a spot a creature can stand: ground under it, room for its body
 // above it, a step up it can jump (≤1.2 m) or a drop it will take (≤3 m). Water costs more. A search stops after a set
@@ -12902,6 +12921,7 @@ function pfSteer(m,tx,ty,tz){ const d=Math.hypot(tx-m.x,tz-m.z), dy=ty-m.y; cons
   return p[st.i]; }
 
 
+try{console.log('[mk] L12905',performance.now()|0);}catch(e){}
 // ================= TEARDOWN-STYLE LIGHTING: the world as a voxel volume, light found by marching rays through it =========
 // Our own implementation of the approach: a 3D texture holds a coarse copy of the world around you (40 cm voxels,
 // 64 × 32 × 64 m, filtered so its edges are soft). Every lit pixel marches short rays through it: one toward the sun for
@@ -13062,6 +13082,7 @@ ppComp.uniforms.gr={value:null}; ppComp.uniforms.gk={value:0};
   f=f.replace('  if(td>0.5){ float al=','  if(gk>0.5) c+=texture2D(gr,vUv).rgb*vec3(1.0,.86,.62)*0.9;\n  if(td>0.5){ float al=');
   if(f!==fs&&f.includes('texture2D(gr,vUv)')){ ppComp.fragmentShader=f; ppComp.needsUpdate=true; } else console.warn('godrays hook'); }
 
+try{console.log('[mk] L13065',performance.now()|0);}catch(e){}
 // ================= FAR LAND: past the full-block chunks, out to the chosen view distance (up to 32 chunks), the land is drawn as light height patches =================
 // Each far chunk is one 16 × 16 m sheet sampled every 2 m from the same terrain the world is generated from (hills, mountains, beaches, sea, biome colours).
 // It never holds blocks: when you walk closer the real chunk loads and its sheet hides. Shared edge samples, so neighbouring sheets meet without cracks.
@@ -13095,6 +13116,7 @@ TICKS.push((pd,dt)=>{ if(!farOn()){ if(FAR.m.size&&(!started||isEvent()||isWin()
     FAR.q.sort((a,b)=>a[0]-b[0]); }
   const t0=performance.now(); while(FAR.q.length&&performance.now()-t0<(busy?20:3)){ const [,cx,cz,key]=FAR.q.shift(); if(FAR.m.has(key)) continue; FAR.m.set(key,farPatch(cx,cz)); } });
 window.__far=FAR;
+try{console.log('[mk] L13098',performance.now()|0);}catch(e){}
 // ================= JOINTS: knees and elbows for every creature =================
 // Each leg and arm is cut at its middle into an upper and a lower part with a hinge between them. The lower part then follows the limb's own motion:
 // a knee folds while its leg swings forward (the foot lifts and clears the ground) and straightens as the foot comes down; elbows keep a soft bend that
@@ -13131,6 +13153,7 @@ TICKS.push((pd,dt)=>{ if(!dt) return;
   for(const R of RAGS){ if(!R.limbs) continue; for(const Lm of R.limbs){ const K=Lm.o&&Lm.o.userData&&Lm.o.userData.K; if(!K) continue;
     const rest=Lm.o.userData.jk==='leg'?(R.carry==='shoulder'?-.75:-.3):(R.carry==='shoulder'?.35:.25);
     K.rotation.x+=(rest-K.rotation.x)*Math.min(1,dt*6); } } });
+try{console.log('[mk] L13134',performance.now()|0);}catch(e){}
 // ================= TROPHIES: 100 trophies + the platinum (earned by getting all 100) =================
 // Every trophy comes from something you actually do in the game; progress lives in STATS (saved in qitaa-settings, so it follows your account),
 // earned trophies in settings.tro {id: time}. The launcher reads the same list and puts them on the Premium Games account.
@@ -13324,6 +13347,7 @@ function troRender(){ const box=$('#troList'); if(!box) return; const n=troCount
   const b=document.createElement('button'); b.id='mTro'; b.className='btn'; b.textContent='التروفيات'; $('#mTop').before(b);
   b.addEventListener('click',()=>{ show('#pTro'); troRender(); }); }
 window.__tro={TRO,check:troCheck,count:troCount,pop:troPop};
+try{console.log('[mk] L13327',performance.now()|0);}catch(e){}
 // ================= DEVELOPER: PROJECTS — sculpt creatures in 1/64 m cubes, paint blocks pixel by pixel =================
 // A creature project turns every part of the creature (body, head, each leg and arm …) into small cubes of 1/64 m that keep the
 // colours of its skin. In the editor you carve, add and paint cubes and make any part bigger or smaller; once saved, every
@@ -13443,6 +13467,7 @@ function partName(md,g,i){ if(g===md.g) return 'الجسم'; if(g===md.head) ret
   const A=jArr(md.arms), ai=A.indexOf(g); if(ai>=0) return ai===0?'اليد اليسار':ai===1?'اليد اليمين':'يد '+(ai+1);
   if(g.parent&&A.includes(g.parent)) return 'الساعد'; return 'جزء '+(i+1); }
 
+try{console.log('[mk] L13446',performance.now()|0);}catch(e){}
 // ================= THE WORKSHOP: edit a project like you play — fly as a head (spectator), break and build its cubes =================
 // The project is blown up around you so every 1/64 cube is the size of a block: left click breaks, right click builds, F paints,
 // Q picks a colour, 1-9 / wheel choose a colour from the bar, Z/X brush size, M mirror, Esc for the parts, sizes, save and exit.
@@ -13703,6 +13728,7 @@ function wsClose(force){ const E=PRE; if(!E) return; if(!force&&E.dirty&&!confir
   try{ E.R.dispose(); E.R.forceContextLoss&&E.R.forceContextLoss(); }catch(e){} E.el.remove(); PRE=null; }
 const dgOpen=id=>wsOpen({kind:'dun',id}), prOpen=type=>wsOpen({kind:'mob',type}), blOpen=m=>{ if(MATS[m]&&MATS[m].k===0&&MATS[m].t) wsOpen({kind:'block',m}); };
 
+try{console.log('[mk] L13706',performance.now()|0);}catch(e){}
 // ================= CARVED BLOCKS IN THE WORLD: a block with a project is drawn with its real 3D shape =================
 // For walking, building and collisions it stays the same full block; what you built outside its bounds is only its look.
 // Its shape is one light model per kind (faces of the same shape merged, the colours painted on a small picture), and every
@@ -13765,6 +13791,7 @@ TICKS.push(pd=>{ if(!started||!SCULPT_M||!SCULPT_M.size) return; SKN.t-=pd; if(S
       for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nb=chunkAt(ch.x0+dx*CS,ch.z0+dz*CS); if(nb) touch.add(nb); } } }
   for(const ch of touch){ if(!ch.loaded) continue; skSol(ch); dirty.add(ch); } });
 try{ sculptLoad(); }catch(e){ console.warn('sculpt',e); }
+try{console.log('[mk] L13768',performance.now()|0);}catch(e){}
 // ================= STEVE: the main character at his new size (cm, width × depth × height) =================
 // head 50×50×50 · body 50×25×75 · each arm 25×25×75 · each leg 25×25×75 · 200 cm in all. His look (colours, hair, hats, outfits) is
 // kept and fitted to these sizes; a Steve project (المطور ← المشاريع ← ستيف) then sculpts him like any creature.
@@ -13784,6 +13811,7 @@ function steveFit(r){ if(!r||!r.root) return r;
     return r; }; }
 // the character was built while the game was starting, before this: build him again at his new size (and the menu's copy too)
 try{ rebuildAvatar(false); }catch(e){ try{ rebuildAvatar(true); }catch(_){} }
+try{console.log('[mk] L13787',performance.now()|0);}catch(e){}
 // ================= DUNGEONS: 10 places to raid around the world (+ the Stargate, which is a dungeon too) =================
 // Each dungeon is built from real game blocks, always in the same spot of a world (away from where you start and from the
 // Stargate), guarded by its own enemies with a boss at the end; its chests are filled once. Kill the boss and it is cleared.
@@ -14113,6 +14141,7 @@ window.__dg={DGE,dgEditOpen,dgEditCapture,DGN_DEF,get DGD(){ return DGD; },dgSit
 try{ oreRefresh(); }catch(e){ console.warn('ores',e); }
 try{ dgLoad(); }catch(e){ console.warn('dungeons',e); }
 
+try{console.log('[mk] L14116',performance.now()|0);}catch(e){}
 // ================= THE DEVELOPERS' LIBRARY: your edits, inventions, other developers' projects, working together =================
 // «المكتبة» (developer menu): every project you changed or made (creatures, blocks, dungeons, inventions) in one list; each can be
 // kept in the cloud (it follows your account), shared with developers you name (they can open, change and upload it), or made
@@ -14329,6 +14358,7 @@ function libWire(){ const mb=$('#mLib'); if(!mb||mb.dataset.w) return; mb.datase
 try{ libWire(); libBanner(); }catch(e){ console.warn('library',e); }
 window.__lib={wscLocal,wscPack,libLocal,libData,libApply,libUpload,libDownload,tryStart,tryStop,wscHost,wscJoin,wscRecv,WSC,newLoad,libDraw,get LIB_TAB(){ return LIB_TAB; },set LIB_TAB(v){ LIB_TAB=v; }};
 
+try{console.log('[mk] L14332',performance.now()|0);}catch(e){}
 // ================= the developer menu: «المطور» at the bottom-right corner opens its own menu =================
 let PR_TAB='mob';
 function prListDraw(){ const box=$('#prList'); if(!box) return; const P=devLoad(PROJ_LS), T=devLoad(BLK_LS);
@@ -14366,6 +14396,7 @@ function prListDraw(){ const box=$('#prList'); if(!box) return; const P=devLoad(
 { const base=devExport; devExport=function(){ const _s=JSON.stringify; let hooked=false; JSON.stringify=function(o){ if(!hooked&&o&&o.kind==='dev-edits'){ hooked=true; o.projects=devLoad(PROJ_LS); o.tiles=devLoad(TILE_LS); o.blocks=devLoad(BLK_LS); o.dungeons=devLoad(DGN_LS); o.gen=devLoad(GEN_LS); } return _s.apply(this,arguments); }; try{ return base.apply(this,arguments); } finally{ JSON.stringify=_s; } }; }
 { const base=devImport; devImport=function(file,done){ const rd=new FileReader(); rd.onload=()=>{ try{ const o=JSON.parse(rd.result); if(o&&o.kind==='dev-edits'){ if(o.projects) localStorage.setItem(PROJ_LS,JSON.stringify(Object.assign(devLoad(PROJ_LS),o.projects))); if(o.gen){ localStorage.setItem(GEN_LS,JSON.stringify(o.gen)); try{ oreRefresh(); dgSiteC.clear(); }catch(e){} } if(o.dungeons){ localStorage.setItem(DGN_LS,JSON.stringify(Object.assign(devLoad(DGN_LS),o.dungeons))); try{ dgLoad(); }catch(e){} } if(o.tiles) localStorage.setItem(TILE_LS,JSON.stringify(Object.assign(devLoad(TILE_LS),o.tiles))); if(o.blocks) localStorage.setItem(BLK_LS,JSON.stringify(Object.assign(devLoad(BLK_LS),o.blocks))); } }catch(e){} }; rd.readAsText(file); return base.apply(this,arguments); }; }
 window.__proj={prOpen,wsSave,wsClose,wsOpen,blOpen,projApply,voxelize,voxPack,voxUnpack,partsOf,PRJ,get PRE(){ return PRE; },projsRefresh,projRefresh,PROJS:()=>PROJS};
+try{console.log('[mk] L14369',performance.now()|0);}catch(e){}
 // ================= THE DEVELOPER HUB: «المطور» opens its own editor screen (like Unreal Engine's), rolling down like a garage door =================
 // Top bar · a side list of sections (projects, the library, tools) · a content browser of tiles · a details panel for the picked item.
 { const css=document.createElement('style'); css.textContent=`
@@ -14468,6 +14499,7 @@ document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('#m
 { const base=dgEditOpen; dgEditOpen=function(){ closeHub(true); return base.apply(this,arguments); }; }
 window.__hub={openHub,closeHub,hubDraw,HUB};
 
+try{console.log('[mk] L14471',performance.now()|0);}catch(e){}
 // ================= EVENTS IN THE DEVELOPER HUB: their name, description, mode, what happens in them, and their buildings =================
 // «الفعاليات»: every event can be renamed and re-described, set to creative or survival, and changed inside:
 //  · جراند الحياة الواقعية: the city's buildings — design your own buildings (built in the game like a dungeon), and how many
@@ -14593,6 +14625,7 @@ LIB_KINDS.event='جزيرة';
 { const base=devImport; devImport=function(file,done){ const rd=new FileReader(); rd.onload=()=>{ try{ const o=JSON.parse(rd.result); if(o&&o.kind==='dev-edits'){ if(o.events) lsPut(EV_LS,Object.assign(devLoad(EV_LS),o.events)); if(o.buildings) lsPut(BLD_LS,Object.assign(bldAll(),o.buildings)); evApply(); } }catch(e){} base.call(this,file,done); }; rd.readAsText(file); }; }
 window.__ev={evApply,evSet,bldStarter,bldBlocks,EV_BASE,LOOT};
 
+try{console.log('[mk] L14596',performance.now()|0);}catch(e){}
 // ================= THE STORY IN THE DEVELOPER HUB: chapters, their steps and their scenes =================
 // «القصة»: add, remove and reorder chapters (the story is as long as you make it); per chapter its title, date, line, weather
 // and places; per step what the player must do (gather, kill, go somewhere, hold out, build, drive, a talk) and its numbers;
@@ -14712,6 +14745,7 @@ LIB_KINDS.story='القصة';
 { const base=devImport; devImport=function(file,done){ const rd=new FileReader(); rd.onload=()=>{ try{ const o=JSON.parse(rd.result); if(o&&o.kind==='dev-edits'&&o.story){ lsPut(STORY_LS,o.story); storyApply(); } }catch(e){} base.call(this,file,done); }; rd.readAsText(file); }; }
 window.__storyEd={storyApply,storyDefault,stDraft,get CH(){ return CHAPTERS; }};
 
+try{console.log('[mk] L14715',performance.now()|0);}catch(e){}
 // ================= VEHICLES IN THE DEVELOPER HUB: rename them, price them, design them, invent new ones =================
 // «🚗 المركبات» in the projects: every vehicle the game has (the roadster, the pick-up, the trains and their wagons) and the
 // ones developers invented. Each one: its name, its price in the shop, and its design, built in the editing world with the
@@ -14830,6 +14864,7 @@ LIB_KINDS.veh='مركبة'; LIB_KINDS.newveh='مركبة مخترعة';
 { const base=devImport; devImport=function(file,done){ const rd=new FileReader(); rd.onload=()=>{ try{ const o=JSON.parse(rd.result); if(o&&o.kind==='dev-edits'&&o.vehicles){ lsPut(VEH_LS,Object.assign(devLoad(VEH_LS),o.vehicles)); vehApply(); } }catch(e){} base.call(this,file,done); }; rd.readAsText(file); }; }
 window.__veh={VEHD,VEHR,vehApply,VEH_FAM,VEH_LS};
 
+try{console.log('[mk] L14833',performance.now()|0);}catch(e){}
 // ================= THE MAIN GAME GETS THE DEVELOPERS' WORK: «النسخة الأساسية» =================
 // A developer presses «انشر للنسخة الأساسية»: everything edited (creatures, blocks, dungeons, spawning, inventions, events,
 // buildings, the story, skins, stats, the menu background) goes to the cloud as the official edits. Every copy of the game
@@ -14885,6 +14920,7 @@ function hubOfficial(C2,D){ const mine=offMine();
   const base=hubDraw; hubDraw=function(){ if(HUB.sec!=='off'){ const r=base.apply(this,arguments); add(); return r; } add(); const el=hubEl(); el.querySelectorAll('.dhSide [data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s==='off')); hubOfficial(el.querySelector('.dhCont'),el.querySelector('.dhDet')); $('#devHub .dhS1').textContent=OFFICIAL.rev?'النسخة الأساسية رقم '+OFFICIAL.rev:''; }; }
 window.__off={OFFICIAL,offBundle,offMine,offUse,offFetch};
 
+try{console.log('[mk] L14888',performance.now()|0);}catch(e){}
 // ================= THE STARGATE AS A RIFT: walk in, walk out, no loading =================
 // An open stargate holds a sphere of the other world over its opening: you see the real land of the far side inside it
 // (its ground, its gate, its sky) and around it your own world. Walk into the sphere and you are there: the far world
@@ -15024,6 +15060,7 @@ function bubTick(dt){ const U=uni;
 { const base=renderMain; renderMain=function(t){ const n=performance.now(), dt=Math.min(.05,Math.max(0,(n-(BUB.last||n))/1000)); BUB.last=n; try{ bubTick(dt); bubFlyTick(dt); }catch(e){ console.warn('rift',e); } return base.apply(this,arguments); }; }
 window.__bub={BUB,bubPrep,bubCross,bubShape,bubOther};
 
+try{console.log('[mk] L15027',performance.now()|0);}catch(e){}
 // ================= ONLINE: vehicles everyone can see =================
 // Every vehicle has a network id. Its shape (blocks) is sent whenever it is made, changed or broken ('vf' / 'vx'),
 // and whoever drives it streams its position 10× a second ('vp'); the others follow that smoothly instead of simulating it.
@@ -15058,6 +15095,7 @@ TICKS.push((pd,dt)=>{ if(!NET.on||!started) { VDIRTY.clear(); return; }
   vSendT-=dt; if(V&&V.nid&&vSendT<=0){ vSendT=.1; const d={t:'vp',n:V.nid,p:[+(V.pos.x+jmOX()).toFixed(3),+V.pos.y.toFixed(3),+(V.pos.z+jmOZ()).toFixed(3),+V.yaw.toFixed(4),+(V.tx||0).toFixed(4),+(V.tz||0).toFixed(4),+(V.sp||0).toFixed(2),+(V.steer||0).toFixed(3),+((V.rY||V.pos.y)-V.pos.y).toFixed(3),V.on?1:0]};
     if(NET.role==='host') netAll(d); else netSend(0,d); } });
 
+try{console.log('[mk] L15061',performance.now()|0);}catch(e){}
 // ================= ELECTRICITY: devices, ports and the power network =================
 // Every electrical device has ports: outputs (green nubs) and inputs (orange nubs). A cable laid from an output to an
 // input links them. Power is counted in watts and flows output → input; the network is evaluated 5 times a second.
@@ -15521,6 +15559,7 @@ function elIcons(){ if(window.__HL) return; let R=null; try{ R=new THREE.WebGLRe
   try{ ATLAS32.cv.toBlob(bl=>{ if(!bl) return; const u=URL.createObjectURL(bl); const im=new Image(); im.onload=()=>document.documentElement.style.setProperty('--atlas',`url(${u})`); im.src=u; }); }catch(e){} }
 setTimeout(()=>{ try{ elIcons(); }catch(e){ console.warn('elIcons',e); } },50);
 
+try{console.log('[mk] L15524',performance.now()|0);}catch(e){}
 // ================= صانع المودات: players make mods (like ARK's), play with them, and share them on Premium Games =================
 // A mod is data, never code: game rules (speed, jump, gravity, hunger and thirst, damage, day length, mining), block textures
 // painted pixel by pixel, and a starting bag for survival. Your mods (bf-mods-mine) and the ones you installed (bf-mods-net)
@@ -15672,6 +15711,7 @@ var DEVOWN=false;
   b.addEventListener('click',()=>{ if(busy||!T||!DEVOWN) return; b.disabled=true; b.textContent='جارٍ إعادة تشغيل اللعبة…';
     Promise.resolve(T(!IS_DEV())).then(()=>{ try{ saveSettings(); }catch(e){} setTimeout(()=>location.reload(),150); }).catch(()=>{ b.disabled=false; }); }); }
 
+try{console.log('[mk] L15675',performance.now()|0);}catch(e){}
 // ================= chests like Minecraft: a small chest (27 squares) and a big chest (54, 2 m wide) =================
 var CH={N:27,id:0}; const CHL=new Set();
 const BOOKICO='<svg viewBox="0 0 8 8" width="22" height="22" shape-rendering="crispEdges" aria-hidden="true"><path fill="#6b3a1e" d="M1 1h6v6H1z"/><path fill="#e9e2cf" d="M2 2h4v1H2zM2 4h4v1H2z"/><path fill="#3d1f0e" d="M1 1h1v6H1z"/></svg>';
@@ -15712,6 +15752,7 @@ function chestLidTick(dt){ if(!CHL.size) return; for(const id of [...CHL]){ cons
     if(!want&&md.lidA<0.005){ md.lidA=0; md.lid.rotation.x=0; CHL.delete(id); } } }
 { const base=doorTick; doorTick=function(dt){ base.apply(this,arguments); try{ chestLidTick(dt); }catch(e){} }; }
 for(const c of CATS){ const i=c[1].indexOf(CHEST); if(i>=0&&!c[1].includes(CHESTB)) c[1].splice(i+1,0,CHESTB); }
+try{console.log('[mk] L15715',performance.now()|0);}catch(e){}
 // ================= the weapons bench: make weapons, their ammunition and attachments; pick a weapon and adjust it =================
 // It is made at the crafting table (iron on top, the crafting table in the middle, planks for legs).
 function gunBenchBaked(){ if(gunBenchBaked.g) return gunBenchBaked.g; return gunBenchBaked.g=bake(g=>{
@@ -15754,6 +15795,7 @@ function gbModify(m,i){ if(i<0){ i=HOT.findIndex((x,k)=>!x&&k<9); if(i<0) i=sel=
   closeStation(); setTimeout(()=>{ if(GUN.def) smithOpen(); else toast('امسك السلاح عشان تعدله'); },80); }
 { for(const c of CATS){ const i=c[1].indexOf(CRAFT); if(i>=0&&!c[1].includes(GUNB)) c[1].splice(i+1,0,GUNB); } }
 
+try{console.log('[mk] L15757',performance.now()|0);}catch(e){}
 // ================= cubes on a wedge's slope: a full block put on the sloped face lies on it, turned with the wedge =================
 // shape 20 lives in the cell above the wedge (in the wedge's own frame), 21 in front of it; drawn flush on the slope
 function wedgeL2W(r,v){ let [X,Y,Z]=v; const tlt=r>>2; if(tlt===1){ Y=-Y; X=-X; } else if(tlt===2){ const t=Y; Y=-Z; Z=t; } for(let i=0;i<(r&3);i++){ const t=X; X=Z; Z=-t; } return [Math.round(X),Math.round(Y),Math.round(Z)]; }
@@ -15765,6 +15807,7 @@ function tiltPlace(wb,m){ const r=wb.r||0, s=wb.s, n=hit.n; let ln=null;
     pl.forEach(id=>removeBlock(id)); addBlock(x,y,z,s,m,true,{r,sh}); flushDirty(); snd.place(s,m); return true; }
   toast('ما فيه مكان للقطعة على الميلان'); return true; }
 
+try{console.log('[mk] L15768',performance.now()|0);}catch(e){}
 // ================= smoke grenade: throw it (right click), it pops after a moment and a thick cloud stands for a while;
 // bullets that pass through it punch a tunnel in the smoke that slowly fills back in =================
 const SMK={nades:[],clouds:[],tex:null};
@@ -15822,6 +15865,7 @@ function smkBlocks(ax,ay,az,bx,by,bz){ for(const c of SMK.clouds){ if(c.t<2||c.t
     for(let k=1;k<12;k++){ const t=k/12, x=ax+(bx-ax)*t, y=ay+(by-ay)*t, z=az+(bz-az)*t, dx=(x-c.p.x)/R, dy=(y-c.p.y-.2)/H, dz=(z-c.p.z)/R; if(dy>-.1&&dx*dx+dy*dy+dz*dz<1) return true; } } return false; }
 { const base=zLOS; zLOS=function(m){ if(SMK.clouds.length&&smkBlocks(m.x,m.y+1.5,m.z,P.x,P.y+1.5,P.z)){ m.losT=.5; return false; } return base.apply(this,arguments); }; }
 
+try{console.log('[mk] L15825',performance.now()|0);}catch(e){}
 // ================= THE START SCREEN: play · versions · servers · news =================
 // It opens when the game starts (over the main menu), and from the main menu's «السيرفرات والإصدارات».
 // Versions: picking one closes the game, Premium Games puts that version in and opens it. Servers: your servers, made and run
@@ -15987,6 +16031,7 @@ document.querySelectorAll('.nTab[data-t="srv"]').forEach(b=>b.addEventListener('
 { let tries=0; const go=()=>{ if(window.__HL) return; let srv=null; try{ srv=new URLSearchParams(location.search).get('srv'); }catch(e){} if(srv) return;
     if(!window.__msOK||started||busy||!document.querySelector('#bigLogo.reveal')){ if(tries++<200) setTimeout(go,300); return; } if(state==='menu'&&!started) sbOpen('play'); }; setTimeout(go,800); }
 
+try{console.log('[mk] L15990',performance.now()|0);}catch(e){}
 // ================= the main menu (00.00.98): one column, the promo board on top of it, nothing else around =================
 // story (yellow, a little above the rest) · play · servers|online · character|market · settings|trophies · top players · credits · quit.
 // «طريقة اللعب» and «وضع المطور» live in the settings now, «جزر المبدعين» in the online page.
@@ -16034,6 +16079,7 @@ document.querySelectorAll('.nTab[data-t="srv"]').forEach(b=>b.addEventListener('
   // the cartoon lives only in the board: never a floating card elsewhere
   { const base=cartPlace; cartPlace=function(){ const r=base.apply(this,arguments); const card=document.getElementById('cartMini'); if(card) card.hidden=true; return r; }; } }
 
+try{console.log('[mk] L16037',performance.now()|0);}catch(e){}
 // ================= spectator look while designing (the editing worlds): no body, only the head, see-through, with glowing white eyes =================
 var SPEC={on:false,av:null,saved:null,eyes:null};
 function specIs(){ return !!(started&&CUR&&CUR.dge&&state==='play'); }
@@ -16051,6 +16097,7 @@ function specApply(on){ const av=avatar; if(!av) return;
   SPEC.on=on; }
 { const base=renderMain; renderMain=function(t){ const on=specIs(); if(on||on!==SPEC.on) try{ specApply(on); }catch(e){} return base.apply(this,arguments); }; }
 
+try{console.log('[mk] L16054',performance.now()|0);}catch(e){}
 // ================= playing never presses a button behind your back: the button you clicked to start (e.g. «صمّم» in the developer
 // hub) keeps the keyboard focus, so Space or Enter would press it again and reload the world. When you're playing, it lets go.
 function playBlur(){ const a=document.activeElement; if(a&&a!==document.body&&a!==document.documentElement&&!/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){ try{ a.blur(); }catch(e){} } }
@@ -16058,6 +16105,7 @@ for(const t of ['keydown','keyup']) addEventListener(t,e=>{ if(state!=='play') r
   if(a.closest&&a.closest('#vChat,#chatBox,#netChat')) return; playBlur(); if(e.code==='Space'||e.code==='Enter'||e.code==='NumpadEnter') e.preventDefault(); },true);
 { const base=openWorld; openWorld=function(){ playBlur(); return base.apply(this,arguments); }; }
 
+try{console.log('[mk] L16061',performance.now()|0);}catch(e){}
 // ================= settings (00.00.99): the list of pages on the left, big and clear; the page itself beside it on a dark card =================
 { const base=boardSpec; boardSpec=function(id){ if(id==='#pSet'){ const W=innerWidth,H=innerHeight, w=Math.max(320,W-44); return {stop:'cave',w,h:H,cx:22+w/2,cy:H/2}; } return base.apply(this,arguments); }; }
 { const st=document.createElement('style'); st.textContent=`
@@ -16070,10 +16118,12 @@ for(const t of ['keydown','keyup']) addEventListener(t,e=>{ if(state!=='play') r
 #pSet .setBody>*,#pSet .sg>*{flex-shrink:0!important}
 #pSet>h2{text-align:left;margin-left:6px}`; document.head.appendChild(st); }
 
+try{console.log('[mk] L16073',performance.now()|0);}catch(e){}
 // ================= a page that's closed is closed: in the pause menu some pages are forced to show (display:…!important), so a closed
 // one stayed on screen over the page you opened (e.g. «المزيد من الخيارات» in the editing worlds came up behind the menu)
 { const st=document.createElement('style'); st.textContent=panels.map(id=>`#menu ${id}[hidden],#menu.blur ${id}[hidden],#m3cam ${id}[hidden]`).join(',')+'{display:none!important}'; document.head.appendChild(st); }
 
+try{console.log('[mk] L16077',performance.now()|0);}catch(e){}
 // ================= developer: the background of every menu page — the main menu, the settings, the worlds/online pages, «طريقة اللعب».
 // In the menu-background world: stand where you want the page's view, press «ثبّت هنا», look at it with «شوف», and «احفظ الخلفية».
 { const PAGES=[['top','القائمة الرئيسية'],['cave','الإعدادات (الكهف)'],['dirt','العوالم والشبكة (التراب)'],['right','شخصيتي (مكان الشخصية)'],['left','طريقة اللعب']];
@@ -16097,6 +16147,7 @@ for(const t of ['keydown','keyup']) addEventListener(t,e=>{ if(state!=='play') r
 #pMore .dvRow b{font:800 15px var(--body,system-ui);text-align:start}#pMore .dvRow .btn{margin:0!important;font-size:14px!important;padding:6px 4px 8px!important;min-height:0}
 #pMore{z-index:5;max-width:min(620px,94vw)!important;width:min(620px,94vw)!important}`; document.head.appendChild(st); }
 
+try{console.log('[mk] L16100',performance.now()|0);}catch(e){}
 // ================= editing worlds (projects, buildings, vehicles, the character designer, the menu background): nothing spawns there,
 // and the design floor can't be broken (the dungeon editor still digs: its rooms go under the ground)
 { const studio=()=>!!(CUR&&CUR.id&&CUR.id.startsWith('__'));
@@ -16106,6 +16157,7 @@ for(const t of ['keydown','keyup']) addEventListener(t,e=>{ if(state!=='play') r
   let clearedFor=null; TICKS.push(()=>{ if(!studio()){ clearedFor=null; return; } const id=CUR.id; if(clearedFor===id) return; clearedFor=id; for(const m of [...SHEEP]) if(!m.egg&&!m.fromEgg) try{ removeMob(m); }catch(e){} });
   const base=doBreak; doBreak=function(){ try{ if(hit&&!hit.veh){ const b=hitBlock(hit); if(b&&b.m===GRIDF&&!(CUR&&CUR.dge&&!/^(veh_|bld_)/.test(CUR.dge))){ toast('أرضية التصميم ما تنكسر'); return; } } }catch(e){} return base.apply(this,arguments); }; }
 
+try{console.log('[mk] L16109',performance.now()|0);}catch(e){}
 // ================= 1 cm pieces: the size «1» in the build settings (C). A 20 cm cell becomes a little grid of 20×20×20 pieces;
 // each piece is one of the game's blocks (its colour). Aim at a piece to build on it or break it.
 const MI=20;
@@ -16147,6 +16199,7 @@ function microSpot(g){ return [0,1,2].map(k=>Math.floor((hit.p[k]+hit.n[k]*0.5*g
 { const st=TICKS; st.push(()=>{ try{ if(state!=='play'||!hit) return; if(hit.mv!=null&&!hit.veh){ const b=hitBlock(hit); if(b&&b.m===MICRO){ const g=microG()||1, k=hit.mv, x=(k%MI)-(k%MI)%g, y=(((k/MI)|0)%MI)-(((k/MI)|0)%MI)%g, z=((k/(MI*MI))|0)-((k/(MI*MI))|0)%g; outline.scale.setScalar(C/MI*g*1.02); outline.position.set((b.x+(x+g/2)/MI)*C,(b.y+(y+g/2)/MI)*C,(b.z+(z+g/2)/MI)*C); } }
     if(microOn()&&ghost.visible&&!hit.veh){ const g=microG(), q=microSpot(g); ghost.scale.setScalar(C/MI*g); ghost.position.set((q[0]+g/2)/MI*C,(q[1]+g/2)/MI*C,(q[2]+g/2)/MI*C); } }catch(e){} }); }
 
+try{console.log('[mk] L16150',performance.now()|0);}catch(e){}
 // ================= wrists and ankles for every creature (and you): the hand and the foot are their own pieces on a joint at the end of
 // each arm and leg. They follow the limb like real ones: the foot stays flat when the leg swings and pushes off behind, the hand bends
 // a little and hangs when the arm reaches out. Made once per body, the first time it's seen.
@@ -16174,6 +16227,7 @@ function jointPose(o,dt){ const {arms,legs}=bodyLimbs(o), k=Math.min(1,dt*14);
     for(const m of SHEEP){ if(!m._jt) jointify(m,true); jointPose(m,d); }
     if(avatar){ if(avatar._jtFor!==avatar.root){ avatar._jt=0; avatar._jtFor=avatar.root; } if(!avatar._jt) jointify(avatar,plain(avatar)); jointPose(avatar,d); } }); }
 
+try{console.log('[mk] L16177',performance.now()|0);}catch(e){}
 // ================= cutting creatures apart: a hit on an arm or a leg (or a hand, a foot) can take it off — it flies off, bounces and
 // stays on the ground, the stump bleeds. Every limb can go; the body never does, it always stays (alive or dead).
 const SEV=[], WOUNDS=[];
@@ -16207,6 +16261,7 @@ TICKS.push((pd,dt)=>{ const d=Math.min(.05,pd||.016);
   for(let i=WOUNDS.length-1;i>=0;i--){ const T=WOUNDS[i]; T.t-=d; T.acc+=d; if(T.t<=0||!T.o.parent){ WOUNDS.splice(i,1); continue; }
     if(T.acc>.07){ T.acc=0; const p=new THREE.Vector3(); try{ T.o.getWorldPosition(p); }catch(e){ continue; } for(let q=0;q<(GORE()===2?4:2);q++) fxChunk(p.x,p.y,p.z,RED[(Math.random()*5)|0],.018+Math.random()*.025,1.4,[(Math.random()-.5)*1.6,Math.random()*1.2,(Math.random()-.5)*1.6],9.8,{blood:1,spin:1}); } } });
 
+try{console.log('[mk] L16210',performance.now()|0);}catch(e){}
 // ================= holding things like a person: a pickaxe / axe / shovel is held firmly and swung from up at the right side down across
 // the block (a side strike), then back; in third person the arm does the same arc. Guns are held with both hands.
 const TOOLK=[[0,[.34,-.3,-.5,.45,-.35,.3]],[.28,[.44,-.14,-.42,-.2,-.08,1.0]],[.55,[.14,-.37,-.63,1.0,-.72,-.3]],[1,[.34,-.3,-.5,.45,-.35,.3]]];
@@ -16233,6 +16288,7 @@ const _tpDown=new THREE.Vector3(0,-1,0);
     if(av.handItem&&!(M_&&(M_.k===12||M_.k===10))) av.handItem.rotation.x=0;
     return r; }; }
 
+try{console.log('[mk] L16236',performance.now()|0);}catch(e){}
 // ================= a real person's proportions (00.01.01): 1.78 m tall, legs 88 cm (hips at 0.88 m), a 26 cm head, shoulders 45 cm wide.
 // The old body was 1.8 m with a 40 cm head and short legs, so sitting in a car of real size it put the head through the roof.
 const RB={leg:.88/.76,lift:.12,head:.66,w:.82};
@@ -16253,6 +16309,7 @@ setTimeout(()=>{ try{ if(typeof MS!=='undefined'&&MS&&MS.setChar) MS.setChar(); 
     if(h) h.textContent=settings.align==='mid'?'القطعة (محرك، كفر، كرسي، بلوكة…) يكون نصها على نص البلوكة اللي تأشر عليها بالضبط.':settings.align==='edge'?'القطعة يكون نصها على الخط اللي بين البلوكة اللي تأشر عليها واللي جنبها (الجهة الأقرب لمكان العلامة).':'القطعة تنحط حسب «طريقة الالتصاق» فوق.'; };
   document.querySelectorAll('.alB').forEach(b=>b.addEventListener('click',()=>{ settings.align=b.dataset.al; saveSettings(); sync(); })); sync(); }
 
+try{console.log('[mk] L16256',performance.now()|0);}catch(e){}
 // ================= vehicle physics (00.01.03): a real rigid body for every wheeled vehicle =================
 // The body has its mass where its blocks are (centre of mass, inertia), it is pushed by gravity, air and each wheel: every wheel has
 // its own suspension (a spring and a damper that carries its share of the weight) and its own tyre — the tyre grips the ground up to
@@ -16450,6 +16507,7 @@ function rbTail(v,dt,thr,vabs){
   if(v.kw>0){ const gs=Math.max(4,v.vtop/5); v.gear=v.gbt===1?Math.max(-1,v.mg):Math.min(5,Math.floor(vabs/gs)+1); const ctl=v===V; const inG=v.gbt===1?(v.mg>=1?Math.min(1.08,vabs/(v.mg*gs)):v.mg===-1?Math.min(1,vabs/gs):0):(vabs-(v.gear-1)*gs)/gs;
     const target=v.on?850+(v.gbt===1&&v.mg===0?(thr?Math.abs(thr)*5600:0):(ctl?inG*5200*(v.gbt===1?1:Math.min(1,vabs/2))+(thr?700:0):0)):(v.starting>0?260+Math.sin(performance.now()*0.05)*120:0); v.rpm+=(target*(v.on?DMODE[v.dm??1].r:1)-v.rpm)*Math.min(1,dt*(v.dm===2?9:v.dm===0?4:6)); } }
 
+try{console.log('[mk] L16453',performance.now()|0);}catch(e){}
 // ================= the lift turns what is on it (like Scrap Mechanic): with the remote in your hand, R turns the load a quarter turn
 function liftTurn(){ const id=remoteLiftId(); if(!id||LA) return; const lb=B(id), load=liftLoad(lb); if(!load||!load.length){ toast('ما فيه شي فوق الرافعة'); return; }
   const cx=lb.x+2.5, cz=lb.z+2.5, old=load.map(b=>({x:b.x,y:b.y,z:b.z,s:b.s,sy:b.sy,m:b.m,r:b.r||0,t:b.t,sh:b.sh,md:b.md}));
@@ -16590,6 +16648,7 @@ addEventListener('keydown',e=>{ if(!BGF||state!=='play'||e.repeat) return; const
 
 
 
+try{console.log('[mk] L16593',performance.now()|0);}catch(e){}
 // ================= developer: the lift editor (المطور ← المشاريع ← الآلات ← الرافع) =================
 // a live 3D view of the lift with a timeline from closed box to open (bolts in the ground), and every size, colour and
 // speed of it; «حفظ» applies it to every lift in the game and goes out with the official publish like the other dev edits.
@@ -16662,6 +16721,7 @@ function liftEdClose(){ if(!LFE) return; cancelAnimationFrame(LFE.raf); try{ LFE
     const T=Math.min(innerHeight*0.24,(L.getBoundingClientRect().bottom||0)+6); if(T<=0) return r; const top=r.cy-r.h/2; if(top>=T) return r; const nh=Math.max(220,r.h-(T-top)); return Object.assign({},r,{h:nh,cy:T+nh/2}); }; }
 
 
+try{console.log('[mk] L16665',performance.now()|0);}catch(e){}
 // ================= voice chat (00.01.08) =================
 // Hold Y to talk. Close by: players within 40 m hear you from where you stand (quieter further away, left/right).
 // Holding a radio (جهاز لاسلكي): you talk on its channel and everyone with a radio on that channel hears you, at any
@@ -16722,6 +16782,7 @@ TICKS.push((pd,dt)=>{ try{ vcTick(dt); }catch(e){} if(VC.hud&&(VC.t=(VC.t||0)+dt
 { const base=selectSlot; selectSlot=function(i){ const r=base.apply(this,arguments); try{ if(HOT[i]===RADIO) toast('📻 جهاز لاسلكي · القناة '+VC.ch+' · اضغط Y وتكلم، و R تغيّر القناة'); }catch(e){} return r; }; }
 
 
+try{console.log('[mk] L16725',performance.now()|0);}catch(e){}
 // ================= real weapon handling like Escape from Tarkov (00.01.08) =================
 // Wear: every weapon wears a little with each shot (its state shows when you inspect it, I). Malfunctions: the worse its
 // state and the hotter it runs, the likelier it jams — a misfire (the round doesn't go off), a stovepipe (the empty case
@@ -16778,6 +16839,7 @@ TICKS.push((pd,dt)=>{ GUN.heat=Math.max(0,GUN.heat-dt*2.2); const F=GUN.fix; if(
       if(GUN.rlv===1){ g.rotation.z+=.25*k; g.rotation.x+=.12*k; g.position.y-=.015*k; } else if(GUN.rlv===2){ g.rotation.z-=.35*k; g.rotation.y-=.2*k; g.position.x+=.02*k; } } }; }
 
 
+try{console.log('[mk] L16781',performance.now()|0);}catch(e){}
 // ================= مدينة الزومبي (00.01.08) =================
 const ZC_LS='bf-dev-zc';   // {edits:[[chunk key, its edits], ...]} — the town the developer built on the island
 OFF_KEYS.push(ZC_LS); OFF_NAMES[ZC_LS]='خريطة مدينة الزومبي';
@@ -16813,6 +16875,7 @@ addEventListener('keydown',e=>{ if(e.code==='KeyP'&&e.ctrlKey&&state==='play'&&C
       box.querySelector('[data-zc]').onclick=()=>zcEditOpen(); const host=C2.querySelector('.evBox')&&C2.querySelector('.evBox').parentNode||C2; host.appendChild(box); } return r; }; }
 
 
+try{console.log('[mk] L16816',performance.now()|0);}catch(e){}
 // ================= 00.01.11: ZOMBIES & INFECTION (نظام الزومبي والعدوى) =================
 // As agreed with the project owner (see the design note): five zombie levels that follow the player's level (by chance,
 // never a hard rule); nests that grow a level each in-game day (to 5), each spreading its danger 10 chunks around (+2
@@ -17107,6 +17170,7 @@ img.lgImg.big{max-height:clamp(60px,12vh,150px);max-width:70vw;vertical-align:mi
 .lgSec .lgPrev{background:#111;border:2px solid #000;padding:10px;text-align:center;margin:6px 0}.lgSec .lgPrev img{max-height:90px;max-width:100%}.lgSec .lgPrev b{font:900 28px 'Pixelify Sans',var(--display);color:#eee}.lgSec .lgNote{color:#888;font-size:12px}
 `; document.head.appendChild(st); }
 
+try{console.log('[mk] L17110',performance.now()|0);}catch(e){}
 // ================= 00.01.12 =================
 
 // ---------- zombie voices: throat clicks, wet gurgles and torn screeches (original sounds, made here — not copied from any game) ----------
@@ -17245,6 +17309,7 @@ function iconApply(){ let I={}; try{ I=devLoad(ICON_LS)||{}; }catch(e){} const i
   try{ if((localStorage.getItem('bf-game-icon')||'')!==img) localStorage.setItem('bf-game-icon',img); }catch(e){} }
 setTimeout(()=>{ try{ iconApply(); }catch(e){} },2000); setInterval(()=>{ try{ iconApply(); }catch(e){} },15000);
 
+try{console.log('[mk] L17248',performance.now()|0);}catch(e){}
 // ================= 00.01.15 · SOUND PHYSICS =================
 // The sound follows the place you are in, like Sound Physics Remastered: rays go out from your ears into the blocks around
 // you; how many come back, from how far and off what (stone rings, wool and leaves swallow it) sets a reverb that is short
@@ -17376,6 +17441,7 @@ function zsPlay(m,kind){ const L=ZS.buf[kind]; if(!ZS.ready||!L||!L.length) retu
 img.lgImg.px{image-rendering:pixelated}
 `; document.head.appendChild(st); }
 
+try{console.log('[mk] L17379',performance.now()|0);}catch(e){}
 // ================= 00.01.16 · THE ARSENAL: how the Rust weapons work, sound, and are edited =================
 const RW_BASE={}; for(const w of RLIST){ const d=GUNDEF[w[0]]; if(!d) continue; if(w[4].alist) d.alist=w[4].alist.slice(); if(w[4].fx==='melee'||w[4].fx==='throw'){ d.alist=[w[0]]; d.ammo=w[0]; } d.fx=w[4].fx||null; RW_BASE[w[0]]=JSON.parse(JSON.stringify(d)); }
 const rwFx=d=>d&&d.look&&d.look.fx||null;
@@ -17749,6 +17815,7 @@ function rwVoxOpen(key){ const d=rwDefOf(key); if(!d) return; const r=rvBuild(d.
   ui(); requestAnimationFrame(draw); addEventListener('resize',()=>{ if(RWE.on) draw(); }); }
 // ---------------- start ----------------
 try{ rwApply(); }catch(e){ console.warn('arsenal apply',e); }
+try{console.log('[mk] L17752',performance.now()|0);}catch(e){}
 // ================= 00.01.17 · free building at every height, engines with health, rockets break cars apart, trees and cactus fall =================
 // The 20 m band keeps its fine grid; above and below it the ground is stored as 1 m cells. What you build there now keeps its
 // real size (any piece, 1 cm to 1 m): it lives in its chunk as «loose» blocks with their own mesh, collisions, saving and network.
@@ -17826,6 +17893,7 @@ TICKS.push((pd,dt)=>{ for(const v of vehicles){ if(Math.hypot(v.pos.x-P.x,v.pos.
           snd.clank(); clack(1800,.12,.2); toast(`🔧 صلّحت المحرك: ${Math.round(b.md.eh)}%`); try{ renderBar(); }catch(e){} return; } } }catch(e){ console.warn(e); } return b0.apply(this,arguments); }; }
 // changing parts on an engine keeps its health
 { const b0=setEngineMd; setEngineMd=function(hb){ const eh=hb&&hb.md&&hb.md.eh; const r=b0.apply(this,arguments); if(eh!=null&&hb){ hb.md=hb.md||{}; hb.md.eh=eh; } return r; }; }
+try{console.log('[mk] L17829',performance.now()|0);}catch(e){}
 // ================= 00.01.18 · parkour: climb a ledge, vault, wall run, slide, roll =================
 var PK={st:null,t:0,lock:false,cp:0,cr:0,camDy:0,rollAbs:1,shiftT:-9,wrCd:0};
 const PK_FW=(sy,cy)=>[-sy,-cy];

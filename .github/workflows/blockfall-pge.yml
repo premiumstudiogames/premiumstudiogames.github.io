@@ -155,17 +155,6 @@ jobs:
           [ -n "$GL" ] || { echo "opengl32.dll not found in the Mesa package"; exit 1; }
           echo "MESA_DIR=$(cygpath -w "$PWD/$(dirname "$GL")")" >> "$GITHUB_ENV"
 
-      - name: Stallwatch on the unsealed game
-        shell: bash
-        env:
-          GALLIUM_DRIVER: llvmpipe
-        run: |
-          cp "$(cygpath -u "$MESA_DIR")"/*.dll "$(dirname "$(command -v node)")/" || true
-          export SDL_OPENGL_LIBRARY="$(cygpath -w "$(dirname "$(command -v node)")/opengl32.dll")"
-          printf '%s\n' "until document.querySelector('#bigLogo.reveal') ~900" "until document.getElementById('sb')&&!document.getElementById('sb').hidden ~600" 'wait 20' 'clickel [data-play]' 'wait 10' 'clickel #mPlay' 'wait 30' 'clickel #wNew' 'wait 30' 'clickel #wCreate' "until !document.getElementById('hud').hidden ~1500" 'wait 40' 'quit' > sw.drive
-          timeout 1200 node src/.github/diag/stallwatch.mjs unsealed/runtime unsealed/game "$PWD/sw.drive" "$PWD/sw.txt" 120 || true
-          cat sw.drive.log || true; grep -v "^\[prof\]" sw.txt | tail -40 || true
-
       - name: Plays (the menus, a new world, walking, breaking, building)
         timeout-minutes: 40
         shell: bash
@@ -218,9 +207,9 @@ jobs:
           quit
           EOF
           sed -i 's/^          //' selftest/play.drive
-          timeout 2200 "testrun/BLOCK I.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
+          timeout 420 "testrun/BLOCK I.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
           cat selftest/play.drive.log || true
-          grep -v "^\[prof\]" selftest/log.txt | head -80 || true
+          grep -v "^\[prof\]" selftest/log.txt | head -250 || true
           grep -q "until ok: document.querySelector('#bigLogo.reveal')" selftest/play.drive.log
           grep -q "until ok: document.getElementById('sb')" selftest/play.drive.log
           grep -q "until ok: !document.getElementById('hud').hidden" selftest/play.drive.log
