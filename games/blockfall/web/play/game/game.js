@@ -736,6 +736,9 @@ const SUSP_T=[[0xd9503a,'رياضي'],[0xf0b22e,'عادي'],[0x2f6fd8,'أوفر�
     for(let y=4;y<28;y+=4){ px(7,y,rgb(c),18,2); px(7,y+2,rgb(c,.65),18,1); } px(5,1,rgb(0x55585e),22,3); px(5,28,rgb(0x55585e),22,3); }),
   t:mcT('تعليق '+n+'#t',()=>{ clr(); px(0,0,rgb(0x2a2c30),32,32); for(let y=0;y<32;y++) for(let x=0;x<32;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d>=7&&d<=11) px(x,y,rgb(c,d<9?1:.7)); else if(d<4) px(x,y,rgb(0xc8ccd2)); }
     px(0,0,rgb(0x55585e),32,2); px(0,30,rgb(0x55585e),32,2); px(0,0,rgb(0x55585e),2,32); px(30,0,rgb(0x55585e),2,32); }) }));
+const HUB_T=mcT('محور كفر#t',()=>{ clr(); px(0,0,rgb(0x2a2c30),32,32); px(2,4,rgb(0x45484e),10,24); px(3,5,rgb(0x5a5e66),8,22);
+  for(let y=0;y<32;y++) for(let x=10;x<26;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d<9&&x<20) px(x,y,rgb(0x9aa2ab,d<6?1:.75)); }
+  px(18,9,rgb(0x34363c),3,14); px(20,13,rgb(0xd8dde2),10,6); px(20,13,rgb(0xffffff),10,1); px(5,6,rgb(0x3fe0d0),2,2); });
 const MOUNT_T=mcT('قاعدة كفر#t',()=>{ clr(); px(0,0,rgb(0xc9a22e),32,32); px(0,0,rgb(0xd8b545),32,1); px(0,0,rgb(0xd8b545),1,32); px(0,31,rgb(0x9c7c1e),32,1); px(31,0,rgb(0x9c7c1e),1,32);
   for(let y=0;y<32;y++) for(let x=0;x<32;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d>=9.6&&d<=12.8) px(x,y,rgb(0x141210)); else if(d>12.6&&d<13.4) px(x,y,rgb(0xb08e24)); }
   px(13,13,rgb(0x141210),6,6); px(13,13,rgb(0x3a3631),6,1); });
@@ -1477,8 +1480,9 @@ MATS.push({n:'صندوق كبير',k:2,t:[122,123,122],i:123,isoI:1}); const CHE
 MATS.push({n:'طاولة أسلحة',k:2,t:[GUNB_ICON,GUNB_ICON,GUNB_ICON],i:GUNB_ICON}); const GUNB=MATS.length-1;
 MATS.push({n:'قنبلة دخانية',k:9,t:[SMOKE_ICON,SMOKE_ICON,SMOKE_ICON],i:SMOKE_ICON,smoke:1}); const SMOKE=MATS.length-1;
 MATS.push({n:'قاعدة كفر',k:0,t:[MOUNT_T,MOUNT_T,MOUNT_T],i:MOUNT_T,hard:1.2,own:1}); const MOUNT=MATS.length-1; MCID['قاعدة كفر']=MOUNT;
+MATS.push({n:'محور كفر',k:2,t:[HUB_T,HUB_T,HUB_T],i:HUB_T,hard:1.2,own:1}); const WHUB=MATS.length-1; MCID['محور كفر']=WHUB;   // (00.01.20) the wheel hub: suspension → hub → wheel, like Trailmakers
 // (00.01.12) the suspension pieces are built onto the vehicle like the wheel base, and the wheel goes on them (Trailmakers-style)
-for(const [id,T_] of [[46,SUSP_T[0]],[47,SUSP_T[1]],[48,SUSP_T[2]]]){ MATS[id].t=[T_.t,T_.s,T_.t]; }
+for(const [id,T_] of [[46,SUSP_T[0]],[47,SUSP_T[1]],[48,SUSP_T[2]]]){ MATS[id].t=[T_.t,T_.s,T_.t]; MATS[id].k=2; }   // (00.01.20) a real double-wishbone suspension (a model, not a cube)
 MATS.push({n:'قطع 1 سم',k:2,t:[8,8,8],i:8,hide:1}); const MICRO=MATS.length-1;   // a 20 cm cell holding 1 cm pieces (md.mv: [index, kind, …], index = x+20*(y+20*z))
 MATS.push({n:'أرضية التصميم',k:0,t:[GRID_T,GRID_T,GRID_T],i:GRID_T,hard:1e9,hide:1}); const GRIDF=MATS.length-1;   // own: its picture fills each face whatever its size
 // ---- 00.01.16: the Rust arsenal (appended, so saved worlds keep their ids). The old weapons stay defined (old saves) but are no longer offered.
@@ -1517,7 +1521,7 @@ function oreRows(){ const dev=devLoad('bf-dev-gen').ores||{};
   return ORE_DEF.map(([k,m,dm,n,sz,y0,y1,t,mt])=>{ const o=dev[k]||{}; if(o.on===false) return [m,dm,0,0,0,0,0,mt]; const lo=o.y0!=null?+o.y0:y0, hi=o.y1!=null?+o.y1:y1;
     return [m,dm,Math.max(0,Math.min(200,o.n!=null?+o.n:n)),Math.max(1,Math.min(64,o.sz!=null?+o.sz:sz)),Math.min(lo,hi),Math.max(lo,hi),o.t!=null?(o.t?1:0):t,mt]; }); }
 function oreRefresh(){ ORES=oreRows(); }
-const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,MCI('شمعة'),MCI('جهاز لاسلكي'),BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,MCI('جهاز الحقن'),MCI('رأس حقن'),MCI('رأس حقن مكسور'),MCI('مصل أحمر'),MCI('مصل أصفر'),MCI('مصل أخضر'),NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
+const CATS=[['الأرض',[1,2,4,20,3,19]],['الخشب',[STUMP,5,7,26]],['البناء',[8,9,10]],['الأبواب',[51,52,53,54]],['الألوان',[11,21,22,23,24,25]],['النباتات',[6,27,18,15,16,29,30]],['المركبات',[LIFT,SEAT,WHEEL,WHEEL_OS,WHEEL_OB,MOUNT,MCI('دفة قارب'),MCI('جير قارب'),MCI('مروحة قارب صغيرة'),MCI('مروحة قارب متوسطة'),MCI('مروحة قارب كبيرة'),MCI('محرك نفاث')]],['المحركات',[33,34,35,36,37,49,45,43,44,55,56,57,58,PROP,PROP_M,PROP_L]],['التعليق',[46,47,48,WHUB]],['الكهرباء',[MCI('سلك كهرباء'),...(MCAT.elec||[])]],['القطارات',[RAIL,MRAIL,TWHEEL,TRAIN,HSR,WAGON,TANKW,HOPW]],['المحركات الكهربائية',EMOT.map(e=>e[0])],['الأدوات',TOOL_IDS],['البقاء',[TORCH,MCI('شمعة'),MCI('جهاز لاسلكي'),BED,CHEST,COALORE,COAL,SEEDS,WHEAT,BREAD,BEEF,STEAK,CHKR,CHKC,LEATHER,FEATHER,ROTTEN,ARM1,ARM2,FIBER,BANDAGE,SYRINGE,MCI('جهاز الحقن'),MCI('رأس حقن'),MCI('رأس حقن مكسور'),MCI('مصل أحمر'),MCI('مصل أصفر'),MCI('مصل أخضر'),NESTH,NEST]],['الأسلحة',WEAPON_IDS.concat(ATT_IDS,AMMO_IDS)],['المخلوقات',MCAT.eggs||[]],['التصاميم',[39,40,41,42]],['الصناعة',[CRAFT,FURN,OVEN]],['الموارد',[ORE,DIAORE,IRONORE,INGOT,DIAM,STICK,WOOL]],['الأكل',[APPLE,MUT_R,MUT_C]],['الكونكريت',Array.from({length:CONN},(_,i)=>CON0+i)],['أحجار',MCAT.stone],['خامات ومعادن',MCAT.ore],['أخشاب',MCAT.wood],['صوف ملوّن',MCAT.color],['زجاج',MCAT.glass],['طين وخرسانة',MCAT.terra],['النذر',MCAT.nether],['الإند',MCAT.end],['المحيط',MCAT.ocean],['مميّزة',MCAT.special],['أدوات وأسلحة',MCAT.tools],['مواد',MCAT.items],['أكل',MCAT.food]];
 const SIZES=[1,2,3,4,5];
 function iconStyle(m){ const i=MATS[m].i; return `background-image:var(--atlas);background-size:${AC*100}% ${AC*100}%;background-position:${(i%AC)/(AC-1)*100}% ${Math.floor(i/AC)/(AC-1)*100}%`; }
 
@@ -1812,6 +1816,8 @@ function makeModel0(b){
   if(window.__HELMID&&b.m===window.__HELMID){ window.__helmModel(piv,b,res); return res; }
   if(window.__JETID&&b.m===window.__JETID){ window.__jetModel(piv,b,res); return res; }
   if(isRail(b.m)){ railModel(piv,b); return res; }
+  if(SUSP[b.m]){ suspModel(piv,b,res); return res; }
+  if(b.m===WHUB){ hubModel(piv,b,res); return res; }
   if(b.m===TWHEEL){ piv.scale.x=e*0.45; const st=new THREE.Group(); st.position.y=.5; piv.add(st); const sp=new THREE.Group(); st.add(sp); addBaked(sp,twheelBaked()); res.spin=sp; res.steer=st; return res; }
   if(b.m===CHEST||b.m===CHESTB){ chestModel(piv,b,res); return res; }
   if(b.m===MICRO){ microModel(piv,b); return res; }
@@ -1826,7 +1832,7 @@ function makeModel0(b){
     addBaked(piv,seatBaked());
   } else if(isCarW(b.m)){
     const W=tireBaked(b.m===WHEEL_OS?1:b.m===WHEEL_OB?2:0); const st=new THREE.Group(); st.position.y=.5; if(b.md&&b.md.sd) st.position.x=b.md.sd*(.5-TDIM(b.m).H); piv.add(st); addBaked(st,W.steer);
-    { const su=b._su!==undefined?b._su:(b.md&&b.md.su); if(SUSP[su]) addBaked(st,coilBaked(su)); }
+    { const su=b.md&&b.md.su&&!b.md.sb&&!b._hub&&!b._sus?b.md.su:0; if(SUSP[su]) addBaked(st,coilBaked(su)); }
     const sp=new THREE.Group(); st.add(sp); addBaked(sp,W.spin); res.spin=sp; res.steer=st;
   } else if(b.m===PROP||b.m===PROP_M||b.m===PROP_L){
     const big=b.m===PROP_L, med=b.m===PROP_M;
@@ -4906,7 +4912,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.19';
+const NET_VER='00.01.20';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5811,9 +5817,9 @@ function maskOf(b){ if(!b||!maskedKind(b.m)) return null; const s=b.s;
   const S=shapeBox(b); if(!S) return null; const sh=.15;
   return (dx,dy,dz)=>{ const x=b.x+dx+.5, y=b.y+dy+.5, z=b.z+dz+.5; return x>S[0]+sh&&x<S[3]-sh&&y>S[1]+sh&&y<S[4]-sh&&z>S[2]+sh&&z<S[5]-sh; }; }
 function canPutB(b){ const mk=maskOf(b), pl=new Set(); if(b.y<0||b.y+b.s>HC) return null; for(let dy=0;dy<b.s;dy++) for(let dz=0;dz<b.s;dz++) for(let dx=0;dx<b.s;dx++){ if(mk&&!mk(dx,dy,dz)) continue; if(!chunkAt(b.x+dx,b.z+dz)) return null; const id=getId(b.x+dx,b.y+dy,b.z+dz); if(id>0){ const o=B(id); if(!o||o.k!==1) return null; pl.add(id); } else if(id<0) return null; } return pl; }
-function wheelMd(sd){ const hb=hit?hitBlock(hit):null; if(hb&&SUSP[hb.m]) return {sd,su:hb.m,sb:1}; const now=performance.now(); if(now-(wheelMd.t||0)>60000){ wheelMd.t=now; setTimeout(()=>toast('الكفر بدون تعليق يكون قاسي: ركّب قطعة التعليق أول، بعدين الكفر عليها'),50); } return {sd}; }
+function wheelMd(sd){ const hb=hit?hitBlock(hit):null; if(hb&&SUSP[hb.m]) return {sd,su:hb.m,sb:1}; if(hb&&hb.m===WHUB) return {sd,sb:1}; const now=performance.now(); if(now-(wheelMd.t||0)>60000){ wheelMd.t=now; setTimeout(()=>toast('الكفر بدون تعليق يكون قاسي: ركّب قطعة التعليق أول، بعدين الكفر عليها'),50); } return {sd}; }
 function wheelFit(o,s,m){ if(!isCarW(m)||!hit||hit.n[1]!==0) return 0; const hb=hitBlock(hit); if(!hb) return 0;
-  if(hb.m===MOUNT||SUSP[hb.m]){ const ho=[hb.x,hb.y,hb.z]; for(let k=0;k<3;k++) if(!hit.n[k]) o[k]=ho[k]+Math.round((hb.s-s)/2); }
+  if(hb.m===MOUNT||SUSP[hb.m]||hb.m===WHUB){ const ho=[hb.x,hb.y,hb.z]; for(let k=0;k<3;k++) if(!hit.n[k]) o[k]=ho[k]+Math.round((hb.s-s)/2); }
   if(hit.veh) return hit.n[0]?-hit.n[0]:0;
   return wheelR(hit)===0?-hit.n[0]:hit.n[2]; }
 function wOff(b){ if(b&&b.md&&b.md.eo&&ENG[b.m]&&b.m!==V20) return [b.md.eo[0]*b.s,b.md.eo[1]*b.s]; const sd=b&&b.md&&b.md.sd; if(!sd||!isCarW(b.m)) return [0,0]; const d=sd*(.5-TDIM(b.m).H)*b.s, r=(b.r||0)&3; return r===0?[d,0]:r===1?[0,-d]:r===2?[-d,0]:[0,d]; }
@@ -5895,10 +5901,15 @@ const SUSP_NONE={n:'بدون',k:240,d:22,grip:0.95,climb:0.8,col:0x555555};   //
 const SUSP={46:{n:'رياضي',k:170,d:16,grip:1.22,climb:0.9,col:0xd9503a},47:{n:'عادي',k:95,d:10,grip:1.05,climb:1.1,col:0xf0b22e},48:{n:'أوفرود',k:55,d:7,grip:0.95,climb:1.55,col:0x2f6fd8,res:1}};
 // which suspension each wheel rides on: the suspension piece its inner side sits against (built in that order: piece, then wheel).
 // Old vehicles whose wheels had the suspension put on the tyre keep it.
-function wheelsSusp(list){ const sus=list.filter(b=>SUSP[b.m]);
-  for(const b of list){ if(!isCarW(b.m)) continue; let su=0; const S=b.s, ax=((b.r||0)&1)?2:0, o=[0,1,2].filter(k=>k!==ax), bp=[b.x,b.y,b.z];
-    for(const q of sus){ const qp=[q.x,q.y,q.z], qs=q.s; if(!(qp[ax]+qs===bp[ax]||bp[ax]+S===qp[ax])) continue; let ok=true; for(const k of o){ const c=qp[k]+qs/2; if(c<=bp[k]||c>=bp[k]+S){ ok=false; break; } } if(ok){ su=q.m; break; } }
-    if(!su&&b.md&&b.md.su&&!b.md.sb) su=b.md.su; b._su=su; } }
+function wheelsSusp(list){ const sus=list.filter(b=>SUSP[b.m]), hubs=list.filter(b=>b.m===WHUB);
+  // b sits right against a along the axle, and its middle is inside a's face
+  const touch=(a,b,ax)=>{ const ap=[a.x,a.y,a.z], bp=[b.x,b.y,b.z]; if(!(bp[ax]+b.s===ap[ax]||ap[ax]+a.s===bp[ax])) return false;
+    for(let k=0;k<3;k++){ if(k===ax) continue; const c=bp[k]+b.s/2; if(c<=ap[k]||c>=ap[k]+a.s) return false; } return true; };
+  for(const b of list){ if(!isCarW(b.m)) continue; const ax=((b.r||0)&1)?2:0; let hub=null, sb=null;
+    for(const h of hubs) if(touch(b,h,ax)){ hub=h; break; }
+    for(const q of sus) if(touch(hub||b,q,ax)){ sb=q; break; }   // wheel → hub → suspension (or the wheel right on the suspension)
+    let su=sb?sb.m:0; if(!su&&!hub&&b.md&&b.md.su&&!b.md.sb) su=b.md.su;   // old vehicles: the suspension put on the tyre
+    b._su=su; b._hub=hub; b._sus=sb; } }
 function suspInstall(remove){
   const m=HOT[sel], hb=hit?hitBlock(hit):null;
   if(!hb||!isCarW(hb.m)){ toast('وجّه العلامة إلى إطار لتركّب التعليق'); return; }
@@ -5907,7 +5918,7 @@ function suspInstall(remove){
   if(cur===m){ toast('هذا التعليق مركّب من قبل'); return; }
   setEngineMd(hb,hit.veh,{su:m}); snd.clank(); toast(`رُكّب تعليق ${SUSP[m].n} على الإطار`);
 }
-const FIXED_SIZE={[MOUNT]:1,46:1,47:1,48:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:5,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
+const FIXED_SIZE={[MOUNT]:1,46:3,47:3,48:3,[WHUB]:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:5,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
 const MICRO_I=5, microG=()=>FIXED_SIZE[HOT[sel]]?0:sizeI===5?1:sizeI===6?5:sizeI===7?10:0, microOn=()=>microG()>0;   // the small sizes: 1, 5 and 10 cm pieces inside a 20 cm cell
 const curSize=()=>FIXED_SIZE[HOT[sel]]||SIZES[sizeI]||1;
 const emptyHand=()=>!HOT[sel];
@@ -6021,7 +6032,7 @@ function doPlace0(){
     if(isDoor(m)){ toast('الأبواب توضع في المباني وليس على المركبات'); return; }
     { const mk=maskedKind(m)?maskOf({x:o[0],y:o[1],z:o[2],s,sy:s,m,r:isWheelM(m)?0:(quarter(P.yaw)-quarter(v.yaw)+4)%4,md:WSD?wheelMd(WSD):(()=>{ const eo=engFit(m,(quarter(P.yaw)-quarter(v.yaw)+4)%4); return eo?{eo}:null; })()}):null;
       for(let y=o[1];y<o[1]+s;y++)for(let z=o[2];z<o[2]+s;z++)for(let x=o[0];x<o[0]+s;x++) if((!mk||mk(x-o[0],y-o[1],z-o[2]))&&v.get(x,y,z)){ toast('المكان مشغول، جرّب حجمًا أصغر'); return; } }
-    const nb={x:o[0],y:o[1],z:o[2],s,sy:s,m,k:MATS[m].k,t:0.92+0.12*Math.random(),sh:SHP,md:WSD?wheelMd(WSD):null,r:isWheelM(m)?0:SHP?(((shapeR()&3)-quarter(v.yaw)+4)%4|(shapeR()&~3)):(quarter(P.yaw)-quarter(v.yaw)+4)%4};
+    const nb={x:o[0],y:o[1],z:o[2],s,sy:s,m,k:MATS[m].k,t:0.92+0.12*Math.random(),sh:SHP,md:WSD?wheelMd(WSD):null,r:isWheelM(m)?0:(SUSP[m]||m===WHUB)?nrmR(hit.n):SHP?(((shapeR()&3)-quarter(v.yaw)+4)%4|(shapeR()&~3)):(quarter(P.yaw)-quarter(v.yaw)+4)%4};
     const bx=vbox(v,nb);
     if(boxHits(...bx)||entHits(...bx,v)){ toast('القطعة ستصطدم بشيء'); return; }
     if(boxPlayer(...bx)){ toast('ابتعد قليلًا، القطعة ستكون فوقك'); return; }
@@ -6062,7 +6073,7 @@ function doPlace0(){
     pls.forEach(p=>p.forEach(id=>removeBlock(id)));
     addBlock(o[0],o[1],o[2],10,V20,true,{r}); for(const [x,y,z] of ex) addBlock(x,y,z,5,EXTB,true); flushDirty(); snd.place(5,V20); return; }
   for(const id of pl) removeBlock(id);
-  addBlock(o[0],o[1],o[2],s,m,true,Object.assign({r:isWheelM(m)?wheelR(hit):SHP?shapeR():placeR(),sh:SHP},WSD?{md:{sd:WSD}}:(()=>{ const eo=engFit(m,SHP?shapeR():placeR()); return eo?{md:{eo}}:{}; })(),m===BED?{sy:Math.max(1,Math.round(s*0.56))}:(window.__ELECD&&window.__ELECD[m])?{sy:Math.max(1,Math.round(s*Math.min(1,window.__ELECD[m].h)))}:{})); flushDirty(); snd.place(s,m);
+  addBlock(o[0],o[1],o[2],s,m,true,Object.assign({r:isWheelM(m)?wheelR(hit):(SUSP[m]||m===WHUB)?nrmR(hit.n):SHP?shapeR():placeR(),sh:SHP},WSD?{md:{sd:WSD}}:(()=>{ const eo=engFit(m,SHP?shapeR():placeR()); return eo?{md:{eo}}:{}; })(),m===BED?{sy:Math.max(1,Math.round(s*0.56))}:(window.__ELECD&&window.__ELECD[m])?{sy:Math.max(1,Math.round(s*Math.min(1,window.__ELECD[m].h)))}:{})); flushDirty(); snd.place(s,m);
   if(m===LIFT&&onRailLift) toast('🚆 الرافعة ركبت على السكة: ابنِ القطار فوقها بكفرات القطار، وإذا كسرتها ينزل على السكة على طول');
   if(m===LIFT){ try{ liftAssemble(o[0]+','+o[1]+','+o[2]); }catch(e){ console.error(e); } HOT[sel]=REMOTE; REMLINK[sel]=o[0]+','+o[1]+','+o[2]; saveHot(); saveRem(); renderBar(); selectSlot(sel);
     toast(coarse?'صار جهاز التحكم في يدك: ▲ للرفع و▼ للتنزيل':'صار جهاز التحكم في يدك: الزر الأيمن أو ↑ للرفع، والأيسر أو ↓ للتنزيل'); }
@@ -6284,9 +6295,10 @@ function rebuildVehicle(v){
     if(b.m===SEAT&&(!v.seat||b===v._seatPick)) v.seat=b;
     if(b.k===2){ const md=makeModel({...b,r:isWheelM(b.m)?0:b.r}); v.group.add(md.g); b.mg=md.g; if(ENG[b.m]) v.engs.push(b);
       if(b.m===TWHEEL) v.trw++;
-      if(isWheelM(b.m)){ const S=SUSP[b._su]||SUSP_NONE; sk+=S.k; sd+=S.d; sg+=S.grip; scl+=S.climb; v.wr=Math.max(v.wr||0,b.h); b.round=1; v.wh++; v.wheels.push({sp:md.spin,st:md.steer,r:b.h,front:b.lc[2]<czl-0.05,g:md.g,by:md.g.position.y,lc:b.lc,off:0}); if(isCarW(b.m)) try{ tireDefSetup(v.wheels[v.wheels.length-1]); }catch(e){ console.warn('tdef',e); } }
+      if(isWheelM(b.m)){ const S=SUSP[b._su]||SUSP_NONE; sk+=S.k; sd+=S.d; sg+=S.grip; scl+=S.climb; v.wr=Math.max(v.wr||0,b.h); b.round=1; v.wh++; v.wheels.push({sp:md.spin,st:md.steer,r:b.h,front:b.lc[2]<czl-0.05,g:md.g,by:md.g.position.y,lc:b.lc,off:0,wb:b}); if(isCarW(b.m)) try{ tireDefSetup(v.wheels[v.wheels.length-1]); }catch(e){ console.warn('tdef',e); } }
       if(PROPS[b.m]){ v.pr++; v.props.push(md.spin); } }
   }
+  for(const w of v.wheels) suspLink(w);
   v.top=top; v.rad=rad; v.len=Math.max(0.6,(mxz-mnz)*C); v.wid=Math.max(0.6,(mxx-mnx)*C);
   { const n=v.wh||1; v.sk=v.wh?sk/n:95; v.sd=v.wh?sd/n:10; v.grip=v.wh?sg/n:1.05; v.climb=v.wh?scl/n:1.1; }
   v.cx=(mnx+mxx)/2*C; v.cz=czl; v.sleep=0; vehicleSpecs(v); buildBogies(v);
@@ -6466,7 +6478,7 @@ function physVehicle0(v,dt,ctl){
   v.trkLift=(v.trkLift||0)+((v.onTrk?TRK_RT-0.04:0)-(v.trkLift||0))*Math.min(1,0.2+dt*10); v.group.position.set(v.pos.x,v.rY+v.trkLift,v.pos.z); v.group.rotation.set(v.tx,v.yaw,v.tz);
   { const st=Math.sin(v.tx), sz=Math.sin(v.tz);
     for(const w of v.wheels){ const trav=Math.min(.3,w.r*.75); const want=rail?0:w.d==null||fly||v.air>0.25?-trav*0.7:clamp(w.d-v.oy-(w.lc[0]*sz-w.lc[2]*st),trav);
-      const sag=(rail||w.d==null||fly||v.air>0.25)?0:w.r*0.07; w.off+=(want-sag-w.off)*Math.min(1,dt*20); w.g.position.y=w.by+w.off; } }
+      const sag=(rail||w.d==null||fly||v.air>0.25)?0:w.r*0.07; w.off+=(want-sag-w.off)*Math.min(1,dt*20); w.g.position.y=w.by+w.off; suspAnim(w); } }
   for(const w of v.wheels){ w.sp.rotation.x-=v.sp*dt/Math.max(0.05,w.r*0.92); w.st.rotation.y=w.front?-v.steer*0.5:0; }
   { const near=camera.position.distanceToSquared(v.group.position)<60*60; for(const w of v.wheels) if(w.du) tireDefUpdate(v,w,near&&!fly&&!rail); }
   if(v.bgs) bogieTick(v,dt);
@@ -6898,10 +6910,10 @@ const eroHash=i=>{ let h=(i*2654435761)>>>0; h^=h>>>15; h=Math.imul(h,2246822519
 function mineHide(){ crack.visible=false; }
 function dmgFor(key,b){ let d=DMG.get(key); if(d&&d.b!==b){ dmgDrop(d); d=null; }
   if(!d){ const sy=b.sy||b.s, Gy=Math.max(1,Math.round(DG*sy/b.s)); d={key,b,Gy,v:new Uint8Array(DG*DG*Gy).fill(1),prog:0,last:performance.now()/1000,mesh:null,dirty:true,fresh:[],chipT:0};
-    DMG.set(key,d); b.hid=true; markDirty(b); flushDirty(); VOX.dirty=true; }
+    DMG.set(key,d); b.hid=true; markDirty(b); flushDirty(); voxMark(b.x,b.y,b.z,b.s,b.sy); }
   return d; }
 // gone (broken) or healed (the block is whole again)
-function dmgDrop(d){ DMG.delete(d.key); if(d.mesh){ scene.remove(d.mesh); d.mesh.geometry.dispose(); d.mesh=null; } if(B(d.b.id)===d.b&&d.b.hid){ d.b.hid=false; markDirty(d.b); flushDirty(); VOX.dirty=true; } }
+function dmgDrop(d){ DMG.delete(d.key); if(d.mesh){ scene.remove(d.mesh); d.mesh.geometry.dispose(); d.mesh=null; } if(B(d.b.id)===d.b&&d.b.hid){ d.b.hid=false; markDirty(d.b); flushDirty(); voxMark(d.b.x,d.b.y,d.b.z,d.b.s,d.b.sy); } }
 // the hit spot grows: f = how far the breaking is (0..1), hp = the hit point in the block (cells)
 function dmgCarve(d,f,hp){ const b=d.b, vs=b.s/DG, vy=(b.sy||b.s)/d.Gy, r=0.8+f*DG*0.78; let ch=false;
   const i0=Math.max(0,Math.floor(hp[0]/vs-r-2)), i1=Math.min(DG-1,Math.ceil(hp[0]/vs+r+2)), j0=Math.max(0,Math.floor(hp[1]/vy-r-2)), j1=Math.min(d.Gy-1,Math.ceil(hp[1]/vy+r+2)), k0=Math.max(0,Math.floor(hp[2]/vs-r-2)), k1=Math.min(DG-1,Math.ceil(hp[2]/vs+r+2));
@@ -12913,12 +12925,12 @@ VOX.on=!!(renderer.capabilities&&renderer.capabilities.isWebGL2)&&settings.tdg!=
 if(renderer.capabilities&&renderer.capabilities.isWebGL2){
   VOX.data=new Uint8Array(VOX.NX*VOX.NY*VOX.NZ);
   VOX.tex=new THREE.Data3DTexture(VOX.data,VOX.NX,VOX.NY,VOX.NZ); VOX.tex.format=THREE.RedFormat; VOX.tex.type=THREE.UnsignedByteType;
-  VOX.tex.minFilter=VOX.tex.magFilter=THREE.LinearFilter; VOX.tex.unpackAlignment=1; VOX.tex.needsUpdate=true;
+  VOX.tex.minFilter=VOX.tex.magFilter=THREE.LinearFilter; VOX.tex.wrapS=VOX.tex.wrapT=VOX.tex.wrapR=THREE.RepeatWrapping; VOX.tex.unpackAlignment=1; VOX.tex.needsUpdate=true;
   uni.uVox={value:VOX.tex}; uni.uVoxO={value:new THREE.Vector3()}; uni.uVoxS={value:new THREE.Vector3(VOX.NX*VOX.S,VOX.NY*VOX.S,VOX.NZ*VOX.S)}; uni.uVoxOn={value:0};
   // the shading code, added to the block shader
   const fs=blockMat.fragmentShader;
   const head=`precision highp sampler3D; uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxS; uniform float uVoxOn;
-float vOcc(vec3 p){ vec3 t=(p-uVoxO)/uVoxS; if(t.x<0.0||t.y<0.0||t.z<0.0||t.x>1.0||t.y>1.0||t.z>1.0) return 0.0; return texture(uVox,t).r; }
+float vOcc(vec3 p){ vec3 t=(p-uVoxO)/uVoxS; if(t.x<0.0||t.y<0.0||t.z<0.0||t.x>1.0||t.y>1.0||t.z>1.0) return 0.0; return texture(uVox,fract(p/uVoxS)).r; }   // a ring: the world wraps inside the texture
 float vHash(vec3 p){ return fract(sin(dot(floor(p*5.0),vec3(12.9898,78.233,37.719)))*43758.5453); }
 // sun: march toward the sun, each voxel crossed takes away light; steps grow so far blockers give wider, softer shadows
 float vSun(vec3 p,vec3 n){ vec3 o=p+n*0.1; float T=1.0, s=0.1+vHash(p)*0.04;
@@ -12944,22 +12956,52 @@ if(uVoxOn>0.5){ vec3 Ng=normalize(vN); float vsky=vSky(vW,Ng); float vao=vAO(vW,
 }
 // which blocks block light, and how much: solid blocks fully, leaves partly, glass and models not at all
 function voxVal(m){ const M=MATS[m]; if(!M) return 0; if(M.k&&M.k!==1&&M.k!==0) return 0; if(/زجاج/.test(M.n||'')) return 0; return isLeafM(m)?110:255; }
-function voxFill(){ const {NX,NY,NZ,S}=VOX, d=VOX.data; d.fill(0);
-  const cx=P.x, cy=P.y, cz=P.z; VOX.ox=Math.floor(cx/8)*8-NX*S/2; VOX.oz=Math.floor(cz/8)*8-NZ*S/2; VOX.oy=Math.floor(cy/4)*4-NY*S*.4;
-  const ox=VOX.ox, oy=VOX.oy, oz=VOX.oz, mx=ox+NX*S, my=oy+NY*S, mz=oz+NZ*S; const seen=new Set();
-  for(let wx=ox;wx<mx+16;wx+=16) for(let wz=oz;wz<mz+16;wz+=16){ const ch=chunkAt(Math.floor(wx/C),Math.floor(wz/C)); if(!ch||seen.has(ch)) continue; seen.add(ch);
-    for(const b of ch.b){ if(!b||b.hid) continue; const v=voxVal(b.m); if(!v) continue; const sy=b.sy||b.s;   // (a block being broken: open, light gets into its pits)
-      const x0=b.x*C, x1=x0+b.s*C, y0=b.y*C, y1=y0+sy*C, z0=b.z*C, z1=z0+b.s*C; if(x1<=ox||x0>=mx||y1<=oy||y0>=my||z1<=oz||z0>=mz) continue;
-      const i0=Math.max(0,Math.round((x0-ox)/S)), i1=Math.min(NX,Math.round((x1-ox)/S)), j0=Math.max(0,Math.round((y0-oy)/S)), j1=Math.min(NY,Math.round((y1-oy)/S)), k0=Math.max(0,Math.round((z0-oz)/S)), k1=Math.min(NZ,Math.round((z1-oz)/S));
-      for(let k=k0;k<k1;k++) for(let j=j0;j<j1;j++){ const row=(k*NY+j)*NX; for(let i=i0;i<i1;i++) if(d[row+i]<v) d[row+i]=v; } } }
-  // ground below the generated surface is solid too
-  for(let k=0;k<NZ;k++) for(let i=0;i<NX;i++){ const wx=ox+(i+.5)*S, wz=oz+(k+.5)*S; let h; try{ h=terrainCells(Math.floor(wx/C),Math.floor(wz/C))*C-1; }catch(e){ continue; } let jt=Math.min(NY,Math.floor((h-oy)/S));
-    // never above the real ground of this column (dug paths, lower patches): no made-up rock in the open air darkening faces
-    if(jt>0&&!d[(k*NY+jt-1)*NX+i]){ for(let j=jt-2;j>=0;j--) if(d[(k*NY+j)*NX+i]){ jt=j; break; } }
-    for(let j=0;j<jt;j++){ const q=(k*NY+j)*NX+i; d[q]=255; } }
-  VOX.tex.needsUpdate=true; uni.uVoxO.value.set(ox,oy,oz); VOX.dirty=false; }
-{ const base=addBlock; addBlock=function(x,y,z,s,m){ const r=base.apply(this,arguments); if(!genMode) VOX.dirty=true; return r; }; }
-{ const base=removeBlock; removeBlock=function(){ const r=base.apply(this,arguments); if(!genMode) VOX.dirty=true; return r; }; }
+// (00.01.20) The voxel copy of the world is a ring that follows you: a cell of the world always lives in the same texel (its
+// world index modulo the size), so moving only fills the strip that came into view and sends that strip to the GPU, and a
+// block you build or break refreshes just its own box. Filling the whole 48 m volume again every 8 m was the lag at speed.
+const VW={x:0,y:0,z:0,ok:false}, VOXQ=[];
+const vMod=(a,n)=>((a%n)+n)%n;
+function voxRegion(a0,a1,b0,b1,c0,c1){ const {NX,NY,NZ}=VOX, d=VOX.data;
+  a0=Math.max(a0,VW.x); a1=Math.min(a1,VW.x+NX); b0=Math.max(b0,VW.y); b1=Math.min(b1,VW.y+NY); c0=Math.max(c0,VW.z); c1=Math.min(c1,VW.z+NZ); if(a0>=a1||b0>=b1||c0>=c1) return;
+  const I=new Int32Array(a1-a0); for(let i=a0;i<a1;i++) I[i-a0]=vMod(i,NX); const J=new Int32Array(b1-b0); for(let j=b0;j<b1;j++) J[j-b0]=vMod(j,NY)*NX;
+  const at=(i,j,k)=>vMod(k,NZ)*NY*NX+J[j-b0]+I[i-a0];
+  for(let k=c0;k<c1;k++){ const kk=vMod(k,NZ)*NY*NX; for(let j=b0;j<b1;j++){ const r=kk+J[j-b0]; for(let i=a0;i<a1;i++) d[r+I[i-a0]]=0; } }
+  const seen=new Set();
+  for(let wx=a0;wx<a1+CS;wx+=CS) for(let wz=c0;wz<c1+CS;wz+=CS){ const ch=chunkAt(Math.min(wx,a1-1),Math.min(wz,c1-1)); if(!ch||seen.has(ch)) continue; seen.add(ch);
+    for(const b of ch.b){ if(!b||b.hid) continue; const sy=b.sy||b.s; if(b.x+b.s<=a0||b.x>=a1||b.y+sy<=b0||b.y>=b1||b.z+b.s<=c0||b.z>=c1) continue; const v=voxVal(b.m); if(!v) continue;   // (a block being broken: open, light gets into its pits)
+      const i0=Math.max(a0,b.x), i1=Math.min(a1,b.x+b.s), j0=Math.max(b0,b.y), j1=Math.min(b1,b.y+sy), k0=Math.max(c0,b.z), k1=Math.min(c1,b.z+b.s);
+      for(let k=k0;k<k1;k++){ const kk=vMod(k,NZ)*NY*NX; for(let j=j0;j<j1;j++){ const r=kk+J[j-b0]; for(let i=i0;i<i1;i++){ const q=r+I[i-a0]; if(d[q]<v) d[q]=v; } } } } }
+  // ground below the generated surface is solid too (never above the real ground of the column: dug paths, lower patches)
+  for(let k=c0;k<c1;k++) for(let i=a0;i<a1;i++){ let jt; try{ jt=Math.floor((terrainCells(i,k)*C-1)/C); }catch(e){ continue; } jt=Math.min(b1,jt);
+    if(jt>b0&&!d[at(i,jt-1,k)]){ for(let j=jt-2;j>=b0;j--) if(d[at(i,j,k)]){ jt=j; break; } }
+    for(let j=b0;j<jt;j++) d[at(i,j,k)]=255; }
+  voxSend(a0,a1,b0,b1,c0,c1); }
+// send a box of the ring to the GPU (split where it wraps)
+let _vbuf=null;
+function voxSend(a0,a1,b0,b1,c0,c1){ const {NX,NY,NZ}=VOX, d=VOX.data, tp=renderer.properties.get(VOX.tex), gl=renderer.getContext();
+  if(!tp||!tp.__webglTexture||!VW.ok){ VOX.tex.needsUpdate=true; return; }
+  const split=(a,b,n)=>{ const s=vMod(a,n), L=b-a; return s+L<=n?[[s,L]]:[[s,n-s],[0,L-(n-s)]]; };
+  try{ renderer.state.bindTexture(gl.TEXTURE_3D,tp.__webglTexture); gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+    for(const [x,w] of split(a0,a1,NX)) for(const [y,h] of split(b0,b1,NY)) for(const [z,dp] of split(c0,c1,NZ)){ const n=w*h*dp; if(!_vbuf||_vbuf.length<n) _vbuf=new Uint8Array(Math.max(n,1<<20)); let o=0;
+      for(let k=z;k<z+dp;k++) for(let j=y;j<y+h;j++){ const r=(k*NY+j)*NX+x; _vbuf.set(d.subarray(r,r+w),o); o+=w; }
+      gl.texSubImage3D(gl.TEXTURE_3D,0,x,y,z,w,h,dp,gl.RED,gl.UNSIGNED_BYTE,_vbuf.subarray(0,n)); } }
+  catch(e){ console.warn('vox send',e); VOX.tex.needsUpdate=true; } }
+// where the ring should be now (1 m steps across, 4 m steps up and down)
+function voxWant(){ const S=VOX.S; return [Math.floor(P.x/S/5)*5-VOX.NX/2, Math.floor(P.y/4)*20-Math.round(VOX.NY*.4), Math.floor(P.z/S/5)*5-VOX.NZ/2]; }
+function voxFill(){ const [x,y,z]=voxWant(); VW.x=x; VW.y=y; VW.z=z; VW.ok=false; voxRegion(x,x+VOX.NX,y,y+VOX.NY,z,z+VOX.NZ); VOX.tex.needsUpdate=true; VW.ok=true; voxOrigin(); VOX.dirty=false; VOXQ.length=0; }
+function voxOrigin(){ const S=VOX.S; VOX.ox=VW.x*S; VOX.oy=VW.y*S; VOX.oz=VW.z*S; uni.uVoxO.value.set(VOX.ox,VOX.oy,VOX.oz); }
+// follow the player: only the strips that came into view are filled
+function voxFollow(){ const [x,y,z]=voxWant(), {NX,NY,NZ}=VOX; if(x===VW.x&&y===VW.y&&z===VW.z) return;
+  if(Math.abs(x-VW.x)>=NX/2||Math.abs(y-VW.y)>=NY/2||Math.abs(z-VW.z)>=NZ/2){ voxFill(); return; }
+  const o={...VW}; VW.x=x; VW.y=y; VW.z=z; voxOrigin();
+  if(x>o.x) voxRegion(o.x+NX,x+NX,y,y+NY,z,z+NZ); else if(x<o.x) voxRegion(x,o.x,y,y+NY,z,z+NZ);
+  if(z>o.z) voxRegion(x,x+NX,y,y+NY,o.z+NZ,z+NZ); else if(z<o.z) voxRegion(x,x+NX,y,y+NY,z,o.z);
+  if(y>o.y) voxRegion(x,x+NX,o.y+NY,y+NY,z,z+NZ); else if(y<o.y) voxRegion(x,x+NX,y,o.y,z,z+NZ); }
+function voxMark(x,y,z,s,sy){ if(VOX.tex&&VW.ok) VOXQ.push([x,x+s,y,y+(sy||s),z,z+s]); }
+// a chunk that arrives inside the ring (loading, a teleport) is filled in too
+{ const base=finishGen; finishGen=function(ch){ const r=base.apply(this,arguments); try{ if(VOX.tex&&VW.ok&&ch.x0+CS>VW.x&&ch.x0<VW.x+VOX.NX&&ch.z0+CS>VW.z&&ch.z0<VW.z+VOX.NZ) VOXQ.push([ch.x0,ch.x0+CS,0,HC,ch.z0,ch.z0+CS]); }catch(e){} return r; }; }
+{ const base=addBlock; addBlock=function(x,y,z,s,m,p,o){ const r=base.apply(this,arguments); if(!genMode) voxMark(x,y,z,s,o&&o.sy); return r; }; }
+{ const base=removeBlock; removeBlock=function(id){ const b=B(id); const r=base.apply(this,arguments); if(!genMode&&b) voxMark(b.x,b.y,b.z,b.s,b.sy); return r; }; }
 // ---- grass under something turns to dirt, like Minecraft: a solid block resting on a grass block (on half its top or more)
 // makes it dirt a few seconds later; dirt uncovered next to grass grows grass back after a while. Leaves and see-through
 // blocks let the grass live. Saved with the world, and sent to the players of a server by the host.
@@ -13003,9 +13045,7 @@ TICKS.push(pd=>{ try{ grassTick(pd||0); }catch(e){ console.warn('grass',e); } })
     document.querySelectorAll('.fpsB').forEach(b=>b.addEventListener('click',()=>{ settings.fps=+b.dataset.v; saveSettings(); PE.setFrameRate(settings.fps); sync(); }));
     PE.setFrameRate(settings.fps); sync(); } }
 TICKS.push((pd)=>{ if(!VOX.tex) return; const on=VOX.on&&started&&state!=='menu'; uni.uVoxOn.value=on?1:0; if(!on) return;
-  VOX.t-=pd; const cx=VOX.ox+VOX.NX*VOX.S/2, cz=VOX.oz+VOX.NZ*VOX.S/2, cy=VOX.oy+VOX.NY*VOX.S*.4;
-  const far=Math.abs(P.x-cx)>8||Math.abs(P.z-cz)>8||Math.abs(P.y-cy)>5;
-  if((VOX.dirty&&VOX.t<=0)||far){ VOX.t=.35; try{ voxFill(); }catch(e){ console.warn('vox',e); } } });
+  try{ if(!VW.ok||VOX.dirty) voxFill(); else { voxFollow(); const t0=performance.now(); while(VOXQ.length&&performance.now()-t0<6){ const q=VOXQ.shift(); voxRegion(...q); } } }catch(e){ console.warn('vox',e); } });
 // ---- the camera finish: eye adaptation, wide bloom, 1 − e^(−x) tone curve
 const LUM={rts:[],adapt:[null,null],i:0,ex:1};
 const lumDown=new THREE.ShaderMaterial({uniforms:{t:{value:null},px:{value:new THREE.Vector2()}},vertexShader:PPVS,depthTest:false,depthWrite:false,
@@ -13029,7 +13069,7 @@ ppComp.uniforms.avg={value:null}; ppComp.uniforms.td={value:0};
   if(f!==fs){ ppComp.fragmentShader=f; ppComp.needsUpdate=true; } }
 // things that aren't blocks (your hands, held items, creatures) get the same darkness: how open the sky is and whether
 // the sun reaches the camera, measured on the CPU from the same voxel copy of the world
-function voxAt(x,y,z){ const i=Math.floor((x-VOX.ox)/VOX.S), j=Math.floor((y-VOX.oy)/VOX.S), k=Math.floor((z-VOX.oz)/VOX.S); if(i<0||j<0||k<0||i>=VOX.NX||j>=VOX.NY||k>=VOX.NZ) return 0; return VOX.data[(k*VOX.NY+j)*VOX.NX+i]/255; }
+function voxAt(x,y,z){ const i=Math.floor((x-VOX.ox)/VOX.S), j=Math.floor((y-VOX.oy)/VOX.S), k=Math.floor((z-VOX.oz)/VOX.S); if(i<0||j<0||k<0||i>=VOX.NX||j>=VOX.NY||k>=VOX.NZ) return 0; return VOX.data[(vMod(k+VW.z,VOX.NZ)*VOX.NY+vMod(j+VW.y,VOX.NY))*VOX.NX+vMod(i+VW.x,VOX.NX)]/255; }
 function voxRay(x,y,z,dx,dy,dz,n,s0,g){ let T=1, s=s0; for(let i=0;i<n;i++){ x+=dx*s; y+=dy*s; z+=dz*s; T*=1-voxAt(x,y,z)*.85; if(T<.03) break; s*=g; } return T; }
 const VCAM={open:1,sun:1,t:0};
 function voxCamLight(){ const c=camera.position, sv=uni.sun&&uni.sun.value; let open=0; for(let k=0;k<8;k++){ const a=k*.785, el=k%2?.95:.25; open+=voxRay(c.x,c.y,c.z,Math.cos(a)*Math.cos(el),Math.sin(el),Math.sin(a)*Math.cos(el),16,.3,1.22); } open/=8; open=open*(2-open);
@@ -13780,7 +13820,7 @@ function steveFit(r){ if(!r||!r.root) return r;
   if(r.head){ r.head.position.y=1.5; r.head.scale.setScalar(1.25); }
   return r; }
 { const base=buildChar; buildChar=function(o){ const r=base.apply(this,arguments);
-    try{ if(o&&!(o.custom==='vox'&&o.vox&&o.vox.length)&&!(o.custom===true&&o.paint)){ steveFit(r); projApply({g:r.root,head:r.head,torso:r.body,legs:[r.legL,r.legR],arms:[r.armL,r.armR]},'player'); } }catch(e){ console.warn('steve',e); }
+    try{ if(o&&!(o.custom==='vox'&&o.vox&&o.vox.length)&&!(o.custom===true&&o.paint)){ projApply({g:r.root,head:r.head,torso:r.body,legs:[r.legL,r.legR],arms:[r.armL,r.armR]},'player'); } }catch(e){ console.warn('steve',e); }
     return r; }; }
 // the character was built while the game was starting, before this: build him again at his new size (and the menu's copy too)
 try{ rebuildAvatar(false); }catch(e){ try{ rebuildAvatar(true); }catch(_){} }
@@ -16236,7 +16276,7 @@ const _tpDown=new THREE.Vector3(0,-1,0);
 // ================= a real person's proportions (00.01.01): 1.78 m tall, legs 88 cm (hips at 0.88 m), a 26 cm head, shoulders 45 cm wide.
 // The old body was 1.8 m with a 40 cm head and short legs, so sitting in a car of real size it put the head through the roof.
 const RB={leg:.88/.76,lift:.12,head:.66,w:.82};
-function realBody(av){ return av; if(!av||!av.legL||av._rb) return av; av._rb=1;
+function realBody(av){ if(!av||!av.legL||av._rb) return av; av._rb=1;
   for(const l of [av.legL,av.legR]){ l.position.y*=RB.leg; l.scale.y=RB.leg; }
   if(av.body){ av.body.position.y+=RB.lift; av.body.scale.x=RB.w; av.body.scale.z=RB.w; }
   for(const a of [av.armL,av.armR]){ a.position.y+=RB.lift; a.position.x*=RB.w; a.scale.x=a.scale.z=RB.w; }
@@ -16440,7 +16480,7 @@ function rbPose(v){ const R=v.rb; let q=R.q, cw=R.cw; if(R.pcw&&R.pcw.distanceTo
   v.trkLift=0; v.group.position.set(pos.x,pos.y,pos.z); v.group.quaternion.copy(q); }
 // wheels you can see (spring travel, spin, steering), engine sound / smoke / turbo / heat / gears — as before
 function rbTail(v,dt,thr,vabs){
-  for(const w of v.wheels){ w.off+=((w.x||0)-w.r*0.04-w.off)*Math.min(1,dt*25); w.g.position.y=w.by+w.off; w.sp.rotation.x-=(w.on?(w.vl||v.sp):v.sp*0.98)*dt/Math.max(0.05,w.r*0.92); w.st.rotation.y=w.front?-v.steer*0.5:0; }
+  for(const w of v.wheels){ w.off+=((w.x||0)-w.r*0.04-w.off)*Math.min(1,dt*25); w.g.position.y=w.by+w.off; suspAnim(w); w.sp.rotation.x-=(w.on?(w.vl||v.sp):v.sp*0.98)*dt/Math.max(0.05,w.r*0.92); w.st.rotation.y=w.front?-v.steer*0.5:0; }
   { const near=camera.position.distanceToSquared(v.group.position)<60*60; for(const w of v.wheels) if(w.du) tireDefUpdate(v,w,near); }
   v.pspin=(v.pspin||0)+((v.on?34:0)-(v.pspin||0))*Math.min(1,dt*1.5); for(const sp of v.props) sp.rotation.y+=dt*v.pspin;
   if(v.on) smokeTick(v,dt,thr);
@@ -17987,4 +18027,49 @@ function rbSurf(x,z,y0){ const sy=Math.floor((y0+RB_LIM+0.2)/C), qx=Math.floor(x
   const y=(c00*(1-fx)+c10*fx)*(1-fz)+(c01*(1-fx)+c11*fx)*fz, gx=(1-fz)*(c10-c00)+fz*(c11-c01), gz=(1-fx)*(c01-c00)+fx*(c11-c10), l=Math.hypot(gx,1,gz);
   _rsf.y=Math.max(y,hs); _rsf.yi=y; _rsf.nx=-gx/l; _rsf.ny=1/l; _rsf.nz=-gz/l; _rsf.ramp=y>hs+0.02; _rsf.hs=hs; return _rsf; }
 
+// ================= 00.01.20 · Trailmakers-style suspension: chassis → suspension (double wishbone + coil-over) → hub → wheel =================
+// The suspension piece (60 cm) bolts on the side of the chassis and reaches outward; the hub (20 cm) bolts on its upright; the
+// wheel goes on the hub. The upright, the arms, the coil-over and the hub move with the wheel as it rides over the ground.
+const nrmR=n=>n[0]>0?0:n[2]<0?1:n[0]<0?2:3;   // a piece faces out of the face it was put on (its model is built facing +x)
+function rodM(a,b,r,m){ const A=new THREE.Vector3(...a), Bv=new THREE.Vector3(...b), d=Bv.clone().sub(A), L=d.length(); const o=new THREE.Mesh(cylG(r,L,10),m);
+  o.position.copy(A).addScaledVector(d,.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); return o; }
+const SUSM={blk:L(0x2b2d32),arm:L(0xc9cfd6)};
+function suspModel(piv,b,res){ const S=SUSP[b.m]||SUSP[47], spring=PHM(S.col,60), sph=r=>new THREE.SphereGeometry(r,10,8);
+  // on the chassis: the mounting plate, the pivots of both arms and the top of the coil-over
+  piv.add(bx(.06,.86,.52,SUSM.blk,-.47,.5,0)); piv.add(bx(.16,.08,.18,SUSM.blk,-.38,.93,0)); piv.add(bx(.05,.16,.12,SUSM.blk,-.43,.86,0));
+  for(const z of [-.19,.19]) piv.add(cy(.04,.1,MM.steel,-.42,.26,z,Math.PI/2)); for(const z of [-.15,.15]) piv.add(cy(.035,.09,MM.steel,-.42,.68,z,Math.PI/2));
+  // the two arms (they swing about the chassis)
+  const low=new THREE.Group(); low.position.set(-.42,.26,0); piv.add(low); for(const z of [-.19,.19]) low.add(rodM([0,0,z],[.8,.06,0],.048,SUSM.arm)); { const j=new THREE.Mesh(sph(.055),MM.steel); j.position.set(.8,.06,0); low.add(j); }
+  const upp=new THREE.Group(); upp.position.set(-.42,.68,0); piv.add(upp); for(const z of [-.15,.15]) upp.add(rodM([0,0,z],[.78,-.02,0],.036,SUSM.blk)); { const j=new THREE.Mesh(sph(.045),MM.steel); j.position.set(.78,-.02,0); upp.add(j); }
+  // the upright: the hub bolts on its outside
+  const upr=new THREE.Group(); upr.position.set(.42,.5,0); piv.add(upr); upr.add(bx(.09,.6,.3,MM.steel,0,0,0)); upr.add(bx(.02,.3,.3,SUSM.blk,.045,0,0));
+  for(const y of [-.1,.1]) for(const z of [-.1,.1]) upr.add(cy(.025,.03,MM.chrome,.06,y,z,0,0,Math.PI/2));
+  // the coil-over: from the chassis down to the lower arm
+  const coil=new THREE.Group(); piv.add(coil); const P0=[-.42+.55,.26+.04], T=[-.36,.9], L0=Math.hypot(T[0]-P0[0],T[1]-P0[1]);
+  coil.add(cy(.022,.55*L0,MM.chrome,0,.28*L0,0)); coil.add(cy(.048,.5*L0,MM.dark,0,.72*L0,0)); coil.add(new THREE.Mesh(sph(.04),MM.steel));
+  { const pts=[]; for(let i=0;i<=90;i++){ const a=i/90*Math.PI*2*7; pts.push([Math.cos(a)*.072,.1*L0+i/90*.78*L0,Math.sin(a)*.072]); } coil.add(tube(pts,.013,spring)); }
+  coil.add(cy(.09,.02,MM.dark,0,.1*L0,0)); coil.add(cy(.09,.02,MM.dark,0,.88*L0,0)); if(S.res) coil.add(cy(.032,.22*L0,MM.dark,.1,.7*L0,0));
+  const sa=u=>{ u=Math.max(-.35,Math.min(.35,u||0)); const a1=Math.asin(u/.8), a2=Math.asin(u/.78); low.rotation.z=a1; upp.rotation.z=a2; upr.position.y=.5+u;
+    const c=Math.cos(a1), s=Math.sin(a1), bxp=-.42+.55*c-.04*s, byp=.26+.55*s+.04*c, dx=T[0]-bxp, dy=T[1]-byp, Ln=Math.hypot(dx,dy);
+    coil.position.set(bxp,byp,0); coil.rotation.z=Math.atan2(-dx,dy); coil.scale.y=Ln/L0; };
+  sa(0); res.sa=sa; res.g.userData.sa=sa; }
+function hubModel(piv,b,res){ const led=new THREE.MeshBasicMaterial({color:0x3fe0d0});
+  piv.add(bx(.12,.92,.92,SUSM.blk,-.44,.5,0)); for(const y of [.18,.82]) for(const z of [-.32,.32]) piv.add(cy(.06,.05,MM.chrome,-.37,y,z,0,0,Math.PI/2));
+  piv.add(cy(.27,.42,MM.steel,-.15,.5,0,0,0,Math.PI/2)); piv.add(cy(.36,.07,SUSM.blk,.1,.5,0,0,0,Math.PI/2)); piv.add(cy(.13,.36,MM.chrome,.32,.5,0,0,0,Math.PI/2));
+  piv.add(bx(.12,.08,.02,led,-.15,.66,.28)); }
+// a wheel's hub and suspension follow it (bound once the vehicle's models exist)
+function suspLink(w){ const b=w.wb; w.hubG=null; w.susA=null; if(!b) return;
+  if(b._hub&&b._hub.mg){ w.hubG=b._hub.mg; w.hubBy=w.hubG.position.y; }
+  if(b._sus&&b._sus.mg&&b._sus.mg.userData.sa){ w.susA=b._sus.mg.userData.sa; w.susE=b._sus.s*C; } }
+function suspAnim(w){ if(w.hubG) w.hubG.position.y=w.hubBy+w.off; if(w.susA) w.susA(w.off/w.susE); }
+// a suspension and a hub go on the side of something (they reach outward from it); a hub sits in the middle of the suspension's upright
+{ const b0=doPlace0; doPlace0=function(){ try{ const m=HOT[sel]&&baseOf(HOT[sel]); if(hit&&(SUSP[m]||m===WHUB)&&hit.n[1]!==0){ toast(SUSP[m]?'ركّب التعليق على جنب الشاسيه (مو فوقه ولا تحته)':'ركّب المحور على جنب التعليق'); return; } }catch(e){} return b0.apply(this,arguments); }; }
+{ const b0=placeSpot; placeSpot=function(h,s){ const o=b0.apply(this,arguments); try{ const m=HOT[sel]&&baseOf(HOT[sel]); if(m===WHUB&&h&&h.n[1]===0){ const hb=hitBlock(h); if(hb&&SUSP[hb.m]){ const ho=[hb.x,hb.y,hb.z]; for(let k=0;k<3;k++) if(!h.n[k]) o[k]=ho[k]+Math.round((hb.s-s)/2); } } }catch(e){} return o; }; }
+
+
+// ================= 00.01.20 · the player's character: a real person's proportions again (not Steve), with knees and elbows =================
+function avJoints(av){ if(!av||av.__jt) return; av.__jt=1; try{ jSplit(av.legL,'leg'); jSplit(av.legR,'leg'); jSplit(av.armL,'arm'); jSplit(av.armR,'arm'); }catch(e){ console.warn('joints',e); } }
+{ const base=poseAvatar; poseAvatar=function(av,dt,speed,seated){ const r=base.apply(this,arguments); try{ avJoints(av); const d=dt||.016, M_=HOT&&MATS[HOT[sel]], gun=av===avatar&&M_&&(M_.k===12||M_.k===10)&&av.gunTP;
+    for(const L of [av.legL,av.legR]){ const K=L&&L.userData.K; if(!K) continue; if(seated) K.rotation.x+=(-Math.PI/2-K.rotation.x)*Math.min(1,d*12); else jPose(L,d); }   // sitting: the shins hang down
+    for(const A of [av.armL,av.armR]){ const K=A&&A.userData.K; if(!K) continue; if(gun) K.rotation.x+=(0-K.rotation.x)*Math.min(1,d*16); else if(seated) K.rotation.x+=(.5-K.rotation.x)*Math.min(1,d*12); else jPose(A,d); } }catch(e){} return r; }; }
 })();
