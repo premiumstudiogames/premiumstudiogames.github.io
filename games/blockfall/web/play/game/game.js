@@ -1348,6 +1348,9 @@ const RW_ICON={}; for(const w of RLIST) RW_ICON[w[0]]=mcT(w[0]+'#i',rvIcon(w[4])
 const RA_ICON={}; for(const a of RAMMO) RA_ICON[a[0]]=a[1]==='s'?mcT(a[0]+'#i',iconAmmo(a[1],a[2],a[3])):mcT(a[0]+'#i',iconAmmo2(a[1],a[2],a[3]));
 for(const n of Object.keys(RAM2)) RA_ICON[n]=mcT(n+'#i',iconRocket(RAM2[n]));
 const RW_CUSTOM_N=24, RW_CUSTOM_ICON=mcT('سلاح مخصص#i',()=>{ clr(); px(4,12,rgb(0x2c2f33),24,5); px(20,10,rgb(0x2c2f33),6,2); px(8,16,rgb(0x2c2f33),4,9); px(4,12,rgb(0x4a4f56),24,1); px(24,4,rgb(0xe2b52a),6,6); px(26,5,rgb(0x1c1d20),2,4); });
+// (00.01.17) the cactus: its own block (green ribs, light spines, a ringed top), like Minecraft's
+const CACT_S=mcT('صبار#s',()=>{ clr(); px(0,0,rgb(0x4f8a2a),32,32); for(let x=0;x<32;x+=8){ px(x,0,rgb(0x3a6e1e),2,32); px(x+4,0,rgb(0x67a83a),1,32); } for(let y=2;y<32;y+=6) for(let x=2;x<32;x+=8){ px(x+((y/6|0)%2)*3,y,rgb(0xe8e0b0),1,1); px(x+1+((y/6|0)%2)*3,y+1,rgb(0x1e3a10),1,1); } });
+const CACT_T=mcT('صبار#t',()=>{ clr(); px(0,0,rgb(0x3a6e1e),32,32); px(2,2,rgb(0x5a9632),28,28); px(5,5,rgb(0x6aa83c),22,22); px(9,9,rgb(0x4f8a2a),14,14); px(14,14,rgb(0x2e5a16),4,4); for(let i=3;i<29;i+=6){ px(i,1,rgb(0xe8e0b0),1,1); px(1,i,rgb(0xe8e0b0),1,1); px(30,i,rgb(0xe8e0b0),1,1); px(i,30,rgb(0xe8e0b0),1,1); } });
 AC=Math.ceil(Math.sqrt(TILES.length));
 { const maxPx=16384; while(texRes>16&&texRes*AC>maxPx) texRes/=2; }
 const ATLAS32=drawAtlas(32); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32;     // the 32 px atlas is used for icons and average colours
@@ -1488,6 +1491,7 @@ for(const a of RAMMO){ MATS.push({n:a[0],k:9,ammo:1,i:RA_ICON[a[0]],t:[RA_ICON[a
 for(const n of Object.keys(RAM2)){ MATS.push({n,k:9,rocket:1,i:RA_ICON[n],t:[RA_ICON[n],RA_ICON[n],RA_ICON[n]]}); MCID[n]=MATS.length-1; }
 const RW_CUSTOM=[]; for(let i=0;i<RW_CUSTOM_N;i++){ const g='__cw'+i; MATS.push({n:'سلاح مخصص '+(i+1),k:12,gun:g,i:RW_CUSTOM_ICON,t:[RW_CUSTOM_ICON,RW_CUSTOM_ICON,RW_CUSTOM_ICON],hide:1}); RW_CUSTOM.push(MATS.length-1); }
 const OLD_WLIST=WLIST.splice(0,WLIST.length,...RLIST);
+MATS.push({n:'صبار',k:0,t:[CACT_T,CACT_S,CACT_T],i:CACT_S,hard:.4}); const CACTUS=MATS.length-1; MCID['صبار']=CACTUS;
 // the old rocket launcher is the RPG-7, the old rocket is its PG-7V round
 Object.assign(MATS[BAZ],{n:'RPG-7',k:12,gun:'RPG-7',i:RPG7_ICON,t:[RPG7_ICON,RPG7_ICON,RPG7_ICON]}); MCID['RPG-7']=BAZ;
 Object.assign(MATS[ROCKET],{n:'PG-7V',i:PG7_ICON,t:[PG7_ICON,PG7_ICON,PG7_ICON],rocket:1}); MCID['PG-7V']=ROCKET;
@@ -3295,8 +3299,13 @@ function explode(p,type='n'){ const cf=EXCFG[type]||EXCFG.n, R=cf.R, RC=Math.cei
   flushDirty(); for(const r of rails) railFixRemoved(...r);
   for(const b of logs){ try{ fellCheck(b); }catch(e){} }
   for(const v of [...vehicles]){ const d=Math.hypot(v.pos.x-p.x,v.pos.z-p.z); if(d>v.rad+R) continue;
-    const c=Math.cos(v.yaw), s2=Math.sin(v.yaw); const keep=v.list.filter(b=>{ const wx=v.pos.x+b.lc[0]*c+b.lc[2]*s2, wz=v.pos.z-b.lc[0]*s2+b.lc[2]*c, wy=v.rY+b.lc[1]; return Math.hypot(wx-p.x,wy-p.y,wz-p.z)>R*0.8; });
-    if(v.whole||!keep.length){ if(V===v) exitVehicle(); removeVehicle(v); } else if(keep.length!==v.list.length){ v.list=keep; rebuildVehicle(v); v.vy+=4; v.sleep=0; } }
+    // (00.01.17) the blast takes a big piece out of it (never the whole vehicle), throws the pieces and shoves what is left; engines near it are damaged
+    const vr=Math.min(R*0.62,1.35), wp=b=>{ const q=new THREE.Vector3(b.lc[0],b.lc[1],b.lc[2]); v.group.localToWorld(q); return q; }, ds=new Map(); for(const b of v.list) ds.set(b,wp(b).distanceTo(p));
+    let keep=v.list.filter(b=>ds.get(b)>vr); if(!keep.length&&v.list.length){ const srt=[...v.list].sort((a,b)=>ds.get(b)-ds.get(a)); keep=srt.slice(0,Math.max(1,Math.ceil(srt.length*.4))); }
+    for(const b of v.list){ if(!ENG[b.m]) continue; const d=ds.get(b); if(d<cf.dmgR) engDamage(v,b,cf.dmg*4*(1-d/cf.dmgR)); }
+    if(keep.length!==v.list.length){ let nd=0; for(const b of v.list){ if(keep.includes(b)||nd>24) continue; nd++; const w=wp(b), dx=w.x-p.x, dz=w.z-p.z, l=Math.hypot(dx,dz)||1, sp=5+Math.random()*6; try{ fxChunk(w.x,w.y,w.z,matCol(b.m),Math.min(.3,b.s*C*.6),5,[dx/l*sp,4+Math.random()*4,dz/l*sp],12,{bounce:.3,spin:8}); }catch(e){} }
+      v.whole=false; v.list=keep; rebuildVehicle(v); const away=new THREE.Vector3(v.pos.x-p.x,0,v.pos.z-p.z); const al=away.length()||1, k=Math.min(6,cf.dmg*.25);
+      if(v.rb){ v.rb.vel.x+=away.x/al*k; v.rb.vel.z+=away.z/al*k; v.rb.vel.y+=k*.8; v.rb.w.x+=(Math.random()-.5)*k*.6; v.rb.w.z+=(Math.random()-.5)*k*.6; v.rb.rest=0; } else v.vy+=4; v.sleep=0; } }
   for(const sh of [...SHEEP]){ const d=Math.hypot(sh.x-p.x,sh.y+.6-p.y,sh.z-p.z); if(d<cf.dmgR){ const dir=new THREE.Vector3(sh.x-p.x,.5,sh.z-p.z).normalize(); gunHitMob(sh,cf.dmg*4*(1-d/cf.dmgR)+4,dir,new THREE.Vector3(sh.x,sh.y+.7,sh.z),false); } }
   // shrapnel: real fragments fly out and hit what they reach
   if(cf.frag){ const o=p.clone().add(new THREE.Vector3(0,.15,0)); for(let i=0;i<cf.frag;i++){ const u=Math.random()*2-1, a=Math.random()*6.283, s=Math.sqrt(1-u*u), d=new THREE.Vector3(Math.cos(a)*s,Math.abs(u)*.8+.05,Math.sin(a)*s).normalize();
@@ -4532,7 +4541,7 @@ function envTick(dt){
   const amb=lerpKey('amb',SUN.y).multiplyScalar(.75*(1-M.dark*.35)); if(ENV.flash>0) amb.lerp(_a.setRGB(1,1,1),ENV.flash*.8);
   const gnd=lerpKey('gnd',SUN.y).multiplyScalar(.75);
   uni.skyC.value.set(amb.r,amb.g,amb.b); uni.gndC.value.set(gnd.r,gnd.g,gnd.b);
-  hemi.color.copy(amb); hemi.groundColor.copy(gnd); hemi.intensity=.95;
+  hemi.color.copy(amb); hemi.groundColor.copy(gnd); hemi.intensity=.95*(.3+.7*smooth(-.08,.22,SUN.y));   /* (00.01.17) at night the shiny parts (tyres, rims) no longer stand out brighter than the blocks */
   dl.color.copy(lerpKey('sun',SUN.y)); dl.intensity=.95*lt;
   renderer.toneMappingExposure=1.0+(1-lt)*.25;
   // sun, moon, stars
@@ -4897,7 +4906,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.16';
+const NET_VER='00.01.17';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5227,7 +5236,7 @@ const BIO={
   windswept_hills:{ar:'تلال عاصفة',cat:'mountains',tint:[.78,.95,.86]},
   lush_caves:{ar:'كهوف خضراء',cat:'cave'}, dripstone_caves:{ar:'كهوف الهوابط',cat:'cave'}, deep_dark:{ar:'الظلام العميق',cat:'cave'} };
 const bioCat=b=>BIO[b]?BIO[b].cat:b;
-const MCI2={cactus:MCI('كونكريت أخضر')||22};
+const MCI2={cactus:CACTUS};
 const BMAT={snow:MCI('ثلج')||10, ice:MCI('جليد')||11, pice:MCI('جليد مضغوط')||11, bice:MCI('جليد أزرق')||11, sand:4, rsand:MCI('رمل أحمر')||4, sandst:MCI('حجر رملي')||4, rsandst:MCI('حجر رملي أحمر')||4,
   gravel:MCI('حصى')||19, mud:MCI('طين مبلل')||20, moss:MCI('طحلب')||22, clay:20, mushB:MCI('كتلة فطر بني')||7, mushR:MCI('كتلة فطر أحمر')||21, stem:MCI('صوف أبيض')||10,
   tcs:['برتقالي','أبيض','أصفر','بني','أحمر','رمادي فاتح','برتقالي','أصفر'].map(n=>MCI('طين محروق '+n)||21), tc:MCI('طين محروق')||21, deepT:MCI('بلاط ديب سليت')||24, blackC:MCI('كونكريت أسود')||24,
@@ -5745,7 +5754,7 @@ const PW=0.4, PH=1.95, EYE=1.78;   // (00.01.16) back to the old size: 1.95 m fo
 let smoothY=0;
 function boxHits(x0,y0,z0,x1,y1,z1){ if(isEvent()&&cityHit(x0,y0,z0,x1,y1,z1)) return true;
   const a=Math.floor(x0/C),b=Math.floor((x1-1e-4)/C),c=Math.floor(y0/C),d=Math.floor((y1-1e-4)/C),e=Math.floor(z0/C),f=Math.floor((z1-1e-4)/C);
-  for(let y=c;y<=d;y++){ if(y<0||y>=HC){ for(let z=e;z<=f;z++)for(let x=a;x<=b;x++) if(cGet(x,y,z)!==0) return true; continue; }
+  for(let y=c;y<=d;y++){ if(y<0||y>=HC){ for(let z=e;z<=f;z++)for(let x=a;x<=b;x++) if(cGet(x,y,z)!==0||lzSolid(x,y,z)) return true; continue; }
     for(let z=e;z<=f;z++)for(let x=a;x<=b;x++){ const ch=chunkAt(x,z); if(!ch) return true; const v=ch.g[(x-ch.x0)+CS*((z-ch.z0)+CS*y)]; if(v){ const bb=ch.b[v], rb=bb.px?B(bb.ref):bb; if(rb&&VLEAF&&isLeafM(rb.m)){ VLEAF.add(rb); continue; } if(rb&&rb.k!==1&&!rb.open&&!((rb.sh===2||rb.sh===4||rb.sh===5)&&y>=rb.y+Math.ceil(rb.s/2))) return true; } } }
   return false;
 }
@@ -6005,7 +6014,7 @@ function doPlace0(){
   if(emptyHand()){ toast('الخانة فارغة، اسحب مادة إليها من الحقيبة'); return; }
   const SHP=MATS[HOT[sel]].shp||0, m=baseOf(HOT[sel]), s=curSize(), o=placeSpot(hit,s), WSD=wheelFit(o,s,m);
   if(microOn()&&MATS[m]&&MATS[m].k===0&&!SHP){ microPlace(m); return; }
-  if(!hit.veh){ const a=[hit.x+hit.n[0],hit.y+hit.n[1],hit.z+hit.n[2]]; if(a[1]<0||a[1]>=HC){ cPlace(a,m); return; } if(o[1]<0||o[1]+s>HC){ toast('هنا حد الطبقة الناعمة، جرّب حجمًا أصغر'); return; } }
+  if(!hit.veh){ const a=[hit.x+hit.n[0],hit.y+hit.n[1],hit.z+hit.n[2]]; /* (00.01.17) any size at any height: a piece across the edge of the 20 m band goes wholly to the side you aim at */ if(o[1]<HC&&o[1]+s>HC) o[1]=a[1]>=HC?HC:HC-s; if(o[1]<0&&o[1]+s>0) o[1]=a[1]<0?-s:0; }
   if(hit.veh){
     const v=hit.veh;
     if(m===LIFT){ toast('الرافعة توضع على الأرض فقط'); return; }
@@ -6341,7 +6350,7 @@ function vMoveY(v,dy){
 }
 function groundAt(x,z,fromY){
   const cx=Math.floor(x/C), cz=Math.floor(z/C); if(!chunkAt(cx,cz)) return null;
-  let cy=Math.floor(fromY/C); for(let i=0;i<10;i++,cy--){ if(cy<CY_MIN) return CY_MIN*C; if(cy<0||cy>=HC){ if(cGet(cx,cy,cz)>0) return (cy+1)*C; continue; } const id=getId(cx,cy,cz); if(id&&B(id).k!==1) return (cy+1)*C; }
+  let cy=Math.floor(fromY/C); for(let i=0;i<10;i++,cy--){ if(cy<CY_MIN) return CY_MIN*C; if(cy<0||cy>=HC){ if(cGet(cx,cy,cz)>0||lzSolid(cx,cy,cz)) return (cy+1)*C; continue; } const id=getId(cx,cy,cz); if(id&&B(id).k!==1) return (cy+1)*C; }
   return null;
 }
 const clamp=(x,a)=>Math.max(-a,Math.min(a,x));
@@ -7814,28 +7823,29 @@ function villAI(v,dt){ const dx=P.x-v.x, dz=P.z-v.z, d=Math.hypot(dx,dz), toP=Ma
 function vHurt(v){ vFriend(v,-30); v.follow=false; if(vOpen===v) closeVill(); vSay(v,VPICK(VL.hurt),'hurt'); }
 // ---------- falling trees ----------
 const FELL=[], TREE_M=new Set([5,6,27]);
+let LOGM_=null; function isLogM(m){ if(!LOGM_){ LOGM_=new Set([5]); MATS.forEach((M,i)=>{ if(M&&M.k===0&&/^(جذع|ساق)/.test(M.n||'')) LOGM_.add(i); }); if(typeof CACTUS!=='undefined') LOGM_.add(CACTUS); } return LOGM_.has(m); }
 const rid=n=>{ const b=n>0?B(n):null; return b&&b.px?b.ref:n; };
 function fellCheck(b0){
-  const cand=[]; forFaceNeighbors(b0,getId,n=>{ n=rid(n); if(n>0&&!cand.includes(n)&&B(n)&&B(n).m===5) cand.push(n); });
+  const cand=[]; forFaceNeighbors(b0,getId,n=>{ n=rid(n); if(n>0&&!cand.includes(n)&&B(n)&&isLogM(B(n).m)) cand.push(n); });
   const done=new Set();
   for(const start of cand){ if(done.has(start)||!B(start)) continue;
     // 1) the trunk: logs joined to logs
     const logs=new Set([start]), st=[start]; let support=false;
     while(st.length&&!support){ const b=B(st.pop()); if(!b) continue;
       forFaceNeighbors(b,getId,n=>{ n=rid(n); if(n<=0||logs.has(n)) return; const nb=B(n); if(!nb) return;
-        if(nb.m===5){ logs.add(n); st.push(n); if(logs.size>400){ support=true; return false; } }
-        else if(!TREE_M.has(nb.m)&&nb.k!==1){ support=true; return false; } }); }
+        if(isLogM(nb.m)){ logs.add(n); st.push(n); if(logs.size>400){ support=true; return false; } }
+        else if(!isLeafM(nb.m)&&nb.k!==1){ support=true; return false; } }); }
     logs.forEach(i=>done.add(i));
     if(support) continue;
     // 2) the crown: nearby leaves joined to the trunk or to each other (small gaps allowed)
     let cx=0,cz=0,my=1e9,ty=0; for(const id of logs){ const b=B(id); cx+=b.x+b.s/2; cz+=b.z+b.s/2; my=Math.min(my,b.y); ty=Math.max(ty,b.y+b.s); } cx/=logs.size; cz/=logs.size;
-    const cand2=new Map(); for(let y=Math.max(0,my);y<Math.min(HC,ty+24);y++)for(let z=Math.floor(cz-17);z<=cz+17;z++)for(let x=Math.floor(cx-17);x<=cx+17;x++){ const id=rid(getId(x,y,z)); if(id>0&&!cand2.has(id)){ const b=B(id); if(b&&(b.m===6||b.m===27)) cand2.set(id,b); } }
+    const cand2=new Map(); for(let y=Math.max(0,my);y<Math.min(HC,ty+24);y++)for(let z=Math.floor(cz-17);z<=cz+17;z++)for(let x=Math.floor(cx-17);x<=cx+17;x++){ const id=rid(getId(x,y,z)); if(id>0&&!cand2.has(id)){ const b=B(id); if(b&&isLeafM(b.m)) cand2.set(id,b); } }
     const comp=new Set(logs), q=[...logs], gap=(a,b)=>Math.max(a.x-(b.x+b.s),b.x-(a.x+a.s),a.y-(b.y+b.s),b.y-(a.y+a.s),a.z-(b.z+b.s),b.z-(a.z+a.s));
     while(q.length&&comp.size<700){ const a=B(q.pop()); if(!a) continue; for(const [id,b] of cand2){ if(comp.has(id)) continue; if(gap(a,b)<=1){ comp.add(id); q.push(id); } } }
     fellTree([...comp].map(id=>B(id)),b0); } }
 function fellTree(list,b0){ STATS.tree++;
-  let mny=1e9,sx=0,sz=0,n=0; for(const b of list){ if(b.m===5&&b.y<mny) mny=b.y; }
-  for(const b of list) if(b.m===5&&b.y===mny){ sx+=b.x+b.s/2; sz+=b.z+b.s/2; n++; }
+  let mny=1e9,sx=0,sz=0,n=0; for(const b of list){ if(isLogM(b.m)&&b.y<mny) mny=b.y; }
+  for(const b of list) if(isLogM(b.m)&&b.y===mny){ sx+=b.x+b.s/2; sz+=b.z+b.s/2; n++; }
   const px=Math.round(sx/n), pz=Math.round(sz/n), py=mny;
   const loc=list.map((b,i)=>({x:b.x-px,y:b.y-py,z:b.z-pz,s:b.s,sy:b.sy||b.s,m:b.m,k:MATS[b.m].k,t:b.t||1,sh:0,id:i+1}));
   let H=0; for(const b of loc) H=Math.max(H,(b.y+b.sy)*C);
@@ -7850,7 +7860,7 @@ function fellTree(list,b0){ STATS.tree++;
   FELL.push({piv,inner,loc,H,th:0.03,w:0.25,hit:false,t:0,px,py,pz});
   burst({type:'lowpass',freq:300,q:1,dur:1.2,gain:.35}); tone({f0:180,f1:90,dur:.9,gain:.12,type:'sawtooth'}); }
 function groundSolid(x,z,fromY){ const cx=Math.floor(x/C), cz=Math.floor(z/C); if(!chunkAt(cx,cz)) return null;
-  let cy=Math.floor(fromY/C); for(let i=0;i<12;i++,cy--){ if(cy<0) return 0; if(cy>=HC) continue; const id=getId(cx,cy,cz); if(id){ const b=B(id), r=b&&b.px?B(b.ref):b; if(r&&r.k!==1&&r.m!==6&&r.m!==27) return (cy+1)*C; } } return null; }
+  let cy=Math.floor(fromY/C); for(let i=0;i<12;i++,cy--){ if(cy<0) return 0; if(cy>=HC) continue; const id=getId(cx,cy,cz); if(id){ const b=B(id), r=b&&b.px?B(b.ref):b; if(r&&r.k!==1&&!isLeafM(r.m)) return (cy+1)*C; } } return null; }
 function fellTick(dt){
   for(let i=FELL.length-1;i>=0;i--){ const f=FELL[i]; f.t+=dt;
     if(!f.hit){ f.w+=(1.5*9.8/Math.max(1.5,f.H))*Math.sin(f.th)*dt*0.9+dt*0.15; f.th+=f.w*dt;
@@ -11624,7 +11634,7 @@ function ebCellBusy(x,y,z,s){ for(const [dx,dy,dz] of [[0,0,0],[s-1,0,0],[0,s-1,
 // fill / clear, a few blocks per frame so nothing stutters
 function ebRun(dt){ if(!EB.queue.length) return; let n=Math.max(8,Math.min(120,Math.round(EB.queue.length/20)));
   while(n-->0&&EB.queue.length){ const q=EB.queue.shift();
-    if(EB.qType==='place'){ const [x,y,z,s,m]=q; if(y<0||y+s>HC||ebCellBusy(x,y,z,s)||overlapsPlayer([x,y,z],s)) continue; if(GM==='s'&&!invHas(m,1)){ EB.queue.length=0; toast('خلصت البلوكات من الحقيبة'); break; }
+    if(EB.qType==='place'){ const [x,y,z,s,m]=q; if((y<HC&&y+s>HC)||(y<0&&y+s>0)||ebCellBusy(x,y,z,s)||overlapsPlayer([x,y,z],s)) continue; if(GM==='s'&&!invHas(m,1)){ EB.queue.length=0; toast('خلصت البلوكات من الحقيبة'); break; }
       if(addBlock(x,y,z,s,m,true,{r:quarter(P.yaw)})){ if(GM==='s') invTake(m,1); PLACED++; STATS.plc=(STATS.plc||0)+1; if(Math.random()<.18) snd.place(s,m); } }
     else { const id=q; const b=B(id); if(!b||b.m===BEDROCK||b.m===LIFT) continue; const m=b.m; removeBlock(id); if(GM==='s'&&MATS[m]) invAdd(baseOf?baseOf(m):m,1); STATS.brk=(STATS.brk||0)+1; if(Math.random()<.2) try{ snd.brk(b.s,m); }catch(e){} } }
   ebLabel.hidden=false; ebLabel.className=EB.qType==='place'?'':'brk'; ebLabel.innerHTML=(EB.qType==='place'?'يبني… ':'يكسّر… ')+'<b>'+EB.queue.length+'</b> باقي';
@@ -11816,43 +11826,61 @@ addEventListener('keydown',e=>{ if(!WD.a) return; if(e.code==='Escape'){ wireCan
 // ================= THE JINN: a floating shape of dark smoke with ember eyes =================
 // It only walks the night. It drifts a little above the ground on a twisting tail of smoke, is barely visible until it
 // notices you, then thickens, whispers, and sometimes vanishes in a puff and appears right behind you. Sunlight ends it.
-ZT.jinn={n:'جني',hp:40,spd:1.1,run:3.4,dmg:9,reach:1.6,h:2.3,s:1.15,see:34,w:4,jinn:1};
+ZT.jinn={n:'جني',hp:40,spd:1.1,run:3.4,dmg:9,reach:1.6,h:1.95,s:1,see:34,w:4,jinn:1};
 function zPickNoJinnByDay(base){ return function(day){ let k=base(day); let n=0; while(day&&k==='jinn'&&n++<8) k=base(day); return day&&k==='jinn'?'walker':k; }; }
 zPick=zPickNoJinnByDay(zPick);
-function jinnModel(){ const S=ZT.jinn.s, g=new THREE.Group(), fl=new THREE.Group(); g.add(fl);
-  const body=new THREE.MeshPhongMaterial({color:0x0e0a12,emissive:0x050208,specular:0x2a1a3a,transparent:true,opacity:.85,shininess:25});
-  const smoke=new THREE.MeshPhongMaterial({color:0x1a1420,emissive:0x060309,transparent:true,opacity:.5,depthWrite:false});
-  const eye=new THREE.MeshBasicMaterial({color:0xffb020}), ember=new THREE.MeshBasicMaterial({color:0xff6a10,transparent:true,opacity:.8});
-  const box=(w,h,d,m,x,y,z,par)=>{ const o=new THREE.Mesh(boxG(w,h,d),m); o.position.set(x,y,z); o.castShadow=m!==smoke; par.add(o); return o; };
-  const hip=new THREE.Group(); hip.position.y=.8*S; fl.add(hip);
-  const tail=[]; for(let i=0;i<6;i++){ const w=(.44-i*.065)*S; const o=box(w,.2*S,w*.8,i<2?body:smoke,0,-(.08+i*.17)*S,0,hip); o.rotation.y=i*.5; tail.push(o); }
-  const torso=new THREE.Group(); hip.add(torso);
-  box(.5*S,.7*S,.3*S,body,0,.35*S,0,torso); box(.72*S,.16*S,.34*S,body,0,.66*S,0,torso);           // chest, shoulders
-  for(let i=0;i<3;i++) box(.06*S,.06*S,.02,ember,(i-1)*.12*S,.3*S+i*.09*S,-.16*S,torso);               // embers glowing through the chest
-  const head=new THREE.Group(); head.position.set(0,.74*S,0); torso.add(head); const hs=.38*S;
-  const hb=new THREE.Mesh(boxG(hs,hs*1.1,hs),body); hb.position.y=hs*.55; hb.castShadow=true; head.add(hb);
-  box(hs*.26,hs*.12,.03,eye,-hs*.22,hs*.62,-hs/2-.01,head); box(hs*.26,hs*.12,.03,eye,hs*.22,hs*.62,-hs/2-.01,head);
-  const crest=[]; for(let i=0;i<4;i++) crest.push(box(hs*(.5-i*.1),hs*.22,hs*(.5-i*.1),smoke,0,hs*1.1+i*hs*.2,0,head));   // smoke rising off the head
-  const arms=[]; for(const sx of [-1,1]){ const A=new THREE.Group(); A.position.set(sx*.42*S,.62*S,0); torso.add(A); const len=.95*S;
-    box(.14*S,.3*S,.16*S,body,0,-.15*S,0,A); box(.1*S,len-.3*S,.11*S,body,0,-.3*S-(len-.3*S)/2,0,A);
-    for(let k=-1;k<=1;k++){ const c=box(.03*S,.16*S,.03*S,body,k*.04*S,-len-.06*S,-.02,A); c.rotation.x=-.4; } A.userData.len=len; arms.push(A); }
-  return {g,head,legs:[],arms,hip,torso,hb,fl,tail,crest,jm:{body,smoke,eye,ember}}; }
-{ const base=zombieModel; zombieModel=function(zt){ return zt==='jinn'?jinnModel():base.apply(this,arguments); }; }
+// (00.01.17) the jinn: a body like a person's, black as the dark itself, with two glowing white eyes. In the dark it is all but
+// invisible; in light it shows as a see-through black shadow
+const JINN_GLOW=(()=>{ const c=document.createElement('canvas'); c.width=c.height=64; const x=c.getContext('2d'), g=x.createRadialGradient(32,32,0,32,32,32); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.3,'rgba(235,245,255,.55)'); g.addColorStop(1,'rgba(220,235,255,0)'); x.fillStyle=g; x.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); })();
+function jinnModel(base){ const md=base('walker');
+  const body=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.97,depthWrite:true}), smoke=new THREE.MeshBasicMaterial({color:0x050505,transparent:true,opacity:.5,depthWrite:false});
+  const eye=new THREE.MeshBasicMaterial({color:0xffffff,fog:false}), ember=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0});
+  md.g.traverse(o=>{ if(o.isMesh){ o.material=body; o.castShadow=false; o.receiveShadow=false; } });
+  const head=md.head, hb=md.hb||head.children.find(o=>o.isMesh); let hs=.4, hy=.2, hz=-.2;
+  if(hb){ hb.geometry.computeBoundingBox(); const bb=hb.geometry.boundingBox; hs=bb.max.x-bb.min.x; hy=hb.position.y+(bb.min.y+bb.max.y)/2+(bb.max.y-bb.min.y)*.08; hz=hb.position.z+bb.min.z; }
+  const eyes=[]; for(const sx of [-1,1]){ const e=new THREE.Mesh(boxG(hs*.2,hs*.09,.01),eye); e.position.set(sx*hs*.21,hy,hz-.006); head.add(e);
+    const gl=new THREE.Sprite(new THREE.SpriteMaterial({map:JINN_GLOW,color:0xffffff,transparent:true,opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending,fog:false})); gl.scale.setScalar(hs*.55); gl.position.set(sx*hs*.21,hy,hz-.03); head.add(gl); eyes.push(gl); }
+  return Object.assign(md,{fl:new THREE.Group(),tail:[],crest:[],eyes,jm:{body,smoke,eye,ember}}); }
+{ const base=zombieModel; zombieModel=function(zt){ return zt==='jinn'?jinnModel(base):base.apply(this,arguments); }; }
 function jinnWhisper(m,loud){ const pos=s2Place(m.x,m.y+1.6,m.z,30); if(!pos) return; const r=Math.random;
   for(let i=0;i<(loud?3:2);i++) s2Noise({pos,type:'bandpass',freq:1800+r()*1600,freq2:900+r()*500,q:3,dur:.5+r()*.6,gain:loud?.16:.08,white:true,delay:i*.28,a:.15});
   s2Tone({pos,f0:110+r()*30,f1:70,dur:1.2,gain:loud?.12:.06,wave:'triangle',vib:5,vibD:6,lp:600}); }
-function jinnPuff(m){ for(let i=0;i<14;i++){ const a=Math.random()*6.283, s=.6+Math.random()*1.4; fxSprite(m.x+Math.cos(a)*.3,m.y+.4+Math.random()*1.6,m.z+Math.sin(a)*.3,i%4?0x2c1e3c:0x5a2a70,.6+Math.random()*.6,1.1,{grow:2.4,op:.55,v:[Math.cos(a)*s,.3+Math.random(),Math.sin(a)*s],drag:1.4}); }
+function jinnPuff(m){ for(let i=0;i<14;i++){ const a=Math.random()*6.283, s=.6+Math.random()*1.4; fxSprite(m.x+Math.cos(a)*.3,m.y+.4+Math.random()*1.6,m.z+Math.sin(a)*.3,i%4?0x050505:0x151515,.6+Math.random()*.6,1.1,{grow:2.4,op:.55,v:[Math.cos(a)*s,.3+Math.random(),Math.sin(a)*s],drag:1.4}); }
   try{ const pos=s2Place(m.x,m.y+1,m.z,40); if(pos) s2Noise({pos,type:'lowpass',freq:900,freq2:200,dur:.5,gain:.3,a:.01}); }catch(e){} }
 { const base=zVoice; zVoice=function(m,kind){ if(m&&m.zt==='jinn'){ jinnWhisper(m,kind==='scream'||kind==='attack'); return; } return base.apply(this,arguments); }; }
 { const base=zTick; zTick=function(m,dt){ const r=base.apply(this,arguments); if(m.zt==='jinn'&&r!=='dead'&&SHEEP.includes(m)) return jinnTick(m,dt); return r; }; }
+const _jnv2=new THREE.Vector3();
+// the stalker: it waits far off beside a wall or a tree and just looks at you. Look straight at it too long and it is gone (and
+// waits somewhere else); come close, or let it watch long enough, and it comes for you
+function jinnSpot(m){ let best=null, bs=-1e9; for(let k=0;k<28;k++){ const a=Math.random()*6.283, r=14+Math.random()*12, x=P.x+Math.sin(a)*r, z=P.z+Math.cos(a)*r, g=groundAt(x,z,P.y+6);
+    if(g===null||Math.abs(g-P.y)>6||isWaterW(x,g+.3,z)) continue; const cx=Math.floor(x/C), cz=Math.floor(z/C), cy=Math.floor((g+.3)/C); if(getId(cx,cy,cz)||getId(cx,cy+5,cz)) continue;
+    let cover=0; for(let i=0;i<8;i++){ const aa=i/8*6.283; for(const h of [.5,1.2,1.8]){ const id=getId(Math.floor((x+Math.sin(aa)*.7)/C),Math.floor((g+h)/C),Math.floor((z+Math.cos(aa)*.7)/C)); if(id){ const b=B(rid(id)); if(b&&b.k!==1){ cover++; break; } } } }
+    const fw=new THREE.Vector3(Math.sin(P.yaw+Math.PI),0,Math.cos(P.yaw+Math.PI)), dir=new THREE.Vector3(x-P.x,0,z-P.z).normalize(), seen=fw.dot(dir);
+    const sc=cover*3+(seen<.3?4:0)+Math.random(); if(sc>bs){ bs=sc; best={x,z,y:g}; } } return best; }
+function jinnStalk(m,dt){ if(m.stk===undefined){ m.stk=Math.random()<.85?{t:0,want:8+Math.random()*16}:null; }
+  const S=m.stk; if(!S) return false; const d=Math.hypot(P.x-m.x,P.z-m.z);
+  if(d<9||S.t>S.want||m.hp<(ZT.jinn.hp-.5)){ m.stk=null; m.st='chase'; m.lastSeen=4; jinnWhisper(m,1); return false; }     // too close, done waiting, or hurt: now it comes
+  if(!S.at||S.move){ const sp=jinnSpot(m); if(sp){ const fw=new THREE.Vector3(Math.sin(P.yaw+Math.PI),0,Math.cos(P.yaw+Math.PI)), dir=new THREE.Vector3(m.x-P.x,0,m.z-P.z).normalize();
+      if(!S.at||fw.dot(dir)<.5){ jinnPuff(m); m.x=sp.x; m.z=sp.z; m.y=sp.y; m.vy=0; S.at=sp; S.move=false; S.look=0; m.op=.2; jinnPuff(m); } } }
+  if(S.at){ m.x=S.at.x; m.z=S.at.z; m.y=S.at.y; m.vy=0; m.st='walk'; m.lastSeen=0; m.yaw=Math.atan2(-(P.x-m.x),-(P.z-m.z)); m.g.position.set(m.x,m.y,m.z); m.g.rotation.y=m.yaw;
+    if(m.head) m.head.rotation.x=Math.max(-.4,Math.min(.4,-Math.atan2(P.y-m.y,d)*.6)); for(const L of m.legs||[]) L.rotation.x*=.8; for(const A of m.arms||[]) A.rotation.x*=.8; S.t+=dt;
+    // stared at: after a moment it is simply not there any more
+    const fw=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion), to=new THREE.Vector3(m.x-camera.position.x,m.y+1.5-camera.position.y,m.z-camera.position.z).normalize();
+    if(fw.dot(to)>.985){ S.look+=dt; if(S.look>1.6&&Math.random()<.6){ S.move=true; S.look=0; if(Math.random()<.5) jinnWhisper(m,0); } } else S.look=Math.max(0,S.look-dt*.5); }
+  return true; }
 function jinnTick(m,dt){ const t=performance.now()/1000;
   if(m.sun){ jinnPuff(m); removeMob(m); return 'dead'; }                                  // daylight: it is gone
-  m.fl.position.y=.35+Math.sin(t*1.8+m.ph)*.12;
   m.tail.forEach((o,i)=>{ o.rotation.y+=dt*(1.2+i*.7); o.position.x=Math.sin(t*2.6+i*.9)*.05*i; o.position.z=Math.cos(t*2.2+i)*.04*i; });
   m.crest.forEach((o,i)=>{ o.rotation.y-=dt*(1+i); o.position.x=Math.sin(t*3+i)*.03*(i+1); });
-  const want=m.st==='chase'||m.st==='hunt'?.9:.3; m.op=m.op==null?want:m.op+(want-m.op)*Math.min(1,dt*1.5);
-  m.jm.body.opacity=m.op; m.jm.smoke.opacity=m.op*.55; m.jm.ember.opacity=m.op*.9; m.jm.eye.color.setHex(Math.sin(t*7+m.ph)>-.85?0xffb020:0x4a2000);
-  m.smT=(m.smT||0)-dt; if(m.smT<=0){ m.smT=.14; fxSprite(m.x+(Math.random()-.5)*.35,m.y+.25+Math.random()*.6,m.z+(Math.random()-.5)*.35,0x2c1e3c,.3+Math.random()*.3,1.3,{grow:2,op:.4*m.op,v:[(Math.random()-.5)*.3,.35,(Math.random()-.5)*.3],drag:1}); }
+  // how much light falls on it: lamps, torches and fires near it, the torch in your hand, the daylight
+  m.ltT=(m.ltT||0)-dt; if(m.ltT<=0){ m.ltT=.25; let lit=0; for(const b of LIGHTB){ const d=Math.hypot((b.x+b.s/2)*C-m.x,(b.y+b.s/2)*C-m.y-1,(b.z+b.s/2)*C-m.z); if(d<8) lit=Math.max(lit,1-d/8); }
+    for(const L of [handPL,gunLight,exLight,...EL_LIGHTS]) if(L&&L.visible!==false&&L.intensity>.05){ const d=L.position.distanceTo(_jnv2.set(m.x,m.y+1,m.z)); const R=L.distance||10; if(d<R) lit=Math.max(lit,(1-d/R)*Math.min(1,L.intensity)); }
+    for(const z of ZONES) if(z.type==='fire'){ const d=z.p.distanceTo(_jnv2.set(m.x,m.y,m.z)); if(d<7) lit=Math.max(lit,1-d/7); }
+    lit=Math.max(lit,Math.min(1,Math.max(0,SUN.y)*3)); m.lit=lit; }
+  const want=.97-.5*(m.lit||0); m.op=m.op==null?want:m.op+(want-m.op)*Math.min(1,dt*3);
+  m.jm.body.opacity=m.op; m.jm.smoke.opacity=m.op*.5; for(const e of m.eyes||[]) e.material.opacity=.7+.25*Math.sin(t*2.3+m.ph);
+  m.smT=(m.smT||0)-dt; if(m.smT<=0){ m.smT=.25; fxSprite(m.x+(Math.random()-.5)*.35,m.y+.2+Math.random()*.4,m.z+(Math.random()-.5)*.35,0x030303,.25+Math.random()*.2,1.1,{grow:2,op:.3*m.op,v:[(Math.random()-.5)*.2,.25,(Math.random()-.5)*.2],drag:1}); }
+  if(jinnStalk(m,dt)) return null;
   // the blink: gone in a puff, back right behind you
   const d=Math.hypot(P.x-m.x,P.z-m.z); m.blT=(m.blT==null?4+Math.random()*4:m.blT)-dt;
   if(m.st==='chase'&&m.blT<=0&&d>5&&d<30&&GM==='s'&&!V){ m.blT=7+Math.random()*7; const a=P.yaw+(Math.random()-.5)*1.1, nx=P.x+Math.sin(a)*2.6, nz=P.z+Math.cos(a)*2.6, g=groundAt(nx,nz,P.y+2.5);
@@ -11902,7 +11930,7 @@ function femHair(head,hs,hy,mat,o={}){ const add=(w,h,d,x,y,z)=>{ const m=new TH
   add(hs*.9,hs*.14,hs*.1,0,top-hs*.05,-hs*.53); }                                                     // fringe
 function femHumanoid(md,zt){ const T=ZT[zt]||{}, hb=md.hb, hs=hb&&hb.geometry.parameters?hb.geometry.parameters.width:.4, hy=hb?hb.position.y:hs/2;
   if(md.torso) md.torso.scale.x=.88;
-  if(zt==='jinn'){ const sm=md.jm.smoke; for(let i=0;i<5;i++){ const st=new THREE.Mesh(boxG(hs*.16,hs*1.7,hs*.1),sm); st.position.set((i-2)*hs*.2,hy-hs*.4,hs*.55); st.rotation.x=.25+i%2*.12; md.head.add(st); (md.crest=md.crest||[]).push(st); } return; }
+  if(zt==='jinn'){ femHair(md.head,hs,hy,md.jm.body,{len:1.4}); return; }
   const hair=MM_(HAIRS[Math.random()*HAIRS.length|0]);
   if(T.human){ femHair(md.head,hs,hy,hair,{pony:1}); return; }
   femHair(md.head,hs,hy,hair,{len:1.1+Math.random()*.6});
@@ -16104,7 +16132,6 @@ function microSet(b,mut){ const M=microList(b); mut(M); const {x,y,z}=b; removeB
 function microPlace(m){ if(!hit||hit.veh){ if(hit&&hit.veh) toast('القطع الصغيرة (1 و5 و10 سم) تنحط في العالم بس، مو على المركبات'); return; }
   const g=microG()||1, q=microSpot(g), cell=q.map(v=>Math.floor(v/MI)), loc=q.map((v,k)=>v-cell[k]*MI), key=loc[0]+MI*(loc[1]+MI*loc[2]);
   const keys=[]; for(let dz=0;dz<g;dz++) for(let dy=0;dy<g;dy++) for(let dx=0;dx<g;dx++) keys.push((loc[0]+dx)+MI*((loc[1]+dy)+MI*(loc[2]+dz)));
-  if(cell[1]<0||cell[1]>=HC){ toast('هنا ما ينبنى'); return; }
   const id=getId(cell[0],cell[1],cell[2]), cur=id>0?B(id):null;
   if(cur&&cur.m!==MICRO){ toast('المكان مشغول'); return; }
   if(cur){ microSet(cur,M=>{ for(const k of keys) M.set(k,m); }); }
@@ -16230,8 +16257,13 @@ setTimeout(()=>{ try{ if(typeof MS!=='undefined'&&MS&&MS.setChar) MS.setChar(); 
 // its load × grip, forwards (drive and brakes) and sideways (cornering), sharing the same grip (a tyre spinning or locked slides).
 // So the weight moves to the front when braking, the body leans in corners, a car on two wheels can tip over, jumps fly and land on
 // the springs, drifts happen when the rear tyres give up. Its blocks hit the world: a hit pushes it back and turns it, with friction.
-const RBH=1/120, RBG=9.8;
-const _rv1=new THREE.Vector3(), _rv2=new THREE.Vector3(), _rm3=new THREE.Matrix3();
+const RBH=1/120, RBG=9.8, RB_TK=[-.95,-.8,-.62,-.42,-.21,0,.21,.42,.62,.8,.95];
+const _rv1=new THREE.Vector3(), _rv2=new THREE.Vector3(), _rm3=new THREE.Matrix3(), _rvP=new THREE.Vector3();
+// (00.01.17) the world as the vehicle physics sees it, cached per 20 cm cell for one frame (the same cells are asked hundreds of times a step)
+const RBSC=new Map();
+function rbCell(cx,cy,cz){ const k=((cy+700)*65536+(cz&65535))*65536+(cx&65535); let r=RBSC.get(k); if(r!==undefined) return r;
+  if(cy<CY_MIN) r=1; else if(cy<0||cy>=HC) r=(cGet(cx,cy,cz)>0||lzSolid(cx,cy,cz))?1:0; else { const id=getId(cx,cy,cz); if(!id) r=0; else { const b=B(id); r=!!b&&b.k!==1&&b.k!==9?(isLeafM(b.m)?2:1):0; } }
+  RBSC.set(k,r); return r; }
 function rbEligible(v){ return settings.vphys!==0&&v.wheels&&v.wheels.length>0&&!v.trw&&!(v.pr>0)&&!v.boat&&!v.jetN; }
 function rbInit(v){ let M=0; const com=new THREE.Vector3(), parts=[];
   for(const b of v.list){ const e=ENG[b.m], vol=Math.pow(b.s*C,3), mm=(e?e.kg/0.35:vol*(PROPS[b.m]?350:(DENS[b.m]||800)))*0.35; parts.push([b,mm]); M+=mm; com.x+=b.lc[0]*mm; com.y+=b.lc[1]*mm; com.z+=b.lc[2]*mm; }
@@ -16243,8 +16275,9 @@ function rbInit(v){ let M=0; const com=new THREE.Vector3(), parts=[];
   const vel=v._vel?v._vel.clone():fwd.clone().multiplyScalar(v.sp||0).add(new THREE.Vector3(0,Math.max(-20,v.vy||0),0));
   const pos=new THREE.Vector3(v.pos.x,v.rY!=null?v.rY:v.pos.y,v.pos.z), cw=com.clone().applyQuaternion(q).add(pos);
   // the points of the body that can touch the world: every outside block (its middle and its lower corners), wheels excluded
-  const pts=[]; for(const b of v.hull){ if(b.round) continue; const h=b.s*C/2*0.94; pts.push([b.lc[0],b.lc[1],b.lc[2]]);
-    for(const [a,c] of [[-1,-1],[1,-1],[-1,1],[1,1]]) pts.push([b.lc[0]+a*h,b.lc[1]-h,b.lc[2]+c*h]); if(pts.length>900) break; }
+  const pts=[], seenP=new Set(), addP=(x,y,z)=>{ const k=Math.round(x*25)+','+Math.round(y*25)+','+Math.round(z*25); if(seenP.has(k)) return; seenP.add(k); pts.push([x,y,z]); };
+  for(const b of v.hull){ if(b.round) continue; const h=b.s*C/2*0.94; addP(b.lc[0],b.lc[1],b.lc[2]);
+    for(const [a,c] of [[-1,-1],[1,-1],[-1,1],[1,1]]) addP(b.lc[0]+a*h,b.lc[1]-h,b.lc[2]+c*h); if(pts.length>900) break; }
   { let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9]; for(const b of v.list){ if(isWheelM(b.m)) continue; const h=b.s*C/2; for(let k=0;k<3;k++){ mn[k]=Math.min(mn[k],b.lc[k]-h); mx[k]=Math.max(mx[k],b.lc[k]+h); } }
     for(const x of [mn[0],mx[0]]) for(const y of [mn[1],mx[1]]) for(const z of [mn[2],mx[2]]) pts.push([x*0.98+com.x*0.02,y,z*0.98+com.z*0.02]); }
   const nW=v.wheels.length;
@@ -16252,15 +16285,15 @@ function rbInit(v){ let M=0; const com=new THREE.Vector3(), parts=[];
   v.rb={com,I:new THREE.Vector3(Ix||1,Iy||1,Iz||1),q,vel,w:v._w?v._w.clone():new THREE.Vector3(),cw,pts,nW,rest:0,flipT:0,acc:0};
   v._q=v._vel=v._w=null; }
 // the world at a point: is it solid there, and if so which way and how far out
-function rbSolid(x,y,z){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Math.floor(z/C); if(cy<CY_MIN) return true;
-  if(cy<0||cy>=HC) return cGet(cx,cy,cz)>0; const id=getId(cx,cy,cz); if(!id) return false; const b=B(id); if(b&&VLEAF&&isLeafM(b.m)){ VLEAF.add(b); return false; } return !!b&&b.k!==1&&b.k!==9; }
+function rbSolid(x,y,z){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Math.floor(z/C), r=rbCell(cx,cy,cz); if(r===2){ if(VLEAF){ const b=B(getId(cx,cy,cz)); if(b) VLEAF.add(b); return false; } return true; } return r===1; }
 function rbPush(x,y,z,vel){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Math.floor(z/C), fx=x/C-cx, fy=y/C-cy, fz=z/C-cz;
   // the nearest free side of the solid cell the point is in. Out the top only when the point is just under it (the ground,
   // a step); hitting a trunk or a wall from the side pushes back against the way it was going, never up into the air.
   const cand=[[0,1,0,(1-fy)*C],[0,-1,0,fy*C],[1,0,0,(1-fx)*C],[-1,0,0,fx*C],[0,0,1,(1-fz)*C],[0,0,-1,fz*C]];
   const sp=vel?Math.hypot(vel.x,vel.z):0, hx=sp>0.3?vel.x/sp:0, hz=sp>0.3?vel.z/sp:0;
   let best=null; for(const c of cand){ if(rbSolid((cx+.5+c[0])*C,(cy+.5+c[1])*C,(cz+.5+c[2])*C)) continue; let d=c[3];
-    if(c[1]===1) d*=c[3]<0.09?0.7:3;                                  // up: only for a shallow dip into the top
+    if(c[1]===1){ if(c[3]<=0.205&&!rbSolid((cx+.5)*C,(cy+2.5)*C,(cz+.5)*C)) return [0,1,0,c[3],0];   // a 20 cm step with air above it is a stair: the body rides up it, it never stops the car
+      d*=c[3]<0.09?0.7:3; }   // up: only for a shallow dip into the top
     else if(c[1]===0){ const al=c[0]*hx+c[2]*hz; if(al>0.3) d*=2.5; else if(al<-0.3) d*=0.8; }   // sideways: the side it came from
     if(!best||d<best[4]) best=[c[0],c[1],c[2],c[3],d]; }
   if(!best){ if(sp>0.3) return [-hx,0,-hz,0.03,0]; return [0,1,0,Math.min(0.05,(1-fy)*C),0]; }   // buried (inside a trunk or the ground): back out the way it came, gently
@@ -16268,7 +16301,7 @@ function rbPush(x,y,z,vel){ const cx=Math.floor(x/C), cy=Math.floor(y/C), cz=Mat
 // the ground a tyre can stand on: the first top below the probe. A block that reaches up past the axle is a wall, not ground
 // (the body hits it), and a probe that starts inside a block is in a wall — the tyre must never climb it and throw the car up
 function rbWheelGround(x,z,fromY,maxTop){ const cx=Math.floor(x/C), cz=Math.floor(z/C); if(!chunkAt(cx,cz)) return null; let cy=Math.floor(fromY/C);
-  const solid=c=>{ if(c<CY_MIN) return true; if(c<0||c>=HC) return cGet(cx,c,cz)>0; const id=getId(cx,c,cz); if(!id) return false; const b=B(id); return !!b&&b.k!==1&&b.k!==9&&!(VLEAF&&isLeafM(b.m)); };
+  const solid=c=>{ const r=rbCell(cx,c,cz); return r===1||(r===2&&!VLEAF); };
   if(solid(cy)) return null;
   for(let i=0;i<12;i++){ cy--; if(solid(cy)){ const top=(cy+1)*C; return top>maxTop?null:top; } } return null; }
 function rbInvI(v,q){ const R=_rm3.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)), I=v.rb.I;
@@ -16280,7 +16313,7 @@ function rbDrive(v,ctl,vabs){ const thr=ctl?ctl.f:0, m=v.mass; if(!thr||!(v.on&&
   if(v.gbt===1&&thr>0&&v.mg>=1&&vabs>v.mg*gs*1.05) gOK=false; if(!gOK) return 0;
   const lowG=v.gbt===1?Math.max(.55,1.25-(v.mg-1)*.12):1; const Pw=v.kw*1000*Math.abs(thr)*(1+v.sMul+v.tMul*v.boost)*heat*lowG*DMODE[v.dm??1].p;
   let F=Math.sign(thr)*Math.min(Pw/Math.max(vabs,1.5),m*RBG*1.4*(v.dm===2?1.12:v.dm===0?0.8:1)); if(thr<0) F*=0.5; return F; }
-function rbVehicle(v,dt,ctl){ if(!v.rb) rbInit(v); const R=v.rb, m=v.mass;
+function rbVehicle(v,dt,ctl){ RBSC.clear(); if(!v.rb) rbInit(v); const R=v.rb, m=v.mass;
   if(v.starting>0){ v.starting-=dt; if(v.starting<=0){ v.on=true; snd.start(); syncHud(); } }
   // asleep when standing still with nobody driving (a block change, a push or a driver wakes it)
   if((!ctl||ctl.park)&&R.rest>1.2&&!v.on){ R.vel.set(0,0,0); R.w.set(0,0,0); R.acc=0; if(R.pcw){ R.pcw.copy(R.cw); R.pq.copy(R.q); } rbPose(v); return; }
@@ -16309,7 +16342,7 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
   const share=m*RBG/R.nW;
   for(const w of v.wheels){ const hub=new THREE.Vector3(w.lc[0],w.lc[1],w.lc[2]).applyQuaternion(q).add(pos), r=w.r, T0=w.trav;
     // the ground under the tyre (a circle rolling over the blocks: a step becomes a ramp the wheel climbs)
-    const fx=fwd.x, fz=fwd.z, fl=Math.hypot(fx,fz)||1; let g=-1e9; for(const k of [-.85,-.5,0,.5,.85]){ const d=k*r, gy=rbWheelGround(hub.x+fx/fl*d,hub.z+fz/fl*d,hub.y+r*0.9,hub.y+0.01); if(gy===null) continue; const cap=gy+Math.sqrt(Math.max(0,r*r-d*d))-r; if(cap>g) g=cap; }
+    const fx=fwd.x, fz=fwd.z, fl=Math.hypot(fx,fz)||1; let g=-1e9; for(const k of RB_TK){ const d=k*r, gy=rbWheelGround(hub.x+fx/fl*d,hub.z+fz/fl*d,hub.y+r*0.9,hub.y+0.01); if(gy===null) continue; const cap=gy+Math.sqrt(Math.max(0,r*r-d*d))-r; if(cap>g) g=cap; }
     const bottom=hub.y-r, x=g-bottom, k=share*Math.pow(2*Math.PI*w.fq,2)/RBG, c=2*0.62*Math.sqrt(k*share/RBG);   // well damped: it settles at once, no bouncing
     if(g<-1e8||x<-0.75*T0){ w.x+=( -0.7*T0-w.x)*Math.min(1,h*20); w.on=0; continue; }
     const xd=clamp((x-(w.xp!=null?w.xp:x))/h,2.5); w.xp=x;   /* a 20 cm block edge is a ramp, not a hammer blow */ w.x=Math.max(-0.7*T0,Math.min(T0,x)); w.on=1; contacts++;
@@ -16331,9 +16364,9 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
   R.cw.add(R.vel.clone().multiplyScalar(h));
   { const wq=new THREE.Quaternion(R.w.x*h*0.5,R.w.y*h*0.5,R.w.z*h*0.5,0).multiply(q); q.x+=wq.x; q.y+=wq.y; q.z+=wq.z; q.w+=wq.w; q.normalize(); }
   // the blocks against the world: pushed out, the push turns the body, with friction
-  const pos2=R.cw.clone().sub(R.com.clone().applyQuaternion(q)), Ii2=rbInvI(v,q); let push=new THREE.Vector3(); const vIn=R.vel.clone(), nSide=new THREE.Vector3(), sideP=new THREE.Vector3(); let sideK=0;
-  for(const P_ of R.pts){ const p=new THREE.Vector3(P_[0],P_[1],P_[2]).applyQuaternion(q).add(pos2); if(!rbSolid(p.x,p.y,p.z)) continue;
-    { const lb=rbLogAt(p); if(lb&&((R.brk&&R.brk.has(lb))||R.vel.length()>3)){ if(!R.brk) R.brk=new Set(); if(!R.brk.has(lb)){ R.brk.add(lb); if(!R.tree) R.tree={p:p.clone(),loc:P_,vn:R.vel.length(),n:R.vel.clone().setY(0).normalize().negate()}; } continue; } }   // a trunk it drives into at speed gives way (no bounce, no flip)
+  const pos2=R.cw.clone().sub(R.com.clone().applyQuaternion(q)), Ii2=rbInvI(v,q); let push=new THREE.Vector3(), stairUp=0; const vIn=R.vel.clone(), nSide=new THREE.Vector3(), sideP=new THREE.Vector3(); let sideK=0;
+  for(const P_ of R.pts){ _rvP.set(P_[0],P_[1],P_[2]).applyQuaternion(q).add(pos2); if(!rbSolid(_rvP.x,_rvP.y,_rvP.z)) continue; const p=_rvP.clone();
+    { const lb=rbLogAt(p); if(lb&&((R.brk&&R.brk.has(lb))||R.vel.length()>1.8||lb.m===CACTUS)){ if(!R.brk) R.brk=new Set(); if(!R.brk.has(lb)){ R.brk.add(lb); if(!R.tree) R.tree={p:p.clone(),loc:P_,vn:R.vel.length(),n:R.vel.clone().setY(0).normalize().negate()}; } continue; } }   // a trunk it drives into at speed gives way (no bounce, no flip)
     const nb=rbPush(p.x,p.y,p.z,R.vel), nrm=new THREE.Vector3(nb[0],nb[1],nb[2]), depth=nb[3];
     const r0=p.clone().sub(R.cw), vp=R.vel.clone().add(R.w.clone().cross(r0)), vn=vp.dot(nrm); contacts++;
     // a knock from the side or the front (a wall, a building): a car's body gives (it crumples) instead of acting like a
@@ -16343,9 +16376,9 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
     else if(vn<0){ const rn=r.clone().cross(nrm), den=1/m+rn.clone().applyMatrix3(Ii2).cross(r).dot(nrm), J=-(1+0.12)*vn/den;
       if(-vn>2.5&&(!R.hit||-vn>R.hit.vn)) R.hit={p:p.clone(),loc:P_,vn:-vn,n:nrm.clone()};   // the hardest knock of this frame (trees, damage)
       R.vel.add(nrm.clone().multiplyScalar(J/m)); R.w.add(rn.applyMatrix3(Ii2).multiplyScalar(J));
-      const vt=vp.clone().sub(nrm.clone().multiplyScalar(vn)), vtl=vt.length(); if(vtl>1e-4){ const tdir=vt.multiplyScalar(-1/vtl), rt=r.clone().cross(tdir), dt2=1/m+rt.clone().applyMatrix3(Ii2).cross(r).dot(tdir), Jt=Math.min(vtl/dt2,0.6*J);
+      const vt=vp.clone().sub(nrm.clone().multiplyScalar(vn)), vtl=vt.length(); if(vtl>1e-4){ const tdir=vt.multiplyScalar(-1/vtl), rt=r.clone().cross(tdir), dt2=1/m+rt.clone().applyMatrix3(Ii2).cross(r).dot(tdir), Jt=Math.min(vtl/dt2,(nrm.y>0.5&&depth>0.09?0.04:0.6)*J);
         R.vel.add(tdir.clone().multiplyScalar(Jt/m)); R.w.add(rt.applyMatrix3(Ii2).multiplyScalar(Jt)); } }
-    const want=nrm.multiplyScalar(Math.min(depth,0.25)); if(Math.abs(want.x)>Math.abs(push.x)) push.x=want.x; if(Math.abs(want.y)>Math.abs(push.y)) push.y=want.y; if(Math.abs(want.z)>Math.abs(push.z)) push.z=want.z; }
+    if(nrm.y>0.5&&depth>0.09) stairUp=Math.max(stairUp,Math.min(depth,0.21)); const want=nrm.multiplyScalar(Math.min(depth,0.25)); if(Math.abs(want.x)>Math.abs(push.x)) push.x=want.x; if(Math.abs(want.y)>Math.abs(push.y)) push.y=want.y; if(Math.abs(want.z)>Math.abs(push.z)) push.z=want.z; }
   // many points of the body hit the same wall in one step: together they must not throw it back (a crash stops a car)
   // one impulse at the middle of where it touched: the speed into the wall is taken away (a crash stops it, hardly any
   // bounce), the blow acts near the height of its weight (it doesn't tip up and climb), and it scrapes along with friction
@@ -16355,7 +16388,8 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
       R.vel.addScaledVector(nSide,J/m); R.w.add(rn.applyMatrix3(Ii2).multiplyScalar(J*0.5));
       const vt=vp.clone().addScaledVector(nSide,-vn); vt.y=0; const vtl=vt.length(); if(vtl>1e-4){ const Jt=Math.min(vtl*m*0.5,0.35*J); R.vel.addScaledVector(vt,-Jt/(vtl*m)); } }
     const away=R.vel.dot(nSide), ok=0.05*Math.max(0,-vIn.dot(nSide))+0.3; if(away>ok) R.vel.addScaledVector(nSide,ok-away); } }
-  push.multiplyScalar(0.7); if(push.y>0.03) push.y=0.03; R.cw.add(push);   // never popped up more than 3 cm a step (no launching)
+  push.multiplyScalar(0.7); if(push.y>0.03) push.y=stairUp?Math.min(push.y,0.05):0.03; R.cw.add(push);   // never popped up more than 3 cm a step (no launching); up a 20 cm stair a little faster
+  if(stairUp&&R.vel.y<0) R.vel.y*=0.3;
   // other vehicles: a body inside another one is pushed out sideways and loses that speed
   if(vehicles.length>1){ for(const o of vehicles){ if(o===v||Math.hypot(o.pos.x-pos2.x,o.pos.z-pos2.z)>o.rad+v.rad) continue; for(const b of v.hull){ if(b.round) continue; const p=new THREE.Vector3(b.lc[0],b.lc[1],b.lc[2]).applyQuaternion(q).add(pos2), hh=b.s*C/2*0.8;
       if(entHits(p.x-hh,p.y-hh,p.z-hh,p.x+hh,p.y+hh,p.z+hh,v)){ const d=new THREE.Vector3(p.x-o.pos.x,0,p.z-o.pos.z); if(d.lengthSq()<1e-6) d.set(1,0,0); d.normalize(); const vn=R.vel.dot(d); if(vn<0) R.vel.addScaledVector(d,-vn*1.1); R.cw.addScaledVector(d,0.02); if(o.rb){ o.rb.vel.addScaledVector(d,vn*0.5*v.mass/Math.max(1,o.mass)); o.rb.rest=0; } break; } } } }
@@ -16384,7 +16418,7 @@ const ROADG=(()=>{ const G={}; const set=(names,g,r)=>{ for(const n of names){ c
 function roadGrip(x,y,z,w){ const cx=Math.floor(x/C), cy=Math.floor((y-0.02)/C), cz=Math.floor(z/C), k=cx*73856093^cy*19349663^cz*83492791; if(w&&w._gk===k) return w._gq;
   let q=[.9,1.2]; if(cy>=0&&cy<HC){ const id=getId(cx,cy,cz), b=id&&B(rid(id)); if(b&&ROADG[b.m]) q=ROADG[b.m]; else if(b) q=[.95,1.1]; } else q=[.85,1.3];
   if(w){ w._gk=k; w._gq=q; } return q; }
-function rbLogAt(p){ const cy=Math.floor(p.y/C); if(cy<0||cy>=HC) return null; const id=getId(Math.floor(p.x/C),cy,Math.floor(p.z/C)), b=id&&B(rid(id)); return b&&(b.m===5||b.m===STUMP)?b:null; }
+function rbLogAt(p){ const cy=Math.floor(p.y/C); if(cy<0||cy>=HC) return null; const id=getId(Math.floor(p.x/C),cy,Math.floor(p.z/C)), b=id&&B(rid(id)); return b&&(isLogM(b.m)||b.m===STUMP)?b:null; }
 // the trunk blocks it went through: knocked out, the tree falls; the car loses a little speed for each
 function rbFell(v,L){ const R=v.rb; let n=0; for(const b of L){ if(B(b.id)!==b) continue; n++; removeBlock(b.id); try{ debrisBurst(b,new THREE.Vector3((b.x+b.s/2)*C,(b.y+b.s/2)*C,(b.z+b.s/2)*C)); }catch(e){} }
   if(!n) return; try{ snd.brk(L[0].s,L[0].m); }catch(e){} for(const b of L){ try{ fellCheck(b); }catch(e){} } flushDirty(); if(R) R.vel.multiplyScalar(Math.max(0.7,1-n*0.04)); }
@@ -17713,4 +17747,81 @@ function rwVoxOpen(key){ const d=rwDefOf(key); if(!d) return; const r=rvBuild(d.
   ui(); requestAnimationFrame(draw); addEventListener('resize',()=>{ if(RWE.on) draw(); }); }
 // ---------------- start ----------------
 try{ rwApply(); }catch(e){ console.warn('arsenal apply',e); }
+// ================= 00.01.17 · free building at every height, engines with health, rockets break cars apart, trees and cactus fall =================
+// The 20 m band keeps its fine grid; above and below it the ground is stored as 1 m cells. What you build there now keeps its
+// real size (any piece, 1 cm to 1 m): it lives in its chunk as «loose» blocks with their own mesh, collisions, saving and network.
+const lzKey=(ch,x,y,z)=>((y-CY_MIN)*CS+(z-ch.z0))*CS+(x-ch.x0);
+function lzAt(x,y,z){ const ch=chunkAt(x,z); if(!ch||!ch.lz) return null; return ch.lz.occ.get(lzKey(ch,x,y,z))||null; }
+function lzSolid(x,y,z){ const b=lzAt(x,y,z); return !!b&&b.k!==1&&b.k!==9; }
+const lzOut=(y,sy)=>y<0||y+sy>HC;
+const lzStraddle=(y,sy)=>(y<HC&&y+sy>HC)||(y<0&&y+sy>0);
+function lzCanPut(x,y,z,s,sy){ sy=sy||s; if(y<CY_MIN||y+sy>CY_MAX||lzStraddle(y,sy)) return null; const pl=new Set();
+  for(let yy=y;yy<y+sy;yy++)for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++){ const ch=chunkAt(xx,zz); if(!ch||!ch.gc) return null; if(cGet(xx,yy,zz)!==0) return null;
+    const b=ch.lz&&ch.lz.occ.get(lzKey(ch,xx,yy,zz)); if(b){ if(b.k!==1) return null; pl.add(b.id); } }
+  return pl; }
+function lzSlot(ch){ if(ch.lzs) return ch.lzs; if(!freeSlots.length) return null; const s=freeSlots.pop(); ch.lzs={lzSlotObj:1,owner:ch,b:[null],slot:s}; slots[s]=ch.lzs; return ch.lzs; }
+function lzHome(ch){ return ch.lz||(ch.lz={occ:new Map(),list:new Set(),mesh:null}); }
+// mark (or clear) the cells of a loose block in every loaded chunk it covers
+function lzFill(b,on,only){ for(let yy=b.y;yy<b.y+b.sy;yy++)for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++){ const c=chunkAt(xx,zz); if(!c||(only&&c!==only)) continue; const L=lzHome(c), k=lzKey(c,xx,yy,zz);
+    if(on) L.occ.set(k,b); else if(L.occ.get(k)===b) L.occ.delete(k); } }
+function lzRec(b){ return b.md?[b.x,b.y,b.z,b.s,b.m,b.sy,b.r,b.sh||0,b.md]:[b.x,b.y,b.z,b.s,b.m,b.sy,b.r,b.sh||0]; }
+function lzAdd(x,y,z,s,m,p,o={}){ const ch=chunkAt(x,z); if(!ch||!MATS[m]) return 0; const S=lzSlot(ch); if(!S) return 0; const lid=S.b.length; if(lid>65535) return 0;
+  const id=S.slot*65536+lid, b={id,lid,x,y,z,s,sy:o.sy||s,m,k:MATS[m].k,p:!!p,r:o.r||0,sh:o.sh||0,md:o.md||null,t:o.t||(0.92+0.12*hashf(x,y*3+m,z)),pr:[],lz:1,cw:ch};
+  S.b.push(b); lzHome(ch).list.add(b); lzFill(b,true);
+  if(b.k===2||m===STUMP){ const md=makeModel(b); scene.add(md.g); models.set(id,md); }
+  if(m===TORCH) TORCHES.add(b); if(GLOWM&&GLOWM.has(m)) LIGHTB.add(b);
+  lzDirtyB(b); if(!genMode) netOpOut(b.md?['a',x,y,z,s,m,b.sy,b.r,b.sh,b.md]:['a',x,y,z,s,m,b.sy,b.r,b.sh]); return id; }
+function lzRemove(b){ const ch=b.cw; if(!genMode) netOpOut(['r',b.x,b.y,b.z]); lzFill(b,false); if(ch.lz) ch.lz.list.delete(b); if(ch.lzs) ch.lzs.b[b.lid]=null;
+  const md=models.get(b.id); if(md){ scene.remove(md.g); models.delete(b.id); } TORCHES.delete(b); LIGHTB.delete(b); lzDirtyB(b); }
+const LZD=new Set();
+function lzDirtyB(b){ for(let cz=Math.floor((b.z-1)/CS);cz<=Math.floor((b.z+b.s)/CS);cz++)for(let cx=Math.floor((b.x-1)/CS);cx<=Math.floor((b.x+b.s)/CS);cx++){ if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const c=chunkArr[cx*NCW+cz]; if(c){ LZD.add(c); c.cdirty=true; dirty.add(c); } } }
+const lzGet=(x,y,z)=>{ const b=lzAt(x,y,z); if(b) return b.id; if(y<0||y>=HC) return cGet(x,y,z)!==0?-1:0; return getMeshW(x,y,z); };
+const lzKind=id=>{ const b=B(id); return !b?0:b.sh?3:isLeafM(b.m)?4:b.k; };
+function lzMesh(ch){ const L=ch.lz; if(!L) return; if(L.mesh){ scene.remove(L.mesh); L.mesh.geometry.dispose(); L.mesh=null; } if(!L.list.size||!ch.loaded) return;
+  const list=[...L.list]; const m=new THREE.Mesh(buildGeo(list,lzGet,lzKind),blockMat); m.castShadow=m.receiveShadow=true; scene.add(m); L.mesh=m; }
+TICKS.push(()=>{ if(!LZD.size) return; for(const ch of LZD){ LZD.delete(ch); try{ lzMesh(ch); }catch(e){ console.warn('loose mesh',e); } } });
+// the world's own functions learn about loose blocks
+{ const b0=getId; getId=function(x,y,z){ if(y<0||y>=HC){ const b=lzAt(x,y,z); if(b) return b.id; } return b0(x,y,z); }; }
+{ const b0=canPlace; canPlace=function(x,y,z,s,sy){ sy=sy||s; if(lzOut(y,sy)) return !!lzCanPut(x,y,z,s,sy); return b0.apply(this,arguments); }; }
+{ const b0=canPlaceL; canPlaceL=function(x,y,z,s,sy){ sy=sy||s; if(lzOut(y,sy)) return !!lzCanPut(x,y,z,s,sy); return b0.apply(this,arguments); }; }
+{ const b0=canPut; canPut=function(x,y,z,s,sy){ sy=sy||s; if(lzOut(y,sy)) return lzCanPut(x,y,z,s,sy); return b0.apply(this,arguments); }; }
+{ const b0=canPutB; canPutB=function(b){ if(lzOut(b.y,b.sy||b.s)) return lzCanPut(b.x,b.y,b.z,b.s,b.sy||b.s); return b0.apply(this,arguments); }; }
+{ const b0=addBlock; addBlock=function(x,y,z,s,m,p,o={}){ if(lzOut(y,(o&&o.sy)||s)) return lzAdd(x,y,z,s,m,p,o||{}); return b0.apply(this,arguments); }; }
+{ const b0=removeBlock; removeBlock=function(id){ const S=slots[id>>>16]; if(S&&S.lzSlotObj){ const b=S.b[id&65535]; if(b) lzRemove(b); return; } return b0.apply(this,arguments); }; }
+{ const b0=chunkEdits; chunkEdits=function(ch){ let e=b0.apply(this,arguments); if(ch.lz&&ch.lz.list.size){ e=e||{r:[],p:[]}; e.z=[...ch.lz.list].map(lzRec); } return e; }; }
+{ const b0=finishGen; finishGen=function(ch){ const r=b0.apply(this,arguments); const ed=edits.get(ch.key); if(ed&&ed.z){ const g=genMode; genMode=true; try{ for(const [x,y,z,s,m,sy,rr,sh,md] of ed.z) if(MATS[m]&&lzCanPut(x,y,z,s,sy||s)) lzAdd(x,y,z,s,m,true,{sy:sy||s,r:rr||0,sh:sh||0,md:md||null}); } finally{ genMode=g; } }
+    // a neighbour's loose blocks that reach into this chunk
+    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){ const n=chunkArr[(ch.cx+dx)*NCW+(ch.cz+dz)]; if(!n||n===ch||!n.lz) continue; for(const b of n.lz.list) if(b.x+b.s>ch.x0&&b.z+b.s>ch.z0&&b.x<ch.x0+CS&&b.z<ch.z0+CS) lzFill(b,true,ch); }
+    if(ch.lz) LZD.add(ch); return r; }; }
+{ const b0=unloadChunk; unloadChunk=function(ch){ const L=ch.lz; const r=b0.apply(this,arguments);
+    if(L){ if(L.mesh){ scene.remove(L.mesh); L.mesh.geometry.dispose(); L.mesh=null; } for(const b of L.list){ const md=models.get(b.id); if(md){ scene.remove(md.g); models.delete(b.id); } TORCHES.delete(b); LIGHTB.delete(b);
+        for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++){ const c=chunkAt(xx,zz); if(c&&c!==ch&&c.lz) for(let yy=b.y;yy<b.y+b.sy;yy++){ const k=lzKey(c,xx,yy,zz); if(c.lz.occ.get(k)===b) c.lz.occ.delete(k); } } } }
+    ch.lz=null; if(ch.lzs){ slots[ch.lzs.slot]=null; freeSlots.push(ch.lzs.slot); ch.lzs=null; } LZD.delete(ch); return r; }; }
+try{ const c=CATS.find(c=>c[0]==='النباتات'); if(c&&!c[1].includes(CACTUS)) c[1].push(CACTUS); }catch(e){}
+// ---------------- engines have health: bullets and blasts damage them, an iron ingot repairs them ----------------
+const engHp=b=>b&&b.md&&b.md.eh!=null?b.md.eh:100;
+{ const b0=vehicleSpecs; vehicleSpecs=function(v){ const r=b0.apply(this,arguments); let kw=0, eff=0, alive=0, n=0;
+    for(const b of v.list){ const e=ENG[b.m]; if(!e) continue; n++; const h=engHp(b), f=h<=0?0:.35+.65*h/100; kw+=e.kw; eff+=e.kw*f; if(h>0) alive++; }
+    v.engDead=n>0&&alive===0; if(n&&kw>0){ const f=eff/kw; v.kw*=f; v.hp*=f; v.hpMax*=f; v.kwMax=Math.round(v.kwMax*f); v.vtop*=Math.cbrt(Math.max(.001,f)); } return r; }; }
+function engDamage(v,b,dmg){ if(!b||!ENG[b.m]||dmg<=0) return; b.md=b.md||{}; const was=engHp(b); if(was<=0) return; const now=Math.max(0,was-dmg); b.md.eh=Math.round(now*10)/10;
+  if(v){ try{ vehicleSpecs(v); }catch(e){} }
+  const near=v?(v===V||Math.hypot(v.pos.x-P.x,v.pos.z-P.z)<40):true;
+  if(now<=0){ if(v){ v.on=false; v.starting=0; } burst({type:'lowpass',freq:260,q:.6,dur:.8,gain:.5}); if(near) toast('💥 المحرك خرب · صلّحه بسبيكة حديد (يمين على المحرك)'); }
+  else if(near&&Math.floor(was/25)!==Math.floor(now/25)) toast(`🔧 المحرك تضرر: ${Math.round(now)}% · صلّحه بسبيكة حديد (يمين على المحرك)`);
+  burst({type:'bandpass',freq:2400,q:3,dur:.05,gain:.2}); }
+// a bullet that hits an engine (on a vehicle or standing in the world)
+{ const b0=bulletImpact; bulletImpact=function(hb,d0){ const r=b0.apply(this,arguments); try{ const h=hb&&hb.block, b=h&&hitBlock(h); if(b&&ENG[b.m]) engDamage(h.veh||null,b,(d0&&d0.dmg||8)*.7*(d0&&d0.pellets?.5:1)); }catch(e){} return r; }; }
+// a dead engine never starts; a hurt one smokes
+{ const b0=physVehicle; physVehicle=function(v){ if(v&&v.engDead&&(v.on||v.starting>0)){ v.on=false; v.starting=0; if(v===V&&!v._edw){ v._edw=1; toast('المحرك خربان: صلّحه بسبيكة حديد (يمين على المحرك)'); } } return b0.apply(this,arguments); }; }
+const _ep=new THREE.Vector3();
+TICKS.push((pd,dt)=>{ for(const v of vehicles){ if(Math.hypot(v.pos.x-P.x,v.pos.z-P.z)>80) continue; for(const b of v.list){ if(!ENG[b.m]||!b.lc) continue; const h=engHp(b); if(h>=60) continue;
+      if(Math.random()>(dt||.016)*(h<=0?14:h<30?9:4)) continue; _ep.set(b.lc[0],b.lc[1]+b.s*C*.5,b.lc[2]); v.group.localToWorld(_ep);
+      fxSprite(_ep.x,_ep.y,_ep.z,h<30?0x1e1e1e:0x6a6a6a,.18,1.8+Math.random(),{grow:4,op:.45,v:[(Math.random()-.5)*.3,.9,(Math.random()-.5)*.3],drag:.8});
+      if(h<=0&&Math.random()<.3) fxSprite(_ep.x,_ep.y,_ep.z,0xff8a30,.12,.35,{add:1,grow:2,v:[0,.8,0]}); } } });
+// repair: an iron ingot in the hand, right click on the engine (+34% each)
+{ const b0=doPlace0; doPlace0=function(){ try{ if(hit&&!V&&!REM&&HOT[sel]&&baseOf(HOT[sel])===INGOT){ const b=hitBlock(hit); if(b&&ENG[b.m]&&engHp(b)<100){
+          if(GM==='s'&&!invHas(INGOT,1)) return; b.md=b.md||{}; b.md.eh=Math.min(100,engHp(b)+34); if(GM==='s') invTake(INGOT,1,true); if(hit.veh){ hit.veh._edw=0; try{ vehicleSpecs(hit.veh); }catch(e){} }
+          snd.clank(); clack(1800,.12,.2); toast(`🔧 صلّحت المحرك: ${Math.round(b.md.eh)}%`); try{ renderBar(); }catch(e){} return; } } }catch(e){ console.warn(e); } return b0.apply(this,arguments); }; }
+// changing parts on an engine keeps its health
+{ const b0=setEngineMd; setEngineMd=function(hb){ const eh=hb&&hb.md&&hb.md.eh; const r=b0.apply(this,arguments); if(eh!=null&&hb){ hb.md=hb.md||{}; hb.md.eh=eh; } return r; }; }
 })();
