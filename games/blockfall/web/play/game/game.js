@@ -736,9 +736,6 @@ const SUSP_T=[[0xd9503a,'رياضي'],[0xf0b22e,'عادي'],[0x2f6fd8,'أوفر�
     for(let y=4;y<28;y+=4){ px(7,y,rgb(c),18,2); px(7,y+2,rgb(c,.65),18,1); } px(5,1,rgb(0x55585e),22,3); px(5,28,rgb(0x55585e),22,3); }),
   t:mcT('تعليق '+n+'#t',()=>{ clr(); px(0,0,rgb(0x2a2c30),32,32); for(let y=0;y<32;y++) for(let x=0;x<32;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d>=7&&d<=11) px(x,y,rgb(c,d<9?1:.7)); else if(d<4) px(x,y,rgb(0xc8ccd2)); }
     px(0,0,rgb(0x55585e),32,2); px(0,30,rgb(0x55585e),32,2); px(0,0,rgb(0x55585e),2,32); px(30,0,rgb(0x55585e),2,32); }) }));
-const HUB_T=mcT('محور كفر#t',()=>{ clr(); px(0,0,rgb(0x2a2c30),32,32); px(2,4,rgb(0x45484e),10,24); px(3,5,rgb(0x5a5e66),8,22);
-  for(let y=0;y<32;y++) for(let x=10;x<26;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d<9&&x<20) px(x,y,rgb(0x9aa2ab,d<6?1:.75)); }
-  px(18,9,rgb(0x34363c),3,14); px(20,13,rgb(0xd8dde2),10,6); px(20,13,rgb(0xffffff),10,1); px(5,6,rgb(0x3fe0d0),2,2); });
 const MOUNT_T=mcT('قاعدة كفر#t',()=>{ clr(); px(0,0,rgb(0xc9a22e),32,32); px(0,0,rgb(0xd8b545),32,1); px(0,0,rgb(0xd8b545),1,32); px(0,31,rgb(0x9c7c1e),32,1); px(31,0,rgb(0x9c7c1e),1,32);
   for(let y=0;y<32;y++) for(let x=0;x<32;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d>=9.6&&d<=12.8) px(x,y,rgb(0x141210)); else if(d>12.6&&d<13.4) px(x,y,rgb(0xb08e24)); }
   px(13,13,rgb(0x141210),6,6); px(13,13,rgb(0x3a3631),6,1); });
@@ -1354,6 +1351,10 @@ const RW_CUSTOM_N=24, RW_CUSTOM_ICON=mcT('سلاح مخصص#i',()=>{ clr(); px(4
 // (00.01.17) the cactus: its own block (green ribs, light spines, a ringed top), like Minecraft's
 const CACT_S=mcT('صبار#s',()=>{ clr(); px(0,0,rgb(0x4f8a2a),32,32); for(let x=0;x<32;x+=8){ px(x,0,rgb(0x3a6e1e),2,32); px(x+4,0,rgb(0x67a83a),1,32); } for(let y=2;y<32;y+=6) for(let x=2;x<32;x+=8){ px(x+((y/6|0)%2)*3,y,rgb(0xe8e0b0),1,1); px(x+1+((y/6|0)%2)*3,y+1,rgb(0x1e3a10),1,1); } });
 const CACT_T=mcT('صبار#t',()=>{ clr(); px(0,0,rgb(0x3a6e1e),32,32); px(2,2,rgb(0x5a9632),28,28); px(5,5,rgb(0x6aa83c),22,22); px(9,9,rgb(0x4f8a2a),14,14); px(14,14,rgb(0x2e5a16),4,4); for(let i=3;i<29;i+=6){ px(i,1,rgb(0xe8e0b0),1,1); px(1,i,rgb(0xe8e0b0),1,1); px(30,i,rgb(0xe8e0b0),1,1); px(i,30,rgb(0xe8e0b0),1,1); } });
+// (00.01.21) new tiles always go here, at the end: a tile added in the middle shifts every tile after it and blocks show the wrong texture
+const HUB_T=mcT('محور كفر#t',()=>{ clr(); px(0,0,rgb(0x2a2c30),32,32); px(2,4,rgb(0x45484e),10,24); px(3,5,rgb(0x5a5e66),8,22);
+  for(let y=0;y<32;y++) for(let x=10;x<26;x++){ const d=Math.hypot(x+.5-16,y+.5-16); if(d<9&&x<20) px(x,y,rgb(0x9aa2ab,d<6?1:.75)); }
+  px(18,9,rgb(0x34363c),3,14); px(20,13,rgb(0xd8dde2),10,6); px(20,13,rgb(0xffffff),10,1); px(5,6,rgb(0x3fe0d0),2,2); });
 AC=Math.ceil(Math.sqrt(TILES.length));
 { const maxPx=16384; while(texRes>16&&texRes*AC>maxPx) texRes/=2; }
 const ATLAS32=drawAtlas(32); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32;     // the 32 px atlas is used for icons and average colours
