@@ -1349,8 +1349,8 @@ const RA_ICON={}; for(const a of RAMMO) RA_ICON[a[0]]=a[1]==='s'?mcT(a[0]+'#i',i
 for(const n of Object.keys(RAM2)) RA_ICON[n]=mcT(n+'#i',iconRocket(RAM2[n]));
 const RW_CUSTOM_N=24, RW_CUSTOM_ICON=mcT('سلاح مخصص#i',()=>{ clr(); px(4,12,rgb(0x2c2f33),24,5); px(20,10,rgb(0x2c2f33),6,2); px(8,16,rgb(0x2c2f33),4,9); px(4,12,rgb(0x4a4f56),24,1); px(24,4,rgb(0xe2b52a),6,6); px(26,5,rgb(0x1c1d20),2,4); });
 // (00.01.17) the cactus: its own block (green ribs, light spines, a ringed top), like Minecraft's
-const CACT_S=mcT('صبار#s',()=>{ clr(); px(0,0,rgb(0x4f8a2a),32,32); for(let x=0;x<32;x+=8){ px(x,0,rgb(0x3a6e1e),2,32); px(x+4,0,rgb(0x67a83a),1,32); } for(let y=2;y<32;y+=6) for(let x=2;x<32;x+=8){ px(x+((y/6|0)%2)*3,y,rgb(0xe8e0b0),1,1); px(x+1+((y/6|0)%2)*3,y+1,rgb(0x1e3a10),1,1); } });
-const CACT_T=mcT('صبار#t',()=>{ clr(); px(0,0,rgb(0x3a6e1e),32,32); px(2,2,rgb(0x5a9632),28,28); px(5,5,rgb(0x6aa83c),22,22); px(9,9,rgb(0x4f8a2a),14,14); px(14,14,rgb(0x2e5a16),4,4); for(let i=3;i<29;i+=6){ px(i,1,rgb(0xe8e0b0),1,1); px(1,i,rgb(0xe8e0b0),1,1); px(30,i,rgb(0xe8e0b0),1,1); px(i,30,rgb(0xe8e0b0),1,1); } });
+const CACT_S=0;
+const CACT_T=CACT_S;
 AC=Math.ceil(Math.sqrt(TILES.length));
 { const maxPx=16384; while(texRes>16&&texRes*AC>maxPx) texRes/=2; }
 const ATLAS32=drawAtlas(32); atlasCv=ATLAS32.cv; ax=ATLAS32.ctx; TS=32;     // the 32 px atlas is used for icons and average colours
