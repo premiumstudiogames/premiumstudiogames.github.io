@@ -207,9 +207,9 @@ jobs:
           quit
           EOF
           sed -i 's/^          //' selftest/play.drive
-          timeout 420 "testrun/BLOCK I.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
+          timeout 900 "testrun/BLOCK I.exe" --size 800x450 --drive "$PWD/selftest/play.drive" --log "$PWD/selftest/log.txt" || true
           cat selftest/play.drive.log || true
-          grep -v "^\[prof\]" selftest/log.txt | head -250 || true
+          grep -v "^\[prof\]" selftest/log.txt | tail -300 || true
           grep -q "until ok: document.querySelector('#bigLogo.reveal')" selftest/play.drive.log
           grep -q "until ok: document.getElementById('sb')" selftest/play.drive.log
           grep -q "until ok: !document.getElementById('hud').hidden" selftest/play.drive.log

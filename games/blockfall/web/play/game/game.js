@@ -10032,31 +10032,31 @@ let _tickErrT=0; function tickErr(e){ const n=performance.now(); if(n-_tickErrT>
 // frame profiler: time per system, spikes kept for F3 and tests
 const PROF={cur:{},spikes:[],frames:0,longs:[],worst:0}; const pT=()=>performance.now();
 try{ new PerformanceObserver(l=>{ for(const e of l.getEntries()){ PROF.longs.push([Math.round(e.startTime),Math.round(e.duration)]); if(PROF.longs.length>200) PROF.longs.shift(); } }).observe({entryTypes:['longtask']}); }catch(e){}
-function frame(t){ frame.n=(frame.n|0)+1; if(frame.n<4||frame.n%30===0) console.log('[mk] frame',frame.n,state,performance.now()|0);
+function frame(t){ frame.n=(frame.n|0)+1; console.log('[mk] frame',frame.n,state,performance.now()|0);
   requestAnimationFrame(frame); const _F0=pT(), _gap=t-last; PROF.cur={};
   const dt=Math.max(0,Math.min(0.05,(t-last)/1000)); last=t;
   const LIVE=state==='play'||(state==='menu'&&started&&CUR&&(NET.role==='host'||NET.role==='client'));
-  { const _t=pT(); if(LIVE){ try{ update(dt); }catch(e){ tickErr(e); } } PROF.cur['update']=(PROF.cur['update']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s update',performance.now()|0); }
+  { const _t=pT(); if(LIVE){ try{ update(dt); }catch(e){ tickErr(e); } } PROF.cur['update']=(PROF.cur['update']||0)+pT()-_t; console.log('[mk] s update',performance.now()|0); }
   { const _t=pT(); if(LIVE&&!busy){ const pd=dt; for(const f of TICKS){ try{ f(pd,dt); }catch(e){ tickErr(e); } } }
-  else if(!started&&!busy){ sheepTick(dt); } PROF.cur['ticks']=(PROF.cur['ticks']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s ticks',performance.now()|0); }
+  else if(!started&&!busy){ sheepTick(dt); } PROF.cur['ticks']=(PROF.cur['ticks']||0)+pT()-_t; console.log('[mk] s ticks',performance.now()|0); }
   try{ netFrame(dt); }catch(e){ tickErr(e); }
   if(mapOpen){ mapT-=dt; if(mapT<=0){ mapT=JM.follow||JM.dirty?0.1:0.5; drawMap(); } }
   else if(!started&&BUB.st!=='trans'){ if(avatar.root.parent!==scene) scene.add(avatar.root); avatar.root.visible=true; fpv.visible=false; avatar.root.position.set(SPX+0.6,topSolid(Math.floor((SPX+0.6)/C),Math.floor((SPZ+1.6)/C))*C,SPZ+1.6); avatar.root.rotation.y=orbit+Math.PI; poseAvatar(avatar,dt,0,false); avatar.armR.rotation.x=-2.6+Math.sin(t/300)*0.35; orbit+=dt*0.07; camera.position.set(SPX+Math.sin(orbit)*30,14,SPZ+Math.cos(orbit)*30); camera.lookAt(SPX,4,SPZ); }
   FRN++; let heavy=false;
   { const _t=pT(); if(state==='play'&&!busy&&!GLOBE.high){ const sx=V?V.pos.x:P.x, sz=V?V.pos.z:P.z; if(isWin()&&(Math.abs(sx-SPX)>1400||Math.abs(sz-SPZ)>1400)) rebase(sx,sz); else if(WK.ok){ if(FRN%4===0) streamChunks(sx,sz,0); wkApplyReady(5); } else if(FRN%2===0){ const n0=loaded.size; if(DEEPQ.length) { runDeep(1); heavy=true; } else { streamChunks(sx,sz,6); heavy=loaded.size!==n0; } } }
-  else if(DEEPQ.length) runDeep(busy?4:1); PROF.cur['chunks']=(PROF.cur['chunks']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s chunks',performance.now()|0); }
-  { const _t=pT(); if(dirty.size&&(!heavy||busy)){ const t0=performance.now(); for(const ch of dirty){ dirty.delete(ch); buildChunk(ch); if(performance.now()-t0>(busy?40:WK.ok?5:7)) break; } } PROF.cur['mesh']=(PROF.cur['mesh']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s mesh',performance.now()|0); }
+  else if(DEEPQ.length) runDeep(busy?4:1); PROF.cur['chunks']=(PROF.cur['chunks']||0)+pT()-_t; console.log('[mk] s chunks',performance.now()|0); }
+  { const _t=pT(); if(dirty.size&&(!heavy||busy)){ const t0=performance.now(); for(const ch of dirty){ dirty.delete(ch); buildChunk(ch); if(performance.now()-t0>(busy?40:WK.ok?5:7)) break; } } PROF.cur['mesh']=(PROF.cur['mesh']||0)+pT()-_t; console.log('[mk] s mesh',performance.now()|0); }
   water.material.uniforms.cam.value.copy(camera.position);
-  { const _t=pT(); wT-=dt; try{ if(wT<=0){ wT=0.12; waterTick(); } if(wDirty.size) flushWater(busy?40:1); }catch(e){ tickErr(e); } PROF.cur['water']=(PROF.cur['water']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s water',performance.now()|0); }
+  { const _t=pT(); wT-=dt; try{ if(wT<=0){ wT=0.12; waterTick(); } if(wDirty.size) flushWater(busy?40:1); }catch(e){ tickErr(e); } PROF.cur['water']=(PROF.cur['water']||0)+pT()-_t; console.log('[mk] s water',performance.now()|0); }
   water.position.x=floor.position.x=camera.position.x; water.position.z=floor.position.z=camera.position.z;
   caveT-=dt; if(caveT<=0){ caveT=.3; const cx=Math.floor(camera.position.x/C), cz=Math.floor(camera.position.z/C); caveTg=(state==='play'&&chunkAt(cx,cz)&&camera.position.y<topSolid(cx,cz)*C-3)?1:0; } caveK+=(caveTg-caveK)*Math.min(1,dt*1.5);
   const u=isWaterW(camera.position.x,camera.position.y,camera.position.z)||(camera.position.y<WATER&&!chunkAt(Math.floor(camera.position.x/C),Math.floor(camera.position.z/C)));
   if(u!==under){ under=u; if(u){ scene.background.copy(DEEP); scene.fog.color.copy(DEEP); uni.fogCol.value.copy(DEEP); scene.fog.near=uni.fogNear.value=1; scene.fog.far=uni.fogFar.value=14; } }
   MM.beacon.color.setHex((liftDir||LA)&&(t%400)<200?0xffa21a:0x7a4a10);
   sky.position.copy(camera.position);
-  { const _t=pT(); envTick(state==='play'||!started?dt:0); PROF.cur['env']=(PROF.cur['env']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s env',performance.now()|0); }
+  { const _t=pT(); envTick(state==='play'||!started?dt:0); PROF.cur['env']=(PROF.cur['env']||0)+pT()-_t; console.log('[mk] s env',performance.now()|0); }
   sunDisc.position.copy(camera.position).addScaledVector(SUN,150); sunDisc.scale.setScalar(1); try{ globeTick(); globeAfterEnv(); }catch(e){ tickErr(e); } sunDisc.lookAt(camera.position);
-  { const _t=pT(); skyMods(dt); leafTick(dt); handLight(); cbTick(); try{ cityTick(); }catch(e){ console.error(e); } PROF.cur['misc']=(PROF.cur['misc']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s misc',performance.now()|0); }
+  { const _t=pT(); skyMods(dt); leafTick(dt); handLight(); cbTick(); try{ cityTick(); }catch(e){ console.error(e); } PROF.cur['misc']=(PROF.cur['misc']||0)+pT()-_t; console.log('[mk] s misc',performance.now()|0); }
   clouds.position.set(camera.position.x,isEvent()?240:0,camera.position.z); clouds.children.forEach(c=>{ c.position.x+=dt*0.8; if(c.position.x>120) c.position.x-=240; });
   sky.visible=!under;
   if(settings.shadows!==false){ updateShadowCam(); dl.castShadow=true; } else dl.castShadow=false;
@@ -10066,8 +10066,8 @@ function frame(t){ frame.n=(frame.n|0)+1; if(frame.n<4||frame.n%30===0) console.
   else if(bagOpen&&!(NET.on&&false)&&(frame.bagF=(frame.bagF||0)+1)>2){ /* the world is hidden behind the bag: keep the last picture, don't redraw it every frame */ }
   else { if(!bagOpen) frame.bagF=0; uni.uTime.value=t/1000; { const _t=pT(); faceCull(); PROF.cur.cull=(PROF.cur.cull||0)+pT()-_t; } const _r=pT(); renderMain(t); PROF.cur.render=(PROF.cur.render||0)+pT()-_r; }
   if(dl.shadow.map&&uni.uShMap.value!==dl.shadow.map.texture){ uni.uShMap.value=dl.shadow.map.texture; uni.uShM.value=dl.shadow.matrix; uni.uShTex.value=1/dl.shadow.mapSize.x; }
-  { const _t=pT(); renderPreview(dt); PROF.cur['preview']=(PROF.cur['preview']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s preview',performance.now()|0); }
-  { const _t=pT(); audioTick(dt); smokeUpdate(dt); dockUpdate(dt); doorTick(dt); PROF.cur['audio']=(PROF.cur['audio']||0)+pT()-_t; if(frame.n<4) console.log('[mk] s audio',performance.now()|0); }
+  { const _t=pT(); renderPreview(dt); PROF.cur['preview']=(PROF.cur['preview']||0)+pT()-_t; console.log('[mk] s preview',performance.now()|0); }
+  { const _t=pT(); audioTick(dt); smokeUpdate(dt); dockUpdate(dt); doorTick(dt); PROF.cur['audio']=(PROF.cur['audio']||0)+pT()-_t; console.log('[mk] s audio',performance.now()|0); }
   { const tot=pT()-_F0, js=tot-(PROF.cur.render||0); PROF.frames++; if(state==='play'&&!busy&&(js>25||_gap>80)){ PROF.spikes.push({t:Math.round(t),gap:Math.round(_gap),js:Math.round(js),...Object.fromEntries(Object.entries(PROF.cur).map(([k,v])=>[k,Math.round(v)]))}); if(PROF.spikes.length>200) PROF.spikes.shift(); } PROF.worst=Math.max(PROF.worst*.995,js); }
 }
 
