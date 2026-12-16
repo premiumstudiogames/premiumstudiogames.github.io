@@ -4906,7 +4906,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.17';
+const NET_VER='00.01.18';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5758,7 +5758,7 @@ function boxHits(x0,y0,z0,x1,y1,z1){ if(isEvent()&&cityHit(x0,y0,z0,x1,y1,z1)) r
     for(let z=e;z<=f;z++)for(let x=a;x<=b;x++){ const ch=chunkAt(x,z); if(!ch) return true; const v=ch.g[(x-ch.x0)+CS*((z-ch.z0)+CS*y)]; if(v){ const bb=ch.b[v], rb=bb.px?B(bb.ref):bb; if(rb&&VLEAF&&isLeafM(rb.m)){ VLEAF.add(rb); continue; } if(rb&&rb.k!==1&&!rb.open&&!((rb.sh===2||rb.sh===4||rb.sh===5)&&y>=rb.y+Math.ceil(rb.s/2))) return true; } } }
   return false;
 }
-const pHits=(x,y,z)=>boxHits(x-PW,y,z-PW,x+PW,y+PH,z+PW)||entHits(x-PW,y+0.05,z-PW,x+PW,y+PH,z+PW,V);   // vehicle tops get 5 cm of give under the feet
+const pHits=(x,y,z)=>boxHits(x-PW,y,z-PW,x+PW,y+(PK_H||PH),z+PW)||entHits(x-PW,y+0.05,z-PW,x+PW,y+(PK_H||PH),z+PW,V);   /* PK_H: lower while sliding (00.01.18) */   // vehicle tops get 5 cm of give under the feet
 function tryStep(dx,dz){
   for(const h of [0.2,0.4]) if(!pHits(P.x,P.y+h,P.z)&&!pHits(P.x+dx,P.y+h,P.z+dz)){ P.x+=dx;P.z+=dz;P.y+=h; return true; }
   return false;
@@ -9882,7 +9882,7 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
   const l=Math.hypot(mx,mz); if(l>1){mx/=l;mz/=l;}
   // Minecraft controls: Ctrl or double-tap W sprints, Shift sneaks (slow, and you don't fall off edges)
   { const now=performance.now(), w=keys.has('KeyW'); if(w&&!P._wHeld){ if(now-(P._wT||0)<300) P.sprT=true; P._wT=now; } P._wHeld=w; if(!w&&!joy.on) P.sprT=false; }
-  const sneak=!V&&!P.fly&&!P.lie&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+  const pkSl=!V&&!P.fly&&!P.lie&&pkPre(dt), sneak=!pkSl&&!V&&!P.fly&&!P.lie&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
   const mv=l>0.1, wantSpr=(joy.on&&joy.sprint||PAD.spr||keys.has('ControlLeft')||keys.has('ControlRight')||P.sprT)&&mv&&!sneak&&(P.fly||mz>0.2), spr=wantSpr&&(GM!=='s'||!SV.tired); P.spr=spr;
   P.snk=(P.snk||0)+((sneak?1:0)-(P.snk||0))*Math.min(1,dt*14);
   if(P.lie){ if(mv||kJump||kDown) bedStand(); else { survivalTick(dt,false,false); bedTick(dt); if(P.lie){ const L=P.lie; P.vx=P.vy=P.vz=0; P.x=L.x; P.z=L.z; P.y=smoothY=L.top+0.02; P.g=true;
@@ -9897,14 +9897,16 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
   if(P.fly) P.vy=((kJump?1:0)-(kDown?1:0))*6*globeSpeed();
   else if(isWaterW(P.x,P.y+0.6,P.z)){ P.vy=Math.max(P.vy-8*dt,-3); if(kJump) P.vy=3.2; }
   else { P.vy-=32*MODR.grav*dt; if(kJump&&P.g&&!sneak&&(GM!=='s'||SV.sta>=4)){ P.vy=8.4*MODR.jump*(GM==='s'?1-0.06*Math.max(0,SV.w)+0.03*SV.mu:1); P.g=false; if(spr){ P.vx-=sy*1.2; P.vz-=cy*1.2; } snd.jump(); if(GM==='s') SV.sta=Math.max(0,SV.sta-5); } }
+  try{ pkMove(dt,mv,spr,kJump,sy,cy,mz); }catch(e){ console.warn('parkour',e); PK.st=null; PK.lock=false; }
   P.vy=Math.max(P.vy,P.fly?-1e9:-30);
   const wasG=P.g, vyB=P.vy, yB=P.y, wB=isWaterW(P.x,P.y+0.1,P.z);
-  { const ox=P.x, oz=P.z; moveP(P.vx*dt,P.vy*dt,P.vz*dt);
+  if(!PK.lock){ const ox=P.x, oz=P.z; moveP(P.vx*dt,P.vy*dt,P.vz*dt);
     // sneaking on the ground: stop at edges instead of falling
     if(sneak&&wasG&&!pHits(P.x,P.y-0.15,P.z)){ const nx=P.x, nz=P.z; P.x=ox; if(pHits(P.x,P.y-0.15,nz)) { P.z=nz; P.vx=0; } else { P.x=nx; P.z=oz; if(pHits(nx,P.y-0.15,oz)) P.vz=0; else { P.x=ox; P.vx=P.vz=0; } } } }
   P.g=!P.fly&&P.vy<=0&&(pHits(P.x,P.y-0.02,P.z)||!!(P.onV&&vehTopUnder(P.x,P.y,P.z,.03,.08)));   // standing on a vehicle counts as ground
   if(!wasG&&P.g&&vyB<-7) snd.land();
-  if(!wasG&&P.g&&vyB<-14.5&&GM==='s'&&!wB) hurt((-vyB-14.5)*6.5,'السقوط');
+  if(!wasG&&P.g&&vyB<-7&&!wB) pkLand(vyB);
+  if(!wasG&&P.g&&vyB<-14.5&&GM==='s'&&!wB&&PK.rollAbs>0) hurt((-vyB-14.5)*6.5*PK.rollAbs,'السقوط');
   if(!wB&&isWaterW(P.x,P.y+0.1,P.z)&&vyB<-3) snd.splash();
   if(P.g&&!P.fly){ stepD+=Math.hypot(P.vx,P.vz)*dt; if(stepD>0.6){ stepD=0; const id=getId(Math.floor(P.x/C),Math.floor((P.y-0.05)/C),Math.floor(P.z/C)); if(id) snd.step(B(id).m); } }
   if(P.y>smoothY&&P.y-smoothY<0.6) smoothY+=(P.y-smoothY)*Math.min(1,dt*14); else smoothY=P.y;
@@ -9917,9 +9919,9 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
     const px=hx+rx*sd, py=hy+0.12, pz=hz+rz*sd; let d=want; { const hh=ray(px,py,pz,-fx,-fy,-fz,want+0.3); if(hh) d=Math.max(0.35,hh.t*C-0.3); }
     TPV.d=TPV.d==null?d:(d<TPV.d?d:TPV.d+(d-TPV.d)*Math.min(1,dt*5)); tpd=TPV.d;
     camera.position.set(px-fx*tpd,py-fy*tpd,pz-fz*tpd); }
-  else camera.position.set(P.x,smoothY+EYE-(P.snk||0)*0.28,P.z);
+  else camera.position.set(P.x,smoothY+EYE-(P.snk||0)*0.28-(PK.camDy||0),P.z);
   { const az=GUN.def?1/(GUN.zNow||1):1, tf=(+settings.fov||80)*(spr&&mv&&az>.99?1.1:1)*az; if(Math.abs(camera.fov-tf)>0.02){ camera.fov=az<.99?tf:camera.fov+(tf-camera.fov)*Math.min(1,dt*10); camera.updateProjectionMatrix(); } }   // aiming zooms (it used to be pulled back to the normal view every frame)
-  camera.rotation.set(P.pitch,P.yaw,0);
+  camera.rotation.set(P.pitch+(PK.cp||0),P.yaw,PK.cr||0);
   let introOn=false; if(INTRO>0&&!V){ INTRO=Math.max(0,INTRO-dt); introOn=INTRO>0; const k=1-INTRO/INTRO_T, e=k*k*(3-2*k), hgt=(1-e)*16, back=(1-e)*6;
     const q1=camera.quaternion.clone(); const cx=P.x+Math.sin(P.yaw)*back, cz=P.z+Math.cos(P.yaw)*back; camera.position.set(cx+(camera.position.x-P.x)*e,camera.position.y+hgt,cz+(camera.position.z-P.z)*e);
     camera.lookAt(P.x,smoothY+1.0,P.z); camera.quaternion.slerp(q1,Math.pow(e,3)); }
@@ -17824,4 +17826,65 @@ TICKS.push((pd,dt)=>{ for(const v of vehicles){ if(Math.hypot(v.pos.x-P.x,v.pos.
           snd.clank(); clack(1800,.12,.2); toast(`🔧 صلّحت المحرك: ${Math.round(b.md.eh)}%`); try{ renderBar(); }catch(e){} return; } } }catch(e){ console.warn(e); } return b0.apply(this,arguments); }; }
 // changing parts on an engine keeps its health
 { const b0=setEngineMd; setEngineMd=function(hb){ const eh=hb&&hb.md&&hb.md.eh; const r=b0.apply(this,arguments); if(eh!=null&&hb){ hb.md=hb.md||{}; hb.md.eh=eh; } return r; }; }
+// ================= 00.01.18 · parkour: climb a ledge, vault, wall run, slide, roll =================
+var PK={st:null,t:0,lock:false,cp:0,cr:0,camDy:0,rollAbs:1,shiftT:-9,wrCd:0};
+const PK_FW=(sy,cy)=>[-sy,-cy];
+// the highest top you can stand on in front of you between lo and hi (m above your feet), and the space above it is free
+function pkLedge(fx,fz,lo,hi,reach){ const x=P.x+fx*reach, z=P.z+fz*reach, cx=Math.floor(x/C), cz=Math.floor(z/C);
+  for(let y=P.y+hi;y>=P.y+lo-1e-3;y-=C){ const cy=Math.floor(y/C); if(!rbCell(cx,cy,cz)) continue; const top=(cy+1)*C; if(top-P.y<lo||top-P.y>hi) return null;
+    for(const r of [PW+.15,PW+.35,PW+.55]){ const sx=P.x+fx*(reach+r-.1), sz=P.z+fz*(reach+r-.1); if(!pHits(sx,top+.01,sz)&&pHits(sx,top-.05,sz)) return {top,x:sx,z:sz}; }
+    return {top,x:P.x+fx*(reach+PW+.2),z:P.z+fz*(reach+PW+.2),blocked:true}; } return null; }
+const pkWall=(fx,fz,d,h)=>{ const x=P.x+fx*d, z=P.z+fz*d; return !!rbCell(Math.floor(x/C),Math.floor((P.y+h)/C),Math.floor(z/C)); };
+const pkSideWall=(fx,fz,h)=>pkWall(fx,fz,PW+.08,h)||pkWall(fx,fz,PW+.2,h)||pkWall(fx,fz,PW+.34,h);   // thin walls (one 20 cm block) too
+const pkSta=n=>{ if(GM!=='s') return true; if(SV.sta<n) return false; SV.sta=Math.max(0,SV.sta-n); return true; };
+const pkSnd=(f,g=.12,d=.12)=>burst({type:'bandpass',freq:f,q:.9,dur:d,gain:g});
+// slide: Shift while sprinting on the ground
+function pkPre(dt){ RBSC.clear(); PK.lock=false; PK.wrCd=Math.max(0,PK.wrCd-dt);
+  const sh=keys.has('ShiftLeft')||keys.has('ShiftRight'); if(sh&&!PK._sh) PK.shiftT=performance.now(); PK._sh=sh;
+  if(!PK.st&&sh&&P.spr&&P.g&&!P.fly&&!V&&Math.hypot(P.vx,P.vz)>3.6&&pkSta(6)){ PK.st='slide'; PK.t=0; const s=Math.hypot(P.vx,P.vz); PK.dir=[P.vx/s,P.vz/s]; PK.sp=Math.max(s,7.6); pkSnd(700,.16,.5); }
+  return PK.st==='slide'; }
+function pkMove(dt,mv,spr,kJump,sy,cy,mz){ if(P.fly||V||P.lie||isWaterW(P.x,P.y+.6,P.z)){ if(PK.st&&PK.st!=='roll'){ PK.st=null; PK_H=0; } return; }
+  const [fx,fz]=PK_FW(sy,cy), hs=Math.hypot(P.vx,P.vz), jumpNew=kJump&&!PK._jp; PK._jp=kJump; PK.t+=dt;
+  // ---- climbing over (vault) or up (mantle): the body follows a path, no collisions
+  if(PK.st==='vault'||PK.st==='mantle'){ PK.lock=true; const k=Math.min(1,PK.t/PK.dur), e=k*k*(3-2*k), A=PK.a, Bp=PK.b;
+    P.x=A[0]+(Bp[0]-A[0])*e; P.z=A[2]+(Bp[2]-A[2])*e;
+    if(PK.st==='mantle'){ const up=Math.min(1,k/.6); P.y=A[1]+(Bp[1]-A[1])*(up*up*(3-2*up)); PK.cp=-.35*Math.sin(Math.min(1,k/.7)*Math.PI); }
+    else { P.y=A[1]+(Bp[1]-A[1])*e+PK.arc*Math.sin(k*Math.PI); PK.cr=.1*Math.sin(k*Math.PI)*PK.side; PK.cp=-.1*Math.sin(k*Math.PI); }
+    smoothY=P.y; P.vx=fx*PK.out; P.vz=fz*PK.out; P.vy=0;
+    if(k>=1){ P.x=Bp[0]; P.y=Bp[1]+.01; P.z=Bp[2]; PK.st=null; PK.cp=PK.cr=0; P.g=true; pkSnd(260,.18,.1); } return; }
+  // ---- wall run: along the wall, gravity much weaker, jump to leap off it
+  if(PK.st==='wall'){ const n=PK.n, onWall=pkSideWall(-n[0],-n[1],1.0); P.vx=PK.tan[0]*PK.sp; P.vz=PK.tan[1]*PK.sp; P.vy=Math.max(P.vy,-1.2)+32*MODR.grav*dt*.82; PK.cr+=((PK.side*.16)-PK.cr)*Math.min(1,dt*10);
+    if(Math.random()<dt*7) pkSnd(1100,.05,.05);
+    if(jumpNew&&pkSta(4)){ P.vy=7.8; P.vx=PK.tan[0]*PK.sp*.9+n[0]*4.5; P.vz=PK.tan[1]*PK.sp*.9+n[1]*4.5; PK.st=null; PK.wrCd=.35; pkSnd(500,.16,.12); snd.jump(); return; }
+    if(!onWall||P.g||PK.t>1.7||!mv){ PK.st=null; PK.wrCd=.4; } return; }
+  PK.cr+=(0-PK.cr)*Math.min(1,dt*8);
+  // ---- slide: low, fast, slowing down; under anything 1 m high
+  if(PK.st==='slide'){ PK_H=.95; PK.camDy+=((1.0)-PK.camDy)*Math.min(1,dt*14); PK.sp=Math.max(0,PK.sp-dt*(P.g?6.5:1.5)); P.vx=PK.dir[0]*PK.sp; P.vz=PK.dir[1]*PK.sp; PK.cr=.05;
+    const roof=pHitsFull(P.x,P.y,P.z); if(jumpNew&&!roof&&P.g){ PK.st=null; PK_H=0; P.vy=8; P.vx*=1.05; P.vz*=1.05; snd.jump(); return; }
+    if((PK.t>.95||PK.sp<1.5)&&!roof){ PK.st=null; PK_H=0; } else if(PK.t>.95&&roof){ PK.sp=Math.max(PK.sp,1.4); } return; }
+  if(PK_H&&!pHitsFull(P.x,P.y,P.z)) PK_H=0; PK.camDy+=((PK_H?1:0)-PK.camDy)*Math.min(1,dt*10);
+  if(PK.st==='roll'){ pkRollTick(dt); return; }
+  // ---- starting a move
+  const fwdIn=mv&&mz>0.2;
+  if(fwdIn&&(jumpNew||(!P.g&&P.vy<3&&hs>1)||(spr&&P.g&&hs>3))){
+    const near=[PW+.06,PW+.16,PW+.27,PW+.38,PW+.5,PW+.62,PW+.75];
+    for(const d of near){ if(!pkWall(fx,fz,d,.35)&&!pkWall(fx,fz,d,.9)) continue;
+      const L=pkLedge(fx,fz,.35,2.25,d); if(!L||L.blocked&&L.top-P.y>1.15) break;
+      const h=L.top-P.y;
+      // a low wall while running: over it and down the other side, without stopping
+      if(spr&&h<=1.15&&(jumpNew||d<=PW+.45)){ const thick=[.3,.6,.9,1.2].find(t=>!rbCell(Math.floor((P.x+fx*(d+t))/C),Math.floor((L.top-.1)/C),Math.floor((P.z+fz*(d+t))/C)));
+        if(thick!=null){ const lx=P.x+fx*(d+thick+PW+.35), lz=P.z+fz*(d+thick+PW+.35); let gy=groundAt(lx,lz,L.top+.4); if(gy!==null&&gy>P.y-3&&!pHits(lx,gy+.01,lz)&&pkSta(5)){
+            PK.st='vault'; PK.t=0; PK.dur=.42+h*.12; PK.a=[P.x,P.y,P.z]; PK.b=[lx,gy,lz]; PK.arc=Math.max(.15,L.top+.25-Math.max(P.y,gy)-(gy-P.y)*.5); PK.out=Math.max(hs,5); PK.side=Math.random()<.5?-1:1; pkSnd(420,.18,.15); pkSnd(1600,.06,.08); return; } } }
+      // a ledge you can reach: grab it and pull yourself up
+      if(h>.6&&!L.blocked&&(jumpNew||!P.g)&&pkSta(6)){ PK.st='mantle'; PK.t=0; PK.dur=.38+h*.18; PK.a=[P.x,P.y,P.z]; PK.b=[L.x,L.top,L.z]; PK.out=0; pkSnd(300,.16,.12); burst({type:'lowpass',freq:500,q:.6,dur:.3,gain:.12,delay:.12}); return; }
+      break; } }
+  // wall run: airborne, running, a wall right beside you
+  if(!P.g&&spr&&hs>4.2&&!PK.wrCd&&P.vy<6){ for(const side of [-1,1]){ const rx=-fz*side, rz=fx*side; if(pkSideWall(rx,rz,.9)&&pkSideWall(rx,rz,1.5)&&pkSta(5)){
+      PK.st='wall'; PK.t=0; PK.n=[-rx,-rz]; const d=fx*(-rz)+fz*rx; PK.tan=[fx,fz]; PK.sp=Math.max(hs,6.2); PK.side=side; P.vy=Math.max(P.vy,2.2); pkSnd(900,.12,.1); return; } } } }
+var PK_H=0;
+function pHitsFull(x,y,z){ return boxHits(x-PW,y,z-PW,x+PW,y+PH,z+PW); }
+// landing: Shift held (or pressed just before) turns a hard landing into a roll — no damage up to about 8 m, much less above
+function pkLand(vyB){ PK.rollAbs=1; const recent=performance.now()-PK.shiftT<450||keys.has('ShiftLeft')||keys.has('ShiftRight');
+  if(vyB<-9&&recent&&!PK.st){ PK.st='roll'; PK.t=0; PK.rollAbs=vyB>-24?0:.35; const s=Math.hypot(P.vx,P.vz); PK.rv=Math.max(4,s); pkSnd(240,.22,.18); burst({type:'lowpass',freq:380,q:.6,dur:.35,gain:.18,delay:.1}); } }
+function pkRollTick(dt){ if(PK.st!=='roll') return; PK.t+=dt; const k=Math.min(1,PK.t/.6); PK.cp=-k*Math.PI*2; PK.camDy=.9*Math.sin(k*Math.PI); const [fx,fz]=[-Math.sin(P.yaw),-Math.cos(P.yaw)]; P.vx=fx*PK.rv*(1-k*.4); P.vz=fz*PK.rv*(1-k*.4); if(k>=1){ PK.st=null; PK.cp=0; PK.camDy=0; } }
 })();
