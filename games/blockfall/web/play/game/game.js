@@ -12970,8 +12970,8 @@ function voxVal(m){ const M=MATS[m]; if(!M) return 0; if(M.k&&M.k!==1&&M.k!==0) 
 // block you build or break refreshes just its own box. Filling the whole 48 m volume again every 8 m was the lag at speed.
 const VW={x:0,y:0,z:0,ok:false}, VOXQ=[];
 const vMod=(a,n)=>((a%n)+n)%n;
-function voxRegion(a0,a1,b0,b1,c0,c1){ const {NX,NY,NZ}=VOX, d=VOX.data;
-  a0=Math.max(a0,VW.x); a1=Math.min(a1,VW.x+NX); b0=Math.max(b0,VW.y); b1=Math.min(b1,VW.y+NY); c0=Math.max(c0,VW.z); c1=Math.min(c1,VW.z+NZ); if(a0>=a1||b0>=b1||c0>=c1) return;
+function voxRegion(a0,a1,b0,b1,c0,c1,win){ const {NX,NY,NZ}=VOX, d=VOX.data, W=win||VW;
+  a0=Math.max(a0,W.x); a1=Math.min(a1,W.x+NX); b0=Math.max(b0,W.y); b1=Math.min(b1,W.y+NY); c0=Math.max(c0,W.z); c1=Math.min(c1,W.z+NZ); if(a0>=a1||b0>=b1||c0>=c1) return;
   const I=new Int32Array(a1-a0); for(let i=a0;i<a1;i++) I[i-a0]=vMod(i,NX); const J=new Int32Array(b1-b0); for(let j=b0;j<b1;j++) J[j-b0]=vMod(j,NY)*NX;
   const at=(i,j,k)=>vMod(k,NZ)*NY*NX+J[j-b0]+I[i-a0];
   for(let k=c0;k<c1;k++){ const kk=vMod(k,NZ)*NY*NX; for(let j=b0;j<b1;j++){ const r=kk+J[j-b0]; for(let i=a0;i<a1;i++) d[r+I[i-a0]]=0; } }
@@ -12996,21 +12996,33 @@ function voxSend(a0,a1,b0,b1,c0,c1){ const {NX,NY,NZ}=VOX, d=VOX.data, tp=render
   if(!tp||!tp.__webglTexture||!VW.ok){ VOX.tex.needsUpdate=true; return; }
   const split=(a,b,n)=>{ const s=vMod(a,n), L=b-a; return s+L<=n?[[s,L]]:[[s,n-s],[0,L-(n-s)]]; };
   try{ renderer.state.bindTexture(gl.TEXTURE_3D,tp.__webglTexture); gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+    // (00.01.25) the unpack state is whatever the last texture upload left: a picture uploaded upside-down (flipY) made these
+    // strips land upside-down too — dark squares of "blocks" over the open ground and on vehicles. Ours is raw data: no flip, no offsets.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false); gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0); gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT,0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0); gl.pixelStorei(gl.UNPACK_SKIP_IMAGES,0);
     for(const [x,w] of split(a0,a1,NX)) for(const [y,h] of split(b0,b1,NY)) for(const [z,dp] of split(c0,c1,NZ)){ const n=w*h*dp; if(!_vbuf||_vbuf.length<n) _vbuf=new Uint8Array(Math.max(n,1<<20)); let o=0;
       for(let k=z;k<z+dp;k++) for(let j=y;j<y+h;j++){ const r=(k*NY+j)*NX+x; _vbuf.set(d.subarray(r,r+w),o); o+=w; }
       gl.texSubImage3D(gl.TEXTURE_3D,0,x,y,z,w,h,dp,gl.RED,gl.UNSIGNED_BYTE,_vbuf.subarray(0,n)); } }
   catch(e){ console.warn('vox send',e); VOX.tex.needsUpdate=true; } }
 // where the ring should be now (1 m steps across, 4 m steps up and down)
 function voxWant(){ const S=VOX.S; return [Math.floor(P.x/S/20)*20-VOX.NX/2, Math.floor(P.y/4)*20-Math.round(VOX.NY*.4), Math.floor(P.z/S/20)*20-VOX.NZ/2]; }
-function voxFill(){ const [x,y,z]=voxWant(); VW.x=x; VW.y=y; VW.z=z; VW.ok=false; voxRegion(x,x+VOX.NX,y,y+VOX.NY,z,z+VOX.NZ); VOX.tex.needsUpdate=true; VW.ok=true; voxOrigin(); VOX.dirty=false; VOXQ.length=0; }
+function voxFill(){ VMV=null; const [x,y,z]=voxWant(); VW.x=x; VW.y=y; VW.z=z; VW.ok=false; voxRegion(x,x+VOX.NX,y,y+VOX.NY,z,z+VOX.NZ); VOX.tex.needsUpdate=true; VW.ok=true; voxOrigin(); VOX.dirty=false; VOXQ.length=0; }
 function voxOrigin(){ const S=VOX.S; VOX.ox=VW.x*S; VOX.oy=VW.y*S; VOX.oz=VW.z*S; uni.uVoxO.value.set(VOX.ox,VOX.oy,VOX.oz); }
 // follow the player: only the strips that came into view are filled
-function voxFollow(){ const [x,y,z]=voxWant(), {NX,NY,NZ}=VOX; if(x===VW.x&&y===VW.y&&z===VW.z) return;
+// follow the player: the strips that come into view are filled a few at a time (a few ms a frame), and the ring only moves
+// once they are all in: no frame does the whole strip, and nothing ahead of you is ever shown with old data
+let VMV=null;
+function voxFollow(){ const [x,y,z]=voxWant(), {NX,NY,NZ}=VOX;
+  if(VMV){ if(x!==VMV.to.x||y!==VMV.to.y||z!==VMV.to.z){ if(Math.abs(x-VW.x)>=NX/2||Math.abs(y-VW.y)>=NY/2||Math.abs(z-VW.z)>=NZ/2){ VMV=null; voxFill(); } } return; }   // finish this move first
+  if(x===VW.x&&y===VW.y&&z===VW.z) return;
   if(Math.abs(x-VW.x)>=NX/2||Math.abs(y-VW.y)>=NY/2||Math.abs(z-VW.z)>=NZ/2){ voxFill(); return; }
-  const o={...VW}; VW.x=x; VW.y=y; VW.z=z; voxOrigin();
-  if(x>o.x) voxRegion(o.x+NX,x+NX,y,y+NY,z,z+NZ); else if(x<o.x) voxRegion(x,o.x,y,y+NY,z,z+NZ);
-  if(z>o.z) voxRegion(x,x+NX,y,y+NY,o.z+NZ,z+NZ); else if(z<o.z) voxRegion(x,x+NX,y,y+NY,z,o.z);
-  if(y>o.y) voxRegion(x,x+NX,o.y+NY,y+NY,z,z+NZ); else if(y<o.y) voxRegion(x,x+NX,y,o.y,z,z+NZ); }
+  const o=VW, to={x,y,z}, jobs=[], cut=(a0,a1,b0,b1,c0,c1,axis,n)=>{ const [l0,l1]=axis==='z'?[c0,c1]:[a0,a1], st=Math.ceil((l1-l0)/n); for(let v=l0;v<l1;v+=st){ const e=Math.min(l1,v+st); jobs.push(axis==='z'?[a0,a1,b0,b1,v,e]:[v,e,b0,b1,c0,c1]); } };
+  if(x>o.x) cut(o.x+NX,x+NX,y,y+NY,z,z+NZ,'z',6); else if(x<o.x) cut(x,o.x,y,y+NY,z,z+NZ,'z',6);
+  if(z>o.z) cut(x,x+NX,y,y+NY,o.z+NZ,z+NZ,'x',6); else if(z<o.z) cut(x,x+NX,y,y+NY,z,o.z,'x',6);
+  if(y>o.y) cut(x,x+NX,o.y+NY,y+NY,z,z+NZ,'x',12); else if(y<o.y) cut(x,x+NX,y,o.y,z,z+NZ,'x',12);
+  VMV={to,jobs}; }
+function voxStep(budget){ const t0=performance.now();
+  while(VMV&&performance.now()-t0<budget){ const q=VMV.jobs.shift(); if(q) voxRegion(...q,VMV.to); if(!VMV.jobs.length){ VW.x=VMV.to.x; VW.y=VMV.to.y; VW.z=VMV.to.z; voxOrigin(); VMV=null; } }
+  while(!VMV&&VOXQ.length&&performance.now()-t0<budget){ const q=VOXQ.shift(); voxRegion(...q); } }
 function voxMark(x,y,z,s,sy){ if(VOX.tex&&VW.ok) VOXQ.push([x,x+s,y,y+(sy||s),z,z+s]); }
 // a chunk that arrives inside the ring (loading, a teleport) is filled in too
 { const base=finishGen; finishGen=function(ch){ const r=base.apply(this,arguments); try{ if(VOX.tex&&VW.ok&&ch.x0+CS>VW.x&&ch.x0<VW.x+VOX.NX&&ch.z0+CS>VW.z&&ch.z0<VW.z+VOX.NZ) VOXQ.push([ch.x0,ch.x0+CS,VW.y,VW.y+VOX.NY,ch.z0,ch.z0+CS]); }catch(e){} return r; }; }
@@ -13059,7 +13071,7 @@ TICKS.push(pd=>{ try{ grassTick(pd||0); }catch(e){ console.warn('grass',e); } })
     document.querySelectorAll('.fpsB').forEach(b=>b.addEventListener('click',()=>{ settings.fps=+b.dataset.v; saveSettings(); PE.setFrameRate(settings.fps); sync(); }));
     PE.setFrameRate(settings.fps); sync(); } }
 TICKS.push((pd)=>{ if(!VOX.tex) return; const on=VOX.on&&started&&state!=='menu'; uni.uVoxOn.value=on?1:0; if(!on) return;
-  try{ if(!VW.ok||VOX.dirty) voxFill(); else { voxFollow(); const t0=performance.now(); while(VOXQ.length&&performance.now()-t0<6){ const q=VOXQ.shift(); voxRegion(...q); } } }catch(e){ console.warn('vox',e); } });
+  try{ if(!VW.ok||VOX.dirty){ VMV=null; voxFill(); } else { voxFollow(); voxStep(3); } }catch(e){ console.warn('vox',e); } });
 // ---- the camera finish: eye adaptation, wide bloom, 1 − e^(−x) tone curve
 const LUM={rts:[],adapt:[null,null],i:0,ex:1};
 const lumDown=new THREE.ShaderMaterial({uniforms:{t:{value:null},px:{value:new THREE.Vector2()}},vertexShader:PPVS,depthTest:false,depthWrite:false,
@@ -17861,7 +17873,7 @@ TICKS.push(()=>{ if(!LZD.size) return; const t0=performance.now();
 { const b0=canPutB; canPutB=function(b){ if(lzOut(b.y,b.sy||b.s)) return lzCanPut(b.x,b.y,b.z,b.s,b.sy||b.s); return b0.apply(this,arguments); }; }
 { const b0=addBlock; addBlock=function(x,y,z,s,m,p,o={}){ if(lzOut(y,(o&&o.sy)||s)) return lzAdd(x,y,z,s,m,p,o||{}); return b0.apply(this,arguments); }; }
 { const b0=removeBlock; removeBlock=function(id){ const S=slots[id>>>16]; if(S&&S.lzSlotObj){ const b=S.b[id&65535]; if(b) lzRemove(b); return; } return b0.apply(this,arguments); }; }
-{ const b0=chunkEdits; chunkEdits=function(ch){ let e=b0.apply(this,arguments); if(!ch.lzDone&&!ch.deepReady){ const o=edits.get(ch.key); if(o&&(o.z||o.zg)){ e=e||{r:[],p:[]}; if(o.z) e.z=o.z; if(o.zg) e.zg=o.zg; } return e; }   // its loose blocks aren't back yet: keep what was saved
+{ const b0=chunkEdits; chunkEdits=function(ch){ let e=b0.apply(this,arguments); if(!ch.lzDone){ const o=edits.get(ch.key); if(o&&(o.z||o.zg)){ e=e||{r:[],p:[]}; if(o.z) e.z=o.z; if(o.zg) e.zg=o.zg; } return e; }   // its loose blocks aren't back yet: keep what was saved
     if(ch.lz&&ch.lz.list.size){ const z=[]; for(const b of ch.lz.list) if(!b.gen) z.push(lzRec(b)); if(z.length){ e=e||{r:[],p:[]}; e.z=z; } }
     if(ch.lzGone&&ch.lzGone.size){ e=e||{r:[],p:[]}; e.zg=[...ch.lzGone]; } return e; }; }
 { const b0=finishGen; finishGen=function(ch){ const r=b0.apply(this,arguments); if(ch.deepReady) lzDeepReady(ch);
@@ -17964,14 +17976,24 @@ function pkRollTick(dt){ if(PK.st!=='roll') return; PK.t+=dt; const k=Math.min(1
 // Above the band the ground is stored as 1 m cells. The outside of a mountain now gets the same skin as the band's ground: its
 // 20 cm surface made of mixed pieces (20 to 80 cm) over 1 m blocks inside. The skin is made again from the seed every time the
 // chunk loads (only what the player broke is saved), and it lives with the chunk's loose blocks (mesh, collisions, mining).
-function lzDeepReady(ch){ if(ch.lzDone||!ch.loaded) return; ch.lzDone=true; const g=genMode; genMode=true;
-  try{ try{ skinGen(ch); }catch(e){ console.warn('mountain skin',e); }
-    const ed=edits.get(ch.key);
+// (00.01.25) a chunk's mountain skin is made a little at a time (a few milliseconds a frame, the nearest chunk first), then
+// put in place at once: making it all in one frame was the stutter when mountains came into view.
+const SKQ=new Map();
+function lzDeepReady(ch){ if(ch.lzDone||!ch.loaded||SKQ.has(ch)) return; SKQ.set(ch,{it:skinSteps(ch),ce:ch.cedit.size}); }
+function lzFinish(ch){ ch.lzDone=true; const g=genMode; genMode=true;
+  try{ const ed=edits.get(ch.key);
     if(ed&&ed.zg&&ch.lz){ ch.lzGone=new Set(ed.zg); for(const k of ed.zg){ const [x,y,z]=k.split(',').map(Number), b=lzAt(x,y,z); if(b&&b.gen&&b.x===x&&b.y===y&&b.z===z) lzRemove(b); } }
+    else if(ed&&ed.zg) ch.lzGone=new Set(ed.zg);
     if(ed&&ed.z) for(const [x,y,z,s,m,sy,rr,sh,md] of ed.z) if(MATS[m]&&lzCanPut(x,y,z,s,sy||s)) lzAdd(x,y,z,s,m,true,{sy:sy||s,r:rr||0,sh:sh||0,md:md||null});
   } finally{ genMode=g; }
   if(ch.lz) lzAllDirty(ch); try{ if(VOX.tex&&VW.ok) VOXQ.push([ch.x0,ch.x0+CS,VW.y,VW.y+VOX.NY,ch.z0,ch.z0+CS]); }catch(e){} }
-function skinGen(ch){ if(!deepOn()||isEvent()||!ch.gc||!ch.ctop) return; const x0=ch.x0, z0=ch.z0, top=ch.ctop, bandTop=HC*C, g=ch.gc;
+TICKS.push(()=>{ if(!SKQ.size) return; const t0=performance.now();
+  while(SKQ.size&&performance.now()-t0<4){ let ch=null, bd=1e18; for(const [c] of SKQ){ if(!c.loaded){ SKQ.delete(c); continue; } const d=(c.x0+CS/2-P.x/C)**2+(c.z0+CS/2-P.z/C)**2; if(d<bd){ bd=d; ch=c; } }
+    if(!ch) return; const J=SKQ.get(ch);
+    if(ch.cedit.size!==J.ce){ J.it=skinSteps(ch); J.ce=ch.cedit.size; }   // the player changed it meanwhile: start again from what is there now
+    let done=false; try{ while(performance.now()-t0<4){ if(J.it.next().done){ done=true; break; } } }catch(e){ console.warn('mountain skin',e); done=true; }
+    if(done){ SKQ.delete(ch); lzFinish(ch); } } });
+function* skinSteps(ch){ if(!deepOn()||isEvent()||!ch.gc||!ch.ctop) return; const x0=ch.x0, z0=ch.z0, top=ch.ctop, bandTop=HC*C, g=ch.gc;
   let any=false; for(let i=0;i<top.length;i++) if(top[i]>bandTop-1.2){ any=true; break; } if(!any) return;
   const sd=seed, R=mulberry((Math.imul(ch.cx+5,40503)^Math.imul(ch.cz+9,24593)^sd^0x5a17)>>>0), B2=BIOV>=2&&GENV===5;
   const hf=new Int16Array(CS*CS), base=new Int16Array(CBW*CBW).fill(-1), info=new Array(CBW*CBW); let ylo=1e9, yhi=-1e9;
@@ -17979,12 +18001,13 @@ function skinGen(ch){ if(!deepOn()||isEvent()||!ch.gc||!ch.ctop) return; const x
     for(let z=Z*5;z<Z*5+5;z++)for(let x=X*5;x<X*5+5;x++){ const h=Math.min(CY_MAX-5,Math.round(terrainH(x0+x,z0+z)/C)); hf[x+z*CS]=h; if(h<mn) mn=h; if(h>mx) mx=h; }
     if(mx<=HC) continue; const b=Math.max(HC,Math.floor((mn-1)/5)*5); base[X+CBW*Z]=b; if(b<ylo) ylo=b; if(mx>yhi) yhi=mx;
     let steep=0; for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const X2=X+dx, Z2=Z+dz; const t2=(X2>=0&&Z2>=0&&X2<CBW&&Z2<CBW)?top[X2+CBW*Z2]:terrainH(x0+X2*5+2,z0+Z2*5+2); steep=Math.max(steep,Math.abs(t2-s)); }
-    info[X+CBW*Z]={s,steep,bio:B2?biomeAt((x0+X*5+2.5)*C,(z0+Z*5+2.5)*C):null,keep:new Set(),cave:new Set(),cm:new Map()}; }
+    info[X+CBW*Z]={s,steep,bio:B2?biomeAt((x0+X*5+2.5)*C,(z0+Z*5+2.5)*C):null,keep:new Set(),cave:new Set(),cm:new Map()}; if(X===CBW-1) yield; }
   if(yhi<=ylo) return;
+  const clr=[], out=[];
   // the 1 m cells of the outside layer are opened up (a cell the player built or dug keeps what they did)
   for(let Z=0;Z<CBW;Z++)for(let X=0;X<CBW;X++){ const b=base[X+CBW*Z]; if(b<0) continue; const I=info[X+CBW*Z];
     for(let yc=b;yc<yhi+5&&yc<CY_MAX;yc+=5){ const Y=(yc-CY_MIN)/5, ci=cIdx(X,Y,Z); if(ch.cedit.has(ci)){ I.keep.add(yc); continue; } const m=g[ci];
-      if(m) I.cm.set(yc,m); else if(yc*C+.5<I.s) I.cave.add(yc); g[ci]=0; } }
+      if(m) I.cm.set(yc,m); else if(yc*C+.5<I.s) I.cave.add(yc); clr.push(ci); } }
   const ny=yhi-ylo, occ=new Uint8Array(CS*CS*ny), oi=(x,y,z)=>((y-ylo)*CS+z)*CS+x;   // local x,z
   const need=(x,y,z)=>{ const X=(x/5)|0, Z=(z/5)|0, b=base[X+CBW*Z]; if(b<0||y<b||y>=hf[x+z*CS]) return false; const I=info[X+CBW*Z], yc=b+Math.floor((y-b)/5)*5; return !I.keep.has(yc)&&!I.cave.has(yc); };
   const fits=(x,y,z,s)=>{ if(x+s>CS||z+s>CS||y+s>yhi) return false; for(let yy=y;yy<y+s;yy++)for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++) if(!need(xx,yy,zz)||occ[oi(xx,yy,zz)]) return false; return true; };
@@ -17997,18 +18020,22 @@ function skinGen(ch){ if(!deepOn()||isEvent()||!ch.gc||!ch.ctop) return; const x
       if(b==='badlands') return d<1?BMAT.rsand:BMAT.tcs[Math.floor(my*1.3+fbm(x0*C*.02,z0*C*.02,sd+81)*4)&7];
       return d<1?1:d<4?2:3; }
     return steep>2.2?3:d<1?(my>bandTop+50?SNOWB:1):d<4?2:3; };
-  const S=lzSlot(ch); if(!S) return; const L=lzHome(ch);
-  ch.lzD=new Array(CBW*CBW).fill(null); for(let Z=0;Z<CBW;Z++)for(let X=0;X<CBW;X++){ const b=base[X+CBW*Z]; if(b<0) continue; let mx=b; for(let z=Z*5;z<Z*5+5;z++)for(let x=X*5;x<X*5+5;x++) mx=Math.max(mx,hf[x+z*CS]); if(mx>b) ch.lzD[X+CBW*Z]={y0:b,ny:mx-b,a:new Uint16Array(25*(mx-b))}; }
-  for(let y=ylo;y<yhi;y++)for(let z=0;z<CS;z++)for(let x=0;x<CS;x++){
+  for(let y=ylo;y<yhi;y++){ yield; for(let z=0;z<CS;z++)for(let x=0;x<CS;x++){
     if(occ[oi(x,y,z)]||!need(x,y,z)) continue;
     let smax=1; for(let s=2;s<=5;s++){ if(fits(x,y,z,s)) smax=s; else break; }
     const topOf=s=>{ for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++) if(hf[xx+zz*CS]<=y+s) return true; return false; };
     let s=smax, isTop=topOf(s);   // inside the mountain: the biggest piece that fits; on its outside: the band's mix of sizes
     if(isTop){ const sm=Math.min(4,smax); s=sm; if(sm>1){ const r=R(); s=r<0.4?sm:r<0.75?sm-1:1+(R()*sm|0); } isTop=topOf(s); }
-    const m=mat(x,y,z,s,isTop); const lid=S.b.length; if(lid>65535){ console.warn('mountain skin: too many pieces'); break; }
+    out.push(x,y,z,s,mat(x,y,z,s,isTop));
+    for(let yy=y;yy<y+s;yy++)for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++) occ[oi(xx,yy,zz)]=1; } }
+  // all made: put it in place in one go (the 1 m cells open and the pieces arrive together)
+  if(!ch.loaded) return; const S=lzSlot(ch); if(!S) return; const L=lzHome(ch);
+  for(const ci of clr) g[ci]=0;
+  ch.lzD=new Array(CBW*CBW).fill(null); for(let Z=0;Z<CBW;Z++)for(let X=0;X<CBW;X++){ const b=base[X+CBW*Z]; if(b<0) continue; let mx=b; for(let z=Z*5;z<Z*5+5;z++)for(let x=X*5;x<X*5+5;x++) mx=Math.max(mx,hf[x+z*CS]); if(mx>b) ch.lzD[X+CBW*Z]={y0:b,ny:mx-b,a:new Uint16Array(25*(mx-b))}; }
+  for(let q=0;q<out.length;q+=5){ const x=out[q], y=out[q+1], z=out[q+2], s=out[q+3], m=out[q+4]; const lid=S.b.length; if(lid>65535){ console.warn('mountain skin: too many pieces'); break; }
     const wx=x0+x, wz=z0+z, b={id:S.slot*65536+lid,lid,x:wx,y,z:wz,s,sy:s,m,k:MATS[m].k,p:false,r:0,sh:0,md:null,t:0.92+0.12*hashf(wx,y*3+m,wz),lz:1,gen:1,cw:ch};
     S.b.push(b); L.list.add(b); L.sl[lzSec(ch,wx,wz)].add(b);
-    for(let yy=y;yy<y+s;yy++)for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++){ occ[oi(xx,yy,zz)]=1; lzDset(ch,x0+xx,yy,z0+zz,lid); } }
+    for(let yy=y;yy<y+s;yy++)for(let zz=z;zz<z+s;zz++)for(let xx=x;xx<x+s;xx++) lzDset(ch,x0+xx,yy,z0+zz,lid); }
   // the 1 m mesh of this chunk and its neighbours changed (opened cells)
   ch.cdirty=true; dirty.add(ch); for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const cx=ch.cx+dx, cz=ch.cz+dz; if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const nb=chunkArr[cx*NCW+cz]; if(nb&&nb.deepReady){ nb.cdirty=true; dirty.add(nb); lzAllDirty(nb); } }
   lzAllDirty(ch); }
