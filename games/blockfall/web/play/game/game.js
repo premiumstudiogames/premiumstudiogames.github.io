@@ -1806,6 +1806,8 @@ const boxG=(w,h,d)=>{ const k='b'+w+','+h+','+d; if(!geoCache.has(k)) geoCache.s
 const torG=(r,t)=>{ const k='t'+r+','+t; if(!geoCache.has(k)) geoCache.set(k,new THREE.TorusGeometry(r,t,8,24)); return geoCache.get(k); };
 const cylG=(r,h,s)=>{ const k='c'+r+','+h+','+s; if(!geoCache.has(k)) geoCache.set(k,new THREE.CylinderGeometry(r,r,h,s)); return geoCache.get(k); };
 function mesh(g,m,x,y,z){ const o=new THREE.Mesh(g,m); o.position.set(x,y,z); return o; }
+// a held item's model: if one ever fails to build, the hand shows nothing instead of the game not starting
+function safeModel(b){ try{ return makeModel(b); }catch(e){ console.warn('held model',e); return {g:new THREE.Group(),spin:null,steer:null}; } }
 function makeModel(b){ const r=makeModel0(b); r.g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } }); return r; }
 function makeModel0(b){
   const g=new THREE.Group(); g.position.set(b.x*C,b.y*C,b.z*C); const res={g,spin:null,steer:null};
@@ -4173,9 +4175,9 @@ function setHeld(){
       else if(M.k===11){ item=toolModel(TOOLS[m]); item.scale.setScalar(.72); item.rotation.set(-0.5,0.2,0.45); item.position.set(0,-.04,-.02); tpItem=toolModel(TOOLS[m]); tpItem.scale.setScalar(1.5); tpItem.rotation.set(-0.3,0,-0.15); tpItem.position.set(0,-0.02,-.06); }
       else if(M.k===12){ item=gunModel(M.gun,true,attOf(m)); tpItem=gunModel(M.gun,false,attOf(m)); tpItem.userData.tpGun=GUNDEF[M.gun]?GUNDEF[M.gun].cls:'ar'; }   // third person: held in both hands at the shoulder (see the pose below)
       else if(M.k===10){ item=bazookaModel(); item.scale.setScalar(.55); item.position.set(.02,-.02,.05); tpItem=bazookaModel(); tpItem.userData.tpGun='launcher'; }
-      else if(M.k===2){ const md=makeModel({x:0,y:0,z:0,s:5,sy:5,m,r:0}); item=md.g; item.traverse(c=>{ if(c.isMesh) c.material=Array.isArray(c.material)?c.material.map(depthless):depthless(c.material); });
+      else if(M.k===2){ const md=safeModel({x:0,y:0,z:0,s:5,sy:5,m,r:0}); item=md.g; item.traverse(c=>{ if(c.isMesh) c.material=Array.isArray(c.material)?c.material.map(depthless):depthless(c.material); });
         item.scale.setScalar(m===LIFT?.16:.2); item.position.set(-.1,-.1,-.1); const w=new THREE.Group(); w.add(item); item=w; item.rotation.set(.2,.6,0);
-        tpItem=makeModel({x:0,y:0,z:0,s:5,sy:5,m,r:0}).g; tpItem.scale.setScalar(.28); tpItem.position.set(-.14,-.1,-.14); const w2=new THREE.Group(); w2.add(tpItem); tpItem=w2; }
+        tpItem=safeModel({x:0,y:0,z:0,s:5,sy:5,m,r:0}).g; tpItem.scale.setScalar(.28); tpItem.position.set(-.14,-.1,-.14); const w2=new THREE.Group(); w2.add(tpItem); tpItem=w2; }
       else { item=new THREE.Mesh(tileBox(m,.12),heldMat); item.rotation.set(-.3,.78,0); tpItem=new THREE.Mesh(tileBox(m,.24),new THREE.MeshLambertMaterial({map:atlasTex})); } } }
   if(item&&(HOT[sel]===BAZ&&MATS[BAZ].k!==12)&&!REM){ item.traverse(c=>{ if(c.isMesh){ c.renderOrder=11; c.material=depthless(c.material); } }); item.scale.setScalar(0.85); item.position.set(0,0,0); item.rotation.set(0,Math.PI,0); held=new THREE.Group(); held.add(item); held.position.set(.27,-.24,-.48); fpv.add(held); fpArm.position.set(.3,-.38,-.42); }
   else if(item&&MATS[HOT[sel]]&&MATS[HOT[sel]].k===12&&!REM){ fpArm.visible=false; held=item; fpv.add(held); GUN.model=item; GUN.muz=item.userData.muzzle; }
@@ -18051,12 +18053,12 @@ function SUSMf(){ return _susm||(_susm={blk:L(0x2b2d32),arm:L(0xc9cfd6)}); }
 // becoming one of ours (20 cm). The drawings below are in Trailmakers centimetres: X outward from the chassis, Y up, Z across.
 // Suspension: 2 × 1 × 3 blocks (40 × 20 × 60 cm here). It stands on the chassis by its middle block; its wheel plate is one
 // block lower and two blocks out. Steering hinge: 1 block; the wheel goes on it.
-const TMK=0.8;   // a Trailmakers centimetre in our centimetres
+function TMK_(){ return 0.8; }   // a Trailmakers centimetre in our centimetres (a function: these models can be drawn while the game is still starting)
 function tmShape(pts,depth,m,z){ const s=new THREE.Shape(); s.moveTo(pts[0][0],pts[0][1]); for(let i=1;i<pts.length;i++) s.lineTo(pts[i][0],pts[i][1]); s.closePath();
   const g=new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:false}); const o=new THREE.Mesh(g,m); o.position.z=z-depth/2; return o; }
 function tmBox(x0,x1,y0,y1,zw,m,z=0){ return bx(x1-x0,y1-y0,zw,m,(x0+x1)/2,(y0+y1)/2,z); }
 function tmZCyl(r,len,m,x,y,z=0){ return cy(r,len,m,x,y,z,Math.PI/2); }   // a pin across (along Z)
-function tmRoot(piv,b){ const e=b.s*C, g=new THREE.Group(); g.position.set(-.5,0,0); g.scale.setScalar(TMK*0.01/e); piv.add(g); return g; }   // 1 unit = 1 Trailmakers cm
+function tmRoot(piv,b){ const e=b.s*C, g=new THREE.Group(); g.position.set(-.5,0,0); g.scale.setScalar(TMK_()*0.01/e); piv.add(g); return g; }   // 1 unit = 1 Trailmakers cm
 function suspModel(piv,b,res){ const M=SUSMf(), S=SUSP[b.m]||SUSP[47], spring=PHM(S.col,60), light=L(0xe4e8ec), g=tmRoot(piv,b), ring=(r,t)=>new THREE.TorusGeometry(r,t,8,20);
   // fixed to the chassis: its plate (25 × 25 × 4, the middle block), the bracket (two side plates) and the two pivots
   g.add(tmBox(0,4,25,50,25,M.blk));
@@ -18077,7 +18079,7 @@ function suspModel(piv,b,res){ const M=SUSMf(), S=SUSP[b.m]||SUSP[47], spring=PH
   const sp=new THREE.Group(); dmp.add(sp); const turns=5, R=5, wire=.9;
   const SL0=Math.hypot(41.6-20.8,12-57)-31; { const pts=[]; for(let i=0;i<=turns*24;i++){ const a=i/24*Math.PI*2; pts.push([Math.cos(a)*R,-i/(turns*24)*SL0,Math.sin(a)*R]); } sp.add(tube(pts,wire,spring)); }
   const A0=Math.atan2(12-30.4,41.6-9.6);   // the arm's angle at rest
-  const sa=u=>{ u=Math.max(-8,Math.min(16,(u||0)*100/TMK));   // metres of wheel travel → Trailmakers cm (up is +)
+  const sa=u=>{ u=Math.max(-8,Math.min(16,(u||0)*100/TMK_()));   // metres of wheel travel → Trailmakers cm (up is +)
     const ey=12+u, ex=9.6+Math.sqrt(Math.max(1,armL*armL-(ey-30.4)*(ey-30.4)));   // the arm keeps its length; the plate stays upright
     arm.rotation.z=Math.atan2(ey-30.4,ex-9.6); wp.position.set(ex-41.6,u,0);
     const dx=ex-20.8, dy=ey-57, Ld=Math.hypot(dx,dy); dmp.rotation.z=Math.atan2(dx,-dy);   // −Y of the damper toward its bottom
