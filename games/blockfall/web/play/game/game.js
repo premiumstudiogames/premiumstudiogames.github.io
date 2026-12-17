@@ -5908,7 +5908,8 @@ function wheelsSusp(list){ const sus=list.filter(b=>SUSP[b.m]), hubs=list.filter
     for(let k=0;k<3;k++){ if(k===ax) continue; const c=bp[k]+b.s/2; if(c<=ap[k]||c>=ap[k]+a.s) return false; } return true; };
   for(const b of list){ if(!isCarW(b.m)) continue; const ax=((b.r||0)&1)?2:0; let hub=null, sb=null;
     for(const h of hubs) if(touch(b,h,ax)){ hub=h; break; }
-    for(const q of sus) if(touch(hub||b,q,ax)){ sb=q; break; }   // wheel → hub → suspension (or the wheel right on the suspension)
+    if(hub) for(const q of sus){ if(q.s===1&&(q.sy||1)===3){ const d=[[1,0],[0,-1],[-1,0],[0,1]][q.r||0]; if(hub.x===q.x+2*d[0]&&hub.z===q.z+2*d[1]&&hub.y===q.y){ sb=q; break; } } }   // the hinge on the suspension's wheel plate
+    if(!sb) for(const q of sus) if(touch(hub||b,q,ax)){ sb=q; break; }   // wheel → hub → suspension (or the wheel right on the suspension)
     let su=sb?sb.m:0; if(!su&&!hub&&b.md&&b.md.su&&!b.md.sb) su=b.md.su;   // old vehicles: the suspension put on the tyre
     b._su=su; b._hub=hub; b._sus=sb; } }
 function suspInstall(remove){
@@ -5919,7 +5920,7 @@ function suspInstall(remove){
   if(cur===m){ toast('هذا التعليق مركّب من قبل'); return; }
   setEngineMd(hb,hit.veh,{su:m}); snd.clank(); toast(`رُكّب تعليق ${SUSP[m].n} على الإطار`);
 }
-const FIXED_SIZE={[MOUNT]:1,46:3,47:3,48:3,[WHUB]:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:5,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
+const FIXED_SIZE={[MOUNT]:1,46:1,47:1,48:1,[WHUB]:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:5,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
 const MICRO_I=5, microG=()=>FIXED_SIZE[HOT[sel]]?0:sizeI===5?1:sizeI===6?5:sizeI===7?10:0, microOn=()=>microG()>0;   // the small sizes: 1, 5 and 10 cm pieces inside a 20 cm cell
 const curSize=()=>FIXED_SIZE[HOT[sel]]||SIZES[sizeI]||1;
 const emptyHand=()=>!HOT[sel];
@@ -6239,7 +6240,7 @@ function vehFromWorld(ids,k0){
   const list=[];
   for(const id of ids){ const b=B(id);
     const [cx,cz]=rotQ(b.x+b.s/2-px,b.z+b.s/2-pz,(4-k0)%4);
-    list.push({x:Math.round(cx-b.s/2),y:b.y-py,z:Math.round(cz-b.s/2),s:b.s,sy:b.s,m:b.m,k:b.k,t:b.t,sh:b.sh||0,md:mdTurn(b.md?clone(b.md):null,(4-k0)%4),r:isWheelM(b.m)?0:((((b.r||0)&3)-k0+4)%4|((b.r||0)&~3))}); }
+    list.push({x:Math.round(cx-b.s/2),y:b.y-py,z:Math.round(cz-b.s/2),s:b.s,sy:b.sy||b.s,m:b.m,k:b.k,t:b.t,sh:b.sh||0,md:mdTurn(b.md?clone(b.md):null,(4-k0)%4),r:isWheelM(b.m)?0:((((b.r||0)&3)-k0+4)%4|((b.r||0)&~3))}); }
   ids.forEach(id=>removeBlock(id)); flushDirty();
   return makeVehicle(list,{x:px*C,y:py*C,z:pz*C},k0*Math.PI/2);
 }
@@ -6278,9 +6279,9 @@ function rebuildVehicle(v){
   if(v.rb){ v._q=v.rb.q.clone(); v._vel=v.rb.vel.clone(); v._w=v.rb.w.clone(); v.rb=null; } v._bb=null;   // the body is re-measured (mass, balance) and keeps moving as it was
   for(const c of [...v.group.children]){ v.group.remove(c); if(c.userData.own) c.geometry.dispose(); }
   if(!v.list.length){ removeVehicle(v); return; }
-  v.list.forEach((b,i)=>{ b.id=i+1; b.sy=b.s; });
+  v.list.forEach((b,i)=>{ b.id=i+1; b.sy=SUSP[b.m]&&b.s===1&&b.sy===3?3:b.s; });   // (a Trailmakers suspension keeps its 3 blocks of height)
   const occ=new Map();
-  for(const b of v.list){ const mk=maskOf(b); for(let y=b.y;y<b.y+b.s;y++)for(let z=b.z;z<b.z+b.s;z++)for(let x=b.x;x<b.x+b.s;x++) if(!mk||mk(x-b.x,y-b.y,z-b.z)) occ.set(vkey(x,y,z),b.id); }
+  for(const b of v.list){ const mk=maskOf(b); for(let y=b.y;y<b.y+(b.sy||b.s);y++)for(let z=b.z;z<b.z+b.s;z++)for(let x=b.x;x<b.x+b.s;x++) if(!mk||mk(x-b.x,y-b.y,z-b.z)) occ.set(vkey(x,y,z),b.id); }
   v.occ=occ; v.get=(x,y,z)=>occ.get(vkey(x,y,z))||0;
   const m=new THREE.Mesh(buildGeo(v.list,v.get,id=>v.list[id-1].sh?3:v.list[id-1].k),blockMat); m.castShadow=true; m.userData.own=true; v.group.add(m);
   let sk=0,sd=0,sg=0,scl=0; v.wr=0; v.trw=0; v.hull=[]; v.wheels=[]; v.props=[]; v.engs=[]; v.seat=null; v.wh=0; v.pr=0;
@@ -6300,6 +6301,7 @@ function rebuildVehicle(v){
       if(PROPS[b.m]){ v.pr++; v.props.push(md.spin); } }
   }
   for(const w of v.wheels) suspLink(w);
+  { const hh=v.wheels.some(w=>w.wb&&w.wb._hub); if(hh) for(const w of v.wheels){ w.front=!!(w.wb&&w.wb._hub); w.sg=w.wb&&w.wb.lc[2]>czl+0.05?-1:1; } }   // with steering hinges, the wheels on them steer (behind the middle: the other way)
   v.top=top; v.rad=rad; v.len=Math.max(0.6,(mxz-mnz)*C); v.wid=Math.max(0.6,(mxx-mnx)*C);
   { const n=v.wh||1; v.sk=v.wh?sk/n:95; v.sd=v.wh?sd/n:10; v.grip=v.wh?sg/n:1.05; v.climb=v.wh?scl/n:1.1; }
   v.cx=(mnx+mxx)/2*C; v.cz=czl; v.sleep=0; vehicleSpecs(v); buildBogies(v);
@@ -6480,7 +6482,7 @@ function physVehicle0(v,dt,ctl){
   { const st=Math.sin(v.tx), sz=Math.sin(v.tz);
     for(const w of v.wheels){ const trav=Math.min(.3,w.r*.75); const want=rail?0:w.d==null||fly||v.air>0.25?-trav*0.7:clamp(w.d-v.oy-(w.lc[0]*sz-w.lc[2]*st),trav);
       const sag=(rail||w.d==null||fly||v.air>0.25)?0:w.r*0.07; w.off+=(want-sag-w.off)*Math.min(1,dt*20); w.g.position.y=w.by+w.off; suspAnim(w); } }
-  for(const w of v.wheels){ w.sp.rotation.x-=v.sp*dt/Math.max(0.05,w.r*0.92); w.st.rotation.y=w.front?-v.steer*0.5:0; }
+  for(const w of v.wheels){ w.sp.rotation.x-=v.sp*dt/Math.max(0.05,w.r*0.92); w.st.rotation.y=w.front?-v.steer*0.5*(w.sg||1):0; }
   { const near=camera.position.distanceToSquared(v.group.position)<60*60; for(const w of v.wheels) if(w.du) tireDefUpdate(v,w,near&&!fly&&!rail); }
   if(v.bgs) bogieTick(v,dt);
   v.pspin=(v.pspin||0)+((v.on?34:0)-(v.pspin||0))*Math.min(1,dt*1.5); for(const sp of v.props) sp.rotation.y+=dt*v.pspin;
@@ -10130,7 +10132,7 @@ function captureLayout(camOnly){
     for(const ch of loaded) for(let i=ch.nat;i<ch.b.length;i++){ const b=ch.b[i]; if(!b||b.px) continue; if(Math.abs(b.x-MO.x)>R||Math.abs(b.z-MO.z)>R) continue;
       blocks.push({x:b.x-MO.x,y:b.y-MO.y,z:b.z-MO.z,s:b.s,sy:b.sy||b.s,m:b.m,r:b.r||0,sh:b.sh||0,md:b.md||null,open:b.open?1:0}); }
     lay.blocks=blocks;
-    lay.vehicles=vehicles.filter(v=>Math.abs(v.pos.x-SPX)<42&&Math.abs(v.pos.z-SPZ)<42).map(v=>({p:[v.pos.x-SPX,v.pos.y-MO.y*C,v.pos.z-SPZ,v.yaw],b:v.list.map(b=>({x:b.x,y:b.y,z:b.z,s:b.s,sy:b.s,m:b.m,r:b.r||0,md:b.md||null}))})); }
+    lay.vehicles=vehicles.filter(v=>Math.abs(v.pos.x-SPX)<42&&Math.abs(v.pos.z-SPZ)<42).map(v=>({p:[v.pos.x-SPX,v.pos.y-MO.y*C,v.pos.z-SPZ,v.yaw],b:v.list.map(b=>({x:b.x,y:b.y,z:b.z,s:b.s,sy:b.sy||b.s,m:b.m,r:b.r||0,md:b.md||null}))})); }
   if(DEV.cam) lay.cam=DEV.cam;
   { const cs=Object.assign({},lay.cams||{}); for(const k in DEV.cams){ if(DEV.cams[k]) cs[k]=DEV.cams[k]; else delete cs[k]; } lay.cams=cs; if(DEV.char!==undefined){ if(DEV.char) lay.char=DEV.char; else delete lay.char; } }
   return lay; }
@@ -16403,7 +16405,7 @@ function rbSub(v,h,FdW,brake,ctl){ const R=v.rb, m=v.mass, q=R.q, up=_rv1.set(0,
     if(N<=0) continue; const cp=new THREE.Vector3(hub.x,g,hub.z), sn=new THREE.Vector3(snx,sny,snz);
     addF(sn.clone().multiplyScalar(N),cp);   // the ground pushes square to its slope
     // the tyre: its heading (front wheels steer), the ground speed under it, and how hard it can push
-    let fw=fwd.clone(); if(w.front) fw.applyAxisAngle(up,-v.steer*0.5); fw.addScaledVector(sn,-fw.dot(sn)); if(fw.lengthSq()<1e-6) continue; fw.normalize(); const sw=new THREE.Vector3().crossVectors(fw,sn);
+    let fw=fwd.clone(); if(w.front) fw.applyAxisAngle(up,-v.steer*0.5*(w.sg||1)); fw.addScaledVector(sn,-fw.dot(sn)); if(fw.lengthSq()<1e-6) continue; fw.normalize(); const sw=new THREE.Vector3().crossVectors(fw,sn);
     const vp=R.vel.clone().add(R.w.clone().cross(cp.clone().sub(R.cw))), vl=vp.dot(fw), vs=vp.dot(sw), GQ=roadGrip(hub.x,g,hub.z,w), mu=(w.mu||1.05)*N*GQ[0]*(ramp?1.4:1), mw=m/R.nW;   /* block edges bite like a tread */
     let Fl=FdW; if(brake||!ctl||ctl.park){ Fl=-clamp(vl*mw/h*0.5,mu*0.95); } else if(!FdW){ Fl=-clamp(vl*mw/h*0.12,0.018*N*GQ[1]+(ctl?0:0.04*N)); }   // brakes / rolling resistance (and parking when nobody drives)
     let Fy=-clamp(vs*Math.min(mw/h*0.5,8*N/(Math.abs(vl)+1)),mu);
@@ -16490,7 +16492,7 @@ function rbPose(v){ const R=v.rb; let q=R.q, cw=R.cw; if(R.pcw&&R.pcw.distanceTo
   v.trkLift=0; v.group.position.set(pos.x,pos.y,pos.z); v.group.quaternion.copy(q); }
 // wheels you can see (spring travel, spin, steering), engine sound / smoke / turbo / heat / gears — as before
 function rbTail(v,dt,thr,vabs){
-  for(const w of v.wheels){ w.off+=((w.x||0)-w.r*0.04-w.off)*Math.min(1,dt*25); w.g.position.y=w.by+w.off; suspAnim(w); w.sp.rotation.x-=(w.on?(w.vl||v.sp):v.sp*0.98)*dt/Math.max(0.05,w.r*0.92); w.st.rotation.y=w.front?-v.steer*0.5:0; }
+  for(const w of v.wheels){ w.off+=((w.x||0)-w.r*0.04-w.off)*Math.min(1,dt*25); w.g.position.y=w.by+w.off; suspAnim(w); w.sp.rotation.x-=(w.on?(w.vl||v.sp):v.sp*0.98)*dt/Math.max(0.05,w.r*0.92); w.st.rotation.y=w.front?-v.steer*0.5*(w.sg||1):0; }
   { const near=camera.position.distanceToSquared(v.group.position)<60*60; for(const w of v.wheels) if(w.du) tireDefUpdate(v,w,near); }
   v.pspin=(v.pspin||0)+((v.on?34:0)-(v.pspin||0))*Math.min(1,dt*1.5); for(const sp of v.props) sp.rotation.y+=dt*v.pspin;
   if(v.on) smokeTick(v,dt,thr);
@@ -18045,37 +18047,71 @@ function rodM(a,b,r,m){ const A=new THREE.Vector3(...a), Bv=new THREE.Vector3(..
   o.position.copy(A).addScaledVector(d,.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); return o; }
 var _susm;   // made on first use: a held hub or suspension is drawn while the game is still starting, before this part of the file has run
 function SUSMf(){ return _susm||(_susm={blk:L(0x2b2d32),arm:L(0xc9cfd6)}); }
-function suspModel(piv,b,res){ const SUSM=SUSMf(); const S=SUSP[b.m]||SUSP[47], spring=PHM(S.col,60), sph=r=>new THREE.SphereGeometry(r,10,8);
-  // on the chassis: the mounting plate, the pivots of both arms and the top of the coil-over
-  piv.add(bx(.06,.86,.52,SUSM.blk,-.47,.5,0)); piv.add(bx(.16,.08,.18,SUSM.blk,-.38,.93,0)); piv.add(bx(.05,.16,.12,SUSM.blk,-.43,.86,0));
-  for(const z of [-.19,.19]) piv.add(cy(.04,.1,MM.steel,-.42,.26,z,Math.PI/2)); for(const z of [-.15,.15]) piv.add(cy(.035,.09,MM.steel,-.42,.68,z,Math.PI/2));
-  // the two arms (they swing about the chassis)
-  const low=new THREE.Group(); low.position.set(-.42,.26,0); piv.add(low); for(const z of [-.19,.19]) low.add(rodM([0,0,z],[.8,.06,0],.048,SUSM.arm)); { const j=new THREE.Mesh(sph(.055),MM.steel); j.position.set(.8,.06,0); low.add(j); }
-  const upp=new THREE.Group(); upp.position.set(-.42,.68,0); piv.add(upp); for(const z of [-.15,.15]) upp.add(rodM([0,0,z],[.78,-.02,0],.036,SUSM.blk)); { const j=new THREE.Mesh(sph(.045),MM.steel); j.position.set(.78,-.02,0); upp.add(j); }
-  // the upright: the hub bolts on its outside
-  const upr=new THREE.Group(); upr.position.set(.42,.5,0); piv.add(upr); upr.add(bx(.09,.6,.3,MM.steel,0,0,0)); upr.add(bx(.02,.3,.3,SUSM.blk,.045,0,0));
-  for(const y of [-.1,.1]) for(const z of [-.1,.1]) upr.add(cy(.025,.03,MM.chrome,.06,y,z,0,0,Math.PI/2));
-  // the coil-over: from the chassis down to the lower arm
-  const coil=new THREE.Group(); piv.add(coil); const P0=[-.42+.55,.26+.04], T=[-.36,.9], L0=Math.hypot(T[0]-P0[0],T[1]-P0[1]);
-  coil.add(cy(.022,.55*L0,MM.chrome,0,.28*L0,0)); coil.add(cy(.048,.5*L0,MM.dark,0,.72*L0,0)); coil.add(new THREE.Mesh(sph(.04),MM.steel));
-  { const pts=[]; for(let i=0;i<=90;i++){ const a=i/90*Math.PI*2*7; pts.push([Math.cos(a)*.072,.1*L0+i/90*.78*L0,Math.sin(a)*.072]); } coil.add(tube(pts,.013,spring)); }
-  coil.add(cy(.09,.02,MM.dark,0,.1*L0,0)); coil.add(cy(.09,.02,MM.dark,0,.88*L0,0)); if(S.res) coil.add(cy(.032,.22*L0,MM.dark,.1,.7*L0,0));
-  const sa=u=>{ u=Math.max(-.35,Math.min(.35,u||0)); const a1=Math.asin(u/.8), a2=Math.asin(u/.78); low.rotation.z=a1; upp.rotation.z=a2; upr.position.y=.5+u;
-    const c=Math.cos(a1), s=Math.sin(a1), bxp=-.42+.55*c-.04*s, byp=.26+.55*s+.04*c, dx=T[0]-bxp, dy=T[1]-byp, Ln=Math.hypot(dx,dy);
-    coil.position.set(bxp,byp,0); coil.rotation.z=Math.atan2(-dx,dy); coil.scale.y=Ln/L0; };
+// ---- (00.01.23) the pieces drawn exactly as Trailmakers' «Suspension Spring» and «Steering Hinge», a Trailmakers block (25 cm)
+// becoming one of ours (20 cm). The drawings below are in Trailmakers centimetres: X outward from the chassis, Y up, Z across.
+// Suspension: 2 × 1 × 3 blocks (40 × 20 × 60 cm here). It stands on the chassis by its middle block; its wheel plate is one
+// block lower and two blocks out. Steering hinge: 1 block; the wheel goes on it.
+const TMK=0.8;   // a Trailmakers centimetre in our centimetres
+function tmShape(pts,depth,m,z){ const s=new THREE.Shape(); s.moveTo(pts[0][0],pts[0][1]); for(let i=1;i<pts.length;i++) s.lineTo(pts[i][0],pts[i][1]); s.closePath();
+  const g=new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:false}); const o=new THREE.Mesh(g,m); o.position.z=z-depth/2; return o; }
+function tmBox(x0,x1,y0,y1,zw,m,z=0){ return bx(x1-x0,y1-y0,zw,m,(x0+x1)/2,(y0+y1)/2,z); }
+function tmZCyl(r,len,m,x,y,z=0){ return cy(r,len,m,x,y,z,Math.PI/2); }   // a pin across (along Z)
+function tmRoot(piv,b){ const e=b.s*C, g=new THREE.Group(); g.position.set(-.5,0,0); g.scale.setScalar(TMK*0.01/e); piv.add(g); return g; }   // 1 unit = 1 Trailmakers cm
+function suspModel(piv,b,res){ const M=SUSMf(), S=SUSP[b.m]||SUSP[47], spring=PHM(S.col,60), light=L(0xe4e8ec), g=tmRoot(piv,b), ring=(r,t)=>new THREE.TorusGeometry(r,t,8,20);
+  // fixed to the chassis: its plate (25 × 25 × 4, the middle block), the bracket (two side plates) and the two pivots
+  g.add(tmBox(0,4,25,50,25,M.blk));
+  const BR=[[4.1,49.6],[7.2,58.1],[20.3,60.3],[24.2,58.5],[24.2,55.5],[12.2,50.7],[11,46],[14.8,33.1],[14,30.4],[9.5,26.2],[4.1,26.2]];
+  for(const z of [-6.3,6.3]) g.add(tmShape(BR,1.8,M.blk,z));
+  g.add(tmZCyl(3.4,14.4,M.blk,20.8,57)); g.add(tmZCyl(1.6,16,light,20.8,57));          // top pivot of the damper
+  g.add(tmZCyl(3.7,20,light,9.6,30.4)); g.add(tmZCyl(2,22,MM.steel,9.6,30.4));           // the arms' pivot on the chassis
+  // moving: the arms (they swing about the chassis pivot), the wheel plate (stays upright, goes up and down), the damper
+  const arm=new THREE.Group(); arm.position.set(9.6,30.4,0); g.add(arm); const armL=37;
+  for(const z of [-8.8,8.8]) arm.add(bx(armL,4.6,2,light,armL/2,0,z));
+  const wp=new THREE.Group(); g.add(wp);
+  wp.add(tmBox(46,50,0,25,25,M.blk)); wp.add(tmBox(41.6,46,8.4,15.6,10,M.blk)); wp.add(tmZCyl(3.6,10,M.blk,41.6,12)); wp.add(tmZCyl(2.2,20,light,41.6,12));
+  // the damper: its top hangs on the top pivot, its bottom on the wheel plate's pivot; the spring is squeezed between them
+  const dmp=new THREE.Group(); g.add(dmp); dmp.position.set(20.8,57,0);   // points down its own −Y
+  dmp.add(cy(1.6,7,MM.chrome,0,-3.5,0)); dmp.add(bx(10,9.5,10,light,0,-11.5,0)); dmp.add(cy(3.4,6,light,0,-18,0));
+  const low=new THREE.Group(); dmp.add(low);   // moves with the bottom
+  low.add(cy(2.6,16,light,0,8,0)); low.add(cy(3.6,1.4,light,0,15,0)); low.add(cy(6.5,1.2,light,0,15.8,0));
+  const sp=new THREE.Group(); dmp.add(sp); const turns=5, R=5, wire=.9;
+  const SL0=Math.hypot(41.6-20.8,12-57)-31; { const pts=[]; for(let i=0;i<=turns*24;i++){ const a=i/24*Math.PI*2; pts.push([Math.cos(a)*R,-i/(turns*24)*SL0,Math.sin(a)*R]); } sp.add(tube(pts,wire,spring)); }
+  const A0=Math.atan2(12-30.4,41.6-9.6);   // the arm's angle at rest
+  const sa=u=>{ u=Math.max(-8,Math.min(16,(u||0)*100/TMK));   // metres of wheel travel → Trailmakers cm (up is +)
+    const ey=12+u, ex=9.6+Math.sqrt(Math.max(1,armL*armL-(ey-30.4)*(ey-30.4)));   // the arm keeps its length; the plate stays upright
+    arm.rotation.z=Math.atan2(ey-30.4,ex-9.6); wp.position.set(ex-41.6,u,0);
+    const dx=ex-20.8, dy=ey-57, Ld=Math.hypot(dx,dy); dmp.rotation.z=Math.atan2(dx,-dy);   // −Y of the damper toward its bottom
+    low.position.y=-Ld; sp.position.y=-17; sp.scale.y=Math.max(4,Ld-31)/SL0; };
   sa(0); res.sa=sa; res.g.userData.sa=sa; }
-function hubModel(piv,b,res){ const SUSM=SUSMf(); const led=new THREE.MeshBasicMaterial({color:0x3fe0d0});
-  piv.add(bx(.12,.92,.92,SUSM.blk,-.44,.5,0)); for(const y of [.18,.82]) for(const z of [-.32,.32]) piv.add(cy(.06,.05,MM.chrome,-.37,y,z,0,0,Math.PI/2));
-  piv.add(cy(.27,.42,MM.steel,-.15,.5,0,0,0,Math.PI/2)); piv.add(cy(.36,.07,SUSM.blk,.1,.5,0,0,0,Math.PI/2)); piv.add(cy(.13,.36,MM.chrome,.32,.5,0,0,0,Math.PI/2));
-  piv.add(bx(.12,.08,.02,led,-.15,.66,.28)); }
+function hubModel(piv,b,res){ const M=SUSMf(), led=new THREE.MeshBasicMaterial({color:0x8ff3ee}), light=L(0xc9cfd6), g=tmRoot(piv,b);
+  // fixed (on the suspension's wheel plate): the plate 25 × 25 × 4, the bracket and the two knuckles of the vertical axis (9.5 cm out)
+  g.add(tmBox(0,4,0,25,25,M.blk)); g.add(tmBox(4,7.3,4.7,20.3,11,M.blk));
+  for(const [y0,y1] of [[15.5,20.3],[4.7,9.5]]){ const k=cy(5.5,y1-y0,M.blk,9.5,(y0+y1)/2,0); g.add(k); g.add(cy(2.6,1,light,9.5,y0<10?y0-.5:y1+.5,0)); g.add(bx(1.2,1.2,.3,led,6.2,(y0+y1)/2,5.4)); }
+  // turning about that axis: the middle of the axis, the shaft (Ø5) and the wheel plate 10.6 × 10.6 × 3.5 — the wheel turns with them
+  const st=new THREE.Group(); st.position.set(9.5,0,0); g.add(st);
+  st.add(cy(3.2,6,MM.steel,0,12.5,0)); st.add(cy(2.5,12,MM.steel,6,12.5,0,0,0,Math.PI/2)); st.add(tmBox(12,15.5,7.2,17.8,10.6,M.blk));
+  res.st=st; res.g.userData.st=st; }
 // a wheel's hub and suspension follow it (bound once the vehicle's models exist)
-function suspLink(w){ const b=w.wb; w.hubG=null; w.susA=null; if(!b) return;
-  if(b._hub&&b._hub.mg){ w.hubG=b._hub.mg; w.hubBy=w.hubG.position.y; }
+function suspLink(w){ const b=w.wb; w.hubG=null; w.susA=null; w.hubSt=null; if(!b) return;
+  if(b._hub&&b._hub.mg){ w.hubG=b._hub.mg; w.hubBy=w.hubG.position.y; w.hubSt=w.hubG.userData.st||null; }
   if(b._sus&&b._sus.mg&&b._sus.mg.userData.sa){ w.susA=b._sus.mg.userData.sa; w.susE=b._sus.s*C; } }
-function suspAnim(w){ if(w.hubG) w.hubG.position.y=w.hubBy+w.off; if(w.susA) w.susA(w.off/w.susE); }
-// a suspension and a hub go on the side of something (they reach outward from it); a hub sits in the middle of the suspension's upright
-{ const b0=doPlace0; doPlace0=function(){ try{ const m=HOT[sel]&&baseOf(HOT[sel]); if(hit&&(SUSP[m]||m===WHUB)&&hit.n[1]!==0){ toast(SUSP[m]?'ركّب التعليق على جنب الشاسيه (مو فوقه ولا تحته)':'ركّب المحور على جنب التعليق'); return; } }catch(e){} return b0.apply(this,arguments); }; }
-{ const b0=placeSpot; placeSpot=function(h,s){ const o=b0.apply(this,arguments); try{ const m=HOT[sel]&&baseOf(HOT[sel]); if(m===WHUB&&h&&h.n[1]===0){ const hb=hitBlock(h); if(hb&&SUSP[hb.m]){ const ho=[hb.x,hb.y,hb.z]; for(let k=0;k<3;k++) if(!h.n[k]) o[k]=ho[k]+Math.round((hb.s-s)/2); } } }catch(e){} return o; }; }
+function suspAnim(w){ if(w.hubG) w.hubG.position.y=w.hubBy+w.off; if(w.susA) w.susA(w.off); if(w.hubSt&&w.st) w.hubSt.rotation.y=w.st.rotation.y; }   // the hinge turns with the wheel
+// placing them like in Trailmakers: the suspension on the side of the chassis (by its middle block), the hinge on the
+// suspension's wheel plate (or on the side of anything), the wheel on the hinge
+const TMDIR=[[1,0],[0,-1],[-1,0],[0,1]];
+const isTMSusp=b=>!!b&&!!SUSP[b.m]&&b.s===1&&(b.sy||1)===3;
+function tmPlace(m){ const n=hit.n, hb=hitBlock(hit); let o, r; const sus=!!SUSP[m], sy=sus?3:1;
+  if(n[1]!==0&&!(m===WHUB&&isTMSusp(hb))){ toast(sus?'ركّب التعليق على جنب الشاسيه (مو فوقه ولا تحته)':'ركّب المحور على لوح الكفر في التعليق أو على جنب شيء'); return; }
+  if(sus){ r=nrmR(n); o=[hit.x+n[0],hit.y-1,hit.z+n[2]]; }                                    // its middle block against the face you aim at
+  else if(isTMSusp(hb)){ r=hb.r||0; const d=TMDIR[r]; o=[hb.x+2*d[0],hb.y,hb.z+2*d[1]]; }       // on the suspension's wheel plate
+  else { r=nrmR(n); o=[hit.x+n[0],hit.y,hit.z+n[2]]; }
+  if(hit.veh){ const v=hit.veh; for(let y=o[1];y<o[1]+sy;y++) if(v.get(o[0],y,o[2])){ toast('المكان مشغول'); return; }
+    const nb={x:o[0],y:o[1],z:o[2],s:1,sy,m,k:MATS[m].k,t:0.92+0.12*Math.random(),sh:0,md:null,r}; const bx_=vbox(v,nb);
+    if(boxHits(...bx_)||entHits(...bx_,v)){ toast('القطعة ستصطدم بشيء'); return; } v.list.push(nb); rebuildVehicle(v); snd.place(1,m); return; }
+  const pl=canPut(o[0],o[1],o[2],1,sy); if(!pl){ toast('المكان مشغول'); return; }
+  if(boxPlayer(o[0]*C,o[1]*C,o[2]*C,(o[0]+1)*C,(o[1]+sy)*C,(o[2]+1)*C)){ toast('ابتعد قليلًا، القطعة ستكون فوقك'); return; }
+  pl.forEach(id=>removeBlock(id)); addBlock(o[0],o[1],o[2],1,m,true,{sy,r}); flushDirty(); snd.place(1,m); }
+{ const b0=doPlace0; doPlace0=function(){ try{ const m=HOT[sel]&&baseOf(HOT[sel]); if(hit&&(SUSP[m]||m===WHUB)&&!REM){ tmPlace(m); return; } }catch(e){ console.warn('tm place',e); } return b0.apply(this,arguments); }; }
 
 
 // ================= 00.01.20 · the player's character: a real person's proportions again (not Steve), with knees and elbows =================
