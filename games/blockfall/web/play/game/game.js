@@ -4149,7 +4149,10 @@ function tileBox(m,size){
   for(let i=0;i<uv.count;i++){ const t=tiles[Math.floor(i/4)], col=t%AC, row=Math.floor(t/AC); uv.setXY(i,(col+uv.getX(i))/AC,1-(row+1-uv.getY(i))/AC); }
   return g;
 }
-function setHeld(){
+// (00.01.26) like Minecraft: there is no player until you are in a world — nothing is put in his hand before that (the
+// game used to draw the last held item while still starting; an item that could not be drawn yet stopped it)
+var HELD_ON=false;
+function setHeld(){ if(!HELD_ON) return;
   if(fpArm) fpv.remove(fpArm); if(held) fpv.remove(held); GUN.model=null; GUN.muz=null; GUN.def=null; setTimeout(()=>{ try{ gunHud(); }catch(e){} },0);
   if(avatar.handItem){ avatar.handItem.parent&&avatar.handItem.parent.remove(avatar.handItem); avatar.handItem=null; }
   const o=myChar(), MOf=o.mil&&OUTFITS.find(x=>x.id===o.mil), sleeve=MOf?new THREE.Color(MOf.c[0]).getHex():o.outfit===1?0xf3f1ea:o.shirt;
@@ -7982,7 +7985,7 @@ function save(){ if(CUR&&started) try{ saveIcon(); }catch(e){}
   }catch(e){ console.warn('save',e); }
 }
 function readSave(){ return WLD.last?readWorld(WLD.last):null; }
-function buildWorld(sd,sv,onProgress,done){
+function buildWorld(sd,sv,onProgress,done0){ HELD_ON=false; const done=function(){ const r=done0&&done0.apply(this,arguments); if(!(CUR&&CUR.id==='__menu')){ HELD_ON=true; try{ setHeld(); }catch(e){ console.warn('held',e); } } return r; };   // a world you play in (not the menu's background): now the hand holds something   // in a world: now the hand holds something
   if(LA){ scene.remove(LA.g); LA=null; }
   V=null; for(const v of [...vehicles]) removeVehicle(v);
   clearWorld(); seed=sd; CHESTS=(sv&&sv.cs)||{}; TORCHES.clear(); CROPS.clear(); LIGHTB.clear(); for(const mb of [...MOBS]) removeMob(mb);
@@ -9368,7 +9371,7 @@ $('#mChar').addEventListener('click',()=>{ if(started){ $('#meStage').appendChil
 $('#mSet').addEventListener('click',()=>show('#pSet'));
 function openMenu(){ pushScore(true);
   if(state==='menu') return; openMenu.t=Date.now();
-  state='menu'; save(); keys.clear(); jumpHeld=downHeld=upHeld=false; liftDir=0; joy.on=false; joyEl.hidden=true; looks.clear();
+  state='menu'; HELD_ON=false; save(); keys.clear(); jumpHeld=downHeld=upHeld=false; liftDir=0; joy.on=false; joyEl.hidden=true; looks.clear();
   if(bagOpen){ $('#bag').hidden=true; bagOpen=false; }
   if(stOpen){ $('#station').hidden=true; stOpen=false; } mineHeld=false;
   if(mapOpen){ $('#mapView').hidden=true; mapOpen=false; }
