@@ -1,10 +1,10 @@
 {
   "name": "BLOCK I · Premium Engine",
-  "version": "00.01.20-4",
+  "version": "00.01.20-5",
   "engine": "00.20.08",
   "file": "BLOCKI-PremiumEngine-Windows.zip",
   "zipRoot": "BLOCK I - Premium Engine/",
   "exe": "BLOCK I.exe",
-  "sha256": "06a0e29598c4a11dbe759ac24a7e7efd840b2c0efbb00efede54ad59b7f5004c",
-  "size": 43450344
+  "sha256": "e1bdb483776b452de3aaa9555ddb52fd3694972653b85394cd851548a492817c",
+  "size": 43565402
 }
