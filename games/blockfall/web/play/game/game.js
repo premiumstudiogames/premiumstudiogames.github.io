@@ -12938,11 +12938,12 @@ if(renderer.capabilities&&renderer.capabilities.isWebGL2){
   VOX.data=new Uint8Array(VOX.NX*VOX.NY*VOX.NZ);
   VOX.tex=new THREE.Data3DTexture(VOX.data,VOX.NX,VOX.NY,VOX.NZ); VOX.tex.format=THREE.RedFormat; VOX.tex.type=THREE.UnsignedByteType;
   VOX.tex.minFilter=VOX.tex.magFilter=THREE.LinearFilter; VOX.tex.wrapS=VOX.tex.wrapT=VOX.tex.wrapR=THREE.RepeatWrapping; VOX.tex.unpackAlignment=1; VOX.tex.needsUpdate=true;
-  uni.uVox={value:VOX.tex}; uni.uVoxO={value:new THREE.Vector3()}; uni.uVoxS={value:new THREE.Vector3(VOX.NX*VOX.S,VOX.NY*VOX.S,VOX.NZ*VOX.S)}; uni.uVoxOn={value:0};
+  uni.uVox={value:VOX.tex}; uni.uVoxO={value:new THREE.Vector3()}; uni.uVoxB={value:new THREE.Vector3()}; uni.uVoxS={value:new THREE.Vector3(VOX.NX*VOX.S,VOX.NY*VOX.S,VOX.NZ*VOX.S)}; uni.uVoxOn={value:0};
   // the shading code, added to the block shader
   const fs=blockMat.fragmentShader;
-  const head=`precision highp sampler3D; uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxS; uniform float uVoxOn;
-float vOcc(vec3 p){ vec3 t=(p-uVoxO)/uVoxS; if(t.x<0.0||t.y<0.0||t.z<0.0||t.x>1.0||t.y>1.0||t.z>1.0) return 0.0; return texture(uVox,fract(p/uVoxS)).r; }   // a ring: the world wraps inside the texture
+  const head=`// (00.01.28) vOcc reads only the part of the ring between uVoxO and uVoxB, the part that holds this place's own data
+precision highp sampler3D; uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxB; uniform vec3 uVoxS; uniform float uVoxOn;
+float vOcc(vec3 p){ if(any(lessThan(p,uVoxO))||any(greaterThan(p,uVoxB))) return 0.0; return texture(uVox,fract(p/uVoxS)).r; }   // a ring: the world wraps inside the texture
 float vHash(vec3 p){ return fract(sin(dot(floor(p*5.0),vec3(12.9898,78.233,37.719)))*43758.5453); }
 // sun: march toward the sun, each voxel crossed takes away light; steps grow so far blockers give wider, softer shadows
 float vSun(vec3 p,vec3 n){ vec3 o=p+n*0.1; float T=1.0, s=0.1+vHash(p)*0.04;
@@ -13009,7 +13010,16 @@ function voxSend(a0,a1,b0,b1,c0,c1){ const {NX,NY,NZ}=VOX, d=VOX.data, tp=render
 // where the ring should be now (1 m steps across, 4 m steps up and down)
 function voxWant(){ const S=VOX.S; return [Math.floor(P.x/S/20)*20-VOX.NX/2, Math.floor(P.y/4)*20-Math.round(VOX.NY*.4), Math.floor(P.z/S/20)*20-VOX.NZ/2]; }
 function voxFill(){ VMV=null; const [x,y,z]=voxWant(); VW.x=x; VW.y=y; VW.z=z; VW.ok=false; voxRegion(x,x+VOX.NX,y,y+VOX.NY,z,z+VOX.NZ); VOX.tex.needsUpdate=true; VW.ok=true; voxOrigin(); VOX.dirty=false; VOXQ.length=0; }
-function voxOrigin(){ const S=VOX.S; VOX.ox=VW.x*S; VOX.oy=VW.y*S; VOX.oz=VW.z*S; uni.uVoxO.value.set(VOX.ox,VOX.oy,VOX.oz); }
+// (00.01.28) the part of the ring the shader may read. The ring is a loop: the cell 48 m ahead lives in the same slot as the
+// one at the back edge. While a move fills the new strips, those slots already hold the place ahead, so the shader reads only
+// where the old window and the new one overlap; a cell is also kept off each edge, since the soft (linear) lookup there blends
+// in the slot next door, which belongs to the far side of the ring. Without this, at speed, ghost blocks from 48 m away cast
+// dark squares on the open ground and on vehicles.
+function voxBounds(){ const S=VOX.S, {NX,NY,NZ}=VOX, t=VMV&&VMV.to;
+  const lo=(a,b)=>Math.max(a,t?b:a)+1, hi=(a,b,n)=>Math.min(a+n,t?b+n:a+n)-1;
+  uni.uVoxO.value.set(lo(VW.x,t&&t.x)*S, lo(VW.y,t&&t.y)*S, lo(VW.z,t&&t.z)*S);
+  uni.uVoxB.value.set(hi(VW.x,t&&t.x,NX)*S, hi(VW.y,t&&t.y,NY)*S, hi(VW.z,t&&t.z,NZ)*S); }
+function voxOrigin(){ const S=VOX.S; VOX.ox=VW.x*S; VOX.oy=VW.y*S; VOX.oz=VW.z*S; voxBounds(); }
 // follow the player: only the strips that came into view are filled
 // follow the player: the strips that come into view are filled a few at a time (a few ms a frame), and the ring only moves
 // once they are all in: no frame does the whole strip, and nothing ahead of you is ever shown with old data
@@ -13022,7 +13032,7 @@ function voxFollow(){ const [x,y,z]=voxWant(), {NX,NY,NZ}=VOX;
   if(x>o.x) cut(o.x+NX,x+NX,y,y+NY,z,z+NZ,'z',6); else if(x<o.x) cut(x,o.x,y,y+NY,z,z+NZ,'z',6);
   if(z>o.z) cut(x,x+NX,y,y+NY,o.z+NZ,z+NZ,'x',6); else if(z<o.z) cut(x,x+NX,y,y+NY,z,o.z,'x',6);
   if(y>o.y) cut(x,x+NX,o.y+NY,y+NY,z,z+NZ,'x',12); else if(y<o.y) cut(x,x+NX,y,o.y,z,z+NZ,'x',12);
-  VMV={to,jobs}; }
+  VMV={to,jobs}; voxBounds(); }
 function voxStep(budget){ const t0=performance.now();
   while(VMV&&performance.now()-t0<budget){ const q=VMV.jobs.shift(); if(q) voxRegion(...q,VMV.to); if(!VMV.jobs.length){ VW.x=VMV.to.x; VW.y=VMV.to.y; VW.z=VMV.to.z; voxOrigin(); VMV=null; } }
   while(!VMV&&VOXQ.length&&performance.now()-t0<budget){ const q=VOXQ.shift(); voxRegion(...q); } }
