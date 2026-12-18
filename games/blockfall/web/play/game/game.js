@@ -10734,9 +10734,9 @@ setTimeout(()=>{
   const w=WLD.list.find(x=>x.id===WLD.last), sv=w?readWorld(w.id):null; worldSetup(sv?w:{gv:2},sv);
   busy=true; last=performance.now(); requestAnimationFrame(frame); applyMods();
   loadScreen(true,'',true); bootRun(splashRun);
-  if(!sv){ busy=false; $('#mInfo').textContent=''; loadScreen(false); }
-  if(sv) buildWorld(sv.seed,sv,progress,()=>{ busy=false; loadScreen(false); introNext=true;
-    if(sv){ CUR=w; loadedId=w.id; loadStats(sv); GM=w.mode; } $('#mInfo').textContent=sv?`آخر عالم: «${w.name}»`:''; });
+  // (00.01.27) like Minecraft: the title screen loads no world and has no player — your world (and you in it) is built only
+  // when you choose it. (It used to load your last world, with you in it, behind the menu.)
+  busy=false; loadScreen(false); $('#mInfo').textContent=w?`آخر عالم: «${w.name}»`:'';
 },30);
 
 
