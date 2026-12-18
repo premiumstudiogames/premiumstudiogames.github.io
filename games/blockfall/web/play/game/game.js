@@ -5865,9 +5865,17 @@ function rayGrid(get,px,py,pz,dx,dy,dz,maxD,blk){
   return null;
 }
 const ray=(ox,oy,oz,dx,dy,dz,maxD)=>rayGrid(getId,ox/C,oy/C,oz/C,dx,dy,dz,maxD,B);
+// (00.01.29) a vehicle is aimed at, outlined and built on in its own frame: exactly where it is drawn (its group: position,
+// turn, tilt from the slope or the springs, the lift on rails, the engine's shake). It used to be the turn alone, so on a tilted
+// car the aim went through the air and picked a hidden block, and the outline floated off the block.
+const _vhM=new THREE.Matrix4(), _vhQ=new THREE.Quaternion(), _vhV=new THREE.Vector3(), _vhD=new THREE.Vector3();
+function vehFrame(v){ v.group.updateMatrixWorld(true); return v.group; }
+function vehL2W(v,lx,ly,lz){ return _vhV.set(lx,ly,lz).applyMatrix4(vehFrame(v).matrixWorld).toArray(); }
+function vehQuat(v){ vehFrame(v).getWorldQuaternion(_vhQ); return _vhQ; }
 function rayVeh(v,ox,oy,oz,dx,dy,dz,maxD){
-  const c=Math.cos(v.yaw),s=Math.sin(v.yaw), rx=ox-v.pos.x, rz=oz-v.pos.z, ry=oy-v.rY;
-  const h=rayGrid(v.get,(rx*c-rz*s)/C,ry/C,(rx*s+rz*c)/C,dx*c-dz*s,dy,dx*s+dz*c,maxD,id=>v.list[id-1]);
+  if(!v.group) return null; _vhM.copy(vehFrame(v).matrixWorld).invert();
+  const o=_vhV.set(ox,oy,oz).applyMatrix4(_vhM), d=_vhD.set(dx,dy,dz).applyQuaternion(vehQuat(v).invert());
+  const h=rayGrid(v.get,o.x/C,o.y/C,o.z/C,d.x,d.y,d.z,maxD,id=>v.list[id-1]);
   if(h) h.veh=v; return h;
 }
 function pick(ox,oy,oz,dx,dy,dz,maxD){
@@ -9971,11 +9979,10 @@ function update(dt){ miniUI(); dashTick(); coinTick(dt); if(typeof trackPreview=
     const SB=shapeBox(b);
     let ok;
     if(hit.veh){
-      const v=hit.veh, c=Math.cos(v.yaw), sn=Math.sin(v.yaw);
-      const L2W=(lx,ly,lz)=>[v.pos.x+lx*c+lz*sn,v.rY+ly,v.pos.z-lx*sn+lz*c];
-      { const wo=wOff(b); outline.position.set(...L2W((b.x+b.s/2+wo[0])*C,(b.y+b.s/2)*C,(b.z+b.s/2+wo[1])*C)); } outline.rotation.set(0,v.yaw,0);
+      const v=hit.veh, L2W=(lx,ly,lz)=>vehL2W(v,lx,ly,lz), vq=vehQuat(v);
+      { const wo=wOff(b); outline.position.set(...L2W((b.x+b.s/2+wo[0])*C,(b.y+by/C/2)*C,(b.z+b.s/2+wo[1])*C)); } outline.quaternion.copy(vq);
       if(SB){ outline.position.set(...L2W((SB[0]+SB[3])/2*C,(SB[1]+SB[4])/2*C,(SB[2]+SB[5])/2*C)); }
-      ghost.position.set(...L2W((o[0]+s/2)*C,(o[1]+s/2)*C,(o[2]+s/2)*C)); ghost.rotation.set(0,v.yaw,0);
+      ghost.position.set(...L2W((o[0]+s/2)*C,(o[1]+s/2)*C,(o[2]+s/2)*C)); ghost.quaternion.copy(vq);
       ok=HOT[sel]!==LIFT;
       if(ok) for(let y=o[1];y<o[1]+s&&ok;y++)for(let z=o[2];z<o[2]+s&&ok;z++)for(let x=o[0];x<o[0]+s;x++) if(v.get(x,y,z)){ok=false;break;}
     } else {
@@ -12944,9 +12951,11 @@ if(renderer.capabilities&&renderer.capabilities.isWebGL2){
   const head=`// (00.01.28) vOcc reads only the part of the ring between uVoxO and uVoxB, the part that holds this place's own data
 precision highp sampler3D; uniform sampler3D uVox; uniform vec3 uVoxO; uniform vec3 uVoxB; uniform vec3 uVoxS; uniform float uVoxOn;
 float vOcc(vec3 p){ if(any(lessThan(p,uVoxO))||any(greaterThan(p,uVoxB))) return 0.0; return texture(uVox,fract(p/uVoxS)).r; }   // a ring: the world wraps inside the texture
-float vHash(vec3 p){ return fract(sin(dot(floor(p*5.0),vec3(12.9898,78.233,37.719)))*43758.5453); }
+// (00.01.29) no per-cell random jitter any more: a random turn of the rays for each 20 cm square made every square of a shaded
+// floor (and of a vehicle) its own shade — a pattern of dark squares wherever the sun doesn't reach. The light is now a smooth
+// function of the place, so it can't break into squares.
 // sun: march toward the sun, each voxel crossed takes away light; steps grow so far blockers give wider, softer shadows
-float vSun(vec3 p,vec3 n){ vec3 o=p+n*0.1; float T=1.0, s=0.1+vHash(p)*0.04;
+float vSun(vec3 p,vec3 n){ vec3 o=p+n*0.1; float T=1.0, s=0.12;
   for(int i=0;i<40;i++){ o+=sun*s; float d=vOcc(o); T*=1.0-d*0.92; if(T<0.02) break; s=min(s*1.09,0.6); } return T; }
 // ambient occlusion: five short rays fanned over the surface
 float vAO(vec3 p,vec3 n){ vec3 t=normalize(abs(n.y)<0.9?cross(n,vec3(0.0,1.0,0.0)):cross(n,vec3(1.0,0.0,0.0))), b=cross(n,t); float occ=0.0;
@@ -12956,7 +12965,7 @@ float vAO(vec3 p,vec3 n){ vec3 t=normalize(abs(n.y)<0.9?cross(n,vec3(0.0,1.0,0.0
 // openness: how much of the outside this spot can see, from six long rays over its half of the world (three steep,
 // three low so light comes in sideways through doors and windows). A fully closed room sees nothing and stays dark.
 float vSky(vec3 p,vec3 n){ float vis=0.0, wsum=0.0;
-  for(int k=0;k<6;k++){ float a=float(k)*1.0472+vHash(p)*0.5, el=k<3?0.95:0.25; vec3 h=vec3(cos(a)*cos(el),sin(el),sin(a)*cos(el));
+  for(int k=0;k<6;k++){ float a=float(k)*1.0472+0.25, el=k<3?0.95:0.25; vec3 h=vec3(cos(a)*cos(el),sin(el),sin(a)*cos(el));
     vec3 d=normalize(h+n*0.7); float w=0.6+0.4*d.y; vec3 o=p+n*0.12; float T=1.0, s=0.3;
     for(int i=0;i<16;i++){ o+=d*s; T*=1.0-vOcc(o)*0.9; if(T<0.02) break; s=min(s*1.22,2.5); } vis+=T*w; wsum+=w; }
   return vis/wsum; }
