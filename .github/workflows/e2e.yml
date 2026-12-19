@@ -45,3 +45,49 @@ jobs:
           name: e2e-shots
           path: desktop/test/shots/
           if-no-files-found: ignore
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build the controller reader (PremiumPad.exe)
+        shell: bash
+        run: |
+          cmake -S desktop/pad -B padbuild -A x64
+          cmake --build padbuild --config Release
+          cp padbuild/Release/PremiumPad.exe desktop/build/PremiumPad.exe
+      - name: Build the installer (not published)
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win --x64 --publish never
+      - name: An old install moves to C:\Program Files\Premium Games\App
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.0.58 -R ${{ github.repository }} -p PremiumStudioSetup.exe -D old
+          Start-Process old\PremiumStudioSetup.exe -ArgumentList '/S' -Wait; Start-Sleep 3
+          $oldDir = "$env:LOCALAPPDATA\Programs\premium-studio"
+          if (-not (Test-Path "$oldDir\Premium Studio.exe")) { throw "the old version did not install where expected" }
+          "old: $oldDir"
+          New-Item -ItemType Directory -Force "$env:ProgramFiles\Premium Games\Games" | Out-Null
+          Set-Content "$env:ProgramFiles\Premium Games\Games\keep.txt" "a game"
+          Start-Process desktop\dist\PremiumStudioSetup.exe -ArgumentList '/S' -Wait; Start-Sleep 3
+          $new = "$env:ProgramFiles\Premium Games\App\Premium Studio.exe"
+          if (-not (Test-Path $new)) { throw "not installed in Program Files" }
+          if (-not (Test-Path "$env:ProgramFiles\Premium Games\Games\keep.txt")) { throw "the games folder was touched" }
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:USERPROFILE\Desktop\Premium Games.lnk").TargetPath
+          "desktop icon -> $lnk"
+          if ($lnk -ne $new) { throw "the desktop icon does not open the new place" }
+          $u = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object { $_.DisplayName -eq 'Premium Games' }
+          "uninstall: $($u.UninstallString)"
+          if ($u.UninstallString -notlike "*Program Files\Premium Games\App*") { throw "uninstall entry points elsewhere" }
+          # an update (same installer again) stays there
+          Start-Process desktop\dist\PremiumStudioSetup.exe -ArgumentList '/S','--updated' -Wait; Start-Sleep 3
+          if (-not (Test-Path $new)) { throw "an update left Program Files" }
+          "ok"
