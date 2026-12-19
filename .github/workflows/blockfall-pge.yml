@@ -59,6 +59,10 @@ jobs:
         run: |
           VER=$(node -p "require('./native/web/runtime/package.json').version")
           GAMEVER=$(grep -o "const NET_VER='[0-9.]*'" games/blockfall/web/play/game/game.js | grep -o "[0-9][0-9.]*")
+          # a release (a commit called 00.XX.YY) must carry the same version in the game, or every release shows the old number
+          # and the player sees "no update" (it stayed 00.01.20 for ten releases)
+          MSG=$(git log -1 --format=%s | grep -oE '^[0-9]{2}\.[0-9]{2}\.[0-9]{2}' || true)
+          if [ -n "$MSG" ] && [ "$MSG" != "$GAMEVER" ]; then echo "::error::release $MSG but NET_VER is $GAMEVER in game.js"; exit 1; fi
           echo "runtime $VER, game $GAMEVER"; echo "ENGINE_VER=$VER" >> "$GITHUB_ENV"; echo "GAME_VER=$GAMEVER" >> "$GITHUB_ENV"
           ROOT="BLOCK I - Premium Engine"; D="out/$ROOT"; mkdir -p "$D"
           # the runtime: its scripts, fonts, the native module, its packages (WebRTC for playing together, WebSocket for LAN)
