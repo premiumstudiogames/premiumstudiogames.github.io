@@ -71,9 +71,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download v0.0.58 -R ${{ github.repository }} -p PremiumStudioSetup.exe -D old
+          "before: PF=$(Test-Path "$env:ProgramFiles\Premium Games") LP=$(Test-Path "$env:LOCALAPPDATA\Programs\premium-studio")"
           Get-ChildItem old | % { "$($_.FullName) $($_.Length)" }
           $p = Start-Process (Resolve-Path old\PremiumStudioSetup.exe) -ArgumentList '/S' -Wait -PassThru; "old setup exit $($p.ExitCode)"; Start-Sleep 3
           Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | % { "$($_.DisplayName) | $($_.InstallLocation) | $($_.UninstallString)" }
+          Get-ChildItem "$env:ProgramFiles\Premium Games" -Recurse -Depth 1 -ErrorAction SilentlyContinue | Select -First 8 | % FullName
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | % FullName
           function WaitFor($p) { for ($i = 0; $i -lt 60 -and -not (Test-Path $p); $i++) { Start-Sleep 1 }; Test-Path $p }
           $oldDir = "$env:LOCALAPPDATA\Programs\premium-studio"
           if (-not (WaitFor "$oldDir\Premium Studio.exe")) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 -Filter *.exe | % FullName; throw "the old version did not install where expected" }
