@@ -840,7 +840,7 @@ async function launchWithUpdate(id, edition, opts) {
   const pb = g && parentalBlocks(g.game || id.split('--')[0]); if (pb) { flash('🔒 ' + pb); throw new Error(pb); }
   if (g && !running.has(id) && !isCon(id)) showSplash(id);
   if (g && (g.type === 'manifest' || g.type === 'pge') && !busy.has(id) && !running.has(id)) {
-    try { if (g.noAuto) throw 0;
+    try {   // compulsory: an out-of-date game is updated before it starts, like Steam
       const m = ((await fetchManifest()).games || {})[g.game];
       if (m && JSON.stringify(m.account || null) !== JSON.stringify(readReg()[id].account || null)) { const reg = readReg(); reg[id].account = m.account || undefined; await writeReg(reg); }
       if (m) { const l = await latestOf(m); if (l.version && (!g.version || newerVersion(l.version, g.version))) { splashStatus('يحمّل التحديث ' + l.version + '…'); await install(id); } }
@@ -948,7 +948,7 @@ function launchPge(id, g) {
   try { fs.mkdirSync(path.dirname(ev), { recursive: true }); fs.writeFileSync(ev, ''); } catch (e) {}
   const cm = isCon(id);   // the console's install is the game's console version (controller menus, lighter graphics)
   const exe = path.join(dir, g.entry);
-  const child = require('child_process').spawn(exe, [], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false,
+  const child = require('child_process').spawn(exe, [], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false, detached: true,   // its own program: it stays open while Premium Games restarts for its update
     env: { ...process.env, PREMIUM_GAMES: '1', PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '', PREMIUM_GAMES_VERSION: g.version || '', PREMIUM_GAMES_AUTOUPDATE: g.noAuto ? '0' : '1' } });
   pgeProcs.set(id, child);
   let read = 0;
@@ -1094,14 +1094,14 @@ async function autoUpdateGames() {
       const m = games[g.game]; if (!m) continue;
       if (g.type === 'pge' && !running.has(id) && await exeRunning(g.entry)) pgeAdopt(id, g.entry);
       if (running.has(id)) {   // running: a Premium Engine game's update downloads now and goes in when it closes
-        if (g.type === 'pge' && !g.noAuto) { try { const j = await fetchJSON(m.dist + 'version.json'); if (j.version && (!g.version || newerVersion(j.version, g.version))) await prepareUpdate(id, m, j); } catch (e) { failed = true; } }
+        if (g.type === 'pge') { try { const j = await fetchJSON(m.dist + 'version.json'); if (j.version && (!g.version || newerVersion(j.version, g.version))) await prepareUpdate(id, m, j); } catch (e) { failed = true; } }
         continue; }
       // a renamed game takes its new name (library, icons) without being installed again
       if ((g.type === 'bf-launcher' || g.type === 'pge') && m.name && g.name !== m.name) { try { const reg = readReg(); if (reg[id]) { removeShortcuts(reg[id]); reg[id].name = reg[id].base = m.name; await writeReg(reg); makeShortcuts(id, reg[id]); send('ps:installed-changed', {}); updateTray(); } } catch (e) {} }
       try {
         if (g.type === 'bf-launcher') { await bfAppUpdate(m, g.game); continue; }
         if (g.type !== 'manifest' && g.type !== 'pge') continue;
-        if (g.noAuto) continue;   // the player picked a version / turned auto-updates off in the game
+        // updates are compulsory, like Steam: a version picked in the game / auto-updates turned off no longer hold it back
         const l = latest[g.game] || (latest[g.game] = await latestOf(m));
         if (l.version && (!g.version || newerVersion(l.version, g.version))) await install(id);
       } catch (e) { failed = true; }   // offline or a failed download: tried again shortly
@@ -1831,13 +1831,17 @@ function backgroundUpdates() {
   let autoUpdater; try { ({ autoUpdater } = require('electron-updater')); } catch (e) { return; }
   autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
   let ready = false;
-  const apply = () => { if (!ready || running.size || busy.size || stopping.size) return;
+  // compulsory and right away, like the player asked: only an install in progress is waited for (at most 3 minutes); open games
+  // keep running (they are their own programs) and are found again after the restart
+  let waitFrom = 0;
+  const apply = () => { if (!ready) return; if (busy.size || stopping.size || PREP.size) { if (!waitFrom) waitFrom = Date.now(); if (Date.now() - waitFrom < 3 * 60000) return; }
+    flash('بريميوم جيمز يتحدث الحين… يرجع بعد ثواني');
     try { fs.writeFileSync(PENDING, JSON.stringify({ at: Date.now(), argv: ['--hidden'].concat(mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? ['--show'] : []) })); } catch (e) {}
     quitting = true; try { autoUpdater.quitAndInstall(true, true); } catch (e) {} };
-  autoUpdater.on('update-downloaded', () => { ready = true; apply(); });
-  setInterval(apply, 60000);
+  autoUpdater.on('update-downloaded', () => { ready = true; setTimeout(apply, 1500); });
+  setInterval(apply, 15000);
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
-  setTimeout(check, 60000); setInterval(check, 30 * 60000);
+  setTimeout(check, 20000); setInterval(check, 5 * 60000);   // every 5 minutes (was 30)
 }
 
 if (!app.requestSingleInstanceLock()) {
