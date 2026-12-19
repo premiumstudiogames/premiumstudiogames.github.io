@@ -1,7 +1,7 @@
 {
   "name": "premium-studio",
   "productName": "Premium Studio",
-  "version": "0.0.58",
+  "version": "0.0.59",
   "description": "Premium Games — game library and launcher",
   "author": "Premium Games",
   "license": "UNLICENSED",
@@ -82,7 +82,8 @@
       "shortcutName": "Premium Games",
       "uninstallDisplayName": "Premium Games",
       "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
     },
     "publish": [
       {

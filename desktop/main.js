@@ -46,16 +46,15 @@ let pfAsking = false;
 async function askProgramFiles(win) {
   if (pfAsking || process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT || PG_ROOT !== HOME_ROOT || !win || win.isDestroyed()) return;
   const mark = path.join(app.getPath('userData'), 'pf-asked.json'); let asked = null; try { asked = JSON.parse(fs.readFileSync(mark, 'utf8')); } catch (e) {}
-  if (asked && asked.v === 58 && Date.now() - asked.at < 86400000) return;
+  if (asked && asked.v === 59 && Date.now() - asked.at < 10 * 60000) return;
   pfAsking = true;
   try { const { dialog } = require('electron');
-    const r = await dialog.showMessageBox(win, { type: 'info', title: 'Premium Games', icon: ICON, message: 'نقل ملفات Premium Games إلى C:\\Program Files', detail: 'مثل ستيم: الألعاب والمحرك والحفظ والمودات والصور كلها تكون في\n' + PF_ROOT + '\nويندوز يطلب موافقتك مرة وحدة بس.', buttons: ['انقل الآن', 'لاحقاً'], defaultId: 0, cancelId: 1, noLink: true });
-    try { fs.mkdirSync(path.dirname(mark), { recursive: true }); fs.writeFileSync(mark, JSON.stringify({ v: 58, at: Date.now() })); } catch (e) {}
-    if (r.response !== 0) return;
+    const r = await dialog.showMessageBox(win, { type: 'info', title: 'Premium Games', icon: ICON, message: 'نقل ملفات Premium Games إلى C:\\Program Files', detail: 'مثل ستيم: الألعاب والمحرك والحفظ والمودات والصور كلها تكون في\n' + PF_ROOT + '\nويندوز يطلب موافقتك مرة وحدة بس (إجباري).', buttons: ['متابعة'], defaultId: 0, noLink: true });
+    try { fs.mkdirSync(path.dirname(mark), { recursive: true }); fs.writeFileSync(mark, JSON.stringify({ v: 59, at: Date.now() })); } catch (e) {}
     const inner = `$d='${PF_ROOT.replace(/'/g, "''")}'; New-Item -ItemType Directory -Force -Path $d | Out-Null; icacls $d /grant '*S-1-5-32-545:(OI)(CI)M' /T /C | Out-Null`;
     const enc = Buffer.from(inner, 'utf16le').toString('base64');
     await new Promise(res => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${enc}'`], { windowsHide: true, timeout: 300000 }, () => res()));
-    if (!canWrite(PF_ROOT)) { await dialog.showMessageBox(win, { type: 'warning', title: 'Premium Games', icon: ICON, message: 'ما تم النقل', detail: 'ويندوز ما أعطى الموافقة. بنسألك مرة ثانية بكرة.', buttons: ['حسناً'] }); return; }
+    if (!canWrite(PF_ROOT)) { await dialog.showMessageBox(win, { type: 'warning', title: 'Premium Games', icon: ICON, message: 'ما تم النقل', detail: 'ويندوز ما أعطى الموافقة. بنسألك مرة ثانية.', buttons: ['حسناً'] }); return; }
     // the files move on the next start (nothing may hold them): wait for any game to close, then start again
     if (running.size) await dialog.showMessageBox(win, { type: 'info', title: 'Premium Games', icon: ICON, message: 'أقفل اللعبة الشغالة', detail: 'الملفات تنتقل أول ما تقفل اللعبة.', buttons: ['حسناً'] });
     const go = () => { if (running.size) return setTimeout(go, 3000); quitting = true; app.relaunch({ args: process.argv.slice(1).filter(a => !/^--(hidden|keeper)$/.test(a)).concat('--show') }); app.exit(0); };
@@ -465,7 +464,6 @@ async function quitApp() {
   if (running.size) {
     const { dialog } = require('electron');
     const r = await dialog.showMessageBox({ type: 'question', title: 'Premium Games', icon: ICON, message: 'فيه لعبة شغالة', detail: [...running.values()].map(x => x.name).join('، ') + '\nتنقفل اللعبة (بعد ما تحفظ) ويطلع Premium Games.', buttons: ['أقفلها واطلع', 'إلغاء'], defaultId: 0, cancelId: 1 });
-    if (r.response !== 0) return;
     await Promise.all([...running.keys()].map(k => stopGame(k)));
   }
   quitting = true; app.quit();
@@ -1882,11 +1880,39 @@ function startKeeper() {
 try { Wait-Process -Id $p -ErrorAction Stop } catch {}
 Start-Sleep -Seconds 4
 if ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 3)) { Start-Sleep -Seconds 40 }
-$on = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
+$on = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue
 if (-not $on) { Start-Process -FilePath $exe -ArgumentList '--keeper' }`;
   try { require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
   try { require('child_process').execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '10', '/TN', 'Premium Games', '/TR', `"${exe}" --keeper`], { windowsHide: true }, () => {}); } catch (e) {}
 }
+// (0.0.59) like Steam, the program itself is in C:\Program Files\Premium Games\App: once Windows lets it write there, it
+// installs itself there (its own installer, quietly) and the old copy is removed; game icons point to the new place
+const PF_APP = path.join(PF_ROOT, 'App');
+const underPF = p => path.resolve(p).toLowerCase().startsWith(path.resolve(PF_APP).toLowerCase() + path.sep);
+function selfPlace() {
+  if (process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT) return;
+  const lastF = path.join(app.getPath('userData'), 'last-exe.json'); let last = ''; try { last = JSON.parse(fs.readFileSync(lastF, 'utf8')).exe; } catch (e) {}
+  if (last !== process.execPath) { try { fs.writeFileSync(lastF, JSON.stringify({ exe: process.execPath })); } catch (e) {}
+    if (last) try { for (const [id, g] of Object.entries(readReg())) if (g && g.type !== 'bf-launcher') makeShortcuts(id, g); } catch (e) {} }
+  if (underPF(process.execPath)) {   // the old copy goes
+    const old = path.join(LOCAL, 'Programs', 'premium-studio');
+    if (fs.existsSync(old)) setTimeout(() => { try { fs.rmSync(old, { recursive: true, force: true, maxRetries: 10 }); } catch (e) {} }, 15000);
+    return; }
+  if (PG_ROOT !== PF_ROOT || !canWrite(PF_APP)) return;
+  const triedF = path.join(app.getPath('userData'), 'self-move.json'); let tried = 0; try { tried = JSON.parse(fs.readFileSync(triedF, 'utf8')).at; } catch (e) {}
+  if (Date.now() - tried < 30 * 60000) return;
+  (async () => { try {
+    const url = `https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/v${app.getVersion()}/PremiumStudioSetup.exe`;
+    const res = await net.fetch(url); if (!res.ok) return;
+    const f = path.join(app.getPath('temp'), 'PremiumGamesSetup-' + app.getVersion() + '.exe'); fs.writeFileSync(f, Buffer.from(await res.arrayBuffer()));
+    const go = () => { if (running.size || busy.size || PREP.size) return setTimeout(go, 20000);
+      try { fs.writeFileSync(triedF, JSON.stringify({ at: Date.now() })); } catch (e) {}
+      const show = mainWin && !mainWin.isDestroyed() && mainWin.isVisible();
+      try { fs.writeFileSync(PENDING, JSON.stringify({ at: Date.now(), argv: ['--hidden'].concat(show ? ['--show'] : []) })); } catch (e) {}
+      if (show) flash('بريميوم جيمز ينتقل إلى C:\\Program Files… يرجع بعد ثواني');
+      markUpdating(); require('child_process').spawn(f, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      setTimeout(() => { quitting = true; app.exit(0); }, 800); };
+    go(); } catch (e) {} })(); }
 const markUpdating = () => { try { fs.writeFileSync(UPDATING, String(Date.now())); } catch (e) {} };
 function updaterWindow() {
   const w = new BrowserWindow({ width: 420, height: 170, frame: false, resizable: false, alwaysOnTop: true, show: false, backgroundColor: '#11151f', title: 'Premium Games', icon: ICON, webPreferences: { sandbox: true, contextIsolation: true } });
@@ -1974,6 +2000,7 @@ if (!app.requestSingleInstanceLock()) {
     applyStartup();
     if (app.isPackaged) backgroundUpdates();
     startKeeper();
+    selfPlace();
     startAutoUpdates();
   });
   app.on('window-all-closed', () => { if (!tray) app.quit(); });   // otherwise keep running in the tray
