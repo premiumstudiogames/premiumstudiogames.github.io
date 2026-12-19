@@ -32,6 +32,12 @@ const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const GAME = path.resolve(process.env.PW_GAME || args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--'))) || '.');
 const meta = JSON.parse(fs.readFileSync(path.join(GAME, 'game.json'), 'utf8'));
+// Like Steam: a game sold on Premium Games runs only through it. Started any other way (its own icon, its folder), it asks
+// Premium Games to start it (Premium Games opens first if it's closed: it updates the game, knows it runs, then starts it)
+// and stops here. Its own servers, self-tests (--drive) and the engine's editor are not players starting the game.
+if (meta.store && process.env.PREMIUM_GAMES !== '1' && !process.env.PW_SERVER && !process.env.PW_NOSTORE && !args.includes('--drive') && process.platform === 'win32') {
+  try { require('child_process').spawn('explorer.exe', ['premiumstudio://launch/' + meta.store], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
+  process.exit(0); }
 const DATA = process.env.PW_DATA || (args.includes('--data') ? path.resolve(args[args.indexOf('--data') + 1]) : null) || path.join(process.platform === 'win32' ? (process.env.APPDATA || os.homedir()) : path.join(os.homedir(), '.local', 'share'), 'PremiumGames', meta.id || 'game');
 fs.mkdirSync(DATA, { recursive: true });
 const modPath = [path.join(HERE, 'premium_web.node'), path.join(HERE, '..', 'premium_web.node'), process.env.PW_MODULE || ''].find(p => p && fs.existsSync(p));
