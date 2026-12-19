@@ -39,15 +39,28 @@ function canWrite(d) { try { fs.mkdirSync(d, { recursive: true }); const t = pat
 function pickRoot() {
   if (process.env.PREMIUM_GAMES_ROOT) return process.env.PREMIUM_GAMES_ROOT; if (process.platform !== 'win32') return HOME_ROOT;
   if (canWrite(PF_ROOT)) return PF_ROOT;
-  const mark = path.join(app.getPath('userData'), 'pf-asked.json'); let asked = null; try { asked = JSON.parse(fs.readFileSync(mark, 'utf8')); } catch (e) {}
-  if (!asked || Date.now() - asked.at > 7 * 86400000) {
-    try { fs.mkdirSync(path.dirname(mark), { recursive: true }); fs.writeFileSync(mark, JSON.stringify({ at: Date.now() })); } catch (e) {}
-    const inner = `$d='${PF_ROOT.replace(/'/g, "''")}'; New-Item -ItemType Directory -Force -Path $d | Out-Null; icacls $d /grant '*S-1-5-32-545:(OI)(CI)M' /C | Out-Null`;
-    const enc = Buffer.from(inner, 'utf16le').toString('base64');
-    try { require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${enc}'`], { windowsHide: true, stdio: 'ignore', timeout: 180000 }); } catch (e) {}
-    if (canWrite(PF_ROOT)) return PF_ROOT; }
   return HOME_ROOT; }
 const PG_ROOT = pickRoot();
+// (0.0.58) asked from the open window, after a click: a Windows prompt asked from a hidden start only blinks in the taskbar
+let pfAsking = false;
+async function askProgramFiles(win) {
+  if (pfAsking || process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT || PG_ROOT !== HOME_ROOT || !win || win.isDestroyed()) return;
+  const mark = path.join(app.getPath('userData'), 'pf-asked.json'); let asked = null; try { asked = JSON.parse(fs.readFileSync(mark, 'utf8')); } catch (e) {}
+  if (asked && asked.v === 58 && Date.now() - asked.at < 86400000) return;
+  pfAsking = true;
+  try { const { dialog } = require('electron');
+    const r = await dialog.showMessageBox(win, { type: 'info', title: 'Premium Games', icon: ICON, message: 'نقل ملفات Premium Games إلى C:\\Program Files', detail: 'مثل ستيم: الألعاب والمحرك والحفظ والمودات والصور كلها تكون في\n' + PF_ROOT + '\nويندوز يطلب موافقتك مرة وحدة بس.', buttons: ['انقل الآن', 'لاحقاً'], defaultId: 0, cancelId: 1, noLink: true });
+    try { fs.mkdirSync(path.dirname(mark), { recursive: true }); fs.writeFileSync(mark, JSON.stringify({ v: 58, at: Date.now() })); } catch (e) {}
+    if (r.response !== 0) return;
+    const inner = `$d='${PF_ROOT.replace(/'/g, "''")}'; New-Item -ItemType Directory -Force -Path $d | Out-Null; icacls $d /grant '*S-1-5-32-545:(OI)(CI)M' /T /C | Out-Null`;
+    const enc = Buffer.from(inner, 'utf16le').toString('base64');
+    await new Promise(res => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${enc}'`], { windowsHide: true, timeout: 300000 }, () => res()));
+    if (!canWrite(PF_ROOT)) { await dialog.showMessageBox(win, { type: 'warning', title: 'Premium Games', icon: ICON, message: 'ما تم النقل', detail: 'ويندوز ما أعطى الموافقة. بنسألك مرة ثانية بكرة.', buttons: ['حسناً'] }); return; }
+    // the files move on the next start (nothing may hold them): wait for any game to close, then start again
+    if (running.size) await dialog.showMessageBox(win, { type: 'info', title: 'Premium Games', icon: ICON, message: 'أقفل اللعبة الشغالة', detail: 'الملفات تنتقل أول ما تقفل اللعبة.', buttons: ['حسناً'] });
+    const go = () => { if (running.size) return setTimeout(go, 3000); quitting = true; app.relaunch({ args: process.argv.slice(1).filter(a => !/^--(hidden|keeper)$/.test(a)).concat('--show') }); app.exit(0); };
+    go();
+  } catch (e) {} finally { pfAsking = false; } }
 let PG_MOVED = false;   // the games moved this start: their desktop icons are made again (their pictures were in the old place)
 function pgMove(oldP, newP) {
   try { if (!fs.existsSync(oldP)) return newP; fs.mkdirSync(path.dirname(newP), { recursive: true });
@@ -228,7 +241,7 @@ function createMain(hash, query) {
   // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
   // first, the first time the store opens after the app starts; it fades out once the store is ready (at least ~3.5 s)
   const bootW = bootDone ? null : bootScreen(); bootDone = true; const t0 = Date.now(); let readyMain = false;
-  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); };
+  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(() => askProgramFiles(mainWin), 1500); };
   mainWin.once('ready-to-show', () => { readyMain = true; if (!bootW) { showMain(); return; }
     setTimeout(() => { try { bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); setTimeout(() => { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 3500 - (Date.now() - t0))); });
   if (bootW) setTimeout(() => { if (!readyMain) { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); } }, 15000);
