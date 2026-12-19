@@ -1843,13 +1843,14 @@ function handleDeepLink(url) {
   } catch (e) { createMain(); }
 }
 function handleArgv(argv, firstRun) {
+  if (argv.includes('--keeper')) return true;   // the keeper only makes sure Premium Games runs: nothing to show
   const launch = argValue(argv, 'launch');
   const link = argv.find(a => a.startsWith('premiumstudio://'));
   if (launch && validId(launch) && !isCon(launch) && installedNow()[bfKey(launch)]) { playFromOutside(bfKey(launch)); return true; }
   if (link) { handleDeepLink(link); return true; }
   const consoleBoot = argv.includes('--console') || (firstRun && settings().consoleBoot);
   if (consoleBoot) { createMain('bigpicture'); return true; }   // console mode: straight to the big screen
-  if (firstRun && argv.includes('--hidden') && !argv.includes('--show')) return true;   // started with Windows: stay in the tray
+  if (firstRun && (argv.includes('--hidden') || argv.includes('--keeper')) && !argv.includes('--show')) return true;   // started with Windows: stay in the tray
   createMain(); return true;
 }
 
@@ -1857,6 +1858,23 @@ function handleArgv(argv, firstRun) {
    On start: check; if there's a new version, a small window shows the download, then it installs and restarts by itself.
    While running: checks every 30 minutes and installs as soon as no game is running or installing. */
 const PENDING = path.join(app.getPath('userData'), 'pending-start.json');
+/* (0.0.57) like Steam, Premium Games is always running: closed by any means (its menu, Task Manager, a crash) it starts again
+   by itself in the tray a few seconds later. A small watcher waits for it to end and starts it again (not while it is
+   installing its own update: the update starts it), and Windows checks every 10 minutes too, in case the watcher was ended. */
+const UPDATING = path.join(app.getPath('userData'), 'updating.flag');
+function startKeeper() {
+  if (process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT) return;
+  const q = v => String(v).replace(/'/g, "''"), exe = process.execPath;
+  const ps = `$p=${process.pid}; $exe='${q(exe)}'; $flag='${q(UPDATING)}';
+try { Wait-Process -Id $p -ErrorAction Stop } catch {}
+Start-Sleep -Seconds 4
+if ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 3)) { Start-Sleep -Seconds 40 }
+$on = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
+if (-not $on) { Start-Process -FilePath $exe -ArgumentList '--keeper' }`;
+  try { require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
+  try { require('child_process').execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '10', '/TN', 'Premium Games', '/TR', `"${exe}" --keeper`], { windowsHide: true }, () => {}); } catch (e) {}
+}
+const markUpdating = () => { try { fs.writeFileSync(UPDATING, String(Date.now())); } catch (e) {} };
 function updaterWindow() {
   const w = new BrowserWindow({ width: 420, height: 170, frame: false, resizable: false, alwaysOnTop: true, show: false, backgroundColor: '#11151f', title: 'Premium Games', icon: ICON, webPreferences: { sandbox: true, contextIsolation: true } });
   w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>
@@ -1884,7 +1902,7 @@ async function startupUpdate(argv) {
   if (ui) ui.set('يثبّت التحديث ويرجع يفتح…', 100);
   try { fs.writeFileSync(PENDING, JSON.stringify({ at: Date.now(), argv: argv.filter(a => a.startsWith('--launch=') || a.startsWith('premiumstudio://') || a === '--hidden' || a === '--console') })); } catch (e) {}
   quitting = true;
-  setTimeout(() => { try { autoUpdater.quitAndInstall(true, true); } catch (e) { app.relaunch(); app.exit(0); } }, 600);
+  markUpdating(); setTimeout(() => { try { autoUpdater.quitAndInstall(true, true); } catch (e) { app.relaunch(); app.exit(0); } }, 600);
   return true;
 }
 function backgroundUpdates() {
@@ -1897,7 +1915,7 @@ function backgroundUpdates() {
   const apply = () => { if (!ready) return; if (busy.size || stopping.size || PREP.size) { if (!waitFrom) waitFrom = Date.now(); if (Date.now() - waitFrom < 3 * 60000) return; }
     flash('بريميوم جيمز يتحدث الحين… يرجع بعد ثواني');
     try { fs.writeFileSync(PENDING, JSON.stringify({ at: Date.now(), argv: ['--hidden'].concat(mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? ['--show'] : []) })); } catch (e) {}
-    quitting = true; try { autoUpdater.quitAndInstall(true, true); } catch (e) {} };
+    quitting = true; markUpdating(); try { autoUpdater.quitAndInstall(true, true); } catch (e) {} };
   autoUpdater.on('update-downloaded', () => { ready = true; setTimeout(apply, 1500); });
   setInterval(apply, 15000);
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
@@ -1942,6 +1960,7 @@ if (!app.requestSingleInstanceLock()) {
     // start with Windows, quietly in the tray (like Steam)
     applyStartup();
     if (app.isPackaged) backgroundUpdates();
+    startKeeper();
     startAutoUpdates();
   });
   app.on('window-all-closed', () => { if (!tray) app.quit(); });   // otherwise keep running in the tray
