@@ -7,6 +7,8 @@ const FIRST = app.requestSingleInstanceLock();   // a premiumstudio:// link star
 if (FIRST) fs.rmSync(tmp, { recursive: true, force: true });
 // the launcher finds %APPDATA% itself (not from the environment), so both use the machine's real one, like on a player's PC
 process.env.LOCALAPPDATA = path.join(tmp, 'Local');
+process.env.PREMIUM_GAMES_ROOT = path.join(tmp, 'Premium Games');   // everything lives in one folder now (Games, Console, Engine…)
+const PGR = (...a) => path.join(process.env.PREMIUM_GAMES_ROOT, ...a);
 app.setPath('userData', path.join(tmp, 'ud'));
 if (FIRST) fs.rmSync(path.join(app.getPath('appData'), '.terravolt'), { recursive: true, force: true });
 // the app used to be "Premium Studio": leave an old icon and an old screenshots folder, the app must carry them over
@@ -47,7 +49,7 @@ app.whenReady().then(async () => {
   try {
     // ---- the new name: one icon, old files kept
     ok('old "Premium Studio" icon renamed to "Premium Games" (one icon)', !fs.existsSync(oldLnk) && fs.existsSync(newLnk));
-    ok('old screenshots carried over', fs.existsSync(path.join(app.getPath('pictures'), 'Premium Games', 'Old Game', 'old.png')));
+    ok('old screenshots carried over', fs.existsSync(PGR('Media', 'Images', 'Old Game', 'old.png')));
         // ---- console mode
     let st = await call('ps:setSettings', { consoleBoot: true, sounds: false, glyphs: 'ps' });
     st = await call('ps:getSettings');
@@ -68,7 +70,7 @@ app.whenReady().then(async () => {
     // F12 takes a screenshot; Shift+Tab opens the overlay
     const gw = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith('psgame'));
     if (gw) { gw.focus(); gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F12' }); }
-    const shotDir = path.join(app.getPath('pictures'), 'Premium Games');
+    const shotDir = PGR('Media', 'Images');
     ok('F12 saves a screenshot', await waitFor(() => { try { return fs.readdirSync(shotDir).some(d => fs.readdirSync(path.join(shotDir, d)).some(f => f.endsWith('.png'))); } catch (e) { return false; } }, 10000));
     if (gw) gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: ['shift'] });
     ok('Shift+Tab opens the overlay', await waitFor(() => BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.webContents.getURL().startsWith('data:') && w.isVisible() && /%D8%A7%D9%84%D8%A5%D9%86%D8%AC%D8%A7%D8%B2%D8%A7%D8%AA|التروفيات/.test(decodeURIComponent(w.webContents.getURL()).slice(0, 20000))), 10000));
@@ -87,7 +89,7 @@ app.whenReady().then(async () => {
     if (gw) { gw.focus(); gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F9' }); }
     await waitFor(() => recLog.some(l => l.startsWith('rec:started')), 15000); await sleep(4000);   // record 4 s once the recorder runs
     if (gw) gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F9' });
-    const clipDir = path.join(app.getPath('videos'), 'Premium Games');
+    const clipDir = PGR('Media', 'Videos');
     ok('F9 records a clip', await waitFor(() => { try { return fs.readdirSync(clipDir).some(d => fs.readdirSync(path.join(clipDir, d)).some(f => f.endsWith('.webm') && fs.statSync(path.join(clipDir, d, f)).size > 1000)); } catch (e) { return false; } }, 15000), recLog.join(' | ') + ' · gw=' + !!gw);
     await call('ps:stop', 'last-recording--std');
     ok('horror game closes', await waitFor(async () => !(await call('ps:getRunning'))['last-recording--std'], 20000));
@@ -95,7 +97,7 @@ app.whenReady().then(async () => {
     await call('ps:setConsole', true);
     ok('console system: starts empty (the PC\'s games are the PC\'s)', !(await call('ps:getInstalled'))['last-recording--std']);
     await call('ps:install', 'last-recording--std', { edition: 'std' });
-    ok('console system: the game installs into the console', !!(await call('ps:getInstalled'))['last-recording--std'] && fs.existsSync(path.join(process.env.LOCALAPPDATA, 'PremiumStudio', 'console', 'games', 'last-recording--std', 'index.html')));
+    ok('console system: the game installs into the console', !!(await call('ps:getInstalled'))['last-recording--std'] && fs.existsSync(PGR('Console', 'games', 'last-recording--std', 'index.html')));
     const homeSent = []; { const mw = BrowserWindow.getAllWindows().find(w => /#bigpicture$/.test(w.webContents.getURL())); if (mw) { const orig = mw.webContents.send.bind(mw.webContents); mw.webContents.send = (ch, p) => { if (ch === 'bp:home') homeSent.push(p); return orig(ch, p); }; } }
     await call('ps:launch', 'last-recording--std');
     ok('console: game runs', await waitFor(async () => !!(await call('ps:getRunning'))['last-recording--std'], 30000));
@@ -134,9 +136,9 @@ app.whenReady().then(async () => {
     ok('console: Close Game from the Control Center', await waitFor(async () => !(await call('ps:getRunning'))['last-recording--std'], 20000));
     await call('ps:setConsole', false);
     ok('console: the reader stops when console mode ends', await waitFor(() => !padUp(), 5000));
-    ok('console system: the PC still has its own copy', !!(await call('ps:getInstalled'))['last-recording--std'] && fs.existsSync(path.join(process.env.LOCALAPPDATA, 'PremiumStudio', 'games', 'last-recording--std', 'index.html')));
+    ok('console system: the PC still has its own copy', !!(await call('ps:getInstalled'))['last-recording--std'] && fs.existsSync(PGR('Games', 'last-recording--std', 'index.html')));
     // the console's own files: everything is written down
-    const csDir = path.join(process.env.LOCALAPPDATA, 'PremiumStudio', 'console');
+    const csDir = PGR('Console');
     let act = []; try { act = fs.readFileSync(path.join(csDir, 'activity.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch (e) {}
     const types = new Set(act.map(a => a.type));
     ok('console files: activity log', ['console-open', 'game-start', 'home', 'cc', 'game-stop', 'console-close'].every(t => types.has(t)), [...types].join(','));
@@ -215,7 +217,7 @@ app.whenReady().then(async () => {
     const k = await bfRun(); if (k) { await call('ps:stop', k); await waitFor(async () => !(await bfRun()), 40000); }
     // ---- BLOCKFALL on Premium Engine: its own game; zip + sha256 from version.json, updates when the version changes
     {
-      const T = global.__psTest, key = 'blockfall-pge', gdir = path.join(process.env.LOCALAPPDATA, 'PremiumStudio', 'games', key);
+      const T = global.__psTest, key = 'blockfall-pge', gdir = PGR('Games', key);
       const vj = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'games', 'blockfall', 'dist', 'version.json'), 'utf8'));
       const tp = Date.now(); await call('ps:install', key);
       const pi = (await call('ps:getInstalled'))[key];
@@ -223,7 +225,7 @@ app.whenReady().then(async () => {
       ok('engine game: its own name and icon', pi && pi.name === 'BLOCKFALL 3001 · Premium Engine' && fs.existsSync(path.join(desk, 'BLOCKFALL 3001 · Premium Engine.lnk')));
       ok('engine game: the main BLOCKFALL is still there', !!(await call('ps:getInstalled')).blockfall);
       // ---- console mode is its own system (like a PS5): its own installs, only in it, only from it
-      const ckey = key + '--console', cdir = path.join(process.env.LOCALAPPDATA, 'PremiumStudio', 'console', 'games', key);
+      const ckey = key + '--console', cdir = PGR('Console', 'games', key);
       const lnks = () => fs.readdirSync(desk).filter(f => f.endsWith('.lnk')).sort().join('|'), lnk0 = lnks();
       await call('ps:setConsole', true);
       ok('console system: the PC copy is not in the console', !(await call('ps:getInstalled'))[key] && !(await call('ps:getInstalled')).blockfall, Object.keys(await call('ps:getInstalled')).join(','));
@@ -267,7 +269,7 @@ app.whenReady().then(async () => {
       ok('console system: removing the PC copy leaves the console\'s', !fs.existsSync(gdir) && fs.existsSync(path.join(cdir, vj.exe)));
       await call('ps:install', key);
       // an update: the version in version.json changed → it's downloaded again before playing
-      { const reg = path.join(process.env.LOCALAPPDATA, 'PremiumStudio', 'games', 'installed.json'), r = JSON.parse(fs.readFileSync(reg, 'utf8')); r[key].version = '00.00.00'; fs.writeFileSync(reg, JSON.stringify(r, null, 2)); }
+      { const reg = PGR('Games', 'installed.json'), r = JSON.parse(fs.readFileSync(reg, 'utf8')); r[key].version = '00.00.00'; fs.writeFileSync(reg, JSON.stringify(r, null, 2)); }
       await call('ps:launch', key);
       const want = ((await call('ps:getLatest'))[key] || {}).version;   // what the store offers now (the branch's own copy may be older)
       ok('engine game: updates when version.json changes, then starts', await waitFor(() => alive(key), 60000) && !!want && (await call('ps:getInstalled'))[key].version === want, (await call('ps:getInstalled'))[key].version + ' · ' + JSON.stringify(T.pgeProc(key) ? { file: T.pgeProc(key).spawnfile, exit: T.pgeProc(key).exitCode, err: T.pgeProc(key).spawnError } : null));
@@ -345,7 +347,7 @@ app.whenReady().then(async () => {
     fs.rmSync(projDir, { recursive: true, force: true });
     // ---- the console's own Premium Engine (its console version): installed in the console, opened there, Home over it
     {
-      const cdir = path.join(process.env.LOCALAPPDATA, 'PremiumStudio', 'console', 'engine'), ckey = 'premium-engine--console';
+      const cdir = PGR('Console', 'engine'), ckey = 'premium-engine--console';
       const sent = []; { const wc = BrowserWindow.getAllWindows()[0].webContents; for (const w of BrowserWindow.getAllWindows()) { const c = w.webContents, o = c.send.bind(c); c.send = (ch, x) => { if (ch === 'bp:home') sent.push(x); return o(ch, x); }; } }
       await call('ps:setConsole', true);
       let ces = await call('eng:status');
