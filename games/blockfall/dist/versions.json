@@ -2,6 +2,19 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.33",
+   "engine": "00.20.08",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "1aab653100b3f73ebe0861d612c6bcec2aa8cde4288f3783a503755f3ab8d3b8",
+   "size": 43576036,
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.33/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-19",
+   "notes": []
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.32",
    "engine": "00.20.08",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
