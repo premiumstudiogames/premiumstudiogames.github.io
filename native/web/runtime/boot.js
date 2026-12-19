@@ -133,7 +133,14 @@ function indexedDBHost(adopt) {
     deleteDatabase(name) { const r = req(); dbs.delete(name); try { fs.unlinkSync(file(name)); } catch (e) {} later(() => r._fire('success')); return r; }, databases: () => Promise.resolve([...dbs.keys()].map(name => ({ name }))), cmp: (a, b) => a < b ? -1 : a > b ? 1 : 0 }; }
 let quitting = false;
 function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQuit) G.__pwOnQuit(); for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); jSync(); N.quit();
-  const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => process.exit(G.__pwExitCode || 0), 50)); }
+  const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => hardExit(G.__pwExitCode || 0), 50)); }
+// The program must really end when the game closes. Ending could hang inside a native add-on's threads (online play), leaving
+// a copy with no window that Premium Games still saw as the game and that held its files, so updates couldn't go in. Online
+// play is shut first, and a small watcher ends this copy by force if it's still there 5 s later.
+function hardExit(code) {
+  try { for (const k of Object.keys(require.cache)) if (/node-datachannel/.test(k)) { const m = require.cache[k].exports; if (m && typeof m.cleanup === 'function') { m.cleanup(); break; } } } catch (e) {}
+  if (process.platform === 'win32') try { require('child_process').spawn('cmd.exe', ['/d', '/c', 'ping -n 6 127.0.0.1 >nul & taskkill /F /PID ' + process.pid], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
+  process.exit(code); }
 const host = {
   console: pageConsole, log: s => log(s), t0: N.now(), prof: !!process.env.PW_PROF, glDebug: !!process.env.PW_GLDEBUG, version: require(path.join(HERE, 'package.json')).version, cpus: Math.max(2, os.cpus().length), pageUrl: PAGE_URL, dataDir: DATA,
   setTimeout, setInterval, clearTimeout: h => { clearTimeout(h); clearInterval(h); },

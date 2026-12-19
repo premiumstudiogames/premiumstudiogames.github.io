@@ -379,12 +379,15 @@ async function stopGame(key) {
     if (stopping.has(key)) return; stopping.add(key); runningChanged();
     const done = new Promise(r => c.once('exit', r));
     if (process.platform === 'win32') require('child_process').execFile('taskkill', ['/PID', String(c.pid)], { windowsHide: true }, () => {}); else c.kill('SIGTERM');
-    if (await Promise.race([done.then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]) === false) { try { c.kill('SIGKILL'); } catch (e) {} await Promise.race([done, new Promise(r => setTimeout(r, 3000))]); }
+    if (await Promise.race([done.then(() => true), new Promise(r => setTimeout(() => r(false), 6000))]) === false) { try { c.kill('SIGKILL'); } catch (e) {} if (process.platform === 'win32') await killPid(c.pid, true); await Promise.race([done, new Promise(r => setTimeout(r, 3000))]); }   // 6 s to save, then closed by force
     stopping.delete(key); markStopped(key); return;
   }
   const ad = pgeAdopted.get(key);
-  if (ad && process.platform === 'win32') { await new Promise(r => require('child_process').execFile('taskkill', ['/IM', path.basename(ad.image)], { windowsHide: true }, () => r()));
-    for (let i = 0; i < 15 && await exeRunning(ad.image); i++) await new Promise(r => setTimeout(r, 1000)); clearInterval(ad.t); pgeAdopted.delete(key); markStopped(key); return; }
+  if (ad && process.platform === 'win32') { if (stopping.has(key)) return; stopping.add(key); runningChanged();
+    const wins = (await exeProcs(ad.image)).filter(p => p.win); for (const p of wins) await killPid(p.pid, false);
+    for (let i = 0; i < 6 && await exeRunning(ad.image); i++) await new Promise(r => setTimeout(r, 1000));
+    for (const p of await exeProcs(ad.image)) if (p.win || wins.some(w => w.pid === p.pid)) await killPid(p.pid, true);   // still there: closed by force
+    clearInterval(ad.t); pgeAdopted.delete(key); stopping.delete(key); markStopped(key); return; }
   const w = gameWins.get(key);
   if (w && !w.isDestroyed()) { const r = running.get(key); if (r) r.closing = true; runningChanged(); await closeWebGame(key); } else markStopped(key);
 }
@@ -1163,14 +1166,19 @@ const PREP = new Map();
 // Is a game's program running, whoever started it? Premium Games only knew the games it started itself: after it restarted
 // (its own update) a game that was still open looked closed, its update tried to replace files the game was using, failed,
 // and tried again for ever ("جاري فك الملفات" that never ends). Now the program is looked for by name.
-function exeRunning(image) { return new Promise(res => { if (process.platform !== 'win32' || !image) return res(false);
-  require('child_process').execFile('tasklist', ['/FI', 'IMAGENAME eq ' + path.basename(image), '/NH', '/FO', 'CSV'], { windowsHide: true },
-    (e, out) => res(!e && String(out || '').toLowerCase().includes('"' + path.basename(image).toLowerCase() + '"'))); }); }
+// Its processes and whether each has a window: the game has one; a copy with none is one of its background servers or a game
+// that closed its window but never ended (those held the files and the update failed for ever).
+function exeProcs(image) { return new Promise(res => { if (process.platform !== 'win32' || !image) return res([]);
+  const name = path.basename(image).replace(/\.exe$/i, '').replace(/'/g, "''");
+  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $([int64]$_.MainWindowHandle)" }`],
+    { windowsHide: true, timeout: 15000 }, (e, out) => res(String(out || '').split(/\r?\n/).map(l => l.trim().split(' ')).filter(a => +a[0] > 0).map(a => ({ pid: +a[0], win: +a[1] !== 0 })))); }); }
+async function exeRunning(image) { return (await exeProcs(image)).some(p => p.win); }   // the game is open (a window)
+const killPid = (pid, force) => new Promise(r => require('child_process').execFile('taskkill', force ? ['/F', '/PID', String(pid)] : ['/PID', String(pid)], { windowsHide: true }, () => r()));
 // a game found running that Premium Games didn't start: it is counted as running (and its update waits) until it closes
 const pgeAdopted = new Map();
 function pgeAdopt(id, image) { if (pgeAdopted.has(id) || pgeProcs.has(id)) return; markRunning(id);
   const t = setInterval(async () => { if (pgeProcs.has(id)) { clearInterval(t); pgeAdopted.delete(id); return; }
-    if (!(await exeRunning(image))) { clearInterval(t); pgeAdopted.delete(id); markStopped(id); } }, 4000);
+    if (!(await exeRunning(image))) { clearInterval(t); pgeAdopted.delete(id); markStopped(id); } }, 5000);
   pgeAdopted.set(id, { t, image }); }
 const nextDir = id => gameDir(id) + '.next', nextMark = id => gameDir(id) + '.next.json';
 async function pgeReady(id, pick) {
@@ -1277,7 +1285,10 @@ async function install(id, opts) {
       if (ready) { await fsp.rename(ready, stage); received = total; }
       else { tmpZip = path.join(app.getPath('temp'), `ps-${id}-${Date.now()}.zip`); await pgeFetch(m, pick, tick, tmpZip, stage); tmpZip = null; }
       sendProg({ id, phase: 'extract', received, total: received });
-      if (!pgeProcs.get(id) && await exeRunning(pick.exe)) {   // open (not started from here): ready now, goes in when it closes
+      await stopPgeServer(info.game);
+      const procs = pgeProcs.get(id) ? [] : await exeProcs(pick.exe);
+      for (const p of procs) if (!p.win) await killPid(p.pid, true);   // a copy whose window is gone but never ended: it can't hold the update
+      if (procs.some(p => p.win)) {   // open (not started from here): ready now, goes in when it closes
         await fsp.rm(nextDir(id), { recursive: true, force: true }); await fsp.rename(stage, nextDir(id)); stage = null;
         await fsp.writeFile(nextMark(id), JSON.stringify({ version, sha256: pick.sha256, at: Date.now() }));
         pgeAdopt(id, pick.exe); sendProg({ id, phase: 'clear' }); flash(`تحديث ${m.name} ${version} نزل · يتثبت أول ما تقفل اللعبة`); return; }
