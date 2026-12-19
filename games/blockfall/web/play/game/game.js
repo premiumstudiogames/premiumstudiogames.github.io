@@ -4078,7 +4078,7 @@ function ensurePreview(){
   const up=()=>preview.drag=null; cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
   return preview;
 }
-function renderPreview(dt){
+function renderPreview(dt){ if(!(bagOpen||state!=='play')) return;   // (00.01.34) only when the bag or a menu shows it (it forced the page's layout 20×/s while playing)
   const cv=$('#charCv'); renderPreview.acc=(renderPreview.acc||0)+dt; if(renderPreview.acc<1/20) return; dt=renderPreview.acc; renderPreview.acc=0; if(!cv.offsetParent) return; const p=ensurePreview();
   const w=cv.clientWidth, h=cv.clientHeight; if(!w||!h) return;
   if(cv.width!==Math.round(w*p.r.getPixelRatio())) p.r.setSize(w,h,false);
@@ -4163,11 +4163,12 @@ function setHeld(){ if(!HELD_ON) return;
   fpArm=new THREE.Group(); fpArm.position.set(.33,-.3,-.5); fpArm.rotation.set(.32,-.28,.08);
   // (00.01.30) the new look: an armoured sleeve, a red band and a black glove (when the character wears it)
   const nj=(()=>{ try{ const d=Object.getOwnPropertyDescriptor(PROJS,'player'); return !!(d&&d.get===ninjaProj&&!(o.custom==='vox'&&o.vox&&o.vox.length)&&!(o.custom===true&&o.paint)); }catch(e){ return false; } })();
-  const sk=nj?0x1d232d:o.skin, skD=nj?0x14171c:new THREE.Color(sk).multiplyScalar(.86).getHex();
-  add(fpArm,boxG(.12,.12,.52),fpMat(sk),0,-.01,.28); if(nj) add(fpArm,boxG(.126,.126,.06),fpMat(0xc0392b),0,-.01,.4);
-  add(fpArm,boxG(.14,.14,.24),fpMat(nj?0x384759:sleeve),0,-.01,.6);
+  const wk=nj&&curLookOf(o)==='worker';   // the worker: orange sleeves and bare hands
+  const sk=wk?0xf29a22:nj?0x1d232d:o.skin, skD=nj?0x14171c:new THREE.Color(sk).multiplyScalar(.86).getHex();
+  add(fpArm,boxG(.12,.12,.52),fpMat(sk),0,-.01,.28); if(nj&&!wk) add(fpArm,boxG(.126,.126,.06),fpMat(0xc0392b),0,-.01,.4);
+  add(fpArm,boxG(.14,.14,.24),fpMat(wk?0xf6a52a:nj?0x384759:sleeve),0,-.01,.6);
   add(fpArm,boxG(.145,.03,.03),fpMat(new THREE.Color(sleeve).multiplyScalar(.75).getHex()),0,.06,.48);
-  add(fpArm,boxG(.13,.115,.13),fpMat(nj?0x14171c:sk),0,0,-.02);
+  add(fpArm,boxG(.13,.115,.13),fpMat(wk?0xc98d5e:nj?0x14171c:sk),0,0,-.02);
   add(fpArm,boxG(.132,.035,.05),fpMat(skD),0,.045,-.075);
   add(fpArm,boxG(.04,.045,.08),fpMat(skD),-.075,.02,-.03);
   fpv.add(fpArm); held=null; avatar._x=0;
@@ -4923,7 +4924,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.33';
+const NET_VER='00.01.34';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -8198,8 +8199,9 @@ function renderCharEd(){
   charEd.innerHTML=''; const o=settings.char;
   { const row=document.createElement('div'); row.className='edRow'; row.innerHTML='<h4>الشخصية الأساسية</h4>'; const w=document.createElement('div'); w.className='opts';
     // (00.01.16) two base characters for everyone; drawing and building piece by piece are in developer mode
-    for(const [n,pr] of CHAR_BASE){ const b=document.createElement('button'); b.className='chip'+(!o.custom&&o.base===n?' on':''); b.textContent=n;
-      b.addEventListener('click',()=>{ Object.assign(o,pr,{custom:false,base:n,head:0,ghOn:0}); saveSettings(); rebuildAvatar(); renderCharEd(); }); w.appendChild(b); }
+    // (00.01.34) the two characters from the player's sheets, made of 1 cm cubes
+    for(const [id,n] of LOOKS_()){ const b=document.createElement('button'); b.className='chip'+(!o.custom&&curLookOf(o)===id?' on':''); b.textContent=n;
+      b.addEventListener('click',()=>{ Object.assign(o,{custom:false,look:id,head:0,ghOn:0}); saveSettings(); rebuildAvatar(); try{ rebuildAvatar(true); }catch(e){} try{ setHeld(); }catch(e){} renderCharEd(); }); w.appendChild(b); }
     if(window.TV_EDITION==='dev') [['ارسمها',true],['ابنِها قطعة قطعة','vox']].forEach(([n,v])=>{ const b=document.createElement('button'); b.className='chip'+((o.custom||false)===v?' on':''); b.textContent='🛠️ '+n;
       b.addEventListener('click',()=>{ o.custom=v; if(v===true&&!o.paint) o.paint=defaultPaint(o); saveSettings(); rebuildAvatar(); renderCharEd(); }); w.appendChild(b); });
     row.appendChild(w); charEd.appendChild(row); }
@@ -8216,6 +8218,7 @@ function renderCharEd(){
     [['فرشاة','b'],['قطّارة (خذ لون)','p'],['تعبئة الوجه','f']].forEach(([n,t])=>{ const b=document.createElement('button'); b.className='chip'+(PAINT.tool===t?' on':''); b.textContent=n; b.addEventListener('click',()=>{ PAINT.tool=t; renderCharEd(); }); w2.appendChild(b); });
     const rs=document.createElement('button'); rs.className='chip'; rs.textContent='ابدأ من جديد'; rs.addEventListener('click',()=>{ o.paint=defaultPaint(o); saveSettings(); rebuildAvatar(); }); w2.appendChild(rs);
     r2.appendChild(w2); charEd.appendChild(r2); return; }
+  if(!o.custom) return;   // the two characters are as drawn: no colours to change
   for(const [label,key,type,opts] of ED){
     if(key==='hs'&&o.head===1&&o.ghOn) continue;
     if((key==='pants'||key==='shirt')&&o.outfit===1) continue;
@@ -8683,14 +8686,16 @@ const _jmTC=[]; const jmTree=m=>{ let v=_jmTC[m]; if(v===undefined){ const b=bas
 const TOPO=[[-1,[86,160,80]],[6,[128,184,88]],[16,[196,204,120]],[32,[200,168,104]],[55,[160,126,96]],[80,[200,196,190]],[95,[250,250,252]]];
 function topoCol(h){ if(h<TOPO[0][0]) return TOPO[0][1]; for(let i=0;i<TOPO.length-1;i++){ const a=TOPO[i], b=TOPO[i+1]; if(h>=a[0]&&h<b[0]){ const t=(h-a[0])/(b[0]-a[0]); return [a[1][0]+(b[1][0]-a[1][0])*t,a[1][1]+(b[1][1]-a[1][1])*t,a[1][2]+(b[1][2]-a[1][2])*t]; } } return TOPO[TOPO.length-1][1]; }
 // ---- one chunk -> 16×16 px (one pixel per 1 m block column): day, topo and the glowing blocks
-function jmBuild(ch){ const N=CBW, SL=CS*CS, G=ch.g, NONE=-32768, gc=ch.gc&&ch.deepReady?ch.gc:null;
+// (00.01.34) a chunk's map is built a row at a time (a mountain chunk took up to 100 ms in one go: a hitch while flying)
+function jmBuild(ch){ const it=jmBuildGen(ch); let r; while(!(r=it.next()).done); return r.value; }
+function* jmBuildGen(ch){ const N=CBW, SL=CS*CS, G=ch.g, NONE=-32768, gc=ch.gc&&ch.deepReady?ch.gc:null;
   const hs=new Int16Array(N*N).fill(NONE), gs=new Int16Array(N*N).fill(NONE), ms=new Uint16Array(N*N), ws=new Int16Array(N*N).fill(-1), glows=[];
   const cnt=new Map(); let topY=-1; for(const b of ch.b) if(b&&!b.px){ const t=b.y+(b.sy||b.s)-1; if(t>topY) topY=t; } topY=Math.min(HC-1,topY);
   // (00.01.20) the top of each metre column, so its scan starts there instead of at the chunk's highest block
   const ctop=new Int16Array(N*N).fill(-1); for(const e of ch.b){ if(!e) continue; const b=e.px?B(e.ref):e; if(!b) continue; const t=Math.min(HC-1,b.y+(b.sy||b.s)-1);
     const X0=Math.max(0,Math.floor((b.x-ch.x0)/5)), X1=Math.min(N-1,Math.floor((b.x+b.s-1-ch.x0)/5)), Z0=Math.max(0,Math.floor((b.z-ch.z0)/5)), Z1=Math.min(N-1,Math.floor((b.z+b.s-1-ch.z0)/5));
     for(let Z=Z0;Z<=Z1;Z++) for(let X=X0;X<=X1;X++){ const q=X+N*Z; if(t>ctop[q]) ctop[q]=t; } }
-  for(let Z=0;Z<N;Z++) for(let X=0;X<N;X++){ const i=X+N*Z; let y=NONE, m=0, gy=NONE, cb=NONE, cbm=0;
+  for(let Z=0;Z<N;Z++){ if(Z) yield; for(let X=0;X<N;X++){ const i=X+N*Z; let y=NONE, m=0, gy=NONE, cb=NONE, cbm=0;
     if(gc) for(let Y=NCY-1;Y>=0;Y--){ const yc=CY_MIN+Y*5; if(yc>=0&&yc<HC){ if(y!==NONE) break; Y=((0-CY_MIN)/5)|0; continue; } const q=gc[cIdx(X,Y,Z)]; if(!q) continue; if(yc>=HC){ if(y===NONE){ y=yc+4; m=q; if(!jmTree(q)){ gy=y; break; } } else if(!jmTree(q)){ gy=yc+4; break; } } else { cb=yc+4; cbm=q; break; } }
     if(y===NONE||gy===NONE){ // the fine 20 cm band: the highest block among the 5×5 cells of this metre
       for(let yy=Math.min(topY,ctop[i]);yy>=0&&gy===NONE;yy--){ cnt.clear(); let hit=0, nt=0;
@@ -8700,7 +8705,7 @@ function jmBuild(ch){ const N=CBW, SL=CS*CS, G=ch.g, NONE=-32768, gc=ch.gc&&ch.d
       if(y===NONE&&cb!==NONE){ y=cb; m=cbm; } if(gy===NONE) gy=y===NONE&&cb!==NONE?cb:y; }
     hs[i]=y; ms[i]=m; gs[i]=gy;
     if(y<WL-1&&y!==NONE){ const gx=ch.x0+X*5+2, gz=ch.z0+Z*5+2; for(let yy=WL-1;yy>Math.max(y,-1);yy--) if(wGet(gx,yy,gz)){ ws[i]=yy; break; } }
-    if(m&&JM.glow.has(baseOf(m))) glows.push(X,Z); }
+    if(m&&JM.glow.has(baseOf(m))) glows.push(X,Z); } }
   const img=new ImageData(N,N*2), d=img.data, OT=N*N*4;
   for(let Z=0;Z<N;Z++) for(let X=0;X<N;X++){ const i=X+N*Z, o=i*4, y=hs[i], m=ms[i], w=ws[i];
     if(y===NONE){ d[o+3]=d[OT+o+3]=255; continue; }
@@ -8747,7 +8752,7 @@ function jmStoreChunk(gcx,gcz,t){ const rx=Math.floor(gcx/RCH), rz=Math.floor(gc
   JM.regDirty.add(r.key); JM.dirty=true; }
 function jmFlush(all){ let n=0; for(const key of [...JM.regDirty]){ const r=JM.regs.get(key); if(r) jmSaveReg(r); else JM.regDirty.delete(key); if(!all&&++n>=6) break; } }
 // ---- world switch
-function jmReset(){ jmFlush(true); JM.wk=jmWK(); JM.sk=jmSK(); JM.regs.clear(); JM.regDirty.clear(); JM.cave.clear(); JM.caveBand=null; JM.paint=null;
+function jmReset(){ JM.job=null;  jmFlush(true); JM.wk=jmWK(); JM.sk=jmSK(); JM.regs.clear(); JM.regDirty.clear(); JM.cave.clear(); JM.caveBand=null; JM.paint=null;
   for(const ch of loaded) ch._jm=-1; jmInitColors();
   try{ JM.wps=JSON.parse(localStorage.getItem('tv-wp-'+JM.wk)||'[]').filter(w=>w&&isFinite(w.x)&&isFinite(w.z)); }catch(e){ JM.wps=[]; }
   try{ JM.local=JSON.parse(localStorage.getItem('tv-claims-'+JM.sk)||'[]').map(c=>jmClean(c.id,c)).filter(Boolean); }catch(e){ JM.local=[]; }
@@ -8757,9 +8762,12 @@ const jmWpSave=()=>{ try{ localStorage.setItem('tv-wp-'+JM.wk,JSON.stringify(JM.
 function jmTick(pd,dt){ if(!started||!CUR||CUR.id==='__menu'||CUR.id==='__char') return;
   if(JM.wk!==jmWK()||JM.sk!==jmSK()) jmReset();
   const t0=performance.now(), budget=busy?2:3; const [pgx,pgz,py]=jmPG(); const pcx=Math.floor((pgx-jmOX())/CHM), pcz=Math.floor((pgz-jmOZ())/CHM);
-  for(let n=0;n<8&&performance.now()-t0<budget;n++){ let ch0=null, best=1e9;
-    for(const ch of loaded){ if(ch._jm===ch.mapV||!ch.mapV||(deepOn()&&!ch.deepReady)) continue; const dd=Math.abs(ch.cx-pcx)+Math.abs(ch.cz-pcz); if(dd<best){ best=dd; ch0=ch; } }
-    if(!ch0) break; ch0._jm=ch0.mapV; try{ const [gx,gz]=jmGC(ch0); jmStoreChunk(gx,gz,jmBuild(ch0)); }catch(e){ console.warn('jm',e); } }
+  for(let n=0;n<8&&performance.now()-t0<budget;n++){
+    if(!JM.job){ let ch0=null, best=1e9;
+      for(const ch of loaded){ if(ch._jm===ch.mapV||!ch.mapV||(deepOn()&&!ch.deepReady)) continue; const dd=Math.abs(ch.cx-pcx)+Math.abs(ch.cz-pcz); if(dd<best){ best=dd; ch0=ch; } }
+      if(!ch0) break; ch0._jm=ch0.mapV; JM.job={ch:ch0,it:jmBuildGen(ch0)}; }
+    const J=JM.job; try{ let r; while(!(r=J.it.next()).done) if(performance.now()-t0>=budget) break;   // a row at a time, within the budget
+      if(r.done){ JM.job=null; if(J.ch.loaded){ const [gx,gz]=jmGC(J.ch); jmStoreChunk(gx,gz,r.value); } } else break; }catch(e){ JM.job=null; console.warn('jm',e); } }
   if(jmMode(mapOpen)==='cave'){ const band=Math.floor(py/C/3); if(band!==JM.caveBand){ JM.caveBand=band; for(const v of JM.cave.values()) v.v=-1; }
     for(const ch of loaded){ if(Math.max(Math.abs(ch.cx-pcx),Math.abs(ch.cz-pcz))>4){ JM.cave.delete(ch); continue; } const e=JM.cave.get(ch); if(e&&e.v===ch.mapV) continue; if(performance.now()-t0>budget+2) break;
       try{ JM.cave.set(ch,{cv:jmBuildCave(ch,Math.floor(py/C)),v:ch.mapV}); JM.dirty=true; }catch(e){} }
@@ -13614,7 +13622,7 @@ function voxGeo(vox,s,yMin,yMax,yShift){ const S=s||[1,1,1]; const pos=[], nor=[
 const projMat=()=>PRJ.mat||(PRJ.mat=new THREE.MeshLambertMaterial({vertexColors:true}));
 // knee / elbow height for a limb built from cubes (same rule as the joints for box limbs)
 function projJoint(vox,s,kind){ let lo=1e9; for(const k of vox.keys()){ const y=pUnkey(k)[1]; if(y<lo) lo=y; } const loM=lo*PU*s[1]; if(-loM<.28) return null; const j=loM*(kind==='leg'?.5:.46); return {j,yv:Math.floor(j/(PU*s[1]))}; }
-function projGeos(type,path,pd,kind){ const key=type+'|'+path+'|'+(kind||'')+'|'+PRJ.ver; let c=PRJ.cache.get(key); if(c) return c;
+function projGeos(type,path,pd,kind){ const key=type+'|'+(pd&&pd.__vox?'look:'+((PROJS[type]||{}).look||''):'')+'|'+path+'|'+(kind||'')+'|'+PRJ.ver; let c=PRJ.cache.get(key); if(c) return c;
   const vox=voxUnpack(pd), s=pd.s||[1,1,1]; c={};
   const J=kind?projJoint(vox,s,kind):null;
   if(J){ c.j=J.j; c.up=voxGeo(vox,s,J.yv,null,0); c.lo=voxGeo(vox,s,null,J.yv-1,J.j); } else c.all=voxGeo(vox,s);
@@ -13999,78 +14007,34 @@ function steveFit(r){ if(!r||!r.root) return r;
 // layered shoulder plates, red arm bands, a red belt with a beige buckle, banded trousers and big black boots. Knees and elbows
 // bend as before. It is built as the
 // «ستيف» project, so «المطور ← المشاريع ← ستيف» still sculpts him cube by cube (a project saved after this replaces it).
-var NINJA_AT=Date.UTC(2026,11,19), _ninja=null;
-var NJ={sk:0xf2bd8a,sk2:0xd9a275,lip:0xc07a55,hr:0x17191d,hr2:0x202329,gl:0x0c0d10,gl2:0x2e3a4a,ar:0x1b2029,ar2:0x232a35,ar3:0x313d4d,ar4:0x46576d,rd:0xc23a2c,rd2:0x952a20,bk:0xcdb894,bk2:0x8f7d5f,gv:0x121418,bt:0x0f1114,sole:0x070809};
-// the character exactly as in the picture, in metres from his feet (front = -z), made of 1 cm cubes. Each piece of him lists its
-// own shapes; every cube gets a slightly different shade (Teardown style: you can see the cubes).
-function njBox(x,y,z,cx,cy,cz,hx,hy,hz,b){ const dx=hx-Math.abs(x-cx), dy=hy-Math.abs(y-cy), dz=hz-Math.abs(z-cz); if(dx<0||dy<0||dz<0) return false; if(!b) return true; return dx+dy>=b&&dx+dz>=b&&dy+dz>=b; }
-const NJ_PARTS={
-  head:{b:[-.37,.37,1.29,2.0,-.33,.33],f:(x,y,z)=>{ const ax=Math.abs(x);
-    // sunglasses (stand 1 cm out of the face), their arms along the sides
-    if(z<-.289&&z>-.302&&y>1.66&&y<1.745&&ax<.275&&(ax>.04||y>1.7&&y<1.73)) return (ax>.06&&ax<.12&&y>1.725)?NJ.gl2:NJ.gl;
-    if(ax>.33&&ax<.343&&y>1.7&&y<1.73&&z>-.3&&z<.06) return NJ.gl;
-    // the beard: in front of the jaw and cheeks, down onto the chest; a small mouth in it
-    if(njBox(x,y,z,0,1.44,-.02,.338,.14,.29,.02)&&y<1.575&&(z<.12)||(ax>.21&&ax<.338&&y<1.655&&y>1.3&&z<.1&&z>-.302)){
-      if(z<-.27&&ax<.055&&y>1.485&&y<1.515) return NJ.lip; if(z>-.302) return NJ.hr+(dHash(x*100|0,y*100|0,z*100|0,31)<.5?0:0x050505); }
-    // hair: a thick cap a little wider than the head, the back and the sides down to the ears, a straight fringe
-    if(njBox(x,y,z,0,1.925,.005,.345,.075,.305,.015)) return NJ.hr;
-    if(njBox(x,y,z,0,1.72,.15,.342,.21,.16,.01)) return NJ.hr;
-    if(ax>.33&&ax<.342&&y>1.74&&z>-.24&&z<.3) return NJ.hr;
-    if(z<-.289&&z>-.302&&y>1.8&&ax<.33) return NJ.hr;
-    // ears and nose
-    if(ax>.33&&ax<.356&&y>1.6&&y<1.69&&z>-.03&&z<.06) return NJ.sk2;
-    if(z<-.289&&z>-.31&&ax<.04&&y>1.58&&y<1.655) return NJ.sk2;
-    if(njBox(x,y,z,0,1.645,0,.33,.33,.29,.02)) return NJ.sk;
-    return -1; }},
-  body:{b:[-.33,.33,.76,1.36,-.22,.22],f:(x,y,z)=>{ const ax=Math.abs(x);
-    if(njBox(x,y,z,0,.895,0,.316,.036,.187,.006)){ if(z<-.18&&ax<.062&&y>.85&&y<.94) return (ax>.045||y<.862||y>.928)?NJ.bk2:NJ.bk; return (y<.866||y>.924)?NJ.rd2:NJ.rd; }   // belt and buckle
-    if(z<-.18&&ax<.062&&y>.84&&y<.95&&z>-.207) return (ax>.045||y<.852||y>.938)?NJ.bk2:NJ.bk;
-    if(njBox(x,y,z,0,1.305,0,.215,.035,.19,.01)) return NJ.ar3;                                                  // collar
-    // two tiers of chest plates over the front, a seam down the middle
-    if(njBox(x,y,z,0,1.215,-.17,.265,.085,.03,.01)) return ax<.008?NJ.ar:(y>1.29?NJ.ar4:NJ.ar3);
-    if(njBox(x,y,z,0,1.06,-.165,.25,.07,.03,.01)) return ax<.008?NJ.ar:(y>1.122?NJ.ar4:NJ.ar3);
-    if(njBox(x,y,z,0,1.13,.165,.255,.15,.03,.01)) return y>1.27?NJ.ar4:NJ.ar3;                                  // back plate
-    if(njBox(x,y,z,0,.82,0,.3,.06,.175,.01)) return (Math.floor((x+1)*16)%2)?NJ.ar2:NJ.ar;                     // the coat's skirt below the belt
-    if(njBox(x,y,z,0,1.06,0,.3,.26,.165,.02)) return NJ.ar2;
-    return -1; }},
-  arm:{b:[-.17,.17,.6,1.38,-.17,.17],f:(x,y,z,s)=>{ const ox=x*s;                                           // x across the arm: + is outwards
-    // the shoulder plate: two layers, the lower one wider and further out
-    if(njBox(ox,y,z,.015,1.3,0,.125,.06,.14,.012)) return y>1.345?NJ.ar4:NJ.ar3;
-    if(njBox(ox,y,z,.03,1.215,0,.13,.04,.15,.01)) return y>1.245?NJ.ar4:NJ.ar3;
-    if(njBox(ox,y,z,0,1.03,0,.103,.035,.103,.004)) return (y<1.0||y>1.058)?NJ.rd2:NJ.rd;                       // red band
-    if(njBox(ox,y,z,0,.86,0,.096,.12,.096,.008)) return NJ.ar2;                                                 // forearm guard
-    if(njBox(ox,y,z,0,.68,-.005,.088,.065,.098,.01)) return (y>.715&&z<-.07)?NJ.ar:NJ.gv;                      // glove, knuckles
-    if(njBox(ox,y,z,0,1.13,0,.09,.2,.09,.006)) return NJ.ar;
-    return -1; }},
-  leg:{b:[-.17,.17,-.01,.82,-.22,.18],f:(x,y,z)=>{
-    if(njBox(x,y,z,0,.43,0,.128,.032,.13,.006)) return y>.452?NJ.ar4:NJ.ar3;                                   // knee band
-    if(njBox(x,y,z,0,.265,0,.122,.025,.124,.005)) return y>.282?NJ.ar4:NJ.ar3;                                 // shin band
-    if(njBox(x,y,z,0,.195,-.01,.128,.022,.135,.005)) return NJ.ar2;                                             // top of the boot
-    if(njBox(x,y,z,0,.095,-.03,.122,.095,.15,.012)) return y<.02?NJ.sole:NJ.bt;                                // boot
-    if(njBox(x,y,z,0,.6,0,.122,.2,.118,.01)) return (Math.abs(z+.118)<.006&&Math.abs(x)<.004)?NJ.ar:NJ.ar2;      // thigh
-    if(njBox(x,y,z,0,.34,0,.108,.1,.108,.006)) return NJ.ar;                                                    // shin
-    return -1; }}};
-function ninjaProj(){ if(_ninja) return _ninja; const md=projBuild('player',true); if(!md||!md.g) return null; md.g.updateMatrixWorld(true);
-  const arms=jArr(md.arms), legs=jArr(md.legs);
+var NINJA_AT=Date.UTC(2026,11,19), _ninja={}, _lookFor=null;
+// (00.01.34) the two looks, cube for cube from the player's reference sheets (chars.js): «المحارب» and «العامل»
+function LOOKS_(){ return [['ninja','المحارب'],['worker','العامل']]; }   // functions (hoisted): the menu can draw them before this line runs
+function curLookOf(o){ return (o&&o.look&&window.BF_CHARS&&BF_CHARS[o.look])?o.look:'ninja'; }
+const curLook=()=>{ const l=_lookFor||(settings&&settings.char&&settings.char.look)||'ninja'; return window.BF_CHARS&&BF_CHARS[l]?l:'ninja'; };
+function lookParts(look){ const D=window.BF_CHARS&&BF_CHARS[look]; if(!D) return null; const pal=D.pal.map(h=>parseInt(h,16)), out={};
+  for(const name in D.parts){ const P=D.parts[name], bin=atob(P.r), [dx,dy,dz]=P.d, [ox,oy,oz]=P.o, L=[]; let n=0;
+    for(let i=0;i<bin.length;i+=3){ const cnt=bin.charCodeAt(i), v=bin.charCodeAt(i+1)|(bin.charCodeAt(i+2)<<8);
+      if(v){ for(let q=n;q<n+cnt;q++){ const x=q%dx, z=((q/dx)|0)%dz, y=(q/(dx*dz))|0; L.push(ox+x,oy+y,oz+z,pal[v-1]); } } n+=cnt; }
+    out[name]=L; } return out; }
+function ninjaProj(){ const look=curLook(); if(_ninja[look]) return _ninja[look]; const md=projBuild('player',true); if(!md||!md.g) return null; md.g.updateMatrixWorld(true);
+  const LP=lookParts(look); if(!LP) return null; const arms=jArr(md.arms), legs=jArr(md.legs);
   const S=.64, cs=PU*S, parts={}, v3=new THREE.Vector3();
-  for(const {g,path} of partsOf(md.g)){ const ai=arms.indexOf(g), li=legs.indexOf(g), r=g===md.head?'head':g===md.torso?'body':ai>=0?'arm':li>=0?'leg':null;
-    if(!r){ parts[path]={__vox:new Map(),s:[1,1,1]}; continue; }
-    const D=NJ_PARTS[r], gp=new THREE.Vector3().setFromMatrixPosition(g.matrixWorld), inv=new THREE.Matrix4().copy(g.matrixWorld).invert();
-    // arms and legs sit where the rig puts them; their shapes are drawn around the joint (sideways) and in metres from the feet (up)
-    const side=r==='arm'||r==='leg'?(gp.x<0?-1:1):1, cx=r==='arm'||r==='leg'?gp.x:0, vox=new Map(), b=D.b;
-    for(let i=Math.floor((b[0]+cx)/cs);i<Math.ceil((b[1]+cx)/cs);i++) for(let j=Math.floor(b[2]/cs);j<Math.ceil(b[3]/cs);j++) for(let k=Math.floor(b[4]/cs);k<Math.ceil(b[5]/cs);k++){
-      const x=(i+.5)*cs, y=(j+.5)*cs, z=(k+.5)*cs, c=D.f(x-cx,y,z,side); if(c==null||c<0) continue;
-      const f=.94+dHash(i,j,k,37)*.12, cc=(Math.min(255,((c>>16)&255)*f)<<16)|(Math.min(255,((c>>8)&255)*f)<<8)|Math.min(255,(c&255)*f);   // each cube its own shade
-      v3.set(x,y,z).applyMatrix4(inv); vox.set(pKey(Math.round(v3.x/cs-.5),Math.round(v3.y/cs-.5),Math.round(v3.z/cs-.5)),cc); }
+  for(const {g,path} of partsOf(md.g)){ const gp=new THREE.Vector3().setFromMatrixPosition(g.matrixWorld), R=gp.x>0?'R':'L';
+    const nm=g===md.head?'head':g===md.torso?'body':arms.includes(g)?'arm'+R:legs.includes(g)?'leg'+R:null, L=nm&&LP[nm];
+    if(!L){ parts[path]={__vox:new Map(),s:[1,1,1]}; continue; }
+    const inv=new THREE.Matrix4().copy(g.matrixWorld).invert(), vox=new Map();
+    for(let i=0;i<L.length;i+=4){ v3.set((L[i]+.5)/100,(L[i+1]+.5)/100,(L[i+2]+.5)/100).applyMatrix4(inv); vox.set(pKey(Math.round(v3.x/cs-.5),Math.round(v3.y/cs-.5),Math.round(v3.z/cs-.5)),L[i+3]); }
     parts[path]={__vox:vox,s:[S,S,S]}; }
-  return _ninja={v:1,type:'player',parts,at:NINJA_AT,ninja:1}; }
+  return _ninja[look]={v:1,type:'player',parts,at:NINJA_AT,ninja:1,look}; }
 { const b=voxUnpack; voxUnpack=function(pd){ if(pd&&pd.__vox) return new Map(pd.__vox); return b.apply(this,arguments); }; }
 function ninjaInstall(){ const sv=PROJS.player; if(sv&&!sv.ninja&&(sv.at||0)>=NINJA_AT) return; Object.defineProperty(PROJS,'player',{get:ninjaProj,enumerable:true,configurable:true}); }
 { const b=projsRefresh; projsRefresh=function(){ const r=b.apply(this,arguments); ninjaInstall(); return r; }; }
 try{ ninjaInstall(); }catch(e){ console.warn('ninja',e); }
 { const base=buildChar; buildChar=function(o){ const r=base.apply(this,arguments);
+    const lf=_lookFor; _lookFor=o&&o.look||null;   // each player in their own look (other players too)
     try{ if(o&&!(o.custom==='vox'&&o.vox&&o.vox.length)&&!(o.custom===true&&o.paint)){ projApply({g:r.root,head:r.head,torso:r.body,legs:[r.legL,r.legR],arms:[r.armL,r.armR]},'player'); } }catch(e){ console.warn('steve',e); }
-    return r; }; }
+    _lookFor=lf; return r; }; }
 // the character was built while the game was starting, before this: build him again at his new size (and the menu's copy too)
 try{ rebuildAvatar(false); }catch(e){ try{ rebuildAvatar(true); }catch(_){} }
 // ================= DUNGEONS: 10 places to raid around the world (+ the Stargate, which is a dungeon too) =================
@@ -18057,10 +18021,10 @@ function lzCanPut(x,y,z,s,sy){ sy=sy||s; if(y<CY_MIN||y+sy>CY_MAX||lzStraddle(y,
     const b=lzAt(xx,yy,zz); if(b){ if(b.k!==1) return null; pl.add(b.id); } }
   return pl; }
 function lzSlot(ch){ if(ch.lzs) return ch.lzs; if(!freeSlots.length) return null; const s=freeSlots.pop(); ch.lzs={lzSlotObj:1,owner:ch,b:[null],slot:s}; slots[s]=ch.lzs; return ch.lzs; }
-function lzHome(ch){ return ch.lz||(ch.lz={occ:new Map(),list:new Set(),sl:Array.from({length:16},()=>new Set()),sm:new Array(16).fill(null),ds:new Set()}); }
+function lzHome(ch){ return ch.lz||(ch.lz={occ:new Map(),list:new Set(),sl:Array.from({length:64},()=>new Set()),sm:new Array(64).fill(null),ds:new Set()}); }
 // a chunk's loose blocks are meshed in 16 parts of 4 × 4 m: a change rebuilds only its part (and the part next to it)
-const lzSec=(ch,x,z)=>Math.min(3,Math.max(0,((x-ch.x0)/20)|0))+4*Math.min(3,Math.max(0,((z-ch.z0)/20)|0));
-function lzAllDirty(ch){ const L=ch.lz; if(!L) return; for(let k=0;k<16;k++) L.ds.add(k); LZD.add(ch); }
+const lzSec=(ch,x,z)=>Math.min(7,Math.max(0,((x-ch.x0)/10)|0))+8*Math.min(7,Math.max(0,((z-ch.z0)/10)|0));   // (00.01.34) 2×2 m parts
+function lzAllDirty(ch){ const L=ch.lz; if(!L) return; for(let k=0;k<64;k++) L.ds.add(k); LZD.add(ch); }
 // mark (or clear) the cells of a loose block in every loaded chunk it covers
 function lzFill(b,on,only){ if(b.gen){ const ch=b.cw; if(!ch.lzD||(only&&only!==ch)) return; for(let yy=b.y;yy<b.y+b.sy;yy++)for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++) lzDset(ch,xx,yy,zz,on?b.lid:0,on?null:b.lid); return; }
   for(let yy=b.y;yy<b.y+b.sy;yy++)for(let zz=b.z;zz<b.z+b.s;zz++)for(let xx=b.x;xx<b.x+b.s;xx++){ const c=chunkAt(xx,zz); if(!c||(only&&c!==only)) continue; const L=lzHome(c), k=lzKey(c,xx,yy,zz);
@@ -18076,12 +18040,12 @@ function lzRemove(b){ const ch=b.cw; if(!genMode) netOpOut(['r',b.x,b.y,b.z]); i
   const md=models.get(b.id); if(md){ scene.remove(md.g); models.delete(b.id); } TORCHES.delete(b); LIGHTB.delete(b); lzDirtyB(b); }
 const LZD=new Set();
 function lzDirtyB(b){ if(!genMode) try{ voxMark(b.x,b.y,b.z,b.s,b.sy); }catch(e){} for(let cz=Math.floor((b.z-1)/CS);cz<=Math.floor((b.z+b.s)/CS);cz++)for(let cx=Math.floor((b.x-1)/CS);cx<=Math.floor((b.x+b.s)/CS);cx++){ if(cx<0||cz<0||cx>=NCW||cz>=NCW) continue; const c=chunkArr[cx*NCW+cz]; if(!c) continue; c.cdirty=true; dirty.add(c);
-    const L=c.lz; if(!L) continue; const a=lzSec(c,b.x-1,b.z-1), e=lzSec(c,b.x+b.s,b.z+b.s); for(let sz=(a/4|0);sz<=(e/4|0);sz++)for(let sx=a%4;sx<=e%4;sx++) L.ds.add(sx+4*sz); LZD.add(c); } }
+    const L=c.lz; if(!L) continue; const a=lzSec(c,b.x-1,b.z-1), e=lzSec(c,b.x+b.s,b.z+b.s); for(let sz=(a/8|0);sz<=(e/8|0);sz++)for(let sx=a%8;sx<=e%8;sx++) L.ds.add(sx+8*sz); LZD.add(c); } }
 const lzGet=(x,y,z)=>{ const b=lzAt(x,y,z); if(b) return b.id; if(y<0||y>=HC) return cGet(x,y,z)!==0?-1:0; return getMeshW(x,y,z); };
 const lzKind=id=>{ const b=B(id); return !b?0:b.sh?3:isLeafM(b.m)?4:b.k; };
 function lzMesh(ch,k){ const L=ch.lz; if(!L) return; const o=L.sm[k]; if(o){ scene.remove(o); o.geometry.dispose(); L.sm[k]=null; } const S=L.sl[k]; if(!S.size||!ch.loaded) return;
   const m=new THREE.Mesh(buildGeo([...S],lzGet,lzKind),blockMat); m.castShadow=m.receiveShadow=true; scene.add(m); L.sm[k]=m; }
-function lzDispose(L){ for(let k=0;k<16;k++){ const o=L.sm[k]; if(o){ scene.remove(o); o.geometry.dispose(); L.sm[k]=null; } } }
+function lzDispose(L){ for(let k=0;k<64;k++){ const o=L.sm[k]; if(o){ scene.remove(o); o.geometry.dispose(); L.sm[k]=null; } } }
 // a few parts each frame (a mountain coming into view never stops the game)
 TICKS.push(()=>{ if(!LZD.size) return; const t0=performance.now();
   while(LZD.size){ let ch=null, bd=1e18; for(const c of LZD){ if(!c.lz||!c.loaded||!c.lz.ds.size){ LZD.delete(c); continue; } const d=(c.x0+CS/2-P.x/C)**2+(c.z0+CS/2-P.z/C)**2; if(d<bd){ bd=d; ch=c; } }   // the nearest first

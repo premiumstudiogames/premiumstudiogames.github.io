@@ -136,10 +136,12 @@ function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQ
   const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => hardExit(G.__pwExitCode || 0), 50)); }
 // The program must really end when the game closes. Ending could hang inside a native add-on's threads (online play), leaving
 // a copy with no window that Premium Games still saw as the game and that held its files, so updates couldn't go in. Online
-// play is shut first, and a small watcher ends this copy by force if it's still there 5 s later.
+// play is shut first; a normal close ends the program at once.
 function hardExit(code) {
-  try { for (const k of Object.keys(require.cache)) if (/node-datachannel/.test(k)) { const m = require.cache[k].exports; if (m && typeof m.cleanup === 'function') { m.cleanup(); break; } } } catch (e) {}
-  if (process.platform === 'win32') try { require('child_process').spawn('cmd.exe', ['/d', '/c', 'ping -n 6 127.0.0.1 >nul & taskkill /F /PID ' + process.pid], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
+  // everything is saved by now. A normal close ends this program on the spot (no helper window, nothing left to hang);
+  // only a restart asked by the game (75) needs its exit code, and it shuts online play first
+  if (code !== 75 && process.platform === 'win32') { try { process.kill(process.pid, 'SIGKILL'); } catch (e) {} }
+  try { for (const k of Object.keys(require.cache || {})) if (/node-datachannel/.test(k)) { const m = require.cache[k].exports; if (m && typeof m.cleanup === 'function') { m.cleanup(); break; } } } catch (e) {}
   process.exit(code); }
 const host = {
   console: pageConsole, log: s => log(s), t0: N.now(), prof: !!process.env.PW_PROF, glDebug: !!process.env.PW_GLDEBUG, version: require(path.join(HERE, 'package.json')).version, cpus: Math.max(2, os.cpus().length), pageUrl: PAGE_URL, dataDir: DATA,

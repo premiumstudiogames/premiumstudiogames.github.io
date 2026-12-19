@@ -27,14 +27,48 @@ protocol.registerSchemesAsPrivileged([{
 
 /* ---------------- paths + registry ---------------- */
 const LOCAL = process.env.LOCALAPPDATA || app.getPath('userData');
-const GAMES_DIR = path.join(LOCAL, 'PremiumStudio', 'games');
+/* (0.0.56) Everything in one folder, like Steam:  %USERPROFILE%\Premium Games\
+     Games\   installed games              Engine\   Premium Engine versions      Console\   the console mode's own system
+     Saves\   each game's saves/settings   Mods\     mods                         Media\Images, Media\Videos   screenshots and clips
+   each with its own icon. What was in the old places (AppData, Pictures, Videos) moves here the first time; a folder that can't
+   move yet (a game holding its files open) is used where it is and moves on a later start. */
+const PG_ROOT = process.env.PREMIUM_GAMES_ROOT || path.join(app.getPath('home'), 'Premium Games');
+let PG_MOVED = false;   // the games moved this start: their desktop icons are made again (their pictures were in the old place)
+function pgMove(oldP, newP) {
+  try { if (!fs.existsSync(oldP)) return newP; fs.mkdirSync(path.dirname(newP), { recursive: true });
+    if (!fs.existsSync(newP)) { fs.renameSync(oldP, newP); PG_MOVED = true; return newP; }
+    let left = 0; for (const f of fs.readdirSync(oldP)) { const a = path.join(oldP, f), b = path.join(newP, f); try { if (!fs.existsSync(b)) fs.renameSync(a, b); else left++; } catch (e) { left++; } }
+    if (!left) try { fs.rmSync(oldP, { recursive: true, force: true }); } catch (e) {}
+    return newP; } catch (e) { return fs.existsSync(newP) ? newP : oldP; } }
+const PGD = (() => { const R = PG_ROOT, P = n => path.join(R, n);
+  if (process.platform !== 'win32') return { games: path.join(LOCAL, 'PremiumStudio', 'games'), engine: path.join(LOCAL, 'PremiumStudio', 'engine'), console: path.join(LOCAL, 'PremiumStudio', 'console'), saves: path.join(app.getPath('appData'), 'PremiumGames'), mods: P('Mods'), images: path.join(app.getPath('pictures'), 'Premium Games'), videos: path.join(app.getPath('videos'), 'Premium Games') };
+  return { games: pgMove(path.join(LOCAL, 'PremiumStudio', 'games'), P('Games')), engine: pgMove(path.join(LOCAL, 'PremiumStudio', 'engine'), P('Engine')),
+    console: pgMove(path.join(LOCAL, 'PremiumStudio', 'console'), P('Console')), saves: pgMove(path.join(app.getPath('appData'), 'PremiumGames'), P('Saves')), mods: P('Mods'),
+    images: pgMove(path.join(app.getPath('pictures'), 'Premium Games'), path.join(R, 'Media', 'Images')), videos: pgMove(path.join(app.getPath('videos'), 'Premium Games'), path.join(R, 'Media', 'Videos')) }; })();
+// every folder with its own picture (desktop.ini + a hidden icon inside it, so it keeps it wherever it's looked at from)
+function pgIcons() { if (process.platform !== 'win32') return;
+  const list = [[PG_ROOT, 'Premium Games'], [PGD.games, 'Games'], [PGD.engine, 'Engine'], [PGD.console, 'Console'], [PGD.saves, 'Saves'], [PGD.mods, 'Mods'], [path.join(PG_ROOT, 'Media'), 'Media'], [PGD.images, 'Images'], [PGD.videos, 'Videos']];
+  const cp = require('child_process');
+  for (const [dir, name] of list) { try {
+    if (!dir.startsWith(PG_ROOT)) continue; fs.mkdirSync(dir, { recursive: true });
+    const src = path.join(__dirname, 'build', 'folders', name + '.ico'), ico = path.join(dir, '.folder.ico'), ini = path.join(dir, 'desktop.ini');
+    const want = `[.ShellClassInfo]\r\nIconResource=.folder.ico,0\r\nIconFile=.folder.ico\r\nIconIndex=0\r\n`;
+    let same = false; try { same = fs.readFileSync(ini, 'utf8') === want && fs.statSync(ico).size === fs.statSync(src).size; } catch (e) {}
+    if (same) continue;
+    for (const f of [ico, ini]) try { cp.execFileSync('attrib', ['-h', '-s', '-r', f], { windowsHide: true, stdio: 'ignore' }); } catch (e) {}
+    fs.copyFileSync(src, ico); fs.writeFileSync(ini, want);
+    cp.execFile('attrib', ['+h', '+s', ico], { windowsHide: true }, () => {}); cp.execFile('attrib', ['+h', '+s', ini], { windowsHide: true }, () => {});
+    cp.execFile('attrib', ['+r', dir], { windowsHide: true }, () => {}); } catch (e) {} } }
+for (const d of Object.values(PGD)) try { fs.mkdirSync(d, { recursive: true }); } catch (e) {}   // every folder is there from the start
+const SAVES_OF = dn => path.join(PGD.saves, dn);   // a game's own saves and settings
+const GAMES_DIR = PGD.games;
 const REG_FILE = path.join(GAMES_DIR, 'installed.json');
 const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id);
 // Console mode is its own system, like a PS5: what is installed from it lives in its own folder and list, shows only in
 // console mode, runs only from it (no desktop or Start-menu icons, nothing in the PC library or the tray) and is removed
 // only from it. Inside the app a console install's key ends in "--console"; the store page always sees plain keys,
 // for the system that is open (fromPage / plainKey).
-const CON_DIR = path.join(LOCAL, 'PremiumStudio', 'console', 'games');
+const CON_DIR = path.join(PGD.console, 'games');
 const CON_REG = path.join(CON_DIR, 'installed.json');
 const CON = '--console';
 const isCon = k => typeof k === 'string' && k.endsWith(CON);
@@ -129,7 +163,7 @@ function writeBfAccount() {
 const PGE_ACCOUNT = { 'blockfall-pge': 'blockfall-3001' };
 function writePgeAccount(game) {
   const dirName = PGE_ACCOUNT[game]; if (!dirName) return;
-  try { const dir = path.join(app.getPath('appData'), 'PremiumGames', dirName), f = path.join(dir, 'premium_account.json');
+  try { const dir = SAVES_OF(dirName), f = path.join(dir, 'premium_account.json');
     if (!currentUser || !currentUser.username) { fs.rmSync(f, { force: true }); return; }
     const o = currentUser.owned || {}; const eds = [...new Set([...(o.blockfall || []), ...(o['blockfall-pge'] || [])])].filter(e => e !== 'dev');
     // developers (the Developer edition) get the game's developer mode
@@ -206,8 +240,8 @@ function renameLegacy() {
   for (const [o, n] of pairs) { try { if (!fs.existsSync(o)) continue;
       if (fs.existsSync(n)) fs.rmSync(o, { force: true });
       else { const d = shell.readShortcutLink(o); shell.writeShortcutLink(n, 'create', Object.assign({}, d, { description: 'Premium Games' })); fs.rmSync(o, { force: true }); } } catch (e) {} }
-  for (const [o, n] of [[path.join(app.getPath('pictures'), 'Premium Studio'), path.join(app.getPath('pictures'), 'Premium Games')],
-                        [path.join(app.getPath('videos'), 'Premium Studio'), path.join(app.getPath('videos'), 'Premium Games')],
+  for (const [o, n] of [[path.join(app.getPath('pictures'), 'Premium Studio'), PGD.images],
+                        [path.join(app.getPath('videos'), 'Premium Studio'), PGD.videos],
                         [path.join(menu, 'Premium Studio'), path.join(menu, 'Premium Games')]]) {
     try { if (!fs.existsSync(o)) continue; if (!fs.existsSync(n)) { fs.renameSync(o, n); continue; }
       for (const f of fs.readdirSync(o)) { const a = path.join(o, f), b = path.join(n, f); if (!fs.existsSync(b)) fs.renameSync(a, b); }
@@ -384,9 +418,9 @@ async function stopGame(key) {
   }
   const ad = pgeAdopted.get(key);
   if (ad && process.platform === 'win32') { if (stopping.has(key)) return; stopping.add(key); runningChanged();
-    const wins = (await exeProcs(ad.image)).filter(p => p.win); for (const p of wins) await killPid(p.pid, false);
-    for (let i = 0; i < 6 && await exeRunning(ad.image); i++) await new Promise(r => setTimeout(r, 1000));
-    for (const p of await exeProcs(ad.image)) if (p.win || wins.some(w => w.pid === p.pid)) await killPid(p.pid, true);   // still there: closed by force
+    const wins = (await exeProcs(ad.image, ad.dir)).filter(p => p.win); for (const p of wins) await killPid(p.pid, false);
+    for (let i = 0; i < 6 && await exeRunning(ad.image, ad.dir); i++) await new Promise(r => setTimeout(r, 1000));
+    for (const p of await exeProcs(ad.image, ad.dir)) if (p.win || wins.some(w => w.pid === p.pid)) await killPid(p.pid, true);   // still there: closed by force
     clearInterval(ad.t); pgeAdopted.delete(key); stopping.delete(key); markStopped(key); return; }
   const w = gameWins.get(key);
   if (w && !w.isDestroyed()) { const r = running.get(key); if (r) r.closing = true; runningChanged(); await closeWebGame(key); } else markStopped(key);
@@ -439,7 +473,7 @@ function openExternal(url) { if (consoleOn) return; if (/^https?:\/\//.test(url)
 
 // Before starting a game that updates from its own manifest, pull the newest version (like the game's standalone app does).
 /* ---------------- screenshots (F12) and the in-game overlay (Shift+Tab), like Steam ---------------- */
-const SHOTS = () => path.join(app.getPath('pictures'), 'Premium Games');
+const SHOTS = () => PGD.images;
 const gameFolder = key => { const g = readReg()[key] || {}; return String(g.base || g.name || key).replace(/[\\/:*?"<>|]/g, '').trim() || 'Game'; };
 async function screenshot(key) {
   try {
@@ -498,7 +532,7 @@ ipcMain.handle('ps:openShots', guard(async file => { if (consoleOn) throw new Er
 
 // game recording (F9 starts, F9 again saves), like Steam's — saved to Videos\Premium Games\<game>
 let recWin = null, recKey = '', recT = null, recLive = false, recStopAsked = false;
-const CLIPS = () => path.join(app.getPath('videos'), 'Premium Games');
+const CLIPS = () => PGD.videos;
 async function toggleRecord(key) {
   // F9 while the recorder is still starting must stop it right after it starts (not start a second one)
   if (recKey) { if (recLive) { if (recWin && !recWin.isDestroyed()) recWin.webContents.send('rec:stop'); } else recStopAsked = true; return; }
@@ -607,7 +641,7 @@ function closeOverlay() { if (ovWin && !ovWin.isDestroyed()) { const w = gameWin
      users\<uid>\hq.json         per game: the edition and version you picked in its console menu
      users\<uid>\games.json      per game on the console: sessions, minutes, last played, edition, version
      users\<uid>\activity.json   your last 500 events */
-const CS_DIR = path.join(LOCAL, 'PremiumStudio', 'console');
+const CS_DIR = PGD.console;
 const csUser = () => String((currentUser && currentUser.uid) || 'guest').replace(/[^\w-]/g, '').slice(0, 64) || 'guest';
 const CS_FILES = { system: () => path.join(CS_DIR, 'system.json'), lists: () => path.join(CS_DIR, 'users', csUser(), 'lists.json'), hq: () => path.join(CS_DIR, 'users', csUser(), 'hq.json'),
   games: () => path.join(CS_DIR, 'users', csUser(), 'games.json'), activity: () => path.join(CS_DIR, 'users', csUser(), 'activity.json') };
@@ -909,7 +943,7 @@ function launchGame(id, edition, opts) {
 const pgeProcs = new Map();   // install key -> child process
 // a game's server running on this PC (the game starts it in the background; see its desk.js): stop it the way the game does
 async function stopPgeServer(game) {
-  const dn = PGE_ACCOUNT[game]; if (!dn) return; const sd = path.join(app.getPath('appData'), 'PremiumGames', dn, 'server');
+  const dn = PGE_ACCOUNT[game]; if (!dn) return; const sd = path.join(SAVES_OF(dn), 'server');
   let r = null; try { r = JSON.parse(fs.readFileSync(path.join(sd, 'running.json'), 'utf8')); } catch (e) { return; }
   const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
   if (!r || !r.pid || !alive(r.pid)) return;
@@ -949,7 +983,7 @@ function launchPge(id, g) {
   const cm = isCon(id);   // the console's install is the game's console version (controller menus, lighter graphics)
   const exe = path.join(dir, g.entry);
   const child = require('child_process').spawn(exe, [], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false, detached: true,   // its own program: it stays open while Premium Games restarts for its update
-    env: { ...process.env, PREMIUM_GAMES: '1', PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '', PREMIUM_GAMES_VERSION: g.version || '', PREMIUM_GAMES_AUTOUPDATE: g.noAuto ? '0' : '1' } });
+    env: { ...process.env, ...(PGE_ACCOUNT[g.game || plainKey(id)] ? { PW_DATA: SAVES_OF(PGE_ACCOUNT[g.game || plainKey(id)]) } : {}), PREMIUM_GAMES: '1', PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '', PREMIUM_GAMES_VERSION: g.version || '', PREMIUM_GAMES_AUTOUPDATE: g.noAuto ? '0' : '1' } });
   pgeProcs.set(id, child);
   let read = 0;
   const poll = setInterval(() => {   // trophies the game wrote
@@ -1092,7 +1126,7 @@ async function autoUpdateGames() {
     for (const [id, g] of Object.entries(inst)) {
       if (busy.has(id)) continue;
       const m = games[g.game]; if (!m) continue;
-      if (g.type === 'pge' && !running.has(id) && await exeRunning(g.entry)) pgeAdopt(id, g.entry);
+      if (g.type === 'pge' && !running.has(id) && await exeRunning(g.entry, gameDir(id, g))) pgeAdopt(id, g.entry);
       if (running.has(id)) {   // running: a Premium Engine game's update downloads now and goes in when it closes
         if (g.type === 'pge') { try { const j = await fetchJSON(m.dist + 'version.json'); if (j.version && (!g.version || newerVersion(j.version, g.version))) await prepareUpdate(id, m, j); } catch (e) { failed = true; } }
         continue; }
@@ -1168,18 +1202,21 @@ const PREP = new Map();
 // and tried again for ever ("جاري فك الملفات" that never ends). Now the program is looked for by name.
 // Its processes and whether each has a window: the game has one; a copy with none is one of its background servers or a game
 // that closed its window but never ended (those held the files and the update failed for ever).
-function exeProcs(image) { return new Promise(res => { if (process.platform !== 'win32' || !image) return res([]);
+// only copies started from this game's own folder count (the console's copy of the same game is another program)
+function exeProcs(image, dir) { return new Promise(res => { if (process.platform !== 'win32' || !image) return res([]);
   const name = path.basename(image).replace(/\.exe$/i, '').replace(/'/g, "''");
-  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $([int64]$_.MainWindowHandle)" }`],
-    { windowsHide: true, timeout: 15000 }, (e, out) => res(String(out || '').split(/\r?\n/).map(l => l.trim().split(' ')).filter(a => +a[0] > 0).map(a => ({ pid: +a[0], win: +a[1] !== 0 })))); }); }
-async function exeRunning(image) { return (await exeProcs(image)).some(p => p.win); }   // the game is open (a window)
+  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $([int64]$_.MainWindowHandle) $($_.Path)" }`],
+    { windowsHide: true, timeout: 15000 }, (e, out) => { const d = dir ? path.resolve(dir).toLowerCase() + path.sep : null;
+      res(String(out || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => { const a = l.split(' '); return { pid: +a[0], win: +a[1] !== 0, path: a.slice(2).join(' ') }; })
+        .filter(p => p.pid > 0 && (!d || !p.path || p.path.toLowerCase().startsWith(d)))); }); }); }
+async function exeRunning(image, dir) { return (await exeProcs(image, dir)).some(p => p.win); }   // the game is open (a window)
 const killPid = (pid, force) => new Promise(r => require('child_process').execFile('taskkill', force ? ['/F', '/PID', String(pid)] : ['/PID', String(pid)], { windowsHide: true }, () => r()));
 // a game found running that Premium Games didn't start: it is counted as running (and its update waits) until it closes
 const pgeAdopted = new Map();
-function pgeAdopt(id, image) { if (pgeAdopted.has(id) || pgeProcs.has(id)) return; markRunning(id);
+function pgeAdopt(id, image) { if (pgeAdopted.has(id) || pgeProcs.has(id)) return; markRunning(id); const dir = gameDir(id, readReg()[id]);
   const t = setInterval(async () => { if (pgeProcs.has(id)) { clearInterval(t); pgeAdopted.delete(id); return; }
-    if (!(await exeRunning(image))) { clearInterval(t); pgeAdopted.delete(id); markStopped(id); } }, 5000);
-  pgeAdopted.set(id, { t, image }); }
+    if (!(await exeRunning(image, dir))) { clearInterval(t); pgeAdopted.delete(id); markStopped(id); } }, 5000);
+  pgeAdopted.set(id, { t, image, dir }); }
 const nextDir = id => gameDir(id) + '.next', nextMark = id => gameDir(id) + '.next.json';
 async function pgeReady(id, pick) {
   try { const mk = JSON.parse(await fsp.readFile(nextMark(id), 'utf8'));
@@ -1286,7 +1323,7 @@ async function install(id, opts) {
       else { tmpZip = path.join(app.getPath('temp'), `ps-${id}-${Date.now()}.zip`); await pgeFetch(m, pick, tick, tmpZip, stage); tmpZip = null; }
       sendProg({ id, phase: 'extract', received, total: received });
       await stopPgeServer(info.game);
-      const procs = pgeProcs.get(id) ? [] : await exeProcs(pick.exe);
+      const procs = pgeProcs.get(id) ? [] : await exeProcs(pick.exe, gameDir(id));
       for (const p of procs) if (!p.win) await killPid(p.pid, true);   // a copy whose window is gone but never ended: it can't hold the update
       if (procs.some(p => p.win)) {   // open (not started from here): ready now, goes in when it closes
         await fsp.rm(nextDir(id), { recursive: true, force: true }); await fsp.rename(stage, nextDir(id)); stage = null;
@@ -1349,8 +1386,9 @@ async function uninstall(id) {
     try { require('child_process').execSync(`taskkill /IM ${V.image} /F`, { stdio: 'ignore' }); } catch (e) {}
     await fsp.rm(V.dir, { recursive: true, force: true });
     for (const p of [path.join(app.getPath('desktop'), V.name + '.lnk'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', V.name + '.lnk')]) { try { fs.rmSync(p, { force: true }); } catch (e) {} }
-  } else {
-    await fsp.rm(gameDir(id), { recursive: true, force: true });
+  } else {   // a program that just closed can hold its files for a moment: tried again for a few seconds
+    await fsp.rm(gameDir(id), { recursive: true, force: true, maxRetries: 20, retryDelay: 300 });
+    for (const x of [gameDir(id) + '.next', gameDir(id) + '.next.json', gameDir(id) + '.next.tmp']) await fsp.rm(x, { recursive: true, force: true }).catch(() => {});
   }
   if (g && !isCon(id)) removeShortcuts(g);   // the PC's icons belong to the PC's copy
   delete reg[id]; await writeReg(reg);
@@ -1431,8 +1469,8 @@ function guard(fn) {
 //  The console has its own Premium Engine (its console version): installed in the console's storage, its projects there too
 //  (console\engine\home: projects, builds, saves, settings), opened full screen and run with the controller, as a console app.
 const ENGINE_ID = 'premium-engine';
-const CON_ENGINE = path.join(LOCAL, 'PremiumStudio', 'console', 'engine'), CON_ENGINE_HOME = path.join(CON_ENGINE, 'home');
-const ENGINE_DIR_ = con => con ? CON_ENGINE : path.join(LOCAL, 'PremiumStudio', 'engine');
+const CON_ENGINE = path.join(PGD.console, 'engine'), CON_ENGINE_HOME = path.join(CON_ENGINE, 'home');
+const ENGINE_DIR_ = con => con ? CON_ENGINE : PGD.engine;
 const ENGINE_DIR = ENGINE_DIR_(false);
 const ENGINE_REG = con => path.join(ENGINE_DIR_(con), 'engine.json');
 const PROJECTS_DIR = con => con ? path.join(CON_ENGINE_HOME, 'Projects') : path.join(app.getPath('documents'), 'PremiumEngine', 'Projects');
@@ -1579,7 +1617,7 @@ app.whenReady().then(watchProjects);
 
 // free / total space of the drive the games are installed on (console mode: "تخزين الجهاز")
 ipcMain.handle('ps:disk', guard(async () => {
-  let dir = path.join(LOCAL, 'PremiumStudio'); while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  let dir = PG_ROOT; while (!fs.existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
   const st = await fsp.statfs(dir); return { free: st.bavail * st.bsize, total: st.blocks * st.bsize };
 }));
 ipcMain.handle('ps:getInstalled', guard(async () => installedFor(consoleOn)));
@@ -1857,6 +1895,8 @@ if (!app.requestSingleInstanceLock()) {
     migrateBf();
     migrateReg();
     renameLegacy();
+    try { pgIcons(); } catch (e) {}
+    if (PG_MOVED) try { for (const [id, g] of Object.entries(readReg())) if (g && g.type !== 'bf-launcher') makeShortcuts(id, g); } catch (e) {}
     // the store may use the microphone (voice chat) and share a game window (Remote Play); nothing else
     const { session, desktopCapturer } = require('electron');
     session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb((recWin && !recWin.isDestroyed() && wc === recWin.webContents && perm === 'media') || (isTrusted(d && d.requestingUrl) && ['media', 'notifications', 'fullscreen', 'clipboard-sanitized-write'].includes(perm))));
