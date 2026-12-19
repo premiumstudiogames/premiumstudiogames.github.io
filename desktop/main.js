@@ -382,6 +382,9 @@ async function stopGame(key) {
     if (await Promise.race([done.then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]) === false) { try { c.kill('SIGKILL'); } catch (e) {} await Promise.race([done, new Promise(r => setTimeout(r, 3000))]); }
     stopping.delete(key); markStopped(key); return;
   }
+  const ad = pgeAdopted.get(key);
+  if (ad && process.platform === 'win32') { await new Promise(r => require('child_process').execFile('taskkill', ['/IM', path.basename(ad.image)], { windowsHide: true }, () => r()));
+    for (let i = 0; i < 15 && await exeRunning(ad.image); i++) await new Promise(r => setTimeout(r, 1000)); clearInterval(ad.t); pgeAdopted.delete(key); markStopped(key); return; }
   const w = gameWins.get(key);
   if (w && !w.isDestroyed()) { const r = running.get(key); if (r) r.closing = true; runningChanged(); await closeWebGame(key); } else markStopped(key);
 }
@@ -936,7 +939,7 @@ function gameIconSet(id, g, file) {
 const gameIconFile = (id, g) => { const gid = iconGid(id, g); try { const f = fs.readdirSync(ICONS).find(f => f.startsWith(gid + '-') && f.endsWith('.ico')); return f ? path.join(ICONS, f) : null; } catch (e) { return null; } };
 const PGE_EVENTS = id => path.join(app.getPath('userData'), 'events', id + '.txt');
 function launchPge(id, g) {
-  const old = pgeProcs.get(id); if (old && old.exitCode === null) { focusGame(id); if (splashKey === id) closeSplash(); return; }
+  const old = pgeProcs.get(id); if (old && old.exitCode === null || pgeAdopted.has(id)) { focusGame(id); if (splashKey === id) closeSplash(); return; }
   const dir = gameDir(id, g), ev = PGE_EVENTS(id);
   writePgeAccount(g.game || plainKey(id));
   try { fs.mkdirSync(path.dirname(ev), { recursive: true }); fs.writeFileSync(ev, ''); } catch (e) {}
@@ -1086,6 +1089,7 @@ async function autoUpdateGames() {
     for (const [id, g] of Object.entries(inst)) {
       if (busy.has(id)) continue;
       const m = games[g.game]; if (!m) continue;
+      if (g.type === 'pge' && !running.has(id) && await exeRunning(g.entry)) pgeAdopt(id, g.entry);
       if (running.has(id)) {   // running: a Premium Engine game's update downloads now and goes in when it closes
         if (g.type === 'pge' && !g.noAuto) { try { const j = await fetchJSON(m.dist + 'version.json'); if (j.version && (!g.version || newerVersion(j.version, g.version))) await prepareUpdate(id, m, j); } catch (e) { failed = true; } }
         continue; }
@@ -1156,6 +1160,18 @@ async function pgeFetch(m, pick, tick, tmpZip, dir) {
 // Like Steam / Epic: an update that comes out while the game is running downloads and unpacks right away, next to the game
 // (it can't replace files the game is using); the moment the game closes it goes in, in a second, no download then.
 const PREP = new Map();
+// Is a game's program running, whoever started it? Premium Games only knew the games it started itself: after it restarted
+// (its own update) a game that was still open looked closed, its update tried to replace files the game was using, failed,
+// and tried again for ever ("جاري فك الملفات" that never ends). Now the program is looked for by name.
+function exeRunning(image) { return new Promise(res => { if (process.platform !== 'win32' || !image) return res(false);
+  require('child_process').execFile('tasklist', ['/FI', 'IMAGENAME eq ' + path.basename(image), '/NH', '/FO', 'CSV'], { windowsHide: true },
+    (e, out) => res(!e && String(out || '').toLowerCase().includes('"' + path.basename(image).toLowerCase() + '"'))); }); }
+// a game found running that Premium Games didn't start: it is counted as running (and its update waits) until it closes
+const pgeAdopted = new Map();
+function pgeAdopt(id, image) { if (pgeAdopted.has(id) || pgeProcs.has(id)) return; markRunning(id);
+  const t = setInterval(async () => { if (pgeProcs.has(id)) { clearInterval(t); pgeAdopted.delete(id); return; }
+    if (!(await exeRunning(image))) { clearInterval(t); pgeAdopted.delete(id); markStopped(id); } }, 4000);
+  pgeAdopted.set(id, { t, image }); }
 const nextDir = id => gameDir(id) + '.next', nextMark = id => gameDir(id) + '.next.json';
 async function pgeReady(id, pick) {
   try { const mk = JSON.parse(await fsp.readFile(nextMark(id), 'utf8'));
@@ -1261,6 +1277,10 @@ async function install(id, opts) {
       if (ready) { await fsp.rename(ready, stage); received = total; }
       else { tmpZip = path.join(app.getPath('temp'), `ps-${id}-${Date.now()}.zip`); await pgeFetch(m, pick, tick, tmpZip, stage); tmpZip = null; }
       sendProg({ id, phase: 'extract', received, total: received });
+      if (!pgeProcs.get(id) && await exeRunning(pick.exe)) {   // open (not started from here): ready now, goes in when it closes
+        await fsp.rm(nextDir(id), { recursive: true, force: true }); await fsp.rename(stage, nextDir(id)); stage = null;
+        await fsp.writeFile(nextMark(id), JSON.stringify({ version, sha256: pick.sha256, at: Date.now() }));
+        pgeAdopt(id, pick.exe); sendProg({ id, phase: 'clear' }); flash(`تحديث ${m.name} ${version} نزل · يتثبت أول ما تقفل اللعبة`); return; }
       const old = pgeProcs.get(id); if (old) await stopGame(id).catch(() => {});
       await stopPgeServer(info.game);   // a server of this game running in the background holds its files: it saves and stops first
       await swapDir(stage, gameDir(id)); stage = null;
