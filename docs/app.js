@@ -330,7 +330,7 @@ function renderDownloads(light){
   const lim = $("#dlLim"); if (lim) lim.onchange = async () => { try { SETS = await PS.setSettings({limit:+lim.value}); toast("انحفظ حد السرعة"); } catch(e) {} };
 }
 const pct = p => p.total ? Math.min(100, Math.round(p.received / p.total * 100)) : (p.phase === "extract" ? 100 : 0);
-const progText = p => p.phase === "extract" ? "جاري فك الملفات…" : `${mb(p.received||0)} / ${mb(p.total||0)}`;
+const progText = p => p.phase === "extract" ? "جاري فك الملفات…" : `${p.waiting ? "تحديث · يتثبت لما تقفل اللعبة · " : ""}${mb(p.received||0)} / ${mb(p.total||0)}`;
 
 /* the install / play block, Steam style. Every owned edition installs and plays as its own game. */
 const ED_TAG = {demo:"Demo", std:"Standard", gold:"Gold", dev:"المبرمج"};

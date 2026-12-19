@@ -1077,14 +1077,18 @@ async function latestOf(m) {
 // Like Steam: an update of any installed game starts downloading by itself as soon as it's out (checked when the app starts and
 // every few minutes, and again when a game closes); it shows in Downloads while it downloads. A game that's running updates
 // when it closes. BLOCKFALL's own launcher program updates itself (and is brought up to date here too).
-let autoUpdBusy = false, autoUpdAt = 0;
+let autoUpdBusy = false, autoUpdAt = 0, autoRetry = null, autoAgain = false;
 async function autoUpdateGames() {
-  if (autoUpdBusy && Date.now() - autoUpdAt < 30 * 60000) return; autoUpdBusy = true; autoUpdAt = Date.now();
+  // a check asked for while one runs (e.g. a game just closed) runs right after it, instead of being dropped until the next round
+  if (autoUpdBusy && Date.now() - autoUpdAt < 30 * 60000) { autoAgain = true; return; } autoUpdBusy = true; autoUpdAt = Date.now(); autoAgain = false; let failed = false;
   try {
     const man = await fetchManifest(), games = man.games || {}, inst = installedNow(), latest = {};
     for (const [id, g] of Object.entries(inst)) {
-      if (busy.has(id) || running.has(id)) continue;
+      if (busy.has(id)) continue;
       const m = games[g.game]; if (!m) continue;
+      if (running.has(id)) {   // running: a Premium Engine game's update downloads now and goes in when it closes
+        if (g.type === 'pge' && !g.noAuto) { try { const j = await fetchJSON(m.dist + 'version.json'); if (j.version && (!g.version || newerVersion(j.version, g.version))) await prepareUpdate(id, m, j); } catch (e) { failed = true; } }
+        continue; }
       // a renamed game takes its new name (library, icons) without being installed again
       if ((g.type === 'bf-launcher' || g.type === 'pge') && m.name && g.name !== m.name) { try { const reg = readReg(); if (reg[id]) { removeShortcuts(reg[id]); reg[id].name = reg[id].base = m.name; await writeReg(reg); makeShortcuts(id, reg[id]); send('ps:installed-changed', {}); updateTray(); } } catch (e) {} }
       try {
@@ -1093,9 +1097,9 @@ async function autoUpdateGames() {
         if (g.noAuto) continue;   // the player picked a version / turned auto-updates off in the game
         const l = latest[g.game] || (latest[g.game] = await latestOf(m));
         if (l.version && (!g.version || newerVersion(l.version, g.version))) await install(id);
-      } catch (e) { /* offline or a failed download: tried again at the next check */ }
+      } catch (e) { failed = true; }   // offline or a failed download: tried again shortly
     }
-  } catch (e) {} finally { autoUpdBusy = false; }
+  } catch (e) { failed = true; } finally { autoUpdBusy = false; if (autoAgain) { autoAgain = false; setTimeout(autoUpdateGames, 500); } else if (failed) { clearTimeout(autoRetry); autoRetry = setTimeout(autoUpdateGames, 45000); } }
 }
 function startAutoUpdates() { setTimeout(autoUpdateGames, 15000); setInterval(autoUpdateGames, 3 * 60000);
   // and straight away when the computer wakes up, when the internet comes back, and when you come back to the window
@@ -1132,6 +1136,50 @@ async function download(url, onBytes, toFile) {
   } finally { clearTimeout(idle); }
 }
 
+// A Premium Engine game's zip, downloaded, checked and unpacked into dir. Every version's zip has the same name on its CDN,
+// which keeps a copy for minutes: the address carries the version's sha256, so a new version is never served the old zip
+// (that made a fresh update fail as "arrived incomplete" until the CDN let go of the old file).
+async function pgeFetch(m, pick, tick, tmpZip, dir) {
+  const own = !(pick.url && /^https:\/\//.test(pick.url)), url = own ? m.dist + encodeURIComponent(pick.file) + '?v=' + pick.sha256.slice(0, 16) : pick.url;
+  try {
+    await download(url, tick, tmpZip);
+    const h = crypto.createHash('sha256'); await new Promise((res, rej) => fs.createReadStream(tmpZip).on('data', d => h.update(d)).on('end', res).on('error', rej));
+    if (h.digest('hex') !== pick.sha256) throw new Error('الملف وصل ناقص، جرّب مرة ثانية');
+    const raw = dir + '.zip-out';
+    await fsp.rm(raw, { recursive: true, force: true }); await fsp.rm(dir, { recursive: true, force: true });
+    await require('extract-zip')(tmpZip, { dir: raw });
+    const inner = path.join(raw, pick.zipRoot || '');
+    if (!(inner + path.sep).startsWith(raw + path.sep) || !fs.existsSync(path.join(inner, pick.exe))) { await fsp.rm(raw, { recursive: true, force: true }); throw new Error('اللعبة ناقصة في الملف'); }
+    await fsp.rename(inner, dir);
+    await fsp.rm(raw, { recursive: true, force: true });
+  } finally { await fsp.rm(tmpZip, { force: true }).catch(() => {}); } }
+// Like Steam / Epic: an update that comes out while the game is running downloads and unpacks right away, next to the game
+// (it can't replace files the game is using); the moment the game closes it goes in, in a second, no download then.
+const PREP = new Map();
+const nextDir = id => gameDir(id) + '.next', nextMark = id => gameDir(id) + '.next.json';
+async function pgeReady(id, pick) {
+  try { const mk = JSON.parse(await fsp.readFile(nextMark(id), 'utf8'));
+    if (mk.sha256 === pick.sha256 && fs.existsSync(path.join(nextDir(id), pick.exe))) { await fsp.rm(nextMark(id), { force: true }); return nextDir(id); } } catch (e) {}
+  await fsp.rm(nextDir(id), { recursive: true, force: true }).catch(() => {}); await fsp.rm(nextMark(id), { force: true }).catch(() => {}); return null; }
+function prepareUpdate(id, m, j) {
+  if (PREP.has(id) || busy.has(id)) return PREP.get(id);
+  const pick = isCon(id) && j.console ? j.console : j;
+  const p = (async () => {
+    try { const mk = JSON.parse(await fsp.readFile(nextMark(id), 'utf8')); if (mk.sha256 === pick.sha256 && fs.existsSync(path.join(nextDir(id), pick.exe))) return; } catch (e) {}
+    let received = 0, last = 0; const total = +pick.size || 0, name = (readReg()[id] || {}).name || id;
+    const tick = n => { received += n; const now = Date.now(); if (now - last > 150) { last = now; sendProg({ id, phase: 'download', received, total: total || received, waiting: true }); } };
+    sendProg({ id, phase: 'download', received: 0, total, waiting: true });
+    try {
+      const tmp = nextDir(id) + '.tmp';
+      await fsp.mkdir(path.dirname(tmp), { recursive: true });
+      await pgeFetch(m, pick, tick, path.join(app.getPath('temp'), `ps-${id}-next-${Date.now()}.zip`), tmp);
+      await fsp.rm(nextDir(id), { recursive: true, force: true }); await fsp.rename(tmp, nextDir(id));
+      await fsp.writeFile(nextMark(id), JSON.stringify({ version: j.version, sha256: pick.sha256, at: Date.now() }));
+      sendProg({ id, phase: 'clear' });
+      flash(`تحديث ${name} ${j.version} نزل · يتثبت أول ما تقفل اللعبة`);
+    } catch (e) { sendProg({ id, phase: 'clear' }); throw e; }
+  })().finally(() => PREP.delete(id));
+  PREP.set(id, p); return p; }
 async function install(id, opts) {
   opts = opts || {}; id = bfKey(id);
   if (!validId(id)) throw new Error('لعبة غير معروفة');
@@ -1207,18 +1255,11 @@ async function install(id, opts) {
       stage = gameDir(id) + '.new';
       await fsp.mkdir(path.dirname(stage), { recursive: true });
       await fsp.rm(stage, { recursive: true, force: true });
-      tmpZip = path.join(app.getPath('temp'), `ps-${id}-${Date.now()}.zip`);
-      await download(pick.url && /^https:\/\//.test(pick.url) ? pick.url : m.dist + encodeURIComponent(pick.file), tick, tmpZip);
-      const h = crypto.createHash('sha256'); await new Promise((res, rej) => fs.createReadStream(tmpZip).on('data', d => h.update(d)).on('end', res).on('error', rej));
-      if (h.digest('hex') !== pick.sha256) throw new Error('الملف وصل ناقص، جرّب مرة ثانية');
-      const raw = stage + '.zip-out';
-      await fsp.rm(raw, { recursive: true, force: true });
-      await require('extract-zip')(tmpZip, { dir: raw });
-      await fsp.rm(tmpZip, { force: true }).catch(() => {}); tmpZip = null;
-      const inner = path.join(raw, pick.zipRoot || '');
-      if (!(inner + path.sep).startsWith(raw + path.sep) || !fs.existsSync(path.join(inner, pick.exe))) { await fsp.rm(raw, { recursive: true, force: true }); throw new Error('اللعبة ناقصة في الملف'); }
-      await fsp.rename(inner, stage);
-      await fsp.rm(raw, { recursive: true, force: true });
+      // an update that came out while the game was running was already downloaded and unpacked then: it only goes in now
+      if (PREP.has(id)) await PREP.get(id).catch(() => {});
+      const ready = await pgeReady(id, pick);
+      if (ready) { await fsp.rename(ready, stage); received = total; }
+      else { tmpZip = path.join(app.getPath('temp'), `ps-${id}-${Date.now()}.zip`); await pgeFetch(m, pick, tick, tmpZip, stage); tmpZip = null; }
       sendProg({ id, phase: 'extract', received, total: received });
       const old = pgeProcs.get(id); if (old) await stopGame(id).catch(() => {});
       await stopPgeServer(info.game);   // a server of this game running in the background holds its files: it saves and stops first
