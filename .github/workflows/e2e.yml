@@ -71,14 +71,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download v0.0.58 -R ${{ github.repository }} -p PremiumStudioSetup.exe -D old
-          Start-Process old\PremiumStudioSetup.exe -ArgumentList '/S' -Wait; Start-Sleep 3
+          Get-ChildItem old | % { "$($_.FullName) $($_.Length)" }
+          $p = Start-Process (Resolve-Path old\PremiumStudioSetup.exe) -ArgumentList '/S' -Wait -PassThru; "old setup exit $($p.ExitCode)"; Start-Sleep 3
+          Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | % { "$($_.DisplayName) | $($_.InstallLocation) | $($_.UninstallString)" }
           function WaitFor($p) { for ($i = 0; $i -lt 60 -and -not (Test-Path $p); $i++) { Start-Sleep 1 }; Test-Path $p }
           $oldDir = "$env:LOCALAPPDATA\Programs\premium-studio"
           if (-not (WaitFor "$oldDir\Premium Studio.exe")) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 -Filter *.exe | % FullName; throw "the old version did not install where expected" }
           "old: $oldDir"
           New-Item -ItemType Directory -Force "$env:ProgramFiles\Premium Games\Games" | Out-Null
           Set-Content "$env:ProgramFiles\Premium Games\Games\keep.txt" "a game"
-          Start-Process desktop\dist\PremiumStudioSetup.exe -ArgumentList '/S' -Wait; Start-Sleep 3
+          $p = Start-Process (Resolve-Path desktop\dist\PremiumStudioSetup.exe) -ArgumentList '/S' -Wait -PassThru; "new setup exit $($p.ExitCode)"; Start-Sleep 3
           $new = "$env:ProgramFiles\Premium Games\App\Premium Studio.exe"
           if (-not (WaitFor $new)) { Get-ChildItem "$env:ProgramFiles\Premium Games" -Recurse -Depth 1 | % FullName; Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 -Filter *.exe | % FullName; throw "not installed in Program Files" }
           Start-Sleep 5
@@ -90,6 +92,6 @@ jobs:
           "uninstall: $($u.UninstallString)"
           if ($u.UninstallString -notlike "*Program Files\Premium Games\App*") { throw "uninstall entry points elsewhere" }
           # an update (same installer again) stays there
-          Start-Process desktop\dist\PremiumStudioSetup.exe -ArgumentList '/S','--updated' -Wait; Start-Sleep 3
+          Start-Process (Resolve-Path desktop\dist\PremiumStudioSetup.exe) -ArgumentList '/S','--updated' -Wait; Start-Sleep 3
           Start-Sleep 10; if (-not (WaitFor $new)) { throw "an update left Program Files" }
           "ok"
