@@ -1386,8 +1386,9 @@ async function uninstall(id) {
     try { require('child_process').execSync(`taskkill /IM ${V.image} /F`, { stdio: 'ignore' }); } catch (e) {}
     await fsp.rm(V.dir, { recursive: true, force: true });
     for (const p of [path.join(app.getPath('desktop'), V.name + '.lnk'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', V.name + '.lnk')]) { try { fs.rmSync(p, { force: true }); } catch (e) {} }
-  } else {
-    await fsp.rm(gameDir(id), { recursive: true, force: true });
+  } else {   // a program that just closed can hold its files for a moment: tried again for a few seconds
+    await fsp.rm(gameDir(id), { recursive: true, force: true, maxRetries: 20, retryDelay: 300 });
+    for (const x of [gameDir(id) + '.next', gameDir(id) + '.next.json', gameDir(id) + '.next.tmp']) await fsp.rm(x, { recursive: true, force: true }).catch(() => {});
   }
   if (g && !isCon(id)) removeShortcuts(g);   // the PC's icons belong to the PC's copy
   delete reg[id]; await writeReg(reg);
