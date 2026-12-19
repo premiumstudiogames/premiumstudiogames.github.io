@@ -59,7 +59,7 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++) { if (!std::strcmp(argv[i], "--console")) console = true; if (!std::strcmp(argv[i], "--home") && i + 1 < argc) pge::setDocumentsDir(argv[i + 1]); }
   pge::setConsoleSystem(console);
   pge::AppWindow W; pge::g_quietErrors = !selftest.empty();
-  if (!pge::openWindow(W, "Premium Engine", 1600, 900, selftest.empty() && !console, true, console)) return 1;   // the console version fills the screen
+  if (!pge::openWindow(W, "Premium Engine 1", 1600, 900, selftest.empty() && !console, true, console)) return 1;   // the console version fills the screen
   if (console) ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
   int code = 0;
   {

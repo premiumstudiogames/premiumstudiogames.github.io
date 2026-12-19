@@ -32,7 +32,22 @@ const LOCAL = process.env.LOCALAPPDATA || app.getPath('userData');
      Saves\   each game's saves/settings   Mods\     mods                         Media\Images, Media\Videos   screenshots and clips
    each with its own icon. What was in the old places (AppData, Pictures, Videos) moves here the first time; a folder that can't
    move yet (a game holding its files open) is used where it is and moves on a later start. */
-const PG_ROOT = process.env.PREMIUM_GAMES_ROOT || path.join(app.getPath('home'), 'Premium Games');
+// (0.0.57) like Steam: C:\Program Files\Premium Games. Windows asks once (like Steam's installer) to make the folder and let
+// the PC's users write in it, so games install and update without asking again. Said no: the user's own folder, asked again in a week.
+const HOME_ROOT = path.join(app.getPath('home'), 'Premium Games'), PF_ROOT = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Premium Games');
+function canWrite(d) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.pg-w' + process.pid); fs.writeFileSync(t, ''); fs.rmSync(t, { force: true }); return true; } catch (e) { return false; } }
+function pickRoot() {
+  if (process.env.PREMIUM_GAMES_ROOT) return process.env.PREMIUM_GAMES_ROOT; if (process.platform !== 'win32') return HOME_ROOT;
+  if (canWrite(PF_ROOT)) return PF_ROOT;
+  const mark = path.join(app.getPath('userData'), 'pf-asked.json'); let asked = null; try { asked = JSON.parse(fs.readFileSync(mark, 'utf8')); } catch (e) {}
+  if (!asked || Date.now() - asked.at > 7 * 86400000) {
+    try { fs.mkdirSync(path.dirname(mark), { recursive: true }); fs.writeFileSync(mark, JSON.stringify({ at: Date.now() })); } catch (e) {}
+    const inner = `$d='${PF_ROOT.replace(/'/g, "''")}'; New-Item -ItemType Directory -Force -Path $d | Out-Null; icacls $d /grant '*S-1-5-32-545:(OI)(CI)M' /C | Out-Null`;
+    const enc = Buffer.from(inner, 'utf16le').toString('base64');
+    try { require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${enc}'`], { windowsHide: true, stdio: 'ignore', timeout: 180000 }); } catch (e) {}
+    if (canWrite(PF_ROOT)) return PF_ROOT; }
+  return HOME_ROOT; }
+const PG_ROOT = pickRoot();
 let PG_MOVED = false;   // the games moved this start: their desktop icons are made again (their pictures were in the old place)
 function pgMove(oldP, newP) {
   try { if (!fs.existsSync(oldP)) return newP; fs.mkdirSync(path.dirname(newP), { recursive: true });
@@ -42,9 +57,16 @@ function pgMove(oldP, newP) {
     return newP; } catch (e) { return fs.existsSync(newP) ? newP : oldP; } }
 const PGD = (() => { const R = PG_ROOT, P = n => path.join(R, n);
   if (process.platform !== 'win32') return { games: path.join(LOCAL, 'PremiumStudio', 'games'), engine: path.join(LOCAL, 'PremiumStudio', 'engine'), console: path.join(LOCAL, 'PremiumStudio', 'console'), saves: path.join(app.getPath('appData'), 'PremiumGames'), mods: P('Mods'), images: path.join(app.getPath('pictures'), 'Premium Games'), videos: path.join(app.getPath('videos'), 'Premium Games') };
-  return { games: pgMove(path.join(LOCAL, 'PremiumStudio', 'games'), P('Games')), engine: pgMove(path.join(LOCAL, 'PremiumStudio', 'engine'), P('Engine')),
-    console: pgMove(path.join(LOCAL, 'PremiumStudio', 'console'), P('Console')), saves: pgMove(path.join(app.getPath('appData'), 'PremiumGames'), P('Saves')), mods: P('Mods'),
-    images: pgMove(path.join(app.getPath('pictures'), 'Premium Games'), path.join(R, 'Media', 'Images')), videos: pgMove(path.join(app.getPath('videos'), 'Premium Games'), path.join(R, 'Media', 'Videos')) }; })();
+  // a folder comes from where it was last: the user's own «Premium Games» (0.0.56), then the oldest places
+  const H = (...a) => R === HOME_ROOT ? null : path.join(HOME_ROOT, ...a);
+  const place = (target, ...olds) => { let cur = target; for (const o of olds) if (o) { const r = pgMove(o, target); if (r !== target) cur = r; } return cur; };
+  const out = { games: place(P('Games'), H('Games'), path.join(LOCAL, 'PremiumStudio', 'games')), engine: place(P('Engine'), H('Engine'), path.join(LOCAL, 'PremiumStudio', 'engine')),
+    console: place(P('Console'), H('Console'), path.join(LOCAL, 'PremiumStudio', 'console')), saves: place(P('Saves'), H('Saves'), path.join(app.getPath('appData'), 'PremiumGames')), mods: place(P('Mods'), H('Mods')),
+    images: place(path.join(R, 'Media', 'Images'), H('Media', 'Images'), path.join(app.getPath('pictures'), 'Premium Games')), videos: place(path.join(R, 'Media', 'Videos'), H('Media', 'Videos'), path.join(app.getPath('videos'), 'Premium Games')) };
+  // the old folder is gone once nothing of the player's is left in it (only its picture files)
+  if (R !== HOME_ROOT) try { const left = d => { try { return fs.readdirSync(d).filter(f => !/^(desktop\.ini|\.folder\.ico)$/i.test(f)).some(f => { const p = path.join(d, f); return !fs.statSync(p).isDirectory() || left(p); }); } catch (e) { return false; } };
+    if (fs.existsSync(HOME_ROOT) && !left(HOME_ROOT)) { try { require('child_process').execFileSync('attrib', ['-r', '-s', '-h', '/s', '/d', path.join(HOME_ROOT, '*')], { windowsHide: true, stdio: 'ignore' }); } catch (e) {} fs.rmSync(HOME_ROOT, { recursive: true, force: true }); } } catch (e) {}
+  return out; })();
 // every folder with its own picture (desktop.ini + a hidden icon inside it, so it keeps it wherever it's looked at from)
 function pgIcons() { if (process.platform !== 'win32') return;
   const list = [[PG_ROOT, 'Premium Games'], [PGD.games, 'Games'], [PGD.engine, 'Engine'], [PGD.console, 'Console'], [PGD.saves, 'Saves'], [PGD.mods, 'Mods'], [path.join(PG_ROOT, 'Media'), 'Media'], [PGD.images, 'Images'], [PGD.videos, 'Videos']];
@@ -1517,7 +1539,7 @@ async function engineInstall(ver, con) {
     const v = list.versions.find(x => x.version === ver); if (!v) throw new Error('هذي النسخة مو موجودة');
     if (engineRunningVersion(ver, con)) throw new Error('اقفل المحرك أول');
     let received = 0, last = 0; const total = v.size || 0;
-    sendProg({ id: bk, phase: 'download', received: 0, total, name: 'Premium Engine ' + ver });
+    sendProg({ id: bk, phase: 'download', received: 0, total, name: 'Premium Engine 1 · ' + ver });
     tmp = path.join(app.getPath('temp'), `pe-${ver}-${Date.now()}.zip`);
     await download(v.url, n => { received += n; const now = Date.now(); if (now - last > 150) { last = now; sendProg({ id: bk, phase: 'download', received, total: total || received }); } }, tmp);
     sendProg({ id: bk, phase: 'extract', received, total: received });
@@ -1540,15 +1562,15 @@ async function engineInstall(ver, con) {
 // one Desktop / Start menu icon for the newest installed engine
 function makeEngineShortcut(ver) {
   if (process.platform !== 'win32') return;
-  const exe = engineExe(ver), opts = { target: exe, cwd: path.dirname(exe), icon: exe, iconIndex: 0, description: 'Premium Engine ' + ver };
+  const exe = engineExe(ver), opts = { target: exe, cwd: path.dirname(exe), icon: exe, iconIndex: 0, description: 'Premium Engine 1 · ' + ver };
   for (const dir of [app.getPath('desktop'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')]) {
-    try { shell.writeShortcutLink(path.join(dir, 'Premium Engine.lnk'), fs.existsSync(path.join(dir, 'Premium Engine.lnk')) ? 'replace' : 'create', opts); } catch (e) {}
+    try { shell.writeShortcutLink(path.join(dir, 'Premium Engine 1.lnk'), fs.existsSync(path.join(dir, 'Premium Engine 1.lnk')) ? 'replace' : 'create', opts); } catch (e) {}
   }
 }
 function removeEngineShortcutsIfTarget(ver) {
   if (process.platform !== 'win32') return;
   for (const dir of [app.getPath('desktop'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')]) {
-    const l = path.join(dir, 'Premium Engine.lnk');
+    const l = path.join(dir, 'Premium Engine 1.lnk');
     try { const real = f => { try { return fs.realpathSync.native(f).toLowerCase(); } catch (e) { return path.resolve(f).toLowerCase(); } };   // long names (no RUNNER~1)
       if (real(shell.readShortcutLink(l).target) === real(engineExe(ver))) fs.rmSync(l, { force: true }); } catch (e) {}
   }
@@ -1563,7 +1585,7 @@ function engineLaunch(ver, args, project, con) {
     const child = spawn(exe, ['--console', '--home', CON_ENGINE_HOME, ...args], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false });
     child.on('error', e => { child.spawnError = String(e && e.message || e); });
     pgeProcs.set(ENG_KEY, child); engineRunning.set(child.pid, { version: ver, project: project || '', con: true });
-    markRunning(ENG_KEY, { name: 'Premium Engine', game: ENGINE_ID }); engineChanged();
+    markRunning(ENG_KEY, { name: 'Premium Engine 1', game: ENGINE_ID }); engineChanged();
     child.on('exit', () => { if (pgeProcs.get(ENG_KEY) === child) pgeProcs.delete(ENG_KEY); engineRunning.delete(child.pid); markStopped(ENG_KEY); engineChanged(); });
     return true;
   }
@@ -1896,6 +1918,10 @@ if (!app.requestSingleInstanceLock()) {
     migrateReg();
     renameLegacy();
     try { pgIcons(); } catch (e) {}
+    // (0.0.57) the engine is now called «Premium Engine 1»: its icons are renamed (never two)
+    if (process.platform === 'win32') for (const dir of [app.getPath('desktop'), path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')]) {
+      const o = path.join(dir, 'Premium Engine.lnk'), n = path.join(dir, 'Premium Engine 1.lnk');
+      try { if (fs.existsSync(o)) { if (!fs.existsSync(n)) { const d = shell.readShortcutLink(o); shell.writeShortcutLink(n, 'create', Object.assign({}, d, { description: 'Premium Engine 1' })); } fs.rmSync(o, { force: true }); } } catch (e) {} }
     if (PG_MOVED) try { for (const [id, g] of Object.entries(readReg())) if (g && g.type !== 'bf-launcher') makeShortcuts(id, g); } catch (e) {}
     // the store may use the microphone (voice chat) and share a game window (Remote Play); nothing else
     const { session, desktopCapturer } = require('electron');

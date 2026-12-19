@@ -30,10 +30,10 @@ int main(int argc, char** argv) {
   // --size 640x360: the window's size; --low: the lightest settings (a computer without a graphics card)
   int winW = 1280, winH = 720; bool low = false; for (int i = 1; i < argc; i++) { if (std::strcmp(argv[i], "--low") == 0) low = true;
     if (std::strcmp(argv[i], "--size") == 0 && i + 1 < argc) { int a = 0, b = 0; if (std::sscanf(argv[i + 1], "%dx%d", &a, &b) == 2 && a >= 160 && b >= 90) { winW = a; winH = b; } } }
-  AppWindow W; if (!openWindow(W, "Premium Engine", winW, winH, false, false)) { progress("no window / OpenGL"); return 1; }
+  AppWindow W; if (!openWindow(W, "Premium Engine 1", winW, winH, false, false)) { progress("no window / OpenGL"); return 1; }
   { auto gs = (const unsigned char* (*)(unsigned))SDL_GL_GetProcAddress("glGetString"); progress(std::string("window, OpenGL ") + (gs && gs(0x1F02) ? (const char*)gs(0x1F02) : "?") + " " + (gs && gs(0x1F01) ? (const char*)gs(0x1F01) : "")); }
   if (!loadProjectFile(file, P, &err)) {
-    showError("Premium Engine", "This game's data is missing or damaged.\n\n" + err, W.win); closeWindow(W); return 1; }
+    showError("Premium Engine 1", "This game's data is missing or damaged.\n\n" + err, W.win); closeWindow(W); return 1; }
   SDL_SetWindowTitle(W.win, P.name.c_str());
   if (!windowed) SDL_SetWindowFullscreen(W.win, SDL_WINDOW_FULLSCREEN_DESKTOP);
   Renderer R; R.init(); progress("renderer ready");

@@ -315,7 +315,7 @@ app.whenReady().then(async () => {
     // ---- Premium Engine from Premium Games (like Epic Games Launcher with Unreal)
     const engAlive = () => require('child_process').execSync('tasklist /FI "IMAGENAME eq PremiumEngine.exe" /NH').toString().includes('PremiumEngine.exe');
     const killEng = () => { try { require('child_process').execSync('taskkill /IM PremiumEngine.exe /F', { stdio: 'ignore' }); } catch (e) {} };
-    const projDir = path.join(app.getPath('documents'), 'PremiumEngine', 'Projects', 'E2E_Game'), engLnk = path.join(desk, 'Premium Engine.lnk');
+    const projDir = path.join(app.getPath('documents'), 'PremiumEngine', 'Projects', 'E2E_Game'), engLnk = path.join(desk, 'Premium Engine 1.lnk');
     fs.rmSync(projDir, { recursive: true, force: true });
     let es = await call('eng:status');
     ok('engine: versions listed', !!es.latest && es.available.length > 0 && es.installed.length === 0, es.latest);
@@ -364,7 +364,7 @@ app.whenReady().then(async () => {
       T.padLine('home 1 ' + ch().pid); await sleep(150); T.padLine('home 0');
       const ccOpen = () => BrowserWindow.getAllWindows().find(w => !w.isDestroyed() && /cc\.html$/.test(w.webContents.getURL()) && w.isVisible());
       ok('console engine: Home opens the Control Center over it', await waitFor(ccOpen, 8000));
-      const ecd = await call('cc:data'); ok('console engine: the Control Center knows it', ecd && ecd.key === ckey && ecd.name === 'Premium Engine', ecd && ecd.key);
+      const ecd = await call('cc:data'); ok('console engine: the Control Center knows it', ecd && ecd.key === ckey && ecd.name === 'Premium Engine 1', ecd && ecd.key);
       await sleep(600); T.padLine('home 1 ' + process.pid); await sleep(150); T.padLine('home 0');
       ok('console engine: Home again goes back to it', await waitFor(() => !ccOpen(), 6000));
       let busyC = false; try { await call('eng:uninstall', ces.latest); } catch (e) { busyC = true; }
