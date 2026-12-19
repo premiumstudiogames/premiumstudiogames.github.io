@@ -71,7 +71,7 @@ app.whenReady().then(async () => {
     const gw = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith('psgame'));
     if (gw) { gw.focus(); gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F12' }); }
     const shotDir = PGR('Media', 'Images');
-    ok('F12 saves a screenshot', await waitFor(() => { try { return fs.readdirSync(shotDir).some(d => fs.readdirSync(path.join(shotDir, d)).some(f => f.endsWith('.png'))); } catch (e) { return false; } }, 10000));
+    ok('F12 saves a screenshot', await waitFor(() => { try { return fs.readdirSync(shotDir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).some(d => fs.readdirSync(path.join(shotDir, d)).some(f => f.endsWith('.png'))); } catch (e) { return false; } }, 10000));
     if (gw) gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: ['shift'] });
     ok('Shift+Tab opens the overlay', await waitFor(() => BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.webContents.getURL().startsWith('data:') && w.isVisible() && /%D8%A7%D9%84%D8%A5%D9%86%D8%AC%D8%A7%D8%B2%D8%A7%D8%AA|التروفيات/.test(decodeURIComponent(w.webContents.getURL()).slice(0, 20000))), 10000));
     if (gw) gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: ['shift'] });
@@ -90,7 +90,7 @@ app.whenReady().then(async () => {
     await waitFor(() => recLog.some(l => l.startsWith('rec:started')), 15000); await sleep(4000);   // record 4 s once the recorder runs
     if (gw) gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F9' });
     const clipDir = PGR('Media', 'Videos');
-    ok('F9 records a clip', await waitFor(() => { try { return fs.readdirSync(clipDir).some(d => fs.readdirSync(path.join(clipDir, d)).some(f => f.endsWith('.webm') && fs.statSync(path.join(clipDir, d, f)).size > 1000)); } catch (e) { return false; } }, 15000), recLog.join(' | ') + ' · gw=' + !!gw);
+    ok('F9 records a clip', await waitFor(() => { try { return fs.readdirSync(clipDir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).some(d => fs.readdirSync(path.join(clipDir, d)).some(f => f.endsWith('.webm') && fs.statSync(path.join(clipDir, d, f)).size > 1000)); } catch (e) { return false; } }, 15000), recLog.join(' | ') + ' · gw=' + !!gw);
     await call('ps:stop', 'last-recording--std');
     ok('horror game closes', await waitFor(async () => !(await call('ps:getRunning'))['last-recording--std'], 20000));
     // ---- console mode with a game running (like a PS5): full screen, no launcher window, Home = Control Center over the game
@@ -241,7 +241,7 @@ app.whenReady().then(async () => {
       ok('console system: no icon on the desktop or the Start menu', lnks() === lnk0, lnks());
       await call('ps:launch', key);
       const alive = (k = ckey) => { const c = T.pgeProc(k); return !!c && c.exitCode === null; };
-      ok('engine game: runs from the console (the console\'s copy)', await waitFor(() => alive(), 15000) && !!(await call('ps:getRunning'))[key] && !T.pgeProc(key) && /[\\/]console[\\/]games[\\/]/.test(T.pgeProc(ckey).spawnfile || ''), T.pgeProc(ckey) && T.pgeProc(ckey).spawnfile);
+      ok('engine game: runs from the console (the console\'s copy)', await waitFor(() => alive(), 15000) && !!(await call('ps:getRunning'))[key] && !T.pgeProc(key) && /[\\/]console[\\/]games[\\/]/i.test(T.pgeProc(ckey).spawnfile || ''), T.pgeProc(ckey) && T.pgeProc(ckey).spawnfile);
       await sleep(8000);
       ok('engine game: still running after 8 s (the world loads)', alive());
       try { fs.mkdirSync(path.join(__dirname, 'shots'), { recursive: true }); const img = await require('electron').desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1280, height: 720 } }); if (img[0]) fs.writeFileSync(path.join(__dirname, 'shots', 'engine-game.png'), img[0].thumbnail.toPNG()); } catch (e) {}
@@ -301,11 +301,11 @@ app.whenReady().then(async () => {
           await call('ps:setConsole', true); await call('ps:install', key);
           ok('engine game, two versions: the console installs the console version', fs.existsSync(path.join(cdir, vj.exe)) && fs.existsSync(path.join(cdir, 'console.json')));
           await call('ps:launch', key);
-          ok('engine game, two versions: the console runs the console version', await waitFor(() => alive(), 15000) && /[\\/]console[\\/]games[\\/]/.test(T.pgeProc(ckey).spawnfile || ''), T.pgeProc(ckey) && T.pgeProc(ckey).spawnfile);
+          ok('engine game, two versions: the console runs the console version', await waitFor(() => alive(), 15000) && /[\\/]console[\\/]games[\\/]/i.test(T.pgeProc(ckey).spawnfile || ''), T.pgeProc(ckey) && T.pgeProc(ckey).spawnfile);
           await call('ps:stop', key); await waitFor(() => !alive(), 30000);
           await call('ps:uninstall', key); await call('ps:setConsole', false);
           await call('ps:launch', key);
-          ok('engine game, two versions: the PC runs the PC version', await waitFor(() => alive(key), 15000) && !/[\\/]console[\\/]/.test(T.pgeProc(key).spawnfile || ''), T.pgeProc(key) && T.pgeProc(key).spawnfile);
+          ok('engine game, two versions: the PC runs the PC version', await waitFor(() => alive(key), 15000) && !/[\\/]console[\\/]/i.test(T.pgeProc(key).spawnfile || ''), T.pgeProc(key) && T.pgeProc(key).spawnfile);
           await call('ps:stop', key); await waitFor(() => !alive(key), 30000);
           await call('ps:uninstall', key);
           ok('engine game, two versions: each removed from its own system', !fs.existsSync(gdir) && !fs.existsSync(cdir));
@@ -381,7 +381,7 @@ app.whenReady().then(async () => {
     }
     // ---- the console's media: clips and screenshots shown inside the console (psmedia://)
     {
-      const cd = path.join(app.getPath('videos'), 'Premium Games', 'E2E'); fs.mkdirSync(cd, { recursive: true });
+      const cd = PGR('Media', 'Videos', 'E2E'); fs.mkdirSync(cd, { recursive: true });
       fs.writeFileSync(path.join(cd, '2026-01-01 10.00.00.webm'), Buffer.alloc(100, 7));
       await call('ps:setConsole', true);
       const clips = await call('ps:clips'), c = clips.find(x => x.folder === 'E2E');

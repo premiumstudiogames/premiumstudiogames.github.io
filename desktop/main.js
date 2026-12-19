@@ -59,6 +59,7 @@ function pgIcons() { if (process.platform !== 'win32') return;
     fs.copyFileSync(src, ico); fs.writeFileSync(ini, want);
     cp.execFile('attrib', ['+h', '+s', ico], { windowsHide: true }, () => {}); cp.execFile('attrib', ['+h', '+s', ini], { windowsHide: true }, () => {});
     cp.execFile('attrib', ['+r', dir], { windowsHide: true }, () => {}); } catch (e) {} } }
+for (const d of Object.values(PGD)) try { fs.mkdirSync(d, { recursive: true }); } catch (e) {}   // every folder is there from the start
 const SAVES_OF = dn => path.join(PGD.saves, dn);   // a game's own saves and settings
 const GAMES_DIR = PGD.games;
 const REG_FILE = path.join(GAMES_DIR, 'installed.json');
