@@ -814,7 +814,10 @@ mcI('items','بلورة البوابة',()=>{ clr(); fillP(0x2a0a4a,[16,2,25,12,
   mcB('stone','قاعدة بلورة',sockT(0),sockS(0),null,Object.assign({hard:99},ROCK));
   mcB('stone','قاعدة بلورة مشحونة',sockT(1),sockS(1),null,Object.assign({hard:99},ROCK)); }
 mcI('items','حرشفة تنين',()=>{ clr(); fillP(0x0a080c,[16,3,27,12,24,26,16,30,8,26,5,12]); fillP(0x1e1a24,[16,5,25,12,22,25,16,28,10,25,7,12]); fillP(0x3a3044,[16,5,20,12,16,24,12,12]); px(15,7,rgb(0x6a5a7a),2,4); },{k:9});
-mcI('eggs','بيضة التنين',iSpawnEgg(0x121014,0x9a1a10),{k:9,egg:'z:dragon'});
+mcI('eggs','بيضة التنين',()=>{ clr(); fillP(0x4a3c42,[4,30,8,25,24,25,28,30]); fillP(0x2a1418,[16,2,23,8,26,16,25,24,20,28,12,28,7,24,6,16,9,8]);   // (00.01.30) the dragon's egg, as it is in the world
+  for(const [x,y,c] of [[12,8,0x8a1414],[18,12,0x3a1a20],[10,17,0x8a1414],[20,20,0xb81c1c],[14,22,0x3a1a20],[17,6,0x3a1a20]]) px(x,y,rgb(c),3,3);
+  for(const [x,y] of [[15,9],[16,11],[15,13],[14,15],[15,17],[16,19],[17,21],[12,14],[11,16],[19,15],[20,13]]) px(x,y,rgb(0xff6a12),1,2);
+  for(const [x,y] of [[5,14],[26,13],[7,21],[24,21]]) px(x,y,rgb(0xdccaa6),2,2); px(15,1,rgb(0xdccaa6),2,2); px(9,26,rgb(0xb81c1c),2,3); px(21,26,rgb(0xb81c1c),2,3); },{k:9,egg:'z:dragon'});
 for(const [n,k] of [['مروحة قارب صغيرة',2],['مروحة قارب متوسطة',3],['مروحة قارب كبيرة',4]]) mcI('items',n,()=>{ clr(); px(14,4,rgb(0x5a5e66),4,10); for(let i=0;i<k;i++){ const a=i*Math.PI*2/k-Math.PI/2, L=5+k*2; fillP(0xc8963a,[18,18,18+Math.cos(a-.35)*L,18+Math.sin(a-.35)*L,18+Math.cos(a+.25)*L,18+Math.sin(a+.25)*L]); } circ(0x8a6a2a,18,18,3); circ(0xf0c860,17,17,1); },{k:6});
 mcI('items','جير قارب',()=>{ clr(); px(5,6,rgb(0x0e3a4a),22,12); px(6,7,rgb(0x1f7a96),20,10); px(6,7,rgb(0x5ac0dc),20,2); px(13,17,rgb(0x0e3a4a),7,11); px(14,17,rgb(0x1f7a96),5,10); px(4,9,rgb(0xc8963a),2,6); px(26,9,rgb(0xc8963a),2,6); px(12,27,rgb(0xc8963a),9,3); px(9,10,rgb(0xe8f4f8),3,3); },{k:6});
 mcI('items','محرك نفاث',()=>{ clr(); px(4,10,rgb(0x8a9098),22,12); px(4,10,rgb(0xd0d6de),22,3); px(4,19,rgb(0x5a6068),22,3); px(2,9,rgb(0xe8ecf0),3,14); px(3,11,rgb(0x2a2e34),2,10); px(26,12,rgb(0x2a2e34),3,8); px(28,13,rgb(0xff9a30),2,6); px(12,6,rgb(0x2a2e34),8,4); },{k:2});
@@ -4158,11 +4161,13 @@ function setHeld(){ if(!HELD_ON) return;
   const o=myChar(), MOf=o.mil&&OUTFITS.find(x=>x.id===o.mil), sleeve=MOf?new THREE.Color(MOf.c[0]).getHex():o.outfit===1?0xf3f1ea:o.shirt;
   const add=(par,g,m,x,y,z)=>{ const k=new THREE.Mesh(g,m); k.position.set(x,y,z); k.renderOrder=10; par.add(k); return k; };
   fpArm=new THREE.Group(); fpArm.position.set(.33,-.3,-.5); fpArm.rotation.set(.32,-.28,.08);
-  const sk=o.skin, skD=new THREE.Color(sk).multiplyScalar(.86).getHex();
-  add(fpArm,boxG(.12,.12,.52),fpMat(sk),0,-.01,.28);
-  add(fpArm,boxG(.14,.14,.24),fpMat(sleeve),0,-.01,.6);
+  // (00.01.30) the new look: an armoured sleeve, a red band and a black glove (when the character wears it)
+  const nj=(()=>{ try{ const d=Object.getOwnPropertyDescriptor(PROJS,'player'); return !!(d&&d.get===ninjaProj&&!(o.custom==='vox'&&o.vox&&o.vox.length)&&!(o.custom===true&&o.paint)); }catch(e){ return false; } })();
+  const sk=nj?0x1d232d:o.skin, skD=nj?0x14171c:new THREE.Color(sk).multiplyScalar(.86).getHex();
+  add(fpArm,boxG(.12,.12,.52),fpMat(sk),0,-.01,.28); if(nj) add(fpArm,boxG(.126,.126,.06),fpMat(0xc0392b),0,-.01,.4);
+  add(fpArm,boxG(.14,.14,.24),fpMat(nj?0x384759:sleeve),0,-.01,.6);
   add(fpArm,boxG(.145,.03,.03),fpMat(new THREE.Color(sleeve).multiplyScalar(.75).getHex()),0,.06,.48);
-  add(fpArm,boxG(.13,.115,.13),fpMat(sk),0,0,-.02);
+  add(fpArm,boxG(.13,.115,.13),fpMat(nj?0x14171c:sk),0,0,-.02);
   add(fpArm,boxG(.132,.035,.05),fpMat(skD),0,.045,-.075);
   add(fpArm,boxG(.04,.045,.08),fpMat(skD),-.075,.02,-.03);
   fpv.add(fpArm); held=null; avatar._x=0;
@@ -12703,82 +12708,198 @@ function drgTex(seed,base,hi,lo){ const c=document.createElement('canvas'); c.wi
   for(let row=0;row<11;row++) for(let col=0;col<9;col++){ const sx=col*8-(row%2?4:0), sy=row*6; x.fillStyle=hx(lo); x.fillRect(sx,sy+4,8,2); x.fillStyle=hx(hi); x.fillRect(sx+1,sy,6,1); if(r()<.25){ x.fillStyle='rgba(120,80,160,.18)'; x.fillRect(sx+2,sy+1,4,2); } }
   for(let k=0;k<40;k++){ x.fillStyle=r()<.5?'rgba(0,0,0,.25)':'rgba(255,255,255,.04)'; x.fillRect(r()*64|0,r()*64|0,1+(r()*2|0),1); }
   const t=new THREE.CanvasTexture(c); t.magFilter=THREE.NearestFilter; t.minFilter=THREE.NearestMipmapLinearFilter; t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; }
-function drgModel(S=1){ const g=new THREE.Group(), tex=drgTex(77,0x141217,0x2a2630,0x070609), texB=tex.clone(); texB.needsUpdate=true; texB.repeat.set(3,3);
-  const M={body:new THREE.MeshPhongMaterial({map:texB,shininess:24,specular:0x221a28,emissive:0x0c0910}),sm:new THREE.MeshPhongMaterial({map:tex,shininess:24,specular:0x221a28,emissive:0x0c0910}),
-    belly:new THREE.MeshPhongMaterial({map:drgTex(31,0x2e2622,0x433832,0x1a1412),shininess:18}),horn:new THREE.MeshPhongMaterial({color:0xcfc2a2,shininess:30}),hornD:new THREE.MeshPhongMaterial({color:0x5a4c3e,shininess:20}),
-    broken:new THREE.MeshPhongMaterial({color:0xefe6cc,shininess:8}),claw:new THREE.MeshPhongMaterial({color:0x1e1a16,shininess:60}),tooth:new THREE.MeshPhongMaterial({color:0xf2ecd8,shininess:40}),
-    mouth:new THREE.MeshBasicMaterial({color:0x4a0806}),scar:new THREE.MeshPhongMaterial({color:0x8a6a6a,shininess:5}),spike:new THREE.MeshPhongMaterial({color:0x221c26,shininess:50}),
-    memb:new THREE.MeshPhongMaterial({color:0x2a0b10,emissive:0x0a0204,side:THREE.DoubleSide,transparent:true,opacity:.94,shininess:12,specular:0x301018}),
-    eye:[new THREE.MeshBasicMaterial({color:0xff2a10}),new THREE.MeshBasicMaterial({color:0xffa020}),new THREE.MeshBasicMaterial({color:0xb050ff})]};
-  const Bx=(w,h,d,m,x,y,z,par)=>{ const o=new THREE.Mesh(boxG(w*S,h*S,d*S),m); o.position.set(x*S,y*S,z*S); o.castShadow=true; par.add(o); return o; };
-  const Gp=(x,y,z,par)=>{ const o=new THREE.Group(); o.position.set(x*S,y*S,z*S); par.add(o); return o; };
-  const mk=(r,par,x,y,z)=>{ const o=Gp(x,y,z,par); o.userData.r=r*S; return o; };
-  const hp=Gp(0,3.6,2.4,g);                                                                           // the hips: the body turns up from here when it rears
-  Bx(3.6,3.2,7.6,M.body,0,.3,-3.1,hp); Bx(3.9,3.5,2.6,M.body,0,.65,-5.9,hp); Bx(3.2,2.8,2.6,M.body,0,.15,.4,hp); Bx(2.6,.34,7.4,M.belly,0,-1.35,-3,hp); Bx(3,.34,2.2,M.belly,0,-1.15,-5.9,hp);
-  for(let i=0;i<11;i++){ const h=.5+Math.sin(i/10*Math.PI)*.7; const o=Bx(.28,h,.7,M.spike,0,1.95+h/2,-6.6+i*.78,hp); o.rotation.x=.35; }
-  const hits=[mk(2.3,hp,0,.3,-3),mk(2.1,hp,0,.6,-5.9),mk(1.9,hp,0,.1,.4)];
-  // legs: hind (thigh, shin, foot) and front (arm, forearm, hand), each with claws
-  const legs=[]; const leg=(sx,front)=>{ const L=Gp(sx*(front?1.95:1.85),-.2,front?-5.6:.4,hp); const up=Bx(front?1:1.25,1.9,front?1:1.6,M.sm,0,-.8,0,L);
-    const kn=Gp(0,-1.7,front?-.15:.3,L); Bx(front?.78:.85,1.8,front?.78:.9,M.sm,0,-.8,0,kn); const an=Gp(0,-1.6,0,kn); Bx(front?1.05:1.15,.4,front?1.25:1.7,M.sm,0,-.05,front?-.35:-.45,an);
-    for(let k=-1;k<=1;k++){ const c=Bx(.16,.22,.5,M.claw,k*.33,-.12,front?-1.1:-1.4,an); c.rotation.x=.5; } legs.push({L,kn,an,front,sx}); };
+// ================= (00.01.30) THE DRAGON, BUILT FROM PIXELS =================
+// Every part is a little grid of cubes (25 cm for the body, the wings, the legs and the tail; 12.5 cm for the heads and the
+// feet) drawn as one mesh per part, on the same bones as before so it still walks, rears, flies, bites and burns. Black
+// scales with red ones and glowing cracks, a beige belly, red wings with black bones, three different heads.
+// The parts are the projects' parts: «المطور ← المشاريع ← التنين» sculpts it like any creature, cube by cube.
+var DRGV={HY:4.6,NL:1.0,ANG:[.25,.85,1.45],FL:[6.8,6.0,5.2]};
+var DC={d0:0x141216,d1:0x1d1a1f,d2:0x272329,d3:0x332d32,rd:0x8a1414,rd2:0xb81c1c,rd3:0xd42a20,lava:0xff5410,lava2:0xffa82a,
+  bn:0xdccaa6,bn2:0xbfac88,bn3:0x8e7b60,bk:0xefe6cc,bl:0xa58e6e,bl2:0x8c765a,bl3:0x6c5a44,wg:0xc0181c,wg2:0x9e1216,wg3:0xd02226,wgd:0x5a0a0e,
+  eye:0xff2a10,mo:0xff6a12,mo2:0xffb43a,tooth:0xf0e8d4,st:0x4a3c42,st2:0x5a4a52,st3:0x3a2e34};
+function dHash(i,j,k,s){ let h=(i*73856093)^(j*19349663)^(k*83492791)^((s|0)*2654435761); h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967296; }
+// the dragon's own material: lit like the rest, and any strong, saturated colour (eyes, fire, cracks) glows by itself
+function drgMatMake(){ const m=new THREE.MeshLambertMaterial({vertexColors:true}); m.userData.glow={value:1};
+  m.onBeforeCompile=sh=>{ sh.uniforms.uGlow=m.userData.glow; sh.fragmentShader='uniform float uGlow;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',
+    '#include <emissivemap_fragment>\n{ vec3 gc=vColor.rgb; float gx=max(gc.r,max(gc.g,gc.b)), gn=min(gc.r,min(gc.g,gc.b)); totalEmissiveRadiance+=gc*step(.93,gx)*step(gn,.4*gx)*uGlow*1.15; }'); };
+  m.customProgramCacheKey=()=>'drgGlow1'; return m; }
+// a part: a bone (group) and its cubes. cs = the size of one cube in metres
+function dvPart(par,name,s,x,y,z,fill){ const g=new THREE.Group(); g.position.set(x,y,z); g.userData.pn=name; par.add(g);
+  const vox=new Map(), cs=PU*s; fill((i,j,k,c)=>vox.set(pKey(i,j,k),c),cs); g.userData.dvox={vox,s:[s,s,s]}; return g; }
+// every cube whose centre is inside a box (metres) asks f for its colour (-1 / null = empty)
+function dvFill(add,cs,b,f){ const i0=Math.floor(b[0]/cs), i1=Math.ceil(b[1]/cs), j0=Math.floor(b[2]/cs), j1=Math.ceil(b[3]/cs), k0=Math.floor(b[4]/cs), k1=Math.ceil(b[5]/cs);
+  for(let i=i0;i<i1;i++) for(let j=j0;j<j1;j++) for(let k=k0;k<k1;k++){ const c=f((i+.5)*cs,(j+.5)*cs,(k+.5)*cs,i,j,k); if(c!=null&&c>=0) add(i,j,k,c); } }
+// a horn / spike / bone along a polyline, thinner towards its end; col(t) gives the colour along it
+function dvLine(add,cs,pts,r0,r1,col,keep){ let L=0; const seg=[]; for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i], l=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]); seg.push({a,b,l,s:L}); L+=l; }
+  const mn=[1e9,1e9,1e9], mx=[-1e9,-1e9,-1e9]; for(const p of pts) for(let i=0;i<3;i++){ mn[i]=Math.min(mn[i],p[i]-r0); mx[i]=Math.max(mx[i],p[i]+r0); }
+  dvFill(add,cs,[mn[0],mx[0],mn[1],mx[1],mn[2],mx[2]],(x,y,z)=>{ let best=1e9, bt=0;
+    for(const S of seg){ const dx=S.b[0]-S.a[0], dy=S.b[1]-S.a[1], dz=S.b[2]-S.a[2]; let u=((x-S.a[0])*dx+(y-S.a[1])*dy+(z-S.a[2])*dz)/(S.l*S.l||1); u=Math.max(0,Math.min(1,u));
+      const d=Math.hypot(x-S.a[0]-dx*u,y-S.a[1]-dy*u,z-S.a[2]-dz*u), t=(S.s+u*S.l)/(L||1), r=r0+(r1-r0)*t; if(d<=Math.max(r,cs*.5)&&d-r<best){ best=d-r; bt=t; } }
+    if(best>=1e9) return -1; if(keep&&!keep(x,y,z)) return -1; return col(bt); }); }
+const dvBone=t=>t<.3?DC.bn3:t<.62?DC.bn2:DC.bn;
+// scales: blocks of 2×2 cubes in three blacks, a few red ones, and thin glowing cracks with a red rim
+function dvScale(x,y,z,i,j,k,crack){ const h=dHash(i>>1,j>>1,k>>1,7), e=dHash(i,j,k,3);
+  if(crack&&Math.sin(x*.31+z*.43+y*.2)>-.15){ const c=Math.abs(Math.sin(x*.8+z*.55+Math.sin(y*1.1)*1.4)+Math.sin(z*1.3-x*.5)*.6); if(c<.14) return e<.6?DC.lava:DC.lava2; if(c<.32) return e<.5?DC.rd:DC.rd2; }   // wide enough to be lines of cubes, not dots
+  if(h<.06) return e<.5?DC.rd:DC.rd2; return h<.36?DC.d0:h<.7?DC.d1:h<.92?DC.d2:DC.d3; }
+const dvBelly=(z,i,j,k)=>{ const f=((z%0.5)+0.5)%0.5; if(f<.12) return DC.bl3; return dHash(i>>1,j,k>>1,9)<.5?DC.bl:DC.bl2; };
+// a capsule from a to b, radius r0 -> r1, with an optional belly side (-y) and a spine of spikes (+y)
+function dvTube(add,cs,a,b,r0,r1,o={}){ const L=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]), R=Math.max(r0,r1)+(o.spk||0)+.3;
+  const mn=[Math.min(a[0],b[0])-R,Math.min(a[1],b[1])-R,Math.min(a[2],b[2])-R], mx=[Math.max(a[0],b[0])+R,Math.max(a[1],b[1])+R,Math.max(a[2],b[2])+R];
+  dvFill(add,cs,[mn[0],mx[0],mn[1],mx[1],mn[2],mx[2]],(x,y,z,i,j,k)=>{ const dx=b[0]-a[0], dy=b[1]-a[1], dz=b[2]-a[2]; let u=((x-a[0])*dx+(y-a[1])*dy+(z-a[2])*dz)/(L*L||1); const uc=Math.max(0,Math.min(1,u));
+    const px=a[0]+dx*uc, py=a[1]+dy*uc, pz=a[2]+dz*uc, r=r0+(r1-r0)*uc, ox=x-px, oy=y-py, oz=z-pz, d=Math.hypot(ox,oy,oz);
+    if(d<=r){ if(o.belly&&oy<-r*.45&&Math.abs(ox)<r*.75) return dvBelly(z+y,i,j,k); return dvScale(x,y,z,i,j,k,o.crack!==false); }
+    if(o.spk&&u>.15&&u<.85&&Math.abs(ox)<cs*.6&&oy>0){ const ph=((uc*L)%(o.gap||1))/(o.gap||1), w=1-Math.abs(ph-.5)*2, h=r+o.spk*w; if(oy<=h&&w>.1) return oy>h-cs*1.2?DC.bn:(oy>r+o.spk*.45*w?DC.rd2:DC.rd); }
+    return -1; }); }
+function drgModel(raw){ const S=1, g=new THREE.Group(), mat=drgMatMake(), V=16, v=8;
+  const Gp=(x,y,z,par)=>{ const o=new THREE.Group(); o.position.set(x,y,z); par.add(o); return o; };
+  const mk=(r,par,x,y,z)=>{ const o=Gp(x,y,z,par); o.userData.r=r; return o; };
+  const hp=dvPart(g,'الجسم',V,0,DRGV.HY,0,(add,cs)=>{
+    const KZ=[-8,-6.8,-5,-2.5,0,2,3.3], CY=[.9,.9,.7,.4,.3,.2,.1], RX=[1.1,2.2,2.6,2.4,2.2,1.9,1.1], RY=[1.1,2.1,2.4,2.2,2,1.8,1];
+    const at=(A,z)=>{ for(let n=1;n<KZ.length;n++) if(z<=KZ[n]){ const t=(z-KZ[n-1])/(KZ[n]-KZ[n-1]), s=t*t*(3-2*t); return A[n-1]+(A[n]-A[n-1])*s; } return A[A.length-1]; };
+    const blobs=[[1.95,1.9,-5.2,1.05],[-1.95,1.9,-5.2,1.05],[1.95,.3,1.2,1.45],[-1.95,.3,1.2,1.45],[2,0,-5.4,1.1],[-2,0,-5.4,1.1]];
+    dvFill(add,cs,[-3.6,3.6,-2.3,3.9,-8.2,3.5],(x,y,z,i,j,k)=>{ const cy=at(CY,z), rx=at(RX,z), ry=at(RY,z), nx=Math.abs(x)/rx, ny=(y-cy)/ry;
+      let inn=z>=-8&&z<=3.3&&Math.pow(nx,2.4)+Math.pow(Math.abs(ny),2.4)<=1; if(!inn) for(const B of blobs) if(Math.hypot(x-B[0],y-B[1],z-B[2])<=B[3]) { inn=true; break; }
+      if(inn){ if(ny<-.45&&Math.abs(x)<rx*.62) return dvBelly(z,i,j,k); return dvScale(x,y,z,i,j,k,Math.abs(x)>.9); }
+      // the spikes along the back
+      if(Math.abs(x)<cs*.6&&z>-7.4&&z<2.8){ const top=cy+ry*Math.pow(1-Math.pow(nx,2.4),1/2.4), ph=((z+8)%0.9)/0.9, w=1-Math.abs(ph-.5)*2, h=.45+.55*Math.sin((z+8)/10.6*Math.PI);
+        const dy=y-top; if(dy>=0&&dy<=h*w&&w>.1) return dy>h*w-cs*1.1?DC.bn:DC.rd2; }
+      return -1; }); });
+  const hits=[mk(2.7,hp,0,.8,-5.2),mk(2.4,hp,0,.4,-1.8),mk(2.2,hp,0,.3,1.4)];
+  // legs: thigh, shin and a foot with four bone claws; hind ones heavier
+  const legs=[]; const leg=(sx,front)=>{ const nm=(front?'الرجل الأمامية ':'الرجل الخلفية ')+(sx<0?'اليسار':'اليمين');
+    const L=dvPart(hp,nm,V,sx*(front?2.15:2.05),-.2,front?-5.6:1.2,(add,cs)=>dvTube(add,cs,[0,0,0],[0,-2.2,front?-.1:.35],front?.85:1.15,front?.6:.68,{spk:front?0:.35,gap:.7}));
+    const kn=dvPart(L,nm+' · الساق',V,0,-2.2,front?-.1:.35,(add,cs)=>dvTube(add,cs,[0,0,0],[0,-1.9,front?0:-.25],.6,.45));
+    const an=dvPart(kn,nm+' · القدم',v,0,-1.9,front?0:-.25,(add,cs)=>{ dvFill(add,cs,[-.62,.62,-.3,.18,-.95,.45],(x,y,z,i,j,k)=>{ const r=.62-Math.max(0,z-.1)*.5; return Math.abs(x)<=r?dvScale(x,y,z,i,j,k,false):-1; });
+      for(const tx of [-.45,-.15,.15,.45]){ dvTube(add,cs,[tx,-.12,-.8],[tx,-.15,-1.15],.17,.14,{crack:false}); dvLine(add,cs,[[tx,-.05,-1.15],[tx,-.12,-1.45],[tx,-.3,-1.62]],.12,.04,dvBone); }
+      dvLine(add,cs,[[0,-.05,.4],[0,-.2,.7]],.1,.04,dvBone); });
+    legs.push({L,kn,an,front,sx}); };
   leg(-1,0); leg(1,0); leg(-1,1); leg(1,1);
-  // tail: twelve segments with a spade at the end
-  const tail=[]; let par=Gp(0,.2,1.7,hp); for(let i=0;i<12;i++){ const w=1.7-i*.12, len=1.15; const seg=Gp(0,0,i?len:0,par); Bx(w,w*.85,len+.1,M.sm,0,0,len/2,seg); const sp=Bx(.2,.3+w*.25,.5,M.spike,0,w*.42+.12,len/2,seg); sp.rotation.x=-.4; tail.push(seg); par=seg; }
-  { const tip=Gp(0,0,1.15,par); const a=Bx(1.4,.12,.9,M.spike,0,0,.5,tip); a.rotation.y=Math.PI/4; Bx(.5,.12,1.4,M.spike,0,0,.9,tip); }
-  hits.push(mk(1.1,tail[2],0,0,.5),mk(.8,tail[6],0,0,.5));
-  // wings: arm, forearm, three fingers; the membrane is stretched between them every frame
-  const wings=[]; for(const sx of [-1,1]){ const W=Gp(sx*1.7,1.7,-4.6,hp), a1=Gp(0,0,0,W); Bx(4,.42,.42,M.sm,sx*2,0,0,a1); const el=Gp(sx*4,0,0,a1); Bx(3.6,.34,.34,M.sm,sx*1.8,0,0,el); Bx(.5,.5,.5,M.spike,0,.3,0,el);
-    const wr=Gp(sx*3.6,0,0,el); const fing=[]; for(const [len,ang] of [[6.2,.25],[5.2,.85],[4.2,1.45]]){ const f=Gp(0,0,0,wr); f.rotation.y=-sx*ang; Bx(len,.2,.2,M.claw,sx*len/2,0,0,f); const tip=Gp(sx*len,0,0,f); fing.push({f,tip,ang}); }
-    { const c=Bx(.2,.5,.2,M.claw,sx*.1,.35,0,wr); c.rotation.z=-sx*.4; }
-    const anc=Gp(sx*.2,-.2,5.2,W), anc2=Gp(sx*1.6,-.1,2.6,W);
-    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(8*3),3)); geo.setIndex([0,1,7, 1,2,7, 2,5,7, 7,5,6, 2,4,5, 2,3,4]); const mem=new THREE.Mesh(geo,M.memb); mem.castShadow=true; mem.frustumCulled=false; W.add(mem);
-    wings.push({W,a1,el,wr,fing,anc,anc2,mem,sx}); }
-  // three necks and three different heads
-  const nr=Gp(0,1.5,-7.0,hp), heads=[];
-  for(let k=0;k<3;k++){ const nx=(k-1)*1.55; let p=Gp(nx,0,0,nr); const segs=[]; for(let i=0;i<7;i++){ const w=1.05-i*.05, len=.86; const sg=Gp(0,0,i?-len:0,p); Bx(w,w,len+.12,M.sm,0,0,-len/2,sg); Bx(w*.7,.16,len,M.belly,0,-w/2,-len/2,sg); if(i%2===0) Bx(.16,.34,.3,M.spike,0,w/2+.12,-len/2,sg); segs.push(sg); p=sg; }
-    const hd=Gp(0,0,-.86,p), H={hd,segs,k,yaw:0,pitch:0,jaw:0}; hd.scale.setScalar(1.35);
-    Bx(1.2,1.0,1.65,M.sm,0,.05,-.6,hd); Bx(.88,.62,1.35,M.sm,0,-.08,-1.95,hd); Bx(1.3,.26,.5,M.sm,0,.52,-.75,hd);   // skull, snout, brow
-    Bx(.14,.1,.14,M.mouth,-.25,.14,-2.6,hd); Bx(.14,.1,.14,M.mouth,.25,.14,-2.6,hd);                               // nostrils
-    for(let s=-1;s<=1;s+=2){ Bx(.2,.16,.18,M.eye[k],s*.55,.28,-1.05,hd); }
-    for(let t=0;t<5;t++) for(const s of [-1,1]) Bx(.08,.16,.08,M.tooth,s*.36,-.42,-1.2-t*.3,hd);
-    const jw=Gp(0,-.38,-.15,hd); Bx(.84,.3,1.95,M.sm,0,-.12,-1.05,jw); Bx(.7,.06,1.7,M.mouth,0,.04,-1.05,jw); for(let t=0;t<5;t++) for(const s of [-1,1]) Bx(.08,.14,.08,M.tooth,s*.32,.08,-.5-t*.3,jw);
-    const horn=(s,len,up,back,broken)=>{ let q=Gp(s*.42,.45,-.2,hd); q.rotation.set(-up,s*.35,s*-.25); const n=broken?2:5; for(let i=0;i<n;i++){ const w=.34-i*.055; Bx(w,w,.62,i<2?M.hornD:M.horn,0,0,.3,q); const nq=Gp(0,0,.56,q); nq.rotation.x=-back*(i<2?1:-.6); q=nq; }
-      if(broken){ Bx(.24,.1,.24,M.broken,0,.02,.05,q); Bx(.1,.16,.1,M.broken,.06,.1,.0,q); } };
-    if(k===1){ horn(-1,5,.75,.2,false); horn(1,5,.75,.2,false); Bx(.5,.5,.8,M.spike,0,.75,-.2,hd); }                                     // the king: two great horns
-    else if(k===0){ horn(-1,5,.85,.18,false); horn(1,5,.85,.18,true); const sc=Bx(.06,.6,.06,M.scar,.55,.3,-1.05,hd); sc.rotation.z=.6; M.eye[0]; }  // the broken one: a snapped horn and a scar across the eye
-    else { for(let i=0;i<5;i++){ const a=(i-2)*.38, o=Bx(.18,.9-Math.abs(i-2)*.15,.18,M.spike,Math.sin(a)*.5,.75,.1,hd); o.rotation.set(-.6,0,-a*.9); }   // the thorned one: a crown of spikes,
-      for(const s of [-1,1]){ const o=Bx(.12,.12,.6,M.spike,s*.62,-.2,-.5,hd); o.rotation.y=s*.5; } Bx(.12,.5,.12,M.spike,0,-.7,-1.5,jw); }       // cheek spikes and a chin barb
-    const mouth=Gp(0,-.2,-2.75,hd); H.jw=jw; H.mouth=mouth; H.hit=mk(1.1,hd,0,0,-1.1); H.nhit=mk(.7,segs[3],0,0,-.4); heads.push(H); hits.push(H.hit,H.nhit); }
-  return {g,hp,legs,tail,wings,nr,heads,hits,M,S}; }
+  // tail: fifteen pieces getting thinner, red spikes with bone tips on top, and an arrowhead at the end
+  const tail=[]; let par=Gp(0,.1,3.0,hp);
+  for(let i=0;i<15;i++){ const w=1.25*(1-i/16)+.22, w2=1.25*(1-(i+1)/16)+.22; const seg=dvPart(par,'الذيل '+(i+1),V,0,0,i?1:0,(add,cs)=>dvTube(add,cs,[0,0,0],[0,0,1.05],w,w2,{belly:1,spk:.3+w*.45,gap:1.05})); tail.push(seg); par=seg; }
+  dvPart(par,'طرف الذيل',v,0,0,1.0,(add,cs)=>dvFill(add,cs,[-1,1,-.2,.2,-.1,2.2],(x,y,z,i,j,k)=>{ const hw=z<.7?1*z/.7:1*(2.1-z)/1.4, ax=Math.abs(x); if(z<0||z>2.1||ax>hw||Math.abs(y)>.13+(1-ax/Math.max(hw,.01))*.05) return -1;
+    if(ax<.13) return DC.rd3; if(ax>hw-.2) return DC.bn; return dHash(i,j,k,4)<.5?DC.bn2:DC.bn; }));
+  hits.push(mk(1.2,tail[2],0,0,.5),mk(.9,tail[7],0,0,.5),mk(.6,tail[12],0,0,.5));
+  // wings: arm, forearm and three fingers of black bone; red skin between them, darker veins, a torn edge
+  const memb=(x,z,i,k,edge)=>{ if(dHash(i,0,k,11)<.012) return -1; if(edge<.32) return dHash(i,1,k,5)<.6?DC.wgd:DC.wg2; const h=dHash(i>>1,0,k>>1,13); return h<.12?DC.wg3:h<.55?DC.wg:DC.wg2; };
+  const wings=[]; for(const sx of [-1,1]){ const sn=sx<0?'اليسار':'اليمين', W=Gp(sx*2.0,2.2,-5.2,hp);
+    const a1=dvPart(W,'الجناح '+sn+' · العضد',V,0,0,0,(add,cs)=>{ dvTube(add,cs,[0,0,0],[sx*3.8,0,0],.34,.26,{crack:false});
+      dvFill(add,cs,[Math.min(0,sx*3.9),Math.max(0,sx*3.9),-.25,0,0,4.2],(x,y,z,i,j,k)=>{ const u=x*sx; if(u<0||u>3.8) return -1; const zm=3.9-.2*u-.45*Math.sin(Math.PI*u/3.8)-dHash(i,9,0,2)*.3; return z>.3&&z<zm?memb(x,z,i,k,zm-z):-1; }); });
+    const el=dvPart(a1,'الجناح '+sn+' · الساعد',V,sx*3.8,0,0,(add,cs)=>{ dvTube(add,cs,[0,0,0],[sx*3.6,0,0],.28,.2,{crack:false}); dvLine(add,cs,[[0,.2,0],[0,.6,-.1],[sx*.1,.85,.05]],.16,.04,dvBone);
+      dvFill(add,cs,[Math.min(0,sx*4.4),Math.max(0,sx*4.4),-.25,0,0,6],(x,y,z,i,j,k)=>{ const u=x*sx; if(u<0||u>3.6+z*.121) return -1; const zm=3.3+2.3*Math.min(1,u/3.6)-.45*Math.sin(Math.PI*Math.min(1,u/3.6))-dHash(i,8,0,2)*.3; return z>.25&&z<zm?memb(x,z,i,k,zm-z):-1; }); });
+    const wr=Gp(sx*3.6,0,0,el); dvPart(wr,'الجناح '+sn+' · المخلب',v,0,0,0,(add,cs)=>{ dvTube(add,cs,[0,0,0],[0,0,0],.26,.26,{crack:false}); dvLine(add,cs,[[0,.1,0],[sx*.1,.35,-.35],[sx*.05,.4,-.75]],.12,.03,dvBone); });
+    const fing=[]; DRGV.ANG.forEach((ang,n)=>{ const len=DRGV.FL[n], nxt=n<2?DRGV.FL[n+1]:0, del=n<2?DRGV.ANG[n+1]-ang:0;
+      const f=dvPart(wr,'الجناح '+sn+' · الإصبع '+(n+1),V,0,0,0,(add,cs)=>{ dvTube(add,cs,[0,0,0],[sx*(len-.5),0,0],.2,.14,{crack:false}); dvLine(add,cs,[[sx*(len-.55),0,0],[sx*(len+.1),-.05,.05]],.14,.04,dvBone);
+        if(del) dvFill(add,cs,[Math.min(0,sx*(len+.3)),Math.max(0,sx*(len+.3)),-.25,0,0,len],(x,y,z,i,j,k)=>{ const u=x*sx, r=Math.hypot(u,z), ph=Math.atan2(z,u); if(ph<0||ph>del||r<.3) return -1;
+          const q=ph/del, rm=(len+(nxt-len)*q)*(1-.2*Math.sin(Math.PI*q))-dHash(i,7,k,2)*.3; return r<rm?memb(x,z,i,k,rm-r):-1; }); });
+      f.rotation.y=-sx*ang; const tip=Gp(sx*len,0,0,f); fing.push({f,tip,ang}); });
+    a1.rotation.z=sx*.35; wings.push({W,a1,el,wr,fing,sx}); }
+  // three necks and three heads: the middle one with a full crown, the left one with one great horn, the right one with a broken horn
+  const nr=Gp(0,1.4,-7.6,hp), heads=[];
+  for(let k=0;k<3;k++){ const side=['اليسار','الوسط','اليمين'][k], nx=(k-1)*1.5; let p=Gp(nx,0,0,nr); const segs=[];
+    for(let i=0;i<8;i++){ const w=.86-i*.03, w2=.86-(i+1)*.03; const sg=dvPart(p,'رقبة '+side+' '+(i+1),V,0,0,i?-DRGV.NL:0,(add,cs)=>dvTube(add,cs,[0,0,0],[0,0,-1.1],w,w2,{belly:1,spk:i%2?0:.42,gap:1.1})); segs.push(sg); p=sg; }
+    const hd=dvPart(p,'راس '+side,v,0,0,-DRGV.NL,(add,cs)=>{
+      dvFill(add,cs,[-.9,.9,-.35,.95,-3.05,.2],(x,y,z,i,j,k2)=>{ const ax=Math.abs(x);
+        const sk=Math.pow(ax/.74,2.6)+Math.pow(Math.abs(y-.15)/.62,2.6)+Math.pow(Math.abs(z+.72)/.88,2.6)<=1;
+        const t=(-z-1.25)/1.65, w=.56+(.36-.56)*Math.max(0,Math.min(1,t)), top=.46+(.24-.46)*Math.max(0,Math.min(1,t)), sn=z<=-1.1&&z>=-2.95&&ax<=w&&y<=top&&y>=-.22;
+        if(!sk&&!sn){ if(z<-.75&&z>-1.45&&y>.46&&y<.66&&ax>.38&&ax<.74) return DC.d0; return -1; }               // brow ridges
+        if(y<-.08&&z<-1.15&&ax<w-.14) return DC.mo;                                                                  // the roof of the mouth (seen when it opens)
+        if(y<-.08&&ax>=w-.14&&z<-1.25&&((Math.round(-z/cs))%2===0)) return DC.tooth;                                 // upper teeth
+        if(ax>.52&&y>.28&&y<.46&&z<-1.0&&z>-1.38) return DC.eye;                                                      // eyes
+        if(ax>.46&&y>.2&&y<.56&&z<-.88&&z>-1.5) return DC.rd2;                                                        // red around the eyes
+        if(z<-2.72&&y>.1&&ax>.12&&ax<.28) return DC.d0;                                                               // nostrils
+        if(y<-.12&&ax<.4&&z>-1.1) return dvBelly(z,i,j,k2);                                                          // throat
+        if(k===0&&ax>.58&&ax<.68&&Math.abs((y-.34)+(z+1.18)*.9)<.07) return DC.bn3;                                 // a scar
+        return dvScale(x,y,z,i,j,k2,ax<.3&&z<-1.6); });
+      for(const s of [-1,1]) dvLine(add,cs,[[s*.7,.05,-.3],[s*.98,.1,.05],[s*1.12,.18,.3]],.09,.03,()=>DC.rd2);   // cheek spikes
+      for(let n=0;n<4;n++) dvLine(add,cs,[[0,.62-n*.08,-.25+n*.28],[0,.92-n*.1,-.1+n*.3]],.07,.03,()=>DC.rd2);       // spikes down the back of the head
+      if(k===1){ for(const s of [-1,1]){ dvLine(add,cs,[[s*.42,.55,-.45],[s*.72,1.25,.05],[s*.86,2.05,.6],[s*.72,2.55,1.15]],.24,.05,dvBone);
+          dvLine(add,cs,[[s*.24,.66,-.7],[s*.33,1.35,-.5],[s*.38,1.95,-.2]],.16,.04,dvBone); dvLine(add,cs,[[s*.66,.3,-.1],[s*1.05,.7,.25],[s*1.2,1.1,.55]],.12,.03,dvBone); }
+        dvLine(add,cs,[[0,.7,-.4],[0,1.35,-.15],[0,1.75,.15]],.15,.04,dvBone); }
+      else if(k===0){ dvLine(add,cs,[[0,.42,-1.05],[0,1.05,-1.05],[.04,1.75,-.72],[.08,2.25,-.25]],.25,.05,dvBone); for(const s of [-1,1]) dvLine(add,cs,[[s*.45,.55,-.4],[s*.62,.95,0]],.12,.04,dvBone); }
+      else { dvLine(add,cs,[[-.42,.55,-.45],[-.72,1.25,.05],[-.86,2.0,.6],[-.74,2.45,1.1]],.23,.05,dvBone);
+        dvLine(add,cs,[[.42,.55,-.45],[.66,1.05,-.08],[.74,1.35,.12]],.23,.17,t=>t>.82?DC.bk:dvBone(t*.6),(x,y,z)=>!(y>1.2&&dHash(Math.round(x*8),Math.round(y*8),Math.round(z*8),6)<.45)); } });
+    hd.rotation.x=.3;
+    const jw=dvPart(hd,'فك '+side,v,0,-.22,-.55,(add,cs)=>dvFill(add,cs,[-.6,.6,-.42,.2,-2.45,.05],(x,y,z,i,j,k2)=>{ const t=Math.max(0,Math.min(1,-z/2.3)), w=.54+(.33-.54)*t, ax=Math.abs(x); if(z>0||z<-2.35||ax>w||y<-.38+t*.08||y>0.14) return -1;
+      if(y>=0){ return ax>=w-.12&&z<-.25&&(Math.round(-z/cs)%2===1)?DC.tooth:-1; }                     // lower teeth stand up
+      if(y>-.12&&ax<w-.12) return dHash(i,j,k2,3)<.5?DC.mo:DC.mo2;                                  // a glowing mouth
+      if(y<-.26&&ax<w*.7) return dvBelly(z,i,j,k2); return dvScale(x,y,z,i,j,k2,false); }));
+    const mouth=Gp(0,-.2,-2.95,hd), H={hd,segs,k,yaw:0,pitch:0,jaw:0,jw,mouth}; H.hit=mk(1.15,hd,0,.15,-1.3); H.nhit=mk(.85,segs[4],0,0,-.5); heads.push(H); hits.push(H.hit,H.nhit); }
+  const md={g,hp,legs,tail,wings,nr,heads,hits,M:{eye:[]},S,mat};
+  g.traverse(o=>{ if(o.userData.dvox) dvMesh(o,mat); });
+  if(!raw) drgProj(md,'dragon');
+  drgPose(md,{wing:1,flap:0},1,0,null);
+  return md; }
+// a part's cubes -> its mesh (with the dragon's glowing material)
+function dvMesh(g,mat){ const D=g.userData.dvox; if(!D) return; for(const o of g.children.slice()) if(o.isMesh){ g.remove(o); }
+  const geo=voxGeo(D.vox,D.s); if(!geo) return; const m=new THREE.Mesh(geo,mat); m.castShadow=true; m.receiveShadow=true; g.add(m); }
+// a saved project (developer mode) replaces the cubes of the parts it has
+function drgProj(md,type){ if(PROJ_OFF) return; const P=PROJS[type]; if(!P||!P.parts) return;
+  for(const {g,path} of partsOf(md.g)){ const pd=P.parts[path]; if(!pd||!g.userData.dvox) continue; g.userData.dvox={vox:voxUnpack(pd),s:(pd.s||[1,1,1]).slice()}; dvMesh(g,md.mat); } }
 // the pose from a few numbers: walk phase, rearing, wings, flight, each head's aim and jaw
 const _dv=new THREE.Vector3(), _dv2=new THREE.Vector3();
-function drgPose(d,st,dt,t,aim){ const S=d.S, rear=st.rear||0, w=st.walk||0, ph=st.ph||0, fly=st.fly||0, dead=st.dead||0;
-  d.hp.rotation.x=rear*.72*(1-dead)+dead*.05; d.hp.position.y=(3.6+Math.abs(Math.sin(ph))*.12*w-dead*2.2+fly*.2)*S; d.hp.rotation.z=dead*.3;
+function drgPose(d,st,dt,t,aim){ const rear=st.rear||0, w=st.walk||0, ph=st.ph||0, fly=st.fly||0, dead=st.dead||0;
+  d.hp.rotation.x=rear*.6*(1-dead)+dead*.05; d.hp.position.y=DRGV.HY+Math.abs(Math.sin(ph))*.15*w-dead*2.6+fly*.2; d.hp.rotation.z=dead*.3;
   for(const L of d.legs){ const o=(L.front?L.sx>0:L.sx<0)?0:Math.PI, s=Math.sin(ph+o)*w;
     if(L.front){ L.L.rotation.x=s*.5*(1-rear)-rear*.35-fly*.9+dead*1.2; L.kn.rotation.x=Math.max(0,Math.cos(ph+o))*.7*w+rear*1.5+fly*1.2; L.an.rotation.x=-L.kn.rotation.x*.5; }
-    else { L.L.rotation.x=s*.45-rear*.72*(1-dead)+fly*.9-dead*.5; L.kn.rotation.x=-Math.max(0,-Math.cos(ph+o))*.5*w+fly*.8; L.an.rotation.x=-L.L.rotation.x-L.kn.rotation.x-rear*.72*(1-dead); } }
-  d.tail.forEach((s,i)=>{ s.rotation.y=Math.sin(t*1.1-i*.45)*.07*(1+(st.tailSw||0)*6)+(st.tailSw||0)*.12; s.rotation.x=(i<3?.06:-.03)*(1-dead)+(dead?.03:0)-(i<6?rear*.13:0); });
+    else { L.L.rotation.x=s*.45-rear*.6*(1-dead)+fly*.9-dead*.5; L.kn.rotation.x=-Math.max(0,-Math.cos(ph+o))*.5*w+fly*.8; L.an.rotation.x=-L.L.rotation.x-L.kn.rotation.x-rear*.6*(1-dead); } }
+  d.tail.forEach((s,i)=>{ s.rotation.y=Math.sin(t*1.1-i*.45)*.06*(1+(st.tailSw||0)*6)+(st.tailSw||0)*.1; s.rotation.x=(i<3?.05:-.035)*(1-dead)+(dead?.03:0)-(i<6?rear*.11:0); });
   const open=st.wing??0, flap=st.flap||0;
-  for(const W of d.wings){ const sx=W.sx; W.W.rotation.set(0,0,0);
-    W.a1.rotation.set(0,sx*(1-open)*-1.25+sx*.15,sx*(open*(.35+flap*.75)-(1-open)*.35)+dead*sx*-.4); W.el.rotation.set(0,sx*(1-open)*2.3,sx*-flap*.25); W.wr.rotation.set(0,sx*(1-open)*-2.1,0);
-    W.fing.forEach((F,i)=>{ F.f.rotation.y=-sx*(F.ang*(.25+.75*open)+(1-open)*.1); });
-    W.W.updateMatrixWorld(true); const pos=W.mem.geometry.attributes.position, inv=_dv2; const pts=[W.a1,W.el,W.wr,W.fing[0].tip,W.fing[1].tip,W.fing[2].tip,W.anc,W.anc2];
-    const Mi=new THREE.Matrix4().copy(W.W.matrixWorld).invert(); pts.forEach((o,i)=>{ _dv.setFromMatrixPosition(o.matrixWorld).applyMatrix4(Mi); pos.setXYZ(i,_dv.x,_dv.y,_dv.z); });
-    pos.needsUpdate=true; W.mem.geometry.computeVertexNormals(); W.mem.geometry.computeBoundingSphere(); }
-  // necks: an S-curve, each head turning to its own target (or swaying when idle)
+  for(const W of d.wings){ const sx=W.sx;
+    // open on the ground: the arm goes up and out and the skin hangs below it, facing forward (a twist about the arm, done first);
+    // in the air the wing lies flat and beats
+    W.a1.rotation.order='ZYX'; W.a1.rotation.set(open*(1-fly*.85)*1.05,sx*(1-open)*-1.25+sx*.15,sx*(open*(.85*(1-fly)+fly*.25+flap*.75)-(1-open)*.35)+dead*sx*-.4); W.el.rotation.set(0,sx*(1-open)*2.3,sx*-flap*.25); W.wr.rotation.set(0,sx*(1-open)*-2.1,0);
+    W.fing.forEach(F=>{ F.f.rotation.y=-sx*(F.ang*(.25+.75*open)+(1-open)*.1); }); }
+  // necks: they rise from the chest and bend forward at the top, each head turning to its own target (or swaying when idle)
   d.g.updateMatrixWorld(true);
-  for(const H of d.heads){ let ty=Math.sin(t*.6+H.k*2.1)*.35+(H.k-1)*.25, tp=Math.sin(t*.45+H.k)*.12;
-    if(aim&&!dead){ d.nr.updateMatrixWorld(true); _dv.copy(aim); d.nr.worldToLocal(_dv); const bx=(H.k-1)*1.55*S, dx=_dv.x-bx, dz=_dv.z, dy=_dv.y-1.2*S;
-      ty=Math.max(-1.15,Math.min(1.15,Math.atan2(-dx,-dz)))+(H.k-1)*.32+Math.sin(t*1.3+H.k)*.06; tp=Math.max(-.85,Math.min(.9,Math.atan2(dy,Math.hypot(dx,dz)))); if(Math.abs(Math.atan2(-dx,-dz))>1.7) ty=(H.k-1)*.4; }
-    if(H.lunge) tp-=.1;
+  for(const H of d.heads){ const out=(1-H.k);   // (00.01.30) +1 the left head, -1 the right one: each looks out to its own side (a positive turn is to the left)
+    let ty=Math.sin(t*.6+H.k*2.1)*.2+out*.1, tp=Math.sin(t*.45+H.k)*.1;
+    if(aim&&!dead){ d.nr.updateMatrixWorld(true); _dv.copy(aim); d.nr.worldToLocal(_dv); const dx=_dv.x, dz=_dv.z+3, dy=_dv.y-5.5;   // turned from the middle, not from each neck, so they never cross
+      ty=Math.max(-1.1,Math.min(1.1,Math.atan2(-dx,-dz)))+out*.08+Math.sin(t*1.3+H.k)*.05; tp=Math.max(-.9,Math.min(.6,Math.atan2(dy,Math.hypot(dx,dz)))); if(Math.abs(Math.atan2(-dx,-dz))>1.7) ty=out*.35; }
+    if(H.lunge) tp-=.25;
     const k=Math.min(1,dt*(H.lunge?9:2.6)); H.yaw+=(ty-H.yaw)*k; H.pitch+=(tp-H.pitch)*k;
-    H.segs.forEach((s,i)=>{ const curve=dead?(i<2?-.15:-.08):(i<3?.34:i<5?-.05:-.26)+rear*(i<3?-.22:.06); s.rotation.x=curve+H.pitch/7*(H.lunge?1.6:1)+(H.lunge?(i<3?-.12:.05):0); s.rotation.y=H.yaw/7+(H.k-1)*(i<2?.2:i<4?.05:-.08); s.position.z=i?(-.86-(H.lunge?.12:0))*S:0; });
-    H.hd.rotation.x=dead?-.3:(.28-H.pitch*.25-rear*.25); H.jw.rotation.x=Math.max(H.jaw,dead?.5:0)*.85; } }
+    const up=H.k===1?1.08:1;
+    H.segs.forEach((s,i)=>{ const curve=dead?(i<2?-.12:-.06):(i<3?.4*up:i<5?-.05:-.42)+rear*(i<3?-.18:.05);   // up from the chest, then forward: the heads look ahead
+      s.rotation.x=curve+H.pitch/8*(H.lunge?2:1)+(H.lunge?(i<3?-.16:.06):0); s.rotation.y=H.yaw/8+out*(i<2?.22:i<4?.05:-.08); s.position.z=i?-(DRGV.NL+(H.lunge?.12:0)):0; });
+    H.hd.rotation.x=dead?-.3:(.3-H.pitch*.25-rear*.2); H.jw.rotation.x=-Math.max(H.jaw,dead?.5:0)*.75; } }
+// ================= the dragon's egg: 2 m, built from pixels; three kinds; it hatches in four stages =================
+const DEGG_V={'':['النسخة الأساسية',null],rare:['نسخة نادرة',.78],leg:['نسخة أسطورية',.115]};
+function eggVox(add,cs){ const c=.98;
+  dvFill(add,cs,[-1.3,1.3,0,2.1,-1.3,1.3],(x,y,z,i,j,k)=>{ const r=Math.hypot(x,z), u=y>c?(y-c)/1.08:(y-c)/.82, R=u>=1||u<=-1?0:.8*Math.sqrt(1-u*u)*(u>0?1-.22*u:1);
+    if(r<=R&&y>=.18){ const th=Math.atan2(z,x), e=dHash(i,j,k,21), cr=Math.min(Math.abs(Math.sin(th*3+y*2.2+Math.sin(y*5)*.4)),Math.abs(Math.sin(th*5-y*3.1))*1.6);
+      if(cr<.17) return e<.55?DC.lava:DC.lava2; if(cr<.3) return DC.rd3; const h=dHash(i>>1,j>>1,k>>1,22); return h<.42?0x2a1418:h<.72?0x3a1a20:h<.88?DC.d1:DC.rd; }
+    // the stones it sits on
+    if(r>=.45&&r<=1.28&&y<.38*(1-(r-.45)/.83)+dHash(i>>1,0,k>>1,23)*.14){ const h=dHash(i>>1,j,k>>1,24); return h<.33?DC.st:h<.66?DC.st2:DC.st3; }
+    return -1; });
+  for(let n=0;n<6;n++){ const a=n/6*6.283+.3, y0=.85+(n%2)*.4, rr=.8*Math.sqrt(Math.max(0,1-((y0-c)/(y0>c?1.08:.82))**2))*.95;
+    dvLine(add,cs,[[Math.cos(a)*rr,y0,Math.sin(a)*rr],[Math.cos(a)*(rr+.3),y0+.25,Math.sin(a)*(rr+.3)],[Math.cos(a)*(rr+.42),y0+.55,Math.sin(a)*(rr+.42)]],.11,.03,dvBone); }
+  dvLine(add,cs,[[0,1.9,0],[0,2.2,0]],.1,.03,dvBone);
+  for(let n=0;n<9;n++){ const a=n/9*6.283+.15, r0=.72+(n%3)*.14; dvLine(add,cs,[[Math.cos(a)*r0,.15,Math.sin(a)*r0],[Math.cos(a)*(r0+.2),.62+(n%2)*.2,Math.sin(a)*(r0+.2)]],.1,.03,t=>t>.7?DC.rd3:DC.rd2); } }
+// the rare (purple) and legendary (gold) eggs: every strong red / orange turns to their colour (bone and stone stay)
+function eggTint(vox,hue){ if(hue==null) return vox; const o=new Map(), col=new THREE.Color(), hsl={};
+  for(const [k,c] of vox){ col.setHex(c).getHSL(hsl); if(hsl.s>.45&&(hsl.h<.12||hsl.h>.93)){ col.setHSL(hue,hsl.s,hsl.l); o.set(k,col.getHex()); } else o.set(k,c); } return o; }
+function eggModel(variant,raw){ const g=new THREE.Group(), mat=drgMatMake(); const sh=dvPart(g,'البيضة',6.4,0,0,0,eggVox);
+  const md={g,sh,mat}; if(!raw&&!PROJ_OFF){ const P=PROJS['dragon:egg'], pd=P&&P.parts&&P.parts['r/0']; if(pd) sh.userData.dvox={vox:voxUnpack(pd),s:(pd.s||[1,1,1]).slice()}; }
+  const hue=(DEGG_V[variant||'']||DEGG_V[''])[1]; if(hue!=null) sh.userData.dvox={vox:eggTint(sh.userData.dvox.vox,hue),s:sh.userData.dvox.s};
+  dvMesh(sh,mat); return md; }
+const DEGGS=[];
+function eggPlace(x,z,variant){ const gy=gAt(x,z,P.y+12)??P.y, md=eggModel(variant); md.g.position.set(x,gy,z); scene.add(md.g);
+  const E={...md,x,y:gy,z,t:0,variant,world:CUR}; DEGGS.push(E); return E; }
+function eggRemove(E){ scene.remove(E.g); E.g.traverse(o=>{ if(o.isMesh) o.geometry.dispose(); }); const i=DEGGS.indexOf(E); if(i>=0) DEGGS.splice(i,1); }
+// the four stages: it glows, then shakes and cracks, then bursts open and the dragon climbs out
+const EGG_T=24;
+TICKS.push(pd=>{ const dt=pd; for(const E of DEGGS.slice()){ if(E.world!==CUR||!started){ eggRemove(E); continue; } E.t+=dt; const t=E.t, s=t<8?0:t<15?1:t<21?2:3, gc=E.variant==='rare'?0xc040ff:E.variant==='leg'?0xffc030:0xff6a10;
+    E.mat.userData.glow.value=[.7,1.2,1.8,2.6][s]+Math.sin(t*(2+s*2.5))*.25*(s+1);
+    const wob=[0,.025,.06,.11][s]; E.sh.rotation.set(Math.sin(t*11)*wob,0,Math.cos(t*9.3)*wob);
+    if(Math.random()<dt*(2+s*6)){ const a=Math.random()*6.283; fxSprite(E.x+Math.cos(a)*.7,E.y+.6+Math.random()*1.3,E.z+Math.sin(a)*.7,gc,.25+s*.12,.6,{add:1,grow:1.5,v:[Math.cos(a)*.6,1+s*.5,Math.sin(a)*.6]}); }
+    if(s>=2&&Math.random()<dt*2.5) try{ s2Noise({pos:s2Place(E.x,E.y+1,E.z,50),type:'bandpass',freq:1600+Math.random()*900,dur:.08,gain:.2}); }catch(e){}
+    if(t>=EGG_T){ for(let k=0;k<60;k++){ const a=Math.random()*6.283, sp=2+Math.random()*6; fxSprite(E.x,E.y+1+Math.random(),E.z,k%3?gc:0x2a1418,.4+Math.random()*.5,1.1,{add:k%3?1:0,grow:1.5,v:[Math.cos(a)*sp,2+Math.random()*6,Math.sin(a)*sp],drag:1.2}); }
+      drgThud({x:E.x,y:E.y,z:E.z},true); const x=E.x, z=E.z; eggRemove(E); spawnDragon(x,z,true,true); toast('🐉 فقست البيضة… التنين ذو الرؤوس الثلاثة!'); } } });
 // ---- the living dragon
 let DRG=null; const DRG_HP=900;
 const drgKey=()=>CUR?'qitaa-drg-'+(CUR.gv==='dragon'?CUR.home:CUR.id):null;
 const drgDead=()=>{ try{ const k=drgKey(); return !!(k&&JSON.parse(localStorage.getItem(k)||'{}').dead); }catch(e){ return false; } };
-function spawnDragon(x,z,awake,egg){ removeDragon(); const md=drgModel(1), g0=gAt(x,z,60)??P.y; md.g.position.set(x,g0,z); scene.add(md.g);
+function spawnDragon(x,z,awake,egg){ removeDragon(); const md=drgModel(), g0=gAt(x,z,60)??P.y; md.g.position.set(x,g0,z); scene.add(md.g);
   DRG={...md,x,y:g0,z,yaw:Math.atan2(-(P.x-x),-(P.z-z)),hpv:DRG_HP,st:awake?'wake':'sleep',stT:0,atkCd:2.5,flyCd:20,ph:0,walk:0,rear:0,wing:0,flap:0,fly:0,alt:0,tailSw:0,
     hurtT:0,egg:!!egg,world:CUR,aimT:null,fb:[],fireT:0,dead:0,isDragon:true,hitsW:[]};
   if(awake) drgRoar(DRG); bossBar(true); return DRG; }
@@ -12800,7 +12921,7 @@ function drgHurt(n,pt,head){ const D=DRG; if(!D||D.dead) return; if(D.st==='slee
   D.hpv-=n*(head?1.5:1); D.hurtT=.18; bossBar(true); if(pt) for(let i=0;i<5;i++) fxSprite(pt.x,pt.y,pt.z,i%2?0x3a0a08:0xff7a30,.25,.4,{add:i%2,v:[(Math.random()-.5)*3,1+Math.random()*2,(Math.random()-.5)*3],drag:1});
   if(Math.random()<.12) drgRoar(D,1); if(D.hpv<=0) drgDie(); }
 function drgDie(){ const D=DRG; D.dead=1; D.st='dead'; D.stT=0; D.hpv=0; bossBar(false); drgRoar(D); for(const f of D.fb) scene.remove(f.o); D.fb.length=0;
-  for(const e of D.M.eye) e.color.setHex(0x1a0404);
+  for(const e of D.M.eye) e.color.setHex(0x1a0404); if(D.mat) D.mat.userData.glow.value=.1;   // the eyes, the mouth and the cracks go dark
   if(!D.egg&&GENV==='dragon'){ try{ localStorage.setItem(drgKey(),JSON.stringify({dead:1,t:Date.now()})); }catch(e){} }
   toast('🐉 هزمت التنين ذو الرؤوس الثلاثة!'); STATS.dragon=(STATS.dragon||0)+1; }
 // hit tests: the dragon is made of spheres for bullets, blades and blasts
@@ -12813,8 +12934,10 @@ function drgRay(o,d,max){ let best=null; if(!DRG||DRG.dead) return null; for(con
 { const base=hitSheep; hitSheep=function(sh){ if(sh&&sh.isDragon){ const T=toolOf(); const dmg=GM==='s'?(T&&T.t==='sword'?(T.tier>=3?5:T.tier===2?4:T.tier===1?3:2.4):T?1.5:1)*3:25; const o=camera.position, d=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
       drgHurt(dmg,o.clone().addScaledVector(d,3),sh.lastHead); try{ snd.brk(4); }catch(e){} return; } return base.apply(this,arguments); }; }
 { const base=explode; explode=function(p,type){ const r=base.apply(this,arguments); if(DRG&&!DRG.dead){ const R=((EXCFG[type]||EXCFG.n).R||3)*1.6; let best=1e9; for(const s of drgSpheres()) best=Math.min(best,s.c.distanceTo(p)-s.r); if(best<R) drgHurt(70*(1-Math.max(0,best)/R),p,false); } return r; }; }
-{ const base=useEgg; useEgg=function(m){ if(MATS[m]&&MATS[m].egg==='z:dragon'){ const a=P.yaw, x=P.x-Math.sin(a)*24, z=P.z-Math.cos(a)*24; if(!chunkAt(Math.floor(x/C),Math.floor(z/C))){ toast('ما فيه مكان كافي'); return; }
-      spawnDragon(x,z,true,true); toast('🐉 التنين ذو الرؤوس الثلاثة!'); return; } return base.apply(this,arguments); }; }
+{ const base=useEgg; useEgg=function(m){ if(MATS[m]&&MATS[m].egg==='z:dragon'){ const a=P.yaw, x=P.x-Math.sin(a)*14, z=P.z-Math.cos(a)*14; if(!chunkAt(Math.floor(x/C),Math.floor(z/C))){ toast('ما فيه مكان كافي'); return; }
+      if(DEGGS.some(E=>E.world===CUR)){ toast('فيه بيضة تفقس الحين'); return; }
+      // (00.01.30) the egg goes on the ground 14 m ahead and hatches by itself: 80 % the usual one, 15 % rare (purple), 5 % legendary (gold)
+      const r=Math.random(), vr=r<.05?'leg':r<.2?'rare':''; eggPlace(x,z,vr); toast('🥚 بيضة التنين · '+DEGG_V[vr][0]+' · بدأت تفقس… ابتعد'); return; } return base.apply(this,arguments); }; }
 // fireballs (in flight)
 function drgFireball(D,from,to){ const o=new THREE.Mesh(new THREE.SphereGeometry(.55,10,8),new THREE.MeshBasicMaterial({color:0xffa040})); o.position.copy(from); scene.add(o);
   const v=to.clone().sub(from); const tt=Math.max(.8,v.length()/22); v.multiplyScalar(1/tt); v.y+=4.9*tt*.5; D.fb.push({o,v,t:0});
@@ -12837,26 +12960,26 @@ function drgTick(dt){ const D=DRG; if(!D) return; if(D.world!==CUR||!started){ r
   switch(D.st){
     case 'sleep': for(const H of D.heads) H.pitch+=(-.6-H.pitch)*dt; if(d<38&&GM==='s'||d<20){ D.st='wake'; D.stT=0; drgRoar(D); } break;
     case 'wake': rearT=D.stT<2.4?1:0; wingT=D.stT<2.6?1:0; for(const H of D.heads) H.jaw=D.stT>.3&&D.stT<2.4?1:H.jaw; turnTo(.8); if(D.stT>3){ D.st='chase'; D.stT=0; } break;
-    case 'chase': turnTo(1.0); mv=d>9?(d>34?6:3.6)*(Math.abs(rel)<.9?1:.3):0;
+    case 'chase': turnTo(1.0); mv=d>11?(d>34?6:3.6)*(Math.abs(rel)<.9?1:.3):0;
       if(D.atkCd<=0&&GM==='s'){ const behind=Math.abs(rel)>2.1;
         if(D.hpv<DRG_HP*.6&&D.flyCd<=0&&d<60){ D.st='fly'; D.stT=0; D.flyCd=26; D.circ=Math.atan2(D.z-P.z,D.x-P.x); drgRoar(D); }
-        else if(behind&&d<12){ D.st='tail'; D.stT=0; }
-        else if(d<8.5){ D.st=Math.random()<.62?'bite':'stomp'; D.stT=0; D.bh=D.heads[Math.random()*3|0]; }
-        else if(d<24&&Math.abs(rel)<.7){ D.st='fire'; D.stT=0; D.fh=D.hpv<DRG_HP*.45?[0,1,2]:[Math.random()*3|0]; drgRoar(D,1); } }
+        else if(behind&&d<16){ D.st='tail'; D.stT=0; }
+        else if(d<11){ D.st=Math.random()<.62?'bite':'stomp'; D.stT=0; D.bh=D.heads[Math.random()*3|0]; }
+        else if(d<28&&Math.abs(rel)<.7){ D.st='fire'; D.stT=0; D.fh=D.hpv<DRG_HP*.45?[0,1,2]:[Math.random()*3|0]; drgRoar(D,1); } }
       break;
-    case 'bite': turnTo(1.4); { const H=D.bh; H.lunge=D.stT>.25&&D.stT<.7?1:0; H.jaw=D.stT<.45?1:0; if(D.stT>=.45&&!D.bitDone){ D.bitDone=1; const [mp]=drgMouth(H); if(mp.distanceTo(new THREE.Vector3(P.x,P.y+1,P.z))<3.4) { hurt(20,'عضة التنين',true); P.vx+=-Math.sin(D.yaw)*6; P.vz+=-Math.cos(D.yaw)*6; } try{ s2Noise({pos:s2Place(mp.x,mp.y,mp.z,60),type:'bandpass',freq:900,dur:.15,gain:.4}); }catch(e){} } }
+    case 'bite': turnTo(1.4); { const H=D.bh; H.lunge=D.stT>.25&&D.stT<.7?1:0; H.jaw=D.stT<.45?1:0; if(D.stT>=.45&&!D.bitDone){ D.bitDone=1; const [mp]=drgMouth(H); if(mp.distanceTo(new THREE.Vector3(P.x,P.y+1,P.z))<4.4) { hurt(20,'عضة التنين',true); P.vx+=-Math.sin(D.yaw)*6; P.vz+=-Math.cos(D.yaw)*6; } try{ s2Noise({pos:s2Place(mp.x,mp.y,mp.z,60),type:'bandpass',freq:900,dur:.15,gain:.4}); }catch(e){} } }
       mv=d>5?2:0; if(D.stT>1.1){ D.st='chase'; D.stT=0; D.bitDone=0; D.atkCd=1+Math.random()*1.2; } break;
     case 'stomp': rearT=D.stT<1?1:0; wingT=D.stT<1.1?.7:0; turnTo(.6); if(D.stT>=1.15&&!D.slam){ D.slam=1; drgThud(D,true);
         for(let i=0;i<36;i++){ const a=i/36*6.283; fxSprite(D.x-Math.sin(D.yaw)*5+Math.cos(a)*2,D.y+.3,D.z-Math.cos(D.yaw)*5+Math.sin(a)*2,0x6a5a50,1.2,1,{grow:2.5,op:.7,v:[Math.cos(a)*7,.6,Math.sin(a)*7],drag:2}); }
         if(d<10&&P.y-D.y<2.5){ hurt(18*(1-d/13),'دعسة التنين',true); if(P.g) P.vy=7.5; } }
       if(D.stT>1.8){ D.st='chase'; D.stT=0; D.slam=0; D.atkCd=1.2+Math.random(); } break;
-    case 'tail': D.tailSw=Math.sin(Math.min(1,D.stT/1.2)*Math.PI)*(rel>0?1:-1); if(D.stT>.55&&!D.swept){ D.swept=1; if(Math.abs(rel)>1.8&&d<13){ hurt(16,'ذيل التنين',true); P.vx+=Math.cos(D.yaw)*8*(rel>0?1:-1); P.vy=Math.max(P.vy,5); } try{ s2Noise({pos:s2Place(D.x,D.y+2,D.z,60),type:'lowpass',freq:500,dur:.5,gain:.35}); }catch(e){} }
+    case 'tail': D.tailSw=Math.sin(Math.min(1,D.stT/1.2)*Math.PI)*(rel>0?1:-1); if(D.stT>.55&&!D.swept){ D.swept=1; if(Math.abs(rel)>1.8&&d<17){ hurt(16,'ذيل التنين',true); P.vx+=Math.cos(D.yaw)*8*(rel>0?1:-1); P.vy=Math.max(P.vy,5); } try{ s2Noise({pos:s2Place(D.x,D.y+2,D.z,60),type:'lowpass',freq:500,dur:.5,gain:.35}); }catch(e){} }
       if(D.stT>1.3){ D.st='chase'; D.stT=0; D.swept=0; D.tailSw=0; D.atkCd=.9+Math.random(); } break;
     case 'fire': rearT=.45; turnTo(.55); mv=d>14?1.2:0;     // rears up and walks on two legs while it burns
       for(const k of D.fh){ const H=D.heads[k]; H.jaw=1;
         if(D.stT>.5&&D.stT<2.6){ const [mp,md]=drgMouth(H); for(let i=0;i<3;i++) fxSprite(mp.x,mp.y,mp.z,i%2?0xff5a10:0xffc040,.6+Math.random()*.5,.7,{add:1,grow:3,v:[md.x*16+(Math.random()-.5)*2.5,md.y*16+(Math.random()-.5)*2.5,md.z*16+(Math.random()-.5)*2.5],drag:.6});
-          D.fireT-=dt/D.fh.length; if(D.fireT<=0){ D.fireT=.25; _dv.set(P.x,P.y+1,P.z).sub(mp); const al=_dv.dot(md), perp=Math.sqrt(Math.max(0,_dv.lengthSq()-al*al)); if(al>0&&al<19&&perp<1.3+al*.22) hurt(6,'نار التنين');
-            for(let s=4;s<19;s+=1.5){ const x=mp.x+md.x*s, y=mp.y+md.y*s, z=mp.z+md.z*s, g=gAt(x,z,y+1); if(g!==null&&y<=g+.6){ if(ZONES.filter(q=>q.drg).length<14) ZONES.push({p:new THREE.Vector3(x,g,z),r:1.6,t:0,life:4.5,type:'fire',drg:1}); break; } } }
+          D.fireT-=dt/D.fh.length; if(D.fireT<=0){ D.fireT=.25; _dv.set(P.x,P.y+1,P.z).sub(mp); const al=_dv.dot(md), perp=Math.sqrt(Math.max(0,_dv.lengthSq()-al*al)); if(al>0&&al<24&&perp<1.3+al*.22) hurt(6,'نار التنين');
+            for(let s=4;s<24;s+=1.5){ const x=mp.x+md.x*s, y=mp.y+md.y*s, z=mp.z+md.z*s, g=gAt(x,z,y+1); if(g!==null&&y<=g+.6){ if(ZONES.filter(q=>q.drg).length<14) ZONES.push({p:new THREE.Vector3(x,g,z),r:1.6,t:0,life:4.5,type:'fire',drg:1}); break; } } }
           if(Math.random()<dt*6) try{ s2Noise({pos:s2Place(mp.x,mp.y,mp.z,70),type:'lowpass',freq:1400,freq2:500,dur:.4,gain:.18}); }catch(e){} } }
       if(D.stT>2.9){ D.st='chase'; D.stT=0; D.atkCd=1.6+Math.random()*1.2; } break;
     case 'fly': wingT=1; { const T=D.stT; flyT=T<2?T/2:T<12?1:Math.max(0,1-(T-12)/2.2); D.alt=flyT*16; D.circ+=dt*.38;
@@ -12878,7 +13001,7 @@ function drgTick(dt){ const D=DRG; if(!D) return; if(D.world!==CUR||!started){ r
   for(const H of D.heads) if(H.jaw>0&&D.st!=='sleep'&&Math.random()<dt*.5) H.jaw=Math.max(H.jaw,0);
   st.rear=D.rear; st.walk=D.walk; st.ph=D.ph; st.wing=D.wing; st.flap=D.flap; st.fly=D.fly; st.tailSw=D.tailSw;
   drgPose(D,st,dt,t,aim);
-  D.hurtT=Math.max(0,D.hurtT-dt); const em=D.hurtT>0?0x5a0000:0x0c0910; D.M.body.emissive.setHex(em); D.M.sm.emissive.setHex(em);
+  D.hurtT=Math.max(0,D.hurtT-dt); if(D.mat) D.mat.emissive.setHex(D.hurtT>0?0x5a0000:0);   // a red flash when hit
   drgFbTick(D,dt);
   // the body is solid: you are pushed out of it
   if(!D.dead||D.stT<200) for(const s of drgSpheres().slice(0,3)){ const hx=P.x-s.c.x, hz=P.z-s.c.z, hd=Math.hypot(hx,hz), rr=s.r+.35; if(hd<rr&&P.y<s.c.y+s.r&&P.y+1.8>s.c.y-s.r){ const k=(rr-hd)/(hd||1); const nx=P.x+hx*k, nz=P.z+hz*k; if(!pHits(nx,P.y,nz)){ P.x=nx; P.z=nz; } } }
@@ -13503,7 +13626,7 @@ function projApply(md,type){ if(PROJ_OFF||!md||!md.g) return; const P=PROJS[type
   for(const {g,path} of partsOf(md.g)){ const pd=P.parts[path]; if(!pd) continue;
     for(const o of g.children.slice()) if(o.isMesh) g.remove(o);
     const kind=limbs.get(g), G=projGeos(type,path,pd,kind);
-    if(G.all){ g.add(mk(G.all)); continue; }
+    if(G.all||(!G.up&&!G.lo)){ if(G.all) g.add(mk(G.all)); continue; }   // an empty part: nothing left of it
     if(G.up) g.add(mk(G.up));
     const K=new THREE.Group(); K.position.set(0,G.j,0); K.name='joint'; if(G.lo) K.add(mk(G.lo)); g.add(K);
     g.userData.K=K; g.userData.jk=kind; g.userData.prev=g.rotation.x; g.userData.hind=kind==='leg'&&g.position.z>.05; }
@@ -13514,7 +13637,11 @@ function projApply(md,type){ if(PROJ_OFF||!md||!md.g) return; const P=PROJS[type
 { const base=villagerModel; villagerModel=function(){ const md=base.apply(this,arguments); try{ projApply(md,'villager'+(md.fem?':f':'')); }catch(e){ console.warn('proj',e); } return md; }; }
 // the creatures already walking around get their new look straight away
 function projTypeOf(m){ if(m.zt) return m.zt+(m.fem?':f':''); if(m.kind==='sheep'||m.kind==='villager') return m.kind+(m.fem?':f':''); return m.kind||''; }
-function projRefresh(type){ let n=0; if(type==='player'){ try{ rebuildAvatar(true); n=1; }catch(e){} return n; } for(const m of SHEEP.slice()){ if(projTypeOf(m)!==type) continue; let md=null; const [k,f]=type.split(':');
+function projRefresh(type){ let n=0;
+  if(type==='dragon'){ const D=DRG; if(!D) return 0; const md=drgModel(); md.g.position.copy(D.g.position); md.g.rotation.copy(D.g.rotation); scene.remove(D.g); scene.add(md.g);
+    for(const k of ['g','hp','legs','tail','wings','nr','heads','hits','M','S','mat']) D[k]=md[k]; if(D.bh) D.bh=md.heads[D.bh.k]; if(D.dead) D.mat.userData.glow.value=.1; return 1; }
+  if(type==='dragon:egg'){ for(const E of DEGGS){ const md=eggModel(E.variant); md.g.position.copy(E.g.position); scene.remove(E.g); scene.add(md.g); E.g=md.g; E.sh=md.sh; E.mat=md.mat; n++; } return n; }
+  if(type==='player'){ try{ rebuildAvatar(true); n=1; }catch(e){} return n; } for(const m of SHEEP.slice()){ if(projTypeOf(m)!==type) continue; let md=null; const [k,f]=type.split(':');
     FEMQ=f==='f'; try{ if(m.zt) md=zombieModel(m.zt); else if(k==='sheep') md=sheepModel(); else if(k==='villager') md=villagerModel(m.prof||'farmer'); else md=mobModel(k); } catch(e){ md=null; } finally{ FEMQ=null; }
     if(!md||!md.g) continue; const old=m.g; md.g.position.copy(old.position); md.g.rotation.copy(old.rotation); md.g.scale.copy(old.scale); if(old.parent) old.parent.add(md.g); if(old.parent) old.parent.remove(old);
     if(m.lab&&md.lab&&md.lab!==m.lab){ try{ md.g.remove(md.lab); }catch(e){} }
@@ -13523,10 +13650,10 @@ function projRefresh(type){ let n=0; if(type==='player'){ try{ rebuildAvatar(tru
     m.__jt=0; n++; } return n; }
 // ---- the canonical model of a kind (same every time) to sculpt from
 function projBuild(type,noProj){ const [k,f]=type.split(':'); const rnd=Math.random; Math.random=mulberry(77+type.length*131); FEMQ=f==='f'; if(noProj) PROJ_OFF=true; let md=null;
-  try{ if(k==='player'){ const r=buildChar(Object.assign({},CHAR_DEF)); md={g:r.root,head:r.head,torso:r.body,legs:[r.legL,r.legR],arms:[r.armL,r.armR]}; } else if(k==='sheep') md=sheepModel(); else if(k==='cow'||k==='chicken') md=mobModel(k); else if(k==='villager'){ md=villagerModel('farmer'); if(md.lab) md.lab.visible=false; } else md=zombieModel(k); }
+  try{ if(k==='dragon') md=f==='egg'?eggModel('',true):drgModel(true); else if(k==='player'){ const r=buildChar(Object.assign({},CHAR_DEF)); md={g:r.root,head:r.head,torso:r.body,legs:[r.legL,r.legR],arms:[r.armL,r.armR]}; } else if(k==='sheep') md=sheepModel(); else if(k==='cow'||k==='chicken') md=mobModel(k); else if(k==='villager'){ md=villagerModel('farmer'); if(md.lab) md.lab.visible=false; } else md=zombieModel(k); }
   finally{ Math.random=rnd; FEMQ=null; PROJ_OFF=false; } return md; }
-const PR_TYPES=()=>SK_TYPES.slice();   // ستيف (the main character) first, then every creature
-function partName(md,g,i){ if(g===md.g) return 'الجسم'; if(g===md.head) return 'الراس'; if(g===md.torso) return 'الجذع'; if(g===md.hip) return 'الحوض';
+const PR_TYPES=()=>[...SK_TYPES,['dragon','التنين ذو الرؤوس الثلاثة'],['dragon:egg','بيضة التنين']];   // (00.01.30) the dragon and its egg are sculpted here too   // ستيف (the main character) first, then every creature
+function partName(md,g,i){ if(g.userData&&g.userData.pn) return g.userData.pn; if(g===md.g) return 'الجسم'; if(g===md.head) return 'الراس'; if(g===md.torso) return 'الجذع'; if(g===md.hip) return 'الحوض';
   const L=jArr(md.legs).map(o=>o&&o.L?o.L:o), li=[...new Set(L)].indexOf(g); if(li>=0) return ['الرجل اليسار','الرجل اليمين','رجل خلفية يسار','رجل خلفية يمين'][li]||('رجل '+(li+1));
   const A=jArr(md.arms), ai=A.indexOf(g); if(ai>=0) return ai===0?'اليد اليسار':ai===1?'اليد اليمين':'يد '+(ai+1);
   if(g.parent&&A.includes(g.parent)) return 'الساعد'; return 'جزء '+(i+1); }
@@ -13583,9 +13710,9 @@ function wsOpen(spec){ if(!IS_DEV()) return; if(PRE) wsClose(true); wsCss();
     parts=[{g,path:'b',name:'البلوك',vox:sv?voxUnpack(sv):blockVox(spec.m),s:[1,1,1]}]; }
   else { name=(PR_TYPES().find(t=>t[0]===spec.type)||[spec.type,spec.type])[1]; md=projBuild(spec.type,true); root=md.g; const saved=PROJS[spec.type];
     root.updateMatrixWorld(true); box0=new THREE.Box3().setFromObject(root);
-    parts=partsOf(root).map(({g,path},i)=>({g,path,name:partName(md,g,i),vox:saved&&saved.parts&&saved.parts[path]?voxUnpack(saved.parts[path]):voxelize(g),s:(saved&&saved.parts&&saved.parts[path]&&saved.parts[path].s||[1,1,1]).slice()}));
+    parts=partsOf(root).map(({g,path},i)=>({g,path,name:partName(md,g,i),vox:saved&&saved.parts&&saved.parts[path]?voxUnpack(saved.parts[path]):g.userData.dvox?new Map(g.userData.dvox.vox):voxelize(g),s:(saved&&saved.parts&&saved.parts[path]&&saved.parts[path].s||(g.userData.dvox?g.userData.dvox.s:[1,1,1])).slice(),b:g.userData.dvox?g.userData.dvox.s[0]:1}));
     for(const p of parts) for(const o of p.g.children.slice()) if(o.isMesh) p.g.remove(o); }
-  root.scale.setScalar(64);                                   // 1 cube = 1 block around you
+  const WK=spec.type==='dragon'?4:spec.type==='dragon:egg'?10:64; root.scale.setScalar(WK);   // 1 cube = 1 block around you (the dragon's cubes are 25 cm, the egg's 10 cm)
   const el=document.createElement('div'); el.id='wsEd'; el.innerHTML=`<canvas></canvas><div class="wsX"></div><div class="wsHud"></div><div class="wsBar"></div><div class="wsToast" style="opacity:0"></div>
    <div class="wsMenu"><div class="wsCard"><h3>مشروع: ${name}</h3>
     <div class="wsRow"><button class="btn pri" data-a="play">ارجع للنحت</button><button class="btn pri" data-a="save">حفظ</button><button class="btn" data-a="undo">↶ تراجع</button><button class="btn" data-a="redo">↷ إعادة</button><button class="btn bad" data-a="reset">رجّع الأصل</button><button class="btn" data-a="exit">خروج</button>${isD?'':'<button class="btn" data-a="collab">👥 تعاون</button>'}</div><div class="wsCollab"></div>
@@ -13600,7 +13727,7 @@ function wsOpen(spec){ if(!IS_DEV()) return; if(PRE) wsClose(true); wsCss();
      <b>Z / X</b> حجم البلوك (1 م · 80 · 60 · 40 · 20 سم) · <b>M</b> مرآة · <b>Ctrl+Z</b> تراجع · <b>Esc</b> هذي القائمة<br>البلوكات هنا بلوكات اللعبة الحقيقية. الطبقة 0 هي الأرضية على وجه الأرض، والطبقات بالسالب تحت الأرض (تنحفر).<br>المربع الأصفر هو حدود التصميم: يكبر لما تبني برّاه ويصغر لما تكسر.<br>${isSG?'البوابة النجمية: إطار من الأوبسيديان، و«قواعد البلورة» (1 م) في طبقة وحدة، والفتحة اللي يقفل عليها الإطار في نفس الطبقة هي مكان البوابة (البنفسجي).':'الصناديق تتعبى كنوز لحالها · التعديل يتطبق على الأماكن اللي تتولد من جديد · البلوكات الصغيرة لازم تكون بين الأرض و٢٠ م فوقها (تحت ذلك وفوقه بلوكات ١ م بس).'}</p>
     ${isSG?'':'<h4>الظهور في العالم (مثل ماينكرافت)</h4><div class="wsRate"></div>'}`:`<p class="wsHelp">اضغط على الشاشة وابدأ: <b>WASD</b> تطير · <b>Space</b> فوق · <b>Shift</b> تحت · <b>Ctrl</b> أسرع<br>
      <b>زر يسار</b> يكسر · <b>زر يمين</b> يبني (امسكه واسحب: يبني جدار أو أرضية كاملة) · <b>F</b> يلوّن · <b>Q</b> ياخذ لون المكعب · <b>1-9</b> أو العجلة: اللون<br>
-     <b>Z / X</b> حجم الفرشاة · <b>M</b> مرآة (الجهتين مع بعض) · <b>Ctrl+Z</b> تراجع · <b>Esc</b> هذي القائمة<br>كل مكعب هنا = 1/64 م في اللعبة${isB?' · البلوك 64×64×64':''}<br>المربع الأصفر هو <b>الحدود</b>: اللي تبنيه برّاه شكل بس، ما يأثر على المشي ولا التصادم.</p>${isB&&ORE_DEF.some(o=>o[1]===spec.m||o[2]===spec.m)?'<h4>الظهور في العالم (مثل ماينكرافت)</h4><div class="wsRate"></div>':''}`}</div></div>`;
+     <b>Z / X</b> حجم الفرشاة · <b>M</b> مرآة (الجهتين مع بعض) · <b>Ctrl+Z</b> تراجع · <b>Esc</b> هذي القائمة<br>${spec.type==='dragon'?'كل مكعب هنا = 25 سم في اللعبة (الرؤوس والأقدام وطرف الذيل 12.5 سم)':spec.type==='dragon:egg'?'كل مكعب هنا = 10 سم في اللعبة':'كل مكعب هنا = 1/64 م في اللعبة'}${isB?' · البلوك 64×64×64':''}<br>المربع الأصفر هو <b>الحدود</b>: اللي تبنيه برّاه شكل بس، ما يأثر على المشي ولا التصادم.</p>${isB&&ORE_DEF.some(o=>o[1]===spec.m||o[2]===spec.m)?'<h4>الظهور في العالم (مثل ماينكرافت)</h4><div class="wsRate"></div>':''}`}</div></div>`;
   document.body.appendChild(el);
   const cv=el.querySelector('canvas'), R=new THREE.WebGLRenderer({canvas:cv,antialias:true}); R.setPixelRatio(Math.min(2,devicePixelRatio||1));
   const sc=new THREE.Scene(); sc.background=new THREE.Color(0x8fb8e0); sc.fog=new THREE.Fog(0x8fb8e0,400,1400);
@@ -13613,7 +13740,7 @@ function wsOpen(spec){ if(!IS_DEV()) return; if(PRE) wsClose(true); wsCss();
   const bb=new THREE.Box3(); for(const p of parts) for(const k of p.vox.keys()){ const [x,y,z]=pUnkey(k); bb.expandByPoint(new THREE.Vector3(x,y,z)); }
   const ctrW=isD?(bb.isEmpty()?new THREE.Vector3(8,2,8):bb.getCenter(new THREE.Vector3()).addScalar(.5)):isB?new THREE.Vector3(32,32,32):(()=>{ const c=new THREE.Box3().setFromObject(root); return c.isEmpty()?new THREE.Vector3(0,40,0):c.getCenter(new THREE.Vector3()); })();
   const szW=isD?Math.max(20,bb.isEmpty()?20:bb.getSize(new THREE.Vector3()).length()*.8):isB?64:(()=>{ const c=new THREE.Box3().setFromObject(root); return Math.max(30,c.getSize(new THREE.Vector3()).length()); })();
-  const E=PRE={el,R,sc,cam,root,md,parts,isB,spec,name,box0,pos:new THREE.Vector3(ctrW.x,ctrW.y+szW*.15,ctrW.z+szW*.9),yaw:0,pit:-.12,keys:new Set(),
+  const E=PRE={el,R,sc,cam,root,md,parts,isB,spec,name,box0,WK,pos:new THREE.Vector3(ctrW.x,ctrW.y+szW*.15,ctrW.z+szW*.9),yaw:0,pit:-.12,keys:new Set(),
     hot:[],slot:0,bs:isD?5:1,mir:!isD,isD,isSG,undo:[],redo:[],dirty:false,raf:0,locked:false,hold:null,holdT:0,sel:0,last:performance.now(),toastT:0};
   // the colour bar starts with the project's own colours
   { const cnt=new Map(); for(const p of parts) for(const c of p.vox.values()) cnt.set(c,(cnt.get(c)||0)+1); const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]);
@@ -13642,7 +13769,7 @@ function wsOpen(spec){ if(!IS_DEV()) return; if(PRE) wsClose(true); wsCss();
   E.build=build; parts.forEach(build);
   const hl=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1).translate(.5,.5,.5)),new THREE.LineBasicMaterial({color:0x111111})); hl.matrixAutoUpdate=false; hl.visible=false; sc.add(hl);
   // the bounds: the real size of the block / creature. Anything you build outside it is only its look: it never changes walking, hitting or collisions
-  const bnd=isD?(bb.isEmpty()?new THREE.Box3(new THREE.Vector3(0,0,0),new THREE.Vector3(5,5,5)):new THREE.Box3(bb.min.clone(),bb.max.clone().addScalar(1))):isB?new THREE.Box3(new THREE.Vector3(0,0,0),new THREE.Vector3(64,64,64)):new THREE.Box3(box0.min.clone().multiplyScalar(64),box0.max.clone().multiplyScalar(64));
+  const bnd=isD?(bb.isEmpty()?new THREE.Box3(new THREE.Vector3(0,0,0),new THREE.Vector3(5,5,5)):new THREE.Box3(bb.min.clone(),bb.max.clone().addScalar(1))):isB?new THREE.Box3(new THREE.Vector3(0,0,0),new THREE.Vector3(64,64,64)):new THREE.Box3(box0.min.clone().multiplyScalar(WK),box0.max.clone().multiplyScalar(WK));
   { const bx=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0xffd23a})); sc.add(bx);
     const fill=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xffd23a,transparent:true,opacity:.06,depthWrite:false,side:THREE.BackSide})); sc.add(fill);
     E.bndSet=(a,b)=>{ bnd.set(a,b); const sz=bnd.getSize(new THREE.Vector3()), c=bnd.getCenter(new THREE.Vector3()); for(const o of [bx,fill]){ o.position.copy(c); o.scale.set(Math.max(sz.x,.01),Math.max(sz.y,.01),Math.max(sz.z,.01)); } };
@@ -13661,8 +13788,8 @@ function wsOpen(spec){ if(!IS_DEV()) return; if(PRE) wsClose(true); wsCss();
   const say=t=>{ const o=q('.wsToast'); o.textContent=t; o.style.opacity=1; E.toastT=1.6; };
   function partsUI(){ if(flat) return; const box=q('.wsParts'); box.innerHTML=parts.map((p,i)=>`<button data-i="${i}" class="${i===E.sel?'on':''}">${p.name}</button>`).join('');
     box.querySelectorAll('button').forEach(b=>b.onclick=()=>{ E.sel=+b.dataset.i; partsUI(); }); const p=parts[E.sel]; q('.wsPN').textContent='حجم '+p.name;
-    el.querySelectorAll('input[data-s]').forEach(inp=>{ const i=+inp.dataset.s; inp.value=i<0?((p.s[0]+p.s[1]+p.s[2])/3).toFixed(2):p.s[i]; const em=inp.parentNode.querySelector('em'); if(em) em.textContent=(+p.s[i]).toFixed(2); }); }
-  el.querySelectorAll('input[data-s]').forEach(inp=>inp.oninput=()=>{ const p=parts[E.sel], i=+inp.dataset.s, v=+inp.value, before=p.s.slice(); if(i<0) p.s=[v,v,v]; else p.s[i]=v;
+    el.querySelectorAll('input[data-s]').forEach(inp=>{ const i=+inp.dataset.s; const pb=p.b||1; inp.value=i<0?((p.s[0]+p.s[1]+p.s[2])/3/pb).toFixed(2):p.s[i]/pb; const em=inp.parentNode.querySelector('em'); if(em) em.textContent=(p.s[i]/pb).toFixed(2); }); }
+  el.querySelectorAll('input[data-s]').forEach(inp=>inp.oninput=()=>{ const p=parts[E.sel], i=+inp.dataset.s, v=+inp.value*(p.b||1), before=p.s.slice(); if(i<0) p.s=[v,v,v]; else p.s[i]=v;
     E.undo.push({scale:p,before,after:p.s.slice()}); E.redo=[]; E.dirty=true; build(p); partsUI(); wscScale(p); });
   // ---- how often it shows up in a world (Minecraft style), saved right away for the world parts made from now on
   const rateUI=()=>rateUIFor(q('.wsRate'),isD?{dun:spec.id}:{m:spec.m},say);
@@ -13774,7 +13901,7 @@ function wsSave(){ const E=PRE; if(!E) return;
   const root=E.root; root.scale.setScalar(1); root.updateMatrixWorld(true); let lo=1e9; const v=new THREE.Vector3();
   for(const p of E.parts){ let a=1e9; for(const k of p.vox.keys()){ const y=pUnkey(k)[1]; if(y<a) a=y; } if(a===1e9) continue;
     for(const k of p.vox.keys()){ const [x,y,z]=pUnkey(k); if(y!==a) continue; v.set((x+.5)*PU*p.s[0],a*PU*p.s[1],(z+.5)*PU*p.s[2]).applyMatrix4(p.g.matrixWorld); if(v.y<lo) lo=v.y; } }
-  root.scale.setScalar(64); root.updateMatrixWorld(true);
+  root.scale.setScalar(E.WK||64); root.updateMatrixWorld(true);
   P.lift=lo<1e9?+(E.box0.min.y-lo).toFixed(4):0; if(Math.abs(P.lift)<.004) P.lift=0;
   const all=devLoad(PROJ_LS); all[E.spec.type]=P; try{ localStorage.setItem(PROJ_LS,JSON.stringify(all)); }catch(e){ toast('ما قدرت أحفظ، المساحة ممتلئة'); return; }
   projsRefresh(); const n=projRefresh(E.spec.type); E.dirty=false; try{ prListDraw(); }catch(e){} wsSay('💾 انحفظ مشروع '+E.name+(n?` · تغيّر شكل ${ar(n)} في العالم`:'')); }
@@ -13867,6 +13994,80 @@ function steveFit(r){ if(!r||!r.root) return r;
     fit(A,o=>{ o.position.y*=.75/.66; o.scale.y*=.75/.66; o.scale.x*=1.3; o.scale.z*=1.04; o.position.z*=1.04; }); }
   if(r.head){ r.head.position.y=1.5; r.head.scale.setScalar(1.25); }
   return r; }
+// ================= (00.01.30) THE NEW LOOK OF THE CHARACTER: built from 1 cm cubes =================
+// Exactly the picture the player sent: a big square head with black hair, a full beard and black sunglasses, dark armour with
+// layered shoulder plates, red arm bands, a red belt with a beige buckle, banded trousers and big black boots. Knees and elbows
+// bend as before. It is built as the
+// «ستيف» project, so «المطور ← المشاريع ← ستيف» still sculpts him cube by cube (a project saved after this replaces it).
+var NINJA_AT=Date.UTC(2026,11,19), _ninja=null;
+var NJ={sk:0xf2bd8a,sk2:0xd9a275,lip:0xc07a55,hr:0x17191d,hr2:0x202329,gl:0x0c0d10,gl2:0x2e3a4a,ar:0x1b2029,ar2:0x232a35,ar3:0x313d4d,ar4:0x46576d,rd:0xc23a2c,rd2:0x952a20,bk:0xcdb894,bk2:0x8f7d5f,gv:0x121418,bt:0x0f1114,sole:0x070809};
+// the character exactly as in the picture, in metres from his feet (front = -z), made of 1 cm cubes. Each piece of him lists its
+// own shapes; every cube gets a slightly different shade (Teardown style: you can see the cubes).
+function njBox(x,y,z,cx,cy,cz,hx,hy,hz,b){ const dx=hx-Math.abs(x-cx), dy=hy-Math.abs(y-cy), dz=hz-Math.abs(z-cz); if(dx<0||dy<0||dz<0) return false; if(!b) return true; return dx+dy>=b&&dx+dz>=b&&dy+dz>=b; }
+const NJ_PARTS={
+  head:{b:[-.37,.37,1.29,2.0,-.33,.33],f:(x,y,z)=>{ const ax=Math.abs(x);
+    // sunglasses (stand 1 cm out of the face), their arms along the sides
+    if(z<-.289&&z>-.302&&y>1.66&&y<1.745&&ax<.275&&(ax>.04||y>1.7&&y<1.73)) return (ax>.06&&ax<.12&&y>1.725)?NJ.gl2:NJ.gl;
+    if(ax>.33&&ax<.343&&y>1.7&&y<1.73&&z>-.3&&z<.06) return NJ.gl;
+    // the beard: in front of the jaw and cheeks, down onto the chest; a small mouth in it
+    if(njBox(x,y,z,0,1.44,-.02,.338,.14,.29,.02)&&y<1.575&&(z<.12)||(ax>.21&&ax<.338&&y<1.655&&y>1.3&&z<.1&&z>-.302)){
+      if(z<-.27&&ax<.055&&y>1.485&&y<1.515) return NJ.lip; if(z>-.302) return NJ.hr+(dHash(x*100|0,y*100|0,z*100|0,31)<.5?0:0x050505); }
+    // hair: a thick cap a little wider than the head, the back and the sides down to the ears, a straight fringe
+    if(njBox(x,y,z,0,1.925,.005,.345,.075,.305,.015)) return NJ.hr;
+    if(njBox(x,y,z,0,1.72,.15,.342,.21,.16,.01)) return NJ.hr;
+    if(ax>.33&&ax<.342&&y>1.74&&z>-.24&&z<.3) return NJ.hr;
+    if(z<-.289&&z>-.302&&y>1.8&&ax<.33) return NJ.hr;
+    // ears and nose
+    if(ax>.33&&ax<.356&&y>1.6&&y<1.69&&z>-.03&&z<.06) return NJ.sk2;
+    if(z<-.289&&z>-.31&&ax<.04&&y>1.58&&y<1.655) return NJ.sk2;
+    if(njBox(x,y,z,0,1.645,0,.33,.33,.29,.02)) return NJ.sk;
+    return -1; }},
+  body:{b:[-.33,.33,.76,1.36,-.22,.22],f:(x,y,z)=>{ const ax=Math.abs(x);
+    if(njBox(x,y,z,0,.895,0,.316,.036,.187,.006)){ if(z<-.18&&ax<.062&&y>.85&&y<.94) return (ax>.045||y<.862||y>.928)?NJ.bk2:NJ.bk; return (y<.866||y>.924)?NJ.rd2:NJ.rd; }   // belt and buckle
+    if(z<-.18&&ax<.062&&y>.84&&y<.95&&z>-.207) return (ax>.045||y<.852||y>.938)?NJ.bk2:NJ.bk;
+    if(njBox(x,y,z,0,1.305,0,.215,.035,.19,.01)) return NJ.ar3;                                                  // collar
+    // two tiers of chest plates over the front, a seam down the middle
+    if(njBox(x,y,z,0,1.215,-.17,.265,.085,.03,.01)) return ax<.008?NJ.ar:(y>1.29?NJ.ar4:NJ.ar3);
+    if(njBox(x,y,z,0,1.06,-.165,.25,.07,.03,.01)) return ax<.008?NJ.ar:(y>1.122?NJ.ar4:NJ.ar3);
+    if(njBox(x,y,z,0,1.13,.165,.255,.15,.03,.01)) return y>1.27?NJ.ar4:NJ.ar3;                                  // back plate
+    if(njBox(x,y,z,0,.82,0,.3,.06,.175,.01)) return (Math.floor((x+1)*16)%2)?NJ.ar2:NJ.ar;                     // the coat's skirt below the belt
+    if(njBox(x,y,z,0,1.06,0,.3,.26,.165,.02)) return NJ.ar2;
+    return -1; }},
+  arm:{b:[-.17,.17,.6,1.38,-.17,.17],f:(x,y,z,s)=>{ const ox=x*s;                                           // x across the arm: + is outwards
+    // the shoulder plate: two layers, the lower one wider and further out
+    if(njBox(ox,y,z,.015,1.3,0,.125,.06,.14,.012)) return y>1.345?NJ.ar4:NJ.ar3;
+    if(njBox(ox,y,z,.03,1.215,0,.13,.04,.15,.01)) return y>1.245?NJ.ar4:NJ.ar3;
+    if(njBox(ox,y,z,0,1.03,0,.103,.035,.103,.004)) return (y<1.0||y>1.058)?NJ.rd2:NJ.rd;                       // red band
+    if(njBox(ox,y,z,0,.86,0,.096,.12,.096,.008)) return NJ.ar2;                                                 // forearm guard
+    if(njBox(ox,y,z,0,.68,-.005,.088,.065,.098,.01)) return (y>.715&&z<-.07)?NJ.ar:NJ.gv;                      // glove, knuckles
+    if(njBox(ox,y,z,0,1.13,0,.09,.2,.09,.006)) return NJ.ar;
+    return -1; }},
+  leg:{b:[-.17,.17,-.01,.82,-.22,.18],f:(x,y,z)=>{
+    if(njBox(x,y,z,0,.43,0,.128,.032,.13,.006)) return y>.452?NJ.ar4:NJ.ar3;                                   // knee band
+    if(njBox(x,y,z,0,.265,0,.122,.025,.124,.005)) return y>.282?NJ.ar4:NJ.ar3;                                 // shin band
+    if(njBox(x,y,z,0,.195,-.01,.128,.022,.135,.005)) return NJ.ar2;                                             // top of the boot
+    if(njBox(x,y,z,0,.095,-.03,.122,.095,.15,.012)) return y<.02?NJ.sole:NJ.bt;                                // boot
+    if(njBox(x,y,z,0,.6,0,.122,.2,.118,.01)) return (Math.abs(z+.118)<.006&&Math.abs(x)<.004)?NJ.ar:NJ.ar2;      // thigh
+    if(njBox(x,y,z,0,.34,0,.108,.1,.108,.006)) return NJ.ar;                                                    // shin
+    return -1; }}};
+function ninjaProj(){ if(_ninja) return _ninja; const md=projBuild('player',true); if(!md||!md.g) return null; md.g.updateMatrixWorld(true);
+  const arms=jArr(md.arms), legs=jArr(md.legs);
+  const S=.64, cs=PU*S, parts={}, v3=new THREE.Vector3();
+  for(const {g,path} of partsOf(md.g)){ const ai=arms.indexOf(g), li=legs.indexOf(g), r=g===md.head?'head':g===md.torso?'body':ai>=0?'arm':li>=0?'leg':null;
+    if(!r){ parts[path]={__vox:new Map(),s:[1,1,1]}; continue; }
+    const D=NJ_PARTS[r], gp=new THREE.Vector3().setFromMatrixPosition(g.matrixWorld), inv=new THREE.Matrix4().copy(g.matrixWorld).invert();
+    // arms and legs sit where the rig puts them; their shapes are drawn around the joint (sideways) and in metres from the feet (up)
+    const side=r==='arm'||r==='leg'?(gp.x<0?-1:1):1, cx=r==='arm'||r==='leg'?gp.x:0, vox=new Map(), b=D.b;
+    for(let i=Math.floor((b[0]+cx)/cs);i<Math.ceil((b[1]+cx)/cs);i++) for(let j=Math.floor(b[2]/cs);j<Math.ceil(b[3]/cs);j++) for(let k=Math.floor(b[4]/cs);k<Math.ceil(b[5]/cs);k++){
+      const x=(i+.5)*cs, y=(j+.5)*cs, z=(k+.5)*cs, c=D.f(x-cx,y,z,side); if(c==null||c<0) continue;
+      const f=.94+dHash(i,j,k,37)*.12, cc=(Math.min(255,((c>>16)&255)*f)<<16)|(Math.min(255,((c>>8)&255)*f)<<8)|Math.min(255,(c&255)*f);   // each cube its own shade
+      v3.set(x,y,z).applyMatrix4(inv); vox.set(pKey(Math.round(v3.x/cs-.5),Math.round(v3.y/cs-.5),Math.round(v3.z/cs-.5)),cc); }
+    parts[path]={__vox:vox,s:[S,S,S]}; }
+  return _ninja={v:1,type:'player',parts,at:NINJA_AT,ninja:1}; }
+{ const b=voxUnpack; voxUnpack=function(pd){ if(pd&&pd.__vox) return new Map(pd.__vox); return b.apply(this,arguments); }; }
+function ninjaInstall(){ const sv=PROJS.player; if(sv&&!sv.ninja&&(sv.at||0)>=NINJA_AT) return; Object.defineProperty(PROJS,'player',{get:ninjaProj,enumerable:true,configurable:true}); }
+{ const b=projsRefresh; projsRefresh=function(){ const r=b.apply(this,arguments); ninjaInstall(); return r; }; }
+try{ ninjaInstall(); }catch(e){ console.warn('ninja',e); }
 { const base=buildChar; buildChar=function(o){ const r=base.apply(this,arguments);
     try{ if(o&&!(o.custom==='vox'&&o.vox&&o.vox.length)&&!(o.custom===true&&o.paint)){ projApply({g:r.root,head:r.head,torso:r.body,legs:[r.legL,r.legR],arms:[r.armL,r.armR]},'player'); } }catch(e){ console.warn('steve',e); }
     return r; }; }
