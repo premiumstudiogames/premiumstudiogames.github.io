@@ -87,13 +87,13 @@ const GAMES = [
    about:["برنامج مستقل عن BLOCK I العادية، له أيقونته وعوالمه وإعداداته.", "يعطيها الاستوديو للمطورين."],
    feat:["قائمة المطور","ورشة المشاريع","عوالم وإعدادات مستقلة"], tags:["مطورين"],
    editions:[{id:"dev",name:"BLOCK I المطور",price:null,studio:true,d:"قائمة المطور وورشة المشاريع"}]},
-  // BLOCKFALL rebuilt on our own engine (Premium Engine): its own game, only on Premium Games
-  {id:"blockfall-pge", title:"BLOCK I · Premium Engine", en:"BLOCK I · PREMIUM ENGINE", ar:false, sub:"على محرك Premium Engine · حصريًا على Premium Games",
+  // BLOCKFALL rebuilt on our own engine (Premium Engine 1): its own game, only on Premium Games
+  {id:"blockfall-pge", title:"BLOCK I · Premium Engine 1", en:"BLOCK I · PREMIUM ENGINE", ar:false, sub:"على محرك Premium Engine · حصريًا على Premium Games",
    tagline:"عالم BLOCK I مبني من جديد على محركنا Premium Engine.",
    about:["نفس عالم BLOCK I بأرضه وأشجاره وكهوفه وبحيراته وبلوكاته بأحجامها من 20 سم إلى متر، شغّال على محرك Premium Engine.", "موجودة على متجر Premium Games بس، وتتحدّث تلقائيًا من التطبيق."],
-   feat:["محرك Premium Engine","عالم من −98 إلى +302 متر","بلوكات من 20 سم إلى متر بتسعة أشكال","تعديلاتك على العالم تنحفظ"],
-   tags:["بناء","عالم مفتوح","Premium Engine"],
-   editions:[{id:"std",name:"BLOCK I · Premium Engine",price:0,d:"مجانية"}]},
+   feat:["محرك Premium Engine 1","عالم من −98 إلى +302 متر","بلوكات من 20 سم إلى متر بتسعة أشكال","تعديلاتك على العالم تنحفظ"],
+   tags:["بناء","عالم مفتوح","Premium Engine 1"],
+   editions:[{id:"std",name:"BLOCK I · Premium Engine 1",price:0,d:"مجانية"}]},
   {id:"last-recording", title:"التسجيل الأخير", en:"THE LAST RECORDING", ar:true, sub:"رعب نفسي · قصة · أونلاين",
    tagline:"شريط واحد. ليلة واحدة. مول ما يطلع منه أحد.",
    about:["ليلة 3 نوفمبر 1999، الساعة 3:33 الفجر. مول متعدد الطوابق بإضاءة نيون، وكاميرا فيديو قديمة في يدك ما زالت تسجّل.",
@@ -282,7 +282,7 @@ const DONE_KEY = "ps-downloads-done";
 const loadDone = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY) || "[]"); } catch(e) { return []; } };
 function addDone(key){ const l = loadDone().filter(d => d.key !== key); l.unshift({key, at:Date.now(), size:(SPEED[key] && SPEED[key].r) || 0}); try { localStorage.setItem(DONE_KEY, JSON.stringify(l.slice(0, 20))); } catch(e) {} delete SPEED[key]; }
 function clearDone(){ try { localStorage.removeItem(DONE_KEY); } catch(e) {} renderDownloads(); updateProgressUI(); }
-const keyTitle = key => { if (key === "premium-engine") return "Premium Engine"; const v = INSTALLED[key], [gid, ed] = String(key).split("--"), g = byId(v ? v.game : gid), e = v ? v.edition : ed; return g ? (g.en || g.title) + (ED_TAG[e] && !oneInstall(g.id) ? " " + ED_TAG[e] : "") : key; };
+const keyTitle = key => { if (key === "premium-engine") return "Premium Engine 1"; const v = INSTALLED[key], [gid, ed] = String(key).split("--"), g = byId(v ? v.game : gid), e = v ? v.edition : ed; return g ? (g.en || g.title) + (ED_TAG[e] && !oneInstall(g.id) ? " " + ED_TAG[e] : "") : key; };
 // updates waiting for an installed game (newer version on the server)
 const pendingUpdates = () => Object.entries(INSTALLED).filter(([k, v]) => { const L = LATEST[v.game], m = MANIFEST.games[v.game]; return m && m.type !== "bf-launcher" && L && L.version && v.version !== L.version && !PROGRESS[k]; });
 function updateProgressUI(){
@@ -893,7 +893,7 @@ function renderEngine(){
   box.querySelectorAll("[data-eng]").forEach(b => b.onclick = async ev => { ev.stopPropagation(); const a = b.dataset.eng, v = b.dataset.v, p = b.dataset.i != null ? S.projects[+b.dataset.i] : null;
     try {
       if (a === "install") { PROGRESS["premium-engine"] = {id:"premium-engine", phase:"download", received:0, total:(S.available.find(x => x.version === v) || {}).size || 0}; renderEngine(); updateProgressUI(); await PS.engine.install(v); ENG = null; }
-      else if (a === "launch") { await PS.engine.launch(v); toast("يفتح Premium Engine…"); }
+      else if (a === "launch") { await PS.engine.launch(v); toast("يفتح Premium Engine 1…"); }
       else if (a === "open") { await PS.engine.launch(newest, p.file); toast("يفتح " + p.name + "…"); }
       else if (a === "folder") await PS.engine.showFolder(p ? p.file : v);
       else if (a === "uninstall") { if (!confirm(`تزيل Premium Engine ${v}؟ مشاريعك ما تنحذف.`)) return; await PS.engine.uninstall(v); ENG = null; toast("انحذفت النسخة"); }

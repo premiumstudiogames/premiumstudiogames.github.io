@@ -108,7 +108,7 @@ void Editor::drawMenuBar() {
   }
   if (ImGui::BeginMenu("Help")) {
     section("HELP"); if (item("Documentation", "F1")) run("docs"); if (item("Keyboard Shortcuts")) run("shortcuts"); if (item("Script API Reference")) run("apiRef");
-    ImGui::Separator(); if (item("About Premium Engine")) run("about");
+    ImGui::Separator(); if (item("About Premium Engine 1")) run("about");
     ImGui::EndMenu();
   }
   // project name on the right, like Unreal
@@ -188,9 +188,9 @@ void Editor::drawStatusBar() {
         else if (c.rfind("open ", 0) == 0) openLevel(c.substr(5));
         else if (!c.empty()) logMsg("warning: unknown command '" + c + "' (type help)", LogKind::Warn);
       }
-      std::string st = dirty ? "Unsaved changes" : "All Saved"; float w = ImGui::CalcTextSize(st.c_str()).x + ImGui::CalcTextSize("Premium Engine " PGE_VERSION).x + 40;
+      std::string st = dirty ? "Unsaved changes" : "All Saved"; float w = ImGui::CalcTextSize(st.c_str()).x + ImGui::CalcTextSize("Premium Engine 1 - " PGE_VERSION).x + 40;
       ImGui::SameLine(ImGui::GetWindowWidth() - w); ImGui::TextColored(dirty ? ImVec4(1, 0.75f, 0.3f, 1) : ImVec4(0.5f, 0.8f, 0.5f, 1), "%s", st.c_str());
-      ImGui::SameLine(); ImGui::TextDisabled("Premium Engine " PGE_VERSION);
+      ImGui::SameLine(); ImGui::TextDisabled("Premium Engine 1 - " PGE_VERSION);
       ImGui::EndMenuBar();
     }
   }

@@ -30,7 +30,7 @@ Editor::~Editor() { if (game) stopPlay(); destroy(navLines); R.freeTarget(vpRT);
 bool Editor::init() {
   R.init(); loadPrefs(); prof::setEnabled(true);
   std::error_code ec; fs::create_directories(fs::u8path(projectsDir()), ec);
-  logMsg(std::string("Premium Engine ") + PGE_VERSION + " - OpenGL " + (const char*)glGetString(GL_VERSION));
+  logMsg(std::string("Premium Engine 1 - ") + PGE_VERSION + " - OpenGL " + (const char*)glGetString(GL_VERSION));
   lastTick_ = SDL_GetPerformanceCounter(); init_ = true; return true;
 }
 
@@ -39,7 +39,7 @@ void Editor::setProject(Project&& p) {
   if (game) stopPlay();
   P = std::move(p); hasProject = true; setAssetRoot(P.path.empty() ? std::string() : fs::u8path(P.path).parent_path().u8string()); filesScanned_ = -1; level = P.level(P.startLevel) ? P.startLevel : P.levels[0].first; sel.clear();
   undo_.clear(); redo_.clear(); stable_ = toJson(P, -1); pending_ = false; dirty = false; tabs.clear(); bpTabs.clear(); materialOpen.clear(); wScripts = wMaterial = wBlueprints = false;
-  frameAll(); SDL_SetWindowTitle(win.win, (P.name + " - Premium Engine").c_str());
+  frameAll(); SDL_SetWindowTitle(win.win, (P.name + " - Premium Engine 1").c_str());
   addRecent(P.path); lastAutosave_ = SDL_GetTicks() / 1000.0; loadBreakpoints();
 }
 void Editor::newProject(const std::string& templ, const std::string& name, std::string* err) {

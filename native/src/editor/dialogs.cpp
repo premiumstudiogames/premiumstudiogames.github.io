@@ -487,7 +487,7 @@ void Editor::drawDialogs() {
       if (ImGui::IsItemHovered()) ImGui::SetTooltip("How edges are smoothed, in the viewport and the packaged game. TAA also calms shimmering\nand noise (foliage, shadows, ambient occlusion); games can change it (world.setQuality({ aa: 'taa' })."); }
     ImGui::SeparatorText("Packaging"); ImGui::TextWrapped("Windows: %s\\%s\\Windows\\%s.exe", buildsDir().c_str(), sanitizeName(P.name).c_str(), sanitizeName(P.name).c_str());
     ImGui::TextDisabled("Template: %s   Engine: %s   File: %s", P.templ.c_str(), PGE_VERSION, P.path.c_str());
-    if (ch) { touch(); SDL_SetWindowTitle(win.win, (P.name + " - Premium Engine").c_str()); }
+    if (ch) { touch(); SDL_SetWindowTitle(win.win, (P.name + " - Premium Engine 1").c_str()); }
     ImGui::End(); }
   if (beginDialog("Statistics", &wStats, {420 * s, 0})) {
     std::map<std::string, int> types; int tris = 0; for (auto& a : L().actors) { types[actorTypeLabel(a.type)]++; if (a.type == "StaticMesh") tris += (int)meshShape(a.mesh).i.size() / 3; }
@@ -512,7 +512,7 @@ void Editor::drawDialogs() {
   if (beginDialog("Keyboard Shortcuts", &wShortcuts, {560 * s, 560 * s})) {
     if (ImGui::BeginTable("sc", 2, ImGuiTableFlags_RowBg)) { for (auto& r : SHORTCUTS) { ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextColored(ImVec4(0.5f, 0.75f, 1, 1), "%s", r[0]); ImGui::TableNextColumn(); ImGui::TextUnformatted(r[1]); } ImGui::EndTable(); }
     ImGui::End(); }
-  if (beginDialog("About Premium Engine", &wAbout, {460 * s, 0})) {
+  if (beginDialog("About Premium Engine 1", &wAbout, {460 * s, 0})) {
     ImGui::TextColored(ImVec4(0.0f, 0.44f, 0.88f, 1), "PREMIUM ENGINE"); ImGui::Text("Version %s (experimental)", PGE_VERSION); ImGui::Text("Made for Premium Games");
     ImGui::Separator(); ImGui::TextWrapped("C++17 - OpenGL 3.3 - SDL2 - Dear ImGui + ImGuizmo - Jolt Physics - QuickJS - nlohmann/json - glm - ImGuiColorTextEdit - Boost.Regex. All open source (MIT / zlib / Boost licences).");
     ImGui::End(); }
