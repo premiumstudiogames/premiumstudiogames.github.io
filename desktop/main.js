@@ -418,9 +418,9 @@ async function stopGame(key) {
   }
   const ad = pgeAdopted.get(key);
   if (ad && process.platform === 'win32') { if (stopping.has(key)) return; stopping.add(key); runningChanged();
-    const wins = (await exeProcs(ad.image)).filter(p => p.win); for (const p of wins) await killPid(p.pid, false);
-    for (let i = 0; i < 6 && await exeRunning(ad.image); i++) await new Promise(r => setTimeout(r, 1000));
-    for (const p of await exeProcs(ad.image)) if (p.win || wins.some(w => w.pid === p.pid)) await killPid(p.pid, true);   // still there: closed by force
+    const wins = (await exeProcs(ad.image, ad.dir)).filter(p => p.win); for (const p of wins) await killPid(p.pid, false);
+    for (let i = 0; i < 6 && await exeRunning(ad.image, ad.dir); i++) await new Promise(r => setTimeout(r, 1000));
+    for (const p of await exeProcs(ad.image, ad.dir)) if (p.win || wins.some(w => w.pid === p.pid)) await killPid(p.pid, true);   // still there: closed by force
     clearInterval(ad.t); pgeAdopted.delete(key); stopping.delete(key); markStopped(key); return; }
   const w = gameWins.get(key);
   if (w && !w.isDestroyed()) { const r = running.get(key); if (r) r.closing = true; runningChanged(); await closeWebGame(key); } else markStopped(key);
@@ -1126,7 +1126,7 @@ async function autoUpdateGames() {
     for (const [id, g] of Object.entries(inst)) {
       if (busy.has(id)) continue;
       const m = games[g.game]; if (!m) continue;
-      if (g.type === 'pge' && !running.has(id) && await exeRunning(g.entry)) pgeAdopt(id, g.entry);
+      if (g.type === 'pge' && !running.has(id) && await exeRunning(g.entry, gameDir(id, g))) pgeAdopt(id, g.entry);
       if (running.has(id)) {   // running: a Premium Engine game's update downloads now and goes in when it closes
         if (g.type === 'pge') { try { const j = await fetchJSON(m.dist + 'version.json'); if (j.version && (!g.version || newerVersion(j.version, g.version))) await prepareUpdate(id, m, j); } catch (e) { failed = true; } }
         continue; }
@@ -1202,18 +1202,21 @@ const PREP = new Map();
 // and tried again for ever ("جاري فك الملفات" that never ends). Now the program is looked for by name.
 // Its processes and whether each has a window: the game has one; a copy with none is one of its background servers or a game
 // that closed its window but never ended (those held the files and the update failed for ever).
-function exeProcs(image) { return new Promise(res => { if (process.platform !== 'win32' || !image) return res([]);
+// only copies started from this game's own folder count (the console's copy of the same game is another program)
+function exeProcs(image, dir) { return new Promise(res => { if (process.platform !== 'win32' || !image) return res([]);
   const name = path.basename(image).replace(/\.exe$/i, '').replace(/'/g, "''");
-  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $([int64]$_.MainWindowHandle)" }`],
-    { windowsHide: true, timeout: 15000 }, (e, out) => res(String(out || '').split(/\r?\n/).map(l => l.trim().split(' ')).filter(a => +a[0] > 0).map(a => ({ pid: +a[0], win: +a[1] !== 0 })))); }); }
-async function exeRunning(image) { return (await exeProcs(image)).some(p => p.win); }   // the game is open (a window)
+  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $([int64]$_.MainWindowHandle) $($_.Path)" }`],
+    { windowsHide: true, timeout: 15000 }, (e, out) => { const d = dir ? path.resolve(dir).toLowerCase() + path.sep : null;
+      res(String(out || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => { const a = l.split(' '); return { pid: +a[0], win: +a[1] !== 0, path: a.slice(2).join(' ') }; })
+        .filter(p => p.pid > 0 && (!d || !p.path || p.path.toLowerCase().startsWith(d)))); }); }); }
+async function exeRunning(image, dir) { return (await exeProcs(image, dir)).some(p => p.win); }   // the game is open (a window)
 const killPid = (pid, force) => new Promise(r => require('child_process').execFile('taskkill', force ? ['/F', '/PID', String(pid)] : ['/PID', String(pid)], { windowsHide: true }, () => r()));
 // a game found running that Premium Games didn't start: it is counted as running (and its update waits) until it closes
 const pgeAdopted = new Map();
-function pgeAdopt(id, image) { if (pgeAdopted.has(id) || pgeProcs.has(id)) return; markRunning(id);
+function pgeAdopt(id, image) { if (pgeAdopted.has(id) || pgeProcs.has(id)) return; markRunning(id); const dir = gameDir(id, readReg()[id]);
   const t = setInterval(async () => { if (pgeProcs.has(id)) { clearInterval(t); pgeAdopted.delete(id); return; }
-    if (!(await exeRunning(image))) { clearInterval(t); pgeAdopted.delete(id); markStopped(id); } }, 5000);
-  pgeAdopted.set(id, { t, image }); }
+    if (!(await exeRunning(image, dir))) { clearInterval(t); pgeAdopted.delete(id); markStopped(id); } }, 5000);
+  pgeAdopted.set(id, { t, image, dir }); }
 const nextDir = id => gameDir(id) + '.next', nextMark = id => gameDir(id) + '.next.json';
 async function pgeReady(id, pick) {
   try { const mk = JSON.parse(await fsp.readFile(nextMark(id), 'utf8'));
@@ -1320,7 +1323,7 @@ async function install(id, opts) {
       else { tmpZip = path.join(app.getPath('temp'), `ps-${id}-${Date.now()}.zip`); await pgeFetch(m, pick, tick, tmpZip, stage); tmpZip = null; }
       sendProg({ id, phase: 'extract', received, total: received });
       await stopPgeServer(info.game);
-      const procs = pgeProcs.get(id) ? [] : await exeProcs(pick.exe);
+      const procs = pgeProcs.get(id) ? [] : await exeProcs(pick.exe, gameDir(id));
       for (const p of procs) if (!p.win) await killPid(p.pid, true);   // a copy whose window is gone but never ended: it can't hold the update
       if (procs.some(p => p.win)) {   // open (not started from here): ready now, goes in when it closes
         await fsp.rm(nextDir(id), { recursive: true, force: true }); await fsp.rename(stage, nextDir(id)); stage = null;
