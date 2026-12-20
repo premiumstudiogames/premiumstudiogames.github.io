@@ -1854,7 +1854,7 @@ function handleDeepLink(url) {
   } catch (e) { createMain(); }
 }
 function handleArgv(argv, firstRun) {
-  if (argv.includes('--keeper')) return true;   // the keeper only makes sure Premium Games runs: nothing to show
+  if (argv.includes('--keeper') && !(firstRun && argv.includes('--show'))) return true;   // the keeper only makes sure Premium Games runs: nothing to show
   const launch = argValue(argv, 'launch');
   const link = argv.find(a => a.startsWith('premiumstudio://'));
   if (launch && validId(launch) && !isCon(launch) && installedNow()[bfKey(launch)]) { playFromOutside(bfKey(launch)); return true; }
@@ -1889,11 +1889,13 @@ L "ended"
 Start-Sleep -Seconds 3
 if ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 3)) { L "updating: wait"; Start-Sleep -Seconds 40 }
 $on = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue
-if (-not $on) { L "starting again"; try { Start-Process -FilePath $exe -ArgumentList '--keeper' -ErrorAction Stop } catch { L "start: $_" } } else { L "already running" }
+if (-not $on) { L "starting again"; try { Start-Process -FilePath $exe -ArgumentList '--keeper','--show' -ErrorAction Stop } catch { L "start: $_" } } else { L "already running" }
 `;
   try { fs.writeFileSync(PS1, '\ufeff' + ps); } catch (e) { log('ps1: ' + e.message); }
-  try { const c = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', PS1, String(process.pid)], { detached: true, stdio: 'ignore', windowsHide: true });
-    c.on('error', e => log('spawn: ' + e.message)); c.on('exit', code => log('watcher ended early: ' + code)); c.unref(); log('watcher ' + c.pid + ' for ' + process.pid); } catch (e) { log('spawn: ' + e.message); }
+  // started by Windows (WMI), not as our child: a detached PowerShell without a console quits at once, and a child dies with us
+  const cmdline = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${PS1}" ${process.pid}`;
+  const launcher = `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${q(cmdline)}'; ProcessStartupInformation = (New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }) }; "$($r.ReturnValue) $($r.ProcessId)"`;
+  try { cp.execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', launcher], { windowsHide: true, timeout: 30000 }, (e, o, er) => log('watcher: ' + (e ? (er || e.message).trim() : String(o).trim()) + ' for ' + process.pid)); } catch (e) { log('watcher: ' + e.message); }
   // and Windows itself checks every minute (and at sign-in), in case the watcher was ended too
   try { cp.execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '1', '/TN', 'Premium Games', '/TR', `"${exe}" --keeper`], { windowsHide: true }, (e, o, er) => log('task: ' + (e ? (er || e.message).trim() : 'ok'))); } catch (e) { log('task: ' + e.message); }
 }
