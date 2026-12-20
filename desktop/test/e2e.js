@@ -73,11 +73,11 @@ app.whenReady().then(async () => {
     const shotDir = PGR('MEDIA', 'IMAGES');
     ok('F12 saves a screenshot', await waitFor(() => { try { return fs.readdirSync(shotDir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).some(d => fs.readdirSync(path.join(shotDir, d)).some(f => f.endsWith('.png'))); } catch (e) { return false; } }, 10000));
     if (gw) gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: ['shift'] });
-    ok('Shift+Tab opens the overlay', await waitFor(() => BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.webContents.getURL().startsWith('data:') && w.isVisible() && /%D8%A7%D9%84%D8%A5%D9%86%D8%AC%D8%A7%D8%B2%D8%A7%D8%AA|التروفيات/.test(decodeURIComponent(w.webContents.getURL()).slice(0, 20000))), 10000));
+    ok('Shift+Tab opens the overlay', await waitFor(() => BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.webContents.getURL().startsWith('data:') && w.isVisible() && /%D8%A7%D9%84%D8%A5%D9%86%D8%AC%D8%A7%D8%B2%D8%A7%D8%AA|التروفيات/.test(decodeURIComponent(w.webContents.getURL()).slice(0, 400000))), 10000));
     if (gw) gw.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: ['shift'] });
     await sleep(800);
     // the controller's Home button opens the overlay too
-    const ovVisible = () => BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.webContents.getURL().startsWith('data:') && w.isVisible() && /التروفيات/.test(decodeURIComponent(w.webContents.getURL()).slice(0, 20000)));
+    const ovVisible = () => BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.webContents.getURL().startsWith('data:') && w.isVisible() && /التروفيات/.test(decodeURIComponent(w.webContents.getURL()).slice(0, 400000)));
     if (!(await waitFor(() => !ovVisible(), 5000)) && gw) { ipcMain.emit('game:guide', { sender: gw.webContents }); await waitFor(() => !ovVisible(), 5000); }   // make sure it's closed first
     await sleep(500);
     if (gw) ipcMain.emit('game:guide', { sender: gw.webContents });
