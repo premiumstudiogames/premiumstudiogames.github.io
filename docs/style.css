@@ -32,6 +32,8 @@ p{margin:0}
 .brand .mark i+i{color:var(--yellow)}
 .brand b{font:700 17px var(--display);letter-spacing:.18em}
 .brand b span{color:var(--gold)}
+.brand img.logo{height:30px;width:auto;display:block}
+.gbox .brand img.logo{height:56px}
 nav.tabs{display:flex;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
 nav.tabs a{text-decoration:none;padding:6px 12px;color:var(--muted);font-weight:500;white-space:nowrap;border-bottom:2px solid transparent}
 nav.tabs a:hover{color:var(--text)}
@@ -376,7 +378,7 @@ body.hasbar{padding-bottom:34px}
 body.hasbar .toast{bottom:calc(48px + env(safe-area-inset-bottom,0px))}
 @media (max-width:640px){.dlbar-l,.dlbar-r,.dlbar-p{display:none}}
 body.hasbar .dlchip{display:none!important}
-@media (max-width:640px){.brand b{display:none}.top .in{gap:10px}.coinchip small{display:none}.me .mewho{display:none}}
+@media (max-width:640px){.brand img.logo{height:24px}.brand b{display:none}.top .in{gap:10px}.coinchip small{display:none}.me .mewho{display:none}}
 
 .ed.studio{border-color:#1f6b45;background:linear-gradient(135deg,rgba(60,220,130,.10),transparent)}
 .ed.studio .n{color:#7dffb2}
