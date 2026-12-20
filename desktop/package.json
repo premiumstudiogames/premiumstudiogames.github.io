@@ -1,7 +1,7 @@
 {
   "name": "premium-studio",
   "productName": "Premium Studio",
-  "version": "0.0.60",
+  "version": "0.0.61",
   "description": "Premium Games — game library and launcher",
   "author": "Premium Games",
   "license": "UNLICENSED",
@@ -38,6 +38,7 @@
       "recorder-preload.js",
       "recorder.html",
       "offline.html",
+      "logo.png",
       "cc.html",
       "cc.js",
       "cc.css",

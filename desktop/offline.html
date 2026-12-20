@@ -11,7 +11,7 @@ body{margin:0;background:var(--ink);color:var(--text);font:15px/1.6 'Segoe UI',T
 .wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
 .brand{display:flex;align-items:center;gap:10px;direction:ltr;justify-content:flex-end}
 .mark{height:30px;padding:0 7px;display:inline-flex;align-items:center;background:#000;border:1px solid #2a3147;border-radius:5px;font:800 18px 'Segoe UI',system-ui,sans-serif;letter-spacing:-.02em}.mark i{font-style:normal;color:#fff}.mark i+i{color:#ffcc1f}
-.brand b{letter-spacing:.18em}.brand b span{color:var(--gold)}
+.brand img.logo{height:34px;width:auto;display:block}.brand b{letter-spacing:.18em}.brand b span{color:var(--gold)}
 .note{background:var(--deck);border:1px solid var(--line);padding:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 h1{font-size:20px;margin:0}
 .muted{color:var(--muted)}
@@ -26,7 +26,7 @@ h1{font-size:20px;margin:0}
 </head>
 <body>
 <div class="wrap">
-  <div class="brand"><span class="mark"><i>P</i><i>G</i></span><b>PREMIUM <span>GAMES</span></b></div>
+  <div class="brand"><img class="logo" src="logo.png" alt="PREMIUM GAMES"></div>
   <div class="note"><div><h1>بدون اتصال</h1><div class="muted">المتجر يحتاج إنترنت. ألعابك المثبتة تقدر تلعبها من هنا.</div></div><button class="btn buy" id="retry" type="button">إعادة الاتصال</button></div>
   <div class="list" id="list"></div>
 </div>

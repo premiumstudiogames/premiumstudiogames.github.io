@@ -12,6 +12,7 @@ const SITE = 'https://premiumstudiogames.github.io/';
 const SITE_ORIGIN = new URL(SITE).origin;
 const VERSION_LABEL = app.getVersion().split('.').map(n => n.padStart(2, '0')).join('.');
 const ICON = path.join(__dirname, 'build', 'icon.ico');
+let _logo = null; const LOGO_URI = () => _logo || (_logo = (() => { try { return 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'logo.png')).toString('base64'); } catch (e) { return ''; } })());
 // Falcon 🦅: the installed app refuses to run with debugging / remote-control switches (its fuses already turn off
 // running as plain Node, NODE_OPTIONS and --inspect; this catches Chromium's own remote debugging)
 if (app.isPackaged && process.argv.some(x => /^--(remote-debugging-port|remote-debugging-pipe|inspect|inspect-brk|js-flags)/.test(x))) {
@@ -34,7 +35,13 @@ const LOCAL = process.env.LOCALAPPDATA || app.getPath('userData');
    move yet (a game holding its files open) is used where it is and moves on a later start. */
 // (0.0.57) like Steam: C:\Program Files\Premium Games. Windows asks once (like Steam's installer) to make the folder and let
 // the PC's users write in it, so games install and update without asking again. Said no: the user's own folder, asked again in a week.
-const HOME_ROOT = path.join(app.getPath('home'), 'Premium Games'), PF_ROOT = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Premium Games');
+// (0.0.61) every folder name in capital letters: PREMIUM GAMES, GAMES, ENGINE, CONSOLE, SAVES, MODS, MEDIA\IMAGES, MEDIA\VIDEOS, APP
+const HOME_ROOT = path.join(app.getPath('home'), 'PREMIUM GAMES'), PF_ROOT = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'PREMIUM GAMES');
+// a folder whose name differs only in letter case is renamed (Windows needs a step through another name)
+function fixCase(p) { try { const dir = path.dirname(p), want = path.basename(p); const have = fs.readdirSync(dir).find(n => n.toLowerCase() === want.toLowerCase());
+  if (!have || have === want) return true; const tmp = path.join(dir, want + '.~case'); fs.renameSync(path.join(dir, have), tmp);
+  try { fs.renameSync(tmp, p); } catch (e) { try { fs.renameSync(tmp, path.join(dir, have)); } catch (_) {} return false; } return true; } catch (e) { return false; } }
+const caseOk = p => { try { return fs.readdirSync(path.dirname(p)).includes(path.basename(p)); } catch (e) { return true; } };
 function canWrite(d) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.pg-w' + process.pid); fs.writeFileSync(t, ''); fs.rmSync(t, { force: true }); return true; } catch (e) { return false; } }
 function pickRoot() {
   if (process.env.PREMIUM_GAMES_ROOT) return process.env.PREMIUM_GAMES_ROOT; if (process.platform !== 'win32') return HOME_ROOT;
@@ -43,6 +50,35 @@ function pickRoot() {
 const PG_ROOT = pickRoot();
 // (0.0.58) asked from the open window, after a click: a Windows prompt asked from a hidden start only blinks in the taskbar
 let pfAsking = false;
+let caseAsking = false;
+async function askRootCase(win) {
+  if (caseAsking || process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT || PG_ROOT !== PF_ROOT || !win || win.isDestroyed()) return;
+  const have = (() => { try { return fs.readdirSync(path.dirname(PF_ROOT)).find(n => n.toLowerCase() === 'premium games'); } catch (e) { return null; } })();
+  const appIn = path.dirname(process.execPath);
+  if (!have || (have === 'PREMIUM GAMES' && (!underPF(process.execPath) || path.basename(appIn) === 'APP'))) return;
+  const mark = path.join(app.getPath('userData'), 'case-asked.json'); let at = 0; try { at = JSON.parse(fs.readFileSync(mark, 'utf8')).at; } catch (e) {}
+  if (Date.now() - at < 10 * 60000) return;
+  caseAsking = true;
+  try { const { dialog } = require('electron');
+    await dialog.showMessageBox(win, { type: 'info', title: 'Premium Games', icon: ICON, message: 'تسمية الملفات بالحروف الكبيرة', detail: 'ملف ' + have + ' يصير PREMIUM GAMES.\nويندوز يطلب موافقتك، وبريميوم جيمز يقفل ويرجع يفتح.', buttons: ['متابعة'], noLink: true });
+    try { fs.writeFileSync(mark, JSON.stringify({ at: Date.now() })); } catch (e) {}
+    while (running.size || busy.size || PREP.size) await new Promise(r => setTimeout(r, 3000));
+    const q = v => String(v).replace(/'/g, "''"), pf = path.dirname(PF_ROOT), exeName = path.basename(process.execPath);
+    const inner = `$p=${process.pid}; $pf='${q(pf)}'; $have='${q(have)}'
+try { Wait-Process -Id $p -ErrorAction Stop } catch {}
+$new = Join-Path $pf 'PREMIUM GAMES'
+if ($have -cne 'PREMIUM GAMES') { for ($i = 0; $i -lt 30; $i++) { try { Rename-Item -LiteralPath (Join-Path $pf $have) -NewName 'PREMIUM GAMES.~case' -ErrorAction Stop; break } catch { Start-Sleep 1 } }
+  if (Test-Path -LiteralPath (Join-Path $pf 'PREMIUM GAMES.~case')) { Rename-Item -LiteralPath (Join-Path $pf 'PREMIUM GAMES.~case') -NewName 'PREMIUM GAMES' } }
+$a = Get-ChildItem -LiteralPath $new -Directory | Where-Object { $_.Name -ieq 'APP' -and $_.Name -cne 'APP' }
+if ($a) { for ($i = 0; $i -lt 30; $i++) { try { Rename-Item -LiteralPath $a.FullName -NewName 'APP.~case' -ErrorAction Stop; break } catch { Start-Sleep 1 } }
+  if (Test-Path -LiteralPath (Join-Path $new 'APP.~case')) { Rename-Item -LiteralPath (Join-Path $new 'APP.~case') -NewName 'APP' } }
+$exe = Join-Path $new ('APP\\' + '${q(exeName)}'); if (-not (Test-Path -LiteralPath $exe)) { $exe = '${q(process.execPath)}' }
+Start-Process explorer.exe -ArgumentList ('"' + $exe + '"')`;
+    const enc = Buffer.from(inner, 'utf16le').toString('base64');
+    const ok = await new Promise(res => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${enc}'`], { windowsHide: true, timeout: 300000 }, e => res(!e)));
+    if (!ok) return;   // Windows said no: asked again later
+    markUpdating(); quitting = true; setTimeout(() => app.exit(0), 300);
+  } catch (e) {} finally { caseAsking = false; } }
 async function askProgramFiles(win) {
   if (pfAsking || process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT || PG_ROOT !== HOME_ROOT || !win || win.isDestroyed()) return;
   const mark = path.join(app.getPath('userData'), 'pf-asked.json'); let asked = null; try { asked = JSON.parse(fs.readFileSync(mark, 'utf8')); } catch (e) {}
@@ -68,20 +104,22 @@ function pgMove(oldP, newP) {
     if (!left) try { fs.rmSync(oldP, { recursive: true, force: true }); } catch (e) {}
     return newP; } catch (e) { return fs.existsSync(newP) ? newP : oldP; } }
 const PGD = (() => { const R = PG_ROOT, P = n => path.join(R, n);
-  if (process.platform !== 'win32') return { games: path.join(LOCAL, 'PremiumStudio', 'games'), engine: path.join(LOCAL, 'PremiumStudio', 'engine'), console: path.join(LOCAL, 'PremiumStudio', 'console'), saves: path.join(app.getPath('appData'), 'PremiumGames'), mods: P('Mods'), images: path.join(app.getPath('pictures'), 'Premium Games'), videos: path.join(app.getPath('videos'), 'Premium Games') };
+  if (process.platform !== 'win32') return { games: path.join(LOCAL, 'PremiumStudio', 'games'), engine: path.join(LOCAL, 'PremiumStudio', 'engine'), console: path.join(LOCAL, 'PremiumStudio', 'console'), saves: path.join(app.getPath('appData'), 'PremiumGames'), mods: P('MODS'), images: path.join(app.getPath('pictures'), 'Premium Games'), videos: path.join(app.getPath('videos'), 'Premium Games') };
   // a folder comes from where it was last: the user's own «Premium Games» (0.0.56), then the oldest places
   const H = (...a) => R === HOME_ROOT ? null : path.join(HOME_ROOT, ...a);
   const place = (target, ...olds) => { let cur = target; for (const o of olds) if (o) { const r = pgMove(o, target); if (r !== target) cur = r; } return cur; };
-  const out = { games: place(P('Games'), H('Games'), path.join(LOCAL, 'PremiumStudio', 'games')), engine: place(P('Engine'), H('Engine'), path.join(LOCAL, 'PremiumStudio', 'engine')),
-    console: place(P('Console'), H('Console'), path.join(LOCAL, 'PremiumStudio', 'console')), saves: place(P('Saves'), H('Saves'), path.join(app.getPath('appData'), 'PremiumGames')), mods: place(P('Mods'), H('Mods')),
-    images: place(path.join(R, 'Media', 'Images'), H('Media', 'Images'), path.join(app.getPath('pictures'), 'Premium Games')), videos: place(path.join(R, 'Media', 'Videos'), H('Media', 'Videos'), path.join(app.getPath('videos'), 'Premium Games')) };
+  if (R === HOME_ROOT) fixCase(R);
+  for (const n of ['GAMES', 'ENGINE', 'CONSOLE', 'SAVES', 'MODS', 'MEDIA']) fixCase(P(n)); for (const n of ['IMAGES', 'VIDEOS']) fixCase(path.join(R, 'MEDIA', n));
+  const out = { games: place(P('GAMES'), H('Games'), path.join(LOCAL, 'PremiumStudio', 'games')), engine: place(P('ENGINE'), H('Engine'), path.join(LOCAL, 'PremiumStudio', 'engine')),
+    console: place(P('CONSOLE'), H('Console'), path.join(LOCAL, 'PremiumStudio', 'console')), saves: place(P('SAVES'), H('Saves'), path.join(app.getPath('appData'), 'PremiumGames')), mods: place(P('MODS'), H('Mods')),
+    images: place(path.join(R, 'MEDIA', 'IMAGES'), H('Media', 'Images'), path.join(app.getPath('pictures'), 'Premium Games')), videos: place(path.join(R, 'MEDIA', 'VIDEOS'), H('Media', 'Videos'), path.join(app.getPath('videos'), 'Premium Games')) };
   // the old folder is gone once nothing of the player's is left in it (only its picture files)
   if (R !== HOME_ROOT) try { const left = d => { try { return fs.readdirSync(d).filter(f => !/^(desktop\.ini|\.folder\.ico)$/i.test(f)).some(f => { const p = path.join(d, f); return !fs.statSync(p).isDirectory() || left(p); }); } catch (e) { return false; } };
     if (fs.existsSync(HOME_ROOT) && !left(HOME_ROOT)) { try { require('child_process').execFileSync('attrib', ['-r', '-s', '-h', '/s', '/d', path.join(HOME_ROOT, '*')], { windowsHide: true, stdio: 'ignore' }); } catch (e) {} fs.rmSync(HOME_ROOT, { recursive: true, force: true }); } } catch (e) {}
   return out; })();
 // every folder with its own picture (desktop.ini + a hidden icon inside it, so it keeps it wherever it's looked at from)
 function pgIcons() { if (process.platform !== 'win32') return;
-  const list = [[PG_ROOT, 'Premium Games'], [PGD.games, 'Games'], [PGD.engine, 'Engine'], [PGD.console, 'Console'], [PGD.saves, 'Saves'], [PGD.mods, 'Mods'], [path.join(PG_ROOT, 'Media'), 'Media'], [PGD.images, 'Images'], [PGD.videos, 'Videos']];
+  const list = [[PG_ROOT, 'Premium Games'], [PGD.games, 'Games'], [PGD.engine, 'Engine'], [PGD.console, 'Console'], [PGD.saves, 'Saves'], [PGD.mods, 'Mods'], [path.join(PG_ROOT, 'MEDIA'), 'Media'], [PGD.images, 'Images'], [PGD.videos, 'Videos']];
   const cp = require('child_process');
   for (const [dir, name] of list) { try {
     if (!dir.startsWith(PG_ROOT)) continue; fs.mkdirSync(dir, { recursive: true });
@@ -240,7 +278,7 @@ function createMain(hash, query) {
   // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
   // first, the first time the store opens after the app starts; it fades out once the store is ready (at least ~3.5 s)
   const bootW = bootDone ? null : bootScreen(); bootDone = true; const t0 = Date.now(); let readyMain = false;
-  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(() => askProgramFiles(mainWin), 1500); };
+  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(async () => { await askProgramFiles(mainWin); askRootCase(mainWin); }, 1500); };
   mainWin.once('ready-to-show', () => { readyMain = true; if (!bootW) { showMain(); return; }
     setTimeout(() => { try { bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); setTimeout(() => { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 4300 - (Date.now() - t0))); });
   if (bootW) setTimeout(() => { if (!readyMain) { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); } }, 15000);
@@ -636,7 +674,7 @@ function ovHTML(d) {
   .ach{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
   .a{padding:12px;background:#1a2232;border:1px solid #2c3446;opacity:.35;color:#c98a55}.a.t-silver{color:#cfd6e0}.a.t-gold{color:#f2c94c}.a.t-platinum{color:#a9e4ff}.a b{color:inherit}.a.got{opacity:1;border-color:#6b5512}.a b span{color:#eef2f8}.a b{display:block;font-size:14px}.a small{font-size:12px;color:#9aa4b8}
   footer{padding:14px;text-align:center;color:#8c96aa;font-size:14px}
-  </style></head><body><header><span class="ps"><i>P</i><i>G</i></span><h1>${esc(d.name)}</h1><span class="t">تلعب من ${d.mins} دقيقة · ${esc(d.clock)}</span></header>
+  </style></head><body><header><img class="ps" src="${LOGO_URI()}" alt="PREMIUM GAMES" style="height:22px;width:auto;border:0;padding:0;background:none;vertical-align:middle"><h1>${esc(d.name)}</h1><span class="t">تلعب من ${d.mins} دقيقة · ${esc(d.clock)}</span></header>
   <main><div class="card"><h2>اختصارات</h2><a href="#shot">📸 لقطة شاشة (F12)</a><a href="#rec">🎬 سجّل مقطع (F9)</a><a href="#shots">🖼 لقطاتي</a><a href="#friends">👥 الأصدقاء والدردشة</a><a href="#back">↩ ارجع للعبة</a><a class="red" href="#close">■ إغلاق اللعبة</a></div>
   <div class="card"><h2>التروفيات ${all.length ? `(${[...got].filter(id => d.defs[id]).length}/${all.length})` : ''}</h2>${all.length ? `<div class="ach">${all.map(([id, v], i) => [id, v, i]).sort((a, b) => (got.has(b[0]) - got.has(a[0])) || ((O[a[1].tier] ?? 3) - (O[b[1].tier] ?? 3)) || a[2] - b[2]).map(([id, v]) => `<div class="a${got.has(id) ? ' got' : ''} t-${O[v.tier] != null ? v.tier : 'bronze'}"><b>${CUP} ${esc(v.name)}</b><small>${esc(v.desc || '')}</small></div>`).join('')}</div>` : '<p class="t">هذي اللعبة ما فيها تروفيات للحين.</p>'}</div></main>
   <footer>Shift+Tab أو Esc يرجعك للعبة</footer></body></html>`;
@@ -1854,7 +1892,7 @@ function handleDeepLink(url) {
   } catch (e) { createMain(); }
 }
 function handleArgv(argv, firstRun) {
-  if (argv.includes('--keeper')) return true;   // the keeper only makes sure Premium Games runs: nothing to show
+  if (argv.includes('--keeper') && !(firstRun && argv.includes('--show'))) return true;   // the keeper only makes sure Premium Games runs: nothing to show
   const launch = argValue(argv, 'launch');
   const link = argv.find(a => a.startsWith('premiumstudio://'));
   if (launch && validId(launch) && !isCon(launch) && installedNow()[bfKey(launch)]) { playFromOutside(bfKey(launch)); return true; }
@@ -1875,19 +1913,33 @@ const PENDING = path.join(app.getPath('userData'), 'pending-start.json');
 const UPDATING = path.join(app.getPath('userData'), 'updating.flag');
 function startKeeper() {
   if (process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT) return;
-  const q = v => String(v).replace(/'/g, "''"), exe = process.execPath;
-  const ps = `$p=${process.pid}; $exe='${q(exe)}'; $flag='${q(UPDATING)}';
-try { Wait-Process -Id $p -ErrorAction Stop } catch {}
-Start-Sleep -Seconds 4
-if ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 3)) { Start-Sleep -Seconds 40 }
+  const cp = require('child_process'), q = v => String(v).replace(/'/g, "''"), exe = process.execPath;
+  const LOG = path.join(app.getPath('userData'), 'keeper.log'), PS1 = path.join(app.getPath('userData'), 'keeper.ps1');
+  const log = m => { try { fs.appendFileSync(LOG, new Date().toISOString() + ' app: ' + m + '\n'); } catch (e) {} };
+  try { if (fs.statSync(LOG).size > 200000) fs.rmSync(LOG, { force: true }); } catch (e) {}
+  // a small watcher (a script file, no encoded command): waits for this Premium Games to end, then starts it again
+  const ps = `param([int]$p)
+$exe='${q(exe)}'; $flag='${q(UPDATING)}'; $log='${q(LOG)}'
+function L($m) { try { Add-Content -Path $log -Value ((Get-Date).ToString('o') + ' keeper: ' + $m) } catch {} }
+L "watching $p"
+try { Wait-Process -Id $p -ErrorAction Stop } catch { L "wait: $_" }
+L "ended"
+Start-Sleep -Seconds 3
+if ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 3)) { L "updating: wait"; Start-Sleep -Seconds 40 }
 $on = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue
-if (-not $on) { Start-Process -FilePath $exe -ArgumentList '--keeper' }`;
-  try { require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
-  try { require('child_process').execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '10', '/TN', 'Premium Games', '/TR', `"${exe}" --keeper`], { windowsHide: true }, () => {}); } catch (e) {}
+if (-not $on) { L "starting again"; try { Start-Process -FilePath $exe -ArgumentList '--keeper','--show' -ErrorAction Stop } catch { L "start: $_" } } else { L "already running" }
+`;
+  try { fs.writeFileSync(PS1, '\ufeff' + ps); } catch (e) { log('ps1: ' + e.message); }
+  // started by Windows (WMI), not as our child: a detached PowerShell without a console quits at once, and a child dies with us
+  const cmdline = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${PS1}" ${process.pid}`;
+  const launcher = `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${q(cmdline)}'; ProcessStartupInformation = (New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }) }; "$($r.ReturnValue) $($r.ProcessId)"`;
+  try { cp.execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', launcher], { windowsHide: true, timeout: 30000 }, (e, o, er) => log('watcher: ' + (e ? (er || e.message).trim() : String(o).trim()) + ' for ' + process.pid)); } catch (e) { log('watcher: ' + e.message); }
+  // and Windows itself checks every minute (and at sign-in), in case the watcher was ended too
+  try { cp.execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '1', '/TN', 'Premium Games', '/TR', `"${exe}" --keeper`], { windowsHide: true }, (e, o, er) => log('task: ' + (e ? (er || e.message).trim() : 'ok'))); } catch (e) { log('task: ' + e.message); }
 }
 // (0.0.59) like Steam, the program itself is in C:\Program Files\Premium Games\App: once Windows lets it write there, it
 // installs itself there (its own installer, quietly) and the old copy is removed; game icons point to the new place
-const PF_APP = path.join(PF_ROOT, 'App');
+const PF_APP = path.join(PF_ROOT, 'APP');
 const underPF = p => path.resolve(p).toLowerCase().startsWith(path.resolve(PF_APP).toLowerCase() + path.sep);
 function selfPlace() {
   if (process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT) return;
@@ -1920,7 +1972,7 @@ function updaterWindow() {
     *{box-sizing:border-box;margin:0}body{font-family:"Segoe UI",Tahoma,sans-serif;background:#11151f;color:#e8ecf3;height:100vh;padding:22px;border:1px solid #2c3446;-webkit-app-region:drag;user-select:none}
     .ps{display:inline-block;background:#000;border:1px solid #2c3446;border-radius:5px;padding:3px 8px;font:700 20px sans-serif;direction:ltr}.ps i{font-style:normal;color:#fff}.ps i+i{color:#ffcc1f}
     h1{font-size:17px;margin:14px 0 6px}#t{color:#9aa4b8;font-size:13px}.bar{height:5px;background:#0b0f16;margin-top:14px}.bar i{display:block;height:100%;width:0;background:#ffcc1f;transition:width .3s}
-    </style></head><body><span class="ps"><i>P</i><i>G</i></span><h1>يتحدّث Premium Games</h1><div id="t">يتحقق من التحديثات…</div><div class="bar"><i id="b"></i></div></body></html>`));
+    </style></head><body><img class="ps" src="${LOGO_URI()}" alt="PREMIUM GAMES" style="height:22px;width:auto;border:0;padding:0;background:none;vertical-align:middle"><h1>يتحدّث Premium Games</h1><div id="t">يتحقق من التحديثات…</div><div class="bar"><i id="b"></i></div></body></html>`));
   w.once('ready-to-show', () => { if (!w.isDestroyed()) w.show(); });
   const set = (t, pct) => { if (!w.isDestroyed()) w.webContents.executeJavaScript(`document.getElementById('t').textContent=${JSON.stringify(t)};${pct != null ? `document.getElementById('b').style.width='${pct}%'` : ''}`).catch(() => {}); };
   return { w, set };
@@ -1997,11 +2049,7 @@ if (!app.requestSingleInstanceLock()) {
     if (app.isPackaged && await startupUpdate(argv)) return;
     handleArgv(argv, true);
     // start with Windows, quietly in the tray (like Steam)
-    applyStartup();
-    if (app.isPackaged) backgroundUpdates();
-    startKeeper();
-    selfPlace();
-    startAutoUpdates();
+    for (const f of [() => applyStartup(), () => app.isPackaged && backgroundUpdates(), startKeeper, selfPlace, startAutoUpdates]) try { f(); } catch (e) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'keeper.log'), new Date().toISOString() + ' start: ' + (e && e.stack || e) + '\n'); } catch (_) {} }
   });
   app.on('window-all-closed', () => { if (!tray) app.quit(); });   // otherwise keep running in the tray
   app.on('before-quit', () => { quitting = true; if (padProc) { try { padProc.kill(); } catch (e) {} } for (const k of [...running.keys()]) if (!gameWins.has(k)) { const r = running.get(k); addPlaytime(r, Date.now() - r.since); } });

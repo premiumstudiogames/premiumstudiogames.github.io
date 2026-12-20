@@ -1577,7 +1577,7 @@ const AUTH_ERR = {
   "auth/unauthorized-domain":"هذا الموقع مو مضاف في Firebase (Authorized domains)."
 };
 const authErr = e => AUTH_ERR[e && e.code] || ("صار خطأ" + (e && e.code ? " (" + e.code + ")" : ""));
-const brandHTML = '<div class="brand"><span class="mark"><i>P</i><i>G</i></span><b>PREMIUM <span>GAMES</span></b></div>';
+const brandHTML = '<div class="brand"><img class="logo" src="img/logo.png" alt="PREMIUM GAMES"></div>';
 function showAuth(mode, note){
   closeModal();
   const login = mode === "login";
