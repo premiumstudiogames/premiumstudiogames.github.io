@@ -98,3 +98,16 @@ jobs:
           Start-Process (Resolve-Path desktop\dist\PremiumStudioSetup.exe) -ArgumentList '/S','--updated' -Wait; Start-Sleep 3
           Start-Sleep 10; if (-not (WaitFor $new)) { throw "an update left Program Files" }
           "ok"
+      - name: Always running like Steam (closed by force, it comes back)
+        shell: pwsh
+        run: |
+          $exe = "$env:ProgramFiles\Premium Games\App\Premium Studio.exe"
+          Start-Process $exe; Start-Sleep 40
+          $a = Get-Process -Name 'Premium Studio' -ErrorAction SilentlyContinue; "running: $($a.Count)"
+          Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | % { "ps: $($_.ProcessId) $($_.CommandLine.Substring(0,[Math]::Min(120,$_.CommandLine.Length)))" }
+          schtasks /Query /TN "Premium Games" /FO LIST 2>&1 | Out-String
+          Stop-Process -Name 'Premium Studio' -Force; Start-Sleep 2
+          "after kill: $((Get-Process -Name 'Premium Studio' -ErrorAction SilentlyContinue).Count)"
+          $back = $false; for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; if (Get-Process -Name 'Premium Studio' -ErrorAction SilentlyContinue) { $back = $true; "back after $i s"; break } }
+          Get-ChildItem "$env:APPDATA\premium-studio" -ErrorAction SilentlyContinue | % Name
+          if (-not $back) { throw "it did not come back" }
