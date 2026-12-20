@@ -1875,15 +1875,27 @@ const PENDING = path.join(app.getPath('userData'), 'pending-start.json');
 const UPDATING = path.join(app.getPath('userData'), 'updating.flag');
 function startKeeper() {
   if (process.platform !== 'win32' || !app.isPackaged || process.env.PREMIUM_GAMES_ROOT) return;
-  const q = v => String(v).replace(/'/g, "''"), exe = process.execPath;
-  const ps = `$p=${process.pid}; $exe='${q(exe)}'; $flag='${q(UPDATING)}';
-try { Wait-Process -Id $p -ErrorAction Stop } catch {}
-Start-Sleep -Seconds 4
-if ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 3)) { Start-Sleep -Seconds 40 }
+  const cp = require('child_process'), q = v => String(v).replace(/'/g, "''"), exe = process.execPath;
+  const LOG = path.join(app.getPath('userData'), 'keeper.log'), PS1 = path.join(app.getPath('userData'), 'keeper.ps1');
+  const log = m => { try { fs.appendFileSync(LOG, new Date().toISOString() + ' app: ' + m + '\n'); } catch (e) {} };
+  try { if (fs.statSync(LOG).size > 200000) fs.rmSync(LOG, { force: true }); } catch (e) {}
+  // a small watcher (a script file, no encoded command): waits for this Premium Games to end, then starts it again
+  const ps = `param([int]$p)
+$exe='${q(exe)}'; $flag='${q(UPDATING)}'; $log='${q(LOG)}'
+function L($m) { try { Add-Content -Path $log -Value ((Get-Date).ToString('o') + ' keeper: ' + $m) } catch {} }
+L "watching $p"
+try { Wait-Process -Id $p -ErrorAction Stop } catch { L "wait: $_" }
+L "ended"
+Start-Sleep -Seconds 3
+if ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 3)) { L "updating: wait"; Start-Sleep -Seconds 40 }
 $on = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue
-if (-not $on) { Start-Process -FilePath $exe -ArgumentList '--keeper' }`;
-  try { require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
-  try { require('child_process').execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '10', '/TN', 'Premium Games', '/TR', `"${exe}" --keeper`], { windowsHide: true }, () => {}); } catch (e) {}
+if (-not $on) { L "starting again"; try { Start-Process -FilePath $exe -ArgumentList '--keeper' -ErrorAction Stop } catch { L "start: $_" } } else { L "already running" }
+`;
+  try { fs.writeFileSync(PS1, '\ufeff' + ps); } catch (e) { log('ps1: ' + e.message); }
+  try { const c = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', PS1, String(process.pid)], { detached: true, stdio: 'ignore', windowsHide: true });
+    c.on('error', e => log('spawn: ' + e.message)); c.on('exit', code => log('watcher ended early: ' + code)); c.unref(); log('watcher ' + c.pid + ' for ' + process.pid); } catch (e) { log('spawn: ' + e.message); }
+  // and Windows itself checks every minute (and at sign-in), in case the watcher was ended too
+  try { cp.execFile('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '1', '/TN', 'Premium Games', '/TR', `"${exe}" --keeper`], { windowsHide: true }, (e, o, er) => log('task: ' + (e ? (er || e.message).trim() : 'ok'))); } catch (e) { log('task: ' + e.message); }
 }
 // (0.0.59) like Steam, the program itself is in C:\Program Files\Premium Games\App: once Windows lets it write there, it
 // installs itself there (its own installer, quietly) and the old copy is removed; game icons point to the new place
@@ -1997,11 +2009,7 @@ if (!app.requestSingleInstanceLock()) {
     if (app.isPackaged && await startupUpdate(argv)) return;
     handleArgv(argv, true);
     // start with Windows, quietly in the tray (like Steam)
-    applyStartup();
-    if (app.isPackaged) backgroundUpdates();
-    startKeeper();
-    selfPlace();
-    startAutoUpdates();
+    for (const f of [() => applyStartup(), () => app.isPackaged && backgroundUpdates(), startKeeper, selfPlace, startAutoUpdates]) try { f(); } catch (e) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'keeper.log'), new Date().toISOString() + ' start: ' + (e && e.stack || e) + '\n'); } catch (_) {} }
   });
   app.on('window-all-closed', () => { if (!tray) app.quit(); });   // otherwise keep running in the tray
   app.on('before-quit', () => { quitting = true; if (padProc) { try { padProc.kill(); } catch (e) {} } for (const k of [...running.keys()]) if (!gameWins.has(k)) { const r = running.get(k); addPlaytime(r, Date.now() - r.since); } });

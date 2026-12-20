@@ -109,5 +109,5 @@ jobs:
           Stop-Process -Name 'Premium Studio' -Force; Start-Sleep 2
           "after kill: $((Get-Process -Name 'Premium Studio' -ErrorAction SilentlyContinue).Count)"
           $back = $false; for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; if (Get-Process -Name 'Premium Studio' -ErrorAction SilentlyContinue) { $back = $true; "back after $i s"; break } }
-          Get-ChildItem "$env:APPDATA\premium-studio" -ErrorAction SilentlyContinue | % Name
+          Get-ChildItem "$env:APPDATA" -Recurse -Filter keeper.log -ErrorAction SilentlyContinue | % { "== $($_.FullName)"; Get-Content $_.FullName }
           if (-not $back) { throw "it did not come back" }
