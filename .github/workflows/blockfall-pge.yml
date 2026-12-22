@@ -71,7 +71,7 @@ jobs:
           (cd "$D/runtime" && npm install --omit=dev --no-audit --no-fund && ls node_modules)
           # the game, as it is
           cp -r games/blockfall/web "$D/game"
-          # PMS (PREMIUM Modular System): the parts the game declares (cinema, music…) come out of the game into their own zips
+          # PMS (PREMIUM Modular System): the parts the game declares (story mode, open world) come out of the game into their own zips
           cp docs/media/blockfall/ep01.ts "$D/game/play/game/ep01.ts"   # the cinema part: the episode the site streams, on the disk
           node native/web/pack/pms-split.js "$D/game" pms-out "$GAMEVER"
           cp native/THIRD_PARTY.md "$D/" 2>/dev/null || true
@@ -146,7 +146,7 @@ jobs:
       - name: Software OpenGL for the test machine (the CI runner has no GPU)
         shell: bash
         run: |
-          gh release download 24.3.4 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa
+          gh release download 25.2.7 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa || gh release download -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa   # Mesa 25: llvmpipe 24 on Windows hangs on heavy frames
           7z x mesa/*.7z -omesa/x -y | tail -2
           GL=$(find mesa/x -iname opengl32.dll | grep -iv "x86\|arm" | head -1)
           [ -n "$GL" ] || { echo "opengl32.dll not found in the Mesa package"; exit 1; }
@@ -162,13 +162,17 @@ jobs:
           rm -rf testrun && cp -r "out/BLOCK I - Premium Engine" testrun && cp "$(cygpath -u "$MESA_DIR")"/*.dll testrun/ && cp falconkey/falcon-test.key testrun/
           # PMS: the parts installed the way Premium Games does it (the game reads their files from game/PMS/<id>)
           node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync("dist/pms.json","utf8")); fs.mkdirSync("testrun/game/PMS",{recursive:true}); fs.writeFileSync("testrun/game/PMS/catalog.json", JSON.stringify({ modules: m }));'
-          for z in dist/BLOCKI-PMS-*.zip; do id=$(basename "$z" .zip); id=${id#BLOCKI-PMS-}; 7z x "$z" -o"testrun/game/PMS/$id" -y > /dev/null; done
+          # the story part is in from the start; the open world part arrives while the game runs (as Premium Games does it, when
+          # the player asks for it in the game): the game must take it at once, without a restart
+          for z in dist/BLOCKI-PMS-story-*.zip; do id=$(basename "$z" .zip); id=${id#BLOCKI-PMS-}; 7z x "$z" -o"testrun/game/PMS/$id" -y > /dev/null; done
           ls testrun/game/PMS
+          ( for i in $(seq 1 1800); do sleep 1; if grep -q "until ok: !document.getElementById('pmsGate').hidden" selftest/play.drive.log 2>/dev/null; then
+              sleep 3; 7z x dist/BLOCKI-PMS-world.zip -o"testrun/game/PMS/world.tmp" -y > /dev/null && mv testrun/game/PMS/world.tmp testrun/game/PMS/world; echo "PMS: the open world part came in"; break; fi; done ) &
           export SDL_OPENGL_LIBRARY="$(cygpath -w "$PWD/testrun/opengl32.dll")"
           mkdir -p selftest
           cat > selftest/play.drive <<'EOF'
           until document.querySelector('#bigLogo.reveal') ~900
-          until window.PMS&&PMS.has('music')&&PMS.has('cinema')&&!!(window.TV_ASSETS||{}).music&&PMS.list().length===2 ~30
+          until window.PMS&&PMS.has('story-01')&&PMS.has('story-23')&&!PMS.has('world')&&PMS.list().length===24&&!!(window.TV_ASSETS||{}).music ~30
           until window.__bfTest&&__bfTest.ev("CART.url")==='ep01.ts'&&!!__bfTest.ev("CART.url='https://0.0.0.0/none.ts'") ~30
           until document.getElementById('sb')&&!document.getElementById('sb').hidden ~600
           wait 20
@@ -176,7 +180,16 @@ jobs:
           clickel [data-play]
           wait 10
           shot menu
+          js __bfTest.ev("JSON.stringify({n:CHAPTERS.length,r:CHAPTERS.filter(c=>c.ready).length,keys:Object.keys(window.BF_STORY_PARTS||{}).length,tried:[...stTried].length,err:window.__stErr||''})")
+          until window.__bfTest&&__bfTest.ev("CHAPTERS.filter(c=>c.ready).length")==='115' ~300
+          js __bfTest.ev("JSON.stringify({r:CHAPTERS.filter(c=>c.ready).length,keys:Object.keys(window.BF_STORY_PARTS||{}).length,err:window.__stErr||'',body:document.body.className,main:!document.getElementById('pMain').hidden})")
           clickel #mPlay
+          wait 20
+          until !document.getElementById('pmsGate').hidden&&__bfTest.ev('curPanel')!=='#pWorlds' ~200
+          shot pms-gate
+          clickel #pmsGate [data-g="dl"]
+          until window.PMS.has('world')&&document.getElementById('pmsGate').hidden&&__bfTest.ev('curPanel')==='#pWorlds' ~3000
+          until !!(window.TV_ASSETS||{}).earth ~300
           wait 30
           clickel #wNew
           wait 30
@@ -217,8 +230,10 @@ jobs:
           grep -q "until ok: document.getElementById('sb')" selftest/play.drive.log
           grep -q "until ok: !document.getElementById('hud').hidden" selftest/play.drive.log
           grep -q "^quit" selftest/play.drive.log
-          grep -q "\[pms\] parts in: cinema, music" selftest/log.txt || { echo "PMS parts were not found by the game"; exit 1; }
+          grep -q "\[pms\] parts in: story-01" selftest/log.txt || { echo "PMS parts were not found by the game"; exit 1; }
           grep -q "until ok: window.PMS" selftest/play.drive.log || { echo "the game does not see its PMS parts"; exit 1; }
+          grep -q "until ok: window.PMS.has('world')" selftest/play.drive.log || { echo "the open world part did not come in while the game ran"; exit 1; }
+          grep -q "\[pms\] now: story-01.*world" selftest/log.txt || { echo "the game did not notice the new part"; exit 1; }
           grep -q "until ok: window.__bfTest&&__bfTest.ev(\"CART.url\")==='ep01.ts'" selftest/play.drive.log || { echo "the cartoon does not play from the cinema part"; exit 1; }
           if grep -q "\[pms\].*does not match" selftest/log.txt; then echo "a PMS file did not match its lock"; exit 1; fi
 

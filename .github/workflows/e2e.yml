@@ -26,7 +26,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download 24.3.4 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa
+          gh release download 25.2.7 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa || gh release download -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa   # Mesa 25: llvmpipe 24 on Windows hangs on heavy frames
           7z x mesa/*.7z -omesa/x -y | tail -2
           echo "SDL_OPENGL_LIBRARY=$(cygpath -w "$PWD/mesa/x/x64/opengl32.dll")" >> "$GITHUB_ENV"
           echo "GALLIUM_DRIVER=llvmpipe" >> "$GITHUB_ENV"
@@ -74,7 +74,9 @@ jobs:
           "before: PF=$(Test-Path "$env:ProgramFiles\Premium Games") LP=$(Test-Path "$env:LOCALAPPDATA\Programs\premium-studio")"
           Get-ChildItem old | % { "$($_.FullName) $($_.Length)" }
           $p = Start-Process (Resolve-Path old\PremiumStudioSetup.exe) -ArgumentList '/S' -Wait -PassThru; "old setup exit $($p.ExitCode)"; Start-Sleep 3
-          Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | % { "$($_.DisplayName) | $($_.InstallLocation) | $($_.UninstallString)" }
+          # the runner image now and then crashes the old (v0.0.58) installer while it starts: try it again (it's the real old install we need)
+          for ($t = 1; $t -le 4 -and -not (Test-Path "$env:LOCALAPPDATA\Programs\premium-studio\Premium Studio.exe"); $t++) { Start-Sleep 5; $p = Start-Process (Resolve-Path old\PremiumStudioSetup.exe) -ArgumentList '/S' -Wait -PassThru; "old setup again ($t) exit $($p.ExitCode)"; Start-Sleep 3 }
+          Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall -ErrorAction SilentlyContinue | Get-ItemProperty | % { "$($_.DisplayName) | $($_.InstallLocation) | $($_.UninstallString)" }
           Get-ChildItem "$env:ProgramFiles\Premium Games" -Recurse -Depth 1 -ErrorAction SilentlyContinue | Select -First 8 | % FullName
           Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | % FullName
           function WaitFor($p) { for ($i = 0; $i -lt 60 -and -not (Test-Path $p); $i++) { Start-Sleep 1 }; Test-Path $p }

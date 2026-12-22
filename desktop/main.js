@@ -7,6 +7,7 @@ const fsp = fs.promises;
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
+const os = require('os');
 
 const SITE = 'https://premiumstudiogames.github.io/';
 const SITE_ORIGIN = new URL(SITE).origin;
@@ -261,6 +262,7 @@ function isTrusted(frameUrl) {
 
 function createMain(hash, query) {
   const q = query ? '?' + query : '';
+  if (GM.asleep) { GM.asleep = false; msgWatchStop(); if (!hash && GM.url) { try { const u = new URL(GM.url); if (u.hash) hash = u.hash.slice(1); } catch (e) {} } }
   if (mainWin && !mainWin.isDestroyed()) {
     if (hash) mainWin.loadURL(SITE + q + '#' + hash);
     if (mainWin.isMinimized()) mainWin.restore();
@@ -360,6 +362,78 @@ function runningChanged() {
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('ps:running', runningList());
   updateTray();
 }
+/* ---------------- Game mode: Premium Games stays light while you play ----------------
+   Steam keeps its store page (steamwebhelper) running behind the game: CPU for its animations and memory that keeps
+   growing. Here, once a game is in front:
+   - the store page — the heavy part — is closed outright after a short while (not while a voice call or Remote Play runs
+     in it, and not while you're looking at it); only Premium Games' small core stays (tray, Shift+Tab, updates, downloads)
+   - while it can't close (a call), the page is told to rest: animations and videos stop
+   - Premium Games works at a lower priority than the game; the game gets a higher one
+   - friends' messages and group messages still reach you: the core checks them (Windows notification + a note over the game)
+   - when the game closes, the store comes back where it was if it was open; it also opens at once from the tray
+   The same sleep happens when the window sits closed in the tray for a while (nothing behind your back), and the page is
+   recycled if its memory grows past a limit while hidden — the app can grow without getting heavier for the player. */
+const GM = { asleep: false, url: '', wasVisible: false, idleSince: 0, lastCheck: 0, pri: false };
+async function storeBusy() { if (!mainWin || mainWin.isDestroyed()) return false;
+  try { return !!(await Promise.race([mainWin.webContents.executeJavaScript('!!(window.__psKeepAwake && window.__psKeepAwake())', true), new Promise(r => setTimeout(() => r(true), 3000))])); } catch (e) { return true; } }
+function sleepStore(why) {
+  if (!mainWin || mainWin.isDestroyed()) return;
+  try { GM.url = mainWin.webContents.getURL(); } catch (e) {} GM.wasVisible = mainWin.isVisible() && !mainWin.isMinimized(); GM.asleep = true;
+  try { fs.appendFileSync(path.join(app.getPath('userData'), 'gamemode.log'), new Date().toISOString() + ' store page sleeps: ' + why + '\n'); } catch (e) {}
+  try { mainWin.destroy(); } catch (e) {} mainWin = null; updateTray(); msgWatchStart();
+}
+function wakeStore(show) {
+  if (!GM.asleep) return; GM.asleep = false; msgWatchStop();
+  if (!show) return; let hash = ''; try { const u = new URL(GM.url); if (u.origin + u.pathname === new URL(SITE).origin + new URL(SITE).pathname) hash = u.hash.slice(1); } catch (e) {}
+  createMain(hash || undefined);
+}
+function gamePriority(on) {
+  try { const P = os.constants.priority, mine = (app.getAppMetrics() || []).map(m => m.pid);
+    for (const pid of mine) { try { os.setPriority(pid, on ? P.PRIORITY_BELOW_NORMAL : P.PRIORITY_NORMAL); } catch (e) {} }
+    for (const [k, c] of pgeProcs) { const pid = c && (c.pid || (c.proc && c.proc.pid)); if (pid) { try { os.setPriority(pid, on ? P.PRIORITY_ABOVE_NORMAL : P.PRIORITY_NORMAL); } catch (e) {} } }
+  } catch (e) {} GM.pri = on; }
+async function gameModeTick() {
+  const playing = [...running.values()].some(r => !r.app) && !consoleOn;
+  if (playing !== GM.pri) gamePriority(playing);
+  if (mainWin && !mainWin.isDestroyed()) {
+    const looking = mainWin.isVisible() && mainWin.isFocused() && !mainWin.isMinimized();
+    if (looking) { GM.idleSince = 0; mainWin.webContents.send('ps:gamemode', false); return; }
+    if (!GM.idleSince) GM.idleSince = Date.now();
+    const hiddenTray = !mainWin.isVisible();
+    const after = playing ? 20000 : hiddenTray ? 10 * 60000 : 0;
+    if (playing) mainWin.webContents.send('ps:gamemode', true);
+    if (!after || consoleOn || Date.now() - GM.idleSince < after) return;
+    if (process.env.PREMIUM_GAMES_ROOT && !GM.test) return;   // the tests drive the page: it sleeps only in the game mode test
+    if (await storeBusy()) return;   // a call / Remote Play lives in the page: it stays (resting)
+    sleepStore(playing ? 'a game is in front' : 'hidden in the tray');
+  }
+  // the page grew too big while hidden: recycled (fresh memory) — at most once in 30 min
+  try { if (mainWin && !mainWin.isDestroyed() && !mainWin.isVisible() && Date.now() - (GM.recycled || 0) > 30 * 60000) {
+    const pid = mainWin.webContents.getOSProcessId(), mt = (app.getAppMetrics() || []).find(m => m.pid === pid);
+    if (mt && mt.memory && mt.memory.workingSetSize > 700 * 1024 && !(await storeBusy())) { GM.recycled = Date.now(); sleepStore('its memory grew'); } } } catch (e) {}
+}
+setInterval(() => { gameModeTick().catch(() => {}); }, 5000);
+global.__psTest = Object.assign(global.__psTest || {}, { GM, markRunning: k => markRunning(k), markStopped: k => markStopped(k), mainWin: () => mainWin, gameModeTick });
+// friends' messages while the page sleeps: checked here (REST), every 40 s
+let msgT = null; const msgSeen = {};
+async function fbGetJSON(url, body) { const t = await fbToken(); if (!t) return null; const r = await net.fetch(url, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return r.ok ? r.json() : null; }
+const fv = v => !v ? undefined : 'stringValue' in v ? v.stringValue : 'timestampValue' in v ? Date.parse(v.timestampValue) : 'integerValue' in v ? +v.integerValue : 'mapValue' in v ? Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, fv(x)])) : 'arrayValue' in v ? (v.arrayValue.values || []).map(fv) : undefined;
+async function lastMsg(parent) { const r = await fbGetJSON(`https://firestore.googleapis.com/v1/${FB_DB}/${parent}:runQuery`, { structuredQuery: { from: [{ collectionId: 'msgs' }], orderBy: [{ field: { fieldPath: 'at' }, direction: 'DESCENDING' }], limit: 1 } });
+  const d = r && r[0] && r[0].document; if (!d) return null; const f = Object.fromEntries(Object.entries(d.fields || {}).map(([k, x]) => [k, fv(x)])); f.id = d.name.split('/').pop(); return f; }
+async function msgCheck(first) {
+  if (!currentUser || !currentUser.uid) return; const me = currentUser.uid;
+  const fr = await fbGetJSON(`https://firestore.googleapis.com/v1/${FB_DB}/users/${me}/friends?pageSize=200`); const convs = [];
+  for (const d of (fr && fr.documents) || []) { const f = Object.fromEntries(Object.entries(d.fields || {}).map(([k, x]) => [k, fv(x)])); if (f.status === 'ok') { const id = d.name.split('/').pop(); convs.push({ key: 'd:' + id, parent: 'chats/' + [me, id].sort().join('_'), title: '@' + (f.username || '') }); } }
+  const gr = await fbGetJSON(`https://firestore.googleapis.com/v1/${FB_DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'groups' }], where: { fieldFilter: { field: { fieldPath: 'members' }, op: 'ARRAY_CONTAINS', value: { stringValue: me } } }, limit: 50 } });
+  for (const x of gr || []) if (x.document) convs.push({ key: 'g:' + x.document.name.split('/').pop(), parent: 'groups/' + x.document.name.split('/').pop(), title: fv((x.document.fields || {}).name) || 'مجموعة' });
+  for (const c of convs.slice(0, 60)) { const m = await lastMsg(c.parent).catch(() => null); if (!m) continue; const prev = msgSeen[c.key]; msgSeen[c.key] = m.id;
+    if (first || !prev || prev === m.id || m.from === me) continue;
+    const who = c.key.startsWith('g:') ? (m.name ? '@' + m.name + ' · ' : '') + c.title : c.title, text = m.kind === 'invite' ? '🎮 يدعوك تلعب' : String(m.text || '').slice(0, 120);
+    flash('💬 ' + who + ': ' + text);
+    try { const { Notification } = require('electron'); if (Notification.isSupported()) { const n = new Notification({ title: who, body: text, icon: ICON, silent: false }); n.on('click', () => { wakeStore(false); createMain('friends'); }); n.show(); } } catch (e) {} }
+}
+function msgWatchStart() { if (msgT) return; msgCheck(true).catch(() => {}); msgT = setInterval(() => msgCheck(false).catch(() => {}), 40000); }
+function msgWatchStop() { clearInterval(msgT); msgT = null; }
 // app: a console app (YouTube, Premium Engine) - it runs in the console like a game (Home, Control Center, switcher)
 function markRunning(key, app) {
   if (running.has(key)) return;
@@ -373,6 +447,8 @@ function markStopped(key) {
   const r = running.get(key); if (!r) return;
   if (r.console && !r.app) { const mins = Math.round((Date.now() - r.since) / 60000); csLog('game-stop', { game: r.game, key, minutes: mins }); csGame(r.game, x => ({ minutes: x.minutes + mins })); }
   running.delete(key); setTimeout(autoUpdateGames, 3000);   // its update (if one came out while it ran)
+  setTimeout(() => pmsAfterStop(key).catch(() => {}), 2500);
+  if (GM.asleep && GM.wasVisible && ![...running.values()].some(x => !x.app)) setTimeout(() => { if (GM.asleep) wakeStore(true); }, 1500);   // back to the store, where it was
   if (!r.app) addPlaytime(r, Date.now() - r.since); pushPresence(); runningChanged();
   if (frontKey === key) frontKey = '';
   if (ccKey === key && ccWin && !ccWin.isDestroyed()) closeCC();
@@ -1333,26 +1409,39 @@ async function pmsPick(key) {   // the game's parts for this system (PC or conso
 function pmsCatalog(key, mods) { try { fs.mkdirSync(pmsDir(key), { recursive: true });
   fs.writeFileSync(path.join(pmsDir(key), 'catalog.json'), JSON.stringify({ modules: mods.map(x => ({ id: x.id, name: x.name || x.id, desc: x.desc || '', size: +x.unpacked || +x.size || 0, required: !!x.required, default: x.default !== false })) }, null, 1)); } catch (e) {} }
 // makes <game>\PMS hold exactly the parts in `want` (and the required ones), at the version's files
-async function pmsSync(key, m, mods, want, tick) {
+// the game reads <game>\PMS\.progress.json to show the download in its own screen (Halo MCC-like)
+function pmsProgress(key, o) { try { fs.mkdirSync(pmsDir(key), { recursive: true }); fs.writeFileSync(path.join(pmsDir(key), '.progress.json'), JSON.stringify(Object.assign({ at: Date.now() }, o))); } catch (e) {} }
+const pmsLater = new Map();   // key → part ids to remove once the game closes (its files may be in use)
+async function pmsSync(key, m, mods, want, tick, live) {
   const dir = pmsDir(key); await fsp.mkdir(dir, { recursive: true }); const have = pmsHave(key);
   for (const x of mods) {
     const on = x.required || want.has(x.id), d = path.join(dir, x.id);
-    if (!on) { if (fs.existsSync(d)) await fsp.rm(d, { recursive: true, force: true, maxRetries: 10 }); continue; }
+    if (!on) { if (fs.existsSync(d)) { if (live) { const l = pmsLater.get(key) || new Set(); l.add(x.id); pmsLater.set(key, l); } else await fsp.rm(d, { recursive: true, force: true, maxRetries: 10 }); } continue; }
+    if (pmsLater.has(key)) pmsLater.get(key).delete(x.id);
     if (have[x.id] === x.sha256 && fs.existsSync(path.join(d, 'pms.json'))) continue;
     const tmpZip = path.join(app.getPath('temp'), `ps-${key}-pms-${x.id}-${Date.now()}.zip`), stg = d + '.tmp';
+    let got = 0; const total = +x.size || 0, t2 = n => { got += n; tick(n); if (live) pmsProgressT(key, { id: x.id, state: 'download', received: got, total }); };
     try {
-      await download(x.url || (m.dist + encodeURIComponent(x.file) + '?v=' + x.sha256.slice(0, 16)), tick, tmpZip);
+      if (live) pmsProgress(key, { id: x.id, state: 'download', received: 0, total });
+      await download(x.url || (m.dist + encodeURIComponent(x.file) + '?v=' + x.sha256.slice(0, 16)), t2, tmpZip);
       const h = crypto.createHash('sha256'); await new Promise((res, rej) => fs.createReadStream(tmpZip).on('data', b => h.update(b)).on('end', res).on('error', rej));
       if (h.digest('hex') !== x.sha256) throw new Error('جزء «' + (x.name || x.id) + '» وصل ناقص، جرّب مرة ثانية');
       await fsp.rm(stg, { recursive: true, force: true }); await require('extract-zip')(tmpZip, { dir: stg });
       let info = {}; try { info = JSON.parse(await fsp.readFile(path.join(stg, 'pms.json'), 'utf8')); } catch (e) {}
       await fsp.writeFile(path.join(stg, 'pms.json'), JSON.stringify(Object.assign(info, { id: x.id, name: x.name || info.name || x.id, sha256: x.sha256, at: Date.now() }), null, 1));
-      await fsp.rm(d, { recursive: true, force: true, maxRetries: 10 }); await fsp.rename(stg, d);
-    } finally { await fsp.rm(tmpZip, { force: true }).catch(() => {}); await fsp.rm(stg, { recursive: true, force: true }).catch(() => {}); }
+      await fsp.rm(d, { recursive: true, force: true, maxRetries: 10 }); await fsp.rename(stg, d);   // in one step: the game sees it whole
+      if (live) pmsProgress(key, { id: x.id, state: 'done', received: total, total });
+    } catch (e) { if (live) pmsProgress(key, { id: x.id, state: 'error', error: String(e && e.message || e).slice(0, 200) }); throw e; }
+    finally { await fsp.rm(tmpZip, { force: true }).catch(() => {}); await fsp.rm(stg, { recursive: true, force: true }).catch(() => {}); }
   }
   for (const k of Object.keys(have)) if (!mods.some(x => x.id === k)) await fsp.rm(path.join(dir, k), { recursive: true, force: true }).catch(() => {});   // parts the game doesn't have any more
   pmsCatalog(key, mods);
   return pmsHave(key); }
+let pmsPT = 0; const pmsProgressT = (key, o) => { const n = Date.now(); if (n - pmsPT < 250) return; pmsPT = n; pmsProgress(key, o); };
+// a game closed: the parts asked to go while it ran go now
+async function pmsAfterStop(key) { const l = pmsLater.get(key); if (!l || !l.size) return; pmsLater.delete(key);
+  for (const id of l) await fsp.rm(path.join(pmsDir(key), id), { recursive: true, force: true, maxRetries: 10 }).catch(() => {});
+  const reg = readReg(); if (reg[key]) { reg[key].pms = pmsHave(key); reg[key].size = await dirSize(gameDir(key)); await writeReg(reg); } send('ps:installed-changed', {}); }
 const pmsToGet = (key, mods, want) => { const have = pmsHave(key); return mods.filter(x => (x.required || want.has(x.id)) && have[x.id] !== x.sha256); };
 // add / remove parts of an installed game (a running game is closed first, and started again after)
 async function pmsApply(key, ids, onProg) {
@@ -1360,20 +1449,27 @@ async function pmsApply(key, ids, onProg) {
   if (busy.has(key)) throw new Error('اللعبة تتثبت أو تتحدث الحين، جرّب بعد شوي');
   const r = await pmsPick(key); if (!r) throw new Error('هذي اللعبة ما فيها PMS');
   const want = new Set((ids || []).filter(id => r.mods.some(x => x.id === id)));
-  const wasOn = running.has(key) || pgeAdopted.has(key);
-  if (wasOn) { onProg && onProg({ text: 'تنقفل اللعبة…' }); await stopGame(key).catch(() => {}); const t0 = Date.now(); while ((running.has(key) || pgeAdopted.has(key)) && Date.now() - t0 < 30000) await new Promise(res => setTimeout(res, 400)); }
+  // the game stays open: a part that comes is there for it at once (it watches PMS\); one that goes, goes when it closes
+  const live = running.has(key) || pgeAdopted.has(key);
   busy.add(key);
   try {
     let received = 0, last = 0; const total = pmsToGet(key, r.mods, want).reduce((a, x) => a + (+x.size || 0), 0);
     const tick = n => { received += n; const now = Date.now(); if (now - last > 150) { last = now; const p = { id: key, phase: 'download', received, total: total || received }; sendProg(p); onProg && onProg(Object.assign({ text: 'ينزل… ' + Math.round(received / 1e6) + ' / ' + Math.round((total || received) / 1e6) + ' MB' }, p)); } };
     if (total) sendProg({ id: key, phase: 'download', received: 0, total });
-    const have = await pmsSync(key, r.m, r.mods, want, tick);
+    const have = await pmsSync(key, r.m, r.mods, want, tick, live);
     const reg = readReg(); if (reg[key]) { reg[key].pms = have; reg[key].size = await dirSize(gameDir(key)); await writeReg(reg); }
     sendProg({ id: key, phase: 'clear' }); send('ps:installed-changed', {});
     flash('PMS: ' + ((reg[key] || {}).name || key) + ' · تم');
   } catch (e) { sendProg({ id: key, phase: 'clear' }); throw e; } finally { busy.delete(key); }
-  if (wasOn) launchWithUpdate(key).catch(() => {});
   return true; }
+// asked from inside the game (its "download" button): that part, now, while it plays
+async function pmsAdd(key, id, add) {
+  const g = readReg()[key]; if (!g) return;
+  const r = await pmsPick(key).catch(() => null); const x = r && r.mods.find(m => m.id === id); if (!x) return;
+  const cur = Object.keys(pmsHave(key)).filter(k => !(pmsLater.get(key) || new Set()).has(k));
+  const ids = add ? [...new Set([...cur, id])] : cur.filter(k => k !== id);
+  flash('PMS: ' + (add ? 'يتحمّل ' : 'ينحذف ') + (x.name || id) + ' · ' + (g.name || key));
+  try { await pmsApply(key, ids); } catch (e) { pmsProgress(key, { id, state: 'error', error: String(e && e.message || e) }); flash('PMS: ' + (e && e.message || e)); } }
 // the window
 let pmsWin = null, pmsCtx = null;
 function openPms(key, opt) {
@@ -2008,7 +2104,8 @@ function handleDeepLink(url) {
       return createMain('library');
     }
     if (kind === 'install' && validId(id)) return createMain(id.split('--')[0], 'install=' + encodeURIComponent(id));
-    if (kind === 'pms' && validId(id)) { const part = decodeURIComponent(u.pathname.replace(/^\/+/, '').split('/')[1] || ''); const key = bfKey(id);
+    if (kind === 'pms' && validId(id)) { const seg = u.pathname.replace(/^\/+/, '').split('/'), part = decodeURIComponent(seg[1] || ''), how = seg[2] || ''; const key = bfKey(id);
+      if (readReg()[key] && /^[a-z0-9-]{1,32}$/.test(part) && (how === 'install' || how === 'remove')) { pmsAdd(key, part, how === 'install'); return; }
       if (readReg()[key]) { openPms(key, { mode: 'manage', focus: /^[a-z0-9-]{1,32}$/.test(part) ? part : '' }); return; }
       return createMain(id.split('--')[0]); }
     createMain(validId(id) ? id : (kind === 'library' ? 'library' : ''));

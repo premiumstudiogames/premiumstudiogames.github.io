@@ -4287,7 +4287,7 @@ function musTick(force){ const c=actx(); if(!c) return; musBuf('menu');
   const menuish=(state==='menu'||state==='prev')&&!started&&!busy||(!$('#splash').hidden)||(!$('#loadScr').hidden&&$('#loadScr').classList.contains('boot'));
   const credOn=!$('#pCred').hidden&&(state==='menu'||state==='prev');
   const mode=credOn?'cred':menuish?'menu':(state==='play'&&started&&!busy)?'game':'none';
-  const now=c.currentTime, lvl=(mode==='game'?0.5:0.9)*(typeof CART!=='undefined'&&CART.big?0:1), tgt=MUS.vol*SFX.vol*lvl;
+  const now=c.currentTime, lvl=(mode==='game'?0.5:0.9)*(typeof CART!=='undefined'&&CART.big?0:1)*(window.__stMusOn?0:1), tgt=MUS.vol*SFX.vol*lvl;
   MUS.g.gain.setTargetAtTime(tgt,now,force?.05:.3);
   if(mode!==MUS.mode){ const old=MUS.mode; MUS.mode=mode; musStopAll(now); MUS.nextT=now+1.2;
     if(mode==='game') MUS.gameNext=now+40+Math.random()*60; if(mode==='menu'&&old==='none') MUS.idx=0; }
@@ -4924,7 +4924,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.35';
+const NET_VER='00.01.36';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -11302,104 +11302,178 @@ function aTick(m,dt){ const T=ZT.ally; m.hurtT=0; m.hp=9999; m.kick=Math.max(0,(
 // ---------------- the chapters ----------------
 // step types: cine · say · have · kill · go · survive · night · place · ride · give · ally · fx · boss
 const AT=(dx,dz)=>[dx,dz];
-const CHAPTERS=[
- { n:1, title:'الشرارة', date:[2998,1,1], blurb:'صبح عادي في مدينتك… لين انطلقت الصواريخ.',
-   sites:{town:{type:'town',at:AT(0,0)},camp:{type:'camp',at:AT(40,-520)},bunker:{type:'bunker',at:AT(360,-560)}},
-   steps:[
-   {t:'cine',shots:[
-     {d:7,p0:[0,40,40],p1:[0,14,18],l0:[0,0,-10],title:['الفصل الأول','الشرارة · ١ يناير ٢٩٩٨'],lines:[['news','عاجل: انهيار المفاوضات بين التحالفين… والجيوش على أهبة الاستعداد.'],['news','نؤكد لمشاهدينا الكرام أن الوضع تحت السيطرة، ولا داعي للقلق.']]},
-     {d:7,p0:[1.2,1.7,2],p1:[.6,1.6,1],l0:[0,8,-40],l1:[0,30,-80],on:()=>{ siren(true); for(let i=0;i<5;i++) setTimeout(()=>missile(new THREE.Vector3(P.x-300+i*120,P.y+40,P.z+600),new THREE.Vector3(P.x-200+i*90,P.y,P.z-1400),9),i*500); },lines:[['radio','تحذير! تحذير! رصد إطلاق صواريخ باليستية. على جميع المواطنين التوجه للملاجئ فوراً!']]},
-     {d:9,p0:[0,4,6],p1:[0,5,8],l0:[0,20,-200],at:[[2,()=>nuke(P.x-60,P.z-900,true)]],lines:[['you','…يا الله.'],['you','وش هذا؟!']]},
-     {d:6,p0:[3,1.8,-2],p1:[2,1.7,-3.5],l0:[0,1.4,-8],on:()=>allySpawn('nasser',P.x-Math.sin(P.yaw)*7,P.z-Math.cos(P.yaw)*7),lines:[['nasser','أنت! لا توقف هنا! الصاروخ الثاني جاي!'],['nasser','أنا الرقيب ناصر. في مخيم إجلاء شمال، اتبعني!']]} ]},
-   {t:'have',fam:'log',n:12,text:'اقطع ١٢ جذع للحواجز',hint:'اضرب الشجرة لين تنكسر',strikes:40,siren:1},
-   {t:'go',site:'camp',text:'اتبع ناصر لمخيم الإجلاء',strikes:30,fx:{jets:25}},
-   {t:'cine',shots:[
-     {d:6,p0:[-8,9,14],p1:[6,7,10],l0:[0,1,-4],lines:[['nasser','هذا آخر مخيم للجيش في المنطقة. عندنا أكل وسلاح… وما عندنا وقت.'],['nasser','خذ هذا المسدس. وابنِ حاجز عند المدخل الشمالي.']]},
-     {d:5,p0:[2,2.2,4],p1:[1,1.9,2.5],l0:[0,1.5,-10],on:()=>{ for(const [n,c] of [['M92 Pistol',1],['9×19 ملم',90],['خبز',6]]){ const id=MCI(n); if(id) invAdd(id,c); } try{ renderBar(); }catch(e){} toast('🎁 M92 Pistol · 9×19 ملم ×90 · خبز ×6'); }} ]},
-   {t:'place',n:40,text:'ابنِ حاجز عند المدخل: ٤٠ بلوكة'},
-   {t:'cine',shots:[
-     {d:7,p0:[0,3,6],p1:[0,2.6,3],l0:[0,1.6,-30],at:[[.5,()=>{ setTime(.74,true); }]],lines:[['radio','…هنا الذيب. هذي الأرض صارت لي. اللي معه سلاح وأكل… يسلّمه.'],['nasser','الذيب؟! قائد المرتزقة. كانوا يبيعون السلاح للطرفين… والحين يبون كل شي.'],['nasser','جهّز نفسك. جايين الليلة.']]} ]},
-   {t:'night',text:'المرتزقة يهاجمون المخيم! اصمد لين الصبح',waves:{every:24,n:2,types:['raider']},siren:1},
-   {t:'kill',n:6,zt:['raider','heavy'],waves:{every:16,n:2,types:['raider']},text:'اطرد المرتزقة من المخيم: اقتل ٦'},
-   {t:'cine',shots:[
-     {d:6,p0:[0,30,30],p1:[10,34,24],l0:[0,0,-10],on:()=>{ for(let i=0;i<4;i++) setTimeout(()=>missile(new THREE.Vector3(P.x+400,P.y+60,P.z+300),new THREE.Vector3(P.x+(Math.random()-.5)*60,P.y,P.z+(Math.random()-.5)*60),6,p=>{ try{ explode(new THREE.Vector3(p.x,groundY(p.x,p.z)??P.y,p.z),'tandem'); }catch(e){} }),i*700); },lines:[['nasser','قصف على المخيم! المخيم انتهى!'],['nasser','في ملجأ تحت الأرض شرق. اركض!']]} ]},
-   {t:'go',site:'bunker',text:'اركض للملجأ مع ناصر',strikes:12,siren:1},
-   {t:'cine',shots:[
-     {d:6,p0:[0,2,7],p1:[0,1.7,4],l0:[0,1.5,-3],on:()=>{ siren(false); },lines:[['nasser','ادخل! بسرعة!']]},
-     {d:8,p0:[0,60,80],p1:[0,90,120],l0:[0,0,-200],at:[[1.5,()=>nuke(P.x+200,P.z-1100,true)],[4,()=>nuke(P.x-500,P.z-900,false)]],lines:[['you','العالم فوقنا يحترق…'],['nasser','وهذا… بس أول يوم.']],title:['','انتهى الفصل الأول']} ]} ]},
- { n:2, title:'سنة الرماد', date:[2998,8,14], blurb:'ثمانية أشهر تحت الرماد. الأكل خلص… والمرتزقة يحكمون الأرض.',
-   sites:{ruins:{type:'ruins',at:AT(-420,-60)},radio:{type:'radio',at:AT(-480,-700)}}, weather:'fog',
-   steps:[
-   {t:'cine',shots:[
-     {d:7,p0:[0,25,25],p1:[0,12,12],l0:[0,0,-6],title:['الفصل الثاني','سنة الرماد · ١٤ أغسطس ٢٩٩٨'],lines:[['you','ثمانية أشهر… الشمس ما شفناها من يوم الانفجار.'],['nasser','الرماد ينزل مثل الثلج. والأكل خلص.']]},
-     {d:6,p0:[2.5,1.8,3],p1:[1.5,1.7,2],l0:[-1,1.5,-4],on:()=>allySpawn('nasser',P.x+2,P.z-3),lines:[['nasser','لازم نصطاد ونطبخ. وبعدها نروح للأنقاض غرب، سمعت إشارة راديو من هناك.']]} ]},
-   {t:'have',fam:'cookedMeat',n:4,text:'اصطد واطبخ ٤ قطع لحم',hint:'تحتاج فرن طبخ'},
-   {t:'go',site:'ruins',text:'روح للأنقاض غرب',fx:{jets:40}},
-   {t:'cine',shots:[{d:6,p0:[-4,6,10],p1:[4,5,8],l0:[0,2,-15],lines:[['nasser','انزل! المرتزقة ماسكين الأنقاض.'],['nasser','هذولا رجال الذيب. نظّف المكان.']]}]},
-   {t:'kill',n:8,zt:['raider','heavy'],waves:{every:15,n:3,types:['raider','raider','raider','heavy']},text:'نظّف الأنقاض: اقتل ٨ مرتزقة'},
-   {t:'cine',shots:[{d:6,p0:[3,2,4],p1:[2,1.8,3],l0:[0,1,-4],on:()=>{ for(const [n,c] of [['رافعة هيدروليكية',1],['جهاز تحكم الرافعة',1],['محرك V4 · 260 حصان',1],['كرسي',2]]){ const id=MCI(n); if(id) invAdd(id,c); } try{ renderBar(); }catch(e){} toast('🎁 رافعة · محرك V4 · كرسيين'); },lines:[['nasser','شوف! محرك ورافعة. نقدر نبني مركبة!'],['nasser','برج الراديو بعيد شمال. نوصله بسرعة لو عندنا عجلات.']]}]},
-   {t:'ride',m:500,text:'ابنِ مركبة على الرافعة وسوقها ٥٠٠ متر',hint:'حط الرافعة على الأرض وابنِ فوقها المحرك والكراسي'},
-   {t:'go',site:'radio',text:'روح لبرج الراديو'},
-   {t:'cine',shots:[{d:9,p0:[-6,12,10],p1:[-3,20,6],l0:[0,10,0],lines:[['radio','…هنا القائد فهد… مدينة الحصن الأخيرة… أي ناجي يسمعنا…'],['nasser','القائد فهد! عرفته! كان قائدي قبل الحرب!'],['fahd','ناصر؟ اسمعني زين: الذيب هاجم مختبر الأسلحة البيولوجية بالجنوب. لو انكسرت الحاويات… الله يستر.']]}]},
-   {t:'survive',sec:240,text:'عاصفة رماد ومرتزقة… احمِ البرج',strikes:30,waves:{every:26,n:2,types:['raider']}},
-   {t:'cine',shots:[{d:9,p0:[0,30,20],p1:[0,40,30],l0:[0,10,-300],at:[[2,()=>{ flashEl.style.background='#b8ff8a'; flashEl.style.transition='none'; flashEl.style.opacity=.6; void flashEl.offsetWidth; flashEl.style.transition='opacity 4s'; flashEl.style.opacity=0; setTimeout(()=>flashEl.style.background='#fff8e8',4200); burst({type:'lowpass',freq:120,q:.5,dur:4,gain:.4}); }]],lines:[['fahd','…المختبر! المختبر انفجر!'],['nasser','هذا الضوء الأخضر… هذا مو قنبلة عادية.']],title:['','انتهى الفصل الثاني']}]} ]},
- { n:3, title:'العدوى', date:[2999,6,3], blurb:'الموتى قاموا. ود. ليلى عندها الأمل الوحيد.',
-   sites:{village:{type:'village',at:AT(0,-260)},lab:{type:'lab',at:AT(120,-900)}},
-   steps:[
-   {t:'cine',shots:[
-     {d:7,p0:[0,30,26],p1:[0,14,14],l0:[0,0,-10],title:['الفصل الثالث','العدوى · ٣ يونيو ٢٩٩٩'],lines:[['nasser','من يوم المختبر… الناس اللي تموت ما تبقى ميتة.'],['nasser','في قرية قريبة فيها دكتورة. تقول إنها تعرف وش صار.']]},
-     {d:5,p0:[1,1.7,2],p1:[.8,1.6,1.5],l0:[0,1.4,-6],on:()=>allySpawn('nasser',P.x+2,P.z-2)} ]},
-   {t:'go',site:'village',text:'روح للقرية',waves:{every:30,n:2,types:['walker']}},
-   {t:'cine',shots:[
-     {d:5,p0:[2,1.2,3],p1:[1.2,.9,2],l0:[0,.4,-2],on:()=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), z=spawnZombie('walker',P.x+fx*3,(groundY(P.x+fx*3,P.z+fz*3)??P.y)+.05,P.z+fz*3); if(z) z.st='idle'; },lines:[['you','…هذا الرجال تحرّك؟']]},
-     {d:6,p0:[-3,2,4],p1:[-2,1.8,3],l0:[0,1.4,-5],on:()=>{ allySpawn('layla',P.x-3,P.z-5); const m=ALLY.layla; if(m) m.unarmed=1; },lines:[['layla','لا تقرّب منه! اضربه في الراس!'],['layla','أنا د. ليلى. كنت أشتغل في المختبر… قبل اللي صار.']]} ]},
-   {t:'kill',n:10,waves:{every:12,n:2,types:['walker','runner']},text:'احمِ القرية: اقتل ١٠ زومبي'},
-   {t:'cine',shots:[{d:9,p0:[3,2.2,4],p1:[2,1.9,2.6],l0:[-1,1.5,-4],lines:[['layla','الذيب ما هاجم المختبر عشان يدمّره… هاجمه عشان يسرق الفيروس ويبيعه.'],['layla','رجاله كسروا الحاويات وهم يهربون. هم السبب في كل هذا.'],['layla','بس في المختبر عينة أصلية. لو جبناها… أقدر أسوي لقاح.']]}]},
-   {t:'night',text:'الليلة الأولى مع الموتى… احمِ القرية',waves:{every:18,n:3,types:['walker','runner','crawler']}},
-   {t:'go',site:'lab',text:'رافق د. ليلى للمختبر',waves:{every:22,n:2,types:['walker','runner']}},
-   {t:'kill',n:8,zt:['crawler','boomer','walker','runner'],waves:{every:9,n:2,types:['crawler','boomer','walker']},text:'نظّف المختبر: اقتل ٨'},
-   {t:'cine',shots:[
-     {d:7,p0:[0,2,5],p1:[0,1.8,3],l0:[0,1.2,-6],lines:[['layla','لقيتها! العينة الأصلية… سليمة!'],['nasser','نسمع محركات… المرتزقة جايين للمختبر!']]},
-     {d:6,p0:[0,14,20],p1:[0,10,14],l0:[0,1,-10],on:()=>{ for(let i=0;i<6;i++) setTimeout(()=>{ try{ const a=Math.random()*6.28; explode(new THREE.Vector3(P.x+Math.cos(a)*18,(groundY(P.x+Math.cos(a)*18,P.z+Math.sin(a)*18)??P.y)+.5,P.z+Math.sin(a)*18),'tandem'); }catch(e){} },i*600); },lines:[['layla','فجّروا المدخل! اطلعوا!']]} ]},
-   {t:'kill',n:6,zt:['raider','heavy'],waves:{every:14,n:3,types:['raider','raider','heavy']},text:'المرتزقة يبون العينة: اقتل ٦'},
-   {t:'cine',shots:[{d:8,p0:[2,2,4],p1:[1.4,1.8,2.8],l0:[0,1.5,-6],lines:[['layla','العينة معنا. أحتاج مختبر ومكان آمن.'],['nasser','مدينة الحصن. القائد فهد ينتظرنا.']],title:['','انتهى الفصل الثالث']}]} ]},
- { n:4, title:'الحصار', date:[3000,3,21], blurb:'مدينة الحصن الأخيرة. الموتى عند الأسوار… والذيب ينتظر الفرصة.',
-   sites:{fort:{type:'wall',at:AT(0,-40),o:{r:24}}},
-   steps:[
-   {t:'cine',shots:[
-     {d:8,p0:[0,50,60],p1:[0,30,30],l0:[0,0,-40],title:['الفصل الرابع','الحصار · ٢١ مارس ٣٠٠٠'],on:()=>{ allySpawn('nasser',P.x+2,P.z-3); allySpawn('layla',P.x-2,P.z-3); if(ALLY.layla) ALLY.layla.unarmed=1; },lines:[['fahd','أهلاً بكم في الحصن. آخر مدينة فيها ناس أحياء.'],['fahd','الأسوار فيها فتحات من الشمال… والموتى يتجمعون.']]},
-     {d:6,p0:[2,2.2,4],p1:[1.5,1.9,3],l0:[0,1.5,-6],on:()=>{ allySpawn('fahd',P.x+3,P.z-5); for(const [n,c] of [['Assault Rifle',1],['5.56×45 ملم',240],['Rocket Launcher',1],['صاروخ',6]]){ const id=MCI(n); if(id) invAdd(id,c); } try{ renderBar(); }catch(e){} toast('🎁 Assault Rifle · Rocket Launcher'); },lines:[['fahd','خذ من المخزن اللي تبيه. وسكّر الفتحات قبل الليل.']]} ]},
-   {t:'go',site:'fort',text:'روح لسور الحصن',r:30},
-   {t:'have',fam:'stone',n:60,text:'اجمع ٦٠ حجر'},
-   {t:'place',n:80,text:'سكّر فتحات السور: ٨٠ بلوكة',waves:{every:30,n:2,types:['walker']}},
-   {t:'survive',sec:300,waves:{every:13,n:4,types:['walker','runner','brute']},text:'الموجة الأولى على الحصن!'},
-   {t:'cine',shots:[{d:8,p0:[0,4,8],p1:[0,3,5],l0:[0,2,-30],on:()=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), x=P.x+fx*28, z=P.z+fz*28, g=groundY(x,z); const m=spawnZombie('heavy',x,(g??P.y)+.05,z); if(m){ m.st='idle'; m.boss='tank'; const t=nameTag('الدبابة','#ff6a4a'); t.position.y=3; m.g.add(t); m.lab=t; } },lines:[['fahd','…هذا مو زومبي. هذا "الدبابة"، حارس الذيب الشخصي!'],['fahd','الذيب يستغل الموتى عشان يكسر أسوارنا. اضربه في راسه!']]}]},
-   {t:'kill',n:1,zt:['heavy'],waves:{every:20,n:2,types:['raider','walker']},text:'اقتل "الدبابة"'},
-   {t:'night',waves:{every:11,n:4,types:['walker','runner','brute','archer','raider']},text:'ليلة الحصار الكبرى'},
-   {t:'cine',shots:[
-     {d:7,p0:[3,2,4],p1:[2,1.8,2.6],l0:[0,1.3,-5],lines:[['fahd','أنا… انعضيت. لا تقربون.'],['layla','اللقاح ما يشتغل على المصابين… آسفة يا قائد.'],['fahd','ناصر… خذهم للشمال. في طيارة إجلاء أخيرة… مع أول شمس في ٣٠٠١.']]},
-     {d:6,p0:[0,20,25],p1:[0,40,40],l0:[0,0,-20],on:()=>{ allyRemove('fahd'); },lines:[['nasser','…الله يرحمك يا قائد.']],title:['','انتهى الفصل الرابع']} ]} ]},
- { n:5, title:'الطريق إلى ٣٠٠١', date:[3000,12,29], blurb:'آخر طيارة تطلع مع أول شمس في ٣٠٠١. والذيب يبي العينة.',
-   sites:{tower:{type:'radio',at:AT(80,-700)},pad:{type:'pad',at:AT(100,-680)}},
-   steps:[
-   {t:'cine',shots:[
-     {d:8,p0:[0,40,40],p1:[0,18,18],l0:[0,0,-20],title:['الفصل الخامس','الطريق إلى ٣٠٠١ · ٢٩ ديسمبر ٣٠٠٠'],on:()=>{ allySpawn('nasser',P.x+2,P.z-3); allySpawn('layla',P.x-2,P.z-3); if(ALLY.layla) ALLY.layla.unarmed=1; },lines:[['reem','هنا الطيارة ريم. الهليكوبتر الأخيرة تنزل عند البرج الشمالي فجر ١ يناير ٣٠٠١.'],['reem','بنتظركم خمس دقايق بس. بعدها أطلع.']]},
-     {d:6,p0:[2,1.9,3],p1:[1.4,1.8,2.2],l0:[0,1.5,-6],lines:[['layla','العينة لازم توصل. هي الأمل الوحيد للعالم.'],['nasser','يلا. الطريق طويل… والذيب يدري إننا جايين.']]} ]},
-   {t:'have',fam:'food',n:8,text:'جهّز ٨ أكل للطريق'},
-   {t:'go',site:'tower',text:'اطلع شمال نحو البرج',waves:{every:28,n:3,types:['walker','runner','raider']},fx:{jets:60}},
-   {t:'place',n:60,text:'حصّن منطقة الهبوط: ٦٠ بلوكة',waves:{every:35,n:2,types:['walker']}},
-   {t:'cine',shots:[{d:8,p0:[0,3,8],p1:[0,2.6,5],l0:[0,2,-30],on:()=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), x=P.x+fx*30, z=P.z+fz*30, g=groundY(x,z); const m=spawnZombie('warlord',x,(g??P.y)+.05,z); if(m){ m.st='idle'; allyDress(m,'dheeb'); } for(let i=0;i<4;i++){ const a=i*1.5; const xx=x+Math.cos(a)*4, zz=z+Math.sin(a)*4; const r=spawnZombie('raider',xx,(groundY(xx,zz)??P.y)+.05,zz); if(r) r.st='idle'; } },lines:[['dheeb','أخيراً… تقابلنا.'],['dheeb','عطوني العينة… وأخليكم تركبون الطيارة.'],['nasser','على جثتي.'],['dheeb','…كما تبي.']]}]},
-   {t:'kill',n:1,zt:['warlord'],waves:{every:18,n:2,types:['raider']},text:'اقتل الذيب'},
-   {t:'night',waves:{every:9,n:5,types:['walker','runner','brute','boomer','archer','crawler']},text:'آخر ليلة في ٣٠٠٠… اصمد لين الفجر'},
-   {t:'cine',shots:[
-     {d:8,p0:[0,3,10],p1:[0,6,14],l0:[0,15,-120],on:()=>{ setTime(.27,true); const pd=stCur().sites.pad, A=new THREE.Vector3(pd.x+300,P.y+80,pd.z-500), Bv=new THREE.Vector3(pd.x,P.y+30,pd.z), Cv=new THREE.Vector3(pd.x,(groundY(pd.x,pd.z)??P.y)+1,pd.z); heliBuild().position.copy(A); heliFly([A,Bv,Cv],8); },lines:[['reem','أشوف ناركم! نازلة!'],['you','…الشمس طلعت.']]},
-     {d:7,p0:[4,2,6],p1:[3,1.8,4],l0:[0,1.8,-6],title:['١ يناير ٣٠٠١',''],lines:[['nasser','ليلى، اركبي. العينة لازم توصل.'],['layla','وأنتم؟!'],['nasser','الموتى جايين. لو ما أحد مسكهم… الطيارة ما تطلع.']]},
-     {d:9,p0:[0,4,12],p1:[0,10,20],l0:[0,25,-60],on:()=>{ allyRemove('layla'); const g=heliBuild(), a=g.position.clone(); heliFly([a,a.clone().add(new THREE.Vector3(0,40,0)),a.clone().add(new THREE.Vector3(-200,120,-900))],9,()=>{ g.visible=false; }); },lines:[['reem','ماسكين؟! …الله يحفظكم.'],['nasser','…روحي. وخلّي العالم يرجع.'],['you','وإحنا؟'],['nasser','إحنا؟ إحنا بنبدأ من جديد.']],title:['','النهاية']} ]} ]} ];
+// ---- BLOCK STORY MODE: 23 parts (I … XXIII), five chapters each (115). Each part is its own PMS part (story-01 … story-23,
+// like Halo MCC's games). What the menu shows is here (each part's name, years, story, picture and menu music; each chapter's
+// name, date and story); what you play (places, steps) comes in the part's file story/part-NN.js, read here where it runs (the
+// steps use the game's own functions). A part that isn't downloaded shows with a download button, and opens the moment it
+// arrives: no restart.
+const ROMAN=Array.from({length:23},(_,i)=>String(i+1));   // part numbers: drawn with numGlyph (tally marks 1–5, red brush numbers after)
+const CH_PER=5;
+// parts: [title, years, story, art: [scene, sky top, sky bottom, sun/moon, ground, effect], music: [bpm, root, mode, chords, lead, beat]]
+const PART_META=[
+ ["الحرب الأخيرة","2998\u20133001","الصواريخ، الرماد، الموتى، والحصن: ثلاث سنين من ٢٩٩٨ إلى ٣٠٠١.",["city",0x2a1a3a,0xff7a3a,0xffe08a,0x3a3328,"nuke"],[84, 50, "minor", "1-6-3-7", "bell", 1]],
+ ["الشتاء النووي","3001","السماء سوداء والثلج رمادي. النار هي الحياة، والمرتزقة يبون نارك.",["snow",0x1a1e28,0x6a7080,0xb8c0d0,0xd8dce4,"snow"],[60, 47, "minor", "1-6-4-5", "glass", 0]],
+ ["إشارة من الشمال","3001","مذياع يلتقط صوت: «عندنا كهرباء». فخ… أو معجزة؟",["tower",0x0a1428,0x2a4a7a,0xe8f0ff,0x2a3a3a,"stars"],[78, 50, "dorian", "1-7-4-1", "bell", 1]],
+ ["ريم تسقط","3001","هليكوبتر الطيارة ريم سقطت وسط أرض الموتى… ومعها رسالة من ليلى.",["crash",0x3a2010,0xd8783a,0xffc070,0x4a3a2a,"smoke"],[100, 45, "minor", "1-6-7-5", "saw", 2]],
+ ["مدينة الملح","3001","مدينة كاملة واقفة وسط الصحراء… بس وين أهلها؟",["desert",0xe0a050,0xf8e0a0,0xfff8e0,0xd8b878,"heat"],[88, 53, "harmonic", "1-2-5-1", "flute", 1]],
+ ["بقايا الذيب","3001","الذيب مات… بس رجاله ما ماتوا. وفي الملاجئ أسرى.",["camp",0x10101a,0x4a2a3a,0xd04030,0x2a2420,"fire"],[92, 41, "phrygian", "1-2-7-1", "saw", 2]],
+ ["اللقاح الأول","3001","ليلى رجعت. أول جرعة في التاريخ… تحتاج دمك.",["lab",0x0a1a2a,0x2a6a8a,0xc0f0ff,0x2a3238,"glow"],[70, 55, "major", "1-5-6-4", "glass", 0]],
+ ["سفينة الأمل","3002","سفينة شحن على الساحل… طريق اللقاح لكل الجزر.",["sea",0x1a2a4a,0x7aa0c0,0xfff0d0,0x3a6a8a,"waves"],[76, 50, "major", "1-4-6-5", "flute", 1]],
+ ["العاصفة الحمراء","3002","غبار مشع من الصحراء. والقرى ما عندها ملاجئ.",["storm",0x3a0a08,0xa83a1a,0xff6a3a,0x5a2a1a,"dust"],[110, 45, "phrygian", "1-2-1-2", "saw", 2]],
+ ["الهمس","3002","عدوى جديدة: ما يمشون… ينفجرون. وقبل الانفجار، همس.",["village",0x101418,0x3a4a3a,0xd0ffb0,0x24281e,"fog"],[58, 46, "harmonic", "1-6-2-5", "pluck", 0]],
+ ["الجسر","3002","المدن الشرقية بدون لقاح، والجسر الوحيد مكسور.",["bridge",0x1a3a6a,0x8ac0e0,0xfff8d0,0x3a4a3a,"clear"],[94, 48, "dorian", "1-4-5-4", "bell", 1]],
+ ["الخيانة","3002","القائد فهد يبيع اللقاح… للشبل.",["fort",0x1a0a14,0x5a1a2a,0xc0a0ff,0x2a2028,"stars"],[68, 43, "minor", "1-6-2-5", "glass", 1]],
+ ["ابن الذيب","3003","«الشبل» يعلن الحرب. ومعه أسير اسمه فهد.",["camp",0x08080c,0x3a1a10,0xff5a2a,0x1e1a16,"fire"],[104, 40, "phrygian", "1-2-6-7", "saw", 2]],
+ ["الأرض المحروقة","3003","صواريخ قديمة انطلقت من قاعدة منسية. مرة ثانية؟!",["ruins",0x2a0a0a,0xff6a2a,0xfff0a0,0x2a1e16,"nuke"],[116, 45, "minor", "1-7-6-7", "saw", 2]],
+ ["المستعمرة","3003","الناس تتجمع من كل مكان. مدينة جديدة اسمها «البداية».",["city2",0x2a5a9a,0xa8d8f0,0xffffe0,0x4a6a3a,"clear"],[84, 53, "major", "1-5-4-5", "flute", 1]],
+ ["صوت من السماء","3004","ستة رواد فضاء فوقنا من ٣٠٠٠… ويبون يرجعون.",["mountains",0x020414,0x1a2a5a,0xf0f0ff,0x3a3a44,"aurora"],[72, 50, "dorian", "1-4-7-4", "glass", 0]],
+ ["الحصن الأخير","3004","كل مرتزق وكل زومبي في الأرض… جاي لـ«البداية».",["fort",0x14080a,0x7a2a1a,0xff8a4a,0x2e241e,"rain"],[120, 43, "minor", "1-6-7-1", "saw", 2]],
+ ["ما بعد الرماد","3005","لقاح في الهواء… ويرتاح الموتى أخيراً.",["city",0x3a4a6a,0xd8c8b0,0xfff0d0,0x4a4a3a,"glow"],[64, 52, "major", "1-6-4-5", "bell", 0]],
+ ["الفجر","3005","آخر ليلة في ٣٠٠٥… وآخر معركة مع الشبل.",["dawn",0x0a0a2a,0xff9a6a,0xfff4c0,0x2a3a2a,"dawn"],[80, 48, "dorian", "1-4-6-5", "flute", 1]],
+ ["الأرض الجديدة","3006","العالم بعد الحرب: أراضي ما أحد شافها من ثمان سنين.",["mountains",0x2a4a7a,0xc0e0f0,0xfff8e0,0x4a6a3a,"clear"],[86, 55, "major", "1-4-5-1", "flute", 1]],
+ ["المدن المنسية","3008","تحت الأرض… مدن كاملة عاشت في الظلام.",["ruins",0x0a0a10,0x2a2a4a,0x9ab0ff,0x22222a,"stars"],[66, 46, "harmonic", "1-6-5-1", "pluck", 0]],
+ ["الجيش الحديدي","3010","سفن من وراء البحر… وجيش ما سمعنا عنه.",["sea",0x1a1a2a,0x6a7a8a,0xffd0a0,0x2a3a4a,"smoke"],[112, 44, "phrygian", "1-2-5-1", "saw", 2]],
+ ["البداية","3012","العالم كله… مدينة واحدة.",["dawn",0x1a2a5a,0xffc080,0xfff8d0,0x3a5a3a,"glow"],[76, 53, "major", "1-5-6-4", "bell", 1]]];
+// chapters: [title, [year, month, day], story]
+const CH_META=[
+ ["الشرارة", [2998, 1, 1], "صبح عادي في مدينتك… لين انطلقت الصواريخ."],
+ ["سنة الرماد", [2998, 8, 14], "ثمانية أشهر تحت الرماد. الأكل خلص… والمرتزقة يحكمون الأرض."],
+ ["العدوى", [2999, 6, 3], "الموتى قاموا. ود. ليلى عندها الأمل الوحيد."],
+ ["الحصار", [3000, 3, 21], "مدينة الحصن الأخيرة. الموتى عند الأسوار… والذيب ينتظر الفرصة."],
+ ["الطريق إلى ٣٠٠١", [3000, 12, 29], "آخر طيارة تطلع مع أول شمس في ٣٠٠١. والذيب يبي العينة."],
+ ["الثلج الأسود", [3001, 2, 10], "البرد يقتل أسرع من الموتى."],
+ ["دخان في الأنقاض", [3001, 2, 18], "أحد يشعل نار في المدينة الميتة."],
+ ["ذئاب الجليد", [3001, 3, 1], "عصابة على زلاجات تهاجم المخيمات بالليل."],
+ ["مولّد المدرسة", [3001, 3, 12], "مدرسة قديمة فيها مولّد… وأطفال."],
+ ["ذوبان", [3001, 3, 30], "الثلج يذوب أخيراً… ومعه ينكشف اللي كان تحته."],
+ ["البرج الأحمر", [3001, 4, 2], "الصوت يقول: «اللي يوصل البرج الأحمر نرسل له إحداثياتنا»."],
+ ["الكمين", [3001, 4, 9], "اللي أرسل الإشارة كان ينتظرهم."],
+ ["خط الكهرباء", [3001, 4, 20], "أسلاك ممدودة عبر الثلج… تقود لمكان ما."],
+ ["المحطة", [3001, 5, 1], "محطة الشمال موجودة فعلاً… بس أهلها رهائن."],
+ ["الأضواء", [3001, 5, 10], "أول ليلة فيها أضواء من سنين."],
+ ["السقوط", [3001, 5, 19], "عاجل: هليكوبتر النقل الأخيرة سقطت جنوب المحطة."],
+ ["المهبط", [3001, 5, 26], "ريم تحتاج مهبط تنزل عليه طيارة الإنقاذ."],
+ ["رسالة ليلى", [3001, 6, 4], "ليلى تقول: «اللقاح يحتاج دم واحد ما تعدّى»."],
+ ["الصندوق الأسود", [3001, 6, 15], "الهليكوبتر ما سقطت لحالها. أحد أسقطها."],
+ ["جناحين", [3001, 6, 30], "ريم ترجع للسماء… بطيارة صلّحتوها بأيديكم."],
+ ["الطريق للملح", [3001, 7, 7], "مدينة الملح تفتح أبوابها: الماء مقابل الحديد."],
+ ["السوق", [3001, 7, 9], "الوحوش داخل المدينة، والناس مقفلين بيوتهم."],
+ ["فتحة السور", [3001, 7, 14], "السور مفتوح من الجنوب. منه دخلت الوحوش."],
+ ["بئر الملح", [3001, 7, 22], "البئر الوحيد في المدينة… مسموم."],
+ ["ملح ونار", [3001, 8, 1], "أهل الملح يقولون: الإشارة جاية من مخيم الذيب القديم."],
+ ["الأسرى", [3001, 9, 1], "رجال الذيب يجمعون الأسرى في الملجأ القديم."],
+ ["الشبل", [3001, 9, 10], "اسم يطلع على كل جدار: «الشبل»."],
+ ["القافلة", [3001, 9, 22], "قافلة أكل لمدينة الملح… والشبل يبيها."],
+ ["الجاسوس", [3001, 10, 5], "أحد في المحطة يرسل أخبارنا للشبل."],
+ ["النار الأولى", [3001, 10, 20], "الشبل يحرق أول قرية. والحرب بدأت."],
+ ["رجوع ليلى", [3001, 11, 20], "الطيارة نزلت… وليلى معها حقيبة وأمل."],
+ ["المولّد", [3001, 11, 28], "المختبر يحتاج كهرباء ثابتة."],
+ ["العينة", [3001, 12, 6], "دمك تحت المجهر… وليلى ساكتة."],
+ ["الخمس دقايق", [3001, 12, 15], "التحليل يحتاج خمس دقايق… بدون أي صوت."],
+ ["الجرعة الأولى", [3001, 12, 24], "الجرعة الأولى لطفلة اسمها نور."],
+ ["الساحل", [3002, 1, 1], "سنة جديدة، وسفينة سليمة على الساحل."],
+ ["الرصيف", [3002, 1, 10], "السفينة تحتاج رصيف ترسى عليه."],
+ ["الغرقى", [3002, 1, 18], "الموتى يطلعون من البحر بالليل."],
+ ["الوقود", [3002, 1, 29], "السفينة بدون وقود. والوقود عند المرتزقة."],
+ ["الأمل", [3002, 2, 8], "السفينة تطلع… والموتى يحاولون يمنعونها."],
+ ["التحذير", [3002, 3, 14], "عاصفة حمراء جاية. الغبار مشع."],
+ ["الملجأ الشرقي", [3002, 3, 15], "الباب يتسكّر… وشي يضربه من برا."],
+ ["بعد الغبار", [3002, 3, 20], "العاصفة غيّرت الموتى. صاروا أسرع."],
+ ["العينة الحمراء", [3002, 4, 1], "عينة من موتى العاصفة… قبل ما تفسد."],
+ ["إعلان الشبل", [3002, 4, 12], "«العينة لي. اللقاح لي»."],
+ ["صوت في الضباب", [3002, 5, 30], "قرية كاملة صامتة… إلا الهمس."],
+ ["من بعيد", [3002, 6, 6], "العينة لازم تكون سليمة. والهدف ينفجر."],
+ ["ليلة الهمس", [3002, 6, 10], "الهمس حول المختبر طول الليل."],
+ ["العش", [3002, 6, 20], "المنفجرين يطلعون من مكان واحد."],
+ ["الصمت", [3002, 7, 1], "أول ليلة بدون همس."],
+ ["الشرق", [3002, 8, 8], "الشرق ما وصله لقاح."],
+ ["الحجر", [3002, 8, 14], "المحجر القديم فيه حجر… ومرتزقة."],
+ ["البناء", [3002, 8, 22], "نبني الجسر… والمرتزقة على الجهة الثانية."],
+ ["العبور", [3002, 9, 1], "أول قافلة لقاح تعبر الجسر."],
+ ["حراس الجسر", [3002, 9, 15], "الشبل يبي الجسر. والجسر صار لنا."],
+ ["السعر", [3002, 10, 31], "فهد يقول: اللقاح بيتوزّع… بسعر."],
+ ["الشحنة", [3002, 11, 5], "شحنة اللقاح طالعة للشبل."],
+ ["برا الأسوار", [3002, 11, 12], "بدون حصن، مثل أول."],
+ ["أبواب الحصن", [3002, 11, 24], "أهل الحصن ما يدرون إن فهد باعهم."],
+ ["الحكم", [3002, 12, 3], "الناس تقرر مصير فهد."],
+ ["الإعلان", [3003, 1, 15], "«سلّموا اللقاح… أو تحترق المدن»."],
+ ["الطريق المظلم", [3003, 1, 24], "معسكر الشبل وراء الجبال."],
+ ["فهد", [3003, 2, 2], "فهد مربوط في خيمة… وما خانّا هالمرة."],
+ ["مخزن السلاح", [3003, 2, 14], "الشبل عنده مخزن سلاح من الحرب الأولى."],
+ ["المواجهة الأولى", [3003, 3, 1], "وجه لوجه مع الشبل."],
+ ["الوميض", [3003, 4, 4], "صاروخ قديم ضرب الجبال الشمالية."],
+ ["المفاتيح", [3003, 4, 12], "الشبل لقى مفاتيح الإطلاق."],
+ ["القاعدة", [3003, 4, 20], "حرّاس القاعدة ما ينامون."],
+ ["العد التنازلي", [3003, 4, 21], "اقطع الكهرباء… واصمد لين يطفى النظام."],
+ ["الرماد", [3003, 5, 5], "تنظيف الرماد عن المزارع."],
+ ["المكان", [3003, 7, 20], "وادي أخضر… مكان المدينة الجديدة."],
+ ["البيوت", [3003, 7, 28], "أول عشرين بيت."],
+ ["السور", [3003, 8, 6], "المدينة تحتاج سور."],
+ ["النهر", [3003, 8, 20], "مرتزقة سدّوا النهر."],
+ ["النداء", [3003, 9, 1], "«هنا البداية. تعالوا. فيه مكان لكم»."],
+ ["المدار", [3004, 2, 2], "صوت من محطة فضائية."],
+ ["الجبال", [3004, 2, 14], "الطريق للبرج مغطى ثلج… وموتى متجمدين."],
+ ["الإشارة", [3004, 2, 22], "البرج يحتاج حديد."],
+ ["المهبط", [3004, 3, 1], "مهبط للكبسولة."],
+ ["ستة", [3004, 3, 10], "ستة أشخاص يشوفون الأرض لأول مرة من أربع سنين."],
+ ["الإنذار", [3004, 9, 9], "«البداية… نهايتكم»."],
+ ["السور الكبير", [3004, 9, 12], "السور يحتاج يصير أقوى."],
+ ["السور الشرقي", [3004, 9, 14], "السور الشرقي يطيح."],
+ ["البوابة", [3004, 9, 15], "فهد عند البوابة."],
+ ["الصباح", [3004, 9, 16], "الشبل انسحب. والبداية باقية."],
+ ["الفكرة", [3005, 6, 6], "لقاح في الهواء يوصل لكل زومبي."],
+ ["الطريق المفتوح", [3005, 6, 14], "الطريق للبرج لازم ينفتح."],
+ ["المنصة", [3005, 6, 22], "منصة النشر فوق البرج."],
+ ["النشر", [3005, 6, 30], "خمس دقايق… ويوصل اللقاح للعالم."],
+ ["الهدوء", [3005, 7, 10], "أول أسبوع بدون موتى."],
+ ["المخيم الأسود", [3005, 12, 1], "الشبل وآخر رجاله في المخيم الأسود."],
+ ["الحصار المعكوس", [3005, 12, 10], "هالمرة إحنا اللي نحاصر."],
+ ["الأسوار السوداء", [3005, 12, 20], "أسوار المخيم لازم تطيح."],
+ ["الشبل", [3005, 12, 31], "العالم ما هو لك. ولا كان لأبوك."],
+ ["١ يناير ٣٠٠٦", [3006, 1, 1], "أول نشرة… بدون حرب."],
+ ["الخريطة البيضاء", [3006, 3, 3], "خريطة العالم فيها فراغات كثيرة."],
+ ["قطّاع الطرق", [3006, 3, 15], "بدون حرب، صار الطريق لعصابات صغيرة."],
+ ["الوادي المخفي", [3006, 4, 1], "وادي فيه ناس عاشوا الحرب كلها بدون ما يدرون."],
+ ["مخزن البذور", [3006, 4, 20], "مخزن بذور من قبل الحرب."],
+ ["أول حصاد", [3006, 9, 1], "أول حصاد كبير بعد الحرب."],
+ ["الفتحة", [3008, 2, 2], "فتحة في الأرض… ومنها ضوء."],
+ ["شعب الملجأ", [3008, 2, 10], "آلاف عاشوا تحت الأرض من ٢٩٩٨."],
+ ["الحاكم", [3008, 3, 1], "حاكم الملجأ ما يبي أحد يطلع."],
+ ["الطلوع", [3008, 3, 20], "آلاف يطلعون للشمس."],
+ ["المدن الأخرى", [3008, 5, 1], "ملجأ واحد… وفي الخريطة عشرة غيره."],
+ ["السفن", [3010, 6, 6], "سفن حديد على الأفق."],
+ ["الأسير", [3010, 6, 15], "جندي من الجيش الحديدي… يتكلم لغتنا."],
+ ["الحقيقة", [3010, 7, 1], "الجيش الحديدي هارب من موتى بلاده."],
+ ["العرض", [3010, 7, 20], "لقاح مقابل السلام."],
+ ["القائد الحديدي", [3010, 8, 8], "القائد ما يبي سلام."],
+ ["المجلس", [3012, 1, 1], "كل المدن ترسل ممثل لـ«البداية»."],
+ ["آخر العصابات", [3012, 2, 14], "آخر عصابة ترفض السلام."],
+ ["الذكرى", [3012, 3, 21], "نصب لكل اللي راحوا."],
+ ["المدرسة", [3012, 9, 1], "أول مدرسة كبيرة."],
+ ["البداية", [3012, 12, 31], "أربع عشر سنة… من الشرارة للبداية."]];
+const CHAPTERS=CH_META.map((m,i)=>({n:i+1,part:Math.floor(i/CH_PER)+1,idx:i%CH_PER+1,title:m[0],date:m[1],blurb:m[2],sites:{},steps:[],ready:false}));
+const SPARTS=PART_META.map((m,i)=>({n:i+1,roman:ROMAN[i],title:m[0],years:m[1],blurb:m[2],art:m[3],mus:m[4],chapters:CHAPTERS.slice(i*CH_PER,(i+1)*CH_PER),get ready(){ return this.chapters.every(c=>c.ready); }}));
+CHAPTERS.forEach(c=>{ c.roman=ROMAN[c.part-1]; });
+const ORD_AR=['الأول','الثاني','الثالث','الرابع','الخامس'];
+const chName=c=>'PART '+c.roman+' · الفصل '+ORD_AR[c.idx-1];
+window.BF_STORY_PARTS=window.BF_STORY_PARTS||{};
+const stPartId=n=>'story-'+String(n).padStart(2,'0');
+// a part's file is read here, where its steps can use the game's functions
+function storyFill(){ let any=false; for(const k of Object.keys(window.BF_STORY_PARTS)){ const P=SPARTS[+k-1]; if(!P||P.ready) continue;
+    try{ const arr=eval('('+window.BF_STORY_PARTS[k]+')'); arr.forEach((o,j)=>{ const ch=P.chapters[j]; if(!ch) return; ch.sites=o.sites||{}; ch.steps=o.steps||[]; if(o.weather) ch.weather=o.weather; ch.ready=true; }); any=true; }catch(e){ console.warn('story part',k,e); window.__stErr=(window.__stErr||'')+k+':'+(e&&e.message)+' '; } }
+  return any; }
+// the parts that are here load; a part downloaded later loads when it arrives
+const stTried=new Set();
+function storyLoad(only){ for(let n=1;n<=SPARTS.length;n++){ const P=SPARTS[n-1]; if(P.ready||(only&&!only.includes(n))) continue;
+    if(window.PMS&&!window.PMS.has(stPartId(n))&&window.PMS.list().some(x=>x.id===stPartId(n))) continue;   // not downloaded (Premium Games)
+    if(stTried.has(n)&&!only) continue; stTried.add(n);
+    const sc=document.createElement('script'); sc.src='story/part-'+String(n).padStart(2,'0')+'.js'; sc.onerror=()=>{ window.__stErr=(window.__stErr||'')+'load'+n+' '; }; sc.onload=()=>{ if(storyFill()){ try{ if(typeof stRenderList==='function'&&!$('#pStory').hidden) stRenderList(); }catch(e){} try{ window.__pmsGate&&window.__pmsGate.check(); }catch(e){} } }; document.head.appendChild(sc); } }
+storyLoad();
 // ---------------- the step machine ----------------
 let ST=null;
 const stCur=()=>CUR&&CUR.story&&!CUR.story.end?CUR.story:null;
 const stCh=()=>{ const s=stCur(); return s?CHAPTERS[s.ch-1]:null; };
-{ const base=gameDate; gameDate=function(){ const s=CUR&&CUR.story; if(!s) return base(); const d0=s.end?[3001,1,1]:CHAPTERS[s.ch-1].date;
+{ const base=gameDate; gameDate=function(){ const s=CUR&&CUR.story; if(!s) return base(); const d0=s.end?[3013,1,1]:CHAPTERS[s.ch-1].date;
     const d=new Date(Date.UTC(d0[0],d0[1]-1,d0[2])+Math.max(0,worldDay()-(s.d0||0))*864e5); return `${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,'0')}/${String(d.getUTCDate()).padStart(2,'0')}`; }; }
 { const base=zombieSpawner; zombieSpawner=function(sim){ const s=stCur(); if(s&&s.ch<3) return; return base(sim); }; }
 { const base=killMob; killMob=function(m,byPlayer=true){ const s=stCur(); if(s&&m&&m.zt&&!m.ally){ const st=stCh().steps[s.step]; if(st&&st.t==='kill'&&(!st.zt||st.zt.includes(m.zt))) s.cnt=(s.cnt||0)+1; } return base(m,byPlayer); }; }
@@ -11427,8 +11501,11 @@ function stBegin(s){ const ch=stCh(), st=ch.steps[s.step]; s.cnt=0; s.acc=0; s.p
   try{ save(); }catch(e){} }
 function stNext(s){ s.step++; snd.pop&&snd.pop(); stBegin(s); }
 function stFinish(s){ const ch=s.ch; stBeacon(null); siren(false); stProgSet({['c'+ch]:1}); stUI.hidden=true;
-  if(ch>=CHAPTERS.length){ s.end=true; for(const k in ALLY) allyRemove(k); try{ save(); }catch(e){} stShowCard('النهاية','١ يناير ٣٠٠١',['انتهت الحرب العالمية الأخيرة. ثلاث سنين من الكارثة… وأنت بقيت.','العينة طارت مع ليلى… والأمل طار معها.','العالم الحين لك: ابنِ، انجُ، قاتل.']); try{ setWeather('auto'); }catch(e){} return; }
-  stShowCard('انتهى الفصل '+ch,CHAPTERS[ch-1].title,['الفصل التالي: '+CHAPTERS[ch].title,CHAPTERS[ch].blurb],()=>{ for(const k in ALLY) allyRemove(k); stChapterInit(s,ch+1); }); }
+  if(ch>=CHAPTERS.length){ s.end=true; for(const k in ALLY) allyRemove(k); try{ save(); }catch(e){} stShowCard('BLOCK STORY MODE · النهاية','٣١ ديسمبر ٣٠١٢',['أربع عشر سنة، ثلاثة وعشرين جزء، ومية وخمسطعش فصل… وأنت بقيت للنهاية.','من الشرارة إلى البداية.','العالم الحين لك: ابنِ، انجُ، عِش.']); try{ setWeather('auto'); }catch(e){} return; }
+  const cur=CHAPTERS[ch-1], nx=CHAPTERS[ch];
+  stShowCard('انتهى '+chName(cur),cur.title,[(nx.part!==cur.part?'الجزء التالي: PART '+nx.roman+' · '+SPARTS[nx.part-1].title+' — ':'التالي: ')+chName(nx)+' · '+nx.title,nx.blurb],()=>{ for(const k in ALLY) allyRemove(k);
+    // the next part not downloaded yet: it downloads now, the game stays, and it starts the moment it's in
+    if(!nx.ready&&window.__pmsGate) window.__pmsGate.open(stPartId(nx.part),()=>stChapterInit(s,ch+1)); else stChapterInit(s,ch+1); }); }
 function stChapterInit(s,n){ const ch=CHAPTERS[n-1]; s.ch=n; s.step=0; s.d0=worldDay(); s.ox=P.x; s.oz=P.z; s.sites={};
   for(const k in ch.sites){ const d=ch.sites[k], [x,z]=stLand(P.x+d.at[0],P.z+d.at[1]); s.sites[k]={type:d.type,x,z,o:d.o||null,built:0}; }
   try{ setWeather(ch.weather||'clear'); }catch(e){} setTime(.33,false); setTimeout(()=>setTime(null,true),100); stUI.hidden=false; stBegin(s); try{ save(); }catch(e){} }
@@ -11465,11 +11542,31 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // the night step uses the world's normal day; the opening of each chapter shows the date as a title card in the cinematic
 // ---------------- menu: the story board sits underground in the 3D menu like the worlds board ----------------
 { const card=document.createElement('div'); card.className='card'; card.id='pStory'; card.hidden=true;
-  card.innerHTML='<h2>طور القصة</h2><p class="sub0">الحرب العالمية الأخيرة · ٢٩٩٨ ← ٣٠٠١ · خمسة فصول</p><div class="chs" id="storyList"></div><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
+  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><bdi>٢٣</bdi> جزء · <bdi>١١٥</bdi> فصل · <bdi dir="ltr">2998 – 3012</bdi></p><div class="bsm"><div class="chs" id="storyList"></div><div class="bsmV" id="storyView"></div></div><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
   $('#pWorlds').after(card); panels.push('#pStory'); PCO['#pStory']='dirt'; BOARDS.push('#pStory');
+  { const st=document.createElement('style'); st.textContent=`#pStory .bsmT{font:900 34px 'Pixelify Sans',var(--display);letter-spacing:.06em;color:#ffcf4a;direction:ltr}
+#pStory .bsm{display:grid;grid-template-columns:minmax(190px,38%) minmax(0,1fr);gap:16px;align-items:start;width:100%;min-height:0;flex:1 1 auto}
+#pStory .bsm .chs{display:flex!important;flex-direction:column;gap:4px;margin:0!important;max-height:62vh;overflow-y:auto;padding:2px 4px;min-height:0!important}
+#pStory .bsm .chB{display:grid;grid-template-columns:52px 1fr 20px;gap:8px;align-items:center;min-height:46px!important;padding:6px 10px!important;text-align:right}
+#pStory .bsm .chB .no{font:900 20px 'Pixelify Sans',var(--display);color:#ffcf4a;direction:ltr;text-align:center}
+#pStory .bsm .chB b{font-size:16px}#pStory .bsm .chB small{font-size:12px;opacity:.7}#pStory .bsm .chB .dl{opacity:.8}
+#pStory .bsm .chB.sel{outline:2px solid #ffcf4a;background:rgba(255,207,74,.12)}#pStory .bsm .chB.lock{opacity:.55}
+#pStory .bsmV{display:flex;flex-direction:column;gap:10px}
+#pStory .bsmV .art{border:2px solid #000;box-shadow:0 0 0 2px #ffcf4a55;line-height:0;width:100%}
+#pStory .bsmV .stArtC{image-rendering:pixelated;max-width:100%;height:auto!important;aspect-ratio:16/9}
+#pStory .bsmV .pt{font:700 12px var(--mono,monospace);letter-spacing:.14em;color:#ffcf4a;direction:ltr;display:block;text-align:right}
+#pStory .bsmV h3{margin:2px 0;font-size:28px}#pStory .bsmV .dt{direction:ltr;text-align:right;opacity:.75;font:700 14px var(--mono,monospace)}
+#pStory .bsmV p{margin:4px 0;opacity:.9;line-height:1.6}
+#pStory .bsmV{overflow-y:auto}#pStory .bsm .chB .no{display:flex;align-items:center;justify-content:center;min-width:50px}#pStory .bsmV .pt .pg{display:inline-flex;vertical-align:middle;margin-inline-start:6px}#pStory .bsmV .pt{display:flex;align-items:center;gap:4px;direction:ltr;justify-content:flex-end}
+#pStory .bsmV .chl{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+#pStory .bsmV .chR{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;text-align:right;padding:6px 10px!important;min-height:44px}
+#pStory .bsmV .chR .ci{font:900 18px 'Pixelify Sans',var(--display);color:#ffcf4a;text-align:center}#pStory .bsmV .chR b{display:block;font-size:15px}
+#pStory .bsmV .chR small{display:block;font-size:11.5px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#pStory .bsmV .chR .pl{font-size:13px;color:#ffcf4a}
+#pStory .bsmV .chR.off{opacity:.5}#pStory .bsmV .go{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+@media (max-width:820px){#pStory .bsm{grid-template-columns:1fr}#pStory .bsm .chs{max-height:30vh}}`; document.head.appendChild(st); }
   if(typeof in3D!=='undefined'&&in3D){ $('#m3cam').appendChild(card); }
   card.querySelector('[data-back]').classList.add('wood'); card.querySelector('[data-back]').addEventListener('click',()=>show('#pMain'));
-  const b=document.createElement('button'); b.id='mStory'; b.className='btn pri big'; b.textContent='طور القصة';
+  const b=document.createElement('button'); b.id='mStory'; b.className='btn pri big'; b.textContent='BLOCK STORY MODE';
   // play and online side by side, story mode as a wide button under them
   // main menu as a grid: wide rows and pairs (story · play|online · character|market · settings|help · events|top players · credits · quit)
   { const box=$('#mPlay').parentNode; box.classList.add('mGrid'); box.insertBefore(b,box.firstChild);
@@ -11478,6 +11575,45 @@ TICKS.push((pd,dt)=>storyTick(pd));
     for(const id of ['mResume','mStory','mCred','mQuit','mExit','mMore']){ const el=document.getElementById(id); if(el) el.classList.add('wide'); }
     const c=document.createElement('style'); c.textContent='#pMain .btns.mGrid{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;width:100%}#pMain .mGrid>.btn{width:100%!important;min-width:0;margin:0!important;box-sizing:border-box}#pMain .mGrid>.btn.wide{grid-column:1/-1}#pMain .mGrid>.btn[hidden]{display:none!important}'; document.head.appendChild(c); }
   b.addEventListener('click',()=>{ stRenderList(); show('#pStory'); }); }
+// ---- PMS: the two modes are parts of their own — طور القصة ("story") and طور اللعب, the open world ("world"). Pick one that
+// isn't downloaded yet: a panel offers it, Premium Games downloads it while the game stays open, and the moment it's in, the
+// mode opens (no restart, like Halo MCC). On the site, or a build without parts, everything is there.
+{ const MODES={ world:{ name:'طور اللعب · العالم المفتوح', btns:['mPlay','mNet'], desc:'عوالمك، اللعب عبر الشبكة، والأرض الحقيقية كاملة.' } };
+  SPARTS.forEach(P=>{ MODES[stPartId(P.n)]={ name:'BLOCK STORY MODE · PART '+P.roman+' · '+P.title, btns:[], desc:P.blurb+' · خمسة فصول' }; });
+  const part=id=>{ try{ return window.PMS?window.PMS.list().find(x=>x.id===id):null; }catch(e){ return null; } };
+  const have=id=>{ const sm=/^story-(\d+)$/.exec(id); if(sm) return !!(SPARTS[+sm[1]-1]||{}).ready; const m=part(id); return !m||!!m.installed||window.PMS.has(id); };
+  const mb=b=>b>=1e9?(b/1e9).toFixed(1)+' جيجا':Math.max(1,Math.round(b/1e6))+' ميجا';
+  // what a part brings, the moment it arrives
+  function arrive(id){ const m=/^story-(\d+)$/.exec(id); if(m){ storyLoad([+m[1]]); if(+m[1]===1){ try{ CART.url='ep01.ts'; }catch(e){} } }
+    if(id==='world'&&!(window.TV_ASSETS||{}).earth){ const old=[...document.querySelectorAll('script[src]')].find(x=>/earth-[0-9a-f]+\.js/.test(x.getAttribute('src'))); if(old){ const sc=document.createElement('script'); sc.src=old.getAttribute('src'); sc.onload=()=>{ EBITS=null; }; document.head.appendChild(sc); } } }
+  const gate=document.createElement('div'); gate.id='pmsGate'; gate.hidden=true; document.body.appendChild(gate);
+  const css=document.createElement('style'); css.textContent=`#pmsGate{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:rgba(4,6,10,.78);backdrop-filter:blur(4px)}
+#pmsGate .pg{width:min(520px,92vw);background:#0e131d;border:1px solid #2a3243;padding:26px;display:flex;flex-direction:column;gap:12px;direction:rtl;font-family:inherit;color:#eef2f8}
+#pmsGate small.k{color:#ffcf4a;letter-spacing:.14em;font-size:11px}#pmsGate h3{margin:0;font-size:22px}#pmsGate p{margin:0;color:#9aa6bb;line-height:1.6}
+#pmsGate .bar{height:8px;background:#1a2233;overflow:hidden}#pmsGate .bar i{display:block;height:100%;width:0;background:#ffcf4a;transition:width .25s}
+#pmsGate .st{font-size:13px;color:#cfd7e6;min-height:18px}#pmsGate .row{display:flex;gap:10px;justify-content:flex-start}
+.pmsNeed::after{content:'⬇';margin-inline-start:8px;font-size:.85em;opacity:.8}`; document.head.appendChild(css);
+  let want=null, poll=0;
+  function mark(){ for(const [id,m] of Object.entries(MODES)) for(const b of m.btns){ const el=document.getElementById(b); if(el) el.classList.toggle('pmsNeed',!have(id)); } }
+  function close(){ gate.hidden=true; want=null; clearInterval(poll); }
+  function open(id,go){ const m=MODES[id], p=part(id)||{}; want={id,go};
+    gate.innerHTML=`<div class="pg"><small class="k">PREMIUM MODULAR SYSTEM</small><h3>${m.name}</h3><p>${m.desc}</p><p>هذا جزء من PMS وما نزل للحين${p.size?': <b style="color:#eef2f8">'+mb(p.size)+'</b>':''}. حمّله الحين وكمّل لعب، وأول ما يخلص يفتح لك على طول بدون ما تقفل اللعبة.</p>
+      <div class="bar"><i></i></div><div class="st"></div><div class="row"><button class="btn pri" data-g="dl">تحميل</button><button class="btn" data-g="x">رجوع</button></div></div>`;
+    gate.hidden=false;
+    gate.querySelector('[data-g="x"]').onclick=close;
+    gate.querySelector('[data-g="dl"]').onclick=e=>{ const ok=window.PMS.install(id); e.currentTarget.disabled=true; gate.querySelector('.st').textContent=ok?'Premium Games يحمّله…':'شغّل اللعبة من Premium Games عشان تحمّل هذا الطور'; };
+    clearInterval(poll); poll=setInterval(()=>{ if(!want) return; const pr=window.PMS.progress&&window.PMS.progress();
+      if(pr&&pr.id===want.id){ const i=gate.querySelector('.bar i'), stx=gate.querySelector('.st'); if(pr.total) i.style.width=Math.min(100,pr.received/pr.total*100)+'%';
+        if(pr.state==='download') stx.textContent='يتحمّل… '+mb(pr.received||0)+' من '+mb(pr.total||0);
+        else if(pr.state==='error') { stx.textContent='ما اكتمل التحميل: '+(pr.error||'جرّب مرة ثانية'); gate.querySelector('[data-g="dl"]').disabled=false; }
+        else if(pr.state==='done') { i.style.width='100%'; stx.textContent='يجهّز…'; } } },300); }
+  function check(){ mark(); if(want&&have(want.id)){ const w=want; want=null; gate.querySelector('.bar i').style.width='100%'; gate.querySelector('.st').textContent='✓ جاهز'; toast('✓ '+MODES[w.id].name+' جاهز'); setTimeout(()=>{ close(); if(w.go) w.go(); },700); } }
+  addEventListener('pms:change',e=>{ for(const id of (e.added||[])) arrive(id); check(); });
+  // a mode's button pressed without its part: the panel instead (before the button's own action)
+  document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('button'); if(!b||!window.PMS) return;
+    for(const [id,m] of Object.entries(MODES)) if(m.btns.includes(b.id)&&!have(id)){ e.stopImmediatePropagation(); e.preventDefault(); open(id,()=>b.click()); return; } },true);
+  setTimeout(mark,0); setInterval(mark,3000);
+  window.__pmsGate={open,close,have,arrive,check}; }
 { const base=boardSpec; boardSpec=function(id){ if(id==='#pMain'){ const W=innerWidth,H=innerHeight, pw=Math.max(W*0.25,270)*1.12; return {stop:'top',w:pw,h:H,cx:pw/2,cy:H/2}; } if(id==='#pStory'){ const W=innerWidth,H=innerHeight; return {stop:'dirt',w:Math.min(820,W-30),h:H,cx:W/2,cy:H/2}; } return base(id); }; }
 
 // ---------------- main menu: a square promo board above the options, options pushed to the bottom ----------------
@@ -11519,7 +11655,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // ---------------- the cartoon «THE LAST LAUGH» (episode 1) in the menu's top-left square: it plays there quietly; click it (or
 // anything up there) and it comes to the middle of the screen, big, with its sound — the menu music and sounds go quiet.
 // MPEG-1 (JSMpeg) so it plays the same in a browser and in the game's own engine; streamed from the site, not in the download.
-var CART={p:null,big:false,paused:false,ready:false,url:(()=>{ try{ const o=localStorage.getItem('bf-cart-url'); if(o) return o; }catch(e){} try{ if(window.PMS&&window.PMS.has('cinema')) return 'ep01.ts'; }catch(e){} return 'https://premiumstudiogames.github.io/media/blockfall/ep01.ts'; })(),   // PMS: the cinema part installed → from the disk, else streamed   // (the site is the docs folder: the old games/ path was a 404)
+var CART={p:null,big:false,paused:false,ready:false,url:(()=>{ try{ const o=localStorage.getItem('bf-cart-url'); if(o) return o; }catch(e){} try{ if(window.PMS&&window.PMS.has('story-01')) return 'ep01.ts'; }catch(e){} return 'https://premiumstudiogames.github.io/media/blockfall/ep01.ts'; })(),   // PMS: the cinema part installed → from the disk, else streamed   // (the site is the docs folder: the old games/ path was a 404)
   title:'الضحكة الأخيرة · الحلقة 1'};
 function cartBox(){ return document.getElementById('adBox'); }
 // where the small one sits: in the promo square when the menu has room for it, otherwise a card at the top left of the view
@@ -11573,13 +11709,114 @@ setInterval(()=>{ try{ cartSetup(); cartPlace(); const sl=cartSlot(), show=!!sl&
     if(show||CART.big){ if(!CART.p) cartStart(); else if(!CART.p.isPlaying&&!CART.paused) CART.p.play(); }
     else if(CART.p&&CART.p.isPlaying){ CART.p.pause(); if(CART.big) cartSmall(); } }catch(e){ console.warn('cartoon',e); } },700);
 
-function stRenderList(){ const pr=stProg(), L=$('#storyList'); L.innerHTML='';
-  CHAPTERS.forEach((ch,i)=>{ const open=i===0||pr['c'+i], done=pr['c'+(i+1)], w=WLD.list.find(x=>x.story&&x.story.ch===ch.n&&!x.story.end);
-    const bt=document.createElement('button'); bt.className='btn chB'+(open?' pri':''); bt.disabled=!open;
-    bt.innerHTML=`<span class="no">${ch.n}</span><span><b>${done?'✓ ':''}${ch.title}${w?' · كمّل':''}</b><small>${open?ch.blurb:'يفتح بعد ما تخلّص الفصل '+i}</small></span><span class="dt">${open?ch.date.join('/'):'🔒'}</span>`;
-    bt.onclick=()=>{ if(w) openWorld(w); else stNew(ch.n); }; L.appendChild(bt); }); }
+// ---- the BLOCK STORY MODE menu (like Halo MCC's): the 23 parts on one side; the one picked shows its picture, its story
+// and plays its own menu music; play / continue / download from there. Arrows or the mouse to move, Enter to play.
+let stSel=0;
+function stState(i){ const pr=stProg(), ch=CHAPTERS[i], open=i===0||!!pr['c'+i], done=!!pr['c'+(i+1)], w=WLD.list.find(x=>x.story&&x.story.ch===ch.n&&!x.story.end); return {ch,open,done,w,has:ch.ready}; }
+function stPartState(pi){ const P=SPARTS[pi], pr=stProg(), first=pi*CH_PER, open=first===0||!!pr['c'+first], done=P.chapters.filter(c=>pr['c'+c.n]).length, pms=window.PMS&&window.PMS.list().find(x=>x.id===stPartId(P.n));
+  return {P,open,done,has:P.ready,size:pms&&pms.size||0}; }
+function stRenderList(){ const L=$('#storyList'); if(!L) return; L.innerHTML='';
+  if(stSel<0||stSel>=SPARTS.length){ const pr=stProg(); stSel=0; for(let i=0;i<SPARTS.length;i++) if(i===0||pr['c'+i*CH_PER]) stSel=i; }
+  SPARTS.forEach((P,i)=>{ const st=stPartState(i);
+    const bt=document.createElement('button'); bt.className='btn chB'+(i===stSel?' sel':'')+(st.open?'':' lock'); bt.dataset.i=i;
+    bt.innerHTML=`<span class="no"></span><span class="nm"><b>${P.title}</b><small>${st.done===CH_PER?'✓ خلصته':st.done?ar(st.done)+' / '+ar(CH_PER)+' فصول':st.open?'جاهز':'🔒 يفتح بعد PART '+ROMAN[i-1]}</small></span><span class="dl">${st.has?'':'⬇'}</span>`;
+    bt.onmouseenter=()=>{ if(stSel!==i){ stSel=i; stMark(); } }; bt.onclick=()=>{ if(stSel!==i){ stSel=i; stMark(); } };
+    bt.querySelector('.no').appendChild(numGlyph(P.n,34)); L.appendChild(bt); });
+  stMark(); }
+function stMark(){ const L=$('#storyList'), V=$('#storyView'); if(!L||!V) return; L.querySelectorAll('.chB').forEach(b=>b.classList.toggle('sel',+b.dataset.i===stSel));
+  const sel=L.querySelector('.chB.sel'); if(sel) sel.scrollIntoView({block:'nearest'});
+  const ps=stPartState(stSel), P=ps.P, mb=b=>b>=1e6?Math.max(1,Math.round(b/1e6))+' ميجا':Math.max(1,Math.round(b/1e3))+' كيلو';
+  const rows=P.chapters.map(c=>{ const st=stState(c.n-1), d=c.date;
+    return `<button class="btn chR${st.open&&st.has?'':' off'}" data-c="${c.n}"><span class="ci">${ar(c.idx)}</span><span class="nm"><b>${c.title}</b><small>${st.done?'✓ ':''}${st.w?'كمّل · ':''}${ar(d[2])}/${ar(d[1])}/${ar(d[0])} · ${c.blurb}</small></span><span class="pl">${!st.has?'⬇':!st.open?'🔒':st.w?'▶ كمّل':'▶'}</span></button>`; }).join('');
+  V.innerHTML=`<div class="art"></div><div class="tx"><small class="pt">BLOCK STORY MODE · PART <span class="pg"></span></small><h3>${P.title}</h3><div class="dt">${P.years.replace('–',' – ')}</div><p>${P.blurb}</p>
+    ${ps.has?'':`<div class="go"><button class="btn pri" data-a="dl">⬇ تحميل PART ${P.roman}${ps.size?' · '+mb(ps.size):''}</button></div>`}
+    <div class="chl">${rows}</div></div>`;
+  V.querySelector('.art').appendChild(stArt(stSel,384,216));
+  { const pg=V.querySelector('.pt .pg'); if(pg) pg.appendChild(numGlyph(P.n,26)); }
+  V.querySelectorAll('[data-a="dl"]').forEach(b=>b.onclick=()=>window.__pmsGate&&window.__pmsGate.open(stPartId(P.n),()=>stRenderList()));
+  V.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>stGo(+b.dataset.c-1));
+  stMusic.play(stSel); }
+function stGo(i){ const st=stState(i); if(!st.has){ window.__pmsGate&&window.__pmsGate.open(stPartId(st.ch.part),()=>stRenderList()); return; } if(!st.open){ toast('🔒 خلّص اللي قبله أول'); return; } stMusic.stop(); if(st.w) openWorld(st.w); else stNew(i+1); }
+addEventListener('keydown',e=>{ const P=$('#pStory'); if(!P||P.hidden||state==='play') return; if(e.code==='ArrowDown'||e.code==='ArrowUp'){ e.preventDefault(); stSel=Math.max(0,Math.min(SPARTS.length-1,stSel+(e.code==='ArrowDown'?1:-1))); stMark(); } else if(e.code==='Enter'){ e.preventDefault(); const P=SPARTS[stSel], pr=stProg(), nx=P.chapters.find(c=>!pr['c'+c.n])||P.chapters[0]; stGo(nx.n-1); } });
+// each part's picture: pixel art drawn from its scene and colours (BLOCK's look), the same every time
+function stArt(i,W,H){ const [scene,top,bot,sun,gr,fx]=SPARTS[i].art, w=192, h=108, c=document.createElement('canvas'); c.width=w; c.height=h; c.className='stArtC';
+  const x=c.getContext('2d'); let sd=(i+1)*9301+49297; const R=()=>{ sd=(sd*233280+49297)%2147483647; return (sd%100000)/100000; };
+  const rgb=(n,k=1)=>`rgb(${Math.min(255,((n>>16)&255)*k)|0},${Math.min(255,((n>>8)&255)*k)|0},${Math.min(255,(n&255)*k)|0})`;
+  const mix=(a,b,t)=>{ const A=[(a>>16)&255,(a>>8)&255,a&255],B=[(b>>16)&255,(b>>8)&255,b&255]; return (Math.round(A[0]+(B[0]-A[0])*t)<<16)|(Math.round(A[1]+(B[1]-A[1])*t)<<8)|Math.round(A[2]+(B[2]-A[2])*t); };
+  for(let y=0;y<h;y+=3){ x.fillStyle=rgb(mix(top,bot,Math.min(1,y/(h*.72)))); x.fillRect(0,y,w,3); }   // sky in bands
+  if(fx==='stars'||fx==='aurora'||scene==='dawn') for(let k=0;k<60;k++){ x.fillStyle=`rgba(255,255,255,${.3+R()*.7})`; x.fillRect(R()*w|0,R()*h*.5|0,1,1); }
+  if(fx==='aurora') for(let k=0;k<5;k++){ x.fillStyle=`rgba(${80+k*20},255,${180-k*10},.16)`; for(let xx=0;xx<w;xx+=2) x.fillRect(xx,14+k*4+Math.sin(xx/14+k)*6|0,2,10); }
+  const sx=(scene==='dawn'||fx==='dawn')?w*.5:w*(.18+R()*.64), sy=(scene==='dawn'||fx==='dawn')?h*.62:h*(.16+R()*.2), sr=fx==='nuke'?5:7;
+  x.fillStyle=rgb(sun,1); x.globalAlpha=.25; x.fillRect(sx-sr*2,sy-sr*2,sr*4,sr*4); x.globalAlpha=1; x.fillRect(sx-sr,sy-sr,sr*2,sr*2); x.fillRect(sx-sr-2,sy-sr+2,sr*2+4,sr*2-4);
+  // far hills
+  const hill=(base,amp,col,step)=>{ x.fillStyle=col; let yy=base; for(let xx=0;xx<w;xx+=step){ yy+=(R()-.5)*amp; yy=Math.max(base-amp*2,Math.min(base+amp,yy)); x.fillRect(xx,yy|0,step,h); } };
+  hill(h*.62,5,rgb(mix(bot,top,.55),.8),6); hill(h*.7,4,rgb(mix(gr,top,.5),.9),4);
+  // the scene, in blocks
+  const blk=(bx,by,bw,bh,col)=>{ x.fillStyle=col; x.fillRect(bx|0,by|0,bw|0,bh|0); x.fillStyle='rgba(0,0,0,.18)'; x.fillRect(bx|0,(by+bh-1)|0,bw|0,1); };
+  const dark=rgb(mix(gr,0x000000,.55)), mid=rgb(mix(gr,top,.35)), lit=rgb(mix(gr,sun,.25)), gy=h*.76;
+  if(scene==='city'||scene==='city2'||scene==='ruins'||scene==='storm'){ for(let k=0;k<14;k++){ const bw=8+R()*14, bh=10+R()*(scene==='ruins'?22:34), bx=k*14+R()*6-4; blk(bx,gy-bh,bw,bh,k%3?dark:mid);
+      if(scene==='ruins'||scene==='storm'){ x.fillStyle=rgb(top); x.fillRect(bx+bw*.5,gy-bh,bw*.5,R()*8); } else for(let wy=gy-bh+3;wy<gy-3;wy+=4) for(let wx=bx+2;wx<bx+bw-2;wx+=4) if(R()<(scene==='city2'?.6:.25)) { x.fillStyle=rgb(sun,1); x.fillRect(wx,wy,1,2); } } }
+  if(scene==='fort'){ blk(0,gy-18,w,18,mid); for(let k=0;k<w;k+=8) blk(k,gy-22,5,4,mid); blk(w*.4,gy-34,18,34,dark); blk(w*.4-2,gy-37,22,3,dark); }
+  if(scene==='tower'||scene==='mountains'){ if(scene==='mountains'){ x.fillStyle=mid; for(let k=0;k<4;k++){ const mx=k*56+R()*20, mh=30+R()*20; for(let r=0;r<mh;r+=2) x.fillRect(mx-r*.8,gy-mh+r,r*1.6+1,2); } }
+    const tx=w*.66; blk(tx,gy-56,4,56,dark); for(let k=0;k<6;k++) blk(tx-6+k,gy-56+k*9,16-k*2,1,dark); x.fillStyle='#ff3a2a'; x.fillRect(tx+1,gy-59,2,3); }
+  if(scene==='camp'){ for(let k=0;k<5;k++){ const cx=20+k*36+R()*10, ch2=10+R()*6; x.fillStyle=k%2?mid:dark; for(let r=0;r<ch2;r++) x.fillRect(cx-r,gy-ch2+r,r*2+1,1); } }
+  if(scene==='village'){ for(let k=0;k<7;k++){ const vx=8+k*27+R()*6; blk(vx,gy-12,14,12,mid); x.fillStyle=dark; for(let r=0;r<6;r++) x.fillRect(vx-1+r,gy-18+r,16-r*2,1); }
+    for(let k=0;k<10;k++){ const tx=R()*w; blk(tx,gy-16,2,16,dark); blk(tx-4,gy-22,10,8,rgb(mix(gr,0x205020,.5))); } }
+  if(scene==='lab'){ blk(w*.25,gy-20,w*.5,20,mid); x.fillStyle=mid; for(let r=0;r<16;r++) x.fillRect(w*.5-r*2.2,gy-36+r,r*4.4,1); x.fillStyle=rgb(sun); x.globalAlpha=.6; for(let k=0;k<6;k++) x.fillRect(w*.3+k*14,gy-14,6,3); x.globalAlpha=1; }
+  if(scene==='sea'){ x.fillStyle=rgb(mix(gr,top,.2)); x.fillRect(0,gy-6,w,h); blk(w*.55,gy-14,46,8,dark); blk(w*.6,gy-24,14,10,mid); blk(w*.75,gy-20,3,6,dark); }
+  if(scene==='bridge'){ x.fillStyle=rgb(mix(0x2a5a8a,top,.3)); x.fillRect(0,gy-2,w,h); blk(0,gy-16,w*.42,4,dark); blk(w*.58,gy-16,w,4,dark); for(let k=0;k<5;k++) blk(10+k*40,gy-16,4,20,dark); }
+  if(scene==='desert'){ x.fillStyle=lit; for(let k=0;k<4;k++){ const dx=k*60+R()*20; for(let r=0;r<12;r++) x.fillRect(dx-r*2,gy-12+r,r*4,1); } for(let k=0;k<8;k++) blk(w*.3+k*9,gy-10-R()*14,8,24,mid); }
+  if(scene==='snow'){ for(let k=0;k<12;k++){ const tx=R()*w; x.fillStyle=dark; for(let r=0;r<12;r+=2) x.fillRect(tx-r/2,gy-14+r,r+1,2); } }
+  if(scene==='crash'){ blk(w*.45,gy-10,26,10,dark); blk(w*.45+20,gy-16,3,6,dark); x.fillStyle=dark; for(let k=0;k<20;k++) x.fillRect(w*.45-10+k*2,gy-14-k*.3,8,1); }
+  if(scene==='dawn'){ blk(w*.1,gy-8,w*.8,8,mid); for(let k=0;k<3;k++) blk(w*.42+k*8,gy-14,2,6,dark); }
+  // the ground: blocks in rows
+  for(let gx=0;gx<w;gx+=6) for(let gyy=gy;gyy<h;gyy+=6){ const t=(gyy-gy)/(h-gy); x.fillStyle=rgb(mix(gr,0x000000,.15+t*.55+(R()-.5)*.08)); x.fillRect(gx,gyy,6,6); }
+  if(scene==='snow'){ x.fillStyle='rgba(235,240,250,.9)'; for(let gx=0;gx<w;gx+=6) x.fillRect(gx,gy,6,2+R()*2); }
+  // effects
+  if(fx==='nuke'){ const nx=w*.72, ny=gy-4; x.fillStyle=rgb(0xffd08a); x.fillRect(nx-3,ny-30,6,30); x.fillStyle=rgb(0xff9a4a); x.fillRect(nx-14,ny-44,28,12); x.fillStyle=rgb(0xffe8b0); x.fillRect(nx-9,ny-48,18,6); }
+  if(fx==='smoke'||fx==='dust') for(let k=0;k<40;k++){ x.fillStyle=fx==='dust'?`rgba(200,80,40,${R()*.25})`:`rgba(40,40,40,${R()*.35})`; x.fillRect(R()*w,R()*h*.7,6+R()*12,3+R()*5); }
+  if(fx==='fire') for(let k=0;k<30;k++){ x.fillStyle=k%2?'#ff7a2a':'#ffd04a'; x.fillRect(R()*w,gy-R()*16,2,2+R()*3); }
+  if(fx==='snow') for(let k=0;k<120;k++){ x.fillStyle='rgba(230,235,245,.85)'; x.fillRect(R()*w,R()*h,1,1); }
+  if(fx==='rain') for(let k=0;k<90;k++){ x.fillStyle='rgba(170,190,220,.5)'; const rx=R()*w, ry=R()*h; x.fillRect(rx,ry,1,4); }
+  if(fx==='fog') for(let y=gy-20;y<h;y+=2){ x.fillStyle=`rgba(200,230,210,${.05+.06*Math.sin(y)})`; x.fillRect(0,y,w,2); }
+  if(fx==='glow'){ x.fillStyle=rgb(sun); x.globalAlpha=.12; x.fillRect(0,gy-30,w,30); x.globalAlpha=1; }
+  if(fx==='waves') for(let k=0;k<30;k++){ x.fillStyle='rgba(255,255,255,.35)'; x.fillRect(R()*w,gy-4+R()*20,4,1); }
+  if(fx==='heat'){ x.fillStyle='rgba(255,240,200,.12)'; for(let y=gy-12;y<gy;y+=2) x.fillRect((y%4)*2,y,w,1); }
+  // the frame: vignette
+  const g=x.createRadialGradient(w/2,h/2,h*.3,w/2,h/2,h*.95); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.55)'); x.fillStyle=g; x.fillRect(0,0,w,h);
+  c.style.width='100%'; c.style.height='auto'; return c; }
+// each part's menu music: written from its key, mode, chords, tempo, lead and beat (made here, live), the game's music steps back
+const stMusic=(()=>{ let cur=-1, nodes=null, timer=0;
+  const MODES={minor:[0,2,3,5,7,8,10],major:[0,2,4,5,7,9,11],dorian:[0,2,3,5,7,9,10],phrygian:[0,1,3,5,7,8,10],harmonic:[0,2,3,5,7,8,11]};
+  const hz=m=>440*Math.pow(2,(m-69)/12);
+  function stop(){ cur=-1; window.__stMusOn=false; clearInterval(timer); if(nodes){ const n=nodes; nodes=null; try{ n.out.gain.setTargetAtTime(0,n.c.currentTime,.4); setTimeout(()=>{ try{ n.out.disconnect(); }catch(e){} },2500); }catch(e){} } }
+  function play(i){ const P=$('#pStory'); if(!P||P.hidden){ stop(); return; } if(i===cur) return; stop(); const c=actx(); if(!c) return; cur=i; window.__stMusOn=true;
+    const [bpm,root,mode,prog,lead,beat]=SPARTS[i].mus, sc=MODES[mode]||MODES.minor, degs=prog.split('-').map(d=>+d-1), spb=60/bpm, bar=spb*4;
+    const out=c.createGain(); out.gain.value=0; const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=lead==='glass'?5200:3600; out.connect(c.destination); lp.connect(out);
+    const dl=c.createDelay(); dl.delayTime.value=spb*.75; const fb=c.createGain(); fb.gain.value=.32; dl.connect(fb); fb.connect(dl); dl.connect(lp);
+    const vol=()=>Math.max(0,(MUS.vol||0)*(SFX.vol||0))*.55; out.gain.setTargetAtTime(vol(),c.currentTime,1.2);
+    nodes={c,out}; let sd=(i+3)*7919; const R=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647; };
+    const pat=Array.from({length:8},()=>R()<.72?(R()*5|0):-1);   // the lead's 8-step figure, its own for each part
+    const note=(f,t,d,type,g,toDelay)=>{ const o=c.createOscillator(), v=c.createGain(); o.type=type; o.frequency.value=f; v.gain.setValueAtTime(0.0001,t); v.gain.exponentialRampToValueAtTime(g,t+.02); v.gain.exponentialRampToValueAtTime(0.0001,t+d); o.connect(v); v.connect(lp); if(toDelay) v.connect(dl); o.start(t); o.stop(t+d+.05); };
+    const deg=(d,oct)=>root+12*oct+sc[((d%7)+7)%7]+12*Math.floor(d/7);
+    let t0=c.currentTime+.2, b=0;
+    const sched=()=>{ if(!nodes||nodes.c!==c) return; out.gain.setTargetAtTime(vol(),c.currentTime,.5);
+      while(t0<c.currentTime+1.5){ const d=degs[b%degs.length];
+        for(const k of [0,2,4]) note(hz(deg(d+k,0)),t0,bar*.98,lead==='saw'?'sawtooth':'triangle',.035,false);                 // pad: the chord
+        note(hz(deg(d,-1)),t0,bar*.5,'sine',.12,false); note(hz(deg(d,-1)),t0+bar*.5,bar*.45,'sine',.09,false);                 // bass
+        for(let k=0;k<8;k++){ const p=pat[(k+b)%8]; if(p<0) continue; const tt=t0+k*spb/2, f=hz(deg(d+p,1));
+          if(lead==='bell'){ note(f,tt,spb*1.6,'sine',.05,true); note(f*2.01,tt,spb*.6,'sine',.015,true); }
+          else if(lead==='pluck') note(f,tt,spb*.5,'triangle',.06,true); else if(lead==='flute') note(f,tt,spb*.9,'sine',.05,true);
+          else if(lead==='glass') note(f*2,tt,spb*1.2,'sine',.03,true); else note(f,tt,spb*.35,'square',.018,true); }
+        if(beat) for(let k=0;k<4;k++){ const tt=t0+k*spb;   // a soft beat: kick on 1 (and 3), a tick on every beat
+          if(k===0||(beat>1&&k===2)){ const o=c.createOscillator(), v=c.createGain(); o.frequency.setValueAtTime(110,tt); o.frequency.exponentialRampToValueAtTime(40,tt+.15); v.gain.setValueAtTime(.18,tt); v.gain.exponentialRampToValueAtTime(.0001,tt+.2); o.connect(v); v.connect(out); o.start(tt); o.stop(tt+.25); }
+          const o=c.createOscillator(), v=c.createGain(); o.type='square'; o.frequency.value=7000+R()*800; v.gain.setValueAtTime(.006,tt+spb/2); v.gain.exponentialRampToValueAtTime(.0001,tt+spb/2+.04); o.connect(v); v.connect(out); o.start(tt+spb/2); o.stop(tt+spb/2+.06); }
+        t0+=bar; b++; } };
+    sched(); timer=setInterval(sched,400); }
+  setInterval(()=>{ const P=$('#pStory'); if(cur>=0&&(!P||P.hidden||state==='play')) stop(); },500);
+  return {play,stop}; })();
 let stPend=0;
-function stNew(n){ stPend=n; newWorld('القصة · الفصل '+n,'s',{seed:2998+n,shape:'normal'}); }
+function stNew(n){ const ch=CHAPTERS[n-1]; if(ch&&!ch.ready&&window.__pmsGate){ window.__pmsGate.open(stPartId(ch.part),()=>stNew(n)); return; } stPend=n; newWorld('القصة · '+chName(ch),'s',{seed:2998+n,shape:'normal'}); }
 TICKS.push(()=>{ if(stPend&&started&&CUR&&!CUR.story&&/^القصة/.test(CUR.name)){ CUR.story={ch:stPend,step:0}; stPend=0; try{ saveWL(); save(); }catch(e){} } });
 { const base=startPlay; startPlay=function(){ const r=base.apply(this,arguments); if((CUR&&CUR.story)||stPend){ $('#lore').hidden=true; } return r; }; }
 window.__story={CHAPTERS,stCur,stNew,stNext:()=>{ const s=stCur(); if(s) stNext(s); },stFam,CINE,ALLY,nuke,jets,missile,BUILD,cineSkip};
@@ -14890,6 +15127,8 @@ function storyApply(){ const cfg=storyCfg(); CHAPTERS.length=0; if(!cfg){ STORY_
           if(oh.title&&(oh.title[0]||oh.title[1])) h.title=[oh.title[0]||'',oh.title[1]||'']; else delete h.title; return h; }); if(!st.shots.length) st.shots=[{d:4,p0:[0,3,6],p1:[0,2.6,4],l0:[0,1.5,-6],lines:[]}]; }
       if(st.t==='go'&&st.site&&!ch.sites[st.site]) delete st.site; return st; });
     if(!ch.steps.length) ch.steps=[{t:'say',who:'you',text:'…'}]; CHAPTERS.push(ch); }); }
+{ const base=storyApply; storyApply=function(){ const r=base.apply(this,arguments);   // a developer's edited story keeps each part's name, picture and music
+    CHAPTERS.forEach((c,i)=>{ const m=CH_META[i]; if(!m) return; c.part=c.part||Math.floor(i/CH_PER)+1; c.idx=c.idx||i%CH_PER+1; c.roman=ROMAN[c.part-1]; c.date=c.date||m[1]; c.blurb=c.blurb||m[2]; if(c.ready==null) c.ready=!!(c.steps&&c.steps.length); }); return r; }; }
 try{ storyApply(); }catch(e){ console.warn('story',e); CHAPTERS.length=0; STORY_BASE.forEach((c,i)=>{ c.n=i+1; CHAPTERS.push(c); }); }
 // ---- the hub editor
 let STSEL=0, STDRAFT=null;
@@ -18352,4 +18591,217 @@ function avJoints(av){ if(!av||av.__jt) return; av.__jt=1; try{ jSplit(av.legL,'
 { const base=poseAvatar; poseAvatar=function(av,dt,speed,seated){ const r=base.apply(this,arguments); try{ avJoints(av); const d=dt||.016, M_=HOT&&MATS[HOT[sel]], gun=av===avatar&&M_&&(M_.k===12||M_.k===10)&&av.gunTP;
     for(const L of [av.legL,av.legR]){ const K=L&&L.userData.K; if(!K) continue; if(seated) K.rotation.x+=(-Math.PI/2-K.rotation.x)*Math.min(1,d*12); else jPose(L,d); }   // sitting: the shins hang down
     for(const A of [av.armL,av.armR]){ const K=A&&A.userData.K; if(!K) continue; if(gun) K.rotation.x+=(0-K.rotation.x)*Math.min(1,d*16); else if(seated) K.rotation.x+=(.5-K.rotation.x)*Math.min(1,d*12); else jPose(A,d); } }catch(e){} return r; }; }
+
+
+// ================= 00.01.36 · numbers drawn like the approved sheet: tally marks for 1–5, red brush numbers from 6 on =================
+// used for the BLOCK STORY MODE part numbers and the ZOMBIE ROUND round counter
+function numGlyph(n,h,o){ o=o||{}; n=Math.max(1,n|0); const S=2, tally=n<=5, txt=String(n);
+  const w=tally?Math.round(h*(n===5?1.32:.24*n+.16)):Math.round(h*(.58*txt.length+.22));
+  const c=document.createElement('canvas'); c.width=w*S; c.height=h*S; c.style.width=w+'px'; c.style.height=h+'px'; c.className='numG';
+  const x=c.getContext('2d'); x.scale(S,S); let s=(n*2654435761)>>>0||7; const r=()=>((s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0,((s^s>>>14)>>>0)/4294967296));
+  const red=o.col||'#c9231a', hi=o.hi||'#ef4a33';
+  // one brush stroke: thin at both ends, ragged edges, a lighter wet line inside, dry speckles cut out of it
+  const stroke=(x0,y0,x1,y1,wd)=>{ const dx=x1-x0, dy=y1-y0, L=Math.hypot(dx,dy), nx=-dy/L, ny=dx/L, N=18, A=[], B=[];
+    for(let i=0;i<=N;i++){ const t=i/N, k=Math.pow(Math.sin(Math.PI*Math.min(1,t*1.05+.02)),.55)*(t<.5?1:1-.25*(t-.5)), ww=wd*(.35+.65*k)*(.85+r()*.3)/2, px=x0+dx*t+(r()-.5)*wd*.08, py=y0+dy*t;
+      A.push([px+nx*ww,py+ny*ww]); B.push([px-nx*ww*(.8+r()*.4),py-ny*ww*(.8+r()*.4)]); }
+    x.beginPath(); A.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1])); for(let i=B.length-1;i>=0;i--) x.lineTo(B[i][0],B[i][1]); x.closePath();
+    x.fillStyle=red; x.shadowColor='rgba(255,40,20,.55)'; x.shadowBlur=h*.14; x.fill(); x.shadowBlur=0;
+    x.strokeStyle=hi; x.globalAlpha=.55; x.lineWidth=wd*.18; x.beginPath(); x.moveTo(x0+dx*.12+nx*wd*.12,y0+dy*.12+ny*wd*.12); x.lineTo(x0+dx*.8+nx*wd*.1,y0+dy*.8+ny*wd*.1); x.stroke(); x.globalAlpha=1;
+    x.save(); x.globalCompositeOperation='destination-out'; for(let i=0;i<10;i++){ const t=r(), side=r()<.5?1:-1, px=x0+dx*t+nx*side*wd*(.3+r()*.25), py=y0+dy*t+ny*side*wd*(.3+r()*.25); x.globalAlpha=.5+r()*.5; x.beginPath(); x.ellipse(px,py,wd*.05+r()*wd*.06,L*.03+r()*L*.05,Math.atan2(dy,dx)+Math.PI/2,0,7); x.fill(); } x.restore(); };
+  if(tally){ const top=h*.1, bot=h*.92, gap=h*.24, wd=h*.13; for(let i=0;i<Math.min(4,n);i++){ const cx=h*.14+i*gap+(r()-.5)*h*.02; stroke(cx+(r()-.5)*h*.03,top+r()*h*.04,cx+(r()-.5)*h*.04,bot-r()*h*.05,wd); }
+    if(n===5) stroke(h*.02,h*.72,w-h*.02,h*.3,wd*.95); }
+  else { x.font=`italic 900 ${Math.round(h*.98)}px Impact,'Arial Black','Segoe UI Black',sans-serif`; x.textBaseline='middle'; x.textAlign='center';
+    x.fillStyle=red; x.shadowColor='rgba(255,40,20,.55)'; x.shadowBlur=h*.14; x.fillText(txt,w/2,h*.54); x.shadowBlur=0;
+    x.save(); x.globalCompositeOperation='source-atop'; x.globalAlpha=.35; x.strokeStyle=hi; x.lineWidth=h*.03; for(let i=0;i<6;i++){ const y=h*(.2+r()*.6); x.beginPath(); x.moveTo(0,y); x.lineTo(w,y-h*.25); x.stroke(); } x.restore();
+    x.save(); x.globalCompositeOperation='destination-out'; for(let i=0;i<26;i++){ x.globalAlpha=.4+r()*.6; const px=r()*w, py=r()*h; x.fillRect(px,py,h*(.04+r()*.12),h*.012+r()*h*.02); } x.restore(); }
+  return c; }
+
+// ================= 00.01.36 · ZOMBIE ROUND: an island of rounds — the dead come in waves, each round more and faster =================
+// Points for every hit and kill; spend them on weapons off the walls, the mystery box, perks; power-ups fall from the dead.
+// One life (unless you bought «النفس الثاني»). Each run starts fresh; the best round is kept.
+const ZR_EV={id:'ev_zr',ev:9,name:'ZOMBIE ROUND',mode:'s',seed:13013,gv:'flat1',size:1000,thumb:()=>zrThumb(),
+  desc:'جولات زومبي: كل جولة يجون أكثر وأسرع. اجمع نقاط من كل طلقة وكل قتلة، واشترِ أسلحة من الجدران وصندوق الأسلحة والمشروبات. حياة وحدة، وكم جولة تصمد؟'};
+EVENTS.push(ZR_EV); try{ EV_BASE[ZR_EV.id]={name:ZR_EV.name,desc:ZR_EV.desc,mode:ZR_EV.mode}; }catch(e){}
+function zrThumb(){ const c=document.createElement('canvas'); c.width=150; c.height=84; const x=c.getContext('2d'); const g=x.createRadialGradient(75,50,6,75,50,90); g.addColorStop(0,'#3a1010'); g.addColorStop(1,'#070505'); x.fillStyle=g; x.fillRect(0,0,150,84);
+  for(let i=0;i<40;i++){ x.fillStyle=`rgba(120,10,8,${Math.random()*.35})`; x.beginPath(); x.arc(Math.random()*150,Math.random()*84,Math.random()*6,0,7); x.fill(); }
+  try{ const t=numGlyph(5,40); x.drawImage(t,75-t.width/4,6,t.width/2,40); }catch(e){}
+  x.font='900 15px Impact,"Arial Black",sans-serif'; x.textAlign='center'; x.fillStyle='#e8e0d8'; x.shadowColor='#f22'; x.shadowBlur=8; x.fillText('ZOMBIE ROUND',75,70); return c; }
+const ZR={on:false,pend:false,round:0,toSpawn:0,alive:0,spawnT:0,phase:'idle',t:0,pts:0,kills:0,heads:0,perks:{},revives:0,pw:{insta:0,dbl:0},pwRound:0,lastHurt:0,meshes:[],lights:[],stations:[],pups:[],box:null,over:false,inv:0};
+const zrOn=()=>!!(started&&CUR&&CUR.id==='ev_zr');
+const ZR_R=30;   // the arena: 30 m round the start
+// three kinds of the dead for the rounds: shamblers, joggers, sprinters (and brutes on every fifth round)
+ZT.zrA=Object.assign({},ZT.walker,{n:'زومبي',run:1.45,spd:.7,dmg:34,see:80,w:0});
+ZT.zrB=Object.assign({},ZT.walker,{n:'زومبي',run:2.7,spd:.9,dmg:34,see:80,w:0});
+ZT.zrC=Object.assign({},ZT.runner,{n:'زومبي راكض',run:4.4,dmg:30,see:80,w:0});
+ZT.zrD=Object.assign({},ZT.brute,{n:'زومبي ضخم',run:2.2,dmg:55,see:80,w:0});
+const zrCount=r=>r<=5?[6,8,13,18,24][r-1]:Math.min(150,Math.round(24+(r-5)*4.5));
+const zrHP=r=>r<10?8+5*(r-1):53*Math.pow(1.1,r-9);
+const zrBest=()=>{ try{ return +localStorage.getItem('bf-zr-best')||0; }catch(e){ return 0; } };
+function zrGuns(cls){ return WLIST.filter(w=>w[1]===cls&&MCI(w[0])&&GUNDEF[w[0]]&&!GUNDEF[w[0]].rockets).map(w=>w[0]); }
+function zrStationsDef(){ const pick=(cls,pref)=>{ const L=zrGuns(cls); return L.includes(pref)?pref:L[0]; };
+  return [
+    {kind:'gun',gun:pick('smg','MP5A4'),cost:1000,a:0,r:12},
+    {kind:'gun',gun:pick('shotgun','Pump Shotgun'),cost:1500,a:Math.PI/2,r:12},
+    {kind:'gun',gun:pick('ar','Assault Rifle'),cost:1400,a:Math.PI,r:12},
+    {kind:'gun',gun:zrGuns('smg').includes('Thompson')?'Thompson':pick('ar','LR-300 Assault Rifle'),cost:1200,a:-Math.PI/2,r:12},
+    {kind:'perk',id:'jug',name:'دم الحديد',info:'تتحمل ضربات أكثر من الضعف',cost:2500,col:0xd02020,a:Math.PI/4,r:20},
+    {kind:'perk',id:'speed',name:'خفة اليد',info:'تعبّي السلاح بنص الوقت',cost:3000,col:0x20c060,a:3*Math.PI/4,r:20},
+    {kind:'perk',id:'dtap',name:'الطلقة المزدوجة',info:'ضرر أسلحتك ×١٫٥',cost:2000,col:0xe0a020,a:-3*Math.PI/4,r:20},
+    {kind:'perk',id:'rev',name:'النفس الثاني',info:'لو طحت تقوم مرة وحدة',cost:500,col:0x2a80e0,a:-Math.PI/4,r:20},
+    {kind:'box',cost:950,a:Math.PI*.12,r:6}]; }
+function zrLabel(lines,col){ const c=document.createElement('canvas'); c.width=512; c.height=160; const x=c.getContext('2d'); x.fillStyle='rgba(8,6,6,.78)'; x.fillRect(0,0,512,160); x.strokeStyle=col||'#c9231a'; x.lineWidth=6; x.strokeRect(3,3,506,154);
+  x.textAlign='center'; x.fillStyle='#fff'; x.font='800 50px "Segoe UI",Tahoma,sans-serif'; x.fillText(lines[0],256,66); x.fillStyle=col||'#ff6a4a'; x.font='700 40px "Segoe UI",Tahoma,sans-serif'; x.fillText(lines[1]||'',256,128);
+  const t=new THREE.CanvasTexture(c); const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:true})); sp.scale.set(1.9,.6,1); return sp; }
+function zrGroundY(x,z){ const cx=Math.floor(x/C), cz=Math.floor(z/C); if(!chunkAt(cx,cz)) return null; const t=topSolid(cx,cz); return t==null?null:t*C; }
+function zrBuild(){ const cX=SPX, cZ=SPZ, y0=zrGroundY(cX,cZ)??5;
+  const add=o=>{ scene.add(o); ZR.meshes.push(o); return o; };
+  add(new THREE.HemisphereLight(0x9aa8d8,0x2a2418,.95));   // moonlight: the dead must be seen
+  // the fence round the arena: stone posts with lanterns
+  for(let i=0;i<48;i++){ const a=i/48*Math.PI*2, px=cX+Math.cos(a)*(ZR_R+1.5), pz=cZ+Math.sin(a)*(ZR_R+1.5), bx=Math.round(px/C), bz=Math.round(pz/C), gy=zrGroundY(px,pz); if(gy==null) continue; const by=Math.round(gy/C);
+    try{ if(canPlace(bx,by,bz,5)) addBlock(bx,by,bz,5,3,true); if(canPlace(bx,by+5,bz,5)) addBlock(bx,by+5,bz,5,3,true); }catch(e){}
+    if(i%6===0){ const lm=new THREE.Mesh(new THREE.BoxGeometry(.3,.4,.3),new THREE.MeshBasicMaterial({color:0xffa040})); lm.position.set(bx*C+.5,gy+2.2,bz*C+.5); add(lm);
+      if(ZR.lights.length<4){ const L=new THREE.PointLight(0xff8a3a,1.2,16,2); L.position.copy(lm.position); add(L); ZR.lights.push(L); } } }
+  try{ flushDirty(); }catch(e){}
+  ZR.stations=[]; for(const d of zrStationsDef()){ if(d.kind==='gun'&&!d.gun) continue; const sx=cX+Math.cos(d.a)*d.r, sz=cZ+Math.sin(d.a)*d.r, gy=zrGroundY(sx,sz)??y0, g=new THREE.Group(); g.position.set(sx,gy,sz); g.rotation.y=Math.atan2(cX-sx,cZ-sz);
+    if(d.kind==='gun'){ const wall=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.2,.3),new THREE.MeshLambertMaterial({color:0x4a4038})); wall.position.y=1.1; g.add(wall);
+      const ch=new THREE.Mesh(new THREE.PlaneGeometry(1.8,.7),new THREE.MeshBasicMaterial({color:0xd8d0c0,transparent:true,opacity:.18})); ch.position.set(0,1.3,.16); g.add(ch);
+      try{ const gm=gunModel(d.gun,false,{}); gm.scale.setScalar(1.6); gm.position.set(0,1.3,.3); gm.rotation.y=Math.PI/2; g.add(gm); }catch(e){}
+      const lb=zrLabel([d.gun,`${d.cost} نقطة`],'#e0c070'); lb.position.set(0,2.55,.2); g.add(lb); }
+    else if(d.kind==='perk'){ const body=new THREE.Mesh(new THREE.BoxGeometry(1,2,.8),new THREE.MeshLambertMaterial({color:d.col,emissive:d.col,emissiveIntensity:.35})); body.position.y=1; g.add(body);
+      const sc=new THREE.Mesh(new THREE.PlaneGeometry(.7,.5),new THREE.MeshBasicMaterial({color:0xffffff})); sc.position.set(0,1.45,.41); g.add(sc);
+      const L=new THREE.PointLight(d.col,1.1,7,2); L.position.set(0,1.6,1); g.add(L);
+      const lb=zrLabel([d.name,`${d.cost} نقطة`],'#'+d.col.toString(16).padStart(6,'0')); lb.position.set(0,2.5,.1); g.add(lb); }
+    else { const box=new THREE.Mesh(new THREE.BoxGeometry(1.6,.8,.8),new THREE.MeshLambertMaterial({color:0x6a4424})); box.position.y=.4; g.add(box);
+      const lid=new THREE.Mesh(new THREE.BoxGeometry(1.62,.12,.82),new THREE.MeshLambertMaterial({color:0x8a5a30})); lid.position.y=.86; g.add(lid);
+      const beam=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,40,12,1,true),new THREE.MeshBasicMaterial({color:0x6ad0ff,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide})); beam.position.y=20; g.add(beam);
+      const L=new THREE.PointLight(0x6ad0ff,1.2,8,2); L.position.set(0,1.4,0); g.add(L);
+      const lb=zrLabel(['صندوق الأسلحة',`${d.cost} نقطة`],'#6ad0ff'); lb.position.set(0,1.9,0); g.add(lb); d.lid=lid; ZR.box=d; }
+    add(g); d.g=g; d.x=sx; d.z=sz; ZR.stations.push(d); } }
+function zrClear(){ for(const o of ZR.meshes){ try{ scene.remove(o); }catch(e){} } ZR.meshes=[]; ZR.lights=[]; ZR.stations=[]; for(const p of ZR.pups) try{ scene.remove(p.o); }catch(e){} ZR.pups=[]; ZR.box=null; }
+// ---- the HUD: the round in the approved style, points, perks, power-ups, the buy prompt, the round banner and game over
+function zrHud(){ let h=$('#zrHud'); if(h) return h; h=document.createElement('div'); h.id='zrHud'; h.innerHTML='<div class="rd"></div><div class="pt"></div><div class="pk"></div><div class="pw"></div>'; document.body.appendChild(h);
+  const p=document.createElement('div'); p.id='zrPrompt'; p.hidden=true; document.body.appendChild(p);
+  const b=document.createElement('div'); b.id='zrBanner'; b.hidden=true; document.body.appendChild(b);
+  const o=document.createElement('div'); o.id='zrOver'; o.hidden=true; document.body.appendChild(o);
+  const st=document.createElement('style'); st.textContent=`#zrHud{position:fixed;left:22px;bottom:22px;z-index:30;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-family:'Segoe UI',Tahoma,sans-serif}
+#zrHud .rd{min-height:84px;display:flex;align-items:flex-end}#zrHud .rd.flash{animation:zrFl 1.6s ease-in-out 2}@keyframes zrFl{0%,100%{opacity:1;filter:none}50%{opacity:.25;filter:brightness(2.4)}}
+#zrHud .pt{font:900 30px Impact,'Arial Black',sans-serif;color:#f0e6c8;text-shadow:0 0 8px #000,0 2px 0 #000;direction:ltr}#zrHud .pt i{font-style:normal;color:#ffd84a;font-size:20px;margin-inline-start:8px}
+#zrHud .pk{display:flex;gap:6px}#zrHud .pk b{width:30px;height:30px;border-radius:6px;border:2px solid #000;box-shadow:0 0 8px rgba(0,0,0,.6);display:grid;place-items:center;color:#fff;font:900 14px sans-serif}
+#zrHud .pw{display:flex;gap:8px;color:#9fff7a;font:800 15px 'Segoe UI',Tahoma,sans-serif;text-shadow:0 0 6px #000}
+#zrPrompt{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:31;background:rgba(0,0,0,.66);color:#fff;padding:8px 18px;border-radius:8px;font:700 18px 'Segoe UI',Tahoma,sans-serif;pointer-events:none;border:1px solid rgba(255,255,255,.2)}#zrPrompt kbd{background:#fff;color:#000;border-radius:4px;padding:0 7px;margin:0 4px;font-weight:900}
+#zrBanner{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:31;pointer-events:none;text-align:center;color:#e8dcc8;font:900 26px 'Segoe UI',Tahoma,sans-serif;text-shadow:0 0 12px #000}#zrBanner .g{display:flex;justify-content:center;margin-top:8px}
+#zrOver{position:fixed;inset:0;z-index:60;background:radial-gradient(#2a0606ee,#000f);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#eee;font-family:'Segoe UI',Tahoma,sans-serif}#zrOver[hidden]{display:none}
+#zrOver h2{font:900 54px Impact,'Arial Black',sans-serif;color:#d42a1f;letter-spacing:2px;margin:0;text-shadow:0 0 22px #f00}#zrOver .s{font-size:22px}#zrOver .st{display:flex;gap:26px;font-size:17px;opacity:.9}#zrOver .st b{display:block;font-size:26px;color:#ffd84a}
+#zrOver .bt{display:flex;gap:12px;margin-top:10px}#zrOver button{font:800 18px 'Segoe UI',Tahoma,sans-serif;padding:10px 26px;border-radius:8px;border:2px solid #000;cursor:pointer;background:#c9231a;color:#fff}#zrOver button.b2{background:#333}
+#zrHud[hidden],#zrPrompt[hidden],#zrBanner[hidden]{display:none}`; document.head.appendChild(st);
+  return h; }
+function zrHudDraw(){ const h=zrHud(); h.hidden=!ZR.on; if(!ZR.on) return; const rd=h.querySelector('.rd');
+  if(rd.dataset.r!==String(ZR.round)){ rd.dataset.r=ZR.round; rd.innerHTML=''; if(ZR.round>0) rd.appendChild(numGlyph(ZR.round,84)); }
+  h.querySelector('.pt').innerHTML=`${ZR.pts}<i>نقطة</i>`;
+  const pk=Object.keys(ZR.perks).filter(k=>ZR.perks[k]).map(k=>{ const d=zrStationsDef().find(s=>s.id===k); return `<b style="background:#${d.col.toString(16).padStart(6,'0')}" title="${d.name}">${d.name[0]}</b>`; }).join(''); if(h.querySelector('.pk').innerHTML!==pk) h.querySelector('.pk').innerHTML=pk;
+  const now=performance.now()/1000, pw=[]; if(ZR.pw.insta>now) pw.push('💀 قتل بضربة '+Math.ceil(ZR.pw.insta-now)); if(ZR.pw.dbl>now) pw.push('✕٢ نقاط '+Math.ceil(ZR.pw.dbl-now)); h.querySelector('.pw').textContent=pw.join(' · '); }
+function zrBanner(t,g,sec){ const b=$('#zrBanner'); if(!b) return; b.innerHTML=''; const d=document.createElement('div'); d.textContent=t; b.appendChild(d); if(g){ const w=document.createElement('div'); w.className='g'; w.appendChild(g); b.appendChild(w); } b.hidden=false; clearTimeout(b._t); b._t=setTimeout(()=>b.hidden=true,(sec||3)*1000); }
+function zrSting(kind){ try{ if(kind==='start'){ [[98,0],[92,.45],[73,.9]].forEach(([f,dl])=>tone({f0:f,f1:f*.98,dur:1.4,gain:.22,type:'sawtooth',delay:dl})); tone({f0:49,f1:46,dur:3,gain:.25,type:'triangle',delay:.9}); }
+  else if(kind==='end'){ [[147,0],[131,.35],[110,.7],[82,1.05]].forEach(([f,dl])=>tone({f0:f,f1:f*.97,dur:1.1,gain:.18,type:'triangle',delay:dl})); }
+  else if(kind==='buy'){ tone({f0:1320,f1:1320,dur:.12,gain:.12,type:'square'}); tone({f0:1760,f1:1760,dur:.2,gain:.12,type:'square',delay:.1}); }
+  else if(kind==='no'){ tone({f0:180,f1:150,dur:.25,gain:.15,type:'square'}); }
+  else if(kind==='pup'){ [660,880,1100,1320].forEach((f,i)=>tone({f0:f,f1:f,dur:.14,gain:.12,type:'triangle',delay:i*.07})); } }catch(e){} }
+// ---- points
+function zrAdd(n){ if(ZR.pw.dbl>performance.now()/1000) n*=2; ZR.pts+=n; }
+// ---- a run: begin, rounds, end
+function zrBegin(){ ZR.on=true; ZR.pend=false; ZR.over=false; Object.assign(ZR,{round:0,toSpawn:0,alive:0,spawnT:0,phase:'break',t:4,pts:500,kills:0,heads:0,perks:{},revives:0,pw:{insta:0,dbl:0},pwRound:0,lastHurt:0});
+  for(const m of [...SHEEP]) removeMob(m);
+  try{ SV.inv={}; HOT=[0,0,0,0,0,0,0,0,0,0]; SV.hn=new Array(10).fill(0); sel=0; invChanged(); }catch(e){}
+  const g=zrGuns('pistol'), pis=g.includes('M92 Pistol')?'M92 Pistol':g[0]; if(pis) zrGive(pis,true);
+  zrClear(); zrBuild(); zrHudDraw(); $('#zrOver').hidden=true; zrBanner('ZOMBIE ROUND · استعد',null,3); }
+function zrGive(name,first){ const id=MCI(name), d=GUNDEF[name]; if(!id||!d) return false; const have=invCount(id)>0;
+  if(!have){ invAdd(id,1); try{ GUN.mags[id]=gunCap(d,id); GUN.loaded[id]=d.alist?d.alist[0]:d.ammo; }catch(e){} }
+  const am=ammoId(d,id); if(am) invAdd(am,gunCap(d,id)*(first?4:5)); const k=HOT.indexOf(id); if(k>=0){ sel=k; } try{ renderBar(); setHeld(); }catch(e){} return !have; }
+function zrRoundStart(){ ZR.round++; ZR.toSpawn=zrCount(ZR.round); ZR.phase='fight'; ZR.spawnT=1.5; ZR.pwRound=0; zrSting('start');
+  const h=zrHud(), rd=h.querySelector('.rd'); rd.classList.remove('flash'); void rd.offsetWidth; rd.classList.add('flash'); zrHudDraw(); zrBanner('الجولة',numGlyph(ZR.round,64),3.2); }
+function zrRoundEnd(){ ZR.phase='break'; ZR.t=10; zrSting('end'); zrBanner('انتهت الجولة '+ZR.round+' · الجولة الجاية بعد ١٠ ثواني',null,4); }
+function zrKind(){ const r=ZR.round, q=Math.random(); if(r%5===0&&q<.12) return 'zrD'; const sp=r<6?0:Math.min(.75,(r-5)*.09), jg=r<3?0:Math.min(.8,.25+(r-3)*.12); return q<sp?'zrC':q<sp+jg?'zrB':'zrA'; }
+function zrSpawnOne(){ const cX=SPX, cZ=SPZ;
+  for(let k=0;k<14;k++){ const a=Math.random()*Math.PI*2, d=9+Math.random()*11, x=P.x+Math.cos(a)*d, z=P.z+Math.sin(a)*d; if(Math.hypot(x-cX,z-cZ)>ZR_R-1) continue;
+    const gy=zrGroundY(x,z); if(gy==null) continue; let near=false; for(const s of ZR.stations) if(Math.hypot(s.x-x,s.z-z)<2.2){ near=true; break; } if(near) continue;
+    const kind=zrKind(), m=spawnZombie(kind,x,gy,z); if(!m) return false; m.zr=1; m.hp=zrHP(ZR.round)*(kind==='zrD'?3:1); m.st='chase'; m.lastSeen=4; m.seen={x:P.x,z:P.z};
+    try{ puff(x,gy+.2,z,0x4a3020,16,.1,2.4); zVoice(m,'scream'); }catch(e){} ZR.alive++; ZR.toSpawn--; return true; }
+  return false; }
+// ---- power-ups
+const ZR_PUPS={ammo:{n:'ذخيرة كاملة',c:'#7aff5a'},insta:{n:'قتل بضربة',c:'#ff4a4a'},dbl:{n:'نقاط مضاعفة',c:'#ffd84a'},nuke:{n:'قنبلة',c:'#ffa040'}};
+function zrPupDrop(x,y,z){ if(ZR.pwRound>=4||Math.random()>.035) return; ZR.pwRound++; const ks=Object.keys(ZR_PUPS), k=ks[Math.random()*ks.length|0], c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  g.shadowColor=ZR_PUPS[k].c; g.shadowBlur=26; g.fillStyle=ZR_PUPS[k].c; g.font='900 70px Impact,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText({ammo:'▮▮',insta:'☠',dbl:'×2',nuke:'✹'}[k],64,66);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false})); sp.scale.set(.9,.9,1); sp.position.set(x,y+.8,z); scene.add(sp); ZR.pups.push({k,o:sp,t:25,x,z,y}); }
+function zrPupTake(p){ const now=performance.now()/1000; zrSting('pup'); zrBanner(ZR_PUPS[p.k].n,null,2.2);
+  if(p.k==='ammo'){ for(const k in SV.inv){ const M=MATS[k]; if(M&&M.k===12&&GUNDEF[M.gun]&&SV.inv[k]>0){ const d=GUNDEF[M.gun]; try{ GUN.mags[k]=gunCap(d,+k); const am=ammoId(d,+k); if(am) invAdd(am,gunCap(d,+k)*6); }catch(e){} } } try{ gunHud(); }catch(e){} }
+  else if(p.k==='insta') ZR.pw.insta=now+30; else if(p.k==='dbl') ZR.pw.dbl=now+30;
+  else if(p.k==='nuke'){ ZR.noDrop=1; for(const m of [...SHEEP]) if(m.zr){ try{ killMob(m,false); }catch(e){} } ZR.noDrop=0; zrAdd(400); try{ snd.boom&&snd.boom(); }catch(e){} } }
+// ---- buying
+function zrNear(){ let best=null, bd=2.4; for(const s of ZR.stations){ const d=Math.hypot(s.x-P.x,s.z-P.z); if(d<bd){ bd=d; best=s; } } return best; }
+function zrPromptText(s){ if(s.kind==='gun'){ const id=MCI(s.gun), own=id&&invCount(id)>0; return own?`ذخيرة ${s.gun} — ${Math.round(s.cost/2)} نقطة`:`اشترِ ${s.gun} — ${s.cost} نقطة`; }
+  if(s.kind==='perk') return ZR.perks[s.id]?`عندك ${s.name}`:`اشرب ${s.name} (${s.info}) — ${s.cost} نقطة`;
+  return ZR.box&&ZR.box.spin?'الصندوق يدوّر…':`افتح صندوق الأسلحة (سلاح عشوائي) — ${s.cost} نقطة`; }
+function zrBuy(s){ const pay=c=>{ if(ZR.pts<c){ zrSting('no'); toast('نقاطك ما تكفي'); return false; } ZR.pts-=c; zrSting('buy'); return true; };
+  if(s.kind==='gun'){ const id=MCI(s.gun), own=id&&invCount(id)>0; if(!pay(own?Math.round(s.cost/2):s.cost)) return; zrGive(s.gun); toast(own?'تعبّت ذخيرتك':'صار معك '+s.gun); }
+  else if(s.kind==='perk'){ if(ZR.perks[s.id]){ toast('عندك هذا المشروب'); return; } if(s.id==='rev'&&ZR.revives>=3){ toast('خلصت مرات القومة'); return; } if(!pay(s.cost)) return; ZR.perks[s.id]=1; toast('شربت '+s.name+': '+s.info); }
+  else { if(s.spin) return; if(!pay(s.cost)) return; s.spin=2.6; const pool=['smg','ar','shotgun','lmg','dmr','sniper','magnum'].flatMap(zrGuns); s.pick=pool[Math.random()*pool.length|0]; toast('الصندوق يدوّر…'); }
+  zrHudDraw(); }
+addEventListener('keydown',e=>{ if(e.code!=='KeyF'||e.repeat||!ZR.on||ZR.over||state!=='play') return; const s=zrNear(); if(!s) return; e.stopImmediatePropagation(); e.preventDefault(); zrBuy(s); },true);
+// ---- game over / play again / leave
+function zrGameOver(){ ZR.over=true; ZR.phase='over'; SV.dead=true; const best=Math.max(zrBest(),ZR.round); try{ localStorage.setItem('bf-zr-best',best); }catch(e){} try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){} keys.clear();
+  const o=$('#zrOver'); o.innerHTML=''; const h=document.createElement('h2'); h.textContent='انتهت اللعبة'; o.appendChild(h); const s=document.createElement('div'); s.className='s'; s.textContent=`صمدت ${ZR.round} ${ZR.round===1?'جولة':'جولات'}`; o.appendChild(s); o.appendChild(numGlyph(Math.max(1,ZR.round),90));
+  const st=document.createElement('div'); st.className='st'; st.innerHTML=`<div><b>${ZR.kills}</b>قتلات</div><div><b>${ZR.heads}</b>طلقات بالراس</div><div><b>${ZR.pts}</b>نقاط</div><div><b>${best}</b>أفضل جولة</div>`; o.appendChild(st);
+  const bt=document.createElement('div'); bt.className='bt'; const b1=document.createElement('button'); b1.textContent='العب من جديد'; b1.onclick=zrAgain; const b2=document.createElement('button'); b2.className='b2'; b2.textContent='رجوع للقائمة'; b2.onclick=zrLeave; bt.appendChild(b1); bt.appendChild(b2); o.appendChild(bt); o.hidden=false; zrSting('end'); }
+function zrAgain(){ $('#zrOver').hidden=true; for(const m of [...SHEEP]) removeMob(m); Object.assign(SV,{hp:100,food:100,water:100,sta:100,dead:false,bleed:false}); try{ placeSpawn(); }catch(e){} zrBegin(); try{ statsUI(true); }catch(e){} if(!coarse) try{ lockReq(); }catch(e){} last=performance.now(); }
+function zrLeave(){ $('#zrOver').hidden=true; ZR.over=false; SV.dead=false; SV.hp=100; zrEnd(); try{ exitToLobby(); }catch(e){} }
+function zrEnd(){ ZR.on=false; ZR.pend=false; for(const m of [...SHEEP]) if(m.zr) removeMob(m); zrClear(); const h=$('#zrHud'); if(h) h.hidden=true; const p=$('#zrPrompt'); if(p) p.hidden=true; const b=$('#zrBanner'); if(b) b.hidden=true;
+  setTimeout(()=>{ try{ localStorage.removeItem('qitaa-w-ev_zr'); }catch(e){} },1500); }
+// ---- hooks into the game
+{ const base=openWorld; openWorld=function(w){ if(w&&w.id==='ev_zr'){ try{ localStorage.removeItem('qitaa-w-ev_zr'); }catch(e){} ZR.pend=true; } return base.apply(this,arguments); }; }
+{ const base=hurt; hurt=function(n,why,arm){ if(ZR.on&&zrOn()){ if(ZR.over) return; if(ZR.perks.jug) n*=.45; ZR.lastHurt=performance.now(); } return base.call(this,n,why,arm); }; }
+{ const base=die; die=function(why){ if(ZR.on&&zrOn()){ if(ZR.over) return;
+    if(ZR.perks.rev&&ZR.revives<3){ ZR.revives++; ZR.perks={}; SV.hp=100; SV.dead=false; SV.bleed=false; ZR.inv=performance.now()+3000; for(const m of SHEEP) if(m.zr&&Math.hypot(m.x-P.x,m.z-P.z)<5){ m.kx=(m.x-P.x)*4; m.kz=(m.z-P.z)*4; m.flinch=1; } zrBanner('النفس الثاني · قمت!',null,2.5); zrSting('pup'); try{ statsUI(true); }catch(e){} zrHudDraw(); return; }
+    zrGameOver(); return; } return base.apply(this,arguments); }; }
+{ const base=gunHitMob; gunHitMob=function(sh,dmg,d,pt,head){ if(ZR.on&&sh&&sh.zr){ if(ZR.pw.insta>performance.now()/1000) dmg=1e6; else if(ZR.perks.dtap) dmg*=1.5; sh._zrHow=head?'head':'gun'; if(sh.hp>0) zrAdd(10); } return base.call(this,sh,dmg,d,pt,head); }; }
+{ const base=hitSheep; hitSheep=function(sh){ if(ZR.on&&sh&&sh.zr){ if(ZR.pw.insta>performance.now()/1000) sh.hp=Math.min(sh.hp,.01); sh._zrHow='melee'; if(sh.hp>0) zrAdd(10); } return base.apply(this,arguments); }; }
+{ const base=killMob; killMob=function(m,byPlayer){ if(m&&m.zr&&!m._zrDead){ m._zrDead=1; ZR.alive=Math.max(0,ZR.alive-1); if(byPlayer!==false||ZR.noDrop){ ZR.kills++; if(m._zrHow==='head') ZR.heads++; zrAdd(m._zrHow==='melee'?130:m._zrHow==='head'?100:60); } zrPupDrop(m.x,m.y,m.z);
+    ZR.noDrop=(ZR.noDrop|0)+1; try{ return base.apply(this,arguments); } finally{ ZR.noDrop--; } } return base.apply(this,arguments); }; }
+{ const base=spawnDrop; spawnDrop=function(){ if(ZR.noDrop&&ZR.on) return; return base.apply(this,arguments); }; }
+{ const base=zombieSpawner; zombieSpawner=function(){ if(ZR.on||(CUR&&CUR.id==='ev_zr')) return; return base.apply(this,arguments); }; }
+{ const base=mobSpawner; mobSpawner=function(){ if(ZR.on||(CUR&&CUR.id==='ev_zr')) return; return base.apply(this,arguments); }; }
+{ const base=gunReload; gunReload=function(){ const r=base.apply(this,arguments); if(ZR.on&&ZR.perks.speed&&GUN.reload>0&&!GUN.shells){ GUN.reload*=.5; GUN.reloadT*=.5; } return r; }; }
+TICKS.push((pd)=>{ try{
+  if(!zrOn()){ if(ZR.on) zrEnd(); return; }
+  if(ZR.pend&&!busy){ if(zrGroundY(SPX,SPZ)!=null) zrBegin(); else return; }
+  if(!ZR.on) return;
+  ENV.t=.9;   // always night here
+  if(state!=='play'){ $('#zrPrompt').hidden=true; return; }
+  if(ZR.over) return;
+  SV.food=SV.water=100; SV.bleed=false; if(SV.pee) SV.pee=0; if(SV.poo) SV.poo=0;
+  const now=performance.now(); if(now<ZR.inv) SV.hp=Math.max(SV.hp,60);
+  if(now-ZR.lastHurt>4000&&SV.hp<100&&!SV.dead){ SV.hp=Math.min(100,SV.hp+pd*30); try{ statsUI(); }catch(e){} }
+  // the arena's edge
+  const dx=P.x-SPX, dz=P.z-SPZ, dd=Math.hypot(dx,dz); if(dd>ZR_R){ P.x=SPX+dx/dd*ZR_R; P.z=SPZ+dz/dd*ZR_R; P.vx=P.vz=0; if(!ZR.edgeT||now-ZR.edgeT>3000){ ZR.edgeT=now; toast('هذي حدود الساحة'); } }
+  // other mobs don't belong here
+  for(const m of [...SHEEP]) if(!m.zr) removeMob(m);
+  // rounds
+  if(ZR.phase==='break'){ ZR.t-=pd; if(ZR.t<=0) zrRoundStart(); }
+  else if(ZR.phase==='fight'){ ZR.spawnT-=pd; const live=SHEEP.filter(m=>m.zr); ZR.alive=live.length;
+    if(ZR.toSpawn>0&&ZR.spawnT<=0&&ZR.alive<24){ ZR.spawnT=Math.max(.35,2.2-ZR.round*.15); zrSpawnOne(); }
+    for(const m of live){ m.st='chase'; m.lastSeen=4; m.seen={x:P.x,z:P.z}; const d=Math.hypot(m.x-P.x,m.z-P.z);
+      if(d>60||m.y<-20){ removeMob(m); ZR.toSpawn++; ZR.alive--; continue; }   // lost: it comes again from somewhere else
+      if(Math.hypot(m.x-(m._px??m.x),m.z-(m._pz??m.z))<.05){ m._stuck=(m._stuck||0)+pd; if(m._stuck>12&&d>6){ removeMob(m); ZR.toSpawn++; ZR.alive--; continue; } } else m._stuck=0; m._px=m.x; m._pz=m.z; }
+    if(ZR.toSpawn<=0&&ZR.alive<=0) zrRoundEnd(); }
+  // power-ups
+  for(const p of [...ZR.pups]){ p.t-=pd; p.o.position.y=p.y+.8+Math.sin(now/300)*.12; p.o.material.rotation+=pd; p.o.visible=p.t>5||Math.floor(p.t*6)%2===0;
+    if(Math.hypot(p.x-P.x,p.z-P.z)<1.4&&Math.abs(P.y-p.y)<2){ scene.remove(p.o); ZR.pups.splice(ZR.pups.indexOf(p),1); zrPupTake(p); } else if(p.t<=0){ scene.remove(p.o); ZR.pups.splice(ZR.pups.indexOf(p),1); } }
+  // the box
+  const bx=ZR.box; if(bx&&bx.spin){ bx.spin-=pd; bx.lid.position.y=.86+Math.min(.5,(2.6-bx.spin)*.6); if(Math.random()<pd*12) try{ tone({f0:900+Math.random()*700,f1:900,dur:.05,gain:.05,type:'square'}); }catch(e){}
+    if(bx.spin<=0){ bx.spin=0; bx.lid.position.y=.86; if(bx.pick){ zrGive(bx.pick); toast('من الصندوق: '+bx.pick); zrSting('pup'); } } }
+  // the buy prompt
+  const s=zrNear(), pr=$('#zrPrompt'); if(s){ const t=zrPromptText(s); if(pr.dataset.t!==t){ pr.dataset.t=t; pr.innerHTML='اضغط <kbd>F</kbd> '+esc(t); } pr.hidden=false; } else pr.hidden=true;
+  zrHudDraw();
+}catch(e){ console.warn('zombie round',e); } });
+window.__zr=ZR;
+
 })();

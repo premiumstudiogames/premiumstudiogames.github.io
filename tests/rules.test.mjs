@@ -146,6 +146,40 @@ await ok('plus: extra cannot take premium-only games', assertFails(setDoc(doc(B,
 await ok('plus: ended subscription takes nothing', assertFails((async () => { await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'users/A/meta/plus'), { tier: 'premium', until: new Date(Date.now() - 1000) }));
   await setDoc(doc(A, 'users/A/library/last-recording__std'), { game: 'last-recording', edition: 'std', price: 0, status: 'plus', tier: 'essential', at: serverTimestamp() }); })()));
 await ok('plus: anyone can see the plus games', assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'config/plus'))));
+// chat between friends: replies, edits, read / typing
+{ const cid = 'A_B';
+  await ok('chat: a message with a reply', assertSucceeds(setDoc(doc(A, `chats/${cid}/msgs/m1`), { from: 'A', text: 'hi', kind: 'text', at: serverTimestamp(), reply: { id: 'x', from: 'B', name: 'bob', text: 'yo' } })));
+  await ok('chat: the old shape still works', assertSucceeds(setDoc(doc(B, `chats/${cid}/msgs/m2`), { from: 'B', text: 'hey', kind: 'text', at: serverTimestamp() })));
+  await ok('chat: edit your own message', assertSucceeds(updateDoc(doc(A, `chats/${cid}/msgs/m1`), { text: 'hello', edited: true })));
+  await ok('chat: not someone else\'s', assertFails(updateDoc(doc(A, `chats/${cid}/msgs/m2`), { text: 'x', edited: true })));
+  await ok('chat: a stranger cannot write', assertFails(setDoc(doc(C, `chats/A_C/msgs/m3`), { from: 'C', text: 'hi', kind: 'text', at: serverTimestamp() })));
+  await ok('chat: read / typing', assertSucceeds(setDoc(doc(A, `chats/${cid}/state/A`), { read: serverTimestamp(), typing: serverTimestamp() })));
+  await ok('chat: not for the other one', assertFails(setDoc(doc(A, `chats/${cid}/state/B`), { read: serverTimestamp() })));
+  await ok('chat: the friend sees it', assertSucceeds(getDocs(collection(B, `chats/${cid}/state`))));
+  await ok('chat: a stranger does not', assertFails(getDocs(collection(C, `chats/${cid}/state`)))); }
+// groups
+await env.withSecurityRulesDisabled(async c => { const d = c.firestore(); await setDoc(doc(d, 'users/D'), { username: 'dan' });
+  await setDoc(doc(d, 'users/B/friends/C'), { username: 'carl', status: 'ok' }); await setDoc(doc(d, 'users/C/friends/B'), { username: 'bob', status: 'ok' }); });
+{ const G = { name: 'squad', owner: 'A', members: ['A', 'B'], names: { A: 'alice', B: 'bob' }, color: 10, at: serverTimestamp() };
+  await ok('group: made with a friend', assertSucceeds(setDoc(doc(A, 'groups/G1'), G)));
+  await ok('group: not with a stranger', assertFails(setDoc(doc(A, 'groups/G2'), { ...G, members: ['A', 'C'], names: { A: 'alice', C: 'carl' } })));
+  await ok('group: not for someone else', assertFails(setDoc(doc(A, 'groups/G3'), { ...G, owner: 'B', members: ['B', 'A'] })));
+  await ok('group: members read it', assertSucceeds(getDoc(doc(B, 'groups/G1'))));
+  await ok('group: others do not', assertFails(getDoc(doc(C, 'groups/G1'))));
+  await ok('group: a member adds a friend of theirs', assertSucceeds(updateDoc(doc(B, 'groups/G1'), { members: ['A', 'B', 'C'], 'names.C': 'carl', added: 'C' })));
+  await ok('group: not someone who is not their friend', assertFails(updateDoc(doc(B, 'groups/G1'), { members: ['A', 'B', 'C', 'D'], 'names.D': 'dan', added: 'D' })));
+  await ok('group: a member writes', assertSucceeds(setDoc(doc(C, 'groups/G1/msgs/m1'), { from: 'C', name: 'carl', text: 'hey all', kind: 'text', at: serverTimestamp() })));
+  await ok('group: an outsider does not', assertFails(setDoc(doc(env.authenticatedContext('D').firestore(), 'groups/G1/msgs/m2'), { from: 'D', name: 'dan', text: 'x', kind: 'text', at: serverTimestamp() })));
+  await ok('group: the owner deletes any message', assertSucceeds(deleteDoc(doc(A, 'groups/G1/msgs/m1'))));
+  await ok('group: a voice room for the group', assertSucceeds(setDoc(doc(B, 'calls/GV1'), { host: 'B', members: ['B', 'A', 'C'], names: {}, kind: 'group', group: 'G1', game: '', in: ['B'], status: 'live', at: serverTimestamp() })));
+  await ok('group: not with other members', assertFails(setDoc(doc(B, 'calls/GV2'), { host: 'B', members: ['B', 'A'], names: {}, kind: 'group', group: 'G1', game: '', in: ['B'], status: 'live', at: serverTimestamp() })));
+  await ok('group: someone joins the room', assertSucceeds(updateDoc(doc(C, 'calls/GV1'), { in: ['B', 'C'] })));
+  await ok('group: a member leaves', assertSucceeds(updateDoc(doc(C, 'groups/G1'), { members: ['A', 'B'] })));
+  await ok('group: cannot remove others', assertFails(updateDoc(doc(B, 'groups/G1'), { members: ['B'] })));
+  await ok('group: the owner renames', assertSucceeds(updateDoc(doc(A, 'groups/G1'), { name: 'new name' })));
+  await ok('group: a member does not rename', assertFails(updateDoc(doc(B, 'groups/G1'), { name: 'mine' })));
+  await ok('group: the owner removes a member', assertSucceeds(updateDoc(doc(A, 'groups/G1'), { members: ['A'] })));
+  await ok('group: the owner deletes it', assertSucceeds(deleteDoc(doc(A, 'groups/G1')))); }
 // existing features still work
 await ok('player still adds a demo', assertSucceeds(setDoc(doc(B, 'users/B/library/last-recording__demo'), { game: 'last-recording', edition: 'demo', price: 0, status: 'free', at: serverTimestamp() })));
 await ok('player adds the free BLOCKFALL on Premium Engine', assertSucceeds(setDoc(doc(B, 'users/B/library/blockfall-pge__std'), { game: 'blockfall-pge', edition: 'std', price: 0, status: 'free', at: serverTimestamp() })));
