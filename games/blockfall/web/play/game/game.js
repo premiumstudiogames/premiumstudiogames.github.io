@@ -19157,6 +19157,11 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
           cd.querySelector('.t').appendChild(m); } } }catch(e){ console.warn('islands look',e); } return r; }; }
 
 setInterval(()=>{ try{ const el=$('#mInfo'); if(!el||started||state!=='menu') return; const w=WLD.list.find(x=>x.id===WLD.last); const t=w?'آخر عالم: '+w.name:''; if(el.textContent!==t&&!/جارٍ/.test(el.textContent)) el.textContent=t; }catch(e){} },1000);
+// the free space on the disk, bottom right of the story page (as in the picture): from the engine, when it can tell
+{ const card=$('#pStory'); if(card){ const el=document.createElement('div'); el.className='bsmFree'; card.appendChild(el);
+    const st=document.createElement('style'); st.textContent='#pStory{position:relative}#pStory .bsmFree{position:absolute;bottom:22px;right:22px;font:700 14px var(--body,system-ui);color:#e7ecf2;text-shadow:0 1px 2px #000;direction:rtl}#pStory .bsmFree:empty{display:none}'; document.head.appendChild(st);
+    const upd=()=>{ let b=0; try{ b=window.PMS&&PMS.free?PMS.free():0; }catch(e){} el.textContent=b>0?'مساحة التخزين المتوفرة: '+(b/1073741824).toFixed(1)+' GB':''; };
+    setInterval(()=>{ if(!card.hidden) upd(); },3000); upd(); } }
 window.__zr=ZR;
 
 })();
