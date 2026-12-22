@@ -165,6 +165,6 @@ export function makeRTC(H){
   // Premium Games' game mode keeps the page open while a call or Remote Play runs in it
   window.__psKeepAwake = () => !!cur;
   // friends, messages, groups and voice rooms (Friends 2.0)
-  import("./social.js?v=1").then(m => m.mountSocial(H, api)).catch(e => console.warn("social", e));
+  import("./social.js?v=2").then(m => m.mountSocial(H, api)).catch(e => console.warn("social", e));
   return api;
 }

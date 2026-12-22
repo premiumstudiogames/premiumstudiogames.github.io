@@ -195,7 +195,48 @@ export async function mountSocial(H, RTC) {
     const t = c.last ? tsOf(c.last.at) || Date.now() : Date.now(); const before = readMap()[key] || 0; setRead(key, t); drawBadges(); if (t > before) { drawList(); F.setDoc(stateDoc(key), { read: F.serverTimestamp() }, { merge: true }).catch(() => {}); } }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) markRead(); });
   new MutationObserver(() => { if (isShown()) markRead(); }).observe(host, { attributes: true, attributeFilter: ['hidden'] });
-  function drawAll() { drawList(); drawMain(); drawBadges(); drawVoice(); }
+  function drawAll() { drawList(); drawMain(); drawBadges(); drawVoice(); drawDock(); }
+  /* ---------------- friends & voice on the right of the store (shell.js makes #pgDockIn) ---------------- */
+  let dockSig = '', dockKey = '';
+  function drawDock() {
+    const D = document.getElementById('pgDockIn'); if (!D) return;
+    if (!D.dataset.sc) { D.dataset.sc = 1; D.innerHTML = `<button class="pd-new" id="pdNew" type="button">＋ إنشاء سيرفر</button><div id="pdV"></div><div class="pd-sec">الأصدقاء</div><div class="pd-fl" id="pdF"></div>
+      <div class="pd-msg" id="pdM"></div><form class="pd-in" id="pdIn"><input id="pdT" maxlength="1000" autocomplete="off" placeholder="اكتب رسالة…"><button type="submit" title="إرسال">➤</button></form>`;
+      D.querySelector('#pdNew').onclick = () => { if (!uid()) return toast('سجّل دخولك أول'); groupDialog(); };
+      D.querySelector('#pdIn').onsubmit = async e => { e.preventDefault(); const t = D.querySelector('#pdT'), text = t.value.trim(), key = dockKey, c = S.convs.get(key); if (!text || !c) return;
+        t.value = ''; try { const d = { from: uid(), text: text.slice(0, 1000), kind: 'text', at: F.serverTimestamp() }; if (c.kind === 'group') d.name = (await myUsername()) || myName(); await F.addDoc(msgCol(key), d); } catch (er) { t.value = text; toast('ما انرسلت: تأكد من الإنترنت'); } }; }
+    const signed = !!uid(); D.classList.toggle('out', !signed);
+    const oks = Object.entries(S.friends).filter(([, f]) => f.status === 'ok').sort((a, b) => (!!playing(b[0]) - !!playing(a[0])) || (online(b[0]) - online(a[0])) || (a[1].username || '').localeCompare(b[1].username || ''));
+    const last = [...S.convs.values()].filter(c => c.last && (c.kind === 'group' || (S.friends[c.id] || {}).status === 'ok')).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    const cur = RTC.cur && RTC.cur.data ? RTC.cur : null, lv = RTC.levels ? RTC.levels() : {};
+    const sig = JSON.stringify([signed, oks.map(([id, f]) => [id, f.username, statusOf(id)]), last && [last.key, last.last.id], cur && [cur.data.in, cur.muted, cur.deaf, cur.data.group], Object.keys(S.groups), Object.keys(lv).filter(k => lv[k] > .06)]);
+    if (sig === dockSig) return; dockSig = sig;
+    // the voice room: the call you're in, or your groups' rooms to join
+    const V = D.querySelector('#pdV');
+    if (!signed) V.innerHTML = '<p class="pg-empty">سجّل دخولك عشان تشوف أصدقاءك وتتكلم معهم.</p>';
+    else if (cur) { const d = cur.data, names = d.names || {}, title = d.group ? ((S.groups[d.group] || {}).name || 'مجموعة') : 'مكالمة';
+      V.innerHTML = `<div class="pd-vc"><div class="pd-vh"><b>🔊 ${esc(title)}</b><small>VOICE · ${(d.in || []).length}</small></div><div class="pd-vps">${(d.in || []).map(id => { const n = id === uid() ? 'أنت' : (names[id] || ''); const talk = (lv[id] || 0) > .06 && !(id === uid() && cur.muted);
+        return `<span class="pd-vp${talk ? ' talk' : ''}">${av(n)}<i>${esc(n)}</i></span>`; }).join('')}</div>
+        <div class="pd-vb"><button data-vb="mute" class="${cur.muted ? 'on' : ''}" title="المايك">${cur.muted ? '🔇' : '🎙'}</button><button data-vb="deaf" class="${cur.deaf ? 'on' : ''}" title="السماعة">${cur.deaf ? '🔕' : '🎧'}</button><button data-vb="dev" title="الإعدادات">⚙</button><button data-vb="leave" class="red" title="خروج">✆</button></div></div>`;
+      V.querySelectorAll('[data-vb]').forEach(b => b.onclick = () => voiceAct(b.dataset.vb, b)); }
+    else { const gs = Object.entries(S.groups); const live = RTC.groupCalls ? RTC.groupCalls() : {};
+      V.innerHTML = gs.length ? `<div class="pd-vc"><div class="pd-vh"><b>غرف الصوت</b><small>VOICE ROOMS</small></div>${gs.map(([id, g]) => `<button class="pd-room" data-g="${esc(id)}"><span class="sc-av g" style="--h:${hue(id)}">${esc((g.name || '?')[0])}</span><b>${esc(g.name || 'مجموعة')}</b><small>${live[id] ? '🔊 ' + ((live[id].data || {}).in || []).length + ' داخل' : (g.members || []).length + ' أعضاء'}</small><i>دخول الصوت</i></button>`).join('')}</div>`
+        : '<p class="pg-empty">ما عندك سيرفرات للحين. سوّ واحد وادعُ أصدقاءك.</p>';
+      V.querySelectorAll('[data-g]').forEach(b => b.onclick = () => voiceStart('g:' + b.dataset.g)); }
+    // friends: playing first, then online, then the rest
+    const FL = D.querySelector('#pdF');
+    FL.innerHTML = !signed ? '' : oks.length ? oks.map(([id, f]) => { const p = playing(id), o = online(id);
+      return `<button class="pd-fr" data-f="${esc(id)}">${av(f.username, o ? (p ? 'play' : 'onl') : '')}<span><b>${esc(f.username || '')}</b><small class="${p ? 'p' : o ? 'o' : ''}">${esc(p ? 'يلعب ' + gameName(p) : o ? 'متصل' : 'غير متصل')}</small></span></button>`; }).join('')
+      : '<p class="pg-empty">أضف أصدقاء من صفحة المجتمعات.</p>';
+    FL.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { location.hash = 'friends'; openConv('d:' + b.dataset.f); });
+    // the latest message, and a box to answer it
+    const M = D.querySelector('#pdM'), form = D.querySelector('#pdIn');
+    dockKey = last ? last.key : ''; form.hidden = !last;
+    M.innerHTML = last ? `<button class="pd-lm"><b>${esc(convTitle(last).replace('\u200e@', ''))}</b><span>${esc(last.last.from === uid() ? 'أنت: ' : last.kind === 'group' && last.last.name ? last.last.name + ': ' : '')}${esc(String(last.last.kind === 'invite' ? '🎮 دعوة للعب ' + gameName(last.last.game) : last.last.text || '').slice(0, 90))}</span><small>${short(tsOf(last.last.at) || Date.now())}</small></button>` : '';
+    const lm = M.querySelector('.pd-lm'); if (lm) lm.onclick = () => { location.hash = 'friends'; openConv(last.key); };
+    D.querySelector('#pdT').placeholder = last ? 'رد على ' + convTitle(last).replace('\u200e@', '') + '…' : 'اكتب رسالة…';
+  }
+  setInterval(drawDock, 1000);
   function drawMain() {
     const M = root.querySelector('#scMain'), c = S.convs.get(S.conv);
     if (!c) { M.innerHTML = `<div class="sc-hello"><div class="sc-big">💬</div><h3>رسائلك</h3><p>اختر محادثة من القائمة، أو سوّ مجموعة لأصحابك فيها دردشة وغرفة صوتية.</p><button class="sc-btn y" id="scHelloG">＋ مجموعة جديدة</button></div>`;
@@ -507,4 +548,22 @@ body.soc-on section[data-view="friends"] > .sec-h{margin-bottom:12px}
 .sc-mbtns{display:flex;gap:8px;margin-top:16px;align-items:center}
 .sc-meter{height:8px;background:var(--ink);border:1px solid var(--line);margin:12px 0 4px;overflow:hidden}.sc-meter i{display:block;height:100%;width:0;background:#3ddc84;transition:width .08s}
 @media (max-width:760px){#social{grid-template-columns:1fr;height:auto}.sc-side{max-height:46vh}.sc-main{min-height:60vh}}
+#pgDockIn .pd-new{background:linear-gradient(180deg,#3fc272,#2a9653);border:1px solid #5fe393;color:#fff;font:700 17px 'Readex Pro';border-radius:10px;height:48px;cursor:pointer}
+#pgDockIn.out .pd-new,#pgDockIn.out .pd-sec{display:none}
+.pd-vc{background:#1b232b;border:1px solid #2e3944;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.pd-vh b{display:block;font:700 17px 'Readex Pro';color:#fff;direction:rtl;text-align:left}.pd-vh small{color:#8d99a6;font-size:12px;letter-spacing:.05em}
+.pd-vps{display:flex;flex-wrap:wrap;gap:12px}.pd-vp{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px}.pd-vp .sc-av,.pd-fr .sc-av,.pd-room .sc-av{display:grid!important;place-items:center;flex:0 0 auto}.pd-vp .sc-av{width:52px;height:52px;font-size:20px;border-radius:50%;box-shadow:0 0 0 2px #2e3944}
+.pd-vp.talk .sc-av{box-shadow:0 0 0 3px #35b866,0 0 12px #35b866}.pd-vp i{font-style:normal;font-size:12px;color:#cfd8e0;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-vb{display:flex;gap:8px;justify-content:center}.pd-vb button{width:46px;height:46px;border-radius:50%;border:1px solid #3a4652;background:#232d37;color:#fff;font-size:18px;cursor:pointer}.pd-vb button.on{background:#5a2a2a;border-color:#a44}.pd-vb button.red{background:#c0392b;border-color:#e05a4b}
+.pd-room{display:flex;align-items:center;gap:10px;background:none;border:0;color:#e6ecf1;padding:6px 4px;cursor:pointer;text-align:left;border-radius:8px}.pd-room:hover{background:#232d37}.pd-room b{flex:1;font:600 15px 'Readex Pro'}.pd-room small{color:#8d99a6;font-size:12px}.pd-room i{font-style:normal;font-size:12px;color:#4fd486}
+.pd-sec{font:600 13px 'Readex Pro';color:#8d99a6;margin-top:4px}
+.pd-fl{display:flex;flex-direction:column;gap:2px;flex:1;min-height:80px;overflow-y:auto}
+.pd-fr{display:flex;align-items:center;gap:12px;background:none;border:0;color:#e6ecf1;padding:7px 6px;border-radius:9px;cursor:pointer;text-align:left}.pd-fr:hover{background:#1d2630}
+.pd-fr .sc-av{width:44px;height:44px;border-radius:50%;font-size:18px}.pd-fr span{display:flex;flex-direction:column;min-width:0}.pd-fr b{font:600 15px 'Readex Pro';direction:ltr;text-align:left}
+.pd-fr small{font-size:13px;color:#8d99a6;direction:rtl;text-align:left}.pd-fr small.p,.pd-fr small.o{color:#4fd486}
+.pd-lm{width:100%;display:flex;flex-direction:column;gap:3px;background:#1b232b;border:1px solid #2e3944;border-radius:10px;padding:10px 12px;color:#e6ecf1;text-align:left;cursor:pointer}
+.pd-lm b{font:600 14px 'Readex Pro';direction:ltr;text-align:left}.pd-lm span{font-size:14px;color:#cfd8e0;direction:rtl;text-align:left}.pd-lm small{font-size:11px;color:#8d99a6}
+.pd-in{display:flex;gap:8px}.pd-in[hidden]{display:none}.pd-in input{flex:1;background:#11171d;border:1px solid #33404c;border-radius:10px;color:#e6ecf1;padding:0 12px;height:44px;font:400 14px 'Readex Pro';direction:rtl}
+.pd-in button{width:44px;border-radius:10px;border:1px solid #33404c;background:#232d37;color:#cfd8e0;cursor:pointer}
+
 `;
