@@ -804,11 +804,19 @@ int main(int argc, char** argv) {
     CHECK(std::abs(H.playerHealth() - (hp - 30)) < 0.01f, "the player shoots the host: the host loses health");
     int d0 = H.decalCount(); C.gameplay("decal", json{{"position", {0, 0, 0}}, {"normal", {0, 1, 0}}, {"type", "blood"}}.dump(), ""); both(0.3f); CHECK(H.decalCount() == d0 + 1, "a decal the player makes shows for the host");
     std::string gl = H.find("Glass"); H.gameplay("damage", json(gl).dump(), json{{"amount", 50}, {"point", {-6, 1, -9.9}}}.dump());
-    { int same = 0, hn = 0, cn = 0; float far = 0;
-      for (int t = 0; t < 120 && same < 8; t++) { both(1.f / 60); same = hn = cn = 0; far = 0;   // the message takes a moment to arrive (longer on some computers): wait for it, up to 2 s
-        for (int k = 0; k < 8; k++) { std::string f = gl + "_f" + std::to_string(k); bool h = !H.find(f).empty() || H.worldPos(f) != glm::vec3(0), c = C.worldPos(f) != glm::vec3(0); hn += h; cn += c;
-          float d = glm::length(H.worldPos(f) - C.worldPos(f)); if (h && c) far = std::max(far, d); if (h && c && d < 0.5f) same++; } }
-      CHECK(H.find("Glass").empty() && C.find("Glass").empty() && same == 8, ("a window the host breaks breaks for the player too, into the same pieces (" + std::to_string(same) + " of 8; host " + std::to_string(hn) + ", player " + std::to_string(cn) + ", " + std::to_string(far) + " m apart at most)").c_str()); }
+    { // each side's pieces where they first appear: the same split, in the same places (they fall on their own after that; on a slow computer the message can take a while)
+      glm::vec3 hp0[8], cp0[8]; bool hs[8] = {}, cs[8] = {}; int same = 0, hn = 0, cn = 0; float far = 0;
+      auto look = [&] { for (int k = 0; k < 8; k++) { std::string f = gl + "_f" + std::to_string(k);
+          if (!hs[k] && (!H.find(f).empty() || H.worldPos(f) != glm::vec3(0))) { hs[k] = true; hp0[k] = H.worldPos(f); }
+          if (!cs[k] && C.worldPos(f) != glm::vec3(0)) { cs[k] = true; cp0[k] = C.worldPos(f); } } };
+      look();
+      for (int t = 0; t < 300 && cn < 8; t++) { both(1.f / 60); look(); cn = 0; for (int k = 0; k < 8; k++) cn += cs[k]; }
+      for (int k = 0; k < 8; k++) { hn += hs[k]; if (hs[k] && cs[k]) { float d = glm::length(hp0[k] - cp0[k]); far = std::max(far, d); if (d < 0.5f) same++; } }
+      CHECK(H.find("Glass").empty() && C.find("Glass").empty() && same == 8, ("a window the host breaks breaks for the player too, into the same pieces (" + std::to_string(same) + " of 8; host " + std::to_string(hn) + ", player " + std::to_string(cn) + ", " + std::to_string(far) + " m apart at most)").c_str());
+      // then the host's pieces lead: the player's follow them to where they land
+      int near = 0; float gap = 0;
+      for (int t = 0; t < 300 && near < 8; t++) { both(1.f / 60); near = 0; gap = 0; for (int k = 0; k < 8; k++) { std::string f = gl + "_f" + std::to_string(k); float d = glm::length(H.worldPos(f) - C.worldPos(f)); gap = std::max(gap, d); near += d < 0.5f; } }
+      CHECK(near == 8, ("…and the pieces land in the same places for both (" + std::to_string(near) + " of 8, " + std::to_string(gap) + " m apart at most)").c_str()); }
     // scripts' messages still reach scripts; the engine's never do
     C.net("send", "{\"hello\":1}", ""); both(0.3f); json in = json::parse(H.net("take", "", "")); int msgs = 0; for (auto& e : in) if (e["type"] == "msg") { msgs++; CHECK(e["data"] == "{\"hello\":1}", "a script's message arrives whole"); }
     CHECK(msgs == 1, "only the scripts' messages reach net.receive()");
