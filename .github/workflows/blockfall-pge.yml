@@ -72,6 +72,7 @@ jobs:
           # the game, as it is
           cp -r games/blockfall/web "$D/game"
           # PMS (PREMIUM Modular System): the parts the game declares (cinema, music…) come out of the game into their own zips
+          cp docs/media/blockfall/ep01.ts "$D/game/play/game/ep01.ts"   # the cinema part: the episode the site streams, on the disk
           node native/web/pack/pms-split.js "$D/game" pms-out "$GAMEVER"
           cp native/THIRD_PARTY.md "$D/" 2>/dev/null || true
           # Falcon 🦅 (the engine's protection): scripts masked, the game's code sealed in game/game.falcon, every file
