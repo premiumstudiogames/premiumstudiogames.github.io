@@ -11460,14 +11460,14 @@ window.BF_STORY_PARTS=window.BF_STORY_PARTS||{};
 const stPartId=n=>'story-'+String(n).padStart(2,'0');
 // a part's file is read here, where its steps can use the game's functions
 function storyFill(){ let any=false; for(const k of Object.keys(window.BF_STORY_PARTS)){ const P=SPARTS[+k-1]; if(!P||P.ready) continue;
-    try{ const arr=eval('('+window.BF_STORY_PARTS[k]+')'); arr.forEach((o,j)=>{ const ch=P.chapters[j]; if(!ch) return; ch.sites=o.sites||{}; ch.steps=o.steps||[]; if(o.weather) ch.weather=o.weather; ch.ready=true; }); any=true; }catch(e){ console.warn('story part',k,e); } }
+    try{ const arr=eval('('+window.BF_STORY_PARTS[k]+')'); arr.forEach((o,j)=>{ const ch=P.chapters[j]; if(!ch) return; ch.sites=o.sites||{}; ch.steps=o.steps||[]; if(o.weather) ch.weather=o.weather; ch.ready=true; }); any=true; }catch(e){ console.warn('story part',k,e); window.__stErr=(window.__stErr||'')+k+':'+(e&&e.message)+' '; } }
   return any; }
 // the parts that are here load; a part downloaded later loads when it arrives
 const stTried=new Set();
 function storyLoad(only){ for(let n=1;n<=SPARTS.length;n++){ const P=SPARTS[n-1]; if(P.ready||(only&&!only.includes(n))) continue;
     if(window.PMS&&!window.PMS.has(stPartId(n))&&window.PMS.list().some(x=>x.id===stPartId(n))) continue;   // not downloaded (Premium Games)
     if(stTried.has(n)&&!only) continue; stTried.add(n);
-    const sc=document.createElement('script'); sc.src='story/part-'+String(n).padStart(2,'0')+'.js'; sc.onload=()=>{ if(storyFill()){ try{ if(typeof stRenderList==='function'&&!$('#pStory').hidden) stRenderList(); }catch(e){} try{ window.__pmsGate&&window.__pmsGate.check(); }catch(e){} } }; document.head.appendChild(sc); } }
+    const sc=document.createElement('script'); sc.src='story/part-'+String(n).padStart(2,'0')+'.js'; sc.onerror=()=>{ window.__stErr=(window.__stErr||'')+'load'+n+' '; }; sc.onload=()=>{ if(storyFill()){ try{ if(typeof stRenderList==='function'&&!$('#pStory').hidden) stRenderList(); }catch(e){} try{ window.__pmsGate&&window.__pmsGate.check(); }catch(e){} } }; document.head.appendChild(sc); } }
 storyLoad();
 // ---------------- the step machine ----------------
 let ST=null;
