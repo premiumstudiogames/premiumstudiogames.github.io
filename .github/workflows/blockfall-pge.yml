@@ -169,6 +169,7 @@ jobs:
           cat > selftest/play.drive <<'EOF'
           until document.querySelector('#bigLogo.reveal') ~900
           until window.PMS&&PMS.has('music')&&PMS.has('cinema')&&!!(window.TV_ASSETS||{}).music&&PMS.list().length===2 ~30
+          until window.__bfTest&&__bfTest.ev("CART.url")==='ep01.ts'&&!!__bfTest.ev("CART.url='https://0.0.0.0/none.ts'") ~30
           until document.getElementById('sb')&&!document.getElementById('sb').hidden ~600
           wait 20
           shot start
@@ -218,6 +219,7 @@ jobs:
           grep -q "^quit" selftest/play.drive.log
           grep -q "\[pms\] parts in: cinema, music" selftest/log.txt || { echo "PMS parts were not found by the game"; exit 1; }
           grep -q "until ok: window.PMS" selftest/play.drive.log || { echo "the game does not see its PMS parts"; exit 1; }
+          grep -q "until ok: window.__bfTest&&__bfTest.ev(\"CART.url\")==='ep01.ts'" selftest/play.drive.log || { echo "the cartoon does not play from the cinema part"; exit 1; }
           if grep -q "\[pms\].*does not match" selftest/log.txt; then echo "a PMS file did not match its lock"; exit 1; fi
 
       - name: Screenshots
