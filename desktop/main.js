@@ -120,12 +120,14 @@ const PGD = (() => { const R = PG_ROOT, P = n => path.join(R, n);
   return out; })();
 // every folder with its own picture (desktop.ini + a hidden icon inside it, so it keeps it wherever it's looked at from)
 function pgIcons() { if (process.platform !== 'win32') return;
-  const list = [[PG_ROOT, 'Premium Games'], [PGD.games, 'Games'], [PGD.engine, 'Engine'], [PGD.console, 'Console'], [PGD.saves, 'Saves'], [PGD.mods, 'Mods'], [path.join(PG_ROOT, 'MEDIA'), 'Media'], [PGD.images, 'Images'], [PGD.videos, 'Videos']];
+  try { fixCase(PG_ROOT); } catch (e) {}   // works where Windows lets us (it needs no prompt); otherwise the folder shows its capital name (desktop.ini)
+  const list = [[PG_ROOT, 'Premium Games'], [path.join(PG_ROOT, 'APP'), 'Premium Games'], [PGD.games, 'Games'], [PGD.engine, 'Engine'], [PGD.console, 'Console'], [PGD.saves, 'Saves'], [PGD.mods, 'Mods'], [path.join(PG_ROOT, 'MEDIA'), 'Media'], [PGD.images, 'Images'], [PGD.videos, 'Videos']];
   const cp = require('child_process');
   for (const [dir, name] of list) { try {
     if (!dir.startsWith(PG_ROOT)) continue; fs.mkdirSync(dir, { recursive: true });
     const src = path.join(__dirname, 'build', 'folders', name + '.ico'), ico = path.join(dir, '.folder.ico'), ini = path.join(dir, 'desktop.ini');
-    const want = `[.ShellClassInfo]\r\nIconResource=.folder.ico,0\r\nIconFile=.folder.ico\r\nIconIndex=0\r\n`;
+    if (dir === path.join(PG_ROOT, 'APP') && !fs.existsSync(dir)) continue;
+    const want = `[.ShellClassInfo]\r\nIconResource=.folder.ico,0\r\nIconFile=.folder.ico\r\nIconIndex=0\r\nLocalizedResourceName=${path.basename(dir).toUpperCase()}\r\n`;
     let same = false; try { same = fs.readFileSync(ini, 'utf8') === want && fs.statSync(ico).size === fs.statSync(src).size; } catch (e) {}
     if (same) continue;
     for (const f of [ico, ini]) try { cp.execFileSync('attrib', ['-h', '-s', '-r', f], { windowsHide: true, stdio: 'ignore' }); } catch (e) {}
@@ -280,7 +282,7 @@ function createMain(hash, query) {
   // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
   // first, the first time the store opens after the app starts; it fades out once the store is ready (at least ~3.5 s)
   const bootW = bootDone ? null : bootScreen(); bootDone = true; const t0 = Date.now(); let readyMain = false;
-  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(async () => { await askProgramFiles(mainWin); askRootCase(mainWin); }, 1500); };
+  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(async () => { await askProgramFiles(mainWin); }, 1500); };
   mainWin.once('ready-to-show', () => { readyMain = true; if (!bootW) { showMain(); return; }
     setTimeout(() => { try { bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); setTimeout(() => { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 4300 - (Date.now() - t0))); });
   if (bootW) setTimeout(() => { if (!readyMain) { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); } }, 15000);

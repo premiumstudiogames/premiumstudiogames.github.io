@@ -14,3 +14,18 @@
   ClearErrors
 !endif
 !macroend
+; (0.0.64) the app's folder in capitals: Premium Games is closed while it installs, so «App» can become «APP» here (no prompt needed:
+; the PC's users may change things inside C:\Program Files\PREMIUM GAMES)
+!macro customInstall
+  IfFileExists "$PROGRAMFILES64\PREMIUM GAMES\APP\*.*" 0 pgCaseEnd
+  StrCmp $INSTDIR "$PROGRAMFILES64\PREMIUM GAMES\APP" 0 pgCaseEnd
+  SetOutPath "$TEMP"
+  ClearErrors
+  Rename "$PROGRAMFILES64\PREMIUM GAMES\APP" "$PROGRAMFILES64\PREMIUM GAMES\APP.~case"
+  IfErrors pgCaseEnd
+  Rename "$PROGRAMFILES64\PREMIUM GAMES\APP.~case" "$PROGRAMFILES64\PREMIUM GAMES\APP"
+  IfErrors 0 pgCaseEnd
+  Rename "$PROGRAMFILES64\PREMIUM GAMES\APP.~case" "$INSTDIR"
+  pgCaseEnd:
+  ClearErrors
+!macroend
