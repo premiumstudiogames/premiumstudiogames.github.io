@@ -328,7 +328,7 @@ jobs:
             node -e '
               const fs = require("fs"); const [ver, base, eng, sha256, size, url] = process.argv.slice(1);
               const cur = { name: "BLOCK I · Premium Engine", version: ver, engine: eng, file: "BLOCKI-PremiumEngine-Windows.zip", zipRoot: "BLOCK I - Premium Engine/", exe: "BLOCK I.exe", sha256, size: +size };
-              // PMS: the game's parts (downloaded from the release; Premium Games checks each sha256)
+              // PMS: the parts of the game (downloaded from the release; Premium Games checks each sha256)
               try { const rel = url.replace(/[^/]*$/, ""); cur.pms = JSON.parse(fs.readFileSync("dist/pms.json", "utf8")).map(p => Object.assign({}, p, { url: rel + p.file })); } catch (e) {}
               fs.writeFileSync("games/blockfall/dist/version.json", JSON.stringify(cur, null, 2) + "\n");
               // every version the player can pick in the game (newest first), with what changed in it
