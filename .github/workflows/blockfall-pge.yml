@@ -180,7 +180,7 @@ jobs:
           clickel [data-play]
           wait 10
           shot menu
-          until window.__bfTest&&__bfTest.ev("CHAPTERS.filter(c=>c.ready).length")==='23' ~300
+          until window.__bfTest&&__bfTest.ev("CHAPTERS.filter(c=>c.ready).length")==='115' ~300
           clickel #mPlay
           until !document.getElementById('pmsGate').hidden&&document.getElementById('pWorlds').hidden ~200
           shot pms-gate
