@@ -512,19 +512,90 @@ service cloud.firestore {
     function inChat(cid) { return signedIn() && cid.split('_').size() == 2 && chatPart(cid, 0) < chatPart(cid, 1)
       && (request.auth.uid == chatPart(cid, 0) || request.auth.uid == chatPart(cid, 1)); }
     function chatOther(cid) { return request.auth.uid == chatPart(cid, 0) ? chatPart(cid, 1) : chatPart(cid, 0); }
+    // a message: text or a game invite; a reply carries a short quote of the message it answers; its sender can edit or delete it
+    function msgOk(d) {
+      return d.from == request.auth.uid && d.at == request.time
+        && d.kind in ['text', 'invite']
+        && d.text is string && d.text.size() >= 1 && d.text.size() <= 1000
+        && (!('game' in d) || (d.game is string && d.game.size() <= 40))
+        && (!('name' in d) || (d.name is string && d.name.size() <= 32))
+        && (!('reply' in d) || (d.reply is map && d.reply.keys().hasOnly(['id', 'from', 'name', 'text'])
+            && d.reply.id is string && d.reply.from is string && d.reply.name is string && d.reply.name.size() <= 32
+            && d.reply.text is string && d.reply.text.size() <= 140));
+    }
+    function editOk() {
+      return resource.data.from == request.auth.uid && resource.data.kind == 'text'
+        && changed().hasOnly(['text', 'edited']) && request.resource.data.edited == true
+        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000;
+    }
+    // what a member of a chat has read last, and when they were typing
+    function stateOk(d) {
+      return d.keys().hasOnly(['read', 'typing'])
+        && (!('read' in d) || d.read is timestamp) && (!('typing' in d) || d.typing is timestamp);
+    }
     match /chats/{cid}/msgs/{mid} {
       allow read: if inChat(cid);
       allow create: if inChat(cid)
         && exists(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(chatOther(cid)))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(chatOther(cid))).data.status == 'ok'
-        && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'kind', 'game'])
-        && request.resource.data.from == request.auth.uid
-        && request.resource.data.at == request.time
-        && request.resource.data.kind in ['text', 'invite']
-        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
-        && (!('game' in request.resource.data) || (request.resource.data.game is string && request.resource.data.game.size() <= 40));
-      allow update: if false;
+        && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'kind', 'game', 'reply'])
+        && msgOk(request.resource.data);
+      allow update: if inChat(cid) && editOk();
       allow delete: if inChat(cid) && resource.data.from == request.auth.uid;
+    }
+    match /chats/{cid}/state/{u} {
+      allow read: if inChat(cid);
+      allow write: if inChat(cid) && isMe(u) && stateOk(request.resource.data);
+    }
+
+    // Groups of friends (2 to 20): a chat and a voice room. Whoever makes one is its owner; it starts with the owner's
+    // friends; any member adds a friend of theirs (one at a time, in "added"); anyone leaves; the owner renames, removes
+    // members and deletes it.
+    function gDoc(gid) { return get(/databases/$(database)/documents/groups/$(gid)).data; }
+    function inGroup(gid) { return signedIn() && exists(/databases/$(database)/documents/groups/$(gid)) && request.auth.uid in gDoc(gid).members; }
+    function gFriends(m) { return friendOk(m[1]) && (m.size() < 3 || friendOk(m[2])) && (m.size() < 4 || friendOk(m[3])) && (m.size() < 5 || friendOk(m[4]))
+      && (m.size() < 6 || friendOk(m[5])) && (m.size() < 7 || friendOk(m[6])) && (m.size() < 8 || friendOk(m[7])) && (m.size() < 9 || friendOk(m[8]))
+      && (m.size() < 10 || friendOk(m[9])) && (m.size() < 11 || friendOk(m[10])) && (m.size() < 12 || friendOk(m[11])) && (m.size() < 13 || friendOk(m[12]))
+      && (m.size() < 14 || friendOk(m[13])) && (m.size() < 15 || friendOk(m[14])) && (m.size() < 16 || friendOk(m[15])) && (m.size() < 17 || friendOk(m[16]))
+      && (m.size() < 18 || friendOk(m[17])) && (m.size() < 19 || friendOk(m[18])) && (m.size() < 20 || friendOk(m[19])); }
+    function groupOk(d) {
+      return d.name is string && d.name.size() >= 1 && d.name.size() <= 40
+        && d.members is list && d.members.size() >= 1 && d.members.size() <= 20 && d.members.toSet().size() == d.members.size()
+        && d.names is map && d.names.size() <= 40 && d.owner is string
+        && (!('color' in d) || d.color is int);
+    }
+    match /groups/{gid} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() && groupOk(request.resource.data)
+        && request.resource.data.keys().hasOnly(['name', 'owner', 'members', 'names', 'color', 'at'])
+        && request.resource.data.owner == request.auth.uid && request.resource.data.members[0] == request.auth.uid
+        && request.resource.data.members.size() >= 2 && gFriends(request.resource.data.members)
+        && request.resource.data.at == request.time;
+      allow update: if signedIn() && request.auth.uid in resource.data.members && groupOk(request.resource.data)
+        && request.resource.data.owner == resource.data.owner && (
+          // the owner renames
+          (request.auth.uid == resource.data.owner && changed().hasOnly(['name']))
+          // a member adds one friend of theirs
+          || (changed().hasOnly(['members', 'names', 'added']) && request.resource.data.added is string
+              && request.resource.data.members == resource.data.members.concat([request.resource.data.added])
+              && friendOk(request.resource.data.added))
+          // someone leaves (not the owner: the owner deletes the group)
+          || (changed().hasOnly(['members']) && request.auth.uid != resource.data.owner
+              && request.resource.data.members.toSet() == resource.data.members.toSet().difference([request.auth.uid].toSet()))
+          // the owner removes members
+          || (changed().hasOnly(['members']) && request.auth.uid == resource.data.owner
+              && resource.data.members.toSet().hasAll(request.resource.data.members.toSet()) && resource.data.owner in request.resource.data.members));
+      allow delete: if signedIn() && request.auth.uid == resource.data.owner;
+      match /msgs/{mid} {
+        allow read: if inGroup(gid);
+        allow create: if inGroup(gid) && request.resource.data.keys().hasOnly(['from', 'name', 'text', 'at', 'kind', 'game', 'reply']) && msgOk(request.resource.data);
+        allow update: if inGroup(gid) && editOk();
+        allow delete: if inGroup(gid) && (resource.data.from == request.auth.uid || gDoc(gid).owner == request.auth.uid);
+      }
+      match /state/{u} {
+        allow read: if inGroup(gid);
+        allow write: if inGroup(gid) && isMe(u) && stateOk(request.resource.data);
+      }
     }
 
     // Reviews: only players who own the game; one per player per game
@@ -589,6 +660,12 @@ service cloud.firestore {
         && request.resource.data.host == request.auth.uid && membersOk(request.resource.data.members)
         && request.resource.data.kind in ['voice', 'party', 'remote'] && request.resource.data.in == [request.auth.uid]
         && request.resource.data.status == 'live' && request.resource.data.at == request.time;
+      // a group's voice room: everyone in the group, whoever opens it
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['host', 'members', 'names', 'kind', 'game', 'group', 'in', 'status', 'at'])
+        && request.resource.data.kind == 'group' && request.resource.data.group is string && inGroup(request.resource.data.group)
+        && request.resource.data.host == request.auth.uid && request.resource.data.members[0] == request.auth.uid
+        && request.resource.data.members.toSet() == gDoc(request.resource.data.group).members.toSet()
+        && request.resource.data.in == [request.auth.uid] && request.resource.data.status == 'live' && request.resource.data.at == request.time;
       allow update: if signedIn() && request.auth.uid in resource.data.members && changed().hasOnly(['in', 'status'])
         && (request.resource.data.status == resource.data.status || request.resource.data.status == 'ended')
         && request.resource.data.in.toSet().difference(resource.data.in.toSet()).hasOnly([request.auth.uid])

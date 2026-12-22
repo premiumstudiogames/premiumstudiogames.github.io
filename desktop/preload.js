@@ -97,3 +97,14 @@ if (ok) {
   window.addEventListener('DOMContentLoaded', () => { soon(); const v = document.getElementById('gameView'); if (v) new MutationObserver(soon).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
 }
 
+// game mode: while a game is in front the page rests — animations and videos stop (Premium Games may also close it outright)
+if (ok) {
+  ipcRenderer.on('ps:gamemode', (e, on) => { try {
+    let st = document.getElementById('psGameMode');
+    if (!st) { st = document.createElement('style'); st.id = 'psGameMode'; st.textContent = 'html.ps-gm *,html.ps-gm *::before,html.ps-gm *::after{animation-play-state:paused!important;transition:none!important}'; (document.head || document.documentElement).appendChild(st); }
+    document.documentElement.classList.toggle('ps-gm', !!on);
+    if (on) document.querySelectorAll('video').forEach(v => { if (!v.paused) { v.dataset.gmPaused = '1'; v.pause(); } });
+    else document.querySelectorAll('video[data-gm-paused]').forEach(v => { delete v.dataset.gmPaused; v.play().catch(() => {}); });
+  } catch (er) {} });
+}
+

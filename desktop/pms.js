@@ -18,7 +18,7 @@ function draw(keepFocus) {
   const inst = D.mode === 'install';
   $('#note').innerHTML = (inst ? 'اختر أجزاء اللعبة اللي تبغى تنزل. تقدر تضيف أو تحذف أي جزء بعدين بدون ما تعيد تثبيت اللعبة.'
     : 'أضف أو احذف أجزاء اللعبة. اللعبة الأساسية تبقى، والحفظ ما يتأثر.')
-    + (D.running ? '<br><b>اللعبة شغّالة الحين:</b> تنقفل (بعد ما تحفظ)، تتطبق التغييرات، وترجع تفتح.' : '');
+    + (D.running ? '<br><b>اللعبة شغّالة:</b> تقدر تكمل لعب. اللي تضيفه يصير جاهز فيها أول ما يخلص تحميله، بدون ما تقفلها؛ واللي تحذفه ينحذف لما تقفلها.' : '');
   const base = `<div class="row req on" tabindex="-1"><span class="box"></span><span class="tx"><b>اللعبة الأساسية</b><small>لازم تكون موجودة.</small></span><span class="st in">${inst ? 'أساسي' : 'مثبّت'}</span><span class="sz">${mb(D.base)}</span></div>`;
   $('#list').innerHTML = base + D.modules.map(m => {
     const on = m.required || sel.has(m.id);
@@ -33,7 +33,7 @@ function draw(keepFocus) {
     $('#go').textContent = 'ثبّت'; $('#go').disabled = busy || (D.free && disk > D.free);
   } else {
     $('#sum').innerHTML = !c.add.length && !c.del.length ? 'ما فيه تغيير.' : `${c.add.length ? `ينزل: <b>${mb(c.dl)}</b>` : ''}${c.add.length && c.del.length ? ' · ' : ''}${c.del.length ? `ينحذف: <b>${c.del.map(m => esc(m.name)).join('، ')}</b>` : ''} · المساحة: <b>${c.disk >= 0 ? '+' : '−'}${mb(Math.abs(c.disk))}</b>`;
-    $('#go').textContent = D.running && (c.add.length || c.del.length) ? 'طبّق وأعد تشغيل اللعبة' : 'طبّق'; $('#go').disabled = busy || (!c.add.length && !c.del.length);
+    $('#go').textContent = 'طبّق'; $('#go').disabled = busy || (!c.add.length && !c.del.length);
   }
   $('#cancel').textContent = inst ? 'إلغاء' : 'إغلاق';
   $('#help').innerHTML = `${G('a')} اختيار · ${G('b')} ${inst ? 'إلغاء' : 'إغلاق'} · الأسهم للتنقل`;

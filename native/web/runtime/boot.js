@@ -67,8 +67,9 @@ const PMS_DIR = path.join(GAME, 'PMS');
 const PMS = (() => { const r = { catalog: [], installed: [], lock: null };
   try { r.lock = JSON.parse(Buffer.from(readBase(path.join(GAME, 'pms.lock.json')) || '').toString('utf8')); } catch (e) {}
   try { r.catalog = (JSON.parse(fs.readFileSync(path.join(PMS_DIR, 'catalog.json'), 'utf8')).modules || []).filter(m => m && /^[a-z0-9-]{1,32}$/.test(m.id)); } catch (e) {}
-  try { r.installed = fs.readdirSync(PMS_DIR, { withFileTypes: true }).filter(d => d.isDirectory() && /^[a-z0-9-]{1,32}$/.test(d.name) && fs.existsSync(path.join(PMS_DIR, d.name, 'pms.json'))).map(d => d.name); } catch (e) {}
+  r.installed = pmsScan();
   return r; })();
+function pmsScan() { try { return fs.readdirSync(PMS_DIR, { withFileTypes: true }).filter(d => d.isDirectory() && /^[a-z0-9-]{1,32}$/.test(d.name) && fs.existsSync(path.join(PMS_DIR, d.name, 'pms.json'))).map(d => d.name).sort(); } catch (e) { return []; } }
 function readBase(p) { if (VAULT) { const rel = path.relative(GAME, path.resolve(p)).split(path.sep).join('/'); const v = VAULT.get(rel); if (v) return new Uint8Array(v.buffer, v.byteOffset, v.length); }
   try { const b = fs.readFileSync(p); return new Uint8Array(b.buffer, b.byteOffset, b.length); } catch (e) { return null; } }
 function readFile(p) { const b = readBase(p); if (b) return b;
@@ -213,10 +214,20 @@ if (!SYS) for (const p of ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/
 { const store = meta.store || meta.id || '', con = process.env.PREMIUM_CONSOLE === '1';
   const list = () => { const ids = new Set(PMS.installed); const seen = new Set(); const out = PMS.catalog.map(m => { seen.add(m.id); return { id: m.id, name: String(m.name || m.id), desc: String(m.desc || ''), size: +m.size || 0, required: !!m.required, installed: ids.has(m.id) }; });
     for (const id of ids) if (!seen.has(id)) out.push({ id, name: id, desc: '', size: 0, required: false, installed: true }); return out; };
+  const open = (id, how) => { if (!store || process.platform !== 'win32') return false; try { require('child_process').spawn('explorer.exe', ['premiumstudio://pms/' + encodeURIComponent(store + (con ? '--console' : '')) + (id ? '/' + encodeURIComponent(String(id)) + (how ? '/' + how : '') : '')], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return true; } catch (e) { return false; } };
   const api = { has: id => PMS.installed.includes(String(id)), installed: () => PMS.installed.slice(), list,
-    request: id => { if (!store || process.platform !== 'win32') return false; try { require('child_process').spawn('explorer.exe', ['premiumstudio://pms/' + encodeURIComponent(store + (con ? '--console' : '')) + (id ? '/' + encodeURIComponent(String(id)) : '')], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return true; } catch (e) { return false; } } };
+    request: id => open(id, ''),          // Premium Games' PMS window on that part
+    install: id => open(id, 'install'),   // download it now, while playing (like Halo MCC)
+    remove: id => open(id, 'remove'),
+    // the download Premium Games is doing for this game: {id, received, total, state: download|done|error, error}
+    progress: () => { try { return JSON.parse(fs.readFileSync(path.join(PMS_DIR, '.progress.json'), 'utf8')); } catch (e) { return null; } } };
   Object.defineProperty(G, 'PMS', { value: Object.freeze(api), enumerable: false, configurable: false, writable: false });
-  log('[pms] parts in: ' + (PMS.installed.join(', ') || 'none')); }
+  log('[pms] parts in: ' + (PMS.installed.join(', ') || 'none'));
+  // a part that arrives (or goes) while the game runs is there at once: no restart. The game hears "pms:change".
+  setInterval(() => { const now = pmsScan(); if (now.join() === PMS.installed.join()) return;
+    const added = now.filter(x => !PMS.installed.includes(x)), removed = PMS.installed.filter(x => !now.includes(x));
+    PMS.installed = now; log('[pms] now: ' + (now.join(', ') || 'none'));
+    try { const e = new G.Event('pms:change'); e.added = added; e.removed = removed; G.dispatchEvent(e); } catch (e) { log(e); } }, 1000).unref(); }
 // ---- the page
 const pageFile = path.join(GAME, meta.page || 'play/index.html');
 run('page-setup', `(() => { const d = new Document(); globalThis.document = d; d.ownerDocument = null; __dom.parseDocument(${JSON.stringify(Buffer.from(readFile(pageFile) || '').toString('utf8'))}, d);

@@ -4924,7 +4924,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.35';
+const NET_VER='00.01.36';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -11302,99 +11302,11 @@ function aTick(m,dt){ const T=ZT.ally; m.hurtT=0; m.hp=9999; m.kick=Math.max(0,(
 // ---------------- the chapters ----------------
 // step types: cine · say · have · kill · go · survive · night · place · ride · give · ally · fx · boss
 const AT=(dx,dz)=>[dx,dz];
-const CHAPTERS=[
- { n:1, title:'الشرارة', date:[2998,1,1], blurb:'صبح عادي في مدينتك… لين انطلقت الصواريخ.',
-   sites:{town:{type:'town',at:AT(0,0)},camp:{type:'camp',at:AT(40,-520)},bunker:{type:'bunker',at:AT(360,-560)}},
-   steps:[
-   {t:'cine',shots:[
-     {d:7,p0:[0,40,40],p1:[0,14,18],l0:[0,0,-10],title:['الفصل الأول','الشرارة · ١ يناير ٢٩٩٨'],lines:[['news','عاجل: انهيار المفاوضات بين التحالفين… والجيوش على أهبة الاستعداد.'],['news','نؤكد لمشاهدينا الكرام أن الوضع تحت السيطرة، ولا داعي للقلق.']]},
-     {d:7,p0:[1.2,1.7,2],p1:[.6,1.6,1],l0:[0,8,-40],l1:[0,30,-80],on:()=>{ siren(true); for(let i=0;i<5;i++) setTimeout(()=>missile(new THREE.Vector3(P.x-300+i*120,P.y+40,P.z+600),new THREE.Vector3(P.x-200+i*90,P.y,P.z-1400),9),i*500); },lines:[['radio','تحذير! تحذير! رصد إطلاق صواريخ باليستية. على جميع المواطنين التوجه للملاجئ فوراً!']]},
-     {d:9,p0:[0,4,6],p1:[0,5,8],l0:[0,20,-200],at:[[2,()=>nuke(P.x-60,P.z-900,true)]],lines:[['you','…يا الله.'],['you','وش هذا؟!']]},
-     {d:6,p0:[3,1.8,-2],p1:[2,1.7,-3.5],l0:[0,1.4,-8],on:()=>allySpawn('nasser',P.x-Math.sin(P.yaw)*7,P.z-Math.cos(P.yaw)*7),lines:[['nasser','أنت! لا توقف هنا! الصاروخ الثاني جاي!'],['nasser','أنا الرقيب ناصر. في مخيم إجلاء شمال، اتبعني!']]} ]},
-   {t:'have',fam:'log',n:12,text:'اقطع ١٢ جذع للحواجز',hint:'اضرب الشجرة لين تنكسر',strikes:40,siren:1},
-   {t:'go',site:'camp',text:'اتبع ناصر لمخيم الإجلاء',strikes:30,fx:{jets:25}},
-   {t:'cine',shots:[
-     {d:6,p0:[-8,9,14],p1:[6,7,10],l0:[0,1,-4],lines:[['nasser','هذا آخر مخيم للجيش في المنطقة. عندنا أكل وسلاح… وما عندنا وقت.'],['nasser','خذ هذا المسدس. وابنِ حاجز عند المدخل الشمالي.']]},
-     {d:5,p0:[2,2.2,4],p1:[1,1.9,2.5],l0:[0,1.5,-10],on:()=>{ for(const [n,c] of [['M92 Pistol',1],['9×19 ملم',90],['خبز',6]]){ const id=MCI(n); if(id) invAdd(id,c); } try{ renderBar(); }catch(e){} toast('🎁 M92 Pistol · 9×19 ملم ×90 · خبز ×6'); }} ]},
-   {t:'place',n:40,text:'ابنِ حاجز عند المدخل: ٤٠ بلوكة'},
-   {t:'cine',shots:[
-     {d:7,p0:[0,3,6],p1:[0,2.6,3],l0:[0,1.6,-30],at:[[.5,()=>{ setTime(.74,true); }]],lines:[['radio','…هنا الذيب. هذي الأرض صارت لي. اللي معه سلاح وأكل… يسلّمه.'],['nasser','الذيب؟! قائد المرتزقة. كانوا يبيعون السلاح للطرفين… والحين يبون كل شي.'],['nasser','جهّز نفسك. جايين الليلة.']]} ]},
-   {t:'night',text:'المرتزقة يهاجمون المخيم! اصمد لين الصبح',waves:{every:24,n:2,types:['raider']},siren:1},
-   {t:'kill',n:6,zt:['raider','heavy'],waves:{every:16,n:2,types:['raider']},text:'اطرد المرتزقة من المخيم: اقتل ٦'},
-   {t:'cine',shots:[
-     {d:6,p0:[0,30,30],p1:[10,34,24],l0:[0,0,-10],on:()=>{ for(let i=0;i<4;i++) setTimeout(()=>missile(new THREE.Vector3(P.x+400,P.y+60,P.z+300),new THREE.Vector3(P.x+(Math.random()-.5)*60,P.y,P.z+(Math.random()-.5)*60),6,p=>{ try{ explode(new THREE.Vector3(p.x,groundY(p.x,p.z)??P.y,p.z),'tandem'); }catch(e){} }),i*700); },lines:[['nasser','قصف على المخيم! المخيم انتهى!'],['nasser','في ملجأ تحت الأرض شرق. اركض!']]} ]},
-   {t:'go',site:'bunker',text:'اركض للملجأ مع ناصر',strikes:12,siren:1},
-   {t:'cine',shots:[
-     {d:6,p0:[0,2,7],p1:[0,1.7,4],l0:[0,1.5,-3],on:()=>{ siren(false); },lines:[['nasser','ادخل! بسرعة!']]},
-     {d:8,p0:[0,60,80],p1:[0,90,120],l0:[0,0,-200],at:[[1.5,()=>nuke(P.x+200,P.z-1100,true)],[4,()=>nuke(P.x-500,P.z-900,false)]],lines:[['you','العالم فوقنا يحترق…'],['nasser','وهذا… بس أول يوم.']],title:['','انتهى الفصل الأول']} ]} ]},
- { n:2, title:'سنة الرماد', date:[2998,8,14], blurb:'ثمانية أشهر تحت الرماد. الأكل خلص… والمرتزقة يحكمون الأرض.',
-   sites:{ruins:{type:'ruins',at:AT(-420,-60)},radio:{type:'radio',at:AT(-480,-700)}}, weather:'fog',
-   steps:[
-   {t:'cine',shots:[
-     {d:7,p0:[0,25,25],p1:[0,12,12],l0:[0,0,-6],title:['الفصل الثاني','سنة الرماد · ١٤ أغسطس ٢٩٩٨'],lines:[['you','ثمانية أشهر… الشمس ما شفناها من يوم الانفجار.'],['nasser','الرماد ينزل مثل الثلج. والأكل خلص.']]},
-     {d:6,p0:[2.5,1.8,3],p1:[1.5,1.7,2],l0:[-1,1.5,-4],on:()=>allySpawn('nasser',P.x+2,P.z-3),lines:[['nasser','لازم نصطاد ونطبخ. وبعدها نروح للأنقاض غرب، سمعت إشارة راديو من هناك.']]} ]},
-   {t:'have',fam:'cookedMeat',n:4,text:'اصطد واطبخ ٤ قطع لحم',hint:'تحتاج فرن طبخ'},
-   {t:'go',site:'ruins',text:'روح للأنقاض غرب',fx:{jets:40}},
-   {t:'cine',shots:[{d:6,p0:[-4,6,10],p1:[4,5,8],l0:[0,2,-15],lines:[['nasser','انزل! المرتزقة ماسكين الأنقاض.'],['nasser','هذولا رجال الذيب. نظّف المكان.']]}]},
-   {t:'kill',n:8,zt:['raider','heavy'],waves:{every:15,n:3,types:['raider','raider','raider','heavy']},text:'نظّف الأنقاض: اقتل ٨ مرتزقة'},
-   {t:'cine',shots:[{d:6,p0:[3,2,4],p1:[2,1.8,3],l0:[0,1,-4],on:()=>{ for(const [n,c] of [['رافعة هيدروليكية',1],['جهاز تحكم الرافعة',1],['محرك V4 · 260 حصان',1],['كرسي',2]]){ const id=MCI(n); if(id) invAdd(id,c); } try{ renderBar(); }catch(e){} toast('🎁 رافعة · محرك V4 · كرسيين'); },lines:[['nasser','شوف! محرك ورافعة. نقدر نبني مركبة!'],['nasser','برج الراديو بعيد شمال. نوصله بسرعة لو عندنا عجلات.']]}]},
-   {t:'ride',m:500,text:'ابنِ مركبة على الرافعة وسوقها ٥٠٠ متر',hint:'حط الرافعة على الأرض وابنِ فوقها المحرك والكراسي'},
-   {t:'go',site:'radio',text:'روح لبرج الراديو'},
-   {t:'cine',shots:[{d:9,p0:[-6,12,10],p1:[-3,20,6],l0:[0,10,0],lines:[['radio','…هنا القائد فهد… مدينة الحصن الأخيرة… أي ناجي يسمعنا…'],['nasser','القائد فهد! عرفته! كان قائدي قبل الحرب!'],['fahd','ناصر؟ اسمعني زين: الذيب هاجم مختبر الأسلحة البيولوجية بالجنوب. لو انكسرت الحاويات… الله يستر.']]}]},
-   {t:'survive',sec:240,text:'عاصفة رماد ومرتزقة… احمِ البرج',strikes:30,waves:{every:26,n:2,types:['raider']}},
-   {t:'cine',shots:[{d:9,p0:[0,30,20],p1:[0,40,30],l0:[0,10,-300],at:[[2,()=>{ flashEl.style.background='#b8ff8a'; flashEl.style.transition='none'; flashEl.style.opacity=.6; void flashEl.offsetWidth; flashEl.style.transition='opacity 4s'; flashEl.style.opacity=0; setTimeout(()=>flashEl.style.background='#fff8e8',4200); burst({type:'lowpass',freq:120,q:.5,dur:4,gain:.4}); }]],lines:[['fahd','…المختبر! المختبر انفجر!'],['nasser','هذا الضوء الأخضر… هذا مو قنبلة عادية.']],title:['','انتهى الفصل الثاني']}]} ]},
- { n:3, title:'العدوى', date:[2999,6,3], blurb:'الموتى قاموا. ود. ليلى عندها الأمل الوحيد.',
-   sites:{village:{type:'village',at:AT(0,-260)},lab:{type:'lab',at:AT(120,-900)}},
-   steps:[
-   {t:'cine',shots:[
-     {d:7,p0:[0,30,26],p1:[0,14,14],l0:[0,0,-10],title:['الفصل الثالث','العدوى · ٣ يونيو ٢٩٩٩'],lines:[['nasser','من يوم المختبر… الناس اللي تموت ما تبقى ميتة.'],['nasser','في قرية قريبة فيها دكتورة. تقول إنها تعرف وش صار.']]},
-     {d:5,p0:[1,1.7,2],p1:[.8,1.6,1.5],l0:[0,1.4,-6],on:()=>allySpawn('nasser',P.x+2,P.z-2)} ]},
-   {t:'go',site:'village',text:'روح للقرية',waves:{every:30,n:2,types:['walker']}},
-   {t:'cine',shots:[
-     {d:5,p0:[2,1.2,3],p1:[1.2,.9,2],l0:[0,.4,-2],on:()=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), z=spawnZombie('walker',P.x+fx*3,(groundY(P.x+fx*3,P.z+fz*3)??P.y)+.05,P.z+fz*3); if(z) z.st='idle'; },lines:[['you','…هذا الرجال تحرّك؟']]},
-     {d:6,p0:[-3,2,4],p1:[-2,1.8,3],l0:[0,1.4,-5],on:()=>{ allySpawn('layla',P.x-3,P.z-5); const m=ALLY.layla; if(m) m.unarmed=1; },lines:[['layla','لا تقرّب منه! اضربه في الراس!'],['layla','أنا د. ليلى. كنت أشتغل في المختبر… قبل اللي صار.']]} ]},
-   {t:'kill',n:10,waves:{every:12,n:2,types:['walker','runner']},text:'احمِ القرية: اقتل ١٠ زومبي'},
-   {t:'cine',shots:[{d:9,p0:[3,2.2,4],p1:[2,1.9,2.6],l0:[-1,1.5,-4],lines:[['layla','الذيب ما هاجم المختبر عشان يدمّره… هاجمه عشان يسرق الفيروس ويبيعه.'],['layla','رجاله كسروا الحاويات وهم يهربون. هم السبب في كل هذا.'],['layla','بس في المختبر عينة أصلية. لو جبناها… أقدر أسوي لقاح.']]}]},
-   {t:'night',text:'الليلة الأولى مع الموتى… احمِ القرية',waves:{every:18,n:3,types:['walker','runner','crawler']}},
-   {t:'go',site:'lab',text:'رافق د. ليلى للمختبر',waves:{every:22,n:2,types:['walker','runner']}},
-   {t:'kill',n:8,zt:['crawler','boomer','walker','runner'],waves:{every:9,n:2,types:['crawler','boomer','walker']},text:'نظّف المختبر: اقتل ٨'},
-   {t:'cine',shots:[
-     {d:7,p0:[0,2,5],p1:[0,1.8,3],l0:[0,1.2,-6],lines:[['layla','لقيتها! العينة الأصلية… سليمة!'],['nasser','نسمع محركات… المرتزقة جايين للمختبر!']]},
-     {d:6,p0:[0,14,20],p1:[0,10,14],l0:[0,1,-10],on:()=>{ for(let i=0;i<6;i++) setTimeout(()=>{ try{ const a=Math.random()*6.28; explode(new THREE.Vector3(P.x+Math.cos(a)*18,(groundY(P.x+Math.cos(a)*18,P.z+Math.sin(a)*18)??P.y)+.5,P.z+Math.sin(a)*18),'tandem'); }catch(e){} },i*600); },lines:[['layla','فجّروا المدخل! اطلعوا!']]} ]},
-   {t:'kill',n:6,zt:['raider','heavy'],waves:{every:14,n:3,types:['raider','raider','heavy']},text:'المرتزقة يبون العينة: اقتل ٦'},
-   {t:'cine',shots:[{d:8,p0:[2,2,4],p1:[1.4,1.8,2.8],l0:[0,1.5,-6],lines:[['layla','العينة معنا. أحتاج مختبر ومكان آمن.'],['nasser','مدينة الحصن. القائد فهد ينتظرنا.']],title:['','انتهى الفصل الثالث']}]} ]},
- { n:4, title:'الحصار', date:[3000,3,21], blurb:'مدينة الحصن الأخيرة. الموتى عند الأسوار… والذيب ينتظر الفرصة.',
-   sites:{fort:{type:'wall',at:AT(0,-40),o:{r:24}}},
-   steps:[
-   {t:'cine',shots:[
-     {d:8,p0:[0,50,60],p1:[0,30,30],l0:[0,0,-40],title:['الفصل الرابع','الحصار · ٢١ مارس ٣٠٠٠'],on:()=>{ allySpawn('nasser',P.x+2,P.z-3); allySpawn('layla',P.x-2,P.z-3); if(ALLY.layla) ALLY.layla.unarmed=1; },lines:[['fahd','أهلاً بكم في الحصن. آخر مدينة فيها ناس أحياء.'],['fahd','الأسوار فيها فتحات من الشمال… والموتى يتجمعون.']]},
-     {d:6,p0:[2,2.2,4],p1:[1.5,1.9,3],l0:[0,1.5,-6],on:()=>{ allySpawn('fahd',P.x+3,P.z-5); for(const [n,c] of [['Assault Rifle',1],['5.56×45 ملم',240],['Rocket Launcher',1],['صاروخ',6]]){ const id=MCI(n); if(id) invAdd(id,c); } try{ renderBar(); }catch(e){} toast('🎁 Assault Rifle · Rocket Launcher'); },lines:[['fahd','خذ من المخزن اللي تبيه. وسكّر الفتحات قبل الليل.']]} ]},
-   {t:'go',site:'fort',text:'روح لسور الحصن',r:30},
-   {t:'have',fam:'stone',n:60,text:'اجمع ٦٠ حجر'},
-   {t:'place',n:80,text:'سكّر فتحات السور: ٨٠ بلوكة',waves:{every:30,n:2,types:['walker']}},
-   {t:'survive',sec:300,waves:{every:13,n:4,types:['walker','runner','brute']},text:'الموجة الأولى على الحصن!'},
-   {t:'cine',shots:[{d:8,p0:[0,4,8],p1:[0,3,5],l0:[0,2,-30],on:()=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), x=P.x+fx*28, z=P.z+fz*28, g=groundY(x,z); const m=spawnZombie('heavy',x,(g??P.y)+.05,z); if(m){ m.st='idle'; m.boss='tank'; const t=nameTag('الدبابة','#ff6a4a'); t.position.y=3; m.g.add(t); m.lab=t; } },lines:[['fahd','…هذا مو زومبي. هذا "الدبابة"، حارس الذيب الشخصي!'],['fahd','الذيب يستغل الموتى عشان يكسر أسوارنا. اضربه في راسه!']]}]},
-   {t:'kill',n:1,zt:['heavy'],waves:{every:20,n:2,types:['raider','walker']},text:'اقتل "الدبابة"'},
-   {t:'night',waves:{every:11,n:4,types:['walker','runner','brute','archer','raider']},text:'ليلة الحصار الكبرى'},
-   {t:'cine',shots:[
-     {d:7,p0:[3,2,4],p1:[2,1.8,2.6],l0:[0,1.3,-5],lines:[['fahd','أنا… انعضيت. لا تقربون.'],['layla','اللقاح ما يشتغل على المصابين… آسفة يا قائد.'],['fahd','ناصر… خذهم للشمال. في طيارة إجلاء أخيرة… مع أول شمس في ٣٠٠١.']]},
-     {d:6,p0:[0,20,25],p1:[0,40,40],l0:[0,0,-20],on:()=>{ allyRemove('fahd'); },lines:[['nasser','…الله يرحمك يا قائد.']],title:['','انتهى الفصل الرابع']} ]} ]},
- { n:5, title:'الطريق إلى ٣٠٠١', date:[3000,12,29], blurb:'آخر طيارة تطلع مع أول شمس في ٣٠٠١. والذيب يبي العينة.',
-   sites:{tower:{type:'radio',at:AT(80,-700)},pad:{type:'pad',at:AT(100,-680)}},
-   steps:[
-   {t:'cine',shots:[
-     {d:8,p0:[0,40,40],p1:[0,18,18],l0:[0,0,-20],title:['الفصل الخامس','الطريق إلى ٣٠٠١ · ٢٩ ديسمبر ٣٠٠٠'],on:()=>{ allySpawn('nasser',P.x+2,P.z-3); allySpawn('layla',P.x-2,P.z-3); if(ALLY.layla) ALLY.layla.unarmed=1; },lines:[['reem','هنا الطيارة ريم. الهليكوبتر الأخيرة تنزل عند البرج الشمالي فجر ١ يناير ٣٠٠١.'],['reem','بنتظركم خمس دقايق بس. بعدها أطلع.']]},
-     {d:6,p0:[2,1.9,3],p1:[1.4,1.8,2.2],l0:[0,1.5,-6],lines:[['layla','العينة لازم توصل. هي الأمل الوحيد للعالم.'],['nasser','يلا. الطريق طويل… والذيب يدري إننا جايين.']]} ]},
-   {t:'have',fam:'food',n:8,text:'جهّز ٨ أكل للطريق'},
-   {t:'go',site:'tower',text:'اطلع شمال نحو البرج',waves:{every:28,n:3,types:['walker','runner','raider']},fx:{jets:60}},
-   {t:'place',n:60,text:'حصّن منطقة الهبوط: ٦٠ بلوكة',waves:{every:35,n:2,types:['walker']}},
-   {t:'cine',shots:[{d:8,p0:[0,3,8],p1:[0,2.6,5],l0:[0,2,-30],on:()=>{ const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), x=P.x+fx*30, z=P.z+fz*30, g=groundY(x,z); const m=spawnZombie('warlord',x,(g??P.y)+.05,z); if(m){ m.st='idle'; allyDress(m,'dheeb'); } for(let i=0;i<4;i++){ const a=i*1.5; const xx=x+Math.cos(a)*4, zz=z+Math.sin(a)*4; const r=spawnZombie('raider',xx,(groundY(xx,zz)??P.y)+.05,zz); if(r) r.st='idle'; } },lines:[['dheeb','أخيراً… تقابلنا.'],['dheeb','عطوني العينة… وأخليكم تركبون الطيارة.'],['nasser','على جثتي.'],['dheeb','…كما تبي.']]}]},
-   {t:'kill',n:1,zt:['warlord'],waves:{every:18,n:2,types:['raider']},text:'اقتل الذيب'},
-   {t:'night',waves:{every:9,n:5,types:['walker','runner','brute','boomer','archer','crawler']},text:'آخر ليلة في ٣٠٠٠… اصمد لين الفجر'},
-   {t:'cine',shots:[
-     {d:8,p0:[0,3,10],p1:[0,6,14],l0:[0,15,-120],on:()=>{ setTime(.27,true); const pd=stCur().sites.pad, A=new THREE.Vector3(pd.x+300,P.y+80,pd.z-500), Bv=new THREE.Vector3(pd.x,P.y+30,pd.z), Cv=new THREE.Vector3(pd.x,(groundY(pd.x,pd.z)??P.y)+1,pd.z); heliBuild().position.copy(A); heliFly([A,Bv,Cv],8); },lines:[['reem','أشوف ناركم! نازلة!'],['you','…الشمس طلعت.']]},
-     {d:7,p0:[4,2,6],p1:[3,1.8,4],l0:[0,1.8,-6],title:['١ يناير ٣٠٠١',''],lines:[['nasser','ليلى، اركبي. العينة لازم توصل.'],['layla','وأنتم؟!'],['nasser','الموتى جايين. لو ما أحد مسكهم… الطيارة ما تطلع.']]},
-     {d:9,p0:[0,4,12],p1:[0,10,20],l0:[0,25,-60],on:()=>{ allyRemove('layla'); const g=heliBuild(), a=g.position.clone(); heliFly([a,a.clone().add(new THREE.Vector3(0,40,0)),a.clone().add(new THREE.Vector3(-200,120,-900))],9,()=>{ g.visible=false; }); },lines:[['reem','ماسكين؟! …الله يحفظكم.'],['nasser','…روحي. وخلّي العالم يرجع.'],['you','وإحنا؟'],['nasser','إحنا؟ إحنا بنبدأ من جديد.']],title:['','النهاية']} ]} ]} ];
+// ---- PMS (PREMIUM Modular System): the story mode comes as its own part (story.js: the chapters, ep01.ts: the episode).
+// Without it the menu offers to download it, and it's ready the moment it arrives: no restart (like Halo MCC).
+const CHAPTERS=[];
+function storyFill(){ const src=window.BF_STORY_SRC; if(!src||CHAPTERS.length) return !!CHAPTERS.length; try{ const arr=eval(src); CHAPTERS.length=0; for(const c of arr) CHAPTERS.push(c); return true; }catch(e){ console.warn('story',e); return false; } }
+storyFill();
 // ---------------- the step machine ----------------
 let ST=null;
 const stCur=()=>CUR&&CUR.story&&!CUR.story.end?CUR.story:null;
@@ -11478,6 +11390,46 @@ TICKS.push((pd,dt)=>storyTick(pd));
     for(const id of ['mResume','mStory','mCred','mQuit','mExit','mMore']){ const el=document.getElementById(id); if(el) el.classList.add('wide'); }
     const c=document.createElement('style'); c.textContent='#pMain .btns.mGrid{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;width:100%}#pMain .mGrid>.btn{width:100%!important;min-width:0;margin:0!important;box-sizing:border-box}#pMain .mGrid>.btn.wide{grid-column:1/-1}#pMain .mGrid>.btn[hidden]{display:none!important}'; document.head.appendChild(c); }
   b.addEventListener('click',()=>{ stRenderList(); show('#pStory'); }); }
+// ---- PMS: the two modes are parts of their own — طور القصة ("story") and طور اللعب, the open world ("world"). Pick one that
+// isn't downloaded yet: a panel offers it, Premium Games downloads it while the game stays open, and the moment it's in, the
+// mode opens (no restart, like Halo MCC). On the site, or a build without parts, everything is there.
+{ const MODES={ story:{ name:'طور القصة', btns:['mStory'], desc:'خمسة فصول من ١ يناير ٢٩٩٨ إلى ١ يناير ٣٠٠١، مع الحلقة الأولى.' },
+    world:{ name:'طور اللعب · العالم المفتوح', btns:['mPlay','mNet'], desc:'عوالمك، اللعب عبر الشبكة، والأرض الحقيقية كاملة.' } };
+  const part=id=>{ try{ return window.PMS?window.PMS.list().find(x=>x.id===id):null; }catch(e){ return null; } };
+  const have=id=>{ const m=part(id); return !m||!!m.installed||window.PMS.has(id); };
+  const mb=b=>b>=1e9?(b/1e9).toFixed(1)+' جيجا':Math.max(1,Math.round(b/1e6))+' ميجا';
+  // what a part brings, the moment it arrives
+  function arrive(id){ if(id==='story'){ const go=()=>{ if(storyFill()){ try{ STORY_BASE.length=0; CHAPTERS.forEach(c=>STORY_BASE.push(c)); storyApply(); }catch(e){} try{ CART.url='ep01.ts'; }catch(e){} } };
+      if(window.BF_STORY_SRC) go(); else { const sc=document.createElement('script'); sc.src='story.js'; sc.onload=go; document.head.appendChild(sc); } }
+    if(id==='world'&&!(window.TV_ASSETS||{}).earth){ const old=[...document.querySelectorAll('script[src]')].find(x=>/earth-[0-9a-f]+\.js/.test(x.getAttribute('src'))); if(old){ const sc=document.createElement('script'); sc.src=old.getAttribute('src'); sc.onload=()=>{ EBITS=null; }; document.head.appendChild(sc); } } }
+  const gate=document.createElement('div'); gate.id='pmsGate'; gate.hidden=true; document.body.appendChild(gate);
+  const css=document.createElement('style'); css.textContent=`#pmsGate{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:rgba(4,6,10,.78);backdrop-filter:blur(4px)}
+#pmsGate .pg{width:min(520px,92vw);background:#0e131d;border:1px solid #2a3243;padding:26px;display:flex;flex-direction:column;gap:12px;direction:rtl;font-family:inherit;color:#eef2f8}
+#pmsGate small.k{color:#ffcf4a;letter-spacing:.14em;font-size:11px}#pmsGate h3{margin:0;font-size:22px}#pmsGate p{margin:0;color:#9aa6bb;line-height:1.6}
+#pmsGate .bar{height:8px;background:#1a2233;overflow:hidden}#pmsGate .bar i{display:block;height:100%;width:0;background:#ffcf4a;transition:width .25s}
+#pmsGate .st{font-size:13px;color:#cfd7e6;min-height:18px}#pmsGate .row{display:flex;gap:10px;justify-content:flex-start}
+.pmsNeed::after{content:'⬇';margin-inline-start:8px;font-size:.85em;opacity:.8}`; document.head.appendChild(css);
+  let want=null, poll=0;
+  function mark(){ for(const [id,m] of Object.entries(MODES)) for(const b of m.btns){ const el=document.getElementById(b); if(el) el.classList.toggle('pmsNeed',!have(id)); } }
+  function close(){ gate.hidden=true; want=null; clearInterval(poll); }
+  function open(id,go){ const m=MODES[id], p=part(id)||{}; want={id,go};
+    gate.innerHTML=`<div class="pg"><small class="k">PREMIUM MODULAR SYSTEM</small><h3>${m.name}</h3><p>${m.desc}</p><p>هذا الطور جزء لحاله وما نزل للحين${p.size?': <b style="color:#eef2f8">'+mb(p.size)+'</b>':''}. حمّله الحين وكمّل لعب، وأول ما يخلص يفتح لك على طول بدون ما تقفل اللعبة.</p>
+      <div class="bar"><i></i></div><div class="st"></div><div class="row"><button class="btn pri" data-g="dl">تحميل</button><button class="btn" data-g="x">رجوع</button></div></div>`;
+    gate.hidden=false;
+    gate.querySelector('[data-g="x"]').onclick=close;
+    gate.querySelector('[data-g="dl"]').onclick=e=>{ const ok=window.PMS.install(id); e.currentTarget.disabled=true; gate.querySelector('.st').textContent=ok?'Premium Games يحمّله…':'شغّل اللعبة من Premium Games عشان تحمّل هذا الطور'; };
+    clearInterval(poll); poll=setInterval(()=>{ if(!want) return; const pr=window.PMS.progress&&window.PMS.progress();
+      if(pr&&pr.id===want.id){ const i=gate.querySelector('.bar i'), stx=gate.querySelector('.st'); if(pr.total) i.style.width=Math.min(100,pr.received/pr.total*100)+'%';
+        if(pr.state==='download') stx.textContent='يتحمّل… '+mb(pr.received||0)+' من '+mb(pr.total||0);
+        else if(pr.state==='error') { stx.textContent='ما اكتمل التحميل: '+(pr.error||'جرّب مرة ثانية'); gate.querySelector('[data-g="dl"]').disabled=false; }
+        else if(pr.state==='done') { i.style.width='100%'; stx.textContent='يجهّز…'; } } },300); }
+  addEventListener('pms:change',e=>{ for(const id of (e.added||[])) arrive(id); mark();
+    if(want&&have(want.id)){ const w=want; gate.querySelector('.bar i').style.width='100%'; gate.querySelector('.st').textContent='✓ جاهز'; toast('✓ '+MODES[w.id].name+' جاهز'); setTimeout(()=>{ close(); if(w.go) w.go(); },700); } });
+  // a mode's button pressed without its part: the panel instead (before the button's own action)
+  document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('button'); if(!b||!window.PMS) return;
+    for(const [id,m] of Object.entries(MODES)) if(m.btns.includes(b.id)&&!have(id)){ e.stopImmediatePropagation(); e.preventDefault(); open(id,()=>b.click()); return; } },true);
+  setTimeout(mark,0); setInterval(mark,3000);
+  window.__pmsGate={open,close,have,arrive}; }
 { const base=boardSpec; boardSpec=function(id){ if(id==='#pMain'){ const W=innerWidth,H=innerHeight, pw=Math.max(W*0.25,270)*1.12; return {stop:'top',w:pw,h:H,cx:pw/2,cy:H/2}; } if(id==='#pStory'){ const W=innerWidth,H=innerHeight; return {stop:'dirt',w:Math.min(820,W-30),h:H,cx:W/2,cy:H/2}; } return base(id); }; }
 
 // ---------------- main menu: a square promo board above the options, options pushed to the bottom ----------------
@@ -11519,7 +11471,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // ---------------- the cartoon «THE LAST LAUGH» (episode 1) in the menu's top-left square: it plays there quietly; click it (or
 // anything up there) and it comes to the middle of the screen, big, with its sound — the menu music and sounds go quiet.
 // MPEG-1 (JSMpeg) so it plays the same in a browser and in the game's own engine; streamed from the site, not in the download.
-var CART={p:null,big:false,paused:false,ready:false,url:(()=>{ try{ const o=localStorage.getItem('bf-cart-url'); if(o) return o; }catch(e){} try{ if(window.PMS&&window.PMS.has('cinema')) return 'ep01.ts'; }catch(e){} return 'https://premiumstudiogames.github.io/media/blockfall/ep01.ts'; })(),   // PMS: the cinema part installed → from the disk, else streamed   // (the site is the docs folder: the old games/ path was a 404)
+var CART={p:null,big:false,paused:false,ready:false,url:(()=>{ try{ const o=localStorage.getItem('bf-cart-url'); if(o) return o; }catch(e){} try{ if(window.PMS&&window.PMS.has('story')) return 'ep01.ts'; }catch(e){} return 'https://premiumstudiogames.github.io/media/blockfall/ep01.ts'; })(),   // PMS: the cinema part installed → from the disk, else streamed   // (the site is the docs folder: the old games/ path was a 404)
   title:'الضحكة الأخيرة · الحلقة 1'};
 function cartBox(){ return document.getElementById('adBox'); }
 // where the small one sits: in the promo square when the menu has room for it, otherwise a card at the top left of the view

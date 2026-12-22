@@ -215,6 +215,23 @@ app.whenReady().then(async () => {
     const bfRun = async () => Object.keys(await call('ps:getRunning')).find(k => k.startsWith('blockfall'));
     ok('BLOCKFALL started directly goes through Premium Studio', await waitFor(bfRun, 90000), await bfRun());
     const k = await bfRun(); if (k) { await call('ps:stop', k); await waitFor(async () => !(await bfRun()), 40000); }
+    // ---- game mode: while a game is in front the store page sleeps (closed), Premium Games' priority goes down; it comes back
+    {
+      const T = global.__psTest; T.GM.test = true; const before = T.mainWin(); if (before && !before.isDestroyed()) before.hide();   // the player is in the game, not looking at the store
+      T.markRunning('gm-e2e'); const tg = Date.now();
+      const slept = await waitFor(() => !T.mainWin() && T.GM.asleep, 60000);
+      let pri = null; try { pri = os.getPriority(process.pid); } catch (e) {}
+      ok('game mode: the store page sleeps while a game is in front', slept, Math.round((Date.now() - tg) / 1000) + 's');
+      ok('game mode: Premium Games works below the game', pri === os.constants.priority.PRIORITY_BELOW_NORMAL, pri);
+      T.GM.wasVisible = true;   // (it was open before the game)
+      T.markStopped('gm-e2e');
+      const back = await waitFor(() => { const w = T.mainWin(); return w && !w.isDestroyed() && !T.GM.asleep; }, 20000);
+      ok('game mode: the store comes back when the game closes', back);
+      await waitFor(() => { const w = T.mainWin(); return w && !w.webContents.isLoading(); }, 20000); await sleep(3000);
+      await T.gameModeTick(); let pri2 = null; try { pri2 = os.getPriority(process.pid); } catch (e) {}
+      ok('game mode: normal priority again', pri2 === os.constants.priority.PRIORITY_NORMAL, pri2);
+      T.GM.test = false;
+    }
     // ---- PMS (PREMIUM Modular System): a game's parts installed, updated and removed apart; the window (PC + console)
     {
       const T = global.__psTest, http = require('http'), zlib = require('zlib'), crypto = require('crypto');
