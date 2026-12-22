@@ -28,13 +28,15 @@
 // self-tests: if the editor stops moving for 60 s, where its main thread is (function, file, line) goes to stderr and the
 // progress file, and it ends - a test machine has no one to look
 static std::atomic<int> g_beat{0}; static std::string g_watchFile;
+// how long a frame may take before the watchdog speaks: 60 s, or PGE_WATCHDOG_S (CI's software GL can take minutes for a first big shader)
+static int g_watchS = [] { const char* e = std::getenv("PGE_WATCHDOG_S"); int v = e ? std::atoi(e) : 0; return v >= 10 ? v : 60; }();
 static void watchdog(HANDLE mainThread) {
   int last = -1; int still = 0;
-  while (true) { Sleep(1000); int b = g_beat.load(); if (b != last) { last = b; still = 0; continue; } if (++still < 60) continue;
+  while (true) { Sleep(1000); int b = g_beat.load(); if (b != last) { last = b; still = 0; continue; } if (++still < g_watchS) continue;
     SuspendThread(mainThread); CONTEXT c{}; c.ContextFlags = CONTEXT_FULL; GetThreadContext(mainThread, &c);
     HANDLE proc = GetCurrentProcess(); SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME); SymInitialize(proc, nullptr, TRUE);
     STACKFRAME64 f{}; f.AddrPC.Offset = c.Rip; f.AddrPC.Mode = AddrModeFlat; f.AddrFrame.Offset = c.Rbp; f.AddrFrame.Mode = AddrModeFlat; f.AddrStack.Offset = c.Rsp; f.AddrStack.Mode = AddrModeFlat;
-    std::string out = "THE EDITOR STOPPED (no frame for 60 s). Main thread:\n";
+    std::string out = "THE EDITOR STOPPED (no frame for " + std::to_string(g_watchS) + " s). Main thread:\n";
     for (int i = 0; i < 48 && StackWalk64(IMAGE_FILE_MACHINE_AMD64, proc, mainThread, &f, &c, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr); i++) {
       char buf[sizeof(SYMBOL_INFO) + 256]; SYMBOL_INFO* sym = (SYMBOL_INFO*)buf; sym->SizeOfStruct = sizeof(SYMBOL_INFO); sym->MaxNameLen = 255; DWORD64 d = 0;
       std::string name = SymFromAddr(proc, f.AddrPC.Offset, &d, sym) ? sym->Name : "?"; IMAGEHLP_LINE64 ln{}; ln.SizeOfStruct = sizeof ln; DWORD dl = 0;
