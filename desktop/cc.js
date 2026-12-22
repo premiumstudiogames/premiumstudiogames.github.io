@@ -21,6 +21,7 @@ const I = {
   exit: '<svg viewBox="0 0 24 24"><path d="M10 4H5v16h5"/><path d="M14 8l4 4-4 4M18 12H9"/></svg>'
 };
 I.notes = I.bell;
+I.pms = '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v8M13 17h8"/></svg>';
 let D = null, panel = '', confirm = null, kind = 'xbox';
 const G = b => kind === 'ps' ? `<kbd class="p${b}">${{ a: '✕', b: '○' }[b]}</kbd>` : `<kbd class="x${b}">${b.toUpperCase()}</kbd>`;
 const mins = since => Math.max(1, Math.round((Date.now() - since) / 60000));
@@ -35,6 +36,7 @@ function cards() {
       <span class="ic">${I.pad}</span><span class="cap"><small>${playing(D.since)} · ${G('a')} العودة إلى اللعبة</small><b>${esc(D.name)}</b></span></button>
     ${t.all ? `<button class="c" data-a="page" data-v="trophies"><span class="ic">${I.trophy}</span><span class="cap"><small>الجوائز</small><b class="num">${t.got}/${t.all} · ${p}%</b>
       <span class="bar"><i style="width:${p}%"></i></span><span class="tros">${['platinum', 'gold', 'silver', 'bronze'].map(k => `<span class="tro"><i class="t-${k}"></i><span class="num">${(t.list || []).filter(x => x.got && x.tier === k).length}</span></span>`).join('')}</span></span></button>` : ''}
+    ${D.pms ? `<button class="c" data-a="pms"><span class="ic">${I.pms}</span><span class="cap"><small>PREMIUM Modular System</small><b>المحتوى (PMS)</b><small>أضف أو احذف أجزاء اللعبة</small></span></button>` : ''}
     <button class="c" data-a="shot"><span class="ic">${I.shot}</span><span class="cap"><small>التقاط</small><b>لقطة شاشة</b><small>F12</small></span></button>
     <button class="c" data-a="rec"><span class="ic">${I.clip}</span><span class="cap"><small>${D.recording ? '<span class="rec"><i></i> يسجّل الحين</span>' : 'التقاط'}</small><b>${D.recording ? 'أوقف التسجيل' : 'سجّل مقطع'}</b><small>F9</small></span></button>
     ${n ? `<button class="c" data-a="panel" data-v="notes"><span class="ic">${I.bell}</span><span class="cap"><small>آخر إشعار</small><b>${esc(n.t)}</b></span></button>` : ''}`;
@@ -86,6 +88,7 @@ const ASK = { stop: () => ({ title: 'إغلاق اللعبة؟', text: D.name + 
 async function act(el) {
   const a = el.dataset.a, v = el.dataset.v; beep(760, .08);
   if (a === 'close') return CC.act('close');
+  if (a === 'pms') return CC.act('pms');
   if (a === 'home') return CC.act('home');
   if (a === 'page') return CC.act('home', v);
   if (a === 'switch') return CC.act('switch', v);

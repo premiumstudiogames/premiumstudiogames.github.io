@@ -675,7 +675,7 @@ function ovHTML(d) {
   .a{padding:12px;background:#1a2232;border:1px solid #2c3446;opacity:.35;color:#c98a55}.a.t-silver{color:#cfd6e0}.a.t-gold{color:#f2c94c}.a.t-platinum{color:#a9e4ff}.a b{color:inherit}.a.got{opacity:1;border-color:#6b5512}.a b span{color:#eef2f8}.a b{display:block;font-size:14px}.a small{font-size:12px;color:#9aa4b8}
   footer{padding:14px;text-align:center;color:#8c96aa;font-size:14px}
   </style></head><body><header><img class="ps" src="${LOGO_URI()}" alt="PREMIUM GAMES" style="height:22px;width:auto;border:0;padding:0;background:none;vertical-align:middle"><h1>${esc(d.name)}</h1><span class="t">تلعب من ${d.mins} دقيقة · ${esc(d.clock)}</span></header>
-  <main><div class="card"><h2>اختصارات</h2><a href="#shot">📸 لقطة شاشة (F12)</a><a href="#rec">🎬 سجّل مقطع (F9)</a><a href="#shots">🖼 لقطاتي</a><a href="#friends">👥 الأصدقاء والدردشة</a><a href="#back">↩ ارجع للعبة</a><a class="red" href="#close">■ إغلاق اللعبة</a></div>
+  <main><div class="card"><h2>اختصارات</h2><a href="#shot">📸 لقطة شاشة (F12)</a><a href="#rec">🎬 سجّل مقطع (F9)</a><a href="#shots">🖼 لقطاتي</a>${d.pms ? '<a href="#pms">🧩 المحتوى (PMS)</a>' : ''}<a href="#friends">👥 الأصدقاء والدردشة</a><a href="#back">↩ ارجع للعبة</a><a class="red" href="#close">■ إغلاق اللعبة</a></div>
   <div class="card"><h2>التروفيات ${all.length ? `(${[...got].filter(id => d.defs[id]).length}/${all.length})` : ''}</h2>${all.length ? `<div class="ach">${all.map(([id, v], i) => [id, v, i]).sort((a, b) => (got.has(b[0]) - got.has(a[0])) || ((O[a[1].tier] ?? 3) - (O[b[1].tier] ?? 3)) || a[2] - b[2]).map(([id, v]) => `<div class="a${got.has(id) ? ' got' : ''} t-${O[v.tier] != null ? v.tier : 'bronze'}"><b>${CUP} ${esc(v.name)}</b><small>${esc(v.desc || '')}</small></div>`).join('')}</div>` : '<p class="t">هذي اللعبة ما فيها تروفيات للحين.</p>'}</div></main>
   <footer>Shift+Tab أو Esc يرجعك للعبة</footer></body></html>`;
 }
@@ -689,7 +689,7 @@ async function toggleOverlay(key) {
   const got = await achievementsFor(r.game);
   ovWin = new BrowserWindow({ ...b, frame: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, show: false, parent: w && !w.isDestroyed() ? w : undefined, webPreferences: { sandbox: true, contextIsolation: true } });
   ovWin.setAlwaysOnTop(true, 'screen-saver');
-  ovWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(ovHTML({ name: r.name, mins: Math.floor((Date.now() - r.since) / 60000), clock: new Date().toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' }), defs, got })));
+  ovWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(ovHTML({ pms: fs.existsSync(path.join(pmsDir(key), 'catalog.json')), name: r.name, mins: Math.floor((Date.now() - r.since) / 60000), clock: new Date().toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' }), defs, got })));
   ovWin.once('ready-to-show', () => { if (ovWin) { ovWin.show(); ovWin.focus(); } });
   ovWin.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && (i.key === 'Escape' || (i.key === 'Tab' && i.shift))) { e.preventDefault(); closeOverlay(); } });
   ovWin.webContents.on('did-navigate-in-page', async (e, url) => {
@@ -698,6 +698,7 @@ async function toggleOverlay(key) {
     else if (h === 'rec') { closeOverlay(); setTimeout(() => toggleRecord(k), 250); }
     else if (h === 'shots') { closeOverlay(); shell.openPath(path.join(SHOTS(), gameFolder(k))).catch(() => {}); }
     else if (h === 'friends') { closeOverlay(); createMain('friends'); }
+    else if (h === 'pms') { closeOverlay(); setTimeout(() => openPms(k, { mode: 'manage' }), 200); }
     else if (h === 'close') { closeOverlay(); stopGame(k); }
     else if (h === 'back') closeOverlay();
   });
@@ -850,7 +851,7 @@ async function ccData(key) {
   let con = null;   // notifications, friends and profile come from the console screen
   try { if (mainWin && !mainWin.isDestroyed()) con = await Promise.race([mainWin.webContents.executeJavaScript('window.__bpCC ? window.__bpCC() : null'), new Promise(res => setTimeout(() => res(null), 1200))]); } catch (e) {}
   const games = [...running].filter(([k]) => isCon(k) === isCon(key)).map(([k, v]) => ({ key: k, name: v.name || k, cover: coverOf(v.game), since: v.since }));
-  return { key, name: r.name || g.name || key, game: r.game, cover: coverOf(r.game), since: r.since || Date.now(),
+  return { key, pms: fs.existsSync(path.join(pmsDir(key), 'catalog.json')), name: r.name || g.name || key, game: r.game, cover: coverOf(r.game), since: r.since || Date.now(),
     trophies: { all: Object.keys(defs).length, got: got.filter(id => defs[id]).length, list: Object.entries(defs).map(([id, v]) => ({ name: v.name, tier: v.tier || 'bronze', got: got.includes(id) })).sort((a, b) => b.got - a.got).slice(0, 6) },
     running: games, muted: w ? w.webContents.isAudioMuted() : false, canMute: !!w, recording: recLive && recKey === key, con: con || {} };
 }
@@ -879,6 +880,7 @@ ipcMain.handle('cc:act', guard(async (what, arg) => {
   if (what === 'home') { ccWin && ccWin.destroy(); ccWin = null; consoleHome(k, typeof arg === 'string' ? arg : ''); return true; }
   if (what === 'switch') { ccWin && ccWin.destroy(); ccWin = null; if (arg === 'home') consoleHome(k); else if (running.has(arg)) focusGame(arg); return true; }
   if (what === 'stop') { ccWin && ccWin.destroy(); ccWin = null; consoleHome(k); stopGame(k); return true; }
+  if (what === 'pms') { closeCC(); setTimeout(() => openPms(k, { mode: 'manage' }), 200); return true; }
   if (what === 'shot') { closeCC(); setTimeout(() => screenshot(k), 300); return true; }
   if (what === 'rec') { closeCC(); setTimeout(() => toggleRecord(k), 300); return true; }
   if (what === 'mute') { if (w) w.webContents.setAudioMuted(!w.webContents.isAudioMuted()); return w ? w.webContents.isAudioMuted() : false; }
@@ -1312,6 +1314,109 @@ function prepareUpdate(id, m, j) {
     } catch (e) { sendProg({ id, phase: 'clear' }); throw e; }
   })().finally(() => PREP.delete(id));
   PREP.set(id, p); return p; }
+/* ---------------- PMS (PREMIUM Modular System) ----------------
+   Like Halo MCC / Call of Duty HQ: a game made with Premium Engine can come in parts. Its version.json lists them
+   ("pms": [{ id, name, desc, file, sha256, size, unpacked, default, required, url }]; the console version has its own in
+   console.pms). The game itself installs as before; each part chosen goes into <game>\PMS\<id>\ (its files at their own
+   places, checked with its sha256), and can be added or removed later without installing the game again. Updates bring
+   the parts that are in. The game reads them (runtime: window.PMS) and opens this window with premiumstudio://pms/<key>/<part>.
+   On the console the same window works with the controller. */
+const pmsBad = x => !x || typeof x !== 'object' || !/^[a-z0-9-]{1,32}$/.test(x.id || '') || !x.file || /[\\/]|\.\./.test(x.file) || !/^[0-9a-f]{64}$/.test(x.sha256 || '') || (x.url && !/^https:\/\//.test(x.url));
+const pmsOf = pick => (Array.isArray(pick && pick.pms) ? pick.pms : []).filter(x => !pmsBad(x));
+const pmsDir = key => path.join(gameDir(key), 'PMS');
+function pmsHave(key) { const out = {}; let ds = []; try { ds = fs.readdirSync(pmsDir(key), { withFileTypes: true }); } catch (e) {}
+  for (const d of ds) if (d.isDirectory() && /^[a-z0-9-]{1,32}$/.test(d.name)) { try { out[d.name] = JSON.parse(fs.readFileSync(path.join(pmsDir(key), d.name, 'pms.json'), 'utf8')).sha256 || ''; } catch (e) {} }
+  return out; }
+async function pmsPick(key) {   // the game's parts for this system (PC or console)
+  const info = keyInfo(key), man = await fetchManifest(), m = man.games && man.games[info.game]; if (!m || m.type !== 'pge') return null;
+  const j = await fetchJSON(m.dist + 'version.json'), pick = isCon(key) && j.console ? j.console : j; return { m, j, pick, mods: pmsOf(pick) }; }
+function pmsCatalog(key, mods) { try { fs.mkdirSync(pmsDir(key), { recursive: true });
+  fs.writeFileSync(path.join(pmsDir(key), 'catalog.json'), JSON.stringify({ modules: mods.map(x => ({ id: x.id, name: x.name || x.id, desc: x.desc || '', size: +x.unpacked || +x.size || 0, required: !!x.required, default: x.default !== false })) }, null, 1)); } catch (e) {} }
+// makes <game>\PMS hold exactly the parts in `want` (and the required ones), at the version's files
+async function pmsSync(key, m, mods, want, tick) {
+  const dir = pmsDir(key); await fsp.mkdir(dir, { recursive: true }); const have = pmsHave(key);
+  for (const x of mods) {
+    const on = x.required || want.has(x.id), d = path.join(dir, x.id);
+    if (!on) { if (fs.existsSync(d)) await fsp.rm(d, { recursive: true, force: true, maxRetries: 10 }); continue; }
+    if (have[x.id] === x.sha256 && fs.existsSync(path.join(d, 'pms.json'))) continue;
+    const tmpZip = path.join(app.getPath('temp'), `ps-${key}-pms-${x.id}-${Date.now()}.zip`), stg = d + '.tmp';
+    try {
+      await download(x.url || (m.dist + encodeURIComponent(x.file) + '?v=' + x.sha256.slice(0, 16)), tick, tmpZip);
+      const h = crypto.createHash('sha256'); await new Promise((res, rej) => fs.createReadStream(tmpZip).on('data', b => h.update(b)).on('end', res).on('error', rej));
+      if (h.digest('hex') !== x.sha256) throw new Error('جزء «' + (x.name || x.id) + '» وصل ناقص، جرّب مرة ثانية');
+      await fsp.rm(stg, { recursive: true, force: true }); await require('extract-zip')(tmpZip, { dir: stg });
+      let info = {}; try { info = JSON.parse(await fsp.readFile(path.join(stg, 'pms.json'), 'utf8')); } catch (e) {}
+      await fsp.writeFile(path.join(stg, 'pms.json'), JSON.stringify(Object.assign(info, { id: x.id, name: x.name || info.name || x.id, sha256: x.sha256, at: Date.now() }), null, 1));
+      await fsp.rm(d, { recursive: true, force: true, maxRetries: 10 }); await fsp.rename(stg, d);
+    } finally { await fsp.rm(tmpZip, { force: true }).catch(() => {}); await fsp.rm(stg, { recursive: true, force: true }).catch(() => {}); }
+  }
+  for (const k of Object.keys(have)) if (!mods.some(x => x.id === k)) await fsp.rm(path.join(dir, k), { recursive: true, force: true }).catch(() => {});   // parts the game doesn't have any more
+  pmsCatalog(key, mods);
+  return pmsHave(key); }
+const pmsToGet = (key, mods, want) => { const have = pmsHave(key); return mods.filter(x => (x.required || want.has(x.id)) && have[x.id] !== x.sha256); };
+// add / remove parts of an installed game (a running game is closed first, and started again after)
+async function pmsApply(key, ids, onProg) {
+  if (!readReg()[key]) throw new Error('اللعبة مو مثبتة');
+  if (busy.has(key)) throw new Error('اللعبة تتثبت أو تتحدث الحين، جرّب بعد شوي');
+  const r = await pmsPick(key); if (!r) throw new Error('هذي اللعبة ما فيها PMS');
+  const want = new Set((ids || []).filter(id => r.mods.some(x => x.id === id)));
+  const wasOn = running.has(key) || pgeAdopted.has(key);
+  if (wasOn) { onProg && onProg({ text: 'تنقفل اللعبة…' }); await stopGame(key).catch(() => {}); const t0 = Date.now(); while ((running.has(key) || pgeAdopted.has(key)) && Date.now() - t0 < 30000) await new Promise(res => setTimeout(res, 400)); }
+  busy.add(key);
+  try {
+    let received = 0, last = 0; const total = pmsToGet(key, r.mods, want).reduce((a, x) => a + (+x.size || 0), 0);
+    const tick = n => { received += n; const now = Date.now(); if (now - last > 150) { last = now; const p = { id: key, phase: 'download', received, total: total || received }; sendProg(p); onProg && onProg(Object.assign({ text: 'ينزل… ' + Math.round(received / 1e6) + ' / ' + Math.round((total || received) / 1e6) + ' MB' }, p)); } };
+    if (total) sendProg({ id: key, phase: 'download', received: 0, total });
+    const have = await pmsSync(key, r.m, r.mods, want, tick);
+    const reg = readReg(); if (reg[key]) { reg[key].pms = have; reg[key].size = await dirSize(gameDir(key)); await writeReg(reg); }
+    sendProg({ id: key, phase: 'clear' }); send('ps:installed-changed', {});
+    flash('PMS: ' + ((reg[key] || {}).name || key) + ' · تم');
+  } catch (e) { sendProg({ id: key, phase: 'clear' }); throw e; } finally { busy.delete(key); }
+  if (wasOn) launchWithUpdate(key).catch(() => {});
+  return true; }
+// the window
+let pmsWin = null, pmsCtx = null;
+function openPms(key, opt) {
+  opt = opt || {};
+  if (pmsWin && !pmsWin.isDestroyed()) { if (pmsCtx && pmsCtx.key === key) { pmsWin.show(); pmsWin.focus(); return pmsCtx.done; } pmsWin.destroy(); }
+  let resolve; const done = new Promise(r => { resolve = r; });
+  pmsCtx = { key, mode: opt.mode === 'install' ? 'install' : 'manage', focus: opt.focus || '', resolve, done, pick: opt.pick || null };
+  const { screen } = require('electron'), con = isCon(key) || consoleOn, gw = gameWindowOf(key);
+  const wa = screen.getPrimaryDisplay().workArea, b = con ? (gw ? gw.getBounds() : screen.getPrimaryDisplay().bounds) : { width: Math.min(760, wa.width), height: Math.min(600, wa.height) };
+  pmsWin = new BrowserWindow({ ...b, center: !con, frame: false, resizable: false, show: false, backgroundColor: con ? '#05080e' : '#0b0e15', title: 'PREMIUM Modular System', icon: ICON,
+    alwaysOnTop: con || !!running.size, skipTaskbar: false, fullscreen: con && !gw,
+    webPreferences: { preload: path.join(__dirname, 'pms-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false } });
+  if (con || running.size) pmsWin.setAlwaysOnTop(true, 'screen-saver');
+  pmsWin.setMenu(null);
+  pmsWin.loadFile(path.join(__dirname, 'pms.html'));
+  pmsWin.once('ready-to-show', () => { if (pmsWin && !pmsWin.isDestroyed()) { pmsWin.show(); pmsWin.focus(); } });
+  pmsWin.on('closed', () => { pmsWin = null; if (pmsCtx && pmsCtx.resolve === resolve) { pmsCtx = null; resolve(null); } });
+  return done; }
+function pmsClose(result) { const c = pmsCtx; pmsCtx = null; if (pmsWin && !pmsWin.isDestroyed()) pmsWin.destroy(); pmsWin = null; if (c) c.resolve(result); }
+ipcMain.handle('pms:data', async e => {
+  const c = pmsCtx; if (!c || !pmsWin || e.sender !== pmsWin.webContents) return null;
+  const r = c.pick || await pmsPick(c.key).catch(() => null); if (!r) return null;
+  const g = readReg()[c.key] || {}, have = pmsHave(c.key);
+  let free = 0; try { const st = await fsp.statfs(path.dirname(gameDir(c.key)).split(path.sep).slice(0, 1).join(path.sep) + path.sep); free = st.bavail * st.bsize; } catch (e) {}
+  const mods = r.mods.map(x => ({ id: x.id, name: x.name || x.id, desc: x.desc || '', size: +x.size || 0, unpacked: +x.unpacked || 0, required: !!x.required, default: x.default !== false, installed: !!have[x.id] }));
+  return { key: c.key, mode: c.mode, focus: c.focus, name: g.name || (r.m && r.m.name) || c.key, version: g.version || r.j.version || '', console: isCon(c.key) || consoleOn,
+    running: running.has(c.key) || pgeAdopted.has(c.key), base: +g.size ? Math.max(0, +g.size - mods.filter(x => x.installed).reduce((a, x) => a + (x.unpacked || x.size), 0)) : (+r.pick.unpacked || Math.round((+r.pick.size || 0) * 1.15)), baseDl: +r.pick.size || 0, free, modules: mods };
+});
+ipcMain.handle('pms:act', async (e, what, ids) => {
+  const c = pmsCtx; if (!c || !pmsWin || e.sender !== pmsWin.webContents) return false;
+  if (what === 'cancel') { pmsClose(null); return true; }
+  const list = Array.isArray(ids) ? ids.filter(id => typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id)).slice(0, 64) : [];
+  if (what === 'choose' && c.mode === 'install') { pmsClose(list); return true; }
+  if (what === 'apply' && c.mode === 'manage') {
+    const send2 = p => { if (pmsWin && !pmsWin.isDestroyed()) pmsWin.webContents.send('pms:prog', p); };
+    await pmsApply(c.key, list, send2); pmsClose(true); return true; }
+  throw new Error('bad action');
+});
+ipcMain.handle('pms:open', guard(async (id, part) => { const key = fromPage(id); if (!readReg()[key]) throw new Error('اللعبة مو مثبتة'); openPms(key, { mode: 'manage', focus: typeof part === 'string' ? part : '' }); return true; }));
+ipcMain.handle('pms:status', guard(async id => { const key = fromPage(id); const g = readReg()[key]; if (!g || g.type !== 'pge') return null;
+  let cat = []; try { cat = JSON.parse(fs.readFileSync(path.join(pmsDir(key), 'catalog.json'), 'utf8')).modules || []; } catch (e) {}
+  const have = pmsHave(key); return { modules: cat.map(x => Object.assign({}, x, { installed: !!have[x.id] })) }; }));
+global.__psTest = Object.assign(global.__psTest || {}, { pmsHave, pmsSync, pmsDir, pmsApply, pmsPick, openPms, pmsWin: () => pmsWin, pmsClose });
 async function install(id, opts) {
   opts = opts || {}; id = bfKey(id);
   if (!validId(id)) throw new Error('لعبة غير معروفة');
@@ -1326,7 +1431,7 @@ async function install(id, opts) {
     const edition = info.edition;
     let received = 0, last = 0, total = 0;
     const tick = n => { received += n; const now = Date.now(); if (now - last > 150) { last = now; sendProg({ id, phase: 'download', received, total: total || received }); } };
-    let entry = m.entry, version;
+    let entry = m.entry, version, pmsNow;
 
     const V = m.type === 'bf-launcher' ? bfv(info.game) : null;
     if (m.type === 'bf-launcher' && fs.existsSync(V.exe) && !readReg()[id] && !opts.force) {
@@ -1402,8 +1507,18 @@ async function install(id, opts) {
         pgeAdopt(id, pick.exe); sendProg({ id, phase: 'clear' }); flash(`تحديث ${m.name} ${version} نزل · يتثبت أول ما تقفل اللعبة`); return; }
       const old = pgeProcs.get(id); if (old) await stopGame(id).catch(() => {});
       await stopPgeServer(info.game);   // a server of this game running in the background holds its files: it saves and stops first
+      // PMS: the parts already in stay through the new version (only the ones that changed come again)
+      const oldPms = pmsDir(id); if (fs.existsSync(oldPms) && !fs.existsSync(path.join(stage, 'PMS'))) await fsp.rename(oldPms, path.join(stage, 'PMS')).catch(() => {});
       await swapDir(stage, gameDir(id)); stage = null;
       entry = pick.exe;
+      const mods = pmsOf(pick);
+      if (mods.length || fs.existsSync(pmsDir(id))) {
+        const prev = (readReg()[id] || {}).pms;
+        const want = new Set(Array.isArray(opts.pms) ? opts.pms : prev ? Object.keys(prev) : mods.filter(x => x.default !== false).map(x => x.id));
+        const more = pmsToGet(id, mods, want).reduce((a2, x) => a2 + (+x.size || 0), 0);
+        if (more) { total = received + more; sendProg({ id, phase: 'download', received, total }); }
+        pmsNow = await pmsSync(id, m, mods, want, tick);
+      }
     } else {
       throw new Error('نوع اللعبة غير معروف');
     }
@@ -1412,7 +1527,7 @@ async function install(id, opts) {
     const prevG = reg[id];
     const keepNoAuto = prevG && prevG.noAuto;
     reg[id] = { noAuto: opts.version ? (opts.noAuto !== false) : keepNoAuto || undefined, type: m.type, game: info.game, base: m.name, name: one ? m.name : edTitle(m.name, edition), version, entry, demoPatch: Array.isArray(m.demoPatch) ? m.demoPatch : undefined, account: m.account || undefined, icon: bf ? 'resources/app/icon.ico' : m.type === 'pge' ? entry : 'icon.ico', edition: one ? undefined : edition,
-      size: await dirSize(bf ? V.dir : gameDir(id, m)), installedAt: Date.now(), lastPlayed: (readReg()[id] || {}).lastPlayed };
+      size: await dirSize(bf ? V.dir : gameDir(id, m)), installedAt: Date.now(), lastPlayed: (readReg()[id] || {}).lastPlayed, pms: pmsNow || undefined };
     if (bf) writeBfAccount();
     await writeReg(reg);
     if (prevG && prevG.name && prevG.name !== reg[id].name) removeShortcuts(prevG);   // the game was renamed: its icons under the old name go
@@ -1692,7 +1807,12 @@ ipcMain.handle('ps:disk', guard(async () => {
   const st = await fsp.statfs(dir); return { free: st.bavail * st.bsize, total: st.blocks * st.bsize };
 }));
 ipcMain.handle('ps:getInstalled', guard(async () => installedFor(consoleOn)));
-ipcMain.handle('ps:install', guard(async (id, opts) => { await install(fromPage(id), opts); return true; }));
+ipcMain.handle('ps:install', guard(async (id, opts) => { const key = fromPage(id); opts = Object.assign({}, opts || {});
+  // PMS: a game with parts asks which ones first (like Halo MCC), unless it's there already or the page chose them
+  if (!Array.isArray(opts.pms) && !opts.version && !readReg()[bfKey(key)] && !process.env.PREMIUM_GAMES_ROOT) {
+    const r = await pmsPick(bfKey(key)).catch(() => null);
+    if (r && r.mods.some(x => !x.required)) { const ids = await openPms(bfKey(key), { mode: 'install' }); if (!ids) return false; opts.pms = ids; } }
+  await install(key, opts); return true; }));
 ipcMain.handle('ps:getLatest', guard(async () => getLatest()));
 ipcMain.handle('ps:uninstall', guard(async id => { await uninstall(fromPage(id)); return true; }));
 ipcMain.handle('ps:launch', guard(async (id, edition, opts) => { const ver = opts && typeof opts.version === 'string' && /^[\w.\-]{1,24}$/.test(opts.version) ? opts.version : '';
@@ -1888,6 +2008,9 @@ function handleDeepLink(url) {
       return createMain('library');
     }
     if (kind === 'install' && validId(id)) return createMain(id.split('--')[0], 'install=' + encodeURIComponent(id));
+    if (kind === 'pms' && validId(id)) { const part = decodeURIComponent(u.pathname.replace(/^\/+/, '').split('/')[1] || ''); const key = bfKey(id);
+      if (readReg()[key]) { openPms(key, { mode: 'manage', focus: /^[a-z0-9-]{1,32}$/.test(part) ? part : '' }); return; }
+      return createMain(id.split('--')[0]); }
     createMain(validId(id) ? id : (kind === 'library' ? 'library' : ''));
   } catch (e) { createMain(); }
 }

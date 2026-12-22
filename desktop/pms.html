@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:">
+<title>PREMIUM Modular System</title>
+<style>
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%}
+  body{font-family:"Segoe UI",Tahoma,sans-serif;background:#0b0e15;color:#eef2f8;display:flex;flex-direction:column;user-select:none;overflow:hidden;border:1px solid #2a3243}
+  body.con{background:rgba(5,8,14,.94);border:0;font-size:1.25vw}
+  header{display:flex;align-items:center;gap:16px;padding:18px 26px;border-bottom:1px solid #222a39;-webkit-app-region:drag}
+  header img{height:30px;width:auto}
+  header .t{flex:1;min-width:0}
+  header h1{font-size:19px;letter-spacing:.06em}
+  header h1 span{color:#ffcc1f}
+  header small{display:block;color:#93a0b6;font-size:13px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .badge{font:700 11px sans-serif;letter-spacing:.12em;padding:4px 8px;border:1px solid #3a4560;color:#b9c4d8}
+  .x{-webkit-app-region:no-drag;background:none;border:0;color:#93a0b6;font-size:20px;cursor:pointer;padding:4px 8px}.x:hover{color:#fff}
+  main{flex:1;overflow:auto;padding:16px 26px}
+  .note{color:#93a0b6;font-size:13.5px;margin-bottom:12px;line-height:1.6}
+  .note b{color:#ffcc1f;font-weight:600}
+  .row{display:flex;align-items:center;gap:16px;width:100%;text-align:right;background:#121826;border:1px solid #222a39;color:inherit;font:inherit;padding:14px 16px;margin-bottom:9px;cursor:pointer;outline:none}
+  .row:hover,.row:focus{border-color:#ffcc1f}
+  .row.req{cursor:default;opacity:.85}
+  .box{width:24px;height:24px;flex:none;border:2px solid #56627a;display:grid;place-items:center}
+  .row.on .box{background:#ffcc1f;border-color:#ffcc1f}
+  .row.on .box::after{content:"";width:6px;height:11px;border:solid #0b0e15;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
+  .row .tx{flex:1;min-width:0}
+  .row b{display:block;font-size:16px}
+  .row small{display:block;color:#93a0b6;font-size:13px;margin-top:3px;line-height:1.5}
+  .sz{flex:none;text-align:left;direction:ltr;font-variant-numeric:tabular-nums;color:#cfd7e6;font-size:14px;min-width:84px}
+  .st{flex:none;font-size:12px;padding:3px 8px;border:1px solid #2f3a50;color:#93a0b6}
+  .st.in{border-color:#3d6b3d;color:#8fd18f}.st.add{border-color:#6b5a1d;color:#ffcc1f}.st.del{border-color:#6b2a2a;color:#ff8d8d}
+  footer{display:flex;align-items:center;gap:14px;padding:14px 26px;border-top:1px solid #222a39;background:#0d1119}
+  footer .sum{flex:1;color:#93a0b6;font-size:13.5px;line-height:1.6}
+  footer .sum b{color:#eef2f8;font-weight:600}
+  .btn{font:inherit;font-size:15px;padding:10px 22px;border:1px solid #2f3a50;background:#1a2233;color:#eef2f8;cursor:pointer;outline:none}
+  .btn:hover,.btn:focus{border-color:#ffcc1f}
+  .btn.go{background:#ffcc1f;color:#0b0e15;border-color:#ffcc1f;font-weight:700}
+  .btn.go:focus{box-shadow:0 0 0 2px #0b0e15,0 0 0 4px #ffcc1f}
+  .btn[disabled]{opacity:.45;cursor:default}
+  .prog{height:4px;background:#1a2233;margin-top:8px;display:none}.prog i{display:block;height:100%;width:0;background:#ffcc1f;transition:width .2s}
+  body.busy .prog{display:block}
+  .err{color:#ff8d8d;font-size:13.5px;margin-top:6px}
+  .help{color:#6f7b92;font-size:12px;padding:0 26px 10px;display:none}
+  body.con .help{display:block}
+  kbd{display:inline-block;min-width:18px;text-align:center;border:1px solid #56627a;border-radius:9px;padding:0 5px;font:700 11px sans-serif;margin-left:4px}
+  body.nomouse *{cursor:none!important}
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="PREMIUM GAMES"><div class="t"><h1>PREMIUM <span>Modular</span> System</h1><small id="game">…</small></div><span class="badge" id="sys">PC</span><button class="x" id="x" title="إغلاق">✕</button></header>
+<main><p class="note" id="note"></p><div id="list"></div><p class="err" id="err"></p></main>
+<footer><div class="sum" id="sum"></div><button class="btn" id="cancel">إلغاء</button><button class="btn go" id="go">ثبّت</button></footer>
+<div class="help" id="help"></div>
+<div class="prog" id="prog"><i></i></div>
+<script src="pms.js"></script>
+</body>
+</html>
