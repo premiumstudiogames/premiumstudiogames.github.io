@@ -137,7 +137,9 @@ jobs:
             if ($n -lt 1) { throw "$what · Premium Games did not come back after the update" } }
           Upd 'running'
           Stop-Process -Name 'Premium Studio' -Force -ErrorAction SilentlyContinue; schtasks /Change /TN 'Premium Games' /DISABLE | Out-Null; Start-Sleep 25
+          Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*keeper.ps1*' } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           Stop-Process -Name 'Premium Studio' -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+          "closed: $(@(Get-Process -Name 'Premium Studio' -ErrorAction SilentlyContinue).Count) running"
           Upd 'closed'
           schtasks /Change /TN 'Premium Games' /ENABLE | Out-Null
           Get-ChildItem "$env:APPDATA" -Recurse -Include keeper.log,update.log -ErrorAction SilentlyContinue | % { "== $($_.FullName)"; Get-Content $_.FullName | Select-Object -Last 40 }
