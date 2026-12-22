@@ -164,7 +164,7 @@ jobs:
           node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync("dist/pms.json","utf8")); fs.mkdirSync("testrun/game/PMS",{recursive:true}); fs.writeFileSync("testrun/game/PMS/catalog.json", JSON.stringify({ modules: m }));'
           # the story part is in from the start; the open world part arrives while the game runs (as Premium Games does it, when
           # the player asks for it in the game): the game must take it at once, without a restart
-          7z x dist/BLOCKI-PMS-story.zip -o"testrun/game/PMS/story" -y > /dev/null
+          for z in dist/BLOCKI-PMS-story-*.zip; do id=$(basename "$z" .zip); id=${id#BLOCKI-PMS-}; 7z x "$z" -o"testrun/game/PMS/$id" -y > /dev/null; done
           ls testrun/game/PMS
           ( for i in $(seq 1 1800); do sleep 1; if grep -q "until ok: !document.getElementById('pmsGate').hidden" selftest/play.drive.log 2>/dev/null; then
               sleep 3; 7z x dist/BLOCKI-PMS-world.zip -o"testrun/game/PMS/world.tmp" -y > /dev/null && mv testrun/game/PMS/world.tmp testrun/game/PMS/world; echo "PMS: the open world part came in"; break; fi; done ) &
@@ -172,7 +172,7 @@ jobs:
           mkdir -p selftest
           cat > selftest/play.drive <<'EOF'
           until document.querySelector('#bigLogo.reveal') ~900
-          until window.PMS&&PMS.has('story')&&!PMS.has('world')&&PMS.list().length===2&&!!(window.TV_ASSETS||{}).music ~30
+          until window.PMS&&PMS.has('story-01')&&PMS.has('story-23')&&!PMS.has('world')&&PMS.list().length===24&&!!(window.TV_ASSETS||{}).music ~30
           until window.__bfTest&&__bfTest.ev("CART.url")==='ep01.ts'&&!!__bfTest.ev("CART.url='https://0.0.0.0/none.ts'") ~30
           until document.getElementById('sb')&&!document.getElementById('sb').hidden ~600
           wait 20
@@ -180,7 +180,7 @@ jobs:
           clickel [data-play]
           wait 10
           shot menu
-          until window.__bfTest&&__bfTest.ev("CHAPTERS.length")==='5' ~30
+          until window.__bfTest&&__bfTest.ev("CHAPTERS.filter(c=>c.ready).length")==='23' ~300
           clickel #mPlay
           until !document.getElementById('pmsGate').hidden&&document.getElementById('pWorlds').hidden ~200
           shot pms-gate
@@ -227,10 +227,10 @@ jobs:
           grep -q "until ok: document.getElementById('sb')" selftest/play.drive.log
           grep -q "until ok: !document.getElementById('hud').hidden" selftest/play.drive.log
           grep -q "^quit" selftest/play.drive.log
-          grep -q "\[pms\] parts in: story" selftest/log.txt || { echo "PMS parts were not found by the game"; exit 1; }
+          grep -q "\[pms\] parts in: story-01" selftest/log.txt || { echo "PMS parts were not found by the game"; exit 1; }
           grep -q "until ok: window.PMS" selftest/play.drive.log || { echo "the game does not see its PMS parts"; exit 1; }
           grep -q "until ok: window.PMS.has('world')" selftest/play.drive.log || { echo "the open world part did not come in while the game ran"; exit 1; }
-          grep -q "\[pms\] now: story, world" selftest/log.txt || { echo "the game did not notice the new part"; exit 1; }
+          grep -q "\[pms\] now: story-01.*world" selftest/log.txt || { echo "the game did not notice the new part"; exit 1; }
           grep -q "until ok: window.__bfTest&&__bfTest.ev(\"CART.url\")==='ep01.ts'" selftest/play.drive.log || { echo "the cartoon does not play from the cinema part"; exit 1; }
           if grep -q "\[pms\].*does not match" selftest/log.txt; then echo "a PMS file did not match its lock"; exit 1; fi
 

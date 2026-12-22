@@ -45,12 +45,210 @@
  "maximized": true,
  "pms": [
   {
-   "id": "story",
-   "name": "طور القصة",
-   "desc": "خمسة فصول من ١ يناير ٢٩٩٨ إلى ١ يناير ٣٠٠١، مع الحلقة الأولى على شاشة الكارتريدج.",
+   "id": "story-01",
+   "name": "BLOCK STORY MODE · PART I · الشرارة",
+   "desc": "الجزء I من القصة مع الحلقة الأولى",
    "files": [
-    "play/game/story.js",
+    "play/game/story/part-01.js",
     "play/game/ep01.ts"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-02",
+   "name": "BLOCK STORY MODE · PART II · سنة الرماد",
+   "desc": "الجزء II من القصة",
+   "files": [
+    "play/game/story/part-02.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-03",
+   "name": "BLOCK STORY MODE · PART III · العدوى",
+   "desc": "الجزء III من القصة",
+   "files": [
+    "play/game/story/part-03.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-04",
+   "name": "BLOCK STORY MODE · PART IV · الحصار",
+   "desc": "الجزء IV من القصة",
+   "files": [
+    "play/game/story/part-04.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-05",
+   "name": "BLOCK STORY MODE · PART V · الطريق إلى ٣٠٠١",
+   "desc": "الجزء V من القصة",
+   "files": [
+    "play/game/story/part-05.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-06",
+   "name": "BLOCK STORY MODE · PART VI · الشتاء النووي",
+   "desc": "الجزء VI من القصة",
+   "files": [
+    "play/game/story/part-06.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-07",
+   "name": "BLOCK STORY MODE · PART VII · إشارة من الشمال",
+   "desc": "الجزء VII من القصة",
+   "files": [
+    "play/game/story/part-07.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-08",
+   "name": "BLOCK STORY MODE · PART VIII · ريم تسقط",
+   "desc": "الجزء VIII من القصة",
+   "files": [
+    "play/game/story/part-08.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-09",
+   "name": "BLOCK STORY MODE · PART IX · مدينة الملح",
+   "desc": "الجزء IX من القصة",
+   "files": [
+    "play/game/story/part-09.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-10",
+   "name": "BLOCK STORY MODE · PART X · بقايا الذيب",
+   "desc": "الجزء X من القصة",
+   "files": [
+    "play/game/story/part-10.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-11",
+   "name": "BLOCK STORY MODE · PART XI · اللقاح الأول",
+   "desc": "الجزء XI من القصة",
+   "files": [
+    "play/game/story/part-11.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-12",
+   "name": "BLOCK STORY MODE · PART XII · سفينة الأمل",
+   "desc": "الجزء XII من القصة",
+   "files": [
+    "play/game/story/part-12.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-13",
+   "name": "BLOCK STORY MODE · PART XIII · العاصفة الحمراء",
+   "desc": "الجزء XIII من القصة",
+   "files": [
+    "play/game/story/part-13.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-14",
+   "name": "BLOCK STORY MODE · PART XIV · الهمس",
+   "desc": "الجزء XIV من القصة",
+   "files": [
+    "play/game/story/part-14.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-15",
+   "name": "BLOCK STORY MODE · PART XV · الجسر",
+   "desc": "الجزء XV من القصة",
+   "files": [
+    "play/game/story/part-15.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-16",
+   "name": "BLOCK STORY MODE · PART XVI · الخيانة",
+   "desc": "الجزء XVI من القصة",
+   "files": [
+    "play/game/story/part-16.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-17",
+   "name": "BLOCK STORY MODE · PART XVII · ابن الذيب",
+   "desc": "الجزء XVII من القصة",
+   "files": [
+    "play/game/story/part-17.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-18",
+   "name": "BLOCK STORY MODE · PART XVIII · الأرض المحروقة",
+   "desc": "الجزء XVIII من القصة",
+   "files": [
+    "play/game/story/part-18.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-19",
+   "name": "BLOCK STORY MODE · PART XIX · المستعمرة",
+   "desc": "الجزء XIX من القصة",
+   "files": [
+    "play/game/story/part-19.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-20",
+   "name": "BLOCK STORY MODE · PART XX · صوت من السماء",
+   "desc": "الجزء XX من القصة",
+   "files": [
+    "play/game/story/part-20.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-21",
+   "name": "BLOCK STORY MODE · PART XXI · الحصن الأخير",
+   "desc": "الجزء XXI من القصة",
+   "files": [
+    "play/game/story/part-21.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-22",
+   "name": "BLOCK STORY MODE · PART XXII · ما بعد الرماد",
+   "desc": "الجزء XXII من القصة",
+   "files": [
+    "play/game/story/part-22.js"
+   ],
+   "default": true
+  },
+  {
+   "id": "story-23",
+   "name": "BLOCK STORY MODE · PART XXIII · الفجر",
+   "desc": "الجزء XXIII من القصة",
+   "files": [
+    "play/game/story/part-23.js"
    ],
    "default": true
   },
