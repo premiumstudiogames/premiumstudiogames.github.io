@@ -2156,7 +2156,8 @@ L "watching $p"
 try { Wait-Process -Id $p -ErrorAction Stop } catch { L "wait: $_" }
 L "ended"
 Start-Sleep -Seconds 3
-if ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 3)) { L "updating: wait"; Start-Sleep -Seconds 40 }
+$nm = [IO.Path]::GetFileNameWithoutExtension($exe)
+while ((Test-Path $flag) -and (((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes -lt 10)) { if (Get-Process -Name $nm -ErrorAction SilentlyContinue) { L "updated copy is running"; break }; L "updating: wait"; Start-Sleep -Seconds 5 }
 $on = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue
 if (-not $on) { L "starting again"; try { Start-Process -FilePath $exe -ArgumentList '--keeper','--show' -ErrorAction Stop } catch { L "start: $_" } } else { L "already running" }
 `;
@@ -2221,7 +2222,7 @@ async function startupUpdate(argv) {
   try {
     await Promise.race([autoUpdater.downloadUpdate(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10 * 60000))]);
   } catch (e) { if (ui && !ui.w.isDestroyed()) ui.w.destroy(); return false; }   // couldn't update now: open normally, try again later
-  if (ui) ui.set('يثبّت التحديث ويرجع يفتح…', 100);
+  updLog('downloaded ' + info.version + ' at start: installing'); if (ui) ui.set('يثبّت التحديث ويرجع يفتح…', 100);
   try { fs.writeFileSync(PENDING, JSON.stringify({ at: Date.now(), argv: argv.filter(a => a.startsWith('--launch=') || a.startsWith('premiumstudio://') || a === '--hidden' || a === '--console') })); } catch (e) {}
   quitting = true;
   markUpdating(); setTimeout(() => { try { autoUpdater.quitAndInstall(true, true); } catch (e) { app.relaunch(); app.exit(0); } }, 600);
@@ -2237,13 +2238,19 @@ function backgroundUpdates() {
   const apply = () => { if (!ready) return; if (busy.size || stopping.size || PREP.size) { if (!waitFrom) waitFrom = Date.now(); if (Date.now() - waitFrom < 3 * 60000) return; }
     flash('بريميوم جيمز يتحدث الحين… يرجع بعد ثواني');
     try { fs.writeFileSync(PENDING, JSON.stringify({ at: Date.now(), argv: ['--hidden'].concat(mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? ['--show'] : []) })); } catch (e) {}
-    quitting = true; markUpdating(); try { autoUpdater.quitAndInstall(true, true); } catch (e) {} };
-  autoUpdater.on('update-downloaded', () => { ready = true; setTimeout(apply, 1500); });
+    quitting = true; markUpdating(); updLog('installing the downloaded update'); try { autoUpdater.quitAndInstall(true, true); } catch (e) { updLog('quitAndInstall: ' + (e && e.message)); quitting = false; } };
+  autoUpdater.on('update-downloaded', i => { ready = true; updLog('downloaded ' + (i && i.version)); setTimeout(apply, 1500); });
+  autoUpdater.on('error', e => updLog('updater error: ' + (e && e.message || e)));
   setInterval(apply, 15000);
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
   setTimeout(check, 20000); setInterval(check, 5 * 60000);   // every 5 minutes (was 30)
 }
 
+// (0.0.65) an update is installing: the keeper (the every-minute task / the watcher) must not start the old copy in the middle of it
+// (that kept the files busy, so updates downloaded but never installed). The new version clears the mark when it is up.
+const updLog = m => { try { const f = path.join(app.getPath('userData'), 'update.log'); try { if (fs.statSync(f).size > 200000) fs.rmSync(f, { force: true }); } catch (e) {} fs.appendFileSync(f, new Date().toISOString() + ' ' + app.getVersion() + ' ' + m + '\n'); } catch (e) {} };
+const updatingNow = () => { try { return Date.now() - fs.statSync(UPDATING).mtimeMs < 10 * 60000; } catch (e) { return false; } };
+if (process.argv.includes('--keeper') && updatingNow()) { updLog('keeper start skipped: an update is installing'); app.exit(0); }
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -2278,6 +2285,7 @@ if (!app.requestSingleInstanceLock()) {
     let argv = process.argv;
     try { const p = JSON.parse(fs.readFileSync(PENDING, 'utf8')); fs.rmSync(PENDING, { force: true }); if (Date.now() - p.at < 300000) argv = p.argv; } catch (e) {}
     if (app.isPackaged && await startupUpdate(argv)) return;
+    updLog('started (' + process.execPath + ')'); setTimeout(() => { try { if (!quitting) fs.rmSync(UPDATING, { force: true }); } catch (e) {} }, 15000);
     handleArgv(argv, true);
     // start with Windows, quietly in the tray (like Steam)
     for (const f of [() => applyStartup(), () => app.isPackaged && backgroundUpdates(), startKeeper, selfPlace, startAutoUpdates]) try { f(); } catch (e) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'keeper.log'), new Date().toISOString() + ' start: ' + (e && e.stack || e) + '\n'); } catch (_) {} }

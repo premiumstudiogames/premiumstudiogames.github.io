@@ -2,6 +2,13 @@
 ; (once Windows let the PC's users write in C:\Program Files\Premium Games). Otherwise the usual place.
 !macro preInit
 !ifndef BUILD_UNINSTALLER   ; electron-builder runs the installer once to make the uninstaller: nothing then
+  ; (0.0.65) an install / update is running: Premium Games' keeper must not start the old copy meanwhile (it waits for the new one)
+  CreateDirectory "$APPDATA\Premium Studio"
+  ClearErrors
+  FileOpen $1 "$APPDATA\Premium Studio\updating.flag" w
+  IfErrors +3
+  FileWrite $1 "installer"
+  FileClose $1
   ClearErrors
   CreateDirectory "$PROGRAMFILES64\PREMIUM GAMES\APP"
   ClearErrors
