@@ -1350,6 +1350,7 @@ function rvIcon(look){ return ()=>{ clr(); const r=rvBuild(look,look); if(!r) re
 const RW_ICON={}; for(const w of RLIST) RW_ICON[w[0]]=mcT(w[0]+'#i',rvIcon(w[4]));
 const RA_ICON={}; for(const a of RAMMO) RA_ICON[a[0]]=a[1]==='s'?mcT(a[0]+'#i',iconAmmo(a[1],a[2],a[3])):mcT(a[0]+'#i',iconAmmo2(a[1],a[2],a[3]));
 for(const n of Object.keys(RAM2)) RA_ICON[n]=mcT(n+'#i',iconRocket(RAM2[n]));
+const FIXED_SIZE_LATE=[];
 const RW_CUSTOM_N=24, RW_CUSTOM_ICON=mcT('سلاح مخصص#i',()=>{ clr(); px(4,12,rgb(0x2c2f33),24,5); px(20,10,rgb(0x2c2f33),6,2); px(8,16,rgb(0x2c2f33),4,9); px(4,12,rgb(0x4a4f56),24,1); px(24,4,rgb(0xe2b52a),6,6); px(26,5,rgb(0x1c1d20),2,4); });
 // (00.01.17) the cactus: its own block (green ribs, light spines, a ringed top), like Minecraft's
 const CACT_S=mcT('صبار#s',()=>{ clr(); px(0,0,rgb(0x4f8a2a),32,32); for(let x=0;x<32;x+=8){ px(x,0,rgb(0x3a6e1e),2,32); px(x+4,0,rgb(0x67a83a),1,32); } for(let y=2;y<32;y+=6) for(let x=2;x<32;x+=8){ px(x+((y/6|0)%2)*3,y,rgb(0xe8e0b0),1,1); px(x+1+((y/6|0)%2)*3,y+1,rgb(0x1e3a10),1,1); } });
@@ -1500,6 +1501,22 @@ for(const n of Object.keys(RAM2)){ MATS.push({n,k:9,rocket:1,i:RA_ICON[n],t:[RA_
 const RW_CUSTOM=[]; for(let i=0;i<RW_CUSTOM_N;i++){ const g='__cw'+i; MATS.push({n:'سلاح مخصص '+(i+1),k:12,gun:g,i:RW_CUSTOM_ICON,t:[RW_CUSTOM_ICON,RW_CUSTOM_ICON,RW_CUSTOM_ICON],hide:1}); RW_CUSTOM.push(MATS.length-1); }
 const OLD_WLIST=WLIST.splice(0,WLIST.length,...RLIST);
 MATS.push({n:'صبار',k:0,t:[CACT_T,CACT_S,CACT_T],i:CACT_S,hard:.4}); const CACTUS=MATS.length-1; MCID['صبار']=CACTUS;
+// ---- 00.01.37 · ZOMBIE ROUND pieces the developer places on its map (each exactly 1 m): the kola fridges, the weapons box,
+// weapons on the wall, and the two zombie spawns. In the run they become the real thing (the spawns are invisible there).
+const ZRK=[['كولا الحديد',0xc8221c,'jug'],['كولا السرعة',0x1f9a4a,'speed'],['كولا الضربة المزدوجة',0xe0a01a,'dtap'],['كولا النفس الثاني',0x2a6ad8,'rev']];
+const zrFridgeT=(col,face)=>mcT('zr-fridge:'+col+face,()=>{ clr(); px(0,0,rgb(col),32,32); px(1,1,rgb(col,1.15),30,2); px(0,30,rgb(col,.6),32,2);
+  if(face){ px(5,4,rgb(0xf2ead8),22,6); px(6,5,rgb(col,.9),20,4); px(5,12,rgb(0x9ec8d8),22,16); for(const y of [17,22]) px(5,y,rgb(0xd0d6da),22,1); for(let i=0;i<6;i++){ px(7+i*3,13,rgb(col,1.25),2,4); px(7+i*3,18,rgb(col,1.25),2,4); px(7+i*3,23,rgb(col,1.25),2,4); } px(25,14,rgb(0xe8eef2),2,10); }
+  else { for(let y=4;y<30;y+=6) px(2,y,rgb(col,.82),28,1); } });
+const ZRMAT={};
+for(const [n,col,id] of ZRK){ const f=zrFridgeT(col,1), sd=zrFridgeT(col,0); MATS.push({n,k:0,t:[sd,f,sd],i:f,hard:1.5,zr:'perk:'+id}); ZRMAT[MATS.length-1]='perk:'+id; MCID[n]=MATS.length-1; }
+{ const t=mcT('zr-box',()=>{ noise(0x6a4424,.18,2); px(0,0,rgb(0x3a2412),32,2); px(0,30,rgb(0x3a2412),32,2); px(10,8,rgb(0x6ad0ff),12,16); px(13,11,rgb(0xffffff),6,3); px(17,14,rgb(0xffffff),2,4); px(15,19,rgb(0xffffff),2,2); });
+  MATS.push({n:'صندوق الأسلحة',k:0,t:[t,t,t],i:t,hard:1.5,zr:'box'}); ZRMAT[MATS.length-1]='box'; MCID['صندوق الأسلحة']=MATS.length-1; }
+for(const g of ['MP5A4','Pump Shotgun','Assault Rifle','Thompson','LR-300 Assault Rifle','M249']){ const t=mcT('zr-wall:'+g,()=>{ noise(0x4a4038,.12,2); px(3,10,rgb(0xd8d0c0),26,1); px(3,22,rgb(0xd8d0c0),26,1); px(5,14,rgb(0xe8e0d0),20,3); px(21,12,rgb(0xe8e0d0),4,2); px(9,17,rgb(0xe8e0d0),3,4); });
+  const n='سلاح جدار · '+g; MATS.push({n,k:0,t:[t,t,t],i:t,hard:1.5,zr:'gun:'+g}); ZRMAT[MATS.length-1]='gun:'+g; MCID[n]=MATS.length-1; }
+for(const [n,kind,col] of [['سبون زومبي من تحت الأرض','spawn:ground',0x6a3a1a],['سبون زومبي واقف','spawn:stand',0x2a6a2a]]){ const t=mcT('zr-'+kind,()=>{ clr(); px(0,0,rgba0(col),32,32); for(let i=0;i<32;i++){ px(i,i,rgb(0xff3a2a),2,2); px(31-i,i,rgb(0xff3a2a),2,2); } px(0,0,rgb(0xffffff),32,2); px(0,30,rgb(0xffffff),32,2); px(0,0,rgb(0xffffff),2,32); px(30,0,rgb(0xffffff),2,32); });
+  MATS.push({n,k:0,t:[t,t,t],i:t,hard:.3,zr:kind}); ZRMAT[MATS.length-1]=kind; MCID[n]=MATS.length-1; }
+function rgba0(c){ return `rgba(${c>>16&255},${c>>8&255},${c&255},.55)`; }
+for(const id in ZRMAT) FIXED_SIZE_LATE.push(+id);
 // the old rocket launcher is the RPG-7, the old rocket is its PG-7V round
 Object.assign(MATS[BAZ],{n:'RPG-7',k:12,gun:'RPG-7',i:RPG7_ICON,t:[RPG7_ICON,RPG7_ICON,RPG7_ICON]}); MCID['RPG-7']=BAZ;
 Object.assign(MATS[ROCKET],{n:'PG-7V',i:PG7_ICON,t:[PG7_ICON,PG7_ICON,PG7_ICON],rocket:1}); MCID['PG-7V']=ROCKET;
@@ -4924,7 +4941,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.36';
+const NET_VER='00.01.37';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5940,6 +5957,7 @@ function suspInstall(remove){
   setEngineMd(hb,hit.veh,{su:m}); snd.clank(); toast(`رُكّب تعليق ${SUSP[m].n} على الإطار`);
 }
 const FIXED_SIZE={[MOUNT]:1,46:1,47:1,48:1,[WHUB]:1,[WHEEL]:5,[WHEEL_OS]:5,[WHEEL_OB]:5,51:5,52:5,53:5,54:5,[LIFT]:5,[SEAT]:3,[PROP]:3,[PROP_M]:4,[PROP_L]:5,33:4,34:5,35:7,36:8,37:10,49:10};  // engines: V3 80 cm, V4 100, V6 140, V8 160, V12 200
+for(const id of FIXED_SIZE_LATE) FIXED_SIZE[id]=5;   // ZOMBIE ROUND pieces: always 1 m
 const MICRO_I=5, microG=()=>FIXED_SIZE[HOT[sel]]?0:sizeI===5?1:sizeI===6?5:sizeI===7?10:0, microOn=()=>microG()>0;   // the small sizes: 1, 5 and 10 cm pieces inside a 20 cm cell
 const curSize=()=>FIXED_SIZE[HOT[sel]]||SIZES[sizeI]||1;
 const emptyHand=()=>!HOT[sel];
@@ -8005,6 +8023,7 @@ function buildWorld(sd,sv,onProgress,done0){ HELD_ON=false; const done=function(
   clearWorld(); seed=sd; CHESTS=(sv&&sv.cs)||{}; TORCHES.clear(); CROPS.clear(); LIGHTB.clear(); for(const mb of [...MOBS]) removeMob(mb);
   if(sv) edits=new Map(sv.edits||[]);
   if(GENV==='zc'&&!String(GEN_WID||'').startsWith('__')) try{ zcMerge(); }catch(e){ console.warn('zc map',e); }
+  if(GEN_WID==='ev_zr'||(GEN_WID==='__zr_edit'&&!sv)) try{ zrMerge(); }catch(e){ console.warn('zr map',e); }
   let px=SPX+0.1, pz=SPZ+1.1; if(sv&&sv.p){ px=sv.p[0]; pz=sv.p[2]; }
   loadAround(px,pz,onProgress,()=>{
     clearLinks(); const vs0=vehicles.length;
@@ -11542,7 +11561,9 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // the night step uses the world's normal day; the opening of each chapter shows the date as a title card in the cinematic
 // ---------------- menu: the story board sits underground in the 3D menu like the worlds board ----------------
 { const card=document.createElement('div'); card.className='card'; card.id='pStory'; card.hidden=true;
-  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><bdi>٢٣</bdi> جزء · <bdi>١١٥</bdi> فصل · <bdi dir="ltr">2998 – 3012</bdi></p><div class="bsm"><div class="chs" id="storyList"></div><div class="bsmV" id="storyView"></div></div><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
+  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><bdi>٢٣</bdi> جزء · <bdi dir="ltr">2998 – 3012</bdi></p><div class="bsmC"><button class="btn bsmA" data-d="-1" aria-label="السابق">▶</button><div class="bsmR" id="storyRow"></div><button class="btn bsmA" data-d="1" aria-label="التالي">◀</button></div><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
+  card.querySelectorAll('.bsmA').forEach(b=>b.onclick=()=>{ stSel=Math.max(0,Math.min(SPARTS.length-1,stSel+(+b.dataset.d))); stMark(); });
+  card.addEventListener('wheel',e=>{ const R=card.querySelector('.bsmR'); if(!R||Math.abs(e.deltaY)<Math.abs(e.deltaX)) return; e.preventDefault(); R.scrollBy({left:-e.deltaY*1.2}); },{passive:false});
   $('#pWorlds').after(card); panels.push('#pStory'); PCO['#pStory']='dirt'; BOARDS.push('#pStory');
   { const st=document.createElement('style'); st.textContent=`#pStory .bsmT{font:900 34px 'Pixelify Sans',var(--display);letter-spacing:.06em;color:#ffcf4a;direction:ltr}
 #pStory .bsm{display:grid;grid-template-columns:minmax(190px,38%) minmax(0,1fr);gap:16px;align-items:start;width:100%;min-height:0;flex:1 1 auto}
@@ -11563,7 +11584,19 @@ TICKS.push((pd,dt)=>storyTick(pd));
 #pStory .bsmV .chR .ci{font:900 18px 'Pixelify Sans',var(--display);color:#ffcf4a;text-align:center}#pStory .bsmV .chR b{display:block;font-size:15px}
 #pStory .bsmV .chR small{display:block;font-size:11.5px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#pStory .bsmV .chR .pl{font-size:13px;color:#ffcf4a}
 #pStory .bsmV .chR.off{opacity:.5}#pStory .bsmV .go{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
-@media (max-width:820px){#pStory .bsm{grid-template-columns:1fr}#pStory .bsm .chs{max-height:30vh}}`; document.head.appendChild(st); }
+#pStory .bsmC{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;width:100%;flex:1 1 auto;min-height:0}
+#pStory .bsmA{height:120px;font-size:22px;padding:0!important}
+#pStory .bsmR{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:10px 6px 14px;scrollbar-width:thin}
+#pStory .bp{flex:0 0 300px;scroll-snap-align:center;display:flex;flex-direction:column;gap:6px;background:rgba(10,8,6,.72);border:2px solid #000;box-shadow:0 0 0 2px rgba(255,255,255,.08);padding:10px;position:relative;cursor:pointer;transition:transform .18s,box-shadow .18s}
+#pStory .bp.sel{transform:translateY(-4px);box-shadow:0 0 0 3px #ffcf4a,0 10px 24px rgba(0,0,0,.5)}#pStory .bp.lock .art{filter:grayscale(.85) brightness(.6)}
+#pStory .bp .art{line-height:0;border:2px solid #000}#pStory .bp .art canvas{width:100%;height:auto;aspect-ratio:16/9;image-rendering:pixelated}
+#pStory .bp .ng{position:absolute;top:14px;left:14px;padding:2px 6px;background:rgba(0,0,0,.55);line-height:0}
+#pStory .bp .nm{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;direction:ltr;justify-content:flex-start}#pStory .bp .nm b{font:900 16px 'Pixelify Sans',var(--display);letter-spacing:.04em;color:#fff;white-space:nowrap}
+#pStory .bp .nm i{font-style:normal;font-size:13px;color:#ffcf4a;direction:rtl}#pStory .bp .yr{font:700 12px var(--mono,monospace);opacity:.7;text-align:left}
+#pStory .bp .bl{margin:0;font-size:12.5px;line-height:1.55;opacity:.85;min-height:58px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#pStory .bp .stt{font-size:12.5px;color:#cfe8a8}#pStory .bp .bar{height:6px;background:#1a1a1a}#pStory .bp .bar i{display:block;height:100%;width:0;background:#ffcf4a;transition:width .3s}
+#pStory .bp .msg{font-size:12px;color:#ffcf4a;min-height:15px}#pStory .bp [data-a="go"]{width:100%;margin-top:auto}
+`; document.head.appendChild(st); }
   if(typeof in3D!=='undefined'&&in3D){ $('#m3cam').appendChild(card); }
   card.querySelector('[data-back]').classList.add('wood'); card.querySelector('[data-back]').addEventListener('click',()=>show('#pMain'));
   const b=document.createElement('button'); b.id='mStory'; b.className='btn pri big'; b.textContent='BLOCK STORY MODE';
@@ -11602,7 +11635,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
     gate.hidden=false;
     gate.querySelector('[data-g="x"]').onclick=close;
     gate.querySelector('[data-g="dl"]').onclick=e=>{ const ok=window.PMS.install(id); e.currentTarget.disabled=true; gate.querySelector('.st').textContent=ok?'Premium Games يحمّله…':'شغّل اللعبة من Premium Games عشان تحمّل هذا الطور'; };
-    clearInterval(poll); poll=setInterval(()=>{ if(!want) return; const pr=window.PMS.progress&&window.PMS.progress();
+    clearInterval(poll); poll=setInterval(()=>{ if(!want) return; if(window.PMS.has(want.id)&&!have(want.id)&&Date.now()-(want.lt||0)>1500){ want.lt=Date.now(); arrive(want.id); check(); if(!want) return; } const pr=window.PMS.progress&&window.PMS.progress();
       if(pr&&pr.id===want.id){ const i=gate.querySelector('.bar i'), stx=gate.querySelector('.st'); if(pr.total) i.style.width=Math.min(100,pr.received/pr.total*100)+'%';
         if(pr.state==='download') stx.textContent='يتحمّل… '+mb(pr.received||0)+' من '+mb(pr.total||0);
         else if(pr.state==='error') { stx.textContent='ما اكتمل التحميل: '+(pr.error||'جرّب مرة ثانية'); gate.querySelector('[data-g="dl"]').disabled=false; }
@@ -11614,7 +11647,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
     for(const [id,m] of Object.entries(MODES)) if(m.btns.includes(b.id)&&!have(id)){ e.stopImmediatePropagation(); e.preventDefault(); open(id,()=>b.click()); return; } },true);
   setTimeout(mark,0); setInterval(mark,3000);
   window.__pmsGate={open,close,have,arrive,check}; }
-{ const base=boardSpec; boardSpec=function(id){ if(id==='#pMain'){ const W=innerWidth,H=innerHeight, pw=Math.max(W*0.25,270)*1.12; return {stop:'top',w:pw,h:H,cx:pw/2,cy:H/2}; } if(id==='#pStory'){ const W=innerWidth,H=innerHeight; return {stop:'dirt',w:Math.min(820,W-30),h:H,cx:W/2,cy:H/2}; } return base(id); }; }
+{ const base=boardSpec; boardSpec=function(id){ if(id==='#pMain'){ const W=innerWidth,H=innerHeight, pw=Math.max(W*0.25,270)*1.12; return {stop:'top',w:pw,h:H,cx:pw/2,cy:H/2}; } if(id==='#pStory'){ const W=innerWidth,H=innerHeight; return {stop:'dirt',w:Math.min(1400,W-30),h:H,cx:W/2,cy:H/2}; } return base(id); }; }
 
 // ---------------- main menu: a square promo board above the options, options pushed to the bottom ----------------
 { const AD=[
@@ -11715,29 +11748,50 @@ let stSel=0;
 function stState(i){ const pr=stProg(), ch=CHAPTERS[i], open=i===0||!!pr['c'+i], done=!!pr['c'+(i+1)], w=WLD.list.find(x=>x.story&&x.story.ch===ch.n&&!x.story.end); return {ch,open,done,w,has:ch.ready}; }
 function stPartState(pi){ const P=SPARTS[pi], pr=stProg(), first=pi*CH_PER, open=first===0||!!pr['c'+first], done=P.chapters.filter(c=>pr['c'+c.n]).length, pms=window.PMS&&window.PMS.list().find(x=>x.id===stPartId(P.n));
   return {P,open,done,has:P.ready,size:pms&&pms.size||0}; }
-function stRenderList(){ const L=$('#storyList'); if(!L) return; L.innerHTML='';
+// ---- the BLOCK STORY MODE menu: the 23 parts side by side (left / right), each one whole: its picture, its number,
+// «BLOCK STORY MODE» with the part's name in small yellow beside it, and one button: play, continue, or download the whole part
+// (with its five chapters). A download comes in while the game runs and the part is ready at once (no restart).
+const stMB=b=>b>=1e6?Math.max(1,Math.round(b/1e6))+' ميجا':Math.max(1,Math.round(b/1e3))+' كيلو';
+const STDL={n:0,t:0,lt:0,msg:''};
+function stNext(pi){ const P=SPARTS[pi], pr=stProg(); return P.chapters.find(c=>!pr['c'+c.n])||P.chapters[0]; }
+function stCardHTML(i){ const ps=stPartState(i), P=ps.P, nx=stNext(i), st=stState(nx.n-1), dl=STDL.n===P.n;
+  const btn=!ps.has?(dl?'يتحمّل…':'⬇ تحميل الجزء'+(ps.size?' · '+stMB(ps.size):'')):!ps.open?'🔒 يفتح بعد PART '+ROMAN[i-1]:ps.done===CH_PER?'↻ العبه من جديد':st.w||ps.done?'▶ كمّل':'▶ العب';
+  const stat=!ps.has?'الجزء كامل بفصوله الخمسة':ps.done===CH_PER?'✓ خلصته':ps.done?`${ar(ps.done)} من ${ar(CH_PER)} فصول`:ps.open?'جاهز':'مقفول';
+  return `<div class="art"></div><div class="ng"></div><div class="nm"><b>BLOCK STORY MODE</b><i>${P.title}</i></div><small class="yr" dir="ltr">${P.years.replace('–',' – ')}</small>
+    <p class="bl">${P.blurb}</p><div class="stt">${stat}</div><div class="bar"${dl?'':' hidden'}><i></i></div><div class="msg">${dl?STDL.msg:''}</div>
+    <button class="btn ${ps.has&&ps.open||!ps.has?'pri':''}" data-a="go"${ps.has&&!ps.open?' disabled':''}>${btn}</button>`; }
+function stRenderList(){ const R=$('#storyRow'); if(!R) return;
   if(stSel<0||stSel>=SPARTS.length){ const pr=stProg(); stSel=0; for(let i=0;i<SPARTS.length;i++) if(i===0||pr['c'+i*CH_PER]) stSel=i; }
-  SPARTS.forEach((P,i)=>{ const st=stPartState(i);
-    const bt=document.createElement('button'); bt.className='btn chB'+(i===stSel?' sel':'')+(st.open?'':' lock'); bt.dataset.i=i;
-    bt.innerHTML=`<span class="no"></span><span class="nm"><b>${P.title}</b><small>${st.done===CH_PER?'✓ خلصته':st.done?ar(st.done)+' / '+ar(CH_PER)+' فصول':st.open?'جاهز':'🔒 يفتح بعد PART '+ROMAN[i-1]}</small></span><span class="dl">${st.has?'':'⬇'}</span>`;
-    bt.onmouseenter=()=>{ if(stSel!==i){ stSel=i; stMark(); } }; bt.onclick=()=>{ if(stSel!==i){ stSel=i; stMark(); } };
-    bt.querySelector('.no').appendChild(numGlyph(P.n,34)); L.appendChild(bt); });
-  stMark(); }
-function stMark(){ const L=$('#storyList'), V=$('#storyView'); if(!L||!V) return; L.querySelectorAll('.chB').forEach(b=>b.classList.toggle('sel',+b.dataset.i===stSel));
-  const sel=L.querySelector('.chB.sel'); if(sel) sel.scrollIntoView({block:'nearest'});
-  const ps=stPartState(stSel), P=ps.P, mb=b=>b>=1e6?Math.max(1,Math.round(b/1e6))+' ميجا':Math.max(1,Math.round(b/1e3))+' كيلو';
-  const rows=P.chapters.map(c=>{ const st=stState(c.n-1), d=c.date;
-    return `<button class="btn chR${st.open&&st.has?'':' off'}" data-c="${c.n}"><span class="ci">${ar(c.idx)}</span><span class="nm"><b>${c.title}</b><small>${st.done?'✓ ':''}${st.w?'كمّل · ':''}${ar(d[2])}/${ar(d[1])}/${ar(d[0])} · ${c.blurb}</small></span><span class="pl">${!st.has?'⬇':!st.open?'🔒':st.w?'▶ كمّل':'▶'}</span></button>`; }).join('');
-  V.innerHTML=`<div class="art"></div><div class="tx"><small class="pt">BLOCK STORY MODE · PART <span class="pg"></span></small><h3>${P.title}</h3><div class="dt">${P.years.replace('–',' – ')}</div><p>${P.blurb}</p>
-    ${ps.has?'':`<div class="go"><button class="btn pri" data-a="dl">⬇ تحميل PART ${P.roman}${ps.size?' · '+mb(ps.size):''}</button></div>`}
-    <div class="chl">${rows}</div></div>`;
-  V.querySelector('.art').appendChild(stArt(stSel,384,216));
-  { const pg=V.querySelector('.pt .pg'); if(pg) pg.appendChild(numGlyph(P.n,26)); }
-  V.querySelectorAll('[data-a="dl"]').forEach(b=>b.onclick=()=>window.__pmsGate&&window.__pmsGate.open(stPartId(P.n),()=>stRenderList()));
-  V.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>stGo(+b.dataset.c-1));
+  if(R.children.length!==SPARTS.length){ R.innerHTML=''; SPARTS.forEach((P,i)=>{ const d=document.createElement('div'); d.className='bp'; d.dataset.i=i; R.appendChild(d);
+    d.addEventListener('click',e=>{ if(e.target.closest('[data-a="go"]')) return; if(stSel!==i){ stSel=i; stMark(); } }); }); }
+  [...R.children].forEach((d,i)=>stCardFill(d,i)); stMark(); }
+function stCardFill(d,i){ const ps=stPartState(i); d.className='bp'+(i===stSel?' sel':'')+(ps.open?'':' lock')+(ps.has?'':' need'); d.innerHTML=stCardHTML(i);
+  d.querySelector('.art').appendChild(stArt(i,384,216)); d.querySelector('.ng').appendChild(numGlyph(i+1,34));
+  d.querySelector('[data-a="go"]').onclick=e=>{ e.stopPropagation(); stSel=i; stMark(); stPlayPart(i); }; }
+function stMark(){ const R=$('#storyRow'); if(!R) return; [...R.children].forEach((d,i)=>d.classList.toggle('sel',i===stSel));
+  const c=R.children[stSel]; if(c){ const rr=R.getBoundingClientRect(), cr=c.getBoundingClientRect(); if(cr.left<rr.left+10||cr.right>rr.right-10) R.scrollBy({left:(cr.left+cr.width/2)-(rr.left+rr.width/2),behavior:'smooth'}); }
   stMusic.play(stSel); }
-function stGo(i){ const st=stState(i); if(!st.has){ window.__pmsGate&&window.__pmsGate.open(stPartId(st.ch.part),()=>stRenderList()); return; } if(!st.open){ toast('🔒 خلّص اللي قبله أول'); return; } stMusic.stop(); if(st.w) openWorld(st.w); else stNew(i+1); }
-addEventListener('keydown',e=>{ const P=$('#pStory'); if(!P||P.hidden||state==='play') return; if(e.code==='ArrowDown'||e.code==='ArrowUp'){ e.preventDefault(); stSel=Math.max(0,Math.min(SPARTS.length-1,stSel+(e.code==='ArrowDown'?1:-1))); stMark(); } else if(e.code==='Enter'){ e.preventDefault(); const P=SPARTS[stSel], pr=stProg(), nx=P.chapters.find(c=>!pr['c'+c.n])||P.chapters[0]; stGo(nx.n-1); } });
+function stPlayPart(i){ const ps=stPartState(i); if(!ps.has){ stDownload(i+1); return; } if(!ps.open){ toast('🔒 خلّص PART '+ROMAN[i-1]+' أول'); return; } stGo(stNext(i).n-1); }
+// the whole part, now: Premium Games downloads it while the game stays open; the moment it's there its chapters load
+function stDownload(n){ const id=stPartId(n), P=SPARTS[n-1]; if(P.ready) return;
+  if(!window.PMS){ storyLoad([n]); return; }
+  STDL.n=n; STDL.t=Date.now(); STDL.lt=0; STDL.msg='';
+  if(PMS.has(id)){ STDL.msg='يجهّز…'; storyLoad([n]); }
+  else if(!PMS.install(id)){ STDL.n=0; toast('شغّل اللعبة من Premium Games عشان تحمّل الأجزاء'); }
+  else STDL.msg='Premium Games يبدأ التحميل…';
+  stRenderList(); }
+setInterval(()=>{ if(!STDL.n) return; const n=STDL.n, P=SPARTS[n-1], id=stPartId(n), R=$('#storyRow'), d=R&&R.children[n-1];
+  if(P.ready){ STDL.n=0; toast('✓ BLOCK STORY MODE · PART '+ROMAN[n-1]+' جاهز'); if(R&&!$('#pStory').hidden) stRenderList(); return; }
+  if(window.PMS&&PMS.has(id)){ STDL.msg='يجهّز الفصول…'; if(Date.now()-STDL.lt>1500){ STDL.lt=Date.now(); storyLoad([n]); } }
+  else { const pr=window.PMS&&PMS.progress&&PMS.progress(); if(pr&&pr.id===id&&pr.at>=STDL.t-2000){ if(pr.state==='download') STDL.msg='يتحمّل… '+stMB(pr.received||0)+(pr.total?' من '+stMB(pr.total):''); else if(pr.state==='error'){ STDL.msg='ما اكتمل: '+(pr.error||'جرّب مرة ثانية'); STDL.n=0; if(d) stCardFill(d,n-1); return; } if(d&&pr.total){ const b=d.querySelector('.bar i'); if(b) b.style.width=Math.min(100,(pr.received||0)/pr.total*100)+'%'; } }
+    else if(Date.now()-STDL.t>60000){ STDL.msg='Premium Games ما رد. تأكد إنه شغّال وجرّب مرة ثانية'; STDL.n=0; if(d) stCardFill(d,n-1); return; } }
+  if(d){ const m=d.querySelector('.msg'); if(m) m.textContent=STDL.msg; const b=d.querySelector('.bar'); if(b) b.hidden=false; } },400);
+// a part that arrives while the menu is open (from anywhere) shows as ready at once
+addEventListener('pms:change',()=>setTimeout(()=>{ try{ if(!$('#pStory').hidden) stRenderList(); }catch(e){} },300));
+function stGo(i){ const st=stState(i); if(!st.has){ stDownload(st.ch.part); return; } if(!st.open){ toast('🔒 خلّص اللي قبله أول'); return; } stMusic.stop(); if(st.w) openWorld(st.w); else stNew(i+1); }
+addEventListener('keydown',e=>{ const P=$('#pStory'); if(!P||P.hidden||state==='play') return;
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight'||e.code==='ArrowDown'||e.code==='ArrowUp'){ e.preventDefault(); const nx=e.code==='ArrowLeft'||e.code==='ArrowDown'?1:-1; stSel=Math.max(0,Math.min(SPARTS.length-1,stSel+nx)); stMark(); }
+  else if(e.code==='Enter'){ e.preventDefault(); stPlayPart(stSel); } });
 // each part's picture: pixel art drawn from its scene and colours (BLOCK's look), the same every time
 function stArt(i,W,H){ const [scene,top,bot,sun,gr,fx]=SPARTS[i].art, w=192, h=108, c=document.createElement('canvas'); c.width=w; c.height=h; c.className='stArtC';
   const x=c.getContext('2d'); let sd=(i+1)*9301+49297; const R=()=>{ sd=(sd*233280+49297)%2147483647; return (sd%100000)/100000; };
@@ -18638,46 +18692,76 @@ const zrCount=r=>r<=5?[6,8,13,18,24][r-1]:Math.min(150,Math.round(24+(r-5)*4.5))
 const zrHP=r=>r<10?8+5*(r-1):53*Math.pow(1.1,r-9);
 const zrBest=()=>{ try{ return +localStorage.getItem('bf-zr-best')||0; }catch(e){ return 0; } };
 function zrGuns(cls){ return WLIST.filter(w=>w[1]===cls&&MCI(w[0])&&GUNDEF[w[0]]&&!GUNDEF[w[0]].rockets).map(w=>w[0]); }
-function zrStationsDef(){ const pick=(cls,pref)=>{ const L=zrGuns(cls); return L.includes(pref)?pref:L[0]; };
-  return [
-    {kind:'gun',gun:pick('smg','MP5A4'),cost:1000,a:0,r:12},
-    {kind:'gun',gun:pick('shotgun','Pump Shotgun'),cost:1500,a:Math.PI/2,r:12},
-    {kind:'gun',gun:pick('ar','Assault Rifle'),cost:1400,a:Math.PI,r:12},
-    {kind:'gun',gun:zrGuns('smg').includes('Thompson')?'Thompson':pick('ar','LR-300 Assault Rifle'),cost:1200,a:-Math.PI/2,r:12},
-    {kind:'perk',id:'jug',name:'دم الحديد',info:'تتحمل ضربات أكثر من الضعف',cost:2500,col:0xd02020,a:Math.PI/4,r:20},
-    {kind:'perk',id:'speed',name:'خفة اليد',info:'تعبّي السلاح بنص الوقت',cost:3000,col:0x20c060,a:3*Math.PI/4,r:20},
-    {kind:'perk',id:'dtap',name:'الطلقة المزدوجة',info:'ضرر أسلحتك ×١٫٥',cost:2000,col:0xe0a020,a:-3*Math.PI/4,r:20},
-    {kind:'perk',id:'rev',name:'النفس الثاني',info:'لو طحت تقوم مرة وحدة',cost:500,col:0x2a80e0,a:-Math.PI/4,r:20},
+const ZR_GUNCOST={'MP5A4':1000,'Pump Shotgun':1500,'Assault Rifle':1400,'Thompson':1200,'LR-300 Assault Rifle':1300,'M249':2500};
+const ZR_KOLA={jug:{name:'كولا الحديد',info:'تتحمل ضربات أكثر من الضعف',cost:2500,col:0xc8221c},speed:{name:'كولا السرعة',info:'تعبّي السلاح بنص الوقت',cost:3000,col:0x1f9a4a},
+  dtap:{name:'كولا الضربة المزدوجة',info:'ضرر أسلحتك ×١٫٥',cost:2000,col:0xe0a01a},rev:{name:'كولا النفس الثاني',info:'لو طحت تقوم مرة وحدة',cost:500,col:0x2a6ad8}};
+const zrKola=(id,o)=>Object.assign({kind:'perk',id},ZR_KOLA[id],o);
+function zrStationsDef(){ const pick=(cls,pref)=>{ const L=zrGuns(cls); return L.includes(pref)?pref:L[0]; }, gun=(g,o)=>Object.assign({kind:'gun',gun:g,cost:ZR_GUNCOST[g]||1200},o);
+  return [ gun(pick('smg','MP5A4'),{a:0,r:12}), gun(pick('shotgun','Pump Shotgun'),{a:Math.PI/2,r:12}), gun(pick('ar','Assault Rifle'),{a:Math.PI,r:12}),
+    gun(zrGuns('smg').includes('Thompson')?'Thompson':pick('ar','LR-300 Assault Rifle'),{a:-Math.PI/2,r:12}),
+    zrKola('jug',{a:Math.PI/4,r:20}), zrKola('speed',{a:3*Math.PI/4,r:20}), zrKola('dtap',{a:-3*Math.PI/4,r:20}), zrKola('rev',{a:-Math.PI/4,r:20}),
     {kind:'box',cost:950,a:Math.PI*.12,r:6}]; }
 function zrLabel(lines,col){ const c=document.createElement('canvas'); c.width=512; c.height=160; const x=c.getContext('2d'); x.fillStyle='rgba(8,6,6,.78)'; x.fillRect(0,0,512,160); x.strokeStyle=col||'#c9231a'; x.lineWidth=6; x.strokeRect(3,3,506,154);
   x.textAlign='center'; x.fillStyle='#fff'; x.font='800 50px "Segoe UI",Tahoma,sans-serif'; x.fillText(lines[0],256,66); x.fillStyle=col||'#ff6a4a'; x.font='700 40px "Segoe UI",Tahoma,sans-serif'; x.fillText(lines[1]||'',256,128);
   const t=new THREE.CanvasTexture(c); const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:true})); sp.scale.set(1.9,.6,1); return sp; }
 function zrGroundY(x,z){ const cx=Math.floor(x/C), cz=Math.floor(z/C); if(!chunkAt(cx,cz)) return null; const t=topSolid(cx,cz); return t==null?null:t*C; }
+// a classic old juice fridge: every kola has the same one, only its colour and the name on its sign differ
+function zrFridge(d){ const g=new THREE.Group(), col=d.col, hex='#'+col.toString(16).padStart(6,'0'), L=(c,e=0,ei=0)=>new THREE.MeshLambertMaterial({color:c,emissive:e,emissiveIntensity:ei}), add=(geo,m,x,y,z)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); g.add(o); return o; };
+  const body=L(col), chrome=new THREE.MeshPhongMaterial({color:0xd8dde2,shininess:90}), dark=L(0x1a1a1a);
+  add(new THREE.BoxGeometry(1,1.62,.74),body,0,.98,0);                                                   // the cabinet
+  const top=add(new THREE.CylinderGeometry(.37,.37,1,24,1,false,0,Math.PI),body,0,1.79,0); top.rotation.z=Math.PI/2; top.rotation.y=Math.PI/2; top.scale.set(1,1,.98);   // the rounded top
+  for(const [x,z] of [[-.42,-.28],[.42,-.28],[-.42,.28],[.42,.28]]) add(new THREE.CylinderGeometry(.04,.05,.17,8),chrome,x,.085,z);   // little legs
+  add(new THREE.BoxGeometry(.98,.12,.02),dark,0,.24,.375);                                               // the kick grille
+  for(let i=0;i<5;i++) add(new THREE.BoxGeometry(.8,.012,.01),chrome,0,.2+i*.02,.388);
+  // the glass door: frame, the lit inside, shelves of bottles
+  add(new THREE.BoxGeometry(.84,1.12,.03),chrome,0,.98,.375);
+  add(new THREE.BoxGeometry(.76,1.04,.02),new THREE.MeshBasicMaterial({color:0xe8f4ff}),0,.98,.37);
+  for(const y of [.62,.96,1.3]){ add(new THREE.BoxGeometry(.74,.015,.1),chrome,0,y-.14,.36);
+    for(let i=0;i<6;i++){ const b=add(new THREE.CylinderGeometry(.035,.04,.2,10),L(col,col,.25),-.3+i*.12,y-.03,.33); add(new THREE.CylinderGeometry(.015,.02,.05,8),L(0xf2f2f2),-.3+i*.12,y+.1,.33); } }
+  add(new THREE.BoxGeometry(.86,1.14,.004),new THREE.MeshPhongMaterial({color:0xbfe6ff,transparent:true,opacity:.22,shininess:120}),0,.98,.392);
+  add(new THREE.BoxGeometry(.04,.36,.05),chrome,.36,1.02,.42);                                           // the handle
+  // the sign on top: the kola's name, lit
+  const c=document.createElement('canvas'); c.width=512; c.height=128; const x=c.getContext('2d'); x.fillStyle='#f6efdc'; x.fillRect(0,0,512,128); x.fillStyle=hex; x.fillRect(0,0,512,14); x.fillRect(0,114,512,14);
+  x.fillStyle=hex; x.font='900 54px "Segoe UI",Tahoma,sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(d.name,256,66);
+  const sg=add(new THREE.PlaneGeometry(.9,.24),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}),0,1.62,.375);
+  const Lt=new THREE.PointLight(col,1,6,2); Lt.position.set(0,1.1,.9); g.add(Lt);
+  const lb=zrLabel([d.name,`${d.cost} نقطة`],hex); lb.position.set(0,2.45,.1); g.add(lb); return g; }
+function zrMakeStation(d){ const g=new THREE.Group(); g.position.set(d.x,d.y,d.z); g.rotation.y=d.yaw;
+  if(d.kind==='gun'){ const wall=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.2,.3),new THREE.MeshLambertMaterial({color:0x4a4038})); wall.position.y=1.1; g.add(wall);
+    const ch=new THREE.Mesh(new THREE.PlaneGeometry(1.8,.7),new THREE.MeshBasicMaterial({color:0xd8d0c0,transparent:true,opacity:.18})); ch.position.set(0,1.3,.16); g.add(ch);
+    try{ const gm=gunModel(d.gun,false,{}); gm.scale.setScalar(1.6); gm.position.set(0,1.3,.3); gm.rotation.y=Math.PI/2; g.add(gm); }catch(e){}
+    const lb=zrLabel([d.gun,`${d.cost} نقطة`],'#e0c070'); lb.position.set(0,2.55,.2); g.add(lb); }
+  else if(d.kind==='perk') g.add(zrFridge(d));
+  else { const box=new THREE.Mesh(new THREE.BoxGeometry(1.6,.8,.8),new THREE.MeshLambertMaterial({color:0x6a4424})); box.position.y=.4; g.add(box);
+    const lid=new THREE.Mesh(new THREE.BoxGeometry(1.62,.12,.82),new THREE.MeshLambertMaterial({color:0x8a5a30})); lid.position.y=.86; g.add(lid);
+    const beam=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,40,12,1,true),new THREE.MeshBasicMaterial({color:0x6ad0ff,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide})); beam.position.y=20; g.add(beam);
+    const L=new THREE.PointLight(0x6ad0ff,1.2,8,2); L.position.set(0,1.4,0); g.add(L);
+    const lb=zrLabel(['صندوق الأسلحة',`${d.cost} نقطة`],'#6ad0ff'); lb.position.set(0,1.9,0); g.add(lb); d.lid=lid; ZR.box=d; }
+  scene.add(g); ZR.meshes.push(g); d.g=g; ZR.stations.push(d); }
+// the developer's map: its ZOMBIE ROUND pieces become the real thing; the spawns are remembered and vanish
+function zrScan(){ const out={spawns:[],items:[]}, rm=[];
+  for(const ch of loaded){ if(!ch||!ch.b) continue; for(const b of ch.b){ if(!b||b.px) continue; const k=ZRMAT[b.m]; if(!k) continue;
+      const x=(b.x+b.s/2)*C, z=(b.z+b.s/2)*C, y=b.y*C, yaw=(b.r|0)*Math.PI/2;
+      if(k.startsWith('spawn:')) out.spawns.push({x,y,z,yaw,kind:k.slice(6)});
+      else if(k.startsWith('perk:')) out.items.push(zrKola(k.slice(5),{x,y,z,yaw}));
+      else if(k.startsWith('gun:')){ const gn=k.slice(4); if(GUNDEF[gn]&&MCI(gn)) out.items.push({kind:'gun',gun:gn,cost:ZR_GUNCOST[gn]||1200,x,y,z,yaw}); }
+      else if(k==='box') out.items.push({kind:'box',cost:950,x,y,z,yaw});
+      rm.push(b.id); } }
+  for(const id of rm) try{ removeBlock(id); }catch(e){} if(rm.length) try{ flushDirty(); }catch(e){}
+  out.custom=rm.length>0; return out; }
 function zrBuild(){ const cX=SPX, cZ=SPZ, y0=zrGroundY(cX,cZ)??5;
   const add=o=>{ scene.add(o); ZR.meshes.push(o); return o; };
   add(new THREE.HemisphereLight(0x9aa8d8,0x2a2418,.95));   // moonlight: the dead must be seen
-  // the fence round the arena: stone posts with lanterns
+  ZR.stations=[]; const S=zrScan(); ZR.custom=S.custom; ZR.spawns=S.spawns;
+  if(S.custom){ for(const d of S.items) zrMakeStation(d); return; }   // the developer's own map: only what he placed
+  // no map yet: the default arena, a fence of stone posts with lanterns round it
   for(let i=0;i<48;i++){ const a=i/48*Math.PI*2, px=cX+Math.cos(a)*(ZR_R+1.5), pz=cZ+Math.sin(a)*(ZR_R+1.5), bx=Math.round(px/C), bz=Math.round(pz/C), gy=zrGroundY(px,pz); if(gy==null) continue; const by=Math.round(gy/C);
     try{ if(canPlace(bx,by,bz,5)) addBlock(bx,by,bz,5,3,true); if(canPlace(bx,by+5,bz,5)) addBlock(bx,by+5,bz,5,3,true); }catch(e){}
     if(i%6===0){ const lm=new THREE.Mesh(new THREE.BoxGeometry(.3,.4,.3),new THREE.MeshBasicMaterial({color:0xffa040})); lm.position.set(bx*C+.5,gy+2.2,bz*C+.5); add(lm);
       if(ZR.lights.length<4){ const L=new THREE.PointLight(0xff8a3a,1.2,16,2); L.position.copy(lm.position); add(L); ZR.lights.push(L); } } }
   try{ flushDirty(); }catch(e){}
-  ZR.stations=[]; for(const d of zrStationsDef()){ if(d.kind==='gun'&&!d.gun) continue; const sx=cX+Math.cos(d.a)*d.r, sz=cZ+Math.sin(d.a)*d.r, gy=zrGroundY(sx,sz)??y0, g=new THREE.Group(); g.position.set(sx,gy,sz); g.rotation.y=Math.atan2(cX-sx,cZ-sz);
-    if(d.kind==='gun'){ const wall=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.2,.3),new THREE.MeshLambertMaterial({color:0x4a4038})); wall.position.y=1.1; g.add(wall);
-      const ch=new THREE.Mesh(new THREE.PlaneGeometry(1.8,.7),new THREE.MeshBasicMaterial({color:0xd8d0c0,transparent:true,opacity:.18})); ch.position.set(0,1.3,.16); g.add(ch);
-      try{ const gm=gunModel(d.gun,false,{}); gm.scale.setScalar(1.6); gm.position.set(0,1.3,.3); gm.rotation.y=Math.PI/2; g.add(gm); }catch(e){}
-      const lb=zrLabel([d.gun,`${d.cost} نقطة`],'#e0c070'); lb.position.set(0,2.55,.2); g.add(lb); }
-    else if(d.kind==='perk'){ const body=new THREE.Mesh(new THREE.BoxGeometry(1,2,.8),new THREE.MeshLambertMaterial({color:d.col,emissive:d.col,emissiveIntensity:.35})); body.position.y=1; g.add(body);
-      const sc=new THREE.Mesh(new THREE.PlaneGeometry(.7,.5),new THREE.MeshBasicMaterial({color:0xffffff})); sc.position.set(0,1.45,.41); g.add(sc);
-      const L=new THREE.PointLight(d.col,1.1,7,2); L.position.set(0,1.6,1); g.add(L);
-      const lb=zrLabel([d.name,`${d.cost} نقطة`],'#'+d.col.toString(16).padStart(6,'0')); lb.position.set(0,2.5,.1); g.add(lb); }
-    else { const box=new THREE.Mesh(new THREE.BoxGeometry(1.6,.8,.8),new THREE.MeshLambertMaterial({color:0x6a4424})); box.position.y=.4; g.add(box);
-      const lid=new THREE.Mesh(new THREE.BoxGeometry(1.62,.12,.82),new THREE.MeshLambertMaterial({color:0x8a5a30})); lid.position.y=.86; g.add(lid);
-      const beam=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,40,12,1,true),new THREE.MeshBasicMaterial({color:0x6ad0ff,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide})); beam.position.y=20; g.add(beam);
-      const L=new THREE.PointLight(0x6ad0ff,1.2,8,2); L.position.set(0,1.4,0); g.add(L);
-      const lb=zrLabel(['صندوق الأسلحة',`${d.cost} نقطة`],'#6ad0ff'); lb.position.set(0,1.9,0); g.add(lb); d.lid=lid; ZR.box=d; }
-    add(g); d.g=g; d.x=sx; d.z=sz; ZR.stations.push(d); } }
-function zrClear(){ for(const o of ZR.meshes){ try{ scene.remove(o); }catch(e){} } ZR.meshes=[]; ZR.lights=[]; ZR.stations=[]; for(const p of ZR.pups) try{ scene.remove(p.o); }catch(e){} ZR.pups=[]; ZR.box=null; }
+  for(const d of zrStationsDef()){ if(d.kind==='gun'&&!d.gun) continue; d.x=cX+Math.cos(d.a)*d.r; d.z=cZ+Math.sin(d.a)*d.r; d.y=zrGroundY(d.x,d.z)??y0; d.yaw=Math.atan2(cX-d.x,cZ-d.z); zrMakeStation(d); } }
+function zrClear(){ for(const o of ZR.meshes){ try{ scene.remove(o); }catch(e){} } ZR.meshes=[]; ZR.lights=[]; ZR.stations=[]; ZR.spawns=[]; ZR.custom=false; for(const p of ZR.pups) try{ scene.remove(p.o); }catch(e){} ZR.pups=[]; ZR.box=null; }
 // ---- the HUD: the round in the approved style, points, perks, power-ups, the buy prompt, the round banner and game over
 function zrHud(){ let h=$('#zrHud'); if(h) return h; h=document.createElement('div'); h.id='zrHud'; h.innerHTML='<div class="rd"></div><div class="pt"></div><div class="pk"></div><div class="pw"></div>'; document.body.appendChild(h);
   const p=document.createElement('div'); p.id='zrPrompt'; p.hidden=true; document.body.appendChild(p);
@@ -18698,7 +18782,7 @@ function zrHud(){ let h=$('#zrHud'); if(h) return h; h=document.createElement('d
 function zrHudDraw(){ const h=zrHud(); h.hidden=!ZR.on; if(!ZR.on) return; const rd=h.querySelector('.rd');
   if(rd.dataset.r!==String(ZR.round)){ rd.dataset.r=ZR.round; rd.innerHTML=''; if(ZR.round>0) rd.appendChild(numGlyph(ZR.round,84)); }
   h.querySelector('.pt').innerHTML=`${ZR.pts}<i>نقطة</i>`;
-  const pk=Object.keys(ZR.perks).filter(k=>ZR.perks[k]).map(k=>{ const d=zrStationsDef().find(s=>s.id===k); return `<b style="background:#${d.col.toString(16).padStart(6,'0')}" title="${d.name}">${d.name[0]}</b>`; }).join(''); if(h.querySelector('.pk').innerHTML!==pk) h.querySelector('.pk').innerHTML=pk;
+  const pk=Object.keys(ZR.perks).filter(k=>ZR.perks[k]).map(k=>{ const d=ZR_KOLA[k]; return `<b style="background:#${d.col.toString(16).padStart(6,'0')}" title="${d.name}">${d.name.replace("كولا ","")[0]}</b>`; }).join(''); if(h.querySelector('.pk').innerHTML!==pk) h.querySelector('.pk').innerHTML=pk;
   const now=performance.now()/1000, pw=[]; if(ZR.pw.insta>now) pw.push('💀 قتل بضربة '+Math.ceil(ZR.pw.insta-now)); if(ZR.pw.dbl>now) pw.push('✕٢ نقاط '+Math.ceil(ZR.pw.dbl-now)); h.querySelector('.pw').textContent=pw.join(' · '); }
 function zrBanner(t,g,sec){ const b=$('#zrBanner'); if(!b) return; b.innerHTML=''; const d=document.createElement('div'); d.textContent=t; b.appendChild(d); if(g){ const w=document.createElement('div'); w.className='g'; w.appendChild(g); b.appendChild(w); } b.hidden=false; clearTimeout(b._t); b._t=setTimeout(()=>b.hidden=true,(sec||3)*1000); }
 function zrSting(kind){ try{ if(kind==='start'){ [[98,0],[92,.45],[73,.9]].forEach(([f,dl])=>tone({f0:f,f1:f*.98,dur:1.4,gain:.22,type:'sawtooth',delay:dl})); tone({f0:49,f1:46,dur:3,gain:.25,type:'triangle',delay:.9}); }
@@ -18721,11 +18805,18 @@ function zrRoundStart(){ ZR.round++; ZR.toSpawn=zrCount(ZR.round); ZR.phase='fig
   const h=zrHud(), rd=h.querySelector('.rd'); rd.classList.remove('flash'); void rd.offsetWidth; rd.classList.add('flash'); zrHudDraw(); zrBanner('الجولة',numGlyph(ZR.round,64),3.2); }
 function zrRoundEnd(){ ZR.phase='break'; ZR.t=10; zrSting('end'); zrBanner('انتهت الجولة '+ZR.round+' · الجولة الجاية بعد ١٠ ثواني',null,4); }
 function zrKind(){ const r=ZR.round, q=Math.random(); if(r%5===0&&q<.12) return 'zrD'; const sp=r<6?0:Math.min(.75,(r-5)*.09), jg=r<3?0:Math.min(.8,.25+(r-3)*.12); return q<sp?'zrC':q<sp+jg?'zrB':'zrA'; }
-function zrSpawnOne(){ const cX=SPX, cZ=SPZ;
-  for(let k=0;k<14;k++){ const a=Math.random()*Math.PI*2, d=9+Math.random()*11, x=P.x+Math.cos(a)*d, z=P.z+Math.sin(a)*d; if(Math.hypot(x-cX,z-cZ)>ZR_R-1) continue;
+function zrSpawnOne(){ const cX=SPX, cZ=SPZ, kind=zrKind();
+  const mk=(x,y,z,how,yaw)=>{ const m=spawnZombie(kind,x,y,z); if(!m) return false; m.zr=1; m.hp=zrHP(ZR.round)*(kind==='zrD'?3:1); m.st='chase'; m.lastSeen=4; m.seen={x:P.x,z:P.z}; m.lunge=9;
+    if(how==='ground'){ m.rise={t:0,dur:2.1,y:y}; m.yaw=Math.atan2(-(P.x-x),-(P.z-z)); m.g.rotation.y=m.yaw; m.y=y-1.9; m.g.position.y=m.y; }
+    else { if(yaw!=null){ m.yaw=yaw; m.g.rotation.y=yaw; } try{ puff(x,y+.4,z,0x2a2a2a,8,.08,1.2); }catch(e){} }
+    try{ zVoice(m,'scream'); }catch(e){} ZR.alive++; ZR.toSpawn--; return true; };
+  // the developer's spawns: the near ones (like the windows of the room you're in)
+  if(ZR.spawns&&ZR.spawns.length){ const L=ZR.spawns.map(s=>({s,d:Math.hypot(s.x-P.x,s.z-P.z)})).filter(o=>o.d>4).sort((a,b)=>a.d-b.d);
+    const near=L.filter(o=>o.d<45), pool=near.length?near:L.slice(0,3); if(!pool.length) return false; const o=pool[Math.random()*pool.length|0].s;
+    return mk(o.x+(Math.random()-.5)*.3,o.y,o.z+(Math.random()-.5)*.3,o.kind==='ground'?'ground':'stand',o.yaw+Math.PI); }
+  for(let k=0;k<14;k++){ const a=Math.random()*Math.PI*2, d=9+Math.random()*11, x=P.x+Math.cos(a)*d, z=P.z+Math.sin(a)*d; if(!ZR.custom&&Math.hypot(x-cX,z-cZ)>ZR_R-1) continue;
     const gy=zrGroundY(x,z); if(gy==null) continue; let near=false; for(const s of ZR.stations) if(Math.hypot(s.x-x,s.z-z)<2.2){ near=true; break; } if(near) continue;
-    const kind=zrKind(), m=spawnZombie(kind,x,gy,z); if(!m) return false; m.zr=1; m.hp=zrHP(ZR.round)*(kind==='zrD'?3:1); m.st='chase'; m.lastSeen=4; m.seen={x:P.x,z:P.z};
-    try{ puff(x,gy+.2,z,0x4a3020,16,.1,2.4); zVoice(m,'scream'); }catch(e){} ZR.alive++; ZR.toSpawn--; return true; }
+    return mk(x,gy,z,'ground'); }
   return false; }
 // ---- power-ups
 const ZR_PUPS={ammo:{n:'ذخيرة كاملة',c:'#7aff5a'},insta:{n:'قتل بضربة',c:'#ff4a4a'},dbl:{n:'نقاط مضاعفة',c:'#ffd84a'},nuke:{n:'قنبلة',c:'#ffa040'}};
@@ -18751,7 +18842,7 @@ addEventListener('keydown',e=>{ if(e.code!=='KeyF'||e.repeat||!ZR.on||ZR.over||s
 function zrGameOver(){ ZR.over=true; ZR.phase='over'; SV.dead=true; const best=Math.max(zrBest(),ZR.round); try{ localStorage.setItem('bf-zr-best',best); }catch(e){} try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){} keys.clear();
   const o=$('#zrOver'); o.innerHTML=''; const h=document.createElement('h2'); h.textContent='انتهت اللعبة'; o.appendChild(h); const s=document.createElement('div'); s.className='s'; s.textContent=`صمدت ${ZR.round} ${ZR.round===1?'جولة':'جولات'}`; o.appendChild(s); o.appendChild(numGlyph(Math.max(1,ZR.round),90));
   const st=document.createElement('div'); st.className='st'; st.innerHTML=`<div><b>${ZR.kills}</b>قتلات</div><div><b>${ZR.heads}</b>طلقات بالراس</div><div><b>${ZR.pts}</b>نقاط</div><div><b>${best}</b>أفضل جولة</div>`; o.appendChild(st);
-  const bt=document.createElement('div'); bt.className='bt'; const b1=document.createElement('button'); b1.textContent='العب من جديد'; b1.onclick=zrAgain; const b2=document.createElement('button'); b2.className='b2'; b2.textContent='رجوع للقائمة'; b2.onclick=zrLeave; bt.appendChild(b1); bt.appendChild(b2); o.appendChild(bt); o.hidden=false; zrSting('end'); }
+  const bt=document.createElement('div'); bt.className='bt'; const b1=document.createElement('button'); b1.textContent='العب من جديد'; b1.onclick=zrAgain; const b2=document.createElement('button'); b2.className='b2'; b2.textContent='القائمة الرئيسية'; b2.onclick=evBackMain; bt.appendChild(b1); bt.appendChild(b2); o.appendChild(bt); o.hidden=false; zrSting('end'); }
 function zrAgain(){ $('#zrOver').hidden=true; for(const m of [...SHEEP]) removeMob(m); Object.assign(SV,{hp:100,food:100,water:100,sta:100,dead:false,bleed:false}); try{ placeSpawn(); }catch(e){} zrBegin(); try{ statsUI(true); }catch(e){} if(!coarse) try{ lockReq(); }catch(e){} last=performance.now(); }
 function zrLeave(){ $('#zrOver').hidden=true; ZR.over=false; SV.dead=false; SV.hp=100; zrEnd(); try{ exitToLobby(); }catch(e){} }
 function zrEnd(){ ZR.on=false; ZR.pend=false; for(const m of [...SHEEP]) if(m.zr) removeMob(m); zrClear(); const h=$('#zrHud'); if(h) h.hidden=true; const p=$('#zrPrompt'); if(p) p.hidden=true; const b=$('#zrBanner'); if(b) b.hidden=true;
@@ -18781,7 +18872,7 @@ TICKS.push((pd)=>{ try{
   const now=performance.now(); if(now<ZR.inv) SV.hp=Math.max(SV.hp,60);
   if(now-ZR.lastHurt>4000&&SV.hp<100&&!SV.dead){ SV.hp=Math.min(100,SV.hp+pd*30); try{ statsUI(); }catch(e){} }
   // the arena's edge
-  const dx=P.x-SPX, dz=P.z-SPZ, dd=Math.hypot(dx,dz); if(dd>ZR_R){ P.x=SPX+dx/dd*ZR_R; P.z=SPZ+dz/dd*ZR_R; P.vx=P.vz=0; if(!ZR.edgeT||now-ZR.edgeT>3000){ ZR.edgeT=now; toast('هذي حدود الساحة'); } }
+  const dx=P.x-SPX, dz=P.z-SPZ, dd=Math.hypot(dx,dz); if(!ZR.custom&&dd>ZR_R){ P.x=SPX+dx/dd*ZR_R; P.z=SPZ+dz/dd*ZR_R; P.vx=P.vz=0; if(!ZR.edgeT||now-ZR.edgeT>3000){ ZR.edgeT=now; toast('هذي حدود الساحة'); } }
   // other mobs don't belong here
   for(const m of [...SHEEP]) if(!m.zr) removeMob(m);
   // rounds
@@ -18802,6 +18893,107 @@ TICKS.push((pd)=>{ try{
   const s=zrNear(), pr=$('#zrPrompt'); if(s){ const t=zrPromptText(s); if(pr.dataset.t!==t){ pr.dataset.t=t; pr.innerHTML='اضغط <kbd>F</kbd> '+esc(t); } pr.hidden=false; } else pr.hidden=true;
   zrHudDraw();
 }catch(e){ console.warn('zombie round',e); } });
+// ---- the dead in ZOMBIE ROUND: they climb out of the ground, and climb over anything 1 m high (like zombies at a window in
+// Black Ops). Nobody jumps here: not the dead, not the player.
+const zrEase=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+function zrPose(m,o){ const [A,B]=m.arms||[]; if(A&&B){ A.rotation.x=o.a; B.rotation.x=o.b??o.a; A.rotation.z=.08; B.rotation.z=-.08; } if(m.torso) m.torso.rotation.x=o.t||0; if(m.legs&&m.legs.length===2){ m.legs[0].rotation.x=o.l0||0; m.legs[1].rotation.x=o.l1||0; } if(m.head) m.head.rotation.x=o.h||0; }
+function zrRiseTick(m,dt){ const R=m.rise; R.t+=dt; const k=Math.min(1,R.t/R.dur), now=performance.now()/1000;
+  const up=zrEase(Math.min(1,k/.72)); m.y=R.y-1.9*(1-up); m.vy=0;
+  m.yaw=Math.atan2(-(P.x-m.x),-(P.z-m.z)); m.g.rotation.y+=angDiff(m.yaw-m.g.rotation.y)*Math.min(1,dt*4);
+  if(k<.72){ const c=Math.sin(now*9), d=Math.sin(now*9+1.7); zrPose(m,{a:2.7+c*.35,b:2.6+d*.35,t:.25-up*.4,l0:0,l1:0,h:-.35}); R.p=(R.p||0)-dt; if(R.p<=0){ R.p=.09; try{ puff(m.x+(Math.random()-.5)*.6,R.y+.08,m.z+(Math.random()-.5)*.6,0x4a3020,5,.09,2.2); }catch(e){} } }
+  else { const s=(k-.72)/.28; zrPose(m,{a:2.6*(1-s)+1.3*s,b:2.5*(1-s)+1.2*s,t:-.15-s*.2,l0:-.5*(1-s),l1:.3*(1-s),h:-.15}); }
+  if(k>=1){ m.rise=null; m.y=R.y; zVoice(m,'scream'); }
+  m.g.position.set(m.x,m.y,m.z); return null; }
+function zrVaultStart(m){ const yaw=Math.atan2(-(P.x-m.x),-(P.z-m.z)), fx=-Math.sin(yaw), fz=-Math.cos(yaw);
+  let top=null; for(const r of [.45,.6,.8]){ const g=groundAt(m.x+fx*r,m.z+fz*r,m.y+1.4); if(g!=null&&g-m.y>.42){ top=g; break; } } if(top==null||top-m.y>1.25) return false;
+  const ok=(x,z,g)=>g!=null&&Math.abs(g-m.y)<=1.25&&g<=top+.05&&!pHits(x,g+.05,z)&&!pHits(x,g+1.2,z)&&!pHits(x,g+1.7,z);
+  let land=null; for(const r of [1.35,1.6,1.85,2.1]){ const x=m.x+fx*r, z=m.z+fz*r, g=groundAt(x,z,top+.3); if(ok(x,z,g)&&g<top-.3){ land={x,y:g,z}; break; } }   // over it, down the other side
+  if(!land) for(const r of [.75,.95]){ const x=m.x+fx*r, z=m.z+fz*r, g=groundAt(x,z,top+.3); if(ok(x,z,g)){ land={x,y:g,z}; break; } }        // or up onto it
+  if(!land||pHits(m.x,top+1.75,m.z)) return false;
+  m.vault={t:0,dur:land.y<top-.3?1.25:.95,x0:m.x,y0:m.y,z0:m.z,x1:land.x,y1:land.y,z1:land.z,top,yaw}; m.yaw=yaw; m.vy=0; m.kx=m.kz=0; try{ zVoice(m,'groan'); }catch(e){} return true; }
+function zrVaultTick(m,dt){ const V=m.vault; V.t+=dt; const k=Math.min(1,V.t/V.dur), over=V.y1<V.top-.3;
+  let h, y;   // h: how far along (0 → 1), y: height of the feet
+  if(k<.38){ const s=zrEase(k/.38); h=.18*s; y=V.y0+(V.top+.12-V.y0)*s; zrPose(m,{a:2.1-s*.5,b:2.0-s*.5,t:-.25-s*.5,l0:.9*s,l1:.2*s,h:-.1}); }                 // hands on the edge, pull up
+  else if(k<.72||!over){ const s=zrEase(Math.min(1,(k-.38)/(over?.34:.62))); h=.18+(over?.5:.82)*s; y=V.top+.12+Math.sin(s*Math.PI)*.08; zrPose(m,{a:1.3+s*.4,b:1.2+s*.5,t:-.75+s*.3,l0:1.2-s*.6,l1:.9-s*.5,h:-.05}); }   // knees up, swing the legs over
+  else { const s=zrEase((k-.72)/.28); h=.68+.32*s; y=V.top+.12+(V.y1-V.top-.12)*s; zrPose(m,{a:1.5,b:1.4,t:-.45+s*.25,l0:.4-s*.4,l1:-.2+s*.2,h:-.1}); }        // drop down the other side
+  m.x=V.x0+(V.x1-V.x0)*h; m.z=V.z0+(V.z1-V.z0)*h; m.y=y; m.vy=0; m.yaw=V.yaw; m.g.rotation.y+=angDiff(V.yaw-m.g.rotation.y)*Math.min(1,dt*10); m.g.position.set(m.x,m.y,m.z);
+  if(k>=1){ m.vault=null; m.x=V.x1; m.z=V.z1; m.y=V.y1; m.jumpT=0; } return null; }
+{ const base=zTick; zTick=function(m,dt){ if(!started) return null;   // a world that isn't being played stands still
+    if(m.zr){ if(m.rise) return zrRiseTick(m,dt); if(m.vault) return zrVaultTick(m,dt); m.lunge=9;
+      m.vT=(m.vT||0)-dt; if(m.vT<=0&&m.vy===0&&!m.att&&Math.hypot(P.x-m.x,P.z-m.z)>1.2){ m.vT=.25; const yaw=Math.atan2(-(P.x-m.x),-(P.z-m.z)); for(const r of [.5,.65]){ const g=groundAt(m.x-Math.sin(yaw)*r,m.z-Math.cos(yaw)*r,m.y+1.4); if(g!=null&&g-m.y>.42&&g-m.y<=1.25){ if(zrVaultStart(m)) return zrVaultTick(m,dt); break; } } } } return base.call(this,m,dt); }; }
+{ const base=zMove; zMove=function(m,spd,dt){ const y0=m.y, r=base.apply(this,arguments); if(m.zr&&m.vy>4.5){ m.vy=0; m.y=y0; m.jumpT=0; if(!zrVaultStart(m)&&m.sideT<=0){ m.side=(Math.random()<.5?-1:1)*1.1; m.sideT=.8; } } return r; }; }
+// the player doesn't jump in ZOMBIE ROUND (and can't climb what the dead climb)
+addEventListener('keydown',e=>{ if(e.code==='Space'&&state==='play'&&CUR&&CUR.id==='ev_zr'){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
+// ---- the map: the developer builds it in a creative copy of the island and places the ZOMBIE ROUND pieces from the bag
+const ZR_LS='bf-dev-zr'; OFF_KEYS.push(ZR_LS); OFF_NAMES[ZR_LS]='خريطة ZOMBIE ROUND';
+function zrMerge(){ const Z=devLoad(ZR_LS); if(!Z||!Array.isArray(Z.edits)) return; for(const [k,e] of Z.edits) if(!edits.has(k)) edits.set(k,e); }
+const ZR_EDIT={id:'__zr_edit',name:'تعديل ZOMBIE ROUND',mode:'c',seed:ZR_EV.seed,gv:'flat1',size:1000};
+const ZR_PIECES=()=>Object.keys(ZRMAT).map(Number);
+try{ CATS.push(['ZOMBIE ROUND',ZR_PIECES()]); }catch(e){}
+function zrEditOpen(){ if(busy||!IS_DEV()) return; try{ closeHub(true); }catch(e){} ZR.editPend=true; openWorld(ZR_EDIT); }
+function zrEditSave(){ if(!(CUR&&CUR.id==='__zr_edit')) return; for(const ch of loaded){ const e=chunkEdits(ch); if(e) edits.set(ch.key,e); else edits.delete(ch.key); }
+  try{ save(); }catch(e){} if(!lsPut(ZR_LS,{v:1,edits:[...edits]})) return; toast('💾 انحفظت خريطة ZOMBIE ROUND · تشتغل في الجزيرة من الحين، وتوصل للكل لما تنشر النسخة الأساسية'); }
+TICKS.push(()=>{ const on=!!(state==='play'&&CUR&&CUR.id==='__zr_edit'); let el=document.getElementById('zrBar');
+  if(on&&ZR.editPend){ ZR.editPend=false; try{ const L=ZR_PIECES(); for(let i=0;i<9&&i<L.length;i++) HOT[i]=L[[0,1,2,3,4,5,6,10,11][i]]||L[i]; renderBar(); setHeld(); }catch(e){} }
+  if(on&&!el){ el=document.createElement('div'); el.id='zrBar'; el.dir='rtl'; el.innerHTML='<b>🧟 خريطة ZOMBIE ROUND</b><span>ابنِ الخريطة، وحط القطع من الحقيبة (E ← ZOMBIE ROUND): الكولا، صندوق الأسلحة، أسلحة الجدار، والسبونات</span><button class="pri" data-a="s">💾 احفظ الخريطة</button><button data-a="x">خروج</button>';
+    el.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;background:rgba(18,20,24,.9);border:3px solid #000;padding:6px 10px;color:#eee;font:700 13px var(--body,system-ui);max-width:96vw';
+    el.querySelectorAll('button').forEach(b=>{ b.style.cssText='font:800 13px var(--body,system-ui);background:'+(b.classList.contains('pri')?'#2f9a3f':'#3a3f47')+';color:#fff;border:2px solid #000;padding:5px 10px;cursor:pointer;white-space:nowrap'; });
+    el.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.a==='s') zrEditSave(); else { try{ openMenu(); }catch(_){} setTimeout(()=>{ try{ $('#mExit').click(); }catch(_){} },60); } }); document.body.appendChild(el); }
+  if(el) el.hidden=!on; });
+addEventListener('keydown',e=>{ if(e.code==='KeyP'&&e.ctrlKey&&state==='play'&&CUR&&CUR.id==='__zr_edit'){ e.preventDefault(); zrEditSave(); } },true);
+{ const base=evEditor; evEditor=function(C2,D,e){ const r=base.apply(this,arguments); if(e&&e.id==='ev_zr'){ const box=document.createElement('div'); box.className='evBox';
+      const Z=devLoad(ZR_LS), n=Z&&Array.isArray(Z.edits)?Z.edits.length:0;
+      box.innerHTML=`<h4>🧟 خريطة ZOMBIE ROUND</h4><p class="hint">تفتح نسخة من الجزيرة بوضع الإبداع: تبني الخريطة، وتحط من الحقيبة الكولا وصندوق الأسلحة وأسلحة الجدار وسبونات الزومبي (كل قطعة متر في متر). احفظ بزر «احفظ الخريطة» (أو Ctrl+P). محفوظ الحين: ${ar(n)} قطعة.</p><button class="dhBtn pri" data-zr>افتح الخريطة للتعديل</button>`;
+      box.querySelector('[data-zr]').onclick=()=>zrEditOpen(); const host=C2.querySelector('.evBox')&&C2.querySelector('.evBox').parentNode||C2; host.appendChild(box); } return r; }; }
+// the island's card: the developer can open the map from there too
+{ const base=renderEvents; renderEvents=function(){ const r=base.apply(this,arguments); try{ if(IS_DEV()) for(const c of document.querySelectorAll('#evList .evC')){ const b=c.querySelector('b'); if(b&&/ZOMBIE ROUND/.test(b.textContent)&&!c.querySelector('[data-zre]')){ const t=c.querySelector('.t'), x=document.createElement('button'); x.className='btn'; x.dataset.zre=1; x.textContent='✎ عدّل الخريطة'; x.onclick=()=>zrEditOpen(); t.appendChild(x); } } }catch(e){} return r; }; }
+// ================= leaving a world stops it, like Minecraft: saved, frozen, and nothing of it left on the screen =================
+{ const base=hurt; hurt=function(){ if(!started) return; return base.apply(this,arguments); }; }
+{ const base=die; die=function(){ if(!started) return; return base.apply(this,arguments); }; }
+{ const base=hostileAI; hostileAI=function(m){ if(!started) return null; return base.apply(this,arguments); }; }
+{ const st=document.createElement('style'); st.textContent='body:not(.inWorld) :is(#hurt,#goreScr,#bleedB,#infB,#infFx,#injUI,#nestFx,#smkVeil,#turnOv,#bossBar,#dead,#zrHud,#zrPrompt,#zrBanner,#zrOver,#zrBar,#zcBar,#evOv){display:none!important}'; document.head.appendChild(st);
+  setInterval(()=>{ const on=!!(started&&CUR); if(document.body.classList.contains('inWorld')!==on){ document.body.classList.toggle('inWorld',on); if(!on){ try{ const g=document.getElementById('goreScr'); if(g){ g.classList.remove('low'); g.style.opacity=0; } const h=document.getElementById('hurt'); if(h) h.style.opacity=0; }catch(e){} } } },150); }
+
+// ================= the official islands' own menus (00.01.37): a simple main menu before playing (start, settings, exit)
+// and a simple one while playing (resume, settings, back to the island's main menu) — like the players' islands have
+const EVM={began:false,which:null,inSet:false};
+const evOfficial=()=>!!(CUR&&CUR.ev&&!String(CUR.id||'').startsWith('__')&&!CUR.isl);
+function evOv(){ let o=document.getElementById('evOv'); if(!o){ o=document.createElement('div'); o.id='evOv'; o.className='islOv pos-c'; o.hidden=true; document.body.appendChild(o); } return o; }
+function evShow(which){ EVM.which=which; const o=evOv(); o.innerHTML=''; o.classList.toggle('dim',which==='pause');
+  const p=document.createElement('div'); p.className='islP'; p.style.width='360px'; p.style.background='rgba(14,16,20,.86)'; p.style.color='#fff';
+  const h=document.createElement('div'); h.className='islT'; h.textContent=CUR.name; p.appendChild(h);
+  if(which==='main'&&CUR.id==='ev_zr'){ const s=document.createElement('div'); s.className='islS'; s.textContent='أفضل جولة: '+zrBest(); p.appendChild(s); }
+  const L=document.createElement('div'); L.className='islB'; p.appendChild(L);
+  const btn=(t,f,cls)=>{ const b=document.createElement('button'); b.className='islBtn'+(cls?' '+cls:''); b.textContent=t; b.style.background=cls?'':'#2f7d3b'; b.onclick=()=>{ try{ snd.click&&snd.click(); }catch(e){} f(); }; L.appendChild(b); };
+  if(which==='main'){ btn('بدء اللعبة',evStart); btn('الإعدادات',evSettings); btn('خروج',evExit,'islLeave'); }
+  else { btn('استئناف اللعبة',()=>{ evHide(); startPlay(); }); btn('الإعدادات',evSettings); btn('العودة إلى القائمة الرئيسية',evBackMain,'islLeave'); }
+  o.appendChild(p); o.hidden=false; $('#hud').hidden=true; $('#menu').hidden=true; try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){} }
+function evHide(){ const o=evOv(); o.hidden=true; o.innerHTML=''; EVM.which=null; }
+function evStart(){ EVM.began=true; evHide(); startPlay(); }
+function evBackMain(){ if(CUR&&CUR.id==='ev_zr'){ try{ $('#zrOver').hidden=true; ZR.over=false; SV.dead=false; SV.hp=100; zrEnd(); }catch(e){} ZR.pend=true; }
+  EVM.began=false; state='menu'; started=true; evShow('main'); }
+function evExit(){ evHide(); EVM.began=false; EVM.which=null; state='menu'; $('#menu').hidden=false; $('#mExit').click(); }
+function evSettings(){ const w=EVM.which; evHide(); EVM.inSet=w; $('#menu').hidden=false; show('#pSet'); }
+setInterval(()=>{ if(EVM.inSet&&curPanel!=='#pSet'){ const w=EVM.inSet; EVM.inSet=false; if(evOfficial()&&started) evShow(w); } if(!started&&!EVM.inSet){ if(EVM.which) evHide(); EVM.began=false; } },150);
+{ const base=startPlay; startPlay=function(){ if(evOfficial()&&!EVM.began){ $('#bigLogo').classList.add('off'); state='menu'; started=true; if(!$('#loadScr').hidden) setTimeout(()=>{ if(!EVM.began&&evOfficial()) evShow('main'); },400); evShow('main'); return; }
+    if(EVM.which) evHide(); return base.apply(this,arguments); }; }
+{ const base=openMenu; openMenu=function(){ const was=state; const r=base.apply(this,arguments); if(was!=='menu'&&evOfficial()&&EVM.began&&state==='menu') evShow('pause'); return r; }; }
+addEventListener('keydown',e=>{ if(e.code!=='Escape'||!EVM.which||EVM.inSet) return; e.stopImmediatePropagation(); e.preventDefault(); if(EVM.which==='pause'){ evHide(); startPlay(); } },true);
+
+// ================= the islands list (00.01.37): five islands side by side, as many rows as there are, and it scrolls =================
+{ const st=document.createElement('style'); st.textContent=`#pEvents{display:flex!important;flex-direction:column;min-height:0;overflow:hidden}
+#evList{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start;align-items:stretch;gap:12px;overflow-y:auto!important;overscroll-behavior:contain;min-height:0;flex:1 1 0!important;padding:10px!important}
+#evList>.islH,#evList>.islNet,#evList>.wEmpty,#evList>p,#evList>.islNetL{grid-column:1/-1}
+#evList .islNet,#evList .islNetL{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+#evList .islNet>:not(.evC),#evList .islNetL>:not(.evC){grid-column:1/-1}
+#evList .evC{flex-direction:column;gap:8px;padding:8px;min-width:0}#evList .evC canvas{width:100%!important;height:auto!important;aspect-ratio:150/84}
+#evList .evC .t{min-width:0}#evList .evC .t b{font-size:15px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#evList .evC .t small{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+#evList .evC .btn{align-self:stretch}#evList .islActs .btn{flex:1 1 auto}
+@media (max-width:1100px){#evList,#evList .islNet,#evList .islNetL{grid-template-columns:repeat(3,minmax(0,1fr))}}`; document.head.appendChild(st);
+  const L=document.getElementById('evList'); if(L) L.addEventListener('wheel',e=>{ if(L.scrollHeight<=L.clientHeight) return; L.scrollTop+=e.deltaY; e.preventDefault(); e.stopPropagation(); },{passive:false}); }
+{ const base=boardSpec; boardSpec=function(id){ const r=base(id); if(id==='#pEvents'&&r){ const W=innerWidth; r.w=Math.min(1400,W-30); r.cx=W/2; } return r; }; }
+
 window.__zr=ZR;
 
 })();

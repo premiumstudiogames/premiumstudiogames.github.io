@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <cstring>
+#include <map>
 
 namespace fs = std::filesystem;
 namespace pge {
@@ -579,4 +580,75 @@ void Editor::drawProjectBrowser() {
   ImGui::End();
   if (!pendingOpen_.empty()) { std::string f = pendingOpen_; pendingOpen_.clear(); if (!openProjectFile(f)) browserErr_ = "Could not open " + f; }
 }
+
+/* ------------------------------------------------------------------ the main menu (☰ / F10): simple and quick */
+int g_edLang = 0;
+const char* edTr(const char* en) {
+  if (g_edLang != 1 || !en) return en;
+  static const std::map<std::string, const char*> AR = {
+    {"File", "ملف"}, {"Edit", "تحرير"}, {"Window", "النوافذ"}, {"Tools", "أدوات"}, {"Build", "بناء"}, {"Select", "تحديد"}, {"Actor", "ممثل"}, {"Help", "مساعدة"},
+    {"OPEN", "فتح"}, {"SAVE", "حفظ"}, {"IMPORT / EXPORT", "استيراد / تصدير"}, {"PROJECT", "المشروع"}, {"HISTORY", "السجل"}, {"EDIT", "تحرير"}, {"CONFIGURATION", "الإعدادات"},
+    {"LEVEL EDITOR", "محرر المستوى"}, {"GENERAL", "عام"}, {"DEBUG", "تصحيح"}, {"LAYOUT", "الترتيب"}, {"SCRIPTING", "البرمجة"}, {"BUILD", "بناء"}, {"VERIFICATION", "فحص"},
+    {"PACKAGE", "تجهيز اللعبة"}, {"SELECTION", "التحديد"}, {"BY TYPE", "حسب النوع"}, {"PLACE", "إضافة"}, {"TRANSFORM", "التحريك"}, {"ATTACHMENT", "الربط"}, {"VISIBILITY", "الظهور"},
+    {"VIEW", "العرض"}, {"HELP", "مساعدة"}, {"BASIC", "أساسي"}, {"PHYSICS", "فيزياء"}, {"SHAPES", "أشكال"}, {"LIGHTS", "إضاءة"},
+    {"New Level...", "مستوى جديد..."}, {"Open Level...", "فتح مستوى..."}, {"Save Current Level", "حفظ المستوى الحالي"}, {"Save All", "حفظ الكل"},
+    {"Import Model or Picture...", "استيراد مجسم أو صورة..."}, {"Import Into Level...", "استيراد إلى المستوى..."}, {"Open Project Folder", "فتح مجلد المشروع"},
+    {"New Project...", "مشروع جديد..."}, {"Open Project...", "فتح مشروع..."}, {"Package Project", "تجهيز اللعبة للنشر"}, {"Recent Projects", "المشاريع الأخيرة"}, {"Exit", "خروج"},
+    {"Undo", "تراجع"}, {"Redo", "إعادة"}, {"Cut", "قص"}, {"Copy", "نسخ"}, {"Paste", "لصق"}, {"Duplicate", "تكرار"}, {"Delete", "حذف"}, {"Rename", "إعادة تسمية"},
+    {"Editor Preferences...", "إعدادات المحرر..."}, {"Project Settings...", "إعدادات المشروع..."},
+    {"Place Actors", "إضافة ممثلين"}, {"Outliner", "قائمة المشهد"}, {"Details", "التفاصيل"}, {"World Settings", "إعدادات العالم"}, {"Content Browser", "متصفح المحتوى"},
+    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
+    {"Profiler", "قياس الأداء"}, {"Debugger", "المصحح"}, {"Load Layout: Default", "ترتيب النوافذ الافتراضي"},
+    {"New Blueprint...", "بلوبرنت جديد..."}, {"New Script...", "سكربت جديد..."}, {"New Material...", "مادة جديدة..."}, {"Script API Reference", "مرجع السكربت"},
+    {"Statistics", "إحصائيات"}, {"Toggle FPS Counter", "عداد الإطارات"}, {"Stat Overlays", "طبقات الأرقام"},
+    {"Build All Levels", "بناء كل المستويات"}, {"Compile Scripts", "تجميع السكربتات"}, {"Map Check", "فحص الخريطة"}, {"Package Project (Windows)", "تجهيز اللعبة (ويندوز)"},
+    {"Unselect All", "إلغاء التحديد"}, {"Select Parent", "تحديد الأب"}, {"Select Next: Same Mesh", "التالي: نفس المجسم"}, {"Select Next: Same Material", "التالي: نفس المادة"}, {"Select Next: Light", "التالي: إضاءة"},
+    {"Place Actor", "إضافة ممثل"}, {"Snap to Floor", "إنزال للأرض"}, {"Reset Location", "إعادة المكان"}, {"Reset Rotation", "إعادة الدوران"}, {"Reset Scale", "إعادة الحجم"}, {"Detach", "فك الربط"},
+    {"Hide Selected", "إخفاء المحدد"}, {"Show Selected", "إظهار المحدد"}, {"Show All", "إظهار الكل"}, {"Focus Selected", "التركيز على المحدد"}, {"Frame All", "عرض الكل"},
+    {"Documentation", "الشرح"}, {"Keyboard Shortcuts", "اختصارات لوحة المفاتيح"}, {"About Premium Engine 1", "عن Premium Engine 1"},
+    {"Main Menu (F10)", "القائمة الرئيسية (F10)"}, {"Main Menu", "القائمة الرئيسية"}, {"Continue", "متابعة"}, {"Settings", "الإعدادات"}, {"Project", "المشروع"},
+    {"Windows", "النوافذ"}, {"Arrange windows (default)", "رتّب النوافذ (الافتراضي)"}, {"Language", "اللغة"}, {"Text size", "حجم الخط"}, {"Close the menu: Esc or F10", "تسكير القائمة: Esc أو F10"},
+    {"Saved", "انحفظ"} };
+  static std::map<std::string, std::string> cache; std::string k(en); auto c = cache.find(k); if (c != cache.end()) return c->second.c_str();
+  auto it = AR.find(k); if (it == AR.end()) return en; return (cache[k] = visualText(it->second)).c_str(); }
+void Editor::drawHomeMenu() {
+  if (homeOff) { wHome = false; return; }
+  if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F10, false)) wHome = !wHome;
+  if (!wHome) return;
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { wHome = false; return; }
+  float s = win.dpi; const ImGuiViewport* vp = ImGui::GetMainViewport();
+  // a dim layer over the editor, the menu in the middle
+  ImGui::SetNextWindowPos(vp->Pos); ImGui::SetNextWindowSize(vp->Size); ImGui::SetNextWindowBgAlpha(0.55f);
+  ImGui::Begin("##homeDim", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing);
+  if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0)) wHome = false;   // a click outside closes it
+  ImGui::End();
+  const float W = 380 * s; ImGui::SetNextWindowPos({vp->Pos.x + vp->Size.x * .5f, vp->Pos.y + vp->Size.y * .5f}, ImGuiCond_Always, {.5f, .5f}); ImGui::SetNextWindowSize({W, 0});
+  ImGui::SetNextWindowFocus();
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {22 * s, 18 * s}); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8 * s, 8 * s}); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6 * s); ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10 * s);
+  ImGui::Begin("##home", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize);
+  ImGui::TextColored(ImVec4(0.0f, 0.55f, 1.0f, 1), "PREMIUM ENGINE 1"); ImGui::TextDisabled("%s", (P.name + (dirty ? " *" : "")).c_str());
+  ImGui::Separator();
+  const float bw = W - 44 * s, bh = 34 * s; bool close = false;
+  auto big = [&](const char* en) { return ImGui::Button(edTr(en), {bw, bh}); };
+  if (big("Continue")) close = true;
+  if (big("Save All")) { run("saveAll"); notify(edTr("Saved")); }
+  if (ImGui::Button(edTr("Open Project..."), {(bw - 8 * s) / 2, bh})) { run("openProject"); close = true; } ImGui::SameLine(); if (ImGui::Button(edTr("New Project..."), {(bw - 8 * s) / 2, bh})) { run("newProject"); close = true; }
+  if (ImGui::Button(edTr("Settings"), {(bw - 8 * s) / 2, bh})) { run("prefs"); close = true; } ImGui::SameLine(); if (ImGui::Button(edTr("Project Settings..."), {(bw - 8 * s) / 2, bh})) { run("projectSettings"); close = true; }
+  // windows: show / hide the main ones, or put them all back where they were
+  ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Windows"));
+  { struct Wn { const char* n; bool* on; } ws[] = {{"Outliner", &wOutliner}, {"Details", &wDetails}, {"Content Browser", &wContent}, {"Output Log", &wLog}, {"Place Actors", &wPlaceActors}, {"World Settings", &wWorld}};
+    for (int i = 0; i < 6; i++) { if (i % 2) ImGui::SameLine(bw / 2 + 22 * s); ImGui::Checkbox(edTr(ws[i].n), ws[i].on); } }
+  if (ImGui::Button(edTr("Arrange windows (default)"), {bw, 0})) { run("resetLayout"); }
+  // language and text size
+  ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Language"));
+  { const char* L[] = {"English", nullptr}; static std::string ar = visualText("العربية"); L[1] = ar.c_str();
+    for (int i = 0; i < 2; i++) { if (i) ImGui::SameLine(); bool on = prefs.lang == i; if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+      if (ImGui::Button(L[i], {(bw - 8 * s) / 2, 0})) { prefs.lang = i; g_edLang = i; prefs.bpLang = i; savePrefs(); } if (on) ImGui::PopStyleColor(); } }
+  ImGui::TextDisabled("%s", edTr("Text size")); ImGui::SetNextItemWidth(bw); if (ImGui::SliderFloat("##ts", &prefs.uiScale, .8f, 1.6f, "%.1f")) { ImGui::GetIO().FontGlobalScale = prefs.uiScale; savePrefs(); }
+  ImGui::Separator();
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.55f, .12f, .12f, 1)); if (big("Exit")) { run("exit"); close = true; } ImGui::PopStyleColor();
+  ImGui::TextDisabled("%s", edTr("Close the menu: Esc or F10"));
+  ImGui::End(); ImGui::PopStyleVar(4);
+  if (close) wHome = false; }
+
 }

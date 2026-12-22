@@ -30,7 +30,8 @@ struct MatEdState {
   struct Pin { int node; std::string pin; ImVec2 pos; int n; bool out; }; std::vector<Pin> pins; ImVec2 origin, size; std::vector<std::pair<ImVec2, ImVec2>> rects; std::string lastClick;   // on screen (tests)
 };
 struct ScriptTab { std::string id; std::unique_ptr<TextEditor> ed; std::string savedText, error; int errorLine = 0; bool focus = false; };
-struct Prefs { bool autosave = true; int autosaveMinutes = 2; bool invertY = false; float camSpeed = 4; bool showFps = false; float uiScale = 1; int bpLang = 0; };   // bpLang: Blueprint names 0 English, 1 Arabic, 2 both
+extern int g_edLang; const char* edTr(const char* en);   // the editor's words in the chosen language (Arabic shaped for the screen)
+struct Prefs { bool autosave = true; int autosaveMinutes = 2; bool invertY = false; float camSpeed = 4; bool showFps = false; float uiScale = 1; int bpLang = 0; int lang = 0; };   // lang: the editor's menus 0 English, 1 Arabic   // bpLang: Blueprint names 0 English, 1 Arabic, 2 both
 struct BpTab;
 
 class Editor {
@@ -67,6 +68,7 @@ public:
   std::unique_ptr<Game> game; bool playing = false, mouseFree = false, consolePreview = false;   // play as the console version (controller, on-screen keyboard, premium.console)
   // windows
   bool wPlaceActors = false, wOutliner = true, wDetails = true, wWorld = true, wContent = true, wLog = true, wScripts = false, wMaterial = false;
+  bool wHome = true, homeOff = false;   // the main menu (☰ / F10): open when the editor starts, closed in tests
   bool wPrefs = false, wProjectSettings = false, wStats = false, wApi = false, wDocs = false, wShortcuts = false, wAbout = false, wMapCheck = false, wPackage = false;
   bool wBlueprints = false, wNewBlueprint = false; std::vector<std::unique_ptr<BpTab>> bpTabs;   // the Blueprint Editor (bp_editor.cpp)
   bool wNewLevel = false, wOpenLevel = false, wNewScript = false, wNewMaterial = false, wRename = false, wImport = false;
@@ -134,7 +136,7 @@ public:
   // ---- UI (panels.cpp / dialogs.cpp)
   void drawMenuBar(); void drawToolbar(); void drawStatusBar(); void drawViewport();
   void drawOutliner(); void drawDetails(); void drawWorldSettings(); void drawContent(); void drawLog(); void drawPlaceActors();
-  void drawScripts(); void drawBlueprints(); void drawMaterial(); void drawVfxRows(VfxEmitter& e, bool& ch); void drawDialogs(); void drawProjectBrowser(); void addMenuItems(const glm::vec3* at);
+  void drawScripts(); void drawBlueprints(); void drawMaterial(); void drawVfxRows(VfxEmitter& e, bool& ch); void drawDialogs(); void drawHomeMenu(); void drawProjectBrowser(); void addMenuItems(const glm::vec3* at);
   // ---- the console version (console.cpp)
   bool consoleEvent(const SDL_Event& e);   // true = used
   void consoleFrame();                     // before the UI: camera / moving with the sticks, which device drives the menus

@@ -57,27 +57,36 @@ async function askRootCase(win) {
   const have = (() => { try { return fs.readdirSync(path.dirname(PF_ROOT)).find(n => n.toLowerCase() === 'premium games'); } catch (e) { return null; } })();
   const appIn = path.dirname(process.execPath);
   if (!have || (have === 'PREMIUM GAMES' && (!underPF(process.execPath) || path.basename(appIn) === 'APP'))) return;
-  const mark = path.join(app.getPath('userData'), 'case-asked.json'); let at = 0; try { at = JSON.parse(fs.readFileSync(mark, 'utf8')).at; } catch (e) {}
-  if (Date.now() - at < 10 * 60000) return;
+  // (0.0.63) no question from us: it is done by itself, once. Windows itself still shows its own approval (C:\Program Files is
+  // Windows' folder: nothing may rename there without it). Tried once per version: a "no", or a try that failed, is not asked again
+  // at every start. Before, the folder was in use while renaming (the keeper and the every-minute task started us again from it),
+  // so it failed and was asked again and again.
+  const mark = path.join(app.getPath('userData'), 'case-asked.json'), CASELOG = path.join(app.getPath('userData'), 'case.log'); let M = {}; try { M = JSON.parse(fs.readFileSync(mark, 'utf8')) || {}; } catch (e) {}
+  if (M.ver === app.getVersion() && (M.n || 0) >= 1) return;
   caseAsking = true;
-  try { const { dialog } = require('electron');
-    await dialog.showMessageBox(win, { type: 'info', title: 'Premium Games', icon: ICON, message: 'تسمية الملفات بالحروف الكبيرة', detail: 'ملف ' + have + ' يصير PREMIUM GAMES.\nويندوز يطلب موافقتك، وبريميوم جيمز يقفل ويرجع يفتح.', buttons: ['متابعة'], noLink: true });
-    try { fs.writeFileSync(mark, JSON.stringify({ at: Date.now() })); } catch (e) {}
+  try {
+    try { fs.writeFileSync(mark, JSON.stringify({ ver: app.getVersion(), n: (M.ver === app.getVersion() ? M.n || 0 : 0) + 1, at: Date.now() })); } catch (e) {}
     while (running.size || busy.size || PREP.size) await new Promise(r => setTimeout(r, 3000));
     const q = v => String(v).replace(/'/g, "''"), pf = path.dirname(PF_ROOT), exeName = path.basename(process.execPath);
-    const inner = `$p=${process.pid}; $pf='${q(pf)}'; $have='${q(have)}'
-try { Wait-Process -Id $p -ErrorAction Stop } catch {}
-$new = Join-Path $pf 'PREMIUM GAMES'
-if ($have -cne 'PREMIUM GAMES') { for ($i = 0; $i -lt 30; $i++) { try { Rename-Item -LiteralPath (Join-Path $pf $have) -NewName 'PREMIUM GAMES.~case' -ErrorAction Stop; break } catch { Start-Sleep 1 } }
-  if (Test-Path -LiteralPath (Join-Path $pf 'PREMIUM GAMES.~case')) { Rename-Item -LiteralPath (Join-Path $pf 'PREMIUM GAMES.~case') -NewName 'PREMIUM GAMES' } }
-$a = Get-ChildItem -LiteralPath $new -Directory | Where-Object { $_.Name -ieq 'APP' -and $_.Name -cne 'APP' }
-if ($a) { for ($i = 0; $i -lt 30; $i++) { try { Rename-Item -LiteralPath $a.FullName -NewName 'APP.~case' -ErrorAction Stop; break } catch { Start-Sleep 1 } }
-  if (Test-Path -LiteralPath (Join-Path $new 'APP.~case')) { Rename-Item -LiteralPath (Join-Path $new 'APP.~case') -NewName 'APP' } }
+    const inner = `$p=${process.pid}; $pf='${q(pf)}'; $have='${q(have)}'; $log='${q(CASELOG)}'
+function L($m) { try { Add-Content -Path $log -Value ((Get-Date).ToString('o') + ' ' + $m) } catch {} }
+$old = Join-Path $pf $have; $new = Join-Path $pf 'PREMIUM GAMES'
+L "start: $old"
+schtasks /Change /TN 'Premium Games' /DISABLE 2>&1 | Out-Null
+try { Wait-Process -Id $p -Timeout 20 -ErrorAction Stop } catch {}
+function Free { Get-CimInstance Win32_Process | Where-Object { ($_.CommandLine -like '*keeper.ps1*') -or ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($old + '\\', [StringComparison]::OrdinalIgnoreCase)) } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; L ("stopped " + $_.Name) } catch {} } }
+function Fix($dir, $name, $want) { $tmp = $want + '.~case'
+  for ($i = 0; $i -lt 60; $i++) { Free; try { Rename-Item -LiteralPath (Join-Path $dir $name) -NewName $tmp -ErrorAction Stop; break } catch { if ($i -eq 59) { L "rename $name failed: $_" }; Start-Sleep 1 } }
+  if (Test-Path -LiteralPath (Join-Path $dir $tmp)) { Rename-Item -LiteralPath (Join-Path $dir $tmp) -NewName $want; L "renamed $name -> $want" } }
+if ($have -cne 'PREMIUM GAMES') { Fix $pf $have 'PREMIUM GAMES' }
+$a = Get-ChildItem -LiteralPath $new -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq 'APP' -and $_.Name -cne 'APP' }
+if ($a) { Fix $new $a.Name 'APP' }
+schtasks /Change /TN 'Premium Games' /ENABLE 2>&1 | Out-Null
 $exe = Join-Path $new ('APP\\' + '${q(exeName)}'); if (-not (Test-Path -LiteralPath $exe)) { $exe = '${q(process.execPath)}' }
-Start-Process explorer.exe -ArgumentList ('"' + $exe + '"')`;
+L "done"; Start-Process explorer.exe -ArgumentList ('"' + $exe + '"')`;
     const enc = Buffer.from(inner, 'utf16le').toString('base64');
     const ok = await new Promise(res => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${enc}'`], { windowsHide: true, timeout: 300000 }, e => res(!e)));
-    if (!ok) return;   // Windows said no: asked again later
+    if (!ok) return;   // Windows said no: not asked again until the next version
     markUpdating(); quitting = true; setTimeout(() => app.exit(0), 300);
   } catch (e) {} finally { caseAsking = false; } }
 async function askProgramFiles(win) {
@@ -120,12 +129,14 @@ const PGD = (() => { const R = PG_ROOT, P = n => path.join(R, n);
   return out; })();
 // every folder with its own picture (desktop.ini + a hidden icon inside it, so it keeps it wherever it's looked at from)
 function pgIcons() { if (process.platform !== 'win32') return;
-  const list = [[PG_ROOT, 'Premium Games'], [PGD.games, 'Games'], [PGD.engine, 'Engine'], [PGD.console, 'Console'], [PGD.saves, 'Saves'], [PGD.mods, 'Mods'], [path.join(PG_ROOT, 'MEDIA'), 'Media'], [PGD.images, 'Images'], [PGD.videos, 'Videos']];
+  try { fixCase(PG_ROOT); } catch (e) {}   // works where Windows lets us (it needs no prompt); otherwise the folder shows its capital name (desktop.ini)
+  const list = [[PG_ROOT, 'Premium Games'], [path.join(PG_ROOT, 'APP'), 'Premium Games'], [PGD.games, 'Games'], [PGD.engine, 'Engine'], [PGD.console, 'Console'], [PGD.saves, 'Saves'], [PGD.mods, 'Mods'], [path.join(PG_ROOT, 'MEDIA'), 'Media'], [PGD.images, 'Images'], [PGD.videos, 'Videos']];
   const cp = require('child_process');
   for (const [dir, name] of list) { try {
     if (!dir.startsWith(PG_ROOT)) continue; fs.mkdirSync(dir, { recursive: true });
     const src = path.join(__dirname, 'build', 'folders', name + '.ico'), ico = path.join(dir, '.folder.ico'), ini = path.join(dir, 'desktop.ini');
-    const want = `[.ShellClassInfo]\r\nIconResource=.folder.ico,0\r\nIconFile=.folder.ico\r\nIconIndex=0\r\n`;
+    if (dir === path.join(PG_ROOT, 'APP') && !fs.existsSync(dir)) continue;
+    const want = `[.ShellClassInfo]\r\nIconResource=.folder.ico,0\r\nIconFile=.folder.ico\r\nIconIndex=0\r\nLocalizedResourceName=${path.basename(dir).toUpperCase()}\r\n`;
     let same = false; try { same = fs.readFileSync(ini, 'utf8') === want && fs.statSync(ico).size === fs.statSync(src).size; } catch (e) {}
     if (same) continue;
     for (const f of [ico, ini]) try { cp.execFileSync('attrib', ['-h', '-s', '-r', f], { windowsHide: true, stdio: 'ignore' }); } catch (e) {}
@@ -280,7 +291,7 @@ function createMain(hash, query) {
   // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
   // first, the first time the store opens after the app starts; it fades out once the store is ready (at least ~3.5 s)
   const bootW = bootDone ? null : bootScreen(); bootDone = true; const t0 = Date.now(); let readyMain = false;
-  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(async () => { await askProgramFiles(mainWin); askRootCase(mainWin); }, 1500); };
+  const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(async () => { await askProgramFiles(mainWin); }, 1500); };
   mainWin.once('ready-to-show', () => { readyMain = true; if (!bootW) { showMain(); return; }
     setTimeout(() => { try { bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); setTimeout(() => { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 4300 - (Date.now() - t0))); });
   if (bootW) setTimeout(() => { if (!readyMain) { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); } }, 15000);

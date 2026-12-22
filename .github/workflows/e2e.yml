@@ -84,6 +84,8 @@ jobs:
           if (-not (WaitFor "$oldDir\Premium Studio.exe")) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 -Filter *.exe | % FullName; throw "the old version did not install where expected" }
           "old: $oldDir"
           New-Item -ItemType Directory -Force "$env:ProgramFiles\Premium Games\Games" | Out-Null
+          New-Item -ItemType Directory -Force "$env:ProgramFiles\Premium Games\App" | Out-Null   # an old small-letters app folder: the installer makes it APP
+          icacls "$env:ProgramFiles\Premium Games" /grant "*S-1-5-32-545:(OI)(CI)M" /T /C | Out-Null
           Set-Content "$env:ProgramFiles\Premium Games\Games\keep.txt" "a game"
           $p = Start-Process (Resolve-Path desktop\dist\PremiumStudioSetup.exe) -ArgumentList '/S' -Wait -PassThru; "new setup exit $($p.ExitCode)"; Start-Sleep 3
           $new = "$env:ProgramFiles\Premium Games\App\Premium Studio.exe"
@@ -99,6 +101,8 @@ jobs:
           # an update (same installer again) stays there
           Start-Process (Resolve-Path desktop\dist\PremiumStudioSetup.exe) -ArgumentList '/S','--updated' -Wait; Start-Sleep 3
           Start-Sleep 10; if (-not (WaitFor $new)) { throw "an update left Program Files" }
+          $nm = (Get-ChildItem "$env:ProgramFiles\Premium Games" -Directory | Where-Object { $_.Name -ieq 'APP' }).Name; "app folder: $nm"
+          if ($nm -cne 'APP') { throw "the app folder is not APP in capitals: $nm" }
           "ok"
       - name: Always running like Steam (closed by force, it comes back)
         shell: pwsh
@@ -114,3 +118,7 @@ jobs:
           Get-ChildItem "$env:APPDATA" -Recurse -Filter keeper.log -ErrorAction SilentlyContinue | % { "== $($_.FullName)"; Get-Content $_.FullName }
           if (-not $back) { throw "it did not come back" }
           if ($i -gt 20) { throw "it came back only through the minute check, not the watcher" }
+          # no Windows prompt for the capital names: the folders show them themselves
+          $ini = Get-Content -Raw "$env:ProgramFiles\Premium Games\desktop.ini" -ErrorAction SilentlyContinue; "root desktop.ini: $ini"
+          if ($ini -notmatch 'LocalizedResourceName=PREMIUM GAMES') { throw "the root folder does not show PREMIUM GAMES" }
+          if (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'RunAs' }) { throw "it still asks Windows for permission" }
