@@ -175,7 +175,7 @@ await env.withSecurityRulesDisabled(async c => { const d = c.firestore(); await 
   await ok('group: not with other members', assertFails(setDoc(doc(B, 'calls/GV2'), { host: 'B', members: ['B', 'A'], names: {}, kind: 'group', group: 'G1', game: '', in: ['B'], status: 'live', at: serverTimestamp() })));
   await ok('group: someone joins the room', assertSucceeds(updateDoc(doc(C, 'calls/GV1'), { in: ['B', 'C'] })));
   await ok('group: a member leaves', assertSucceeds(updateDoc(doc(C, 'groups/G1'), { members: ['A', 'B'] })));
-  await ok('group: cannot remove others', assertFails(updateDoc(doc(B, 'groups/G1'), { members: ['A'] })));
+  await ok('group: cannot remove others', assertFails(updateDoc(doc(B, 'groups/G1'), { members: ['B'] })));
   await ok('group: the owner renames', assertSucceeds(updateDoc(doc(A, 'groups/G1'), { name: 'new name' })));
   await ok('group: a member does not rename', assertFails(updateDoc(doc(B, 'groups/G1'), { name: 'mine' })));
   await ok('group: the owner removes a member', assertSucceeds(updateDoc(doc(A, 'groups/G1'), { members: ['A'] })));
