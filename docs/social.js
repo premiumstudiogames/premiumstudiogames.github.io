@@ -24,7 +24,7 @@ export async function mountSocial(H, RTC) {
   const tsOf = t => !t ? 0 : t.toMillis ? t.toMillis() : t.seconds ? t.seconds * 1000 : +t || 0;
   const cidOf = o => [uid(), o].sort().join('_');
   const hue = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-  const av = (name, cls) => `<span class="sc-av ${cls || ''}" style="--h:${hue(name)}">${esc(String(name || '?').replace(/^@/, '')[0] || '?').toUpperCase()}</span>`;
+  const av = (name, cls) => { const n = String(name || '?').replace(/^[\u200e@\s]+/, ''); return `<span class="sc-av ${cls || ''}" style="--h:${hue(n)}">${esc(n[0] || '?').toUpperCase()}</span>`; };
   const READ_K = () => 'soc.read.' + uid();
   const readMap = () => { try { return JSON.parse(localStorage.getItem(READ_K()) || '{}'); } catch (e) { return {}; } };
   const setRead = (id, t) => { try { const m = readMap(); if ((m[id] || 0) < t) { m[id] = t; localStorage.setItem(READ_K(), JSON.stringify(m)); } } catch (e) {} };
@@ -429,6 +429,7 @@ body.soc-on section[data-view="friends"] > .sec-h{margin-bottom:12px}
 .sc-item.unread b{color:#fff}.sc-item.unread small{color:var(--text)}
 .sc-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .sc-t b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-t b,.sc-t small,.sc-vp > span:not(.sc-av),.sc-who,.sc-seen,.sc-livep{unicode-bidi:plaintext;text-align:right}
 .sc-t small{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc-r{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:11.5px;color:var(--muted)}
 .sc-dot{width:10px;height:10px;border-radius:50%;background:var(--yellow)}
