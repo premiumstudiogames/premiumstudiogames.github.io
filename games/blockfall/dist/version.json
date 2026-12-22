@@ -1,12 +1,12 @@
 {
   "name": "BLOCK I · Premium Engine",
-  "version": "00.01.36",
+  "version": "00.01.37",
   "engine": "00.20.11",
   "file": "BLOCKI-PremiumEngine-Windows.zip",
   "zipRoot": "BLOCK I - Premium Engine/",
   "exe": "BLOCK I.exe",
-  "sha256": "b639f0291f6350f668f22eff60e6d6f7f4baa4000ae3c5ab19607eb77df046d9",
-  "size": 43670512,
+  "sha256": "4678b08b35330d4368be32ec53bd5d1d0d46ba6f07ca0aedef492bcd55e3d805",
+  "size": 43682756,
   "pms": [
     {
       "id": "story-01",
@@ -15,10 +15,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-01.zip",
-      "sha256": "474c7e1355962d80467c062780502a85f68a7e8a142ff28e09a1690cdb2fd07b",
-      "size": 52051900,
+      "sha256": "c8cd6bab2058161c398ebaf416b6aa37978d80adb5c977dc5be9b9fa1238b727",
+      "size": 52051901,
       "unpacked": 56751063,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-01.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-01.zip"
     },
     {
       "id": "story-02",
@@ -27,10 +27,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-02.zip",
-      "sha256": "e9fb40688aa2814e00f87138a4d28fe161c2aed70969e3d840f3696ea4d1d174",
+      "sha256": "54a843c86d46b32cdbb2a1f1b912b933b51632dece7c94a1d11e770b1f743444",
       "size": 2922,
       "unpacked": 8482,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-02.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-02.zip"
     },
     {
       "id": "story-03",
@@ -39,10 +39,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-03.zip",
-      "sha256": "28132fde399177e41ff12264d5ddeebc44293e51777b7c53db0d72765ab72c99",
+      "sha256": "aade3723d6a4f0764534c1550cc9be7f1067ff576c35019aa93c04dfb5ef5131",
       "size": 2749,
       "unpacked": 8209,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-03.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-03.zip"
     },
     {
       "id": "story-04",
@@ -51,10 +51,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-04.zip",
-      "sha256": "ee7808d19f2ca135375985dbcbedcc180315152850ab7ba7fa1c178aeed621c6",
+      "sha256": "011fdee9aef2b91a1f7c5d1e6904da667360868c2d9a0e264cc57c1c0d3fdc79",
       "size": 2837,
       "unpacked": 8322,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-04.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-04.zip"
     },
     {
       "id": "story-05",
@@ -63,10 +63,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-05.zip",
-      "sha256": "b0ed24683443def0a8a0199fc72c58e2776a10cbf2f6d21fa3026c9c863fca0a",
+      "sha256": "3a79ca51b3f102fb7a88d28c6fa303075b020dce9ad7faa40b78ef6e2002c979",
       "size": 2774,
       "unpacked": 8464,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-05.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-05.zip"
     },
     {
       "id": "story-06",
@@ -75,10 +75,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-06.zip",
-      "sha256": "c155d9ca9181b862d5b0921b252b8fe9c0261b98edb18d82952422a8eed2f35b",
+      "sha256": "cd6414693984f4d871fdb32f983636e43602ebd2f7aa2c0fa62cdaf99e635f2e",
       "size": 2720,
       "unpacked": 8440,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-06.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-06.zip"
     },
     {
       "id": "story-07",
@@ -87,10 +87,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-07.zip",
-      "sha256": "974772cb3e4fb1bf49ce5bec292b260b5900917e8b8398706b1182b6610fb1a0",
-      "size": 2588,
+      "sha256": "5b5c2d8cf2b31fef00212c8108b6d1243203b176f07e6eeb0ae9a619d6e00bf5",
+      "size": 2587,
       "unpacked": 7886,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-07.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-07.zip"
     },
     {
       "id": "story-08",
@@ -99,10 +99,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-08.zip",
-      "sha256": "893cc12ca3f8441162f59776314a8fdb4a8e75dd97650f5f96ff7351d2f605a4",
+      "sha256": "cc9d04714a86ed0503a0cc9e78bdeca6de6e6cb8fecc74f108739341ea8a4f38",
       "size": 2627,
       "unpacked": 7939,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-08.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-08.zip"
     },
     {
       "id": "story-09",
@@ -111,10 +111,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-09.zip",
-      "sha256": "0be898af84d461ed4dd350b775bdcaf379b43da948fb8414ded6966ad95d7d90",
+      "sha256": "3510f99b8787a7391f09c43f325fd0a69a6b2ad6aa55d4f767e8d3950b3b3474",
       "size": 2801,
       "unpacked": 8245,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-09.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-09.zip"
     },
     {
       "id": "story-10",
@@ -123,10 +123,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-10.zip",
-      "sha256": "f5c0a921c91f93fbbef6dc812a0d3549aa98d1349ccefae9f6c0db27fbd0cb4c",
+      "sha256": "48f11efe6a441edca2951f5e672cbacb7bc9703f913f157324b340cef89125d9",
       "size": 2633,
       "unpacked": 8119,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-10.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-10.zip"
     },
     {
       "id": "story-11",
@@ -135,10 +135,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-11.zip",
-      "sha256": "6bb72c64647267637053630393b0d8af6711726b7f0d67673d8e24f699c816c6",
+      "sha256": "1639fb7a88ffeed27a07426ed8187c971627ac73aeab6ce8dbce4aeae8b2db94",
       "size": 2592,
       "unpacked": 7953,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-11.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-11.zip"
     },
     {
       "id": "story-12",
@@ -147,10 +147,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-12.zip",
-      "sha256": "f4247efb811756d63e7de12baaeb53e64ad4161a7b7e6306e3abede89308dad1",
+      "sha256": "136b2dfc7b09c98b43d74d6c6bc93d8f1a42f034a0219048221aa8ed886c0c78",
       "size": 2680,
       "unpacked": 7977,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-12.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-12.zip"
     },
     {
       "id": "story-13",
@@ -159,10 +159,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-13.zip",
-      "sha256": "122a457b2acdd4dfd96da2605ff6a23756a94e6a393f498ec9330be3c9fc4703",
+      "sha256": "78ed1e790ad45999de5dfc20cc0a273f5df1d591f9ecf9a70034bf50f3e35a51",
       "size": 2644,
       "unpacked": 8140,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-13.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-13.zip"
     },
     {
       "id": "story-14",
@@ -171,10 +171,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-14.zip",
-      "sha256": "274b81733872b060780612bbc82c74730f5cbdbbd2f6aa51d0a714c55e1271f3",
+      "sha256": "27295cc1e136bcadb3a1dfbf7ec19ce982ff4b7f3b840fae53592ef58a57ad99",
       "size": 2647,
       "unpacked": 8068,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-14.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-14.zip"
     },
     {
       "id": "story-15",
@@ -183,10 +183,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-15.zip",
-      "sha256": "5d88d8c1ed926ebd31f2d57f69ff35872bec09be6723c3116261e1f19d967535",
+      "sha256": "7863ebe9acfa7b7bbd85078ac7db2ee78e42baf52280aeff7a35e0d659b36d7a",
       "size": 2617,
       "unpacked": 7994,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-15.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-15.zip"
     },
     {
       "id": "story-16",
@@ -195,10 +195,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-16.zip",
-      "sha256": "5452ee77a247ae64afb530a3b0f9cc5d903b5f56d125817a31237f500eca6751",
+      "sha256": "e311b106e164646c6f36df78f61a6353625740251a11f5bb9059f73f1e3a7416",
       "size": 2615,
       "unpacked": 8059,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-16.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-16.zip"
     },
     {
       "id": "story-17",
@@ -207,10 +207,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-17.zip",
-      "sha256": "eb8924e88cd499641709010938c6b7bbd1e697313282486362c6a8f315cfeae4",
+      "sha256": "66fe2fd3021f9183358dbf580808bfa118a14d8cd0bba18d4b0e42e75d833bc2",
       "size": 2558,
       "unpacked": 8111,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-17.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-17.zip"
     },
     {
       "id": "story-18",
@@ -219,10 +219,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-18.zip",
-      "sha256": "19d4da22d756b719482db0986c6ee2d03cf65d90fa3dab1bb12284626d759607",
+      "sha256": "54db789b24716eab93641cef4f5df71c548c3c8ffabb679be480beffc8a86050",
       "size": 2496,
       "unpacked": 7892,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-18.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-18.zip"
     },
     {
       "id": "story-19",
@@ -231,10 +231,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-19.zip",
-      "sha256": "bffd142a1ab307cfde0635fd2546f0a120c162c828a3349d04684444a4a2e789",
-      "size": 2682,
+      "sha256": "f2457cffb2cbb550b6514657bf61d3540ca921a9ab928b18f064dfe507be7e33",
+      "size": 2683,
       "unpacked": 8244,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-19.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-19.zip"
     },
     {
       "id": "story-20",
@@ -243,10 +243,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-20.zip",
-      "sha256": "2eb31aa2c5dc14e2dc1b4b7fa750f6476b89dbd8a6cc222868e967a3e415aef0",
+      "sha256": "ed16f3765aeb22216e525f54edda87ece5ce10fba33a32e2868beeb931310f93",
       "size": 2537,
       "unpacked": 7674,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-20.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-20.zip"
     },
     {
       "id": "story-21",
@@ -255,10 +255,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-21.zip",
-      "sha256": "dc0bef66d570540eb1f4aea5f10e27fcd671ade603781c426d4ca39be20c9c0b",
+      "sha256": "055deda7d0dc7e6f25dd529eb9c9785ad83887a7a1e076e5f813910dce7aa5de",
       "size": 2561,
       "unpacked": 7496,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-21.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-21.zip"
     },
     {
       "id": "story-22",
@@ -267,10 +267,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-22.zip",
-      "sha256": "5c742445648e4b9e3b415f92a1852a8f776680809f77d94628f7a37ffac37858",
+      "sha256": "e8e0530a7244053005607926aa163330aa95eac0f672fe6f176e73dac8dec88a",
       "size": 2677,
       "unpacked": 8079,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-22.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-22.zip"
     },
     {
       "id": "story-23",
@@ -279,10 +279,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-story-23.zip",
-      "sha256": "831ddc220090deb49b4f1be62fbf0ac2803c6ccd10490617af768c1301d25816",
+      "sha256": "d02ae5d5943806d4eb84467352e89ad8b8a0c98e3d939d6c16d6f1697469a112",
       "size": 2712,
       "unpacked": 7901,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-story-23.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-story-23.zip"
     },
     {
       "id": "world",
@@ -291,10 +291,10 @@
       "default": true,
       "required": false,
       "file": "BLOCKI-PMS-world.zip",
-      "sha256": "226ecc736e17027e6c937977c1573d8283ce7bdd26e6358c5dfee83bd5d2a355",
+      "sha256": "eb883ac1a4905a89264de4d6fb1ed2684c59fa44d9dd499e70fe7b4b12494f64",
       "size": 116630,
       "unpacked": 173191,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.36/BLOCKI-PMS-world.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.37/BLOCKI-PMS-world.zip"
     }
   ]
 }
