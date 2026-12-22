@@ -18655,6 +18655,7 @@ function zrLabel(lines,col){ const c=document.createElement('canvas'); c.width=5
 function zrGroundY(x,z){ const cx=Math.floor(x/C), cz=Math.floor(z/C); if(!chunkAt(cx,cz)) return null; const t=topSolid(cx,cz); return t==null?null:t*C; }
 function zrBuild(){ const cX=SPX, cZ=SPZ, y0=zrGroundY(cX,cZ)??5;
   const add=o=>{ scene.add(o); ZR.meshes.push(o); return o; };
+  add(new THREE.HemisphereLight(0x9aa8d8,0x2a2418,.95));   // moonlight: the dead must be seen
   // the fence round the arena: stone posts with lanterns
   for(let i=0;i<48;i++){ const a=i/48*Math.PI*2, px=cX+Math.cos(a)*(ZR_R+1.5), pz=cZ+Math.sin(a)*(ZR_R+1.5), bx=Math.round(px/C), bz=Math.round(pz/C), gy=zrGroundY(px,pz); if(gy==null) continue; const by=Math.round(gy/C);
     try{ if(canPlace(bx,by,bz,5)) addBlock(bx,by,bz,5,3,true); if(canPlace(bx,by+5,bz,5)) addBlock(bx,by+5,bz,5,3,true); }catch(e){}
