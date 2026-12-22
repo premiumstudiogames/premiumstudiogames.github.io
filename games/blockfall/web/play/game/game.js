@@ -11587,7 +11587,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // the night step uses the world's normal day; the opening of each chapter shows the date as a title card in the cinematic
 // ---------------- menu: the story board sits underground in the 3D menu like the worlds board ----------------
 { const card=document.createElement('div'); card.className='card'; card.id='pStory'; card.hidden=true;
-  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><bdi>٢٣</bdi> جزء · <bdi dir="ltr">2998 – 3012</bdi></p><div class="bsmC"><button class="btn bsmA" data-d="-1" aria-label="السابق">▶</button><div class="bsmR" id="storyRow"></div><button class="btn bsmA" data-d="1" aria-label="التالي">◀</button></div><p class="bsmPg"></p><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
+  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><span class="orn">◈</span> 23 جزء · <bdi dir="ltr">2998 - 3012</bdi> <span class="orn">◈</span></p><div class="bsmC"><button class="btn bsmA" data-d="-1" aria-label="السابق">▶</button><div class="bsmR" id="storyRow"></div><button class="btn bsmA" data-d="1" aria-label="التالي">◀</button></div><p class="bsmPg"></p><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
   card.querySelectorAll('.bsmA').forEach(b=>b.onclick=()=>stTurn(+b.dataset.d));
   let wT=0; card.addEventListener('wheel',e=>{ e.preventDefault(); const n=Date.now(); if(n-wT<350) return; wT=n; stTurn((e.deltaY||e.deltaX)>0?1:-1); },{passive:false});
   $('#pWorlds').after(card); panels.push('#pStory'); PCO['#pStory']='dirt'; BOARDS.push('#pStory');
@@ -11781,7 +11781,7 @@ const stMB=b=>b>=1e6?Math.max(1,Math.round(b/1e6))+' ميجا':Math.max(1,Math.r
 const STDL={n:0,t:0,lt:0,msg:''};
 function stNext(pi){ const P=SPARTS[pi], pr=stProg(); return P.chapters.find(c=>!pr['c'+c.n])||P.chapters[0]; }
 function stCardHTML(i){ const ps=stPartState(i), P=ps.P, nx=stNext(i), st=stState(nx.n-1), dl=STDL.n===P.n;
-  const btn=!ps.has?(dl?'يتحمّل…':'⬇ تحميل الجزء'+(ps.size?' · '+stMB(ps.size):'')):!ps.open?'🔒 يفتح بعد PART '+ROMAN[i-1]:ps.done===CH_PER?'↻ العبه من جديد':st.w||ps.done?'▶ كمّل':'▶ العب';
+  const btn=!ps.has?(dl?'يتحمّل…':'تحميل الجزء ⬇'+(ps.size&&i===stSel?'<small class="sz">'+stMB(ps.size)+'</small>':'')):!ps.open?'🔒 يفتح بعد PART '+ROMAN[i-1]:ps.done===CH_PER?'↻ العبه من جديد':st.w||ps.done?'▶ كمّل':'▶ العب';
   const stat=!ps.has?'الجزء كامل بفصوله الخمسة':ps.done===CH_PER?'✓ خلصته':ps.done?`${ar(ps.done)} من ${ar(CH_PER)} فصول`:ps.open?'جاهز':'مقفول';
   return `<div class="art"></div><div class="ng"></div><div class="nm"><b>BLOCK STORY MODE</b><i>${P.title}</i></div><small class="yr" dir="ltr">${P.years.replace('–',' – ')}</small>
     <p class="bl">${P.blurb}</p><div class="stt">${stat}</div><div class="bar"${dl?'':' hidden'}><i></i></div><div class="msg">${dl?STDL.msg:''}</div>
@@ -19086,7 +19086,7 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
 #pStory .bp{background:linear-gradient(180deg,#323b48,#232a34)!important;border:3px solid #0e1218!important;border-radius:10px!important;box-shadow:inset 0 0 0 2px rgba(130,150,175,.3),0 8px 20px rgba(0,0,0,.45)!important;padding:22px 12px 12px!important;text-align:center;align-items:stretch}
 #pStory .bp .tag{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:#1b2129;border:2px solid #4a5668;border-radius:4px;padding:1px 10px;font:700 12px var(--mono,monospace);color:#cfd7e2;white-space:nowrap;direction:rtl}
 #pStory .bp .art{border:3px solid #10151c!important;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px rgba(140,160,185,.35)}
-#pStory .bp .ng{top:30px!important;left:20px!important;border-radius:4px}
+#pStory .bp .ng{display:none!important}
 #pStory .bp .nm{justify-content:center!important;direction:rtl!important}#pStory .bp .nm b{display:none}#pStory .bp .nm i{font:900 22px var(--display,inherit)!important;color:#fff!important}
 #pStory .bp .yr{text-align:center!important;color:#aab4c2;opacity:1!important;font-size:14px!important}
 #pStory .bp .bl{text-align:center;color:#e7ecf2;font-size:13.5px!important;-webkit-line-clamp:4!important;min-height:76px!important}
@@ -19094,7 +19094,10 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
 #pStory .bp.sel{border-color:#6b4c08!important;box-shadow:inset 0 0 0 2px #f2c230,0 0 0 2px #f2c230,0 0 26px rgba(255,200,60,.35)!important;transform:translateY(-3px)}
 #pStory .bp.sel .yr,#pStory .bp.sel .stt{color:#f3d06a!important}#pStory .bp.sel .tag{border-color:#f2c230;color:#f3d06a}
 #pStory .bp.sel [data-a="go"]{background:linear-gradient(180deg,#ffe07a,#e3a922)!important;border-color:#5a3d00!important;color:#2a1b00!important;text-shadow:none!important}
-#pStory .bp [data-a="go"]{font-size:16px!important;min-height:44px}
+#pStory .bp [data-a="go"]{font-size:16px!important;min-height:44px}#pStory .bp [data-a="go"]{flex-direction:column;gap:0!important}#pStory .bp [data-a="go"] .sz{display:block;font-size:12px;opacity:.85}
+#pStory .wBtns,#pEvents .nwBtm{justify-content:space-between!important}#pStory .wBtns [data-back],#pEvents .nwBtm [data-back]{flex:0 0 auto!important;width:auto!important;min-width:130px;max-width:200px!important;order:2;margin-inline-start:auto}#pEvents .nwBtm #islNewB{flex:0 0 auto!important;width:auto!important;min-width:180px;order:1}
+#pMain #mTip{display:none!important}#pMain #mStory::before{content:none}#pMain #mStory::after{content:'☆';margin-inline-start:8px;font-size:1.05em}
+#evList .evC .t small{-webkit-line-clamp:2!important}
 #pStory .bsmC{grid-template-columns:minmax(0,1fr)!important}#pStory .bsmC>.bsmA{display:none!important}
 #pStory .bsmPgBar{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px auto 0;background:#1b2129;border:2px solid #4a5668;border-radius:8px;padding:5px 8px;width:max-content}
 #pStory .bsmPgBar .btn{min-width:42px;min-height:34px;padding:0 10px!important;font-size:16px}#pStory .bsmPgBar .bsmPg{font:800 15px var(--body,system-ui);color:#e7ecf2;opacity:1;min-width:96px;text-align:center}
@@ -19122,6 +19125,8 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
 #evList .evC .evTag{position:absolute;top:2px;left:50%;transform:translateX(-50%);background:#c02828;color:#fff;border:1px solid #fff3;border-radius:4px;padding:0 9px;font-size:11px}
 #evList .evC .t b{color:#fff!important;font-size:15px}#evList .evC .t small{color:#b8c2cf!important}
 #evList .evC.on{border-color:#d33!important;box-shadow:0 0 0 2px #d33,0 0 18px rgba(220,50,50,.35)!important}
+#evList .evSec:first-child .evC:nth-of-type(2) .evTag{background:#c8901a}#evList .evSec:first-child .evC:nth-of-type(3) .evTag{background:#2f6fd0}#evList .evSec:first-child .evC:nth-of-type(4) .evTag{background:#2f9c4b}#evList .evSec:first-child .evC:nth-of-type(5) .evTag{background:#c02828}
+#evList .evSec>.islH .islQ{margin-inline-start:auto;font-size:13px;width:240px}#evList .evSec>.islH .islQ+.cnt{margin-inline-start:8px}
 #evList .islQ{background:#141920;border:2px solid #3a4656;border-radius:6px;color:#e7ecf2;padding:6px 10px;max-width:300px}
 #evList .evC .myActs{display:flex;gap:6px;margin-top:6px}#evList .evC .myActs .btn{flex:1;min-height:30px;font-size:13px!important;padding:2px 6px!important}
 #evList .evC .myActs .btn.pri{order:2}
@@ -19135,7 +19140,7 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
     { const base=stRenderList; stRenderList=function(){ const r=base.apply(this,arguments); try{ sync(); }catch(e){} return r; }; } } }
 // each part card: its status tag on the frame («غير مثبّت · 1.2 GB», «جاهز», «✓ خلصته»…)
 { const base=stCardFill; stCardFill=function(d,i){ const r=base.apply(this,arguments); try{ const ps=stPartState(i), t=document.createElement('div'); t.className='tag';
-      t.textContent='[ '+(!ps.has?'غير مثبّت'+(ps.size?' · '+stMB(ps.size):''):ps.done===CH_PER?'خلصته':!ps.open?'مقفول':ps.done?ar(ps.done)+' / '+ar(CH_PER):'جاهز')+' ]'; d.prepend(t); }catch(e){} return r; }; }
+      t.textContent='[ '+(!ps.has?(i===stSel?'تحديد للتثبيت':'غير مثبّت')+(ps.size?' · '+stMB(ps.size):''):ps.done===CH_PER?'خلصته':!ps.open?'مقفول':ps.done?ar(ps.done)+' / '+ar(CH_PER):'جاهز')+' ]'; d.prepend(t); }catch(e){} return r; }; }
 // the islands: official ones in their own frame, the players' (and mine) in another, with the count of mine
 { const base=renderEvents; renderEvents=function(){ const r=base.apply(this,arguments); try{ const L=$('#evList'); const kids=[...L.children]; const heads=kids.filter(k=>k.classList.contains('islH'));
       if(heads.length>=3){ const off=document.createElement('div'), pl=document.createElement('div'); off.className='evSec'; pl.className='evSec';
@@ -19143,6 +19148,7 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
         const i1=kids.indexOf(h1), i2=kids.indexOf(h2), i3=kids.indexOf(h3);
         off.append(...kids.slice(i1,i2)); pl.append(h2,...kids.slice(i2+1,i3),...kids.slice(i3+1)); h3.remove();
         L.innerHTML=''; L.append(off,pl);
+        { const q=pl.querySelector('.islQ'); if(q){ q.placeholder='ابحث عن جزيرة أو صانع...'; h2.insertBefore(q,h2.querySelector('.cnt')); } }
         // my islands: their own small buttons on the card (enter / edit), like the picture
         for(const cd of pl.querySelectorAll('.evC')){ const acts=cd.querySelector('.islActs'); if(!acts) continue; const bs=[...acts.querySelectorAll('.btn')]; const play=bs.find(b=>/العب/.test(b.textContent)), ed=bs.find(b=>/عدّل/.test(b.textContent));
           if(!play&&!ed) continue; const m=document.createElement('div'); m.className='myActs'; const tg=document.createElement('span'); tg.className='evTag'; tg.textContent='جزيرتي'; tg.style.background='#2f9c4b'; cd.appendChild(tg);
@@ -19150,6 +19156,7 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
           if(play){ const x=document.createElement('button'); x.className='btn pri'; x.textContent='دخول'; x.onclick=e=>{ e.stopPropagation(); play.click(); }; m.appendChild(x); }
           cd.querySelector('.t').appendChild(m); } } }catch(e){ console.warn('islands look',e); } return r; }; }
 
+setInterval(()=>{ try{ const el=$('#mInfo'); if(!el||started||state!=='menu') return; const w=WLD.list.find(x=>x.id===WLD.last); const t=w?'آخر عالم: '+w.name:''; if(el.textContent!==t&&!/جارٍ/.test(el.textContent)) el.textContent=t; }catch(e){} },1000);
 window.__zr=ZR;
 
 })();
