@@ -259,7 +259,7 @@ app.whenReady().then(async () => {
         if (w) { // the music part is off by default: turn it on with the keyboard / controller keys, then install
           await w.webContents.executeJavaScript("document.querySelector('.row[data-id=\"music\"]').focus()");
           w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' }); await sleep(300);
-          await w.webContents.executeJavaScript("document.getElementById('go').click()");
+          await w.webContents.executeJavaScript("setTimeout(() => document.getElementById('go').click(), 50); true");   // the window closes on it
           picked = await Promise.race([pr, sleep(8000).then(() => 'timeout')]);
         }
         ok('PMS window: the parts chosen come back to the install (' + (con ? 'console' : 'PC') + ')', Array.isArray(picked) && picked.join() === 'cinema,music', JSON.stringify(picked));
