@@ -2,6 +2,45 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.35",
+   "engine": "00.20.09",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "0ae580ed754a0ab24124e225e01f8965f60b9f663f936e394e7179ace464937a",
+   "size": 40204206,
+   "pms": [
+    {
+     "id": "cinema",
+     "name": "المشاهد السينمائية",
+     "desc": "الحلقة الأولى على شاشة الكارتريدج من جهازك بدون إنترنت. بدونها تنعرض من الإنترنت.",
+     "default": true,
+     "required": false,
+     "file": "BLOCKI-PMS-cinema.zip",
+     "sha256": "2f17909111f8df36a5718456625d8ae42129aeace79b825e856a76a6a73f42a4",
+     "size": 52045997,
+     "unpacked": 56734452,
+     "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.35/BLOCKI-PMS-cinema.zip"
+    },
+    {
+     "id": "music",
+     "name": "الموسيقى",
+     "desc": "موسيقى القوائم واللعب. بدونها اللعبة تشتغل بالمؤثرات الصوتية بس.",
+     "default": true,
+     "required": false,
+     "file": "BLOCKI-PMS-music.zip",
+     "sha256": "b09f52c5c8cf2c24a8cdd3545133b4d97a63cf489b559e89c082f4deae69884e",
+     "size": 3556407,
+     "unpacked": 4744265,
+     "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.35/BLOCKI-PMS-music.zip"
+    }
+   ],
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.35/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-22",
+   "notes": []
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.34-1",
    "engine": "00.20.08",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
