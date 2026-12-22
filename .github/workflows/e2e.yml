@@ -74,7 +74,9 @@ jobs:
           "before: PF=$(Test-Path "$env:ProgramFiles\Premium Games") LP=$(Test-Path "$env:LOCALAPPDATA\Programs\premium-studio")"
           Get-ChildItem old | % { "$($_.FullName) $($_.Length)" }
           $p = Start-Process (Resolve-Path old\PremiumStudioSetup.exe) -ArgumentList '/S' -Wait -PassThru; "old setup exit $($p.ExitCode)"; Start-Sleep 3
-          Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | % { "$($_.DisplayName) | $($_.InstallLocation) | $($_.UninstallString)" }
+          # the runner image now and then crashes the old (v0.0.58) installer while it starts: try it again (it's the real old install we need)
+          for ($t = 1; $t -le 4 -and -not (Test-Path "$env:LOCALAPPDATA\Programs\premium-studio\Premium Studio.exe"); $t++) { Start-Sleep 5; $p = Start-Process (Resolve-Path old\PremiumStudioSetup.exe) -ArgumentList '/S' -Wait -PassThru; "old setup again ($t) exit $($p.ExitCode)"; Start-Sleep 3 }
+          Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall -ErrorAction SilentlyContinue | Get-ItemProperty | % { "$($_.DisplayName) | $($_.InstallLocation) | $($_.UninstallString)" }
           Get-ChildItem "$env:ProgramFiles\Premium Games" -Recurse -Depth 1 -ErrorAction SilentlyContinue | Select -First 8 | % FullName
           Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | % FullName
           function WaitFor($p) { for ($i = 0; $i -lt 60 -and -not (Test-Path $p); $i++) { Start-Sleep 1 }; Test-Path $p }
