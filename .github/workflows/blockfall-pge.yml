@@ -146,7 +146,7 @@ jobs:
       - name: Software OpenGL for the test machine (the CI runner has no GPU)
         shell: bash
         run: |
-          gh release download 24.3.4 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa
+          gh release download 25.2.7 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa || gh release download -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa   # Mesa 25: llvmpipe 24 on Windows hangs on heavy frames
           7z x mesa/*.7z -omesa/x -y | tail -2
           GL=$(find mesa/x -iname opengl32.dll | grep -iv "x86\|arm" | head -1)
           [ -n "$GL" ] || { echo "opengl32.dll not found in the Mesa package"; exit 1; }

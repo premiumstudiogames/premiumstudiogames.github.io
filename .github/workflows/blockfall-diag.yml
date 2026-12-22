@@ -33,7 +33,7 @@ jobs:
       - name: Software OpenGL
         shell: bash
         run: |
-          gh release download 24.3.4 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa
+          gh release download 25.2.7 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa || gh release download -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa   # Mesa 25: llvmpipe 24 on Windows hangs on heavy frames
           7z x mesa/*.7z -omesa/x -y | tail -1
           GL=$(find mesa/x -iname opengl32.dll | grep -iv "x86\|arm" | head -1); cp "$(dirname "$GL")"/*.dll "$(dirname "$(command -v node)")/"
           echo "SDL_OPENGL_LIBRARY=$(cygpath -w "$(dirname "$(command -v node)")/opengl32.dll")" >> "$GITHUB_ENV"

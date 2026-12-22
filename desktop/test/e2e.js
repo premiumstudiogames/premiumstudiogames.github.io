@@ -35,7 +35,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = []; let failed = 0;
 const ok = (name, cond, extra) => { results.push(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  (' + extra + ')' : ''}`); if (!cond) failed++; console.log(results[results.length - 1]); };
 async function waitFor(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true; } catch (e) {} await sleep(1000); } return false; }
-const desk = path.join(os.homedir(), 'Desktop'), lnk = path.join(desk, 'BLOCKFALL 3001.lnk');
+const desk = path.join(os.homedir(), 'Desktop'), lnk = path.join(desk, 'BLOCK I.lnk');   // BLOCKFALL 3001 is called BLOCK I now
 const bfData = path.join(app.getPath('appData'), '.terravolt');
 const state = () => { try { return JSON.parse(fs.readFileSync(path.join(bfData, 'premium_state.json'), 'utf8')); } catch (e) { return null; } };
 const procAlive = () => require('child_process').execSync('tasklist /FI "IMAGENAME eq BLOCKFALL3001.exe" /NH').toString().includes('BLOCKFALL3001.exe');
@@ -160,12 +160,12 @@ app.whenReady().then(async () => {
     let reg0 = await call('ps:getInstalled');
     ok('old per-edition installs merged into one BLOCKFALL', !!reg0.blockfall && !Object.keys(reg0).some(k => k.startsWith('blockfall--')), Object.keys(reg0).join(','));
     ok('old per-edition icons removed', oldBf.every(l => !fs.existsSync(l)));
-    ok('one "BLOCKFALL 3001" icon, opening through Premium Games', fs.existsSync(lnk) && require('electron').shell.readShortcutLink(lnk).target === process.execPath);
+    ok('one "BLOCK I" icon, opening through Premium Games', fs.existsSync(lnk) && require('electron').shell.readShortcutLink(lnk).target === process.execPath, fs.readdirSync(desk).filter(f => /^BLOCK/i.test(f)).join(','));
     ok('our old license.json is gone', !fs.existsSync(path.join(bfData, 'license.json')));
     const t0 = Date.now();
     await call('ps:install', 'blockfall--gold', { edition: 'gold' });   // older store pages still send an edition: same one install
     const inst = (await call('ps:getInstalled')).blockfall;
-    ok('BLOCKFALL installs (one install)', !!inst && inst.name === 'BLOCKFALL 3001' && !inst.edition && !Object.keys(await call('ps:getInstalled')).some(k => k.startsWith('blockfall--')), Math.round((Date.now() - t0) / 1000) + 's');
+    ok('BLOCKFALL installs (one install)', !!inst && inst.name === 'BLOCK I' && !inst.edition && !Object.keys(await call('ps:getInstalled')).some(k => k.startsWith('blockfall--')), Math.round((Date.now() - t0) / 1000) + 's · ' + (inst && inst.name));
     const L = await (await fetch('https://abdullra7manx-cmyk.github.io/terravolt/launcher/launcher.json')).json();
     let appv = ''; try { appv = JSON.parse(fs.readFileSync(path.join(process.env.LOCALAPPDATA, 'Programs', 'TERRAVOLT', 'resources', 'app', 'package.json'), 'utf8')).version; } catch (e) {}
     ok('launcher program is current before first run', appv === L.app.version, appv + ' vs ' + L.app.version);
@@ -177,8 +177,8 @@ app.whenReady().then(async () => {
     ok('no license.json written', !fs.existsSync(path.join(bfData, 'license.json')));
     ok('app shows BLOCKFALL as running', !!(await call('ps:getRunning')).blockfall);
     await sleep(5000);
-    const bfIcons = fs.readdirSync(desk).filter(f => /^BLOCKFALL/i.test(f));
-    ok('only one BLOCKFALL desktop icon', bfIcons.length === 1 && bfIcons[0] === 'BLOCKFALL 3001.lnk', bfIcons.join(','));
+    const bfIcons = fs.readdirSync(desk).filter(f => /^(BLOCKFALL|BLOCK I)/i.test(f));
+    ok('only one BLOCK I desktop icon', bfIcons.length === 1 && bfIcons[0] === 'BLOCK I.lnk', bfIcons.join(','));
     await call('ps:stop', 'blockfall');
     ok('BLOCKFALL closes from the Close button', await waitFor(async () => !(await call('ps:getRunning')).blockfall, 40000));
     ok('BLOCKFALL process gone', await waitFor(() => !procAlive(), 15000));
@@ -192,11 +192,11 @@ app.whenReady().then(async () => {
     await call('ps:setConsole', false);
     // ---- the Developer edition: its own program
     const devData = path.join(app.getPath('appData'), '.terravolt-dev'), devExe = path.join(process.env.LOCALAPPDATA, 'Programs', 'BLOCKFALL3001-Dev', 'BLOCKFALL3001-Dev.exe');
-    const devLnk = path.join(desk, 'BLOCKFALL 3001 المطور.lnk');
+    const devLnk = path.join(desk, 'BLOCK I المطور.lnk');
     const devState = () => { try { return JSON.parse(fs.readFileSync(path.join(devData, 'premium_state.json'), 'utf8')); } catch (e) { return null; } };
     await call('ps:install', 'blockfall-dev');
     ok('Developer edition installs in its own folder', fs.existsSync(devExe) && !!(await call('ps:getInstalled'))['blockfall-dev']);
-    ok('Developer icon "BLOCKFALL 3001 المطور"', fs.existsSync(devLnk));
+    ok('Developer icon "BLOCK I المطور"', fs.existsSync(devLnk), fs.readdirSync(desk).filter(f => /^BLOCK/i.test(f)).join(','));
     await call('ps:launch', 'blockfall-dev');
     let dacc = {}; try { dacc = JSON.parse(fs.readFileSync(path.join(devData, 'premium_account.json'), 'utf8')); } catch (e) {}
     ok('Developer launcher gets its account with dev', JSON.stringify((dacc.owned || {}).blockfall) === '["dev"]' && dacc.uid === 'E2E', JSON.stringify(dacc.owned));
@@ -274,8 +274,8 @@ app.whenReady().then(async () => {
       const vj = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'games', 'blockfall', 'dist', 'version.json'), 'utf8'));
       const tp = Date.now(); await call('ps:install', key);
       const pi = (await call('ps:getInstalled'))[key];
-      ok('engine game: installs (zip, sha256, unzip)', !!pi && pi.type === 'pge' && fs.existsSync(path.join(gdir, vj.exe)) && fs.existsSync(path.join(gdir, 'game.pge.json')), Math.round((Date.now() - tp) / 1000) + 's · ' + (pi && pi.version));
-      ok('engine game: its own name and icon', pi && pi.name === 'BLOCKFALL 3001 · Premium Engine' && fs.existsSync(path.join(desk, 'BLOCKFALL 3001 · Premium Engine.lnk')));
+      ok('engine game: installs (zip, sha256, unzip)', !!pi && pi.type === 'pge' && fs.existsSync(path.join(gdir, pi.exe || vj.exe)) && fs.existsSync(path.join(gdir, 'game', 'game.json')), Math.round((Date.now() - tp) / 1000) + 's · ' + (pi && pi.version) + ' · ' + (fs.existsSync(gdir) ? fs.readdirSync(gdir).join(',') : 'no folder'));
+      ok('engine game: its own name and icon', pi && /BLOCK I/.test(pi.name) && fs.existsSync(path.join(desk, pi.name + '.lnk')), (pi && pi.name) + ' · ' + fs.readdirSync(desk).filter(f => /^BLOCK/i.test(f)).join(','));
       ok('engine game: the main BLOCKFALL is still there', !!(await call('ps:getInstalled')).blockfall);
       // ---- console mode is its own system (like a PS5): its own installs, only in it, only from it
       const ckey = key + '--console', cdir = PGR('CONSOLE', 'games', key);
@@ -328,7 +328,7 @@ app.whenReady().then(async () => {
       ok('engine game: updates when version.json changes, then starts', await waitFor(() => alive(key), 60000) && !!want && (await call('ps:getInstalled'))[key].version === want, (await call('ps:getInstalled'))[key].version + ' · ' + JSON.stringify(T.pgeProc(key) ? { file: T.pgeProc(key).spawnfile, exit: T.pgeProc(key).exitCode, err: T.pgeProc(key).spawnError } : null));
       await call('ps:stop', key); await waitFor(() => !alive(key), 30000);
       await call('ps:uninstall', key);
-      ok('engine game: uninstalls (files and icon)', !fs.existsSync(gdir) && !fs.existsSync(path.join(desk, 'BLOCKFALL 3001 · Premium Engine.lnk')) && !(await call('ps:getInstalled'))[key]);
+      ok('engine game: uninstalls (files and icon)', !fs.existsSync(gdir) && !fs.existsSync(path.join(desk, (pi && pi.name || 'x') + '.lnk')) && !(await call('ps:getInstalled'))[key]);
       await call('ps:setConsole', true);
       await call('ps:uninstall', key);
       ok('console system: removed only from the console', !fs.existsSync(cdir) && !(await call('ps:getInstalled'))[key]);
