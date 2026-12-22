@@ -185,11 +185,10 @@ jobs:
           js __bfTest.ev("JSON.stringify({r:CHAPTERS.filter(c=>c.ready).length,keys:Object.keys(window.BF_STORY_PARTS||{}).length,err:window.__stErr||'',body:document.body.className,main:!document.getElementById('pMain').hidden})")
           clickel #mPlay
           wait 20
-          js JSON.stringify({gate:document.getElementById('pmsGate').hidden,worlds:document.getElementById('pWorlds').hidden,w:(window.PMS.list().find(x=>x.id==='world')||{}).installed,has:window.PMS.has('world'),need:document.getElementById('mPlay').className})
-          until !document.getElementById('pmsGate').hidden&&document.getElementById('pWorlds').hidden ~200
+          until !document.getElementById('pmsGate').hidden&&__bfTest.ev('curPanel')!=='#pWorlds' ~200
           shot pms-gate
           clickel #pmsGate [data-g="dl"]
-          until window.PMS.has('world')&&document.getElementById('pmsGate').hidden&&!document.getElementById('pWorlds').hidden ~3000
+          until window.PMS.has('world')&&document.getElementById('pmsGate').hidden&&__bfTest.ev('curPanel')==='#pWorlds' ~3000
           until !!(window.TV_ASSETS||{}).earth ~300
           wait 30
           clickel #wNew

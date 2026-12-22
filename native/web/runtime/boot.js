@@ -241,7 +241,7 @@ G.__pwRunScript = el => { const t = (el.getAttribute('type') || '').trim(); if (
 (async () => {
 if (deskHost && deskHost.before) { try { await Promise.race([deskHost.before(), new Promise(r => setTimeout(r, 15000))]); } catch (e) { log(e); } }
 const t0 = Date.now();
-run('page-scripts', `(() => { const d = document; for (const el of [...d.querySelectorAll('script')]) { el._ran = true; __pwRunScript(el); } d._live = true; d.readyState = 'interactive'; d.dispatchEvent(new Event('readystatechange')); d.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })); })();`);
+run('page-scripts', `(() => { const d = document; let el; while ((el = [...d.querySelectorAll('script')].find(s => !s._ran))) { el._ran = true; __pwRunScript(el); } d._live = true; d.readyState = 'interactive'; d.dispatchEvent(new Event('readystatechange')); d.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })); })();`);
 log('page ready in ' + (Date.now() - t0) + ' ms');
 setTimeout(() => { try { G.document.readyState = 'complete'; G.document.dispatchEvent(new G.Event('readystatechange')); G.dispatchEvent(new G.Event('load')); } catch (e) { log(e); } }, 0);
 if (deskHost && deskHost.started) try { deskHost.started(); } catch (e) { log(e); }
