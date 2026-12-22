@@ -57,27 +57,36 @@ async function askRootCase(win) {
   const have = (() => { try { return fs.readdirSync(path.dirname(PF_ROOT)).find(n => n.toLowerCase() === 'premium games'); } catch (e) { return null; } })();
   const appIn = path.dirname(process.execPath);
   if (!have || (have === 'PREMIUM GAMES' && (!underPF(process.execPath) || path.basename(appIn) === 'APP'))) return;
-  const mark = path.join(app.getPath('userData'), 'case-asked.json'); let at = 0; try { at = JSON.parse(fs.readFileSync(mark, 'utf8')).at; } catch (e) {}
-  if (Date.now() - at < 10 * 60000) return;
+  // (0.0.63) no question from us: it is done by itself, once. Windows itself still shows its own approval (C:\Program Files is
+  // Windows' folder: nothing may rename there without it). Tried once per version: a "no", or a try that failed, is not asked again
+  // at every start. Before, the folder was in use while renaming (the keeper and the every-minute task started us again from it),
+  // so it failed and was asked again and again.
+  const mark = path.join(app.getPath('userData'), 'case-asked.json'), CASELOG = path.join(app.getPath('userData'), 'case.log'); let M = {}; try { M = JSON.parse(fs.readFileSync(mark, 'utf8')) || {}; } catch (e) {}
+  if (M.ver === app.getVersion() && (M.n || 0) >= 1) return;
   caseAsking = true;
-  try { const { dialog } = require('electron');
-    await dialog.showMessageBox(win, { type: 'info', title: 'Premium Games', icon: ICON, message: 'تسمية الملفات بالحروف الكبيرة', detail: 'ملف ' + have + ' يصير PREMIUM GAMES.\nويندوز يطلب موافقتك، وبريميوم جيمز يقفل ويرجع يفتح.', buttons: ['متابعة'], noLink: true });
-    try { fs.writeFileSync(mark, JSON.stringify({ at: Date.now() })); } catch (e) {}
+  try {
+    try { fs.writeFileSync(mark, JSON.stringify({ ver: app.getVersion(), n: (M.ver === app.getVersion() ? M.n || 0 : 0) + 1, at: Date.now() })); } catch (e) {}
     while (running.size || busy.size || PREP.size) await new Promise(r => setTimeout(r, 3000));
     const q = v => String(v).replace(/'/g, "''"), pf = path.dirname(PF_ROOT), exeName = path.basename(process.execPath);
-    const inner = `$p=${process.pid}; $pf='${q(pf)}'; $have='${q(have)}'
-try { Wait-Process -Id $p -ErrorAction Stop } catch {}
-$new = Join-Path $pf 'PREMIUM GAMES'
-if ($have -cne 'PREMIUM GAMES') { for ($i = 0; $i -lt 30; $i++) { try { Rename-Item -LiteralPath (Join-Path $pf $have) -NewName 'PREMIUM GAMES.~case' -ErrorAction Stop; break } catch { Start-Sleep 1 } }
-  if (Test-Path -LiteralPath (Join-Path $pf 'PREMIUM GAMES.~case')) { Rename-Item -LiteralPath (Join-Path $pf 'PREMIUM GAMES.~case') -NewName 'PREMIUM GAMES' } }
-$a = Get-ChildItem -LiteralPath $new -Directory | Where-Object { $_.Name -ieq 'APP' -and $_.Name -cne 'APP' }
-if ($a) { for ($i = 0; $i -lt 30; $i++) { try { Rename-Item -LiteralPath $a.FullName -NewName 'APP.~case' -ErrorAction Stop; break } catch { Start-Sleep 1 } }
-  if (Test-Path -LiteralPath (Join-Path $new 'APP.~case')) { Rename-Item -LiteralPath (Join-Path $new 'APP.~case') -NewName 'APP' } }
+    const inner = `$p=${process.pid}; $pf='${q(pf)}'; $have='${q(have)}'; $log='${q(CASELOG)}'
+function L($m) { try { Add-Content -Path $log -Value ((Get-Date).ToString('o') + ' ' + $m) } catch {} }
+$old = Join-Path $pf $have; $new = Join-Path $pf 'PREMIUM GAMES'
+L "start: $old"
+schtasks /Change /TN 'Premium Games' /DISABLE 2>&1 | Out-Null
+try { Wait-Process -Id $p -Timeout 20 -ErrorAction Stop } catch {}
+function Free { Get-CimInstance Win32_Process | Where-Object { ($_.CommandLine -like '*keeper.ps1*') -or ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($old + '\\', [StringComparison]::OrdinalIgnoreCase)) } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; L ("stopped " + $_.Name) } catch {} } }
+function Fix($dir, $name, $want) { $tmp = $want + '.~case'
+  for ($i = 0; $i -lt 60; $i++) { Free; try { Rename-Item -LiteralPath (Join-Path $dir $name) -NewName $tmp -ErrorAction Stop; break } catch { if ($i -eq 59) { L "rename $name failed: $_" }; Start-Sleep 1 } }
+  if (Test-Path -LiteralPath (Join-Path $dir $tmp)) { Rename-Item -LiteralPath (Join-Path $dir $tmp) -NewName $want; L "renamed $name -> $want" } }
+if ($have -cne 'PREMIUM GAMES') { Fix $pf $have 'PREMIUM GAMES' }
+$a = Get-ChildItem -LiteralPath $new -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq 'APP' -and $_.Name -cne 'APP' }
+if ($a) { Fix $new $a.Name 'APP' }
+schtasks /Change /TN 'Premium Games' /ENABLE 2>&1 | Out-Null
 $exe = Join-Path $new ('APP\\' + '${q(exeName)}'); if (-not (Test-Path -LiteralPath $exe)) { $exe = '${q(process.execPath)}' }
-Start-Process explorer.exe -ArgumentList ('"' + $exe + '"')`;
+L "done"; Start-Process explorer.exe -ArgumentList ('"' + $exe + '"')`;
     const enc = Buffer.from(inner, 'utf16le').toString('base64');
     const ok = await new Promise(res => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${enc}'`], { windowsHide: true, timeout: 300000 }, e => res(!e)));
-    if (!ok) return;   // Windows said no: asked again later
+    if (!ok) return;   // Windows said no: not asked again until the next version
     markUpdating(); quitting = true; setTimeout(() => app.exit(0), 300);
   } catch (e) {} finally { caseAsking = false; } }
 async function askProgramFiles(win) {

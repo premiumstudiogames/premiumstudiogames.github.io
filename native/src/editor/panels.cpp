@@ -47,66 +47,66 @@ static bool toolButton(const char* id, int icon, const char* label, ImU32 col, c
   if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", tip);
   (void)st; return r;
 }
-static bool item(const char* label, const char* sc = nullptr, bool enabled = true, bool checked = false) { return ImGui::MenuItem(label, sc, checked, enabled); }
-static void section(const char* t) { ImGui::Spacing(); ImGui::TextDisabled("%s", t); ImGui::Separator(); }
+static bool item(const char* label, const char* sc = nullptr, bool enabled = true, bool checked = false) { return ImGui::MenuItem(edTr(label), sc, checked, enabled); }
+static void section(const char* t) { ImGui::Spacing(); ImGui::TextDisabled("%s", edTr(t)); ImGui::Separator(); }
 
 /* ------------------------------------------------------------------ menu bar (Unreal order) */
 void Editor::drawMenuBar() {
   if (!ImGui::BeginMainMenuBar()) return;
-  ImGui::TextColored(ImVec4(0.0f, 0.44f, 0.88f, 1), "PE"); ImGui::Spacing();
+  if (ImGui::Button("=  PE")) wHome = !wHome; if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", edTr("Main Menu (F10)")); ImGui::Spacing();
   Actor* s = actor(sel);
-  if (ImGui::BeginMenu("File")) {
+  if (ImGui::BeginMenu(edTr("File"))) {
     section("OPEN"); if (item("New Level...", "Ctrl+N")) run("newLevel"); if (item("Open Level...", "Ctrl+O")) run("openLevel");
     section("SAVE"); if (item("Save Current Level", "Ctrl+S")) run("save"); if (item("Save All", "Ctrl+Shift+S")) run("saveAll");
     if (!console) { section("IMPORT / EXPORT"); if (item("Import Model or Picture...")) run("importAsset"); if (item("Import Into Level...")) run("importLevel"); if (item("Open Project Folder")) openInExplorer(fs::u8path(P.path).parent_path().u8string()); }
     section("PROJECT"); if (item("New Project...")) run("newProject"); if (item("Open Project...")) run("openProject"); if (item("Package Project")) run("package");
-    if (ImGui::BeginMenu("Recent Projects")) { for (auto& r : recent) if (item(fs::u8path(r).stem().stem().u8string().c_str())) { if (dirty) save(); openProjectFile(r); break; } ImGui::EndMenu(); }
+    if (ImGui::BeginMenu(edTr("Recent Projects"))) { for (auto& r : recent) if (item(fs::u8path(r).stem().stem().u8string().c_str())) { if (dirty) save(); openProjectFile(r); break; } ImGui::EndMenu(); }
     ImGui::Separator(); if (item("Exit")) run("exit");
     ImGui::EndMenu();
   }
-  if (ImGui::BeginMenu("Edit")) {
+  if (ImGui::BeginMenu(edTr("Edit"))) {
     section("HISTORY"); if (item("Undo", "Ctrl+Z", canUndo())) run("undo"); if (item("Redo", "Ctrl+Y", canRedo())) run("redo");
     section("EDIT"); if (item("Cut", "Ctrl+X", s)) run("cut"); if (item("Copy", "Ctrl+C", s)) run("copy"); if (item("Paste", "Ctrl+V")) run("paste");
     if (item("Duplicate", "Ctrl+D", s)) run("duplicate"); if (item("Delete", "Delete", s)) run("delete"); if (item("Rename", "F2", s)) run("rename");
     section("CONFIGURATION"); if (item("Editor Preferences...")) run("prefs"); if (item("Project Settings...")) run("projectSettings");
     ImGui::EndMenu();
   }
-  if (ImGui::BeginMenu("Window")) {
-    section("LEVEL EDITOR"); ImGui::MenuItem("Place Actors", nullptr, &wPlaceActors); ImGui::MenuItem("Outliner", nullptr, &wOutliner); ImGui::MenuItem("Details", nullptr, &wDetails); ImGui::MenuItem("World Settings", nullptr, &wWorld);
-    section("GENERAL"); ImGui::MenuItem("Content Browser", "Ctrl+Space", &wContent); ImGui::MenuItem("Output Log", nullptr, &wLog); ImGui::MenuItem("Script Editor", nullptr, &wScripts); ImGui::MenuItem("Blueprint Editor", nullptr, &wBlueprints); ImGui::MenuItem("VFX Editor (Particles)", nullptr, &wVfx);
-    section("DEBUG"); ImGui::MenuItem("Profiler", nullptr, &wProfiler); ImGui::MenuItem("Debugger", nullptr, &wDebugger);
+  if (ImGui::BeginMenu(edTr("Window"))) {
+    section("LEVEL EDITOR"); ImGui::MenuItem(edTr("Place Actors"), nullptr, &wPlaceActors); ImGui::MenuItem(edTr("Outliner"), nullptr, &wOutliner); ImGui::MenuItem(edTr("Details"), nullptr, &wDetails); ImGui::MenuItem(edTr("World Settings"), nullptr, &wWorld);
+    section("GENERAL"); ImGui::MenuItem(edTr("Content Browser"), "Ctrl+Space", &wContent); ImGui::MenuItem(edTr("Output Log"), nullptr, &wLog); ImGui::MenuItem(edTr("Script Editor"), nullptr, &wScripts); ImGui::MenuItem(edTr("Blueprint Editor"), nullptr, &wBlueprints); ImGui::MenuItem("VFX Editor (Particles)", nullptr, &wVfx);
+    section("DEBUG"); ImGui::MenuItem(edTr("Profiler"), nullptr, &wProfiler); ImGui::MenuItem(edTr("Debugger"), nullptr, &wDebugger);
     section("LAYOUT"); if (item("Load Layout: Default")) run("resetLayout");
     ImGui::EndMenu();
   }
-  if (ImGui::BeginMenu("Tools")) {
+  if (ImGui::BeginMenu(edTr("Tools"))) {
     section("SCRIPTING"); if (item("New Blueprint...")) run("newBlueprint"); if (item("New Script...")) run("newScript"); if (item("New Material...")) run("newMaterial"); if (item("Script API Reference")) run("apiRef");
     section("DEBUG"); if (item("Statistics")) run("stats"); if (item("Toggle FPS Counter", nullptr, true, showStats)) run("toggleFps");
     if (item("Profiler")) wProfiler = true; if (item("Debugger")) wDebugger = true;
-    if (ImGui::BeginMenu("Stat Overlays")) { const char* nm[] = {"fps", "unit", "gpu", "scripts", "game"}; const char* lb[] = {"Stat FPS", "Stat Unit (frame, game, draw, GPU)", "Stat GPU (render passes)", "Stat Scripts", "Stat Game (its parts)"};
+    if (ImGui::BeginMenu(edTr("Stat Overlays"))) { const char* nm[] = {"fps", "unit", "gpu", "scripts", "game"}; const char* lb[] = {"Stat FPS", "Stat Unit (frame, game, draw, GPU)", "Stat GPU (render passes)", "Stat Scripts", "Stat Game (its parts)"};
       for (int i = 0; i < 5; i++) { bool on = vpStats & (1u << i); if (ImGui::MenuItem(lb[i], nullptr, on)) run(std::string("stat ") + nm[i]); } ImGui::EndMenu(); }
     ImGui::EndMenu();
   }
-  if (ImGui::BeginMenu("Build")) {
+  if (ImGui::BeginMenu(edTr("Build"))) {
     section("BUILD"); if (item("Build All Levels")) run("buildAll"); if (item("Compile Scripts", "F7")) run("compile");
     section("VERIFICATION"); if (item("Map Check")) run("mapCheck");
     section("PACKAGE"); if (item("Package Project (Windows)")) run("package");
     ImGui::EndMenu();
   }
-  if (ImGui::BeginMenu("Select")) {
+  if (ImGui::BeginMenu(edTr("Select"))) {
     section("SELECTION"); if (item("Unselect All", "Esc", s)) run("deselect"); if (item("Select Parent", nullptr, s && actor(s->parent))) run("selectParent");
     section("BY TYPE"); if (item("Select Next: Same Mesh", nullptr, s && s->type == "StaticMesh")) run("selSameMesh"); if (item("Select Next: Same Material", nullptr, s && s->type == "StaticMesh")) run("selSameMat");
     if (item("Select Next: Light")) run("selLight");
     ImGui::EndMenu();
   }
-  if (ImGui::BeginMenu("Actor")) {
-    section("PLACE"); if (ImGui::BeginMenu("Place Actor")) { addMenuItems(nullptr); ImGui::EndMenu(); }
+  if (ImGui::BeginMenu(edTr("Actor"))) {
+    section("PLACE"); if (ImGui::BeginMenu(edTr("Place Actor"))) { addMenuItems(nullptr); ImGui::EndMenu(); }
     section("TRANSFORM"); if (item("Snap to Floor", "End", s)) run("snapFloor"); if (item("Reset Location", nullptr, s)) run("resetP"); if (item("Reset Rotation", nullptr, s)) run("resetR"); if (item("Reset Scale", nullptr, s)) run("resetS");
     section("ATTACHMENT"); if (item("Detach", nullptr, s && !s->parent.empty())) run("detach");
     section("VISIBILITY"); if (item(s && !s->visible ? "Show Selected" : "Hide Selected", "H", s)) run("hide"); if (item("Show All", "Ctrl+H")) run("showAll");
     section("VIEW"); if (item("Focus Selected", "F", s)) run("focus"); if (item("Frame All", "Home")) run("frameAll");
     ImGui::EndMenu();
   }
-  if (ImGui::BeginMenu("Help")) {
+  if (ImGui::BeginMenu(edTr("Help"))) {
     section("HELP"); if (item("Documentation", "F1")) run("docs"); if (item("Keyboard Shortcuts")) run("shortcuts"); if (item("Script API Reference")) run("apiRef");
     ImGui::Separator(); if (item("About Premium Engine 1")) run("about");
     ImGui::EndMenu();
@@ -274,7 +274,7 @@ void Editor::drawViewport() {
       static glm::vec3 at; if (ImGui::IsWindowAppearing()) at = dropPoint(rdown.x, rdown.y);
       if (Actor* a = actor(sel)) { ImGui::TextDisabled("%s", a->name.c_str()); if (ImGui::MenuItem("Focus", "F")) focusSelected(); if (ImGui::MenuItem("Duplicate", "Ctrl+D")) duplicateSelected();
         if (ImGui::MenuItem("Snap to Floor", "End")) snapToFloor(); if (ImGui::MenuItem("Delete", "Delete")) deleteSelected(); ImGui::Separator(); }
-      if (ImGui::BeginMenu("Place Actor")) { addMenuItems(&at); ImGui::EndMenu(); }
+      if (ImGui::BeginMenu(edTr("Place Actor"))) { addMenuItems(&at); ImGui::EndMenu(); }
       if (ImGui::MenuItem("Paste", "Ctrl+V")) paste();
       ImGui::EndPopup();
     }

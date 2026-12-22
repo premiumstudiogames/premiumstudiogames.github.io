@@ -64,6 +64,7 @@ int main(int argc, char** argv) {
   int code = 0;
   {
     pge::Editor ed(W); ed.console = console; ed.consolePreview = console; ed.init();
+    if (!selftest.empty() || !bptest.empty() || !mtest.empty() || !ctest.empty()) { ed.homeOff = true; ed.wHome = false; }   // tests drive the editor themselves
     std::string newT, newN; for (int i = 1; i + 2 < argc; i++) if (!std::strcmp(argv[i], "--new")) { newT = argv[i + 1]; newN = argv[i + 2]; }   // from Premium Games: new project
     if (!newT.empty()) ed.queue("newProject:" + newT + ":" + newN);
     else for (int i = 1; i < argc && selftest.empty(); i++) { const char* prev = i > 1 ? argv[i - 1] : ""; if (argv[i][0] != '-' && std::strcmp(prev, "--home") && std::strcmp(prev, "--consoletest") && std::strcmp(prev, "--bptest") && std::strcmp(prev, "--modeltest")) { ed.openProjectFile(argv[i]); break; } }
