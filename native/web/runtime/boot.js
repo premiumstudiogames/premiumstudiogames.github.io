@@ -220,7 +220,9 @@ if (!SYS) for (const p of ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/
     install: id => open(id, 'install'),   // download it now, while playing (like Halo MCC)
     remove: id => open(id, 'remove'),
     // the download Premium Games is doing for this game: {id, received, total, state: download|done|error, error}
-    progress: () => { try { return JSON.parse(fs.readFileSync(path.join(PMS_DIR, '.progress.json'), 'utf8')); } catch (e) { return null; } } };
+    progress: () => { try { return JSON.parse(fs.readFileSync(path.join(PMS_DIR, '.progress.json'), 'utf8')); } catch (e) { return null; } },
+    // free space on the disk the game's parts go to (bytes), for the game's own screens
+    free: () => { try { const st = fs.statfsSync(fs.existsSync(PMS_DIR) ? PMS_DIR : GAME); return st.bavail * st.bsize; } catch (e) { return 0; } } };
   Object.defineProperty(G, 'PMS', { value: Object.freeze(api), enumerable: false, configurable: false, writable: false });
   log('[pms] parts in: ' + (PMS.installed.join(', ') || 'none'));
   // a part that arrives (or goes) while the game runs is there at once: no restart. The game hears "pms:change".

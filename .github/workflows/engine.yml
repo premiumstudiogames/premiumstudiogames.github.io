@@ -126,9 +126,10 @@ jobs:
   windows:
     needs: [linux, macos-universal]
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     env:
       GH_TOKEN: ${{ github.token }}
+      PGE_WATCHDOG_S: "300"   # software GL (llvmpipe) can take minutes for a first big shader: a slow frame isn't a stopped editor
     steps:
       - uses: actions/checkout@v4
 
@@ -172,7 +173,7 @@ jobs:
           ls -la run/players/*
 
       - name: Editor self-test (new project, play, package)
-        timeout-minutes: 25
+        timeout-minutes: 45
         shell: bash
         env:
           GALLIUM_DRIVER: llvmpipe

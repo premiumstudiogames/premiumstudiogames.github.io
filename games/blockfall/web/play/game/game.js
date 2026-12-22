@@ -1558,7 +1558,11 @@ function saveSettings(){ try{ localStorage.setItem('qitaa-settings',JSON.stringi
 // ---------- renderer ----------
 const renderer=new THREE.WebGLRenderer({canvas:$('#c'),antialias:true,powerPreference:'high-performance'});
 if(window.__HL){ renderer.render=()=>{}; }
-renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
+// (00.01.38) deeper, warmer colours (the player found them washed out): the same filmic curve, then more colour, a warm sun-baked
+// tint and a little more contrast. One grade for everything drawn straight to the screen; the effects pass has the same grade.
+const PG_GRADE='vec3 pgGrade(vec3 c){ float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,1.24); c*=vec3(1.055,1.0,.9); c=clamp(c,0.,1.); c=mix(c,c*c*(3.-2.*c),.24); return c; }';
+try{ THREE.ShaderChunk.tonemapping_pars_fragment=THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',PG_GRADE+'\nvec3 CustomToneMapping( vec3 color ) { return pgGrade( ACESFilmicToneMapping( color ) ); }'); }catch(e){ console.warn('grade',e); }
+renderer.toneMapping=/pgGrade/.test(THREE.ShaderChunk.tonemapping_pars_fragment||'')?THREE.CustomToneMapping:THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=true;
 renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1.75:2));
 const scene=new THREE.Scene();
@@ -4127,13 +4131,13 @@ const ppComp=new THREE.ShaderMaterial({uniforms:{t:{value:null},bl:{value:null},
   fragmentShader:`uniform sampler2D t;uniform sampler2D bl;uniform float ex;uniform float time;uniform float rad;uniform vec2 res;varying vec2 vUv;
 vec3 aces(vec3 x){x*=.6;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+${PG_GRADE}
 void main(){ vec2 uv=vUv; vec2 d=uv-.5; float r2=dot(d,d);
   vec3 c=texture2D(t,uv).rgb;
   vec3 b=texture2D(bl,uv).rgb; c+=b*.55;
   c=aces(c*ex*1.05);
-  float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,.96);                                     // a little less colour: a world after the war
-  c*=mix(vec3(.94,1.0,1.05),vec3(1.06,1.0,.9),smoothstep(.15,.8,l));                               // cool shadows, warm dusty highlights
-  c=c*c*(3.-2.*c)*.3+c*.7;                                                                          // soft contrast curve
+  float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,1.0);
+  c=pgGrade(c);                                                                                     // deeper, warmer colours (00.01.38)
   c=mix(c,c*vec3(.75,1.15,.7)+vec3(0.,.04,0.),rad);                                                // radiation
   c*=1.-smoothstep(.2,.8,r2*1.1)*.28;                                                            // vignette
   c+=(h(uv*res+time*61.)-.5)*(.006+rad*.05);                                                       // film grain
@@ -4941,7 +4945,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.38';
+const NET_VER='00.01.39';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -9495,7 +9499,7 @@ function evThumb(){ const c=document.createElement('canvas'); c.width=150; c.hei
 // a player's island: the map is made in an editing copy (creative, flying, building); playing it runs on a fresh copy each time,
 // opened with the island's own main menu; Esc shows the island's own pause menu. Every island menu ends with «مغادرة»: back to BLOCKFALL.
 var ISL={began:false,which:null,p0:null,form:null};
-const ISL_LS='bf-islands', ISL_MAX=10;
+const ISL_LS='bf-islands', ISL_MAX=15;
 const ISL_ACTS=[['start','ابدأ / كمّل اللعب'],['respawn','ارجع لنقطة البداية'],['restart','ابدأ الجزيرة من جديد'],['msg','اعرض رسالة'],['none','بدون شي']];
 function islDefMenu(k){ return k==='main'?{pos:'c',size:'m',title:'',sub:'',bg:'#141a22',bga:82,btn:'#2f7d3b',fg:'#ffffff',items:[{t:'ابدأ',a:'start'}]}
   :{pos:'l',size:'m',title:'متوقف',sub:'',bg:'#141a22',bga:82,btn:'#3a4a5c',fg:'#ffffff',items:[{t:'كمّل اللعب',a:'start'},{t:'ارجع لنقطة البداية',a:'respawn'}]}; }
@@ -11583,7 +11587,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // the night step uses the world's normal day; the opening of each chapter shows the date as a title card in the cinematic
 // ---------------- menu: the story board sits underground in the 3D menu like the worlds board ----------------
 { const card=document.createElement('div'); card.className='card'; card.id='pStory'; card.hidden=true;
-  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><bdi>٢٣</bdi> جزء · <bdi dir="ltr">2998 – 3012</bdi></p><div class="bsmC"><button class="btn bsmA" data-d="-1" aria-label="السابق">▶</button><div class="bsmR" id="storyRow"></div><button class="btn bsmA" data-d="1" aria-label="التالي">◀</button></div><p class="bsmPg"></p><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
+  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><span class="orn">◈</span> 23 جزء · <bdi dir="ltr">2998 - 3012</bdi> <span class="orn">◈</span></p><div class="bsmC"><button class="btn bsmA" data-d="-1" aria-label="السابق">▶</button><div class="bsmR" id="storyRow"></div><button class="btn bsmA" data-d="1" aria-label="التالي">◀</button></div><p class="bsmPg"></p><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
   card.querySelectorAll('.bsmA').forEach(b=>b.onclick=()=>stTurn(+b.dataset.d));
   let wT=0; card.addEventListener('wheel',e=>{ e.preventDefault(); const n=Date.now(); if(n-wT<350) return; wT=n; stTurn((e.deltaY||e.deltaX)>0?1:-1); },{passive:false});
   $('#pWorlds').after(card); panels.push('#pStory'); PCO['#pStory']='dirt'; BOARDS.push('#pStory');
@@ -11777,7 +11781,7 @@ const stMB=b=>b>=1e6?Math.max(1,Math.round(b/1e6))+' ميجا':Math.max(1,Math.r
 const STDL={n:0,t:0,lt:0,msg:''};
 function stNext(pi){ const P=SPARTS[pi], pr=stProg(); return P.chapters.find(c=>!pr['c'+c.n])||P.chapters[0]; }
 function stCardHTML(i){ const ps=stPartState(i), P=ps.P, nx=stNext(i), st=stState(nx.n-1), dl=STDL.n===P.n;
-  const btn=!ps.has?(dl?'يتحمّل…':'⬇ تحميل الجزء'+(ps.size?' · '+stMB(ps.size):'')):!ps.open?'🔒 يفتح بعد PART '+ROMAN[i-1]:ps.done===CH_PER?'↻ العبه من جديد':st.w||ps.done?'▶ كمّل':'▶ العب';
+  const btn=!ps.has?(dl?'يتحمّل…':'تحميل الجزء ⬇'+(ps.size&&i===stSel?'<small class="sz">'+stMB(ps.size)+'</small>':'')):!ps.open?'🔒 يفتح بعد PART '+ROMAN[i-1]:ps.done===CH_PER?'↻ العبه من جديد':st.w||ps.done?'▶ كمّل':'▶ العب';
   const stat=!ps.has?'الجزء كامل بفصوله الخمسة':ps.done===CH_PER?'✓ خلصته':ps.done?`${ar(ps.done)} من ${ar(CH_PER)} فصول`:ps.open?'جاهز':'مقفول';
   return `<div class="art"></div><div class="ng"></div><div class="nm"><b>BLOCK STORY MODE</b><i>${P.title}</i></div><small class="yr" dir="ltr">${P.years.replace('–',' – ')}</small>
     <p class="bl">${P.blurb}</p><div class="stt">${stat}</div><div class="bar"${dl?'':' hidden'}><i></i></div><div class="msg">${dl?STDL.msg:''}</div>
@@ -19056,6 +19060,108 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
     new MutationObserver(()=>{ if(!selKey) return; const c=[...L.querySelectorAll('.evC')].find(x=>keyOf(x)===selKey); if(c&&!c.classList.contains('on')) pick(c); else if(!c){ bar.hidden=true; } }).observe(L,{childList:true,subtree:true});
     const { } = {}; } }
 
+// ================= (00.01.38) the menus' new look, from the player's pictures: dark slate panels with a light rim, slate buttons with
+// icons, gold for BLOCK STORY MODE, green for play, red for leaving; the story parts as framed cards with a status tag and a page bar;
+// the islands in two framed sections (official / players) like the store
+{ const css=`
+#pMain{background:linear-gradient(180deg,rgba(40,48,60,.94),rgba(24,30,38,.95))!important;border:3px solid #0b0f14!important;box-shadow:inset 0 0 0 2px rgba(120,140,165,.32),0 14px 40px rgba(0,0,0,.55)!important;border-radius:10px!important;image-rendering:auto}
+#pStory,#pEvents{background:transparent!important;border:0!important;box-shadow:none!important}#pStory::before,#pEvents::before,#pMain::before{display:none!important}
+#pEvents #evList{background:transparent!important}
+#pSet .setNav,#pSet .setBody{background:linear-gradient(180deg,rgba(40,48,60,.95),rgba(24,30,38,.96))!important;border:3px solid #0b0f14!important;box-shadow:inset 0 0 0 2px rgba(120,140,165,.32),0 14px 40px rgba(0,0,0,.55)!important;border-radius:10px!important;padding:14px!important}
+:is(#pMain,#pStory,#pEvents,#pSet,#evActs) .btn{background:linear-gradient(180deg,#4a5464,#363f4c)!important;border:2px solid #10151c!important;border-radius:7px!important;color:#eef2f7!important;text-shadow:0 1px 0 rgba(0,0,0,.55)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -3px 0 rgba(0,0,0,.3),0 2px 0 rgba(0,0,0,.35)!important;font-weight:800!important;image-rendering:auto!important;transition:filter .12s,transform .12s}
+:is(#pMain,#pStory,#pEvents,#pSet,#evActs) .btn:hover:not(:disabled){filter:brightness(1.14)}:is(#pMain,#pStory,#pEvents,#pSet,#evActs) .btn:active:not(:disabled){transform:translateY(1px)}
+:is(#pMain,#pStory,#pEvents,#pSet,#evActs) .btn:disabled{filter:grayscale(.6) brightness(.8)}
+:is(#pEvents,#evActs,#pStory) .btn.pri,#pMain #mPlay,#pMain #mResume{background:linear-gradient(180deg,#56d474,#2f9c4b)!important;border-color:#123b1f!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -4px 0 rgba(0,0,0,.25),0 0 14px rgba(80,220,120,.25)!important}
+#pMain #mPlay{font-size:26px!important;min-height:58px}#pMain #mPlay::after{content:'▶';margin-inline-start:auto;font-size:.8em;opacity:.95}
+#pMain #mStory,#pEvents #islNewB{background:linear-gradient(180deg,#ffe07a,#e3a922)!important;border-color:#5a3d00!important;color:#2a1b00!important;text-shadow:0 1px 0 rgba(255,255,255,.35)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(120,70,0,.35),0 0 16px rgba(255,200,60,.3)!important}
+#pMain #mStory::before{content:'☆';margin-inline-end:8px;font-size:1.05em}
+#pMain #mQuit,#pMain #mExit,:is(#pEvents,#evActs) .btn.bad{background:linear-gradient(180deg,#7a3236,#55201f)!important;border-color:#2a0d0e!important}
+#pMain :is(#mHub,#mNet,#mChar,#mShop,#mSet,#mTro,#mTop,#mEv,#mQuit,#mExit)::after{margin-inline-start:auto;padding-inline-start:10px;font-size:.95em;filter:drop-shadow(0 1px 0 rgba(0,0,0,.5))}
+#pMain #mHub::after{content:'🖥️'}#pMain #mNet::after{content:'📶'}#pMain #mChar::after{content:'🧍'}#pMain #mShop::after{content:'🏪'}#pMain #mSet::after{content:'⚙️'}
+#pMain #mTro::after{content:'🏆'}#pMain #mTop::after{content:'👑'}#pMain #mEv::after{content:'🏝️'}#pMain #mQuit::after,#pMain #mExit::after{content:'⏏'}
+#pMain #mInfo{color:#cfd7e2;opacity:.9}#pMain #mInfo:not(:empty)::before{content:'●';color:#4fd06a;margin-inline-end:6px}
+/* the story parts */
+#pStory .bsmT{font:900 46px 'Pixelify Sans',var(--display)!important;background:linear-gradient(180deg,#fff2b0,#f3c43a 45%,#b77a12);-webkit-background-clip:text;background-clip:text;color:transparent!important;filter:drop-shadow(0 3px 0 #3a2200) drop-shadow(0 0 12px rgba(255,190,60,.25));text-align:center;margin:4px 0 0!important}
+#pStory .sub0{display:flex;align-items:center;justify-content:center;gap:12px;color:#f3d06a!important;font-weight:800;opacity:1!important}#pStory .sub0::before,#pStory .sub0::after{content:'';height:2px;width:120px;background:linear-gradient(90deg,transparent,#c9a03c,transparent)}
+#pStory .bp{background:linear-gradient(180deg,#323b48,#232a34)!important;border:3px solid #0e1218!important;border-radius:10px!important;box-shadow:inset 0 0 0 2px rgba(130,150,175,.3),0 8px 20px rgba(0,0,0,.45)!important;padding:22px 12px 12px!important;text-align:center;align-items:stretch}
+#pStory .bp .tag{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:#1b2129;border:2px solid #4a5668;border-radius:4px;padding:1px 10px;font:700 12px var(--mono,monospace);color:#cfd7e2;white-space:nowrap;direction:rtl}
+#pStory .bp .art{border:3px solid #10151c!important;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px rgba(140,160,185,.35)}
+#pStory .bp .ng{display:none!important}
+#pStory .bp .nm{justify-content:center!important;direction:rtl!important}#pStory .bp .nm b{display:none}#pStory .bp .nm i{font:900 22px var(--display,inherit)!important;color:#fff!important}
+#pStory .bp .yr{text-align:center!important;color:#aab4c2;opacity:1!important;font-size:14px!important}
+#pStory .bp .bl{text-align:center;color:#e7ecf2;font-size:13.5px!important;-webkit-line-clamp:4!important;min-height:76px!important}
+#pStory .bp .stt{color:#b8c2cf!important;font-size:12.5px}
+#pStory .bp.sel{border-color:#6b4c08!important;box-shadow:inset 0 0 0 2px #f2c230,0 0 0 2px #f2c230,0 0 26px rgba(255,200,60,.35)!important;transform:translateY(-3px)}
+#pStory .bp.sel .yr,#pStory .bp.sel .stt{color:#f3d06a!important}#pStory .bp.sel .tag{border-color:#f2c230;color:#f3d06a}
+#pStory .bp.sel [data-a="go"]{background:linear-gradient(180deg,#ffe07a,#e3a922)!important;border-color:#5a3d00!important;color:#2a1b00!important;text-shadow:none!important}
+#pStory .bp [data-a="go"]{font-size:16px!important;min-height:44px}#pStory .bp [data-a="go"]{flex-direction:column;gap:0!important}#pStory .bp [data-a="go"] .sz{display:block;font-size:12px;opacity:.85}
+#pStory .wBtns,#pEvents .nwBtm{justify-content:space-between!important}#pStory .wBtns [data-back],#pEvents .nwBtm [data-back]{flex:0 0 auto!important;width:auto!important;min-width:130px;max-width:200px!important;order:2;margin-inline-start:auto}#pEvents .nwBtm #islNewB{flex:0 0 auto!important;width:auto!important;min-width:180px;order:1}
+#pMain #mTip{display:none!important}#pMain #mStory::before{content:none}#pMain #mStory::after{content:'☆';margin-inline-start:8px;font-size:1.05em}
+#evList .evC .t small{-webkit-line-clamp:2!important}
+#pStory .bsmC{grid-template-columns:minmax(0,1fr)!important}#pStory .bsmC>.bsmA{display:none!important}
+#pStory .bsmPgBar{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px auto 0;background:#1b2129;border:2px solid #4a5668;border-radius:8px;padding:5px 8px;width:max-content}
+#pStory .bsmPgBar .btn{min-width:42px;min-height:34px;padding:0 10px!important;font-size:16px}#pStory .bsmPgBar .bsmPg{font:800 15px var(--body,system-ui);color:#e7ecf2;opacity:1;min-width:96px;text-align:center}
+#pStory .wBtns [data-back]::before{content:'←';margin-inline-end:8px}
+/* settings */
+#pSet .setNav .btn{min-height:50px}#pSet .setNav .btn.on{background:linear-gradient(180deg,#ffe07a,#e3a922)!important;border-color:#5a3d00!important;color:#2a1b00!important;text-shadow:none!important}
+#pSet .setBody .field{background:linear-gradient(180deg,rgba(52,61,74,.85),rgba(36,43,53,.85));border:2px solid #10151c;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(130,150,175,.25);padding:10px 14px!important;margin:0 0 10px!important}
+#pSet .chip{background:linear-gradient(180deg,#4a5464,#363f4c)!important;border:2px solid #10151c!important;border-radius:6px!important;color:#eef2f7!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)!important;font-weight:800}
+#pSet .chip.on{background:linear-gradient(180deg,#3fae5f,#247a3f)!important;border-color:#0f3a1c!important;color:#fff!important}
+#pSet .gqB.on{background:linear-gradient(180deg,#ffe07a,#e3a922)!important;color:#2a1b00!important;border-color:#5a3d00!important}
+#pSet input[type=range]{accent-color:#f2c230}
+#pSet{background:transparent!important;border:0!important;box-shadow:none!important}#pSet::before{display:none!important}
+#pSet>h2{text-align:center!important;margin-left:0!important;font-size:40px!important;background:linear-gradient(180deg,#fff2b0,#f3c43a 45%,#b77a12);-webkit-background-clip:text;background-clip:text;color:transparent!important;filter:drop-shadow(0 3px 0 #3a2200)}
+#pSet .setBody .field{display:grid!important;grid-template-columns:minmax(150px,auto) 1fr;align-items:center;column-gap:16px;row-gap:4px}
+#pSet .setBody .field>label{grid-column:1;font-weight:800;font-size:15px}#pSet .setBody .field>:not(label):not(.hint){grid-column:2;justify-self:end}
+#pSet .setBody .field>.hint{grid-column:1/-1;text-align:end;font-size:12.5px;opacity:.85}
+#pSet .setBody .field>input[type=range],#pSet .setBody .field>.rowR{justify-self:stretch!important}
+/* the islands */
+#pEvents h2::before{content:'🏝️ ';}#pEvents h2{text-align:center;color:#f3d06a!important}
+#evList .evSec{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;background:rgba(18,23,30,.55);border:2px solid #0e1218;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(130,150,175,.25);padding:10px 12px 14px}
+#evList .evSec>.islH{grid-column:1/-1;display:flex;align-items:center;gap:8px;color:#f3d06a!important}#evList .evSec>.islH .cnt{margin-inline-start:auto;background:#1b2129;border:1px solid #4a5668;border-radius:5px;padding:1px 8px;color:#e7ecf2;font-size:13px}
+#evList .evSec>:not(.islH):not(.evC){grid-column:1/-1}
+#evList .evC{background:linear-gradient(180deg,#2e3743,#222932)!important;border:2px solid #0e1218!important;border-radius:9px!important;box-shadow:inset 0 0 0 1px rgba(130,150,175,.3)!important;position:relative;padding:8px!important}
+#evList .evC canvas{border-radius:6px;border:2px solid #10151c!important}
+#evList .evC .evTag{position:absolute;top:2px;left:50%;transform:translateX(-50%);background:#c02828;color:#fff;border:1px solid #fff3;border-radius:4px;padding:0 9px;font-size:11px}
+#evList .evC .t b{color:#fff!important;font-size:15px}#evList .evC .t small{color:#b8c2cf!important}
+#evList .evC.on{border-color:#d33!important;box-shadow:0 0 0 2px #d33,0 0 18px rgba(220,50,50,.35)!important}
+#evList .evSec:first-child .evC:nth-of-type(2) .evTag{background:#c8901a}#evList .evSec:first-child .evC:nth-of-type(3) .evTag{background:#2f6fd0}#evList .evSec:first-child .evC:nth-of-type(4) .evTag{background:#2f9c4b}#evList .evSec:first-child .evC:nth-of-type(5) .evTag{background:#c02828}
+#evList .evSec>.islH .islQ{margin-inline-start:auto;font-size:13px;width:240px}#evList .evSec>.islH .islQ+.cnt{margin-inline-start:8px}
+#evList .islQ{background:#141920;border:2px solid #3a4656;border-radius:6px;color:#e7ecf2;padding:6px 10px;max-width:300px}
+#evList .evC .myActs{display:flex;gap:6px;margin-top:6px}#evList .evC .myActs .btn{flex:1;min-height:30px;font-size:13px!important;padding:2px 6px!important}
+#evList .evC .myActs .btn.pri{order:2}
+#pEvents .nwBtm [data-back]::before{content:'←';margin-inline-end:8px}`;
+  const st=document.createElement('style'); st.textContent=css; document.head.appendChild(st); }
+// the page bar under the story cards: ‹ 1 – 5 من 23 ›
+{ const card=$('#pStory'); if(card){ const pg=card.querySelector('.bsmPg'), bar=document.createElement('div'); bar.className='bsmPgBar';
+    const mk=(d,t)=>{ const b=document.createElement('button'); b.className='btn bsmA2'; b.dataset.d=d; b.textContent=t; b.onclick=()=>stTurn(d); return b; };
+    if(pg){ pg.replaceWith(bar); bar.append(mk(-1,'▶'),pg,mk(1,'◀')); }
+    const sync=()=>{ const p=stPage(), n=stPages(); bar.querySelectorAll('.bsmA2').forEach(b=>b.disabled=+b.dataset.d<0?p<=0:p>=n-1); };
+    { const base=stRenderList; stRenderList=function(){ const r=base.apply(this,arguments); try{ sync(); }catch(e){} return r; }; } } }
+// each part card: its status tag on the frame («غير مثبّت · 1.2 GB», «جاهز», «✓ خلصته»…)
+{ const base=stCardFill; stCardFill=function(d,i){ const r=base.apply(this,arguments); try{ const ps=stPartState(i), t=document.createElement('div'); t.className='tag';
+      t.textContent='[ '+(!ps.has?(i===stSel?'تحديد للتثبيت':'غير مثبّت')+(ps.size?' · '+stMB(ps.size):''):ps.done===CH_PER?'خلصته':!ps.open?'مقفول':ps.done?ar(ps.done)+' / '+ar(CH_PER):'جاهز')+' ]'; d.prepend(t); }catch(e){} return r; }; }
+// the islands: official ones in their own frame, the players' (and mine) in another, with the count of mine
+{ const base=renderEvents; renderEvents=function(){ const r=base.apply(this,arguments); try{ const L=$('#evList'); const kids=[...L.children]; const heads=kids.filter(k=>k.classList.contains('islH'));
+      if(heads.length>=3){ const off=document.createElement('div'), pl=document.createElement('div'); off.className='evSec'; pl.className='evSec';
+        const [h1,h2,h3]=heads; h1.textContent='★ جزر رسمية'; h2.textContent='👥 جزر اللاعبين'; const mine=islList().length; const c=document.createElement('span'); c.className='cnt'; c.textContent=`جزري: ${ar(mine)}/${ar(ISL_MAX)}`; h2.appendChild(c);
+        const i1=kids.indexOf(h1), i2=kids.indexOf(h2), i3=kids.indexOf(h3);
+        off.append(...kids.slice(i1,i2)); pl.append(h2,...kids.slice(i2+1,i3),...kids.slice(i3+1)); h3.remove();
+        L.innerHTML=''; L.append(off,pl);
+        { const q=pl.querySelector('.islQ'); if(q){ q.placeholder='ابحث عن جزيرة أو صانع...'; h2.insertBefore(q,h2.querySelector('.cnt')); } }
+        // my islands: their own small buttons on the card (enter / edit), like the picture
+        for(const cd of pl.querySelectorAll('.evC')){ const acts=cd.querySelector('.islActs'); if(!acts) continue; const bs=[...acts.querySelectorAll('.btn')]; const play=bs.find(b=>/العب/.test(b.textContent)), ed=bs.find(b=>/عدّل/.test(b.textContent));
+          if(!play&&!ed) continue; const m=document.createElement('div'); m.className='myActs'; const tg=document.createElement('span'); tg.className='evTag'; tg.textContent='جزيرتي'; tg.style.background='#2f9c4b'; cd.appendChild(tg);
+          if(ed){ const x=document.createElement('button'); x.className='btn'; x.textContent='تعديل'; x.onclick=e=>{ e.stopPropagation(); ed.click(); }; m.appendChild(x); }
+          if(play){ const x=document.createElement('button'); x.className='btn pri'; x.textContent='دخول'; x.onclick=e=>{ e.stopPropagation(); play.click(); }; m.appendChild(x); }
+          cd.querySelector('.t').appendChild(m); } } }catch(e){ console.warn('islands look',e); } return r; }; }
+
+setInterval(()=>{ try{ const el=$('#mInfo'); if(!el||started||state!=='menu') return; const w=WLD.list.find(x=>x.id===WLD.last); const t=w?'آخر عالم: '+w.name:''; if(el.textContent!==t&&!/جارٍ/.test(el.textContent)) el.textContent=t; }catch(e){} },1000);
+// the free space on the disk, bottom right of the story page (as in the picture): from the engine, when it can tell
+{ const card=$('#pStory'); if(card){ const el=document.createElement('div'); el.className='bsmFree'; card.appendChild(el);
+    const st=document.createElement('style'); st.textContent='#pStory{position:relative}#pStory .bsmFree{position:absolute;bottom:22px;right:22px;font:700 14px var(--body,system-ui);color:#e7ecf2;text-shadow:0 1px 2px #000;direction:rtl}#pStory .bsmFree:empty{display:none}'; document.head.appendChild(st);
+    const upd=()=>{ let b=0; try{ b=window.PMS&&PMS.free?PMS.free():0; }catch(e){} el.textContent=b>0?'مساحة التخزين المتوفرة: '+(b/1073741824).toFixed(1)+' GB':''; };
+    setInterval(()=>{ if(!card.hidden) upd(); },3000); upd(); } }
 window.__zr=ZR;
 
 })();
