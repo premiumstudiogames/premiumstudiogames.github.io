@@ -4924,7 +4924,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.34';
+const NET_VER='00.01.35';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -10718,6 +10718,23 @@ function syncLangUI(){ document.querySelectorAll('.lgB').forEach(b=>b.classList.
 document.querySelectorAll('.lgB').forEach(b=>b.addEventListener('click',()=>{ if(b.dataset.l!==LANG.lang) setLang(b.dataset.l); }));
 function setGroup(g){ document.querySelectorAll('.sgB').forEach(b=>b.classList.toggle('on',b.dataset.g===g)); document.querySelectorAll('.sg').forEach(x=>x.classList.toggle('on',x.dataset.g===g)); }
 document.querySelectorAll('.sgB').forEach(b=>b.addEventListener('click',()=>setGroup(b.dataset.g)));
+// ---- PMS (PREMIUM Modular System): the game's parts installed apart (like Halo MCC). The settings show every part, whether it's
+// in, and open Premium Games' PMS window to add or remove one (on the console too). On the site (no Premium Games) all is there.
+{ const nav=document.querySelector('.setNav'), body=document.querySelector('.setBody');
+  if(nav&&body){ const nb=document.createElement('button'); nb.className='btn sgB'; nb.dataset.g='pms'; nb.textContent='المحتوى (PMS)';
+    nav.insertBefore(nb,nav.querySelector('[data-back]')); 
+    const sg=document.createElement('div'); sg.className='sg'; sg.dataset.g='pms'; body.appendChild(sg);
+    const es=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const mb=b=>b>=1e9?(b/1e9).toFixed(1)+' جيجا':(b/1e6).toFixed(b>=1e8?0:1)+' ميجا';
+    const render=()=>{ const P=window.PMS;
+      if(!P){ sg.innerHTML='<div class="field"><label>PREMIUM Modular System</label><div class="hint">نسخة الموقع فيها كل المحتوى.</div></div>'; return; }
+      const L=P.list(); let h='<div class="field"><label>PREMIUM Modular System</label><div class="hint">أجزاء اللعبة تتثبت وتنحذف لحالها من Premium Games، توفّر مساحة. تشتغل على الكمبيوتر والكونسل.</div></div>';
+      for(const m of L) h+=`<div class="field"><label>${es(m.name)}${m.size?' <b style="color:#ffcf4a">'+mb(m.size)+'</b>':''}</label>${m.desc?'<div class="hint">'+es(m.desc)+'</div>':''}<div class="opts"><span class="chip${m.installed?' on':''}">${m.required?'أساسي':m.installed?'مثبّت':'غير مثبّت'}</span>${m.required?'':`<button class="chip pmsB" data-id="${es(m.id)}">${m.installed?'حذف أو إدارة':'تثبيت'}</button>`}</div></div>`;
+      if(!L.length) h+='<div class="hint">ما فيه أجزاء إضافية في هذي النسخة.</div>';
+      h+='<div class="opts"><button class="chip pmsB" data-id="">فتح PMS في Premium Games</button></div>';
+      sg.innerHTML=h;
+      sg.querySelectorAll('.pmsB').forEach(b=>b.addEventListener('click',()=>{ const ok=P.request(b.dataset.id||''); toast(ok?'فتحنا PMS في Premium Games: اختر الأجزاء، واللعبة ترجع تفتح معها':'شغّل اللعبة من Premium Games عشان تدير أجزاءها'); })); };
+    nb.addEventListener('click',()=>{ setGroup('pms'); render(); }); render(); } }
 setGroup('gfx'); syncLangUI(); retranslate();
 
 // ---------- intro splash: pixel blocks fly in and build the studio logo ----------
@@ -11502,7 +11519,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // ---------------- the cartoon «THE LAST LAUGH» (episode 1) in the menu's top-left square: it plays there quietly; click it (or
 // anything up there) and it comes to the middle of the screen, big, with its sound — the menu music and sounds go quiet.
 // MPEG-1 (JSMpeg) so it plays the same in a browser and in the game's own engine; streamed from the site, not in the download.
-var CART={p:null,big:false,paused:false,ready:false,url:(()=>{ try{ const o=localStorage.getItem('bf-cart-url'); if(o) return o; }catch(e){} return 'https://premiumstudiogames.github.io/media/blockfall/ep01.ts'; })(),   // (the site is the docs folder: the old games/ path was a 404)
+var CART={p:null,big:false,paused:false,ready:false,url:(()=>{ try{ const o=localStorage.getItem('bf-cart-url'); if(o) return o; }catch(e){} try{ if(window.PMS&&window.PMS.has('cinema')) return 'ep01.ts'; }catch(e){} return 'https://premiumstudiogames.github.io/media/blockfall/ep01.ts'; })(),   // PMS: the cinema part installed → from the disk, else streamed   // (the site is the docs folder: the old games/ path was a 404)
   title:'الضحكة الأخيرة · الحلقة 1'};
 function cartBox(){ return document.getElementById('adBox'); }
 // where the small one sits: in the promo square when the menu has room for it, otherwise a card at the top left of the view

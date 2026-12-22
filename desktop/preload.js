@@ -68,6 +68,32 @@ if (ok) {
       showFolder: what => ipcRenderer.invoke('eng:showFolder', what),
       onChanged: cb => { const f = () => cb(); ipcRenderer.on('eng:changed', f); return () => ipcRenderer.removeListener('eng:changed', f); }
     },
+    // PMS (PREMIUM Modular System): a game's parts
+    pms: { open: (id, part) => ipcRenderer.invoke('pms:open', id, part), status: id => ipcRenderer.invoke('pms:status', id) },
     onInstalledChanged: cb => { const f = () => cb(); ipcRenderer.on('ps:installed-changed', f); return () => ipcRenderer.removeListener('ps:installed-changed', f); }
   });
 }
+
+// PMS on an installed game's page: a button that opens its parts (add / remove), shown when the game has them
+if (ok) {
+  let t = null;
+  const draw = async () => { try {
+    const v = document.getElementById('gameView'), gid = decodeURIComponent((location.hash || '').slice(1)), old = document.getElementById('psPmsBtn');
+    if (!v || v.hidden || !/^[a-z0-9-]{1,64}$/.test(gid)) { if (old) old.remove(); return; }
+    const st = await ipcRenderer.invoke('pms:status', gid).catch(() => null);
+    if (!st || !st.modules || !st.modules.length) { if (old) old.remove(); return; }
+    const n = st.modules.filter(m => m.installed).length, sig = gid + ':' + n + '/' + st.modules.length;
+    if (old && old.dataset.sig === sig) return; if (old) old.remove();
+    const b = document.createElement('button'); b.id = 'psPmsBtn'; b.dataset.sig = sig; b.type = 'button';
+    b.innerHTML = '<span style="font-size:16px">🧩</span> المحتوى (PMS) <span style="opacity:.7">' + n + '/' + st.modules.length + '</span>';
+    b.title = 'PREMIUM Modular System: أضف أو احذف أجزاء اللعبة';
+    b.style.cssText = 'position:fixed;left:24px;bottom:24px;z-index:9999;display:flex;align-items:center;gap:8px;padding:11px 18px;background:#121826;color:#eef2f8;border:1px solid #ffcc1f;font:600 14px "Segoe UI",Tahoma,sans-serif;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.45)';
+    b.onclick = () => ipcRenderer.invoke('pms:open', gid);
+    document.body.appendChild(b);
+  } catch (e) {} };
+  const soon = () => { clearTimeout(t); t = setTimeout(draw, 300); };
+  window.addEventListener('hashchange', soon);
+  ipcRenderer.on('ps:installed-changed', soon);
+  window.addEventListener('DOMContentLoaded', () => { soon(); const v = document.getElementById('gameView'); if (v) new MutationObserver(soon).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
+}
+

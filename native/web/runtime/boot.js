@@ -59,8 +59,25 @@ const VAULT = (() => { if (!FALCON) return null; const f = path.join(GAME, 'game
     const j = JSON.parse(require('zlib').gunzipSync(Buffer.concat([d.update(b.subarray(33)), d.final()])).toString('utf8'));
     const m = new Map(); for (const k in j) m.set(k, Buffer.from(j[k], 'base64')); return m; }
   catch (e) { N.messageBox(0, 'Falcon', 'ملفات اللعبة تالفة. أعد تثبيتها من Premium Games.'); process.exit(3); } })();
-function readFile(p) { if (VAULT) { const rel = path.relative(GAME, path.resolve(p)).split(path.sep).join('/'); const v = VAULT.get(rel); if (v) return new Uint8Array(v.buffer, v.byteOffset, v.length); }
+// ---- PMS (PREMIUM Modular System): parts of the game installed apart (like Halo MCC / Call of Duty HQ). Premium Games puts
+// each in game/PMS/<id>/ with the files at their own places; a file the game asks for that isn't in the game itself is looked
+// for in the installed parts. pms.lock.json (inside the game, so Falcon signs it) holds every part's files and hashes: a part
+// file that doesn't match is never used. PMS/catalog.json (from Premium Games) says which parts exist and which are in.
+const PMS_DIR = path.join(GAME, 'PMS');
+const PMS = (() => { const r = { catalog: [], installed: [], lock: null };
+  try { r.lock = JSON.parse(Buffer.from(readBase(path.join(GAME, 'pms.lock.json')) || '').toString('utf8')); } catch (e) {}
+  try { r.catalog = (JSON.parse(fs.readFileSync(path.join(PMS_DIR, 'catalog.json'), 'utf8')).modules || []).filter(m => m && /^[a-z0-9-]{1,32}$/.test(m.id)); } catch (e) {}
+  try { r.installed = fs.readdirSync(PMS_DIR, { withFileTypes: true }).filter(d => d.isDirectory() && /^[a-z0-9-]{1,32}$/.test(d.name) && fs.existsSync(path.join(PMS_DIR, d.name, 'pms.json'))).map(d => d.name); } catch (e) {}
+  return r; })();
+function readBase(p) { if (VAULT) { const rel = path.relative(GAME, path.resolve(p)).split(path.sep).join('/'); const v = VAULT.get(rel); if (v) return new Uint8Array(v.buffer, v.byteOffset, v.length); }
   try { const b = fs.readFileSync(p); return new Uint8Array(b.buffer, b.byteOffset, b.length); } catch (e) { return null; } }
+function readFile(p) { const b = readBase(p); if (b) return b;
+  const rel = path.relative(GAME, path.resolve(p)).split(path.sep).join('/'); if (!rel || rel.startsWith('..') || rel.startsWith('PMS/')) return null;
+  for (const id of PMS.installed) { const f = path.join(PMS_DIR, id, ...rel.split('/')); let buf; try { buf = fs.readFileSync(f); } catch (e) { continue; }
+    const want = PMS.lock && PMS.lock[id] && PMS.lock[id][rel];
+    if (PMS.lock && want !== crypto.createHash('sha256').update(buf).digest('hex')) { log('[pms] ' + id + '/' + rel + ' does not match: not used'); continue; }
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.length); }
+  return null; }
 function dataUrl(u) { const c = u.indexOf(','); const head = u.slice(5, c), body = u.slice(c + 1); const b64 = /;base64/i.test(head); const type = head.replace(/;.*$/, '');
   const buf = b64 ? Buffer.from(body, 'base64') : Buffer.from(decodeURIComponent(body), 'utf8'); return { type, bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.length) }; }
 // ---- the page's world
@@ -191,6 +208,15 @@ if (SYS) {
 for (const f of [['', 'Roboto-Medium.ttf'], ['', 'NotoSansArabic-Medium.ttf'], ['sans-serif', 'Roboto-Medium.ttf'], ['monospace', 'Roboto-Medium.ttf']]) { const p = path.join(HERE, 'fonts', f[1]); if (fs.existsSync(p)) N.fontLoad(f[0], 400, false, p); }
 // elsewhere (tests on Linux): DejaVu for symbols, Noto for emoji outlines, when the system has them
 if (!SYS) for (const p of ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf']) if (fs.existsSync(p)) N.fontLoad('', 400, false, p);
+// ---- PMS for the game's code: window.PMS.has('music'), .list() (every part: id, name, size, installed), .request(id) opens
+// Premium Games' PMS window on that part (to install it); the game starts again with it once it's in
+{ const store = meta.store || meta.id || '', con = process.env.PREMIUM_CONSOLE === '1';
+  const list = () => { const ids = new Set(PMS.installed); const seen = new Set(); const out = PMS.catalog.map(m => { seen.add(m.id); return { id: m.id, name: String(m.name || m.id), desc: String(m.desc || ''), size: +m.size || 0, required: !!m.required, installed: ids.has(m.id) }; });
+    for (const id of ids) if (!seen.has(id)) out.push({ id, name: id, desc: '', size: 0, required: false, installed: true }); return out; };
+  const api = { has: id => PMS.installed.includes(String(id)), installed: () => PMS.installed.slice(), list,
+    request: id => { if (!store || process.platform !== 'win32') return false; try { require('child_process').spawn('explorer.exe', ['premiumstudio://pms/' + encodeURIComponent(store + (con ? '--console' : '')) + (id ? '/' + encodeURIComponent(String(id)) : '')], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return true; } catch (e) { return false; } } };
+  Object.defineProperty(G, 'PMS', { value: Object.freeze(api), enumerable: false, configurable: false, writable: false });
+  log('[pms] parts in: ' + (PMS.installed.join(', ') || 'none')); }
 // ---- the page
 const pageFile = path.join(GAME, meta.page || 'play/index.html');
 run('page-setup', `(() => { const d = new Document(); globalThis.document = d; d.ownerDocument = null; __dom.parseDocument(${JSON.stringify(Buffer.from(readFile(pageFile) || '').toString('utf8'))}, d);

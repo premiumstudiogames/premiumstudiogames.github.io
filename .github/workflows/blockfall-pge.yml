@@ -71,6 +71,9 @@ jobs:
           (cd "$D/runtime" && npm install --omit=dev --no-audit --no-fund && ls node_modules)
           # the game, as it is
           cp -r games/blockfall/web "$D/game"
+          # PMS (PREMIUM Modular System): the parts the game declares (cinema, music…) come out of the game into their own zips
+          cp docs/media/blockfall/ep01.ts "$D/game/play/game/ep01.ts"   # the cinema part: the episode the site streams, on the disk
+          node native/web/pack/pms-split.js "$D/game" pms-out "$GAMEVER"
           cp native/THIRD_PARTY.md "$D/" 2>/dev/null || true
           # Falcon 🦅 (the engine's protection): scripts masked, the game's code sealed in game/game.falcon, every file
           # hashed and signed (falcon.sig), and the start script sealed with it. The test key never goes in the zip.
@@ -97,6 +100,13 @@ jobs:
         run: |
           mkdir -p dist
           (cd out && 7z a -tzip ../dist/BLOCKI-PremiumEngine-Windows.zip "BLOCK I - Premium Engine" > /dev/null)
+          # each PMS part: its own zip (its files at their places + pms.json), its sha256 and size in dist/pms.json
+          for d in pms-out/*/; do id=$(basename "$d"); (cd "$d" && 7z a -tzip "../../dist/BLOCKI-PMS-$id.zip" . > /dev/null); done
+          node -e '
+            const fs = require("fs"), c = require("crypto"); const mods = JSON.parse(fs.readFileSync("pms-out/modules.json", "utf8"));
+            const out = mods.map(m => { const f = "BLOCKI-PMS-" + m.id + ".zip", b = fs.readFileSync("dist/" + f);
+              return { id: m.id, name: m.name, desc: m.desc, default: m.default, required: m.required, file: f, sha256: c.createHash("sha256").update(b).digest("hex"), size: b.length, unpacked: m.unpacked }; });
+            fs.writeFileSync("dist/pms.json", JSON.stringify(out, null, 1)); console.log(out);'
           ls -la dist
           echo "$GAME_VER" > dist/game_ver.txt; echo "$ENGINE_VER" > dist/engine_ver.txt
 
@@ -150,10 +160,15 @@ jobs:
         run: |
           # a copy to play, with Mesa's software OpenGL next to the program (its DLLs are found there)
           rm -rf testrun && cp -r "out/BLOCK I - Premium Engine" testrun && cp "$(cygpath -u "$MESA_DIR")"/*.dll testrun/ && cp falconkey/falcon-test.key testrun/
+          # PMS: the parts installed the way Premium Games does it (the game reads their files from game/PMS/<id>)
+          node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync("dist/pms.json","utf8")); fs.mkdirSync("testrun/game/PMS",{recursive:true}); fs.writeFileSync("testrun/game/PMS/catalog.json", JSON.stringify({ modules: m }));'
+          for z in dist/BLOCKI-PMS-*.zip; do id=$(basename "$z" .zip); id=${id#BLOCKI-PMS-}; 7z x "$z" -o"testrun/game/PMS/$id" -y > /dev/null; done
+          ls testrun/game/PMS
           export SDL_OPENGL_LIBRARY="$(cygpath -w "$PWD/testrun/opengl32.dll")"
           mkdir -p selftest
           cat > selftest/play.drive <<'EOF'
           until document.querySelector('#bigLogo.reveal') ~900
+          until window.PMS&&PMS.has('music')&&PMS.has('cinema')&&!!(window.TV_ASSETS||{}).music&&PMS.list().length===2 ~30
           until document.getElementById('sb')&&!document.getElementById('sb').hidden ~600
           wait 20
           shot start
@@ -201,6 +216,9 @@ jobs:
           grep -q "until ok: document.getElementById('sb')" selftest/play.drive.log
           grep -q "until ok: !document.getElementById('hud').hidden" selftest/play.drive.log
           grep -q "^quit" selftest/play.drive.log
+          grep -q "\[pms\] parts in: cinema, music" selftest/log.txt || { echo "PMS parts were not found by the game"; exit 1; }
+          grep -q "until ok: window.PMS" selftest/play.drive.log || { echo "the game does not see its PMS parts"; exit 1; }
+          if grep -q "\[pms\].*does not match" selftest/log.txt; then echo "a PMS file did not match its lock"; exit 1; fi
 
       - name: Screenshots
         if: always()
@@ -299,6 +317,7 @@ jobs:
           REPO="${{ github.repository }}"; TAG="blockfall-$VER"
           gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --title "BLOCK I $VER" --notes "BLOCK I $VER (runtime $ENGINE_VER)" --target "$GITHUB_SHA"
           gh release upload "$TAG" /tmp/rel/BLOCKI-PremiumEngine-Windows.zip -R "$REPO" --clobber
+          for z in dist/BLOCKI-PMS-*.zip; do gh release upload "$TAG" "$z" -R "$REPO" --clobber; done
           URL="https://github.com/$REPO/releases/download/$TAG/BLOCKI-PremiumEngine-Windows.zip"
           git config user.name "Premium Games bot"; git config user.email "actions@users.noreply.github.com"
           for i in 1 2 3 4 5; do
@@ -307,6 +326,8 @@ jobs:
             node -e '
               const fs = require("fs"); const [ver, base, eng, sha256, size, url] = process.argv.slice(1);
               const cur = { name: "BLOCK I · Premium Engine", version: ver, engine: eng, file: "BLOCKI-PremiumEngine-Windows.zip", zipRoot: "BLOCK I - Premium Engine/", exe: "BLOCK I.exe", sha256, size: +size };
+              // PMS: the game's parts (downloaded from the release; Premium Games checks each sha256)
+              try { const rel = url.replace(/[^/]*$/, ""); cur.pms = JSON.parse(fs.readFileSync("dist/pms.json", "utf8")).map(p => Object.assign({}, p, { url: rel + p.file })); } catch (e) {}
               fs.writeFileSync("games/blockfall/dist/version.json", JSON.stringify(cur, null, 2) + "\n");
               // every version the player can pick in the game (newest first), with what changed in it
               let L = { versions: [] }; try { L = JSON.parse(fs.readFileSync("games/blockfall/dist/versions.json", "utf8")); } catch (e) {}

@@ -215,6 +215,59 @@ app.whenReady().then(async () => {
     const bfRun = async () => Object.keys(await call('ps:getRunning')).find(k => k.startsWith('blockfall'));
     ok('BLOCKFALL started directly goes through Premium Studio', await waitFor(bfRun, 90000), await bfRun());
     const k = await bfRun(); if (k) { await call('ps:stop', k); await waitFor(async () => !(await bfRun()), 40000); }
+    // ---- PMS (PREMIUM Modular System): a game's parts installed, updated and removed apart; the window (PC + console)
+    {
+      const T = global.__psTest, http = require('http'), zlib = require('zlib'), crypto = require('crypto');
+      const crcT = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+      const crc = b => { let c = -1; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+      const zip = files => { const parts = [], cen = []; let off = 0;   // a plain (stored) zip
+        for (const [name, data] of Object.entries(files)) { const n = Buffer.from(name), d = Buffer.from(data), h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc(d), 14); h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(n.length, 26);
+          const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc(d), 16); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+          parts.push(h, n, d); cen.push(c, n); off += 30 + n.length + d.length; }
+        const cd = Buffer.concat(cen), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(cen.length / 2, 8); e.writeUInt16LE(cen.length / 2, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+        return Buffer.concat([...parts, cd, e]); };
+      const Z = { 'cinema.zip': zip({ 'pms.json': '{"id":"cinema"}', 'play/game/ep01.ts': 'VIDEO-1' }), 'music.zip': zip({ 'pms.json': '{"id":"music"}', 'assets/music-1.js': 'window.M=1' }), 'music2.zip': zip({ 'pms.json': '{"id":"music"}', 'assets/music-2.js': 'window.M=2' }) };
+      const srv = http.createServer((q, r) => { const f = decodeURIComponent(q.url.split('?')[0].slice(1)); if (Z[f]) { r.writeHead(200); r.end(Z[f]); } else { r.writeHead(404); r.end(); } });
+      await new Promise(res => srv.listen(0, '127.0.0.1', res)); const m = { dist: 'http://127.0.0.1:' + srv.address().port + '/' };
+      const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+      const mod = (id, file, extra) => Object.assign({ id, name: id, desc: '', file, sha256: sha(Z[file]), size: Z[file].length }, extra || {});
+      const key = 'pms-e2e', dir = T.pmsDir(key);
+      const getFor = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { const v = await fn(); if (v) return v; } catch (e) {} await sleep(250); } return null; };
+      let mods = [mod('cinema', 'cinema.zip'), mod('music', 'music.zip')];
+      let have = await T.pmsSync(key, m, mods, new Set(['cinema', 'music']), () => {});
+      ok('PMS: parts install (each at its files\' places, checked)', fs.readFileSync(path.join(dir, 'cinema', 'play', 'game', 'ep01.ts'), 'utf8') === 'VIDEO-1' && fs.existsSync(path.join(dir, 'music', 'assets', 'music-1.js')) && have.cinema === mods[0].sha256 && have.music === mods[1].sha256, JSON.stringify(have));
+      let cat = {}; try { cat = JSON.parse(fs.readFileSync(path.join(dir, 'catalog.json'), 'utf8')); } catch (e) {}
+      ok('PMS: the game\'s list of parts (catalog.json)', (cat.modules || []).map(x => x.id).join() === 'cinema,music');
+      have = await T.pmsSync(key, m, mods, new Set(['music']), () => {});
+      ok('PMS: a part is removed on its own (the rest stays)', !fs.existsSync(path.join(dir, 'cinema')) && fs.existsSync(path.join(dir, 'music', 'assets', 'music-1.js')) && !have.cinema);
+      mods = [mod('cinema', 'cinema.zip'), mod('music', 'music2.zip')];
+      have = await T.pmsSync(key, m, mods, new Set(['music']), () => {});
+      ok('PMS: a part that changed in a new version comes again', fs.existsSync(path.join(dir, 'music', 'assets', 'music-2.js')) && !fs.existsSync(path.join(dir, 'music', 'assets', 'music-1.js')) && have.music === mods[1].sha256);
+      const bad = [mod('cinema', 'cinema.zip', { sha256: 'f'.repeat(64) }), mods[1]]; let err = '';
+      try { await T.pmsSync(key, m, bad, new Set(['cinema', 'music']), () => {}); } catch (e) { err = e.message; }
+      ok('PMS: a part that arrives wrong is refused (nothing half-installed)', /ناقص/.test(err) && !fs.existsSync(path.join(dir, 'cinema')) && !fs.existsSync(path.join(dir, 'cinema.tmp')), err);
+      mods = [mod('cinema', 'cinema.zip', { desc: 'فيديو' }), mod('music', 'music2.zip', { default: false })];
+      // the window: install mode on the PC, then on the console (controller), its choice comes back
+      for (const con of [false, true]) {
+        await call('ps:setConsole', con);
+        const ck = con ? key + '--console' : key;
+        const pr = T.openPms(ck, { mode: 'install', pick: { m, j: { version: '1' }, pick: { size: 1000 }, mods } });
+        const w = await getFor(() => { const x = T.pmsWin(); return x && !x.isDestroyed() && x.isVisible() && x; }, 15000);
+        const rows = w ? await getFor(async () => { const n = await w.webContents.executeJavaScript("document.querySelectorAll('.row[data-id]').length"); return n === 2 && n; }, 10000) : 0;
+        ok('PMS window opens (' + (con ? 'console' : 'PC') + ') with the game\'s parts', rows === 2, rows);
+        let picked = null;
+        if (w) { // the music part is off by default: turn it on with the keyboard / controller keys, then install
+          await w.webContents.executeJavaScript("document.querySelector('.row[data-id=\"music\"]').focus()");
+          w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' }); await sleep(300);
+          await w.webContents.executeJavaScript("setTimeout(() => document.getElementById('go').click(), 50); true");   // the window closes on it
+          picked = await Promise.race([pr, sleep(8000).then(() => 'timeout')]);
+        }
+        ok('PMS window: the parts chosen come back to the install (' + (con ? 'console' : 'PC') + ')', Array.isArray(picked) && picked.join() === 'cinema,music', JSON.stringify(picked));
+        if (T.pmsWin()) T.pmsClose(null);
+      }
+      await call('ps:setConsole', false);
+      srv.close(); fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+    }
     // ---- BLOCKFALL on Premium Engine: its own game; zip + sha256 from version.json, updates when the version changes
     {
       const T = global.__psTest, key = 'blockfall-pge', gdir = PGR('GAMES', key);

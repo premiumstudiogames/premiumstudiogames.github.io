@@ -42,5 +42,25 @@
   }
  ],
  "host": "desk/desk.js",
- "maximized": true
+ "maximized": true,
+ "pms": [
+  {
+   "id": "cinema",
+   "name": "المشاهد السينمائية",
+   "desc": "الحلقة الأولى على شاشة الكارتريدج من جهازك بدون إنترنت. بدونها تنعرض من الإنترنت.",
+   "files": [
+    "play/game/ep01.ts"
+   ],
+   "default": true
+  },
+  {
+   "id": "music",
+   "name": "الموسيقى",
+   "desc": "موسيقى القوائم واللعب. بدونها اللعبة تشتغل بالمؤثرات الصوتية بس.",
+   "files": [
+    "assets/music-*.js"
+   ],
+   "default": true
+  }
+ ]
 }
