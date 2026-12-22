@@ -4941,7 +4941,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.37';
+const NET_VER='00.01.38';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -5009,7 +5009,7 @@ function addBlock(x,y,z,s,m,p,o={}){
   const lid=ch.b.length; if(lid>65535) return 0;
   const id=ch.slot*65536+lid;
   const b={id,lid,x,y,z,s,sy:o.sy||s,m,k:MATS[m].k,p:!!p,r:o.r||0,sh:o.sh||0,md:o.md||null,t:o.t||(0.92+0.12*hashf(x,y*3+m,z)),pr:[]};
-  ch.b.push(b); fillIn(ch,b,lid); if(m===STUMP) STUMPS.add(b); if(m===TORCH) TORCHES.add(b); if((GLOWM||(GLOWM=new Set([TORCH,MCI('شمعة'),MCI('حجر متوهج'),MCI('فانوس البحر'),MCI('شروملايت'),MCI('ماغما'),MCI('فانوس قرع')].filter(Boolean)))).has(m)) LIGHTB.add(b); if(m===CROP0||m===CROP1) CROPS.add(b);
+  ch.b.push(b); fillIn(ch,b,lid); if(p&&!genMode) LAST_ADD=id; if(m===STUMP) STUMPS.add(b); if(m===TORCH) TORCHES.add(b); if((GLOWM||(GLOWM=new Set([TORCH,MCI('شمعة'),MCI('حجر متوهج'),MCI('فانوس البحر'),MCI('شروملايت'),MCI('ماغما'),MCI('فانوس قرع')].filter(Boolean)))).has(m)) LIGHTB.add(b); if(m===CROP0||m===CROP1) CROPS.add(b);
   for(const c2 of chunksOf(x,z,s)) if(c2&&c2!==ch) addProxy(b,c2);
   if(b.k!==1) wClearBox(x,y,z,s,b.sy);
   if(b.k===2||m===STUMP){ const md=makeModel(b); scene.add(md.g); models.set(id,md); }
@@ -6029,24 +6029,41 @@ function doPlace(){ if(introLock()) return; if(!V&&!REM&&HOT[sel]===SMOKE){ smkT
 let DRAG=null; const DRAG_MAX=144;
 const dragGhost=(()=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xffd34a,transparent:true,opacity:.18,depthWrite:false}));
   m.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0xffd34a,transparent:true,opacity:.9}))); m.visible=false; scene.add(m); return m; })();
+var LAST_ADD=0;   // the last block put in the world (drag building starts from where the first piece really went)
 function dragCan(m){ const M=MATS[m]; return !!(M&&!V&&!REM&&hit&&!hit.veh&&(M.k===0||M.shp)&&!isStation(m)&&!isDoor(m)&&m!==BED&&m!==V20&&m!==LIFT&&m!==RAIL&&!isRail(m)&&!(window.__ELECD&&window.__ELECD[m])); }
-function dragStart(){ const m=HOT[sel]; DRAG=null; if(!dragCan(m)){ doPlace(); return; } const s=curSize(), o=placeSpot(hit,s), n=hit.n.slice(), c0=PLACED; doPlace();
-  if(PLACED===c0) return; const k=n[0]?0:n[1]?1:2; const SH=MATS[m].shp||0; DRAG={m:baseOf(m),s,o,n,k,surf:(n[k]>0?o[k]:o[k]+s),r:SH?shapeR():placeR(),sh:SH}; }
-function dragTick(){ if(!DRAG||!placeHeld){ dragGhost.visible=false; return; } const D=DRAG, k=D.k, cp=Math.cos(P.pitch), dir=[-Math.sin(P.yaw)*cp,Math.sin(P.pitch),-Math.cos(P.yaw)*cp], cam=[camera.position.x/C,camera.position.y/C,camera.position.z/C];
-  // the surface the drag slides on: the face you started on, or — started on the side of a block and looking down/up more than at it —
-  // the level of that first piece, so a row of blocks beside each other goes along the ground instead of turning into a wall.
-  // A surface seen almost edge-on is never used (it threw the end of the drag far away and built a big wall somewhere else).
+// (00.01.38) drag building, fixed: it starts from the piece that was really put (not from a guess of where it would go, which built a
+// second row somewhere else), a frame with no clear surface under the pointer shows nothing and builds nothing more than the first
+// piece, and the small sizes (1, 5 and 10 cm) drag too — piece by piece, in their own little grid.
+function dragStart(){ const m=HOT[sel]; DRAG=null; if(!dragCan(m)){ doPlace(); return; }
+  const n=hit.n.slice(), k=n[0]?0:n[1]?1:2, SH=MATS[m].shp||0;
+  if(microOn()&&MATS[m].k===0&&!SH){ const g=microG()||1, q=microSpot(g), before=getId(...q.map(v=>Math.floor(v/MI))); doPlace();
+    const cid=getId(...q.map(v=>Math.floor(v/MI))), cb=cid>0?B(cid):null; if(!cb||cb.m!==MICRO||!microList(cb).has((q[0]-Math.floor(q[0]/MI)*MI)+MI*((q[1]-Math.floor(q[1]/MI)*MI)+MI*(q[2]-Math.floor(q[2]/MI)*MI)))) return;
+    DRAG={micro:1,m,s:g,o:q,n,k,surf:(n[k]>0?q[k]:q[k]+g),U:MI}; return; }
+  const c0=PLACED, a0=LAST_ADD; doPlace(); if(PLACED===c0||LAST_ADD===a0) return;
+  const b=B(LAST_ADD); if(!b||b.s!==(b.sy||b.s)) return;   // only whole cubes drag
+  DRAG={m:baseOf(m),s:b.s,o:[b.x,b.y,b.z],n,k,surf:(n[k]>0?b[['x','y','z'][k]]:b[['x','y','z'][k]]+b.s),r:SH?shapeR():placeR(),sh:SH,U:1}; }
+function dragTick(){ if(!DRAG||!placeHeld){ dragGhost.visible=false; return; } const D=DRAG, U=D.U||1, k=D.k, cp=Math.cos(P.pitch), dir=[-Math.sin(P.yaw)*cp,Math.sin(P.pitch),-Math.cos(P.yaw)*cp], cam=[camera.position.x/C*U,camera.position.y/C*U,camera.position.z/C*U];
+  const none=()=>{ D.lo=null; D.n=1; dragGhost.visible=false; };
   let pk=k, ps=D.surf; if(k!==1&&Math.abs(dir[1])>Math.abs(dir[k])){ pk=1; ps=D.o[1]+D.s/2; }
-  if(Math.abs(dir[pk])<0.18) return;
-  const t=(ps-cam[pk])/dir[pk]; if(t<=0) return; const p=[cam[0]+dir[0]*t,cam[1]+dir[1]*t,cam[2]+dir[2]*t];
-  { const d0=Math.hypot((D.o[0]+D.s/2)-cam[0],(D.o[1]+D.s/2)-cam[1],(D.o[2]+D.s/2)-cam[2]); if(Math.hypot(p[0]-cam[0],p[1]-cam[1],p[2]-cam[2])>d0+12/C) return; }   // at most 12 m further than the first piece
+  if(Math.abs(dir[pk])<0.18) return none();
+  const t=(ps-cam[pk])/dir[pk]; if(t<=0) return none(); const p=[cam[0]+dir[0]*t,cam[1]+dir[1]*t,cam[2]+dir[2]*t];
+  { const d0=Math.hypot((D.o[0]+D.s/2)-cam[0],(D.o[1]+D.s/2)-cam[1],(D.o[2]+D.s/2)-cam[2]); if(Math.hypot(p[0]-cam[0],p[1]-cam[1],p[2]-cam[2])>d0+(D.micro?3:12)/C*U) return none(); }
   const c=D.o.slice(); for(let a=0;a<3;a++) if(a!==pk) c[a]=D.o[a]+Math.round((p[a]-D.s/2-D.o[a])/D.s)*D.s;
   const lo=[0,1,2].map(a=>Math.min(D.o[a],c[a])), hi=[0,1,2].map(a=>Math.max(D.o[a],c[a])+D.s); let n=1; for(let a=0;a<3;a++) n*=(hi[a]-lo[a])/D.s;
-  if(n>DRAG_MAX){ // too big: shorten the longer side
-    for(let a=0;a<3&&n>DRAG_MAX;a++){ if(a===pk) continue; while(n>DRAG_MAX&&hi[a]-lo[a]>D.s){ if(c[a]>D.o[a]) hi[a]-=D.s; else lo[a]+=D.s; n=1; for(let b=0;b<3;b++) n*=(hi[b]-lo[b])/D.s; } } }
-  D.lo=lo; D.hi=hi; D.n=n; dragGhost.visible=n>1; ghost.visible=false; if(n>1){ dragGhost.scale.set((hi[0]-lo[0])*C,(hi[1]-lo[1])*C,(hi[2]-lo[2])*C); dragGhost.position.set((lo[0]+hi[0])/2*C,(lo[1]+hi[1])/2*C,(lo[2]+hi[2])/2*C); }
+  const MAX=D.micro?1600:DRAG_MAX;
+  if(n>MAX){ for(let a=0;a<3&&n>MAX;a++){ if(a===pk) continue; while(n>MAX&&hi[a]-lo[a]>D.s){ if(c[a]>D.o[a]) hi[a]-=D.s; else lo[a]+=D.s; n=1; for(let b=0;b<3;b++) n*=(hi[b]-lo[b])/D.s; } } }
+  D.lo=lo; D.hi=hi; D.n=n; dragGhost.visible=n>1; ghost.visible=false; const sc=C/U; if(n>1){ dragGhost.scale.set((hi[0]-lo[0])*sc,(hi[1]-lo[1])*sc,(hi[2]-lo[2])*sc); dragGhost.position.set((lo[0]+hi[0])/2*sc,(lo[1]+hi[1])/2*sc,(lo[2]+hi[2])/2*sc); }
   const tEl=$('#target'); if(tEl&&n>1) tEl.textContent=`${ar(n)} قطعة · اترك الزر وتنبني`; }
 function dragEnd(){ const D=DRAG; DRAG=null; dragGhost.visible=false; if(!D||!D.lo||D.n<=1) return; let built=0, short=false;
+  if(D.micro){ const g=D.s, cells=new Map();
+    for(let y=D.lo[1];y<D.hi[1];y+=g) for(let z=D.lo[2];z<D.hi[2];z+=g) for(let x=D.lo[0];x<D.hi[0];x+=g){ if(x===D.o[0]&&y===D.o[1]&&z===D.o[2]) continue;
+      const cl=[Math.floor(x/MI),Math.floor(y/MI),Math.floor(z/MI)], key=cl.join(','); let e=cells.get(key); if(!e){ e={cl,keys:[]}; cells.set(key,e); }
+      const lx=x-cl[0]*MI, ly=y-cl[1]*MI, lz=z-cl[2]*MI; for(let dz=0;dz<g;dz++) for(let dy=0;dy<g;dy++) for(let dx=0;dx<g;dx++) e.keys.push((lx+dx)+MI*((ly+dy)+MI*(lz+dz))); }
+    for(const {cl,keys} of cells.values()){ const id=getId(cl[0],cl[1],cl[2]), cur=id>0?B(id):null;
+      if(cur&&cur.m!==MICRO) continue;
+      if(cur){ const M=microList(cur); let add=0; for(const k2 of keys) if(!M.has(k2)){ M.set(k2,D.m); add++; } if(!add) continue; const {x,y,z}=cur; removeBlock(cur.id); addBlock(x,y,z,1,MICRO,true,{md:{mv:microPack(M)}}); built+=add/(g*g*g); }
+      else { if(!canPut(cl[0],cl[1],cl[2],1)||overlapsPlayer(cl,1)) continue; addBlock(cl[0],cl[1],cl[2],1,MICRO,true,{md:{mv:keys.flatMap(k2=>[k2,D.m])}}); built+=keys.length/(g*g*g); } }
+    if(built){ flushDirty(); snd.place(1,D.m); toast(`بنيت ${ar(Math.round(built)+1)} قطعة`); } return; }
   for(let y=D.lo[1];y<D.hi[1];y+=D.s) for(let z=D.lo[2];z<D.hi[2];z+=D.s) for(let x=D.lo[0];x<D.hi[0];x+=D.s){
     if(x===D.o[0]&&y===D.o[1]&&z===D.o[2]) continue;
     if(GM==='s'&&!invHas(baseOf(D.m),1)){ short=true; break; }
@@ -10748,11 +10765,16 @@ document.querySelectorAll('.sgB').forEach(b=>b.addEventListener('click',()=>setG
     const render=()=>{ const P=window.PMS;
       if(!P){ sg.innerHTML='<div class="field"><label>PREMIUM Modular System</label><div class="hint">نسخة الموقع فيها كل المحتوى.</div></div>'; return; }
       const L=P.list(); let h='<div class="field"><label>PREMIUM Modular System</label><div class="hint">أجزاء اللعبة تتثبت وتنحذف لحالها من Premium Games، توفّر مساحة. تشتغل على الكمبيوتر والكونسل.</div></div>';
-      for(const m of L) h+=`<div class="field"><label>${es(m.name)}${m.size?' <b style="color:#ffcf4a">'+mb(m.size)+'</b>':''}</label>${m.desc?'<div class="hint">'+es(m.desc)+'</div>':''}<div class="opts"><span class="chip${m.installed?' on':''}">${m.required?'أساسي':m.installed?'مثبّت':'غير مثبّت'}</span>${m.required?'':`<button class="chip pmsB" data-id="${es(m.id)}">${m.installed?'حذف أو إدارة':'تثبيت'}</button>`}</div></div>`;
+      for(const m of L){ const pr=P.progress&&P.progress(), dl=pr&&pr.id===m.id&&pr.state==='download';
+        h+=`<div class="field"><label>${es(m.name)}${m.size?' <b style="color:#ffcf4a">'+mb(m.size)+'</b>':''}</label>${m.desc?'<div class="hint">'+es(m.desc)+'</div>':''}<div class="opts"><span class="chip${m.installed?' on':''}">${m.required?'أساسي':dl?'يتحمّل… '+(pr.total?Math.round(pr.received/pr.total*100)+'٪':''):m.installed?'مثبّت':'غير مثبّت'}</span>${m.required||dl?'':`<button class="chip pmsB" data-id="${es(m.id)}" data-a="${m.installed?'rm':'dl'}">${m.installed?'احذفه':'حمّله الحين'}</button>`}</div></div>`; }
       if(!L.length) h+='<div class="hint">ما فيه أجزاء إضافية في هذي النسخة.</div>';
-      h+='<div class="opts"><button class="chip pmsB" data-id="">فتح PMS في Premium Games</button></div>';
+      h+='<div class="hint">التحميل يصير واللعبة شغالة، والجزء يشتغل أول ما يخلص بدون ما تقفل اللعبة. الحذف يتم لما تقفل اللعبة.</div><div class="opts"><button class="chip pmsB" data-id="" data-a="win">فتح PMS في Premium Games</button></div>';
       sg.innerHTML=h;
-      sg.querySelectorAll('.pmsB').forEach(b=>b.addEventListener('click',()=>{ const ok=P.request(b.dataset.id||''); toast(ok?'فتحنا PMS في Premium Games: اختر الأجزاء، واللعبة ترجع تفتح معها':'شغّل اللعبة من Premium Games عشان تدير أجزاءها'); })); };
+      sg.querySelectorAll('.pmsB').forEach(b=>b.addEventListener('click',()=>{ const id=b.dataset.id, a=b.dataset.a;
+        const ok=a==='dl'?P.install(id):a==='rm'?P.remove(id):P.request(''); if(!ok){ toast('شغّل اللعبة من Premium Games عشان تدير أجزاءها'); return; }
+        toast(a==='dl'?'Premium Games يحمّله الحين…':a==='rm'?'ينحذف لما تقفل اللعبة':'فتحنا PMS في Premium Games'); setTimeout(render,800); })); };
+    setInterval(()=>{ if(sg.classList.contains('on')&&!$('#pSet').hidden) render(); },1500);
+    addEventListener('pms:change',()=>{ if(sg.classList.contains('on')) render(); });
     nb.addEventListener('click',()=>{ setGroup('pms'); render(); }); render(); } }
 setGroup('gfx'); syncLangUI(); retranslate();
 
@@ -11561,9 +11583,9 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // the night step uses the world's normal day; the opening of each chapter shows the date as a title card in the cinematic
 // ---------------- menu: the story board sits underground in the 3D menu like the worlds board ----------------
 { const card=document.createElement('div'); card.className='card'; card.id='pStory'; card.hidden=true;
-  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><bdi>٢٣</bdi> جزء · <bdi dir="ltr">2998 – 3012</bdi></p><div class="bsmC"><button class="btn bsmA" data-d="-1" aria-label="السابق">▶</button><div class="bsmR" id="storyRow"></div><button class="btn bsmA" data-d="1" aria-label="التالي">◀</button></div><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
-  card.querySelectorAll('.bsmA').forEach(b=>b.onclick=()=>{ stSel=Math.max(0,Math.min(SPARTS.length-1,stSel+(+b.dataset.d))); stMark(); });
-  card.addEventListener('wheel',e=>{ const R=card.querySelector('.bsmR'); if(!R||Math.abs(e.deltaY)<Math.abs(e.deltaX)) return; e.preventDefault(); R.scrollBy({left:-e.deltaY*1.2}); },{passive:false});
+  card.innerHTML='<h2 class="bsmT">BLOCK STORY MODE</h2><p class="sub0"><bdi>٢٣</bdi> جزء · <bdi dir="ltr">2998 – 3012</bdi></p><div class="bsmC"><button class="btn bsmA" data-d="-1" aria-label="السابق">▶</button><div class="bsmR" id="storyRow"></div><button class="btn bsmA" data-d="1" aria-label="التالي">◀</button></div><p class="bsmPg"></p><div class="wBtns"><button class="btn" data-back>رجوع</button></div>';
+  card.querySelectorAll('.bsmA').forEach(b=>b.onclick=()=>stTurn(+b.dataset.d));
+  let wT=0; card.addEventListener('wheel',e=>{ e.preventDefault(); const n=Date.now(); if(n-wT<350) return; wT=n; stTurn((e.deltaY||e.deltaX)>0?1:-1); },{passive:false});
   $('#pWorlds').after(card); panels.push('#pStory'); PCO['#pStory']='dirt'; BOARDS.push('#pStory');
   { const st=document.createElement('style'); st.textContent=`#pStory .bsmT{font:900 34px 'Pixelify Sans',var(--display);letter-spacing:.06em;color:#ffcf4a;direction:ltr}
 #pStory .bsm{display:grid;grid-template-columns:minmax(190px,38%) minmax(0,1fr);gap:16px;align-items:start;width:100%;min-height:0;flex:1 1 auto}
@@ -11586,8 +11608,8 @@ TICKS.push((pd,dt)=>storyTick(pd));
 #pStory .bsmV .chR.off{opacity:.5}#pStory .bsmV .go{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 #pStory .bsmC{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;width:100%;flex:1 1 auto;min-height:0}
 #pStory .bsmA{height:120px;font-size:22px;padding:0!important}
-#pStory .bsmR{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:10px 6px 14px;scrollbar-width:thin}
-#pStory .bp{flex:0 0 300px;scroll-snap-align:center;display:flex;flex-direction:column;gap:6px;background:rgba(10,8,6,.72);border:2px solid #000;box-shadow:0 0 0 2px rgba(255,255,255,.08);padding:10px;position:relative;cursor:pointer;transition:transform .18s,box-shadow .18s}
+#pStory .bsmR{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;overflow:hidden;padding:10px 6px 14px}#pStory .bp.empty{visibility:hidden}#pStory .bsmPg{text-align:center;margin:0;opacity:.8;font-size:13px}#pStory .bsmA:disabled{opacity:.3}
+#pStory .bp{min-width:0;display:flex;flex-direction:column;gap:6px;background:rgba(10,8,6,.72);border:2px solid #000;box-shadow:0 0 0 2px rgba(255,255,255,.08);padding:10px;position:relative;cursor:pointer;transition:transform .18s,box-shadow .18s}
 #pStory .bp.sel{transform:translateY(-4px);box-shadow:0 0 0 3px #ffcf4a,0 10px 24px rgba(0,0,0,.5)}#pStory .bp.lock .art{filter:grayscale(.85) brightness(.6)}
 #pStory .bp .art{line-height:0;border:2px solid #000}#pStory .bp .art canvas{width:100%;height:auto;aspect-ratio:16/9;image-rendering:pixelated}
 #pStory .bp .ng{position:absolute;top:14px;left:14px;padding:2px 6px;background:rgba(0,0,0,.55);line-height:0}
@@ -11760,17 +11782,24 @@ function stCardHTML(i){ const ps=stPartState(i), P=ps.P, nx=stNext(i), st=stStat
   return `<div class="art"></div><div class="ng"></div><div class="nm"><b>BLOCK STORY MODE</b><i>${P.title}</i></div><small class="yr" dir="ltr">${P.years.replace('–',' – ')}</small>
     <p class="bl">${P.blurb}</p><div class="stt">${stat}</div><div class="bar"${dl?'':' hidden'}><i></i></div><div class="msg">${dl?STDL.msg:''}</div>
     <button class="btn ${ps.has&&ps.open||!ps.has?'pri':''}" data-a="go"${ps.has&&!ps.open?' disabled':''}>${btn}</button>`; }
+// (00.01.38) five parts at a time, side by side; the arrows turn a whole page of five (no scrolling: it didn't move in the 3D menu)
+const ST_PAGE=5; let stPageShown=-1;
+const stPage=()=>Math.floor(stSel/ST_PAGE), stPages=()=>Math.ceil(SPARTS.length/ST_PAGE);
 function stRenderList(){ const R=$('#storyRow'); if(!R) return;
   if(stSel<0||stSel>=SPARTS.length){ const pr=stProg(); stSel=0; for(let i=0;i<SPARTS.length;i++) if(i===0||pr['c'+i*CH_PER]) stSel=i; }
-  if(R.children.length!==SPARTS.length){ R.innerHTML=''; SPARTS.forEach((P,i)=>{ const d=document.createElement('div'); d.className='bp'; d.dataset.i=i; R.appendChild(d);
-    d.addEventListener('click',e=>{ if(e.target.closest('[data-a="go"]')) return; if(stSel!==i){ stSel=i; stMark(); } }); }); }
-  [...R.children].forEach((d,i)=>stCardFill(d,i)); stMark(); }
+  const pg=stPage(), a=pg*ST_PAGE, b=Math.min(SPARTS.length,a+ST_PAGE); R.innerHTML='';
+  for(let i=a;i<b;i++){ const d=document.createElement('div'); d.className='bp'; d.dataset.i=i; R.appendChild(d);
+    d.addEventListener('click',e=>{ if(e.target.closest('[data-a="go"]')) return; if(stSel!==i){ stSel=i; stMark(); } }); stCardFill(d,i); }
+  for(let i=b;i<a+ST_PAGE;i++){ const d=document.createElement('div'); d.className='bp empty'; R.appendChild(d); }
+  stPageShown=pg; const pi=$('#pStory .bsmPg'); if(pi) pi.textContent=`${ar(a+1)} – ${ar(b)} من ${ar(SPARTS.length)}`;
+  const card=$('#pStory'); if(card){ const [prev,next]=[card.querySelector('.bsmA[data-d="-1"]'),card.querySelector('.bsmA[data-d="1"]')]; if(prev) prev.disabled=pg<=0; if(next) next.disabled=pg>=stPages()-1; }
+  stMark(); }
 function stCardFill(d,i){ const ps=stPartState(i); d.className='bp'+(i===stSel?' sel':'')+(ps.open?'':' lock')+(ps.has?'':' need'); d.innerHTML=stCardHTML(i);
   d.querySelector('.art').appendChild(stArt(i,384,216)); d.querySelector('.ng').appendChild(numGlyph(i+1,34));
   d.querySelector('[data-a="go"]').onclick=e=>{ e.stopPropagation(); stSel=i; stMark(); stPlayPart(i); }; }
-function stMark(){ const R=$('#storyRow'); if(!R) return; [...R.children].forEach((d,i)=>d.classList.toggle('sel',i===stSel));
-  const c=R.children[stSel]; if(c){ const rr=R.getBoundingClientRect(), cr=c.getBoundingClientRect(); if(cr.left<rr.left+10||cr.right>rr.right-10) R.scrollBy({left:(cr.left+cr.width/2)-(rr.left+rr.width/2),behavior:'smooth'}); }
-  stMusic.play(stSel); }
+function stMark(){ const R=$('#storyRow'); if(!R) return; if(stPage()!==stPageShown){ stRenderList(); return; }
+  [...R.children].forEach(d=>d.classList.toggle('sel',+d.dataset.i===stSel)); stMusic.play(stSel); }
+function stTurn(dir){ const pg=Math.max(0,Math.min(stPages()-1,stPage()+dir)); stSel=Math.min(SPARTS.length-1,pg*ST_PAGE+(stSel%ST_PAGE)); stMark(); }
 function stPlayPart(i){ const ps=stPartState(i); if(!ps.has){ stDownload(i+1); return; } if(!ps.open){ toast('🔒 خلّص PART '+ROMAN[i-1]+' أول'); return; } stGo(stNext(i).n-1); }
 // the whole part, now: Premium Games downloads it while the game stays open; the moment it's there its chapters load
 function stDownload(n){ const id=stPartId(n), P=SPARTS[n-1]; if(P.ready) return;
@@ -11790,7 +11819,8 @@ setInterval(()=>{ if(!STDL.n) return; const n=STDL.n, P=SPARTS[n-1], id=stPartId
 addEventListener('pms:change',()=>setTimeout(()=>{ try{ if(!$('#pStory').hidden) stRenderList(); }catch(e){} },300));
 function stGo(i){ const st=stState(i); if(!st.has){ stDownload(st.ch.part); return; } if(!st.open){ toast('🔒 خلّص اللي قبله أول'); return; } stMusic.stop(); if(st.w) openWorld(st.w); else stNew(i+1); }
 addEventListener('keydown',e=>{ const P=$('#pStory'); if(!P||P.hidden||state==='play') return;
-  if(e.code==='ArrowLeft'||e.code==='ArrowRight'||e.code==='ArrowDown'||e.code==='ArrowUp'){ e.preventDefault(); const nx=e.code==='ArrowLeft'||e.code==='ArrowDown'?1:-1; stSel=Math.max(0,Math.min(SPARTS.length-1,stSel+nx)); stMark(); }
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight'){ e.preventDefault(); stSel=Math.max(0,Math.min(SPARTS.length-1,stSel+(e.code==='ArrowLeft'?1:-1))); stMark(); }
+  else if(e.code==='ArrowDown'||e.code==='ArrowUp'||e.code==='PageDown'||e.code==='PageUp'){ e.preventDefault(); stTurn(e.code==='ArrowDown'||e.code==='PageDown'?1:-1); }
   else if(e.code==='Enter'){ e.preventDefault(); stPlayPart(stSel); } });
 // each part's picture: pixel art drawn from its scene and colours (BLOCK's look), the same every time
 function stArt(i,W,H){ const [scene,top,bot,sun,gr,fx]=SPARTS[i].art, w=192, h=108, c=document.createElement('canvas'); c.width=w; c.height=h; c.className='stArtC';
@@ -16674,7 +16704,9 @@ for(const t of ['keydown','keyup']) addEventListener(t,e=>{ if(state!=='play') r
 const MI=20;
 function microList(b){ const a=b&&b.md&&b.md.mv; const M=new Map(); if(Array.isArray(a)) for(let i=0;i+1<a.length;i+=2) M.set(a[i],a[i+1]); return M; }
 function microPack(M){ const a=[]; for(const [k,v] of M) a.push(k,v); return a; }
-function microCol(m){ const M=MATS[m]; const t=M&&M.t?M.t[1]:M&&M.i; const c=t!=null&&TAVG[t]?TAVG[t]:[.6,.6,.6]; return c; }
+// (00.01.38) the colours are the block's own (its average, from 0–255 or 0–1), taken to the renderer's linear light: before, they were
+// used as they were, so small pieces came out far too bright, almost glowing, next to the blocks around them
+function microCol(m){ const M=MATS[m]; const t=M&&M.t?M.t[1]:M&&M.i; let c=t!=null&&TAVG[t]?TAVG[t]:[.6,.6,.6]; if(c[0]>1||c[1]>1||c[2]>1) c=c.map(v=>v/255); return c.map(v=>Math.pow(Math.max(0,Math.min(1,v)),2.2)*.92); }
 function microModel(piv,b){ const V=microList(b); if(!V.size) return; const pos=[],nor=[],col=[],ind=[]; let vc=0; const has=(x,y,z)=>x>=0&&y>=0&&z>=0&&x<MI&&y<MI&&z<MI&&V.has(x+MI*(y+MI*z));
   const F=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]], sh=[.86,.86,1,.62,.94,.94];
   for(const [k,m] of V){ const x=k%MI, y=((k/MI)|0)%MI, z=(k/(MI*MI))|0, c=microCol(m);
@@ -18993,6 +19025,36 @@ addEventListener('keydown',e=>{ if(e.code!=='Escape'||!EVM.which||EVM.inSet) ret
 @media (max-width:1100px){#evList,#evList .islNet,#evList .islNetL{grid-template-columns:repeat(3,minmax(0,1fr))}}`; document.head.appendChild(st);
   const L=document.getElementById('evList'); if(L) L.addEventListener('wheel',e=>{ if(L.scrollHeight<=L.clientHeight) return; L.scrollTop+=e.deltaY; e.preventDefault(); e.stopPropagation(); },{passive:false}); }
 { const base=boardSpec; boardSpec=function(id){ const r=base(id); if(id==='#pEvents'&&r){ const W=innerWidth; r.w=Math.min(1400,W-30); r.cx=W/2; } return r; }; }
+
+// ================= (00.01.38) the open world is a PMS part for real: without it no open world opens — not from «العب», not a saved
+// world, not a new one, not one joined over the network. The part downloads in the game and the world opens the moment it's in.
+const owIs=w=>!!(w&&!w.story&&!w.ev&&!w.isl&&!String(w.id||'').startsWith('__')&&!/^القصة/.test(String(w.name||'')));
+const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world'); }catch(e){ return true; } };
+{ const base=openWorld; openWorld=function(w){ if(owIs(w)&&!owHave()){ const a=arguments; window.__pmsGate.open('world',()=>openWorld.apply(this,a)); return; } return base.apply(this,arguments); }; }
+{ const base=newWorld; newWorld=function(name){ if(!/^القصة/.test(String(name||''))&&!owHave()){ const a=arguments; window.__pmsGate.open('world',()=>newWorld.apply(this,a)); return; } return base.apply(this,arguments); }; }
+
+// ================= (00.01.38) the islands, like Fortnite's: pictures, names and what each is — click one, and what you can do with it
+// (play, edit, delete…) waits at the bottom left. The list scrolls (also with the mouse wheel over it).
+{ const st=document.createElement('style'); st.textContent=`#evList{max-height:calc(100vh - 290px)!important}
+#evList .evC{cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s}#evList .evC:hover{transform:translateY(-2px)}
+#evList .evC.on{border-color:#ffd23d!important;box-shadow:0 0 0 3px #ffd23d,0 8px 20px rgba(0,0,0,.5)}
+#evList .evC .t>.btn,#evList .evC .islActs{display:none!important}
+#evActs{display:flex;align-items:center;gap:10px;justify-content:flex-end;min-height:52px;padding:6px 4px;flex-wrap:wrap}
+#evActs .nm{font:900 17px var(--display);color:#ffd23d;margin-inline-end:auto}#evActs .nm small{display:block;font:500 12px var(--body,system-ui);color:#ddd;opacity:.85;max-width:52vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#evActs .btn{min-width:120px}#evActs[hidden],#evList[hidden]~#evActs{display:none!important}`; document.head.appendChild(st);
+  const box=document.getElementById('pEvents'), L=document.getElementById('evList'); if(box&&L){
+    const bar=document.createElement('div'); bar.id='evActs'; bar.hidden=true; box.insertBefore(bar,box.querySelector('.nwBtm'));
+    let selKey=null;
+    const keyOf=c=>(c.querySelector('.t b')||c).textContent.trim();
+    const pick=c=>{ L.querySelectorAll('.evC.on').forEach(x=>x.classList.remove('on')); if(!c){ bar.hidden=true; selKey=null; return; } c.classList.add('on'); selKey=keyOf(c);
+      bar.innerHTML=''; const nm=document.createElement('div'); nm.className='nm'; const b=c.querySelector('.t b'), sm=c.querySelector('.t small'); nm.textContent=b?b.firstChild&&b.firstChild.nodeType===3?b.firstChild.textContent:b.textContent:''; if(sm){ const s2=document.createElement('small'); s2.textContent=sm.textContent; nm.appendChild(s2); } bar.appendChild(nm);
+      const btns=[...c.querySelectorAll('.t>.btn, .islActs .btn')]; for(const o of btns){ const x=document.createElement('button'); x.className=o.className; x.textContent=o.textContent; x.disabled=o.disabled; x.onclick=e=>{ o.click(); }; bar.appendChild(x); }
+      bar.hidden=false; };
+    L.addEventListener('click',e=>{ const c=e.target.closest('.evC'); if(!c||!L.contains(c)) return; if(e.target.closest('button')&&!e.target.closest('.evC .t>.btn,.evC .islActs')) return; pick(c); });
+    L.addEventListener('dblclick',e=>{ const c=e.target.closest('.evC'); if(!c) return; const first=c.querySelector('.t>.btn.pri, .islActs .btn.pri'); if(first) first.click(); });
+    // the list redraws (after deleting, publishing, the players' islands arriving): the chosen island stays chosen
+    new MutationObserver(()=>{ if(!selKey) return; const c=[...L.querySelectorAll('.evC')].find(x=>keyOf(x)===selKey); if(c&&!c.classList.contains('on')) pick(c); else if(!c){ bar.hidden=true; } }).observe(L,{childList:true,subtree:true});
+    const { } = {}; } }
 
 window.__zr=ZR;
 

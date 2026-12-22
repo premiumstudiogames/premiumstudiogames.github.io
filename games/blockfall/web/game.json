@@ -52,7 +52,7 @@
     "play/game/story/part-01.js",
     "play/game/ep01.ts"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-02",
@@ -61,7 +61,7 @@
    "files": [
     "play/game/story/part-02.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-03",
@@ -70,7 +70,7 @@
    "files": [
     "play/game/story/part-03.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-04",
@@ -79,7 +79,7 @@
    "files": [
     "play/game/story/part-04.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-05",
@@ -88,7 +88,7 @@
    "files": [
     "play/game/story/part-05.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-06",
@@ -97,7 +97,7 @@
    "files": [
     "play/game/story/part-06.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-07",
@@ -106,7 +106,7 @@
    "files": [
     "play/game/story/part-07.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-08",
@@ -115,7 +115,7 @@
    "files": [
     "play/game/story/part-08.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-09",
@@ -124,7 +124,7 @@
    "files": [
     "play/game/story/part-09.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-10",
@@ -133,7 +133,7 @@
    "files": [
     "play/game/story/part-10.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-11",
@@ -142,7 +142,7 @@
    "files": [
     "play/game/story/part-11.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-12",
@@ -151,7 +151,7 @@
    "files": [
     "play/game/story/part-12.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-13",
@@ -160,7 +160,7 @@
    "files": [
     "play/game/story/part-13.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-14",
@@ -169,7 +169,7 @@
    "files": [
     "play/game/story/part-14.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-15",
@@ -178,7 +178,7 @@
    "files": [
     "play/game/story/part-15.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-16",
@@ -187,7 +187,7 @@
    "files": [
     "play/game/story/part-16.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-17",
@@ -196,7 +196,7 @@
    "files": [
     "play/game/story/part-17.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-18",
@@ -205,7 +205,7 @@
    "files": [
     "play/game/story/part-18.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-19",
@@ -214,7 +214,7 @@
    "files": [
     "play/game/story/part-19.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-20",
@@ -223,7 +223,7 @@
    "files": [
     "play/game/story/part-20.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-21",
@@ -232,7 +232,7 @@
    "files": [
     "play/game/story/part-21.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-22",
@@ -241,7 +241,7 @@
    "files": [
     "play/game/story/part-22.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "story-23",
@@ -250,7 +250,7 @@
    "files": [
     "play/game/story/part-23.js"
    ],
-   "default": true
+   "default": false
   },
   {
    "id": "world",
@@ -259,7 +259,7 @@
    "files": [
     "assets/earth-*.js"
    ],
-   "default": true
+   "default": false
   }
  ]
 }
