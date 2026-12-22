@@ -127,13 +127,13 @@ jobs:
         run: |
           $dir = "$env:ProgramFiles\Premium Games\App"; $exe = "$dir\Premium Studio.exe"; $un = "$dir\Uninstall Premium Studio.exe"
           if (-not (Get-Process -Name 'Premium Studio' -ErrorAction SilentlyContinue)) { Start-Process $exe; Start-Sleep 25 }
-          function Upd($what) { $t0 = (Get-Item $un).LastWriteTime; Start-Sleep 2
+          function Upd($what) { $t0 = (Get-Item "$dir\resources").CreationTime; Set-Content "$dir\resources\old-copy.txt" 'old'; Start-Sleep 2
             $p = Start-Process (Resolve-Path desktop\dist\PremiumStudioSetup.exe) -ArgumentList '/S','--updated','--force-run' -PassThru
             $p.WaitForExit(300000) | Out-Null; "$what · installer exit $($p.ExitCode)"; Start-Sleep 30
-            $t1 = (Get-Item $un).LastWriteTime; "$what · uninstaller written $t0 -> $t1"
+            $t1 = (Get-Item "$dir\resources").CreationTime; $stale = Test-Path "$dir\resources\old-copy.txt"; "$what · files laid down $t0 -> $t1 · old marker left: $stale"
             $n = @(Get-Process -Name 'Premium Studio' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }).Count; "$what · running copies (main + helpers): $n"
             if ($p.ExitCode -ne 0) { throw "$what · the installer failed" }
-            if ($t1 -le $t0) { throw "$what · the update did not install" }
+            if ($t1 -le $t0 -and $stale) { throw "$what · the update did not install" }
             if ($n -lt 1) { throw "$what · Premium Games did not come back after the update" } }
           Upd 'running'
           Stop-Process -Name 'Premium Studio' -Force -ErrorAction SilentlyContinue; schtasks /Change /TN 'Premium Games' /DISABLE | Out-Null; Start-Sleep 25
