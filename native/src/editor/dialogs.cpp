@@ -606,49 +606,52 @@ const char* edTr(const char* en) {
     {"Place Actor", "إضافة ممثل"}, {"Snap to Floor", "إنزال للأرض"}, {"Reset Location", "إعادة المكان"}, {"Reset Rotation", "إعادة الدوران"}, {"Reset Scale", "إعادة الحجم"}, {"Detach", "فك الربط"},
     {"Hide Selected", "إخفاء المحدد"}, {"Show Selected", "إظهار المحدد"}, {"Show All", "إظهار الكل"}, {"Focus Selected", "التركيز على المحدد"}, {"Frame All", "عرض الكل"},
     {"Documentation", "الشرح"}, {"Keyboard Shortcuts", "اختصارات لوحة المفاتيح"}, {"About Premium Engine 1", "عن Premium Engine 1"},
-    {"Main Menu (F10)", "القائمة الرئيسية (F10)"}, {"Main Menu", "القائمة الرئيسية"}, {"Continue", "متابعة"}, {"Settings", "الإعدادات"}, {"Project", "المشروع"},
-    {"Windows", "النوافذ"}, {"Arrange windows (default)", "رتّب النوافذ (الافتراضي)"}, {"Language", "اللغة"}, {"Text size", "حجم الخط"}, {"Close the menu: Esc or F10", "تسكير القائمة: Esc أو F10"},
+    {"Main Menu (Esc)", "القائمة الرئيسية (Esc)"}, {"Main Menu", "القائمة الرئيسية"}, {"Continue", "متابعة"}, {"Settings", "الإعدادات"}, {"Project", "المشروع"},
+    {"Windows", "النوافذ"}, {"Arrange windows (default)", "رتّب النوافذ (الافتراضي)"}, {"Language", "اللغة"}, {"Text size", "حجم الخط"}, {"Close the menu: Esc, F10 or Options", "تسكير القائمة: Esc أو F10 أو زر Options"},
     {"Saved", "انحفظ"} };
   static std::map<std::string, std::string> cache; std::string k(en); auto c = cache.find(k); if (c != cache.end()) return c->second.c_str();
   auto it = AR.find(k); if (it == AR.end()) return en; return (cache[k] = visualText(it->second)).c_str(); }
 void Editor::drawHomeMenu() {
   if (homeOff) { wHome = false; return; }
-  if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F10, false)) wHome = !wHome;
+  // Esc or F10 (and Options on a controller) open and close it; Esc first closes a popup or leaves a text field
+  { const bool free = !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && !playing;
+    if (free && (ImGui::IsKeyPressed(ImGuiKey_F10, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))) wHome = !wHome; }
   if (!wHome) return;
-  if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { wHome = false; return; }
   float s = win.dpi; const ImGuiViewport* vp = ImGui::GetMainViewport();
   // a dim layer over the editor, the menu in the middle
   ImGui::SetNextWindowPos(vp->Pos); ImGui::SetNextWindowSize(vp->Size); ImGui::SetNextWindowBgAlpha(0.55f);
   ImGui::Begin("##homeDim", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing);
   if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0)) wHome = false;   // a click outside closes it
   ImGui::End();
-  const float W = 380 * s; ImGui::SetNextWindowPos({vp->Pos.x + vp->Size.x * .5f, vp->Pos.y + vp->Size.y * .5f}, ImGuiCond_Always, {.5f, .5f}); ImGui::SetNextWindowSize({W, 0});
+  // on the left, the full height: wide buttons, room for every choice
+  const float W = std::clamp(vp->Size.x * .34f, 460 * s, 640 * s); ImGui::SetNextWindowPos(vp->Pos); ImGui::SetNextWindowSize({W, vp->Size.y - (console ? 96 * s : 0)});   // (above the controller's hints)
   ImGui::SetNextWindowFocus();
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {22 * s, 18 * s}); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8 * s, 8 * s}); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6 * s); ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10 * s);
-  ImGui::Begin("##home", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize);
-  ImGui::TextColored(ImVec4(0.0f, 0.55f, 1.0f, 1), "PREMIUM ENGINE 1"); ImGui::TextDisabled("%s", (P.name + (dirty ? " *" : "")).c_str());
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {34 * s, 30 * s}); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {10 * s, 12 * s}); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8 * s); ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {14 * s, 9 * s});
+  ImGui::Begin("##home", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking);
+  ImGui::SetWindowFontScale(1.35f); ImGui::TextColored(ImVec4(0.0f, 0.55f, 1.0f, 1), "PREMIUM ENGINE 1"); ImGui::SetWindowFontScale(1.15f); ImGui::TextDisabled("%s", (P.name + (dirty ? " *" : "")).c_str());
   ImGui::Separator();
-  const float bw = W - 44 * s, bh = 34 * s; bool close = false;
+  const float bw = W - 68 * s, bh = std::clamp((vp->Size.y - 600 * s) / 9.f, 34 * s, 52 * s); bool close = false;
   auto big = [&](const char* en) { return ImGui::Button(edTr(en), {bw, bh}); };
   if (big("Continue")) close = true;
   if (big("Save All")) { run("saveAll"); notify(edTr("Saved")); }
-  if (ImGui::Button(edTr("Open Project..."), {(bw - 8 * s) / 2, bh})) { run("openProject"); close = true; } ImGui::SameLine(); if (ImGui::Button(edTr("New Project..."), {(bw - 8 * s) / 2, bh})) { run("newProject"); close = true; }
-  if (ImGui::Button(edTr("Settings"), {(bw - 8 * s) / 2, bh})) { run("prefs"); close = true; } ImGui::SameLine(); if (ImGui::Button(edTr("Project Settings..."), {(bw - 8 * s) / 2, bh})) { run("projectSettings"); close = true; }
-  // windows: show / hide the main ones, or put them all back where they were
-  ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Windows"));
-  { struct Wn { const char* n; bool* on; } ws[] = {{"Outliner", &wOutliner}, {"Details", &wDetails}, {"Content Browser", &wContent}, {"Output Log", &wLog}, {"Place Actors", &wPlaceActors}, {"World Settings", &wWorld}};
-    for (int i = 0; i < 6; i++) { if (i % 2) ImGui::SameLine(bw / 2 + 22 * s); ImGui::Checkbox(edTr(ws[i].n), ws[i].on); } }
-  if (ImGui::Button(edTr("Arrange windows (default)"), {bw, 0})) { run("resetLayout"); }
+  if (ImGui::Button(edTr("Open Project..."), {(bw - 10 * s) / 2, bh})) { run("openProject"); close = true; } ImGui::SameLine(); if (ImGui::Button(edTr("New Project..."), {(bw - 10 * s) / 2, bh})) { run("newProject"); close = true; }
+  if (ImGui::Button(edTr("Settings"), {(bw - 10 * s) / 2, bh})) { run("prefs"); close = true; } ImGui::SameLine(); if (ImGui::Button(edTr("Project Settings..."), {(bw - 10 * s) / 2, bh})) { run("projectSettings"); close = true; }
   // language and text size
   ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Language"));
   { const char* L[] = {"English", nullptr}; static std::string ar = visualText("العربية"); L[1] = ar.c_str();
     for (int i = 0; i < 2; i++) { if (i) ImGui::SameLine(); bool on = prefs.lang == i; if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-      if (ImGui::Button(L[i], {(bw - 8 * s) / 2, 0})) { prefs.lang = i; g_edLang = i; prefs.bpLang = i; savePrefs(); } if (on) ImGui::PopStyleColor(); } }
+      if (ImGui::Button(L[i], {(bw - 10 * s) / 2, bh})) { prefs.lang = i; g_edLang = i; prefs.bpLang = i; savePrefs(); } if (on) ImGui::PopStyleColor(); } }
+  // windows: show / hide the main ones, or put them all back where they were
+  ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Windows"));
+  { struct Wn { const char* n; bool* on; } ws[] = {{"Outliner", &wOutliner}, {"Details", &wDetails}, {"Content Browser", &wContent}, {"Output Log", &wLog}, {"Place Actors", &wPlaceActors}, {"World Settings", &wWorld}};
+    for (int i = 0; i < 6; i++) { if (i % 2) ImGui::SameLine(bw / 2 + 34 * s); ImGui::Checkbox(edTr(ws[i].n), ws[i].on); } }
+  if (ImGui::Button(edTr("Arrange windows (default)"), {bw, bh * .8f})) { run("resetLayout"); }
   ImGui::TextDisabled("%s", edTr("Text size")); ImGui::SetNextItemWidth(bw); if (ImGui::SliderFloat("##ts", &prefs.uiScale, .8f, 1.6f, "%.1f")) { ImGui::GetIO().FontGlobalScale = prefs.uiScale; savePrefs(); }
   ImGui::Separator();
   ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.55f, .12f, .12f, 1)); if (big("Exit")) { run("exit"); close = true; } ImGui::PopStyleColor();
-  ImGui::TextDisabled("%s", edTr("Close the menu: Esc or F10"));
-  ImGui::End(); ImGui::PopStyleVar(4);
+  ImGui::TextDisabled("%s", edTr("Close the menu: Esc, F10 or Options"));
+  ImGui::SetWindowFontScale(1.f); ImGui::End(); ImGui::PopStyleVar(5);
   if (close) wHome = false; }
 
 }

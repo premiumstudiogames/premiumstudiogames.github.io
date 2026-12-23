@@ -532,7 +532,7 @@ void Editor::shortcuts() {
   if (ctrl && K(ImGuiKey_C)) run("copy"); if (ctrl && K(ImGuiKey_X)) run("cut"); if (ctrl && K(ImGuiKey_V)) run("paste"); if (ctrl && K(ImGuiKey_D)) run("duplicate");
   if (K(ImGuiKey_Delete)) run("delete"); if (K(ImGuiKey_F2)) run("rename"); if (K(ImGuiKey_End)) run("snapFloor");
   if (ctrl && K(ImGuiKey_H)) run("showAll"); else if (!ctrl && K(ImGuiKey_H)) run("hide");
-  if (K(ImGuiKey_Escape)) run("deselect"); if (K(ImGuiKey_Home)) run("frameAll");
+  if (K(ImGuiKey_Home)) run("frameAll");   // (Escape opens and closes the main menu; Unselect All is in Edit)
   if (!flying && !ctrl && !alt) {
     if (K(ImGuiKey_F)) run("focus"); if (K(ImGuiKey_G)) run("toggleIcons"); if (K(ImGuiKey_P)) showNav = !showNav;
     if (K(ImGuiKey_W)) gizmoOp = 0; if (K(ImGuiKey_E)) gizmoOp = 1; if (K(ImGuiKey_R)) gizmoOp = 2;

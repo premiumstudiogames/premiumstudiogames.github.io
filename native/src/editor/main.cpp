@@ -637,10 +637,19 @@ int main(int argc, char** argv) {
         if (frame == 58 && vjoy) { check(glm::length(ed.camPos - c0) > 0.05f, "LT + left stick flies the camera"); SDL_JoystickSetVirtualAxis(vjoy, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); SDL_JoystickSetVirtualAxis(vjoy, SDL_CONTROLLER_AXIS_LEFTY, 0); }
         if (frame == 59) check(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad, "the menus have the controller again");
         if (frame == 60) { check(ed.hasProject && ed.P.path.rfind(pge::documentsDir(), 0) == 0, "the project is in the console's own folder: " + ed.P.path); ed.shotFile = ctest + "/console-editor.bmp"; }
-        if (frame == 64) { pad(SDL_CONTROLLER_BUTTON_BACK); }
-        if (frame == 90) { check(ed.playing, "View plays the level"); ed.shotFile = ctest + "/console-play.bmp"; }
-        if (frame == 94) pad(SDL_CONTROLLER_BUTTON_BACK);
-        if (frame == 100) { check(!ed.playing, "View stops playing");
+        // the main menu: Options opens it on the left, B closes it, Esc opens and closes it, and it changes the language
+        if (frame == 61) { ed.homeOff = false; ed.wHome = false; pad(SDL_CONTROLLER_BUTTON_START); }
+        if (frame == 63) { check(ed.wHome, "Options opens the main menu"); ed.shotFile = ctest + "/console-menu.bmp"; }
+        if (frame == 65) { pad(SDL_CONTROLLER_BUTTON_B); }
+        if (frame == 67) { check(!ed.wHome, "B closes the main menu"); SDL_Event k{}; k.type = SDL_KEYDOWN; k.key.keysym.sym = SDLK_ESCAPE; k.key.keysym.scancode = SDL_SCANCODE_ESCAPE; k.key.windowID = SDL_GetWindowID(W.win); SDL_PushEvent(&k); }
+        if (frame == 68) { SDL_Event k{}; k.type = SDL_KEYUP; k.key.keysym.sym = SDLK_ESCAPE; k.key.keysym.scancode = SDL_SCANCODE_ESCAPE; k.key.windowID = SDL_GetWindowID(W.win); SDL_PushEvent(&k); }
+        if (frame == 70) { check(ed.wHome, "Esc opens the main menu"); SDL_Event k{}; k.type = SDL_KEYDOWN; k.key.keysym.sym = SDLK_ESCAPE; k.key.keysym.scancode = SDL_SCANCODE_ESCAPE; k.key.windowID = SDL_GetWindowID(W.win); SDL_PushEvent(&k); }
+        if (frame == 71) { SDL_Event k{}; k.type = SDL_KEYUP; k.key.keysym.sym = SDLK_ESCAPE; k.key.keysym.scancode = SDL_SCANCODE_ESCAPE; k.key.windowID = SDL_GetWindowID(W.win); SDL_PushEvent(&k); }
+        if (frame == 73) { check(!ed.wHome, "Esc closes it again"); ed.homeOff = true; }
+        if (frame == 74) { pad(SDL_CONTROLLER_BUTTON_BACK); }
+        if (frame == 100) { check(ed.playing, "View plays the level"); ed.shotFile = ctest + "/console-play.bmp"; }
+        if (frame == 104) pad(SDL_CONTROLLER_BUTTON_BACK);
+        if (frame == 110) { check(!ed.playing, "View stops playing");
           SDL_Event q{}; q.type = SDL_QUIT; ed.dirty = true; ed.event(q); check(ed.wantsQuit() && !ed.dirty, "closing saves by itself (no question)");
           std::ofstream o(std::filesystem::u8path(ctest + "/console-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; break; }
       }

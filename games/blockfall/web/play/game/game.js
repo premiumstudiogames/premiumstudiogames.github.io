@@ -4945,7 +4945,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.41';
+const NET_VER='00.01.42';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -18951,21 +18951,26 @@ function zrVaultYaws(m){ const out=[], st=m.pf, p=st&&st.path; if(p&&p.length){ 
   out.push(Math.atan2(-(P.x-m.x),-(P.z-m.z)), m.yaw, m.yaw+(m.side||0)); return out; }
 function zrVaultStart(m){ for(const y of zrVaultYaws(m)) if(zrVaultTry(m,y)) return true; return false; }
 function zrVaultTry(m,yaw){ const fx=-Math.sin(yaw), fz=-Math.cos(yaw);
-  let top=null; for(const r of [.45,.6,.8]){ const g=groundAt(m.x+fx*r,m.z+fz*r,m.y+1.4); if(g!=null&&g-m.y>.42){ top=g; break; } } if(top==null||top-m.y>1.25) return false;
+  let top=null, edge=.5; for(const r of [.45,.6,.8]){ const g=groundAt(m.x+fx*r,m.z+fz*r,m.y+1.4); if(g!=null&&g-m.y>.42){ top=g; edge=r; for(let q=r-.05;q>.1;q-=.05){ const g2=groundAt(m.x+fx*q,m.z+fz*q,m.y+1.4); if(g2!=null&&g2-m.y>.42) edge=q; else break; } break; } } if(top==null||top-m.y>1.25) return false;
   // a zombie's own size (not the player's box): room to stand where it lands, and room to crawl over the top
   const room=(x,y,z,h)=>!boxHits(x-.27,y+.05,z-.27,x+.27,y+h,z+.27);
   const ok=(x,z,g)=>g!=null&&Math.abs(g-m.y)<=1.25&&g<=top+.05&&room(x,g,z,1.75);
-  let land=null; for(const r of [1.35,1.6,1.85,2.1]){ const x=m.x+fx*r, z=m.z+fz*r, g=groundAt(x,z,top+.3); if(ok(x,z,g)&&g<top-.3){ land={x,y:g,z}; break; } }   // over it, down the other side
+  let land=null; for(const r of [1.35,1.6,1.85,2.1,2.4,2.7,3.0]){ const x=m.x+fx*r, z=m.z+fz*r, g=groundAt(x,z,top+.3); if(ok(x,z,g)&&g<top-.3){ land={x,y:g,z}; break; } }   // over it, down the other side
   if(!land) for(const r of [.75,.95]){ const x=m.x+fx*r, z=m.z+fz*r, g=groundAt(x,z,top+.3); if(ok(x,z,g)){ land={x,y:g,z}; break; } }        // or up onto it
-  if(!land||!room(m.x+fx*.7,top,m.z+fz*.7,.95)) return false;
-  m.vault={t:0,dur:land.y<top-.3?1.25:.95,x0:m.x,y0:m.y,z0:m.z,x1:land.x,y1:land.y,z1:land.z,top,yaw}; m.yaw=yaw; m.vy=0; m.kx=m.kz=0; try{ zVoice(m,'groan'); }catch(e){} return true; }
-function zrVaultTick(m,dt){ const V=m.vault; V.t+=dt; const k=Math.min(1,V.t/V.dur), over=V.y1<V.top-.3;
-  let h, y;   // h: how far along (0 → 1), y: height of the feet
-  if(k<.38){ const s=zrEase(k/.38); h=.18*s; y=V.y0+(V.top+.12-V.y0)*s; zrPose(m,{a:2.1-s*.5,b:2.0-s*.5,t:-.25-s*.5,l0:.9*s,l1:.2*s,h:-.1}); }                 // hands on the edge, pull up
-  else if(k<.72||!over){ const s=zrEase(Math.min(1,(k-.38)/(over?.34:.62))); h=.18+(over?.5:.82)*s; y=V.top+.12+Math.sin(s*Math.PI)*.08; zrPose(m,{a:1.3+s*.4,b:1.2+s*.5,t:-.75+s*.3,l0:1.2-s*.6,l1:.9-s*.5,h:-.05}); }   // knees up, swing the legs over
-  else { const s=zrEase((k-.72)/.28); h=.68+.32*s; y=V.top+.12+(V.y1-V.top-.12)*s; zrPose(m,{a:1.5,b:1.4,t:-.45+s*.25,l0:.4-s*.4,l1:-.2+s*.2,h:-.1}); }        // drop down the other side
-  m.x=V.x0+(V.x1-V.x0)*h; m.z=V.z0+(V.z1-V.z0)*h; m.y=y; m.vy=0; m.yaw=V.yaw; m.g.rotation.y+=angDiff(V.yaw-m.g.rotation.y)*Math.min(1,dt*10); m.g.position.set(m.x,m.y,m.z);
-  if(k>=1){ m.vault=null; m.x=V.x1; m.z=V.z1; m.y=V.y1; m.jumpT=0; } return null; }
+  if(!land||!room(m.x+fx*.7,top,m.z+fz*.7,.7)) return false;
+  m.vault={t:0,edge,dur:(land.y<top-.3?2.0:1.8)+Math.hypot(land.x-m.x,land.z-m.z)*.25,x0:m.x,y0:m.y,z0:m.z,x1:land.x,y1:land.y,z1:land.z,top,yaw}; m.yaw=yaw; m.vy=0; m.kx=m.kz=0; try{ zVoice(m,'groan'); }catch(e){} return true; }
+// climbing a block: it lies down on it and crawls over (or onto) it on its belly, then gets up
+function zrVaultTick(m,dt){ const V=m.vault; V.t+=dt; const k=Math.min(1,V.t/V.dur), over=V.y1<V.top-.3, now=V.t;
+  const D=Math.hypot(V.x1-V.x0,V.z1-V.z0)||1, fx=(V.x1-V.x0)/D, fz=(V.z1-V.z0)/D, e=Math.min(V.edge??.5,D-.2);
+  const K1=.26, K2=.78;   // lie down on the edge · crawl · get off
+  let d, y, p;   // d: the feet along the way, y: their height, p: how far the body leans forward (0 up, ~1.45 flat on its belly)
+  const crawl=(c,amp)=>({a:2.75+Math.sin(c)*amp,b:2.75-Math.sin(c)*amp,t:0,l0:.15+Math.max(0,Math.sin(c))*.35,l1:.15+Math.max(0,-Math.sin(c))*.35,h:-1.15});
+  if(k<K1){ const s=zrEase(k/K1); d=(e-.25)*s; y=V.y0+(V.top+.16-V.y0)*Math.min(1,s*1.4); p=1.45*s; zrPose(m,{a:2.1+s*.75,b:2.0+s*.75,t:-.2*s,l0:.4*s,l1:.1*s,h:-1.15*s}); }           // hands on the edge, chest down on it
+  else if(k<K2){ const s=(k-K1)/(K2-K1), d1=over?D-1.05:D-1.35; d=(e-.25)+(d1-(e-.25))*s; y=V.top+.16; p=1.45; zrPose(m,crawl(now*7.5,.55)); }            // crawl forward on its belly, arm over arm
+  else { const s=zrEase((k-K2)/(1-K2)), d1=over?D-1.05:D-1.35; d=d1+(D-d1)*s; y=V.top+.16+(V.y1-V.top-.16)*(over?Math.min(1,s*1.6):s); p=1.45*(1-s); zrPose(m,{a:2.75-s*1.4,b:2.75-s*1.5,t:-.2*(1-s),l0:.4*(1-s),l1:.2*(1-s),h:-1.15*(1-s)}); }   // over the far edge and up on its feet
+  m.x=V.x0+fx*d; m.z=V.z0+fz*d; m.y=y; m.vy=0; m.yaw=V.yaw;
+  m.g.rotation.order='YXZ'; m.g.rotation.y+=angDiff(V.yaw-m.g.rotation.y)*Math.min(1,dt*10); m.g.rotation.x=-p; m.g.position.set(m.x,m.y,m.z);
+  if(k>=1){ m.vault=null; m.x=V.x1; m.z=V.z1; m.y=V.y1; m.jumpT=0; m.g.rotation.x=0; m.g.rotation.order='XYZ'; } return null; }
 { const base=zTick; zTick=function(m,dt){ if(!started) return null;   // a world that isn't being played stands still
     if(m.zr){ if(m.rise) return zrRiseTick(m,dt); if(m.vault) return zrVaultTick(m,dt); m.lunge=9;
       m.vT=(m.vT||0)-dt; if(m.vT<=0&&m.vy===0&&!m.att&&Math.hypot(P.x-m.x,P.z-m.z)>1.2){ m.vT=.25; for(const yaw of zrVaultYaws(m)){ for(const r of [.5,.65]){ const g=groundAt(m.x-Math.sin(yaw)*r,m.z-Math.cos(yaw)*r,m.y+1.4); if(g!=null&&g-m.y>.42&&g-m.y<=1.25){ if(zrVaultTry(m,yaw)) return zrVaultTick(m,dt); break; } } } } } return base.call(this,m,dt); }; }
