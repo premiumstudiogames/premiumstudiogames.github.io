@@ -616,11 +616,14 @@ void Editor::drawHomeMenu() {
   // Esc or F10 (and Options on a controller) open and close it; Esc first closes a popup or leaves a text field
   { const bool free = !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && !playing;
     if (free && (ImGui::IsKeyPressed(ImGuiKey_F10, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))) wHome = !wHome; }
-  if (!wHome) return;
+  if (!wHome) { homeWas_ = false; return; }
+  if (!homeWas_) { homeWas_ = true; homeGrab_ = true; return; }   // the frame it opens: the editor alone, to blur behind it
   float s = win.dpi; const ImGuiViewport* vp = ImGui::GetMainViewport();
-  // a dim layer over the editor, the menu in the middle
-  ImGui::SetNextWindowPos(vp->Pos); ImGui::SetNextWindowSize(vp->Size); ImGui::SetNextWindowBgAlpha(0.55f);
+  // the editor behind it, blurred and a little darker
+  ImGui::SetNextWindowPos(vp->Pos); ImGui::SetNextWindowSize(vp->Size); ImGui::SetNextWindowBgAlpha(homeBlur_ ? 0.f : 0.55f);
   ImGui::Begin("##homeDim", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing);
+  if (homeBlur_) { ImDrawList* bd = ImGui::GetWindowDrawList(); ImVec2 e = {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y};
+    bd->AddImage((ImTextureID)(intptr_t)homeBlur_, vp->Pos, e, {0, 1}, {1, 0}); bd->AddRectFilled(vp->Pos, e, IM_COL32(8, 12, 16, 105)); }
   if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0)) wHome = false;   // a click outside closes it
   ImGui::End();
   // on the left, the full height: wide buttons, room for every choice

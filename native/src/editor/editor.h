@@ -68,7 +68,7 @@ public:
   std::unique_ptr<Game> game; bool playing = false, mouseFree = false, consolePreview = false;   // play as the console version (controller, on-screen keyboard, premium.console)
   // windows
   bool wPlaceActors = false, wOutliner = true, wDetails = true, wWorld = true, wContent = true, wLog = true, wScripts = false, wMaterial = false;
-  bool wHome = true, homeOff = false;   // the main menu (☰ / F10): open when the editor starts, closed in tests
+  bool wHome = true, homeOff = false, homeWas_ = false, homeGrab_ = false; unsigned homeBlur_ = 0;   // homeBlur_: the editor behind the menu, blurred (taken the frame it opens)   // the main menu (☰ / F10): open when the editor starts, closed in tests
   bool wPrefs = false, wProjectSettings = false, wStats = false, wApi = false, wDocs = false, wShortcuts = false, wAbout = false, wMapCheck = false, wPackage = false;
   bool wBlueprints = false, wNewBlueprint = false; std::vector<std::unique_ptr<BpTab>> bpTabs;   // the Blueprint Editor (bp_editor.cpp)
   bool wNewLevel = false, wOpenLevel = false, wNewScript = false, wNewMaterial = false, wRename = false, wImport = false;
