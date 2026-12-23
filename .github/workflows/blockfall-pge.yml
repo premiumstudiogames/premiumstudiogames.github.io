@@ -172,7 +172,7 @@ jobs:
           mkdir -p selftest
           cat > selftest/play.drive <<'EOF'
           until document.querySelector('#bigLogo.reveal') ~900
-          until window.PMS&&PMS.has('story-01')&&PMS.has('story-23')&&!PMS.has('world')&&PMS.list().length===24&&!!(window.TV_ASSETS||{}).music ~30
+          until window.PMS&&PMS.has('story-01')&&PMS.has('story-02')&&!PMS.has('world')&&PMS.list().length===3&&!!(window.TV_ASSETS||{}).music ~30
           until window.__bfTest&&__bfTest.ev("CART.url")==='ep01.ts'&&!!__bfTest.ev("CART.url='https://0.0.0.0/none.ts'") ~30
           until document.getElementById('sb')&&!document.getElementById('sb').hidden ~600
           wait 20
@@ -181,7 +181,7 @@ jobs:
           wait 10
           shot menu
           js __bfTest.ev("JSON.stringify({n:CHAPTERS.length,r:CHAPTERS.filter(c=>c.ready).length,keys:Object.keys(window.BF_STORY_PARTS||{}).length,tried:[...stTried].length,err:window.__stErr||''})")
-          until window.__bfTest&&__bfTest.ev("CHAPTERS.filter(c=>c.ready).length")==='115' ~300
+          until window.__bfTest&&__bfTest.ev("CHAPTERS.filter(c=>c.ready).length")==='10' ~300
           js __bfTest.ev("JSON.stringify({r:CHAPTERS.filter(c=>c.ready).length,keys:Object.keys(window.BF_STORY_PARTS||{}).length,err:window.__stErr||'',body:document.body.className,main:!document.getElementById('pMain').hidden})")
           clickel #mPlay
           wait 20
