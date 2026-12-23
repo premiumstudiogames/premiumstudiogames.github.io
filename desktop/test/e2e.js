@@ -263,6 +263,16 @@ app.whenReady().then(async () => {
       const bad = [mod('cinema', 'cinema.zip', { sha256: 'f'.repeat(64) }), mods[1]]; let err = '';
       try { await T.pmsSync(key, m, bad, new Set(['cinema', 'music']), () => {}); } catch (e) { err = e.message; }
       ok('PMS: a part that arrives wrong is refused (nothing half-installed)', /ناقص/.test(err) && !fs.existsSync(path.join(dir, 'cinema')) && !fs.existsSync(path.join(dir, 'cinema.tmp')), err);
+      // a Premium Engine game: its files are in <install>\game and the runtime reads parts from <install>\game\PMS;
+      // parts left next to the program by older versions move there
+      { const pk = 'pms-e2e-pge', inst = path.dirname(T.pmsDir(pk)); fs.rmSync(inst, { recursive: true, force: true });
+        fs.mkdirSync(path.join(inst, 'game'), { recursive: true }); fs.mkdirSync(path.join(inst, 'PMS', 'cinema'), { recursive: true }); fs.writeFileSync(path.join(inst, 'PMS', 'cinema', 'pms.json'), '{"id":"cinema","sha256":"x"}');
+        const pd = T.pmsDir(pk);
+        ok('PMS: a Premium Engine game\'s parts go where its runtime reads them (game\\PMS)', pd === path.join(inst, 'game', 'PMS'), pd);
+        ok('PMS: parts from older versions move there', fs.existsSync(path.join(pd, 'cinema', 'pms.json')) && !fs.existsSync(path.join(inst, 'PMS')));
+        await T.pmsSync(pk, m, mods, new Set(['music']), () => {});
+        ok('PMS: a part downloaded for it lands in game\\PMS', fs.existsSync(path.join(inst, 'game', 'PMS', 'music', 'pms.json')) && fs.existsSync(path.join(inst, 'game', 'PMS', 'catalog.json')));
+        fs.rmSync(inst, { recursive: true, force: true }); }
       mods = [mod('cinema', 'cinema.zip', { desc: 'فيديو' }), mod('music', 'music2.zip', { default: false })];
       // the window: install mode on the PC, then on the console (controller), its choice comes back
       for (const con of [false, true]) {
