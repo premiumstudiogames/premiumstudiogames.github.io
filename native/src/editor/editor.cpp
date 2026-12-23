@@ -532,7 +532,7 @@ void Editor::shortcuts() {
   if (ctrl && K(ImGuiKey_C)) run("copy"); if (ctrl && K(ImGuiKey_X)) run("cut"); if (ctrl && K(ImGuiKey_V)) run("paste"); if (ctrl && K(ImGuiKey_D)) run("duplicate");
   if (K(ImGuiKey_Delete)) run("delete"); if (K(ImGuiKey_F2)) run("rename"); if (K(ImGuiKey_End)) run("snapFloor");
   if (ctrl && K(ImGuiKey_H)) run("showAll"); else if (!ctrl && K(ImGuiKey_H)) run("hide");
-  if (K(ImGuiKey_Escape)) run("deselect"); if (K(ImGuiKey_Home)) run("frameAll");
+  if (K(ImGuiKey_Home)) run("frameAll");   // (Escape opens and closes the main menu; Unselect All is in Edit)
   if (!flying && !ctrl && !alt) {
     if (K(ImGuiKey_F)) run("focus"); if (K(ImGuiKey_G)) run("toggleIcons"); if (K(ImGuiKey_P)) showNav = !showNav;
     if (K(ImGuiKey_W)) gizmoOp = 0; if (K(ImGuiKey_E)) gizmoOp = 1; if (K(ImGuiKey_R)) gizmoOp = 2;
@@ -620,6 +620,24 @@ void Editor::frame() {
   }
   if (!shotFile.empty()) { ImGui::Render(); int w, h; SDL_GL_GetDrawableSize(win.win, &w, &h); glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); saveScreenshotBMP(shotFile, w, h); shotFile.clear(); SDL_GL_SwapWindow(win.win); return; }
+  if (homeGrab_) {   // the main menu opens: this frame is drawn without it, kept, blurred, and shown behind it from the next frame on
+    homeGrab_ = false; ImGui::Render(); int w, h; SDL_GL_GetDrawableSize(win.win, &w, &h); glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h);
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    if (w > 0 && h > 0) { std::vector<unsigned char> px((size_t)w * h * 4); glPixelStorei(GL_PACK_ALIGNMENT, 1); glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+      const int f = 4, sw = std::max(1, w / f), sh = std::max(1, h / f); std::vector<float> a((size_t)sw * sh * 3), b(a.size());
+      for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) { float r = 0, g = 0, bl = 0; int n = 0;   // smaller first
+        for (int yy = y * f; yy < std::min(h, y * f + f); yy++) for (int xx = x * f; xx < std::min(w, x * f + f); xx++) { const unsigned char* q = &px[((size_t)yy * w + xx) * 4]; r += q[0]; g += q[1]; bl += q[2]; n++; }
+        float* o = &a[((size_t)y * sw + x) * 3]; o[0] = r / n; o[1] = g / n; o[2] = bl / n; }
+      const int R = 2;   // then a box blur, three times each way (close to a Gaussian)
+      for (int pass = 0; pass < 3; pass++) {
+        for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) for (int c = 0; c < 3; c++) { float t = 0; int n = 0; for (int k = -R; k <= R; k++) { int xx = std::clamp(x + k, 0, sw - 1); t += a[((size_t)y * sw + xx) * 3 + c]; n++; } b[((size_t)y * sw + x) * 3 + c] = t / n; }
+        for (int y = 0; y < sh; y++) for (int x = 0; x < sw; x++) for (int c = 0; c < 3; c++) { float t = 0; int n = 0; for (int k = -R; k <= R; k++) { int yy = std::clamp(y + k, 0, sh - 1); t += b[((size_t)yy * sw + x) * 3 + c]; n++; } a[((size_t)y * sw + x) * 3 + c] = t / n; } }
+      std::vector<unsigned char> o(a.size()); for (size_t i = 0; i < a.size(); i++) o[i] = (unsigned char)std::clamp(a[i], 0.f, 255.f);
+      if (!homeBlur_) glGenTextures(1, &homeBlur_); glBindTexture(GL_TEXTURE_2D, homeBlur_); glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, sw, sh, 0, GL_RGB, GL_UNSIGNED_BYTE, o.data());
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glBindTexture(GL_TEXTURE_2D, 0); }
+    SDL_GL_SwapWindow(win.win); return; }
   { PGE_PROF("Editor: Draw UI + Present"); endFrame(win); }
 }
 

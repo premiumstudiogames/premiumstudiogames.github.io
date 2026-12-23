@@ -87,7 +87,8 @@ bool Editor::consoleEvent(const SDL_Event& e) {
     if (b == SDL_CONTROLLER_BUTTON_Y && down) { io.AddKeyEvent(ImGuiMod_Alt, true); io.AddMouseButtonEvent(0, true); io.AddMouseButtonEvent(0, false); keyUps_.push_back(ImGuiMod_Alt); return true; }   // Y = Alt+click (break a pin's wires)
   }
   if (down && b == SDL_CONTROLLER_BUTTON_BACK && hasProject) { play(); return true; }
-  if (down && b == SDL_CONTROLLER_BUTTON_START && hasProject) { if (save()) notify("Saved"); return true; }
+  if (down && b == SDL_CONTROLLER_BUTTON_START && !homeOff) { wHome = !wHome; return true; }   // Options / Menu: the main menu, open or closed
+  if (down && b == SDL_CONTROLLER_BUTTON_B && wHome && !homeOff && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) { wHome = false; return true; }   // B closes it
   return false;   // the rest drives the menus (Dear ImGui reads the controller itself)
 }
 
@@ -186,7 +187,7 @@ void Editor::drawConsole() {
     pill({x, y}, "B", "Back to menus"); return; }
   x = pill({x, y}, "A", "Select"); x = pill({x, y}, "B", "Back"); x = pill({x, y}, "X", "Menus (hold: windows)"); x = pill({x, y}, "Y", "Type");
   x = pill({x, y}, "R3", "Pointer");
-  if (hasProject) { x = pill({x, y}, "LT", "Fly camera"); x = pill({x, y}, "RT", "Move selected"); x = pill({x, y}, "View", "Play"); x = pill({x, y}, "Menu", "Save"); }
+  if (hasProject) { x = pill({x, y}, "LT", "Fly camera"); x = pill({x, y}, "RT", "Move selected"); x = pill({x, y}, "View", "Play"); x = pill({x, y}, "Menu", "Main menu"); }
   pill({x, y}, "Home", "Premium Games");
 }
 }

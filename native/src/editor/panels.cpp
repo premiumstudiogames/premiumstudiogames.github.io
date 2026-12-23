@@ -53,7 +53,7 @@ static void section(const char* t) { ImGui::Spacing(); ImGui::TextDisabled("%s",
 /* ------------------------------------------------------------------ menu bar (Unreal order) */
 void Editor::drawMenuBar() {
   if (!ImGui::BeginMainMenuBar()) return;
-  if (ImGui::Button("=  PE")) wHome = !wHome; if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", edTr("Main Menu (F10)")); ImGui::Spacing();
+  if (ImGui::Button("=  PE")) wHome = !wHome; if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", edTr("Main Menu (Esc)")); ImGui::Spacing();
   Actor* s = actor(sel);
   if (ImGui::BeginMenu(edTr("File"))) {
     section("OPEN"); if (item("New Level...", "Ctrl+N")) run("newLevel"); if (item("Open Level...", "Ctrl+O")) run("openLevel");
