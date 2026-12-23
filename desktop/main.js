@@ -1410,7 +1410,15 @@ function prepareUpdate(id, m, j) {
    On the console the same window works with the controller. */
 const pmsBad = x => !x || typeof x !== 'object' || !/^[a-z0-9-]{1,32}$/.test(x.id || '') || !x.file || /[\\/]|\.\./.test(x.file) || !/^[0-9a-f]{64}$/.test(x.sha256 || '') || (x.url && !/^https:\/\//.test(x.url));
 const pmsOf = pick => (Array.isArray(pick && pick.pms) ? pick.pms : []).filter(x => !pmsBad(x));
-const pmsDir = key => path.join(gameDir(key), 'PMS');
+// where the game reads its parts: the runtime looks in <its game folder>\PMS, and a Premium Engine game's files are in
+// <install>\game (next to its program). Parts put next to the program by 0.0.66 and before are moved there once.
+const pmsIn = dir => fs.existsSync(path.join(dir, 'game')) ? path.join(dir, 'game', 'PMS') : path.join(dir, 'PMS');
+function pmsDir(key) { const d = gameDir(key), want = pmsIn(d), old = path.join(d, 'PMS');
+  if (want !== old && fs.existsSync(old)) { try {
+    if (!fs.existsSync(want)) fs.renameSync(old, want);
+    else { for (const n of fs.readdirSync(old)) { const t = path.join(want, n); if (!fs.existsSync(t)) fs.renameSync(path.join(old, n), t); } fs.rmSync(old, { recursive: true, force: true }); }
+  } catch (e) {} }
+  return want; }
 function pmsHave(key) { const out = {}; let ds = []; try { ds = fs.readdirSync(pmsDir(key), { withFileTypes: true }); } catch (e) {}
   for (const d of ds) if (d.isDirectory() && /^[a-z0-9-]{1,32}$/.test(d.name)) { try { out[d.name] = JSON.parse(fs.readFileSync(path.join(pmsDir(key), d.name, 'pms.json'), 'utf8')).sha256 || ''; } catch (e) {} }
   return out; }
@@ -1619,7 +1627,7 @@ async function install(id, opts) {
       const old = pgeProcs.get(id); if (old) await stopGame(id).catch(() => {});
       await stopPgeServer(info.game);   // a server of this game running in the background holds its files: it saves and stops first
       // PMS: the parts already in stay through the new version (only the ones that changed come again)
-      const oldPms = pmsDir(id); if (fs.existsSync(oldPms) && !fs.existsSync(path.join(stage, 'PMS'))) await fsp.rename(oldPms, path.join(stage, 'PMS')).catch(() => {});
+      const oldPms = pmsDir(id), newPms = pmsIn(stage); if (fs.existsSync(oldPms) && !fs.existsSync(newPms)) { await fsp.mkdir(path.dirname(newPms), { recursive: true }).catch(() => {}); await fsp.rename(oldPms, newPms).catch(() => {}); }
       await swapDir(stage, gameDir(id)); stage = null;
       entry = pick.exe;
       const mods = pmsOf(pick);
@@ -1911,6 +1919,8 @@ let engWatch = null;
 function watchProjects() { if (engWatch) return; try { fs.mkdirSync(PROJECTS_DIR(false), { recursive: true }); let t = null;
   engWatch = fs.watch(PROJECTS_DIR(false), { recursive: true }, () => { clearTimeout(t); t = setTimeout(engineChanged, 600); }); } catch (e) {} }
 app.whenReady().then(watchProjects);
+// parts of Premium Engine games from 0.0.66 and before: to where the game reads them
+app.whenReady().then(() => { try { for (const [k, v] of Object.entries(readReg())) if (v && v.type === 'pge') pmsDir(k); } catch (e) {} });
 
 // free / total space of the drive the games are installed on (console mode: "تخزين الجهاز")
 ipcMain.handle('ps:disk', guard(async () => {
