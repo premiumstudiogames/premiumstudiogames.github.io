@@ -64,7 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, arch: arm64 }    # Apple Silicon
+          - { runner: macos-14, arch: arm64 }    # Apple Silicon (macos-15 arm64 machines are often not available on GitHub)
           - { runner: macos-15-intel, arch: x86_64 }   # Intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
@@ -104,7 +104,7 @@ jobs:
 
   macos-universal:   # one program for both kinds of Mac
     needs: macos
-    runs-on: macos-15
+    runs-on: macos-14
     steps:
       - uses: actions/download-artifact@v4
         with:
