@@ -1427,7 +1427,11 @@ async function pmsSync(key, m, mods, want, tick, live) {
   const dir = pmsDir(key); await fsp.mkdir(dir, { recursive: true }); const have = pmsHave(key);
   for (const x of mods) {
     const on = x.required || want.has(x.id), d = path.join(dir, x.id);
-    if (!on) { if (fs.existsSync(d)) { if (live) { const l = pmsLater.get(key) || new Set(); l.add(x.id); pmsLater.set(key, l); } else await fsp.rm(d, { recursive: true, force: true, maxRetries: 10 }); } continue; }
+    if (!on) { if (fs.existsSync(d)) {   // gone at once, the game running or not (it reads its parts' files only when it needs them); only a file it holds open waits for it to close
+        let ok = true; try { await fsp.rename(d, d + '.del'); } catch (e) { ok = false; }
+        if (ok) { await fsp.rm(d + '.del', { recursive: true, force: true, maxRetries: 10 }).catch(() => { const l = pmsLater.get(key) || new Set(); l.add(x.id + '.del'); pmsLater.set(key, l); }); if (live) pmsProgress(key, { id: x.id, state: 'removed' }); }
+        else if (live) { const l = pmsLater.get(key) || new Set(); l.add(x.id); pmsLater.set(key, l); pmsProgress(key, { id: x.id, state: 'remove-later' }); }
+        else await fsp.rm(d, { recursive: true, force: true, maxRetries: 10 }); } continue; }
     if (pmsLater.has(key)) pmsLater.get(key).delete(x.id);
     if (have[x.id] === x.sha256 && fs.existsSync(path.join(d, 'pms.json'))) continue;
     const tmpZip = path.join(app.getPath('temp'), `ps-${key}-pms-${x.id}-${Date.now()}.zip`), stg = d + '.tmp';

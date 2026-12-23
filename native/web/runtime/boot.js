@@ -211,7 +211,7 @@ for (const f of [['', 'Roboto-Medium.ttf'], ['', 'NotoSansArabic-Medium.ttf'], [
 if (!SYS) for (const p of ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf']) if (fs.existsSync(p)) N.fontLoad('', 400, false, p);
 // ---- PMS for the game's code: window.PMS.has('music'), .list() (every part: id, name, size, installed), .request(id) opens
 // Premium Games' PMS window on that part (to install it); the game starts again with it once it's in
-{ const store = meta.store || meta.id || '', con = process.env.PREMIUM_CONSOLE === '1';
+{ const store = meta.store || meta.id || '', con = process.env.PREMIUM_CONSOLE === '1' || /[\\/]CONSOLE[\\/]games[\\/]/i.test(GAME + path.sep);   // the console's copy is the console's, however it was started
   const list = () => { const ids = new Set(PMS.installed); const seen = new Set(); const out = PMS.catalog.map(m => { seen.add(m.id); return { id: m.id, name: String(m.name || m.id), desc: String(m.desc || ''), size: +m.size || 0, required: !!m.required, installed: ids.has(m.id) }; });
     for (const id of ids) if (!seen.has(id)) out.push({ id, name: id, desc: '', size: 0, required: false, installed: true }); return out; };
   const open = (id, how) => { if (!store || process.platform !== 'win32') return false; try { require('child_process').spawn('explorer.exe', ['premiumstudio://pms/' + encodeURIComponent(store + (con ? '--console' : '')) + (id ? '/' + encodeURIComponent(String(id)) + (how ? '/' + how : '') : '')], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return true; } catch (e) { return false; } };
