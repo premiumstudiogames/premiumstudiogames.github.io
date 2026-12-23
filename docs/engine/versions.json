@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "00.23.05",
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/engine-00.23.05/PremiumEngine-00.23.05-Windows.zip",
+      "sha256": "a025c9982860a4c35325c5053e2404a3376ef6b36c2779907f275858a0fd8c8c",
+      "size": 36227170,
+      "at": "2026-12-23T18:17:20.963Z"
+    },
+    {
       "version": "00.23.04",
       "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/engine-00.23.04/PremiumEngine-00.23.04-Windows.zip",
       "sha256": "44d16e6d3827e9fb992540e6d439a9dfbdce298b4a175f9b7451662415d3adda",
@@ -218,5 +225,5 @@
       "at": "2026-11-15T22:56:00Z"
     }
   ],
-  "latest": "00.23.04"
+  "latest": "00.23.05"
 }
