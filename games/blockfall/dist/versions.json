@@ -2,6 +2,57 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.43",
+   "engine": "00.20.13",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "5f725f8cfac861b0b5d42e506becc3ed498c54518daf586430031285fcb15a2d",
+   "size": 43685694,
+   "pms": [
+    {
+     "id": "story-01",
+     "name": "BLOCK STORY MODE · PART 1 · الحرب الأخيرة",
+     "desc": "الجزء الأول: قصة كاملة بفصولها الخمسة",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-PMS-story-01.zip",
+     "sha256": "1e13e35d4dee4a56ca96d2dee5cc9ba2fb0d6d26c1d6153344ca0322f6e36341",
+     "size": 52051913,
+     "unpacked": 56751063,
+     "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.43/BLOCKI-PMS-story-01.zip"
+    },
+    {
+     "id": "story-02",
+     "name": "BLOCK STORY MODE · PART 2 · الشتاء النووي",
+     "desc": "الجزء الثاني: قصة كاملة بفصولها الخمسة",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-PMS-story-02.zip",
+     "sha256": "17af3f32715788c195e9ae18f7476827472b59201d079972360ac11764ac2660",
+     "size": 2948,
+     "unpacked": 8482,
+     "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.43/BLOCKI-PMS-story-02.zip"
+    },
+    {
+     "id": "world",
+     "name": "طور اللعب · العالم المفتوح",
+     "desc": "عوالمك، اللعب عبر الشبكة، والأرض الحقيقية كاملة.",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-PMS-world.zip",
+     "sha256": "3e040d5f1331d89f9a58ad8e05f7138c969f05143a84dfa144e7b4487bd72293",
+     "size": 116626,
+     "unpacked": 173191,
+     "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.43/BLOCKI-PMS-world.zip"
+    }
+   ],
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.43/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-23",
+   "notes": []
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.42",
    "engine": "00.20.13",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
