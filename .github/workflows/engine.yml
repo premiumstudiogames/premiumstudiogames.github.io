@@ -64,8 +64,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-14, arch: arm64 }    # Apple Silicon (macos-15 arm64 machines are often not available on GitHub)
-          - { runner: macos-15-intel, arch: x86_64 }   # Intel
+          # both on the Intel machines: GitHub's Apple Silicon machines are often not available (the job waits, then is cancelled),
+          # so the Apple Silicon program is built there for arm64 (Xcode builds for both); the tests run on the Intel one
+          - { runner: macos-15-intel, arch: arm64, test: false }   # Apple Silicon
+          - { runner: macos-15-intel, arch: x86_64, test: true }   # Intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     steps:
@@ -77,8 +79,10 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
       - name: Engine tests
+        if: matrix.test
         run: build/PremiumEngineTests
       - name: A game played by the player program (Third Person template, walks forward)
+        if: matrix.test
         timeout-minutes: 20
         run: |
           mkdir -p st && build/PremiumEngineTests --write-template ThirdPerson "$PWD/st/game.pge.json"
@@ -104,7 +108,7 @@ jobs:
 
   macos-universal:   # one program for both kinds of Mac
     needs: macos
-    runs-on: macos-14
+    runs-on: macos-15-intel
     steps:
       - uses: actions/download-artifact@v4
         with:
