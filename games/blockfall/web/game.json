@@ -46,7 +46,7 @@
  "pms": [
   {
    "id": "story-01",
-   "name": "BLOCK STORY MODE · PART 1 · الحرب الأخيرة",
+   "name": "BLOCK STORY MODE 1",
    "desc": "الجزء الأول: قصة كاملة بفصولها الخمسة",
    "files": [
     "play/game/story/part-01.js",
@@ -56,7 +56,7 @@
   },
   {
    "id": "story-02",
-   "name": "BLOCK STORY MODE · PART 2 · الشتاء النووي",
+   "name": "BLOCK STORY MODE 2",
    "desc": "الجزء الثاني: قصة كاملة بفصولها الخمسة",
    "files": [
     "play/game/story/part-02.js"

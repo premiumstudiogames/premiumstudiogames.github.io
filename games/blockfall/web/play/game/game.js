@@ -4945,7 +4945,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.43';
+const NET_VER='00.01.44';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -11374,7 +11374,7 @@ const CHAPTERS=CH_META.map((m,i)=>({n:i+1,part:Math.floor(i/CH_PER)+1,idx:i%CH_P
 const SPARTS=PART_META.map((m,i)=>({n:i+1,roman:ROMAN[i],title:m[0],years:m[1],blurb:m[2],art:m[3],mus:m[4],chapters:CHAPTERS.slice(i*CH_PER,(i+1)*CH_PER),get ready(){ return this.chapters.every(c=>c.ready); }}));
 CHAPTERS.forEach(c=>{ c.roman=ROMAN[c.part-1]; });
 const ORD_AR=['الأول','الثاني','الثالث','الرابع','الخامس'];
-const chName=c=>'PART '+c.roman+' · الفصل '+ORD_AR[c.idx-1];
+const chName=c=>'BLOCK STORY MODE '+c.part+' · الفصل '+ORD_AR[c.idx-1];   // the parts' names are fixed: BLOCK STORY MODE 1, 2, …
 window.BF_STORY_PARTS=window.BF_STORY_PARTS||{};
 const stPartId=n=>'story-'+String(n).padStart(2,'0');
 // a part's file is read here, where its steps can use the game's functions
@@ -11420,9 +11420,10 @@ function stBegin(s){ const ch=stCh(), st=ch.steps[s.step]; s.cnt=0; s.acc=0; s.p
   try{ save(); }catch(e){} }
 function stNext(s){ s.step++; snd.pop&&snd.pop(); stBegin(s); }
 function stFinish(s){ const ch=s.ch; stBeacon(null); siren(false); stProgSet({['c'+ch]:1}); stUI.hidden=true;
-  if(ch>=CHAPTERS.length){ s.end=true; for(const k in ALLY) allyRemove(k); try{ save(); }catch(e){} stShowCard('BLOCK STORY MODE · النهاية','٣١ ديسمبر ٣٠١٢',['أربع عشر سنة، ثلاثة وعشرين جزء، ومية وخمسطعش فصل… وأنت بقيت للنهاية.','من الشرارة إلى البداية.','العالم الحين لك: ابنِ، انجُ، عِش.']); try{ setWeather('auto'); }catch(e){} return; }
+  // every part is a story of its own: its last chapter ends it (the next part is another story, picked from the list)
+  if(ch>=CHAPTERS.length||CHAPTERS[ch].part!==CHAPTERS[ch-1].part){ const c0=CHAPTERS[ch-1]; s.end=true; for(const k in ALLY) allyRemove(k); try{ save(); }catch(e){} stShowCard('انتهى BLOCK STORY MODE '+c0.part,'خلصت قصة هذا الجزء',['خلصت الفصول الخمسة كلها.','تقدر تلعب أي جزء ثاني من قائمة BLOCK STORY MODE.','العالم الحين لك: ابنِ، انجُ، عِش.']); try{ setWeather('auto'); }catch(e){} return; }
   const cur=CHAPTERS[ch-1], nx=CHAPTERS[ch];
-  stShowCard('انتهى '+chName(cur),cur.title,[(nx.part!==cur.part?'الجزء التالي: PART '+nx.roman+' · '+SPARTS[nx.part-1].title+' — ':'التالي: ')+chName(nx)+' · '+nx.title,nx.blurb],()=>{ for(const k in ALLY) allyRemove(k);
+  stShowCard('انتهى '+chName(cur),cur.title,['التالي: '+chName(nx)+' · '+nx.title,nx.blurb],()=>{ for(const k in ALLY) allyRemove(k);
     // the next part not downloaded yet: it downloads now, the game stays, and it starts the moment it's in
     if(!nx.ready&&window.__pmsGate) window.__pmsGate.open(stPartId(nx.part),()=>stChapterInit(s,ch+1)); else stChapterInit(s,ch+1); }); }
 function stChapterInit(s,n){ const ch=CHAPTERS[n-1]; s.ch=n; s.step=0; s.d0=worldDay(); s.ox=P.x; s.oz=P.z; s.sites={};
@@ -11512,7 +11513,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
 // isn't downloaded yet: a panel offers it, Premium Games downloads it while the game stays open, and the moment it's in, the
 // mode opens (no restart, like Halo MCC). On the site, or a build without parts, everything is there.
 { const MODES={ world:{ name:'طور اللعب · العالم المفتوح', btns:['mPlay','mNet'], desc:'عوالمك، اللعب عبر الشبكة، والأرض الحقيقية كاملة.' } };
-  SPARTS.forEach(P=>{ MODES[stPartId(P.n)]={ name:'BLOCK STORY MODE · PART '+P.roman+' · '+P.title, btns:[], desc:P.blurb+' · خمسة فصول' }; });
+  SPARTS.forEach(P=>{ MODES[stPartId(P.n)]={ name:'BLOCK STORY MODE '+P.n, btns:[], desc:P.blurb+' · خمسة فصول' }; });
   const part=id=>{ try{ return window.PMS?window.PMS.list().find(x=>x.id===id):null; }catch(e){ return null; } };
   const have=id=>{ const sm=/^story-(\d+)$/.exec(id); if(sm) return !!(SPARTS[+sm[1]-1]||{}).ready; const m=part(id); return !m||!!m.installed||window.PMS.has(id); };
   const mb=b=>b>=1e9?(b/1e9).toFixed(1)+' جيجا':Math.max(1,Math.round(b/1e6))+' ميجا';
@@ -11658,7 +11659,7 @@ function stNext(pi){ const P=SPARTS[pi], pr=stProg(); return P.chapters.find(c=>
 function stCardHTML(i){ const ps=stPartState(i), P=ps.P, dl=STDL.n===P.n;
   const btn=!ps.has?(dl?'يتحمّل…':'تحميل'):'لعب';
   const stat=!ps.has?'الجزء كامل بفصوله الخمسة':ps.done===CH_PER?'✓ خلصته':ps.done?`${ar(ps.done)} من ${ar(CH_PER)} فصول`:'جاهز';
-  return `<div class="art"></div><div class="ng"></div><div class="nm"><b>BLOCK STORY MODE</b><i>${P.title}</i></div><small class="yr" dir="ltr">${P.years.replace('–',' – ')}</small>
+  return `<div class="art"></div><div class="ng"></div><div class="nm"><i class="pn" dir="ltr">BLOCK STORY MODE ${P.n}</i></div><small class="yr" dir="ltr">${P.years.replace('–',' – ')}</small>
     <p class="bl">${P.blurb}</p><div class="stt">${stat}</div><div class="psz">الحجم: <bdi dir="ltr">${ps.size?stMB(ps.size):'—'}</bdi></div><div class="bar"${dl?'':' hidden'}><i></i></div><div class="msg">${dl?STDL.msg:''}</div>
     <button class="btn stBtn ${ps.has?'play':'pri'}" data-a="go">${btn}</button>`; }
 // an empty place in the list (100 places, the parts in the first ones): no picture, no name; its button is there but grey
@@ -11684,7 +11685,7 @@ function stCardFill(d,i){ const ps=stPartState(i); d.className='bp'+(i===stSel?'
 function stMark(){ const R=$('#storyRow'); if(!R) return; if(stPage()!==stPageShown){ stRenderList(); return; }
   [...R.children].forEach(d=>d.classList.toggle('sel',+d.dataset.i===stSel)); if(stSel<SPARTS.length) stMusic.play(stSel); }
 function stTurn(dir){ const pg=Math.max(0,Math.min(stPages()-1,stPage()+dir)); stSel=Math.min(ST_SLOTS-1,pg*ST_PAGE+(stSel%ST_PAGE)); stMark(); }
-function stPlayPart(i){ if(i>=SPARTS.length) return; const ps=stPartState(i); if(!ps.has){ stDownload(i+1); return; } if(!ps.open){ toast('🔒 خلّص PART '+ROMAN[i-1]+' أول'); return; } stGo(stNext(i).n-1); }
+function stPlayPart(i){ if(i>=SPARTS.length) return; const ps=stPartState(i); if(!ps.has){ stDownload(i+1); return; } if(!ps.open){ toast('🔒 خلّص BLOCK STORY MODE '+i+' أول'); return; } stGo(stNext(i).n-1); }
 // the whole part, now: Premium Games downloads it while the game stays open; the moment it's there its chapters load
 function stDownload(n){ const id=stPartId(n), P=SPARTS[n-1]; if(P.ready) return;
   if(!window.PMS){ storyLoad([n]); return; }
@@ -11694,7 +11695,7 @@ function stDownload(n){ const id=stPartId(n), P=SPARTS[n-1]; if(P.ready) return;
   else STDL.msg='Premium Games يبدأ التحميل…';
   stRenderList(); }
 setInterval(()=>{ if(!STDL.n) return; const n=STDL.n, P=SPARTS[n-1], id=stPartId(n), R=$('#storyRow'), d=R&&R.querySelector(`.bp[data-i="${n-1}"]:not(.none)`);
-  if(P.ready){ STDL.n=0; toast('✓ BLOCK STORY MODE · PART '+ROMAN[n-1]+' جاهز'); if(R&&!$('#pStory').hidden) stRenderList(); return; }
+  if(P.ready){ STDL.n=0; toast('✓ BLOCK STORY MODE '+n+' جاهز'); if(R&&!$('#pStory').hidden) stRenderList(); return; }
   if(window.PMS&&PMS.has(id)){ STDL.msg='يجهّز الفصول…'; if(Date.now()-STDL.lt>1500){ STDL.lt=Date.now(); storyLoad([n]); } }
   else { const pr=window.PMS&&PMS.progress&&PMS.progress(); if(pr&&pr.id===id&&pr.at>=STDL.t-2000){ if(pr.state==='download') STDL.msg='يتحمّل… '+stMB(pr.received||0)+(pr.total?' من '+stMB(pr.total):''); else if(pr.state==='error'){ STDL.msg='ما اكتمل: '+(pr.error||'جرّب مرة ثانية'); STDL.n=0; if(d) stCardFill(d,n-1); return; } if(d&&pr.total){ const b=d.querySelector('.bar i'); if(b) b.style.width=Math.min(100,(pr.received||0)/pr.total*100)+'%'; } }
     else if(Date.now()-STDL.t>60000){ STDL.msg='Premium Games ما رد. تأكد إنه شغّال وجرّب مرة ثانية'; STDL.n=0; if(d) stCardFill(d,n-1); return; } }
@@ -18984,7 +18985,7 @@ const owHave=()=>{ try{ return !window.__pmsGate||window.__pmsGate.have('world')
 #pStory .bp .tag{position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:#1b2129;border:2px solid #4a5668;border-radius:4px;padding:1px 10px;font:700 12px var(--mono,monospace);color:#cfd7e2;white-space:nowrap;direction:rtl}
 #pStory .bp .art{border:3px solid #10151c!important;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px rgba(140,160,185,.35)}
 #pStory .bp .ng{display:none!important}
-#pStory .bp .nm{justify-content:center!important;direction:rtl!important}#pStory .bp .nm b{display:none}#pStory .bp .nm i{font:900 22px var(--display,inherit)!important;color:#fff!important}
+#pStory .bp .nm{justify-content:center!important;direction:rtl!important}#pStory .bp .nm b{display:none}#pStory .bp .nm i{font:900 22px var(--display,inherit)!important;color:#fff!important}#pStory .bp .nm i.pn{font:900 14px 'Pixelify Sans',var(--display,inherit)!important;letter-spacing:0;white-space:nowrap;max-width:100%}
 #pStory .bp .yr{text-align:center!important;color:#aab4c2;opacity:1!important;font-size:14px!important}
 #pStory .bp .bl{text-align:center;color:#e7ecf2;font-size:13.5px!important;-webkit-line-clamp:4!important;min-height:76px!important}
 #pStory .bp .stt{color:#b8c2cf!important;font-size:12.5px}
