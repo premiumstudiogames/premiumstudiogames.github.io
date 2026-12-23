@@ -626,32 +626,64 @@ void Editor::drawHomeMenu() {
   // on the left, the full height: wide buttons, room for every choice
   const float W = std::clamp(vp->Size.x * .34f, 460 * s, 640 * s); ImGui::SetNextWindowPos(vp->Pos); ImGui::SetNextWindowSize({W, vp->Size.y - (console ? 96 * s : 0)});   // (above the controller's hints)
   ImGui::SetNextWindowFocus();
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {34 * s, 30 * s}); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {10 * s, 12 * s}); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8 * s); ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {14 * s, 9 * s});
-  ImGui::Begin("##home", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking);
-  ImGui::SetWindowFontScale(1.35f); ImGui::TextColored(ImVec4(0.0f, 0.55f, 1.0f, 1), "PREMIUM ENGINE 1"); ImGui::SetWindowFontScale(1.15f); ImGui::TextDisabled("%s", (P.name + (dirty ? " *" : "")).c_str());
+  // the look (from the design): a dark slate panel, gold title, bevelled slate buttons, green for what's on, a red Exit
+  auto C = [](int hex, float a = 1.f) { return ImVec4(((hex >> 16) & 255) / 255.f, ((hex >> 8) & 255) / 255.f, (hex & 255) / 255.f, a); };
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {34 * s, 30 * s}); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {12 * s, 12 * s}); ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5 * s); ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {14 * s, 9 * s}); ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.5f * s); ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.5f * s); ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 14 * s);
+  const int nCol = 14;
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, C(0x1a242c, 0)); ImGui::PushStyleColor(ImGuiCol_Border, C(0x46535e)); ImGui::PushStyleColor(ImGuiCol_Button, C(0x2b3640)); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, C(0x36434e));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, C(0x40505d)); ImGui::PushStyleColor(ImGuiCol_FrameBg, C(0x11181d)); ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, C(0x18212a)); ImGui::PushStyleColor(ImGuiCol_FrameBgActive, C(0x1d2832));
+  ImGui::PushStyleColor(ImGuiCol_CheckMark, C(0x3fc46c)); ImGui::PushStyleColor(ImGuiCol_SliderGrab, C(0x35b866)); ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, C(0x4fd37f)); ImGui::PushStyleColor(ImGuiCol_Separator, C(0x3a4650));
+  ImGui::PushStyleColor(ImGuiCol_Text, C(0xeef2f5)); ImGui::PushStyleColor(ImGuiCol_TextDisabled, C(0xa3aeb8));
+  ImGui::Begin("##home", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking);
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  { ImVec2 p0 = ImGui::GetWindowPos(), p1 = {p0.x + ImGui::GetWindowWidth(), p0.y + ImGui::GetWindowHeight()};   // the panel: slate, lighter at the top
+    ImU32 t = ImGui::GetColorU32(C(0x25313b)), m = ImGui::GetColorU32(C(0x1c262e)), b = ImGui::GetColorU32(C(0x161e25));
+    float my = p0.y + (p1.y - p0.y) * .45f; dl->AddRectFilledMultiColor(p0, {p1.x, my}, t, t, m, m); dl->AddRectFilledMultiColor({p0.x, my}, p1, m, m, b, b);
+    dl->AddRectFilledMultiColor(p0, {p0.x + (p1.x - p0.x) * .6f, p0.y + (p1.y - p0.y) * .35f}, ImGui::GetColorU32(C(0xffffff, .03f)), 0, 0, 0); }
+  // a button's bevel: a light edge on top, a shadow under it
+  auto bevel = [&](ImU32 glow = 0) { ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax(); float r = 5 * s;
+    if (glow) for (int i = 4; i >= 1; i--) dl->AddRect({a.x - i * 2 * s, a.y - i * 2 * s}, {b.x + i * 2 * s, b.y + i * 2 * s}, (glow & 0x00ffffff) | ((ImU32)(18 * (5 - i)) << 24), r + i * 2 * s, 0, 2 * s);
+    dl->AddLine({a.x + r, a.y + 1.5f * s}, {b.x - r, a.y + 1.5f * s}, ImGui::GetColorU32(C(0xffffff, .10f)), 1.2f * s);
+    dl->AddLine({a.x + r * .5f, b.y + 1.5f * s}, {b.x - r * .5f, b.y + 1.5f * s}, ImGui::GetColorU32(C(0x000000, .45f)), 2.5f * s); };
+  ImGui::SetWindowFontScale(1.35f); ImGui::TextColored(C(0xf2c53d), "PREMIUM ENGINE 1"); ImGui::SetWindowFontScale(1.15f); ImGui::TextDisabled("%s", (P.name + (dirty ? " *" : "")).c_str());
   ImGui::Separator();
-  const float bw = W - 68 * s, bh = std::clamp((vp->Size.y - 600 * s) / 9.f, 34 * s, 52 * s); bool close = false;
-  auto big = [&](const char* en) { return ImGui::Button(edTr(en), {bw, bh}); };
+  const float bw = W - 68 * s, bh = std::clamp((vp->Size.y - 600 * s) / 9.f, 34 * s, 52 * s), hw = (bw - 12 * s) / 2; bool close = false;
+  auto big = [&](const char* en) { bool r = ImGui::Button(edTr(en), {bw, bh}); bevel(); return r; };
+  auto half = [&](const char* en) { bool r = ImGui::Button(edTr(en), {hw, bh}); bevel(); return r; };
   if (big("Continue")) close = true;
   if (big("Save All")) { run("saveAll"); notify(edTr("Saved")); }
-  if (ImGui::Button(edTr("Open Project..."), {(bw - 10 * s) / 2, bh})) { run("openProject"); close = true; } ImGui::SameLine(); if (ImGui::Button(edTr("New Project..."), {(bw - 10 * s) / 2, bh})) { run("newProject"); close = true; }
-  if (ImGui::Button(edTr("Settings"), {(bw - 10 * s) / 2, bh})) { run("prefs"); close = true; } ImGui::SameLine(); if (ImGui::Button(edTr("Project Settings..."), {(bw - 10 * s) / 2, bh})) { run("projectSettings"); close = true; }
-  // language and text size
+  if (half("Open Project...")) { run("openProject"); close = true; } ImGui::SameLine(); if (half("New Project...")) { run("newProject"); close = true; }
+  if (half("Settings")) { run("prefs"); close = true; } ImGui::SameLine(); if (half("Project Settings...")) { run("projectSettings"); close = true; }
+  // the language: the one in use is green
   ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Language"));
   { const char* L[] = {"English", nullptr}; static std::string ar = visualText("العربية"); L[1] = ar.c_str();
-    for (int i = 0; i < 2; i++) { if (i) ImGui::SameLine(); bool on = prefs.lang == i; if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-      if (ImGui::Button(L[i], {(bw - 10 * s) / 2, bh})) { prefs.lang = i; g_edLang = i; prefs.bpLang = i; savePrefs(); } if (on) ImGui::PopStyleColor(); } }
+    for (int i = 0; i < 2; i++) { if (i) ImGui::SameLine(); bool on = prefs.lang == i;
+      if (on) { ImGui::PushStyleColor(ImGuiCol_Button, C(0x2f9b57)); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, C(0x37ad63)); ImGui::PushStyleColor(ImGuiCol_ButtonActive, C(0x40bd6e)); ImGui::PushStyleColor(ImGuiCol_Border, C(0x5fe08e)); }
+      if (i == 1) ImGui::SetWindowFontScale(1.5f);   // the Arabic letters are small at the same size
+      bool hit = ImGui::Button(L[i], {hw, bh}); ImGui::SetWindowFontScale(1.15f); bevel(on ? ImGui::GetColorU32(C(0x3fd174)) : 0);
+      if (on) ImGui::PopStyleColor(4);
+      if (hit) { prefs.lang = i; g_edLang = i; prefs.bpLang = i; savePrefs(); } } }
   // windows: show / hide the main ones, or put them all back where they were
   ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Windows"));
   { struct Wn { const char* n; bool* on; } ws[] = {{"Outliner", &wOutliner}, {"Details", &wDetails}, {"Content Browser", &wContent}, {"Output Log", &wLog}, {"Place Actors", &wPlaceActors}, {"World Settings", &wWorld}};
-    for (int i = 0; i < 6; i++) { if (i % 2) ImGui::SameLine(bw / 2 + 34 * s); ImGui::Checkbox(edTr(ws[i].n), ws[i].on); } }
-  if (ImGui::Button(edTr("Arrange windows (default)"), {bw, bh * .8f})) { run("resetLayout"); }
-  ImGui::TextDisabled("%s", edTr("Text size")); ImGui::SetNextItemWidth(bw); if (ImGui::SliderFloat("##ts", &prefs.uiScale, .8f, 1.6f, "%.1f")) { ImGui::GetIO().FontGlobalScale = prefs.uiScale; savePrefs(); }
+    for (int i = 0; i < 6; i++) { if (i % 2) ImGui::SameLine(hw + 46 * s); ImGui::Checkbox(edTr(ws[i].n), ws[i].on); } }
+  if (ImGui::Button(edTr("Arrange windows (default)"), {bw, bh * .8f})) { run("resetLayout"); } bevel();
+  // text size: a gold bar up to the handle, the number in the middle
+  ImGui::TextDisabled("%s", edTr("Text size"));
+  { ImVec2 a = ImGui::GetCursorScreenPos(); float h = ImGui::GetFrameHeight(), pad = 16 * s, g = 14 * s, f = (prefs.uiScale - .8f) / (1.6f - .8f);
+    float gx = a.x + 1.5f * s + g * .5f + (bw - 3 * s - g) * f, cy = a.y + h * .5f, tw = ImGui::CalcTextSize("0.0").x + 24 * s, cx = a.x + bw * .5f;
+    ImU32 rail = ImGui::GetColorU32(C(0x2c3741)), gold = ImGui::GetColorU32(C(0xe9b83a)); float th = 7 * s;
+    auto seg = [&](float x0, float x1) { if (x1 - x0 < 1) return; float ga = std::min(x1, gx); if (ga > x0) dl->AddLine({x0, cy}, {ga, cy}, gold, th); if (x1 > std::max(x0, gx)) dl->AddLine({std::max(x0, gx), cy}, {x1, cy}, rail, th); };
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, C(0x11181d)); ImGui::SetNextItemWidth(bw);
+    bool ch = ImGui::SliderFloat("##ts", &prefs.uiScale, .8f, 1.6f, "%.1f"); ImGui::PopStyleColor();
+    seg(a.x + pad, cx - tw * .5f); seg(cx + tw * .5f, a.x + bw - pad);
+    if (ch) { ImGui::GetIO().FontGlobalScale = prefs.uiScale; savePrefs(); } }
   ImGui::Separator();
-  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.55f, .12f, .12f, 1)); if (big("Exit")) { run("exit"); close = true; } ImGui::PopStyleColor();
+  ImGui::PushStyleColor(ImGuiCol_Button, C(0x6c1c25)); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, C(0x82232d)); ImGui::PushStyleColor(ImGuiCol_ButtonActive, C(0x952a35)); ImGui::PushStyleColor(ImGuiCol_Border, C(0xb3343f));
+  if (big("Exit")) { run("exit"); close = true; } ImGui::PopStyleColor(4);
   ImGui::TextDisabled("%s", edTr("Close the menu: Esc, F10 or Options"));
-  ImGui::SetWindowFontScale(1.f); ImGui::End(); ImGui::PopStyleVar(5);
+  ImGui::SetWindowFontScale(1.f); ImGui::End(); ImGui::PopStyleColor(nCol); ImGui::PopStyleVar(8);
   if (close) wHome = false; }
 
 }
