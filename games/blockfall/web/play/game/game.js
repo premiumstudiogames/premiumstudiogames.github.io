@@ -4945,7 +4945,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.40';
+const NET_VER='00.01.41';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -13370,7 +13370,7 @@ function pfStand(x,z,yRef,cache){ const k=Math.round(x/PFN.S)+','+Math.round(z/P
   let r=null; const g=gAt(x,z,yRef+1.3,4.6);
   if(g!==null&&g-yRef<=1.25&&yRef-g<=3.2&&!boxHits(x-.26,g+.05,z-.26,x+.26,g+1.7,z+.26)) r=g;
   if(cache) cache.set(k,r); return r; }
-function pfFind(sx,sy,sz,tx,ty,tz,maxN){ const S=PFN.S, cache=new Map(), open=[], best=new Map();
+function pfFind(sx,sy,sz,tx,ty,tz,maxN,vault){ const S=PFN.S, cache=new Map(), open=[], best=new Map();
   const push=n=>{ open.push(n); let i=open.length-1; while(i>0){ const p=(i-1)>>1; if(open[p].f<=n.f) break; open[i]=open[p]; i=p; } open[i]=n; };
   const pop=()=>{ const top=open[0], last=open.pop(); if(open.length){ let i=0; for(;;){ const l=i*2+1, r=l+1; let m=i; const fm=()=>m===i?last.f:open[m].f; if(l<open.length&&open[l].f<fm()) m=l; if(r<open.length&&open[r].f<fm()) m=r; if(m===i) break; open[i]=open[m]; i=m; } open[i]=last; } return top; };
   const H=(x,y,z)=>{ const dx=Math.abs(x-tx), dz=Math.abs(z-tz); return (Math.max(dx,dz)+.414*Math.min(dx,dz))*1.15+Math.abs(y-ty)*.5; };
@@ -13380,16 +13380,22 @@ function pfFind(sx,sy,sz,tx,ty,tz,maxN){ const S=PFN.S, cache=new Map(), open=[]
     if(c.h<closest.h) closest=c;
     if(Math.hypot(c.x-tx,c.z-tz)<.9&&Math.abs(c.y-ty)<1.6){ closest=c; break; }
     for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){ if(!dx&&!dz) continue; const ix=c.ix+dx, iz=c.iz+dz, x=ix*S, z=iz*S;
-      const y=pfStand(x,z,c.y,cache); if(y===null) continue;
+      const y=pfStand(x,z,c.y,cache);
+      if(y===null){ if(!vault||(dx&&dz)) continue;   // the dead in ZOMBIE ROUND climb over what's up to 1.25 m high (a window's sill, a wall of one block)
+        const g0=gAt(x,z,c.y+1.3,4.6); if(g0===null||g0-c.y>1.25) continue; const top=Math.max(g0,c.y); if(boxHits(x-.2,top+.05,z-.2,x+.2,top+1.1,z+.2)) continue;
+        for(const n of [2,3]){ const ix2=c.ix+dx*n, iz2=c.iz+dz*n, x2=ix2*S, z2=iz2*S, y2=pfStand(x2,z2,top,cache); if(y2===null){ if(n===3) break; const t2=gAt(x2,z2,c.y+1.3,4.6); if(t2===null||Math.abs(t2-top)>.3||boxHits(x2-.2,t2+.05,z2-.2,x2+.2,t2+1.1,z2+.2)) break; continue; }
+          if(y2>top+.05||top-y2>3) break; const k2=ix2+','+iz2, old2=best.get(k2), g2=c.g+n*S+1.6; if(old2&&(old2.closed||old2.g<=g2)) break;
+          const nd={ix:ix2,iz:iz2,x:x2,y:y2,z:z2,g:g2,p:c,v:1}; nd.h=H(x2,y2,z2); nd.f=g2+nd.h; best.set(k2,nd); push(nd); break; }
+        continue; }
       if(dx&&dz){ const a=pfStand(c.ix*S+dx*S,c.iz*S,c.y,cache), b=pfStand(c.ix*S,c.iz*S+dz*S,c.y,cache); if(a===null||b===null||Math.abs(a-c.y)>.45||Math.abs(b-c.y)>.45) continue; }   // no cutting corners
       const up=y-c.y, step=(dx&&dz?1.414:1)*S;
       const cost=step+(up>.42?.8:0)+(-up>1.3?1.2:0)+(isWaterW(x,y+.3,z)?S*4:0);
       const k=ix+','+iz, old=best.get(k), g=c.g+cost; if(old&&(old.closed||old.g<=g)) continue;
       const nd={ix,iz,x,y,z,g,p:c}; nd.h=H(x,y,z); nd.f=g+nd.h; best.set(k,nd); push(nd); } }
   if(closest===start) return null;
-  const path=[]; for(let q=closest;q&&q!==start;q=q.p) path.push({x:q.x,y:q.y,z:q.z}); path.reverse();
+  const path=[]; for(let q=closest;q&&q!==start;q=q.p) path.push(q.v?{x:q.x,y:q.y,z:q.z,v:1,fx:q.p.x,fz:q.p.z}:{x:q.x,y:q.y,z:q.z}); path.reverse();
   // drop points that lie on a straight, flat line
-  const out=[]; for(let i=0;i<path.length;i++){ const a=out[out.length-1], b=path[i], c2=path[i+1]; if(a&&c2&&Math.abs(a.y-b.y)<.1&&Math.abs(c2.y-b.y)<.1&&Math.abs((b.x-a.x)*(c2.z-b.z)-(b.z-a.z)*(c2.x-b.x))<1e-6) continue; out.push(b); }
+  const out=[]; for(let i=0;i<path.length;i++){ const a=out[out.length-1], b=path[i], c2=path[i+1]; if(a&&c2&&!b.v&&!c2.v&&Math.abs(a.y-b.y)<.1&&Math.abs(c2.y-b.y)<.1&&Math.abs((b.x-a.x)*(c2.z-b.z)-(b.z-a.z)*(c2.x-b.x))<1e-6) continue; out.push(b); }
   return out; }
 // where a creature should head right now to reach (tx,ty,tz): the next point on its path, or the target itself when
 // the way is clear. Paths are refreshed when they get old, when the target moves away from their end, or when stuck.
@@ -13399,7 +13405,7 @@ function pfSteer(m,tx,ty,tz){ const d=Math.hypot(tx-m.x,tz-m.z), dy=ty-m.y; cons
   if(d<2.2&&Math.abs(dy)<1&&st.stuck<.5){ st.path=null; return {x:tx,z:tz}; }
   const end=st.path&&st.path[st.path.length-1], drift=end?Math.hypot(end.x-tx,end.z-tz):99;
   if((!st.path||st.t<=0||st.stuck>.7||drift>2.5)&&PFN.budget>0&&d<48){ PFN.budget--; st.t=.6+Math.random()*.4; st.stuck=0;
-    st.path=pfFind(m.x,m.y,m.z,tx,ty,tz,d<12?350:600); st.i=0; }
+    st.path=pfFind(m.x,m.y,m.z,tx,ty,tz,d<12?350:600,!!m.zr); st.i=0; }
   const p=st.path; if(!p||!p.length) return {x:tx,z:tz};
   while(st.i<p.length&&Math.hypot(p[st.i].x-m.x,p[st.i].z-m.z)<.45&&Math.abs(p[st.i].y-m.y)<.6) st.i++;
   if(st.i>=p.length){ st.path=null; return {x:tx,z:tz}; }
@@ -18940,12 +18946,18 @@ function zrRiseTick(m,dt){ const R=m.rise; R.t+=dt; const k=Math.min(1,R.t/R.dur
   else { const s=(k-.72)/.28; zrPose(m,{a:2.6*(1-s)+1.3*s,b:2.5*(1-s)+1.2*s,t:-.15-s*.2,l0:-.5*(1-s),l1:.3*(1-s),h:-.15}); }
   if(k>=1){ m.rise=null; m.y=R.y; zVoice(m,'scream'); }
   m.g.position.set(m.x,m.y,m.z); return null; }
-function zrVaultStart(m){ const yaw=Math.atan2(-(P.x-m.x),-(P.z-m.z)), fx=-Math.sin(yaw), fz=-Math.cos(yaw);
+// which way to climb: along its path (round to a window, like Black Ops), then straight at the player, then the way it faces
+function zrVaultYaws(m){ const out=[], st=m.pf, p=st&&st.path; if(p&&p.length){ for(let i=st.i;i<p.length;i++){ const q=p[i]; if(Math.hypot(q.x-m.x,q.z-m.z)>.35){ out.push(Math.atan2(-(q.x-m.x),-(q.z-m.z))); break; } } }
+  out.push(Math.atan2(-(P.x-m.x),-(P.z-m.z)), m.yaw, m.yaw+(m.side||0)); return out; }
+function zrVaultStart(m){ for(const y of zrVaultYaws(m)) if(zrVaultTry(m,y)) return true; return false; }
+function zrVaultTry(m,yaw){ const fx=-Math.sin(yaw), fz=-Math.cos(yaw);
   let top=null; for(const r of [.45,.6,.8]){ const g=groundAt(m.x+fx*r,m.z+fz*r,m.y+1.4); if(g!=null&&g-m.y>.42){ top=g; break; } } if(top==null||top-m.y>1.25) return false;
-  const ok=(x,z,g)=>g!=null&&Math.abs(g-m.y)<=1.25&&g<=top+.05&&!pHits(x,g+.05,z)&&!pHits(x,g+1.2,z)&&!pHits(x,g+1.7,z);
+  // a zombie's own size (not the player's box): room to stand where it lands, and room to crawl over the top
+  const room=(x,y,z,h)=>!boxHits(x-.27,y+.05,z-.27,x+.27,y+h,z+.27);
+  const ok=(x,z,g)=>g!=null&&Math.abs(g-m.y)<=1.25&&g<=top+.05&&room(x,g,z,1.75);
   let land=null; for(const r of [1.35,1.6,1.85,2.1]){ const x=m.x+fx*r, z=m.z+fz*r, g=groundAt(x,z,top+.3); if(ok(x,z,g)&&g<top-.3){ land={x,y:g,z}; break; } }   // over it, down the other side
   if(!land) for(const r of [.75,.95]){ const x=m.x+fx*r, z=m.z+fz*r, g=groundAt(x,z,top+.3); if(ok(x,z,g)){ land={x,y:g,z}; break; } }        // or up onto it
-  if(!land||pHits(m.x,top+1.75,m.z)) return false;
+  if(!land||!room(m.x+fx*.7,top,m.z+fz*.7,.95)) return false;
   m.vault={t:0,dur:land.y<top-.3?1.25:.95,x0:m.x,y0:m.y,z0:m.z,x1:land.x,y1:land.y,z1:land.z,top,yaw}; m.yaw=yaw; m.vy=0; m.kx=m.kz=0; try{ zVoice(m,'groan'); }catch(e){} return true; }
 function zrVaultTick(m,dt){ const V=m.vault; V.t+=dt; const k=Math.min(1,V.t/V.dur), over=V.y1<V.top-.3;
   let h, y;   // h: how far along (0 → 1), y: height of the feet
@@ -18956,7 +18968,7 @@ function zrVaultTick(m,dt){ const V=m.vault; V.t+=dt; const k=Math.min(1,V.t/V.d
   if(k>=1){ m.vault=null; m.x=V.x1; m.z=V.z1; m.y=V.y1; m.jumpT=0; } return null; }
 { const base=zTick; zTick=function(m,dt){ if(!started) return null;   // a world that isn't being played stands still
     if(m.zr){ if(m.rise) return zrRiseTick(m,dt); if(m.vault) return zrVaultTick(m,dt); m.lunge=9;
-      m.vT=(m.vT||0)-dt; if(m.vT<=0&&m.vy===0&&!m.att&&Math.hypot(P.x-m.x,P.z-m.z)>1.2){ m.vT=.25; const yaw=Math.atan2(-(P.x-m.x),-(P.z-m.z)); for(const r of [.5,.65]){ const g=groundAt(m.x-Math.sin(yaw)*r,m.z-Math.cos(yaw)*r,m.y+1.4); if(g!=null&&g-m.y>.42&&g-m.y<=1.25){ if(zrVaultStart(m)) return zrVaultTick(m,dt); break; } } } } return base.call(this,m,dt); }; }
+      m.vT=(m.vT||0)-dt; if(m.vT<=0&&m.vy===0&&!m.att&&Math.hypot(P.x-m.x,P.z-m.z)>1.2){ m.vT=.25; for(const yaw of zrVaultYaws(m)){ for(const r of [.5,.65]){ const g=groundAt(m.x-Math.sin(yaw)*r,m.z-Math.cos(yaw)*r,m.y+1.4); if(g!=null&&g-m.y>.42&&g-m.y<=1.25){ if(zrVaultTry(m,yaw)) return zrVaultTick(m,dt); break; } } } } } return base.call(this,m,dt); }; }
 { const base=zMove; zMove=function(m,spd,dt){ const y0=m.y, r=base.apply(this,arguments); if(m.zr&&m.vy>4.5){ m.vy=0; m.y=y0; m.jumpT=0; if(!zrVaultStart(m)&&m.sideT<=0){ m.side=(Math.random()<.5?-1:1)*1.1; m.sideT=.8; } } return r; }; }
 // the player doesn't jump in ZOMBIE ROUND (and can't climb what the dead climb)
 addEventListener('keydown',e=>{ if(e.code==='Space'&&state==='play'&&CUR&&CUR.id==='ev_zr'){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
