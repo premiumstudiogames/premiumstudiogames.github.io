@@ -4945,7 +4945,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.44';
+const NET_VER='00.01.45';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();
@@ -11356,8 +11356,8 @@ const ROMAN=Array.from({length:23},(_,i)=>String(i+1));   // part numbers: drawn
 const CH_PER=5;
 // parts: [title, years, story, art: [scene, sky top, sky bottom, sun/moon, ground, effect], music: [bpm, root, mode, chords, lead, beat]]
 const PART_META=[
- ["الحرب الأخيرة","2998\u20133001","الصواريخ، الرماد، الموتى، والحصن: ثلاث سنين من ٢٩٩٨ إلى ٣٠٠١.",["city",0x2a1a3a,0xff7a3a,0xffe08a,0x3a3328,"nuke"],[84, 50, "minor", "1-6-3-7", "bell", 1]],
- ["الشتاء النووي","3001","السماء سوداء والثلج رمادي. النار هي الحياة، والمرتزقة يبون نارك.",["snow",0x1a1e28,0x6a7080,0xb8c0d0,0xd8dce4,"snow"],[60, 47, "minor", "1-6-4-5", "glass", 0]]];
+ ["BLOCK STORY MODE 1","2998\u20133001","الصواريخ، الرماد، الموتى، والحصن: ثلاث سنين من ٢٩٩٨ إلى ٣٠٠١.",["city",0x2a1a3a,0xff7a3a,0xffe08a,0x3a3328,"nuke"],[84, 50, "minor", "1-6-3-7", "bell", 1]],
+ ["BLOCK STORY MODE 2","3001","السماء سوداء والثلج رمادي. النار هي الحياة، والمرتزقة يبون نارك.",["snow",0x1a1e28,0x6a7080,0xb8c0d0,0xd8dce4,"snow"],[60, 47, "minor", "1-6-4-5", "glass", 0]]];
 // chapters: [title, [year, month, day], story]
 const CH_META=[
  ["الشرارة", [2998, 1, 1], "صبح عادي في مدينتك… لين انطلقت الصواريخ."],
@@ -11548,7 +11548,7 @@ TICKS.push((pd,dt)=>storyTick(pd));
     for(const [id,m] of Object.entries(MODES)) if(m.btns.includes(b.id)&&!have(id)){ e.stopImmediatePropagation(); e.preventDefault(); open(id,()=>b.click()); return; } },true);
   setTimeout(mark,0); setInterval(mark,3000);
   window.__pmsGate={open,close,have,arrive,check}; }
-{ const base=boardSpec; boardSpec=function(id){ if(id==='#pMain'){ const W=innerWidth,H=innerHeight, pw=Math.max(W*0.25,270)*1.12; return {stop:'top',w:pw,h:H,cx:pw/2,cy:H/2}; } if(id==='#pStory'){ const W=innerWidth,H=innerHeight; return {stop:'dirt',w:Math.min(1400,W-30),h:H,cx:W/2,cy:H/2}; } return base(id); }; }
+{ const base=boardSpec; boardSpec=function(id){ if(id==='#pMain'){ const W=innerWidth,H=innerHeight, pw=Math.max(W*0.25,270)*1.12; return {stop:'top',w:pw,h:H,cx:pw/2,cy:H/2}; } if(id==='#pStory'){ const W=innerWidth,H=innerHeight; return {stop:'dirt',w:Math.min(1820,W-40),h:H,cx:W/2,cy:H/2}; } /* (00.01.45) wider: bigger cards, less empty space */ return base(id); }; }
 
 // ---------------- main menu: a square promo board above the options, options pushed to the bottom ----------------
 { const AD=[
@@ -19059,8 +19059,10 @@ setInterval(()=>{ try{ const el=$('#mInfo'); if(!el||started||state!=='menu') re
 { const card=$('#pStory'); if(card){ const el=document.createElement('div'); el.className='bsmFree'; card.appendChild(el);
     const st=document.createElement('style'); st.textContent=`#pStory{position:relative}#pStory .bsmFree{position:absolute;bottom:22px;right:22px;display:flex;align-items:center;gap:12px;direction:rtl;background:rgba(18,24,32,.92);border:2px solid #4a5a6c;border-radius:8px;padding:4px 14px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
 #pStory .bsmFree:empty{display:none}#pStory .bsmFree .ic{font-size:22px}#pStory .bsmFree .tx{display:flex;flex-direction:column;line-height:1.25}#pStory .bsmFree small{font:600 12px var(--body,system-ui);color:#a9b4c0}#pStory .bsmFree b{font:800 17px var(--body,system-ui);color:#f4f7fa;direction:ltr;text-align:right;unicode-bidi:isolate}
-#storyRow .psz{font:700 13px var(--body,system-ui);color:#cfd8e2;margin-top:6px}#storyRow .psz bdi{color:#fff}
-#storyRow .bp .stBtn{width:100%;height:46px;min-height:46px;font-size:18px!important;display:flex;align-items:center;justify-content:center;padding:0!important;margin-top:auto}
+#storyRow .psz{font:700 15px var(--body,system-ui);color:#cfd8e2;margin-top:auto}#storyRow .psz bdi{color:#fff}
+#storyRow .bp .stBtn{width:100%;height:54px;min-height:54px;font-size:21px!important;display:flex;align-items:center;justify-content:center;padding:0!important;margin-top:8px}
+#pStory .bsmR{gap:12px!important;padding:6px 0 10px!important}#storyRow .bp .art{aspect-ratio:16/10;width:100%;height:auto!important}#storyRow .bp .bl{font-size:16px!important;line-height:1.55}#storyRow .bp .stt{font-size:15px!important}#storyRow .bp .yr{font-size:14px!important}
+#pStory .bp .nm i.pn{font-size:16px!important}
 #storyRow .bp .stBtn.pri{background:linear-gradient(#45c776,#2a9653)!important;color:#fff!important;border-color:#7fe8a6!important}
 #storyRow .bp .stBtn.play{background:linear-gradient(#ffd84a,#e0a810)!important;color:#2a1c00!important;border-color:#fff0a0!important}
 #pStory .bsmFree::before,#pStory .bsmFree::after{display:none!important;content:none!important}#pStory .bsmFree{outline:none!important;border-image:none!important;filter:none!important}

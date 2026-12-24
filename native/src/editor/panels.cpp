@@ -474,7 +474,7 @@ void Editor::drawDetails() {
     if (a->type != "DirectionalLight") { rowLabel("Attenuation Radius"); ch |= ImGui::DragFloat("##lr", &a->light.range, 0.1f, 0.1f, 1000, "%.1f m"); }
     if (a->type == "SpotLight") { rowLabel("Outer Cone Angle"); ch |= ImGui::SliderFloat("##la", &a->light.angle, 1, 89, "%.0f deg"); }
     rowLabel("Cast Shadows"); ch |= ImGui::Checkbox("##ls", &a->light.shadows);
-    if (a->type != "DirectionalLight" && a->light.shadows) { rowLabel(""); ImGui::TextDisabled("Shadows come from the Directional Light."); }
+    if (a->type != "DirectionalLight" && a->light.shadows) { rowLabel(""); ImGui::TextDisabled("Up to 8 shadow sides at a time (a spot light 1, a point light 6), nearest first."); }
     ImGui::EndTable(); }
   if (a->type == "Landscape" && a->land && ImGui::CollapsingHeader("Landscape", ImGuiTreeNodeFlags_DefaultOpen)) { Landscape& L = *a->land;
     // tools, like Unreal's Landscape mode: Sculpt (Raise, Lower, Smooth, Flatten, Noise) and Paint (4 layers)
@@ -607,12 +607,24 @@ void Editor::drawWorldSettings() {
     rowLabel("Physical Sky"); ch |= ImGui::Checkbox("##atmo", &w.atmosphere);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("The sky worked out from the sun like real air (like Unreal's Sky Atmosphere): blue at noon, orange and red at sunset,\ndark at night. The sun's colour and the sky's light on the level follow it (Sky Light and Ground Light are not used).");
     ImGui::BeginDisabled(!w.atmosphere); rowLabel("  Haze"); ch |= ImGui::SliderFloat("##haze", &w.haze, 0, 5, "%.2f"); ImGui::EndDisabled();
+    { rowLabel("Volumetric Clouds"); bool on = w.clouds > 0; if (ImGui::Checkbox("##vcl", &on)) { w.clouds = on ? 0.45f : 0.f; ch = true; }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Real clouds in the sky (like Unreal's Volumetric Clouds): lit by the sun, dark underneath, glowing at sunset,\nmoving with the wind, and their shadows pass over the ground."); }
+    if (w.clouds > 0) { rowLabel("  Coverage"); ch |= ImGui::SliderFloat("##vcc", &w.clouds, 0.02f, 1, "%.2f");
+      rowLabel("  Height (m)"); ch |= ImGui::SliderFloat("##vch", &w.cloudHeight, 200, 6000, "%.0f", ImGuiSliderFlags_Logarithmic);
+      rowLabel("  Thickness (m)"); ch |= ImGui::SliderFloat("##vct", &w.cloudThickness, 100, 4000, "%.0f", ImGuiSliderFlags_Logarithmic);
+      rowLabel("  Wind (m/s)"); ch |= ImGui::SliderFloat("##vcw", &w.cloudSpeed, 0, 80, "%.0f");
+      rowLabel("  Shadows"); ch |= ImGui::SliderFloat("##vcs", &w.cloudShadows, 0, 1, "%.2f"); }
     rowLabel("Shadow Softness"); ch |= ImGui::SliderFloat("##shs", &w.shadowSoftness, 0, 4, w.shadowSoftness > 0 ? "%.2f" : "sharp");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("How big the sun looks to the shadows: sharp where things touch, softer the farther the shadow falls (like real light).");
     ImGui::EndTable(); }
   if (ImGui::CollapsingHeader("Fog, Global Illumination, Reflections###Fog", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("fg")) { propCols();
     rowLabel("Exponential Fog"); ch |= ImGui::Checkbox("##fog", &w.fog);
-    ImGui::BeginDisabled(!w.fog); rowLabel("Fog Color"); ch |= ImGui::ColorEdit3("##fc", &w.fogColor.x); rowLabel("Fog Density"); ch |= ImGui::SliderFloat("##fd", &w.fogDensity, 0.001f, 0.2f, "%.3f", ImGuiSliderFlags_Logarithmic); ImGui::EndDisabled();
+    ImGui::BeginDisabled(!w.fog); rowLabel("Fog Color"); ch |= ImGui::ColorEdit3("##fc", &w.fogColor.x); rowLabel("Fog Density"); ch |= ImGui::SliderFloat("##fd", &w.fogDensity, 0.001f, 0.2f, "%.3f", ImGuiSliderFlags_Logarithmic);
+      rowLabel("  Height Falloff"); ch |= ImGui::SliderFloat("##fhf", &w.fogHeightFalloff, 0, 1, w.fogHeightFalloff > 0 ? "%.3f" : "even", ImGuiSliderFlags_Logarithmic);
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Thick low down, thinner the higher it goes (like Unreal's Exponential Height Fog): valleys fill, hills rise out of it.");
+      ImGui::BeginDisabled(w.fogHeightFalloff <= 0); rowLabel("  Base Height"); ch |= ImGui::DragFloat("##fhb", &w.fogBase, 0.5f); ImGui::EndDisabled();
+      rowLabel("  Sun Glow"); ch |= ImGui::SliderFloat("##fss", &w.fogSunScatter, 0, 1, "%.2f");
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("The fog glows in the sun's colour looking towards it (Directional Inscattering)."); ImGui::EndDisabled();
     { rowLabel("Volumetric Fog"); bool on = w.volFog > 0; if (ImGui::Checkbox("##vf", &on)) { w.volFog = on ? 0.02f : 0.f; ch = true; }
       if (ImGui::IsItemHovered()) ImGui::SetTooltip("Light in the air (like Unreal's Volumetric Fog): shafts of sunlight through trees, windows and dust,\nthick near the ground and thinner higher up; the shadows cut it."); }
     if (w.volFog > 0) { rowLabel("  Density"); ch |= ImGui::SliderFloat("##vfd", &w.volFog, 0.0005f, 0.3f, "%.4f", ImGuiSliderFlags_Logarithmic);

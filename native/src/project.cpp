@@ -290,6 +290,8 @@ static json worldJson(const WorldSettings& w) {
   if (w.atmosphere) { j["atmosphere"] = true; j["haze"] = w.haze; }
   if (w.volFog > 0) j["volumetricFog"] = {{"density", w.volFog}, {"height", w.volFogHeight}, {"base", w.volFogBase}, {"scatter", w.volFogScatter}, {"distance", w.volFogDistance}};
   if (w.shadowSoftness != 1) j["shadowSoftness"] = w.shadowSoftness;
+  if (w.clouds > 0) j["clouds"] = {{"amount", w.clouds}, {"height", w.cloudHeight}, {"thickness", w.cloudThickness}, {"speed", w.cloudSpeed}, {"shadows", w.cloudShadows}};
+  if (w.fogHeightFalloff > 0) { j["fogHeightFalloff"] = w.fogHeightFalloff; j["fogBase"] = w.fogBase; } if (w.fogSunScatter > 0) j["fogSunScatter"] = w.fogSunScatter;
   if (!w.post.isDefault()) { const PostProcess& q = w.post; json o = json::object();
 #define PGE_PF(m, k, d, lo, hi) o[k] = q.m;
 #define PGE_PV(m, k, d) o[k] = std::string(k) == "tint" ? json(colorHex(q.m)) : json::array({q.m.x, q.m.y, q.m.z});
@@ -310,6 +312,9 @@ static WorldSettings worldFrom(const json& j) {
   w.fog = get<bool>(j, "fog", false); w.fogColor = col(j, "fogColor", w.sky); w.fogDensity = get<float>(j, "fogDensity", w.fogDensity); w.fov = get<float>(j, "fov", w.fov); w.gi = get<bool>(j, "gi", false); w.giDynamic = get<bool>(j, "giDynamic", false); w.ssr = get<bool>(j, "ssr", false); w.ssrIntensity = std::clamp(get<float>(j, "ssrIntensity", 1.f), 0.f, 1.f);
   w.ssrMaxRoughness = std::clamp(get<float>(j, "ssrMaxRoughness", 0.6f), 0.f, 1.f); w.ssgi = std::clamp(get<float>(j, "ssgi", 0.f), 0.f, 2.f); w.giIntensity = get<float>(j, "giIntensity", 1.f);
   w.atmosphere = get<bool>(j, "atmosphere", false); w.haze = std::clamp(get<float>(j, "haze", 1.f), 0.f, 10.f); w.shadowSoftness = std::clamp(get<float>(j, "shadowSoftness", 1.f), 0.f, 10.f);
+  if (j.contains("clouds") && j["clouds"].is_object()) { const auto& c = j["clouds"]; w.clouds = std::clamp(get<float>(c, "amount", 0.5f), 0.f, 1.f); w.cloudHeight = std::clamp(get<float>(c, "height", 1500.f), 100.f, 12000.f);
+    w.cloudThickness = std::clamp(get<float>(c, "thickness", 900.f), 50.f, 6000.f); w.cloudSpeed = std::clamp(get<float>(c, "speed", 12.f), 0.f, 200.f); w.cloudShadows = std::clamp(get<float>(c, "shadows", 0.75f), 0.f, 1.f); }
+  w.fogHeightFalloff = std::clamp(get<float>(j, "fogHeightFalloff", 0.f), 0.f, 2.f); w.fogBase = get<float>(j, "fogBase", 0.f); w.fogSunScatter = std::clamp(get<float>(j, "fogSunScatter", 0.f), 0.f, 1.f);
   if (j.contains("volumetricFog") && j["volumetricFog"].is_object()) { const json& v = j["volumetricFog"]; w.volFog = std::clamp(get<float>(v, "density", 0.f), 0.f, 1.f);
     w.volFogHeight = std::clamp(get<float>(v, "height", 25.f), 0.5f, 10000.f); w.volFogBase = get<float>(v, "base", 0.f); w.volFogScatter = std::clamp(get<float>(v, "scatter", 0.7f), 0.f, 0.95f);
     w.volFogDistance = std::clamp(get<float>(v, "distance", 200.f), 10.f, 2000.f); }

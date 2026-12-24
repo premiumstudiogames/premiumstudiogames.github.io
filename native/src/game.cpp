@@ -782,6 +782,12 @@ void Game::setSky(const std::string& js) {
   if (j.contains("atmosphere") && j["atmosphere"].is_boolean()) w.atmosphere = j["atmosphere"].get<bool>(); num(j, "haze", w.haze); num(j, "shadowSoftness", w.shadowSoftness);
   if (j.contains("volumetricFog")) { const json& v = j["volumetricFog"]; if (v.is_boolean()) w.volFog = v.get<bool>() ? 0.02f : 0.f; else if (v.is_number()) w.volFog = v.get<float>();
     else if (v.is_object()) { num(v, "density", w.volFog); num(v, "height", w.volFogHeight); num(v, "base", w.volFogBase); num(v, "scatter", w.volFogScatter); num(v, "distance", w.volFogDistance); } }
+  // volumetric clouds (a number: how much they cover; an object: amount, height, thickness, speed, shadows; false: none), height fog
+  if (j.contains("clouds")) { const json& c = j["clouds"]; if (c.is_boolean()) w.clouds = c.get<bool>() ? 0.5f : 0.f; else if (c.is_number()) w.clouds = c.get<float>();
+    else if (c.is_object()) { num(c, "amount", w.clouds); num(c, "height", w.cloudHeight); num(c, "thickness", w.cloudThickness); num(c, "speed", w.cloudSpeed); num(c, "shadows", w.cloudShadows); } }
+  num(j, "fogHeightFalloff", w.fogHeightFalloff); num(j, "fogBase", w.fogBase); num(j, "fogSunScatter", w.fogSunScatter);
+  w.clouds = std::clamp(w.clouds, 0.f, 1.f); w.cloudHeight = std::clamp(w.cloudHeight, 100.f, 12000.f); w.cloudThickness = std::clamp(w.cloudThickness, 50.f, 6000.f); w.cloudSpeed = std::clamp(w.cloudSpeed, 0.f, 200.f);
+  w.cloudShadows = std::clamp(w.cloudShadows, 0.f, 1.f); w.fogHeightFalloff = std::clamp(w.fogHeightFalloff, 0.f, 2.f); w.fogSunScatter = std::clamp(w.fogSunScatter, 0.f, 1.f);
   w.haze = std::clamp(w.haze, 0.f, 10.f); w.shadowSoftness = std::clamp(w.shadowSoftness, 0.f, 10.f); w.volFog = std::clamp(w.volFog, 0.f, 1.f); w.volFogHeight = std::clamp(w.volFogHeight, 0.5f, 10000.f);
   w.volFogScatter = std::clamp(w.volFogScatter, 0.f, 0.95f); w.volFogDistance = std::clamp(w.volFogDistance, 10.f, 2000.f);
   w.giIntensity = std::clamp(w.giIntensity, 0.f, 4.f); w.ssrIntensity = std::clamp(w.ssrIntensity, 0.f, 1.f); w.ssrMaxRoughness = std::clamp(w.ssrMaxRoughness, 0.f, 1.f); w.ssgi = std::clamp(w.ssgi, 0.f, 2.f);

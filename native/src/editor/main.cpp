@@ -604,7 +604,26 @@ int main(int argc, char** argv) {
             pge::Level lv; lv.world.atmosphere = true; lv.world.haze = 2; lv.world.volFog = 0.03f; lv.world.volFogHeight = 12; lv.world.shadowSoftness = 2; pge::Level back;
             check(pge::levelFromJson(pge::levelToJson(lv), back) && back.world.atmosphere && back.world.haze == 2 && back.world.volFog == 0.03f && back.world.volFogHeight == 12 && back.world.shadowSoftness == 2, "…the sky, fog and shadows are kept with the level");
             W2.shadowSoftness = 1; bool sw = ed.R.softwareGL(); ed.R.quality.softShadows = ed.R.quality.contactShadows = ed.R.quality.volumetric = ed.R.quality.atmoSky = !sw; } }
-        if (giWait < 0 && rs > 0 && frame == rs + 370) {
+        // volumetric clouds, height fog, a point light's shadows
+        static std::string plId, plCube;
+        if (giWait < 0 && rs > 0 && frame >= rs + 360 && frame <= rs + 376) { pge::WorldSettings& W2 = ed.L().world;
+          if (frame == rs + 360) { ed.R.quality.clouds = true; ed.R.quality.localShadows = true; W2.clouds = 0; ed.camPitch = 0.3f; ed.shotFile = mtest + "/gfx-noclouds.bmp"; }
+          if (frame == rs + 362) { W2.clouds = 0.8f; W2.cloudHeight = 300; W2.cloudThickness = 500; W2.cloudShadows = 1; }
+          if (frame == rs + 364) ed.shotFile = mtest + "/gfx-clouds.bmp";
+          if (frame == rs + 366) { double dd = 0; cornerLum(mtest + "/gfx-clouds.bmp", &dd, mtest + "/gfx-noclouds.bmp"); St a = stats(mtest + "/gfx-clouds.bmp");
+            check(dd > 0.5 && std::isfinite(a.mean), "Volumetric Clouds: clouds in the sky and their shadows (" + f2(dd) + " per pixel)");
+            pge::Level lv; lv.world.clouds = 0.6f; lv.world.cloudHeight = 2000; lv.world.fogHeightFalloff = 0.05f; lv.world.fogSunScatter = 0.4f; pge::Level back;
+            check(pge::levelFromJson(pge::levelToJson(lv), back) && back.world.clouds == 0.6f && back.world.cloudHeight == 2000 && back.world.fogHeightFalloff == 0.05f && back.world.fogSunScatter == 0.4f, "…clouds and height fog are kept with the level");
+            W2.clouds = 0; ed.camPitch = -0.3f; glm::vec3 at = glm::vec3(0.6f, 2.2f, 1.2f); pge::Actor& l = ed.addActor("PointLight", "", &at); l.p = at; l.light.intensity = 60; l.light.range = 15; l.light.shadows = true; plId = l.id;
+            glm::vec3 cb = at + glm::vec3(0.8f, -1.0f, 0); pge::Actor& c = ed.addActor("StaticMesh", "Cube", &cb); c.p = cb; c.s = glm::vec3(0.5f); plCube = c.id; ed.touch(); }
+          if (frame == rs + 369) ed.shotFile = mtest + "/gfx-plshadow.bmp";
+          if (frame == rs + 371) { int tiles = ed.R.localShadowTiles(); if (pge::Actor* l = ed.actor(plId)) { l->light.shadows = false; ed.touch(); }
+            check(tiles > 0 || !ed.R.localShadowsSupported(), "Point light shadows: the light has its sides in the atlas (" + std::to_string(tiles) + " light)"); }
+          if (frame == rs + 373) ed.shotFile = mtest + "/gfx-plnoshadow.bmp";
+          if (frame == rs + 375) { double dd = 0; cornerLum(mtest + "/gfx-plshadow.bmp", &dd, mtest + "/gfx-plnoshadow.bmp");
+            check(dd > 0.2 || !ed.R.localShadowsSupported(), "…and the things round it throw shadows (" + f2(dd) + " per pixel from no shadows)");
+            ed.sel = plId; ed.deleteSelected(); ed.sel = plCube; ed.deleteSelected(); bool sw = ed.R.softwareGL(); ed.R.quality.localShadows = !sw; } }
+        if (giWait < 0 && rs > 0 && frame == rs + 380) {
           check(glGetError() == GL_NO_ERROR, "no OpenGL errors");
           { std::string bad; for (auto& l : pge::logLines()) if (l.text.rfind("error: shader", 0) == 0 || l.text.rfind("error: program", 0) == 0) bad = l.text; check(bad.empty(), "every shader compiles " + bad); }
           std::ofstream o(fs::u8path(mtest + "/model-result.txt")); o << (code == 0 ? "PASS\n" : "FAIL\n") << log; for (auto& l : pge::logLines()) o << "[" << l.time << "] " << l.text << "\n"; break; }

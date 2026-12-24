@@ -122,6 +122,12 @@ struct WorldSettings {
   // volumetric fog: light in the air (shafts through trees and windows), how thick near the ground, how fast it thins with height (m),
   // the height where it starts thinning, how much it glows towards the sun (0 even .. 0.95), how far it reaches (m)
   float volFog = 0, volFogHeight = 25, volFogBase = 0, volFogScatter = 0.7f, volFogDistance = 200;
+  // volumetric clouds (like Unreal's Volumetric Clouds): how much of the sky they cover (0 = none), where their layer starts and how thick
+  // it is (m), how fast the wind moves them (m/s), how dark their shadows are on the ground (0 .. 1)
+  float clouds = 0, cloudHeight = 1500, cloudThickness = 900, cloudSpeed = 12, cloudShadows = 0.75f;
+  // the exponential fog thins with height like Unreal's Exponential Height Fog (0 = even everywhere), from fogBase up; looking
+  // towards the sun it glows in the sun's colour (Directional Inscattering, 0 .. 1)
+  float fogHeightFalloff = 0, fogBase = 0, fogSunScatter = 0;
   float shadowSoftness = 1;   // how big the sun looks to the shadows: wider soft edges the farther a shadow falls (0 sharp)
   bool ssr = false; float ssrIntensity = 1, ssrMaxRoughness = 0.6f;   // screen space reflections (like Unreal): floors, water, metal mirror what is on screen
   float ssgi = 0;   // screen space global illumination: light bounced from what is on screen, moving things too (0 = off, 1 = full)
