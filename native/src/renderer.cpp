@@ -1109,12 +1109,12 @@ void Renderer::localShadowPass(const Frame& f, const Camera& cam) {
   glBindFramebuffer(GL_FRAMEBUFFER, lshFbo_); glEnable(GL_SCISSOR_TEST); glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
   glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.4f, 2.f);
   for (auto& j : jobs) { int vx = (j.tile % 4) * 1024, vy = (j.tile / 4) * 1024; glViewport(vx, vy, 1024, 1024); glScissor(vx, vy, 1024, 1024); glClear(GL_DEPTH_BUFFER_BIT);
-    auto near = [&](const glm::vec3& mn, const glm::vec3& mx) { glm::vec3 q = glm::clamp(j.pos, mn, mx); return glm::length(q - j.pos) <= j.range; };
+    auto inReach = [&](const glm::vec3& mn, const glm::vec3& mx) { glm::vec3 q = glm::clamp(j.pos, mn, mx); return glm::length(q - j.pos) <= j.range; };   // (not "near": a macro on Windows)
     glUseProgram(depth_); M4(depth_, "uVP", j.vp); glUniform1i(U(depth_, "uBaseTex"), 1); glUniform1i(U(depth_, "uBones"), 7);
     for (auto& it : f.draws) { if (!it.castShadow || !it.mesh || !it.mesh->vao || it.opacity < 0.5f || it.pickOnly || it.unlit) continue;
       if (!it.bones) { glm::vec3 lo(1e9f), hi(-1e9f); const glm::vec3 &a = it.inst ? it.instMin : it.mesh->bmin, &b = it.inst ? it.instMax : it.mesh->bmax; glm::mat4 bm = it.inst ? glm::mat4(1) : it.model;
         for (int k = 0; k < 8; k++) { glm::vec3 w = glm::vec3(bm * glm::vec4((k & 1) ? b.x : a.x, (k & 2) ? b.y : a.y, (k & 4) ? b.z : a.z, 1)); lo = glm::min(lo, w); hi = glm::max(hi, w); }
-        if (a.x <= b.x && !near(lo, hi)) continue; }
+        if (a.x <= b.x && !inReach(lo, hi)) continue; }
       if (mgDepth(it, j.vp, cam.pos, f.time)) { drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); glUseProgram(depth_); continue; }
       M4(depth_, "uModel", it.model); bindBones(depth_, it); bindInst(depth_, it, f.time);
       bool cut = it.cutoff >= 0 && it.tex[0]; glUniform1f(U(depth_, "uCutoff"), cut ? it.cutoff : -1.f); glUniform2f(U(depth_, "uTiling"), it.tiling.x, it.tiling.y);
@@ -1123,7 +1123,7 @@ void Renderer::localShadowPass(const Frame& f, const Camera& cam) {
     glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
     if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", j.vp);
       glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glActiveTexture(GL_TEXTURE0);
-      for (auto& v : f.voxels) { if (!v.castShadow || !near(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } } }
+      for (auto& v : f.voxels) { if (!v.castShadow || !inReach(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } } }
   glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL);
 }
 
