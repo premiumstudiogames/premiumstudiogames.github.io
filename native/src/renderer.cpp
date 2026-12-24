@@ -47,6 +47,29 @@ void main(){ mat4 M = skinMatrix(); vec4 w = sway(M * vec4(aPos,1.0)); vNor = ma
 #endif
   vPos = w.xyz; vLight = uLightVP * w; vUv = aUv; vCol = aCol; gl_Position = uVP * w;
   vCurC = uVPn * w; vPrevC = uPrevVP * (uPrevDelta * w); })";
+// volumetric clouds (like Unreal's Volumetric Clouds): a layer of cloud between uCloudH and uCloudH + uCloudT metres, its shape from
+// noise (coverage: how much of the sky), moved by the wind (uCloudOff); the sky marches through it, the ground reads its shadows from it
+static const char* CLOUD_LIB = R"(
+uniform float uClouds, uCloudH, uCloudT, uCloudShadow; uniform vec2 uCloudOff;
+float cHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float cNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(cHash(i), cHash(i + vec3(1,0,0)), f.x), mix(cHash(i + vec3(0,1,0)), cHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(cHash(i + vec3(0,0,1)), cHash(i + vec3(1,0,1)), f.x), mix(cHash(i + vec3(0,1,1)), cHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+// how thick the cloud is at a place (0 .. 1); detail: the small wisps eaten out of its edges (the sky's view, not its shadows)
+float cloudDensity(vec3 p, bool detail){
+  float h = (p.y - uCloudH) / uCloudT; if(h <= 0.0 || h >= 1.0) return 0.0;
+  vec3 q = vec3(p.x + uCloudOff.x, p.y * 0.8, p.z + uCloudOff.y) * 0.00075;
+  float n = cNoise(q) * 0.5 + cNoise(q * 2.07 + 3.1) * 0.27 + cNoise(q * 4.13 + 7.7) * 0.15 + cNoise(q * 8.3 + vec3(1.3, 5.1, 2.2)) * 0.08;   // big shapes
+  float prof = smoothstep(0.0, 0.1, h) * smoothstep(1.0, 0.3, h);   // flat bottoms, round tops
+  float t = 0.5 + (0.5 - clamp(uClouds, 0.0, 1.0)) * 0.5; float d = clamp((n * (0.75 + 0.25 * prof) - t) / 0.11, 0.0, 1.0) * prof;
+  if(detail && d > 0.0){ vec3 r = q * 11.0 + vec3(0.0, -h * 3.0, 0.0); float e = cNoise(r) * 0.6 + cNoise(r * 2.4) * 0.4; d = clamp(d - e * 0.55 * (1.0 - d * 0.7), 0.0, 1.0); }
+  return d; }
+// the sun's light through the clouds above a place on the ground (1: no cloud between)
+float cloudShadowAt(vec3 P, vec3 L){
+  if(uClouds <= 0.0 || uCloudShadow <= 0.0 || L.y < 0.03) return 1.0; float od = 0.0;
+  for(int k = 0; k < 3; k++){ float hh = uCloudH + uCloudT * (0.2 + 0.3 * float(k)); vec3 q = P + L * ((hh - P.y) / L.y); od += cloudDensity(q, false); }
+  return mix(1.0, exp(-od * uCloudT * 0.0045), uCloudShadow); }
+)";
 // lighting shared by meshes and the block world (sun with shadow, point / spot lights, sky light, reflections, ACES + sRGB, fog)
 static const char* LIGHT_LIB = R"(
 uniform vec3 uCam, uSky, uGround, uFogColor; uniform float uAmbient, uExposure, uFogDensity; uniform int uFog, uMode, uHasShadow;
@@ -60,6 +83,10 @@ vec3 giLight(vec3 P, vec3 N, out float w){
   return c; }
 uniform int uNumLights; uniform int uLType[8]; uniform vec3 uLPos[8], uLDir[8], uLColor[8]; uniform float uLInt[8], uLRange[8], uLCos[8];
 uniform int uHasSun; uniform vec3 uSunDir, uSunColor; uniform float uSunInt; uniform sampler2DShadow uShadow;
+uniform float uFogFall, uFogBase, uFogSun;   // exponential height fog: how fast it thins with height (0 even), from where; the sun's glow in it
+// shadows of point and spot lights (like Unreal's): their depth in an atlas of 4 x 2 tiles; a spot light one tile, a point light six
+// (one for each side of a cube round it); uLSh: a light's first tile (-1 none)
+uniform int uLSh[8]; uniform mat4 uLShM[8];
 uniform mat4 uCasc[4]; uniform vec4 uSplit; uniform vec4 uTexel; uniform vec3 uCamFwd, uFogLin; uniform int uCascades;
 uniform samplerCube uEnv; uniform int uHasEnv; uniform vec3 uEnvPos; uniform float uEnvRadius, uEnvInt, uEnvMips;   // a reflection capture around the surface
 const float PI = 3.14159265; float gAo = 1.0;   // ambient occlusion of the surface (maps), on the sky light only
@@ -133,6 +160,20 @@ float shadowAt(vec3 P, vec3 N){
       if(d > edge){ float t = (d - edge) / (uSplit[i] - edge); float n = i + 1 < uCascades ? cascadeShadow(i + 1, P, N) : 1.0; s = mix(s, n, t); }
       return min(s, cs); } }
   return cs; }
+#ifdef PGE_LSH
+uniform sampler2DShadow uLShadow;
+float localShadow(int i, vec3 P, vec3 N, vec3 L, float d){
+  int t = uLSh[i]; if(t < 0) return 1.0;
+  if(uLType[i] == 1){ vec3 v = P - uLPos[i]; vec3 a = abs(v); t += a.x >= a.y && a.x >= a.z ? (v.x > 0.0 ? 0 : 1) : a.y >= a.z ? (v.y > 0.0 ? 2 : 3) : (v.z > 0.0 ? 4 : 5); }
+  float texelW = 2.2 * d / 1024.0; float nl = clamp(dot(N, L), 0.0, 1.0);
+  vec4 lp = uLShM[t] * vec4(P + N * texelW * (1.0 + 2.0 * (1.0 - nl)) + L * texelW, 1.0); if(lp.w <= 0.0) return 1.0; vec3 c = lp.xyz / lp.w * 0.5 + 0.5;
+  if(c.z >= 1.0) return 1.0; vec2 tile = vec2(float(t % 4), float(t / 4)); float ts = 1.0 / 1024.0; float s = 0.0;
+  float ang = ign(gl_FragCoord.xy + uNoiseT) * 6.2831853; mat2 R = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));
+  for(int k = 0; k < 8; k++){ vec2 uv = clamp(c.xy + R * POIS[k] * ts * 1.8, vec2(ts), vec2(1.0 - ts)); s += texture(uLShadow, vec3((tile + uv) / vec2(4.0, 2.0), c.z - 0.00015)); }
+  s /= 8.0; return s * s * (3.0 - 2.0 * s); }
+#else
+float localShadow(int i, vec3 P, vec3 N, vec3 L, float d){ return 1.0; }
+#endif
 // three.js ACESFilmicToneMapping + sRGB output, so games look the same as in Premium Engine 0.1
 vec3 rrt(vec3 v){ vec3 a = v*(v+0.0245786)-0.000090537; vec3 b = v*(0.983729*v+0.4329510)+0.238081; return a/b; }
 vec3 aces(vec3 c){ const mat3 I = mat3(vec3(0.59719,0.07600,0.02840), vec3(0.35458,0.90834,0.13383), vec3(0.04823,0.01566,0.83777));
@@ -141,10 +182,11 @@ vec3 aces(vec3 c){ const mat3 I = mat3(vec3(0.59719,0.07600,0.02840), vec3(0.354
 vec3 srgb(vec3 c){ return mix(c*12.92, 1.055*pow(c, vec3(1.0/2.4))-0.055, step(vec3(0.0031308), c)); }
 vec3 lighting(vec3 N, vec3 P, vec3 base, float metal, float rough, float sh){
   vec3 V = normalize(uCam - P); vec3 col = vec3(0.0);
-  if(uHasSun==1){ col += brdf(N,V,normalize(-uSunDir),base,metal,rough) * uSunColor * uSunInt * sh; }
+  if(uHasSun==1){ col += brdf(N,V,normalize(-uSunDir),base,metal,rough) * uSunColor * uSunInt * sh * cloudShadowAt(P, normalize(-uSunDir)); }
   for(int i=0;i<uNumLights;i++){ vec3 Lv = uLPos[i]-P; float d = length(Lv); vec3 L = Lv/max(d,1e-4);
     float att = 1.0/max(d*d,0.01); if(uLRange[i]>0.0){ float r = clamp(1.0-pow(d/uLRange[i],4.0),0.0,1.0); att *= r*r; }
     if(uLType[i]==2){ float c = dot(-L, normalize(uLDir[i])); att *= smoothstep(uLCos[i], mix(uLCos[i],1.0,0.3), c); }
+    if(uLSh[i] >= 0 && att > 0.0) att *= localShadow(i, P, N, L, d);
     col += brdf(N,V,L,base,metal,rough) * uLColor[i] * uLInt[i] * att; }
   vec3 hemi = mix(uGround, uSky, 0.5*N.y+0.5) * uAmbient * gAo;
   float giW = 0.0; if(uGI == 1){ vec3 g = giLight(P, N, giW) * uGIInt; hemi = mix(hemi, g * gAo, giW); }
@@ -168,7 +210,13 @@ vec3 lighting(vec3 N, vec3 P, vec3 base, float metal, float rough, float sh){
 // the scene is in linear HDR light: the post pass tonemaps (ACES) and adds bloom and ambient occlusion.
 // Fog fades to the fog colour as it will look on screen (uFogLin is its value before the tonemapper), so it meets the sky.
 vec3 finish(vec3 col, vec3 P){
-  if(uFog==1){ float d = length(uCam - P); float f = 1.0 - exp(-pow(uFogDensity*d,2.0)); col = mix(col, uFogLin, clamp(f,0.0,1.0)); }
+  if(uFog==1){ float d = length(uCam - P); float f;
+    if(uFogFall > 0.0){   // thinner with height: the fog along the ray, worked out exactly (like Unreal's Exponential Height Fog)
+      float dy = P.y - uCam.y, k = uFogFall; float fr = abs(k * dy) > 1e-3 ? (1.0 - exp(-k * dy)) / (k * dy) : 1.0;
+      f = 1.0 - exp(-uFogDensity * d * fr * exp(-k * (uCam.y - uFogBase))); }
+    else f = 1.0 - exp(-pow(uFogDensity*d,2.0));
+    vec3 fc = uFogLin; if(uFogSun > 0.0 && uHasSun == 1){ float g = pow(max(dot(normalize(P - uCam), normalize(-uSunDir)), 0.0), 8.0); fc += uSunColor * uSunInt * g * uFogSun * 0.25; }
+    col = mix(col, fc, clamp(f,0.0,1.0)); }
   return col; }
 )";
 static const char* LIT_FS_HEAD = R"(#version 330 core
@@ -387,6 +435,8 @@ void main(){
 static const char* SKY_FS = R"(#version 330 core
 in vec2 vUv; out vec4 frag; uniform mat4 uInvVP; uniform vec3 uTop, uHor, uSunC, uSunD; uniform float uSunR, uMoon, uStars;
 uniform int uAtmo; uniform vec3 uAtmoSun; uniform float uHaze;
+uniform vec3 uCamP, uCloudSun, uCloudAmb; uniform vec3 uCloudSunD;
+%CLOUD%
 float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 const float RE = 6360e3, RA = 6420e3, HR = 8000.0, HM = 1200.0; const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6);
 vec2 rs(vec3 o, vec3 d, float r){ float b = dot(o, d), c = dot(o, o) - r * r, h = b * b - c; if(h < 0.0) return vec2(-1.0); h = sqrt(h); return vec2(-b - h, -b + h); }
@@ -412,6 +462,22 @@ void main(){ vec4 a = uInvVP * vec4(vUv * 2.0 - 1.0, -1.0, 1.0), b = uInvVP * ve
       c += uSunC * tr * disc * lim * 40.0; }
     else { float halo = pow(max(cs, 0.0), 220.0) * 0.6 + pow(max(cs, 0.0), 1400.0) * 0.8; c = mix(c, uSunC, disc) + uSunC * halo * 0.35; } }
   if (uMoon > 0.0) { float m = smoothstep(cos(uSunR * 0.75), cos(uSunR * 0.68), -cs); c = mix(c, vec3(1.6, 1.7, 1.85), m * uMoon); }
+  // the clouds: a march through their layer along the ray, each step lit by the sun through the cloud above it (with the bright
+  // rim looking towards the sun and the dark bases), and the sky's light; far ones fade into the horizon's haze
+  if(uClouds > 0.0 && d.y > 0.0){
+    float y0 = uCloudH - uCamP.y, y1 = uCloudH + uCloudT - uCamP.y; float ta = max(y0 / d.y, 0.0), tb = y1 / d.y;
+    if(tb > 0.0 && ta < 60000.0){ tb = min(tb, ta + 9000.0); const int N = 40; float dt = (tb - ta) / float(N), T = 1.0; vec3 sc = vec3(0.0);
+      float mu = dot(d, uCloudSunD); float ph = mix((1.0 - 0.36) / pow(1.0 + 0.36 - 1.2 * mu, 1.5), (1.0 - 0.04) / pow(1.04 + 0.4 * mu, 1.5), 0.3) * 0.0796;   // forward (silver lining) and back scattering
+      float j = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453);
+      for(int i = 0; i < N; i++){ vec3 p = uCamP + d * (ta + (float(i) + j) * dt); float den = cloudDensity(p, true);
+        if(den > 0.003){ float ld = 0.0; float ls = uCloudT * 0.09;
+          for(int k = 1; k <= 4; k++) ld += cloudDensity(p + uCloudSunD * (ls * float(k * k) * 0.5), false);
+          float sig = den * 0.05; float lt = exp(-ld * ls * 0.05 * 1.6) * (1.0 - exp(-den * 2.0 * 0.6)) * 2.0 + exp(-ld * ls * 0.05 * 0.25) * 0.25;   // Beer + powder, and light that got through several times
+          float hh = clamp((p.y - uCloudH) / uCloudT, 0.0, 1.0);
+          vec3 Ls = uCloudSun * lt * ph * 12.566 + uCloudAmb * mix(0.25, 1.0, hh);
+          float a = exp(-sig * dt); sc += T * Ls * (1.0 - a); T *= a; if(T < 0.02) break; } }
+      float far = 1.0 - exp(-ta / 22000.0); vec3 hz = uAtmo == 1 ? c : uHor;
+      sc = mix(sc, hz * (1.0 - T), far * 0.85); c = c * T + sc; } }
   frag = vec4(c, 1.0); })";
 // volumetric fog (like Unreal's Exponential Height Fog with Volumetric Fog): light in the air along each pixel's ray, from the sun
 // where the shadow map says it reaches (shafts through trees, windows, clouds of dust) and from the sky; thick low down, thin
@@ -776,7 +842,8 @@ static unsigned compileOr(const std::string& vs, const std::string& fs, std::str
 // the lighting library: with soft shadows' and contact shadows' depth reads where the card has the texture units for them
 static int g_fragUnits = 16;
 static int mgSamplers(const std::string& d) { int n = 0; for (size_t k = d.find("sampler"); k != std::string::npos; k = d.find("sampler", k + 7)) n++; return n; }
-static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + LIGHT_LIB; }
+static bool g_lshOk = false;   // a 20th texture unit for local lights' shadows
+static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + (g_lshOk && g_fragUnits >= 19 + extra ? std::string("#define PGE_LSH 1\n") : std::string()) + CLOUD_LIB + LIGHT_LIB; }
 static std::string withDefine(std::string src) { size_t e = src.find('\n'); src.insert(e + 1, "#define MATG 1\n"); return src; }
 static glm::vec3 lin(glm::vec3 c) { for (int i = 0; i < 3; i++) c[i] = c[i] <= 0.04045f ? c[i] / 12.92f : std::pow((c[i] + 0.055f) / 1.055f, 2.4f); return c; }
 static int U(unsigned p, const char* n) { return glGetUniformLocation(p, n); }
@@ -785,12 +852,12 @@ static void V3(unsigned p, const char* n, const glm::vec3& v) { glUniform3f(U(p,
 
 bool Renderer::init() {
   glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &g_fragUnits); if (const char* e = std::getenv("PGE_FRAG_UNITS")) g_fragUnits = std::atoi(e);   // tests: a card with fewer
-  { int comb = 0; glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &comb); softOk_ = g_fragUnits >= 18 && comb >= 20; if (!softOk_) g_fragUnits = std::min(g_fragUnits, 17); }
+  { int comb = 0; glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &comb); softOk_ = g_fragUnits >= 18 && comb >= 20; if (!softOk_) g_fragUnits = std::min(g_fragUnits, 17); lshOk_ = g_lshOk = softOk_ && g_fragUnits >= 19 && comb >= 21; }
   // a software driver (no graphics card: llvmpipe, SwiftShader, Microsoft's) can't run the heavy light at a playable speed (and Mesa 24 on
   // Windows stalls under it): there they start off, like a weak graphics setting (a game or the editor can turn them back on)
   { const char* r = (const char*)glGetString(GL_RENDERER); std::string rn = r ? r : ""; for (auto& c : rn) c = (char)std::tolower((unsigned char)c);
     softwareGL_ = rn.find("llvmpipe") != std::string::npos || rn.find("softpipe") != std::string::npos || rn.find("swiftshader") != std::string::npos || rn.find("software") != std::string::npos || rn.find("gdi generic") != std::string::npos;
-    if (softwareGL_) { quality.softShadows = false; quality.contactShadows = false; quality.volumetric = false; quality.atmoSky = false; } }
+    if (softwareGL_) { quality.softShadows = false; quality.contactShadows = false; quality.volumetric = false; quality.atmoSky = false; quality.localShadows = false; } }
   std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN, voxFs = std::string(VOX_FS_HEAD) + lightLib() + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + lightLib() + WAT_FS_MAIN;
   std::string litVs = std::string(SKIN_LIB) + LIT_VS_MAIN, depthVs = std::string(SKIN_LIB) + DEPTH_VS_MAIN;
   lit_ = compile(litVs.c_str(), litFs.c_str(), "lit"); vox_ = compile(VOX_VS, voxFs.c_str(), "voxels"); wat_ = compile(VOX_VS, watFs.c_str(), "water"); flat_ = compile(FLAT_VS, FLAT_FS, "flat"); depth_ = compile(depthVs.c_str(), DEPTH_FS, "depth"); vdepth_ = compile(VDEPTH_VS, VDEPTH_FS, "voxel depth"); idp_ = compile(depthVs.c_str(), ID_FS, "id");
@@ -803,7 +870,7 @@ bool Renderer::init() {
   adapt_ = compile(POST_VS, ADAPT_FS, "eye adaptation");
   { auto ss = [](const char* src) { std::string t = src; size_t k = t.find("%SS%"); if (k != std::string::npos) t.replace(k, 4, SS_LIB); return t; };
     std::string a = ss(SSR_FS), b = ss(SSGI_FS); ssr_ = compile(POST_VS, a.c_str(), "screen space reflections"); ssgi_ = compile(POST_VS, b.c_str(), "screen space gi"); }
-  ssgiT_ = compile(POST_VS, SSGI_TEMPORAL_FS, "ssgi temporal"); ssgiB_ = compile(POST_VS, SSGI_BLUR_FS, "ssgi blur"); shaft_ = compile(POST_VS, SHAFT_FS, "sun shafts"); fxaa_ = compile(POST_VS, FXAA_FS, "fxaa"); sky_ = compile(POST_VS, SKY_FS, "sky"); volFog_ = compile(POST_VS, VOLFOG_FS, "volumetric fog"); volApply_ = compile(POST_VS, VOLAPPLY_FS, "volumetric fog apply");
+  ssgiT_ = compile(POST_VS, SSGI_TEMPORAL_FS, "ssgi temporal"); ssgiB_ = compile(POST_VS, SSGI_BLUR_FS, "ssgi blur"); shaft_ = compile(POST_VS, SHAFT_FS, "sun shafts"); fxaa_ = compile(POST_VS, FXAA_FS, "fxaa"); { std::string sk = SKY_FS; sk.replace(sk.find("%CLOUD%"), 7, CLOUD_LIB); sky_ = compile(POST_VS, sk.c_str(), "sky"); } volFog_ = compile(POST_VS, VOLFOG_FS, "volumetric fog"); volApply_ = compile(POST_VS, VOLAPPLY_FS, "volumetric fog apply");
   glGenVertexArrays(1, &postVao_); glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
   { auto lt = [](const char* src) { std::string t = src; size_t k = t.find("%LIGHT%"); if (k != std::string::npos) t.replace(k, 7, VFX_LIGHT); return t; };
     std::string sv = lt(VFX_VS), rv = lt(VFX_RIB_VS); vfx_ = compile(sv.c_str(), VFX_FS, "particles"); vfxRib_ = compile(rv.c_str(), VFX_FS, "ribbons");
@@ -826,6 +893,14 @@ bool Renderer::init() {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER); float one[4] = {1, 1, 1, 1}; glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, one);
   glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTex_, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  if (lshOk_) {   // point and spot lights' shadows: 4 x 2 tiles of 1024
+    glGenFramebuffers(1, &lshFbo_); glGenTextures(1, &lshTex_); glBindTexture(GL_TEXTURE_2D, lshTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 4096, 2048, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindFramebuffer(GL_FRAMEBUFFER, lshFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, lshTex_, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) lshOk_ = false; glBindFramebuffer(GL_FRAMEBUFFER, 0); glBindTexture(GL_TEXTURE_2D, 0); }
   // the same depth read as it is (no comparison) for soft shadows' search for what throws them
   glGenSamplers(1, &rawSampler_); glSamplerParameteri(rawSampler_, GL_TEXTURE_COMPARE_MODE, GL_NONE); glSamplerParameteri(rawSampler_, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glSamplerParameteri(rawSampler_, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glSamplerParameteri(rawSampler_, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glSamplerParameteri(rawSampler_, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -1008,6 +1083,50 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
   glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL); cascN_ = n; has = true;
 }
 
+// point and spot lights' shadows (like Unreal's): the lights that cast them, nearest the camera first, get tiles of the atlas (a spot
+// light one, a point light six: the sides of a cube) until the 8 are used; each tile sees what is in the light's reach
+void Renderer::localShadowPass(const Frame& f, const Camera& cam) {
+  for (int& t : lshTile_) t = -1;
+  if (!lshOk_ || !quality.localShadows || f.viewMode != VM_Lit || capturing_ || giCapturing_) return;
+  // the lights in the order the shaders get them (the first sun is not one of them; up to 8)
+  struct C { int n; float d; const LightItem* l; }; std::vector<C> cand; int n = 0; bool sun = false;
+  for (auto& l : f.lights) { if (l.type == 0 && !sun) { sun = true; continue; } if (l.type == 0 || n >= 8) continue;
+    if (l.shadows && (l.type == 1 || l.type == 2) && l.intensity > 0 && l.range > 0.05f) { float d = glm::length(l.pos - cam.pos) - l.range; if (d < 120.f) cand.push_back({n, d, &l}); } n++; }
+  if (cand.empty()) return;
+  std::sort(cand.begin(), cand.end(), [](const C& a, const C& b) { return a.d < b.d; });
+  struct Job { glm::mat4 vp; int tile; glm::vec3 pos; float range; }; std::vector<Job> jobs; int used = 0;
+  for (auto& c : cand) { const LightItem& l = *c.l; int need = l.type == 1 ? 6 : 1; if (used + need > 8) continue;
+    lshTile_[c.n] = used; float nearZ = std::max(0.03f, l.range * 0.002f);
+    if (l.type == 1) { static const glm::vec3 D[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}, UP[6] = {{0, -1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}, {0, -1, 0}};
+      glm::mat4 pr = glm::perspective(glm::radians(90.f), 1.f, nearZ, l.range);
+      for (int k = 0; k < 6; k++) { lshMat_[used + k] = pr * glm::lookAt(l.pos, l.pos + D[k], UP[k]); jobs.push_back({lshMat_[used + k], used + k, l.pos, l.range}); } }
+    else { glm::vec3 d = glm::normalize(l.dir); glm::vec3 up = std::abs(d.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+      float half = std::acos(std::clamp(l.cosOuter, 0.05f, 0.9999f)); glm::mat4 pr = glm::perspective(std::min(2.f * half + 0.1f, glm::radians(170.f)), 1.f, nearZ, l.range);
+      lshMat_[used] = pr * glm::lookAt(l.pos, l.pos + d, up); jobs.push_back({lshMat_[used], used, l.pos, l.range}); }
+    used += need; }
+  if (jobs.empty()) return;
+  if (softOk_) { glActiveTexture(GL_TEXTURE20); glBindTexture(GL_TEXTURE_2D, 0); glActiveTexture(GL_TEXTURE0); }   // not read while it is drawn into
+  glBindFramebuffer(GL_FRAMEBUFFER, lshFbo_); glEnable(GL_SCISSOR_TEST); glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
+  glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.4f, 2.f);
+  for (auto& j : jobs) { int vx = (j.tile % 4) * 1024, vy = (j.tile / 4) * 1024; glViewport(vx, vy, 1024, 1024); glScissor(vx, vy, 1024, 1024); glClear(GL_DEPTH_BUFFER_BIT);
+    auto near = [&](const glm::vec3& mn, const glm::vec3& mx) { glm::vec3 q = glm::clamp(j.pos, mn, mx); return glm::length(q - j.pos) <= j.range; };
+    glUseProgram(depth_); M4(depth_, "uVP", j.vp); glUniform1i(U(depth_, "uBaseTex"), 1); glUniform1i(U(depth_, "uBones"), 7);
+    for (auto& it : f.draws) { if (!it.castShadow || !it.mesh || !it.mesh->vao || it.opacity < 0.5f || it.pickOnly || it.unlit) continue;
+      if (!it.bones) { glm::vec3 lo(1e9f), hi(-1e9f); const glm::vec3 &a = it.inst ? it.instMin : it.mesh->bmin, &b = it.inst ? it.instMax : it.mesh->bmax; glm::mat4 bm = it.inst ? glm::mat4(1) : it.model;
+        for (int k = 0; k < 8; k++) { glm::vec3 w = glm::vec3(bm * glm::vec4((k & 1) ? b.x : a.x, (k & 2) ? b.y : a.y, (k & 4) ? b.z : a.z, 1)); lo = glm::min(lo, w); hi = glm::max(hi, w); }
+        if (a.x <= b.x && !near(lo, hi)) continue; }
+      if (mgDepth(it, j.vp, cam.pos, f.time)) { drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); glUseProgram(depth_); continue; }
+      M4(depth_, "uModel", it.model); bindBones(depth_, it); bindInst(depth_, it, f.time);
+      bool cut = it.cutoff >= 0 && it.tex[0]; glUniform1f(U(depth_, "uCutoff"), cut ? it.cutoff : -1.f); glUniform2f(U(depth_, "uTiling"), it.tiling.x, it.tiling.y);
+      if (cut) { glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, it.tex[0]); glActiveTexture(GL_TEXTURE0); }
+      drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); }
+    glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
+    if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", j.vp);
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glActiveTexture(GL_TEXTURE0);
+      for (auto& v : f.voxels) { if (!v.castShadow || !near(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } } }
+  glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
 void Renderer::freePost() {
   Post& P = post_;
   if (P.msFbo) { glDeleteFramebuffers(1, &P.msFbo); glDeleteRenderbuffers(1, &P.msColor); glDeleteRenderbuffers(1, &P.msDepth); }
@@ -1166,6 +1285,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
   bool scene = f.viewMode != VM_Wire;
   gpuMark("Shadows");
   bool hasShadow = false; if (scene) { if (giCapturing_) hasShadow = cascN_ > 0; else shadowPass(f, cam, hasShadow); }   // baking light: one shadow over the whole level
+  if (scene) localShadowPass(f, cam); else for (int& t : lshTile_) t = -1;
   // camera effects this frame (the editor's previews and the light's captures have none)
   const PostProcess& pp = f.world.post; bool lit = f.viewMode == VM_Lit && !capturing_;
   bool taa = lit && quality.aa == AA_TAA, mblur = lit && pp.motionBlur > 0, dofOn = lit && pp.dof > 0, aeOn = lit && pp.autoExposure > 0.5f, fxaa = lit && quality.aa == AA_FXAA;
@@ -1240,6 +1360,15 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         if (l.type == 0 || n >= 8) continue; types[n] = l.type; pos[n] = l.pos; dir[n] = l.dir; col[n] = lin(l.color); in[n] = l.intensity; rg[n] = l.range; cs[n] = l.cosOuter; n++;
       }
       glUniform1i(U(p, "uHasSun"), sun); glUniform1i(U(p, "uNumLights"), n);
+      { int tl[8]; bool any = false; for (int i = 0; i < 8; i++) { tl[i] = i < n && !pre ? lshTile_[i] : -1; any |= tl[i] >= 0; }   // point / spot lights' shadows
+        glUniform1iv(U(p, "uLSh"), 8, tl); glUniform1i(U(p, "uLShadow"), 20);
+        if (any) { glUniformMatrix4fv(U(p, "uLShM"), 8, GL_FALSE, glm::value_ptr(lshMat_[0])); glActiveTexture(GL_TEXTURE20); glBindTexture(GL_TEXTURE_2D, lshTex_); glActiveTexture(GL_TEXTURE0); }
+        else if (lshOk_) { glActiveTexture(GL_TEXTURE20); glBindTexture(GL_TEXTURE_2D, lshTex_); glActiveTexture(GL_TEXTURE0); } }
+      // clouds over the ground (their shadows) and the height fog
+      { bool cl = f.world.clouds > 0 && quality.clouds && f.viewMode == VM_Lit && !giCapturing_; glUniform1f(U(p, "uClouds"), cl ? f.world.clouds : 0.f);
+        glUniform1f(U(p, "uCloudH"), f.world.cloudHeight); glUniform1f(U(p, "uCloudT"), f.world.cloudThickness); glUniform1f(U(p, "uCloudShadow"), f.world.cloudShadows);
+        glUniform2f(U(p, "uCloudOff"), f.time * f.world.cloudSpeed, f.time * f.world.cloudSpeed * 0.35f);
+        glUniform1f(U(p, "uFogFall"), f.world.fogHeightFalloff); glUniform1f(U(p, "uFogBase"), f.world.fogBase); glUniform1f(U(p, "uFogSun"), f.world.fogSunScatter); }
       glUniform1i(U(p, "uGIPos"), 14); glUniform1i(U(p, "uGINeg"), 15); bool gi = giOn_ && giTex_[0] && f.viewMode == VM_Lit && !firstBounce; glUniform1i(U(p, "uGI"), gi ? 1 : 0);
       if (gi) { V3(p, "uGIMin", giMin_); V3(p, "uGIMax", giMax_); V3(p, "uGIN", glm::vec3(giN_)); glUniform1f(U(p, "uGIInt"), f.world.giIntensity);
         glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_3D, giTex_[0]); glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_3D, giTex_[1]); glActiveTexture(GL_TEXTURE0); }
@@ -1344,10 +1473,15 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     glClearColor(bgLin.r, bgLin.g, bgLin.b, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (needVel) { const float z[4] = {0, 0, 0, 0}; glClearBufferfv(GL_COLOR, 1, z); }
     gpuMark("Opaque");
-    if (f.viewMode == VM_Lit && (f.world.skyTop.x >= 0 || atmoOn) && sky_ && !giCapturing_) {   // the sky (scripts): drawn first, everything else covers it
+    bool cloudsOn = f.world.clouds > 0 && quality.clouds && f.viewMode == VM_Lit;
+    if (f.viewMode == VM_Lit && (f.world.skyTop.x >= 0 || atmoOn || cloudsOn) && sky_ && !giCapturing_) {   // the sky (scripts): drawn first, everything else covers it
       glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_BLEND); glUseProgram(sky_); glBindVertexArray(postVao_); if (needVel) glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
       bool under = glm::distance(f.world.sky, f.world.fogColor) < 1e-4f && f.world.fogDensity > 0.05f;   // under water: just the water colour
-      M4(sky_, "uInvVP", glm::inverse(vp)); V3(sky_, "uTop", under ? bgLin : untonemap(f.world.skyTop, expo)); V3(sky_, "uHor", bgLin);
+      M4(sky_, "uInvVP", glm::inverse(vp)); V3(sky_, "uTop", under || f.world.skyTop.x < 0 ? bgLin : untonemap(f.world.skyTop, expo)); V3(sky_, "uHor", bgLin);
+      { glm::vec3 sd = sunL ? -glm::normalize(sunL->dir) : glm::normalize(f.world.sunDiscDir); if (sd.y < 0.02f) sd = glm::normalize(glm::vec3(sd.x, 0.02f, sd.z));   // the clouds' light
+        glm::vec3 sc = sunL ? lin(sunL->color) * sunL->intensity * (atmoOn ? atmoTrans : glm::vec3(1)) : glm::vec3(0); glm::vec3 amb = (atmoOn ? atmoSkyE : lin(f.world.skyLight)) * f.world.ambient * 0.32f;
+        glUniform1f(U(sky_, "uClouds"), cloudsOn && !under ? f.world.clouds : 0.f); glUniform1f(U(sky_, "uCloudH"), f.world.cloudHeight); glUniform1f(U(sky_, "uCloudT"), f.world.cloudThickness);
+        glUniform2f(U(sky_, "uCloudOff"), f.time * f.world.cloudSpeed, f.time * f.world.cloudSpeed * 0.35f); V3(sky_, "uCamP", cam.pos); V3(sky_, "uCloudSun", sc); V3(sky_, "uCloudSunD", sd); V3(sky_, "uCloudAmb", amb); }
       V3(sky_, "uSunC", under ? glm::vec3(0) : lin(f.world.sunDisc) * 4.f); V3(sky_, "uSunD", glm::normalize(f.world.sunDiscDir)); glUniform1f(U(sky_, "uSunR"), f.world.sunSize);
       glUniform1f(U(sky_, "uMoon"), under ? 0.f : f.world.moon); glUniform1f(U(sky_, "uStars"), under ? 0.f : f.world.stars);
       // the per pixel sky (light scattered along each ray) needs a graphics card: without one (software drivers, Mesa 24 on Windows

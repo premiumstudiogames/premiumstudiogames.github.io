@@ -67,7 +67,7 @@ public:
   // aa: how edges are smoothed (AA_MSAA uses msaa samples; AA_TAA: temporal, from jittered frames, also smooths shimmering and noise)
   enum { AA_OFF = 0, AA_FXAA = 1, AA_MSAA = 2, AA_TAA = 3 };
   static int aaFromName(const std::string& n, int fallback);
-  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; bool softShadows = true, contactShadows = true, volumetric = true, atmoSky = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
+  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; bool softShadows = true, contactShadows = true, volumetric = true, atmoSky = true; bool localShadows = true, clouds = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
   // the physical sky's light for a sun direction: the sun's colour after the air, the sky's light on the ground (irradiance), the horizon
   struct AtmoLight { glm::vec3 sunTrans{1}, skyUp{0}, horizon{0}; };
   static AtmoLight atmoLight(glm::vec3 sunDir, float haze = 1);
@@ -152,6 +152,13 @@ private:
   int buildText(const TextItem& t);   // fills textVbo_, returns vertex count
   GpuMesh wireBox_, wireCapsule_, arrow_, axes_, wireCam_, grid_, grid10_;
   void shadowPass(const Frame& f, const Camera& cam, bool& has);
+  // point and spot lights' shadows: an atlas of 4 x 2 tiles (1024 each); which tile each of the frame's lights starts at (-1 none)
+  unsigned lshFbo_ = 0, lshTex_ = 0; int lshTile_[8] = {-1, -1, -1, -1, -1, -1, -1, -1}; glm::mat4 lshMat_[8]; bool lshOk_ = false;
+  void localShadowPass(const Frame& f, const Camera& cam);
+public:
+  int localShadowTiles() const { int n = 0; for (int t : lshTile_) n += t >= 0; return n; }   // lights with shadows this frame (tests)
+  bool localShadowsSupported() const { return lshOk_; }
+private:
 };
 glm::mat4 actorLocal(const Actor& a);
 }
