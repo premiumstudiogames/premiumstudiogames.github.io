@@ -512,6 +512,7 @@ async function callCheck() {
   if (ring) showCall(ring); else if (callCur) closeCall();
 }
 function callWatch() { if (callT) return; callT = setInterval(() => callCheck().catch(() => {}), 5000); }
+ipcMain.handle('ps:titleBar', guard(async o => { const ok = x => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x); if (o && ok(o.c) && ok(o.s) && mainWin && !mainWin.isDestroyed()) { try { mainWin.setTitleBarOverlay({ color: o.c, symbolColor: o.s, height: 68 }); } catch (e) {} } return true; }));
 ipcMain.handle('ps:callRing', guard(async c => { if (c && typeof c.id === 'string' && /^[\w-]{1,64}$/.test(c.id)) showCall({ id: c.id, name: String(c.name || '').slice(0, 40), kind: String(c.kind || 'voice').slice(0, 10) }); return true; }));
 ipcMain.handle('ps:callStop', guard(async id => { if (callCur && (!id || callCur.id === id)) closeCall(); return true; }));
 ipcMain.handle('ps:callPending', guard(async () => { const p = callPend; callPend = null; return p && Date.now() - p.at < 120000 ? p : null; }));
