@@ -8,6 +8,7 @@ if (FIRST) fs.rmSync(tmp, { recursive: true, force: true });
 // the launcher finds %APPDATA% itself (not from the environment), so both use the machine's real one, like on a player's PC
 process.env.LOCALAPPDATA = path.join(tmp, 'Local');
 process.env.PREMIUM_GAMES_ROOT = path.join(tmp, 'Premium Games');   // everything lives in one folder now (Games, Console, Engine…)
+process.env.PS_E2E = '1';   // games start without an account owning them (only when run unpackaged)
 const PGR = (...a) => path.join(process.env.PREMIUM_GAMES_ROOT, ...a);
 app.setPath('userData', path.join(tmp, 'ud'));
 if (FIRST) fs.rmSync(path.join(app.getPath('appData'), '.terravolt'), { recursive: true, force: true });

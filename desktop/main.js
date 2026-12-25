@@ -340,6 +340,8 @@ function renameLegacy() {
 /* ---------------- running games (like Steam: the app knows what you're playing) ---------------- */
 const running = new Map();   // install key -> {since, game, name}
 const FB_KEY = 'AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0';
+// a game's name: its engine is said in its details, not in its name (a Premium Engine copy is told apart with "PE")
+const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\d+)?\s*$/i, ' PE').trim();
 const FB_DB = 'projects/premium-studio-f9bc9/databases/(default)/documents';
 let idTok = { t: '', exp: 0, uid: '' };
 async function fbToken() {
@@ -690,7 +692,7 @@ function makeTray() {
 function playFromOutside(key) {
   if (isCon(key)) { createMain('bigpicture'); return; }   // the console's games start only from console mode
   if (!currentUser || !currentUser.uid) { createMain(); return; }
-  launchWithUpdate(key).catch(() => createMain());
+  launchWithUpdate(key).catch(e => { if (e && e.owned === false) return; createMain(); });
 }
 
 // web links open in the PC's browser - never from console mode (nothing in the console takes the player to the desktop)
@@ -1121,8 +1123,40 @@ function blackDone(key, delay) {
   clearTimeout(blackTimer); blackTimer = 0;
   setTimeout(() => { if (w.isDestroyed()) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
 }
+// Like Steam: a game starts only for the signed-in account that owns it. The store's library (users/<uid>/library) is asked each
+// time; without internet the last check counts for 14 days. Not owned: "buy the game first" and its store page opens.
+const OWN_FILE = path.join(app.getPath('userData'), 'owned-check.json');
+const OWNED_OK = ['free', 'paid', 'granted', 'plus'];
+async function ownsGame(game) {
+  if (!currentUser || !currentUser.uid) return { ok: false, why: 'signin' };
+  let cache = {}; try { cache = JSON.parse(fs.readFileSync(OWN_FILE, 'utf8')); } catch (e) {}
+  const ck = currentUser.uid + ':' + game, page = (currentUser.owned || {})[game];
+  let online = false, own = false;
+  try {
+    const t = await fbToken();
+    if (t) { const r = await Promise.race([net.fetch(`https://firestore.googleapis.com/v1/${FB_DB}/users/${currentUser.uid}/library?pageSize=300`, { headers: { authorization: 'Bearer ' + t } }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]);
+      if (r.ok) { online = true; const j = await r.json(); for (const d of j.documents || []) { const f = d.fields || {}; if (fv(f.game) === game && OWNED_OK.includes(fv(f.status))) own = true; } } }
+  } catch (e) {}
+  if (online && !own && Array.isArray(page) && page.length) own = true;   // shared with them by family (the store knows)
+  if (online) { if (own) cache[ck] = Date.now(); else delete cache[ck]; try { fs.writeFileSync(OWN_FILE, JSON.stringify(cache)); } catch (e) {} return { ok: own, why: own ? '' : 'buy' }; }
+  if (cache[ck] && Date.now() - cache[ck] < 14 * 864e5) return { ok: true, offline: true };
+  return { ok: false, why: cache[ck] ? 'offline-old' : 'offline' };
+}
+async function checkOwned(id) {
+  const g = installedNow()[id]; if (!g) return;
+  const game = g.game || plainKey(id).split('--')[0];
+  if (!app.isPackaged && process.env.PS_E2E) return;   // the tests (run unpackaged) play games that no account owns
+  const r = await ownsGame(game); if (r.ok) return;
+  const msg = r.why === 'signin' ? 'سجّل دخولك بحسابك أولاً عشان تلعب.' : r.why === 'buy' ? 'هذا الحساب ما يملك اللعبة. اشترِ اللعبة أولاً.' : r.why === 'offline-old' ? 'مر أكثر من 14 يوم بدون اتصال. اتصل بالإنترنت مرة عشان نتأكد من حسابك.' : 'اتصل بالإنترنت أول مرة عشان نتأكد إن حسابك يملك اللعبة.';
+  try { const { dialog } = require('electron'); const w = mainWin && !mainWin.isDestroyed() ? mainWin : null;
+    const b = await dialog.showMessageBox(w, { type: 'warning', title: g.name || 'Premium Gems', message: r.why === 'buy' ? 'اشترِ اللعبة أولاً' : 'ما نقدر نشغّل اللعبة', detail: msg, buttons: r.why === 'buy' ? ['افتح صفحة اللعبة', 'إلغاء'] : r.why === 'signin' ? ['سجّل الدخول', 'إلغاء'] : ['حسناً'], defaultId: 0, cancelId: 1, noLink: true });
+    if (b.response === 0 && (r.why === 'buy' || r.why === 'signin')) { wakeStore(false); GM.asleep = false; createMain(r.why === 'buy' ? game : ''); }
+  } catch (e) {}
+  const err = new Error(msg); err.owned = false; throw err;
+}
 async function launchWithUpdate(id, edition, opts) {
   const g = installedNow()[id];
+  if (g && !running.has(id) && !gameWins.has(id)) await checkOwned(id);
   const pb = g && parentalBlocks(g.game || id.split('--')[0]); if (pb) { flash('🔒 ' + pb); throw new Error(pb); }
   if (g && !running.has(id) && !isCon(id)) showSplash(id);
   if (g && !running.has(id) && !gameWins.has(id)) blackIn(id, g.type === 'pge' ? 7000 : 30000);
@@ -1385,7 +1419,7 @@ async function autoUpdateGames() {
         if (g.type === 'pge') { try { const j = await fetchJSON(m.dist + 'version.json'); if (j.version && (!g.version || newerVersion(j.version, g.version))) await prepareUpdate(id, m, j); } catch (e) { failed = true; } }
         continue; }
       // a renamed game takes its new name (library, icons) without being installed again
-      if ((g.type === 'bf-launcher' || g.type === 'pge') && m.name && g.name !== m.name) { try { const reg = readReg(); if (reg[id]) { removeShortcuts(reg[id]); reg[id].name = reg[id].base = m.name; await writeReg(reg); makeShortcuts(id, reg[id]); send('ps:installed-changed', {}); updateTray(); } } catch (e) {} }
+      if ((g.type === 'bf-launcher' || g.type === 'pge') && m.name && g.name !== pubName(m.name)) { try { const reg = readReg(); if (reg[id]) { removeShortcuts(reg[id]); reg[id].name = reg[id].base = pubName(m.name); await writeReg(reg); makeShortcuts(id, reg[id]); send('ps:installed-changed', {}); updateTray(); } } catch (e) {} }
       try {
         if (g.type === 'bf-launcher') { await bfAppUpdate(m, g.game); continue; }
         if (g.type !== 'manifest' && g.type !== 'pge') continue;
@@ -1739,7 +1773,7 @@ async function install(id, opts) {
     const reg = readReg(), bf = m.type === 'bf-launcher', one = bf || m.type === 'pge';   // one install for every edition
     const prevG = reg[id];
     const keepNoAuto = prevG && prevG.noAuto;
-    reg[id] = { noAuto: opts.version ? (opts.noAuto !== false) : keepNoAuto || undefined, type: m.type, game: info.game, base: m.name, name: one ? m.name : edTitle(m.name, edition), version, entry, demoPatch: Array.isArray(m.demoPatch) ? m.demoPatch : undefined, account: m.account || undefined, icon: bf ? 'resources/app/icon.ico' : m.type === 'pge' ? entry : 'icon.ico', edition: one ? undefined : edition,
+    reg[id] = { noAuto: opts.version ? (opts.noAuto !== false) : keepNoAuto || undefined, type: m.type, game: info.game, base: pubName(m.name), name: one ? pubName(m.name) : edTitle(pubName(m.name), edition), version, entry, demoPatch: Array.isArray(m.demoPatch) ? m.demoPatch : undefined, account: m.account || undefined, icon: bf ? 'resources/app/icon.ico' : m.type === 'pge' ? entry : 'icon.ico', edition: one ? undefined : edition,
       size: await dirSize(bf ? V.dir : gameDir(id, m)), installedAt: Date.now(), lastPlayed: (readReg()[id] || {}).lastPlayed, pms: pmsNow || undefined };
     if (bf) writeBfAccount();
     await writeReg(reg);
@@ -2054,6 +2088,25 @@ ipcMain.handle('ps:setOwned', guard(async o => {
   if (JSON.stringify(owned) === JSON.stringify(currentUser.owned || {})) return true;
   currentUser.owned = owned; try { fs.writeFileSync(USER_FILE, JSON.stringify(currentUser)); } catch (e) {} writeBfAccount(); return true;
 }));
+/* ---- accounts remembered on this PC (like Steam): up to 10, switched with one click; the sign-in of each is kept encrypted
+   by Windows (safeStorage), only the names and pictures are readable. Log out forgets the account here; Change account keeps it. ---- */
+const ACC_FILE = path.join(app.getPath('userData'), 'accounts.json'), ACC_MAX = 10;
+const accRead = () => { try { const a = JSON.parse(fs.readFileSync(ACC_FILE, 'utf8')); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const accWrite = a => { try { fs.writeFileSync(ACC_FILE, JSON.stringify(a)); } catch (e) {} };
+const accEnc = t => { const { safeStorage } = require('electron'); return safeStorage.isEncryptionAvailable() ? 'e:' + safeStorage.encryptString(t).toString('base64') : 'p:' + Buffer.from(t).toString('base64'); };
+const accDec = t => { const { safeStorage } = require('electron'); if (!t) return null; try { return t.startsWith('e:') ? safeStorage.decryptString(Buffer.from(t.slice(2), 'base64')) : Buffer.from(t.slice(2), 'base64').toString(); } catch (e) { return null; } };
+const accPub = a => a.map(x => ({ uid: x.uid, name: x.name, pid: x.pid, av: x.av, at: x.at }));
+ipcMain.handle('ps:getOwned', guard(async () => (currentUser && currentUser.owned) || {}));
+ipcMain.handle('acc:list', guard(async () => accPub(accRead())));
+ipcMain.handle('acc:save', guard(async r => {
+  if (!r || typeof r.uid !== 'string' || !/^[\w-]{6,128}$/.test(r.uid) || typeof r.auth !== 'string' || r.auth.length > 20000) return { ok: false };
+  const a = accRead(), i = a.findIndex(x => x.uid === r.uid);
+  if (i < 0 && a.length >= ACC_MAX) return { ok: false, full: true, max: ACC_MAX };
+  const rec = { uid: r.uid, name: String(r.name || '').slice(0, 40), pid: String(r.pid || '').slice(0, 12), av: String(r.av || '').slice(0, 4000), auth: accEnc(r.auth), at: Date.now() };
+  if (i >= 0) a.splice(i, 1); a.unshift(rec); accWrite(a); return { ok: true };
+}));
+ipcMain.handle('acc:auth', guard(async uid => { const x = accRead().find(y => y.uid === uid); return x ? accDec(x.auth) : null; }));
+ipcMain.handle('acc:remove', guard(async uid => { accWrite(accRead().filter(x => x.uid !== uid)); return true; }));
 const pubSettings = x => ({ limit: x.limit || 0, parental: parentalPublic(), consoleBoot: !!x.consoleBoot, consolePad: x.consolePad !== false, startup: x.startup !== false, sounds: x.sounds !== false, glyphs: x.glyphs || 'auto' });
 ipcMain.handle('ps:getSettings', guard(async () => pubSettings(settings())));
 /* ---- parental controls (on this PC): a PIN, which games are allowed, and minutes per day ---- */
