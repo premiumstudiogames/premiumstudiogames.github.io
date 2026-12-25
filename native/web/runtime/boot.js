@@ -256,8 +256,10 @@ const drive = opt('--drive') ? require(path.join(HERE, 'drive.js'))(opt('--drive
 let frames = 0;
 // PW_CPUPROF=from:to:file — a CPU profile of those frames (tests)
 const cpuProf = process.env.PW_CPUPROF ? (() => { const [a, b, f] = process.env.PW_CPUPROF.split(':'); const ins = require('inspector'); const ss = new ins.Session(); ss.connect(); return { a: +a, b: +b, f, ss }; })() : null;
+// Premium Games covers the screen in black while a game opens: the third frame shown tells it the window is open (it fades out)
+function pwShown() { const f = process.env.PREMIUM_GAMES_EVENTS; if (f) try { fs.appendFileSync(f, 'ready\n'); } catch (e) {} }
 function frame() { if (quitting) return; if (cpuProf) { if (frames === cpuProf.a) { cpuProf.ss.post('Profiler.enable'); cpuProf.ss.post('Profiler.start'); } if (frames === cpuProf.b) cpuProf.ss.post('Profiler.stop', (e, r) => { if (!e) fs.writeFileSync(cpuProf.f, JSON.stringify(r.profile)); }); }
-  global.__pwLastFrame = Date.now(); try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; if (G.__pwFrameMs && !drive) N.waitFrame(G.__pwFrameMs); setImmediate(frame); }
+  global.__pwLastFrame = Date.now(); try { if (drive) drive.before(frames); G.__pwFrame(); if (drive) drive.after(frames); } catch (e) { log('[frame] ' + (e && e.stack || e)); } frames++; if (frames === 3) pwShown(); if (G.__pwFrameMs && !drive) N.waitFrame(G.__pwFrameMs); setImmediate(frame); }
 setImmediate(frame);
 })();
 process.on('uncaughtException', e => log('[uncaught] ' + (e && e.stack || e)));
