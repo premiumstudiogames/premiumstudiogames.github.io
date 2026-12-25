@@ -29,7 +29,7 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
       - name: Engine tests
-        run: xvfb-run -a build/PremiumEngineTests
+        run: xvfb-run -a build/PremiumEngineTests && PGE_FULL_SHADERS=1 xvfb-run -a build/PremiumEngineTests   # (again with every shader part built: the ones a software driver leaves out)
       - name: Editor self-tests (new project, play, package; Blueprints; models, foliage, destruction, cloth, LOD, occlusion, GI, Linux / macOS packages)
         timeout-minutes: 30
         run: |

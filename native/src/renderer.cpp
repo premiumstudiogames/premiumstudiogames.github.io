@@ -219,11 +219,13 @@ vec3 lighting(vec3 N, vec3 P, vec3 base, float metal, float rough, float sh){
   vec3 V = normalize(uCam - P); vec3 col = vec3(0.0);
   if(uHasSun==1){ col += brdfW(N,V,normalize(-uSunDir),base,metal,rough,0.0047) * uSunColor * uSunInt * (gShade == 4 || gShade == 1 ? max(sh, 0.35 * step(0.0, -dot(N, normalize(-uSunDir)))) : sh) * cloudShadowAt(P, normalize(-uSunDir)); }
   for(int i=0;i<uNumLights;i++){ vec3 Lv = uLPos[i]-P; float d = length(Lv); vec3 L = Lv/max(d,1e-4); float widen = uLRad[i] / max(2.0 * d, 1e-3);
+#ifdef PGE_RECT
     if(uLType[i]==3){   // rect light (like Unreal's): a glowing panel; its shine on things is the panel's shape, from the point of it the reflection sees
       vec3 n = normalize(uLDir[i]), R = normalize(uLRight[i]), U = normalize(cross(n, R)); vec2 hs = uLSize[i]; vec3 Rv = reflect(-V, N);
       float den = dot(Rv, n), t = den < -1e-4 ? dot(uLPos[i] - P, n) / den : -1.0; vec3 q = t > 0.0 ? P + Rv * t : P - n * dot(P - uLPos[i], n);
       vec3 lq = q - uLPos[i]; q = uLPos[i] + R * clamp(dot(lq, R), -hs.x, hs.x) + U * clamp(dot(lq, U), -hs.y, hs.y);
       Lv = q - P; d = length(Lv); L = Lv / max(d, 1e-4); widen = max(hs.x, hs.y) / max(2.0 * d, 1e-3); }
+#endif
     float att = 1.0/max(d*d,0.01); if(uLRange[i]>0.0){ float r = clamp(1.0-pow(d/uLRange[i],4.0),0.0,1.0); att *= r*r; }
     if(uLType[i]==3) att *= smoothstep(0.0, 0.2, dot(-L, normalize(uLDir[i])));   // only its front shines
     if(uLType[i]==2){ float c = dot(-L, normalize(uLDir[i])); att *= smoothstep(uLCos[i], mix(uLCos[i],1.0,0.3), c); }
@@ -926,10 +928,10 @@ static unsigned compileOr(const std::string& vs, const std::string& fs, std::str
   glDeleteShader(a); glDeleteShader(b); if (!ok) { glDeleteProgram(p); return 0; } return p;
 }
 // the lighting library: with soft shadows' and contact shadows' depth reads where the card has the texture units for them
-static int g_fragUnits = 16;
+static int g_fragUnits = 16; static bool g_softGL = false;   // a software driver: the heaviest shader parts left out (they'd take minutes to build there)
 static int mgSamplers(const std::string& d) { int n = 0; for (size_t k = d.find("sampler"); k != std::string::npos; k = d.find("sampler", k + 7)) n++; return n; }
 static bool g_lshOk = false;   // a 20th texture unit for local lights' shadows
-static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + (g_fragUnits >= 23 + extra ? std::string("#define PGE_FAR 1\n") : std::string()) + (g_lshOk && g_fragUnits >= 19 + extra ? std::string("#define PGE_LSH 1\n") : std::string()) + CLOUD_LIB + LIGHT_LIB; }
+static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + (g_fragUnits >= 23 + extra && !g_softGL ? std::string("#define PGE_FAR 1\n") : std::string()) + (!g_softGL ? std::string("#define PGE_RECT 1\n") : std::string()) + (g_lshOk && g_fragUnits >= 19 + extra ? std::string("#define PGE_LSH 1\n") : std::string()) + CLOUD_LIB + LIGHT_LIB; }
 static std::string withDefine(std::string src) { size_t e = src.find('\n'); src.insert(e + 1, "#define MATG 1\n"); return src; }
 static glm::vec3 lin(glm::vec3 c) { for (int i = 0; i < 3; i++) c[i] = c[i] <= 0.04045f ? c[i] / 12.92f : std::pow((c[i] + 0.055f) / 1.055f, 2.4f); return c; }
 static int U(unsigned p, const char* n) { return glGetUniformLocation(p, n); }
@@ -943,8 +945,9 @@ bool Renderer::init() {
   // Windows stalls under it): there they start off, like a weak graphics setting (a game or the editor can turn them back on)
   { const char* r = (const char*)glGetString(GL_RENDERER); std::string rn = r ? r : ""; for (auto& c : rn) c = (char)std::tolower((unsigned char)c);
     softwareGL_ = rn.find("llvmpipe") != std::string::npos || rn.find("softpipe") != std::string::npos || rn.find("swiftshader") != std::string::npos || rn.find("software") != std::string::npos || rn.find("gdi generic") != std::string::npos;
+    g_softGL = softwareGL_ && !std::getenv("PGE_FULL_SHADERS");   // (tests: every part built, even on a software driver)
     if (softwareGL_) { quality.softShadows = false; quality.contactShadows = false; quality.volumetric = false; quality.atmoSky = false; quality.localShadows = false; } }
-  std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN; if (g_fragUnits >= 22) litFs.insert(litFs.find('\n') + 1, "#define PGE_POM 1\n");   // parallax: a 22nd texture unit for the height picture
+  std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN; if (g_fragUnits >= 22 && !g_softGL) litFs.insert(litFs.find('\n') + 1, "#define PGE_POM 1\n");   // parallax: a 22nd texture unit for the height picture
   std::string voxFs = std::string(VOX_FS_HEAD) + lightLib() + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + lightLib() + WAT_FS_MAIN;
   std::string litVs = std::string(SKIN_LIB) + LIT_VS_MAIN, depthVs = std::string(SKIN_LIB) + DEPTH_VS_MAIN;
   lit_ = compile(litVs.c_str(), litFs.c_str(), "lit"); vox_ = compile(VOX_VS, voxFs.c_str(), "voxels"); wat_ = compile(VOX_VS, watFs.c_str(), "water"); flat_ = compile(FLAT_VS, FLAT_FS, "flat"); depth_ = compile(depthVs.c_str(), DEPTH_FS, "depth"); vdepth_ = compile(VDEPTH_VS, VDEPTH_FS, "voxel depth"); idp_ = compile(depthVs.c_str(), ID_FS, "id");
@@ -1175,7 +1178,7 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
 void Renderer::farShadow(const Frame& f, const Camera& cam) {
   const LightItem* sun = nullptr; for (auto& l : f.lights) if (l.type == 0) { sun = &l; break; }
   const float farR = std::max(600.f, quality.shadowDistance * 6.f); farUnit_ = g_fragUnits - 1;
-  if (!sun || !sun->shadows || g_fragUnits < 23 || f.viewMode != VM_Lit) { farOk_ = false; return; }
+  if (!sun || !sun->shadows || g_fragUnits < 23 || g_softGL || f.viewMode != VM_Lit) { farOk_ = false; return; }
   const int FS = 2048; glm::vec3 d = glm::normalize(sun->dir);
   // redone only when the camera went an eighth of the way to its edge, the sun moved, or the level changed
   bool again = !farOk_ || glm::length(glm::vec2(cam.pos.x - farAt_.x, cam.pos.z - farAt_.z)) > farR * 0.12f || glm::dot(d, farSun_) < 0.99995f || farVer_ != f.probeVersion;
