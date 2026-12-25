@@ -1,5 +1,5 @@
 import { makeBP } from "./bp.js?v=14";
-import { makeRTC } from "./rtc.js?v=1";
+import { makeRTC } from "./rtc.js?v=2";
 import { SOON, SOON_GENRES } from "./soon.js?v=1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,

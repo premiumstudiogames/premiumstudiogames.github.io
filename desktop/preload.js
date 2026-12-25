@@ -14,6 +14,9 @@ if (ok) {
     updatesItself: true,
     version: ipcRenderer.sendSync('app:version'),
     getInstalled: () => ipcRenderer.invoke('ps:getInstalled'),
+    // a friend's call: the call window over everything (and back here when it's answered or declined there)
+    callRing: c => ipcRenderer.invoke('ps:callRing', c), callStop: id => ipcRenderer.invoke('ps:callStop', id), callPending: () => ipcRenderer.invoke('ps:callPending'),
+    onCallAction: cb => { const f = (e, a) => cb(a || {}); ipcRenderer.on('ps:call-action', f); return () => ipcRenderer.removeListener('ps:call-action', f); },
     install: (id, opts) => ipcRenderer.invoke('ps:install', id, opts),
     getLatest: () => ipcRenderer.invoke('ps:getLatest'),
     uninstall: id => ipcRenderer.invoke('ps:uninstall', id),

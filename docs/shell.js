@@ -4,6 +4,8 @@
 // one you pick big on the right with Play), settings (categories on the left, their settings on the right), tools, your operator
 // profile, and the engine (your projects, and installing the engine). The sign-in screen: pick an account, or sign in.
 // Real data only: the games, prices, states, sizes, play time, projects and settings are the store's, this computer's and yours.
+import { SOON } from './soon.js';
+const SOON_ID = Object.fromEntries(SOON.map(g => [g.title.toUpperCase(), g.id]));
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const P = window.premiumStudio || null, isApp = !!P;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -61,14 +63,15 @@ function build() {
     bar.innerHTML = `<div class="pg-chips">${['ALL', 'ACTION', 'HORROR', 'SANDBOX', 'STRATEGY', 'SIMULATION', 'UPCOMING'].map((c, i) => `<button type="button" class="pg-chip${i ? '' : ' on'}" data-f="${c}">${c}</button>`).join('')}</div>
       <label class="pg-search">${svg('search')}<input id="pgQ" type="search" placeholder="SEARCH STORE..." autocomplete="off"></label>`;
     store.prepend(bar); store.prepend(h);
-    bar.querySelectorAll('.pg-chip').forEach(b => b.onclick = () => { bar.querySelectorAll('.pg-chip').forEach(x => x.classList.toggle('on', x === b)); FILTER = b.dataset.f; storeFilter(); });
+    bar.querySelectorAll('.pg-chip').forEach(b => b.onclick = () => { bar.querySelectorAll('.pg-chip').forEach(x => x.classList.toggle('on', x === b)); FILTER = b.dataset.f; LIMIT = 100; storeFilter(); });
     bar.querySelector('#pgQ').oninput = e => { QUERY = e.target.value; storeFilter(); }; }
   addEventListener('hashchange', route); route(); setMode(MODE, false);
+  loadHundred(); wheelRows(); callsStart();
   gateBuild(); setInterval(tick, 1200); tick();
   if (isApp) { loadInstalled(); setInterval(loadInstalled, 30000); try { P.onInstalledChanged(loadInstalled); } catch (e) {} try { P.engine.onChanged(() => { if (viewOf() === 'projects' || viewOf() === 'enghub') render(); }); } catch (e) {} }
-  let moT = 0; const mo = new MutationObserver(() => { if (moT) return; moT = setTimeout(() => { moT = 0; decorateCards(); storeFilter(); }, 150); });
+  let moT = 0; const mo = new MutationObserver(() => { if (moT) return; moT = setTimeout(() => { moT = 0; decorateCards(); storeFilter(); if (LANG === 'ar') langApply(); }, 150); });
   setTimeout(() => { const m = $('section[data-view="store"]'); if (m) mo.observe(m, { childList: true, subtree: true }); decorateCards(); }, 300);
-  let goT = 0; const go2 = new MutationObserver(() => { if (goT) return; goT = setTimeout(() => { goT = 0; decorateGame(); }, 60); });
+  let goT = 0; const go2 = new MutationObserver(() => { decorateGame(); langApply(); });
   setTimeout(() => { const g = $('#gameView'); if (g) { go2.observe(g, { childList: true, attributes: true, attributeFilter: ['hidden'] }); decorateGame(); } }, 300);
 }
 function setMode(m, go) { MODE = m === 'engine' ? 'engine' : 'gems'; LS.set('pg-mode', MODE); document.body.classList.toggle('pg-eng', MODE === 'engine');
@@ -90,15 +93,20 @@ function drawSide() {
   s.querySelector('#pgOut').onclick = logout;
   s.querySelectorAll('[data-pc="console"]').forEach(b => b.onclick = () => { const bp = $('a.bpbtn'); if (bp) bp.click(); else location.hash = 'bigpicture'; });
   s.querySelectorAll('[data-act]').forEach(a => a.onclick = e => { const k = a.dataset.act; if (k === 'docs') return; e.preventDefault(); engineAct(k); });
-  tick();
+  tick(); langApply();
 }
 function route() {
+  // the store's old pages have new ones: never show the old list
+  if (viewOf() === 'library') { location.replace('#pg-library'); return; }
+  if (viewOf() === 'soon') { FILTER = 'UPCOMING'; $$('.pg-chip[data-f]').forEach(x => x.classList.toggle('on', x.dataset.f === 'UPCOMING')); location.replace('#store'); return; }
   const v = viewOf(), custom = !!CUSTOM[v];
   if (MODE === 'engine' && !['projects', 'enghub'].includes(v)) { MODE = 'gems'; LS.set('pg-mode', MODE); document.body.classList.remove('pg-eng'); $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
   if (MODE !== 'engine' && ['projects', 'enghub'].includes(v)) { MODE = 'engine'; LS.set('pg-mode', MODE); document.body.classList.add('pg-eng'); $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
   document.body.classList.toggle('pg-custom', custom); document.body.dataset.pgv = v;
   drawSide(); if (custom) render(); else { const pv = $('#pgView'); if (pv) pv.innerHTML = ''; }
   if (v !== 'profile') profBack();
+  if (v === 'store') setTimeout(storeFilter, 0);
+  langApply();
 }
 function logout() { location.hash = 'account'; let n = 0; const t = setInterval(() => { const b = [...document.querySelectorAll('#acct button, #prof button, section[data-view="account"] button')].find(x => /تسجيل الخروج|خروج/.test(x.textContent)); if (b || ++n > 40) { clearInterval(t); if (b) b.click(); } }, 150); }
 
@@ -109,11 +117,11 @@ async function loadInstalled() { if (!isApp) return; try { INST = (await P.getIn
 function signedIn() { const me = $('#me'); return !!(me && !me.hidden && ($('#meName') || {}).textContent); }
 function tick() {
   const nm = ($('#meName') || {}).textContent || '', on = signedIn();
-  const o = $('#pgOpName'); if (o) o.textContent = on ? nm.toUpperCase() : 'GUEST';
+  const o = $('#pgOpName'); if (o) { const v = on ? nm.toUpperCase() : tr('GUEST'); if (o.textContent !== v) o.textContent = v; }
   if (on) { const last = LS.get('pg-ops', []); const pid = ($('#mePid') || {}).textContent || '', av = ($('#meAv') || {}).outerHTML || '';
     if (!last[0] || last[0].name !== nm || last[0].av !== av) LS.set('pg-ops', [{ name: nm, pid, av, at: Date.now() }].concat(last.filter(x => x.name !== nm)).slice(0, 3)); }
-  const st = $('#pgStor'); if (st) st.textContent = FREE ? `STORAGE: ${gb(FREE)} AVAILABLE` : isApp ? 'STORAGE: —' : 'STORAGE: IN THE APP';
-  const ol = $('#pgOnline'); if (ol) { const up = navigator.onLine !== false; ol.classList.toggle('off', !up); ol.querySelector('span').textContent = up ? 'ONLINE' : 'OFFLINE'; }
+  const st = $('#pgStor'); if (st) { const v = tr(FREE ? `STORAGE: ${gb(FREE)} AVAILABLE` : isApp ? 'STORAGE: —' : 'STORAGE: IN THE APP'); if (st.textContent !== v) st.textContent = v; }
+  const ol = $('#pgOnline'); if (ol) { const up = navigator.onLine !== false; ol.classList.toggle('off', !up); const ov = tr(up ? 'ONLINE' : 'OFFLINE'); if (ol.querySelector('span').textContent !== ov) ol.querySelector('span').textContent = ov; }
   const out = $('#pgOut'); if (out) out.hidden = !on;
 }
 
@@ -135,6 +143,8 @@ function decorateCards(force) {
     b.innerHTML = i === 0 ? `<img src="img/brand/studio-icon.png" alt="">PREMIUM STUDIO` : st === 'inst' ? '<i></i>INSTALLED' : st === 'update' ? '<i></i>UPDATE' : '<i></i>AVAILABLE'; art.appendChild(b);
     const bar = document.createElement('div'); bar.className = 'pg-cbar'; bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(priceText(c))}</span>`; c.appendChild(bar); });
   soon.forEach(c => { if (c.querySelector('.pg-cbar')) return; const art = c.querySelector('.art'); if (!art) return;
+    const sid = SOON_ID[((c.querySelector('.t') || {}).textContent || '').trim().toUpperCase()];
+    if (sid) art.insertAdjacentHTML('afterbegin', `<img class="pg-sart" src="img/soon/${sid}.jpg" alt="" loading="lazy" decoding="async">`);
     const b = document.createElement('span'); b.className = 'pg-badge soon'; b.innerHTML = '<b class="pg-hg"></b>UPCOMING'; art.appendChild(b);
     const when = c.querySelector('.ft .muted'); const bar = document.createElement('div'); bar.className = 'pg-cbar';
     bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(when ? qtr(when.textContent.trim()) : 'SOON')}</span>`; c.appendChild(bar); });
@@ -143,7 +153,10 @@ const qtr = t => { const m = t.match(/الربع\s*(الأول|الاول|الث
 function storeFilter() {
   const q = QUERY.trim().toLowerCase(), f = FILTER;
   const ok = (c, soon) => { const tx = c.textContent.toLowerCase(); if (q && !tx.includes(q)) return false; if (f === 'ALL') return true; if (f === 'UPCOMING') return soon; return GENRE[f] ? GENRE[f].test(c.textContent) : true; };
-  $$('#grid .card').forEach(c => { const h = !ok(c, false); if (c.hidden !== h) c.hidden = h; }); $$('.soongrid .card').forEach(c => { const h = !ok(c, true); if (c.hidden !== h) c.hidden = h; });
+  let shown = 0, over = 0;
+  const put = (c, soon) => { let h = !ok(c, soon); if (!h) { if (shown >= LIMIT) { h = true; over++; } else shown++; } if (c.hidden !== h) c.hidden = h; };
+  $$('#grid .card').forEach(c => put(c, false)); $$('.soongrid .card').forEach(c => put(c, true));
+  const mb = $('#pgMore'); if (mb) { mb.hidden = !over; mb.textContent = LANG === 'ar' ? 'عرض المزيد' : 'SHOW MORE'; }
 }
 
 /* ------------------------------------------------------------------ my pages ------------------------------------------------------------------ */
@@ -152,12 +165,13 @@ const corner = '<span class="pg-corner">' + svg('expand') + '</span>';
 function games() { return $$('#grid .card').map(c => ({ id: idOf(c), name: ((c.querySelector('.t') || {}).textContent || '').trim(), sub: ((c.querySelector('.body > .muted') || {}).textContent || '').trim(), card: c })).filter(g => g.id); }
 const ARTC = new Map();
 function artOf(card) { const a = card && card.querySelector('.art'); if (!a) return '<div class="pg-noart"></div>';
-  const cv = a.querySelector('canvas'); if (cv) { try { const k = idOf(card); let u = ARTC.get(k); if (!u || cv.width) { u = cv.toDataURL('image/jpeg', .88); ARTC.set(k, u); } return `<img class="pg-art" src="${u}" alt="">`; } catch (e) {} }
+  const cv = a.querySelector('canvas'); if (cv) { try { const k = idOf(card); let u = ARTC.get(k); if (!u) { u = cv.toDataURL('image/png'); ARTC.set(k, u); } return `<img class="pg-art" src="${u}" alt="">`; } catch (e) {} }
   const im = a.querySelector('img:not([src*="brand/"])'); if (im) return `<img class="pg-art" src="${esc(im.src)}" alt="">`;
   const sv = a.querySelector('svg:not(.ic)'); if (sv) { const c = sv.cloneNode(true); c.setAttribute('class', 'pg-art'); c.setAttribute('preserveAspectRatio', 'xMidYMid slice'); return c.outerHTML; }
   return '<div class="pg-noart"></div>'; }
 let LIBF = 'all', LIBSEL = LS.get('pg-libsel', ''), LIBQ = '';
-function render() {
+function render() { renderInner(); setTimeout(langApply, 0); }
+function renderInner() {
   const v = viewOf(), el = $('#pgView'); if (!el) return;
   if (v === 'library') return renderLibrary(el); if (v === 'settings') return renderSettings(el); if (v === 'tools') return renderTools(el);
   if (v === 'profile') return renderProfile(el); if (v === 'projects') return renderProjects(el); if (v === 'enghub') return renderEngHub(el);
@@ -212,7 +226,7 @@ async function renderSettings(el) {
   const grp = t => `<div class="pg-grp">${t}</div>`, na = !isApp;
   let body = '';
   if (SETC === 'general') body = grp('APPLICATION STARTUP & BEHAVIOR') + row('RUN PREMIUM GEMS ON SYSTEM STARTUP', tg('startup', S.startup !== false, na)) + row('START IN CONSOLE MODE', tg('consoleBoot', !!S.consoleBoot, na), 'The PC boots straight into the console screen')
-    + row('CLIENT LANGUAGE', '<span class="pg-sel">ENGLISH / العربية</span>') + grp('NOTIFICATIONS & OVERLAY') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + row('GAME UPDATE ALERTS', '<span class="pg-sel">' + svg('bell') + 'IN THE BELL</span>');
+    + row('LANGUAGE', `<div class="pg-dd"><button type="button" class="pg-sel pg-ddb" id="pgLang">${LANG === 'ar' ? 'العربية' : 'English'} <span class="pg-car">▾</span></button><div class="pg-ddm" hidden><button type="button" data-lang="ar"${LANG === 'ar' ? ' class="on"' : ''}>العربية</button><button type="button" data-lang="en"${LANG !== 'ar' ? ' class="on"' : ''}>English</button></div></div>`) + grp('NOTIFICATIONS & OVERLAY') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + row('GAME UPDATE ALERTS', '<span class="pg-sel">' + svg('bell') + 'IN THE BELL</span>');
   if (SETC === 'video') body = grp('WINDOW') + row('FULL SCREEN', `<button type="button" class="pg-btnd" data-a="fs"${na ? ' disabled' : ''}>${svg('expand')}TOGGLE</button>`, 'F11 also switches it') + grp('GRAPHICS') + row('GAME GRAPHICS', '<span class="pg-sel">IN EACH GAME\'S OWN SETTINGS</span>');
   if (SETC === 'audio') body = grp('OUTPUT') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + grp('SQUAD COMMS') + row('VOICE ROOMS & FRIENDS', '<a class="pg-btnd" href="#friends">' + svg('community') + 'OPEN COMMUNITY</a>');
   if (SETC === 'input') body = grp('CONTROLLER') + row('USE THE CONTROLLER IN THE APP', tg('consolePad', S.consolePad !== false, na)) + row('BUTTON GLYPHS', ['auto', 'xbox', 'ps'].map(g => `<button type="button" class="pg-seg${(S.glyphs || 'auto') === g ? ' on' : ''}" data-gl="${g}"${na ? ' disabled' : ''}>${g.toUpperCase()}</button>`).join(''));
@@ -224,6 +238,8 @@ async function renderSettings(el) {
     <div class="pg-panel pg-setb"><h3>${cats.find(c => c[0] === SETC)[2]} <i>// SYSTEM & CLIENT PREFERENCES</i>${corner}</h3>${na ? '<div class="pg-note">THESE SETTINGS ARE IN THE PREMIUM GEMS APP. <a href="#download">GET THE APP</a></div>' : ''}${body}
       <div class="pg-pfoot"><span>ALL CHANGES ARE SAVED AUTOMATICALLY</span><span><button type="button" class="pg-btnd" id="pgReset">↺ RESET TO DEFAULT</button><button type="button" class="pg-btnw" id="pgApply">${svg('check')}APPLY & SAVE</button></span></div></div></div>`;
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { SETC = b.dataset.c; render(); });
+  const lb = el.querySelector('#pgLang'); if (lb) { const m = lb.nextElementSibling; lb.onclick = e => { e.stopPropagation(); m.hidden = !m.hidden; }; document.addEventListener('click', () => { m.hidden = true; }, { once: true });
+    m.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { LANG = b.dataset.lang; LS.set('pg-lang', LANG); drawSide(); render(); decorateCards(true); langApply(); }); }
   const save = async o => { if (!isApp) return; try { SETV = await P.setSettings(o); } catch (e) {} render(); };
   el.querySelectorAll('.pg-tg[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, on = !b.classList.contains('on'); if (k === 'limitOn') save({ limit: on ? 20 * 1048576 : 0 }); else save({ [k]: on }); });
   el.querySelectorAll('[data-gl]').forEach(b => b.onclick = () => save({ glyphs: b.dataset.gl }));
@@ -279,6 +295,7 @@ async function renderProjects(el) {
       <button type="button" class="pg-btnw big" id="pgEI"${cur || have ? '' : ' disabled'}>${have ? svg('play') + 'LAUNCH PREMIUM ENGINE' : svg('dl') + 'INSTALL PREMIUM ENGINE'}</button>
       <div class="pg-box"><h4>SYSTEM REQUIREMENTS CHECKLIST:</h4><ul class="pg-req"><li>${svg('check')}OS: WINDOWS 10/11 64-BIT</li><li>${svg('check')}GRAPHICS: OPENGL 3.3 OR NEWER</li><li>${svg('check')}AVAILABLE DISK SPACE: ${FREE ? gb(FREE) : '—'} AVAILABLE</li></ul></div>
       <div class="pg-lic">LICENSE: PREMIUM GEMS DEVELOPER AGREEMENT // SECURE INSTALLATION</div></div></div>`;
+  fitPanels();
   const pq = el.querySelector('#pgPq'); pq.onchange = () => { LS.set('pg-projq', pq.value); render(); };
   el.querySelector('#pgNew').onclick = async () => { const name = prompt('PROJECT NAME'); if (!name) return; const t = (prompt('TEMPLATE: ThirdPerson / FirstPerson / Blank', 'ThirdPerson') || 'ThirdPerson').trim(); try { await P.engine.newProject(ver, ['ThirdPerson', 'FirstPerson', 'Blank'].includes(t) ? t : 'ThirdPerson', name); } catch (er) { alert(er && er.message || er); } setTimeout(render, 2500); };
   el.querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { try { await P.engine.launch(ver, b.dataset.open); } catch (er) { alert(er && er.message || er); } });
@@ -287,6 +304,11 @@ async function renderProjects(el) {
   el.querySelector('#pgPf').onclick = () => { try { P.engine.showFolder('projects'); } catch (er) {} };
   el.querySelector('#pgEI').onclick = async () => { const b = el.querySelector('#pgEI'); try { if (have) await P.engine.launch(have.version); else { b.disabled = true; b.textContent = 'INSTALLING…'; await P.engine.install(cur); } } catch (er) { alert(er && er.message || er); } render(); };
 }
+// the projects' two big boxes reach down to the bottom of the window, leaving the same gap there as at the side
+function fitPanels() { const ps = $$('.pg-eng2>.pg-panel'); if (!ps.length) return; const gap = parseFloat(getComputedStyle($('#main')).paddingRight) || 34;
+  ps.forEach(p => { p.style.height = ''; }); const want = innerHeight - ps[0].getBoundingClientRect().top - gap, nat = Math.max(...ps.map(p => p.scrollHeight));
+  const h = Math.max(want, 420); ps.forEach(p => { p.style.height = h + 'px'; }); }
+addEventListener('resize', () => { if (viewOf() === 'projects') fitPanels(); });
 async function renderEngHub(el) {
   if (!isApp) { el.innerHTML = head('ENGINE HUB', 'INSTALLED BUILDS & STATUS') + `<div class="pg-note big">PREMIUM ENGINE RUNS ON YOUR COMPUTER: <a href="#download">GET THE APP</a> OR <a href="engine/">SEE THE ENGINE</a>.</div>`; return; }
   const e = await engineData() || { installed: [], available: [], running: [] }; if (viewOf() !== 'enghub') return;
@@ -325,6 +347,130 @@ function decorateGame() {
     add('PUBLISHER', 'PREMIUM GEMS'); if (isApp) { add('FILE SIZE', mbOrGb(inst ? inst.size : lat.size)); add('CURRENT VERSION', (inst && inst.version || lat.version || '') + (st === 'inst' ? ' // STABLE' : '')); if (inst) add('PLAY TIME', hrs(inst.playMs)); }
     panel.appendChild(extra); const right = document.createElement('div'); right.className = 'pg-gright'; aside.before(right); right.append(aside, panel);
     if (isApp && inst) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pg-btnw big pg-gplay'; b.innerHTML = svg('play') + (st === 'update' ? 'UPDATE & PLAY' : 'PLAY GAME'); b.onclick = () => libPlay({ id }); aside.querySelector('.pg-deph').after(b); }
+  }
+}
+
+/* ------------------------------------------------------------------ feel ------------------------------------------------------------------ */
+// the store opens with 100 games; the rest come with «show more» (a button that stays at the bottom, in the middle)
+let LIMIT = 100;
+function loadHundred() { let n = 0; const t = setInterval(() => { const more = $('#soonMore');   // the store hands its games over in pages: take them all, show 100
+  if (!more || more.hidden || !more.getClientRects().length) { if (++n > 20) clearInterval(t); return; } n = 0; more.click(); }, 120);
+  const b = document.createElement('button'); b.type = 'button'; b.id = 'pgMore'; b.textContent = 'SHOW MORE'; b.hidden = true; b.onclick = () => { LIMIT += 100; storeFilter(); };
+  document.body.appendChild(b); }
+// the mouse wheel moves a list one row at a time (the store's rows of games, the library's games, the projects), smoothly
+let wheelAnim = 0;
+function smoothTo(el, top) { cancelAnimationFrame(wheelAnim); const win = el === window, from = win ? scrollY : el.scrollTop, max = win ? document.documentElement.scrollHeight - innerHeight : el.scrollHeight - el.clientHeight;
+  top = Math.max(0, Math.min(max, top)); const t0 = performance.now(), d = 220; el.__pgTarget = top;
+  const step = now => { const k = Math.min(1, (now - t0) / d), e = 1 - Math.pow(1 - k, 3), y = from + (top - from) * e; if (win) scrollTo(0, y); else el.scrollTop = y; if (k < 1) wheelAnim = requestAnimationFrame(step); else el.__pgTarget = null; };
+  wheelAnim = requestAnimationFrame(step); }
+function wheelRows() {
+  addEventListener('wheel', e => {
+    if (e.ctrlKey || Math.abs(e.deltaY) < 1) return;
+    const list = e.target.closest && e.target.closest('.pg-libitems, .pg-plist');
+    let el = null, row = 0;
+    if (list && list.scrollHeight > list.clientHeight + 2) { el = list; const it = list.firstElementChild; row = it ? it.offsetHeight + parseFloat(getComputedStyle(list).rowGap || 12) : 100; }
+    else if (viewOf() === 'store' && !document.body.classList.contains('pg-custom') && !(e.target.closest && e.target.closest('#gate, .bell, .belllist, input, textarea'))) { el = window; const c = $('#grid .card:not([hidden]), .soongrid .card:not([hidden])'); row = c ? c.offsetHeight + 26 : 200; }
+    if (!el) return;
+    e.preventDefault();
+    const cur = el.__pgTarget != null ? el.__pgTarget : (el === window ? scrollY : el.scrollTop);
+    smoothTo(el, cur + Math.sign(e.deltaY) * row);
+  }, { passive: false });
+}
+
+/* ------------------------------------------------------------------ calls ------------------------------------------------------------------ */
+// a friend calls: a big call card (like Discord's) with the friend, a ringtone, Answer and Decline; in the app the call window
+// also pops up over everything when the store isn't in front (over a game too)
+let CALLS = new Set(), ringT = 0, ringCtx = null;
+function ringtone(on) { clearInterval(ringT); ringT = 0; if (!on) return;
+  const ring = () => { if (!document.hasFocus() && isApp) return; try { ringCtx = ringCtx || new AudioContext(); const A = ringCtx, t = A.currentTime;
+    [[659, 0], [523, .18], [659, .5], [523, .68]].forEach(([f, d]) => { const o = A.createOscillator(), g = A.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.2, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + .17); o.connect(g).connect(A.destination); o.start(t + d); o.stop(t + d + .2); }); } catch (e) {} };
+  ring(); ringT = setInterval(ring, 2200); }
+function callJoin(id) { const R = window.__rtc; if (!R) return; ringtone(false); const c = $('#pgCall'); if (c) c.remove(); Promise.resolve(R.join(id)).catch(() => {}); location.hash = 'friends'; }
+function callDecline(id) { const R = window.__rtc; if (R) R.decline(id); }
+function callsDraw() {
+  const R = window.__rtc; if (!R) return; const inc = R.incoming || {}, ids = Object.keys(inc);
+  for (const id of ids) if (!CALLS.has(id)) { const c = inc[id]; if (isApp && P.callRing) P.callRing({ id, name: (c.names || {})[c.host] || '', kind: c.kind || 'voice' }).catch(() => {}); }
+  for (const id of CALLS) if (!inc[id] && isApp && P.callStop) P.callStop(id).catch(() => {});
+  CALLS = new Set(ids);
+  let box = $('#pgCall'); const id = ids[0];
+  if (!id) { if (box) box.remove(); ringtone(false); return; }
+  const c = inc[id], name = (c.names || {})[c.host] || 'FRIEND', kind = c.kind || 'voice';
+  if (box && box.dataset.id === id) return;
+  if (!box) { box = document.createElement('div'); box.id = 'pgCall'; document.body.appendChild(box); }
+  box.dataset.id = id;
+  const h = [...String(name)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 0);
+  box.innerHTML = `<div class="pg-cav" style="--h:${h}">${esc(String(name).replace(/^[@\s]+/, '').charAt(0).toUpperCase())}</div><div class="pg-ct"><small>${kind === 'party' ? 'INCOMING PARTY CALL' : kind === 'remote' ? 'REMOTE PLAY INVITE' : 'INCOMING VOICE CALL'}</small><b>${esc(name)}</b><span>${kind === 'remote' ? 'يدعوك للعب معه' : 'يتصل عليك…'}</span></div>
+    <button type="button" class="pg-cno" title="رفض"><svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.2.25-4.7.73v3.1c0 .4-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a1 1 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67a1 1 0 0 1 0 1.42l-2.48 2.48a1 1 0 0 1-1.41-.01 11.3 11.3 0 0 0-2.67-1.85 1 1 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></button>
+    <button type="button" class="pg-cok" title="رد"><svg viewBox="0 0 24 24"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>`;
+  box.querySelector('.pg-cok').onclick = () => callJoin(id); box.querySelector('.pg-cno').onclick = () => callDecline(id);
+  ringtone(true);
+}
+function callsStart() {
+  let n = 0; const t = setInterval(() => { const R = window.__rtc; if (!R && ++n < 120) return; clearInterval(t); if (!R) return;
+    R.addListener(callsDraw); callsDraw();
+    if (isApp && P.onCallAction) P.onCallAction(a => { if (a.act === 'accept') callJoin(a.id); else if (a.act === 'decline') callDecline(a.id); });
+    if (isApp && P.callPending) P.callPending().then(p => { if (!p) return; let k = 0; const w = setInterval(() => { if (signedIn() || ++k > 60) { clearInterval(w); if (signedIn()) setTimeout(() => callJoin(p.id), 1200); } }, 500); }).catch(() => {});
+  }, 500);
+}
+
+/* ------------------------------------------------------------------ language ------------------------------------------------------------------ */
+// the app's language (English or Arabic): the words of the app's own look change; picked in settings
+let LANG = LS.get('pg-lang', 'en');
+const AR = {
+  'NAVIGATION': 'التنقل', 'STORE': 'المتجر', 'LIBRARY': 'المكتبة', 'SUB CATEGORIES': 'أقسام فرعية', 'SETTINGS': 'الإعدادات', 'TOOLS': 'الأدوات', 'LOGOUT': 'تسجيل الخروج', 'PC': 'كمبيوتر', 'CONSOLE': 'كونسول', 'WEB': 'الويب', 'GET THE APP': 'حمّل التطبيق',
+  'ENGINE HUB': 'مركز المحرك', 'PROJECTS': 'المشاريع', 'DEVELOPMENT TOOLS': 'أدوات التطوير', 'VOXEL EDITOR': 'محرر البلوكات', 'ASSET MANAGER': 'مدير الملفات', 'DOCUMENTATION': 'الشرح', 'ONLINE': 'متصل', 'OFFLINE': 'غير متصل', 'GUEST': 'ضيف',
+  'ALL': 'الكل', 'ACTION': 'أكشن', 'HORROR': 'رعب', 'SANDBOX': 'ساندبوكس', 'STRATEGY': 'استراتيجية', 'SIMULATION': 'محاكاة', 'UPCOMING': 'قريبًا', 'AVAILABLE': 'متاحة', 'INSTALLED': 'مثبتة', 'UPDATE': 'تحديث', 'FREE': 'مجاني', 'SOON': 'قريبًا', 'SHOW MORE': 'عرض المزيد',
+  'ACTIVE OPERATIONS': 'العمليات النشطة', '// STOREFRONT': '// واجهة المتجر', 'OPERATOR LIBRARY': 'مكتبة اللاعب', '// MY GAMES & SOFTWARE': '// ألعابي وبرامجي', 'LAUNCHER SETTINGS': 'إعدادات التطبيق',
+  '// SYSTEM CONFIGURATION & PREFERENCES': '// إعدادات النظام والتفضيلات', 'FIELD TOOLS': 'الأدوات', '// UTILITIES & SERVICES': '// الخدمات', 'OPERATOR PROFILE': 'ملف اللاعب', '// ACCOUNT & SECURITY PROTOCOLS': '// الحساب والأمان',
+  'PROJECTS MANAGER': 'مدير المشاريع', '// ENGINE INSTALLATION & BUILD MANAGER': '// تثبيت المحرك والمشاريع', '// INSTALLED BUILDS & STATUS': '// النسخ المثبتة وحالتها',
+  'PLAY GAME': 'العب', 'UPDATE & PLAY': 'حدّث والعب', 'MANAGE': 'إدارة', 'INSTALL': 'تثبيت', 'GAME PAGE': 'صفحة اللعبة', 'RECENT': 'الأخيرة', 'FAVORITES': 'المفضلة', 'READY TO DOWNLOAD': 'جاهزة للتحميل', 'UPDATE AVAILABLE': 'فيه تحديث',
+  'NOT INSTALLED': 'غير مثبتة', 'PLAY IN THE APP': 'العبها في التطبيق', 'INSTALLED // READY TO PLAY': 'مثبتة // جاهزة للعب', 'PLAY TIME:': 'وقت اللعب:', 'LAST PLAYED:': 'آخر لعب:', 'SIZE:': 'الحجم:', 'VERSION:': 'الإصدار:', 'DEVELOPER:': 'المطوّر:',
+  'NO GAMES HERE YET.': 'ما فيه ألعاب هنا للحين.', 'PICK A GAME.': 'اختر لعبة.', 'TODAY': 'اليوم', 'YESTERDAY': 'أمس', 'LAST WEEK': 'الأسبوع الماضي', 'NEVER': 'أبدًا',
+  'SETTINGS CATEGORIES': 'أقسام الإعدادات', 'GENERAL': 'عام', 'VIDEO & DISPLAY': 'الصورة والعرض', 'AUDIO & VOICE': 'الصوت', 'GAMEPLAY & INPUT': 'اللعب والتحكم', 'NETWORK & DOWNLOADS': 'الشبكة والتحميلات', 'PRIVACY & SECURITY': 'الخصوصية والأمان',
+  'Basic client settings, startup, language': 'إعدادات التطبيق الأساسية، التشغيل، اللغة', 'Resolution, window mode, graphics': 'النافذة والعرض والجرافيكس', 'Output, volume, squad comms': 'السماعات والصوت والمكالمات',
+  'Controller, keybinds, overlays': 'اليد والأزرار', 'Bandwidth limits, install paths': 'سرعة التحميل ومكان التثبيت', 'Account, parental controls, data': 'الحساب والرقابة الأبوية والبيانات',
+  '// SYSTEM & CLIENT PREFERENCES': '// تفضيلات النظام والتطبيق', 'APPLICATION STARTUP & BEHAVIOR': 'تشغيل التطبيق وسلوكه', 'RUN PREMIUM GEMS ON SYSTEM STARTUP': 'شغّل Premium Gems مع تشغيل الجهاز', 'START IN CONSOLE MODE': 'ابدأ بوضع الكونسول',
+  'The PC boots straight into the console screen': 'الجهاز يفتح على شاشة الكونسول مباشرة', 'LANGUAGE': 'اللغة', 'NOTIFICATIONS & OVERLAY': 'التنبيهات', 'INTERFACE SOUNDS': 'أصوات الواجهة', 'GAME UPDATE ALERTS': 'تنبيهات تحديث الألعاب', 'IN THE BELL': 'في الجرس',
+  'WINDOW': 'النافذة', 'FULL SCREEN': 'ملء الشاشة', 'F11 also switches it': 'أو اضغط F11', 'TOGGLE': 'تبديل', 'GRAPHICS': 'الجرافيكس', 'GAME GRAPHICS': 'جرافيكس الألعاب', "IN EACH GAME'S OWN SETTINGS": 'من إعدادات كل لعبة',
+  'OUTPUT': 'الصوت', 'SQUAD COMMS': 'المكالمات', 'VOICE ROOMS & FRIENDS': 'الغرف الصوتية والأصدقاء', 'OPEN COMMUNITY': 'افتح المجتمع', 'CONTROLLER': 'اليد', 'USE THE CONTROLLER IN THE APP': 'استخدم اليد في التطبيق', 'BUTTON GLYPHS': 'شكل الأزرار',
+  'AUTO': 'تلقائي', 'XBOX': 'إكس بوكس', 'PS': 'بلايستيشن', 'DOWNLOADS & STORAGE MANAGEMENT': 'التحميلات والتخزين', 'LIMIT DOWNLOAD BANDWIDTH': 'حدّد سرعة التحميل', 'UNLIMITED': 'بدون حد', 'GAMES FOLDER': 'مجلد الألعاب', 'STORAGE AVAILABLE': 'المساحة المتوفرة',
+  'ACCOUNT & OPERATOR STATUS': 'الحساب', 'MANAGE OPERATOR ACCOUNT': 'إدارة الحساب', 'PARENTAL CONTROLS & ACCOUNT PAGE': 'الرقابة الأبوية وصفحة الحساب', 'ON': 'تشغيل', 'OFF': 'إيقاف', 'SAVED': 'انحفظ',
+  'ALL CHANGES ARE SAVED AUTOMATICALLY': 'كل التغييرات تنحفظ تلقائيًا', 'RESET TO DEFAULT': 'استرجاع الافتراضي', '↺ RESET TO DEFAULT': '↺ استرجاع الافتراضي', 'APPLY & SAVE': 'تطبيق وحفظ', 'SYSTEM INTEGRITY: 100% // ALL SYSTEMS NOMINAL': 'النظام سليم 100%',
+  'THESE SETTINGS ARE IN THE PREMIUM GEMS APP.': 'هذه الإعدادات موجودة في تطبيق Premium Gems.',
+  'COMMUNITY': 'المجتمع', 'Friends, messages, groups and voice rooms': 'الأصدقاء والرسائل والمجموعات والغرف الصوتية', 'MARKET': 'السوق', 'Buy and sell items': 'بيع وشراء الأغراض', 'WORKSHOP': 'الورشة', 'Worlds and mods made by players': 'عوالم وإضافات من اللاعبين',
+  'DOWNLOADS': 'التحميلات', 'What is downloading and installing': 'اللي يتحمّل ويتثبّت', 'PREMIUM PLUS': 'بريميوم بلس', 'The subscription': 'الاشتراك', 'PG COINS': 'عملات PG', 'Your coins and orders': 'عملاتك وطلباتك',
+  'SCREENSHOTS': 'لقطات الشاشة', 'The pictures you took in games': 'الصور اللي صوّرتها في الألعاب', 'Premium Gems for Windows': 'Premium Gems للويندوز', 'STUDIO DASHBOARD': 'لوحة الاستوديو', 'For the studio': 'للاستوديو',
+  'ACCOUNT DETAILS & SECURITY OVERVIEW': 'تفاصيل الحساب والأمان', 'OPERATOR ID:': 'رقم اللاعب:', 'OPERATOR:': 'اللاعب:', 'STATUS:': 'الحالة:', 'GAMES INSTALLED:': 'الألعاب المثبتة:', 'TOTAL PLAY TIME:': 'إجمالي وقت اللعب:', 'GUEST ACCESS': 'دخول كضيف',
+  'ACTIVE // ONLINE': 'نشط // متصل', 'ENTER LAUNCHER • SIGN IN': 'تسجيل الدخول', 'SIGN IN TO SEE YOUR ACCOUNT DETAILS, SECURITY AND PARENTAL CONTROLS.': 'سجّل دخولك عشان تشوف تفاصيل حسابك والأمان والرقابة الأبوية.',
+  'CURRENT OPERATIONS': 'المشاريع الحالية', 'CREATE NEW PROJECT': 'مشروع جديد', 'TYPE:': 'النوع:', '• ENGINE:': '• المحرك:', '• LEVELS:': '• المراحل:', '• MODIFIED:': '• آخر تعديل:', 'READY FOR EDITOR': 'جاهز للمحرر', 'PENDING ENGINE UPDATE': 'يحتاج تحديث المحرك',
+  'OPEN': 'فتح', 'THIRD PERSON': 'منظور ثالث', 'FIRST PERSON': 'منظور أول', 'BLANK': 'فارغ', 'NO PROJECTS YET. CREATE ONE.': 'ما فيه مشاريع للحين. سوِّ واحد.', 'ENGINE INSTALLATION & BUILD SETUP': 'تثبيت المحرك', 'INSTALLATION': 'التثبيت',
+  '1. INSTALLATION PATH': '1. مكان التثبيت', '2. PROJECTS FOLDER': '2. مجلد المشاريع', 'BROWSE': 'استعراض', 'LAUNCH PREMIUM ENGINE': 'شغّل Premium Engine', 'INSTALL PREMIUM ENGINE': 'ثبّت Premium Engine', 'INSTALLING…': 'يثبّت…',
+  'INSTALLED // READY': 'مثبت // جاهز', 'NOT INSTALLED // READY TO INSTALL': 'غير مثبت // جاهز للتثبيت', 'SYSTEM REQUIREMENTS CHECKLIST:': 'متطلبات التشغيل:', 'OS: WINDOWS 10/11 64-BIT': 'النظام: ويندوز 10/11 64-بت', 'GRAPHICS: OPENGL 3.3 OR NEWER': 'كرت الشاشة: OpenGL 3.3 أو أحدث',
+  'LICENSE: PREMIUM GEMS DEVELOPER AGREEMENT // SECURE INSTALLATION': 'الترخيص: اتفاقية مطوري Premium Gems', 'INSTALLED BUILDS': 'النسخ المثبتة', 'AVAILABLE BUILDS': 'النسخ المتوفرة', 'LAUNCH': 'تشغيل', 'FOLDER': 'المجلد', 'UNINSTALL': 'إلغاء التثبيت',
+  'BACK TO STORE': 'رجوع للمتجر', '← BACK TO STORE': '← رجوع للمتجر', 'GAMES': 'الألعاب', 'OPERATION DEPLOYMENT': 'شراء وتشغيل', 'OPERATION SPECS': 'معلومات اللعبة', 'ABOUT THE OPERATION': 'عن اللعبة', 'FEATURES': 'المميزات', 'SYSTEM REQUIREMENTS': 'متطلبات التشغيل',
+  'TROPHIES': 'التروفيات', 'REVIEWS': 'التقييمات', 'MINIMUM SPECIFICATIONS': 'الحد الأدنى', 'RECOMMENDED SPECIFICATIONS': 'المستحسن', 'OS': 'النظام', 'CPU': 'المعالج', 'MEMORY': 'الذاكرة', 'GPU': 'كرت الشاشة', 'STORAGE': 'المساحة',
+  'DEVELOPER': 'المطوّر', 'PLATFORM': 'المنصة', 'GENRE': 'النوع', 'LATEST VERSION': 'آخر إصدار', 'PUBLISHER': 'الناشر', 'FILE SIZE': 'الحجم', 'CURRENT VERSION': 'الإصدار الحالي', 'PLAY TIME': 'وقت اللعب', 'PREMIUM STUDIO': 'بريميوم ستوديو',
+  'PLAY READY • FREE TO PLAY': 'جاهزة • مجانية', 'INSTALLED • READY TO PLAY': 'مثبتة • جاهزة للعب', 'INCOMING VOICE CALL': 'مكالمة صوتية', 'INCOMING PARTY CALL': 'مكالمة جماعية', 'REMOTE PLAY INVITE': 'دعوة لعب' };
+// texts with a number or a name in them
+const AR_RX = [[/^ALL GAMES \((\d+)\)$/, 'كل الألعاب ($1)'], [/^INSTALLED \((\d+)\)$/, 'المثبتة ($1)'], [/^OPERATOR: (.+)$/, 'اللاعب: $1'], [/^STORAGE: (.+) AVAILABLE$/, 'المساحة: $1 متوفرة'], [/^STORAGE: IN THE APP$/, 'المساحة: في التطبيق'],
+  [/^\/\/ (\d+) OPERATIONS$/, '// $1 لعبة'], [/^\/\/ MY PROJECTS \((\d+) TOTAL\)$/, '// مشاريعي ($1)'], [/^CURRENT BUILD: (.+)$/, 'النسخة الحالية: $1'], [/^DOWNLOAD SIZE: (.+) \/\/ INSTALLED BUILDS: (\d+)$/, 'حجم التحميل: $1 // النسخ المثبتة: $2'],
+  [/^AVAILABLE DISK SPACE: (.+) AVAILABLE$/, 'المساحة المتوفرة: $1'], [/^\[ ENGINE BUILD: (.+) • INSTALLED \]$/, '[ المحرك: $1 • مثبت ]'], [/^\[ ENGINE BUILD: (.+) • VERIFIED \]$/, '[ المحرك: $1 ]'], [/^STORE ID: (.+)$/, 'رقم اللعبة: $1'],
+  [/^CONFIGURATION: LOCAL • CLIENT (.+)$/, 'الإعدادات: هذا الجهاز • التطبيق $1'], [/^ACCOUNT STATUS: (.+) \/\/ SECURE_LINK_01$/, 'حالة الحساب: $1'], [/^CONNECTED OPERATOR: (.+)$/, 'الحساب: $1'], [/^(\d+(?:\.\d+)?) HRS$/, '$1 ساعة'],
+  [/^(\d+) DAYS AGO$/, 'قبل $1 أيام'], [/^(\d+) WEEKS AGO$/, 'قبل $1 أسابيع'], [/^SIZE: (.+)$/, 'الحجم: $1'], [/^DEVELOPER: PREMIUM STUDIO \/\/ OP_01$/, 'المطوّر: بريميوم ستوديو'], [/^(.+) • LATEST$/, '$1 • الأحدث'], [/^PREMIUM ENGINE (v.+)$/, 'Premium Engine $1'],
+  [/^(\d+(?:\.\d+)?) MB\/S$/, '$1 ميجا/ث'], [/^Q([1-4]) (\d{4})$/, 'ر$1 $2'], [/^(.+) \/\/ STABLE$/, '$1 // مستقرة'], [/^ID: (.+)$/, 'الرقم: $1'], [/^CORE_SYSTEM: ONLINE \/\/ DIRECTIVE_01$/, 'النظام: متصل'], [/^CORE_SYSTEM: OFFLINE \/\/ DIRECTIVE_01$/, 'النظام: غير متصل']];
+function tr(t) { if (LANG !== 'ar') return t; if (AR[t]) return AR[t]; for (const [rx, to] of AR_RX) if (rx.test(t)) return t.replace(rx, to); return t; }
+function langApply() {
+  const ar = LANG === 'ar'; document.documentElement.classList.toggle('pg-ar', ar);
+  for (const root of [$('#pgTop .pg-tr'), $('#pgSide'), $('#pgView'), $('section[data-view="store"]'), $('#gameView .pg-crumb'), $('#gameView .pg-gright'), $('#gameView .banner'), $('#gameView .about'), $('#pgMore'), $('#pgCall')]) {
+    if (!root) continue; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+    while ((n = w.nextNode())) { const el = n.parentElement; if (!el || el.closest('#pgAcctSlot, .troph, .gx, .feat, .gtitle, .pg-lt b, .pg-hb h2, .pg-pi h4, .pg-cbar b, .pg-path, .about p, .ed .n, .ed .d, input')) continue;
+      const raw = n.nodeValue, t = raw.trim(); if (!t) continue;
+      if (n.__pgEn == null) n.__pgEn = t;   // the English it was written in
+      if (n.__pgEn !== t && n.__pgAr !== t) n.__pgEn = t;   // redrawn since
+      let out = n.__pgEn;
+      if (ar) { if (AR[out]) out = AR[out]; else for (const [rx, to] of AR_RX) if (rx.test(out)) { out = out.replace(rx, to); break; } }
+      if (out !== t) { n.__pgAr = ar ? out : null; n.nodeValue = raw.replace(t, out); }
+    }
   }
 }
 
@@ -395,7 +541,7 @@ body.pg-shell #soonSec>.sec-h,body.pg-shell #soonSec .soonchips{display:none!imp
 body.pg-shell section[data-view="store"]:not([hidden]){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;direction:ltr;align-content:start}
 body.pg-shell section[data-view="store"]>.pg-head,body.pg-shell section[data-view="store"]>.pg-storebar,body.pg-shell #soonMore{grid-column:1/-1}body.pg-shell section[data-view="store"]>.pg-head,body.pg-shell section[data-view="store"]>.pg-storebar{margin-bottom:0}
 body.pg-shell #grid,body.pg-shell #soonSec,body.pg-shell .soongrid{display:contents!important}
-body.pg-shell .soongrid .art svg text{display:none}.pg-hg{display:inline-block;width:14px;height:15px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2b33d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9'/%3E%3C/svg%3E")}
+body.pg-shell .soongrid .art svg text{display:none}.pg-sart{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover;z-index:1}.pg-hg{display:inline-block;width:14px;height:15px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2b33d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9'/%3E%3C/svg%3E")}
 @media (max-width:1300px){body.pg-shell section[data-view="store"]:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}}
 body.pg-shell #grid .card,body.pg-shell .soongrid .card{display:flex!important;flex-direction:column;border:1.5px solid #333d48!important;border-radius:7px!important;background:#121820!important;overflow:hidden;box-shadow:none!important;transform:none!important;text-decoration:none;color:#fff;padding:0!important}
 body.pg-shell #grid .card[hidden],body.pg-shell .soongrid .card[hidden]{display:none!important}
@@ -514,6 +660,28 @@ body.pg-shell #gameView .btn.wish{height:48px;border-radius:6px!important;backgr
 body.pg-shell #gameView>section.gx,body.pg-shell #gameView>.gx{grid-column:1;direction:ltr}
 body.pg-shell #gameView .troph,body.pg-shell #gameView .gx{font-family:'Readex Pro',system-ui,sans-serif}
 @media (max-width:1100px){body.pg-shell #gameView{grid-template-columns:1fr}body.pg-shell #gameView>*,body.pg-shell #gameView .about,.pg-gright{grid-column:1!important;grid-row:auto!important}}
+/* feel: no scroll bars (the mouse does it), nothing gets selected by clicking around, pages come in softly */
+html,body,body *{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar,body *::-webkit-scrollbar{width:0!important;height:0!important;display:none}
+body.pg-shell{-webkit-user-select:none;user-select:none}body.pg-shell :is(input,textarea,[contenteditable],[contenteditable] *,.sc-tx,.sc-tx *){-webkit-user-select:text;user-select:text}
+body.pg-shell img{-webkit-user-drag:none}
+body.pg-shell #main>section.view:not([hidden]),#pgView{animation:pgIn .2s ease-out}@keyframes pgIn{from{opacity:0;transform:translateY(6px)}}
+body.pg-shell #grid .card,body.pg-shell .soongrid .card{content-visibility:auto;contain-intrinsic-size:auto 200px}
+body.pg-shell #soonMore{position:fixed!important;left:-9999px!important;opacity:0!important;pointer-events:none}
+#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:15px;font-weight:600;letter-spacing:.05em;border-radius:6px;cursor:pointer;bottom:24px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:44px;padding:0 26px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
+body.pg-shell[data-pgv="store"] section[data-view="store"]{padding-bottom:70px}
+.pg-dd{position:relative}.pg-ddb{cursor:pointer;min-width:150px;justify-content:space-between;font-family:inherit}.pg-car{color:#9aa5af}
+.pg-ddm{position:absolute;right:0;top:calc(100% + 6px);min-width:150px;background:#11161c;border:1.5px solid #3b4550;border-radius:6px;overflow:hidden;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.pg-ddm button{display:block;width:100%;text-align:left;padding:10px 14px;background:none;border:0;color:#e5e9ed;font-family:inherit;font-size:15px;cursor:pointer}.pg-ddm button:hover{background:#1b222b}.pg-ddm button.on{color:var(--gr)}
+html.pg-ar #pgTop,html.pg-ar #pgSide,html.pg-ar .pg-head,html.pg-ar .pg-bar,html.pg-ar .pg-cbar{font-family:'Readex Pro','Barlow Semi Condensed',sans-serif}
+.pg-eng2>.pg-panel{display:flex;flex-direction:column;overflow:auto}.pg-eng2>.pg-einst>*{flex:none}.pg-eng2 .pg-plist{flex:1;min-height:0;max-height:none}
+/* a friend's call */
+#pgCall{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:9999;width:min(520px,92vw);display:flex;align-items:center;gap:18px;padding:18px 20px;border-radius:14px;background:linear-gradient(#141a21,#0b0f13);border:1.5px solid #3fd46a;box-shadow:0 18px 60px rgba(0,0,0,.7),0 0 0 5px rgba(63,212,106,.12);color:#e9edf1;direction:ltr;animation:pgCallIn .35s ease-out}
+@keyframes pgCallIn{from{opacity:0;transform:translate(-50%,-14px)}}
+.pg-cav{position:relative;width:76px;height:76px;flex:none;border-radius:50%;background:hsl(var(--h),45%,38%);display:grid;place-items:center;font-size:32px;font-weight:700}
+.pg-cav::before,.pg-cav::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid #3fd46a;animation:pgPulse 1.6s ease-out infinite}.pg-cav::after{animation-delay:.8s}@keyframes pgPulse{from{transform:scale(.9);opacity:.9}to{transform:scale(1.4);opacity:0}}
+.pg-ct{flex:1;min-width:0}.pg-ct small{display:block;color:#3fd46a;font-size:12.5px;font-weight:700;letter-spacing:.08em}.pg-ct b{display:block;font-size:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg-ct span{color:#9aa5af;font-size:14px;font-family:'Readex Pro',sans-serif}
+#pgCall button{width:58px;height:58px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;transition:transform .15s}#pgCall button:hover{transform:scale(1.08)}#pgCall svg{width:28px;height:28px;fill:#fff}
+.pg-cok{background:#2fb456;animation:pgShake 1.2s ease-in-out infinite}.pg-cno{background:#e0443a}@keyframes pgShake{0%,100%{rotate:0deg}10%,30%{rotate:-12deg}20%,40%{rotate:12deg}50%{rotate:0deg}}
 /* sign in */
 body.pg-shell:has(#gate:not([hidden])) :is(#pgTop,#pgSide){display:none!important}
 body.pg-shell #gate{padding:0!important;background:radial-gradient(circle at 50% 40%,#151a20,#07090c 75%)!important;overflow:auto}body.pg-shell #gate:not([hidden]){display:block!important}
@@ -540,6 +708,6 @@ body.pg-shell .pg-cred #gbox .btn.buy{background:#f3f5f7!important;color:#0c1015
 `;
 { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700;800&display=swap'; document.head.appendChild(l); }
 const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-const go = () => { try { build(); } catch (e) { console.warn('shell', e); } };
+const go = () => { try { build(); } catch (e) { console.warn('shell', e); } document.documentElement.classList.remove('pg-pre'); };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 window.__pgShell = { tick, render, decorateCards, route };

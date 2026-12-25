@@ -164,6 +164,7 @@ export function makeRTC(H){
     get cur(){ return cur; }, incoming, set onChange(f){ onChange = f || (() => {}); }, get onChange(){ return onChange; }};
   // Premium Games' game mode keeps the page open while a call or Remote Play runs in it
   window.__psKeepAwake = () => !!cur;
+  window.__rtc = api;   // the app's look (shell.js) shows a big call card and the call window
   // friends, messages, groups and voice rooms (Friends 2.0)
   import("./social.js?v=2").then(m => m.mountSocial(H, api)).catch(e => console.warn("social", e));
   return api;
