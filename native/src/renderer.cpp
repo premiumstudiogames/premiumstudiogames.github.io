@@ -1174,11 +1174,11 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
 // light one, a point light six: the sides of a cube) until the 8 are used; each tile sees what is in the light's reach
 void Renderer::farShadow(const Frame& f, const Camera& cam) {
   const LightItem* sun = nullptr; for (auto& l : f.lights) if (l.type == 0) { sun = &l; break; }
-  const float FAR = std::max(600.f, quality.shadowDistance * 6.f); farUnit_ = g_fragUnits - 1;
+  const float farR = std::max(600.f, quality.shadowDistance * 6.f); farUnit_ = g_fragUnits - 1;
   if (!sun || !sun->shadows || g_fragUnits < 23 || f.viewMode != VM_Lit) { farOk_ = false; return; }
   const int FS = 2048; glm::vec3 d = glm::normalize(sun->dir);
   // redone only when the camera went an eighth of the way to its edge, the sun moved, or the level changed
-  bool again = !farOk_ || glm::length(glm::vec2(cam.pos.x - farAt_.x, cam.pos.z - farAt_.z)) > FAR * 0.12f || glm::dot(d, farSun_) < 0.99995f || farVer_ != f.probeVersion;
+  bool again = !farOk_ || glm::length(glm::vec2(cam.pos.x - farAt_.x, cam.pos.z - farAt_.z)) > farR * 0.12f || glm::dot(d, farSun_) < 0.99995f || farVer_ != f.probeVersion;
   if (!again) return;
   if (!farTex_) { glGenFramebuffers(1, &farFbo_); glGenTextures(1, &farTex_); glBindTexture(GL_TEXTURE_2D, farTex_);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, FS, FS, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
@@ -1186,7 +1186,7 @@ void Renderer::farShadow(const Frame& f, const Camera& cam) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER); { float one[4] = {1, 1, 1, 1}; glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, one); }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
     glBindFramebuffer(GL_FRAMEBUFFER, farFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, farTex_, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); }
-  glm::vec3 c = glm::vec3(cam.pos.x, cam.pos.y, cam.pos.z), up = std::abs(d.y) > 0.99f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0); float r = FAR;
+  glm::vec3 c = glm::vec3(cam.pos.x, cam.pos.y, cam.pos.z), up = std::abs(d.y) > 0.99f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0); float r = farR;
   glm::mat4 view = glm::lookAt(c - d * r * 1.5f, c, up), vp = glm::ortho(-r, r, -r, r, 0.f, r * 3.f) * view;
   if (farUnit_ > 0) { glActiveTexture(GL_TEXTURE0 + farUnit_); glBindTexture(GL_TEXTURE_2D, 0); glActiveTexture(GL_TEXTURE0); }
   glBindFramebuffer(GL_FRAMEBUFFER, farFbo_); glViewport(0, 0, FS, FS); glClear(GL_DEPTH_BUFFER_BIT);
@@ -1194,7 +1194,7 @@ void Renderer::farShadow(const Frame& f, const Camera& cam) {
   glUseProgram(depth_); M4(depth_, "uVP", vp); glUniform1i(U(depth_, "uBaseTex"), 1); glUniform1i(U(depth_, "uBones"), 7); glUniform1f(U(depth_, "uCutoff"), -1.f);
   for (auto& it : f.draws) { if (!it.castShadow || !it.mesh || !it.mesh->vao || it.opacity < 0.5f || it.pickOnly || it.unlit) continue;
     if (!it.bones && !it.inst) { float rad = glm::length(it.mesh->bmax - it.mesh->bmin) * 0.5f * std::max({glm::length(glm::vec3(it.model[0])), glm::length(glm::vec3(it.model[1])), glm::length(glm::vec3(it.model[2]))});
-      if (rad < FAR * 0.004f) continue; }   // too small to matter that far away
+      if (rad < farR * 0.004f) continue; }   // too small to matter that far away
     M4(depth_, "uModel", it.model); bindBones(depth_, it); bindInst(depth_, it, f.time); drawMesh(it, it.mesh->lodCount[1] ? 2 : it.mesh->lodCount[0] ? 1 : 0); }
   glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
   if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", vp); glUniform1i(U(vdepth_, "uTiles"), 0);
@@ -1463,8 +1463,8 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       glUniform1i(U(p, "uCascades"), cascN_); if (cascN_) { glUniformMatrix4fv(U(p, "uCasc"), cascN_, GL_FALSE, glm::value_ptr(casc_[0]));
         glUniform4f(U(p, "uSplit"), split_[0], split_[1], split_[2], split_[3]); glUniform4f(U(p, "uTexel"), texel_[0], texel_[1], texel_[2], texel_[3]);
         glUniform4f(U(p, "uDepthR"), depthR_[0], depthR_[1], depthR_[2], depthR_[3]); }
-      { bool far = farOk_ && hasShadow && !giCapturing_ && !capturing_ && cascN_ > 0 && farUnit_ > 0; glUniform1i(U(p, "uHasFar"), far ? 1 : 0);
-        if (far) { glActiveTexture(GL_TEXTURE0 + farUnit_); glBindTexture(GL_TEXTURE_2D, farTex_); glActiveTexture(GL_TEXTURE0); glUniform1i(U(p, "uFarShadow"), farUnit_); M4(p, "uFarVP", farVP_);
+      { bool useFar = farOk_ && hasShadow && !giCapturing_ && !capturing_ && cascN_ > 0 && farUnit_ > 0; glUniform1i(U(p, "uHasFar"), useFar ? 1 : 0);
+        if (useFar) { glActiveTexture(GL_TEXTURE0 + farUnit_); glBindTexture(GL_TEXTURE_2D, farTex_); glActiveTexture(GL_TEXTURE0); glUniform1i(U(p, "uFarShadow"), farUnit_); M4(p, "uFarVP", farVP_);
           glUniform2f(U(p, "uFarDist"), split_[cascN_ - 1], std::max(600.f, quality.shadowDistance * 6.f) * 0.92f); glUniform1f(U(p, "uFarTexel"), farTexel_); }
         else if (farUnit_ > 0) glUniform1i(U(p, "uFarShadow"), 0); }
       { bool soft = softOk_ && quality.softShadows && !capturing_ && !giCapturing_ && f.world.shadowSoftness > 0 && hasShadow;   // soft shadows: the same shadow texture read as depth
