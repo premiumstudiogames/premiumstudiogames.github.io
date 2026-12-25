@@ -188,8 +188,8 @@ function storeSnaps(pc) { const base = pc.getBoundingClientRect().top - pc.scrol
 function fitStore() { const pc = $('#pgCards'); if (!pc || viewOf() !== 'store' || document.body.classList.contains('pg-custom')) return;
   // anything the app keeps along the bottom of the window (the downloads strip): «show more» sits above it, the rows above both
   let foot = 0; const cx = 220 + (innerWidth - 220) / 2; for (const x0 of document.elementsFromPoint(cx, innerHeight - 3)) { let x = x0; while (x && x !== document.body && getComputedStyle(x).position !== 'fixed') x = x.parentElement; if (!x || x === document.body || ['pgMore', 'pgSide', 'pgDeco', 'pgTop'].includes(x.id) || x.closest('#pgMore')) continue; const r = x.getBoundingClientRect(); if (r.height > 0 && r.height < 90) foot = Math.max(foot, innerHeight - r.top); }
-  const mb = $('#pgMore'); if (mb) mb.style.bottom = (foot + 18) + 'px';
-  const bottom = (mb && !mb.hidden ? 66 : 30) + foot, gap = 22, top = pc.getBoundingClientRect().top + scrollY;
+  const mb = $('#pgMore'); if (mb) mb.style.bottom = (foot + 10) + 'px';
+  const bottom = (mb && !mb.hidden ? 52 : 30) + foot, gap = 22, top = pc.getBoundingClientRect().top + scrollY;
   let rows = 4, row = 0; for (rows = 4; rows >= 2; rows--) { row = Math.floor((innerHeight - top - bottom - (rows - 1) * gap) / rows); if (row >= 120) break; } rows = Math.max(2, rows); row = Math.max(110, row);   // a short window: fewer rows, always whole
   pc.style.setProperty('--pg-row', row + 'px'); pc.style.height = (row * rows + gap * (rows - 1)) + 'px'; pc.__row = row + gap;
   const hero = $('#pgHero'), hh = $('#pgFeatH'); if (hero) { const show = FILTER === 'ALL' && !QUERY.trim(); hero.hidden = !show; if (hh) hh.hidden = !show; if (show) { const hr = rows >= 4 ? 2 : 1; hero.style.height = Math.max(110, row * hr + gap * (hr - 1) - ((hh && hh.offsetHeight) || 40) - gap) + 'px'; } } }
@@ -200,7 +200,7 @@ function storeFilter() {
   let shown = 0, over = 0;
   const put = (c, soon) => { let h = !ok(c, soon); if (!h) { if (shown >= LIMIT) { h = true; over++; } else shown++; } if (c.hidden !== h) c.hidden = h; };
   $$('#grid .card').forEach(c => put(c, false)); $$('.soongrid .card').forEach(c => put(c, true));
-  const mb = $('#pgMore'); if (mb) { mb.hidden = !over; mb.textContent = LANG === 'ar' ? 'عرض المزيد' : 'SHOW MORE'; }
+  const mb = $('#pgMore'); if (mb) { mb.hidden = false; mb.dataset.more = over ? '1' : ''; mb.textContent = LANG === 'ar' ? 'عرض المزيد' : 'SHOW MORE'; }
   fitStore();
 }
 
@@ -287,7 +287,7 @@ async function renderSettings(el) {
     <div class="pg-panel pg-setb"><h3>${cats.find(c => c[0] === SETC)[2]} <i>// SYSTEM & CLIENT PREFERENCES</i>${corner}</h3>${na ? '<div class="pg-note">THESE SETTINGS ARE IN THE PREMIUM GEMS APP. <a href="#download">GET THE APP</a></div>' : ''}${body}
       <div class="pg-pfoot"><span>ALL CHANGES ARE SAVED AUTOMATICALLY</span><span><button type="button" class="pg-btnd" id="pgReset">↺ RESET TO DEFAULT</button><button type="button" class="pg-btnw" id="pgApply">${svg('check')}APPLY & SAVE</button></span></div></div></div>`;
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { SETC = b.dataset.c; render(); });
-  el.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { LS.set('pg-look', b.dataset.look); document.documentElement.classList.toggle('pg-light', b.dataset.look === 'light'); render(); });
+  el.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { LS.set('pg-look', b.dataset.look); document.documentElement.classList.toggle('pg-light', b.dataset.look === 'light'); barSync(); render(); });
   const thb = el.querySelector('#pgTheme'); if (thb) { const m = thb.nextElementSibling; thb.onclick = e => { e.stopPropagation(); m.hidden = !m.hidden; }; document.addEventListener('click', () => { m.hidden = true; }, { once: true });
     m.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { THEME = b.dataset.theme; LS.set('pg-theme', THEME); themeApply(); render(); }); }
   const lb = el.querySelector('#pgLang'); if (lb) { const m = lb.nextElementSibling; lb.onclick = e => { e.stopPropagation(); m.hidden = !m.hidden; }; document.addEventListener('click', () => { m.hidden = true; }, { once: true });
@@ -410,7 +410,7 @@ function callPanel(big) {
   const shareOn = !!cur.screen;
   return `<div class="pg-panel cm-call${big ? ' big' : ''}"><h2 class="cm-ct">${esc(roomName(d))}</h2><p class="cm-cs">ACTIVE CALL // ${(d.in || []).length} PARTICIPANT${(d.in || []).length === 1 ? '' : 'S'}${R.connState && R.connState() ? ' // ' + esc(R.connState()) : ''}</p>
     <div class="cm-cbody"><div class="cm-cl"><div class="cm-pps">${ppl}</div><div class="cm-mic"><button type="button" class="cm-micb${cur.muted ? ' off' : ''}" data-ca="mute">${svg(cur.muted ? 'micoff' : 'mic')}</button><div class="cm-wave" id="cmWave">${'<i></i>'.repeat(28)}</div></div></div>
-      <div class="cm-scr">${scr.length ? `<video id="cmVid" autoplay playsinline muted></video><span class="cm-live">● LIVE</span><b>${esc(names[scr[0]] || '')}</b>` : shareOn ? `<video id="cmVid" autoplay playsinline muted></video><span class="cm-live">● LIVE</span><b>YOUR SCREEN</b>` : `<div class="cm-noscr">${svg('screen')}<span>NO SCREEN SHARED</span></div>`}</div></div>
+      <div class="cm-scr">${scr.length ? `<video id="cmVid" autoplay playsinline muted></video><span class="cm-live">● LIVE</span><b>${esc(names[scr[0]] || '')}</b>` : shareOn ? `<div class="cm-self"></div><span class="cm-live">● LIVE</span><b>YOUR SCREEN</b>` : `<div class="cm-noscr">${svg('screen')}<span>NO SCREEN SHARED</span></div>`}</div></div>
     <div class="cm-cb"><button type="button" class="pg-btnw" data-ca="mute">${svg(cur.muted ? 'mic' : 'micoff')}${cur.muted ? 'UNMUTE' : 'MUTE'}</button><button type="button" class="pg-btnd" data-ca="share">${svg('screen')}${shareOn ? 'STOP SHARING' : 'SHARE SCREEN'}</button><button type="button" class="pg-btnd" data-ca="deaf">${svg('speaker')}${cur.deaf ? 'UNDEAFEN' : 'DEAFEN'}</button><button type="button" class="pg-btnd cm-red" data-ca="leave">${svg('hangup')}DISCONNECT</button></div></div>`;
 }
 function roomName(d) { const S = SOC(); if (!d) return ''; if (d.kind === 'server') { const [sid, cid] = String(d.group || '').split('/'), sv = CM.servers[sid] || {}; const ch = (sv.channels || []).find(c => c.id === cid); return (sv.name || 'SERVER').toUpperCase() + ' // ' + ((ch && ch.name) || 'VOICE').toUpperCase(); }
@@ -418,7 +418,7 @@ function roomName(d) { const S = SOC(); if (!d) return ''; if (d.kind === 'serve
 function callWire(el) { const S = SOC(); if (!S) return; const R = S.api.RTC, cur = R.cur;
   el.querySelectorAll('[data-join]').forEach(b => b.onclick = () => R.join(b.dataset.join));
   el.querySelectorAll('[data-ca]').forEach(b => b.onclick = async () => { const a = b.dataset.ca; if (a === 'mute') R.mute(); else if (a === 'deaf') R.deafen(); else if (a === 'leave') R.leave(); else if (a === 'share') { if (R.cur && R.cur.screen) R.stopShare(); else await shareScreen(); } render(); });
-  const v = el.querySelector('#cmVid'); if (v && cur) { const sc = cur.screens || {}, k = Object.keys(sc)[0]; const st = k ? sc[k] : cur.screen; if (st && v.srcObject !== st) { v.srcObject = st; v.play().catch(() => {}); } v.onclick = () => { try { v.requestFullscreen(); } catch (e) {} }; } }
+  const v = el.querySelector('#cmVid'); if (v && cur) { const sc = cur.screens || {}, k = Object.keys(sc)[0]; const st = k ? sc[k] : null; if (st && v.srcObject !== st) { v.srcObject = st; v.play().catch(() => {}); } v.onclick = () => { try { v.requestFullscreen(); } catch (e) {} }; } }
 // pick what to share (in the app: screens and windows, like Discord), then share it
 async function shareScreen() { const S = SOC(); if (!S) return;
   if (isApp && P.screenSources) { let l = []; try { l = await P.screenSources(); } catch (e) {} if (!l.length) return S.api.RTC.share();
@@ -702,23 +702,29 @@ function renderSoon(el, sid) {
 let LIMIT = 100;
 function loadHundred() { let n = 0; const t = setInterval(() => { const more = $('#soonMore');   // the store hands its games over in pages: take them all, show 100
   if (!more || more.hidden || !more.getClientRects().length) { if (++n > 20) clearInterval(t); return; } n = 0; more.click(); }, 120);
-  const b = document.createElement('button'); b.type = 'button'; b.id = 'pgMore'; b.textContent = 'SHOW MORE'; b.hidden = true; b.onclick = () => { LIMIT += 100; storeFilter(); };
+  const b = document.createElement('button'); b.type = 'button'; b.id = 'pgMore'; b.textContent = 'SHOW MORE'; b.hidden = true; b.onclick = () => { const pc = $('#pgCards'); if (b.dataset.more) { const at = pc ? pc.scrollTop : 0; LIMIT += 100; storeFilter(); if (pc) pc.scrollTop = at; } if (pc) smoothTo(pc, pc.scrollTop + (pc.__row || 226) * 2); };
   document.body.appendChild(b); }
 // the mouse wheel moves a list one row at a time (the store's rows of games, the library's games, the projects), smoothly
-let wheelAnim = 0;
-function smoothTo(el, top) { cancelAnimationFrame(wheelAnim); const win = el === window, from = win ? scrollY : el.scrollTop, max = win ? document.documentElement.scrollHeight - innerHeight : el.scrollHeight - el.clientHeight;
-  top = Math.max(0, Math.min(max, top)); const t0 = performance.now(), d = Math.min(620, 380 + Math.abs(top - from) * .25); el.__pgTarget = top;
-  const step = now => { const k = Math.min(1, (now - t0) / d), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, y = from + (top - from) * e; if (win) scrollTo(0, y); else el.scrollTop = y; if (k < 1) wheelAnim = requestAnimationFrame(step); else el.__pgTarget = null; };
-  wheelAnim = requestAnimationFrame(step); }
+function smoothTo(el, top) { const win = el === window, now = win ? scrollY : el.scrollTop, max = win ? document.documentElement.scrollHeight - innerHeight : el.scrollHeight - el.clientHeight;
+  el.__pgTarget = Math.max(0, Math.min(max, top));
+  if (el.__pgAnim) return; const A = el.__pgAnim = { y: now, v: 0, set: now, t: performance.now() }, W = 15;
+  const step = t => { if (el.__pgAnim !== A) return; const cur = win ? scrollY : el.scrollTop;
+    if (Math.abs(cur - A.set) > 3) { el.__pgAnim = null; el.__pgTarget = null; return; }   // something else moved it: let go
+    let dt = Math.min(.05, (t - A.t) / 1000); A.t = t; const T = el.__pgTarget; for (let i = 0; i < 4; i++) { const h = dt / 4; A.v += (W * W * (T - A.y) - 2 * W * A.v) * h; A.y += A.v * h; }
+    if (Math.abs(T - A.y) < .5 && Math.abs(A.v) < 8) A.y = T; if (win) scrollTo(0, A.y); else el.scrollTop = A.y; A.set = win ? scrollY : el.scrollTop;
+    if (A.y === T) { el.__pgAnim = null; el.__pgTarget = null; } else requestAnimationFrame(step); };
+  requestAnimationFrame(step); }
 function wheelRows() {
   addEventListener('wheel', e => {
     if (e.ctrlKey || Math.abs(e.deltaY) < 1) return;
+    const small = e.deltaMode === 0 && Math.abs(e.deltaY) < 40;
     const list = e.target.closest && e.target.closest('.pg-libitems, .pg-plist');
     let el = null, row = 0;
     if (list && list.scrollHeight > list.clientHeight + 2) { el = list; const it = list.firstElementChild; row = it ? it.offsetHeight + parseFloat(getComputedStyle(list).rowGap || 12) : 100; }
     else if (viewOf() === 'store' && !document.body.classList.contains('pg-custom') && !(e.target.closest && e.target.closest('#gate, .bell, .belllist, input, textarea, #pgRcpt, #pgCall'))) { el = $('#pgCards'); row = el && el.__row || 226; if (!el) return; }
     if (!el) return;
     e.preventDefault();
+    if (small) { const n = performance.now(); if (n - (el.__pgAccT || 0) > 250) el.__pgAcc = 0; el.__pgAccT = n; el.__pgAcc = (el.__pgAcc || 0) + e.deltaY; if (Math.abs(el.__pgAcc) < 50) return; el.__pgAcc = 0; }
     const cur = el.__pgTarget != null ? el.__pgTarget : (el === window ? scrollY : el.scrollTop);
     if (el.id === 'pgCards') { const pts = storeSnaps(el), dir = Math.sign(e.deltaY); let nx = dir > 0 ? pts.find(p => p > cur + 2) : [...pts].reverse().find(p => p < cur - 2); if (nx == null) nx = dir > 0 ? el.scrollHeight : 0; smoothTo(el, nx); return; }
     smoothTo(el, Math.round(cur / row) * row + Math.sign(e.deltaY) * row);
@@ -859,8 +865,15 @@ const SV = {
     let dots = ''; for (let i = 0; i < 9; i++) { const a = R() * 6.283, r = 50 + R() * 28; dots += `<circle cx="${(50 + Math.cos(a) * r).toFixed(1)}" cy="${(50 + Math.sin(a) * r).toFixed(1)}" r="${(1.5 + R() * 4).toFixed(1)}" fill="${c}"/>`; }
     const drip = `<path d="M${46 + R() * 8} 80 q2 ${16 + R() * 20} 4 0z" fill="${c}"/>`;
     return `<svg class="pg-spl" viewBox="-30 -30 160 160" width="${s}" height="${s}"><path d="${d}Z" fill="${c}" opacity=".92"/>${dots}${drip}</svg>`; } };
+// the window's own buttons (minimise / maximise / close) take the colour of the top bar under them: light mode and themes too
+function barSync() { if (!isApp || !P.titleBar) return; requestAnimationFrame(() => { const top = $('#pgTop'); if (!top) return; const cs = getComputedStyle(top);
+  const gi = (cs.backgroundImage || '').match(/rgba?\([^)]+\)/g) || [], m = gi.length ? gi[gi.length - 1] : (/,\s*0\)$/.test(cs.backgroundColor) ? 'rgb(10,13,17)' : cs.backgroundColor);
+  let c = m.match(/[\d.]+/g).slice(0, 3).map(Number), sy = [201, 209, 217];
+  if (document.documentElement.classList.contains('pg-light')) { const f = ([r, g, b]) => { r = 255 - r; g = 255 - g; b = 255 - b; return [-.574 * r + 1.43 * g + .144 * b, .426 * r + .43 * g + .144 * b, .426 * r + 1.43 * g - .856 * b].map(v => Math.max(0, Math.min(255, Math.round(v)))); }; c = f(c); sy = f(sy); }
+  const hx = a => '#' + a.map(v => Math.round(v).toString(16).padStart(2, '0')).join(''); try { P.titleBar(hx(c), hx(sy)); } catch (e) {} }); }
 function themeApply() {
   const t = themeNow(), b = document.body; for (const k of Object.keys(TH)) b.classList.toggle('pg-th-' + k, k === t);
+  barSync();
   const hub = $('#pgTop .pg-hub'); if (hub) hub.innerHTML = t ? `<span>OPERATIONAL HUB</span><span>${TH[t].hub}</span>` : '<span>OPERATIONAL</span><span>HUB</span>';
   const sh = $('.pg-storehead h1 i'); if (sh) sh.textContent = t ? TH[t].sub : '// STOREFRONT';
   let ban = $('#pgTban'); if (!t) { if (ban) ban.remove(); } else { if (!ban) { ban = document.createElement('div'); ban.id = 'pgTban'; const tr = $('#pgTop .pg-tr'); if (tr) tr.before(ban); } ban.className = 'pg-tban-' + t; ban.innerHTML = themeBanner(t); }
@@ -1139,7 +1152,7 @@ body.pg-shell img{-webkit-user-drag:none}
 body.pg-shell #main>section.view:not([hidden]),#pgView{animation:pgIn .2s ease-out}@keyframes pgIn{from{opacity:0;transform:translateY(6px)}}
 body.pg-shell #grid .card,body.pg-shell .soongrid .card{content-visibility:auto;contain-intrinsic-size:auto 200px}
 body.pg-shell #soonMore{position:fixed!important;left:-9999px!important;opacity:0!important;pointer-events:none}
-#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:11.5px;font-weight:600;letter-spacing:.06em;border-radius:5px;cursor:pointer;bottom:18px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:28px;padding:0 14px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
+#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:10.5px;font-weight:600;letter-spacing:.06em;border-radius:5px;cursor:pointer;bottom:18px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:25px;padding:0 12px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
 
 .pg-dd{position:relative}.pg-ddb{cursor:pointer;min-width:150px;justify-content:space-between;font-family:inherit}.pg-car{color:#9aa5af}
 .pg-ddm{position:absolute;right:0;top:calc(100% + 6px);min-width:150px;background:#11161c;border:1.5px solid #3b4550;border-radius:6px;overflow:hidden;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -1193,7 +1206,7 @@ body.pg-shell :is(.pg-cat small,.pg-tool small,.pg-row small,.pg-pi p,.pg-box p,
 body.pg-shell #pgCards #grid .card .art,body.pg-shell #pgCards .soongrid .card .art{aspect-ratio:auto!important;height:calc(var(--pg-row) - 52px)!important;flex:none;overflow:hidden}
 /* light: the whole app turned light; pictures, art and video stay as they are */
 html.pg-light{filter:invert(1) hue-rotate(180deg);background:#fff}
-html.pg-light :is(img:not([src*="brand/"]):not([src*="logo"]),video,canvas,iframe,.pg-sart,.pg-hart,.pg-art,#pgDeco,.pg-aav .av,.pg-avb .av,.pg-cav,#pgTban .pg-tl,#pgTban .pg-th1,#pgTban .pg-th2,#pgTban .pg-ts1,#pgTban .pg-ts2){filter:invert(1) hue-rotate(180deg)}
+html.pg-light :is(img:not([src*="brand/"]):not([src*="logo"]),video,canvas,iframe,.cm-self,.pg-sart,.pg-hart,.pg-art,#pgDeco,.pg-aav .av,.pg-avb .av,.pg-cav,#pgTban .pg-tl,#pgTban .pg-th1,#pgTban .pg-th2,#pgTban .pg-ts1,#pgTban .pg-ts2){filter:invert(1) hue-rotate(180deg)}
 html.pg-light :is(#pgDeco,.av,.pg-cav) img{filter:none}
 /* Premium Community */
 a.pg-chip{display:inline-flex;align-items:center;text-decoration:none}
@@ -1219,7 +1232,7 @@ a.pg-chip{display:inline-flex;align-items:center;text-decoration:none}
 .cm-pp span{font-size:14px;color:#dfe5ea;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'Saira',sans-serif}
 .cm-mic{display:flex;align-items:center;gap:14px;padding-top:14px}.cm-micb{width:58px;height:58px;border-radius:50%;border:2px solid #3fd46a;background:rgba(63,212,106,.12);color:#3fd46a;display:grid;place-items:center;cursor:pointer;flex:none}.cm-micb .ic{width:26px;height:26px}.cm-micb.off{border-color:#e0443a;color:#e0443a;background:rgba(224,68,58,.12)}
 .cm-wave{flex:1;height:40px;display:flex;align-items:center;gap:3px}.cm-wave i{flex:1;height:10%;min-height:3px;background:#3fd46a;border-radius:2px;transition:height .1s;opacity:.85}
-.cm-scr{position:relative;aspect-ratio:16/9;border:1.5px solid #333d48;border-radius:8px;overflow:hidden;background:#0a0d11}.cm-scr video{width:100%;height:100%;object-fit:contain;background:#000;cursor:zoom-in}.cm-live{position:absolute;right:10px;top:10px;background:#e0443a;color:#fff;font-size:13px;padding:3px 9px;border-radius:4px}.cm-scr b{position:absolute;left:12px;bottom:10px;font-weight:400;font-size:16px;text-shadow:0 2px 8px #000}
+.cm-self{position:absolute;inset:0;background:#000}.cm-scr{position:relative;aspect-ratio:16/9;border:1.5px solid #333d48;border-radius:8px;overflow:hidden;background:#0a0d11}.cm-scr video{width:100%;height:100%;object-fit:contain;background:#000;cursor:zoom-in}.cm-live{position:absolute;right:10px;top:10px;background:#e0443a;color:#fff;font-size:13px;padding:3px 9px;border-radius:4px}.cm-scr b{position:absolute;left:12px;bottom:10px;font-weight:400;font-size:16px;text-shadow:0 2px 8px #000}
 .cm-noscr{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:8px;color:#6f7a85;font-size:13px;letter-spacing:.05em}.cm-noscr .ic{width:40px;height:40px}
 .cm-cb{display:flex;gap:12px;flex-wrap:wrap}.cm-cb>*{flex:1;height:48px!important;font-size:16px!important;min-width:140px}.cm-red{color:#ff7a70!important;border-color:#6a2a26!important}.cm-red:hover{border-color:#e0443a!important}
 .cm-rooms{display:flex;flex-wrap:wrap;gap:10px}
