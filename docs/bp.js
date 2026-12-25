@@ -100,7 +100,10 @@ const CF = () => PS && PS.consoleFiles;   // the console's own files on the PC (
   // the console lives in its own shadow root, so the store's CSS can't change it (and its CSS can't leak out)
   async function loadSheet(){ if (sheet) return sheet; sheet = new CSSStyleSheet();
     try { const u = new URL("bp.css?v=12", import.meta.url); sheet.replaceSync(await (await fetch(u)).text()); } catch(e) {} return sheet; }
-  async function open(){ if (on) return; on = true; document.body.classList.add("bp-on"); pages = H.accounts ? [{t:"users"}] : []; stack = []; space = "games"; sel.games = -1; busy = "";
+  async function open(){ if (on) return; on = true;
+    // like turning a console on: the screen fades fully to black first, the console comes up under it full screen, then the black fades away
+    if (PS && PS.blackIn) { try { await PS.blackIn("console"); } catch(e) {} }
+    document.body.classList.add("bp-on"); pages = H.accounts ? [{t:"users"}] : []; stack = []; space = "games"; sel.games = -1; busy = "";
     host = document.createElement("div"); host.id = "bpHost"; host.className = "nomouse"; document.body.appendChild(host);
     root = host.attachShadow({mode:"open"}); root.adoptedStyleSheets = [await loadSheet()];
     if (PS && PS.fullscreen) PS.fullscreen(true).catch(() => {}); else { try { document.documentElement.requestFullscreen(); } catch(e) {} }
@@ -120,8 +123,11 @@ const CF = () => PS && PS.consoleFiles;   // the console's own files on the PC (
     if (PS && PS.onGuide && !unGuide) unGuide = PS.onGuide(d => { if (!on) return; if (d.long) { if (!onUsers()) { stack = []; pages = []; fresh = true; beep("back"); draw(); } } else context("guide"); });
     if (PS && PS.onConsoleHome && !unHome) unHome = PS.onConsoleHome(d => onHomeFromGame(d || {}));
     window.__bpCC = ccData;
-    fresh = true; draw(); beep("open"); }
-  function close(){ if (!on) return; on = false; document.body.classList.remove("bp-on"); stopWall(); if (host) host.remove(); host = null; root = null; pages = []; stack = [];
+    fresh = true; draw(); beep("open"); if (PS && PS.blackOut) setTimeout(() => PS.blackOut("console").catch(() => {}), 700); }
+  // leaving the console: the screen fades to black, the console closes under it (back to the window), then the black fades away
+  function close(){ if (!on) return; if (PS && PS.blackIn && !closing) { closing = true; PS.blackIn("console").catch(() => {}).then(() => { closing = false; doClose(); setTimeout(() => PS.blackOut("console").catch(() => {}), 600); }); return; } doClose(); }
+  let closing = false;
+  function doClose(){ if (!on) return; on = false; document.body.classList.remove("bp-on"); stopWall(); if (host) host.remove(); host = null; root = null; pages = []; stack = [];
     document.removeEventListener("keydown", key, true); cancelAnimationFrame(raf); if (unProg) { unProg(); unProg = null; }
     if (unEng) { unEng(); unEng = null; }
     if (unHome) { unHome(); unHome = null; } if (unNat) { unNat(); unNat = null; } if (unGuide) { unGuide(); unGuide = null; } if (PS && PS.setConsole) PS.setConsole(false).catch(() => {}); delete window.__bpCC;

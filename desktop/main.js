@@ -520,6 +520,9 @@ async function callCheck() {
   if (ring) showCall(ring); else if (callCur) closeCall();
 }
 function callWatch() { if (callT) return; callT = setInterval(() => callCheck().catch(() => {}), 5000); }
+// the page asks for the black screen (the console turning on / off): it answers once the screen is fully black
+ipcMain.handle('ps:blackIn', guard(async key => { if (!/^[\w-]{1,20}$/.test(key || '')) return false; return new Promise(res => { blackIn('ui:' + key, 8000, { inMs: 500, onFull: () => res(true) }); setTimeout(() => res(false), 1500); }); }));
+ipcMain.handle('ps:blackOut', guard(async key => { if (/^[\w-]{1,20}$/.test(key || '')) blackDone('ui:' + key, 0, 800); return true; }));
 ipcMain.handle('ps:titleBar', guard(async o => { const ok = x => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x); if (o && ok(o.c) && ok(o.s) && mainWin && !mainWin.isDestroyed()) { try { mainWin.setTitleBarOverlay({ color: o.c, symbolColor: o.s, height: 68 }); } catch (e) {} } return true; }));
 ipcMain.handle('ps:callRing', guard(async c => { if (c && typeof c.id === 'string' && /^[\w-]{1,64}$/.test(c.id)) showCall({ id: c.id, name: String(c.name || '').slice(0, 40), kind: String(c.kind || 'voice').slice(0, 10) }); return true; }));
 ipcMain.handle('ps:callStop', guard(async id => { if (callCur && (!id || callCur.id === id)) closeCall(); return true; }));
@@ -1114,18 +1117,19 @@ ipcMain.handle('ps:setCover', guard(async (id, dataUrl) => {
 
 // The black screen: when a game or an app (the engine) opens, the screen fades to black; once its window is fully open
 // (it says so, or its window is shown) the black fades away and the game is there. It never stays: at most `maxMs`.
-let blackWin = null, blackFor = '', blackTimer = 0, blackAnim = 0;
+let blackWin = null, blackFor = '', blackTimer = 0, blackAnim = 0, blackGen = 0;
 function blackFade(w, from, to, ms, done) { clearInterval(blackAnim); const t0 = Date.now();
   blackAnim = setInterval(() => { if (!w || w.isDestroyed()) { clearInterval(blackAnim); return; } const k = Math.min(1, (Date.now() - t0) / ms), e = k * k * (3 - 2 * k);
     try { w.setOpacity(from + (to - from) * e); } catch (er) {} if (k >= 1) { clearInterval(blackAnim); if (done) done(); } }, 16); }
 function blackIn(key, maxMs, opt) { opt = opt || {};
   try {
-    if (blackWin && !blackWin.isDestroyed()) { blackFor = key; clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000); return; }
+    if (blackWin && !blackWin.isDestroyed()) { blackFor = key; blackGen++; clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000);
+      const w = blackWin; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 1, from >= .99 ? 1 : (opt.inMs || 450), () => { if (opt.onFull) opt.onFull(); }); return; }
     const { screen } = require('electron'); const ref = mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? mainWin.getBounds() : null;
     const d = (ref ? screen.getDisplayMatching(ref) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).bounds;
     const w = blackWin = new BrowserWindow({ x: d.x, y: d.y, width: d.width, height: d.height, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, focusable: false,
       skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false, backgroundColor: '#000000', opacity: 0, enableLargerThanScreen: true, webPreferences: { sandbox: true, contextIsolation: true } });
-    blackFor = key; w.setIgnoreMouseEvents(true); w.setBounds(d);
+    blackFor = key; blackGen++; w.setIgnoreMouseEvents(true); w.setBounds(d);
     w.loadURL('data:text/html,<html style="background:%23000;cursor:none"><body></body></html>');
     w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.showInactive(); try { if (splash && !splash.isDestroyed()) splash.moveTop(); if (opt.top && opt.top()) opt.top().moveTop(); } catch (e) {} blackFade(w, 0, 1, opt.inMs || 450, () => { if (opt.onFull) opt.onFull(); }); });
     w.on('closed', () => { if (blackWin === w) { blackWin = null; blackFor = ''; } });
@@ -1135,7 +1139,7 @@ function blackIn(key, maxMs, opt) { opt = opt || {};
 function blackDone(key, delay, outMs) {
   if (!blackWin || (key && blackFor && key !== blackFor)) return; const w = blackWin; blackFor = '';
   clearTimeout(blackTimer); blackTimer = 0;
-  setTimeout(() => { if (w.isDestroyed()) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, outMs || 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
+  const gen = blackGen; setTimeout(() => { if (w.isDestroyed() || gen !== blackGen) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, outMs || 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
 }
 // Like Steam: a game starts only for the signed-in account that owns it. The store's library (users/<uid>/library) is asked each
 // time; without internet the last check counts for 14 days. Not owned: "buy the game first" and its store page opens.
@@ -2235,7 +2239,13 @@ ipcMain.handle('ps:remoteInput', guard(async (id, ev) => { id = fromPage(id);
   else e.keyCode = String(ev.key || '').slice(0, 20);
   try { w.webContents.sendInputEvent(e); } catch (er) {} return true;
 }));
-ipcMain.handle('ps:fullscreen', guard(async on => { if (mainWin && !mainWin.isDestroyed()) { mainWin.setFullScreen(!!on); if (on) { mainWin.show(); mainWin.focus(); } } return true; }));
+// full screen covers the whole screen (the taskbar too): a maximized window is first set back to normal, else Windows keeps the
+// taskbar showing; leaving full screen puts it back as it was
+let fsWasMax = false;
+ipcMain.handle('ps:fullscreen', guard(async on => { if (!mainWin || mainWin.isDestroyed()) return true; on = !!on;
+  if (on) { if (!mainWin.isFullScreen()) { fsWasMax = mainWin.isMaximized(); if (fsWasMax) mainWin.unmaximize(); mainWin.setFullScreen(true); } mainWin.show(); mainWin.focus(); }
+  else if (mainWin.isFullScreen()) { mainWin.setFullScreen(false); if (fsWasMax) { fsWasMax = false; setTimeout(() => { try { if (mainWin && !mainWin.isDestroyed() && !mainWin.isFullScreen()) mainWin.maximize(); } catch (e) {} }, 250); } }
+  return true; }));
 /* ---- TV apps in console mode (YouTube, like on the PS5): the site's TV version in its own full-screen window,
    driven by the controller. Its sign-in is kept in its own storage. Home / F1 / the controller's guide button closes it. ---- */
 const TV_UA = 'Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)';

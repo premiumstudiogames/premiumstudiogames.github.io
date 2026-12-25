@@ -19,6 +19,7 @@ if (ok) {
     getOwned: () => ipcRenderer.invoke('ps:getOwned'),
     screenSources: () => ipcRenderer.invoke('ps:screenSources'), shareSource: id => ipcRenderer.invoke('ps:shareSource', id),
     accounts: { list: () => ipcRenderer.invoke('acc:list'), save: r => ipcRenderer.invoke('acc:save', r), auth: uid => ipcRenderer.invoke('acc:auth', uid), remove: uid => ipcRenderer.invoke('acc:remove', uid) },
+    blackIn: key => ipcRenderer.invoke('ps:blackIn', String(key || '')), blackOut: key => ipcRenderer.invoke('ps:blackOut', String(key || '')),
     titleBar: (c, s) => ipcRenderer.invoke('ps:titleBar', { c, s }),
     callRing: c => ipcRenderer.invoke('ps:callRing', c), callStop: id => ipcRenderer.invoke('ps:callStop', id), callPending: () => ipcRenderer.invoke('ps:callPending'),
     onCallAction: cb => { const f = (e, a) => cb(a || {}); ipcRenderer.on('ps:call-action', f); return () => ipcRenderer.removeListener('ps:call-action', f); },
