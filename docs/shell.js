@@ -4,12 +4,15 @@
 // one you pick big on the right with Play), settings (categories on the left, their settings on the right), tools, your operator
 // profile, and the engine (your projects, and installing the engine). The sign-in screen: pick an account, or sign in.
 // Real data only: the games, prices, states, sizes, play time, projects and settings are the store's, this computer's and yours.
-import { SOON } from './soon.js';
+import { SOON } from './soon.js?v=2';
 // a game's name: its engine goes in its details, not its name (a Premium Engine copy is told apart with "PE")
 const noEngine = t => String(t || '').split(/\s*[·•]\s*/).filter(x => x && !/Premium Engine/i.test(x)).join(' · ').trim();   // a details line without the part that names the engine
 const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\d+)?\s*$/i, ' PE').trim();
 // our games' covers (drawn from their store art, sharp at any screen scale)
 const COVER = { 'blockfall': 1, 'blockfall-pge': 1, 'last-recording': 1 };
+// upcoming games without art yet: a clean white frame with a camera in the middle
+const PLAIN = `<div class="pg-plain"><svg viewBox="0 0 64 64" width="25%" height="25%" fill="none" stroke="#9aa3ad" stroke-width="3" stroke-linejoin="round"><path d="M10 22h10l5-7h14l5 7h10v28H10z"/><circle cx="32" cy="35" r="10"/><circle cx="48" cy="28" r="1.5" fill="#9aa3ad"/></svg></div>`;
+const soonArt = (sid, cls) => SOON_BY[sid] && SOON_BY[sid].plain ? PLAIN.replace('pg-plain', 'pg-plain ' + cls) : `<img class="${cls}" src="img/soon/${sid}.jpg" alt="" loading="lazy" decoding="async">`;
 const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : '';
 const SOON_BY = Object.fromEntries(SOON.map(g => [g.id, g]));
 const SOON_ID = Object.fromEntries(SOON.map(g => [g.title.toUpperCase(), g.id]));
@@ -174,7 +177,7 @@ function decorateCards(force) {
     const bar = document.createElement('div'); bar.className = 'pg-cbar'; bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(priceText(c))}</span>`; c.appendChild(bar); });
   soon.forEach(c => { if (c.querySelector('.pg-cbar')) return; const art = c.querySelector('.art'); if (!art) return;
     const sid = SOON_ID[((c.querySelector('.t') || {}).textContent || '').trim().toUpperCase()];
-    if (sid) { art.insertAdjacentHTML('afterbegin', `<img class="pg-sart" src="img/soon/${sid}.jpg" alt="" loading="lazy" decoding="async">`); c.dataset.sid = sid; c.classList.add('pg-soonc'); c.onclick = () => { location.hash = 'pg-' + sid; }; }
+    if (sid) { art.insertAdjacentHTML('afterbegin', soonArt(sid, 'pg-sart')); c.dataset.sid = sid; c.classList.add('pg-soonc'); c.onclick = () => { location.hash = 'pg-' + sid; }; }
     // outside: just «soon» where the price goes (the date is on the game's page)
     const bar = document.createElement('div'); bar.className = 'pg-cbar';
     bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span class="pg-soont">SOON</span>`; c.appendChild(bar); });
@@ -689,7 +692,7 @@ function renderSoon(el, sid) {
   const g = SOON_BY[sid]; if (!g) { location.hash = 'store'; return; }
   const wl = LS.get('pg-wish-soon', []), on = wl.includes(sid), when = qtr(g.when || '');
   el.innerHTML = `<div class="pg-sg"><div class="pg-crumb"><a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(g.title.toUpperCase())}</b></span><span class="pg-cid">STORE ID: #${esc(sid.toUpperCase())}</span></div>
-    <div class="pg-sban"><img src="img/soon/${sid}.jpg" alt=""><div class="pg-sshade"></div><span class="pg-pill a big pg-gstate">${'<b class="pg-hg"></b>'}UPCOMING • ${esc(when)}</span><div class="pg-scap"><h1>${esc(g.title.toUpperCase())}</h1><p>${esc(g.tagline || '')}</p></div></div>
+    <div class="pg-sban">${soonArt(sid, "pg-sbimg")}<div class="pg-sshade"></div><span class="pg-pill a big pg-gstate">${'<b class="pg-hg"></b>'}UPCOMING • ${esc(when)}</span><div class="pg-scap"><h1>${esc(g.title.toUpperCase())}</h1><p>${esc(g.tagline || '')}</p></div></div>
     <div class="pg-sabout"><div class="pg-ssec">ABOUT THE OPERATION</div><p>${esc(g.tagline || '')}. ${esc(g.genreAr || '')} — ${esc(g.when || '')}.</p><div class="pg-stags"><span>${esc((g.genre || '').toUpperCase())}</span><span>${esc(g.genreAr || '')}</span><span>PC</span></div></div>
     <div class="pg-sright"><div class="pg-sdep"><div class="pg-deph">OPERATION DEPLOYMENT</div><div class="pg-ssoon">قريبًا</div><small>${esc(g.when || '')}</small>
       <button type="button" class="pg-btnw big" disabled>${svg('hourglass')}COMING SOON</button><button type="button" class="pg-btnd" id="pgSw">${svg('star')}${on ? 'ON YOUR WISHLIST' : 'ADD TO WISHLIST'}</button></div>
@@ -1206,7 +1209,7 @@ body.pg-shell :is(.pg-cat small,.pg-tool small,.pg-row small,.pg-pi p,.pg-box p,
 body.pg-shell #pgCards #grid .card .art,body.pg-shell #pgCards .soongrid .card .art{aspect-ratio:auto!important;height:calc(var(--pg-row) - 52px)!important;flex:none;overflow:hidden}
 /* light: the whole app turned light; pictures, art and video stay as they are */
 html.pg-light{filter:invert(1) hue-rotate(180deg);background:#fff}
-html.pg-light :is(img:not([src*="brand/"]):not([src*="logo"]),video,canvas,iframe,.cm-self,.pg-sart,.pg-hart,.pg-art,#pgDeco,.pg-aav .av,.pg-avb .av,.pg-cav,#pgTban .pg-tl,#pgTban .pg-th1,#pgTban .pg-th2,#pgTban .pg-ts1,#pgTban .pg-ts2){filter:invert(1) hue-rotate(180deg)}
+html.pg-light :is(img:not([src*="brand/"]):not([src*="logo"]),video,canvas,iframe,.cm-self,.pg-plain,.pg-sart,.pg-hart,.pg-art,#pgDeco,.pg-aav .av,.pg-avb .av,.pg-cav,#pgTban .pg-tl,#pgTban .pg-th1,#pgTban .pg-th2,#pgTban .pg-ts1,#pgTban .pg-ts2){filter:invert(1) hue-rotate(180deg)}
 html.pg-light :is(#pgDeco,.av,.pg-cav) img{filter:none}
 /* Premium Community */
 a.pg-chip{display:inline-flex;align-items:center;text-decoration:none}
@@ -1232,7 +1235,7 @@ a.pg-chip{display:inline-flex;align-items:center;text-decoration:none}
 .cm-pp span{font-size:14px;color:#dfe5ea;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'Saira',sans-serif}
 .cm-mic{display:flex;align-items:center;gap:14px;padding-top:14px}.cm-micb{width:58px;height:58px;border-radius:50%;border:2px solid #3fd46a;background:rgba(63,212,106,.12);color:#3fd46a;display:grid;place-items:center;cursor:pointer;flex:none}.cm-micb .ic{width:26px;height:26px}.cm-micb.off{border-color:#e0443a;color:#e0443a;background:rgba(224,68,58,.12)}
 .cm-wave{flex:1;height:40px;display:flex;align-items:center;gap:3px}.cm-wave i{flex:1;height:10%;min-height:3px;background:#3fd46a;border-radius:2px;transition:height .1s;opacity:.85}
-.cm-self{position:absolute;inset:0;background:#000}.cm-scr{position:relative;aspect-ratio:16/9;border:1.5px solid #333d48;border-radius:8px;overflow:hidden;background:#0a0d11}.cm-scr video{width:100%;height:100%;object-fit:contain;background:#000;cursor:zoom-in}.cm-live{position:absolute;right:10px;top:10px;background:#e0443a;color:#fff;font-size:13px;padding:3px 9px;border-radius:4px}.cm-scr b{position:absolute;left:12px;bottom:10px;font-weight:400;font-size:16px;text-shadow:0 2px 8px #000}
+.pg-plain{display:flex;align-items:center;justify-content:center;background:#f4f5f7}.pg-sban .pg-plain{position:absolute;inset:0}.pg-sban .pg-plain svg{width:12%;height:auto}.cm-self{position:absolute;inset:0;background:#000}.cm-scr{position:relative;aspect-ratio:16/9;border:1.5px solid #333d48;border-radius:8px;overflow:hidden;background:#0a0d11}.cm-scr video{width:100%;height:100%;object-fit:contain;background:#000;cursor:zoom-in}.cm-live{position:absolute;right:10px;top:10px;background:#e0443a;color:#fff;font-size:13px;padding:3px 9px;border-radius:4px}.cm-scr b{position:absolute;left:12px;bottom:10px;font-weight:400;font-size:16px;text-shadow:0 2px 8px #000}
 .cm-noscr{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:8px;color:#6f7a85;font-size:13px;letter-spacing:.05em}.cm-noscr .ic{width:40px;height:40px}
 .cm-cb{display:flex;gap:12px;flex-wrap:wrap}.cm-cb>*{flex:1;height:48px!important;font-size:16px!important;min-width:140px}.cm-red{color:#ff7a70!important;border-color:#6a2a26!important}.cm-red:hover{border-color:#e0443a!important}
 .cm-rooms{display:flex;flex-wrap:wrap;gap:10px}
