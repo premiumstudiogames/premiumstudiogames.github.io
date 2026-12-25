@@ -654,6 +654,50 @@ service cloud.firestore {
     function friendOk(x) { return get(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(x)).data.status == 'ok'; }
     function membersOk(m) { return m.size() >= 2 && m.size() <= 6 && m[0] == request.auth.uid && friendOk(m[1])
       && (m.size() < 3 || friendOk(m[2])) && (m.size() < 4 || friendOk(m[3])) && (m.size() < 5 || friendOk(m[4])) && (m.size() < 6 || friendOk(m[5])); }
+    // Premium Community servers (like Discord): text and voice channels, members, invites, public ones in Discover.
+    // servers/<sid> = {name, desc, owner, members[], names{}, color, public, channels[{id,name,kind}], at}
+    function sDoc(sid) { return get(/databases/$(database)/documents/servers/$(sid)).data; }
+    function inServer(sid) { return signedIn() && exists(/databases/$(database)/documents/servers/$(sid)) && request.auth.uid in sDoc(sid).members; }
+    function serverOk(d) {
+      return d.name is string && d.name.size() >= 2 && d.name.size() <= 40 && d.desc is string && d.desc.size() <= 200
+        && d.members is list && d.members.size() <= 500 && d.names is map && d.color is string && d.color.size() <= 10 && d.public is bool
+        && d.channels is list && d.channels.size() >= 1 && d.channels.size() <= 50;
+    }
+    match /servers/{sid} {
+      allow read: if signedIn() && (resource.data.public == true || request.auth.uid in resource.data.members);
+      allow create: if signedIn() && serverOk(request.resource.data)
+        && request.resource.data.keys().hasOnly(['name', 'desc', 'owner', 'members', 'names', 'color', 'public', 'channels', 'at'])
+        && request.resource.data.owner == request.auth.uid && request.resource.data.members == [request.auth.uid] && request.resource.data.at == request.time;
+      allow update: if signedIn() && serverOk(request.resource.data) && request.resource.data.owner == resource.data.owner && (
+          // the owner changes the server (name, description, color, public, channels) or removes members
+          (request.auth.uid == resource.data.owner && changed().hasOnly(['name', 'desc', 'color', 'public', 'channels', 'members', 'names'])
+            && resource.data.members.toSet().hasAll(request.resource.data.members.toSet()) && resource.data.owner in request.resource.data.members)
+          // someone joins: a public server, or with an invite of this server
+          || (changed().hasOnly(['members', 'names', 'via']) && !(request.auth.uid in resource.data.members)
+              && request.resource.data.members == resource.data.members.concat([request.auth.uid])
+              && (resource.data.public == true || (request.resource.data.via is string
+                  && exists(/databases/$(database)/documents/invites/$(request.resource.data.via))
+                  && get(/databases/$(database)/documents/invites/$(request.resource.data.via)).data.sid == sid)))
+          // a member leaves (the owner deletes the server instead)
+          || (changed().hasOnly(['members']) && request.auth.uid != resource.data.owner && request.auth.uid in resource.data.members
+              && request.resource.data.members.toSet() == resource.data.members.toSet().difference([request.auth.uid].toSet())));
+      allow delete: if signedIn() && request.auth.uid == resource.data.owner;
+      // each channel's messages: servers/<sid>/ch/<channel>/msgs
+      match /ch/{cid}/msgs/{mid} {
+        allow read: if inServer(sid);
+        allow create: if inServer(sid) && cid.size() <= 20 && request.resource.data.keys().hasOnly(['from', 'name', 'text', 'at', 'kind', 'game', 'reply'])
+          && msgOk(request.resource.data);
+        allow update: if inServer(sid) && (editOk() || (changed().hasOnly(['rx']) && request.resource.data.rx is map && request.resource.data.rx.size() <= 20));
+        allow delete: if inServer(sid) && (resource.data.from == request.auth.uid || sDoc(sid).owner == request.auth.uid);
+      }
+    }
+    // an invite to a server: a short code anyone signed in can use to join
+    match /invites/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['sid', 'by', 'at']) && request.resource.data.by == request.auth.uid
+        && request.resource.data.at == request.time && code.size() >= 6 && code.size() <= 12 && inServer(request.resource.data.sid);
+      allow delete: if signedIn() && resource.data.by == request.auth.uid;
+    }
     match /calls/{id} {
       allow read: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn() && request.resource.data.keys().hasOnly(['host', 'members', 'names', 'kind', 'game', 'in', 'status', 'at'])
@@ -665,6 +709,13 @@ service cloud.firestore {
         && request.resource.data.kind == 'group' && request.resource.data.group is string && inGroup(request.resource.data.group)
         && request.resource.data.host == request.auth.uid && request.resource.data.members[0] == request.auth.uid
         && request.resource.data.members.toSet() == gDoc(request.resource.data.group).members.toSet()
+        && request.resource.data.in == [request.auth.uid] && request.resource.data.status == 'live' && request.resource.data.at == request.time;
+      // a server's voice channel: everyone in the server, whoever opens it (group = "<server>/<channel>")
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['host', 'members', 'names', 'kind', 'game', 'group', 'in', 'status', 'at'])
+        && request.resource.data.kind == 'server' && request.resource.data.group is string && request.resource.data.group.split('/').size() == 2
+        && inServer(request.resource.data.group.split('/')[0])
+        && request.resource.data.host == request.auth.uid && request.resource.data.members[0] == request.auth.uid
+        && request.resource.data.members.toSet() == sDoc(request.resource.data.group.split('/')[0]).members.toSet()
         && request.resource.data.in == [request.auth.uid] && request.resource.data.status == 'live' && request.resource.data.at == request.time;
       allow update: if signedIn() && request.auth.uid in resource.data.members && changed().hasOnly(['in', 'status'])
         && (request.resource.data.status == resource.data.status || request.resource.data.status == 'ended')

@@ -180,6 +180,25 @@ await env.withSecurityRulesDisabled(async c => { const d = c.firestore(); await 
   await ok('group: a member does not rename', assertFails(updateDoc(doc(B, 'groups/G1'), { name: 'mine' })));
   await ok('group: the owner removes a member', assertSucceeds(updateDoc(doc(A, 'groups/G1'), { members: ['A'] })));
   await ok('group: the owner deletes it', assertSucceeds(deleteDoc(doc(A, 'groups/G1')))); }
+// Premium Community servers
+{ const SV = { name: 'Squad', desc: '', owner: 'A', members: ['A'], names: { A: 'alice' }, color: '#3fd46a', public: false, channels: [{ id: 'general', name: 'general', kind: 'text' }, { id: 'voice', name: 'Voice', kind: 'voice' }], at: serverTimestamp() };
+  await ok('server: created by its owner', assertSucceeds(setDoc(doc(A, 'servers/S1'), SV)));
+  await ok('server: not for someone else', assertFails(setDoc(doc(A, 'servers/S2'), { ...SV, owner: 'B', members: ['B'] })));
+  await ok('server: a stranger does not read a private one', assertFails(getDoc(doc(C, 'servers/S1'))));
+  await ok('server: no joining a private one without an invite', assertFails(updateDoc(doc(C, 'servers/S1'), { members: ['A', 'C'], names: { A: 'alice', C: 'carl' } })));
+  await ok('server: a member makes an invite', assertSucceeds(setDoc(doc(A, 'invites/abc12345'), { sid: 'S1', by: 'A', at: serverTimestamp() })));
+  await ok('server: a stranger cannot make one', assertFails(setDoc(doc(C, 'invites/zzz12345'), { sid: 'S1', by: 'C', at: serverTimestamp() })));
+  await ok('server: join with the invite', assertSucceeds(updateDoc(doc(C, 'servers/S1'), { members: ['A', 'C'], names: { A: 'alice', C: 'carl' }, via: 'abc12345' })));
+  await ok('server: members write in a channel', assertSucceeds(setDoc(doc(C, 'servers/S1/ch/general/msgs/m1'), { from: 'C', name: 'carl', text: 'hi', kind: 'text', at: serverTimestamp() })));
+  await ok('server: strangers do not', assertFails(setDoc(doc(B, 'servers/S1/ch/general/msgs/m2'), { from: 'B', name: 'bob', text: 'hi', kind: 'text', at: serverTimestamp() })));
+  await ok('server: a reaction', assertSucceeds(updateDoc(doc(A, 'servers/S1/ch/general/msgs/m1'), { rx: { '🔥': ['A'] } })));
+  await ok('server: voice channel room', assertSucceeds(setDoc(doc(A, 'calls/SV1'), { host: 'A', members: ['A', 'C'], names: {}, kind: 'server', group: 'S1/voice', game: '', in: ['A'], status: 'live', at: serverTimestamp() })));
+  await ok('server: not a room for others', assertFails(setDoc(doc(B, 'calls/SV2'), { host: 'B', members: ['B', 'A'], names: {}, kind: 'server', group: 'S1/voice', game: '', in: ['B'], status: 'live', at: serverTimestamp() })));
+  await ok('server: a member does not rename it', assertFails(updateDoc(doc(C, 'servers/S1'), { name: 'mine' })));
+  await ok('server: the owner makes it public', assertSucceeds(updateDoc(doc(A, 'servers/S1'), { public: true })));
+  await ok('server: anyone joins a public one', assertSucceeds(updateDoc(doc(B, 'servers/S1'), { members: ['A', 'C', 'B'], names: { A: 'alice', C: 'carl', B: 'bob' } })));
+  await ok('server: a member leaves', assertSucceeds(updateDoc(doc(B, 'servers/S1'), { members: ['A', 'C'] })));
+  await ok('server: the owner deletes it', assertSucceeds(deleteDoc(doc(A, 'servers/S1')))); }
 // existing features still work
 await ok('player still adds a demo', assertSucceeds(setDoc(doc(B, 'users/B/library/last-recording__demo'), { game: 'last-recording', edition: 'demo', price: 0, status: 'free', at: serverTimestamp() })));
 await ok('player adds the free BLOCKFALL on Premium Engine', assertSucceeds(setDoc(doc(B, 'users/B/library/blockfall-pge__std'), { game: 'blockfall-pge', edition: 'std', price: 0, status: 'free', at: serverTimestamp() })));

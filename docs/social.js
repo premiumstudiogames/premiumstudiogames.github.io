@@ -18,7 +18,7 @@ export async function mountSocial(H, RTC) {
     if (!F) await new Promise(r => setTimeout(r, 250));
   }
   if (!F) { console.warn('social: no Firestore'); return; }
-  const S = window.__social = { conv: '', convs: new Map(), friends: {}, pres: {}, prof: {}, groups: {}, msgs: {}, lim: {}, typing: {}, reads: {}, unsub: {}, reply: null, edit: null };
+  const S = window.__social = { subs: new Set(), conv: '', convs: new Map(), friends: {}, pres: {}, prof: {}, groups: {}, msgs: {}, lim: {}, typing: {}, reads: {}, unsub: {}, reply: null, edit: null };
   const uid = () => (me() || {}).uid || '';
   const myName = () => { try { return H.myName() || ''; } catch (e) { return ''; } };
   const tsOf = t => !t ? 0 : t.toMillis ? t.toMillis() : t.seconds ? t.seconds * 1000 : +t || 0;
@@ -119,7 +119,10 @@ export async function mountSocial(H, RTC) {
 
   /* ---------------- the list ---------------- */
   function convTitle(c) { return c.kind === 'dm' ? '\u200e@' + ((S.friends[c.id] || {}).username || '…') : ((S.groups[c.id] || {}).name || 'مجموعة'); }
+  // the app's look (shell.js: Premium Community) draws its own pages from the same data; it hears every change here
+  let notT = 0; const notify = () => { if (notT) return; notT = setTimeout(() => { notT = 0; for (const f of S.subs) { try { f(); } catch (e) {} } }, 60); };
   function drawList() {
+    notify();
     const L = root.querySelector('#scList'), q = root.querySelector('#scQ').value.trim().toLowerCase();
     if (!uid()) { L.innerHTML = '<p class="sc-empty">سجّل دخولك عشان تشوف أصدقاءك ورسائلك.</p>'; return; }
     if (tab === 'chats') {
@@ -443,6 +446,8 @@ export async function mountSocial(H, RTC) {
   // who is signed in can change: start again for the new account
   setInterval(start, 1500); start();
   try { if ('Notification' in window && Notification.permission === 'default') setTimeout(() => Notification.requestPermission().catch(() => {}), 8000); } catch (e) {}
+  S.api = { openConv, friendAct, addFriend, groupDialog, voiceStart, voiceAct, av, root, RTC, F, fs, uid, myName, myUsername, toast, esc, lastSeen, gameName, tsOf, convTitle };
+  notify();
   return S;
 }
 
