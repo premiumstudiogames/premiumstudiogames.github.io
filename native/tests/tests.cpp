@@ -847,6 +847,9 @@ int main(int argc, char** argv) {
     const Material& c = q.materials["M_Car"]; const Material& k = q.materials["M_Skin"]; float sr = 0; for (auto& a : q.levels[0].second.actors) if (a.name == "Lamp") sr = a.light.sourceRadius;
     CHECK(ok && c.shadingId() == 2 && std::abs(c.clearCoat - 0.7f) < 1e-4f && c.heightMap == "Textures/h.png" && k.shadingId() == 1 && std::abs(k.subsurfaceColor.y - 0.2f) < 0.01f && std::abs(sr - 0.4f) < 1e-4f,
       "shading models, height pictures and light source radius are saved and loaded");
+    { Project r = makeTemplate("Blank", "T"); Actor rl = newActor("RectLight", "Panel"); rl.light.sourceWidth = 2.5f; rl.light.sourceHeight = 0.4f; r.levels[0].second.actors.push_back(rl);
+      std::string rj = toJson(r), e2; Project r2; bool ok2 = fromJson(rj, r2, &e2) && toJson(r2) == rj; const Actor* pa = nullptr; for (auto& x : r2.levels[0].second.actors) if (x.name == "Panel") pa = &x;
+      CHECK(ok2 && pa && pa->isLight() && std::abs(pa->light.sourceWidth - 2.5f) < 1e-4f && std::abs(pa->light.sourceHeight - 0.4f) < 1e-4f, "a rect light keeps its panel size"); CHECK(newActor("PointLight").light.sourceRadius == 0 && newActor("PointLight").light.shadows, "a new point light is small (no source radius) and throws shadows"); }
     DrawItem d; applyMaterial(d, c); CHECK(d.shading == 2 && std::abs(d.coat - 0.7f) < 1e-4f && std::abs(d.heightScale - 0.06f) < 1e-4f, "a clear coat material draws as clear coat"); }
 
   std::printf("script checks\n");

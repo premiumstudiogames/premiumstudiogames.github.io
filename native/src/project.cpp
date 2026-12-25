@@ -20,16 +20,16 @@ namespace pge {
 
 const char* MESHES[] = {"Cube", "Sphere", "Cylinder", "Cone", "Plane", "Capsule", "Torus", "Wedge"};
 const int MESH_COUNT = 8;
-const char* ACTOR_TYPES[] = {"Empty", "PlayerStart", "TriggerBox", "CameraActor", "TextRender", "DirectionalLight", "PointLight", "SpotLight", "StaticMesh", "ReflectionCapture", "Landscape", "PhysicsConstraint", "Foliage", "Cloth", "ParticleSystem"};
-const int ACTOR_TYPE_COUNT = 15;
+const char* ACTOR_TYPES[] = {"Empty", "PlayerStart", "TriggerBox", "CameraActor", "TextRender", "DirectionalLight", "PointLight", "SpotLight", "RectLight", "StaticMesh", "ReflectionCapture", "Landscape", "PhysicsConstraint", "Foliage", "Cloth", "ParticleSystem"};
+const int ACTOR_TYPE_COUNT = 16;
 
 const char* actorTypeLabel(const std::string& t) {
-  if (t == "StaticMesh") return "Static Mesh"; if (t == "Empty") return "Empty Actor"; if (t == "PointLight") return "Point Light"; if (t == "SpotLight") return "Spot Light";
+  if (t == "StaticMesh") return "Static Mesh"; if (t == "Empty") return "Empty Actor"; if (t == "PointLight") return "Point Light"; if (t == "SpotLight") return "Spot Light"; if (t == "RectLight") return "Rect Light";
   if (t == "DirectionalLight") return "Directional Light"; if (t == "PlayerStart") return "Player Start"; if (t == "CameraActor") return "Camera Actor"; if (t == "TriggerBox") return "Trigger Box";
   if (t == "TextRender") return "Text Render"; if (t == "ReflectionCapture") return "Sphere Reflection Capture"; if (t == "Landscape") return "Landscape"; if (t == "PhysicsConstraint") return "Physics Constraint"; if (t == "Foliage") return "Foliage"; if (t == "Cloth") return "Cloth"; if (t == "ParticleSystem") return "Particle System"; return "Actor";
 }
 const char* actorTypeIcon(const std::string& t) {
-  if (t == "StaticMesh") return "[M]"; if (t == "PointLight" || t == "SpotLight" || t == "DirectionalLight") return "[L]"; if (t == "PlayerStart") return "[P]";
+  if (t == "StaticMesh") return "[M]"; if (t == "PointLight" || t == "SpotLight" || t == "RectLight" || t == "DirectionalLight") return "[L]"; if (t == "PlayerStart") return "[P]";
   if (t == "CameraActor") return "[C]"; if (t == "TriggerBox") return "[T]"; if (t == "TextRender") return "[A]"; if (t == "ReflectionCapture") return "[R]"; if (t == "Landscape") return "[G]"; if (t == "PhysicsConstraint") return "[J]"; if (t == "Foliage") return "[F]"; if (t == "Cloth") return "[C]"; if (t == "ParticleSystem") return "[V]"; return "[ ]";
 }
 
@@ -55,9 +55,11 @@ std::string sanitizeName(const std::string& s) {
 
 Actor newActor(const std::string& type, const std::string& name) {
   Actor a; a.id = newId("a"); a.type = type; a.name = name.empty() ? type : name;
-  if (type == "PointLight") a.light = {hexColor("#ffd9a0"), 30, 12, 35, true};
-  if (type == "SpotLight") a.light = {glm::vec3(1), 60, 20, 35, true};
-  if (type == "DirectionalLight") a.light = {hexColor("#fff4e0"), 2.2f, 0, 0, true};
+  auto lp = [](glm::vec3 c, float in, float rg, float ang) { LightProps l; l.color = c; l.intensity = in; l.range = rg; l.angle = ang; l.shadows = true; return l; };   // (by name: new fields can't shift)
+  if (type == "PointLight") a.light = lp(hexColor("#ffd9a0"), 30, 12, 35);
+  if (type == "SpotLight") a.light = lp(glm::vec3(1), 60, 20, 35);
+  if (type == "RectLight") { a.light = LightProps(); a.light.intensity = 40; a.light.range = 14; }
+  if (type == "DirectionalLight") a.light = lp(hexColor("#fff4e0"), 2.2f, 0, 0);
   if (type == "TriggerBox") a.s = glm::vec3(2);
   if (type == "Landscape") a.land = std::make_shared<Landscape>();
   if (type == "Foliage") { a.fol = std::make_shared<Foliage>(); a.fol->types.push_back(FoliageType()); a.fol->types[0].mesh = "Cone"; a.fol->types[0].density = 1; a.fol->types[0].scaleMin = 0.25f; a.fol->types[0].scaleMax = 0.5f; a.fol->types[0].wind = 0.6f; }
@@ -251,7 +253,7 @@ static json actorJson(const Actor& a) {
   if (a.type == "Landscape" && a.land) j["landscape"] = a.land->toJson();
   if (a.type == "ParticleSystem") { j["particles"] = {{"system", a.particles.system}, {"autoActivate", a.particles.autoActivate}}; if (!a.particles.params.isDefault()) j["particles"]["params"] = a.particles.params.toJson(); }
   if (a.type == "ReflectionCapture") j["probe"] = {{"radius", a.probe.radius}, {"intensity", a.probe.intensity}};
-  if (a.isLight()) j["light"] = {{"color", colorHex(a.light.color)}, {"intensity", a.light.intensity}, {"range", a.light.range}, {"angle", a.light.angle}, {"shadows", a.light.shadows}}; if (a.isLight() && a.light.sourceRadius > 0) j["light"]["sourceRadius"] = a.light.sourceRadius;
+  if (a.isLight()) j["light"] = {{"color", colorHex(a.light.color)}, {"intensity", a.light.intensity}, {"range", a.light.range}, {"angle", a.light.angle}, {"shadows", a.light.shadows}}; if (a.isLight() && a.light.sourceRadius > 0) j["light"]["sourceRadius"] = a.light.sourceRadius; if (a.type == "RectLight") { j["light"]["sourceWidth"] = a.light.sourceWidth; j["light"]["sourceHeight"] = a.light.sourceHeight; }
   if (a.type == "TextRender") j["text"] = {{"value", a.text.value}, {"color", colorHex(a.text.color)}, {"size", a.text.size}};
   if (!a.script.empty()) j["script"] = a.script;
   return j;
@@ -280,7 +282,7 @@ static Actor actorFrom(const json& j) {
   if (j.contains("particles") && j["particles"].is_object()) { auto& q = j["particles"]; a.particles.system = get<std::string>(q, "system", a.particles.system); a.particles.autoActivate = get<bool>(q, "autoActivate", true);
     if (q.contains("params")) a.particles.params.fromJson(q["params"]); }
   if (j.contains("probe") && j["probe"].is_object()) { auto& q = j["probe"]; a.probe.radius = get<float>(q, "radius", 10.f); a.probe.intensity = get<float>(q, "intensity", 1.f); }
-  if (j.contains("light")) { auto& l = j["light"]; a.light.color = col(l, "color", a.light.color); a.light.intensity = get<float>(l, "intensity", a.light.intensity); a.light.range = get<float>(l, "range", a.light.range); a.light.angle = get<float>(l, "angle", a.light.angle); a.light.shadows = get<bool>(l, "shadows", true); a.light.sourceRadius = std::clamp(get<float>(l, "sourceRadius", 0.f), 0.f, 50.f); }
+  if (j.contains("light")) { auto& l = j["light"]; a.light.color = col(l, "color", a.light.color); a.light.intensity = get<float>(l, "intensity", a.light.intensity); a.light.range = get<float>(l, "range", a.light.range); a.light.angle = get<float>(l, "angle", a.light.angle); a.light.shadows = get<bool>(l, "shadows", true); a.light.sourceRadius = std::clamp(get<float>(l, "sourceRadius", 0.f), 0.f, 50.f); a.light.sourceWidth = std::clamp(get<float>(l, "sourceWidth", 1.f), 0.01f, 100.f); a.light.sourceHeight = std::clamp(get<float>(l, "sourceHeight", 0.5f), 0.01f, 100.f); }
   if (j.contains("text")) { auto& t = j["text"]; a.text.value = get<std::string>(t, "value", "Text"); a.text.color = col(t, "color", glm::vec3(1)); a.text.size = get<float>(t, "size", 0.6f); }
   return a;
 }

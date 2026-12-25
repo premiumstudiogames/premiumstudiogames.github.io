@@ -125,7 +125,7 @@ void Editor::addMenuItems(const glm::vec3* at) {
   if (ImGui::MenuItem("Destructible Wall")) addActor("DestructibleWall", "", at); if (ImGui::MenuItem("Cloth")) addActor("Cloth", "", at); if (ImGui::MenuItem("Foliage")) addActor("Foliage", "", at);
   vfxMenu(at);
   section("SHAPES"); for (int i = 0; i < MESH_COUNT; i++) if (ImGui::MenuItem(MESHES[i])) addActor("StaticMesh", MESHES[i], at);
-  section("LIGHTS"); for (const char* t : {"DirectionalLight", "PointLight", "SpotLight", "ReflectionCapture"}) if (ImGui::MenuItem(actorTypeLabel(t))) addActor(t, "", at);
+  section("LIGHTS"); for (const char* t : {"DirectionalLight", "PointLight", "SpotLight", "RectLight", "ReflectionCapture"}) if (ImGui::MenuItem(actorTypeLabel(t))) addActor(t, "", at);
 }
 
 /* ------------------------------------------------------------------ toolbar */
@@ -473,7 +473,9 @@ void Editor::drawDetails() {
     rowLabel(a->type == "DirectionalLight" ? "Intensity (lux)" : "Intensity (cd)"); ch |= ImGui::DragFloat("##li", &a->light.intensity, a->type == "DirectionalLight" ? 0.02f : 0.5f, 0, 100000, "%.2f");
     if (a->type != "DirectionalLight") { rowLabel("Attenuation Radius"); ch |= ImGui::DragFloat("##lr", &a->light.range, 0.1f, 0.1f, 1000, "%.1f m"); }
     if (a->type == "SpotLight") { rowLabel("Outer Cone Angle"); ch |= ImGui::SliderFloat("##la", &a->light.angle, 1, 89, "%.0f deg"); }
-    if (a->type != "DirectionalLight") { rowLabel("Source Radius"); ch |= ImGui::DragFloat("##lsr", &a->light.sourceRadius, 0.01f, 0, 50, "%.2f m"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("How big the light is (like Unreal's Source Radius): bigger lights give wider, softer highlights on shiny things."); }
+    if (a->type == "RectLight") { rowLabel("Source Width"); ch |= ImGui::DragFloat("##lsw", &a->light.sourceWidth, 0.01f, 0.01f, 100, "%.2f m"); rowLabel("Source Height"); ch |= ImGui::DragFloat("##lsh", &a->light.sourceHeight, 0.01f, 0.01f, 100, "%.2f m");
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("A glowing panel (like Unreal's Rect Light): windows, screens, studio lights. It shines from its front."); }
+    else if (a->type != "DirectionalLight") { rowLabel("Source Radius"); ch |= ImGui::DragFloat("##lsr", &a->light.sourceRadius, 0.01f, 0, 50, "%.2f m"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("How big the light is (like Unreal's Source Radius): bigger lights give wider, softer highlights on shiny things."); }
     rowLabel("Cast Shadows"); ch |= ImGui::Checkbox("##ls", &a->light.shadows);
     if (a->type != "DirectionalLight" && a->light.shadows) { rowLabel(""); ImGui::TextDisabled("Up to 8 shadow sides at a time (a spot light 1, a point light 6), nearest first."); }
     ImGui::EndTable(); }
@@ -728,7 +730,7 @@ void Editor::drawPlaceActors() {
   if (ImGui::CollapsingHeader("World", ImGuiTreeNodeFlags_DefaultOpen)) { entry("Foliage", "Foliage", IC_Cube); }
   if (ImGui::CollapsingHeader("Visual Effects", ImGuiTreeNodeFlags_DefaultOpen)) { for (auto& [id, s] : P.vfx) entry(id.c_str(), "ParticleSystem|" + id, IC_Gear);
     for (auto& pr : vfxPresets()) if (!P.vfx.count("NS_" + pr)) { std::string l = pr + " (" + vfxPresetAr(pr) + ")"; entry(l.c_str(), "ParticleSystem|" + pr, IC_Gear); } }
-  if (ImGui::CollapsingHeader("Lights", ImGuiTreeNodeFlags_DefaultOpen)) for (const char* t : {"DirectionalLight", "PointLight", "SpotLight", "ReflectionCapture"}) entry(actorTypeLabel(t), t, IC_Gear);
+  if (ImGui::CollapsingHeader("Lights", ImGuiTreeNodeFlags_DefaultOpen)) for (const char* t : {"DirectionalLight", "PointLight", "SpotLight", "RectLight", "ReflectionCapture"}) entry(actorTypeLabel(t), t, IC_Gear);
   if (ImGui::CollapsingHeader("Shapes", ImGuiTreeNodeFlags_DefaultOpen)) for (int i = 0; i < MESH_COUNT; i++) entry(MESHES[i], std::string("StaticMesh|") + MESHES[i], IC_Cube);
   ImGui::End();
 }

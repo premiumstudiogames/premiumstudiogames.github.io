@@ -33,7 +33,7 @@ struct Material { std::string name = "M_Default"; glm::vec3 color{0.784f, 0.8f, 
   std::shared_ptr<MgCompiled> compiled() const; };
 // a script: code, or a Blueprint (its graph is kept; code = what the graph compiled to, so it runs like any script)
 struct Script { std::string name, code; nlohmann::json graph; bool blueprint() const { return graph.is_object(); } };
-struct LightProps { glm::vec3 color{1}; float intensity = 1, range = 12, angle = 35, sourceRadius = 0; bool shadows = true; };   // sourceRadius: the light's size (m): wider, softer highlights
+struct LightProps { glm::vec3 color{1}; float intensity = 1, range = 12, angle = 35, sourceRadius = 0, sourceWidth = 1, sourceHeight = 0.5f; bool shadows = true; };   // source width / height: a rect light's panel (m)   // sourceRadius: the light's size (m): wider, softer highlights
 struct TextProps { std::string value = "Text"; glm::vec3 color{1}; float size = 0.6f; };
 struct PhysicsProps { bool simulate = false, collision = true; float mass = 1; bool replicates = false; };   // replicates: kept the same for every player of an online game (physics actors and cars always are)
 // a Particle System actor (Niagara System component): which system of the project, starts by itself, its User Parameters
@@ -71,7 +71,7 @@ struct Actor {
   PhysicsProps physics; LightProps light; TextProps text; ProbeProps probe; ParticleProps particles; VehicleProps vehicle; JointProps joint; DestructibleProps destructible; ClothProps cloth;
   LandscapeRef land;   // a Landscape actor's heights and paint
   FoliageRef fol;      // a Foliage actor's painted copies
-  bool isLight() const { return type == "PointLight" || type == "SpotLight" || type == "DirectionalLight"; }
+  bool isLight() const { return type == "PointLight" || type == "SpotLight" || type == "RectLight" || type == "DirectionalLight"; }
 };
 
 // camera effects over the whole picture (like Unreal's Post Process Volume / Unity's Volume): 0 = off; saturation / contrast / bloom 1 = as is.

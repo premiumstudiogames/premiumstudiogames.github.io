@@ -82,6 +82,9 @@ vec3 giLight(vec3 P, vec3 N, out float w){
   for(int a = 0; a < 3; a++){ vec3 t = vec3((g.x + float(a) * uGIN.x) / (3.0 * uGIN.x), g.y / uGIN.y, g.z / uGIN.z); c += n2[a] * (N[a] >= 0.0 ? texture(uGIPos, t).rgb : texture(uGINeg, t).rgb); }
   return c; }
 uniform int uNumLights; uniform int uLType[8]; uniform vec3 uLPos[8], uLDir[8], uLColor[8]; uniform float uLInt[8], uLRange[8], uLCos[8], uLRad[8];
+#ifdef PGE_RECT
+uniform vec3 uLRight[8]; uniform vec2 uLSize[8];   // rect lights: their width direction, half width / height
+#endif
 uniform int uHasSun; uniform vec3 uSunDir, uSunColor; uniform float uSunInt; uniform sampler2DShadow uShadow;
 uniform float uFogFall, uFogBase, uFogSun;   // exponential height fog: how fast it thins with height (0 even), from where; the sun's glow in it
 // shadows of point and spot lights (like Unreal's): their depth in an atlas of 4 x 2 tiles; a spot light one tile, a point light six
@@ -174,14 +177,27 @@ float contactShadow(vec3 P, vec3 N){
   float edge = smoothstep(60.0, 40.0, dist); return 1.0 - occ * edge;
 #endif
 }
+#ifdef PGE_FAR
+// far shadows (like Unreal's Far Shadow cascades): past the near cascades, one big map round the camera (mountains, towers,
+// whole buildings throw their shadows hundreds of metres out); the last cascade blends into it, and it fades out at its far end
+uniform sampler2DShadow uFarShadow; uniform int uHasFar; uniform mat4 uFarVP; uniform vec2 uFarDist; uniform float uFarTexel;
+float farShadowAt(vec3 P, vec3 N, float d){
+  if(uHasFar == 0 || d >= uFarDist.y) return 1.0; vec3 L = normalize(-uSunDir); vec4 lp = uFarVP * vec4(P + N * uFarTexel * 2.0 + L * uFarTexel, 1.0); vec3 c = lp.xyz / lp.w * 0.5 + 0.5;
+  if(any(lessThan(c, vec3(0.0))) || any(greaterThan(c, vec3(1.0)))) return 1.0;
+  float ts = 1.0 / float(textureSize(uFarShadow, 0).x), s = 0.0; float ang = ign(gl_FragCoord.xy + uNoiseT) * 6.2831853; mat2 R = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));
+  for(int k = 0; k < 8; k++) s += texture(uFarShadow, vec3(c.xy + R * POIS[k] * ts * 1.5, c.z - 0.0002)); s /= 8.0;
+  return mix(s, 1.0, smoothstep(uFarDist.y * 0.85, uFarDist.y, d)); }
+#else
+float farShadowAt(vec3 P, vec3 N, float d){ return 1.0; }
+#endif
 float shadowAt(vec3 P, vec3 N){
   float cs = contactShadow(P, N);
   if(uHasShadow==0) return cs; float d = dot(P - uCam, uCamFwd);
   for(int i = 0; i < 4; i++){ if(i >= uCascades) break; if(d < uSplit[i]){
       float s = cascadeShadow(i, P, N); float edge = uSplit[i] * 0.88;   // the last 12 % blends into the next cascade (or no shadow after the last)
-      if(d > edge){ float t = (d - edge) / (uSplit[i] - edge); float n = i + 1 < uCascades ? cascadeShadow(i + 1, P, N) : 1.0; s = mix(s, n, t); }
+      if(d > edge){ float t = (d - edge) / (uSplit[i] - edge); float n = i + 1 < uCascades ? cascadeShadow(i + 1, P, N) : farShadowAt(P, N, d); s = mix(s, n, t); }
       return min(s, cs); } }
-  return cs; }
+  return min(farShadowAt(P, N, d), cs); }
 #ifdef PGE_LSH
 uniform sampler2DShadow uLShadow;
 float localShadow(int i, vec3 P, vec3 N, vec3 L, float d){
@@ -205,11 +221,19 @@ vec3 srgb(vec3 c){ return mix(c*12.92, 1.055*pow(c, vec3(1.0/2.4))-0.055, step(v
 vec3 lighting(vec3 N, vec3 P, vec3 base, float metal, float rough, float sh){
   vec3 V = normalize(uCam - P); vec3 col = vec3(0.0);
   if(uHasSun==1){ col += brdfW(N,V,normalize(-uSunDir),base,metal,rough,0.0047) * uSunColor * uSunInt * (gShade == 4 || gShade == 1 ? max(sh, 0.35 * step(0.0, -dot(N, normalize(-uSunDir)))) : sh) * cloudShadowAt(P, normalize(-uSunDir)); }
-  for(int i=0;i<uNumLights;i++){ vec3 Lv = uLPos[i]-P; float d = length(Lv); vec3 L = Lv/max(d,1e-4);
+  for(int i=0;i<uNumLights;i++){ vec3 Lv = uLPos[i]-P; float d = length(Lv); vec3 L = Lv/max(d,1e-4); float widen = uLRad[i] / max(2.0 * d, 1e-3);
+#ifdef PGE_RECT
+    if(uLType[i]==3){   // rect light (like Unreal's): a glowing panel; its shine on things is the panel's shape, from the point of it the reflection sees
+      vec3 n = normalize(uLDir[i]), R = normalize(uLRight[i]), U = normalize(cross(n, R)); vec2 hs = uLSize[i]; vec3 Rv = reflect(-V, N);
+      float den = dot(Rv, n), t = den < -1e-4 ? dot(uLPos[i] - P, n) / den : -1.0; vec3 q = t > 0.0 ? P + Rv * t : P - n * dot(P - uLPos[i], n);
+      vec3 lq = q - uLPos[i]; q = uLPos[i] + R * clamp(dot(lq, R), -hs.x, hs.x) + U * clamp(dot(lq, U), -hs.y, hs.y);
+      Lv = q - P; d = length(Lv); L = Lv / max(d, 1e-4); widen = max(hs.x, hs.y) / max(2.0 * d, 1e-3); }
+#endif
     float att = 1.0/max(d*d,0.01); if(uLRange[i]>0.0){ float r = clamp(1.0-pow(d/uLRange[i],4.0),0.0,1.0); att *= r*r; }
+    if(uLType[i]==3) att *= smoothstep(0.0, 0.2, dot(-L, normalize(uLDir[i])));   // only its front shines
     if(uLType[i]==2){ float c = dot(-L, normalize(uLDir[i])); att *= smoothstep(uLCos[i], mix(uLCos[i],1.0,0.3), c); }
     if(uLSh[i] >= 0 && att > 0.0) att *= localShadow(i, P, N, L, d);
-    col += brdfW(N,V,L,base,metal,rough, uLRad[i] / max(2.0 * d, 1e-3)) * uLColor[i] * uLInt[i] * att; }
+    col += brdfW(N,V,L,base,metal,rough, widen) * uLColor[i] * uLInt[i] * att; }
   vec3 hemi = mix(uGround, uSky, 0.5*N.y+0.5) * uAmbient * gAo;
   float giW = 0.0; if(uGI == 1){ vec3 g = giLight(P, N, giW) * uGIInt; hemi = mix(hemi, g * gAo, giW); }
   if(uHasSSGI == 1 && gWater == 0.0){ vec4 s = texture(uSSGI, gl_FragCoord.xy / uScreen); hemi = mix(hemi, hemi * (1.0 - s.a) + s.rgb * gAo, uSSGIInt); }   // rays that hit something take its light, the rest the probes' / sky's
@@ -907,10 +931,10 @@ static unsigned compileOr(const std::string& vs, const std::string& fs, std::str
   glDeleteShader(a); glDeleteShader(b); if (!ok) { glDeleteProgram(p); return 0; } return p;
 }
 // the lighting library: with soft shadows' and contact shadows' depth reads where the card has the texture units for them
-static int g_fragUnits = 16;
+static int g_fragUnits = 16; static bool g_softGL = false;   // a software driver: the heaviest shader parts left out (they'd take minutes to build there)
 static int mgSamplers(const std::string& d) { int n = 0; for (size_t k = d.find("sampler"); k != std::string::npos; k = d.find("sampler", k + 7)) n++; return n; }
 static bool g_lshOk = false;   // a 20th texture unit for local lights' shadows
-static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + (g_lshOk && g_fragUnits >= 19 + extra ? std::string("#define PGE_LSH 1\n") : std::string()) + CLOUD_LIB + LIGHT_LIB; }
+static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + (g_fragUnits >= 23 + extra && !g_softGL ? std::string("#define PGE_FAR 1\n") : std::string()) + (!g_softGL ? std::string("#define PGE_RECT 1\n") : std::string()) + (g_lshOk && g_fragUnits >= 19 + extra ? std::string("#define PGE_LSH 1\n") : std::string()) + CLOUD_LIB + LIGHT_LIB; }
 static std::string withDefine(std::string src) { size_t e = src.find('\n'); src.insert(e + 1, "#define MATG 1\n"); return src; }
 static glm::vec3 lin(glm::vec3 c) { for (int i = 0; i < 3; i++) c[i] = c[i] <= 0.04045f ? c[i] / 12.92f : std::pow((c[i] + 0.055f) / 1.055f, 2.4f); return c; }
 static int U(unsigned p, const char* n) { return glGetUniformLocation(p, n); }
@@ -924,8 +948,9 @@ bool Renderer::init() {
   // Windows stalls under it): there they start off, like a weak graphics setting (a game or the editor can turn them back on)
   { const char* r = (const char*)glGetString(GL_RENDERER); std::string rn = r ? r : ""; for (auto& c : rn) c = (char)std::tolower((unsigned char)c);
     softwareGL_ = rn.find("llvmpipe") != std::string::npos || rn.find("softpipe") != std::string::npos || rn.find("swiftshader") != std::string::npos || rn.find("software") != std::string::npos || rn.find("gdi generic") != std::string::npos;
+    g_softGL = softwareGL_ && !std::getenv("PGE_FULL_SHADERS");   // (tests: every part built, even on a software driver)
     if (softwareGL_) { quality.softShadows = false; quality.contactShadows = false; quality.volumetric = false; quality.atmoSky = false; quality.localShadows = false; } }
-  std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN; if (g_fragUnits >= 22) litFs.insert(litFs.find('\n') + 1, "#define PGE_POM 1\n");   // parallax: a 22nd texture unit for the height picture
+  std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN; if (g_fragUnits >= 22 && !g_softGL) litFs.insert(litFs.find('\n') + 1, "#define PGE_POM 1\n");   // parallax: a 22nd texture unit for the height picture
   std::string voxFs = std::string(VOX_FS_HEAD) + lightLib() + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + lightLib() + WAT_FS_MAIN;
   std::string litVs = std::string(SKIN_LIB) + LIT_VS_MAIN, depthVs = std::string(SKIN_LIB) + DEPTH_VS_MAIN;
   lit_ = compile(litVs.c_str(), litFs.c_str(), "lit"); vox_ = compile(VOX_VS, voxFs.c_str(), "voxels"); wat_ = compile(VOX_VS, watFs.c_str(), "water"); flat_ = compile(FLAT_VS, FLAT_FS, "flat"); depth_ = compile(depthVs.c_str(), DEPTH_FS, "depth"); vdepth_ = compile(VDEPTH_VS, VDEPTH_FS, "voxel depth"); idp_ = compile(depthVs.c_str(), ID_FS, "id");
@@ -1153,13 +1178,43 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
 
 // point and spot lights' shadows (like Unreal's): the lights that cast them, nearest the camera first, get tiles of the atlas (a spot
 // light one, a point light six: the sides of a cube) until the 8 are used; each tile sees what is in the light's reach
+void Renderer::farShadow(const Frame& f, const Camera& cam) {
+  const LightItem* sun = nullptr; for (auto& l : f.lights) if (l.type == 0) { sun = &l; break; }
+  const float farR = std::max(600.f, quality.shadowDistance * 6.f); farUnit_ = g_fragUnits - 1;
+  if (!sun || !sun->shadows || g_fragUnits < 23 || g_softGL || f.viewMode != VM_Lit) { farOk_ = false; return; }
+  const int FS = 2048; glm::vec3 d = glm::normalize(sun->dir);
+  // redone only when the camera went an eighth of the way to its edge, the sun moved, or the level changed
+  bool again = !farOk_ || glm::length(glm::vec2(cam.pos.x - farAt_.x, cam.pos.z - farAt_.z)) > farR * 0.12f || glm::dot(d, farSun_) < 0.99995f || farVer_ != f.probeVersion;
+  if (!again) return;
+  if (!farTex_) { glGenFramebuffers(1, &farFbo_); glGenTextures(1, &farTex_); glBindTexture(GL_TEXTURE_2D, farTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, FS, FS, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER); { float one[4] = {1, 1, 1, 1}; glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, one); }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glBindFramebuffer(GL_FRAMEBUFFER, farFbo_); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, farTex_, 0); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); }
+  glm::vec3 c = glm::vec3(cam.pos.x, cam.pos.y, cam.pos.z), up = std::abs(d.y) > 0.99f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0); float r = farR;
+  glm::mat4 view = glm::lookAt(c - d * r * 1.5f, c, up), vp = glm::ortho(-r, r, -r, r, 0.f, r * 3.f) * view;
+  if (farUnit_ > 0) { glActiveTexture(GL_TEXTURE0 + farUnit_); glBindTexture(GL_TEXTURE_2D, 0); glActiveTexture(GL_TEXTURE0); }
+  glBindFramebuffer(GL_FRAMEBUFFER, farFbo_); glViewport(0, 0, FS, FS); glClear(GL_DEPTH_BUFFER_BIT);
+  glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(2.f, 4.f);
+  glUseProgram(depth_); M4(depth_, "uVP", vp); glUniform1i(U(depth_, "uBaseTex"), 1); glUniform1i(U(depth_, "uBones"), 7); glUniform1f(U(depth_, "uCutoff"), -1.f);
+  for (auto& it : f.draws) { if (!it.castShadow || !it.mesh || !it.mesh->vao || it.opacity < 0.5f || it.pickOnly || it.unlit) continue;
+    if (!it.bones && !it.inst) { float rad = glm::length(it.mesh->bmax - it.mesh->bmin) * 0.5f * std::max({glm::length(glm::vec3(it.model[0])), glm::length(glm::vec3(it.model[1])), glm::length(glm::vec3(it.model[2]))});
+      if (rad < farR * 0.004f) continue; }   // too small to matter that far away
+    M4(depth_, "uModel", it.model); bindBones(depth_, it); bindInst(depth_, it, f.time); drawMesh(it, it.mesh->lodCount[1] ? 2 : it.mesh->lodCount[0] ? 1 : 0); }
+  glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
+  if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", vp); glUniform1i(U(vdepth_, "uTiles"), 0);
+    for (auto& v : f.voxels) { if (!v.castShadow) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } }
+  glDisable(GL_POLYGON_OFFSET_FILL);
+  farVP_ = vp; farTexel_ = 2 * r / FS; farOk_ = true; farAt_ = cam.pos; farSun_ = d; farVer_ = f.probeVersion;
+}
 void Renderer::localShadowPass(const Frame& f, const Camera& cam) {
   for (int& t : lshTile_) t = -1;
   if (!lshOk_ || !quality.localShadows || f.viewMode != VM_Lit || capturing_ || giCapturing_) return;
   // the lights in the order the shaders get them (the first sun is not one of them; up to 8)
   struct C { int n; float d; const LightItem* l; }; std::vector<C> cand; int n = 0; bool sun = false;
   for (auto& l : f.lights) { if (l.type == 0 && !sun) { sun = true; continue; } if (l.type == 0 || n >= 8) continue;
-    if (l.shadows && (l.type == 1 || l.type == 2) && l.intensity > 0 && l.range > 0.05f) { float d = glm::length(l.pos - cam.pos) - l.range; if (d < 120.f) cand.push_back({n, d, &l}); } n++; }
+    if (l.shadows && (l.type == 1 || l.type == 2 || l.type == 3) && l.intensity > 0 && l.range > 0.05f) { float d = glm::length(l.pos - cam.pos) - l.range; if (d < 120.f) cand.push_back({n, d, &l}); } n++; }
   if (cand.empty()) return;
   std::sort(cand.begin(), cand.end(), [](const C& a, const C& b) { return a.d < b.d; });
   struct Job { glm::mat4 vp; int tile; glm::vec3 pos; float range; }; std::vector<Job> jobs; int used = 0;
@@ -1169,7 +1224,7 @@ void Renderer::localShadowPass(const Frame& f, const Camera& cam) {
       glm::mat4 pr = glm::perspective(glm::radians(90.f), 1.f, nearZ, l.range);
       for (int k = 0; k < 6; k++) { lshMat_[used + k] = pr * glm::lookAt(l.pos, l.pos + D[k], UP[k]); jobs.push_back({lshMat_[used + k], used + k, l.pos, l.range}); } }
     else { glm::vec3 d = glm::normalize(l.dir); glm::vec3 up = std::abs(d.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
-      float half = std::acos(std::clamp(l.cosOuter, 0.05f, 0.9999f)); glm::mat4 pr = glm::perspective(std::min(2.f * half + 0.1f, glm::radians(170.f)), 1.f, nearZ, l.range);
+      float half = l.type == 3 ? glm::radians(78.f) : std::acos(std::clamp(l.cosOuter, 0.05f, 0.9999f)); glm::mat4 pr = glm::perspective(std::min(2.f * half + 0.1f, glm::radians(170.f)), 1.f, nearZ, l.range);
       lshMat_[used] = pr * glm::lookAt(l.pos, l.pos + d, up); jobs.push_back({lshMat_[used], used, l.pos, l.range}); }
     used += need; }
   if (jobs.empty()) return;
@@ -1354,6 +1409,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
   gpuMark("Shadows");
   bool hasShadow = false; if (scene) { if (giCapturing_) hasShadow = cascN_ > 0; else shadowPass(f, cam, hasShadow); }   // baking light: one shadow over the whole level
   if (scene) localShadowPass(f, cam); else for (int& t : lshTile_) t = -1;
+  if (scene && hasShadow && !giCapturing_ && !capturing_) farShadow(f, cam); else if (!scene || !hasShadow) farOk_ = false;
   // camera effects this frame (the editor's previews and the light's captures have none)
   const PostProcess& pp = f.world.post; bool lit = f.viewMode == VM_Lit && !capturing_;
   bool taa = lit && quality.aa == AA_TAA, mblur = lit && pp.motionBlur > 0, dofOn = lit && pp.dof > 0, aeOn = lit && pp.autoExposure > 0.5f, fxaa = lit && quality.aa == AA_FXAA;
@@ -1413,6 +1469,10 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       glUniform1i(U(p, "uCascades"), cascN_); if (cascN_) { glUniformMatrix4fv(U(p, "uCasc"), cascN_, GL_FALSE, glm::value_ptr(casc_[0]));
         glUniform4f(U(p, "uSplit"), split_[0], split_[1], split_[2], split_[3]); glUniform4f(U(p, "uTexel"), texel_[0], texel_[1], texel_[2], texel_[3]);
         glUniform4f(U(p, "uDepthR"), depthR_[0], depthR_[1], depthR_[2], depthR_[3]); }
+      { bool useFar = farOk_ && hasShadow && !giCapturing_ && !capturing_ && cascN_ > 0 && farUnit_ > 0; glUniform1i(U(p, "uHasFar"), useFar ? 1 : 0);
+        if (useFar) { glActiveTexture(GL_TEXTURE0 + farUnit_); glBindTexture(GL_TEXTURE_2D, farTex_); glActiveTexture(GL_TEXTURE0); glUniform1i(U(p, "uFarShadow"), farUnit_); M4(p, "uFarVP", farVP_);
+          glUniform2f(U(p, "uFarDist"), split_[cascN_ - 1], std::max(600.f, quality.shadowDistance * 6.f) * 0.92f); glUniform1f(U(p, "uFarTexel"), farTexel_); }
+        else if (farUnit_ > 0) glUniform1i(U(p, "uFarShadow"), 0); }
       { bool soft = softOk_ && quality.softShadows && !capturing_ && !giCapturing_ && f.world.shadowSoftness > 0 && hasShadow;   // soft shadows: the same shadow texture read as depth
         glUniform1i(U(p, "uPCSS"), soft ? 1 : 0); glUniform1f(U(p, "uSoft"), 0.012f * f.world.shadowSoftness); glUniform1i(U(p, "uShadowRaw"), 18); glUniform1f(U(p, "uNoiseT"), noiseT);
         // the shadow texture on a second unit only while soft shadows read it (bound there while the next shadow pass draws into it,
@@ -1422,10 +1482,10 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         if (!cs && softOk_) { glActiveTexture(GL_TEXTURE19); glBindTexture(GL_TEXTURE_2D, 0); }
         if (cs) { glActiveTexture(GL_TEXTURE19); glBindTexture(GL_TEXTURE_2D, P.preDepth); M4(p, "uCSVP", vp); glUniform2f(U(p, "uCSProj"), camJ.proj[2][2], camJ.proj[3][2]); glUniform1f(U(p, "uCSLen"), 0.45f); }
         glActiveTexture(GL_TEXTURE0); }
-      int n = 0, sun = 0; int types[8] = {0}; glm::vec3 pos[8], dir[8], col[8]; float in[8], rg[8], cs[8], rad[8];
+      int n = 0, sun = 0; int types[8] = {0}; glm::vec3 pos[8], dir[8], col[8]; float in[8], rg[8], cs[8], rad[8]; glm::vec3 rgt[8]; glm::vec2 sz[8];
       for (auto& l : f.lights) {
         if (l.type == 0 && !sun) { sun = 1; V3(p, "uSunDir", glm::normalize(l.dir)); V3(p, "uSunColor", lin(l.color) * (atmoOn ? atmoTrans : glm::vec3(1))); glUniform1f(U(p, "uSunInt"), l.intensity); continue; }
-        if (l.type == 0 || n >= 8) continue; types[n] = l.type; pos[n] = l.pos; dir[n] = l.dir; col[n] = lin(l.color); in[n] = l.intensity; rg[n] = l.range; cs[n] = l.cosOuter; rad[n] = l.radius; n++;
+        if (l.type == 0 || n >= 8) continue; types[n] = l.type; pos[n] = l.pos; dir[n] = l.dir; col[n] = lin(l.color); in[n] = l.intensity; rg[n] = l.range; cs[n] = l.cosOuter; rad[n] = l.radius; rgt[n] = l.right; sz[n] = l.size; n++;
       }
       glUniform1i(U(p, "uHasSun"), sun); glUniform1i(U(p, "uNumLights"), n);
       { int tl[8]; bool any = false; for (int i = 0; i < 8; i++) { tl[i] = i < n && !pre ? lshTile_[i] : -1; any |= tl[i] >= 0; }   // point / spot lights' shadows
@@ -1441,7 +1501,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       if (gi) { V3(p, "uGIMin", giMin_); V3(p, "uGIMax", giMax_); V3(p, "uGIN", glm::vec3(giN_)); glUniform1f(U(p, "uGIInt"), f.world.giIntensity);
         glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_3D, giTex_[0]); glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_3D, giTex_[1]); glActiveTexture(GL_TEXTURE0); }
       if (n) { glUniform1iv(U(p, "uLType"), n, types); glUniform3fv(U(p, "uLPos"), n, &pos[0].x); glUniform3fv(U(p, "uLDir"), n, &dir[0].x); glUniform3fv(U(p, "uLColor"), n, &col[0].x);
-        glUniform1fv(U(p, "uLInt"), n, in); glUniform1fv(U(p, "uLRange"), n, rg); glUniform1fv(U(p, "uLCos"), n, cs); glUniform1fv(U(p, "uLRad"), n, rad); }
+        glUniform1fv(U(p, "uLInt"), n, in); glUniform1fv(U(p, "uLRange"), n, rg); glUniform1fv(U(p, "uLCos"), n, cs); glUniform1fv(U(p, "uLRad"), n, rad); glUniform3fv(U(p, "uLRight"), n, &rgt[0].x); glUniform2fv(U(p, "uLSize"), n, &sz[0].x); }
     };
     // a model's part: its matrix (and the one for its normals) and tint; chunks: none
     auto voxModel = [&](unsigned p, const VoxelDraw& v) {
