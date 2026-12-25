@@ -11,8 +11,14 @@ const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\
 // our games' covers (drawn from their store art, sharp at any screen scale)
 const COVER = { 'blockfall': 1, 'blockfall-pge': 1, 'last-recording': 1 };
 // upcoming games without art yet: a clean white frame with a camera in the middle
-const PLAIN = `<div class="pg-plain"><svg viewBox="0 0 64 64" width="25%" height="25%" fill="none" stroke="#9aa3ad" stroke-width="3" stroke-linejoin="round"><path d="M10 22h10l5-7h14l5 7h10v28H10z"/><circle cx="32" cy="35" r="10"/><circle cx="48" cy="28" r="1.5" fill="#9aa3ad"/></svg></div>`;
-const soonArt = (sid, cls) => SOON_BY[sid] && SOON_BY[sid].plain ? PLAIN.replace('pg-plain', 'pg-plain ' + cls) : `<img class="${cls}" src="img/soon/${sid}.jpg" alt="" loading="lazy" decoding="async">`;
+const PH = '<i class="pg-ph" aria-hidden="true"></i>';
+const PIC = (src, cls, lazy) => PH + (src ? `<img class="${cls}" src="${src}" alt=""${lazy ? ' loading="lazy"' : ''} decoding="async" onerror="this.remove()">` : '');
+const soonArt = (sid, cls) => PIC(SOON_BY[sid] && SOON_BY[sid].plain ? '' : `img/soon/${sid}.jpg`, cls, true);
+// a game's pictures (its page shows them big, with the gallery under): the coming games' art, our games' covers and screenshots
+const SHOTS = { 'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
+  'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
+  'last-recording': ['img/covers/last-recording.jpg'] };
+const picsOf = id => SHOTS[id] || (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : []);
 const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : '';
 const SOON_BY = Object.fromEntries(SOON.map(g => [g.id, g]));
 const SOON_ID = Object.fromEntries(SOON.map(g => [g.title.toUpperCase(), g.id]));
@@ -171,7 +177,7 @@ function decorateCards(force) {
     const id = idOf(c), st = isApp ? stateOf(id) : 'avail', sig = 'g' + st + i + priceText(c);
     if (c.dataset.pg === sig && !force && c.querySelector('.pg-cbar')) return; c.dataset.pg = sig;
     c.querySelectorAll('.pg-badge,.pg-cbar').forEach(x => x.remove()); const art = c.querySelector('.art'); if (!art) return;
-    if (coverOf(id) && !art.querySelector('.pg-sart')) art.insertAdjacentHTML('afterbegin', `<img class="pg-sart" src="${coverOf(id)}" alt="" decoding="async">`);
+    if (coverOf(id) && !art.querySelector('.pg-sart')) art.insertAdjacentHTML('afterbegin', PIC(coverOf(id), 'pg-sart'));
     const b = document.createElement('span'); b.className = 'pg-badge ' + (i === 0 ? 'studio' : st);
     b.innerHTML = i === 0 ? `<img src="img/brand/studio-icon.png" alt="">PREMIUM STUDIO` : st === 'inst' ? '<i></i>INSTALLED' : st === 'update' ? '<i></i>UPDATE' : '<i></i>AVAILABLE'; art.appendChild(b);
     const bar = document.createElement('div'); bar.className = 'pg-cbar'; bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(priceText(c))}</span>`; c.appendChild(bar); });
@@ -213,7 +219,7 @@ const corner = '<span class="pg-corner">' + svg('expand') + '</span>';
 let OWNED = null;
 function games() { return $$('#grid .card').map(c => ({ id: idOf(c), name: pubName(((c.querySelector('.t') || {}).textContent || '').trim()), sub: noEngine(((c.querySelector('.body > .muted') || {}).textContent || '').trim()), card: c })).filter(g => g.id); }
 const ARTC = new Map();
-function artOf(card) { const cid = card && idOf(card); if (coverOf(cid)) return `<img class="pg-art" src="${coverOf(cid)}" alt="">`; const a = card && card.querySelector('.art'); if (!a) return '<div class="pg-noart"></div>';
+function artOf(card) { const cid = card && idOf(card); if (coverOf(cid)) return PIC(coverOf(cid), 'pg-art'); const a = card && card.querySelector('.art'); if (!a) return PH;
   const cv = a.querySelector('canvas'); if (cv) { try { const k = idOf(card); let u = ARTC.get(k); if (!u) { u = cv.toDataURL('image/png'); ARTC.set(k, u); } return `<img class="pg-art" src="${u}" alt="">`; } catch (e) {} }
   const im = a.querySelector('img:not([src*="brand/"])'); if (im) return `<img class="pg-art" src="${esc(im.src)}" alt="">`;
   const sv = a.querySelector('svg:not(.ic)'); if (sv) { const c = sv.cloneNode(true); c.setAttribute('class', 'pg-art'); c.setAttribute('preserveAspectRatio', 'xMidYMid slice'); return c.outerHTML; }
@@ -598,7 +604,7 @@ function heroGames() { return games().filter(g => g.id); }
 function heroDraw() {
   const el = $('#pgHero'); if (!el) return; const gs = heroGames(); if (!gs.length) return; HI = (HI + gs.length) % gs.length; const g = gs[HI];
   const st = isApp ? stateOf(g.id) : 'web', price = priceText(g.card), free = price === 'FREE';
-  const img = coverOf(g.id) || ''; const art = img ? `<img class="pg-hart" src="${img}" alt="">` : artOf(g.card).replace('class="pg-art"', 'class="pg-hart"');
+  const img = coverOf(g.id) || ''; const art = img ? PIC(img, 'pg-hart') : artOf(g.card).replace('class="pg-art"', 'class="pg-hart"');
   el.innerHTML = `${art}<div class="pg-hshade"></div>
     <div class="pg-hdev"><img src="img/brand/studio-icon.png" alt=""><span><b>DEVELOPER: PREMIUM STUDIO</b> // OPERATIONAL FEATURE</span></div>
     <span class="pg-pill ${st === 'update' ? 'a' : 'g'} big pg-hstate"><i></i>${st === 'inst' ? 'INSTALLED • READY TO PLAY' : st === 'update' ? 'UPDATE AVAILABLE' : free ? 'FREE • DEPLOY NOW' : 'AVAILABLE NOW'}</span>
@@ -626,9 +632,10 @@ function decorateGame() {
     gv.querySelectorAll('ul.feat li').forEach(li => { if (/Premium Engine/i.test(li.textContent)) li.remove(); });
     gv.querySelectorAll('dl.specs dd').forEach(dd => { if (/Premium Engine/i.test(dd.textContent)) dd.textContent = dd.textContent.split('·').map(x => x.trim()).filter(x => x && !/Premium Engine/i.test(x)).join(' · '); }); }
   const crumb = document.createElement('div'); crumb.className = 'pg-crumb';
-  crumb.innerHTML = `<a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(name.toUpperCase())}</b></span><span class="pg-cid">STORE ID: #${esc(id.toUpperCase())}</span>`;
+  crumb.innerHTML = `<a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(name.toUpperCase())}</b></span><span class="pg-cid">GAME ID: #${esc(id.toUpperCase())}</span>`;
   gv.prepend(crumb);
   const ban = gv.querySelector('.banner');
+  { const pics = picsOf(id), tag = ((ban.querySelector('.muted') || {}).textContent || '').trim(), G = galHTML(pics, name, tag); ban.insertAdjacentHTML('afterend', G.main + G.cap + G.strip); gv.classList.add('pg-gpage'); galWire(gv, pics); }
   const free = [...gv.querySelectorAll('.eds .ed .price')].some(p => /مجان|free/i.test(p.textContent));
   gv.querySelectorAll('.eds .ed .price').forEach(p => { if (/مجان/.test(p.textContent)) p.textContent = 'FREE'; });
   const stTxt = st === 'inst' ? 'INSTALLED • READY TO PLAY' : st === 'update' ? 'UPDATE AVAILABLE' : free ? 'PLAY READY • FREE TO PLAY' : 'AVAILABLE';
@@ -637,10 +644,10 @@ function decorateGame() {
   const EN = { 'النظام': 'OS', 'المعالج': 'CPU', 'الذاكرة': 'MEMORY', 'كرت الشاشة': 'GPU', 'المساحة': 'STORAGE', 'الحد الأدنى': 'MINIMUM SPECIFICATIONS', 'المستحسن': 'RECOMMENDED SPECIFICATIONS',
     'المطوّر': 'DEVELOPER', 'المطور': 'DEVELOPER', 'المنصة': 'PLATFORM', 'النوع': 'GENRE', 'آخر إصدار': 'LATEST VERSION', 'الناشر': 'PUBLISHER', 'تاريخ الإصدار': 'RELEASE DATE', 'التصنيف': 'RATING' };
   gv.querySelectorAll('dl.specs dt').forEach(dt => { const k = dt.textContent.trim(); if (EN[k]) dt.textContent = EN[k]; });
-  if (about) { const d = about.firstElementChild; if (d && !d.querySelector('.sec-h')) d.insertAdjacentHTML('afterbegin', '<div class="sec-h pg-gh"><small>ABOUT THE OPERATION</small></div>'); }
-  if (aside) { aside.insertAdjacentHTML('afterbegin', '<div class="pg-deph">OPERATION DEPLOYMENT</div>');
+  if (about) { const d = about.firstElementChild; if (d && !d.querySelector('.sec-h')) d.insertAdjacentHTML('afterbegin', '<div class="sec-h pg-gh"><small>ABOUT THE GAME</small></div>'); }
+  if (aside) { aside.insertAdjacentHTML('afterbegin', '<div class="pg-deph">PURCHASE & PLAY</div>');
     const sp = about && about.querySelector(':scope > dl.specs:not(.req)');
-    const panel = document.createElement('div'); panel.className = 'pg-gspecs'; panel.innerHTML = '<h3>OPERATION SPECS</h3>';
+    const panel = document.createElement('div'); panel.className = 'pg-gspecs'; panel.innerHTML = '<h3>GAME INFORMATION</h3>';
     if (sp) panel.appendChild(sp);
     const extra = document.createElement('dl'); extra.className = 'specs pg-xspecs';
     const add = (k, v) => { if (v) extra.insertAdjacentHTML('beforeend', `<dt>${k}</dt><dd>${esc(v)}</dd>`); };
@@ -688,15 +695,40 @@ function receipt(o) {
 }
 
 /* ------------------------------------------------------------------ a coming game's page ------------------------------------------------------------------ */
+// a game's pictures, like Steam: the big picture, and the gallery under it (click one, or the arrows); every picture sits on
+// the camera frame, so a picture that's late (or missing) shows the frame, never a hole
+const GEN_EN = { action: 'ACTION', horror: 'HORROR', racing: 'RACING', rpg: 'RPG', strategy: 'STRATEGY', sim: 'SIMULATION', puzzle: 'PUZZLE', scifi: 'SCI-FI', sports: 'SPORTS', survival: 'SURVIVAL' };
+const GEN_ABOUT = { action: 'مهمات سريعة ومعارك مكثفة في عالم مفتوح، مع أسلحة وقدرات تتطور معك.', horror: 'رعب نفسي في أماكن مهجورة، كل صوت له معنى وكل زاوية فيها سر.',
+  racing: 'سباقات سريعة على حلبات وطرق مفتوحة، وتعديل كامل لسيارتك.', rpg: 'رحلة طويلة بقصة وشخصيات، واختيارات تغيّر العالم من حولك.',
+  strategy: 'خطّط، ابنِ، وقُد جيشك؛ كل قرار له ثمن.', sim: 'ابنِ وأدِر عالمك بالتفاصيل، بإيقاعك أنت.', puzzle: 'ألغاز ذكية تتصاعد صعوبتها، وكل حل يفتح سرًّا جديدًا.',
+  scifi: 'مستقبل بعيد بين الكواكب، تقنيات غريبة وحضارات منسية.', sports: 'مباريات حماسية وبطولات أونلاين أسبوعية مع أصحابك.', survival: 'اجمع، ابنِ، وعِش يومًا آخر في عالم ما يرحم.' };
+function galHTML(pics, title, tag) {
+  const thumbs = (pics.length ? pics : [0, 0, 0, 0]).map((src, i) => `<button type="button" class="pg-gth${i === 0 ? ' on' : ''}" data-i="${i}">${PIC(src || '', 'pg-gthi', true)}</button>`).join('');
+  return { main: `<div class="pg-gmain">${PIC(pics[0] || '', 'pg-gmi')}</div>`,
+    cap: `<div class="pg-gcap">${PIC(pics[0] || '', 'pg-gci')}<div class="pg-gcsh"></div><div class="pg-gct"><b>${esc(title.toUpperCase())}</b>${tag ? `<small>${esc(tag)}</small>` : ''}</div></div>`,
+    strip: `<div class="pg-gal"><div class="pg-ssec">FIELD RECON // MEDIA GALLERY</div><div class="pg-gstrip"><button type="button" class="pg-garr" data-d="-1"${pics.length > 1 ? '' : ' disabled'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="pg-gview"><div class="pg-grow">${thumbs}</div></div><button type="button" class="pg-garr r" data-d="1"${pics.length > 1 ? '' : ' disabled'}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button></div></div>` }; }
+function galWire(root, pics) {
+  const main = root.querySelector('.pg-gmain'), row = root.querySelector('.pg-grow'), view = root.querySelector('.pg-gview'); if (!main || !row || !pics.length) return; let cur = 0;
+  const show = i => { i = (i + pics.length) % pics.length; if (i === cur) return; cur = i;
+    row.querySelectorAll('.pg-gth').forEach(t => t.classList.toggle('on', +t.dataset.i === i));
+    const im = document.createElement('img'); im.className = 'pg-gmi pg-gfade'; im.alt = ''; im.decoding = 'async'; im.onerror = () => im.remove();
+    im.onload = () => { requestAnimationFrame(() => im.classList.add('in')); setTimeout(() => main.querySelectorAll('.pg-gmi').forEach(x => { if (x !== im) x.remove(); }), 520); }; im.src = pics[i]; main.appendChild(im);
+    const th = row.children[i]; if (th && view) { const vw = view.clientWidth, x = th.offsetLeft, w = th.offsetWidth, cx = -parseFloat(row.dataset.x || 0);
+      let nx = cx; if (x < cx) nx = x; else if (x + w > cx + vw) nx = x + w - vw; nx = Math.max(0, Math.min(row.scrollWidth - vw, nx)); row.dataset.x = -nx; row.style.transform = `translateX(${-nx}px)`; } };
+  row.querySelectorAll('.pg-gth').forEach(t => t.onclick = () => show(+t.dataset.i));
+  root.querySelectorAll('.pg-garr').forEach(b => b.onclick = () => show(cur + +b.dataset.d)); }
+
+/* ------------------------------------------------------------------ a coming game's page ------------------------------------------------------------------ */
 function renderSoon(el, sid) {
   const g = SOON_BY[sid]; if (!g) { location.hash = 'store'; return; }
-  const wl = LS.get('pg-wish-soon', []), on = wl.includes(sid), when = qtr(g.when || '');
-  el.innerHTML = `<div class="pg-sg"><div class="pg-crumb"><a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(g.title.toUpperCase())}</b></span><span class="pg-cid">STORE ID: #${esc(sid.toUpperCase())}</span></div>
-    <div class="pg-sban">${soonArt(sid, "pg-sbimg")}<div class="pg-sshade"></div><span class="pg-pill a big pg-gstate">${'<b class="pg-hg"></b>'}UPCOMING • ${esc(when)}</span><div class="pg-scap"><h1>${esc(g.title.toUpperCase())}</h1><p>${esc(g.tagline || '')}</p></div></div>
-    <div class="pg-sabout"><div class="pg-ssec">ABOUT THE OPERATION</div><p>${esc(g.tagline || '')}. ${esc(g.genreAr || '')} — ${esc(g.when || '')}.</p><div class="pg-stags"><span>${esc((g.genre || '').toUpperCase())}</span><span>${esc(g.genreAr || '')}</span><span>PC</span></div></div>
-    <div class="pg-sright"><div class="pg-sdep"><div class="pg-deph">OPERATION DEPLOYMENT</div><div class="pg-ssoon">قريبًا</div><small>${esc(g.when || '')}</small>
-      <button type="button" class="pg-btnw big" disabled>${svg('hourglass')}COMING SOON</button><button type="button" class="pg-btnd" id="pgSw">${svg('star')}${on ? 'ON YOUR WISHLIST' : 'ADD TO WISHLIST'}</button></div>
-      <div class="pg-gspecs"><h3>OPERATION SPECS</h3><dl class="specs"><dt>GENRE</dt><dd>${esc(g.genreAr || g.genre || '')}</dd><dt>PLATFORM</dt><dd>PC (WINDOWS 64-BIT)</dd><dt>RELEASE DATE</dt><dd>${esc(when)}</dd><dt>STATUS</dt><dd>UPCOMING</dd></dl></div></div></div>`;
+  const wl = LS.get('pg-wish-soon', []), on = wl.includes(sid), when = qtr(g.when || ''), pics = picsOf(sid), G = galHTML(pics, g.title, g.tagline);
+  el.innerHTML = `<div class="pg-sg pg-gpage"><div class="pg-crumb"><a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(g.title.toUpperCase())}</b></span><span class="pg-cid">GAME ID: #${esc(sid.toUpperCase())}</span></div>
+    ${G.main}${G.cap}<div class="pg-gleft">${G.strip}
+    <div class="pg-sabout"><div class="pg-ssec">ABOUT THE GAME</div><p>${esc(g.tagline || '')}. ${esc(when)}.</p><p>${esc(GEN_ABOUT[g.genre] || '')}</p><div class="pg-stags"><span>${esc(GEN_EN[g.genre] || (g.genre || '').toUpperCase())}</span><span>${esc(g.genreAr || '')}</span><span>PC WINDOWS</span></div></div></div>
+    <div class="pg-sright"><div class="pg-sdep"><div class="pg-deph">PURCHASE & PLAY</div><div class="pg-ssoon">COMING SOON</div><small>RELEASE: ${esc(when)}</small>
+      <button type="button" class="pg-btnw big pg-soonb" disabled>COMING SOON</button><button type="button" class="pg-btnd" id="pgSw">${svg('star')}${on ? 'ON YOUR WISHLIST' : 'ADD TO WISHLIST'}</button></div>
+      <div class="pg-gspecs"><h3>GAME INFORMATION</h3><dl class="specs pg-ginfo"><dt>GENRE</dt><dd>${esc(GEN_EN[g.genre] || g.genre || '')}</dd><dt>DEVELOPER</dt><dd>PREMIUM STUDIO // OP_01</dd><dt>PLATFORM</dt><dd>PC (WINDOWS 64-BIT)</dd><dt>RELEASE DATE</dt><dd>${esc(when)}</dd><dt>STATUS</dt><dd>UPCOMING</dd></dl></div></div></div>`;
+  galWire(el, pics);
   el.querySelector('#pgSw').onclick = () => { const l = LS.get('pg-wish-soon', []), i = l.indexOf(sid); if (i >= 0) l.splice(i, 1); else l.push(sid); LS.set('pg-wish-soon', l); render(); };
 }
 
@@ -804,14 +836,14 @@ const AR = {
   '1. INSTALLATION PATH': '1. مكان التثبيت', '2. PROJECTS FOLDER': '2. مجلد المشاريع', 'BROWSE': 'استعراض', 'LAUNCH PREMIUM ENGINE': 'شغّل Premium Engine', 'INSTALL PREMIUM ENGINE': 'ثبّت Premium Engine', 'INSTALLING…': 'يثبّت…',
   'INSTALLED // READY': 'مثبت // جاهز', 'NOT INSTALLED // READY TO INSTALL': 'غير مثبت // جاهز للتثبيت', 'SYSTEM REQUIREMENTS CHECKLIST:': 'متطلبات التشغيل:', 'OS: WINDOWS 10/11 64-BIT': 'النظام: ويندوز 10/11 64-بت', 'GRAPHICS: OPENGL 3.3 OR NEWER': 'كرت الشاشة: OpenGL 3.3 أو أحدث',
   'LICENSE: PREMIUM GEMS DEVELOPER AGREEMENT // SECURE INSTALLATION': 'الترخيص: اتفاقية مطوري Premium Gems', 'INSTALLED BUILDS': 'النسخ المثبتة', 'AVAILABLE BUILDS': 'النسخ المتوفرة', 'LAUNCH': 'تشغيل', 'FOLDER': 'المجلد', 'UNINSTALL': 'إلغاء التثبيت',
-  'BACK TO STORE': 'رجوع للمتجر', '← BACK TO STORE': '← رجوع للمتجر', 'GAMES': 'الألعاب', 'OPERATION DEPLOYMENT': 'شراء وتشغيل', 'OPERATION SPECS': 'معلومات اللعبة', 'ABOUT THE OPERATION': 'عن اللعبة', 'FEATURES': 'المميزات', 'SYSTEM REQUIREMENTS': 'متطلبات التشغيل',
+  'BACK TO STORE': 'رجوع للمتجر', '← BACK TO STORE': '← رجوع للمتجر', 'GAMES': 'الألعاب', 'OPERATION DEPLOYMENT': 'شراء وتشغيل', 'OPERATION SPECS': 'معلومات اللعبة', 'ABOUT THE OPERATION': 'عن اللعبة', 'ABOUT THE GAME': 'عن اللعبة', 'PURCHASE & PLAY': 'شراء وتشغيل', 'GAME INFORMATION': 'معلومات اللعبة', 'FIELD RECON // MEDIA GALLERY': 'صور اللعبة', 'PC WINDOWS': 'ويندوز', 'UPCOMING': 'قريبًا', 'PREMIUM STUDIO // OP_01': 'بريميوم ستوديو', 'FEATURES': 'المميزات', 'SYSTEM REQUIREMENTS': 'متطلبات التشغيل',
   'TROPHIES': 'التروفيات', 'REVIEWS': 'التقييمات', 'MINIMUM SPECIFICATIONS': 'الحد الأدنى', 'RECOMMENDED SPECIFICATIONS': 'المستحسن', 'OS': 'النظام', 'CPU': 'المعالج', 'MEMORY': 'الذاكرة', 'GPU': 'كرت الشاشة', 'STORAGE': 'المساحة',
   'DEVELOPER': 'المطوّر', 'PLATFORM': 'المنصة', 'GENRE': 'النوع', 'LATEST VERSION': 'آخر إصدار', 'PUBLISHER': 'الناشر', 'FILE SIZE': 'الحجم', 'CURRENT VERSION': 'الإصدار الحالي', 'PLAY TIME': 'وقت اللعب', 'PREMIUM STUDIO': 'بريميوم ستوديو',
   'PLAY READY • FREE TO PLAY': 'جاهزة • مجانية', 'INSTALLED • READY TO PLAY': 'مثبتة • جاهزة للعب', 'INCOMING VOICE CALL': 'مكالمة صوتية', 'THANK YOU FOR YOUR PURCHASE': 'شكراً على الشراء', 'CLOSE': 'إغلاق', 'GO TO LIBRARY': 'افتح المكتبة', 'TOTAL / المبلغ': 'المبلغ', 'COMING SOON': 'قريبًا', 'ADD TO WISHLIST': 'أضف لقائمة الأمنيات', 'ON YOUR WISHLIST': 'في قائمة أمنياتك', 'RELEASE DATE': 'تاريخ الإصدار', 'ENGINE': 'المحرك', 'PREMIUM ENGINE 1': 'Premium Engine 1', 'PC (WINDOWS 64-BIT)': 'كمبيوتر (ويندوز 64-بت)', 'INCOMING PARTY CALL': 'مكالمة جماعية', 'REMOTE PLAY INVITE': 'دعوة لعب' };
 // texts with a number or a name in them
 const AR_RX = [[/^ALL GAMES \((\d+)\)$/, 'كل الألعاب ($1)'], [/^INSTALLED \((\d+)\)$/, 'المثبتة ($1)'], [/^PROFILE: (.+)$/, 'البروفايل: $1'], [/^STORAGE: (.+) AVAILABLE$/, 'المساحة: $1 متوفرة'], [/^STORAGE: IN THE APP$/, 'المساحة: في التطبيق'],
   [/^\/\/ (\d+) OPERATIONS$/, '// $1 لعبة'], [/^\/\/ MY PROJECTS \((\d+) TOTAL\)$/, '// مشاريعي ($1)'], [/^CURRENT BUILD: (.+)$/, 'النسخة الحالية: $1'], [/^DOWNLOAD SIZE: (.+) \/\/ INSTALLED BUILDS: (\d+)$/, 'حجم التحميل: $1 // النسخ المثبتة: $2'],
-  [/^AVAILABLE DISK SPACE: (.+) AVAILABLE$/, 'المساحة المتوفرة: $1'], [/^\[ ENGINE BUILD: (.+) • INSTALLED \]$/, '[ المحرك: $1 • مثبت ]'], [/^\[ ENGINE BUILD: (.+) • VERIFIED \]$/, '[ المحرك: $1 ]'], [/^STORE ID: (.+)$/, 'رقم اللعبة: $1'],
+  [/^AVAILABLE DISK SPACE: (.+) AVAILABLE$/, 'المساحة المتوفرة: $1'], [/^\[ ENGINE BUILD: (.+) • INSTALLED \]$/, '[ المحرك: $1 • مثبت ]'], [/^\[ ENGINE BUILD: (.+) • VERIFIED \]$/, '[ المحرك: $1 ]'], [/^STORE ID: (.+)$/, 'رقم اللعبة: $1'], [/^GAME ID: (.+)$/, 'رقم اللعبة: $1'], [/^RELEASE: (.+)$/, 'موعد النزول: $1'],
   [/^CONFIGURATION: LOCAL • CLIENT (.+)$/, 'الإعدادات: هذا الجهاز • التطبيق $1'], [/^ACCOUNT STATUS: (.+) \/\/ SECURE_LINK_01$/, 'حالة الحساب: $1'], [/^CONNECTED PROFILE: (.+)$/, 'البروفايل: $1'], [/^(\d+(?:\.\d+)?) HRS$/, '$1 ساعة'],
   [/^(\d+) DAYS AGO$/, 'قبل $1 أيام'], [/^(\d+) WEEKS AGO$/, 'قبل $1 أسابيع'], [/^SIZE: (.+)$/, 'الحجم: $1'], [/^DEVELOPER: PREMIUM STUDIO \/\/ OP_01$/, 'المطوّر: بريميوم ستوديو'], [/^(.+) • LATEST$/, '$1 • الأحدث'], [/^PREMIUM ENGINE (v.+)$/, 'Premium Engine $1'],
   [/^(\d+(?:\.\d+)?) MB\/S$/, '$1 ميجا/ث'], [/^Q([1-4]) (\d{4})$/, 'ر$1 $2'], [/^UPCOMING • (.+)$/, 'قريبًا • $1'], [/^(\d+) \/ (\d+) ACCOUNTS ON THIS DEVICE$/, '$1 / $2 حسابات على هذا الجهاز'], [/^MAXIMUM (\d+) ACCOUNTS$/, 'الحد الأقصى $1 حسابات'], [/^(.+) • ADDED TO YOUR LIBRARY$/, '$1 • انضافت لمكتبتك'], [/^(.+) \/\/ STABLE$/, '$1 // مستقرة'], [/^ID: (.+)$/, 'الرقم: $1'], [/^CORE_SYSTEM: ONLINE \/\/ DIRECTIVE_01$/, 'النظام: متصل'], [/^CORE_SYSTEM: OFFLINE \/\/ DIRECTIVE_01$/, 'النظام: غير متصل']];
@@ -1209,7 +1241,7 @@ body.pg-shell :is(.pg-cat small,.pg-tool small,.pg-row small,.pg-pi p,.pg-box p,
 body.pg-shell #pgCards #grid .card .art,body.pg-shell #pgCards .soongrid .card .art{aspect-ratio:auto!important;height:calc(var(--pg-row) - 52px)!important;flex:none;overflow:hidden}
 /* light: the whole app turned light; pictures, art and video stay as they are */
 html.pg-light{filter:invert(1) hue-rotate(180deg);background:#fff}
-html.pg-light :is(img:not([src*="brand/"]):not([src*="logo"]),video,canvas,iframe,.cm-self,.pg-plain,.pg-sart,.pg-hart,.pg-art,#pgDeco,.pg-aav .av,.pg-avb .av,.pg-cav,#pgTban .pg-tl,#pgTban .pg-th1,#pgTban .pg-th2,#pgTban .pg-ts1,#pgTban .pg-ts2){filter:invert(1) hue-rotate(180deg)}
+html.pg-light :is(img:not([src*="brand/"]):not([src*="logo"]),video,canvas,iframe,.cm-self,.pg-ph,.pg-sart,.pg-hart,.pg-art,#pgDeco,.pg-aav .av,.pg-avb .av,.pg-cav,#pgTban .pg-tl,#pgTban .pg-th1,#pgTban .pg-th2,#pgTban .pg-ts1,#pgTban .pg-ts2){filter:invert(1) hue-rotate(180deg)}
 html.pg-light :is(#pgDeco,.av,.pg-cav) img{filter:none}
 /* Premium Community */
 a.pg-chip{display:inline-flex;align-items:center;text-decoration:none}
@@ -1235,7 +1267,7 @@ a.pg-chip{display:inline-flex;align-items:center;text-decoration:none}
 .cm-pp span{font-size:14px;color:#dfe5ea;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'Saira',sans-serif}
 .cm-mic{display:flex;align-items:center;gap:14px;padding-top:14px}.cm-micb{width:58px;height:58px;border-radius:50%;border:2px solid #3fd46a;background:rgba(63,212,106,.12);color:#3fd46a;display:grid;place-items:center;cursor:pointer;flex:none}.cm-micb .ic{width:26px;height:26px}.cm-micb.off{border-color:#e0443a;color:#e0443a;background:rgba(224,68,58,.12)}
 .cm-wave{flex:1;height:40px;display:flex;align-items:center;gap:3px}.cm-wave i{flex:1;height:10%;min-height:3px;background:#3fd46a;border-radius:2px;transition:height .1s;opacity:.85}
-.pg-plain{display:flex;align-items:center;justify-content:center;background:#f4f5f7}.pg-sban .pg-plain{position:absolute;inset:0}.pg-sban .pg-plain svg{width:12%;height:auto}.cm-self{position:absolute;inset:0;background:#000}.cm-scr{position:relative;aspect-ratio:16/9;border:1.5px solid #333d48;border-radius:8px;overflow:hidden;background:#0a0d11}.cm-scr video{width:100%;height:100%;object-fit:contain;background:#000;cursor:zoom-in}.cm-live{position:absolute;right:10px;top:10px;background:#e0443a;color:#fff;font-size:13px;padding:3px 9px;border-radius:4px}.cm-scr b{position:absolute;left:12px;bottom:10px;font-weight:400;font-size:16px;text-shadow:0 2px 8px #000}
+.pg-ph{position:absolute;inset:0;background:#0a0e14 url(img/ph.jpg) center/cover no-repeat;pointer-events:none}#pgCards .card .art>.pg-ph{z-index:1}#pgCards .card .art>.pg-sart{z-index:2}.pg-th{position:relative}.pg-th>.pg-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pg-gpage{grid-template-columns:minmax(0,1fr) minmax(340px,420px)!important;gap:26px 34px!important}.pg-gpage>.banner,.pg-gpage>.pg-sban{display:none!important}.pg-gmain{grid-column:1;grid-row:2;position:relative;aspect-ratio:1060/400;border:1.5px solid #333d48;border-radius:10px;overflow:hidden;background:#11161c}.pg-gmain>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pg-gfade{opacity:0;transition:opacity .45s ease}.pg-gfade.in{opacity:1}.pg-gcap{grid-column:2;grid-row:2;align-self:stretch;position:relative;border:1.5px solid #333d48;border-radius:10px;overflow:hidden;min-height:200px}.pg-gcap>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pg-gcsh{position:absolute;inset:0;background:linear-gradient(rgba(6,9,12,0) 40%,rgba(6,9,12,.55) 68%,rgba(6,9,12,.92))}.pg-gct{position:absolute;left:14px;right:14px;bottom:18px;text-align:center;display:flex;flex-direction:column;gap:4px}.pg-gct b{font-family:'Saira Stencil One',sans-serif;font-weight:400;font-size:clamp(26px,2.6vw,44px);line-height:1;color:#fff;letter-spacing:.01em;text-shadow:0 2px 12px rgba(0,0,0,.6);overflow-wrap:anywhere}.pg-gct small{font-size:15px;color:#c9d1d9;letter-spacing:.04em;font-family:'Readex Pro',system-ui,sans-serif;unicode-bidi:plaintext}.pg-gal{grid-column:1;min-width:0}.pg-gal .pg-ssec{font-size:21px;font-weight:600;margin-bottom:16px;color:#fff;letter-spacing:.02em}.pg-gstrip{display:flex;align-items:center;gap:16px}.pg-garr{flex:0 0 auto;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:1.5px solid #3a4550;border-radius:6px;background:#121820;color:#dfe5ea;cursor:pointer}.pg-garr.r svg{transform:scaleX(-1)}.pg-garr:hover:not(:disabled){border-color:#8a96a3}.pg-garr:disabled{opacity:.35;cursor:default}.pg-gview{flex:1;min-width:0;overflow:hidden;padding:4px}.pg-grow{display:flex;gap:26px;transition:transform .5s cubic-bezier(.25,.8,.25,1)}.pg-gth{flex:0 0 calc((100% - 78px) / 4);aspect-ratio:16/9;position:relative;border:1.5px solid #333d48;border-radius:7px;overflow:hidden;padding:0;background:#11161c;cursor:pointer;transition:border-color .25s,box-shadow .25s}.pg-gth>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pg-gth.on{border:2px solid #f2b33d;box-shadow:0 0 0 1px rgba(242,179,61,.35),0 0 16px rgba(242,179,61,.35)}.pg-gth:not(.on):hover{border-color:#6b7682}.pg-gpage .pg-gleft{grid-column:1;display:flex;flex-direction:column;gap:30px;min-width:0}.pg-gpage .pg-sright{grid-column:2;grid-row:3/span 3;align-self:start}#gameView.pg-gpage>.pg-gal{grid-row:3}#gameView.pg-gpage .about{grid-row:4!important}#gameView.pg-gpage>section.gx{grid-row:5}#gameView.pg-gpage .pg-gright{grid-row:3/span 4!important}.pg-sabout p{margin:0 0 4px}.pg-ssoon{font-family:'Saira Stencil One',sans-serif!important;font-weight:400!important;font-size:46px!important;line-height:1.1}.pg-soonb{background:#a9b9cf!important;color:#2a3a52!important;border-color:#a9b9cf!important;opacity:1!important}.pg-ginfo{border:1.5px solid #2d363f;border-radius:7px;padding:14px 16px;background:#0c1015}@media (max-width:1100px){.pg-gpage>*{grid-column:1!important;grid-row:auto!important}}.cm-self{position:absolute;inset:0;background:#000}.cm-scr{position:relative;aspect-ratio:16/9;border:1.5px solid #333d48;border-radius:8px;overflow:hidden;background:#0a0d11}.cm-scr video{width:100%;height:100%;object-fit:contain;background:#000;cursor:zoom-in}.cm-live{position:absolute;right:10px;top:10px;background:#e0443a;color:#fff;font-size:13px;padding:3px 9px;border-radius:4px}.cm-scr b{position:absolute;left:12px;bottom:10px;font-weight:400;font-size:16px;text-shadow:0 2px 8px #000}
 .cm-noscr{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:8px;color:#6f7a85;font-size:13px;letter-spacing:.05em}.cm-noscr .ic{width:40px;height:40px}
 .cm-cb{display:flex;gap:12px;flex-wrap:wrap}.cm-cb>*{flex:1;height:48px!important;font-size:16px!important;min-width:140px}.cm-red{color:#ff7a70!important;border-color:#6a2a26!important}.cm-red:hover{border-color:#e0443a!important}
 .cm-rooms{display:flex;flex-wrap:wrap;gap:10px}

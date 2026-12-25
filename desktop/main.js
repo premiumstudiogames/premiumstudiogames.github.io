@@ -260,9 +260,9 @@ let mainWin = null;
 let bootDone = false;
 function bootScreen() {
   try { const { screen } = require('electron'), wa = screen.getPrimaryDisplay().workAreaSize;
-    const w = new BrowserWindow({ width: Math.min(1100, wa.width), height: Math.min(620, wa.height), center: true, frame: false, resizable: false, show: false, backgroundColor: '#000000', title: 'Premium Games', icon: ICON, skipTaskbar: false,
+    const w = new BrowserWindow({ width: Math.min(1100, wa.width), height: Math.min(620, wa.height), center: true, frame: false, resizable: false, show: false, backgroundColor: '#000000', title: 'Premium Games', icon: ICON, skipTaskbar: false, alwaysOnTop: true,
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' } });
-    w.loadFile(path.join(__dirname, 'boot.html')); w.once('ready-to-show', () => { if (!w.isDestroyed()) w.show(); }); return w; } catch (e) { return null; } }
+    w.loadFile(path.join(__dirname, 'boot.html')); w.once('ready-to-show', () => { if (!w.isDestroyed()) { w.show(); w.moveTop(); } }); return w; } catch (e) { return null; } }
 const gameWins = new Map();
 
 function isTrusted(frameUrl) {
@@ -297,11 +297,17 @@ function createMain(hash, query) {
   });
   // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
   // first, the first time the store opens after the app starts; it fades out once the store is ready (at least ~3.5 s)
-  const bootW = bootDone ? null : bootScreen(); bootDone = true; const t0 = Date.now(); let readyMain = false;
+  // behind the intro the whole screen fades to black with it (same timing); the black leaves only a moment after the store
+  // itself is up and running (its page says so), then fades away and the store is there
+  let bootW = null; if (!bootDone) { bootW = bootScreen(); blackIn('boot', 30000, { inMs: 1300, top: () => bootW && !bootW.isDestroyed() ? bootW : null }); } bootDone = true;
+  const bootBlackOff = () => { if (!bootW) return; const t1 = Date.now(), poll = setInterval(async () => {
+      if (!mainWin || mainWin.isDestroyed() || Date.now() - t1 > 20000) { clearInterval(poll); blackDone('boot', 0, 1000); return; }
+      let ok = false; try { ok = await mainWin.webContents.executeJavaScript("document.readyState === 'complete' && (location.protocol === 'file:' || (document.body.classList.contains('pg-shell') && !document.documentElement.classList.contains('pg-pre')))"); } catch (e) {}
+      if (ok) { clearInterval(poll); blackDone('boot', 1800, 1000); } }, 300); }; const t0 = Date.now(); let readyMain = false;
   const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(async () => { await askProgramFiles(mainWin); }, 1500); };
   mainWin.once('ready-to-show', () => { readyMain = true; if (!bootW) { showMain(); return; }
-    setTimeout(() => { try { bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); setTimeout(() => { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 4300 - (Date.now() - t0))); });
-  if (bootW) setTimeout(() => { if (!readyMain) { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); } }, 15000);
+    setTimeout(() => { try { bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); bootBlackOff(); setTimeout(() => { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 4300 - (Date.now() - t0))); });
+  if (bootW) setTimeout(() => { if (!readyMain) { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); blackDone('boot', 0, 1000); } }, 15000);
   const saveWin = () => { try { if (!mainWin || mainWin.isDestroyed() || mainWin.isMinimized()) return; const b = mainWin.getNormalBounds();
     fs.writeFileSync(WF, JSON.stringify({ x: b.x, y: b.y, w: b.width, h: b.height, max: mainWin.isMaximized() })); } catch (e) {} };
   mainWin.on('resize', saveWin); mainWin.on('move', saveWin); mainWin.on('maximize', saveWin); mainWin.on('unmaximize', saveWin);
@@ -1110,7 +1116,7 @@ let blackWin = null, blackFor = '', blackTimer = 0, blackAnim = 0;
 function blackFade(w, from, to, ms, done) { clearInterval(blackAnim); const t0 = Date.now();
   blackAnim = setInterval(() => { if (!w || w.isDestroyed()) { clearInterval(blackAnim); return; } const k = Math.min(1, (Date.now() - t0) / ms), e = k * k * (3 - 2 * k);
     try { w.setOpacity(from + (to - from) * e); } catch (er) {} if (k >= 1) { clearInterval(blackAnim); if (done) done(); } }, 16); }
-function blackIn(key, maxMs) {
+function blackIn(key, maxMs, opt) { opt = opt || {};
   try {
     if (blackWin && !blackWin.isDestroyed()) { blackFor = key; clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000); return; }
     const { screen } = require('electron'); const ref = mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? mainWin.getBounds() : null;
@@ -1119,15 +1125,15 @@ function blackIn(key, maxMs) {
       skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false, backgroundColor: '#000000', opacity: 0, enableLargerThanScreen: true, webPreferences: { sandbox: true, contextIsolation: true } });
     blackFor = key; w.setIgnoreMouseEvents(true); w.setBounds(d);
     w.loadURL('data:text/html,<html style="background:%23000;cursor:none"><body></body></html>');
-    w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.showInactive(); try { if (splash && !splash.isDestroyed()) splash.moveTop(); } catch (e) {} blackFade(w, 0, 1, 450); });
+    w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.showInactive(); try { if (splash && !splash.isDestroyed()) splash.moveTop(); if (opt.top && opt.top()) opt.top().moveTop(); } catch (e) {} blackFade(w, 0, 1, opt.inMs || 450); });
     w.on('closed', () => { if (blackWin === w) { blackWin = null; blackFor = ''; } });
     clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000);
   } catch (e) { blackWin = null; }
 }
-function blackDone(key, delay) {
+function blackDone(key, delay, outMs) {
   if (!blackWin || (key && blackFor && key !== blackFor)) return; const w = blackWin; blackFor = '';
   clearTimeout(blackTimer); blackTimer = 0;
-  setTimeout(() => { if (w.isDestroyed()) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
+  setTimeout(() => { if (w.isDestroyed()) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, outMs || 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
 }
 // Like Steam: a game starts only for the signed-in account that owns it. The store's library (users/<uid>/library) is asked each
 // time; without internet the last check counts for 14 days. Not owned: "buy the game first" and its store page opens.
