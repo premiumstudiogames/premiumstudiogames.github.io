@@ -1,7 +1,7 @@
 {
   "name": "premium-studio",
   "productName": "Premium Studio",
-  "version": "0.0.70",
+  "version": "0.0.71",
   "description": "Premium Games — game library and launcher",
   "author": "Premium Games",
   "license": "UNLICENSED",
@@ -49,6 +49,7 @@
       "build/folders/*.ico",
       "pms.html",
       "pms-logo.png",
+      "brand/**",
       "pms.js",
       "pms-preload.js"
     ],
