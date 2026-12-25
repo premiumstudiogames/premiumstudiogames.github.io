@@ -30,7 +30,7 @@ export function makeRTC(H){
       for (const k of Object.keys(groupLive)) delete groupLive[k];
       s.forEach(d => { const c = d.data(), at = (c.at && c.at.toMillis && c.at.toMillis()) || Date.now();
         if (c.status === "ended") return;
-        if (c.kind === "group") { if ((c.in || []).length && c.group) groupLive[c.group] = {id:d.id, data:c}; return; }   // a group's room: shown, not rung
+        if (c.kind === "group" || c.kind === "server") { if ((c.in || []).length && c.group) groupLive[c.group] = {id:d.id, data:c}; return; }   // a group's room: shown, not rung
         if (c.host !== u.uid && !(c.in || []).includes(u.uid) && Date.now() - at < 10 * 60000) incoming[d.id] = c; });
       changed();
     }, () => {});
@@ -55,7 +55,7 @@ export function makeRTC(H){
     let local = null;
     if (data.kind === "remote") { if (isHost) { local = await H.gameStream(extra && extra.key); if (!local) { await F.updateDoc(ref, {status:"ended"}); return; } } }
     else { try { local = await mic(); } catch(e) { return; } }
-    cur = {id, data, peers:{}, local, unsubs:[], muted:false, deaf:false, isHost, key:extra && extra.key};
+    cur = {id, data, peers:{}, local, unsubs:[], muted:false, deaf:false, isHost, key:extra && extra.key, screens:{}, screen:null};
     if (local && local.getAudioTracks().length) meter(u.uid, local);
     // everyone already inside gets an offer from me; the ones who come later send me theirs
     cur.unsubs.push(F.onSnapshot(F.query(F.collection(fs, "calls", id, "sig"), F.where("to", "==", u.uid)), s => {
@@ -84,7 +84,10 @@ export function makeRTC(H){
     if (cur.data.kind === "remote" && !cur.isHost) pc.addTransceiver("video", {direction:"recvonly"});
     pc.onicecandidate = e => { if (e.candidate) send(p, "ice", JSON.stringify(e.candidate)); };
     pc.ontrack = e => { const st = e.streams[0];
-      if (e.track.kind === "video") { cur.remoteVideo = st; changed(); return; }
+      if (e.track.kind === "video") { if (cur.data.kind === "remote") { cur.remoteVideo = st; changed(); return; }
+        // a shared screen: shown while its track carries pictures
+        const vs = st || new MediaStream([e.track]); const on = () => { if (!cur) return; cur.screens[p] = vs; changed(); }, offv = () => { if (!cur) return; delete cur.screens[p]; changed(); };
+        e.track.onunmute = on; e.track.onmute = offv; e.track.onended = offv; if (!e.track.muted) on(); return; }
       try { e.receiver.playoutDelayHint = 0.04; e.receiver.jitterBufferTarget = 40; } catch(er) {}
       // Chrome needs the remote stream on an element too; the sound itself goes through a gain (each person's volume)
       if (!o.el) { o.el = new Audio(); o.el.muted = true; o.el.autoplay = true; }
@@ -107,11 +110,14 @@ export function makeRTC(H){
     try { const off = await o.pc.createOffer({iceRestart:true}); off.sdp = opus(off.sdp); await o.pc.setLocalDescription(off); send(p, "offer", JSON.stringify(off)); } catch(e) {} }
   function wireDC(p, dc){ dc.onmessage = e => { if (cur && cur.isHost && cur.data.kind === "remote" && PS && PS.remoteInput) { try { PS.remoteInput(cur.key, JSON.parse(e.data)); } catch(er) {} } }; }
   async function offerTo(p){ const o = peer(p); if (cur.data.kind === "remote") { o.dc = o.pc.createDataChannel("input"); wireDC(p, o.dc); }
+    else if (!o.vtx) { o.vtx = o.pc.addTransceiver("video", {direction:"sendrecv"}); if (cur.screen) o.vtx.sender.replaceTrack(cur.screen.getVideoTracks()[0]).catch(() => {}); }
     const off = await o.pc.createOffer(); off.sdp = opus(off.sdp); await o.pc.setLocalDescription(off); send(p, "offer", JSON.stringify(off)); }
   async function onSig(m){
     if (!cur) return; const o = peer(m.from), d = JSON.parse(m.data);
     try {
-      if (m.type === "offer") { await o.pc.setRemoteDescription(d); const ans = await o.pc.createAnswer(); ans.sdp = opus(ans.sdp); await o.pc.setLocalDescription(ans); send(m.from, "answer", JSON.stringify(ans)); }
+      if (m.type === "offer") { await o.pc.setRemoteDescription(d);
+        if (cur.data.kind !== "remote" && !o.vtx) { const t = o.pc.getTransceivers().find(x => x.receiver && x.receiver.track && x.receiver.track.kind === "video"); if (t) { try { t.direction = "sendrecv"; } catch(er) {} o.vtx = t; if (cur.screen) t.sender.replaceTrack(cur.screen.getVideoTracks()[0]).catch(() => {}); } }
+        const ans = await o.pc.createAnswer(); ans.sdp = opus(ans.sdp); await o.pc.setLocalDescription(ans); send(m.from, "answer", JSON.stringify(ans)); }
       else if (m.type === "answer") await o.pc.setRemoteDescription(d);
       else if (m.type === "ice") await o.pc.addIceCandidate(d);
     } catch(e) {}
@@ -132,12 +138,21 @@ export function makeRTC(H){
   async function leave(silent){
     if (!cur) return; const c = cur; cur = null; clearInterval(c.statsT);
     c.unsubs.forEach(f => f()); for (const p of Object.keys(c.peers)) { const o = c.peers[p]; try { o.pc.close(); } catch(e) {} if (o.el) o.el.srcObject = null; try { o.src && o.src.disconnect(); o.gain && o.gain.disconnect(); } catch(e) {} unmeter(p); }
-    if (c.local) c.local.getTracks().forEach(t => t.stop());
+    if (c.local) c.local.getTracks().forEach(t => t.stop()); if (c.screen) c.screen.getTracks().forEach(t => t.stop());
     const u = me(); if (u) unmeter(u.uid);
     if (!silent && u) { const left = (c.data.in || []).filter(x => x !== u.uid);
-      try { await F.updateDoc(F.doc(fs, "calls", c.id), left.length && (c.data.kind === "party" || c.data.kind === "group") ? {in:F.arrayRemove(u.uid)} : {status:"ended", in:F.arrayRemove(u.uid)}); } catch(e) {} }
+      try { await F.updateDoc(F.doc(fs, "calls", c.id), left.length && (c.data.kind === "party" || c.data.kind === "group" || c.data.kind === "server") ? {in:F.arrayRemove(u.uid)} : {status:"ended", in:F.arrayRemove(u.uid)}); } catch(e) {} }
     changed();
   }
+  // share my screen (or a window) with everyone in the call, like Discord: the picture goes out on each link's video lane
+  async function share(){ if (!cur || cur.data.kind === "remote") return false;
+    let st = null; try { st = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30, width:{ideal:1920}, height:{ideal:1080}}, audio:false}); } catch(e) { return false; }
+    const t = st.getVideoTracks()[0]; if (!t) return false; try { t.contentHint = "detail"; } catch(e) {}
+    if (cur.screen) cur.screen.getTracks().forEach(x => x.stop()); cur.screen = st; t.onended = () => stopShare();
+    for (const o of Object.values(cur.peers)) if (o.vtx) { await o.vtx.sender.replaceTrack(t).catch(() => {}); try { const pr = o.vtx.sender.getParameters(); pr.encodings = (pr.encodings && pr.encodings.length ? pr.encodings : [{}]).map(e => Object.assign(e, {maxBitrate:2500000, maxFramerate:30})); o.vtx.sender.setParameters(pr).catch(() => {}); } catch(e) {} }
+    changed(); return true; }
+  async function stopShare(){ if (!cur || !cur.screen) return; const st = cur.screen; cur.screen = null; st.getTracks().forEach(x => x.stop());
+    for (const o of Object.values(cur.peers)) if (o.vtx) await o.vtx.sender.replaceTrack(null).catch(() => {}); changed(); }
   function decline(id){ delete incoming[id]; F.updateDoc(F.doc(fs, "calls", id), {status:"ended"}).catch(() => {}); changed(); }
   function mute(){ if (!cur || !cur.local) return; cur.muted = !cur.muted; cur.local.getAudioTracks().forEach(t => t.enabled = !cur.muted); changed(); }
   function deafen(){ if (!cur) return; cur.deaf = !cur.deaf; for (const [p, o] of Object.entries(cur.peers)) { if (o.gain) o.gain.gain.value = cur.deaf ? 0 : (prefs.vol[p] ?? 1); else if (o.el) o.el.muted = cur.deaf; }
@@ -156,7 +171,7 @@ export function makeRTC(H){
   }
   // viewer of Remote Play: send keys and mouse to the host
   function input(ev){ if (!cur) return; for (const o of Object.values(cur.peers)) if (o.dc && o.dc.readyState === "open") o.dc.send(JSON.stringify(ev)); }
-  const api = {start, join, leave, decline, mute, deafen, input, watchIncoming, setVolume, setDevices,
+  const api = {start, join, leave, decline, mute, deafen, input, watchIncoming, setVolume, setDevices, share, stopShare,
     volume:p => prefs.vol[p] ?? 1, devices:() => ({input:prefs.input, output:prefs.output, noise:prefs.noise}),
     levels:() => levels, quality:() => quality, groupCalls:() => groupLive,
     connState:() => { if (!cur) return ""; const s = Object.values(cur.peers).map(o => o.pc.connectionState); return s.some(x => x === "connecting" || x === "new") ? "يتصل…" : s.some(x => x === "disconnected" || x === "failed") ? "يعيد الاتصال…" : ""; },
@@ -166,6 +181,6 @@ export function makeRTC(H){
   window.__psKeepAwake = () => !!cur;
   window.__rtc = api;   // the app's look (shell.js) shows a big call card and the call window
   // friends, messages, groups and voice rooms (Friends 2.0)
-  import("./social.js?v=2").then(m => m.mountSocial(H, api)).catch(e => console.warn("social", e));
+  import("./social.js?v=3").then(m => m.mountSocial(H, api)).catch(e => console.warn("social", e));
   return api;
 }

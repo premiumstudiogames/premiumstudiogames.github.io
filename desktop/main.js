@@ -2101,6 +2101,11 @@ const accWrite = a => { try { fs.writeFileSync(ACC_FILE, JSON.stringify(a)); } c
 const accEnc = t => { const { safeStorage } = require('electron'); return safeStorage.isEncryptionAvailable() ? 'e:' + safeStorage.encryptString(t).toString('base64') : 'p:' + Buffer.from(t).toString('base64'); };
 const accDec = t => { const { safeStorage } = require('electron'); if (!t) return null; try { return t.startsWith('e:') ? safeStorage.decryptString(Buffer.from(t.slice(2), 'base64')) : Buffer.from(t.slice(2), 'base64').toString(); } catch (e) { return null; } };
 const accPub = a => a.map(x => ({ uid: x.uid, name: x.name, pid: x.pid, av: x.av, at: x.at }));
+let sharePick = null;
+ipcMain.handle('ps:screenSources', guard(async () => { const { desktopCapturer } = require('electron');
+  const l = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: false });
+  return l.filter(x => !/Premium Gems|Premium Games/i.test(x.name) || x.id.startsWith('screen')).slice(0, 24).map(x => ({ id: x.id, name: x.name, screen: x.id.startsWith('screen'), thumb: x.thumbnail && !x.thumbnail.isEmpty() ? x.thumbnail.toDataURL() : '' })); }));
+ipcMain.handle('ps:shareSource', guard(async id => { if (typeof id !== 'string' || id.length > 200) return false; sharePick = { id, at: Date.now() }; return true; }));
 ipcMain.handle('ps:getOwned', guard(async () => (currentUser && currentUser.owned) || {}));
 ipcMain.handle('acc:list', guard(async () => accPub(accRead())));
 ipcMain.handle('acc:save', guard(async r => {
@@ -2451,6 +2456,9 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb((recWin && !recWin.isDestroyed() && wc === recWin.webContents && perm === 'media') || (isTrusted(d && d.requestingUrl) && ['media', 'notifications', 'fullscreen', 'clipboard-sanitized-write'].includes(perm))));
     session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => (recWin && !recWin.isDestroyed() && wc === recWin.webContents) || ((origin && origin.startsWith(SITE_ORIGIN)) ? ['media', 'notifications', 'fullscreen'].includes(perm) : false));
     session.defaultSession.setDisplayMediaRequestHandler(async (req, cb) => {
+      // a screen or a window the player picked to share in a call (Premium Community), like Discord
+      if (sharePick && Date.now() - sharePick.at < 60000) { try { const id = sharePick.id; sharePick = null;
+        const src = (await desktopCapturer.getSources({ types: ['screen', 'window'] })).find(x => x.id === id); return cb(src ? { video: src } : {}); } catch (e) { return cb({}); } }
       try { const w = shareWin && gameWins.get(shareWin); if (!w || w.isDestroyed()) return cb({});
         const id = w.getMediaSourceId(), src = (await desktopCapturer.getSources({ types: ['window'] })).find(x => x.id === id);
         cb(src ? { video: src } : {}); } catch (e) { cb({}); }

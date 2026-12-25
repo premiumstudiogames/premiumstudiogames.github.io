@@ -36,7 +36,13 @@ const IC = {
   hourglass: '<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>', expand: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   community: '<circle cx="9" cy="9" r="3"/><path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 6.5a2.5 2.5 0 1 1 0 5M18 19c0-2.4-1-4.4-2.6-5.5"/>', market: '<path d="M4 9h16l-1.2-4H5.2Z"/><path d="M5 9v10h14V9M10 19v-5h4v5"/>',
   shot: '<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>', coin: '<circle cx="12" cy="12" r="8"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/>',
-  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  micoff: '<path d="M15 9V6a3 3 0 0 0-5.6-1.5M9 9v2a3 3 0 0 0 4.6 2.5M5 11a7 7 0 0 0 11 5.7M19 11a7 7 0 0 1-.5 2.5M12 18v3M3 3l18 18"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>', screen: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  phone: '<path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>', hangup: '<path d="M3 15c5-5 13-5 18 0l-2.5 2.5-3.5-2v-2.5a12 12 0 0 0-6 0v2.5l-3.5 2z"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>', hash: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>', speaker: '<path d="M4 9h4l5-4v14l-5-4H4Z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+  crown: '<path d="m3 8 4 4 5-7 5 7 4-4-2 11H5Z"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'
 };
 const svg = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
 const gb = b => (b / 1073741824).toFixed(1) + ' GB', mbOrGb = b => !b ? '—' : b >= 1073741824 ? gb(b) : Math.max(1, Math.round(b / 1048576)) + ' MB';
@@ -45,7 +51,9 @@ const hrs = ms => ms ? (ms / 3600000).toFixed(1) + ' HRS' : '0.0 HRS';
 
 /* ------------------------------------------------------------------ the frame ------------------------------------------------------------------ */
 let MODE = LS.get('pg-mode', 'gems');   // gems | engine
-const CUSTOM = { library: 1, settings: 1, tools: 1, profile: 1, projects: 1, enghub: 1 };
+const CUSTOM = { library: 1, settings: 1, tools: 1, profile: 1, projects: 1, enghub: 1, comm: 1, servers: 1, voice: 1, discover: 1, commset: 1 };
+const ENG_V = ['projects', 'enghub'], COMM_V = ['comm', 'servers', 'voice', 'discover', 'commset', 'friends'];
+const modeOfView = v => ENG_V.includes(v) ? 'engine' : COMM_V.includes(v) ? 'comm' : 'gems';
 const isCustom = v => !!CUSTOM[v] || /^soon-\d+$/.test(v);
 const viewOf = () => { const h = location.hash.replace(/^#/, '').split('?')[0]; return h.startsWith('pg-') ? h.slice(3) : (h || 'store'); };
 
@@ -56,7 +64,7 @@ function build() {
   const top = document.createElement('header'); top.id = 'pgTop';
   top.innerHTML = `<a class="pg-brand" href="#store" aria-label="Premium Gems"><img class="pg-bi" src="img/brand/gems-icon.png" alt=""><img class="pg-bt" src="img/brand/gems-text.png" alt="PREMIUM GEMS"></a>
     <div class="pg-hub"><span>OPERATIONAL</span><span>HUB</span></div>
-    <nav class="pg-tabs"><button type="button" data-mode="gems"><img src="img/brand/gems-icon.png" alt=""><b>PREMIUM<br>GEMS</b></button><button type="button" data-mode="engine"><img src="img/brand/engine-icon.png" alt=""><b>PREMIUM<br>ENGINE<sup class="pg-e1">1</sup></b></button></nav>
+    <nav class="pg-tabs"><button type="button" data-mode="gems"><img src="img/brand/gems-icon.png" alt=""><b>PREMIUM<br>GEMS</b></button><button type="button" data-mode="engine"><img src="img/brand/engine-icon.png" alt=""><b>PREMIUM<br>ENGINE<sup class="pg-e1">1</sup></b></button><button type="button" data-mode="comm"><svg class="pg-cic" viewBox="0 0 40 34"><path d="M6 4h20a4 4 0 0 1 4 4v11a4 4 0 0 1-4 4H14l-7 6v-6H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#fff"/><circle cx="11" cy="13.5" r="2" fill="#0b0e12"/><circle cx="16" cy="13.5" r="2" fill="#0b0e12"/><circle cx="21" cy="13.5" r="2" fill="#0b0e12"/><path d="M33 12h1a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-1v5l-6-5h-8a4 4 0 0 1-3-1.5" fill="none" stroke="#c9d1d9" stroke-width="2.2"/></svg><b>PREMIUM<br>COMMUNITY</b></button></nav>
     <div class="pg-tr"><span class="pg-online" id="pgOnline"><i></i><span>ONLINE</span></span><span class="pg-bellslot"></span><span class="pg-sep"></span></div>`;
   document.body.prepend(top);
   const bell = $('#bell'); if (bell) top.querySelector('.pg-bellslot').appendChild(bell);
@@ -77,7 +85,7 @@ function build() {
     bar.querySelectorAll('.pg-chip').forEach(b => b.onclick = () => { bar.querySelectorAll('.pg-chip').forEach(x => x.classList.toggle('on', x === b)); FILTER = b.dataset.f; LIMIT = 100; const pc = $('#pgCards'); if (pc) pc.scrollTop = 0; storeFilter(); });
     bar.querySelector('#pgQ').oninput = e => { QUERY = e.target.value; const pc = $('#pgCards'); if (pc) pc.scrollTop = 0; storeFilter(); }; }
   addEventListener('hashchange', route); route(); setMode(MODE, false);
-  loadHundred(); wheelRows(); callsStart(); themeApply(); setInterval(() => { if (THEME === 'auto') themeApply(); }, 3600000);
+  loadHundred(); wheelRows(); callsStart(); cmWire(); themeApply(); setInterval(() => { if (THEME === 'auto') themeApply(); }, 3600000);
   gateBuild(); setInterval(tick, 1200); tick();
   if (isApp) { loadInstalled(); setInterval(loadInstalled, 30000); try { P.onInstalledChanged(loadInstalled); } catch (e) {} try { P.engine.onChanged(() => { if (viewOf() === 'projects' || viewOf() === 'enghub') render(); }); } catch (e) {} }
   let moT = 0; const mo = new MutationObserver(() => { if (moT) return; moT = setTimeout(() => { moT = 0; decorateCards(); storeFilter(); if (LANG === 'ar') langApply(); }, 150); });
@@ -85,24 +93,30 @@ function build() {
   let goT = 0; const go2 = new MutationObserver(() => { decorateGame(); langApply(); });
   setTimeout(() => { const g = $('#gameView'); if (g) { go2.observe(g, { childList: true, attributes: true, attributeFilter: ['hidden'] }); decorateGame(); } }, 300);
 }
-function setMode(m, go) { MODE = m === 'engine' ? 'engine' : 'gems'; LS.set('pg-mode', MODE); document.body.classList.toggle('pg-eng', MODE === 'engine');
-  $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); drawSide();
-  if (go) location.hash = MODE === 'engine' ? 'pg-projects' : 'store'; }
+function modeSet(m) { MODE = ['engine', 'comm'].includes(m) ? m : 'gems'; LS.set('pg-mode', MODE); document.body.classList.toggle('pg-eng', MODE === 'engine'); document.body.classList.toggle('pg-comm', MODE === 'comm');
+  $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
+function setMode(m, go) { modeSet(m); drawSide();
+  if (go) location.hash = MODE === 'engine' ? 'pg-projects' : MODE === 'comm' ? 'pg-comm' : 'store'; }
 function drawSide() {
   const s = $('#pgSide'); if (!s) return; const v = viewOf();
   const item = (href, ic, label, on) => `<a class="pg-ni${on ? ' on' : ''}" href="#${href}">${svg(ic)}<span>${label}</span></a>`;
-  const gems = MODE !== 'engine';
+  const gems = MODE === 'gems';
+  if (MODE === 'comm') { s.innerHTML = `<div class="pg-sh">NAVIGATION</div>${item('pg-comm', 'community', 'FRIENDS', v === 'comm')}${item('pg-servers', 'globe', 'SERVERS', v === 'servers')}${item('friends', 'mail', 'DIRECT MESSAGES', v === 'friends')}${item('pg-voice', 'mic', 'VOICE & CALLS', v === 'voice')}
+    <div class="pg-sl"></div><div class="pg-sh">SUB CATEGORIES</div>${item('pg-commset', 'settings', 'SETTINGS', v === 'commset')}${item('pg-discover', 'compass', 'DISCOVER', v === 'discover')}` + sideFoot(v); sideWire(s); return; }
   s.innerHTML = `<div class="pg-sh">NAVIGATION</div>${gems ? item('store', 'store', 'STORE', v === 'store' || v === 'game') + item('library', 'library', 'LIBRARY', v === 'library')
       : item('pg-enghub', 'cube', 'ENGINE HUB', v === 'enghub') + item('pg-projects', 'folder', 'PROJECTS', v === 'projects')}
     <div class="pg-sl"></div><div class="pg-sh">${gems ? 'SUB CATEGORIES' : 'DEVELOPMENT TOOLS'}</div>
     ${gems ? item('pg-settings', 'settings', 'SETTINGS', v === 'settings') + item('pg-tools', 'tools', 'TOOLS', v === 'tools')
       : `<a class="pg-ni" href="#" data-act="editor">${svg('tools')}<span>VOXEL EDITOR</span></a><a class="pg-ni" href="#" data-act="assets">${svg('cube')}<span>ASSET MANAGER</span></a><a class="pg-ni" href="engine/" data-act="docs">${svg('doc')}<span>DOCUMENTATION</span></a>`}
-    <div class="pg-sfoot"><div class="pg-opw"><button type="button" class="pg-op${v === 'profile' ? ' on' : ''}" id="pgOp">${svg('user')}<span>PROFILE: <b id="pgOpName">GUEST</b></span><i class="pg-opc">▴</i></button>
+` + sideFoot(v);
+  sideWire(s); }
+function sideFoot(v) { return `    <div class="pg-sfoot"><div class="pg-opw"><button type="button" class="pg-op${v === 'profile' ? ' on' : ''}" id="pgOp">${svg('user')}<span>PROFILE: <b id="pgOpName">GUEST</b></span><i class="pg-opc">▴</i></button>
       <div class="pg-opm" id="pgOpm" hidden><a href="#pg-profile">${svg('user')}<span>VIEW PROFILE</span></a><button type="button" data-op="switch">${svg('community')}<span>CHANGE ACCOUNT</span></button>
-        <a href="#account">${svg('settings')}<span>ACCOUNT SETTINGS</span></a><a href="#pg-settings" data-op="privacy">${svg('shield')}<span>PRIVACY & SECURITY</span></a><a href="#friends">${svg('community')}<span>FRIENDS</span></a><a href="#downloads">${svg('dl')}<span>DOWNLOADS</span></a></div></div><div class="pg-sl"></div>
+        <a href="#account">${svg('settings')}<span>ACCOUNT SETTINGS</span></a><a href="#pg-settings" data-op="privacy">${svg('shield')}<span>PRIVACY & SECURITY</span></a><a href="#downloads">${svg('dl')}<span>DOWNLOADS</span></a></div></div><div class="pg-sl"></div>
       <div class="pg-stor" id="pgStor">STORAGE: —</div>
       <div class="pg-pc">${isApp ? `<button type="button" class="on" data-pc="pc">PC</button><button type="button" data-pc="console">CONSOLE</button>` : `<button type="button" class="on">WEB</button><a href="#download">GET THE APP</a>`}</div>
-      <button type="button" class="pg-out" id="pgOut">${svg('logout')}<span>LOGOUT</span></button></div>`;
+      <button type="button" class="pg-out" id="pgOut">${svg('logout')}<span>LOGOUT</span></button></div>`; }
+function sideWire(s) {
   s.querySelector('#pgOut').onclick = logout;
   const opb = s.querySelector('#pgOp'), opm = s.querySelector('#pgOpm');
   opb.onclick = e => { e.stopPropagation(); opm.hidden = !opm.hidden; if (!opm.hidden) setTimeout(() => document.addEventListener('click', () => { opm.hidden = true; }, { once: true }), 0); };
@@ -117,8 +131,7 @@ function route() {
   if (viewOf() === 'pg-library' || location.hash === '#pg-library') { location.replace('#library'); return; }
   if (viewOf() === 'soon') { FILTER = 'UPCOMING'; $$('.pg-chip[data-f]').forEach(x => x.classList.toggle('on', x.dataset.f === 'UPCOMING')); location.replace('#store'); return; }
   const v = viewOf(), custom = isCustom(v);
-  if (MODE === 'engine' && !['projects', 'enghub'].includes(v)) { MODE = 'gems'; LS.set('pg-mode', MODE); document.body.classList.remove('pg-eng'); $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
-  if (MODE !== 'engine' && ['projects', 'enghub'].includes(v)) { MODE = 'engine'; LS.set('pg-mode', MODE); document.body.classList.add('pg-eng'); $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
+  const want = modeOfView(v); if (want !== MODE && !(want === 'gems' && ['settings', 'tools', 'profile'].includes(v) && MODE !== 'gems' && false)) modeSet(want);
   document.body.classList.toggle('pg-custom', custom); document.body.dataset.pgv = v;
   drawSide(); if (custom) render(); else { const pv = $('#pgView'); if (pv) pv.innerHTML = ''; }
   if (v !== 'profile') profBack();
@@ -173,7 +186,10 @@ function storeSnaps(pc) { const base = pc.getBoundingClientRect().top - pc.scrol
   for (const c of pc.querySelectorAll('.card:not([hidden])')) set.add(Math.round(c.getBoundingClientRect().top - base));
   return [...set].sort((a, b) => a - b); }
 function fitStore() { const pc = $('#pgCards'); if (!pc || viewOf() !== 'store' || document.body.classList.contains('pg-custom')) return;
-  const mb = $('#pgMore'), bottom = mb && !mb.hidden ? 72 : 34, gap = 22, top = pc.getBoundingClientRect().top + scrollY;
+  // anything the app keeps along the bottom of the window (the downloads strip): «show more» sits above it, the rows above both
+  let foot = 0; const cx = 220 + (innerWidth - 220) / 2; for (const x0 of document.elementsFromPoint(cx, innerHeight - 3)) { let x = x0; while (x && x !== document.body && getComputedStyle(x).position !== 'fixed') x = x.parentElement; if (!x || x === document.body || ['pgMore', 'pgSide', 'pgDeco', 'pgTop'].includes(x.id) || x.closest('#pgMore')) continue; const r = x.getBoundingClientRect(); if (r.height > 0 && r.height < 90) foot = Math.max(foot, innerHeight - r.top); }
+  const mb = $('#pgMore'); if (mb) mb.style.bottom = (foot + 18) + 'px';
+  const bottom = (mb && !mb.hidden ? 66 : 30) + foot, gap = 22, top = pc.getBoundingClientRect().top + scrollY;
   let rows = 4, row = 0; for (rows = 4; rows >= 2; rows--) { row = Math.floor((innerHeight - top - bottom - (rows - 1) * gap) / rows); if (row >= 120) break; } rows = Math.max(2, rows); row = Math.max(110, row);   // a short window: fewer rows, always whole
   pc.style.setProperty('--pg-row', row + 'px'); pc.style.height = (row * rows + gap * (rows - 1)) + 'px'; pc.__row = row + gap;
   const hero = $('#pgHero'), hh = $('#pgFeatH'); if (hero) { const show = FILTER === 'ALL' && !QUERY.trim(); hero.hidden = !show; if (hh) hh.hidden = !show; if (show) { const hr = rows >= 4 ? 2 : 1; hero.style.height = Math.max(110, row * hr + gap * (hr - 1) - ((hh && hh.offsetHeight) || 40) - gap) + 'px'; } } }
@@ -204,6 +220,7 @@ function render() { try { renderInner(); } catch (e) { console.warn('shell page'
 function renderInner() {
   const v = viewOf(), el = $('#pgView'); if (!el) return;
   if (/^soon-\d+$/.test(v)) return renderSoon(el, v);
+  if (v === 'comm') return renderComm(el); if (v === 'servers') return renderServers(el); if (v === 'voice') return renderVoice(el); if (v === 'discover') return renderDiscover(el); if (v === 'commset') return renderCommSet(el);
   if (v === 'library') return renderLibrary(el); if (v === 'settings') return renderSettings(el); if (v === 'tools') return renderTools(el);
   if (v === 'profile') return renderProfile(el); if (v === 'projects') return renderProjects(el); if (v === 'enghub') return renderEngHub(el);
 }
@@ -260,7 +277,7 @@ async function renderSettings(el) {
   if (SETC === 'general') body = grp('APPLICATION STARTUP & BEHAVIOR') + row('RUN PREMIUM GEMS ON SYSTEM STARTUP', tg('startup', S.startup !== false, na)) + row('START IN CONSOLE MODE', tg('consoleBoot', !!S.consoleBoot, na), 'The PC boots straight into the console screen')
     + row('LANGUAGE', `<div class="pg-dd"><button type="button" class="pg-sel pg-ddb" id="pgLang">${LANG === 'ar' ? 'العربية' : 'English'} <span class="pg-car">▾</span></button><div class="pg-ddm" hidden><button type="button" data-lang="ar"${LANG === 'ar' ? ' class="on"' : ''}>العربية</button><button type="button" data-lang="en"${LANG !== 'ar' ? ' class="on"' : ''}>English</button></div></div>`) + row('APPEARANCE', ['dark', 'light'].map(m => `<button type="button" class="pg-seg${(LS.get('pg-look', 'dark')) === m ? ' on' : ''}" data-look="${m}">${m.toUpperCase()}</button>`).join(''), 'Dark or light app') + row('THEME', `<div class="pg-dd"><button type="button" class="pg-sel pg-ddb" id="pgTheme">${{ auto: 'AUTO', none: 'DEFAULT', eid: 'EID', xmas: 'CHRISTMAS', color: 'COLOR PARTY' }[THEME] || 'AUTO'} <span class="pg-car">▾</span></button><div class="pg-ddm" hidden>${[['auto', 'AUTO'], ['none', 'DEFAULT'], ['eid', 'EID'], ['xmas', 'CHRISTMAS'], ['color', 'COLOR PARTY']].map(([k, l]) => `<button type="button" data-theme="${k}"${THEME === k ? ' class="on"' : ''}>${l}</button>`).join('')}</div></div>`, 'AUTO: Eid on its days, Christmas in late December') + grp('NOTIFICATIONS & OVERLAY') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + row('GAME UPDATE ALERTS', '<span class="pg-sel">' + svg('bell') + 'IN THE BELL</span>');
   if (SETC === 'video') body = grp('WINDOW') + row('FULL SCREEN', `<button type="button" class="pg-btnd" data-a="fs"${na ? ' disabled' : ''}>${svg('expand')}TOGGLE</button>`, 'F11 also switches it') + grp('GRAPHICS') + row('GAME GRAPHICS', '<span class="pg-sel">IN EACH GAME\'S OWN SETTINGS</span>');
-  if (SETC === 'audio') body = grp('OUTPUT') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + grp('SQUAD COMMS') + row('VOICE ROOMS & FRIENDS', '<a class="pg-btnd" href="#friends">' + svg('community') + 'OPEN COMMUNITY</a>');
+  if (SETC === 'audio') body = grp('OUTPUT') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) ;
   if (SETC === 'input') body = grp('CONTROLLER') + row('USE THE CONTROLLER IN THE APP', tg('consolePad', S.consolePad !== false, na)) + row('BUTTON GLYPHS', ['auto', 'xbox', 'ps'].map(g => `<button type="button" class="pg-seg${(S.glyphs || 'auto') === g ? ' on' : ''}" data-gl="${g}"${na ? ' disabled' : ''}>${g.toUpperCase()}</button>`).join(''));
   if (SETC === 'net') body = grp('DOWNLOADS & STORAGE MANAGEMENT') + row('LIMIT DOWNLOAD BANDWIDTH', `${tg('limitOn', (S.limit || 0) > 0, na)}<span class="pg-lim">${S.limit ? Math.round(S.limit / 1048576) + ' MB/S' : 'UNLIMITED'}</span><input type="range" min="1" max="100" value="${S.limit ? Math.round(S.limit / 1048576) : 100}" id="pgLim"${na || !S.limit ? ' disabled' : ''}>`)
     + row('GAMES FOLDER', `<span class="pg-path">C:\\Program Files\\Premium Games\\GAMES</span>`) + row('STORAGE AVAILABLE', `<span class="pg-sel">${FREE ? gb(FREE) : '—'}</span>`);
@@ -285,7 +302,7 @@ async function renderSettings(el) {
 }
 // ---- tools: the store's other places
 function renderTools(el) {
-  const t = [['friends', 'community', 'COMMUNITY', 'Friends, messages, groups and voice rooms'], ['market', 'market', 'MARKET', 'Buy and sell items'], ['workshop', 'tools', 'WORKSHOP', 'Worlds and mods made by players'],
+  const t = [['market', 'market', 'MARKET', 'Buy and sell items'], ['workshop', 'tools', 'WORKSHOP', 'Worlds and mods made by players'],
     ['downloads', 'dl', 'DOWNLOADS', 'What is downloading and installing'], ['plus', 'star', 'PREMIUM PLUS', 'The subscription'], ['coins', 'coin', 'PG COINS', 'Your coins and orders'],
     isApp ? ['@shots', 'shot', 'SCREENSHOTS', 'The pictures you took in games'] : ['download', 'dl', 'GET THE APP', 'Premium Gems for Windows'], ['studio', 'chart', 'STUDIO DASHBOARD', 'For the studio']];
   const hasStudio = [...$$('a[data-v="studio"]')].some(a => !a.hidden);
@@ -353,6 +370,223 @@ async function renderEngHub(el) {
   const act = (sel, k, f) => el.querySelectorAll(sel).forEach(b => b.onclick = async () => { try { await f(b.dataset[k]); } catch (er) { alert(er && er.message || er); } render(); });
   act('[data-l]', 'l', v => P.engine.launch(v)); act('[data-f]', 'f', v => P.engine.showFolder(v)); act('[data-u]', 'u', v => confirm('UNINSTALL v' + v + '?') && P.engine.uninstall(v)); act('[data-i]', 'i', v => P.engine.install(v));
 }
+
+/* ------------------------------------------------------------------ Premium Community ------------------------------------------------------------------ */
+// Friends, servers (text and voice channels, like Discord), direct messages and groups, voice calls with screen share, Discover.
+// Reached only from its tab on the top bar. Friends, messages and calls come from social.js / rtc.js (the same data, the same
+// Firestore); the servers are servers/<sid> (+ /ch/<channel>/msgs) and invites/<code>.
+const SOC = () => window.__social && window.__social.api ? window.__social : null;
+const CM = { servers: {}, pub: [], pubAt: 0, sid: LS.get('pg-sid', ''), cid: '', msgs: [], un: {}, uid: '', q: '', lim: 60 };
+const online = id => { const S = SOC(); if (!S) return false; const t = S.api.tsOf((S.pres[id] || {}).at); return t && Date.now() - t < 3 * 60000; };
+const fname = (id, f) => { const S = SOC(); const p = S && S.prof[id] || {}; return p.name || (f && f.username) || 'player'; };
+function cmOff(k) { if (CM.un[k]) { try { CM.un[k](); } catch (e) {} delete CM.un[k]; } }
+function cmStart() {   // my servers (live), for whoever is signed in
+  const S = SOC(); if (!S) return; const u = S.api.uid(); if (u === CM.uid) return; Object.keys(CM.un).forEach(cmOff); CM.uid = u; CM.servers = {};
+  if (!u) return; const { F, fs } = S.api;
+  CM.un.sv = F.onSnapshot(F.query(F.collection(fs, 'servers'), F.where('members', 'array-contains', u)), sn => { const nx = {}; sn.forEach(d => nx[d.id] = d.data()); CM.servers = nx; cmRedraw(); }, e => console.warn('servers', e));
+}
+async function cmPublic(force) { const S = SOC(); if (!S || (!force && Date.now() - CM.pubAt < 60000)) return; const { F, fs } = S.api; CM.pubAt = Date.now();
+  try { const sn = await F.getDocs(F.query(F.collection(fs, 'servers'), F.where('public', '==', true), F.limit(60))); CM.pub = []; sn.forEach(d => CM.pub.push({ id: d.id, ...d.data() })); } catch (e) { console.warn('discover', e); }
+  cmRedraw(); }
+let cmT = 0; function cmRedraw() { if (cmT) return; cmT = setTimeout(() => { cmT = 0; const v = viewOf(); if (!['comm', 'servers', 'voice', 'discover'].includes(v)) return; const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.closest('#pgView'); if (v === 'servers') { if (typing || (CM.sidDrawn === CM.sid && CM.idsDrawn === Object.keys(CM.servers).join())) { drawServerParts(); return; } } else if (typing || $('#pgRcpt')) return; render(); }, 80); }
+function cmWire() { let n = 0; const t = setInterval(() => { const S = SOC(); if (!S && ++n < 240) return; clearInterval(t); if (!S) return;
+  S.subs.add(() => { cmStart(); cmRedraw(); }); S.api.RTC.addListener(() => cmRedraw()); cmStart(); cmRedraw(); setInterval(cmStart, 2000);
+  setInterval(() => { const lv = $$('[data-lv]'); if (!lv.length || !S.api.RTC.cur) return; const L = S.api.RTC.levels ? S.api.RTC.levels() : {}; for (const el of lv) { const id = el.dataset.lv; el.classList.toggle('talk', (L[id] || 0) > .06); }
+    const w = $('#cmWave'); if (w) { const me = L[S.api.uid()] || 0; w.querySelectorAll('i').forEach((b, i) => { b.style.height = Math.max(8, Math.min(100, (me * 260) * (.4 + Math.abs(Math.sin(Date.now() / 140 + i)) * .8))) + '%'; }); } }, 110); }, 250); }
+const cmHead = (a, b, right = '') => `<div class="pg-head"><h1>${svg('compass')} ${a} <i>// ${b}</i></h1>${right}${corner}</div>`;
+function cmChips(on) { const S = SOC(), n = S ? Object.values(S.friends).filter(f => f.status === 'ok').length : 0;
+  return `<div class="pg-bar"><div class="pg-chips">${[['comm', `FRIENDS (${n})`], ['servers', 'SERVERS'], ['friends', 'CHATS'], ['voice', 'CALLS'], ['groups', 'GROUPS']].map(([k, l]) => `<a class="pg-chip${on === k ? ' on' : ''}" href="#${k === 'friends' || k === 'groups' ? 'friends' : 'pg-' + k}" data-cg="${k}">${l}</a>`).join('')}</div>
+    <label class="pg-search">${svg('search')}<input id="cmQ" type="search" placeholder="SEARCH COMMUNITY..." value="${esc(CM.q)}" autocomplete="off"></label></div>`; }
+function cmChipWire(el) { const q = el.querySelector('#cmQ'); if (q) q.oninput = () => { CM.q = q.value; const p = q.selectionStart; render(); const n = $('#cmQ'); if (n) { n.focus(); n.setSelectionRange(p, p); } };
+  el.querySelectorAll('[data-cg="groups"]').forEach(a => a.addEventListener('click', () => setTimeout(() => { const b = document.querySelector('#social .sc-tabs [data-t="chats"]'); if (b) b.click(); }, 50))); }
+// the call panel (friends page and Voice & Calls): who is in it, who is talking, my microphone, mute / share / leave, the shared screen
+function callPanel(big) {
+  const S = SOC(), R = S && S.api.RTC, cur = R && R.cur; if (!S) return '<div class="pg-panel cm-call"><p class="pg-empty">LOADING…</p></div>';
+  const live = R.groupCalls ? Object.entries(R.groupCalls()) : [];
+  if (!cur || !cur.data) return `<div class="pg-panel cm-call"><h2 class="cm-ct">COMMUNITY HUB <i>// PREMIUM COMMUNITY</i></h2><p class="cm-cs">NO ACTIVE CALL</p>
+    <p class="pg-empty">CALL A FRIEND, OR JOIN A VOICE ROOM OF A GROUP OR A SERVER.</p>${live.length ? `<div class="cm-rooms">${live.map(([g, c]) => `<button type="button" class="pg-btnd" data-join="${esc(c.id)}">${svg('speaker')}${esc(roomName(c.data))} · ${(c.data.in || []).length}</button>`).join('')}</div>` : ''}</div>`;
+  const d = cur.data, names = d.names || {}, me = S.api.uid(), sc = cur.screens || {}, scr = Object.keys(sc);
+  const ppl = (d.in || []).map(id => `<div class="cm-pp" data-lv="${esc(id)}">${S.api.av(names[id] || (id === me ? S.api.myName() : '?'))}<i class="cm-on"></i><span>${esc(id === me ? (S.api.myName() || 'YOU') : names[id] || '')}</span></div>`).join('');
+  const shareOn = !!cur.screen;
+  return `<div class="pg-panel cm-call${big ? ' big' : ''}"><h2 class="cm-ct">${esc(roomName(d))}</h2><p class="cm-cs">ACTIVE CALL // ${(d.in || []).length} PARTICIPANT${(d.in || []).length === 1 ? '' : 'S'}${R.connState && R.connState() ? ' // ' + esc(R.connState()) : ''}</p>
+    <div class="cm-cbody"><div class="cm-cl"><div class="cm-pps">${ppl}</div><div class="cm-mic"><button type="button" class="cm-micb${cur.muted ? ' off' : ''}" data-ca="mute">${svg(cur.muted ? 'micoff' : 'mic')}</button><div class="cm-wave" id="cmWave">${'<i></i>'.repeat(28)}</div></div></div>
+      <div class="cm-scr">${scr.length ? `<video id="cmVid" autoplay playsinline muted></video><span class="cm-live">● LIVE</span><b>${esc(names[scr[0]] || '')}</b>` : shareOn ? `<video id="cmVid" autoplay playsinline muted></video><span class="cm-live">● LIVE</span><b>YOUR SCREEN</b>` : `<div class="cm-noscr">${svg('screen')}<span>NO SCREEN SHARED</span></div>`}</div></div>
+    <div class="cm-cb"><button type="button" class="pg-btnw" data-ca="mute">${svg(cur.muted ? 'mic' : 'micoff')}${cur.muted ? 'UNMUTE' : 'MUTE'}</button><button type="button" class="pg-btnd" data-ca="share">${svg('screen')}${shareOn ? 'STOP SHARING' : 'SHARE SCREEN'}</button><button type="button" class="pg-btnd" data-ca="deaf">${svg('speaker')}${cur.deaf ? 'UNDEAFEN' : 'DEAFEN'}</button><button type="button" class="pg-btnd cm-red" data-ca="leave">${svg('hangup')}DISCONNECT</button></div></div>`;
+}
+function roomName(d) { const S = SOC(); if (!d) return ''; if (d.kind === 'server') { const [sid, cid] = String(d.group || '').split('/'), sv = CM.servers[sid] || {}; const ch = (sv.channels || []).find(c => c.id === cid); return (sv.name || 'SERVER').toUpperCase() + ' // ' + ((ch && ch.name) || 'VOICE').toUpperCase(); }
+  if (d.kind === 'group') return ((S && S.groups[d.group] || {}).name || 'GROUP').toUpperCase() + ' // VOICE ROOM'; if (d.kind === 'remote') return 'REMOTE PLAY'; return 'VOICE CALL'; }
+function callWire(el) { const S = SOC(); if (!S) return; const R = S.api.RTC, cur = R.cur;
+  el.querySelectorAll('[data-join]').forEach(b => b.onclick = () => R.join(b.dataset.join));
+  el.querySelectorAll('[data-ca]').forEach(b => b.onclick = async () => { const a = b.dataset.ca; if (a === 'mute') R.mute(); else if (a === 'deaf') R.deafen(); else if (a === 'leave') R.leave(); else if (a === 'share') { if (R.cur && R.cur.screen) R.stopShare(); else await shareScreen(); } render(); });
+  const v = el.querySelector('#cmVid'); if (v && cur) { const sc = cur.screens || {}, k = Object.keys(sc)[0]; const st = k ? sc[k] : cur.screen; if (st && v.srcObject !== st) { v.srcObject = st; v.play().catch(() => {}); } v.onclick = () => { try { v.requestFullscreen(); } catch (e) {} }; } }
+// pick what to share (in the app: screens and windows, like Discord), then share it
+async function shareScreen() { const S = SOC(); if (!S) return;
+  if (isApp && P.screenSources) { let l = []; try { l = await P.screenSources(); } catch (e) {} if (!l.length) return S.api.RTC.share();
+    const id = await new Promise(res => { const w = document.createElement('div'); w.id = 'pgRcpt';
+      w.innerHTML = `<div class="pg-rc cm-pick"><div class="pg-rch">${svg('screen')}<span><b>SHARE YOUR SCREEN</b><small>اختر الشاشة أو النافذة</small></span></div><div class="cm-srcs">${l.map(x => `<button type="button" data-src="${esc(x.id)}">${x.thumb ? `<img src="${x.thumb}" alt="">` : '<i></i>'}<span>${x.screen ? '🖥 ' : ''}${esc(x.name)}</span></button>`).join('')}</div><div class="pg-rcb"><button type="button" class="pg-btnd" data-x>CANCEL</button></div></div>`;
+      document.body.appendChild(w); w.querySelector('[data-x]').onclick = () => { w.remove(); res(null); }; w.querySelectorAll('[data-src]').forEach(b => b.onclick = () => { w.remove(); res(b.dataset.src); }); });
+    if (!id) return; await P.shareSource(id); }
+  await S.api.RTC.share(); }
+// ---- friends (the community's home)
+function renderComm(el) {
+  const S = SOC(); if (!S) { el.innerHTML = cmHead('OPERATIONAL HUB', 'PREMIUM COMMUNITY') + '<p class="pg-empty">LOADING…</p>'; return; }
+  if (!signedIn()) { el.innerHTML = cmHead('OPERATIONAL HUB', 'PREMIUM COMMUNITY') + `<div class="pg-note big">SIGN IN TO USE PREMIUM COMMUNITY. <a href="#" id="cmSi">SIGN IN</a></div>`; el.querySelector('#cmSi').onclick = e => { e.preventDefault(); const b = $('#signIn'); if (b) b.click(); }; return; }
+  const q = CM.q.trim().toLowerCase(), all = Object.entries(S.friends);
+  const ok = all.filter(([id, f]) => f.status === 'ok' && (!q || (f.username || '').includes(q) || fname(id, f).toLowerCase().includes(q))).sort((a, b) => (online(b[0]) - online(a[0])) || (a[1].username || '').localeCompare(b[1].username || ''));
+  const inc = all.filter(([, f]) => f.status === 'in'), out = all.filter(([, f]) => f.status === 'out');
+  const act = id => { const p = S.pres[id] || {}, R = S.api.RTC, inCall = R.cur && (R.cur.data.in || []).includes(id); if (!online(id)) return ['OFFLINE', '', '']; if (inCall) return ['ONLINE', 'IN YOUR CALL', `<span class="cm-tag b">${svg('mic')}VOICE ACTIVE</span>`];
+    if (p.game) return ['ONLINE', 'PLAYING ' + String(p.game).toUpperCase(), `<span class="cm-tag g">${svg('library')}IN-GAME</span>`]; return ['ONLINE', '', '']; };
+  const card = ([id, f]) => { const [st, what, tag] = act(id); return `<div class="cm-fr"><div class="cm-av">${S.api.av(f.username)}<i class="${st === 'ONLINE' ? 'on' : ''}"></i></div><div class="cm-ft"><b>${esc(fname(id, f))}</b><small>@${esc(f.username || '')}</small><span class="cm-st ${st === 'ONLINE' ? 'on' : ''}"><i></i>${st}${what ? ' // ' + esc(what) : ''}</span>${tag}</div>
+    <div class="cm-fb"><button type="button" class="pg-btnd" data-fa="chat" data-id="${esc(id)}">${svg('chat')}CHAT</button><button type="button" class="pg-btnd" data-fa="call" data-id="${esc(id)}">${svg('phone')}CALL</button><button type="button" class="pg-btnd cm-more" data-fa="more" data-id="${esc(id)}">⋯</button></div></div>`; };
+  const svs = Object.entries(CM.servers).concat(CM.pub.filter(p => !CM.servers[p.id]).map(p => [p.id, p])).slice(0, 6);
+  el.innerHTML = cmHead('OPERATIONAL HUB', 'PREMIUM COMMUNITY') + cmChips('comm') + `<div class="cm-grid">
+    <div class="cm-left"><div class="pg-sub">ROSTER <i>// FRIENDS</i></div>
+      <div class="cm-add"><input id="cmAdd" placeholder="ADD A FRIEND BY USERNAME" autocomplete="off"><button type="button" class="pg-btnw" id="cmAddB">${svg('plus')}ADD FRIEND</button></div>
+      ${inc.length ? `<div class="cm-req"><small>FRIEND REQUESTS</small>${inc.map(([id, f]) => `<div class="cm-rq">${S.api.av(f.username)}<b>@${esc(f.username)}</b><button type="button" class="pg-btnw" data-fa="accept" data-id="${esc(id)}">ACCEPT</button><button type="button" class="pg-btnd" data-fa="remove" data-id="${esc(id)}">DECLINE</button></div>`).join('')}</div>` : ''}
+      <div class="cm-list">${ok.map(card).join('') || '<p class="pg-empty">NO FRIENDS YET. ADD ONE BY THEIR USERNAME.</p>'}</div>
+      ${out.length ? `<div class="cm-req"><small>PENDING</small>${out.map(([id, f]) => `<div class="cm-rq">${S.api.av(f.username)}<b>@${esc(f.username)}</b><button type="button" class="pg-btnd" data-fa="remove" data-id="${esc(id)}">CANCEL</button></div>`).join('')}</div>` : ''}</div>
+    <div class="cm-right"><div class="pg-sub">ACTIVE COMMUNICATIONS</div>${callPanel()}
+      <div class="pg-sub">FEATURED SERVERS</div><div class="cm-svs">${svs.map(([id, sv]) => `<a class="cm-sv" href="#pg-servers" data-sv="${esc(id)}">${svIcon(sv)}<span><b>${esc(sv.name)}</b><small>${esc(sv.desc || ((sv.members || []).length + ' MEMBERS'))}</small></span></a>`).join('') || '<p class="pg-empty">NO SERVERS YET. <a href="#pg-servers">CREATE ONE</a> OR <a href="#pg-discover">DISCOVER</a>.</p>'}</div></div></div>`;
+  cmChipWire(el); callWire(el);
+  const add = el.querySelector('#cmAdd'); el.querySelector('#cmAddB').onclick = () => S.api.addFriend(add.value).then(() => { add.value = ''; }); add.onkeydown = e => { if (e.key === 'Enter') el.querySelector('#cmAddB').click(); };
+  el.querySelectorAll('[data-fa]').forEach(b => b.onclick = () => { const a = b.dataset.fa; if (a === 'chat') { location.hash = 'friends'; setTimeout(() => S.api.friendAct(b.dataset.id, 'chat'), 60); } else S.api.friendAct(b.dataset.id, a, b); });
+  el.querySelectorAll('[data-sv]').forEach(a => a.addEventListener('click', () => { CM.sid = a.dataset.sv; LS.set('pg-sid', CM.sid); CM.cid = ''; }));
+  cmPublic();
+}
+const svIcon = sv => `<span class="cm-sicon" style="--c:${esc((sv && sv.color) || '#3fd46a')}">${esc(String((sv && sv.name) || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span>`;
+// ---- servers: the rail of my servers, the channels, the channel (messages, or the voice room), the members
+function renderServers(el) {
+  const S = SOC(); if (!S || !signedIn()) { el.innerHTML = cmHead('SERVERS', 'PREMIUM COMMUNITY') + `<p class="pg-empty">${S ? 'SIGN IN TO USE SERVERS.' : 'LOADING…'}</p>`; return; }
+  const ids = Object.keys(CM.servers); if (!CM.servers[CM.sid]) { CM.sid = ids[0] || ''; CM.cid = ''; }
+  const sv = CM.servers[CM.sid];
+  el.innerHTML = cmHead('SERVERS', sv ? esc(sv.name.toUpperCase()) : 'PREMIUM COMMUNITY') + `<div class="cm-srv">
+    <div class="cm-rail">${ids.map(id => `<button type="button" class="cm-ri${id === CM.sid ? ' on' : ''}" data-s="${esc(id)}" title="${esc(CM.servers[id].name)}">${svIcon(CM.servers[id])}</button>`).join('')}
+      <button type="button" class="cm-ri cm-new" data-new title="CREATE A SERVER">${svg('plus')}</button><button type="button" class="cm-ri cm-new" data-joinc title="JOIN WITH AN INVITE">${svg('link')}</button><a class="cm-ri cm-new" href="#pg-discover" title="DISCOVER">${svg('compass')}</a></div>
+    ${sv ? `<div class="cm-chs" id="cmChs"></div><div class="cm-main" id="cmMain"></div><div class="cm-mem" id="cmMem"></div>` : `<div class="cm-empty"><h2>NO SERVERS YET</h2><p class="pg-empty">CREATE YOUR OWN SERVER WITH TEXT AND VOICE CHANNELS, OR JOIN ONE.</p><div class="cm-eb"><button type="button" class="pg-btnw" data-new>${svg('plus')}CREATE A SERVER</button><button type="button" class="pg-btnd" data-joinc>${svg('link')}JOIN WITH AN INVITE</button><a class="pg-btnd" href="#pg-discover">${svg('compass')}DISCOVER</a></div></div>`}</div>`;
+  el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { CM.sid = b.dataset.s; LS.set('pg-sid', CM.sid); CM.cid = ''; render(); });
+  el.querySelectorAll('[data-new]').forEach(b => b.onclick = () => serverDialog());
+  el.querySelectorAll('[data-joinc]').forEach(b => b.onclick = () => joinDialog());
+  CM.sidDrawn = sv ? CM.sid : ''; CM.idsDrawn = ids.join(); if (sv) drawServerParts(true);
+}
+function drawServerParts(full) {
+  const S = SOC(), sv = CM.servers[CM.sid]; if (!S || !sv) return; const me = S.api.uid(), owner = sv.owner === me, R = S.api.RTC;
+  const chs = sv.channels || []; if (!chs.find(c => c.id === CM.cid && c.kind === 'text') && !chs.find(c => c.id === CM.cid)) CM.cid = (chs.find(c => c.kind === 'text') || chs[0] || {}).id || '';
+  const live = R.groupCalls ? R.groupCalls() : {};
+  const C = $('#cmChs'); if (C) C.innerHTML = `<div class="cm-sh"><b>${esc(sv.name)}</b>${owner ? `<button type="button" class="cm-ib" data-sset title="SERVER SETTINGS">${svg('settings')}</button>` : ''}</div>
+    <button type="button" class="pg-btnd cm-inv" data-inv>${svg('link')}INVITE PEOPLE</button>
+    <div class="cm-cg">TEXT CHANNELS</div>${chs.filter(c => c.kind === 'text').map(c => `<button type="button" class="cm-ch${c.id === CM.cid ? ' on' : ''}" data-c="${esc(c.id)}">${svg('hash')}<span>${esc(c.name)}</span></button>`).join('')}
+    <div class="cm-cg">VOICE CHANNELS</div>${chs.filter(c => c.kind === 'voice').map(c => { const lv = live[CM.sid + '/' + c.id], inn = lv ? (lv.data.in || []) : [];
+      return `<button type="button" class="cm-ch${c.id === CM.cid ? ' on' : ''}" data-c="${esc(c.id)}">${svg('speaker')}<span>${esc(c.name)}</span>${inn.length ? `<i class="cm-n">${inn.length}</i>` : ''}</button>${inn.map(u => `<div class="cm-vin" data-lv="${esc(u)}">${S.api.av((lv.data.names || {})[u] || '?')}<span>${esc((lv.data.names || {})[u] || '')}</span></div>`).join('')}`; }).join('')}
+    ${owner ? '' : `<button type="button" class="cm-leave" data-lsv>${svg('logout')}LEAVE SERVER</button>`}`;
+  const M = $('#cmMem'); if (M) { const ms = sv.members || [], nm = sv.names || {}; M.innerHTML = `<div class="cm-cg">MEMBERS — ${ms.length}</div>${ms.map(u => `<div class="cm-mm">${S.api.av(nm[u] || '?')}<span>${esc(nm[u] || 'player')}</span>${u === sv.owner ? `<i title="OWNER">${svg('crown')}</i>` : ''}</div>`).join('')}`; }
+  const ch = chs.find(c => c.id === CM.cid), main = $('#cmMain');
+  if (main && ch && (full || main.dataset.c !== CM.sid + '/' + CM.cid)) { main.dataset.c = CM.sid + '/' + CM.cid;
+    if (ch.kind === 'voice') { const lv = live[CM.sid + '/' + ch.id], inThis = R.cur && R.cur.data && R.cur.data.group === CM.sid + '/' + ch.id;
+      main.innerHTML = `<div class="cm-mh">${svg('speaker')}<b>${esc(ch.name)}</b></div><div class="cm-vroom">${inThis ? callPanel(true) : `<div class="cm-vjoin"><h2>${esc(ch.name.toUpperCase())}</h2><p class="pg-empty">${lv ? (lv.data.in || []).length + ' IN THE ROOM' : 'NOBODY IS HERE YET'}</p><button type="button" class="pg-btnw big" data-vj>${svg('mic')}JOIN VOICE</button></div>`}</div>`;
+      const vj = main.querySelector('[data-vj]'); if (vj) vj.onclick = () => voiceJoin(ch); callWire(main); unwatchMsgs(); }
+    else { main.innerHTML = `<div class="cm-mh">${svg('hash')}<b>${esc(ch.name)}</b></div><div class="cm-msgs" id="cmMsgs"><p class="pg-empty">LOADING…</p></div><div class="cm-rep" id="cmRep" hidden></div>
+      <div class="cm-comp"><textarea id="cmText" rows="1" maxlength="1000" placeholder="MESSAGE #${esc(ch.name.toUpperCase())}"></textarea><button type="button" class="cm-ib" data-emo title="EMOJI">😀</button><button type="button" class="pg-btnw" data-send>SEND</button></div>`;
+      const ta = main.querySelector('#cmText'); ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMsg(); } else if (e.key === 'Escape') { CM.reply = null; CM.edit = null; drawRep(); ta.value = ''; } };
+      ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
+      main.querySelector('[data-send]').onclick = sendMsg; main.querySelector('[data-emo]').onclick = e => emojiPick(e.currentTarget, x => { ta.value += x; ta.focus(); });
+      watchMsgs(); } }
+  else if (main && ch && ch.kind === 'voice') { const vr = main.querySelector('.cm-vroom'); const inThis = R.cur && R.cur.data && R.cur.data.group === CM.sid + '/' + ch.id; if (vr && (inThis !== !!vr.querySelector('.cm-call'))) { main.dataset.c = ''; drawServerParts(); return; } if (vr && inThis) { vr.innerHTML = callPanel(true); callWire(vr); } }
+  const root = $('#pgView');
+  root.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CM.cid = b.dataset.c; drawServerParts(); });
+  const ss = root.querySelector('[data-sset]'); if (ss) ss.onclick = () => serverDialog(CM.sid);
+  const inv = root.querySelector('[data-inv]'); if (inv) inv.onclick = () => inviteDialog(CM.sid);
+  const ls = root.querySelector('[data-lsv]'); if (ls) ls.onclick = async () => { if (!confirm('LEAVE ' + sv.name + '?')) return; const { F, fs } = S.api; try { await F.updateDoc(F.doc(fs, 'servers', CM.sid), { members: sv.members.filter(x => x !== me) }); } catch (e) { S.api.toast('ما قدرنا'); } };
+  setTimeout(langApply, 0);
+}
+async function voiceJoin(ch) { const S = SOC(), R = S.api.RTC, sv = CM.servers[CM.sid], g = CM.sid + '/' + ch.id; const live = (R.groupCalls ? R.groupCalls() : {})[g];
+  if (R.cur && R.cur.data && R.cur.data.group === g) return; if (live) await R.join(live.id); else await R.start('server', sv.members.filter(m => m !== S.api.uid()), sv.names || {}, { group: g }); drawServerParts(true); }
+function unwatchMsgs() { cmOff('m'); }
+function watchMsgs() { const S = SOC(); const { F, fs } = S.api, key = CM.sid + '/' + CM.cid; if (CM.mkey === key && CM.un.m) { drawMsgs(); return; } CM.mkey = key; CM.msgs = []; CM.lim = 60;
+  cmOff('m'); CM.un.m = F.onSnapshot(F.query(F.collection(fs, 'servers', CM.sid, 'ch', CM.cid, 'msgs'), F.orderBy('at', 'desc'), F.limit(CM.lim)), sn => { const a = []; sn.forEach(d => a.push({ id: d.id, pend: d.metadata.hasPendingWrites, ...d.data() })); a.reverse(); if (CM.mkey === key) { CM.msgs = a; drawMsgs(); } }, e => { const b = $('#cmMsgs'); if (b) b.innerHTML = '<p class="pg-empty">COULD NOT LOAD THE MESSAGES.</p>'; console.warn(e); }); }
+function drawMsgs() { const S = SOC(), box = $('#cmMsgs'); if (!box || !S) return; const me = S.api.uid(), sv = CM.servers[CM.sid] || {}, atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  let prev = null; box.innerHTML = CM.msgs.map(m => { const t = S.api.tsOf(m.at) || Date.now(), same = prev && prev.from === m.from && t - (S.api.tsOf(prev.at) || t) < 5 * 60000; prev = m;
+    const rx = m.rx || {}, rxs = Object.entries(rx).filter(([, u]) => u && u.length);
+    const txt = esc(m.text || '').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/@([a-z0-9_.]{3,20})/gi, '<span class="cm-at">@$1</span>');
+    return `<div class="cm-m${same ? ' same' : ''}${m.pend ? ' pend' : ''}" data-m="${esc(m.id)}">${same ? '<span class="cm-mav"></span>' : `<span class="cm-mav">${S.api.av(m.name || '?')}</span>`}<div class="cm-mb">${same ? '' : `<div class="cm-mh2"><b>${esc(m.name || 'player')}</b>${m.from === sv.owner ? `<i>${svg('crown')}</i>` : ''}<small>${new Date(t).toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })}</small></div>`}
+      ${m.reply ? `<div class="cm-q"><b>@${esc(m.reply.name || '')}</b> ${esc(String(m.reply.text || '').slice(0, 120))}</div>` : ''}<div class="cm-tx">${txt}${m.edited ? ' <small>(edited)</small>' : ''}</div>
+      ${rxs.length ? `<div class="cm-rx">${rxs.map(([e, u]) => `<button type="button" class="${u.includes(me) ? 'on' : ''}" data-rx="${esc(e)}">${esc(e)} ${u.length}</button>`).join('')}</div>` : ''}</div>
+      <div class="cm-ma"><button type="button" data-ma="react" title="REACT">😀</button><button type="button" data-ma="reply" title="REPLY">↩</button>${m.from === me ? '<button type="button" data-ma="edit" title="EDIT">✎</button>' : ''}${m.from === me || sv.owner === me ? '<button type="button" data-ma="del" title="DELETE">🗑</button>' : ''}</div></div>`; }).join('') || `<div class="cm-welcome"><h2>WELCOME TO #${esc(((sv.channels || []).find(c => c.id === CM.cid) || {}).name || '')}</h2><p class="pg-empty">THIS IS THE START OF THE CHANNEL.</p></div>`;
+  if (atEnd || !CM.drawn) box.scrollTop = box.scrollHeight; CM.drawn = true;
+  box.querySelectorAll('[data-m]').forEach(row => { const m = CM.msgs.find(x => x.id === row.dataset.m); if (!m) return;
+    row.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => react(m, b.dataset.rx));
+    row.querySelectorAll('[data-ma]').forEach(b => b.onclick = () => { const a = b.dataset.ma; if (a === 'react') emojiPick(b, e => react(m, e)); else if (a === 'reply') { CM.reply = m; CM.edit = null; drawRep(); $('#cmText').focus(); }
+      else if (a === 'edit') { CM.edit = m; CM.reply = null; const ta = $('#cmText'); ta.value = m.text; ta.focus(); drawRep(); } else if (a === 'del') delMsg(m); }); }); }
+function drawRep() { const el = $('#cmRep'); if (!el) return; const r = CM.edit || CM.reply; el.hidden = !r; if (!r) return; el.innerHTML = `<span>${CM.edit ? '✎ EDITING YOUR MESSAGE' : '↩ REPLYING TO @' + esc(r.name || '')}</span><button type="button">✕</button>`; el.querySelector('button').onclick = () => { if (CM.edit) $('#cmText').value = ''; CM.edit = null; CM.reply = null; drawRep(); }; }
+async function sendMsg() { const S = SOC(), ta = $('#cmText'); if (!S || !ta) return; const text = ta.value.trim().slice(0, 1000); if (!text) return; const { F, fs } = S.api; const col = F.collection(fs, 'servers', CM.sid, 'ch', CM.cid, 'msgs'); ta.value = ''; ta.oninput && ta.oninput();
+  try { if (CM.edit) { const m = CM.edit; CM.edit = null; drawRep(); if (text !== m.text) await F.updateDoc(F.doc(col, m.id), { text, edited: true }); return; }
+    const d = { from: S.api.uid(), name: String(S.api.myName() || '').slice(0, 32), text, kind: 'text', at: F.serverTimestamp() };
+    if (CM.reply) { d.reply = { id: CM.reply.id, from: CM.reply.from, name: String(CM.reply.name || '').slice(0, 32), text: String(CM.reply.text || '').slice(0, 140) }; CM.reply = null; drawRep(); }
+    await F.addDoc(col, d); } catch (e) { S.api.toast('ما انرسلت الرسالة'); ta.value = text; console.warn(e); } }
+async function react(m, e) { const S = SOC(), { F, fs } = S.api, me = S.api.uid(), rx = JSON.parse(JSON.stringify(m.rx || {})); const l = rx[e] || []; rx[e] = l.includes(me) ? l.filter(x => x !== me) : l.concat([me]); if (!rx[e].length) delete rx[e];
+  try { await F.updateDoc(F.doc(fs, 'servers', CM.sid, 'ch', CM.cid, 'msgs', m.id), { rx }); } catch (er) { S.api.toast('ما قدرنا'); } }
+async function delMsg(m) { const S = SOC(), { F, fs } = S.api; if (!confirm('DELETE THIS MESSAGE?')) return; try { await F.deleteDoc(F.doc(fs, 'servers', CM.sid, 'ch', CM.cid, 'msgs', m.id)); } catch (e) { S.api.toast('ما قدرنا'); } }
+function emojiPick(el, cb) { $$('.cm-emo').forEach(x => x.remove()); const E = ['👍', '❤️', '😂', '🔥', '😮', '😢', '🎉', '👏', '💯', '🎮', '🏆', '✅', '😎', '🤔', '🙏', '👋'];
+  const m = document.createElement('div'); m.className = 'cm-emo'; m.innerHTML = E.map(x => `<button type="button">${x}</button>`).join(''); document.body.appendChild(m);
+  const r = el.getBoundingClientRect(); m.style.left = Math.min(innerWidth - 230, r.left) + 'px'; m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px';
+  m.querySelectorAll('button').forEach(b => b.onclick = () => { m.remove(); cb(b.textContent); }); setTimeout(() => addEventListener('pointerdown', function h(ev) { if (!m.contains(ev.target)) { m.remove(); removeEventListener('pointerdown', h); } }), 0); }
+function cmModal(html) { const w = document.createElement('div'); w.id = 'pgRcpt'; w.innerHTML = `<div class="pg-rc cm-modal">${html}</div>`; document.body.appendChild(w); w.onclick = e => { if (e.target === w) w.remove(); }; return w; }
+function serverDialog(sid) { const S = SOC(); if (!S) return; const sv = sid ? CM.servers[sid] : null, { F, fs } = S.api, me = S.api.uid();
+  const chs = sv ? JSON.parse(JSON.stringify(sv.channels || [])) : [{ id: 'general', name: 'general', kind: 'text' }, { id: 'voice', name: 'Voice', kind: 'voice' }];
+  const cols = ['#3fd46a', '#f2b33d', '#18a8ff', '#e0443a', '#a64dff', '#ff2d95', '#e9edf1'];
+  const w = cmModal(`<div class="pg-rch">${svg('globe')}<span><b>${sv ? 'SERVER SETTINGS' : 'CREATE A SERVER'}</b><small>${sv ? 'إعدادات السيرفر' : 'سيرفر جديد بقنوات نصية وصوتية'}</small></span></div>
+    <label class="cm-lab">SERVER NAME<input id="svN" maxlength="40" value="${esc(sv ? sv.name : '')}" placeholder="MY SERVER"></label><label class="cm-lab">DESCRIPTION<input id="svD" maxlength="200" value="${esc(sv ? sv.desc || '' : '')}"></label>
+    <div class="cm-lab">COLOR<div class="cm-cols">${cols.map(c => `<button type="button" data-col="${c}" style="--c:${c}" class="${(sv ? sv.color : cols[0]) === c ? 'on' : ''}"></button>`).join('')}</div></div>
+    <label class="cm-chk"><input type="checkbox" id="svP" ${sv && sv.public ? 'checked' : ''}> PUBLIC: SHOWN IN DISCOVER, ANYONE CAN JOIN</label>
+    <div class="cm-lab">CHANNELS<div id="svCh"></div><div class="cm-addch"><input id="svCn" maxlength="20" placeholder="NEW CHANNEL"><button type="button" class="pg-btnd" data-addc="text">${svg('hash')}TEXT</button><button type="button" class="pg-btnd" data-addc="voice">${svg('speaker')}VOICE</button></div></div>
+    <div class="pg-rcb">${sv ? `<button type="button" class="pg-btnd cm-red" data-del>${svg('trash')}DELETE SERVER</button><span style="flex:1"></span>` : ''}<button type="button" class="pg-btnd" data-x>CANCEL</button><button type="button" class="pg-btnw" data-ok>${sv ? 'SAVE' : 'CREATE'}</button></div>`);
+  let color = sv ? sv.color : cols[0];
+  const drawCh = () => { w.querySelector('#svCh').innerHTML = chs.map((c, i) => `<div class="cm-chr">${svg(c.kind === 'voice' ? 'speaker' : 'hash')}<span>${esc(c.name)}</span><button type="button" data-rmc="${i}">✕</button></div>`).join(''); w.querySelectorAll('[data-rmc]').forEach(b => b.onclick = () => { if (chs.length > 1) { chs.splice(+b.dataset.rmc, 1); drawCh(); } }); };
+  drawCh(); w.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { color = b.dataset.col; w.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('on', x === b)); });
+  w.querySelectorAll('[data-addc]').forEach(b => b.onclick = () => { const n = w.querySelector('#svCn').value.trim().slice(0, 20); if (!n || chs.length >= 50) return; let id = n.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '-').replace(/^-|-$/g, '').slice(0, 16) || 'ch'; while (chs.find(c => c.id === id)) id += Math.floor(Math.random() * 10); chs.push({ id, name: n, kind: b.dataset.addc }); w.querySelector('#svCn').value = ''; drawCh(); });
+  w.querySelector('[data-x]').onclick = () => w.remove();
+  const del = w.querySelector('[data-del]'); if (del) del.onclick = async () => { if (!confirm('DELETE ' + sv.name + ' FOR EVERYONE?')) return; try { await F.deleteDoc(F.doc(fs, 'servers', sid)); w.remove(); CM.sid = ''; render(); } catch (e) { S.api.toast('ما قدرنا'); } };
+  w.querySelector('[data-ok]').onclick = async () => { const name = w.querySelector('#svN').value.trim(); if (name.length < 2) return S.api.toast('اكتب اسم السيرفر'); const desc = w.querySelector('#svD').value.trim(), pub = w.querySelector('#svP').checked;
+    try { if (sv) await F.updateDoc(F.doc(fs, 'servers', sid), { name, desc, color, public: pub, channels: chs });
+      else { const ref = F.doc(F.collection(fs, 'servers')); await F.setDoc(ref, { name, desc, owner: me, members: [me], names: { [me]: String(S.api.myName() || '').slice(0, 32) }, color, public: pub, channels: chs, at: F.serverTimestamp() }); CM.sid = ref.id; LS.set('pg-sid', CM.sid); CM.cid = ''; }
+      w.remove(); if (viewOf() !== 'servers') location.hash = 'pg-servers'; else render(); } catch (e) { S.api.toast('ما قدرنا نحفظ السيرفر'); console.warn(e); } };
+}
+async function inviteDialog(sid) { const S = SOC(), { F, fs } = S.api; const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+  try { await F.setDoc(F.doc(fs, 'invites', code), { sid, by: S.api.uid(), at: F.serverTimestamp() }); } catch (e) { S.api.toast('ما قدرنا نسوي دعوة'); return; }
+  const w = cmModal(`<div class="pg-rch">${svg('link')}<span><b>INVITE PEOPLE</b><small>أرسل الكود لأصحابك: يدخلون فيه من «JOIN WITH AN INVITE»</small></span></div><div class="cm-code"><b>${code.toUpperCase()}</b><button type="button" class="pg-btnw" data-cp>COPY</button></div><div class="pg-rcb"><button type="button" class="pg-btnd" data-x>DONE</button></div>`);
+  w.querySelector('[data-cp]').onclick = e => { try { navigator.clipboard.writeText(code.toUpperCase()); e.currentTarget.textContent = 'COPIED'; } catch (er) {} }; w.querySelector('[data-x]').onclick = () => w.remove(); }
+function joinDialog(pre) { const S = SOC(); const w = cmModal(`<div class="pg-rch">${svg('link')}<span><b>JOIN A SERVER</b><small>اكتب كود الدعوة</small></span></div><label class="cm-lab">INVITE CODE<input id="jc" maxlength="12" value="${esc(pre || '')}" placeholder="ABCD2345"></label><div class="pg-rcb"><button type="button" class="pg-btnd" data-x>CANCEL</button><button type="button" class="pg-btnw" data-ok>JOIN</button></div>`);
+  w.querySelector('[data-x]').onclick = () => w.remove(); w.querySelector('[data-ok]').onclick = async () => { const code = w.querySelector('#jc').value.trim().toLowerCase(); if (code.length < 6) return; const { F, fs } = S.api;
+    try { const iv = await F.getDoc(F.doc(fs, 'invites', code)); if (!iv.exists()) return S.api.toast('الكود غلط أو انتهى'); const sid = iv.data().sid; await joinServer(sid, code); w.remove(); } catch (e) { S.api.toast('ما قدرنا ندخل'); console.warn(e); } }; }
+async function joinServer(sid, via) { const S = SOC(), { F, fs } = S.api, me = S.api.uid(); const d = await F.getDoc(F.doc(fs, 'servers', sid)); if (!d.exists()) return S.api.toast('السيرفر انحذف'); const sv = d.data();
+  if (!(sv.members || []).includes(me)) { const up = { members: (sv.members || []).concat([me]), names: { ...(sv.names || {}), [me]: String(S.api.myName() || '').slice(0, 32) } }; if (via) up.via = via; await F.updateDoc(F.doc(fs, 'servers', sid), up); }
+  CM.sid = sid; LS.set('pg-sid', sid); CM.cid = ''; location.hash = 'pg-servers'; render(); }
+// ---- voice & calls
+function renderVoice(el) { const S = SOC(); if (!S || !signedIn()) { el.innerHTML = cmHead('VOICE & CALLS', 'PREMIUM COMMUNITY') + `<p class="pg-empty">${S ? 'SIGN IN TO CALL.' : 'LOADING…'}</p>`; return; }
+  const R = S.api.RTC, inc = Object.entries(R.incoming || {}), live = R.groupCalls ? Object.entries(R.groupCalls()) : [], fr = Object.entries(S.friends).filter(([, f]) => f.status === 'ok');
+  el.innerHTML = cmHead('VOICE & CALLS', 'PREMIUM COMMUNITY') + cmChips('voice') + `<div class="cm-grid v"><div class="cm-left">${callPanel(true)}</div><div class="cm-right">
+    ${inc.length ? `<div class="pg-sub">INCOMING</div>${inc.map(([id, c]) => `<div class="cm-rq">${S.api.av((c.names || {})[c.host] || '?')}<b>${esc((c.names || {})[c.host] || '')}</b><button type="button" class="pg-btnw" data-ans="${esc(id)}">${svg('phone')}ANSWER</button><button type="button" class="pg-btnd cm-red" data-dec="${esc(id)}">DECLINE</button></div>`).join('')}` : ''}
+    <div class="pg-sub">LIVE ROOMS</div>${live.map(([g, c]) => `<div class="cm-rq">${svg('speaker')}<b>${esc(roomName(c.data))}</b><small>${(c.data.in || []).length} IN</small><button type="button" class="pg-btnd" data-join="${esc(c.id)}">JOIN</button></div>`).join('') || '<p class="pg-empty">NO LIVE ROOMS.</p>'}
+    <div class="pg-sub">CALL A FRIEND</div><div class="cm-quick">${fr.map(([id, f]) => `<button type="button" class="cm-qf" data-call="${esc(id)}">${S.api.av(f.username)}<span>${esc(fname(id, f))}</span><i class="${online(id) ? 'on' : ''}"></i></button>`).join('') || '<p class="pg-empty">NO FRIENDS YET.</p>'}</div>
+    <div class="pg-sub">DEVICES</div><button type="button" class="pg-btnd" data-dev>${svg('mic')}MICROPHONE & SPEAKERS</button></div></div>`;
+  cmChipWire(el); callWire(el);
+  el.querySelectorAll('[data-ans]').forEach(b => b.onclick = () => R.join(b.dataset.ans)); el.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => R.decline(b.dataset.dec));
+  el.querySelectorAll('[data-call]').forEach(b => b.onclick = () => S.api.friendAct(b.dataset.call, 'call')); el.querySelector('[data-dev]').onclick = () => S.api.voiceAct('dev'); }
+// ---- discover
+function renderDiscover(el) { const S = SOC(); if (!S || !signedIn()) { el.innerHTML = cmHead('DISCOVER', 'PUBLIC SERVERS') + `<p class="pg-empty">${S ? 'SIGN IN TO DISCOVER SERVERS.' : 'LOADING…'}</p>`; return; }
+  const q = CM.q.trim().toLowerCase(), l = CM.pub.filter(s => !q || (s.name || '').toLowerCase().includes(q) || (s.desc || '').toLowerCase().includes(q));
+  el.innerHTML = cmHead('DISCOVER', 'PUBLIC SERVERS') + cmChips('servers') + `<div class="cm-disc">${l.map(s => `<div class="cm-dc" style="--c:${esc(s.color || '#3fd46a')}"><div class="cm-dct">${svIcon(s)}<span><b>${esc(s.name)}</b><small>${(s.members || []).length} MEMBERS</small></span></div><p>${esc(s.desc || '')}</p>${CM.servers[s.id] ? `<button type="button" class="pg-btnd" data-open="${esc(s.id)}">OPEN</button>` : `<button type="button" class="pg-btnw" data-jn="${esc(s.id)}">${svg('plus')}JOIN SERVER</button>`}</div>`).join('') || '<p class="pg-empty">NO PUBLIC SERVERS YET. MAKE YOURS PUBLIC FROM ITS SETTINGS.</p>'}</div>`;
+  cmChipWire(el); el.querySelectorAll('[data-jn]').forEach(b => b.onclick = () => joinServer(b.dataset.jn).catch(e => { S.api.toast('ما قدرنا ندخل'); console.warn(e); }));
+  el.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { CM.sid = b.dataset.open; LS.set('pg-sid', CM.sid); CM.cid = ''; location.hash = 'pg-servers'; }); cmPublic(); }
+// ---- community settings
+function renderCommSet(el) { const S = SOC(), ring = LS.get('pg-ring', true), dn = 'Notification' in window ? Notification.permission : 'denied';
+  const row = (l, ctl, sub = '') => `<div class="pg-row"><div><span>${l}</span>${sub ? `<small>${sub}</small>` : ''}</div><div>${ctl}</div></div>`;
+  el.innerHTML = cmHead('COMMUNITY SETTINGS', 'VOICE, CALLS & NOTIFICATIONS') + `<div class="pg-panel cm-set">
+    <div class="pg-grp">VOICE</div>${row('MICROPHONE & SPEAKERS', `<button type="button" class="pg-btnd" data-dev>${svg('mic')}CHOOSE DEVICES</button>`, 'Noise suppression and the input level are in there too')}${row('MUTE SHORTCUT', '<span class="pg-sel">CTRL + SHIFT + M</span>')}
+    <div class="pg-grp">CALLS</div>${row('RINGTONE', `<button type="button" class="pg-tg${ring ? ' on' : ''}" data-ring><i></i>${ring ? 'ON' : 'OFF'}</button>`, 'The sound when a friend calls')}
+    <div class="pg-grp">NOTIFICATIONS</div>${row('DESKTOP NOTIFICATIONS', dn === 'granted' ? '<span class="pg-pill g"><i></i>ON</span>' : `<button type="button" class="pg-btnd" data-notif>TURN ON</button>`, 'Messages and calls while the app is in the background')}</div>`;
+  const dv = el.querySelector('[data-dev]'); if (dv) dv.onclick = () => S && S.api.voiceAct('dev');
+  el.querySelector('[data-ring]').onclick = () => { LS.set('pg-ring', !ring); render(); };
+  const nb = el.querySelector('[data-notif]'); if (nb) nb.onclick = () => Notification.requestPermission().then(() => render()); }
 
 /* ------------------------------------------------------------------ the store's ad ------------------------------------------------------------------ */
 // the first thing in the store: our games, one after another (by itself, or with the arrows and dots), two rows tall
@@ -496,10 +730,10 @@ function wheelRows() {
 // also pops up over everything when the store isn't in front (over a game too)
 let CALLS = new Set(), ringT = 0, ringCtx = null;
 function ringtone(on) { clearInterval(ringT); ringT = 0; if (!on) return;
-  const ring = () => { if (!document.hasFocus() && isApp) return; try { ringCtx = ringCtx || new AudioContext(); const A = ringCtx, t = A.currentTime;
+  const ring = () => { if ((!document.hasFocus() && isApp) || LS.get('pg-ring', true) === false) return; try { ringCtx = ringCtx || new AudioContext(); const A = ringCtx, t = A.currentTime;
     [[659, 0], [523, .18], [659, .5], [523, .68]].forEach(([f, d]) => { const o = A.createOscillator(), g = A.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.2, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + .17); o.connect(g).connect(A.destination); o.start(t + d); o.stop(t + d + .2); }); } catch (e) {} };
   ring(); ringT = setInterval(ring, 2200); }
-function callJoin(id) { const R = window.__rtc; if (!R) return; ringtone(false); const c = $('#pgCall'); if (c) c.remove(); Promise.resolve(R.join(id)).catch(() => {}); location.hash = 'friends'; }
+function callJoin(id) { const R = window.__rtc; if (!R) return; ringtone(false); const c = $('#pgCall'); if (c) c.remove(); Promise.resolve(R.join(id)).catch(() => {}); location.hash = 'pg-voice'; }
 function callDecline(id) { const R = window.__rtc; if (R) R.decline(id); }
 function callsDraw() {
   const R = window.__rtc; if (!R) return; const inc = R.incoming || {}, ids = Object.keys(inc);
@@ -544,7 +778,7 @@ const AR = {
   'Basic client settings, startup, language': 'إعدادات التطبيق الأساسية، التشغيل، اللغة', 'Resolution, window mode, graphics': 'النافذة والعرض والجرافيكس', 'Output, volume, squad comms': 'السماعات والصوت والمكالمات',
   'Controller, keybinds, overlays': 'اليد والأزرار', 'Bandwidth limits, install paths': 'سرعة التحميل ومكان التثبيت', 'Account, parental controls, data': 'الحساب والرقابة الأبوية والبيانات',
   '// SYSTEM & CLIENT PREFERENCES': '// تفضيلات النظام والتطبيق', 'APPLICATION STARTUP & BEHAVIOR': 'تشغيل التطبيق وسلوكه', 'RUN PREMIUM GEMS ON SYSTEM STARTUP': 'شغّل Premium Gems مع تشغيل الجهاز', 'START IN CONSOLE MODE': 'ابدأ بوضع الكونسول',
-  'The PC boots straight into the console screen': 'الجهاز يفتح على شاشة الكونسول مباشرة', 'LANGUAGE': 'اللغة', 'THEME': 'الثيم', 'APPEARANCE': 'المظهر', 'DARK': 'داكن', 'LIGHT': 'فاتح', 'Dark or light app': 'التطبيق داكن أو فاتح', 'AUTO': 'تلقائي', 'DEFAULT': 'الافتراضي', 'EID': 'العيد', 'CHRISTMAS': 'الكريسمس', 'COLOR PARTY': 'حفلة الألوان', 'AUTO: Eid on its days, Christmas in late December': 'تلقائي: العيد في أيامه، والكريسمس آخر ديسمبر', '// EID MUBARAK FESTIVAL': '// مهرجان العيد', '// CHRISTMAS HOLIDAYS': '// أعياد الكريسمس', '// COLOR PARTY FESTIVAL': '// مهرجان الألوان', 'DEPLOYMENT OPERATIONS': 'الألعاب', '// FEATURED GAMES': '// ألعاب مميزة', '// OPERATIONAL FEATURE': '// إعلان', 'PLAY FOR FREE': 'العب مجانًا', 'BUY NOW': 'اشترِ الآن', 'VIEW DETAILS': 'التفاصيل', 'FREE • DEPLOY NOW': 'مجانية • العب الآن', 'AVAILABLE NOW': 'متاحة الآن', 'NOTIFICATIONS & OVERLAY': 'التنبيهات', 'INTERFACE SOUNDS': 'أصوات الواجهة', 'GAME UPDATE ALERTS': 'تنبيهات تحديث الألعاب', 'IN THE BELL': 'في الجرس',
+  'The PC boots straight into the console screen': 'الجهاز يفتح على شاشة الكونسول مباشرة', 'LANGUAGE': 'اللغة', 'THEME': 'الثيم', 'APPEARANCE': 'المظهر', 'DARK': 'داكن', 'LIGHT': 'فاتح', 'Dark or light app': 'التطبيق داكن أو فاتح', 'AUTO': 'تلقائي', 'DEFAULT': 'الافتراضي', 'EID': 'العيد', 'CHRISTMAS': 'الكريسمس', 'COLOR PARTY': 'حفلة الألوان', 'AUTO: Eid on its days, Christmas in late December': 'تلقائي: العيد في أيامه، والكريسمس آخر ديسمبر', '// EID MUBARAK FESTIVAL': '// مهرجان العيد', '// CHRISTMAS HOLIDAYS': '// أعياد الكريسمس', '// COLOR PARTY FESTIVAL': '// مهرجان الألوان', 'DEPLOYMENT OPERATIONS': 'الألعاب', 'FRIENDS': 'الأصدقاء', 'SERVERS': 'السيرفرات', 'DIRECT MESSAGES': 'الرسائل', 'VOICE & CALLS': 'الصوت والمكالمات', 'DISCOVER': 'استكشف', 'CHATS': 'المحادثات', 'CALLS': 'المكالمات', 'GROUPS': 'المجموعات', 'CHAT': 'رسالة', 'CALL': 'اتصال', 'ADD FRIEND': 'أضف صديق', 'ACCEPT': 'قبول', 'DECLINE': 'رفض', 'CANCEL': 'إلغاء', 'MUTE': 'كتم', 'UNMUTE': 'إلغاء الكتم', 'SHARE SCREEN': 'مشاركة الشاشة', 'STOP SHARING': 'إيقاف المشاركة', 'DEAFEN': 'كتم السماعة', 'UNDEAFEN': 'تشغيل السماعة', 'DISCONNECT': 'قطع', 'ACTIVE COMMUNICATIONS': 'الاتصالات النشطة', 'FEATURED SERVERS': 'سيرفرات مميزة', 'NO ACTIVE CALL': 'ما فيه مكالمة', 'INVITE PEOPLE': 'ادعُ أشخاص', 'TEXT CHANNELS': 'القنوات النصية', 'VOICE CHANNELS': 'القنوات الصوتية', 'JOIN VOICE': 'ادخل الصوت', 'SEND': 'إرسال', 'LEAVE SERVER': 'اطلع من السيرفر', 'CREATE A SERVER': 'سوِّ سيرفر', 'JOIN WITH AN INVITE': 'ادخل بدعوة', 'JOIN SERVER': 'ادخل السيرفر', 'JOIN': 'دخول', 'OPEN': 'فتح', 'INCOMING': 'مكالمات واردة', 'LIVE ROOMS': 'غرف شغالة', 'CALL A FRIEND': 'اتصل بصديق', 'DEVICES': 'الأجهزة', 'MICROPHONE & SPEAKERS': 'المايك والسماعة', 'ANSWER': 'رد', 'FRIEND REQUESTS': 'طلبات الصداقة', 'PENDING': 'بانتظار الرد', 'ROSTER': 'القائمة', 'OPERATIONAL HUB': 'المركز', 'PREMIUM COMMUNITY': 'مجتمع بريميوم', 'COMMUNITY HUB': 'مركز المجتمع', 'ONLINE': 'متصل', 'OFFLINE': 'غير متصل', 'IN-GAME': 'في لعبة', 'VOICE ACTIVE': 'في الصوت', 'COMMUNITY SETTINGS': 'إعدادات المجتمع', 'RINGTONE': 'نغمة الرنين', 'DESKTOP NOTIFICATIONS': 'تنبيهات الجهاز', 'TURN ON': 'شغّل', 'PUBLIC SERVERS': 'سيرفرات عامة', 'SERVER SETTINGS': 'إعدادات السيرفر', 'SAVE': 'حفظ', 'CREATE': 'إنشاء', 'DONE': 'تم', 'COPY': 'نسخ', 'SHARE YOUR SCREEN': 'شارك شاشتك', '// FEATURED GAMES': '// ألعاب مميزة', '// OPERATIONAL FEATURE': '// إعلان', 'PLAY FOR FREE': 'العب مجانًا', 'BUY NOW': 'اشترِ الآن', 'VIEW DETAILS': 'التفاصيل', 'FREE • DEPLOY NOW': 'مجانية • العب الآن', 'AVAILABLE NOW': 'متاحة الآن', 'NOTIFICATIONS & OVERLAY': 'التنبيهات', 'INTERFACE SOUNDS': 'أصوات الواجهة', 'GAME UPDATE ALERTS': 'تنبيهات تحديث الألعاب', 'IN THE BELL': 'في الجرس',
   'WINDOW': 'النافذة', 'FULL SCREEN': 'ملء الشاشة', 'F11 also switches it': 'أو اضغط F11', 'TOGGLE': 'تبديل', 'GRAPHICS': 'الجرافيكس', 'GAME GRAPHICS': 'جرافيكس الألعاب', "IN EACH GAME'S OWN SETTINGS": 'من إعدادات كل لعبة',
   'OUTPUT': 'الصوت', 'SQUAD COMMS': 'المكالمات', 'VOICE ROOMS & FRIENDS': 'الغرف الصوتية والأصدقاء', 'OPEN COMMUNITY': 'افتح المجتمع', 'CONTROLLER': 'اليد', 'USE THE CONTROLLER IN THE APP': 'استخدم اليد في التطبيق', 'BUTTON GLYPHS': 'شكل الأزرار',
   'AUTO': 'تلقائي', 'XBOX': 'إكس بوكس', 'PS': 'بلايستيشن', 'DOWNLOADS & STORAGE MANAGEMENT': 'التحميلات والتخزين', 'LIMIT DOWNLOAD BANDWIDTH': 'حدّد سرعة التحميل', 'UNLIMITED': 'بدون حد', 'GAMES FOLDER': 'مجلد الألعاب', 'STORAGE AVAILABLE': 'المساحة المتوفرة',
@@ -905,7 +1139,7 @@ body.pg-shell img{-webkit-user-drag:none}
 body.pg-shell #main>section.view:not([hidden]),#pgView{animation:pgIn .2s ease-out}@keyframes pgIn{from{opacity:0;transform:translateY(6px)}}
 body.pg-shell #grid .card,body.pg-shell .soongrid .card{content-visibility:auto;contain-intrinsic-size:auto 200px}
 body.pg-shell #soonMore{position:fixed!important;left:-9999px!important;opacity:0!important;pointer-events:none}
-#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:13px;font-weight:600;letter-spacing:.05em;border-radius:6px;cursor:pointer;bottom:24px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:34px;padding:0 18px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
+#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:11.5px;font-weight:600;letter-spacing:.06em;border-radius:5px;cursor:pointer;bottom:18px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:28px;padding:0 14px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
 
 .pg-dd{position:relative}.pg-ddb{cursor:pointer;min-width:150px;justify-content:space-between;font-family:inherit}.pg-car{color:#9aa5af}
 .pg-ddm{position:absolute;right:0;top:calc(100% + 6px);min-width:150px;background:#11161c;border:1.5px solid #3b4550;border-radius:6px;overflow:hidden;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -961,6 +1195,81 @@ body.pg-shell #pgCards #grid .card .art,body.pg-shell #pgCards .soongrid .card .
 html.pg-light{filter:invert(1) hue-rotate(180deg);background:#fff}
 html.pg-light :is(img:not([src*="brand/"]):not([src*="logo"]),video,canvas,iframe,.pg-sart,.pg-hart,.pg-art,#pgDeco,.pg-aav .av,.pg-avb .av,.pg-cav,#pgTban .pg-tl,#pgTban .pg-th1,#pgTban .pg-th2,#pgTban .pg-ts1,#pgTban .pg-ts2){filter:invert(1) hue-rotate(180deg)}
 html.pg-light :is(#pgDeco,.av,.pg-cav) img{filter:none}
+/* Premium Community */
+a.pg-chip{display:inline-flex;align-items:center;text-decoration:none}
+.pg-tabs .pg-cic{width:36px;height:31px}body.pg-comm .pg-tabs button.on{background:linear-gradient(#2a2416,#191710);box-shadow:inset 0 -3px 0 #f2b33d}body.pg-comm .pg-tabs button.on::after{background:#f2b33d}
+.pg-feath,.cm-x{}
+.cm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}.cm-grid.v{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.cm-left,.cm-right{display:flex;flex-direction:column;gap:16px;min-width:0}
+.cm-add{display:flex;gap:10px}.cm-add input{flex:1;height:40px;background:#0d1116;border:1.5px solid #3a4550;border-radius:6px;color:#eef2f5;padding:0 12px;font-family:'Saira',sans-serif;font-size:14px;letter-spacing:.04em;outline:0}
+.cm-list{display:flex;flex-direction:column;gap:14px}
+.cm-fr{display:flex;align-items:center;gap:18px;padding:18px 22px;border:1.5px solid #2f3842;border-radius:10px;background:linear-gradient(#131920,#10151b)}
+.cm-av{position:relative;flex:none}.cm-av .sc-av,.cm-rq .sc-av,.cm-pp .sc-av,.cm-mm .sc-av,.cm-vin .sc-av,.cm-qf .sc-av,.cm-mav .sc-av{display:grid!important;place-items:center;border-radius:50%;background:hsl(var(--h),40%,34%);color:#fff;font-weight:700}
+.cm-av .sc-av{width:66px;height:66px;font-size:26px;border:2.5px solid #3e4853}.cm-av i{position:absolute;right:0;bottom:2px;width:16px;height:16px;border-radius:50%;background:#59636e;border:3px solid #10151b}.cm-av i.on{background:#3fd46a}
+.cm-ft{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.cm-ft b{font-size:21px;font-weight:400;color:#fff}.cm-ft small{color:#8f9aa5;font-family:'Saira',sans-serif;font-size:13px}
+.cm-st{font-size:14px;color:#9aa5af;letter-spacing:.03em;display:flex;align-items:center;gap:7px}.cm-st i{width:9px;height:9px;border-radius:50%;background:#59636e}.cm-st.on{color:#c8d0d7}.cm-st.on i{background:#3fd46a}.cm-st.on::first-letter{color:#3fd46a}
+.cm-tag{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:5px;font-size:13px;margin-top:4px}.cm-tag .ic{width:15px;height:15px}.cm-tag.g{color:#3fd46a;border:1.5px solid #2c6a3c;background:rgba(63,212,106,.08)}.cm-tag.b{color:#5aa9ff;border:1.5px solid #284d7a;background:rgba(90,169,255,.08)}
+.cm-fb{display:flex;gap:10px}.cm-fb .pg-btnd{height:40px;font-size:15px;padding:0 16px}.cm-more{width:40px;padding:0!important}
+.cm-req{display:flex;flex-direction:column;gap:8px}.cm-req small{color:#8f9aa5;font-size:13px;letter-spacing:.06em}
+.cm-rq{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1.5px solid #2f3842;border-radius:8px;background:#121820}.cm-rq .sc-av{width:34px;height:34px;font-size:15px}.cm-rq .sc-av{flex:none}.cm-rq b{flex:1;font-weight:400;font-size:16px}.cm-rq small{color:#9aa5af}.cm-rq .pg-btnw,.cm-rq .pg-btnd{height:32px;font-size:13px;padding:0 12px}
+.cm-call{display:flex;flex-direction:column;gap:14px}.cm-ct{margin:0;font-size:26px;font-weight:400;color:#fff;letter-spacing:.02em}.cm-ct i{font-style:normal;color:#c8d0d7}.cm-cs{margin:-8px 0 0;color:#aab4bd;font-size:15px;letter-spacing:.03em}
+.cm-cbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px;align-items:center}.cm-call.big .cm-cbody{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+.cm-pps{display:flex;flex-wrap:wrap;gap:16px;padding-bottom:14px;border-bottom:1px solid #262f38}.cm-pp{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;width:70px}
+.cm-pp .sc-av{width:58px;height:58px;font-size:22px;border:2.5px solid #3e4853;transition:box-shadow .15s}.cm-pp.talk .sc-av,.cm-vin.talk .sc-av{box-shadow:0 0 0 3px #3fd46a,0 0 16px rgba(63,212,106,.6)}.cm-pp .cm-on{position:absolute;right:8px;top:44px;width:13px;height:13px;border-radius:50%;background:#3fd46a;border:2.5px solid #10151b}
+.cm-pp span{font-size:14px;color:#dfe5ea;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'Saira',sans-serif}
+.cm-mic{display:flex;align-items:center;gap:14px;padding-top:14px}.cm-micb{width:58px;height:58px;border-radius:50%;border:2px solid #3fd46a;background:rgba(63,212,106,.12);color:#3fd46a;display:grid;place-items:center;cursor:pointer;flex:none}.cm-micb .ic{width:26px;height:26px}.cm-micb.off{border-color:#e0443a;color:#e0443a;background:rgba(224,68,58,.12)}
+.cm-wave{flex:1;height:40px;display:flex;align-items:center;gap:3px}.cm-wave i{flex:1;height:10%;min-height:3px;background:#3fd46a;border-radius:2px;transition:height .1s;opacity:.85}
+.cm-scr{position:relative;aspect-ratio:16/9;border:1.5px solid #333d48;border-radius:8px;overflow:hidden;background:#0a0d11}.cm-scr video{width:100%;height:100%;object-fit:contain;background:#000;cursor:zoom-in}.cm-live{position:absolute;right:10px;top:10px;background:#e0443a;color:#fff;font-size:13px;padding:3px 9px;border-radius:4px}.cm-scr b{position:absolute;left:12px;bottom:10px;font-weight:400;font-size:16px;text-shadow:0 2px 8px #000}
+.cm-noscr{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:8px;color:#6f7a85;font-size:13px;letter-spacing:.05em}.cm-noscr .ic{width:40px;height:40px}
+.cm-cb{display:flex;gap:12px;flex-wrap:wrap}.cm-cb>*{flex:1;height:48px!important;font-size:16px!important;min-width:140px}.cm-red{color:#ff7a70!important;border-color:#6a2a26!important}.cm-red:hover{border-color:#e0443a!important}
+.cm-rooms{display:flex;flex-wrap:wrap;gap:10px}
+.cm-svs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.cm-sv{display:flex;align-items:center;gap:12px;padding:14px;border:1.5px solid #2f3842;border-radius:8px;background:#121820;color:#fff;text-decoration:none;min-width:0}.cm-sv:hover{border-color:#6a7783}
+.cm-sv b{display:block;font-weight:400;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm-sv small{display:block;color:#8f9aa5;font-size:12.5px;font-family:'Saira',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm-sv>span:last-child{min-width:0}
+.cm-sicon{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 22%,#11161c);border:1.5px solid var(--c);color:#fff;font-size:16px;letter-spacing:.02em}
+/* servers */
+.cm-srv{display:grid;grid-template-columns:72px 250px minmax(0,1fr) 220px;height:calc(100vh - 210px);min-height:440px;border:1.5px solid #2d363f;border-radius:10px;overflow:hidden;background:#0c1014}
+.cm-rail{background:#090c10;border-right:1px solid #1f262e;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 0;overflow:auto}
+.cm-ri{width:50px;height:50px;border:0;background:none;padding:0;cursor:pointer;position:relative;display:grid;place-items:center;color:#9aa5af;text-decoration:none}.cm-ri .cm-sicon{width:48px;height:48px;border-radius:50%;transition:border-radius .15s}.cm-ri:hover .cm-sicon,.cm-ri.on .cm-sicon{border-radius:14px}
+.cm-ri.on::before{content:'';position:absolute;left:-11px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:#fff}.cm-new{border:1.5px dashed #3a4550;border-radius:50%}.cm-new:hover{color:#3fd46a;border-color:#3fd46a}
+.cm-chs{background:#0f1318;border-right:1px solid #1f262e;display:flex;flex-direction:column;overflow:auto;padding-bottom:10px}
+.cm-sh{display:flex;align-items:center;justify-content:space-between;padding:14px 14px;border-bottom:1px solid #1f262e}.cm-sh b{font-weight:400;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-ib{width:32px;height:32px;border:1.5px solid #333d47;border-radius:6px;background:#141a21;color:#d7dde2;cursor:pointer;display:grid;place-items:center;flex:none}.cm-ib .ic{width:17px;height:17px}
+.cm-inv{margin:12px 12px 4px;height:34px!important;font-size:13px!important}
+.cm-cg{padding:14px 14px 6px;color:#7f8a95;font-size:12px;letter-spacing:.08em}
+.cm-ch{display:flex;align-items:center;gap:8px;margin:1px 8px;padding:7px 8px;border:0;border-radius:5px;background:none;color:#aab4bd;cursor:pointer;text-align:left;font-family:'Saira',sans-serif;font-size:15px}.cm-ch .ic{width:17px;height:17px;flex:none}.cm-ch span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-ch:hover{background:#171d24;color:#e6eaee}.cm-ch.on{background:#1f262f;color:#fff}.cm-n{font-style:normal;font-size:12px;background:#2fb456;color:#fff;border-radius:8px;padding:0 6px}
+.cm-vin{display:flex;align-items:center;gap:8px;margin:2px 8px 2px 34px;font-size:13.5px;color:#c8d0d7;font-family:'Saira',sans-serif}.cm-vin .sc-av{width:22px;height:22px;font-size:11px}
+.cm-leave{margin:auto 12px 0;display:flex;align-items:center;gap:8px;justify-content:center;height:34px;border:1.5px solid #4a2a28;border-radius:6px;background:none;color:#ff7a70;cursor:pointer;font-family:inherit;font-size:13px}.cm-leave .ic{width:16px;height:16px}
+.cm-main{display:flex;flex-direction:column;min-width:0;min-height:0}.cm-mh{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid #1f262e;font-size:17px}.cm-mh .ic{width:19px;height:19px;color:#8f9aa5}.cm-mh b{font-weight:400}
+.cm-msgs{flex:1;overflow:auto;padding:14px 6px 8px;display:flex;flex-direction:column}.cm-m{position:relative;display:flex;gap:14px;padding:6px 16px;border-radius:4px}.cm-m:hover{background:#121820}.cm-m.same{padding-top:1px}.cm-m.pend{opacity:.6}
+.cm-mav{width:42px;flex:none}.cm-mav .sc-av{width:42px;height:42px;font-size:17px}.cm-mb{min-width:0;flex:1}.cm-mh2{display:flex;align-items:baseline;gap:8px}.cm-mh2 b{font-weight:400;font-size:16px;color:#fff}.cm-mh2 i .ic{width:14px;height:14px;color:#f2b33d}.cm-mh2 small{color:#6f7a85;font-size:12px;font-family:'Saira',sans-serif}
+.cm-tx{font-family:'Saira','Readex Pro',sans-serif;font-size:15.5px;line-height:1.5;color:#dfe5ea;white-space:pre-wrap;word-break:break-word;unicode-bidi:plaintext;-webkit-user-select:text;user-select:text}.cm-tx a{color:#5aa9ff}.cm-tx small{color:#6f7a85}.cm-at{background:rgba(90,169,255,.18);color:#9ccaff;border-radius:3px;padding:0 3px}
+.cm-q{font-family:'Saira',sans-serif;font-size:13px;color:#9aa5af;border-left:3px solid #3e4853;padding-left:8px;margin:2px 0 4px;unicode-bidi:plaintext}.cm-q b{font-weight:600;color:#c8d0d7}
+.cm-rx{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}.cm-rx button{height:26px;padding:0 8px;border:1.5px solid #333d47;border-radius:12px;background:#141a21;color:#dfe5ea;cursor:pointer;font-size:13px}.cm-rx button.on{border-color:#5aa9ff;background:rgba(90,169,255,.14)}
+.cm-ma{position:absolute;right:14px;top:-12px;display:none;gap:2px;background:#161c23;border:1.5px solid #333d47;border-radius:6px;padding:2px}.cm-m:hover .cm-ma{display:flex}.cm-ma button{width:30px;height:28px;border:0;background:none;color:#d7dde2;cursor:pointer;border-radius:4px;font-size:14px}.cm-ma button:hover{background:#232b34}
+.cm-welcome{margin:auto 16px 10px}.cm-welcome h2{font-weight:400;font-size:26px;margin:0 0 6px}
+.cm-rep{display:flex;align-items:center;justify-content:space-between;margin:0 14px;padding:6px 12px;background:#141a21;border:1.5px solid #333d47;border-bottom:0;border-radius:6px 6px 0 0;font-size:13px;color:#aab4bd}.cm-rep button{border:0;background:none;color:#aab4bd;cursor:pointer}
+.cm-comp{display:flex;align-items:flex-end;gap:8px;margin:0 14px 14px;padding:8px;border:1.5px solid #333d47;border-radius:8px;background:#11161c}.cm-comp textarea{flex:1;resize:none;background:none;border:0;outline:0;color:#eef2f5;font-family:'Saira','Readex Pro',sans-serif;font-size:15.5px;line-height:1.4;max-height:160px;padding:6px;unicode-bidi:plaintext}
+.cm-comp .pg-btnw{height:36px;font-size:14px;padding:0 16px}
+.cm-mem{background:#0f1318;border-left:1px solid #1f262e;overflow:auto}.cm-mm{display:flex;align-items:center;gap:10px;padding:6px 14px;font-family:'Saira',sans-serif;font-size:14.5px;color:#c8d0d7}.cm-mm .sc-av{width:30px;height:30px;font-size:13px}.cm-mm>span:not(.sc-av){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-mm i .ic{width:15px;height:15px;color:#f2b33d}
+.cm-vroom{flex:1;overflow:auto;padding:18px}.cm-vjoin{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}.cm-vjoin h2{font-weight:400;font-size:30px;margin:0}.cm-vjoin .pg-btnw{width:auto;padding:0 40px}
+.cm-empty{grid-column:2/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}.cm-empty h2{font-weight:400;font-size:32px;margin:0}.cm-eb{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.cm-emo{position:fixed;z-index:9999;width:220px;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:6px;background:#161c23;border:1.5px solid #3b4550;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.5)}.cm-emo button{height:26px;border:0;background:none;cursor:pointer;font-size:17px;border-radius:4px}.cm-emo button:hover{background:#232b34}
+.cm-modal{width:min(560px,94vw)}.cm-lab{display:flex;flex-direction:column;gap:6px;margin:0 0 14px;font-size:13px;color:#9aa5af;letter-spacing:.05em}.cm-lab input{height:40px;background:#0c1014;border:1.5px solid #3a4550;border-radius:6px;color:#eef2f5;padding:0 12px;font-family:'Saira','Readex Pro',sans-serif;font-size:15px;outline:0}
+.cm-chk{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:14px;color:#dfe5ea}.cm-cols{display:flex;gap:8px}.cm-cols button{width:28px;height:28px;border-radius:50%;border:2px solid #0c1014;background:var(--c);cursor:pointer}.cm-cols button.on{outline:2px solid #fff}
+.cm-chr{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1.5px solid #2d363f;border-radius:6px;margin-bottom:6px;color:#dfe5ea;font-family:'Saira',sans-serif}.cm-chr .ic{width:16px;height:16px}.cm-chr span{flex:1}.cm-chr button{border:0;background:none;color:#ff7a70;cursor:pointer}
+.cm-addch{display:flex;gap:8px}.cm-addch input{flex:1;height:36px;background:#0c1014;border:1.5px solid #3a4550;border-radius:6px;color:#eef2f5;padding:0 10px;outline:0}.cm-addch .pg-btnd{height:36px;font-size:13px;padding:0 10px}
+.cm-code{display:flex;align-items:center;gap:12px;margin:6px 0 16px}.cm-code b{flex:1;font-size:30px;font-weight:400;letter-spacing:.2em;padding:10px 16px;border:1.5px dashed #3fd46a;border-radius:8px;color:#3fd46a;text-align:center;-webkit-user-select:all;user-select:all}
+.cm-pick{width:min(860px,94vw)}.cm-srcs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-height:60vh;overflow:auto;margin-bottom:14px}.cm-srcs button{border:1.5px solid #333d47;border-radius:8px;background:#121820;padding:8px;cursor:pointer;color:#dfe5ea;display:flex;flex-direction:column;gap:6px;text-align:left}.cm-srcs button:hover{border-color:#3fd46a}.cm-srcs img,.cm-srcs i{width:100%;aspect-ratio:16/9;object-fit:cover;background:#0a0d11;border-radius:4px}.cm-srcs span{font-size:13px;font-family:'Saira',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}.cm-qf{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border:1.5px solid #2f3842;border-radius:8px;background:#121820;color:#dfe5ea;cursor:pointer}.cm-qf:hover{border-color:#3fd46a}.cm-qf .sc-av{width:46px;height:46px;font-size:18px}.cm-qf span{font-size:13px;font-family:'Saira',sans-serif;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-qf i{position:absolute;right:30%;top:44px;width:12px;height:12px;border-radius:50%;background:#59636e;border:2px solid #121820}.cm-qf i.on{background:#3fd46a}
+.cm-disc{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}.cm-dc{display:flex;flex-direction:column;gap:12px;padding:18px;border:1.5px solid #2f3842;border-top:3px solid var(--c);border-radius:10px;background:#121820}.cm-dct{display:flex;align-items:center;gap:12px}.cm-dct b{display:block;font-weight:400;font-size:19px}.cm-dct small{color:#8f9aa5;font-size:13px}.cm-dc p{margin:0;color:#c8d0d7;font-family:'Saira','Readex Pro',sans-serif;font-size:14.5px;min-height:20px;unicode-bidi:plaintext}.cm-dc .pg-btnw,.cm-dc .pg-btnd{align-self:flex-start}
+.cm-set{max-width:900px}
+/* direct messages: the chat pages in the community's look */
+body.pg-comm section[data-view="friends"] #social{border:1.5px solid #2d363f!important;border-radius:10px!important;background:#0c1014!important;height:calc(100vh - 150px)!important;min-height:480px}
+body.pg-comm section[data-view="friends"] .sc-side{background:#0f1318!important;border-color:#1f262e!important}body.pg-comm section[data-view="friends"] .sc-main{background:#0c1014!important}
+body.pg-comm section[data-view="friends"] .sc-tabs button.on{border-color:#f2b33d!important;color:#fff!important}
+body.pg-comm #scBar{display:none!important}
+@media (max-width:1250px){.cm-grid,.cm-grid.v{grid-template-columns:1fr}.cm-srv{grid-template-columns:64px 200px minmax(0,1fr)}.cm-mem{display:none}.cm-svs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* themes */
 #pgDeco{position:fixed;inset:0;pointer-events:none;z-index:46;overflow:hidden}#pgDeco .pg-d{position:absolute;display:block}
 #pgTban{position:relative;flex:1;height:100%;display:flex;align-items:center;justify-content:center;gap:14px;min-width:0;-webkit-app-region:drag;overflow:hidden;margin:0 12px}
