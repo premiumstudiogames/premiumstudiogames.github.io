@@ -86,11 +86,17 @@ function drawSide() {
     <div class="pg-sl"></div><div class="pg-sh">${gems ? 'SUB CATEGORIES' : 'DEVELOPMENT TOOLS'}</div>
     ${gems ? item('pg-settings', 'settings', 'SETTINGS', v === 'settings') + item('pg-tools', 'tools', 'TOOLS', v === 'tools')
       : `<a class="pg-ni" href="#" data-act="editor">${svg('tools')}<span>VOXEL EDITOR</span></a><a class="pg-ni" href="#" data-act="assets">${svg('cube')}<span>ASSET MANAGER</span></a><a class="pg-ni" href="engine/" data-act="docs">${svg('doc')}<span>DOCUMENTATION</span></a>`}
-    <div class="pg-sfoot"><a class="pg-op${v === 'profile' ? ' on' : ''}" href="#pg-profile" id="pgOp">${svg('user')}<span>OPERATOR: <b id="pgOpName">GUEST</b></span></a><div class="pg-sl"></div>
+    <div class="pg-sfoot"><div class="pg-opw"><button type="button" class="pg-op${v === 'profile' ? ' on' : ''}" id="pgOp">${svg('user')}<span>PROFILE: <b id="pgOpName">GUEST</b></span><i class="pg-opc">▴</i></button>
+      <div class="pg-opm" id="pgOpm" hidden><a href="#pg-profile">${svg('user')}<span>VIEW PROFILE</span></a><button type="button" data-op="switch">${svg('community')}<span>CHANGE ACCOUNT</span></button>
+        <a href="#account">${svg('settings')}<span>ACCOUNT SETTINGS</span></a><a href="#pg-settings" data-op="privacy">${svg('shield')}<span>PRIVACY & SECURITY</span></a><a href="#friends">${svg('community')}<span>FRIENDS</span></a><a href="#downloads">${svg('dl')}<span>DOWNLOADS</span></a></div></div><div class="pg-sl"></div>
       <div class="pg-stor" id="pgStor">STORAGE: —</div>
       <div class="pg-pc">${isApp ? `<button type="button" class="on" data-pc="pc">PC</button><button type="button" data-pc="console">CONSOLE</button>` : `<button type="button" class="on">WEB</button><a href="#download">GET THE APP</a>`}</div>
       <button type="button" class="pg-out" id="pgOut">${svg('logout')}<span>LOGOUT</span></button></div>`;
   s.querySelector('#pgOut').onclick = logout;
+  const opb = s.querySelector('#pgOp'), opm = s.querySelector('#pgOpm');
+  opb.onclick = e => { e.stopPropagation(); opm.hidden = !opm.hidden; if (!opm.hidden) setTimeout(() => document.addEventListener('click', () => { opm.hidden = true; }, { once: true }), 0); };
+  opm.querySelectorAll('a').forEach(a => a.addEventListener('click', () => { if (a.dataset.op === 'privacy') SETC = 'privacy'; opm.hidden = true; }));
+  opm.querySelector('[data-op="switch"]').onclick = () => { opm.hidden = true; if (signedIn()) logout(); else { const b = $('#signIn'); if (b) b.click(); } };
   s.querySelectorAll('[data-pc="console"]').forEach(b => b.onclick = () => { const bp = $('a.bpbtn'); if (bp) bp.click(); else location.hash = 'bigpicture'; });
   s.querySelectorAll('[data-act]').forEach(a => a.onclick = e => { const k = a.dataset.act; if (k === 'docs') return; e.preventDefault(); engineAct(k); });
   tick(); langApply();
@@ -187,7 +193,7 @@ function renderLibrary(el) {
   const sel = all.find(g => g.id === LIBSEL);
   const pill = g => { const st = isApp ? stateOf(g.id) : 'web'; return st === 'inst' ? '<span class="pg-pill g"><i></i>INSTALLED</span>' : st === 'update' ? '<span class="pg-pill a"><i></i>UPDATE AVAILABLE</span>' : isApp ? `<span class="pg-pill n">${svg('dl')}READY TO DOWNLOAD</span>` : '<span class="pg-pill n">AVAILABLE</span>'; };
   const meta = g => { const i = instOf(g.id); return i ? `${hrs(i.playMs)} · ${ago(i.lastPlayed)}` : `SIZE: ${mbOrGb((LATEST[g.id] || {}).size)}`; };
-  el.innerHTML = head('OPERATOR LIBRARY', 'MY GAMES & SOFTWARE', corner) + `<div class="pg-bar"><div class="pg-chips">
+  el.innerHTML = head('MY LIBRARY', 'MY GAMES & SOFTWARE', corner) + `<div class="pg-bar"><div class="pg-chips">
       <button type="button" class="pg-chip${LIBF === 'all' ? ' on' : ''}" data-l="all">ALL GAMES (${all.length})</button><button type="button" class="pg-chip${LIBF === 'inst' ? ' on' : ''}" data-l="inst">INSTALLED (${nInst})</button>
       <button type="button" class="pg-chip${LIBF === 'recent' ? ' on' : ''}" data-l="recent">RECENT</button><button type="button" class="pg-chip${LIBF === 'fav' ? ' on' : ''}" data-l="fav">FAVORITES</button></div>
       <label class="pg-search">${svg('search')}<input id="pgLq" type="search" placeholder="SEARCH LIBRARY..." value="${esc(LIBQ)}" autocomplete="off"></label></div>
@@ -232,7 +238,7 @@ async function renderSettings(el) {
   if (SETC === 'input') body = grp('CONTROLLER') + row('USE THE CONTROLLER IN THE APP', tg('consolePad', S.consolePad !== false, na)) + row('BUTTON GLYPHS', ['auto', 'xbox', 'ps'].map(g => `<button type="button" class="pg-seg${(S.glyphs || 'auto') === g ? ' on' : ''}" data-gl="${g}"${na ? ' disabled' : ''}>${g.toUpperCase()}</button>`).join(''));
   if (SETC === 'net') body = grp('DOWNLOADS & STORAGE MANAGEMENT') + row('LIMIT DOWNLOAD BANDWIDTH', `${tg('limitOn', (S.limit || 0) > 0, na)}<span class="pg-lim">${S.limit ? Math.round(S.limit / 1048576) + ' MB/S' : 'UNLIMITED'}</span><input type="range" min="1" max="100" value="${S.limit ? Math.round(S.limit / 1048576) : 100}" id="pgLim"${na || !S.limit ? ' disabled' : ''}>`)
     + row('GAMES FOLDER', `<span class="pg-path">C:\\Program Files\\Premium Games\\GAMES</span>`) + row('STORAGE AVAILABLE', `<span class="pg-sel">${FREE ? gb(FREE) : '—'}</span>`);
-  if (SETC === 'privacy') body = grp('ACCOUNT & OPERATOR STATUS') + row(`CONNECTED OPERATOR: ${esc((($('#meName') || {}).textContent || 'GUEST').toUpperCase())}${signedIn() ? ' (VERIFIED)' : ''}`, '<a class="pg-btnd" href="#pg-profile">' + svg('shield') + 'MANAGE OPERATOR ACCOUNT</a>') + row('PARENTAL CONTROLS & ACCOUNT PAGE', '<a class="pg-btnd" href="#account">OPEN</a>');
+  if (SETC === 'privacy') body = grp('ACCOUNT & PROFILE STATUS') + row(`CONNECTED PROFILE: ${esc((($('#meName') || {}).textContent || 'GUEST').toUpperCase())}${signedIn() ? ' (VERIFIED)' : ''}`, '<a class="pg-btnd" href="#pg-profile">' + svg('shield') + 'MANAGE PROFILE</a>') + row('PARENTAL CONTROLS & ACCOUNT PAGE', '<a class="pg-btnd" href="#account">OPEN</a>');
   el.innerHTML = head('LAUNCHER SETTINGS', 'SYSTEM CONFIGURATION & PREFERENCES', `<span class="pg-hr">CONFIGURATION: LOCAL • CLIENT v${esc(isApp && P.version || 'WEB')}</span>${corner}`) + `<div class="pg-two">
     <div class="pg-panel pg-cats"><h3>SETTINGS CATEGORIES</h3>${cats.map(c => `<button type="button" class="pg-cat${SETC === c[0] ? ' on' : ''}" data-c="${c[0]}">${svg(c[1])}<span><b>${c[2]}</b><small>${c[3]}</small></span></button>`).join('')}<div class="pg-pfoot">SYSTEM INTEGRITY: 100% // ALL SYSTEMS NOMINAL</div></div>
     <div class="pg-panel pg-setb"><h3>${cats.find(c => c[0] === SETC)[2]} <i>// SYSTEM & CLIENT PREFERENCES</i>${corner}</h3>${na ? '<div class="pg-note">THESE SETTINGS ARE IN THE PREMIUM GEMS APP. <a href="#download">GET THE APP</a></div>' : ''}${body}
@@ -262,9 +268,9 @@ const ACCT = ['prof', 'statusBox', 'acct'];
 function profBack() { const sec = $('section[data-view="account"]'); if (!sec) return; for (const id of ACCT) { const n = document.getElementById(id); if (n && !sec.contains(n)) sec.appendChild(n); } }
 function renderProfile(el) {
   const nm = ($('#meName') || {}).textContent || 'GUEST', pid = ($('#mePid') || {}).textContent || '', av = ($('#meAv') || {}).outerHTML || '', on = signedIn();
-  el.innerHTML = head('OPERATOR PROFILE', 'ACCOUNT & SECURITY PROTOCOLS', `<span class="pg-hr">ACCOUNT STATUS: ${on ? 'VERIFIED' : 'GUEST'} // SECURE_LINK_01</span>${corner}`) + `<div class="pg-two pg-prof">
-    <div class="pg-panel pg-pcard"><div class="pg-avb">${on && av ? av : svg('user')}<i class="${on ? 'on' : ''}"></i></div><h2>OPERATOR: ${esc(nm.toUpperCase())}</h2><p>${on ? 'ACTIVE // ONLINE' : 'GUEST ACCESS'}</p>
-      <div class="pg-kv"><div><span>OPERATOR ID:</span><b>${esc(pid || '—')}</b></div><div><span>STATUS:</span><b>${on ? 'ACTIVE // ONLINE' : 'GUEST'}</b></div><div><span>GAMES INSTALLED:</span><b>${isApp ? Object.keys(INST).length : '—'}</b></div><div><span>TOTAL PLAY TIME:</span><b>${isApp ? hrs(Object.values(INST).reduce((a, x) => a + (x.playMs || 0), 0)) : '—'}</b></div></div>
+  el.innerHTML = head('MY PROFILE', 'ACCOUNT & SECURITY PROTOCOLS', `<span class="pg-hr">ACCOUNT STATUS: ${on ? 'VERIFIED' : 'GUEST'} // SECURE_LINK_01</span>${corner}`) + `<div class="pg-two pg-prof">
+    <div class="pg-panel pg-pcard"><div class="pg-avb">${on && av ? av : svg('user')}<i class="${on ? 'on' : ''}"></i></div><h2>PROFILE: ${esc(nm.toUpperCase())}</h2><p>${on ? 'ACTIVE // ONLINE' : 'GUEST ACCESS'}</p>
+      <div class="pg-kv"><div><span>PROFILE ID:</span><b>${esc(pid || '—')}</b></div><div><span>STATUS:</span><b>${on ? 'ACTIVE // ONLINE' : 'GUEST'}</b></div><div><span>GAMES INSTALLED:</span><b>${isApp ? Object.keys(INST).length : '—'}</b></div><div><span>TOTAL PLAY TIME:</span><b>${isApp ? hrs(Object.values(INST).reduce((a, x) => a + (x.playMs || 0), 0)) : '—'}</b></div></div>
       ${on ? '' : '<button type="button" class="pg-btnw" id="pgSignIn">ENTER LAUNCHER • SIGN IN</button>'}</div>
     <div class="pg-panel pg-acctp"><h3>ACCOUNT DETAILS & SECURITY OVERVIEW${corner}</h3><div id="pgAcctSlot"></div></div></div>`;
   const slot = el.querySelector('#pgAcctSlot'); if (slot && !on) slot.innerHTML = '<p class="pg-empty" style="direction:ltr;text-align:left">SIGN IN TO SEE YOUR ACCOUNT DETAILS, SECURITY AND PARENTAL CONTROLS.</p>'; else if (slot) for (const id of ACCT) { const n = document.getElementById(id); if (n) slot.appendChild(n); }
@@ -420,8 +426,8 @@ const AR = {
   'NAVIGATION': 'التنقل', 'STORE': 'المتجر', 'LIBRARY': 'المكتبة', 'SUB CATEGORIES': 'أقسام فرعية', 'SETTINGS': 'الإعدادات', 'TOOLS': 'الأدوات', 'LOGOUT': 'تسجيل الخروج', 'PC': 'كمبيوتر', 'CONSOLE': 'كونسول', 'WEB': 'الويب', 'GET THE APP': 'حمّل التطبيق',
   'ENGINE HUB': 'مركز المحرك', 'PROJECTS': 'المشاريع', 'DEVELOPMENT TOOLS': 'أدوات التطوير', 'VOXEL EDITOR': 'محرر البلوكات', 'ASSET MANAGER': 'مدير الملفات', 'DOCUMENTATION': 'الشرح', 'ONLINE': 'متصل', 'OFFLINE': 'غير متصل', 'GUEST': 'ضيف',
   'ALL': 'الكل', 'ACTION': 'أكشن', 'HORROR': 'رعب', 'SANDBOX': 'ساندبوكس', 'STRATEGY': 'استراتيجية', 'SIMULATION': 'محاكاة', 'UPCOMING': 'قريبًا', 'AVAILABLE': 'متاحة', 'INSTALLED': 'مثبتة', 'UPDATE': 'تحديث', 'FREE': 'مجاني', 'SOON': 'قريبًا', 'SHOW MORE': 'عرض المزيد',
-  'ACTIVE OPERATIONS': 'العمليات النشطة', '// STOREFRONT': '// واجهة المتجر', 'OPERATOR LIBRARY': 'مكتبة اللاعب', '// MY GAMES & SOFTWARE': '// ألعابي وبرامجي', 'LAUNCHER SETTINGS': 'إعدادات التطبيق',
-  '// SYSTEM CONFIGURATION & PREFERENCES': '// إعدادات النظام والتفضيلات', 'FIELD TOOLS': 'الأدوات', '// UTILITIES & SERVICES': '// الخدمات', 'OPERATOR PROFILE': 'ملف اللاعب', '// ACCOUNT & SECURITY PROTOCOLS': '// الحساب والأمان',
+  'ACTIVE OPERATIONS': 'العمليات النشطة', '// STOREFRONT': '// واجهة المتجر', 'MY LIBRARY': 'مكتبتي', '// MY GAMES & SOFTWARE': '// ألعابي وبرامجي', 'LAUNCHER SETTINGS': 'إعدادات التطبيق',
+  '// SYSTEM CONFIGURATION & PREFERENCES': '// إعدادات النظام والتفضيلات', 'FIELD TOOLS': 'الأدوات', '// UTILITIES & SERVICES': '// الخدمات', 'MY PROFILE': 'ملفي', '// ACCOUNT & SECURITY PROTOCOLS': '// الحساب والأمان',
   'PROJECTS MANAGER': 'مدير المشاريع', '// ENGINE INSTALLATION & BUILD MANAGER': '// تثبيت المحرك والمشاريع', '// INSTALLED BUILDS & STATUS': '// النسخ المثبتة وحالتها',
   'PLAY GAME': 'العب', 'UPDATE & PLAY': 'حدّث والعب', 'MANAGE': 'إدارة', 'INSTALL': 'تثبيت', 'GAME PAGE': 'صفحة اللعبة', 'RECENT': 'الأخيرة', 'FAVORITES': 'المفضلة', 'READY TO DOWNLOAD': 'جاهزة للتحميل', 'UPDATE AVAILABLE': 'فيه تحديث',
   'NOT INSTALLED': 'غير مثبتة', 'PLAY IN THE APP': 'العبها في التطبيق', 'INSTALLED // READY TO PLAY': 'مثبتة // جاهزة للعب', 'PLAY TIME:': 'وقت اللعب:', 'LAST PLAYED:': 'آخر لعب:', 'SIZE:': 'الحجم:', 'VERSION:': 'الإصدار:', 'DEVELOPER:': 'المطوّر:',
@@ -434,13 +440,13 @@ const AR = {
   'WINDOW': 'النافذة', 'FULL SCREEN': 'ملء الشاشة', 'F11 also switches it': 'أو اضغط F11', 'TOGGLE': 'تبديل', 'GRAPHICS': 'الجرافيكس', 'GAME GRAPHICS': 'جرافيكس الألعاب', "IN EACH GAME'S OWN SETTINGS": 'من إعدادات كل لعبة',
   'OUTPUT': 'الصوت', 'SQUAD COMMS': 'المكالمات', 'VOICE ROOMS & FRIENDS': 'الغرف الصوتية والأصدقاء', 'OPEN COMMUNITY': 'افتح المجتمع', 'CONTROLLER': 'اليد', 'USE THE CONTROLLER IN THE APP': 'استخدم اليد في التطبيق', 'BUTTON GLYPHS': 'شكل الأزرار',
   'AUTO': 'تلقائي', 'XBOX': 'إكس بوكس', 'PS': 'بلايستيشن', 'DOWNLOADS & STORAGE MANAGEMENT': 'التحميلات والتخزين', 'LIMIT DOWNLOAD BANDWIDTH': 'حدّد سرعة التحميل', 'UNLIMITED': 'بدون حد', 'GAMES FOLDER': 'مجلد الألعاب', 'STORAGE AVAILABLE': 'المساحة المتوفرة',
-  'ACCOUNT & OPERATOR STATUS': 'الحساب', 'MANAGE OPERATOR ACCOUNT': 'إدارة الحساب', 'PARENTAL CONTROLS & ACCOUNT PAGE': 'الرقابة الأبوية وصفحة الحساب', 'ON': 'تشغيل', 'OFF': 'إيقاف', 'SAVED': 'انحفظ',
+  'ACCOUNT & PROFILE STATUS': 'الحساب والبروفايل', 'MANAGE PROFILE': 'إدارة البروفايل', 'VIEW PROFILE': 'عرض البروفايل', 'CHANGE ACCOUNT': 'تغيير الحساب', 'ACCOUNT SETTINGS': 'إعدادات الحساب', 'FRIENDS': 'الأصدقاء', 'PARENTAL CONTROLS & ACCOUNT PAGE': 'الرقابة الأبوية وصفحة الحساب', 'ON': 'تشغيل', 'OFF': 'إيقاف', 'SAVED': 'انحفظ',
   'ALL CHANGES ARE SAVED AUTOMATICALLY': 'كل التغييرات تنحفظ تلقائيًا', 'RESET TO DEFAULT': 'استرجاع الافتراضي', '↺ RESET TO DEFAULT': '↺ استرجاع الافتراضي', 'APPLY & SAVE': 'تطبيق وحفظ', 'SYSTEM INTEGRITY: 100% // ALL SYSTEMS NOMINAL': 'النظام سليم 100%',
   'THESE SETTINGS ARE IN THE PREMIUM GEMS APP.': 'هذه الإعدادات موجودة في تطبيق Premium Gems.',
   'COMMUNITY': 'المجتمع', 'Friends, messages, groups and voice rooms': 'الأصدقاء والرسائل والمجموعات والغرف الصوتية', 'MARKET': 'السوق', 'Buy and sell items': 'بيع وشراء الأغراض', 'WORKSHOP': 'الورشة', 'Worlds and mods made by players': 'عوالم وإضافات من اللاعبين',
   'DOWNLOADS': 'التحميلات', 'What is downloading and installing': 'اللي يتحمّل ويتثبّت', 'PREMIUM PLUS': 'بريميوم بلس', 'The subscription': 'الاشتراك', 'PG COINS': 'عملات PG', 'Your coins and orders': 'عملاتك وطلباتك',
   'SCREENSHOTS': 'لقطات الشاشة', 'The pictures you took in games': 'الصور اللي صوّرتها في الألعاب', 'Premium Gems for Windows': 'Premium Gems للويندوز', 'STUDIO DASHBOARD': 'لوحة الاستوديو', 'For the studio': 'للاستوديو',
-  'ACCOUNT DETAILS & SECURITY OVERVIEW': 'تفاصيل الحساب والأمان', 'OPERATOR ID:': 'رقم اللاعب:', 'OPERATOR:': 'اللاعب:', 'STATUS:': 'الحالة:', 'GAMES INSTALLED:': 'الألعاب المثبتة:', 'TOTAL PLAY TIME:': 'إجمالي وقت اللعب:', 'GUEST ACCESS': 'دخول كضيف',
+  'ACCOUNT DETAILS & SECURITY OVERVIEW': 'تفاصيل الحساب والأمان', 'PROFILE ID:': 'رقم البروفايل:', 'PROFILE:': 'البروفايل:', 'STATUS:': 'الحالة:', 'GAMES INSTALLED:': 'الألعاب المثبتة:', 'TOTAL PLAY TIME:': 'إجمالي وقت اللعب:', 'GUEST ACCESS': 'دخول كضيف',
   'ACTIVE // ONLINE': 'نشط // متصل', 'ENTER LAUNCHER • SIGN IN': 'تسجيل الدخول', 'SIGN IN TO SEE YOUR ACCOUNT DETAILS, SECURITY AND PARENTAL CONTROLS.': 'سجّل دخولك عشان تشوف تفاصيل حسابك والأمان والرقابة الأبوية.',
   'CURRENT OPERATIONS': 'المشاريع الحالية', 'CREATE NEW PROJECT': 'مشروع جديد', 'TYPE:': 'النوع:', '• ENGINE:': '• المحرك:', '• LEVELS:': '• المراحل:', '• MODIFIED:': '• آخر تعديل:', 'READY FOR EDITOR': 'جاهز للمحرر', 'PENDING ENGINE UPDATE': 'يحتاج تحديث المحرك',
   'OPEN': 'فتح', 'THIRD PERSON': 'منظور ثالث', 'FIRST PERSON': 'منظور أول', 'BLANK': 'فارغ', 'NO PROJECTS YET. CREATE ONE.': 'ما فيه مشاريع للحين. سوِّ واحد.', 'ENGINE INSTALLATION & BUILD SETUP': 'تثبيت المحرك', 'INSTALLATION': 'التثبيت',
@@ -452,10 +458,10 @@ const AR = {
   'DEVELOPER': 'المطوّر', 'PLATFORM': 'المنصة', 'GENRE': 'النوع', 'LATEST VERSION': 'آخر إصدار', 'PUBLISHER': 'الناشر', 'FILE SIZE': 'الحجم', 'CURRENT VERSION': 'الإصدار الحالي', 'PLAY TIME': 'وقت اللعب', 'PREMIUM STUDIO': 'بريميوم ستوديو',
   'PLAY READY • FREE TO PLAY': 'جاهزة • مجانية', 'INSTALLED • READY TO PLAY': 'مثبتة • جاهزة للعب', 'INCOMING VOICE CALL': 'مكالمة صوتية', 'INCOMING PARTY CALL': 'مكالمة جماعية', 'REMOTE PLAY INVITE': 'دعوة لعب' };
 // texts with a number or a name in them
-const AR_RX = [[/^ALL GAMES \((\d+)\)$/, 'كل الألعاب ($1)'], [/^INSTALLED \((\d+)\)$/, 'المثبتة ($1)'], [/^OPERATOR: (.+)$/, 'اللاعب: $1'], [/^STORAGE: (.+) AVAILABLE$/, 'المساحة: $1 متوفرة'], [/^STORAGE: IN THE APP$/, 'المساحة: في التطبيق'],
+const AR_RX = [[/^ALL GAMES \((\d+)\)$/, 'كل الألعاب ($1)'], [/^INSTALLED \((\d+)\)$/, 'المثبتة ($1)'], [/^PROFILE: (.+)$/, 'البروفايل: $1'], [/^STORAGE: (.+) AVAILABLE$/, 'المساحة: $1 متوفرة'], [/^STORAGE: IN THE APP$/, 'المساحة: في التطبيق'],
   [/^\/\/ (\d+) OPERATIONS$/, '// $1 لعبة'], [/^\/\/ MY PROJECTS \((\d+) TOTAL\)$/, '// مشاريعي ($1)'], [/^CURRENT BUILD: (.+)$/, 'النسخة الحالية: $1'], [/^DOWNLOAD SIZE: (.+) \/\/ INSTALLED BUILDS: (\d+)$/, 'حجم التحميل: $1 // النسخ المثبتة: $2'],
   [/^AVAILABLE DISK SPACE: (.+) AVAILABLE$/, 'المساحة المتوفرة: $1'], [/^\[ ENGINE BUILD: (.+) • INSTALLED \]$/, '[ المحرك: $1 • مثبت ]'], [/^\[ ENGINE BUILD: (.+) • VERIFIED \]$/, '[ المحرك: $1 ]'], [/^STORE ID: (.+)$/, 'رقم اللعبة: $1'],
-  [/^CONFIGURATION: LOCAL • CLIENT (.+)$/, 'الإعدادات: هذا الجهاز • التطبيق $1'], [/^ACCOUNT STATUS: (.+) \/\/ SECURE_LINK_01$/, 'حالة الحساب: $1'], [/^CONNECTED OPERATOR: (.+)$/, 'الحساب: $1'], [/^(\d+(?:\.\d+)?) HRS$/, '$1 ساعة'],
+  [/^CONFIGURATION: LOCAL • CLIENT (.+)$/, 'الإعدادات: هذا الجهاز • التطبيق $1'], [/^ACCOUNT STATUS: (.+) \/\/ SECURE_LINK_01$/, 'حالة الحساب: $1'], [/^CONNECTED PROFILE: (.+)$/, 'البروفايل: $1'], [/^(\d+(?:\.\d+)?) HRS$/, '$1 ساعة'],
   [/^(\d+) DAYS AGO$/, 'قبل $1 أيام'], [/^(\d+) WEEKS AGO$/, 'قبل $1 أسابيع'], [/^SIZE: (.+)$/, 'الحجم: $1'], [/^DEVELOPER: PREMIUM STUDIO \/\/ OP_01$/, 'المطوّر: بريميوم ستوديو'], [/^(.+) • LATEST$/, '$1 • الأحدث'], [/^PREMIUM ENGINE (v.+)$/, 'Premium Engine $1'],
   [/^(\d+(?:\.\d+)?) MB\/S$/, '$1 ميجا/ث'], [/^Q([1-4]) (\d{4})$/, 'ر$1 $2'], [/^(.+) \/\/ STABLE$/, '$1 // مستقرة'], [/^ID: (.+)$/, 'الرقم: $1'], [/^CORE_SYSTEM: ONLINE \/\/ DIRECTIVE_01$/, 'النظام: متصل'], [/^CORE_SYSTEM: OFFLINE \/\/ DIRECTIVE_01$/, 'النظام: غير متصل']];
 function tr(t) { if (LANG !== 'ar') return t; if (AR[t]) return AR[t]; for (const [rx, to] of AR_RX) if (rx.test(t)) return t.replace(rx, to); return t; }
@@ -483,10 +489,10 @@ function gateBuild() {
   topb.innerHTML = `<span class="pg-gbrand"><img src="img/brand/gems-icon.png" alt=""><img src="img/brand/gems-text.png" alt="PREMIUM GEMS"></span><span class="pg-hub"><span>OPERATIONAL</span><span>COMMAND</span><span>TERMINAL</span></span>
     <span class="pg-gst"><i></i>SYSTEM ONLINE // SECURE CONNECTION</span>`;
   const pick = document.createElement('div'); pick.className = 'pg-pick';
-  pick.innerHTML = `<div class="pg-ptitle"><h1>SELECT OPERATOR ACCOUNT</h1><p>CHOOSE A PROFILE TO DEPLOY OR SIGN IN</p></div><div class="pg-accs">
-    ${ops.slice(0, 2).map((o, i) => `<button type="button" class="pg-acc" data-op="${i}"><span class="pg-aav">${o.av || svg('user')}<i class="${i ? 'r' : 'g'}"></i></span><b>OPERATOR: ${esc(o.name.toUpperCase())}</b><em>[ ● ${i ? 'READY' : 'LAST SESSION'} ]</em><small>${i ? 'READY TO DEPLOY' : 'SESSION. CACHED // ACTIVE'}</small></button>`).join('')}
+  pick.innerHTML = `<div class="pg-ptitle"><h1>SELECT PROFILE</h1><p>CHOOSE A PROFILE TO DEPLOY OR SIGN IN</p></div><div class="pg-accs">
+    ${ops.slice(0, 2).map((o, i) => `<button type="button" class="pg-acc" data-op="${i}"><span class="pg-aav">${o.av || svg('user')}<i class="${i ? 'r' : 'g'}"></i></span><b>PROFILE: ${esc(o.name.toUpperCase())}</b><em>[ ● ${i ? 'READY' : 'LAST SESSION'} ]</em><small>${i ? 'READY TO DEPLOY' : 'SESSION. CACHED // ACTIVE'}</small></button>`).join('')}
     <button type="button" class="pg-acc" data-guest="1"><span class="pg-aav guest">${svg('user')}</span><b>GUEST</b><em>[ GUEST ACCESS ]</em><small>TEMPORARY PROFILE</small></button>
-    <button type="button" class="pg-acc" data-add="1"><span class="pg-aav add">${svg('plus')}</span><b>+ ADD ACCOUNT</b><em>NEW OPERATOR</em><small>REGISTER NEW SESSION</small></button></div>
+    <button type="button" class="pg-acc" data-add="1"><span class="pg-aav add">${svg('plus')}</span><b>+ ADD ACCOUNT</b><em>NEW PROFILE</em><small>REGISTER NEW SESSION</small></button></div>
     <div class="pg-cred"><div class="pg-credh">CREDENTIALS VERIFICATION // SIGN IN</div></div>`;
   g.prepend(topb); box.before(pick); pick.querySelector('.pg-cred').appendChild(box);
   const foot = document.createElement('div'); foot.className = 'pg-gfoot'; foot.textContent = `TERMINAL: SECURE // CLIENT VER. ${isApp && P.version || 'WEB'} // LAUNCHER SUBSYSTEM ACTIVE`; g.appendChild(foot);
@@ -682,6 +688,10 @@ html.pg-ar #pgTop,html.pg-ar #pgSide,html.pg-ar .pg-head,html.pg-ar .pg-bar,html
 .pg-ct{flex:1;min-width:0}.pg-ct small{display:block;color:#3fd46a;font-size:12.5px;font-weight:700;letter-spacing:.08em}.pg-ct b{display:block;font-size:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg-ct span{color:#9aa5af;font-size:14px;font-family:'Readex Pro',sans-serif}
 #pgCall button{width:58px;height:58px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;transition:transform .15s}#pgCall button:hover{transform:scale(1.08)}#pgCall svg{width:28px;height:28px;fill:#fff}
 .pg-cok{background:#2fb456;animation:pgShake 1.2s ease-in-out infinite}.pg-cno{background:#e0443a}@keyframes pgShake{0%,100%{rotate:0deg}10%,30%{rotate:-12deg}20%,40%{rotate:12deg}50%{rotate:0deg}}
+.pg-opw{position:relative}.pg-op{width:100%;background:none;font-family:inherit;cursor:pointer;text-align:left}.pg-opc{margin-left:auto;font-style:normal;color:#9aa5af;font-size:12px}
+.pg-opm{position:absolute;left:0;width:260px;bottom:calc(100% + 8px);background:#11161c;border:1.5px solid #3b4550;border-radius:8px;padding:6px;z-index:60;box-shadow:0 14px 40px rgba(0,0,0,.6);animation:pgIn .15s ease-out}
+.pg-opm>*{display:flex;align-items:center;gap:12px;width:100%;white-space:nowrap;padding:10px 10px;border:0;background:none;border-radius:5px;color:#e6eaee;text-decoration:none;font-family:inherit;font-size:14px;font-weight:600;letter-spacing:.03em;cursor:pointer;text-align:left}
+.pg-opm>*:hover{background:#1b222b}.pg-opm .ic{width:18px;height:18px;color:#b9c2ca}.pg-opm [data-op="switch"]{color:#fff}
 /* sign in */
 body.pg-shell:has(#gate:not([hidden])) :is(#pgTop,#pgSide){display:none!important}
 body.pg-shell #gate{padding:0!important;background:radial-gradient(circle at 50% 40%,#151a20,#07090c 75%)!important;overflow:auto}body.pg-shell #gate:not([hidden]){display:block!important}
