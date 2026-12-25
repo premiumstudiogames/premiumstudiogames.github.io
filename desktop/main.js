@@ -447,6 +447,67 @@ async function msgCheck(first) {
     flash('💬 ' + who + ': ' + text);
     try { const { Notification } = require('electron'); if (Notification.isSupported()) { const n = new Notification({ title: who, body: text, icon: ICON, silent: false }); n.on('click', () => { wakeStore(false); createMain('friends'); }); n.show(); } } catch (e) {} }
 }
+// A friend calls: a call window like Discord's pops up over everything (over a game too, even with the store closed in the
+// tray): the friend, a ringtone, Answer and Decline. With the store open the page tells us (it sees the call at once); with it
+// asleep or closed the core checks for calls every few seconds itself. Answer opens the store and joins the call there.
+let callWin = null, callCur = null, callPend = null, callT = null; const callGone = new Set();
+const callHTML = (name, kind) => `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}html,body{height:100%;background:transparent;overflow:hidden;font-family:'Segoe UI',Tahoma,sans-serif;user-select:none}
+.c{position:absolute;inset:8px;border-radius:14px;background:linear-gradient(#141a21,#0b0f13);border:1.5px solid #3fd46a;box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 0 4px rgba(63,212,106,.12);display:flex;align-items:center;gap:16px;padding:16px 18px;color:#e9edf1;animation:in .35s ease-out}
+@keyframes in{from{transform:translateY(20px);opacity:0}}
+.av{position:relative;width:74px;height:74px;flex:none;border-radius:50%;background:hsl(${[...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0)},45%,38%);display:grid;place-items:center;font-size:32px;font-weight:700}
+.av::before,.av::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid #3fd46a;animation:p 1.6s ease-out infinite}.av::after{animation-delay:.8s}
+@keyframes p{from{transform:scale(.9);opacity:.9}to{transform:scale(1.35);opacity:0}}
+.t{flex:1;min-width:0}.t small{display:block;color:#3fd46a;font-size:12px;font-weight:700;letter-spacing:.08em}.t b{display:block;font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0}.t span{color:#9aa5af;font-size:13px}
+.b{display:flex;gap:10px}a{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;text-decoration:none;font-size:24px;color:#fff;transition:transform .15s}a:hover{transform:scale(1.08)}
+.ok{background:#2fb456;animation:sh 1.2s ease-in-out infinite}.no{background:#e0443a}@keyframes sh{0%,100%{transform:rotate(0)}10%,30%{transform:rotate(-12deg)}20%,40%{transform:rotate(12deg)}50%{transform:rotate(0)}}
+svg{width:26px;height:26px;fill:#fff}</style></head><body><div class="c"><div class="av">${String(name || '?').replace(/^[@\s]+/, '').charAt(0).toUpperCase().replace(/[<&>]/g, '')}</div>
+<div class="t"><small>${kind === 'party' ? 'INCOMING PARTY CALL' : kind === 'remote' ? 'REMOTE PLAY INVITE' : 'INCOMING VOICE CALL'}</small><b>${String(name || '').replace(/[<&>"]/g, '')}</b><span>${kind === 'remote' ? 'يدعوك للعب معه' : 'يتصل عليك…'}</span></div>
+<div class="b"><a class="no" href="#decline" title="رفض"><svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.2.25-4.7.73v3.1c0 .4-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></a>
+<a class="ok" href="#accept" title="رد"><svg viewBox="0 0 24 24"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></a></div></div>
+<script>/* the ringtone: two soft tones, again and again */
+const A=new AudioContext();function ring(){const t=A.currentTime;[[659,0],[523,.18],[659,.5],[523,.68]].forEach(([f,d])=>{const o=A.createOscillator(),g=A.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.22,t+d+.02);g.gain.exponentialRampToValueAtTime(.001,t+d+.17);o.connect(g).connect(A.destination);o.start(t+d);o.stop(t+d+.2);});}
+ring();setInterval(ring,2200);</script></body></html>`;
+function showCall(c) {
+  if (!c || !c.id || callGone.has(c.id)) return;
+  if (callCur && callCur.id === c.id && callWin && !callWin.isDestroyed()) return;
+  closeCall(); callCur = c;
+  try { if (mainWin && !mainWin.isDestroyed()) mainWin.flashFrame(true); } catch (e) {}
+  // the page shows its own call card when the store is in front: the window is for everywhere else
+  if (mainWin && !mainWin.isDestroyed() && mainWin.isVisible() && !mainWin.isMinimized() && mainWin.isFocused() && !running.size) return;
+  const { screen } = require('electron'), wa = screen.getPrimaryDisplay().workArea, W = 430, H = 128;
+  const w = callWin = new BrowserWindow({ width: W, height: H, x: wa.x + wa.width - W - 16, y: wa.y + wa.height - H - 16, frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: false,
+    show: false, focusable: true, hasShadow: false, title: 'مكالمة من ' + (c.name || ''), icon: ICON, backgroundColor: '#00000000', webPreferences: { sandbox: true, contextIsolation: true, autoplayPolicy: 'no-user-gesture-required' } });
+  w.setAlwaysOnTop(true, 'screen-saver'); w.setVisibleOnAllWorkspaces(true);
+  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(callHTML(c.name, c.kind)));
+  w.once('ready-to-show', () => { if (!w.isDestroyed()) { w.showInactive(); w.flashFrame(true); } });
+  w.webContents.on('did-navigate-in-page', (e, url) => { const h = url.split('#')[1]; if (h === 'accept' || h === 'decline') callAction(c, h); });
+  w.on('closed', () => { if (callWin === w) callWin = null; });
+  setTimeout(() => { if (callCur && callCur.id === c.id) { callGone.add(c.id); closeCall(); } }, 60000);   // it stops ringing after a minute, like a phone
+}
+function closeCall() { const w = callWin; callWin = null; callCur = null; try { if (w && !w.isDestroyed()) w.destroy(); } catch (e) {} try { if (mainWin && !mainWin.isDestroyed()) mainWin.flashFrame(false); } catch (e) {} }
+function callAction(c, act) {
+  callGone.add(c.id); closeCall();
+  const page = mainWin && !mainWin.isDestroyed();
+  if (act === 'decline') { if (page) mainWin.webContents.send('ps:call-action', { id: c.id, act }); else fbCommit([{ update: { name: `${FB_DB}/calls/${c.id}`, fields: { status: { stringValue: 'ended' } } }, updateMask: { fieldPaths: ['status'] } }]); return; }
+  callPend = { id: c.id, at: Date.now() };
+  if (page) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); mainWin.webContents.send('ps:call-action', { id: c.id, act }); callPend = null; }
+  else { wakeStore(false); GM.asleep = false; createMain('friends'); }
+}
+async function callCheck() {
+  if (!currentUser || !currentUser.uid || (mainWin && !mainWin.isDestroyed())) return; const me = currentUser.uid;
+  const r = await fbGetJSON(`https://firestore.googleapis.com/v1/${FB_DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'calls' }], where: { fieldFilter: { field: { fieldPath: 'members' }, op: 'ARRAY_CONTAINS', value: { stringValue: me } } } } });
+  let ring = null;
+  for (const x of r || []) { const d = x.document; if (!d) continue; const f = Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, fv(v)])); const id = d.name.split('/').pop();
+    const fl = d.fields || {}, inn = ((fl.in || {}).arrayValue || {}).values || [], at = typeof f.at === 'number' ? f.at : Date.parse(d.updateTime || '') || 0;
+    if (f.status === 'ended' || f.kind === 'group' || f.host === me || inn.some(v => v.stringValue === me) || Date.now() - at > 90000) continue;
+    const names = ((fl.names || {}).mapValue || {}).fields || {}; ring = { id, kind: f.kind || 'voice', name: fv(names[f.host]) || 'صديق' }; }
+  if (ring) showCall(ring); else if (callCur) closeCall();
+}
+function callWatch() { if (callT) return; callT = setInterval(() => callCheck().catch(() => {}), 5000); }
+ipcMain.handle('ps:callRing', guard(async c => { if (c && typeof c.id === 'string' && /^[\w-]{1,64}$/.test(c.id)) showCall({ id: c.id, name: String(c.name || '').slice(0, 40), kind: String(c.kind || 'voice').slice(0, 10) }); return true; }));
+ipcMain.handle('ps:callStop', guard(async id => { if (callCur && (!id || callCur.id === id)) closeCall(); return true; }));
+ipcMain.handle('ps:callPending', guard(async () => { const p = callPend; callPend = null; return p && Date.now() - p.at < 120000 ? p : null; }));
 function msgWatchStart() { if (msgT) return; msgCheck(true).catch(() => {}); msgT = setInterval(() => msgCheck(false).catch(() => {}), 40000); }
 function msgWatchStop() { clearInterval(msgT); msgT = null; }
 // app: a console app (YouTube, Premium Engine) - it runs in the console like a game (Home, Control Center, switcher)
@@ -1961,6 +2022,7 @@ let engWatch = null;
 function watchProjects() { if (engWatch) return; try { fs.mkdirSync(PROJECTS_DIR(false), { recursive: true }); let t = null;
   engWatch = fs.watch(PROJECTS_DIR(false), { recursive: true }, () => { clearTimeout(t); t = setTimeout(engineChanged, 600); }); } catch (e) {} }
 app.whenReady().then(watchProjects);
+app.whenReady().then(callWatch);
 // parts of Premium Engine games from 0.0.66 and before: to where the game reads them
 app.whenReady().then(() => { try { for (const [k, v] of Object.entries(readReg())) if (v && v.type === 'pge') pmsDir(k); } catch (e) {} });
 
