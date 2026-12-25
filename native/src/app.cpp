@@ -39,7 +39,13 @@ bool openWindow(AppWindow& w, const std::string& title, int width, int height, b
   if (fullscreen) { SDL_DisplayMode m; if (SDL_GetDesktopDisplayMode(0, &m) == 0) { width = m.w; height = m.h; } }   // made at the screen's size: its drawing surface is the whole screen from the start
   w.win = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, flags);
   if (!w.win) { showError(title, SDL_GetError()); return false; }
+#ifndef __APPLE__
+  // the newest OpenGL the card has (4.6 / 4.5: the strongest graphics need it); a card without it gets 3.3 as before
+  for (int mn : {6, 5}) { SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, mn); w.gl = SDL_GL_CreateContext(w.win); if (w.gl) break; }
+  if (!w.gl) { SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3); w.gl = SDL_GL_CreateContext(w.win); }
+#else
   w.gl = SDL_GL_CreateContext(w.win);
+#endif
   if (!w.gl || !pgeLoadGL()) {
     std::string have; if (w.gl) { auto gs = (const unsigned char* (*)(unsigned))SDL_GL_GetProcAddress("glGetString"); if (gs && gs(0x1F02)) have = std::string("\n\nThis PC has OpenGL ") + (const char*)gs(0x1F02) + "."; }
     showError(title, "OpenGL 3.3 is not available. Please update your graphics driver." + have, w.win); return false; }

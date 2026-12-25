@@ -607,7 +607,7 @@ const char* edTr(const char* en) {
     {"Place Actor", "إضافة ممثل"}, {"Snap to Floor", "إنزال للأرض"}, {"Reset Location", "إعادة المكان"}, {"Reset Rotation", "إعادة الدوران"}, {"Reset Scale", "إعادة الحجم"}, {"Detach", "فك الربط"},
     {"Hide Selected", "إخفاء المحدد"}, {"Show Selected", "إظهار المحدد"}, {"Show All", "إظهار الكل"}, {"Focus Selected", "التركيز على المحدد"}, {"Frame All", "عرض الكل"},
     {"Documentation", "الشرح"}, {"Keyboard Shortcuts", "اختصارات لوحة المفاتيح"}, {"About Premium Engine 1", "عن Premium Engine 1"},
-    {"Main Menu (Esc)", "القائمة الرئيسية (Esc)"}, {"Graphics", "الجرافيكس"}, {"Low", "ضعيف"}, {"Medium", "متوسط"}, {"High", "قوي"}, {"Fast: for weak computers (short shadows, no screen effects)", "سريع: للأجهزة الضعيفة (ظلال قصيرة، بدون مؤثرات الشاشة)"}, {"Balanced: the usual light and effects", "متوازن: الإضاءة والمؤثرات المعتادة"}, {"Everything at its most: the finest light, reflections and shadows (needs a strong graphics card)", "كل شيء لأقصى حد: أفضل إضاءة وانعكاسات وظلال (يحتاج كرت شاشة قوي)"}, {"Main Menu", "القائمة الرئيسية"}, {"Continue", "متابعة"}, {"Settings", "الإعدادات"}, {"Project", "المشروع"},
+    {"Main Menu (Esc)", "القائمة الرئيسية (Esc)"}, {"Graphics", "الجرافيكس"}, {"Low", "ضعيف"}, {"Medium", "متوسط"}, {"High", "قوي"}, {"Fast: for weak computers (short shadows, no screen effects)", "سريع: للأجهزة الضعيفة (ظلال قصيرة، بدون مؤثرات الشاشة)"}, {"Balanced: the usual light and effects", "متوازن: الإضاءة والمؤثرات المعتادة"}, {"Everything at its most: ray traced light and reflections, the finest shadows (needs a strong graphics card)", "كل شيء لأقصى حد: إضاءة وانعكاسات بتتبع الأشعة وأفضل ظلال (يحتاج كرت شاشة قوي)"}, {"Main Menu", "القائمة الرئيسية"}, {"Continue", "متابعة"}, {"Settings", "الإعدادات"}, {"Project", "المشروع"},
     {"Windows", "النوافذ"}, {"Arrange windows (default)", "رتّب النوافذ (الافتراضي)"}, {"Language", "اللغة"}, {"Text size", "حجم الخط"}, {"Close the menu: Esc, F10 or Options", "تسكير القائمة: Esc أو F10 أو زر Options"},
     {"Saved", "انحفظ"} };
   static std::map<std::string, std::string> cache; std::string k(en); auto c = cache.find(k); if (c != cache.end()) return c->second.c_str();
@@ -674,7 +674,7 @@ void Editor::drawHomeMenu() {
     for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(); bool on = prefs.gfx == i;
       if (on) { ImGui::PushStyleColor(ImGuiCol_Button, C(0x2f9b57)); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, C(0x37ad63)); ImGui::PushStyleColor(ImGuiCol_ButtonActive, C(0x40bd6e)); }
       bool hit = ImGui::Button(edTr(G[i]), {tw, bh}); bevel(on ? ImGui::GetColorU32(C(0x3fd174)) : 0); if (on) ImGui::PopStyleColor(3);
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", edTr(i == 0 ? "Fast: for weak computers (short shadows, no screen effects)" : i == 1 ? "Balanced: the usual light and effects" : "Everything at its most: the finest light, reflections and shadows (needs a strong graphics card)"));
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", edTr(i == 0 ? "Fast: for weak computers (short shadows, no screen effects)" : i == 1 ? "Balanced: the usual light and effects" : "Everything at its most: ray traced light and reflections, the finest shadows (needs a strong graphics card)"));
       if (hit) { prefs.gfx = i; R.applyPreset(i); savePrefs(); notify(edTr(G[i])); } } }
   // windows: show / hide the main ones, or put them all back where they were
   ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Windows"));

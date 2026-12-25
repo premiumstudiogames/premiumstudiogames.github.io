@@ -224,4 +224,18 @@ PGE_GL_FUNCS(PGE_GL_DECL)
 #define glVertexAttribDivisor pge_glVertexAttribDivisor
 #define glDrawArraysInstanced pge_glDrawArraysInstanced
 
+// newer functions (OpenGL 4.2 - 4.4) for the strongest graphics: loaded when there, null when not (the features that need them stay off)
+#define PGE_GL_OPT(X) \
+  X(PFNGLBINDIMAGETEXTUREPROC, glBindImageTexture) \
+  X(PFNGLMEMORYBARRIERPROC, glMemoryBarrier) \
+  X(PFNGLCLEARTEXIMAGEPROC, glClearTexImage) \
+  X(PFNGLTEXSTORAGE3DPROC, glTexStorage3D)
+#define PGE_GL_DECL2(T, n) extern T pge_##n;
+PGE_GL_OPT(PGE_GL_DECL2)
+#undef PGE_GL_DECL2
+#define glBindImageTexture pge_glBindImageTexture
+#define glMemoryBarrier pge_glMemoryBarrier
+#define glClearTexImage pge_glClearTexImage
+#define glTexStorage3D pge_glTexStorage3D
+bool pgeHasGL44();   // the newer functions above are all there (and the context is OpenGL 4.4 or newer)
 bool pgeLoadGL();  // call after the GL context is created; false if a function is missing
