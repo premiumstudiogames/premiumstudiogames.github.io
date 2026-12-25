@@ -2,6 +2,57 @@
  "versions": [
   {
    "name": "BLOCK I · Premium Engine",
+   "version": "00.01.46-2",
+   "engine": "00.20.13",
+   "file": "BLOCKI-PremiumEngine-Windows.zip",
+   "zipRoot": "BLOCK I - Premium Engine/",
+   "exe": "BLOCK I.exe",
+   "sha256": "badec59a0d61404a26db97729c2d3c66b2263800f9a67e5066573634e60c8d66",
+   "size": 43685262,
+   "pms": [
+    {
+     "id": "story-01",
+     "name": "BLOCK STORY MODE 1",
+     "desc": "الجزء الأول: قصة كاملة بفصولها الخمسة",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-PMS-story-01.zip",
+     "sha256": "6ac851022bdc3981765e25b45c99bf070d51207428965d6ab6144ec425972aed",
+     "size": 52051884,
+     "unpacked": 56751055,
+     "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-2/BLOCKI-PMS-story-01.zip"
+    },
+    {
+     "id": "story-02",
+     "name": "BLOCK STORY MODE 2",
+     "desc": "الجزء الثاني: قصة كاملة بفصولها الخمسة",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-PMS-story-02.zip",
+     "sha256": "bbf7d94d3c7d1c92187a50730cbc42fecd76eb9ea3363837da048bdaa50da8ed",
+     "size": 2923,
+     "unpacked": 8603,
+     "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-2/BLOCKI-PMS-story-02.zip"
+    },
+    {
+     "id": "world",
+     "name": "طور اللعب · العالم المفتوح",
+     "desc": "عوالمك، اللعب عبر الشبكة، والأرض الحقيقية كاملة.",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-PMS-world.zip",
+     "sha256": "f318910c8516f11d42a01278649fa156433c8c7b575590076a78ffcb05ca5cdb",
+     "size": 116627,
+     "unpacked": 173191,
+     "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-2/BLOCKI-PMS-world.zip"
+    }
+   ],
+   "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-2/BLOCKI-PremiumEngine-Windows.zip",
+   "date": "2026-12-25",
+   "notes": []
+  },
+  {
+   "name": "BLOCK I · Premium Engine",
    "version": "00.01.46-1",
    "engine": "00.20.13",
    "file": "BLOCKI-PremiumEngine-Windows.zip",
