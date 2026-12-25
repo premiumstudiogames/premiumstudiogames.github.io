@@ -68,6 +68,8 @@ function build() {
   if (isApp) { loadInstalled(); setInterval(loadInstalled, 30000); try { P.onInstalledChanged(loadInstalled); } catch (e) {} try { P.engine.onChanged(() => { if (viewOf() === 'projects' || viewOf() === 'enghub') render(); }); } catch (e) {} }
   let moT = 0; const mo = new MutationObserver(() => { if (moT) return; moT = setTimeout(() => { moT = 0; decorateCards(); storeFilter(); }, 150); });
   setTimeout(() => { const m = $('section[data-view="store"]'); if (m) mo.observe(m, { childList: true, subtree: true }); decorateCards(); }, 300);
+  let goT = 0; const go2 = new MutationObserver(() => { if (goT) return; goT = setTimeout(() => { goT = 0; decorateGame(); }, 60); });
+  setTimeout(() => { const g = $('#gameView'); if (g) { go2.observe(g, { childList: true, attributes: true, attributeFilter: ['hidden'] }); decorateGame(); } }, 300);
 }
 function setMode(m, go) { MODE = m === 'engine' ? 'engine' : 'gems'; LS.set('pg-mode', MODE); document.body.classList.toggle('pg-eng', MODE === 'engine');
   $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); drawSide();
@@ -295,6 +297,37 @@ async function renderEngHub(el) {
   act('[data-l]', 'l', v => P.engine.launch(v)); act('[data-f]', 'f', v => P.engine.showFolder(v)); act('[data-u]', 'u', v => confirm('UNINSTALL v' + v + '?') && P.engine.uninstall(v)); act('[data-i]', 'i', v => P.engine.install(v));
 }
 
+/* ------------------------------------------------------------------ a game's page ------------------------------------------------------------------ */
+// the store's game page in the design: back to the store and where you are, the banner with the studio and its state, about the
+// game, its features as tags, the requirements in two columns; on the right the editions (price, get / play), the wishlist, its specs
+function decorateGame() {
+  const gv = $('#gameView'); if (!gv || gv.hidden || !gv.querySelector('.banner') || gv.querySelector('.pg-crumb')) return;
+  const id = viewOf(), name = ((gv.querySelector('.gtitle') || {}).textContent || '').trim(), st = isApp ? stateOf(id) : 'web', inst = instOf(id), lat = LATEST[id] || {};
+  const crumb = document.createElement('div'); crumb.className = 'pg-crumb';
+  crumb.innerHTML = `<a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(name.toUpperCase())}</b></span><span class="pg-cid">STORE ID: #${esc(id.toUpperCase())}</span>`;
+  gv.prepend(crumb);
+  const ban = gv.querySelector('.banner');
+  const free = [...gv.querySelectorAll('.eds .ed .price')].some(p => /مجان|free/i.test(p.textContent));
+  gv.querySelectorAll('.eds .ed .price').forEach(p => { if (/مجان/.test(p.textContent)) p.textContent = 'FREE'; });
+  const stTxt = st === 'inst' ? 'INSTALLED • READY TO PLAY' : st === 'update' ? 'UPDATE AVAILABLE' : free ? 'PLAY READY • FREE TO PLAY' : 'AVAILABLE';
+  ban.insertAdjacentHTML('beforeend', `<div class="pg-gstudio"><img src="img/brand/studio-icon.png" alt=""><span><b>PREMIUM STUDIO</b><small>DEVELOPER: PREMIUM STUDIO // OP_01</small></span></div><span class="pg-pill ${st === 'update' ? 'a' : 'g'} big pg-gstate"><i></i>${stTxt}</span>`);
+  const about = gv.querySelector('.about'), aside = gv.querySelector('.eds');
+  const EN = { 'النظام': 'OS', 'المعالج': 'CPU', 'الذاكرة': 'MEMORY', 'كرت الشاشة': 'GPU', 'المساحة': 'STORAGE', 'الحد الأدنى': 'MINIMUM SPECIFICATIONS', 'المستحسن': 'RECOMMENDED SPECIFICATIONS',
+    'المطوّر': 'DEVELOPER', 'المطور': 'DEVELOPER', 'المنصة': 'PLATFORM', 'النوع': 'GENRE', 'آخر إصدار': 'LATEST VERSION', 'الناشر': 'PUBLISHER', 'تاريخ الإصدار': 'RELEASE DATE', 'التصنيف': 'RATING' };
+  gv.querySelectorAll('dl.specs dt').forEach(dt => { const k = dt.textContent.trim(); if (EN[k]) dt.textContent = EN[k]; });
+  if (about) { const d = about.firstElementChild; if (d && !d.querySelector('.sec-h')) d.insertAdjacentHTML('afterbegin', '<div class="sec-h pg-gh"><small>ABOUT THE OPERATION</small></div>'); }
+  if (aside) { aside.insertAdjacentHTML('afterbegin', '<div class="pg-deph">OPERATION DEPLOYMENT</div>');
+    const sp = about && about.querySelector(':scope > dl.specs:not(.req)');
+    const panel = document.createElement('div'); panel.className = 'pg-gspecs'; panel.innerHTML = '<h3>OPERATION SPECS</h3>';
+    if (sp) panel.appendChild(sp);
+    const extra = document.createElement('dl'); extra.className = 'specs pg-xspecs';
+    const add = (k, v) => { if (v) extra.insertAdjacentHTML('beforeend', `<dt>${k}</dt><dd>${esc(v)}</dd>`); };
+    add('PUBLISHER', 'PREMIUM GEMS'); if (isApp) { add('FILE SIZE', mbOrGb(inst ? inst.size : lat.size)); add('CURRENT VERSION', (inst && inst.version || lat.version || '') + (st === 'inst' ? ' // STABLE' : '')); if (inst) add('PLAY TIME', hrs(inst.playMs)); }
+    panel.appendChild(extra); const right = document.createElement('div'); right.className = 'pg-gright'; aside.before(right); right.append(aside, panel);
+    if (isApp && inst) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pg-btnw big pg-gplay'; b.innerHTML = svg('play') + (st === 'update' ? 'UPDATE & PLAY' : 'PLAY GAME'); b.onclick = () => libPlay({ id }); aside.querySelector('.pg-deph').after(b); }
+  }
+}
+
 /* ------------------------------------------------------------------ signing in ------------------------------------------------------------------ */
 // the store's sign-in box, in the design: pick an account (the ones signed in here before), a guest, or a new account; then sign in
 function gateBuild() {
@@ -438,6 +471,49 @@ body.pg-shell #soonMore{display:block;margin:0 auto;justify-self:center;border:1
 .pg-box{border:1.5px solid #2d363f;border-radius:8px;background:#121820;padding:16px 20px;margin-bottom:14px}.pg-box h4{margin:0 0 10px;font-size:19px;font-weight:600;letter-spacing:.02em}.pg-box p{margin:6px 0;font-size:15.5px;font-weight:500;color:#c4ccd3}.pg-box p.m{color:#a7b1bb}
 .pg-pathrow{display:flex;gap:10px;margin-bottom:10px}.pg-req{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:15px;font-weight:500;color:#dfe5ea}.pg-req li{display:flex;align-items:center;gap:10px}.pg-req .ic{color:var(--gr);width:18px;height:18px}
 .pg-lic{font-size:13px;font-weight:500;color:#97a2ad;letter-spacing:.03em}
+/* a game's page */
+body.pg-shell #gameView{direction:ltr;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:24px 34px;align-items:start}body.pg-shell #gameView[hidden]{display:none!important}
+body.pg-shell #gameView p,body.pg-shell #gameView li,body.pg-shell #gameView dd,body.pg-shell #gameView .muted,body.pg-shell #gameView .gtitle{unicode-bidi:plaintext}
+.pg-crumb{grid-column:1/-1;display:flex;align-items:center;gap:22px;border-bottom:1px solid #2a333d;padding-bottom:16px}.pg-crumb .pg-btnd{height:38px;font-size:15px}
+.pg-cpath{font-size:21px;font-weight:500;color:#aab4bd;letter-spacing:.02em}.pg-cpath i{font-style:normal;margin:0 6px}.pg-cpath b{color:#fff;font-weight:600}
+.pg-cid{border:1.5px solid #3a4550;border-radius:5px;padding:3px 10px;font-size:13.5px;font-weight:500;color:#b7c0c8;letter-spacing:.03em}
+body.pg-shell #gameView>.banner{grid-column:1;grid-row:2;height:clamp(260px,27vw,400px);border:1.5px solid #333d48;border-radius:10px;margin:0}
+body.pg-shell #gameView>.banner .shade{background:linear-gradient(90deg,rgba(6,9,12,.85),rgba(6,9,12,.2) 55%,rgba(6,9,12,0))!important}
+body.pg-shell #gameView>.banner .cap{left:34px!important;right:auto!important;bottom:28px!important;text-align:left!important;direction:ltr}
+body.pg-shell #gameView .banner .eyebrow{display:none}body.pg-shell #gameView .gtitle{font-family:'Barlow Semi Condensed',sans-serif!important;font-weight:800!important;font-size:clamp(40px,4.4vw,66px)!important;letter-spacing:.01em;color:#fff;margin:0}
+body.pg-shell #gameView .gtitle.ar{font-family:'Readex Pro','Reem Kufi',sans-serif!important}body.pg-shell #gameView .banner .muted{font-size:19px;color:#d9dfe4;margin-top:4px}
+.pg-gstudio{position:absolute;top:22px;left:22px;display:flex;align-items:center;gap:14px;padding:10px 16px;border:1.5px solid #59636e;border-radius:7px;background:rgba(9,13,17,.78);z-index:2}.pg-gstudio img{height:38px}
+.pg-gstudio b{display:block;font-size:20px;font-weight:600;color:#fff;letter-spacing:.02em}.pg-gstudio small{display:block;font-size:13.5px;color:#c4ccd3;letter-spacing:.03em}
+.pg-gstate{position:absolute;top:26px;right:22px;z-index:2;background:rgba(9,13,17,.78)!important}
+body.pg-shell #gameView>.gp{display:contents!important}
+body.pg-shell #gameView .about{grid-column:1;grid-row:3;display:flex;flex-direction:column;gap:26px;direction:ltr}
+body.pg-shell #gameView .about p{max-width:none!important;font-size:16.5px;line-height:1.65;color:#d7dde2;margin:0 0 6px;font-family:'Readex Pro',system-ui,sans-serif}
+body.pg-shell #gameView .sec-h{display:flex;align-items:center;gap:10px;margin:0 0 12px!important;border:0}body.pg-shell #gameView .sec-h h2{display:none}
+body.pg-shell #gameView .sec-h small{font-size:21px;font-weight:600;color:#fff;letter-spacing:.02em;opacity:1;font-family:'Barlow Semi Condensed',sans-serif}
+body.pg-shell #gameView .sec-h small::before{content:'';display:inline-block;width:18px;height:18px;margin-right:10px;vertical-align:-3px;border:1.5px solid #b9c2ca;border-radius:50%;box-shadow:inset 0 0 0 4px #07090c,inset 0 0 0 8px #b9c2ca}
+body.pg-shell #gameView ul.feat{display:flex;flex-direction:row!important;flex-wrap:wrap;gap:12px;list-style:none;padding:0;margin:0}
+body.pg-shell #gameView ul.feat li{width:auto!important;flex:0 0 auto;display:block!important;border:1.5px solid #3a4550;border-radius:5px;padding:5px 12px;background:#12171d;font-size:15px;color:#dfe5ea;font-family:'Readex Pro',system-ui,sans-serif}body.pg-shell #gameView ul.feat li::before{display:none}
+body.pg-shell #gameView .reqs{display:grid;grid-template-columns:1fr 1fr;gap:0}body.pg-shell #gameView .reqs>dl{padding:0 30px!important;margin:0;border-left:1px solid #2f3842!important;direction:ltr!important;gap:6px 0!important}body.pg-shell #gameView .reqs>dl:first-child{padding-left:0!important;border-left:0!important}body.pg-shell #gameView .reqs dt:not(.rh)::after{content:':';margin-right:8px}body.pg-shell #gameView .reqs dt:not(.rh){color:#d7dde2!important}body.pg-shell #gameView .reqs dd{text-align:left}body.pg-shell #gameView dl.req dt.rh{margin-bottom:4px}
+body.pg-shell #gameView dl.specs{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:15px;background:none;border:0;padding:0}
+body.pg-shell #gameView dl.specs dt{color:#9aa5af;font-family:'Readex Pro',system-ui,sans-serif}body.pg-shell #gameView dl.specs dd{margin:0;color:#e8ecef}
+body.pg-shell #gameView dl.req dd.rh{display:none}body.pg-shell #gameView dl.req dt.rh{font-size:16px;font-weight:600;color:#c6ced5;grid-column:1/-1}
+.pg-gright{grid-column:2;grid-row:2/span 3;align-self:start;display:flex;flex-direction:column;gap:22px}
+body.pg-shell #gameView .eds{gap:14px;border:1.5px solid #333d47;border-radius:10px;background:linear-gradient(#141a21,#0f1419);padding:22px;position:relative}
+body.pg-shell #gameView .eds::before{content:'';position:absolute;left:-1.5px;top:-1.5px;width:26px;height:26px;border-left:3px solid #6b7682;border-top:3px solid #6b7682;border-radius:10px 0 0 0}
+.pg-deph{text-align:center;font-size:21px;font-weight:500;color:#c3cbd2;letter-spacing:.03em}
+body.pg-shell #gameView .ed{background:#10151b;border:1.5px solid #2d363f;border-radius:8px;padding:16px;gap:10px;direction:ltr;text-align:center}
+body.pg-shell #gameView .ed .h{display:flex;flex-direction:column;align-items:center;gap:2px}body.pg-shell #gameView .ed .n{font-size:17px;font-weight:600;color:#cfd6dc;unicode-bidi:plaintext}
+body.pg-shell #gameView .ed .price{font-size:44px!important;font-weight:800;color:#fff;font-family:'Barlow Semi Condensed',sans-serif;line-height:1.05}body.pg-shell #gameView .ed .d{color:#9fa9b3;font-size:14px;unicode-bidi:plaintext}
+body.pg-shell #gameView .ed.gold{border-color:#6a5420}
+body.pg-shell #gameView .ed .btn{height:50px;border-radius:6px!important;background:#f3f5f7!important;color:#0c1015!important;border:1.5px solid #fff!important;font-weight:700;font-size:16px}
+body.pg-shell #gameView .ed .btn:not(.buy){background:#161c23!important;color:#f1f4f6!important;border-color:#3e4853!important}
+body.pg-shell #gameView .btn.wish{height:48px;border-radius:6px!important;background:#161c23!important;color:#f1f4f6!important;border:1.5px solid #3e4853!important;font-size:16px}
+.pg-gplay{margin:0!important;height:54px!important;font-size:20px!important}
+.pg-gspecs{border:1.5px solid #333d47;border-radius:10px;background:#0f1419;padding:22px}.pg-gspecs h3{margin:0 0 14px;font-size:21px;font-weight:600;letter-spacing:.02em}
+.pg-gspecs dl.specs{grid-template-columns:auto 1fr!important;direction:ltr}.pg-gspecs dl.specs dd{text-align:right}.pg-gspecs dl.pg-xspecs{margin-top:8px!important}
+body.pg-shell #gameView>section.gx,body.pg-shell #gameView>.gx{grid-column:1;direction:ltr}
+body.pg-shell #gameView .troph,body.pg-shell #gameView .gx{font-family:'Readex Pro',system-ui,sans-serif}
+@media (max-width:1100px){body.pg-shell #gameView{grid-template-columns:1fr}body.pg-shell #gameView>*,body.pg-shell #gameView .about,.pg-gright{grid-column:1!important;grid-row:auto!important}}
 /* sign in */
 body.pg-shell:has(#gate:not([hidden])) :is(#pgTop,#pgSide){display:none!important}
 body.pg-shell #gate{padding:0!important;background:radial-gradient(circle at 50% 40%,#151a20,#07090c 75%)!important;overflow:auto}body.pg-shell #gate:not([hidden]){display:block!important}
