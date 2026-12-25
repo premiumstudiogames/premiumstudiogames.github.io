@@ -1159,7 +1159,7 @@ async function launchWithUpdate(id, edition, opts) {
   if (g && !running.has(id) && !gameWins.has(id)) await checkOwned(id);
   const pb = g && parentalBlocks(g.game || id.split('--')[0]); if (pb) { flash('🔒 ' + pb); throw new Error(pb); }
   if (g && !running.has(id) && !isCon(id)) showSplash(id);
-  if (g && !running.has(id) && !gameWins.has(id)) blackIn(id, g.type === 'pge' ? 7000 : 30000);
+  if (g && !running.has(id) && !gameWins.has(id) && !isCon(id)) blackIn(id, g.type === 'pge' ? 7000 : 30000);   // the console has its own full-screen start
   if (g && (g.type === 'manifest' || g.type === 'pge') && !busy.has(id) && !running.has(id)) {
     try {   // compulsory: an out-of-date game is updated before it starts, like Steam
       const m = ((await fetchManifest()).games || {})[g.game];
