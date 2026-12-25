@@ -6,6 +6,7 @@
 // Real data only: the games, prices, states, sizes, play time, projects and settings are the store's, this computer's and yours.
 import { SOON } from './soon.js';
 // a game's name: its engine goes in its details, not its name (a Premium Engine copy is told apart with "PE")
+const noEngine = t => String(t || '').split(/\s*[·•]\s*/).filter(x => x && !/Premium Engine/i.test(x)).join(' · ').trim();   // a details line without the part that names the engine
 const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\d+)?\s*$/i, ' PE').trim();
 // our games' covers (drawn from their store art, sharp at any screen scale)
 const COVER = { 'blockfall': 1, 'blockfall-pge': 1, 'last-recording': 1 };
@@ -172,9 +173,10 @@ function storeSnaps(pc) { const base = pc.getBoundingClientRect().top - pc.scrol
   for (const c of pc.querySelectorAll('.card:not([hidden])')) set.add(Math.round(c.getBoundingClientRect().top - base));
   return [...set].sort((a, b) => a - b); }
 function fitStore() { const pc = $('#pgCards'); if (!pc || viewOf() !== 'store' || document.body.classList.contains('pg-custom')) return;
-  const mb = $('#pgMore'), bottom = mb && !mb.hidden ? 74 : 34, gap = 22, top = pc.getBoundingClientRect().top + scrollY;
-  const row = Math.max(110, Math.floor((innerHeight - top - bottom - 3 * gap) / 4)); pc.style.setProperty('--pg-row', row + 'px'); pc.style.height = (row * 4 + gap * 3) + 'px'; pc.__row = row + gap;
-  const hero = $('#pgHero'), hh = $('#pgFeatH'); if (hero) { const show = FILTER === 'ALL' && !QUERY.trim(); hero.hidden = !show; if (hh) hh.hidden = !show; if (show) hero.style.height = Math.max(160, row * 2 + gap - ((hh && hh.offsetHeight) || 40) - gap) + 'px'; } }
+  const mb = $('#pgMore'), bottom = mb && !mb.hidden ? 72 : 34, gap = 22, top = pc.getBoundingClientRect().top + scrollY;
+  let rows = 4, row = 0; for (rows = 4; rows >= 2; rows--) { row = Math.floor((innerHeight - top - bottom - (rows - 1) * gap) / rows); if (row >= 120) break; } rows = Math.max(2, rows); row = Math.max(110, row);   // a short window: fewer rows, always whole
+  pc.style.setProperty('--pg-row', row + 'px'); pc.style.height = (row * rows + gap * (rows - 1)) + 'px'; pc.__row = row + gap;
+  const hero = $('#pgHero'), hh = $('#pgFeatH'); if (hero) { const show = FILTER === 'ALL' && !QUERY.trim(); hero.hidden = !show; if (hh) hh.hidden = !show; if (show) { const hr = rows >= 4 ? 2 : 1; hero.style.height = Math.max(110, row * hr + gap * (hr - 1) - ((hh && hh.offsetHeight) || 40) - gap) + 'px'; } } }
 addEventListener('resize', () => fitStore());
 function storeFilter() {
   const q = QUERY.trim().toLowerCase(), f = FILTER;
@@ -190,7 +192,7 @@ function storeFilter() {
 const head = (a, b, right = '') => `<div class="pg-head"><h1><span class="tri">▼</span> ${a} <i>// ${b}</i></h1>${right}</div>`;
 const corner = '<span class="pg-corner">' + svg('expand') + '</span>';
 let OWNED = null;
-function games() { return $$('#grid .card').map(c => ({ id: idOf(c), name: pubName(((c.querySelector('.t') || {}).textContent || '').trim()), sub: ((c.querySelector('.body > .muted') || {}).textContent || '').trim(), card: c })).filter(g => g.id); }
+function games() { return $$('#grid .card').map(c => ({ id: idOf(c), name: pubName(((c.querySelector('.t') || {}).textContent || '').trim()), sub: noEngine(((c.querySelector('.body > .muted') || {}).textContent || '').trim()), card: c })).filter(g => g.id); }
 const ARTC = new Map();
 function artOf(card) { const cid = card && idOf(card); if (coverOf(cid)) return `<img class="pg-art" src="${coverOf(cid)}" alt="">`; const a = card && card.querySelector('.art'); if (!a) return '<div class="pg-noart"></div>';
   const cv = a.querySelector('canvas'); if (cv) { try { const k = idOf(card); let u = ARTC.get(k); if (!u) { u = cv.toDataURL('image/png'); ARTC.set(k, u); } return `<img class="pg-art" src="${u}" alt="">`; } catch (e) {} }
@@ -903,7 +905,7 @@ body.pg-shell img{-webkit-user-drag:none}
 body.pg-shell #main>section.view:not([hidden]),#pgView{animation:pgIn .2s ease-out}@keyframes pgIn{from{opacity:0;transform:translateY(6px)}}
 body.pg-shell #grid .card,body.pg-shell .soongrid .card{content-visibility:auto;contain-intrinsic-size:auto 200px}
 body.pg-shell #soonMore{position:fixed!important;left:-9999px!important;opacity:0!important;pointer-events:none}
-#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:15px;font-weight:600;letter-spacing:.05em;border-radius:6px;cursor:pointer;bottom:16px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:44px;padding:0 26px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
+#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:13px;font-weight:600;letter-spacing:.05em;border-radius:6px;cursor:pointer;bottom:24px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:34px;padding:0 18px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
 
 .pg-dd{position:relative}.pg-ddb{cursor:pointer;min-width:150px;justify-content:space-between;font-family:inherit}.pg-car{color:#9aa5af}
 .pg-ddm{position:absolute;right:0;top:calc(100% + 6px);min-width:150px;background:#11161c;border:1.5px solid #3b4550;border-radius:6px;overflow:hidden;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -961,7 +963,7 @@ html.pg-light :is(img:not([src*="brand/"]):not([src*="logo"]),video,canvas,ifram
 html.pg-light :is(#pgDeco,.av,.pg-cav) img{filter:none}
 /* themes */
 #pgDeco{position:fixed;inset:0;pointer-events:none;z-index:46;overflow:hidden}#pgDeco .pg-d{position:absolute;display:block}
-#pgTban{position:relative;flex:1;height:100%;display:flex;align-items:center;justify-content:center;gap:14px;min-width:0;-webkit-app-region:drag;overflow:visible}
+#pgTban{position:relative;flex:1;height:100%;display:flex;align-items:center;justify-content:center;gap:14px;min-width:0;-webkit-app-region:drag;overflow:hidden;margin:0 12px}
 #pgTban i{display:block;font-style:normal;line-height:0}.pg-tbx{display:flex;align-items:center;gap:12px;white-space:nowrap}.pg-tbx b{display:flex;flex-direction:column;align-items:center;line-height:1.05;font-weight:400}
 .pg-tb-t{font-size:22px;letter-spacing:.02em}.pg-tb-a{font-family:'Readex Pro',sans-serif;font-size:19px;font-weight:600}
 .pg-cf{position:absolute;width:6px;height:12px;border-radius:1px;opacity:.85;animation:pgCf 6s ease-in-out infinite}@keyframes pgCf{50%{transform:translateY(8px) rotate(200deg)}}
@@ -999,7 +1001,8 @@ body.pg-th-color .pg-chip.on{border-color:#ffe600}
 #pgTban.pg-tban-color .pg-tbx b{flex-direction:row;gap:10px;align-items:baseline}#pgTban.pg-tban-color .pg-tb-t{font-size:19px}#pgTban.pg-tban-color .pg-tb-a{font-size:17px}
 #pgTban.pg-tban-color .pg-ts1{margin-right:-70px;opacity:.9}#pgTban.pg-tban-color .pg-ts2{margin-left:-70px;opacity:.9;transform:rotate(140deg)}
 body.pg-th-color #pgDeco .pg-spl{opacity:.75;filter:saturate(1.2)}
-@media (max-width:1400px){#pgTban .pg-tb-a{display:none}}@media (max-width:1150px){#pgTban{display:none}}
+@media (max-width:1600px){#pgTban .pg-tb-a{display:none}#pgTban .pg-tb-t{font-size:16px}#pgTban i{display:none}}@media (max-width:1450px){#pgTban{display:none}}
+@media (max-width:1500px){.pg-storebar .pg-chips{flex-wrap:nowrap;gap:6px}.pg-storebar .pg-chip{padding:0 9px;font-size:12.5px;height:32px}.pg-storebar .pg-search{width:240px}}
 /* sign in */
 body.pg-shell:has(#gate:not([hidden])) :is(#pgTop,#pgSide){display:none!important}
 body.pg-shell #gate{padding:0!important;background:radial-gradient(circle at 50% 40%,#151a20,#07090c 75%)!important;overflow:auto}body.pg-shell #gate:not([hidden]){display:block!important}
