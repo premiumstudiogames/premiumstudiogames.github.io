@@ -473,6 +473,7 @@ void Editor::drawDialogs() {
     ImGui::SetNextItemWidth(160); ch |= ImGui::SliderFloat("Camera speed", &prefs.camSpeed, 1, 8, "%.0f");
     ImGui::SetNextItemWidth(160); if (ImGui::SliderFloat("UI scale", &prefs.uiScale, 0.75f, 2.0f, "%.2f")) { ImGui::GetIO().FontGlobalScale = prefs.uiScale; ch = true; }
     if (ImGui::Checkbox("Show FPS in the viewport", &prefs.showFps)) { showStats = prefs.showFps; ch = true; }
+    { const char* G[] = {"Low", "Medium", "High"}; ImGui::SetNextItemWidth(160); if (ImGui::Combo("Graphics", &prefs.gfx, G, 3)) { R.applyPreset(prefs.gfx); ch = true; } }
     if (ch) savePrefs();
     ImGui::Separator(); ImGui::TextDisabled("Projects: %s", projectsDir().c_str()); ImGui::End(); }
   if (beginDialog("Project Settings", &wProjectSettings, {480 * s, 0})) {
@@ -606,7 +607,7 @@ const char* edTr(const char* en) {
     {"Place Actor", "إضافة ممثل"}, {"Snap to Floor", "إنزال للأرض"}, {"Reset Location", "إعادة المكان"}, {"Reset Rotation", "إعادة الدوران"}, {"Reset Scale", "إعادة الحجم"}, {"Detach", "فك الربط"},
     {"Hide Selected", "إخفاء المحدد"}, {"Show Selected", "إظهار المحدد"}, {"Show All", "إظهار الكل"}, {"Focus Selected", "التركيز على المحدد"}, {"Frame All", "عرض الكل"},
     {"Documentation", "الشرح"}, {"Keyboard Shortcuts", "اختصارات لوحة المفاتيح"}, {"About Premium Engine 1", "عن Premium Engine 1"},
-    {"Main Menu (Esc)", "القائمة الرئيسية (Esc)"}, {"Main Menu", "القائمة الرئيسية"}, {"Continue", "متابعة"}, {"Settings", "الإعدادات"}, {"Project", "المشروع"},
+    {"Main Menu (Esc)", "القائمة الرئيسية (Esc)"}, {"Graphics", "الجرافيكس"}, {"Low", "ضعيف"}, {"Medium", "متوسط"}, {"High", "قوي"}, {"Fast: for weak computers (short shadows, no screen effects)", "سريع: للأجهزة الضعيفة (ظلال قصيرة، بدون مؤثرات الشاشة)"}, {"Balanced: the usual light and effects", "متوازن: الإضاءة والمؤثرات المعتادة"}, {"Everything at its most: the finest light, reflections and shadows (needs a strong graphics card)", "كل شيء لأقصى حد: أفضل إضاءة وانعكاسات وظلال (يحتاج كرت شاشة قوي)"}, {"Main Menu", "القائمة الرئيسية"}, {"Continue", "متابعة"}, {"Settings", "الإعدادات"}, {"Project", "المشروع"},
     {"Windows", "النوافذ"}, {"Arrange windows (default)", "رتّب النوافذ (الافتراضي)"}, {"Language", "اللغة"}, {"Text size", "حجم الخط"}, {"Close the menu: Esc, F10 or Options", "تسكير القائمة: Esc أو F10 أو زر Options"},
     {"Saved", "انحفظ"} };
   static std::map<std::string, std::string> cache; std::string k(en); auto c = cache.find(k); if (c != cache.end()) return c->second.c_str();
@@ -667,6 +668,14 @@ void Editor::drawHomeMenu() {
       bool hit = ImGui::Button(L[i], {hw, bh}); ImGui::SetWindowFontScale(1.15f); bevel(on ? ImGui::GetColorU32(C(0x3fd174)) : 0);
       if (on) ImGui::PopStyleColor(4);
       if (hit) { prefs.lang = i; g_edLang = i; prefs.bpLang = i; savePrefs(); } } }
+  // the graphics: Low, Medium or High (like Unreal's scalability); the one in use is green
+  ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Graphics"));
+  { const char* G[] = {"Low", "Medium", "High"}; const float tw = (bw - 24 * s) / 3;
+    for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(); bool on = prefs.gfx == i;
+      if (on) { ImGui::PushStyleColor(ImGuiCol_Button, C(0x2f9b57)); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, C(0x37ad63)); ImGui::PushStyleColor(ImGuiCol_ButtonActive, C(0x40bd6e)); }
+      bool hit = ImGui::Button(edTr(G[i]), {tw, bh}); bevel(on ? ImGui::GetColorU32(C(0x3fd174)) : 0); if (on) ImGui::PopStyleColor(3);
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", edTr(i == 0 ? "Fast: for weak computers (short shadows, no screen effects)" : i == 1 ? "Balanced: the usual light and effects" : "Everything at its most: the finest light, reflections and shadows (needs a strong graphics card)"));
+      if (hit) { prefs.gfx = i; R.applyPreset(i); savePrefs(); notify(edTr(G[i])); } } }
   // windows: show / hide the main ones, or put them all back where they were
   ImGui::Spacing(); ImGui::TextDisabled("%s", edTr("Windows"));
   { struct Wn { const char* n; bool* on; } ws[] = {{"Outliner", &wOutliner}, {"Details", &wDetails}, {"Content Browser", &wContent}, {"Output Log", &wLog}, {"Place Actors", &wPlaceActors}, {"World Settings", &wWorld}};

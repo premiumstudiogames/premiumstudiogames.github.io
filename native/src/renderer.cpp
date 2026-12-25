@@ -75,12 +75,31 @@ static const char* LIGHT_LIB = R"(
 uniform vec3 uCam, uSky, uGround, uFogColor; uniform float uAmbient, uExposure, uFogDensity; uniform int uFog, uMode, uHasShadow;
 // global illumination: light bounced off the level, from a grid of probes (each: the light arriving from 6 directions, mixed by the normal)
 uniform int uGI; uniform vec3 uGIMin, uGIMax, uGIN; uniform sampler3D uGIPos, uGINeg; uniform float uGIInt;
+#ifdef PGE_GIVIS
+// (like Lumen's radiance cache / DDGI): the 8 probes round the point, each weighted by whether it can really see the point (its
+// open distance that way: a probe behind a wall sees the wall, not the point, so its light doesn't leak through) and by facing
+vec4 giProbe(sampler3D t, ivec3 p, int a){ return texelFetch(t, ivec3(p.x + a * int(uGIN.x), p.y, p.z), 0); }
+vec3 giLight(vec3 P, vec3 N, out float w){
+  vec3 size = max(uGIMax - uGIMin, vec3(1e-3)), sp = size / max(uGIN - 1.0, vec3(1.0)); vec3 Pb = P + N * 0.25 * min(sp.x, min(sp.y, sp.z));
+  vec3 q = (Pb - uGIMin) / size; vec3 outside = max(max(-q, q - 1.0), vec3(0.0)) * size; w = 1.0 - smoothstep(0.0, 3.0, length(outside));
+  vec3 g = clamp(q, 0.0, 1.0) * (uGIN - 1.0); ivec3 b = ivec3(floor(g)); b = min(b, ivec3(uGIN) - 2); b = max(b, ivec3(0)); vec3 fr = clamp(g - vec3(b), 0.0, 1.0);
+  vec3 n2 = N * N; vec3 sum = vec3(0.0); float ws = 0.0; vec3 plain = vec3(0.0);
+  for(int k = 0; k < 8; k++){ ivec3 o = ivec3(k & 1, (k >> 1) & 1, (k >> 2) & 1); ivec3 p = b + o; vec3 tw3 = mix(1.0 - fr, fr, vec3(o)); float tw = tw3.x * tw3.y * tw3.z;
+    vec3 pp = uGIMin + vec3(p) * sp; vec3 d = P - pp; float dist = length(d); vec3 dn = d / max(dist, 1e-4);
+    vec3 c = vec3(0.0); for(int a = 0; a < 3; a++) c += n2[a] * (N[a] >= 0.0 ? giProbe(uGIPos, p, a).rgb : giProbe(uGINeg, p, a).rgb);
+    vec3 ad = abs(dn); int ax = ad.x >= ad.y && ad.x >= ad.z ? 0 : ad.y >= ad.z ? 1 : 2; float open = dn[ax] >= 0.0 ? giProbe(uGIPos, p, ax).a : giProbe(uGINeg, p, ax).a;
+    float vis = open <= 0.0 ? 0.0 : clamp(1.0 - (dist - open * 1.05 - 0.15) / (0.25 + 0.25 * open), 0.0, 1.0);   // past what it saw that way: hidden
+    float face = (dot(-dn, N) + 1.0) * 0.5; face = face * face + 0.2;   // probes behind the surface count less
+    float wk = tw * max(vis, 0.002) * face; sum += c * wk; ws += wk; plain += c * tw; }
+  return ws > 1e-4 ? sum / ws : plain; }
+#else
 vec3 giLight(vec3 P, vec3 N, out float w){
   vec3 size = max(uGIMax - uGIMin, vec3(1e-3)); vec3 q = (P + N * 0.3 - uGIMin) / size;
   vec3 outside = max(max(-q, q - 1.0), vec3(0.0)) * size; w = 1.0 - smoothstep(0.0, 3.0, length(outside));
   vec3 g = clamp(q, 0.0, 1.0) * (uGIN - 1.0) + 0.5; vec3 n2 = N * N; vec3 c = vec3(0.0);
   for(int a = 0; a < 3; a++){ vec3 t = vec3((g.x + float(a) * uGIN.x) / (3.0 * uGIN.x), g.y / uGIN.y, g.z / uGIN.z); c += n2[a] * (N[a] >= 0.0 ? texture(uGIPos, t).rgb : texture(uGINeg, t).rgb); }
   return c; }
+#endif
 uniform int uNumLights; uniform int uLType[8]; uniform vec3 uLPos[8], uLDir[8], uLColor[8]; uniform float uLInt[8], uLRange[8], uLCos[8], uLRad[8];
 #ifdef PGE_RECT
 uniform vec3 uLRight[8]; uniform vec2 uLSize[8];   // rect lights: their width direction, half width / height
@@ -435,6 +454,11 @@ in vec2 vUv; uniform vec4 uColor; out vec4 frag; void main(){ frag = uColor; })"
 
 
 // ---- post passes (a triangle that covers the screen)
+// a probe's view, into its atlas: the light (rgb) and how far it sees (a), from the depth
+static const char* GIPACK_FS = R"(#version 330 core
+in vec2 vUv; out vec4 frag; uniform sampler2D uSrc, uDepth; uniform float uNear, uFar;
+void main(){ vec3 c = texture(uSrc, vUv).rgb; float d = texture(uDepth, vUv).r;
+  float z = d >= 1.0 ? uFar : (2.0 * uNear * uFar) / (uFar + uNear - (d * 2.0 - 1.0) * (uFar - uNear)); vec2 uv = vUv * 2.0 - 1.0; frag = vec4(c, min(z * sqrt(1.0 + dot(uv, uv)), uFar)); })";
 static const char* POST_VS = R"(#version 330 core
 out vec2 vUv; void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); vUv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); })";
 // the sky: from the horizon colour to the top colour, the sun's disc with a glow, the moon (opposite the sun), stars that come out at night
@@ -856,13 +880,13 @@ void main(){ vec4 nr = texture(uNorm, vUv); if(nr.a < 0.5){ frag = vec4(0.0); re
 // bounced light from the screen (like Unreal's SSGI): from each pixel (half size) a few rays over its half sphere (more along the
 // normal), what they hit gives its light; then smoothed over frames (where the same place was) and across neighbours of the same surface
 static const char* SSGI_FS = R"(#version 330 core
-in vec2 vUv; out vec4 frag; uniform float uRadius; const int RAYS = 6; const float PI = 3.14159265;
+in vec2 vUv; out vec4 frag; uniform float uRadius; uniform int uRays; const float PI = 3.14159265;
 %SS%
 void main(){ vec4 nr = texture(uNorm, vUv); if(nr.a < 0.5 || nr.a >= 2.5){ frag = vec4(0.0); return; }
   float d = texture(uDepth, vUv).r; vec3 P = viewPos(vUv, d), N = normalize(mat3(uView) * nr.xyz);
   vec3 T = normalize(cross(abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), N)), B = cross(N, T);
   float r0 = ign(gl_FragCoord.xy + uFrame * 5.588238), r1 = ign(gl_FragCoord.yx * 1.31 + uFrame * 3.17 + 11.0); vec3 sum = vec3(0.0); float hits = 0.0;
-  for(int i = 0; i < RAYS; i++){ float u1 = fract(r0 + float(i) * 0.618034), u2 = fract(r1 + float(i) * 0.4142136), rr = sqrt(u1), ph = 6.2831853 * u2;
+  int RAYS = clamp(uRays, 1, 16); for(int i = 0; i < 16; i++){ if(i >= RAYS) break; float u1 = fract(r0 + float(i) * 0.618034), u2 = fract(r1 + float(i) * 0.4142136), rr = sqrt(u1), ph = 6.2831853 * u2;
     vec3 dir = normalize(T * rr * cos(ph) + B * rr * sin(ph) + N * sqrt(max(1.0 - u1, 0.0)));
     vec3 h = trace(P + N * (0.03 + 0.004 * -P.z), dir, uRadius, 14, fract(r0 * 7.0 + float(i) * 0.31), 0.35); if(h.z < 0.0) continue;
     vec4 hn = texture(uNorm, h.xy); if(hn.a >= 0.5 && dot(mat3(uView) * hn.xyz, dir) > 0.3) continue;   // its back
@@ -934,7 +958,7 @@ static unsigned compileOr(const std::string& vs, const std::string& fs, std::str
 static int g_fragUnits = 16; static bool g_softGL = false;   // a software driver: the heaviest shader parts left out (they'd take minutes to build there)
 static int mgSamplers(const std::string& d) { int n = 0; for (size_t k = d.find("sampler"); k != std::string::npos; k = d.find("sampler", k + 7)) n++; return n; }
 static bool g_lshOk = false;   // a 20th texture unit for local lights' shadows
-static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + (g_fragUnits >= 23 + extra && !g_softGL ? std::string("#define PGE_FAR 1\n") : std::string()) + (!g_softGL ? std::string("#define PGE_RECT 1\n") : std::string()) + (g_lshOk && g_fragUnits >= 19 + extra ? std::string("#define PGE_LSH 1\n") : std::string()) + CLOUD_LIB + LIGHT_LIB; }
+static std::string lightLib(int extra = 0) { return (g_fragUnits >= 18 + extra ? std::string("\n#define PGE_SOFT 1\n") : std::string()) + (g_fragUnits >= 23 + extra && !g_softGL ? std::string("#define PGE_FAR 1\n") : std::string()) + (!g_softGL ? std::string("#define PGE_RECT 1\n#define PGE_GIVIS 1\n") : std::string()) + (g_lshOk && g_fragUnits >= 19 + extra ? std::string("#define PGE_LSH 1\n") : std::string()) + CLOUD_LIB + LIGHT_LIB; }
 static std::string withDefine(std::string src) { size_t e = src.find('\n'); src.insert(e + 1, "#define MATG 1\n"); return src; }
 static glm::vec3 lin(glm::vec3 c) { for (int i = 0; i < 3; i++) c[i] = c[i] <= 0.04045f ? c[i] / 12.92f : std::pow((c[i] + 0.055f) / 1.055f, 2.4f); return c; }
 static int U(unsigned p, const char* n) { return glGetUniformLocation(p, n); }
@@ -963,7 +987,7 @@ bool Renderer::init() {
   adapt_ = compile(POST_VS, ADAPT_FS, "eye adaptation");
   { auto ss = [](const char* src) { std::string t = src; size_t k = t.find("%SS%"); if (k != std::string::npos) t.replace(k, 4, SS_LIB); return t; };
     std::string a = ss(SSR_FS), b = ss(SSGI_FS); ssr_ = compile(POST_VS, a.c_str(), "screen space reflections"); ssgi_ = compile(POST_VS, b.c_str(), "screen space gi"); }
-  ssgiT_ = compile(POST_VS, SSGI_TEMPORAL_FS, "ssgi temporal"); ssgiB_ = compile(POST_VS, SSGI_BLUR_FS, "ssgi blur"); shaft_ = compile(POST_VS, SHAFT_FS, "sun shafts"); fxaa_ = compile(POST_VS, FXAA_FS, "fxaa"); { std::string sk = SKY_FS; sk.replace(sk.find("%CLOUD%"), 7, CLOUD_LIB); sky_ = compile(POST_VS, sk.c_str(), "sky"); } volFog_ = compile(POST_VS, VOLFOG_FS, "volumetric fog"); volApply_ = compile(POST_VS, VOLAPPLY_FS, "volumetric fog apply");
+  giPack_ = compile(POST_VS, GIPACK_FS, "gi pack"); ssgiT_ = compile(POST_VS, SSGI_TEMPORAL_FS, "ssgi temporal"); ssgiB_ = compile(POST_VS, SSGI_BLUR_FS, "ssgi blur"); shaft_ = compile(POST_VS, SHAFT_FS, "sun shafts"); fxaa_ = compile(POST_VS, FXAA_FS, "fxaa"); { std::string sk = SKY_FS; sk.replace(sk.find("%CLOUD%"), 7, CLOUD_LIB); sky_ = compile(POST_VS, sk.c_str(), "sky"); } volFog_ = compile(POST_VS, VOLFOG_FS, "volumetric fog"); volApply_ = compile(POST_VS, VOLAPPLY_FS, "volumetric fog apply");
   glGenVertexArrays(1, &postVao_); glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
   { auto lt = [](const char* src) { std::string t = src; size_t k = t.find("%LIGHT%"); if (k != std::string::npos) t.replace(k, 7, VFX_LIGHT); return t; };
     std::string sv = lt(VFX_VS), rv = lt(VFX_RIB_VS); vfx_ = compile(sv.c_str(), VFX_FS, "particles"); vfxRib_ = compile(rv.c_str(), VFX_FS, "ribbons");
@@ -1178,6 +1202,18 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
 
 // point and spot lights' shadows (like Unreal's): the lights that cast them, nearest the camera first, get tiles of the atlas (a spot
 // light one, a point light six: the sides of a cube) until the 8 are used; each tile sees what is in the light's reach
+void Renderer::applyPreset(int level) {
+  Quality& q = quality; level = std::clamp(level, 0, 2);
+  if (level == 0) {   // Low: the plain light, short shadows, no screen effects
+    q.msaa = 0; q.ssao = false; q.bloom = true; q.lod = true; q.ssr = false; q.ssgi = false; q.softShadows = false; q.contactShadows = false; q.volumetric = false; q.atmoSky = false; q.localShadows = false; q.clouds = false;
+    q.giBudgetMs = 1.f; q.giProbes = 192; q.ssgiRays = 4; q.aoRadius = 0.5f; q.shadowDistance = 60; q.lodScale = 0.6f; }
+  else if (level == 1) {   // Medium: the engine's usual light (on a software driver, its heavy parts stay off)
+    q.msaa = 4; q.ssao = true; q.bloom = true; q.lod = true; q.ssr = true; q.ssgi = true; bool sw = softwareGL_; q.softShadows = !sw; q.contactShadows = !sw; q.volumetric = !sw; q.atmoSky = !sw; q.localShadows = !sw; q.clouds = true;
+    q.giBudgetMs = 2.5f; q.giProbes = 384; q.ssgiRays = 6; q.aoRadius = 0.6f; q.shadowDistance = 160; q.lodScale = 1; }
+  else {   // High: everything at its most — finer and more light probes, more rays, longer shadows, full detail further out
+    q.msaa = 8; q.ssao = true; q.bloom = true; q.lod = true; q.ssr = true; q.ssgi = true; q.softShadows = true; q.contactShadows = true; q.volumetric = true; q.atmoSky = true; q.localShadows = true; q.clouds = true;
+    q.giBudgetMs = 5.f; q.giProbes = 1024; q.ssgiRays = 12; q.aoRadius = 0.75f; q.shadowDistance = 320; q.lodScale = 1.6f; }
+}
 void Renderer::farShadow(const Frame& f, const Camera& cam) {
   const LightItem* sun = nullptr; for (auto& l : f.lights) if (l.type == 0) { sun = &l; break; }
   const float farR = std::max(600.f, quality.shadowDistance * 6.f); farUnit_ = g_fragUnits - 1;
@@ -1584,7 +1620,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       if (P.prevColorOk && ssrOn) { glBindFramebuffer(GL_FRAMEBUFFER, P.ssrFbo); glViewport(0, 0, w, h); ssUni(ssr_); glUniform1f(U(ssr_, "uMaxRough"), std::max(f.world.ssrMaxRoughness, 0.01f));
         glUniform1f(U(ssr_, "uInt"), f.world.ssrIntensity); glUniform1i(U(ssr_, "uJitter"), taa ? 1 : 0); glDrawArrays(GL_TRIANGLES, 0, 3); ssUse |= 1; }
       if (P.prevColorOk && ssgiOn) {
-        glBindFramebuffer(GL_FRAMEBUFFER, P.ssgiRawFbo); glViewport(0, 0, hw2, hh2); ssUni(ssgi_); glUniform1f(U(ssgi_, "uRadius"), 6.f); glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindFramebuffer(GL_FRAMEBUFFER, P.ssgiRawFbo); glViewport(0, 0, hw2, hh2); ssUni(ssgi_); glUniform1f(U(ssgi_, "uRadius"), 6.f); glUniform1i(U(ssgi_, "uRays"), quality.ssgiRays); glDrawArrays(GL_TRIANGLES, 0, 3);
         int nx = P.ssgiIdx ^ 1; glBindFramebuffer(GL_FRAMEBUFFER, P.ssgiHistFbo[nx]); { GLenum b2[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1}; glDrawBuffers(2, b2); }
         glUseProgram(ssgiT_); auto bt = [&](unsigned q, const char* n, int u, unsigned t) { glActiveTexture(GL_TEXTURE0 + u); glBindTexture(GL_TEXTURE_2D, t); glUniform1i(U(q, n), u); };
         bt(ssgiT_, "uCur", 0, P.ssgiRaw); bt(ssgiT_, "uHist", 1, P.ssgiHist[P.ssgiIdx]); bt(ssgiT_, "uHistZ", 2, P.ssgiZ[P.ssgiIdx]); bt(ssgiT_, "uDepth", 3, P.preDepth);
@@ -1925,13 +1961,14 @@ glm::vec3 Renderer::giAt(const glm::vec3& p, const glm::vec3& n) const {
   glm::vec3 c(0), n2 = n * n; for (int a = 0; a < 3; a++) c += n2[a] * giData_[(size_t)k * 6 + (n[a] >= 0 ? a : a + 3)]; return c;
 }
 void Renderer::giUpload() {
-  int nx = giN_.x, ny = giN_.y, nz = giN_.z; std::vector<float> buf[2]; for (auto& b : buf) b.assign((size_t)3 * nx * ny * nz * 3, 0.f);
+  int nx = giN_.x, ny = giN_.y, nz = giN_.z; std::vector<float> buf[2]; for (auto& b : buf) b.assign((size_t)3 * nx * ny * nz * 4, 0.f); bool hasD = giDist_.size() == (size_t)nx * ny * nz * 6;
   for (int z = 0; z < nz; z++) for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) { int k = (z * ny + y) * nx + x;
-    for (int d = 0; d < 6; d++) { int a = d % 3, s = d / 3; size_t t = (((size_t)z * ny + y) * (3 * nx) + a * nx + x) * 3; glm::vec3 v = giData_[(size_t)k * 6 + d]; buf[s][t] = v.r; buf[s][t + 1] = v.g; buf[s][t + 2] = v.b; } }
+    for (int d = 0; d < 6; d++) { int a = d % 3, s = d / 3; size_t t = (((size_t)z * ny + y) * (3 * nx) + a * nx + x) * 4; glm::vec3 v = giData_[(size_t)k * 6 + d]; buf[s][t] = v.r; buf[s][t + 1] = v.g; buf[s][t + 2] = v.b;
+      buf[s][t + 3] = !hasD ? 1e4f : (giValid_.size() > (size_t)k && !giValid_[k]) ? 0.f : giDist_[(size_t)k * 6 + d]; } }   // (a probe inside something: sees nothing)
   for (int s = 0; s < 2; s++) { if (!giTex_[s]) { glGenTextures(1, &giTex_[s]); glBindTexture(GL_TEXTURE_3D, giTex_[s]);
       glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
       for (GLenum w : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R}) glTexParameteri(GL_TEXTURE_3D, w, GL_CLAMP_TO_EDGE); }
-    glBindTexture(GL_TEXTURE_3D, giTex_[s]); glPixelStorei(GL_UNPACK_ALIGNMENT, 4); glTexImage3D(GL_TEXTURE_3D, 0, GL_RGB16F, 3 * nx, ny, nz, 0, GL_RGB, GL_FLOAT, buf[s].data()); }
+    glBindTexture(GL_TEXTURE_3D, giTex_[s]); glPixelStorei(GL_UNPACK_ALIGNMENT, 4); glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, 3 * nx, ny, nz, 0, GL_RGBA, GL_FLOAT, buf[s].data()); }
   glBindTexture(GL_TEXTURE_3D, 0);
 }
 // one shadow from the sun over the whole grid (the probes use it instead of shadows round each of their views)
@@ -1968,7 +2005,7 @@ void Renderer::bakeGI(const Frame& f) {
   mixV(f.world.skyLight); mixV(f.world.groundLight); mixK(f.world.ambient);
   // the game: the light the editor worked out and kept with the level (while its lights are as they were)
   if (f.giUseBake && !dyn && f.world.giBake && f.world.giBake->valid()) { const GiBake& b = *f.world.giBake;
-    if (giLoaded_ != &b) { giLoaded_ = &b; giN_ = b.n; giMin_ = b.mn; giMax_ = b.mx; giData_ = b.data; giValid_.assign(giTotal(), 1); giPass_ = 2; giNext_ = 0; giVersion_ = f.probeVersion; giLightKey_ = lk; giSettled_ = true; giUpload(); }
+    if (giLoaded_ != &b) { giLoaded_ = &b; giN_ = b.n; giMin_ = b.mn; giMax_ = b.mx; giData_ = b.data; giDist_.clear(); giValid_.assign(giTotal(), 1); giPass_ = 2; giNext_ = 0; giVersion_ = f.probeVersion; giLightKey_ = lk; giSettled_ = true; giUpload(); }
     if (giVersion_ == f.probeVersion && giLightKey_ == lk) return; }
   // what doesn't move (no bones), seen: the grid's box
   auto solid = [](const DrawItem& d) { return d.mesh && d.mesh->vao && !d.pickOnly && !d.unlit && !d.bones && !d.inst && d.opacity >= 0.999f && !d.blend && !d.decal; };
@@ -1981,11 +2018,11 @@ void Renderer::bakeGI(const Frame& f) {
     // near the camera when the level is big (60 m round it, 40 m high); dynamic: it moves with the camera, 8 m at a time
     glm::vec3 e = dyn ? glm::floor(f.eye / 8.f) * 8.f + 4.f : f.eye; giAnchor_ = dyn ? glm::floor(f.eye / 8.f) : glm::vec3(1e9f); mn = glm::max(mn, glm::vec3(e.x - 60, mn.y, e.z - 60)); mx = glm::min(mx, glm::vec3(e.x + 60, mn.y + 40, e.z + 60)); mx = glm::max(mx, mn + glm::vec3(1));
     mn -= glm::vec3(0.5f); mx += glm::vec3(0.5f, 2.f, 0.5f); glm::vec3 ext = mx - mn; float s = 1.5f; auto cnt = [&](float sp) { glm::ivec3 n = glm::max(glm::ivec3(glm::floor(ext / sp)) + 1, glm::ivec3(2)); return n; };
-    while (true) { glm::ivec3 n = cnt(s); if ((long)n.x * n.y * n.z <= 384) break; s *= 1.12f; }
+    while (true) { glm::ivec3 n = cnt(s); if ((long)n.x * n.y * n.z <= std::clamp(quality.giProbes, 64, 4096)) break; s *= 1.12f; }
     glm::ivec3 n = cnt(s); bool same = n == giN_ && glm::length(mn - giMin_) < 1e-3f && glm::length(mx - giMax_) < 1e-3f;
     bool kept = false;
-    if (!same) { glm::ivec3 on = giN_; glm::vec3 omn = giMin_, omx = giMax_; std::vector<glm::vec3> od = giData_; std::vector<uint8_t> ov = giValid_;
-      giN_ = n; giMin_ = mn; giMax_ = mx; int tot = n.x * n.y * n.z; giData_.assign((size_t)tot * 6, glm::vec3(0)); giValid_.assign(tot, 0);
+    if (!same) { glm::ivec3 on = giN_; glm::vec3 omn = giMin_, omx = giMax_; std::vector<glm::vec3> od = giData_; std::vector<uint8_t> ov = giValid_; std::vector<float> odist = giDist_;
+      giN_ = n; giMin_ = mn; giMax_ = mx; int tot = n.x * n.y * n.z; giData_.assign((size_t)tot * 6, glm::vec3(0)); giDist_.assign((size_t)tot * 6, 1e4f); giValid_.assign(tot, 0);
       glm::vec3 sky = lin(f.world.skyLight) * f.world.ambient, gr = lin(f.world.groundLight) * f.world.ambient, side = (sky + gr) * 0.5f;   // to start with: the sky light as without it
       for (int k = 0; k < tot; k++) { glm::vec3* q = &giData_[(size_t)k * 6]; q[0] = q[2] = q[3] = q[5] = side; q[1] = sky; q[4] = gr; }
       // dynamic, the grid moved with the camera: what the old one knew where they overlap (nothing goes dark while the new part is worked out)
@@ -1993,7 +2030,7 @@ void Renderer::bakeGI(const Frame& f) {
         for (int k = 0; k < tot; k++) { glm::ivec3 ix(k % n.x, (k / n.x) % n.y, k / (n.x * n.y)); glm::vec3 pos = mn + (mx - mn) * glm::vec3(ix) / glm::vec3(n - 1);
           glm::vec3 g = (pos - omn) / glm::max(omx - omn, glm::vec3(1e-3f)) * glm::vec3(on - 1); glm::ivec3 o = glm::ivec3(glm::round(g));
           if (glm::any(glm::lessThan(o, glm::ivec3(0))) || glm::any(glm::greaterThanEqual(o, on)) || glm::length(g - glm::vec3(o)) > 0.75f) continue;
-          int j = (o.z * on.y + o.y) * on.x + o.x; if (!ov[j]) continue; for (int a = 0; a < 6; a++) giData_[(size_t)k * 6 + a] = od[(size_t)j * 6 + a]; giValid_[k] = 1; kept = true; } }
+          int j = (o.z * on.y + o.y) * on.x + o.x; if (!ov[j]) continue; for (int a = 0; a < 6; a++) { giData_[(size_t)k * 6 + a] = od[(size_t)j * 6 + a]; if (odist.size() == od.size()) giDist_[(size_t)k * 6 + a] = odist[(size_t)j * 6 + a]; } giValid_[k] = 1; kept = true; } }
       giUpload(); }
     else kept = std::any_of(giValid_.begin(), giValid_.end(), [](uint8_t v) { return v == 1; });   // the same grid (the level changed): it starts from what it knew, nothing flashes
     giNext_ = 0; giPass_ = kept ? 1 : 0; giBlend_ = kept; if (!kept) giSettled_ = false; giVersion_ = f.probeVersion; giShadowPass_ = -1; giLoaded_ = nullptr; giLightKey_ = lk;
@@ -2019,12 +2056,15 @@ void Renderer::bakeGI(const Frame& f) {
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); glBindFramebuffer(GL_FRAMEBUFFER, 0); }
   auto take = [&](GiRead& r) {   // a probe's views are back: the light from each direction by its cosine over the half sphere
     glBindBuffer(GL_PIXEL_PACK_BUFFER, r.pbo); const float* px = (const float*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (size_t)AW * GI_FACE * 16, GL_MAP_READ_BIT);
-    if (px && r.pass == giPass_ && r.probe >= 0 && r.probe < tot) { glm::vec3 E[6] = {}; float W[6] = {};
+    if (px && r.pass == giPass_ && r.probe >= 0 && r.probe < tot) { glm::vec3 E[6] = {}; float W[6] = {}, DS[6] = {}, DW[6] = {};
       for (int i = 0; i < 6; i++) { glm::mat3 inv = glm::transpose(glm::mat3(glm::lookAt(glm::vec3(0), DIR[i], UP[i])));
         for (int y = 0; y < GI_FACE; y++) for (int x = 0; x < GI_FACE; x++) { float u = (x + 0.5f) / GI_FACE * 2 - 1, v = (y + 0.5f) / GI_FACE * 2 - 1, r2 = 1 + u * u + v * v;
           glm::vec3 dir = glm::normalize(inv * glm::vec3(u, v, -1)); float dw = 1.f / (r2 * std::sqrt(r2)); const float* q = &px[((size_t)y * AW + i * GI_FACE + x) * 4];
           glm::vec3 L(std::min(q[0], 64.f), std::min(q[1], 64.f), std::min(q[2], 64.f)); if (!std::isfinite(L.x + L.y + L.z)) continue;
-          for (int a = 0; a < 6; a++) { float cs = glm::dot(dir, AX[a]); if (cs > 0) { E[a] += L * cs * dw; W[a] += dw; } } } }
+          float dd = q[3] > 0.f && std::isfinite(q[3]) ? q[3] : 2000.f;
+          for (int a = 0; a < 6; a++) { float cs = glm::dot(dir, AX[a]); if (cs > 0) { E[a] += L * cs * dw; W[a] += dw; if (cs > 0.7f) { float wv = cs * cs * cs * dw; DS[a] += dd * wv; DW[a] += wv; } } } } }
+      if (giDist_.size() != (size_t)tot * 6) giDist_.assign((size_t)tot * 6, 1e4f);
+      for (int a = 0; a < 6; a++) giDist_[(size_t)r.probe * 6 + a] = DW[a] > 0 ? DS[a] / DW[a] : 1e4f;
       for (int a = 0; a < 6; a++) { glm::vec3 nv = W[a] > 0 ? E[a] / W[a] * 2.f * 3.14159265f : glm::vec3(0);   // sum of cos * solid angle over a half sphere = pi
         glm::vec3& o = giData_[(size_t)r.probe * 6 + a]; o = giBlend_ && giValid_[r.probe] ? glm::mix(o, nv, 0.6f) : nv; }   // worked out again: eased in
       giValid_[r.probe] = 1; changed = true; giUpdates_++; }
@@ -2054,8 +2094,13 @@ void Renderer::bakeGI(const Frame& f) {
     for (int i = 0; i < 6; i++) {
       Camera c; c.pos = pos; c.view = glm::lookAt(c.pos, c.pos + DIR[i], UP[i]); c.proj = glm::perspective(glm::radians(90.f), 1.f, 0.05f, 2000.f);
       render(g, c, GI_FACE, GI_FACE, &giRT_);
-      glBindFramebuffer(GL_READ_FRAMEBUFFER, post_.hdrFbo); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, giAtlasFbo_);
-      glBlitFramebuffer(0, 0, GI_FACE, GI_FACE, i * GI_FACE, 0, (i + 1) * GI_FACE, GI_FACE, GL_COLOR_BUFFER_BIT, GL_NEAREST); }
+      if (giPack_ && post_.depthTex && !post_.samples) {   // the light and how far it sees, side by side in the atlas
+        glBindFramebuffer(GL_FRAMEBUFFER, giAtlasFbo_); glViewport(i * GI_FACE, 0, GI_FACE, GI_FACE); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST);
+        glUseProgram(giPack_); glBindVertexArray(postVao_); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, post_.hdrTex); glUniform1i(U(giPack_, "uSrc"), 0);
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, post_.depthTex); glUniform1i(U(giPack_, "uDepth"), 1); glActiveTexture(GL_TEXTURE0);
+        glUniform1f(U(giPack_, "uNear"), 0.05f); glUniform1f(U(giPack_, "uFar"), 2000.f); glDrawArrays(GL_TRIANGLES, 0, 3); glEnable(GL_DEPTH_TEST); }
+      else { glBindFramebuffer(GL_READ_FRAMEBUFFER, post_.hdrFbo); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, giAtlasFbo_);
+        glBlitFramebuffer(0, 0, GI_FACE, GI_FACE, i * GI_FACE, 0, (i + 1) * GI_FACE, GI_FACE, GL_COLOR_BUFFER_BIT, GL_NEAREST); } }
     glBindFramebuffer(GL_READ_FRAMEBUFFER, giAtlasFbo_); glBindBuffer(GL_PIXEL_PACK_BUFFER, slot->pbo); glReadPixels(0, 0, AW, GI_FACE, GL_RGBA, GL_FLOAT, nullptr); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     slot->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); slot->probe = k; slot->pass = giPass_; glBindFramebuffer(GL_FRAMEBUFFER, 0); done++;
     float ms = (float)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - p0).count(); if (giCost_ > 0) ms = std::min(ms, giCost_ * 3.f);   // one slow probe (a driver hiccup) doesn't stall the rest

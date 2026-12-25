@@ -69,7 +69,7 @@ public:
   // aa: how edges are smoothed (AA_MSAA uses msaa samples; AA_TAA: temporal, from jittered frames, also smooths shimmering and noise)
   enum { AA_OFF = 0, AA_FXAA = 1, AA_MSAA = 2, AA_TAA = 3 };
   static int aaFromName(const std::string& n, int fallback);
-  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; bool softShadows = true, contactShadows = true, volumetric = true, atmoSky = true; bool localShadows = true, clouds = true; float giBudgetMs = 2.5f; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
+  struct Quality { int aa = AA_MSAA; int msaa = 4; bool ssao = true, bloom = true, lod = true, occlusion = true; bool ssr = true, ssgi = true; bool softShadows = true, contactShadows = true, volumetric = true, atmoSky = true; bool localShadows = true, clouds = true; float giBudgetMs = 2.5f; int giProbes = 384, ssgiRays = 6; float aoAmount = 0.8f, aoRadius = 0.6f, bloomAmount = 0.07f, bloomThreshold = 1.0f, shadowDistance = 160.f, lodScale = 1; } quality;
   // the physical sky's light for a sun direction: the sun's colour after the air, the sky's light on the ground (irradiance), the horizon
   struct AtmoLight { glm::vec3 sunTrans{1}, skyUp{0}, horizon{0}; };
   static AtmoLight atmoLight(glm::vec3 sunDir, float haze = 1);
@@ -78,6 +78,8 @@ public:
   // global illumination (World Settings): light bounced off surfaces, from a grid of probes around the level (each sees the scene
   // around it, a few a frame; twice: the second time with the light the first time gave, two bounces). How far it has got: done / total
   int giDone() const { return giPass_ >= 2 ? giTotal() : (giPass_ * giTotal() + giNext_) / 2; } int giTotal() const { return giN_.x * giN_.y * giN_.z; }
+  // the 3 graphics levels (like Unreal's Scalability): 0 Low (fast, weak computers), 1 Medium (the default), 2 High (everything at its most)
+  void applyPreset(int level);
   uint64_t giUpdates() const { return giUpdates_; }   // probes worked out so far (tests: it goes on when the lights change, or always when dynamic)
   bool giFinished() const { return giTotal() > 0 && (giPass_ >= 2 || (giDyn_ && giSettled_)); }   // dynamic: once round (it never stops)
   size_t giBakedFor() const { return giVersion_; }   // the probe version (level) the light was worked out for
@@ -128,6 +130,7 @@ private:
   glm::vec3 giMin_{0}, giMax_{0}; glm::ivec3 giN_{0}; std::vector<glm::vec3> giData_; std::vector<uint8_t> giValid_; unsigned giTex_[2] = {0, 0};
   int giNext_ = 0, giPass_ = 0; size_t giVersion_ = (size_t)-1; bool giCapturing_ = false; bool giOn_ = false; RenderTarget giRT_;
   void bakeGI(const Frame& f); void giShadow(const Frame& f); void giUpload();
+  std::vector<float> giDist_; unsigned giPack_ = 0;   // each probe's open distance in each of its 6 directions (how far it sees: walls stop its light leaking through)
   void farShadow(const Frame& f, const Camera& cam);   // far shadows: one big sun shadow map round the camera, past the cascades (redone when the camera or sun moves far enough)
   unsigned farTex_ = 0, farFbo_ = 0; glm::mat4 farVP_{1}; float farTexel_ = 1; bool farOk_ = false; glm::vec3 farAt_{1e9f}, farSun_{0}; uint64_t farVer_ = ~0ull; int farUnit_ = 0;
   uint64_t giLightKey_ = 0, giShadowKey_ = 0, giUpdates_ = 0; glm::vec3 giAnchor_{1e9f}; bool giBlend_ = false, giSettled_ = false, giDyn_ = false;   // the lights it was worked out with; where the grid follows the camera (dynamic)

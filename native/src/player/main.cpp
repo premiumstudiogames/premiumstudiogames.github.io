@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
 #else
     setenv("PREMIUM_CONSOLE", "1", 1);
 #endif
-    if (cj.contains("quality") && cj["quality"].is_object()) { auto& q = cj["quality"]; R.quality.msaa = q.value("msaa", R.quality.msaa); R.quality.ssao = q.value("ssao", R.quality.ssao);
+    if (cj.contains("quality") && cj["quality"].is_object()) { auto& q = cj["quality"]; if (q.contains("preset") && q["preset"].is_string()) { std::string ps = q["preset"]; R.applyPreset(ps == "low" ? 0 : ps == "high" ? 2 : 1); } R.quality.msaa = q.value("msaa", R.quality.msaa); R.quality.ssao = q.value("ssao", R.quality.ssao);
       R.quality.bloom = q.value("bloom", R.quality.bloom); R.quality.shadowDistance = q.value("shadowDistance", R.quality.shadowDistance); }
     if (!windowed) SDL_ShowCursor(SDL_DISABLE);
   }
@@ -135,6 +135,7 @@ int main(int argc, char** argv) {
     if (!paused) G.update(dt); else G.netPump();   // playing together goes on behind the pause menu
     { static int qv = 0; int v; const std::string& q = G.quality(v); if (v != qv) { qv = v; nlohmann::json j = nlohmann::json::parse(q, nullptr, false);   // world.setQuality (the game's settings)
         if (j.is_object() && j.contains("aa") && j["aa"].is_string()) R.quality.aa = Renderer::aaFromName(j["aa"].get<std::string>(), R.quality.aa);
+        if (j.is_object() && j.contains("preset") && j["preset"].is_string()) { std::string ps = j["preset"]; R.applyPreset(ps == "low" ? 0 : ps == "high" ? 2 : 1); }
         if (j.is_object()) { R.quality.msaa = j.value("msaa", R.quality.msaa); R.quality.ssao = j.value("ssao", R.quality.ssao); R.quality.bloom = j.value("bloom", R.quality.bloom); R.quality.shadowDistance = j.value("shadowDistance", R.quality.shadowDistance);
           R.quality.softShadows = j.value("softShadows", R.quality.softShadows); R.quality.contactShadows = j.value("contactShadows", R.quality.contactShadows); R.quality.volumetric = j.value("volumetric", R.quality.volumetric);
           R.quality.ssr = j.value("ssr", R.quality.ssr); R.quality.ssgi = j.value("ssgi", R.quality.ssgi); } } }

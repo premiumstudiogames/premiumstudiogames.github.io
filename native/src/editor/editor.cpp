@@ -452,12 +452,12 @@ void Editor::loadPrefs() {
   if (console) prefs.uiScale = 1.4f;   // read from the sofa
   std::ifstream i(fs::u8path(documentsDir()) / "editor-settings.json"); if (!i) { ImGui::GetIO().FontGlobalScale = prefs.uiScale; return; }
   try { json j; i >> j; prefs.autosave = j.value("autosave", true); prefs.autosaveMinutes = j.value("autosaveMinutes", 2); prefs.invertY = j.value("invertY", false);
-    prefs.camSpeed = j.value("camSpeed", 4.f); prefs.showFps = j.value("showFps", false); prefs.uiScale = j.value("uiScale", prefs.uiScale); prefs.bpLang = std::clamp(j.value("bpLang", 0), 0, 2); prefs.lang = std::clamp(j.value("lang", 0), 0, 1);
+    prefs.camSpeed = j.value("camSpeed", 4.f); prefs.showFps = j.value("showFps", false); prefs.uiScale = j.value("uiScale", prefs.uiScale); prefs.bpLang = std::clamp(j.value("bpLang", 0), 0, 2); prefs.lang = std::clamp(j.value("lang", 0), 0, 1); prefs.gfx = std::clamp(j.value("gfx", 1), 0, 2); if (j.contains("gfx")) R.applyPreset(prefs.gfx);
     if (j.contains("recent")) for (auto& r : j["recent"]) recent.push_back(r); } catch (...) {}
   showStats = prefs.showFps; ImGui::GetIO().FontGlobalScale = prefs.uiScale; g_edLang = prefs.lang;
 }
 void Editor::savePrefs() {
-  json j = {{"autosave", prefs.autosave}, {"autosaveMinutes", prefs.autosaveMinutes}, {"invertY", prefs.invertY}, {"camSpeed", prefs.camSpeed}, {"showFps", prefs.showFps}, {"uiScale", prefs.uiScale}, {"bpLang", prefs.bpLang}, {"lang", prefs.lang}, {"recent", recent}};
+  json j = {{"autosave", prefs.autosave}, {"autosaveMinutes", prefs.autosaveMinutes}, {"invertY", prefs.invertY}, {"camSpeed", prefs.camSpeed}, {"showFps", prefs.showFps}, {"uiScale", prefs.uiScale}, {"bpLang", prefs.bpLang}, {"gfx", prefs.gfx}, {"lang", prefs.lang}, {"recent", recent}};
   std::error_code ec; fs::create_directories(fs::u8path(documentsDir()), ec); std::ofstream o(fs::u8path(documentsDir()) / "editor-settings.json"); o << j.dump(1);
 }
 void Editor::addRecent(const std::string& f) {
