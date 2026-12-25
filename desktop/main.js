@@ -285,7 +285,9 @@ function createMain(hash, query) {
   const { screen } = require('electron'), wa = screen.getPrimaryDisplay().workAreaSize;
   mainWin = new BrowserWindow({
     width: ws && ws.w || Math.min(1600, wa.width), height: ws && ws.h || Math.min(980, wa.height), x: ws ? ws.x : undefined, y: ws ? ws.y : undefined, minWidth: 900, minHeight: 600,
-    backgroundColor: '#0a0d14', title: 'Premium Games', icon: ICON, autoHideMenuBar: true, show: false,
+    backgroundColor: '#07090c', title: 'Premium Games', icon: ICON, autoHideMenuBar: true, show: false,
+    // the window's own buttons sit over the app's top bar (the bar is the window's title bar: drag it to move the window)
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#0a0d11', symbolColor: '#c9d1d9', height: 68 },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
   });
   // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
@@ -310,7 +312,9 @@ function createMain(hash, query) {
   mainWin.on('close', e => { if (!quitting && tray) { e.preventDefault(); mainWin.hide(); } });
   mainWin.on('closed', () => { mainWin = null; consoleOn = false; syncPadWatch(); });
   mainWin.webContents.on('did-navigate', () => { consoleOn = false; syncPadWatch(); });   // a new page: the console screen says again when it opens
-  mainWin.webContents.on('did-finish-load', () => mainWin && mainWin.webContents.send('ps:running', runningList()));
+  mainWin.webContents.on('did-finish-load', () => { if (!mainWin) return; mainWin.webContents.send('ps:running', runningList());
+    // pages without the app's top bar (the engine's page, the console) still get a strip at the top to drag the window by
+    mainWin.webContents.insertCSS("body:not(.pg-shell)::after{content:'';position:fixed;top:0;left:0;right:150px;height:22px;-webkit-app-region:drag;z-index:2147483646}").catch(() => {}); });
   return mainWin;
 }
 /* ---------------- the app used to be called "Premium Studio": carry everything over to "Premium Games" ----------------
@@ -457,6 +461,8 @@ function markRunning(key, app) {
 function markStopped(key) {
   const r = running.get(key); if (!r) return;
   if (r.console && !r.app) { const mins = Math.round((Date.now() - r.since) / 60000); csLog('game-stop', { game: r.game, key, minutes: mins }); csGame(r.game, x => ({ minutes: x.minutes + mins })); }
+  // play time (the library shows it): the minutes it ran, added to the game's entry
+  if (!r.app) { const ms = Math.max(0, Date.now() - r.since); if (ms > 15000) { try { const reg = readReg(); if (reg[key]) { reg[key].playMs = (reg[key].playMs || 0) + ms; writeReg(reg).catch(() => {}); } } catch (e) {} } }
   running.delete(key); setTimeout(autoUpdateGames, 3000);   // its update (if one came out while it ran)
   setTimeout(() => pmsAfterStop(key).catch(() => {}), 2500);
   if (GM.asleep && GM.wasVisible && ![...running.values()].some(x => !x.app)) setTimeout(() => { if (GM.asleep) wakeStore(true); }, 1500);   // back to the store, where it was
