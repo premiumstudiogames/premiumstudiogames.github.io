@@ -1560,7 +1560,9 @@ const renderer=new THREE.WebGLRenderer({canvas:$('#c'),antialias:true,powerPrefe
 if(window.__HL){ renderer.render=()=>{}; }
 // (00.01.38) deeper, warmer colours (the player found them washed out): the same filmic curve, then more colour, a warm sun-baked
 // tint and a little more contrast. One grade for everything drawn straight to the screen; the effects pass has the same grade.
-const PG_GRADE='vec3 pgGrade(vec3 c){ float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,1.24); c*=vec3(1.055,1.0,.9); c=clamp(c,0.,1.); c=mix(c,c*c*(3.-2.*c),.24); return c; }';
+// (guarded: a shader can get it twice, once through three's tone mapping chunk and once directly, e.g. the post-processing pass;
+// two bodies broke that shader and the picture went black on «قوي»)
+const PG_GRADE='\n#ifndef PG_GRADE_FN\n#define PG_GRADE_FN 1\nvec3 pgGrade(vec3 c){ float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,1.24); c*=vec3(1.055,1.0,.9); c=clamp(c,0.,1.); c=mix(c,c*c*(3.-2.*c),.24); return c; }\n#endif\n';
 try{ THREE.ShaderChunk.tonemapping_pars_fragment=THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',PG_GRADE+'\nvec3 CustomToneMapping( vec3 color ) { return pgGrade( ACESFilmicToneMapping( color ) ); }'); }catch(e){ console.warn('grade',e); }
 renderer.toneMapping=/pgGrade/.test(THREE.ShaderChunk.tonemapping_pars_fragment||'')?THREE.CustomToneMapping:THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=true;
@@ -4945,7 +4947,7 @@ const CHM=CS*C; const ckey=(cx,cz)=>isWin()?(cx+GOX/CHM)*1e7+(cz+GOZ/CHM):cx*100
 const CELLS=CS*CS*HC;
 const chunkArr=new Array(NCW*NCW).fill(null);
 const slots=new Array(1024).fill(null); const freeSlots=[]; for(let i=1023;i>=1;i--) freeSlots.push(i);
-const NET_VER='00.01.45';
+const NET_VER='00.01.46';
 const NET={on:false,role:null,id:0,peers:new Map(),rx:false,ops:[],pend:new Map(),sendT:0,timeT:0,info:null,lanT:0,lan:[],name:'',max:8,pass:'',clientWorld:null,joinTo:null,chatOpen:false,claims:[]};
 let loaded=new Set(), seed=1, genMode=false, edits=new Map(), GENV=2;
 const dirty=new Set();

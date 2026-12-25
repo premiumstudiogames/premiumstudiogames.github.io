@@ -12,5 +12,6 @@ void endFrame(AppWindow& w, const std::string& shot = "");   // shot: also save 
 void closeWindow(AppWindow& w);
 std::string assetsDir();
 bool readPixelsBMP(const std::string& file, unsigned fbo, int w, int h);   // a framebuffer → .bmp
+void windowShown();   // after each frame is shown: the first few tell Premium Games (its black screen fades out) that the window is open
 bool saveScreenshotBMP(const std::string& file, int w, int h);   // the window's back buffer (call before endFrame swaps)
 }

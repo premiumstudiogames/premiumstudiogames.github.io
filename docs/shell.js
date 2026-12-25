@@ -1,197 +1,545 @@
-// Premium Games · the store's look (0.0.66), from the design: a top bar (brand, search, who's online, bell, settings, me),
-// the sections on the left, the store in the middle (a big featured game, then the games as cards with their state),
-// and friends & voice on the right (drawn by social.js into #pgDock). Real data only: names, counts and states come from
-// the account, the friends, and the games installed on this PC.
-const $ = s => document.querySelector(s);
-const isApp = !!window.premiumStudio;
+// Premium Gems · the app's look (0.0.68), from the design: a dark operations hub. A top bar (the Premium Gems mark, "Operational
+// Hub", the Premium Gems / Premium Engine tabs, Online, notifications, the window's buttons), the sections on the left, and the
+// pages: the store (the games as cards: art, state, name, price; filters and search), the library (your games on the left, the
+// one you pick big on the right with Play), settings (categories on the left, their settings on the right), tools, your operator
+// profile, and the engine (your projects, and installing the engine). The sign-in screen: pick an account, or sign in.
+// Real data only: the games, prices, states, sizes, play time, projects and settings are the store's, this computer's and yours.
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const P = window.premiumStudio || null, isApp = !!P;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const IC = {
-  store: '<path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/>',
-  library: '<rect x="3" y="8" width="18" height="10" rx="4"/><path d="M8 11v4M6 13h4"/><circle cx="16" cy="12" r="1"/><circle cx="18" cy="14" r="1"/>',
-  friends: '<path d="M4 6h11v8H8l-4 3V6Z"/><path d="M15 9h5v8l-3-2h-6v-1"/>',
-  engine: '<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
-  console: '<rect x="3" y="8" width="18" height="10" rx="4"/><path d="M8 11v4M6 13h4"/><circle cx="16" cy="12" r="1"/><circle cx="18" cy="14" r="1"/>',
-  plus: '<path d="M12 4l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4 7.2 18.9l.9-5.4-3.9-3.8 5.4-.8L12 4Z"/>',
-  market: '<path d="M4 9h16l-1-4H5L4 9Z"/><path d="M5 9v10h14V9"/><path d="M10 19v-5h4v5"/>',
-  workshop: '<path d="M14 6l4 4-8 8H6v-4l8-8Z"/><path d="M12 8l4 4"/>',
-  downloads: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
-  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
-  studio: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-  logout: '<path d="M10 5H5v14h5"/><path d="M14 8l4 4-4 4M18 12H9"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
-  search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
-  users: '<circle cx="9" cy="9" r="3"/><path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 6.5a2.5 2.5 0 1 1 0 5M18 19c0-2.4-1-4.4-2.6-5.5"/>'
+  store: '<path d="M3 5h2l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
+  library: '<path d="M7 9h10a4 4 0 0 1 3.9 4.9l-.8 3.4a2 2 0 0 1-3.4.9L15 16H9l-1.7 2.2a2 2 0 0 1-3.4-.9l-.8-3.4A4 4 0 0 1 7 9Z"/><path d="M8 12v2.5M6.8 13.2h2.5"/><circle cx="15.5" cy="12.5" r=".8"/><circle cx="17.3" cy="14.2" r=".8"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.6 17.2a1.6 1.6 0 0 0 2.3 2.3l5.6-5.7a4 4 0 0 0 5.2-5.4l-2.3 2.3-2.1-.5-.5-2.1 2.9-1.8Z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
+  logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  cube: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  doc: '<path d="M7 3h7l5 5v13H7Z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  play: '<path d="M8 5v14l11-7Z" fill="currentColor"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  dl: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', check: '<path d="m5 12 4.5 4.5L19 7"/>', star: '<path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8Z"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', audio: '<path d="M4 9h4l5-4v14l-5-4H4Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', shield: '<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z"/>',
+  hourglass: '<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>', expand: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  community: '<circle cx="9" cy="9" r="3"/><path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 6.5a2.5 2.5 0 1 1 0 5M18 19c0-2.4-1-4.4-2.6-5.5"/>', market: '<path d="M4 9h16l-1.2-4H5.2Z"/><path d="M5 9v10h14V9M10 19v-5h4v5"/>',
+  shot: '<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>', coin: '<circle cx="12" cy="12" r="8"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'
 };
-const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
-const NAV = { store: ['المتجر', 'STORE'], library: ['المكتبة', 'LIBRARY'], friends: ['المجتمعات', 'COMMUNITY'], engine: ['محرك التطوير', 'GAME ENGINE'], console: ['وضع الكونسل', 'CONSOLE MODE'],
-  plus: ['بريميوم بلس', 'PREMIUM PLUS'], market: ['السوق', 'MARKET'], workshop: ['الورشة', 'WORKSHOP'], downloads: ['التحميلات', 'DOWNLOADS'], download: ['حمّل التطبيق', 'GET THE APP'], studio: ['لوحة الاستوديو', 'STUDIO'] };
+const svg = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
+const gb = b => (b / 1073741824).toFixed(1) + ' GB', mbOrGb = b => !b ? '—' : b >= 1073741824 ? gb(b) : Math.max(1, Math.round(b / 1048576)) + ' MB';
+const ago = t => { if (!t) return 'NEVER'; const d = (Date.now() - t) / 864e5; return d < 1 ? 'TODAY' : d < 2 ? 'YESTERDAY' : d < 7 ? Math.floor(d) + ' DAYS AGO' : d < 14 ? 'LAST WEEK' : d < 31 ? Math.floor(d / 7) + ' WEEKS AGO' : new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase(); };
+const hrs = ms => ms ? (ms / 3600000).toFixed(1) + ' HRS' : '0.0 HRS';
+
+/* ------------------------------------------------------------------ the frame ------------------------------------------------------------------ */
+let MODE = LS.get('pg-mode', 'gems');   // gems | engine
+const CUSTOM = { library: 1, settings: 1, tools: 1, profile: 1, projects: 1, enghub: 1 };
+const viewOf = () => { const h = location.hash.replace(/^#/, '').split('?')[0]; return h.startsWith('pg-') ? h.slice(3) : (h || 'store'); };
 
 function build() {
   if (document.body.classList.contains('pg-shell')) return;
-  const top = $('header.top .in'), tabs = $('#tabs'); if (!top || !tabs) return;
+  if (!$('header.top') || !$('#main')) return;
   document.body.classList.add('pg-shell'); if (isApp) document.body.classList.add('pg-app');
-  // ---- the top bar: brand, search, online, bell, settings, me
-  const brand = top.querySelector('.brand');
-  if (brand) brand.innerHTML = `<img class="pg-ico" src="img/icon.png" alt=""><span class="pg-bt"><b>PREMIUM GAMES</b><i>بريميوم جيمز</i></span>`;
-  const sr = document.createElement('label'); sr.className = 'pg-search'; sr.innerHTML = `${svg('search')}<input id="pgQ" type="search" autocomplete="off" placeholder="ابحث عن ألعاب، مجتمعات، مشاريع… | Search games, communities, projects…">`;
-  brand.after(sr);
-  const onl = document.createElement('div'); onl.className = 'pg-onl'; onl.id = 'pgOnl'; onl.innerHTML = `<i class="dot"></i><span>Online</span><span class="sep">/</span>${svg('users')}<span id="pgOnN">0</span><span class="lbl">أصدقاء متصلين</span>`;
-  const gear = document.createElement('a'); gear.className = 'pg-gear'; gear.href = '#account'; gear.title = 'الإعدادات والحساب'; gear.innerHTML = svg('gear');
-  const bell = $('#bell'), me = $('#me');
-  sr.after(onl); if (bell) onl.after(bell); (bell || onl).after(gear);
-  if (me) gear.after(me);
-  // ---- the sections, on the left
-  const side = document.createElement('aside'); side.id = 'pgSide';
-  const links = [...tabs.querySelectorAll('a')]; const bp = $('a.bpbtn');
-  const keyOf = a => a.classList.contains('navengine') ? 'engine' : a.dataset.v || '';
-  const main = ['store', 'library', 'friends', 'engine'];
-  const mk = (a, k) => { const badge = a.querySelector('.nbadge'); const [ar, en] = NAV[k] || [a.textContent.trim(), ''];
-    a.innerHTML = `<span class="pg-ni">${svg(k)}</span><span class="pg-nt"><b>${ar}</b><small>${en}</small></span>`; if (badge) a.appendChild(badge); a.classList.add('pg-nav'); a.dataset.k = k; return a; };
-  const nav1 = document.createElement('nav'); nav1.className = 'pg-n1';
-  for (const k of main) { const a = links.find(x => keyOf(x) === k); if (a) nav1.appendChild(mk(a, k)); }
-  if (bp) { bp.textContent = ''; nav1.appendChild(mk(bp, 'console')); bp.classList.remove('bpbtn'); }
-  const nav2 = document.createElement('nav'); nav2.className = 'pg-n2';
-  for (const a of links) { const k = keyOf(a); if (!main.includes(k)) nav2.appendChild(mk(a, k)); }
-  tabs.id = 'tabsOld'; tabs.hidden = true; nav1.id = 'tabs';   // the store marks the open section on the links: they're the same links
-  const foot = document.createElement('div'); foot.className = 'pg-sfoot';
-  foot.innerHTML = `<div class="pg-meav" id="pgMeAv"></div><div class="pg-dl" id="pgDl">${svg('downloads')}<span class="pg-dlt"><b id="pgDlT">—</b><i class="pg-bar"><u id="pgDlB"></u></i></span></div>
-    <button class="pg-nav pg-out" id="pgOut" type="button"><span class="pg-ni">${svg('logout')}</span><span class="pg-nt"><b>تسجيل الخروج</b><small>LOGOUT</small></span></button>`;
-  side.append(nav1, nav2, foot); document.body.insertBefore(side, $('#main'));
-  // ---- friends & voice on the right (social.js draws it)
-  const dock = document.createElement('aside'); dock.id = 'pgDock'; dock.innerHTML = `<div class="pg-dh"><b>الأصدقاء والمجتمعات</b><small>FRIENDS &amp; VOICE</small></div><div id="pgDockIn"><p class="pg-empty">سجّل دخولك عشان تشوف أصدقاءك وتتكلم معهم.</p></div>`;
-  document.body.insertBefore(dock, $('#main').nextSibling);
-  // search: the games on the store page, as you type; Enter opens the first one
-  const q = $('#pgQ');
-  q.addEventListener('input', () => { if (!/^#?(store)?$/.test(location.hash.replace('#', '')) && q.value) location.hash = 'store'; filter(q.value); });
-  q.addEventListener('keydown', e => { if (e.key === 'Enter') { const c = [...document.querySelectorAll('#grid .card')].find(x => !x.hidden); if (c) location.hash = c.getAttribute('href') || ''; } });
-  $('#pgOut').onclick = logout;
-  setInterval(tick, 1500); tick();
-  if (isApp) wireApp();
+  const top = document.createElement('header'); top.id = 'pgTop';
+  top.innerHTML = `<a class="pg-brand" href="#store" aria-label="Premium Gems"><img class="pg-bi" src="img/brand/gems-icon.png" alt=""><img class="pg-bt" src="img/brand/gems-text.png" alt="PREMIUM GEMS"></a>
+    <div class="pg-hub"><span>OPERATIONAL</span><span>HUB</span></div>
+    <nav class="pg-tabs"><button type="button" data-mode="gems"><img src="img/brand/gems-icon.png" alt=""><b>PREMIUM<br>GEMS</b></button><button type="button" data-mode="engine"><img src="img/brand/engine-icon.png" alt=""><b>PREMIUM<br>ENGINE</b></button></nav>
+    <div class="pg-tr"><span class="pg-online" id="pgOnline"><i></i><span>ONLINE</span></span><span class="pg-bellslot"></span><span class="pg-sep"></span></div>`;
+  document.body.prepend(top);
+  const bell = $('#bell'); if (bell) top.querySelector('.pg-bellslot').appendChild(bell);
+  top.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode, true));
+  const side = document.createElement('aside'); side.id = 'pgSide'; document.body.insertBefore(side, $('#main'));
+  const view = document.createElement('section'); view.id = 'pgView'; $('#main').appendChild(view);
+  // the store's own page: a header, the filters and search over its cards
+  const store = $('section[data-view="store"]');
+  if (store) { const h = document.createElement('div'); h.className = 'pg-head pg-storehead';
+    h.innerHTML = `<h1><span class="tri">▼</span> ACTIVE OPERATIONS <i>// STOREFRONT</i></h1>`;
+    const bar = document.createElement('div'); bar.className = 'pg-bar pg-storebar';
+    bar.innerHTML = `<div class="pg-chips">${['ALL', 'ACTION', 'HORROR', 'SANDBOX', 'STRATEGY', 'SIMULATION', 'UPCOMING'].map((c, i) => `<button type="button" class="pg-chip${i ? '' : ' on'}" data-f="${c}">${c}</button>`).join('')}</div>
+      <label class="pg-search">${svg('search')}<input id="pgQ" type="search" placeholder="SEARCH STORE..." autocomplete="off"></label>`;
+    store.prepend(bar); store.prepend(h);
+    bar.querySelectorAll('.pg-chip').forEach(b => b.onclick = () => { bar.querySelectorAll('.pg-chip').forEach(x => x.classList.toggle('on', x === b)); FILTER = b.dataset.f; storeFilter(); });
+    bar.querySelector('#pgQ').oninput = e => { QUERY = e.target.value; storeFilter(); }; }
+  addEventListener('hashchange', route); route(); setMode(MODE, false);
+  gateBuild(); setInterval(tick, 1200); tick();
+  if (isApp) { loadInstalled(); setInterval(loadInstalled, 30000); try { P.onInstalledChanged(loadInstalled); } catch (e) {} try { P.engine.onChanged(() => { if (viewOf() === 'projects' || viewOf() === 'enghub') render(); }); } catch (e) {} }
+  let moT = 0; const mo = new MutationObserver(() => { if (moT) return; moT = setTimeout(() => { moT = 0; decorateCards(); storeFilter(); }, 150); });
+  setTimeout(() => { const m = $('section[data-view="store"]'); if (m) mo.observe(m, { childList: true, subtree: true }); decorateCards(); }, 300);
+  let goT = 0; const go2 = new MutationObserver(() => { if (goT) return; goT = setTimeout(() => { goT = 0; decorateGame(); }, 60); });
+  setTimeout(() => { const g = $('#gameView'); if (g) { go2.observe(g, { childList: true, attributes: true, attributeFilter: ['hidden'] }); decorateGame(); } }, 300);
 }
-function filter(v) { const k = String(v || '').trim().toLowerCase(); for (const c of document.querySelectorAll('#grid .card, #soonSec .card, .soon .card')) c.hidden = !!k && !c.textContent.toLowerCase().includes(k); }
-// sign out: the account page has the button; open it and press it
+function setMode(m, go) { MODE = m === 'engine' ? 'engine' : 'gems'; LS.set('pg-mode', MODE); document.body.classList.toggle('pg-eng', MODE === 'engine');
+  $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); drawSide();
+  if (go) location.hash = MODE === 'engine' ? 'pg-projects' : 'store'; }
+function drawSide() {
+  const s = $('#pgSide'); if (!s) return; const v = viewOf();
+  const item = (href, ic, label, on) => `<a class="pg-ni${on ? ' on' : ''}" href="#${href}">${svg(ic)}<span>${label}</span></a>`;
+  const gems = MODE !== 'engine';
+  s.innerHTML = `<div class="pg-sh">NAVIGATION</div>${gems ? item('store', 'store', 'STORE', v === 'store' || v === 'game') + item('pg-library', 'library', 'LIBRARY', v === 'library')
+      : item('pg-enghub', 'cube', 'ENGINE HUB', v === 'enghub') + item('pg-projects', 'folder', 'PROJECTS', v === 'projects')}
+    <div class="pg-sl"></div><div class="pg-sh">${gems ? 'SUB CATEGORIES' : 'DEVELOPMENT TOOLS'}</div>
+    ${gems ? item('pg-settings', 'settings', 'SETTINGS', v === 'settings') + item('pg-tools', 'tools', 'TOOLS', v === 'tools')
+      : `<a class="pg-ni" href="#" data-act="editor">${svg('tools')}<span>VOXEL EDITOR</span></a><a class="pg-ni" href="#" data-act="assets">${svg('cube')}<span>ASSET MANAGER</span></a><a class="pg-ni" href="engine/" data-act="docs">${svg('doc')}<span>DOCUMENTATION</span></a>`}
+    <div class="pg-sfoot"><a class="pg-op${v === 'profile' ? ' on' : ''}" href="#pg-profile" id="pgOp">${svg('user')}<span>OPERATOR: <b id="pgOpName">GUEST</b></span></a><div class="pg-sl"></div>
+      <div class="pg-stor" id="pgStor">STORAGE: —</div>
+      <div class="pg-pc">${isApp ? `<button type="button" class="on" data-pc="pc">PC</button><button type="button" data-pc="console">CONSOLE</button>` : `<button type="button" class="on">WEB</button><a href="#download">GET THE APP</a>`}</div>
+      <button type="button" class="pg-out" id="pgOut">${svg('logout')}<span>LOGOUT</span></button></div>`;
+  s.querySelector('#pgOut').onclick = logout;
+  s.querySelectorAll('[data-pc="console"]').forEach(b => b.onclick = () => { const bp = $('a.bpbtn'); if (bp) bp.click(); else location.hash = 'bigpicture'; });
+  s.querySelectorAll('[data-act]').forEach(a => a.onclick = e => { const k = a.dataset.act; if (k === 'docs') return; e.preventDefault(); engineAct(k); });
+  tick();
+}
+function route() {
+  const v = viewOf(), custom = !!CUSTOM[v];
+  if (MODE === 'engine' && !['projects', 'enghub'].includes(v)) { MODE = 'gems'; LS.set('pg-mode', MODE); document.body.classList.remove('pg-eng'); $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
+  if (MODE !== 'engine' && ['projects', 'enghub'].includes(v)) { MODE = 'engine'; LS.set('pg-mode', MODE); document.body.classList.add('pg-eng'); $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
+  document.body.classList.toggle('pg-custom', custom); document.body.dataset.pgv = v;
+  drawSide(); if (custom) render(); else { const pv = $('#pgView'); if (pv) pv.innerHTML = ''; }
+  if (v !== 'profile') profBack();
+}
 function logout() { location.hash = 'account'; let n = 0; const t = setInterval(() => { const b = [...document.querySelectorAll('#acct button, #prof button, section[data-view="account"] button')].find(x => /تسجيل الخروج|خروج/.test(x.textContent)); if (b || ++n > 40) { clearInterval(t); if (b) b.click(); } }, 150); }
 
-// ---- what changes: who I am, friends online, downloads, the featured game, the cards' states
-let INST = {}, LATEST = {}, PROG = null, FREE = 0;
+/* ------------------------------------------------------------------ live bits ------------------------------------------------------------------ */
+let INST = {}, LATEST = {}, FREE = 0, ENG = null;
+async function loadInstalled() { if (!isApp) return; try { INST = (await P.getInstalled()) || {}; } catch (e) {} try { LATEST = (await P.getLatest()) || {}; } catch (e) {} try { const d = await P.disk(); FREE = d && d.free || 0; } catch (e) {}
+  decorateCards(true); if (viewOf() === 'library') render(); tick(); }
+function signedIn() { const me = $('#me'); return !!(me && !me.hidden && ($('#meName') || {}).textContent); }
 function tick() {
-  const me = $('#me'), signed = me && !me.hidden;
-  document.body.classList.toggle('pg-guest', !signed);
-  const av = $('#meAv'), mav = $('#pgMeAv'); if (mav && av) mav.innerHTML = av.innerHTML; if (mav) mav.style.cssText = av ? av.getAttribute('style') || '' : '';
-  const S = window.__social; let n = 0; if (S && S.pres) { const now = Date.now(); for (const [id, p] of Object.entries(S.pres)) { const f = (S.friends || {})[id]; const t = p && p.at ? (p.at.toMillis ? p.at.toMillis() : p.at.seconds * 1000 || +p.at) : 0; if (f && f.status === 'ok' && p.state !== 'invisible' && now - t < 6 * 60000) n++; } }
-  const nn = $('#pgOnN'); if (nn) nn.textContent = n.toLocaleString('en-US');
-  const onl = $('#pgOnl'); if (onl) onl.classList.toggle('off', !signed);
-  // downloads / free space in the sidebar
-  const dt = $('#pgDlT'), db = $('#pgDlB');
-  if (dt && db) { if (PROG && PROG.total && PROG.received < PROG.total) { dt.textContent = gb(PROG.received) + ' / ' + gb(PROG.total) + (PROG.speed ? ' · ' + mb(PROG.speed) + '/s' : ''); db.style.width = Math.min(100, PROG.received / PROG.total * 100) + '%'; }
-    else { const chip = $('#dlChipT'); const busy = chip && !$('#dlChip').hidden && chip.textContent; dt.textContent = busy || (FREE ? gb(FREE) + ' متوفرة' : (isApp ? '—' : 'حمّل التطبيق للألعاب')); db.style.width = busy ? '50%' : '0'; } }
-  hero(); cards();
+  const nm = ($('#meName') || {}).textContent || '', on = signedIn();
+  const o = $('#pgOpName'); if (o) o.textContent = on ? nm.toUpperCase() : 'GUEST';
+  if (on) { const last = LS.get('pg-ops', []); const pid = ($('#mePid') || {}).textContent || '', av = ($('#meAv') || {}).outerHTML || '';
+    if (!last[0] || last[0].name !== nm || last[0].av !== av) LS.set('pg-ops', [{ name: nm, pid, av, at: Date.now() }].concat(last.filter(x => x.name !== nm)).slice(0, 3)); }
+  const st = $('#pgStor'); if (st) st.textContent = FREE ? `STORAGE: ${gb(FREE)} AVAILABLE` : isApp ? 'STORAGE: —' : 'STORAGE: IN THE APP';
+  const ol = $('#pgOnline'); if (ol) { const up = navigator.onLine !== false; ol.classList.toggle('off', !up); ol.querySelector('span').textContent = up ? 'ONLINE' : 'OFFLINE'; }
+  const out = $('#pgOut'); if (out) out.hidden = !on;
 }
-const gb = b => (b / 1073741824).toFixed(1) + ' GB', mb = b => Math.round(b / 1048576) + ' MB';
-function wireApp() {
-  const P = window.premiumStudio;
-  const load = async () => { try { INST = (await P.getInstalled()) || {}; } catch (e) {} try { LATEST = (await P.getLatest()) || {}; } catch (e) {} try { const d = await P.disk(); FREE = d && d.free || 0; } catch (e) {} cards(true); hero(true); };
-  load(); setInterval(load, 60000); try { P.onInstalledChanged(load); } catch (e) {}
-  let last = 0, lastB = 0; try { P.onProgress(p => { if (!p || p.phase === 'clear') { PROG = null; return; } const now = Date.now(); if (p.received != null) { if (last && now > last) { const sp = (p.received - lastB) / ((now - last) / 1000); if (sp >= 0) PROG = Object.assign({}, p, { speed: sp }); } else PROG = Object.assign({}, p); last = now; lastB = p.received; } }); } catch (e) {}
-}
+
+/* ------------------------------------------------------------------ the store ------------------------------------------------------------------ */
+let FILTER = 'ALL', QUERY = '';
+const GENRE = { ACTION: /أكشن|اكشن|قتال|حرب|إطلاق|action|shoot/i, HORROR: /رعب|horror/i, SANDBOX: /بناء|ساندبوكس|عالم مفتوح|بلوك|sandbox|craft|build/i, STRATEGY: /استراتيج|strategy/i, SIMULATION: /محاكاة|simulat|سباق|racing/i };
 const vnum = v => String(v || '').split('.').map(n => n.padStart(4, '0')).join('.');
-const idOf = a => (a.getAttribute('href') || '').replace(/^#/, '').split('?')[0];
-const stateOf = id => { const i = INST[id]; if (!i) return 'avail'; const l = LATEST[id] || LATEST[String(id).split('--')[0]]; if (l && l.version && i.version && vnum(l.version) > vnum(i.version)) return 'update'; return 'inst'; };
-const isPge = id => /pge/.test(id);
-// the cards: their state on the picture (INSTALLED / UPDATE AVAILABLE / AVAILABLE), and a play button on an installed one
-function cards(force) {
-  for (const c of document.querySelectorAll('#grid .card')) { const id = idOf(c); if (!id) continue; const st = isApp ? stateOf(id) : 'avail'; const sig = st + (INST[id] || {}).version;
-    if (c.dataset.pg === sig && !force) continue; c.dataset.pg = sig; c.querySelectorAll('.pg-badge,.pg-sub,.pg-play').forEach(x => x.remove());
-    const art = c.querySelector('.art'), body = c.querySelector('.body'); if (!art || !body) continue;
-    const b = document.createElement('span'); b.className = 'pg-badge ' + st; b.textContent = st === 'inst' ? 'INSTALLED' : st === 'update' ? '● UPDATE AVAILABLE' : isPge(id) && isApp ? 'Open in Engine' : '● AVAILABLE'; if (st === 'avail' && isPge(id) && isApp) b.className = 'pg-badge eng'; art.appendChild(b);
-    const sub = document.createElement('div'); sub.className = 'pg-sub'; const v = (INST[id] || {}).version;
-    sub.innerHTML = st === 'inst' ? `INSTALLED${v ? ' · ' + esc(v) : ''}` : st === 'update' ? 'UPDATE AVAILABLE <i class="pg-bar"><u style="width:62%"></u></i>' : 'AVAILABLE · متوفر الآن';
-    body.appendChild(sub);
-    if (st !== 'avail') { const p = document.createElement('button'); p.className = 'pg-play'; p.type = 'button'; p.title = st === 'update' ? 'حدّث والعب' : 'العب'; p.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
-      p.onclick = e => { e.preventDefault(); e.stopPropagation(); try { window.premiumStudio.launch(id); } catch (er) { location.hash = id; } }; body.appendChild(p); } }
+const idOf = a => (a.getAttribute && a.getAttribute('href') || '').replace(/^#/, '').split('?')[0];
+const instOf = id => { if (!id) return null; if (INST[id]) return INST[id]; const k = Object.keys(INST).find(k => k === id || k.split('--')[0] === id); return k ? INST[k] : null; };
+const stateOf = id => { const i = instOf(id); if (!i) return 'avail'; const l = LATEST[id] || LATEST[String(id).split('--')[0]]; if (l && l.version && i.version && vnum(l.version) > vnum(i.version)) return 'update'; return 'inst'; };
+function priceText(card) { const p = card.querySelector('.price'); const t = p ? p.textContent.trim() : '';
+  if (!t || /مجان|free|^\$?0(\.0+)?$/i.test(t)) return 'FREE'; return t; }
+function decorateCards(force) {
+  const cards = $$('#grid .card'), soon = $$('.soongrid .card');
+  cards.forEach((c, i) => { const id = idOf(c), st = isApp ? stateOf(id) : 'avail', sig = 'g' + st + i + priceText(c);
+    if (c.dataset.pg === sig && !force && c.querySelector('.pg-cbar')) return; c.dataset.pg = sig;
+    c.querySelectorAll('.pg-badge,.pg-cbar').forEach(x => x.remove()); const art = c.querySelector('.art'); if (!art) return;
+    const b = document.createElement('span'); b.className = 'pg-badge ' + (i === 0 ? 'studio' : st);
+    b.innerHTML = i === 0 ? `<img src="img/brand/studio-icon.png" alt="">PREMIUM STUDIO` : st === 'inst' ? '<i></i>INSTALLED' : st === 'update' ? '<i></i>UPDATE' : '<i></i>AVAILABLE'; art.appendChild(b);
+    const bar = document.createElement('div'); bar.className = 'pg-cbar'; bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(priceText(c))}</span>`; c.appendChild(bar); });
+  soon.forEach(c => { if (c.querySelector('.pg-cbar')) return; const art = c.querySelector('.art'); if (!art) return;
+    const b = document.createElement('span'); b.className = 'pg-badge soon'; b.innerHTML = '<b class="pg-hg"></b>UPCOMING'; art.appendChild(b);
+    const when = c.querySelector('.ft .muted'); const bar = document.createElement('div'); bar.className = 'pg-cbar';
+    bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(when ? qtr(when.textContent.trim()) : 'SOON')}</span>`; c.appendChild(bar); });
 }
-// the featured game: big picture, its name and line, «العب الآن», «صفحة المجتمع», «محرك اللعبة», and how many friends play it now
-function hero(force) {
-  const h = $('#hero'); if (!h) return; const side = h.querySelector('.side'); if (!side) return; const row = side.querySelector('.row'); if (!row) return;
-  const page = row.querySelector('a.btn[href^="#"]'), id = page ? idOf(page) : ''; const sig = id + stateOf(id) + (force ? Math.random() : '');
-  [...row.children].forEach(x => { if (!x.classList.contains('pg-hb')) x.classList.add('pg-hide'); });
-  if (row.dataset.pg === sig && row.querySelector('.pg-hb')) { friendsOn(side, id); return; } row.dataset.pg = sig;
-  row.querySelectorAll('.pg-hb').forEach(x => x.remove()); [...row.children].forEach(x => x.classList.add('pg-hide'));
-  const st = isApp ? stateOf(id) : 'avail';
-  const play = document.createElement(st === 'avail' ? 'a' : 'button'); play.className = 'btn pg-hb pg-go'; play.innerHTML = 'PLAY NOW • العب الآن';
-  if (st === 'avail') play.href = '#' + id; else { play.type = 'button'; play.onclick = () => { try { window.premiumStudio.launch(id); } catch (e) { location.hash = id; } }; }
-  const com = document.createElement('a'); com.className = 'btn pg-hb pg-2'; com.href = '#workshop'; com.innerHTML = '<b>صفحة المجتمع</b><small>COMMUNITY</small>';
-  row.append(play, com);
-  if (isPge(id)) { const eng = document.createElement('a'); eng.className = 'btn pg-hb pg-2'; eng.href = 'engine/'; eng.innerHTML = '<b>محرك اللعبة</b><small>OPEN IN ENGINE</small>'; row.appendChild(eng); }
-  friendsOn(side, id);
+const qtr = t => { const m = t.match(/الربع\s*(الأول|الاول|الثاني|الثالث|الرابع)\s*(\d{4})/); return m ? 'Q' + ({ 'الأول': 1, 'الاول': 1, 'الثاني': 2, 'الثالث': 3, 'الرابع': 4 }[m[1]]) + ' ' + m[2] : t.replace(/قريب[ًا]*/, 'SOON'); };
+function storeFilter() {
+  const q = QUERY.trim().toLowerCase(), f = FILTER;
+  const ok = (c, soon) => { const tx = c.textContent.toLowerCase(); if (q && !tx.includes(q)) return false; if (f === 'ALL') return true; if (f === 'UPCOMING') return soon; return GENRE[f] ? GENRE[f].test(c.textContent) : true; };
+  $$('#grid .card').forEach(c => { const h = !ok(c, false); if (c.hidden !== h) c.hidden = h; }); $$('.soongrid .card').forEach(c => { const h = !ok(c, true); if (c.hidden !== h) c.hidden = h; });
 }
-function friendsOn(side, id) { let el = side.querySelector('.pg-live'); if (!el) { el = document.createElement('div'); el.className = 'pg-live'; side.querySelector('.row').after(el); }
-  const S = window.__social; let n = 0; const base = String(id).split('--')[0].replace(/-pge$/, '');
-  if (S && S.pres) for (const [fid, p] of Object.entries(S.pres)) { const f = (S.friends || {})[fid]; if (!f || f.status !== 'ok' || !p || !p.game) continue; const t = p.at ? (p.at.toMillis ? p.at.toMillis() : p.at.seconds * 1000) : 0; if (Date.now() - t < 6 * 60000 && String(p.game).includes(base)) n++; }
-  const h = `${svg('users')}<span>${n.toLocaleString('en-US')} من أصدقائك يلعبونها الآن</span>`; if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
+
+/* ------------------------------------------------------------------ my pages ------------------------------------------------------------------ */
+const head = (a, b, right = '') => `<div class="pg-head"><h1><span class="tri">▼</span> ${a} <i>// ${b}</i></h1>${right}</div>`;
+const corner = '<span class="pg-corner">' + svg('expand') + '</span>';
+function games() { return $$('#grid .card').map(c => ({ id: idOf(c), name: ((c.querySelector('.t') || {}).textContent || '').trim(), sub: ((c.querySelector('.body > .muted') || {}).textContent || '').trim(), card: c })).filter(g => g.id); }
+const ARTC = new Map();
+function artOf(card) { const a = card && card.querySelector('.art'); if (!a) return '<div class="pg-noart"></div>';
+  const cv = a.querySelector('canvas'); if (cv) { try { const k = idOf(card); let u = ARTC.get(k); if (!u || cv.width) { u = cv.toDataURL('image/jpeg', .88); ARTC.set(k, u); } return `<img class="pg-art" src="${u}" alt="">`; } catch (e) {} }
+  const im = a.querySelector('img:not([src*="brand/"])'); if (im) return `<img class="pg-art" src="${esc(im.src)}" alt="">`;
+  const sv = a.querySelector('svg:not(.ic)'); if (sv) { const c = sv.cloneNode(true); c.setAttribute('class', 'pg-art'); c.setAttribute('preserveAspectRatio', 'xMidYMid slice'); return c.outerHTML; }
+  return '<div class="pg-noart"></div>'; }
+let LIBF = 'all', LIBSEL = LS.get('pg-libsel', ''), LIBQ = '';
+function render() {
+  const v = viewOf(), el = $('#pgView'); if (!el) return;
+  if (v === 'library') return renderLibrary(el); if (v === 'settings') return renderSettings(el); if (v === 'tools') return renderTools(el);
+  if (v === 'profile') return renderProfile(el); if (v === 'projects') return renderProjects(el); if (v === 'enghub') return renderEngHub(el);
+}
+// ---- the library: your games on the left, the one you pick big on the right
+function renderLibrary(el) {
+  const all = games(), favs = LS.get('pg-favs', []);
+  const list = all.filter(g => LIBF === 'all' || (LIBF === 'inst' ? !!instOf(g.id) : LIBF === 'recent' ? !!(instOf(g.id) || {}).lastPlayed : favs.includes(g.id)))
+    .filter(g => !LIBQ || g.name.toLowerCase().includes(LIBQ.toLowerCase()));
+  if (LIBF === 'recent') list.sort((a, b) => ((instOf(b.id) || {}).lastPlayed || 0) - ((instOf(a.id) || {}).lastPlayed || 0));
+  const nInst = all.filter(g => instOf(g.id)).length;
+  if (!list.find(g => g.id === LIBSEL)) LIBSEL = (list[0] || {}).id || '';
+  const sel = all.find(g => g.id === LIBSEL);
+  const pill = g => { const st = isApp ? stateOf(g.id) : 'web'; return st === 'inst' ? '<span class="pg-pill g"><i></i>INSTALLED</span>' : st === 'update' ? '<span class="pg-pill a"><i></i>UPDATE AVAILABLE</span>' : isApp ? `<span class="pg-pill n">${svg('dl')}READY TO DOWNLOAD</span>` : '<span class="pg-pill n">AVAILABLE</span>'; };
+  const meta = g => { const i = instOf(g.id); return i ? `${hrs(i.playMs)} · ${ago(i.lastPlayed)}` : `SIZE: ${mbOrGb((LATEST[g.id] || {}).size)}`; };
+  el.innerHTML = head('OPERATOR LIBRARY', 'MY GAMES & SOFTWARE', corner) + `<div class="pg-bar"><div class="pg-chips">
+      <button type="button" class="pg-chip${LIBF === 'all' ? ' on' : ''}" data-l="all">ALL GAMES (${all.length})</button><button type="button" class="pg-chip${LIBF === 'inst' ? ' on' : ''}" data-l="inst">INSTALLED (${nInst})</button>
+      <button type="button" class="pg-chip${LIBF === 'recent' ? ' on' : ''}" data-l="recent">RECENT</button><button type="button" class="pg-chip${LIBF === 'fav' ? ' on' : ''}" data-l="fav">FAVORITES</button></div>
+      <label class="pg-search">${svg('search')}<input id="pgLq" type="search" placeholder="SEARCH LIBRARY..." value="${esc(LIBQ)}" autocomplete="off"></label></div>
+    <div class="pg-lib"><div class="pg-liblist"><div class="pg-sub">DEPLOYMENT ROSTER <i>// ${list.length} OPERATIONS</i></div><div class="pg-libitems">${list.map(g => `<button type="button" class="pg-li${g.id === LIBSEL ? ' on' : ''}" data-g="${esc(g.id)}">
+        <span class="pg-th">${artOf(g.card)}</span><span class="pg-lt"><b>${esc(g.name.toUpperCase())}</b>${pill(g)}<small>${esc(meta(g))}</small></span></button>`).join('') || '<p class="pg-empty">NO GAMES HERE YET.</p>'}</div></div>
+      <div class="pg-libdet">${sel ? libDetail(sel) : '<p class="pg-empty" style="padding:24px">PICK A GAME.</p>'}</div></div>`;
+  el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { LIBF = b.dataset.l; render(); });
+  const q = el.querySelector('#pgLq'); q.oninput = () => { LIBQ = q.value; const p = q.selectionStart; render(); const n = $('#pgLq'); if (n) { n.focus(); n.setSelectionRange(p, p); } };
+  el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { LIBSEL = b.dataset.g; LS.set('pg-libsel', LIBSEL); render(); });
+  const play = el.querySelector('#pgPlay'); if (play) play.onclick = () => libPlay(sel);
+  const man = el.querySelector('#pgManage'); if (man) man.onclick = () => { location.hash = sel.id; };
+  const fav = el.querySelector('#pgFav'); if (fav) fav.onclick = () => { const f = LS.get('pg-favs', []); const i = f.indexOf(sel.id); if (i >= 0) f.splice(i, 1); else f.push(sel.id); LS.set('pg-favs', f); render(); };
+}
+function libDetail(g) {
+  const i = instOf(g.id), st = isApp ? stateOf(g.id) : 'web', fav = LS.get('pg-favs', []).includes(g.id);
+  const status = st === 'inst' ? '<span class="pg-pill g big"><i></i>INSTALLED // READY TO PLAY</span>' : st === 'update' ? '<span class="pg-pill a big"><i></i>UPDATE AVAILABLE</span>' : isApp ? '<span class="pg-pill n big">NOT INSTALLED</span>' : '<span class="pg-pill n big">PLAY IN THE APP</span>';
+  const ver = i && i.version || (LATEST[g.id] || {}).version || '—';
+  return `<div class="pg-hero">${artOf(g.card)}<div class="pg-shade"></div>
+    <div class="pg-dev"><img src="img/brand/studio-icon.png" alt=""><span>DEVELOPER:<b>PREMIUM STUDIO // OP_01</b></span></div>${status}
+    <div class="pg-hb"><h2>${esc(g.name.toUpperCase())}</h2><p>${esc(g.sub)}</p>
+      <div class="pg-stats"><div><small>PLAY TIME:</small><b>${i ? hrs(i.playMs) : '—'}</b></div><div><small>LAST PLAYED:</small><b>${i ? ago(i.lastPlayed) : '—'}</b></div><div><small>SIZE:</small><b>${mbOrGb(i ? i.size : (LATEST[g.id] || {}).size)}</b></div><div><small>VERSION:</small><b>${esc(ver)}${st === 'inst' ? ' // STABLE' : ''}</b></div></div>
+      <div class="pg-acts"><button type="button" class="pg-btnw" id="pgPlay">${svg(st === 'inst' || st === 'update' || !isApp ? 'play' : 'dl')}${st === 'inst' ? 'PLAY GAME' : st === 'update' ? 'UPDATE & PLAY' : isApp ? 'INSTALL' : 'GAME PAGE'}</button>
+        <button type="button" class="pg-btnd" id="pgManage">${svg('settings')}MANAGE</button><button type="button" class="pg-btnd pg-fav${fav ? ' on' : ''}" id="pgFav" title="Favorite">${svg('star')}</button></div></div>
+    <div class="pg-coords">CORE_SYSTEM: ${navigator.onLine !== false ? 'ONLINE' : 'OFFLINE'} // DIRECTIVE_01<br>ID: ${esc(g.id.toUpperCase())}</div></div>`;
+}
+async function libPlay(g) { if (!g) return; if (!isApp) { location.hash = g.id; return; } const st = stateOf(g.id);
+  try { if (st === 'avail') await P.install(g.id); else await P.launch(g.id); } catch (e) { location.hash = g.id; } setTimeout(loadInstalled, 1500); }
+// ---- settings: categories on the left, their settings on the right (the app's own, saved on this computer)
+let SETC = 'general', SETV = null;
+async function renderSettings(el) {
+  if (isApp && !SETV) { try { SETV = await P.getSettings(); } catch (e) { SETV = {}; } if (viewOf() !== 'settings') return; }
+  const S = SETV || {}, cats = [['general', 'settings', 'GENERAL', 'Basic client settings, startup, language'], ['video', 'monitor', 'VIDEO & DISPLAY', 'Resolution, window mode, graphics'], ['audio', 'audio', 'AUDIO & VOICE', 'Output, volume, squad comms'],
+    ['input', 'library', 'GAMEPLAY & INPUT', 'Controller, keybinds, overlays'], ['net', 'globe', 'NETWORK & DOWNLOADS', 'Bandwidth limits, install paths'], ['privacy', 'shield', 'PRIVACY & SECURITY', 'Account, parental controls, data']];
+  const tg = (k, on, dis) => `<button type="button" class="pg-tg${on ? ' on' : ''}" data-k="${k}"${dis ? ' disabled' : ''}><i></i>${on ? 'ON' : 'OFF'}</button>`;
+  const row = (l, ctl, sub = '') => `<div class="pg-row"><div><span>${l}</span>${sub ? `<small>${sub}</small>` : ''}</div><div>${ctl}</div></div>`;
+  const grp = t => `<div class="pg-grp">${t}</div>`, na = !isApp;
+  let body = '';
+  if (SETC === 'general') body = grp('APPLICATION STARTUP & BEHAVIOR') + row('RUN PREMIUM GEMS ON SYSTEM STARTUP', tg('startup', S.startup !== false, na)) + row('START IN CONSOLE MODE', tg('consoleBoot', !!S.consoleBoot, na), 'The PC boots straight into the console screen')
+    + row('CLIENT LANGUAGE', '<span class="pg-sel">ENGLISH / العربية</span>') + grp('NOTIFICATIONS & OVERLAY') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + row('GAME UPDATE ALERTS', '<span class="pg-sel">' + svg('bell') + 'IN THE BELL</span>');
+  if (SETC === 'video') body = grp('WINDOW') + row('FULL SCREEN', `<button type="button" class="pg-btnd" data-a="fs"${na ? ' disabled' : ''}>${svg('expand')}TOGGLE</button>`, 'F11 also switches it') + grp('GRAPHICS') + row('GAME GRAPHICS', '<span class="pg-sel">IN EACH GAME\'S OWN SETTINGS</span>');
+  if (SETC === 'audio') body = grp('OUTPUT') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + grp('SQUAD COMMS') + row('VOICE ROOMS & FRIENDS', '<a class="pg-btnd" href="#friends">' + svg('community') + 'OPEN COMMUNITY</a>');
+  if (SETC === 'input') body = grp('CONTROLLER') + row('USE THE CONTROLLER IN THE APP', tg('consolePad', S.consolePad !== false, na)) + row('BUTTON GLYPHS', ['auto', 'xbox', 'ps'].map(g => `<button type="button" class="pg-seg${(S.glyphs || 'auto') === g ? ' on' : ''}" data-gl="${g}"${na ? ' disabled' : ''}>${g.toUpperCase()}</button>`).join(''));
+  if (SETC === 'net') body = grp('DOWNLOADS & STORAGE MANAGEMENT') + row('LIMIT DOWNLOAD BANDWIDTH', `${tg('limitOn', (S.limit || 0) > 0, na)}<span class="pg-lim">${S.limit ? Math.round(S.limit / 1048576) + ' MB/S' : 'UNLIMITED'}</span><input type="range" min="1" max="100" value="${S.limit ? Math.round(S.limit / 1048576) : 100}" id="pgLim"${na || !S.limit ? ' disabled' : ''}>`)
+    + row('GAMES FOLDER', `<span class="pg-path">C:\\Program Files\\Premium Games\\GAMES</span>`) + row('STORAGE AVAILABLE', `<span class="pg-sel">${FREE ? gb(FREE) : '—'}</span>`);
+  if (SETC === 'privacy') body = grp('ACCOUNT & OPERATOR STATUS') + row(`CONNECTED OPERATOR: ${esc((($('#meName') || {}).textContent || 'GUEST').toUpperCase())}${signedIn() ? ' (VERIFIED)' : ''}`, '<a class="pg-btnd" href="#pg-profile">' + svg('shield') + 'MANAGE OPERATOR ACCOUNT</a>') + row('PARENTAL CONTROLS & ACCOUNT PAGE', '<a class="pg-btnd" href="#account">OPEN</a>');
+  el.innerHTML = head('LAUNCHER SETTINGS', 'SYSTEM CONFIGURATION & PREFERENCES', `<span class="pg-hr">CONFIGURATION: LOCAL • CLIENT v${esc(isApp && P.version || 'WEB')}</span>${corner}`) + `<div class="pg-two">
+    <div class="pg-panel pg-cats"><h3>SETTINGS CATEGORIES</h3>${cats.map(c => `<button type="button" class="pg-cat${SETC === c[0] ? ' on' : ''}" data-c="${c[0]}">${svg(c[1])}<span><b>${c[2]}</b><small>${c[3]}</small></span></button>`).join('')}<div class="pg-pfoot">SYSTEM INTEGRITY: 100% // ALL SYSTEMS NOMINAL</div></div>
+    <div class="pg-panel pg-setb"><h3>${cats.find(c => c[0] === SETC)[2]} <i>// SYSTEM & CLIENT PREFERENCES</i>${corner}</h3>${na ? '<div class="pg-note">THESE SETTINGS ARE IN THE PREMIUM GEMS APP. <a href="#download">GET THE APP</a></div>' : ''}${body}
+      <div class="pg-pfoot"><span>ALL CHANGES ARE SAVED AUTOMATICALLY</span><span><button type="button" class="pg-btnd" id="pgReset">↺ RESET TO DEFAULT</button><button type="button" class="pg-btnw" id="pgApply">${svg('check')}APPLY & SAVE</button></span></div></div></div>`;
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { SETC = b.dataset.c; render(); });
+  const save = async o => { if (!isApp) return; try { SETV = await P.setSettings(o); } catch (e) {} render(); };
+  el.querySelectorAll('.pg-tg[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, on = !b.classList.contains('on'); if (k === 'limitOn') save({ limit: on ? 20 * 1048576 : 0 }); else save({ [k]: on }); });
+  el.querySelectorAll('[data-gl]').forEach(b => b.onclick = () => save({ glyphs: b.dataset.gl }));
+  const lim = el.querySelector('#pgLim'); if (lim) lim.onchange = () => save({ limit: +lim.value * 1048576 });
+  const fs = el.querySelector('[data-a="fs"]'); if (fs) fs.onclick = () => { try { P.fullscreen(!document.fullscreenElement); } catch (e) {} };
+  el.querySelector('#pgReset').onclick = () => save({ startup: true, consoleBoot: false, sounds: true, consolePad: true, glyphs: 'auto', limit: 0 });
+  el.querySelector('#pgApply').onclick = async () => { if (isApp) { try { SETV = await P.setSettings(SETV || {}); } catch (e) {} } const b = el.querySelector('#pgApply'); if (b) { b.innerHTML = svg('check') + 'SAVED'; setTimeout(() => { if (viewOf() === 'settings') render(); }, 1200); } };
+}
+// ---- tools: the store's other places
+function renderTools(el) {
+  const t = [['friends', 'community', 'COMMUNITY', 'Friends, messages, groups and voice rooms'], ['market', 'market', 'MARKET', 'Buy and sell items'], ['workshop', 'tools', 'WORKSHOP', 'Worlds and mods made by players'],
+    ['downloads', 'dl', 'DOWNLOADS', 'What is downloading and installing'], ['plus', 'star', 'PREMIUM PLUS', 'The subscription'], ['coins', 'coin', 'PG COINS', 'Your coins and orders'],
+    isApp ? ['@shots', 'shot', 'SCREENSHOTS', 'The pictures you took in games'] : ['download', 'dl', 'GET THE APP', 'Premium Gems for Windows'], ['studio', 'chart', 'STUDIO DASHBOARD', 'For the studio']];
+  const hasStudio = [...$$('a[data-v="studio"]')].some(a => !a.hidden);
+  el.innerHTML = head('FIELD TOOLS', 'UTILITIES & SERVICES', corner) + `<div class="pg-tools">${t.filter(x => x[0] !== 'studio' || hasStudio).map(x => `<a class="pg-tool" href="${x[0][0] === '@' ? '#pg-tools' : '#' + x[0]}" data-t="${x[0]}">${svg(x[1])}<b>${x[2]}</b><small>${x[3]}</small></a>`).join('')}</div>`;
+  const sh = el.querySelector('[data-t="@shots"]'); if (sh) sh.onclick = e => { e.preventDefault(); try { P.openShots(); } catch (er) {} };
+}
+// ---- the operator profile: your card on the left, your account on the right (the store's own account parts inside it)
+const ACCT = ['prof', 'statusBox', 'acct'];
+function profBack() { const sec = $('section[data-view="account"]'); if (!sec) return; for (const id of ACCT) { const n = document.getElementById(id); if (n && !sec.contains(n)) sec.appendChild(n); } }
+function renderProfile(el) {
+  const nm = ($('#meName') || {}).textContent || 'GUEST', pid = ($('#mePid') || {}).textContent || '', av = ($('#meAv') || {}).outerHTML || '', on = signedIn();
+  el.innerHTML = head('OPERATOR PROFILE', 'ACCOUNT & SECURITY PROTOCOLS', `<span class="pg-hr">ACCOUNT STATUS: ${on ? 'VERIFIED' : 'GUEST'} // SECURE_LINK_01</span>${corner}`) + `<div class="pg-two pg-prof">
+    <div class="pg-panel pg-pcard"><div class="pg-avb">${on && av ? av : svg('user')}<i class="${on ? 'on' : ''}"></i></div><h2>OPERATOR: ${esc(nm.toUpperCase())}</h2><p>${on ? 'ACTIVE // ONLINE' : 'GUEST ACCESS'}</p>
+      <div class="pg-kv"><div><span>OPERATOR ID:</span><b>${esc(pid || '—')}</b></div><div><span>STATUS:</span><b>${on ? 'ACTIVE // ONLINE' : 'GUEST'}</b></div><div><span>GAMES INSTALLED:</span><b>${isApp ? Object.keys(INST).length : '—'}</b></div><div><span>TOTAL PLAY TIME:</span><b>${isApp ? hrs(Object.values(INST).reduce((a, x) => a + (x.playMs || 0), 0)) : '—'}</b></div></div>
+      ${on ? '' : '<button type="button" class="pg-btnw" id="pgSignIn">ENTER LAUNCHER • SIGN IN</button>'}</div>
+    <div class="pg-panel pg-acctp"><h3>ACCOUNT DETAILS & SECURITY OVERVIEW${corner}</h3><div id="pgAcctSlot"></div></div></div>`;
+  const slot = el.querySelector('#pgAcctSlot'); if (slot && !on) slot.innerHTML = '<p class="pg-empty" style="direction:ltr;text-align:left">SIGN IN TO SEE YOUR ACCOUNT DETAILS, SECURITY AND PARENTAL CONTROLS.</p>'; else if (slot) for (const id of ACCT) { const n = document.getElementById(id); if (n) slot.appendChild(n); }
+  const si = el.querySelector('#pgSignIn'); if (si) si.onclick = () => { const b = $('#signIn'); if (b) b.click(); };
+}
+// ---- the engine: your projects, and installing it
+async function engineData() { if (!isApp) return null; try { ENG = await P.engine.status(); } catch (e) { ENG = null; } return ENG; }
+async function engineAct(k) { if (!isApp) { location.href = 'engine/'; return; } const e = ENG || await engineData(); const ver = e && e.installed && e.installed[0] && e.installed[0].version;
+  try { if (k === 'editor') { if (ver) await P.engine.launch(ver); else location.hash = 'pg-projects'; } if (k === 'assets') await P.engine.showFolder('projects'); } catch (er) { alert(er && er.message || er); } }
+async function renderProjects(el) {
+  if (!isApp) { el.innerHTML = head('PROJECTS MANAGER', 'ENGINE INSTALLATION & BUILD MANAGER') + `<div class="pg-note big">PREMIUM ENGINE RUNS ON YOUR COMPUTER: <a href="#download">GET THE APP</a> OR <a href="engine/">SEE THE ENGINE</a>.</div>`; return; }
+  if (!el.innerHTML) el.innerHTML = head('PROJECTS MANAGER', 'ENGINE INSTALLATION & BUILD MANAGER') + '<p class="pg-empty">LOADING…</p>';
+  const e = await engineData() || { installed: [], projects: [], available: [] }; if (viewOf() !== 'projects') return;
+  const cur = e.latest || ((e.available || [])[0] || {}).version || '', inst = e.installed || [], have = inst.find(x => x.version === cur), ver = (inst[0] || {}).version, av = (e.available || []).find(x => x.version === cur) || {};
+  const qv = LS.get('pg-projq', '') || '', q = qv.toLowerCase(), pr = (e.projects || []).filter(p => !q || p.name.toLowerCase().includes(q));
+  const T = { ThirdPerson: 'THIRD PERSON', FirstPerson: 'FIRST PERSON', Blank: 'BLANK' };
+  el.innerHTML = head('PROJECTS MANAGER', 'ENGINE INSTALLATION & BUILD MANAGER', `<span class="pg-hr">[ ENGINE BUILD: v${esc(cur || '—')} • ${have ? 'INSTALLED' : 'VERIFIED'} ]</span>${corner}`) + `<div class="pg-two pg-eng2">
+    <div class="pg-panel pg-projs"><h3>CURRENT OPERATIONS <i>// MY PROJECTS (${(e.projects || []).length} TOTAL)</i></h3>
+      <div class="pg-bar"><label class="pg-search wide">${svg('search')}<input id="pgPq" type="search" placeholder="SEARCH PROJECTS..." value="${esc(qv)}"></label><button type="button" class="pg-btnd" id="pgNew"${ver ? '' : ' disabled'}>${svg('plus')}CREATE NEW PROJECT</button></div>
+      <div class="pg-plist">${pr.map((p, i) => `<div class="pg-proj${i === 0 ? ' on' : ''}"><span class="pg-pth">${p.thumb ? `<img src="${p.thumb}" alt="">` : `<img class="ph" src="img/brand/engine-icon.png" alt="">`}</span>
+        <div class="pg-pi"><h4>${esc(p.name.toUpperCase())}</h4><p>TYPE: <b>${T[p.template] || esc((p.template || 'PROJECT').toUpperCase())}</b> • ENGINE: <b>${esc(p.engine || '—')}</b> • LEVELS: <b>${p.levels || 0}</b> • MODIFIED: <b>${esc(ago(p.modified))}</b></p>
+          <div class="pg-pb">${p.engine && cur && p.engine !== cur && !inst.find(x => x.version === p.engine) ? '<span class="pg-pill a">' + svg('hourglass') + 'PENDING ENGINE UPDATE</span>' : '<span class="pg-pill g"><i></i>READY FOR EDITOR</span>'}
+            <span><button type="button" class="pg-btnd" data-open="${esc(p.file)}"${ver ? '' : ' disabled'}>${svg('play')}OPEN</button><button type="button" class="pg-btnd" data-fold="${esc(p.file)}">${svg('settings')}SETTINGS</button></span></div></div></div>`).join('') || '<p class="pg-empty">NO PROJECTS YET. CREATE ONE.</p>'}</div></div>
+    <div class="pg-panel pg-einst"><h3>${svg('cube')} ENGINE INSTALLATION & BUILD SETUP</h3>
+      <div class="pg-box"><h4>CURRENT BUILD: v${esc(cur || '—')}</h4><p>STATUS: ${have ? '<span class="pg-pill g"><i></i>INSTALLED // READY</span>' : '<span class="pg-pill a">NOT INSTALLED // READY TO INSTALL</span>'}</p><p class="m">DOWNLOAD SIZE: ${mbOrGb(av.size)} // INSTALLED BUILDS: ${inst.length}</p></div>
+      <div class="pg-box"><h4>INSTALLATION</h4><p class="m">1. INSTALLATION PATH</p><div class="pg-pathrow"><span class="pg-path">${esc(have ? have.dir : 'Premium Games \\ ENGINE \\ ' + (cur || ''))}</span><button type="button" class="pg-btnd" id="pgBrowse"${ver ? '' : ' disabled'}>${svg('folder')}BROWSE</button></div>
+        <p class="m">2. PROJECTS FOLDER</p><div class="pg-pathrow"><span class="pg-path">${esc(e.projectsDir || '')}</span><button type="button" class="pg-btnd" id="pgPf">${svg('folder')}BROWSE</button></div></div>
+      <button type="button" class="pg-btnw big" id="pgEI"${cur || have ? '' : ' disabled'}>${have ? svg('play') + 'LAUNCH PREMIUM ENGINE' : svg('dl') + 'INSTALL PREMIUM ENGINE'}</button>
+      <div class="pg-box"><h4>SYSTEM REQUIREMENTS CHECKLIST:</h4><ul class="pg-req"><li>${svg('check')}OS: WINDOWS 10/11 64-BIT</li><li>${svg('check')}GRAPHICS: OPENGL 3.3 OR NEWER</li><li>${svg('check')}AVAILABLE DISK SPACE: ${FREE ? gb(FREE) : '—'} AVAILABLE</li></ul></div>
+      <div class="pg-lic">LICENSE: PREMIUM GEMS DEVELOPER AGREEMENT // SECURE INSTALLATION</div></div></div>`;
+  const pq = el.querySelector('#pgPq'); pq.onchange = () => { LS.set('pg-projq', pq.value); render(); };
+  el.querySelector('#pgNew').onclick = async () => { const name = prompt('PROJECT NAME'); if (!name) return; const t = (prompt('TEMPLATE: ThirdPerson / FirstPerson / Blank', 'ThirdPerson') || 'ThirdPerson').trim(); try { await P.engine.newProject(ver, ['ThirdPerson', 'FirstPerson', 'Blank'].includes(t) ? t : 'ThirdPerson', name); } catch (er) { alert(er && er.message || er); } setTimeout(render, 2500); };
+  el.querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { try { await P.engine.launch(ver, b.dataset.open); } catch (er) { alert(er && er.message || er); } });
+  el.querySelectorAll('[data-fold]').forEach(b => b.onclick = async () => { try { await P.engine.showFolder(b.dataset.fold); } catch (er) {} });
+  el.querySelector('#pgBrowse').onclick = () => { try { P.engine.showFolder(ver); } catch (er) {} };
+  el.querySelector('#pgPf').onclick = () => { try { P.engine.showFolder('projects'); } catch (er) {} };
+  el.querySelector('#pgEI').onclick = async () => { const b = el.querySelector('#pgEI'); try { if (have) await P.engine.launch(have.version); else { b.disabled = true; b.textContent = 'INSTALLING…'; await P.engine.install(cur); } } catch (er) { alert(er && er.message || er); } render(); };
+}
+async function renderEngHub(el) {
+  if (!isApp) { el.innerHTML = head('ENGINE HUB', 'INSTALLED BUILDS & STATUS') + `<div class="pg-note big">PREMIUM ENGINE RUNS ON YOUR COMPUTER: <a href="#download">GET THE APP</a> OR <a href="engine/">SEE THE ENGINE</a>.</div>`; return; }
+  const e = await engineData() || { installed: [], available: [], running: [] }; if (viewOf() !== 'enghub') return;
+  el.innerHTML = head('ENGINE HUB', 'INSTALLED BUILDS & STATUS', corner) + `<div class="pg-panel"><h3>INSTALLED BUILDS</h3>${(e.installed || []).map(x => `<div class="pg-row"><div><span>PREMIUM ENGINE v${esc(x.version)}</span><small>${esc(x.dir)}</small></div>
+      <div><button type="button" class="pg-btnw" data-l="${esc(x.version)}">${svg('play')}LAUNCH</button><button type="button" class="pg-btnd" data-f="${esc(x.version)}">${svg('folder')}FOLDER</button><button type="button" class="pg-btnd" data-u="${esc(x.version)}">UNINSTALL</button></div></div>`).join('') || '<p class="pg-empty">NO BUILD INSTALLED. <a href="#pg-projects">INSTALL ONE</a>.</p>'}
+    <h3 style="margin-top:26px">AVAILABLE BUILDS</h3>${(e.available || []).slice(0, 6).map(x => `<div class="pg-row"><div><span>v${esc(x.version)}${x.version === e.latest ? ' • LATEST' : ''}</span><small>${mbOrGb(x.size)}</small></div><div>${(e.installed || []).find(i => i.version === x.version) ? '<span class="pg-pill g"><i></i>INSTALLED</span>' : `<button type="button" class="pg-btnd" data-i="${esc(x.version)}">${svg('dl')}INSTALL</button>`}</div></div>`).join('')}</div>`;
+  const act = (sel, k, f) => el.querySelectorAll(sel).forEach(b => b.onclick = async () => { try { await f(b.dataset[k]); } catch (er) { alert(er && er.message || er); } render(); });
+  act('[data-l]', 'l', v => P.engine.launch(v)); act('[data-f]', 'f', v => P.engine.showFolder(v)); act('[data-u]', 'u', v => confirm('UNINSTALL v' + v + '?') && P.engine.uninstall(v)); act('[data-i]', 'i', v => P.engine.install(v));
+}
+
+/* ------------------------------------------------------------------ a game's page ------------------------------------------------------------------ */
+// the store's game page in the design: back to the store and where you are, the banner with the studio and its state, about the
+// game, its features as tags, the requirements in two columns; on the right the editions (price, get / play), the wishlist, its specs
+function decorateGame() {
+  const gv = $('#gameView'); if (!gv || gv.hidden || !gv.querySelector('.banner') || gv.querySelector('.pg-crumb')) return;
+  const id = viewOf(), name = ((gv.querySelector('.gtitle') || {}).textContent || '').trim(), st = isApp ? stateOf(id) : 'web', inst = instOf(id), lat = LATEST[id] || {};
+  const crumb = document.createElement('div'); crumb.className = 'pg-crumb';
+  crumb.innerHTML = `<a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(name.toUpperCase())}</b></span><span class="pg-cid">STORE ID: #${esc(id.toUpperCase())}</span>`;
+  gv.prepend(crumb);
+  const ban = gv.querySelector('.banner');
+  const free = [...gv.querySelectorAll('.eds .ed .price')].some(p => /مجان|free/i.test(p.textContent));
+  gv.querySelectorAll('.eds .ed .price').forEach(p => { if (/مجان/.test(p.textContent)) p.textContent = 'FREE'; });
+  const stTxt = st === 'inst' ? 'INSTALLED • READY TO PLAY' : st === 'update' ? 'UPDATE AVAILABLE' : free ? 'PLAY READY • FREE TO PLAY' : 'AVAILABLE';
+  ban.insertAdjacentHTML('beforeend', `<div class="pg-gstudio"><img src="img/brand/studio-icon.png" alt=""><span><b>PREMIUM STUDIO</b><small>DEVELOPER: PREMIUM STUDIO // OP_01</small></span></div><span class="pg-pill ${st === 'update' ? 'a' : 'g'} big pg-gstate"><i></i>${stTxt}</span>`);
+  const about = gv.querySelector('.about'), aside = gv.querySelector('.eds');
+  const EN = { 'النظام': 'OS', 'المعالج': 'CPU', 'الذاكرة': 'MEMORY', 'كرت الشاشة': 'GPU', 'المساحة': 'STORAGE', 'الحد الأدنى': 'MINIMUM SPECIFICATIONS', 'المستحسن': 'RECOMMENDED SPECIFICATIONS',
+    'المطوّر': 'DEVELOPER', 'المطور': 'DEVELOPER', 'المنصة': 'PLATFORM', 'النوع': 'GENRE', 'آخر إصدار': 'LATEST VERSION', 'الناشر': 'PUBLISHER', 'تاريخ الإصدار': 'RELEASE DATE', 'التصنيف': 'RATING' };
+  gv.querySelectorAll('dl.specs dt').forEach(dt => { const k = dt.textContent.trim(); if (EN[k]) dt.textContent = EN[k]; });
+  if (about) { const d = about.firstElementChild; if (d && !d.querySelector('.sec-h')) d.insertAdjacentHTML('afterbegin', '<div class="sec-h pg-gh"><small>ABOUT THE OPERATION</small></div>'); }
+  if (aside) { aside.insertAdjacentHTML('afterbegin', '<div class="pg-deph">OPERATION DEPLOYMENT</div>');
+    const sp = about && about.querySelector(':scope > dl.specs:not(.req)');
+    const panel = document.createElement('div'); panel.className = 'pg-gspecs'; panel.innerHTML = '<h3>OPERATION SPECS</h3>';
+    if (sp) panel.appendChild(sp);
+    const extra = document.createElement('dl'); extra.className = 'specs pg-xspecs';
+    const add = (k, v) => { if (v) extra.insertAdjacentHTML('beforeend', `<dt>${k}</dt><dd>${esc(v)}</dd>`); };
+    add('PUBLISHER', 'PREMIUM GEMS'); if (isApp) { add('FILE SIZE', mbOrGb(inst ? inst.size : lat.size)); add('CURRENT VERSION', (inst && inst.version || lat.version || '') + (st === 'inst' ? ' // STABLE' : '')); if (inst) add('PLAY TIME', hrs(inst.playMs)); }
+    panel.appendChild(extra); const right = document.createElement('div'); right.className = 'pg-gright'; aside.before(right); right.append(aside, panel);
+    if (isApp && inst) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pg-btnw big pg-gplay'; b.innerHTML = svg('play') + (st === 'update' ? 'UPDATE & PLAY' : 'PLAY GAME'); b.onclick = () => libPlay({ id }); aside.querySelector('.pg-deph').after(b); }
+  }
+}
+
+/* ------------------------------------------------------------------ signing in ------------------------------------------------------------------ */
+// the store's sign-in box, in the design: pick an account (the ones signed in here before), a guest, or a new account; then sign in
+function gateBuild() {
+  const g = $('#gate'), box = $('#gbox'); if (!g || !box || g.querySelector('.pg-gtop')) return;
+  const ops = LS.get('pg-ops', []);
+  const topb = document.createElement('div'); topb.className = 'pg-gtop';
+  topb.innerHTML = `<span class="pg-gbrand"><img src="img/brand/gems-icon.png" alt=""><img src="img/brand/gems-text.png" alt="PREMIUM GEMS"></span><span class="pg-hub"><span>OPERATIONAL</span><span>COMMAND</span><span>TERMINAL</span></span>
+    <span class="pg-gst"><i></i>SYSTEM ONLINE // SECURE CONNECTION</span>`;
+  const pick = document.createElement('div'); pick.className = 'pg-pick';
+  pick.innerHTML = `<div class="pg-ptitle"><h1>SELECT OPERATOR ACCOUNT</h1><p>CHOOSE A PROFILE TO DEPLOY OR SIGN IN</p></div><div class="pg-accs">
+    ${ops.slice(0, 2).map((o, i) => `<button type="button" class="pg-acc" data-op="${i}"><span class="pg-aav">${o.av || svg('user')}<i class="${i ? 'r' : 'g'}"></i></span><b>OPERATOR: ${esc(o.name.toUpperCase())}</b><em>[ ● ${i ? 'READY' : 'LAST SESSION'} ]</em><small>${i ? 'READY TO DEPLOY' : 'SESSION. CACHED // ACTIVE'}</small></button>`).join('')}
+    <button type="button" class="pg-acc" data-guest="1"><span class="pg-aav guest">${svg('user')}</span><b>GUEST</b><em>[ GUEST ACCESS ]</em><small>TEMPORARY PROFILE</small></button>
+    <button type="button" class="pg-acc" data-add="1"><span class="pg-aav add">${svg('plus')}</span><b>+ ADD ACCOUNT</b><em>NEW OPERATOR</em><small>REGISTER NEW SESSION</small></button></div>
+    <div class="pg-cred"><div class="pg-credh">CREDENTIALS VERIFICATION // SIGN IN</div></div>`;
+  g.prepend(topb); box.before(pick); pick.querySelector('.pg-cred').appendChild(box);
+  const foot = document.createElement('div'); foot.className = 'pg-gfoot'; foot.textContent = `TERMINAL: SECURE // CLIENT VER. ${isApp && P.version || 'WEB'} // LAUNCHER SUBSYSTEM ACTIVE`; g.appendChild(foot);
+  const mode = m => { const b = box.querySelector(`.seg [data-m="${m}"]`); if (b) b.click(); };
+  pick.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { mode('login'); const f = box.querySelector('input:not([type="checkbox"])'); if (f) f.focus(); });
+  pick.querySelector('[data-guest]').onclick = () => { const b = [...g.querySelectorAll('button')].find(x => /ضيف/.test(x.textContent) && !x.closest('.pg-accs')); if (b) b.click(); };
+  mode('login'); setTimeout(() => mode('login'), 1200);
+  pick.querySelector('[data-add]').onclick = () => { mode('signup'); const f = box.querySelector('#aU'); if (f) f.focus(); };
+}
 
 const CSS = `
-body.pg-shell{--pg-bg:#11171d;--pg-pan:#161d24;--pg-card:#1b232b;--pg-line:#26313b;--pg-tx:#e6ecf1;--pg-mut:#8d99a6;--pg-g:#35b866;--pg-g2:#24894a;background:var(--pg-bg)!important}
-body.pg-shell header.top{position:fixed!important;top:0;left:0;right:0;height:84px;z-index:60;background:var(--pg-pan)!important;backdrop-filter:none;border-bottom:1px solid var(--pg-line)}
-body.pg-shell header.top .in{max-width:none!important;height:100%;padding:0 28px!important;gap:22px!important;direction:ltr}
-body.pg-app header.top{-webkit-app-region:drag}body.pg-app header.top .in{padding-right:156px!important}
-body.pg-app header.top :is(a,button,input,label,.bell,.me){-webkit-app-region:no-drag}
-.pg-shell .brand{display:flex;align-items:center;gap:12px;text-decoration:none;flex:0 0 auto}.pg-shell .brand .pg-ico{width:52px;height:52px;border-radius:12px;box-shadow:0 0 0 1px #ffffff14}
-.pg-shell .brand .pg-bt{display:flex;flex-direction:column;line-height:1.05}.pg-shell .brand .pg-bt b{font:700 21px 'Chakra Petch',sans-serif;color:#f0c64a;letter-spacing:.02em}.pg-shell .brand .pg-bt i{font:700 22px 'Reem Kufi',sans-serif;font-style:normal;color:#f0c64a;direction:rtl}
-.pg-search{flex:0 1 640px;display:flex;align-items:center;gap:10px;background:#11171d;border:1px solid #33404c;border-radius:10px;padding:0 14px;height:46px;margin-inline-start:40px;color:var(--pg-mut)}
-.pg-search svg{width:20px;height:20px;flex:0 0 auto}.pg-search input{flex:1;background:none;border:0;outline:0;color:var(--pg-tx);font:400 15px 'Readex Pro',sans-serif;direction:rtl}
-.pg-onl{margin-inline-start:auto;display:flex;align-items:center;gap:7px;color:#cfd8e0;font:500 16px 'Readex Pro',sans-serif;white-space:nowrap}.pg-onl .dot{width:10px;height:10px;border-radius:50%;background:var(--pg-g);box-shadow:0 0 8px var(--pg-g)}
-.pg-onl.off .dot{background:#6b7682;box-shadow:none}.pg-onl svg{width:20px;height:20px}.pg-onl .sep{opacity:.6}.pg-onl .lbl{font-size:13px;color:var(--pg-mut)}
-.pg-gear{color:#cfd8e0;display:grid;place-items:center;width:40px;height:40px}.pg-gear svg{width:24px;height:24px}
-.pg-shell .bell{order:0}.pg-shell .bellbtn{font-size:20px;background:none;border:0;color:#cfd8e0}
-.pg-shell #me{gap:10px}.pg-shell #me .mewho small{display:none}.pg-shell #me .av{width:46px;height:46px;border-radius:50%}
-.pg-shell .coinchip,.pg-shell .dlchip{display:none!important}
-#pgSide{position:fixed;top:84px;left:0;bottom:0;width:268px;z-index:40;background:var(--pg-pan);border-right:1px solid var(--pg-line);display:flex;flex-direction:column;padding:26px 16px 18px;direction:ltr;overflow-y:auto}
-#pgSide nav{display:flex;flex-direction:column;gap:6px}#pgSide .pg-n2{margin-top:14px;padding-top:12px;border-top:1px solid var(--pg-line);gap:2px}
-.pg-nav{display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:10px;color:#cfd8e0;text-decoration:none;border:0;background:none;cursor:pointer;position:relative;text-align:left;font:inherit;border-bottom:0!important}
-.pg-nav:hover{background:#1d2630}.pg-nav[aria-current="page"]{background:#1f3a2b;color:#fff}.pg-nav[aria-current="page"]::before{content:'';position:absolute;left:-16px;top:6px;bottom:6px;width:4px;border-radius:2px;background:var(--pg-g)}
-.pg-nav[aria-current="page"] .pg-ni{color:var(--pg-g)}
-.pg-ni svg{width:30px;height:30px}.pg-nt{display:flex;flex-direction:column;line-height:1.15}.pg-nt b{font:600 19px 'Readex Pro',sans-serif;direction:rtl;text-align:left}.pg-nt small{font:500 12.5px 'Readex Pro',sans-serif;color:var(--pg-mut);letter-spacing:.04em}
-#pgSide .pg-n2 .pg-nav{padding:7px 16px}#pgSide .pg-n2 .pg-ni svg{width:22px;height:22px}#pgSide .pg-n2 .pg-nt b{font-size:15px}#pgSide .pg-n2 .pg-nt small{font-size:11px}
-.pg-nav .nbadge{position:absolute;left:38px;top:8px}
-.pg-sfoot{margin-top:auto;border-top:1px solid var(--pg-line);padding-top:16px;display:flex;flex-direction:column;gap:14px}
-.pg-meav{width:46px;height:46px;border-radius:50%;margin-inline-start:16px;display:grid;place-items:center;overflow:hidden;font:700 18px 'Readex Pro'}
-.pg-meav:empty{display:none}
-.pg-dl{display:flex;align-items:center;gap:16px;padding:0 16px;color:#cfd8e0}.pg-dl svg{width:28px;height:28px;flex:0 0 auto}.pg-dlt{flex:1;display:flex;flex-direction:column;gap:7px}.pg-dlt b{font:500 16px 'Readex Pro';direction:ltr}
-.pg-bar{display:block;height:6px;border-radius:3px;background:#2a343e;overflow:hidden}.pg-bar u{display:block;height:100%;width:0;background:var(--pg-g);border-radius:3px}
-.pg-guest .pg-out,.pg-guest #pgDock .pg-dlist{display:none}
-body.pg-shell #main{max-width:none!important;margin:84px 360px 0 268px!important;padding:30px 34px 60px!important;width:auto!important}
-body.pg-shell footer.foot{margin:0 360px 0 268px}
-#pgDock{position:fixed;top:84px;right:0;bottom:0;width:360px;z-index:40;background:var(--pg-pan);border-left:1px solid var(--pg-line);padding:24px 18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;direction:ltr}
-.pg-dh b{display:block;font:700 22px 'Readex Pro';color:#fff;direction:rtl;text-align:left}.pg-dh small{font:500 13px 'Readex Pro';color:var(--pg-mut);letter-spacing:.05em}
-#pgDockIn{display:flex;flex-direction:column;gap:14px;flex:1;min-height:0}.pg-empty{color:var(--pg-mut);font-size:14px}
-@media (max-width:1280px){#pgDock{display:none}body.pg-shell #main,body.pg-shell footer.foot{margin-right:0!important}}
-@media (max-width:900px){#pgSide{width:76px;padding-inline:8px}.pg-nt,.pg-dlt,.pg-meav{display:none}body.pg-shell #main,body.pg-shell footer.foot{margin-left:76px!important}.pg-search{margin:0}.pg-shell .brand .pg-bt{display:none}.pg-onl .lbl{display:none}}
-/* the featured game */
-body.pg-shell #hero{position:relative;display:block!important;height:clamp(380px,52vh,640px);border-radius:18px;overflow:hidden;border:1px solid var(--pg-line);background:#0d1216;padding:0!important;grid-template-columns:none!important}
-body.pg-shell #hero .art{position:absolute!important;inset:0;width:100%!important;height:100%!important}body.pg-shell #hero .art :is(canvas,img,video){width:100%!important;height:100%!important;object-fit:cover;display:block}
-body.pg-shell #hero .side{position:absolute!important;left:0;right:0;bottom:0;padding:120px 44px 34px!important;background:linear-gradient(180deg,transparent,rgba(8,11,14,.75) 45%,rgba(8,11,14,.92))!important;direction:ltr;text-align:left;display:flex;flex-direction:column;gap:12px;border:0!important}
-body.pg-shell #hero :is(.eyebrow,.tags,.price){display:none!important}
-body.pg-shell #hero .gtitle{font:700 clamp(36px,4vw,64px) 'Chakra Petch',sans-serif!important;color:#fff!important;margin:0;text-shadow:0 3px 18px rgba(0,0,0,.6);direction:ltr}
-body.pg-shell #hero .side>.muted{font:400 clamp(16px,1.6vw,24px) 'Readex Pro'!important;color:#dfe6ec!important;direction:rtl;text-align:left}
-body.pg-shell #hero .row{display:flex;gap:16px;flex-wrap:wrap;direction:ltr;margin-top:10px}body.pg-shell #hero .row .pg-hide{display:none!important}
-.pg-hb{border-radius:10px!important;height:62px;padding:0 26px!important;display:inline-flex!important;flex-direction:column;justify-content:center;text-decoration:none}
-.pg-go{background:linear-gradient(180deg,#3fc272,#2a9653)!important;color:#fff!important;border:1px solid #5fe393!important;font:700 21px 'Readex Pro'!important;box-shadow:0 0 22px rgba(60,200,110,.3)}
-.pg-2{background:rgba(22,29,36,.85)!important;border:1px solid #3a4652!important;color:#fff!important;align-items:flex-start}.pg-2 b{font:600 19px 'Readex Pro';direction:rtl}.pg-2 small{font:500 13px 'Readex Pro';color:var(--pg-mut);letter-spacing:.04em}
-.pg-live{display:flex;align-items:center;gap:8px;color:#4fd486;font:500 15px 'Readex Pro'}.pg-live svg{width:18px;height:18px}
-body.pg-shell #hero .dots{position:absolute;right:34px;bottom:30px}
-/* the game cards */
-body.pg-shell #grid{direction:ltr;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))!important;gap:26px!important}
-body.pg-shell #grid .card{border-radius:14px!important;background:var(--pg-card)!important;border:1px solid #2e3944!important;overflow:hidden;position:relative;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-body.pg-shell #grid .card .art{position:relative}body.pg-shell #grid .card .body{position:relative;padding:14px 18px 16px!important;direction:ltr;text-align:left}
-body.pg-shell #grid .card .t{font:700 19px 'Chakra Petch',sans-serif!important;color:#fff;text-transform:uppercase}body.pg-shell #grid .card .body>.muted,body.pg-shell #grid .card .ft{display:none!important}
-.pg-badge{position:absolute;top:12px;left:12px;background:rgba(14,19,24,.86);border:1px solid #3a4652;color:#e6ecf1;font:600 13px 'Readex Pro';padding:3px 10px;border-radius:7px}
-.pg-badge.update{background:#1e8a4c;border-color:#40c475}.pg-badge.avail{background:#1e8a4c;border-color:#40c475}.pg-badge.eng{left:auto;right:12px;background:#f0c64a;color:#1c1500;border-color:#f6d97a}
-.pg-sub{font:500 14px 'Readex Pro';color:var(--pg-mut);margin-top:4px;display:flex;align-items:center;gap:10px}.pg-sub .pg-bar{flex:1;max-width:100px}
-.pg-play{position:absolute;right:16px;top:50%;transform:translateY(-50%);width:50px;height:50px;border-radius:50%;border:2px solid #5fe393;background:#2a9653;color:#fff;display:grid;place-items:center;cursor:pointer}.pg-play svg{width:22px;height:22px}
+body.pg-shell{--gr:#3fd46a;--am:#f2b33d;--rd:#e0443a;background:#07090c!important;color:#e9edf1;font-family:'Barlow Semi Condensed','Barlow',system-ui,sans-serif}
+body.pg-shell header.top,body.pg-shell footer.foot,body.pg-shell #hero,body.pg-shell #pgDock{display:none!important}
+.pg-shell .ic{width:22px;height:22px;flex:0 0 auto}
+#pgTop,#pgSide,#pgView,.pg-gtop,.pg-pick,.pg-gfoot{direction:ltr}
+#pgTop{position:fixed;top:0;left:0;right:0;height:68px;z-index:70;display:flex;align-items:center;background:linear-gradient(#0b0e12,#090c10);border-bottom:1px solid #1d242c;padding-left:18px;-webkit-app-region:drag}
+#pgTop a,#pgTop button,#pgTop .bell{-webkit-app-region:no-drag}
+.pg-brand{display:flex;align-items:center;gap:10px;text-decoration:none}.pg-brand .pg-bi{height:44px}.pg-brand .pg-bt{height:30px}
+.pg-hub{display:flex;flex-direction:column;justify-content:center;margin-left:22px;padding:0 10px;border-left:1.5px solid #4a535d;border-right:1.5px solid #4a535d;font-size:11px;line-height:1.25;font-weight:500;color:#8b96a1;letter-spacing:.04em;height:30px}
+.pg-tabs{display:flex;height:100%;margin-left:30px}.pg-tabs button{display:flex;align-items:center;gap:10px;padding:0 22px;background:none;border:0;border-left:1px solid transparent;border-right:1px solid transparent;color:#e8edf2;cursor:pointer;height:100%;position:relative;font-family:inherit}
+.pg-tabs button img{height:30px}.pg-tabs button b{font-size:15px;line-height:1.08;font-weight:700;text-align:left;letter-spacing:.02em}
+.pg-tabs button.on{background:linear-gradient(#1a2028,#141920);border-color:#2b333c}.pg-tabs button.on::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:#9aa6b2}
+body.pg-eng .pg-tabs button.on{background:linear-gradient(#2a2416,#191710)}
+.pg-tr{margin-left:auto;display:flex;align-items:center;gap:18px;height:100%}body.pg-app .pg-tr{padding-right:150px}body:not(.pg-app) .pg-tr{padding-right:24px}
+.pg-online{display:flex;align-items:center;gap:6px;border:1.5px solid var(--gr);color:var(--gr);border-radius:5px;padding:3px 9px;font-size:12.5px;font-weight:700;letter-spacing:.04em;background:rgba(63,212,106,.07)}.pg-online i{width:8px;height:8px;border-radius:50%;background:var(--gr)}
+.pg-online.off{color:#9aa3ad;border-color:#4a535d}.pg-online.off i{background:#6b7480}
+.pg-bellslot .bell{display:block!important;position:relative}.pg-bellslot .bellbtn{border:0;font-size:0;width:30px;height:30px;cursor:pointer;background:center/23px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d8dee4'%3E%3Cpath d='M12 2a6 6 0 0 0-6 6v5l-2 3h16l-2-3V8a6 6 0 0 0-6-6Zm-2 17a2 2 0 0 0 4 0Z'/%3E%3C/svg%3E")}
+.pg-bellslot .bellbtn .nb{font-size:10px}.pg-bellslot .belllist{right:0;left:auto;direction:rtl}.pg-sep{width:1px;height:28px;background:#2e3740}
+#pgSide{position:fixed;top:68px;left:0;bottom:0;width:220px;z-index:50;background:#0c1015;border-right:1px solid #1d242c;padding:26px 20px 18px;display:flex;flex-direction:column;overflow:auto}
+.pg-sh{font-size:12.5px;font-weight:500;color:#8d98a3;letter-spacing:.06em;margin:0 0 10px}.pg-sl{height:1px;background:#252d36;margin:16px 0 18px}
+.pg-ni{display:flex;align-items:center;gap:14px;padding:11px 12px;color:#e6eaee;text-decoration:none;border:1.5px solid transparent;border-radius:6px;font-size:15.5px;font-weight:600;letter-spacing:.03em;position:relative;margin-bottom:4px}
+.pg-ni span{white-space:nowrap}.pg-ni:hover{background:#151b22}.pg-ni.on{border-color:#c9d1d9;background:#10151b}.pg-ni.on::after,.pg-op::after{content:'';position:absolute;right:-1.5px;bottom:-1.5px;width:9px;height:9px;background:linear-gradient(135deg,transparent 50%,var(--am) 50%)}
+.pg-sfoot{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+.pg-op{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1.5px solid #c9d1d9;border-radius:6px;color:#fff;text-decoration:none;font-size:14.5px;font-weight:600;letter-spacing:.03em;position:relative}.pg-op b{font-weight:600}.pg-op>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pg-stor{font-size:12px;font-weight:500;color:#97a2ad;letter-spacing:.04em}
+.pg-pc{display:flex;border:1.5px solid #3b4550;border-radius:6px;overflow:hidden;height:32px}.pg-pc>*{flex:1;display:grid;place-items:center;background:none;border:0;color:#dfe5ea;font-family:inherit;font-size:12.5px;font-weight:600;letter-spacing:.05em;cursor:pointer;text-decoration:none}
+.pg-pc>.on{background:linear-gradient(100deg,#2a333d 84%,transparent 84%);color:#fff}
+.pg-out{display:flex;align-items:center;justify-content:center;gap:8px;height:34px;border:1.5px solid var(--rd);border-radius:6px;background:linear-gradient(#3a1512,#26100e);color:#ff6a5e;font-family:inherit;font-size:13.5px;font-weight:700;letter-spacing:.05em;cursor:pointer}.pg-out[hidden]{display:none}.pg-out .ic{width:18px;height:18px}
+body.pg-shell #main{max-width:none!important;margin:68px 0 0 220px!important;padding:26px 34px 40px!important;width:auto!important;position:relative;min-height:calc(100vh - 68px)}
+body.pg-shell .updbar{margin:68px 0 0 220px;background:#17140b!important;color:#f2c46a!important;border-bottom:1px solid #4a3a1a;font-family:'Readex Pro',system-ui,sans-serif}body.pg-shell .updbar a{color:#fff!important}body.pg-shell:has(.updbar) #main{margin-top:0!important}
+body.pg-shell.pg-custom #main>section.view{display:none!important}#pgView{display:none;padding:0!important;margin:0!important;border:0!important;background:none!important}body.pg-custom #pgView{display:block}
+.pg-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2a333d;padding:2px 0 14px;margin-bottom:22px;direction:ltr}
+.pg-head h1{margin:0;font-size:21px;font-weight:600;letter-spacing:.02em;color:#fff;display:flex;align-items:center;gap:10px;font-family:inherit}.pg-head h1 i{font-style:normal;font-weight:500;color:#a7b1bb}.pg-head h1 .tri{font-size:13px;color:#d5dbe0}
+.pg-hr{margin-left:auto;margin-right:16px;font-size:13px;font-weight:500;color:#a2acb6;letter-spacing:.03em}.pg-corner{color:#9aa4ae;display:flex}.pg-corner .ic{width:24px;height:24px}
+.pg-bar{display:flex;align-items:center;gap:14px;margin:0 0 22px;direction:ltr}.pg-chips{display:flex;gap:10px;flex-wrap:wrap}
+.pg-chip{height:34px;padding:0 13px;border:1.5px solid #3a4550;border-radius:5px;background:#12171d;color:#dde3e8;font-family:inherit;font-size:14px;font-weight:600;letter-spacing:.04em;cursor:pointer}.pg-chip.on{border-color:var(--am);color:#fff;background:rgba(242,179,61,.1)}
+.pg-search{margin-left:auto;display:flex;align-items:center;gap:10px;width:min(390px,32%);height:38px;border:1.5px solid #3a4550;border-radius:6px;background:#0d1116;padding:0 12px;color:#9aa4ae}.pg-search.wide{width:auto;flex:1;margin-left:0}
+.pg-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:#eef2f5;font-family:inherit;font-size:14px;font-weight:500;letter-spacing:.04em;padding:0}
+/* the store's cards */
+body.pg-shell section[data-view="store"]>*:not(.pg-head):not(.pg-storebar):not(#grid):not(#soonSec){display:none!important}
+body.pg-shell #soonSec>.sec-h,body.pg-shell #soonSec .soonchips{display:none!important}
+body.pg-shell section[data-view="store"]:not([hidden]){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;direction:ltr;align-content:start}
+body.pg-shell section[data-view="store"]>.pg-head,body.pg-shell section[data-view="store"]>.pg-storebar,body.pg-shell #soonMore{grid-column:1/-1}body.pg-shell section[data-view="store"]>.pg-head,body.pg-shell section[data-view="store"]>.pg-storebar{margin-bottom:0}
+body.pg-shell #grid,body.pg-shell #soonSec,body.pg-shell .soongrid{display:contents!important}
+body.pg-shell .soongrid .art svg text{display:none}.pg-hg{display:inline-block;width:14px;height:15px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2b33d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9'/%3E%3C/svg%3E")}
+@media (max-width:1300px){body.pg-shell section[data-view="store"]:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}}
+body.pg-shell #grid .card,body.pg-shell .soongrid .card{display:flex!important;flex-direction:column;border:1.5px solid #333d48!important;border-radius:7px!important;background:#121820!important;overflow:hidden;box-shadow:none!important;transform:none!important;text-decoration:none;color:#fff;padding:0!important}
+body.pg-shell #grid .card[hidden],body.pg-shell .soongrid .card[hidden]{display:none!important}
+body.pg-shell #grid .card:hover,body.pg-shell .soongrid .card:hover{border-color:#6a7783!important}
+body.pg-shell #grid .card .art,body.pg-shell .soongrid .card .art{position:relative;aspect-ratio:2.65/1;height:auto!important;border-radius:0!important;margin:0!important}
+body.pg-shell #grid .card .art>:is(canvas,img,svg):not(.ic),body.pg-shell .soongrid .card .art>svg:not(.ic){width:100%!important;height:100%!important;object-fit:cover;display:block}
+body.pg-shell #grid .card .body,body.pg-shell .soongrid .card .body,body.pg-shell .soongrid .soonbadge{display:none!important}
+.pg-cbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 18px;height:52px;border-top:1px solid #2a333d;background:linear-gradient(#141b23,#10161c)}
+.pg-cbar b{font-size:19px;font-weight:600;letter-spacing:.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg-cbar span{font-size:18px;font-weight:600;color:#fff;white-space:nowrap}
+.pg-badge{position:absolute!important;top:12px!important;left:12px!important;right:auto!important;bottom:auto!important;width:auto!important;height:auto!important;min-height:0!important;max-height:none!important;line-height:1.3!important;margin:0!important;transform:none!important;display:flex;align-items:center;gap:7px;padding:4px 10px;border-radius:5px;font-size:14px;font-weight:600;letter-spacing:.03em;background:rgba(9,13,17,.82);z-index:2}
+.pg-badge i{width:9px;height:9px;border-radius:50%;background:currentColor}.pg-badge.avail,.pg-badge.inst{color:var(--gr);border:1.5px solid var(--gr)}.pg-badge.update{color:var(--am);border:1.5px solid var(--am)}
+.pg-badge.soon{color:var(--am);border:1.5px solid var(--am)}.pg-badge.soon .ic{width:15px;height:15px}.pg-badge.studio{color:#fff;border:1.5px solid #59636e}.pg-badge.studio img{height:17px}
+body.pg-shell #soonMore{display:block;margin:0 auto;justify-self:center;border:1.5px solid #3a4550;background:#12171d;color:#dfe5ea;border-radius:6px;font-family:inherit;font-weight:600;letter-spacing:.05em}
+/* panels, rows, buttons */
+.pg-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.75fr);gap:42px}
+.pg-panel{border:1.5px solid #2d363f;border-radius:10px;background:linear-gradient(#10151a,#0c1014);padding:22px 26px;position:relative}
+.pg-panel h3{margin:0 0 20px;font-size:21px;font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:10px;border-bottom:1px solid #262f38;padding-bottom:16px}.pg-panel h3 i{font-style:normal;font-weight:500;color:#a7b1bb}.pg-panel h3 .pg-corner{margin-left:auto}
+.pg-cat{display:flex;align-items:center;gap:16px;width:100%;text-align:left;padding:13px 18px;margin-bottom:14px;border:1.5px solid #333d47;border-radius:6px;background:#141a21;color:#fff;cursor:pointer;position:relative;font-family:inherit}
+.pg-cat.on{background:#1b222b;border-color:#3d4752}.pg-cat.on::before{content:'';position:absolute;left:-1.5px;top:-1.5px;bottom:-1.5px;width:5px;border-radius:5px 0 0 5px;background:var(--am)}
+.pg-cat .ic{width:32px;height:32px;color:#d8dee3}.pg-cat b{display:block;font-size:19px;font-weight:600;letter-spacing:.02em}.pg-cat small{display:block;font-size:15px;color:#a8b2bc;margin-top:2px}
+.pg-pfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #262f38;margin-top:22px;padding-top:16px;font-size:13.5px;font-weight:500;color:#9aa5af;letter-spacing:.03em}.pg-pfoot>span:last-child{display:flex;gap:14px}
+.pg-grp{display:flex;align-items:center;gap:14px;font-size:16px;font-weight:500;color:#c3cbd2;letter-spacing:.03em;margin:20px 0 10px}.pg-grp::after{content:'';flex:1;height:1px;background:#2a333c}
+.pg-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 0}.pg-row>div:first-child span{font-size:16px;font-weight:500;letter-spacing:.02em;color:#e8ecef}.pg-row small{display:block;color:#9aa5af;font-size:14px;margin-top:2px}
+.pg-row>div:last-child{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.pg-tg{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 6px;border:1.5px solid #3b4550;border-radius:16px;background:#141a20;color:#8d98a3;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.pg-tg i{width:18px;height:18px;border-radius:50%;background:#59636e}.pg-tg.on{border-color:var(--gr);color:var(--gr);background:rgba(63,212,106,.08);flex-direction:row-reverse;padding:0 6px 0 10px}.pg-tg.on i{background:var(--gr)}.pg-tg:disabled{opacity:.5}
+.pg-sel,.pg-path{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border:1.5px solid #3b4550;border-radius:6px;background:#0f1419;color:#e5e9ed;font-size:14.5px;font-weight:500;letter-spacing:.02em}.pg-sel .ic{width:16px;height:16px}
+.pg-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px;flex:1;min-width:0}
+.pg-seg{height:32px;padding:0 12px;border:1.5px solid #3b4550;background:#12171d;color:#cfd6dc;font-family:inherit;font-size:13px;font-weight:600;border-radius:5px;cursor:pointer}.pg-seg.on{border-color:var(--gr);color:var(--gr)}
+.pg-lim{font-size:14.5px;font-weight:600;color:#e4e9ed}input#pgLim{width:220px;accent-color:#e9edf1}
+.pg-btnd,.pg-btnw{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:40px;padding:0 18px;border-radius:6px;font-family:inherit;font-size:15.5px;font-weight:600;letter-spacing:.03em;cursor:pointer;text-decoration:none;white-space:nowrap}
+.pg-btnd{border:1.5px solid #3e4853;background:#161c23;color:#f1f4f6}.pg-btnd:hover{border-color:#6b7783}.pg-btnd:disabled,.pg-btnw:disabled{opacity:.45;cursor:default}.pg-btnd .ic,.pg-btnw .ic{width:19px;height:19px}
+.pg-btnw{border:1.5px solid #fff;background:#f3f5f7;color:#0c1015;position:relative}.pg-btnw::after{content:'';position:absolute;right:-1.5px;bottom:-1.5px;width:9px;height:9px;background:linear-gradient(135deg,transparent 50%,var(--am) 50%)}.pg-btnw.big{width:100%;height:58px;font-size:21px;margin:14px 0}
+.pg-note{border:1.5px solid #4a3a1a;background:rgba(242,179,61,.07);color:#f2c46a;padding:10px 14px;border-radius:6px;font-size:13.5px;font-weight:600;letter-spacing:.03em;margin-bottom:10px}.pg-note a{color:#fff}.pg-note.big{font-size:17px;padding:20px}
+.pg-pill{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:5px;font-size:13.5px;font-weight:600;letter-spacing:.03em;white-space:nowrap}.pg-pill i{width:9px;height:9px;border-radius:50%;background:currentColor}.pg-pill .ic{width:15px;height:15px}
+.pg-pill.g{color:var(--gr);border:1.5px solid var(--gr);background:rgba(63,212,106,.07)}.pg-pill.a{color:var(--am);border:1.5px solid var(--am);background:rgba(242,179,61,.07)}.pg-pill.n{color:#d5dbe0;border:1.5px solid #4a5560;background:rgba(10,14,18,.6)}.pg-pill.big{height:34px;font-size:15.5px;padding:0 13px}
+.pg-empty{color:#9aa5af;font-size:14.5px;font-weight:500;letter-spacing:.04em}.pg-empty a{color:#fff}
+/* library */
+.pg-lib{display:grid;grid-template-columns:minmax(330px,1fr) minmax(0,2.3fr);gap:26px;border-top:1px solid #262f38;padding-top:26px}
+.pg-sub{font-size:18px;font-weight:600;letter-spacing:.02em;border-bottom:1px solid #262f38;padding-bottom:10px;margin-bottom:14px}.pg-sub i{font-style:normal;font-weight:500;color:#a7b1bb}
+.pg-libitems{display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 330px);overflow:auto;padding-right:6px}
+.pg-li{display:flex;gap:18px;align-items:center;padding:12px 16px;border:1.5px solid #2f3842;border-radius:7px;background:#121820;color:#fff;cursor:pointer;text-align:left;position:relative;font-family:inherit}
+.pg-li.on{border-color:#3d4852;background:#171e26}.pg-li.on::before{content:'';position:absolute;left:-1.5px;top:-1.5px;bottom:-1.5px;width:5px;border-radius:7px 0 0 7px;background:var(--am)}
+.pg-th{width:146px;height:84px;border-radius:5px;overflow:hidden;flex:0 0 auto;border:1px solid #2c353e;background:#0d1116}.pg-th>*{width:100%;height:100%;object-fit:cover;display:block}
+.pg-lt{display:flex;flex-direction:column;gap:7px;min-width:0}.pg-lt b{font-size:21px;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg-lt small{color:#a6b0ba;font-size:14.5px;font-weight:500;letter-spacing:.03em}.pg-lt .pg-pill{align-self:flex-start}
+.pg-libdet{border:1.5px solid #2d363f;border-radius:10px;overflow:hidden;min-height:560px;position:relative;background:#0c1014}
+.pg-hero{position:absolute;inset:0}.pg-hero>.pg-art,.pg-hero>svg,.pg-hero>.pg-noart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pg-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,9,12,.55),rgba(6,9,12,0) 30%,rgba(6,9,12,.15) 50%,rgba(6,9,12,.92) 82%)}
+.pg-dev{position:absolute;top:24px;left:26px;display:flex;align-items:center;gap:14px;font-size:14.5px;font-weight:500;color:#d6dce1;letter-spacing:.03em}.pg-dev img{height:46px}.pg-dev b{display:block;color:#fff;font-weight:600}
+.pg-hero>.pg-pill{position:absolute;top:26px;right:26px}
+.pg-hb{position:absolute;left:28px;right:28px;bottom:24px}.pg-hb h2{margin:0;font-size:clamp(40px,5vw,74px);line-height:1;font-weight:800;letter-spacing:.01em}.pg-hb p{margin:8px 0 16px;font-size:18px;font-weight:500;color:#cfd6dc;letter-spacing:.02em;direction:rtl;text-align:left}
+.pg-stats{display:flex;margin-bottom:20px}.pg-stats>div{padding:0 26px;border-left:1px solid #4a545e}.pg-stats>div:first-child{padding-left:0;border-left:0}.pg-stats small{display:block;color:#b9c2ca;font-size:14.5px;font-weight:500}.pg-stats b{font-size:20px;font-weight:600}
+.pg-acts{display:flex;gap:14px}.pg-acts .pg-btnw,.pg-acts .pg-btnd{height:52px;font-size:20px;padding:0 24px}.pg-fav.on{color:var(--am);border-color:var(--am)}
+.pg-coords{position:absolute;right:26px;bottom:24px;font-size:12.5px;line-height:1.5;font-weight:500;color:#c3cbd2;text-align:right;border:1px solid #59636e;border-width:0 1px;padding:4px 10px;letter-spacing:.03em}
+/* tools */
+.pg-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}.pg-tool{display:flex;flex-direction:column;gap:8px;padding:22px;border:1.5px solid #2f3842;border-radius:8px;background:#121820;color:#fff;text-decoration:none}
+.pg-tool:hover{border-color:#6a7783}.pg-tool .ic{width:34px;height:34px;color:#d9dfe4}.pg-tool b{font-size:19px;font-weight:600;letter-spacing:.03em}.pg-tool small{color:#a3adb7;font-size:15px}
+/* profile */
+.pg-pcard{text-align:center}.pg-avb{width:190px;height:190px;margin:10px auto 22px;border-radius:50%;border:4px solid #4b5560;position:relative;display:grid;place-items:center;background:#1a2129}
+.pg-avb .av{width:100%!important;height:100%!important;border-radius:50%!important;font-size:64px!important;display:grid!important;place-items:center;overflow:hidden}.pg-avb>.ic{width:90px;height:90px}
+.pg-avb>i{position:absolute;right:8px;bottom:8px;width:34px;height:34px;border-radius:50%;background:#6b7480;border:4px solid #0f1418}.pg-avb>i.on{background:var(--gr)}
+.pg-pcard h2{margin:0;font-size:36px;font-weight:800;letter-spacing:.01em}.pg-pcard>p{margin:4px 0 22px;color:#aab4bd;font-size:17px;font-weight:500;letter-spacing:.03em}
+.pg-kv{border-top:1px solid #2a333c;padding-top:18px;text-align:left}.pg-kv>div{display:flex;justify-content:space-between;padding:7px 0;font-size:16px;font-weight:500}.pg-kv span{color:#a6b0ba}.pg-kv b{font-weight:600}
+.pg-pcard .pg-btnw{margin-top:18px;width:100%}
+.pg-acctp #pgAcctSlot{display:flex;flex-direction:column;gap:14px;direction:rtl;text-align:right;font-family:'Readex Pro',system-ui,sans-serif}
+/* engine */
+.pg-eng2{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+.pg-plist{display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 330px);overflow:auto;padding-right:4px}
+.pg-proj{display:flex;border:1.5px solid #333d47;border-radius:8px;background:#131920;overflow:hidden}.pg-proj.on{border-color:#e9edf1}
+.pg-pth{width:290px;min-height:170px;flex:0 0 auto;background:#0e1318;display:grid;place-items:center;border-right:1px solid #2a333c}.pg-pth img{width:100%;height:100%;object-fit:cover}.pg-pth img.ph{width:90px;height:auto;opacity:.35;object-fit:contain}
+.pg-pi{flex:1;padding:18px 22px;display:flex;flex-direction:column;gap:10px;min-width:0}.pg-pi h4{margin:0;font-size:26px;font-weight:700;letter-spacing:.02em}.pg-pi p{margin:0;color:#a7b1bb;font-size:15.5px;font-weight:500;letter-spacing:.02em}.pg-pi p b{color:#e6eaee;font-weight:500}
+.pg-pb{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;flex-wrap:wrap}.pg-pb>span:last-child{display:flex;gap:10px}
+.pg-box{border:1.5px solid #2d363f;border-radius:8px;background:#121820;padding:16px 20px;margin-bottom:14px}.pg-box h4{margin:0 0 10px;font-size:19px;font-weight:600;letter-spacing:.02em}.pg-box p{margin:6px 0;font-size:15.5px;font-weight:500;color:#c4ccd3}.pg-box p.m{color:#a7b1bb}
+.pg-pathrow{display:flex;gap:10px;margin-bottom:10px}.pg-req{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:15px;font-weight:500;color:#dfe5ea}.pg-req li{display:flex;align-items:center;gap:10px}.pg-req .ic{color:var(--gr);width:18px;height:18px}
+.pg-lic{font-size:13px;font-weight:500;color:#97a2ad;letter-spacing:.03em}
+/* a game's page */
+body.pg-shell #gameView{direction:ltr;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:24px 34px;align-items:start}body.pg-shell #gameView[hidden]{display:none!important}
+body.pg-shell #gameView p,body.pg-shell #gameView li,body.pg-shell #gameView dd,body.pg-shell #gameView .muted,body.pg-shell #gameView .gtitle{unicode-bidi:plaintext}
+.pg-crumb{grid-column:1/-1;display:flex;align-items:center;gap:22px;border-bottom:1px solid #2a333d;padding-bottom:16px}.pg-crumb .pg-btnd{height:38px;font-size:15px}
+.pg-cpath{font-size:21px;font-weight:500;color:#aab4bd;letter-spacing:.02em}.pg-cpath i{font-style:normal;margin:0 6px}.pg-cpath b{color:#fff;font-weight:600}
+.pg-cid{border:1.5px solid #3a4550;border-radius:5px;padding:3px 10px;font-size:13.5px;font-weight:500;color:#b7c0c8;letter-spacing:.03em}
+body.pg-shell #gameView>.banner{grid-column:1;grid-row:2;height:clamp(260px,27vw,400px);border:1.5px solid #333d48;border-radius:10px;margin:0}
+body.pg-shell #gameView>.banner .shade{background:linear-gradient(90deg,rgba(6,9,12,.85),rgba(6,9,12,.2) 55%,rgba(6,9,12,0))!important}
+body.pg-shell #gameView>.banner .cap{left:34px!important;right:auto!important;bottom:28px!important;text-align:left!important;direction:ltr}
+body.pg-shell #gameView .banner .eyebrow{display:none}body.pg-shell #gameView .gtitle{font-family:'Barlow Semi Condensed',sans-serif!important;font-weight:800!important;font-size:clamp(40px,4.4vw,66px)!important;letter-spacing:.01em;color:#fff;margin:0}
+body.pg-shell #gameView .gtitle.ar{font-family:'Readex Pro','Reem Kufi',sans-serif!important}body.pg-shell #gameView .banner .muted{font-size:19px;color:#d9dfe4;margin-top:4px}
+.pg-gstudio{position:absolute;top:22px;left:22px;display:flex;align-items:center;gap:14px;padding:10px 16px;border:1.5px solid #59636e;border-radius:7px;background:rgba(9,13,17,.78);z-index:2}.pg-gstudio img{height:38px}
+.pg-gstudio b{display:block;font-size:20px;font-weight:600;color:#fff;letter-spacing:.02em}.pg-gstudio small{display:block;font-size:13.5px;color:#c4ccd3;letter-spacing:.03em}
+.pg-gstate{position:absolute;top:26px;right:22px;z-index:2;background:rgba(9,13,17,.78)!important}
+body.pg-shell #gameView>.gp{display:contents!important}
+body.pg-shell #gameView .about{grid-column:1;grid-row:3;display:flex;flex-direction:column;gap:26px;direction:ltr}
+body.pg-shell #gameView .about p{max-width:none!important;font-size:16.5px;line-height:1.65;color:#d7dde2;margin:0 0 6px;font-family:'Readex Pro',system-ui,sans-serif}
+body.pg-shell #gameView .sec-h{display:flex;align-items:center;gap:10px;margin:0 0 12px!important;border:0}body.pg-shell #gameView .sec-h h2{display:none}
+body.pg-shell #gameView .sec-h small{font-size:21px;font-weight:600;color:#fff;letter-spacing:.02em;opacity:1;font-family:'Barlow Semi Condensed',sans-serif}
+body.pg-shell #gameView .sec-h small::before{content:'';display:inline-block;width:18px;height:18px;margin-right:10px;vertical-align:-3px;border:1.5px solid #b9c2ca;border-radius:50%;box-shadow:inset 0 0 0 4px #07090c,inset 0 0 0 8px #b9c2ca}
+body.pg-shell #gameView ul.feat{display:flex;flex-direction:row!important;flex-wrap:wrap;gap:12px;list-style:none;padding:0;margin:0}
+body.pg-shell #gameView ul.feat li{width:auto!important;flex:0 0 auto;display:block!important;border:1.5px solid #3a4550;border-radius:5px;padding:5px 12px;background:#12171d;font-size:15px;color:#dfe5ea;font-family:'Readex Pro',system-ui,sans-serif}body.pg-shell #gameView ul.feat li::before{display:none}
+body.pg-shell #gameView .reqs{display:grid;grid-template-columns:1fr 1fr;gap:0}body.pg-shell #gameView .reqs>dl{padding:0 30px!important;margin:0;border-left:1px solid #2f3842!important;direction:ltr!important;gap:6px 0!important}body.pg-shell #gameView .reqs>dl:first-child{padding-left:0!important;border-left:0!important}body.pg-shell #gameView .reqs dt:not(.rh)::after{content:':';margin-right:8px}body.pg-shell #gameView .reqs dt:not(.rh){color:#d7dde2!important}body.pg-shell #gameView .reqs dd{text-align:left}body.pg-shell #gameView dl.req dt.rh{margin-bottom:4px}
+body.pg-shell #gameView dl.specs{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:15px;background:none;border:0;padding:0}
+body.pg-shell #gameView dl.specs dt{color:#9aa5af;font-family:'Readex Pro',system-ui,sans-serif}body.pg-shell #gameView dl.specs dd{margin:0;color:#e8ecef}
+body.pg-shell #gameView dl.req dd.rh{display:none}body.pg-shell #gameView dl.req dt.rh{font-size:16px;font-weight:600;color:#c6ced5;grid-column:1/-1}
+.pg-gright{grid-column:2;grid-row:2/span 3;align-self:start;display:flex;flex-direction:column;gap:22px}
+body.pg-shell #gameView .eds{gap:14px;border:1.5px solid #333d47;border-radius:10px;background:linear-gradient(#141a21,#0f1419);padding:22px;position:relative}
+body.pg-shell #gameView .eds::before{content:'';position:absolute;left:-1.5px;top:-1.5px;width:26px;height:26px;border-left:3px solid #6b7682;border-top:3px solid #6b7682;border-radius:10px 0 0 0}
+.pg-deph{text-align:center;font-size:21px;font-weight:500;color:#c3cbd2;letter-spacing:.03em}
+body.pg-shell #gameView .ed{background:#10151b;border:1.5px solid #2d363f;border-radius:8px;padding:16px;gap:10px;direction:ltr;text-align:center}
+body.pg-shell #gameView .ed .h{display:flex;flex-direction:column;align-items:center;gap:2px}body.pg-shell #gameView .ed .n{font-size:17px;font-weight:600;color:#cfd6dc;unicode-bidi:plaintext}
+body.pg-shell #gameView .ed .price{font-size:44px!important;font-weight:800;color:#fff;font-family:'Barlow Semi Condensed',sans-serif;line-height:1.05}body.pg-shell #gameView .ed .d{color:#9fa9b3;font-size:14px;unicode-bidi:plaintext}
+body.pg-shell #gameView .ed.gold{border-color:#6a5420}
+body.pg-shell #gameView .ed .btn{height:50px;border-radius:6px!important;background:#f3f5f7!important;color:#0c1015!important;border:1.5px solid #fff!important;font-weight:700;font-size:16px}
+body.pg-shell #gameView .ed .btn:not(.buy){background:#161c23!important;color:#f1f4f6!important;border-color:#3e4853!important}
+body.pg-shell #gameView .btn.wish{height:48px;border-radius:6px!important;background:#161c23!important;color:#f1f4f6!important;border:1.5px solid #3e4853!important;font-size:16px}
+.pg-gplay{margin:0!important;height:54px!important;font-size:20px!important}
+.pg-gspecs{border:1.5px solid #333d47;border-radius:10px;background:#0f1419;padding:22px}.pg-gspecs h3{margin:0 0 14px;font-size:21px;font-weight:600;letter-spacing:.02em}
+.pg-gspecs dl.specs{grid-template-columns:auto 1fr!important;direction:ltr}.pg-gspecs dl.specs dd{text-align:right}.pg-gspecs dl.pg-xspecs{margin-top:8px!important}
+body.pg-shell #gameView>section.gx,body.pg-shell #gameView>.gx{grid-column:1;direction:ltr}
+body.pg-shell #gameView .troph,body.pg-shell #gameView .gx{font-family:'Readex Pro',system-ui,sans-serif}
+@media (max-width:1100px){body.pg-shell #gameView{grid-template-columns:1fr}body.pg-shell #gameView>*,body.pg-shell #gameView .about,.pg-gright{grid-column:1!important;grid-row:auto!important}}
+/* sign in */
+body.pg-shell:has(#gate:not([hidden])) :is(#pgTop,#pgSide){display:none!important}
+body.pg-shell #gate{padding:0!important;background:radial-gradient(circle at 50% 40%,#151a20,#07090c 75%)!important;overflow:auto}body.pg-shell #gate:not([hidden]){display:block!important}
+.pg-gtop{position:sticky;top:0;height:68px;display:flex;align-items:center;gap:18px;padding:0 20px;border-bottom:1px solid #1d242c;-webkit-app-region:drag;background:rgba(9,12,16,.9);z-index:2}
+.pg-gbrand{display:flex;align-items:center;gap:10px}.pg-gbrand img:first-child{height:42px}.pg-gbrand img:last-child{height:28px}.pg-gtop .pg-hub{height:40px;margin-left:8px}
+.pg-gst{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:#c9d1d8;letter-spacing:.04em}body.pg-app .pg-gst{margin-right:150px}.pg-gst i{width:8px;height:8px;border-radius:50%;background:var(--gr)}
+.pg-pick{max-width:1000px;margin:60px auto 70px;padding:0 20px;display:flex;flex-direction:column;align-items:center}
+.pg-ptitle{text-align:center;padding:14px 40px;position:relative;margin-bottom:34px}.pg-ptitle::before,.pg-ptitle::after{content:'';position:absolute;width:16px;height:16px;border:1.5px solid #8a949e}
+.pg-ptitle::before{left:0;top:0;border-right:0;border-bottom:0}.pg-ptitle::after{right:0;bottom:0;border-left:0;border-top:0}.pg-ptitle h1{margin:0;font-size:36px;font-weight:800;letter-spacing:.02em;color:#fff;font-family:inherit}.pg-ptitle p{margin:4px 0 0;color:#b4bdc5;font-size:15.5px;font-weight:500;letter-spacing:.05em}
+.pg-accs{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;margin-bottom:34px}
+.pg-acc{width:200px;padding:20px 14px 16px;border:1.5px solid #3a434d;border-radius:8px;background:linear-gradient(#1a2028,#12171d);color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;font-family:inherit}.pg-acc:hover{border-color:#8a949e}
+.pg-aav{width:106px;height:106px;border-radius:50%;border:3px solid #59636e;display:grid;place-items:center;position:relative;margin-bottom:10px;background:#1c232b}
+.pg-aav .av{width:100%!important;height:100%!important;border-radius:50%;display:grid!important;place-items:center;font-size:40px;overflow:hidden}.pg-aav .ic{width:48px;height:48px;color:#cfd6dc}.pg-aav>i{position:absolute;right:2px;bottom:4px;width:20px;height:20px;border-radius:50%;border:3px solid #12171d}.pg-aav>i.g{background:var(--gr)}.pg-aav>i.r{background:var(--am)}
+.pg-aav.add{clip-path:polygon(25% 3%,75% 3%,100% 50%,75% 97%,25% 97%,0 50%);border-radius:0;border:0;background:#2a323b}
+.pg-acc b{font-size:19px;font-weight:800;letter-spacing:.02em}.pg-acc em{font-style:normal;font-size:12.5px;font-weight:600;color:#d2d9df;border:1px solid #4a545e;padding:2px 8px;border-radius:3px}.pg-acc[data-op="0"] em{color:var(--gr);border-color:#2c6a3c}.pg-acc small{font-size:12.5px;font-weight:500;color:#9da8b2;letter-spacing:.03em}
+.pg-cred{width:420px;max-width:100%;border:1.5px solid #3a434d;border-radius:8px;background:#11161c;position:relative}.pg-credh{text-align:center;font-size:16.5px;font-weight:700;letter-spacing:.03em;padding:12px;border-bottom:1.5px solid #3a434d;background:#161c23;border-radius:8px 8px 0 0}
+body.pg-shell .pg-cred #gbox{position:static!important;transform:none!important;width:auto!important;max-width:none!important;margin:0!important;border:0!important;background:none!important;box-shadow:none!important;padding:16px 18px!important}
+body.pg-shell .pg-cred #gbox>.brand,body.pg-shell .pg-cred #gbox>h1,body.pg-shell .pg-cred #gbox>p{display:none}
+body.pg-shell .pg-cred #gbox input:not([type="checkbox"]){background:#0c1014!important;border:1.5px solid #3a434d!important;border-radius:4px!important;color:#e9edf1!important}
+body.pg-shell .pg-cred #gbox .btn.buy{background:#f3f5f7!important;color:#0c1015!important;border:1.5px solid #fff!important;border-radius:4px!important;font-family:'Barlow Semi Condensed',sans-serif!important;font-weight:800!important;font-size:17px!important;letter-spacing:.03em}
+.pg-gfoot{position:fixed;left:20px;bottom:10px;font-size:12.5px;font-weight:500;color:#8f9aa5;letter-spacing:.04em}
+@media (max-width:1100px){.pg-two,.pg-lib,.pg-eng2{grid-template-columns:1fr}.pg-tools{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:820px){#pgSide{width:64px;padding:16px 8px}.pg-ni span,.pg-sh,.pg-sfoot{display:none}body.pg-shell #main{margin-left:64px!important}.pg-hub,.pg-tabs b{display:none}body.pg-shell section[data-view="store"]:not([hidden]){grid-template-columns:repeat(2,1fr)}}
 `;
+{ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700;800&display=swap'; document.head.appendChild(l); }
 const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 const go = () => { try { build(); } catch (e) { console.warn('shell', e); } };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
-let moT = 0; const mo = new MutationObserver(() => { if (moT) return; moT = setTimeout(() => { moT = 0; try { cards(); hero(); } catch (e) {} }, 120); }); setTimeout(() => { const m = $('#main'); if (m) mo.observe(m, { childList: true, subtree: true }); }, 500);
-window.__pgShell = { tick, cards, hero };
+window.__pgShell = { tick, render, decorateCards, route };

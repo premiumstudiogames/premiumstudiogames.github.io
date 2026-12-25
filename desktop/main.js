@@ -285,7 +285,9 @@ function createMain(hash, query) {
   const { screen } = require('electron'), wa = screen.getPrimaryDisplay().workAreaSize;
   mainWin = new BrowserWindow({
     width: ws && ws.w || Math.min(1600, wa.width), height: ws && ws.h || Math.min(980, wa.height), x: ws ? ws.x : undefined, y: ws ? ws.y : undefined, minWidth: 900, minHeight: 600,
-    backgroundColor: '#0a0d14', title: 'Premium Games', icon: ICON, autoHideMenuBar: true, show: false,
+    backgroundColor: '#07090c', title: 'Premium Games', icon: ICON, autoHideMenuBar: true, show: false,
+    // the window's own buttons sit over the app's top bar (the bar is the window's title bar: drag it to move the window)
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#0a0d11', symbolColor: '#c9d1d9', height: 68 },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
   });
   // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
@@ -310,7 +312,9 @@ function createMain(hash, query) {
   mainWin.on('close', e => { if (!quitting && tray) { e.preventDefault(); mainWin.hide(); } });
   mainWin.on('closed', () => { mainWin = null; consoleOn = false; syncPadWatch(); });
   mainWin.webContents.on('did-navigate', () => { consoleOn = false; syncPadWatch(); });   // a new page: the console screen says again when it opens
-  mainWin.webContents.on('did-finish-load', () => mainWin && mainWin.webContents.send('ps:running', runningList()));
+  mainWin.webContents.on('did-finish-load', () => { if (!mainWin) return; mainWin.webContents.send('ps:running', runningList());
+    // pages without the app's top bar (the engine's page, the console) still get a strip at the top to drag the window by
+    mainWin.webContents.insertCSS("body:not(.pg-shell)::after{content:'';position:fixed;top:0;left:0;right:150px;height:22px;-webkit-app-region:drag;z-index:2147483646}").catch(() => {}); });
   return mainWin;
 }
 /* ---------------- the app used to be called "Premium Studio": carry everything over to "Premium Games" ----------------
@@ -457,6 +461,8 @@ function markRunning(key, app) {
 function markStopped(key) {
   const r = running.get(key); if (!r) return;
   if (r.console && !r.app) { const mins = Math.round((Date.now() - r.since) / 60000); csLog('game-stop', { game: r.game, key, minutes: mins }); csGame(r.game, x => ({ minutes: x.minutes + mins })); }
+  // play time (the library shows it): the minutes it ran, added to the game's entry
+  if (!r.app) { const ms = Math.max(0, Date.now() - r.since); if (ms > 15000) { try { const reg = readReg(); if (reg[key]) { reg[key].playMs = (reg[key].playMs || 0) + ms; writeReg(reg).catch(() => {}); } } catch (e) {} } }
   running.delete(key); setTimeout(autoUpdateGames, 3000);   // its update (if one came out while it ran)
   setTimeout(() => pmsAfterStop(key).catch(() => {}), 2500);
   if (GM.asleep && GM.wasVisible && ![...running.values()].some(x => !x.app)) setTimeout(() => { if (GM.asleep) wakeStore(true); }, 1500);   // back to the store, where it was
@@ -1029,10 +1035,36 @@ ipcMain.handle('ps:setCover', guard(async (id, dataUrl) => {
   await fsp.mkdir(COVERS, { recursive: true }); await fsp.writeFile(path.join(COVERS, id + '.png'), Buffer.from(dataUrl.split(',')[1], 'base64')); return true;
 }));
 
+// The black screen: when a game or an app (the engine) opens, the screen fades to black; once its window is fully open
+// (it says so, or its window is shown) the black fades away and the game is there. It never stays: at most `maxMs`.
+let blackWin = null, blackFor = '', blackTimer = 0, blackAnim = 0;
+function blackFade(w, from, to, ms, done) { clearInterval(blackAnim); const t0 = Date.now();
+  blackAnim = setInterval(() => { if (!w || w.isDestroyed()) { clearInterval(blackAnim); return; } const k = Math.min(1, (Date.now() - t0) / ms), e = k * k * (3 - 2 * k);
+    try { w.setOpacity(from + (to - from) * e); } catch (er) {} if (k >= 1) { clearInterval(blackAnim); if (done) done(); } }, 16); }
+function blackIn(key, maxMs) {
+  try {
+    if (blackWin && !blackWin.isDestroyed()) { blackFor = key; clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000); return; }
+    const { screen } = require('electron'); const ref = mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? mainWin.getBounds() : null;
+    const d = (ref ? screen.getDisplayMatching(ref) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).bounds;
+    const w = blackWin = new BrowserWindow({ x: d.x, y: d.y, width: d.width, height: d.height, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, focusable: false,
+      skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false, backgroundColor: '#000000', opacity: 0, enableLargerThanScreen: true, webPreferences: { sandbox: true, contextIsolation: true } });
+    blackFor = key; w.setIgnoreMouseEvents(true); w.setBounds(d);
+    w.loadURL('data:text/html,<html style="background:%23000;cursor:none"><body></body></html>');
+    w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.showInactive(); try { if (splash && !splash.isDestroyed()) splash.moveTop(); } catch (e) {} blackFade(w, 0, 1, 450); });
+    w.on('closed', () => { if (blackWin === w) { blackWin = null; blackFor = ''; } });
+    clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000);
+  } catch (e) { blackWin = null; }
+}
+function blackDone(key, delay) {
+  if (!blackWin || (key && blackFor && key !== blackFor)) return; const w = blackWin; blackFor = '';
+  clearTimeout(blackTimer); blackTimer = 0;
+  setTimeout(() => { if (w.isDestroyed()) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
+}
 async function launchWithUpdate(id, edition, opts) {
   const g = installedNow()[id];
   const pb = g && parentalBlocks(g.game || id.split('--')[0]); if (pb) { flash('🔒 ' + pb); throw new Error(pb); }
   if (g && !running.has(id) && !isCon(id)) showSplash(id);
+  if (g && !running.has(id) && !gameWins.has(id)) blackIn(id, g.type === 'pge' ? 7000 : 30000);
   if (g && (g.type === 'manifest' || g.type === 'pge') && !busy.has(id) && !running.has(id)) {
     try {   // compulsory: an out-of-date game is updated before it starts, like Steam
       const m = ((await fetchManifest()).games || {})[g.game];
@@ -1044,7 +1076,7 @@ async function launchWithUpdate(id, edition, opts) {
   if (g && g.type === 'manifest' && !running.has(id)) { splashStatus('يجيب حفظك من السحابة…'); try { await cloudPull(id); } catch (e) {} }
   splashStatus('جاري التشغيل');
   try { const reg = readReg(); if (reg[id]) { reg[id].lastPlayed = Date.now(); await writeReg(reg); } } catch (e) {}
-  try { launchGame(id, edition, opts); } catch (e) { closeSplash(); throw e; }
+  try { launchGame(id, edition, opts); } catch (e) { closeSplash(); blackDone(id); throw e; }
 }
 function launchGame(id, edition, opts) {
   const ver = (opts && opts.version) || '';
@@ -1064,7 +1096,7 @@ function launchGame(id, edition, opts) {
     const child = spawn(V.exe, ['--premium', ...(consoleOn ? ['--console'] : []), ...(consoleOn && ed ? ['--edition=' + ed] : []), ...(consoleOn && ver ? ['--version=' + ver] : [])], { cwd: V.dir, detached: true, stdio: 'ignore' });
     if (consoleOn) { const game = g.game || id; csLog('game-start', { game, key: id, edition: ed, version: ver, from: 'console' }); csGame(game, r => ({ sessions: r.sessions + 1, last: Date.now(), edition: ed || r.edition, version: ver || r.version })); }
     // the starting window stays until BLOCKFALL shows up
-    (async () => { const t0 = Date.now(); while (splashKey === id && Date.now() - t0 < 30000) { await new Promise(r => setTimeout(r, 700)); if (await bfAlive(g.game || id)) break; } if (splashKey === id) closeSplash(); })();
+    (async () => { const t0 = Date.now(); while (splashKey === id && Date.now() - t0 < 30000) { await new Promise(r => setTimeout(r, 700)); if (await bfAlive(g.game || id)) break; } if (splashKey === id) closeSplash(); blackDone(id, 400); })();
     child.unref();
     markRunning(id);
     return;
@@ -1078,7 +1110,7 @@ function launchGame(id, edition, opts) {
     webPreferences: { preload: path.join(__dirname, 'game-preload.js'), contextIsolation: false, sandbox: false, nodeIntegration: false, backgroundThrottling: false }
   });
   w.setMenu(null); w.consoleMode = cm;
-  w.once('ready-to-show', () => { if (cm) { w.setFullScreen(true); w.show(); w.focus(); } else { w.maximize(); w.show(); } if (splashKey === id) closeSplash(); });
+  w.once('ready-to-show', () => { if (cm) { w.setFullScreen(true); w.show(); w.focus(); } else { w.maximize(); w.show(); } if (splashKey === id) closeSplash(); blackDone(id, 350); });
   w.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
   w.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
@@ -1113,6 +1145,7 @@ async function stopPgeServer(game) {
   flash('🖥 السيرفر اللي على جهازك وقف عشان التحديث، شغّله من جديد من اللعبة'); }
 const PGE_WANT = new Map();   // install key -> {v, noAuto}: the version the game asked to switch to (it then closes with code 75)
 function pgeEvent(id, g, l) {
+  if (l === 'ready') { if (splashKey === id) closeSplash(); blackDone(id, 250); return; }
   let m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l); if (m) { grantTrophy(g.game || id, m[1]); return; }
   m = /^version ([0-9][0-9.\-]{2,19})( noauto)?$/.exec(l); if (m) { PGE_WANT.set(id, { v: m[1], noAuto: !!m[2] }); return; }
   m = /^autoupdate ([01])$/.exec(l); if (m) { const reg = readReg(); if (reg[id]) { reg[id].noAuto = m[1] === '0' || undefined; writeReg(reg).catch(() => {}); } }
@@ -1149,16 +1182,16 @@ function launchPge(id, g) {
   const poll = setInterval(() => {   // trophies the game wrote
     try { const b = fs.readFileSync(ev, 'utf8'); if (b.length <= read) return; const lines = b.slice(read).split('\n'); read = b.length - lines[lines.length - 1].length;
       for (const l of lines.slice(0, -1)) pgeEvent(id, g, l.trim()); } catch (e) {}
-  }, 1000);
+  }, 250);
   child.on('error', e => { child.spawnError = String(e && e.message || e); });
-  child.on('exit', code => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id);
+  child.on('exit', code => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id); blackDone(id);
     try { const b = fs.readFileSync(ev, 'utf8').slice(read); for (const l of b.split('\n')) pgeEvent(id, g, l.trim()); } catch (e) {}
     // 75 = the game asked to start again (e.g. switching to developer mode): it is started again from here so it stays tracked
     if (code === 75) { const want = PGE_WANT.get(id); PGE_WANT.delete(id);
       setTimeout(async () => { try { if (want) { await install(id, { version: want.v, noAuto: want.noAuto }); } launchPge(id, readReg()[id] || g); } catch (e) { flash('ما قدرت أغيّر الإصدار: ' + (e.message || e)); try { launchPge(id, readReg()[id] || g); } catch (er) { markStopped(id); } } }, 300); return; }
     markStopped(id); });
   if (cm) { const game = g.game || id; csLog('game-start', { game, key: id, version: g.version || '', from: 'console' }); csGame(game, r => ({ sessions: r.sessions + 1, last: Date.now(), version: g.version || r.version })); }
-  setTimeout(() => { if (splashKey === id) closeSplash(); }, 2500);
+  setTimeout(() => { if (splashKey === id && !blackWin) closeSplash(); }, 2500);
   gameKeys(true);
   markRunning(id);
 }
@@ -1865,17 +1898,26 @@ function engineLaunch(ver, args, project, con) {
   if (con) {   // the console version: one at a time, a console app (Home → Control Center over it, closed from there; it saves as it closes)
     const old = pgeProcs.get(ENG_KEY); if (old && old.exitCode === null) { focusGame(ENG_KEY); return true; }
     fs.mkdirSync(CON_ENGINE_HOME, { recursive: true });
-    const child = spawn(exe, ['--console', '--home', CON_ENGINE_HOME, ...args], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false });
-    child.on('error', e => { child.spawnError = String(e && e.message || e); });
+    const ev = path.join(app.getPath('userData'), 'events', 'engine-con.txt'); try { fs.mkdirSync(path.dirname(ev), { recursive: true }); fs.writeFileSync(ev, ''); } catch (e) {}
+    blackIn(ENG_KEY, newerVersion(ver, '00.24.00') ? 15000 : 4000);
+    const child = spawn(exe, ['--console', '--home', CON_ENGINE_HOME, ...args], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false, env: { ...process.env, PREMIUM_GAMES_EVENTS: ev } });
+    child.on('error', e => { child.spawnError = String(e && e.message || e); blackDone(ENG_KEY); });
+    const evPoll = setInterval(() => { try { if (/^ready$/m.test(fs.readFileSync(ev, 'utf8'))) { clearInterval(evPoll); blackDone(ENG_KEY, 250); } } catch (e) { clearInterval(evPoll); } }, 250);
+    setTimeout(() => clearInterval(evPoll), 16000); child.on('exit', () => { clearInterval(evPoll); blackDone(ENG_KEY); });
     pgeProcs.set(ENG_KEY, child); engineRunning.set(child.pid, { version: ver, project: project || '', con: true });
     markRunning(ENG_KEY, { name: 'Premium Engine 1', game: ENGINE_ID }); engineChanged();
     child.on('exit', () => { if (pgeProcs.get(ENG_KEY) === child) pgeProcs.delete(ENG_KEY); engineRunning.delete(child.pid); markStopped(ENG_KEY); engineChanged(); });
     return true;
   }
-  const child = spawn(exe, args, { cwd: path.dirname(exe), detached: true, stdio: 'ignore', windowsHide: false });
-  child.on('error', () => {});
+  // the engine tells when its window is open (a 'ready' line in this file): the black screen then fades away
+  const ev = path.join(app.getPath('userData'), 'events', 'engine-' + Date.now() + '.txt'); try { fs.mkdirSync(path.dirname(ev), { recursive: true }); fs.writeFileSync(ev, ''); } catch (e) {}
+  const bk = 'engine:' + ev; blackIn(bk, newerVersion(ver, '00.24.00') ? 15000 : 4000);   // builds before 00.24.01 don't say 'ready'
+  const child = spawn(exe, args, { cwd: path.dirname(exe), detached: true, stdio: 'ignore', windowsHide: false, env: { ...process.env, PREMIUM_GAMES_EVENTS: ev } });
+  child.on('error', () => { blackDone(bk); });
+  const evPoll = setInterval(() => { try { if (/^ready$/m.test(fs.readFileSync(ev, 'utf8'))) { clearInterval(evPoll); blackDone(bk, 250); fs.rmSync(ev, { force: true }); } } catch (e) { clearInterval(evPoll); } }, 250);
+  setTimeout(() => clearInterval(evPoll), 16000);
   engineRunning.set(child.pid, { version: ver, project: project || '' }); engineChanged();
-  child.on('exit', () => { engineRunning.delete(child.pid); engineChanged(); });
+  child.on('exit', () => { clearInterval(evPoll); blackDone(bk); try { fs.rmSync(ev, { force: true }); } catch (e) {} engineRunning.delete(child.pid); engineChanged(); });
   child.unref();
   return true;
 }

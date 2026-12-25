@@ -57,7 +57,12 @@ void beginFrame() { applyGameFonts(); ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSD
 void endFrame(AppWindow& w, const std::string& shot) {
   ImGui::Render(); int dw, dh; SDL_GL_GetDrawableSize(w.win, &dw, &dh);
   glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh);
-  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); if (!shot.empty()) saveScreenshotBMP(shot, dw, dh); SDL_GL_SwapWindow(w.win);
+  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); if (!shot.empty()) saveScreenshotBMP(shot, dw, dh); SDL_GL_SwapWindow(w.win); windowShown();
+}
+void windowShown() {
+  static int n = 0; if (n > 3) return; if (++n != 3) return;
+  const char* f = std::getenv("PREMIUM_GAMES_EVENTS"); if (!f || !*f) return;
+  if (FILE* o = std::fopen(f, "ab")) { std::fputs("ready\n", o); std::fclose(o); }
 }
 void closeWindow(AppWindow& w) {
   ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplSDL2_Shutdown(); ImGui::DestroyContext();

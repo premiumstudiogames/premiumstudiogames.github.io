@@ -619,7 +619,7 @@ void Editor::frame() {
     dl->AddText({p.x + 12, p.y + 8}, IM_COL32_WHITE, toast.c_str());
   }
   if (!shotFile.empty()) { ImGui::Render(); int w, h; SDL_GL_GetDrawableSize(win.win, &w, &h); glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h);
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); saveScreenshotBMP(shotFile, w, h); shotFile.clear(); SDL_GL_SwapWindow(win.win); return; }
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); saveScreenshotBMP(shotFile, w, h); shotFile.clear(); SDL_GL_SwapWindow(win.win); windowShown(); return; }
   if (homeGrab_) {   // the main menu opens: this frame is drawn without it, kept, blurred, and shown behind it from the next frame on
     homeGrab_ = false; ImGui::Render(); int w, h; SDL_GL_GetDrawableSize(win.win, &w, &h); glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -637,7 +637,7 @@ void Editor::frame() {
       glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, sw, sh, 0, GL_RGB, GL_UNSIGNED_BYTE, o.data());
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glBindTexture(GL_TEXTURE_2D, 0); }
-    SDL_GL_SwapWindow(win.win); return; }
+    SDL_GL_SwapWindow(win.win); windowShown(); return; }
   { PGE_PROF("Editor: Draw UI + Present"); endFrame(win); }
 }
 
