@@ -258,11 +258,11 @@ function writePgeAccount(game) {
 /* ---------------- windows ---------------- */
 let mainWin = null;
 let bootDone = false;
-function bootScreen() {
+function bootScreen(onShown) { const shown = () => { if (onShown) { const f = onShown; onShown = null; f(Date.now()); } };
   try { const { screen } = require('electron'), wa = screen.getPrimaryDisplay().workAreaSize;
     const w = new BrowserWindow({ width: Math.min(1100, wa.width), height: Math.min(620, wa.height), center: true, frame: false, resizable: false, show: false, backgroundColor: '#000000', title: 'Premium Games', icon: ICON, skipTaskbar: false, alwaysOnTop: true,
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' } });
-    w.loadFile(path.join(__dirname, 'boot.html')); w.once('ready-to-show', () => { if (!w.isDestroyed()) { w.show(); w.moveTop(); } }); return w; } catch (e) { return null; } }
+    w.loadFile(path.join(__dirname, 'boot.html')); w.once('ready-to-show', () => { if (!w.isDestroyed()) { try { w.setAlwaysOnTop(true, 'screen-saver'); } catch (e) {} w.show(); w.moveTop(); } shown(); }); setTimeout(shown, 4000); return w; } catch (e) { shown(); return null; } }
 const gameWins = new Map();
 
 function isTrusted(frameUrl) {
@@ -297,17 +297,19 @@ function createMain(hash, query) {
   });
   // the boot screen (black: Premium Games in the middle; Falcon, Premium Engine and Flowers Holding Group under it) shows
   // first, the first time the store opens after the app starts; it fades out once the store is ready (at least ~3.5 s)
-  // behind the intro the whole screen fades to black with it (same timing); the black leaves only a moment after the store
-  // itself is up and running (its page says so), then fades away and the store is there
-  let bootW = null; if (!bootDone) { bootW = bootScreen(); blackIn('boot', 30000, { inMs: 1300, top: () => bootW && !bootW.isDestroyed() ? bootW : null }); } bootDone = true;
-  const bootBlackOff = () => { if (!bootW) return; const t1 = Date.now(), poll = setInterval(async () => {
+  // first the whole screen fades to black (smoothly); once it is fully black the intro comes up on top of it and plays; the black
+  // stays under everything until the store is up and running (its page says so), then fades away and the store is there
+  const booting = !bootDone; bootDone = true; let bootW = null;
+  const bootShown = !booting ? null : new Promise(res => { let started = false; const start = () => { if (started) return; started = true; bootW = bootScreen(res); };
+    blackIn('boot', 40000, { inMs: 1300, onFull: start }); setTimeout(start, 3000); });
+  const bootBlackOff = () => { if (!booting) return; const t1 = Date.now(), poll = setInterval(async () => {
       if (!mainWin || mainWin.isDestroyed() || Date.now() - t1 > 20000) { clearInterval(poll); blackDone('boot', 0, 1000); return; }
       let ok = false; try { ok = await mainWin.webContents.executeJavaScript("document.readyState === 'complete' && (location.protocol === 'file:' || (document.body.classList.contains('pg-shell') && !document.documentElement.classList.contains('pg-pre')))"); } catch (e) {}
-      if (ok) { clearInterval(poll); blackDone('boot', 1800, 1000); } }, 300); }; const t0 = Date.now(); let readyMain = false;
+      if (ok) { clearInterval(poll); blackDone('boot', 1800, 1000); } }, 300); }; let readyMain = false;
   const showMain = () => { if (!mainWin || mainWin.isDestroyed()) return; if (!ws ? wa.width <= 1920 : ws.max) mainWin.maximize(); mainWin.show(); setTimeout(async () => { await askProgramFiles(mainWin); }, 1500); };
-  mainWin.once('ready-to-show', () => { readyMain = true; if (!bootW) { showMain(); return; }
-    setTimeout(() => { try { bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); bootBlackOff(); setTimeout(() => { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 4300 - (Date.now() - t0))); });
-  if (bootW) setTimeout(() => { if (!readyMain) { try { if (!bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); blackDone('boot', 0, 1000); } }, 15000);
+  mainWin.once('ready-to-show', async () => { readyMain = true; if (!booting) { showMain(); return; } const t0 = await bootShown;
+    setTimeout(() => { try { if (bootW && !bootW.isDestroyed()) bootW.webContents.executeJavaScript("document.body.classList.add('out')"); } catch (e) {} setTimeout(() => { showMain(); bootBlackOff(); setTimeout(() => { try { if (bootW && !bootW.isDestroyed()) bootW.close(); } catch (e) {} }, 350); }, 1000); }, Math.max(0, 4300 - (Date.now() - t0))); });
+  if (booting) setTimeout(() => { if (!readyMain) { try { if (bootW && !bootW.isDestroyed()) bootW.close(); } catch (e) {} showMain(); blackDone('boot', 0, 1000); } }, 20000);
   const saveWin = () => { try { if (!mainWin || mainWin.isDestroyed() || mainWin.isMinimized()) return; const b = mainWin.getNormalBounds();
     fs.writeFileSync(WF, JSON.stringify({ x: b.x, y: b.y, w: b.width, h: b.height, max: mainWin.isMaximized() })); } catch (e) {} };
   mainWin.on('resize', saveWin); mainWin.on('move', saveWin); mainWin.on('maximize', saveWin); mainWin.on('unmaximize', saveWin);
@@ -518,6 +520,9 @@ async function callCheck() {
   if (ring) showCall(ring); else if (callCur) closeCall();
 }
 function callWatch() { if (callT) return; callT = setInterval(() => callCheck().catch(() => {}), 5000); }
+// the page asks for the black screen (the console turning on / off): it answers once the screen is fully black
+ipcMain.handle('ps:blackIn', guard(async key => { if (!/^[\w-]{1,20}$/.test(key || '')) return false; return new Promise(res => { blackIn('ui:' + key, 8000, { inMs: 500, onFull: () => res(true) }); setTimeout(() => res(false), 1500); }); }));
+ipcMain.handle('ps:blackOut', guard(async key => { if (/^[\w-]{1,20}$/.test(key || '')) blackDone('ui:' + key, 0, 800); return true; }));
 ipcMain.handle('ps:titleBar', guard(async o => { const ok = x => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x); if (o && ok(o.c) && ok(o.s) && mainWin && !mainWin.isDestroyed()) { try { mainWin.setTitleBarOverlay({ color: o.c, symbolColor: o.s, height: 68 }); } catch (e) {} } return true; }));
 ipcMain.handle('ps:callRing', guard(async c => { if (c && typeof c.id === 'string' && /^[\w-]{1,64}$/.test(c.id)) showCall({ id: c.id, name: String(c.name || '').slice(0, 40), kind: String(c.kind || 'voice').slice(0, 10) }); return true; }));
 ipcMain.handle('ps:callStop', guard(async id => { if (callCur && (!id || callCur.id === id)) closeCall(); return true; }));
@@ -1112,20 +1117,21 @@ ipcMain.handle('ps:setCover', guard(async (id, dataUrl) => {
 
 // The black screen: when a game or an app (the engine) opens, the screen fades to black; once its window is fully open
 // (it says so, or its window is shown) the black fades away and the game is there. It never stays: at most `maxMs`.
-let blackWin = null, blackFor = '', blackTimer = 0, blackAnim = 0;
+let blackWin = null, blackFor = '', blackTimer = 0, blackAnim = 0, blackGen = 0;
 function blackFade(w, from, to, ms, done) { clearInterval(blackAnim); const t0 = Date.now();
   blackAnim = setInterval(() => { if (!w || w.isDestroyed()) { clearInterval(blackAnim); return; } const k = Math.min(1, (Date.now() - t0) / ms), e = k * k * (3 - 2 * k);
     try { w.setOpacity(from + (to - from) * e); } catch (er) {} if (k >= 1) { clearInterval(blackAnim); if (done) done(); } }, 16); }
 function blackIn(key, maxMs, opt) { opt = opt || {};
   try {
-    if (blackWin && !blackWin.isDestroyed()) { blackFor = key; clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000); return; }
+    if (blackWin && !blackWin.isDestroyed()) { blackFor = key; blackGen++; clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000);
+      const w = blackWin; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 1, from >= .99 ? 1 : (opt.inMs || 450), () => { if (opt.onFull) opt.onFull(); }); return; }
     const { screen } = require('electron'); const ref = mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? mainWin.getBounds() : null;
     const d = (ref ? screen.getDisplayMatching(ref) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).bounds;
     const w = blackWin = new BrowserWindow({ x: d.x, y: d.y, width: d.width, height: d.height, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, focusable: false,
       skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false, backgroundColor: '#000000', opacity: 0, enableLargerThanScreen: true, webPreferences: { sandbox: true, contextIsolation: true } });
-    blackFor = key; w.setIgnoreMouseEvents(true); w.setBounds(d);
+    blackFor = key; blackGen++; w.setIgnoreMouseEvents(true); w.setBounds(d);
     w.loadURL('data:text/html,<html style="background:%23000;cursor:none"><body></body></html>');
-    w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.showInactive(); try { if (splash && !splash.isDestroyed()) splash.moveTop(); if (opt.top && opt.top()) opt.top().moveTop(); } catch (e) {} blackFade(w, 0, 1, opt.inMs || 450); });
+    w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.showInactive(); try { if (splash && !splash.isDestroyed()) splash.moveTop(); if (opt.top && opt.top()) opt.top().moveTop(); } catch (e) {} blackFade(w, 0, 1, opt.inMs || 450, () => { if (opt.onFull) opt.onFull(); }); });
     w.on('closed', () => { if (blackWin === w) { blackWin = null; blackFor = ''; } });
     clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000);
   } catch (e) { blackWin = null; }
@@ -1133,7 +1139,7 @@ function blackIn(key, maxMs, opt) { opt = opt || {};
 function blackDone(key, delay, outMs) {
   if (!blackWin || (key && blackFor && key !== blackFor)) return; const w = blackWin; blackFor = '';
   clearTimeout(blackTimer); blackTimer = 0;
-  setTimeout(() => { if (w.isDestroyed()) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, outMs || 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
+  const gen = blackGen; setTimeout(() => { if (w.isDestroyed() || gen !== blackGen) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, outMs || 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
 }
 // Like Steam: a game starts only for the signed-in account that owns it. The store's library (users/<uid>/library) is asked each
 // time; without internet the last check counts for 14 days. Not owned: "buy the game first" and its store page opens.
@@ -1229,8 +1235,11 @@ function launchGame(id, edition, opts) {
   const qs = [...(g.edition === 'demo' ? ['demo=1'] : []), ...(cm ? ['console=1'] : [])], q = qs.length ? '?' + qs.join('&') : '';
   if (cm) { const game = g.game || id.split('--')[0]; csLog('game-start', { game, key: id, edition: g.edition || '', from: 'console' }); csGame(game, r => ({ sessions: r.sessions + 1, last: Date.now(), edition: g.edition || r.edition })); }
   w.loadURL(`psgame://${id}/${g.entry}${q}`);
+  // leaving the game: the screen fades to black over it, the game closes under the black, then the black fades away
+  let leaving = false; w.on('close', e => { if (leaving || quitting) return; e.preventDefault(); leaving = true;
+    blackIn('exit:' + id, 8000, { inMs: 600, onFull: () => { try { if (!w.isDestroyed()) w.close(); } catch (er) {} } }); setTimeout(() => { try { if (!w.isDestroyed()) w.close(); } catch (er) {} }, 1500); });
   // the game page hands over its saved data as it unloads (game-preload.js); it goes to the account after the window closes
-  w.on('closed', () => { gameWins.delete(id); const snap = lastSave.get(id); lastSave.delete(id);
+  w.on('closed', () => { gameWins.delete(id); blackDone('exit:' + id, 350, 900); const snap = lastSave.get(id); lastSave.delete(id);
     if (snap) { const p = cloudPush(id, snap).catch(() => {}); pushing.set(id, p); p.finally(() => pushing.delete(id)); }
     markStopped(id); });
   gameWins.set(id, w);
@@ -1253,6 +1262,7 @@ async function stopPgeServer(game) {
 const PGE_WANT = new Map();   // install key -> {v, noAuto}: the version the game asked to switch to (it then closes with code 75)
 function pgeEvent(id, g, l) {
   if (l === 'ready') { if (splashKey === id) closeSplash(); blackDone(id, 250); return; }
+  if (l === 'quit') { blackIn('exit:' + id, 8000, { inMs: 600 }); return; }   // leaving the game: the screen fades to black, the game closes under it
   let m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l); if (m) { grantTrophy(g.game || id, m[1]); return; }
   m = /^version ([0-9][0-9.\-]{2,19})( noauto)?$/.exec(l); if (m) { PGE_WANT.set(id, { v: m[1], noAuto: !!m[2] }); return; }
   m = /^autoupdate ([01])$/.exec(l); if (m) { const reg = readReg(); if (reg[id]) { reg[id].noAuto = m[1] === '0' || undefined; writeReg(reg).catch(() => {}); } }
@@ -1291,7 +1301,7 @@ function launchPge(id, g) {
       for (const l of lines.slice(0, -1)) pgeEvent(id, g, l.trim()); } catch (e) {}
   }, 250);
   child.on('error', e => { child.spawnError = String(e && e.message || e); });
-  child.on('exit', code => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id); blackDone(id);
+  child.on('exit', code => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id); blackDone(id); blackDone('exit:' + id, 350, 900);
     try { const b = fs.readFileSync(ev, 'utf8').slice(read); for (const l of b.split('\n')) pgeEvent(id, g, l.trim()); } catch (e) {}
     // 75 = the game asked to start again (e.g. switching to developer mode): it is started again from here so it stays tracked
     if (code === 75) { const want = PGE_WANT.get(id); PGE_WANT.delete(id);
@@ -2229,7 +2239,13 @@ ipcMain.handle('ps:remoteInput', guard(async (id, ev) => { id = fromPage(id);
   else e.keyCode = String(ev.key || '').slice(0, 20);
   try { w.webContents.sendInputEvent(e); } catch (er) {} return true;
 }));
-ipcMain.handle('ps:fullscreen', guard(async on => { if (mainWin && !mainWin.isDestroyed()) { mainWin.setFullScreen(!!on); if (on) { mainWin.show(); mainWin.focus(); } } return true; }));
+// full screen covers the whole screen (the taskbar too): a maximized window is first set back to normal, else Windows keeps the
+// taskbar showing; leaving full screen puts it back as it was
+let fsWasMax = false;
+ipcMain.handle('ps:fullscreen', guard(async on => { if (!mainWin || mainWin.isDestroyed()) return true; on = !!on;
+  if (on) { if (!mainWin.isFullScreen()) { fsWasMax = mainWin.isMaximized(); if (fsWasMax) mainWin.unmaximize(); mainWin.setFullScreen(true); } mainWin.show(); mainWin.focus(); }
+  else if (mainWin.isFullScreen()) { mainWin.setFullScreen(false); if (fsWasMax) { fsWasMax = false; setTimeout(() => { try { if (mainWin && !mainWin.isDestroyed() && !mainWin.isFullScreen()) mainWin.maximize(); } catch (e) {} }, 250); } }
+  return true; }));
 /* ---- TV apps in console mode (YouTube, like on the PS5): the site's TV version in its own full-screen window,
    driven by the controller. Its sign-in is kept in its own storage. Home / F1 / the controller's guide button closes it. ---- */
 const TV_UA = 'Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)';

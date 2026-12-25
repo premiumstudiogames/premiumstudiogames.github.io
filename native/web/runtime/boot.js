@@ -150,8 +150,12 @@ function indexedDBHost(adopt) {
   return { open(name, ver) { const r = req(); later(() => { const d = load(name); const db = makeDb(name); r.result = db; if (ver && ver > d.version) { const old = d.version; d.version = ver; r.transaction = db.transaction([], 'versionchange'); r._fire('upgradeneeded', { oldVersion: old, newVersion: ver }); save(name); } r.readyState = 'done'; r._fire('success'); }); return r; },
     deleteDatabase(name) { const r = req(); dbs.delete(name); try { fs.unlinkSync(file(name)); } catch (e) {} later(() => r._fire('success')); return r; }, databases: () => Promise.resolve([...dbs.keys()].map(name => ({ name }))), cmp: (a, b) => a < b ? -1 : a > b ? 1 : 0 }; }
 let quitting = false;
-function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQuit) G.__pwOnQuit(); for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); jSync(); N.quit();
-  const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => hardExit(G.__pwExitCode || 0), 50)); }
+function quitPage() { if (quitting) return; quitting = true; try { if (G.__pwOnQuit) G.__pwOnQuit(); for (const t of ['beforeunload', 'pagehide', 'unload']) G.dispatchEvent(new G.Event(t)); G.document && G.document.dispatchEvent(new G.Event('visibilitychange')); } catch (e) { log(e); } flushStorage(); jSync();
+  // leaving the game from Premium Games: it says so first and keeps its window a moment while Premium Games fades the screen to
+  // black over it; then the window closes (and the black fades away over the store)
+  const evf = process.env.PREMIUM_GAMES_EVENTS, close = () => { N.quit();
+    const after = deskHost && deskHost.after ? Promise.race([Promise.resolve().then(() => deskHost.after()).catch(() => {}), new Promise(r => setTimeout(r, 12000))]) : Promise.resolve(); after.then(() => setTimeout(() => hardExit(G.__pwExitCode || 0), 50)); };
+  if (evf && G.__pwExitCode !== 75) { try { fs.appendFileSync(evf, 'quit\n'); } catch (e) {} setTimeout(close, 650); } else close(); }
 // The program must really end when the game closes. Ending could hang inside a native add-on's threads (online play), leaving
 // a copy with no window that Premium Games still saw as the game and that held its files, so updates couldn't go in. Online
 // play is shut first; a normal close ends the program at once.

@@ -176,6 +176,11 @@ int main(int argc, char** argv) {
     endFrame(W, dshot); if (!dshot.empty()) { dprint("shot " + dshot); dshot.clear(); }
   }
   if (dlog) { for (auto& l : logLines()) std::fprintf(dlog, "LOG %s\n", l.text.c_str()); std::fclose(dlog); }
+  // leaving the game from Premium Games: it says so first, keeps its window a moment while Premium Games fades the screen to
+  // black over it, then closes (the black then fades away over the store)
+  if (const char* ev = std::getenv("PREMIUM_GAMES_EVENTS"); ev && *ev) {
+    if (FILE* o = std::fopen(ev, "ab")) { std::fputs("quit\n", o); std::fclose(o); }
+    Uint32 t0 = SDL_GetTicks(); while (SDL_GetTicks() - t0 < 650) { SDL_PumpEvents(); SDL_Delay(15); } }
   R.shutdown(); closeWindow(W);
   return 0;
 }
