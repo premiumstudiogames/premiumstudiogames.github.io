@@ -1231,8 +1231,11 @@ function launchGame(id, edition, opts) {
   const qs = [...(g.edition === 'demo' ? ['demo=1'] : []), ...(cm ? ['console=1'] : [])], q = qs.length ? '?' + qs.join('&') : '';
   if (cm) { const game = g.game || id.split('--')[0]; csLog('game-start', { game, key: id, edition: g.edition || '', from: 'console' }); csGame(game, r => ({ sessions: r.sessions + 1, last: Date.now(), edition: g.edition || r.edition })); }
   w.loadURL(`psgame://${id}/${g.entry}${q}`);
+  // leaving the game: the screen fades to black over it, the game closes under the black, then the black fades away
+  let leaving = false; w.on('close', e => { if (leaving || quitting) return; e.preventDefault(); leaving = true;
+    blackIn('exit:' + id, 8000, { inMs: 600, onFull: () => { try { if (!w.isDestroyed()) w.close(); } catch (er) {} } }); setTimeout(() => { try { if (!w.isDestroyed()) w.close(); } catch (er) {} }, 1500); });
   // the game page hands over its saved data as it unloads (game-preload.js); it goes to the account after the window closes
-  w.on('closed', () => { gameWins.delete(id); const snap = lastSave.get(id); lastSave.delete(id);
+  w.on('closed', () => { gameWins.delete(id); blackDone('exit:' + id, 350, 900); const snap = lastSave.get(id); lastSave.delete(id);
     if (snap) { const p = cloudPush(id, snap).catch(() => {}); pushing.set(id, p); p.finally(() => pushing.delete(id)); }
     markStopped(id); });
   gameWins.set(id, w);
@@ -1255,6 +1258,7 @@ async function stopPgeServer(game) {
 const PGE_WANT = new Map();   // install key -> {v, noAuto}: the version the game asked to switch to (it then closes with code 75)
 function pgeEvent(id, g, l) {
   if (l === 'ready') { if (splashKey === id) closeSplash(); blackDone(id, 250); return; }
+  if (l === 'quit') { blackIn('exit:' + id, 8000, { inMs: 600 }); return; }   // leaving the game: the screen fades to black, the game closes under it
   let m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l); if (m) { grantTrophy(g.game || id, m[1]); return; }
   m = /^version ([0-9][0-9.\-]{2,19})( noauto)?$/.exec(l); if (m) { PGE_WANT.set(id, { v: m[1], noAuto: !!m[2] }); return; }
   m = /^autoupdate ([01])$/.exec(l); if (m) { const reg = readReg(); if (reg[id]) { reg[id].noAuto = m[1] === '0' || undefined; writeReg(reg).catch(() => {}); } }
@@ -1293,7 +1297,7 @@ function launchPge(id, g) {
       for (const l of lines.slice(0, -1)) pgeEvent(id, g, l.trim()); } catch (e) {}
   }, 250);
   child.on('error', e => { child.spawnError = String(e && e.message || e); });
-  child.on('exit', code => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id); blackDone(id);
+  child.on('exit', code => { clearInterval(poll); if (pgeProcs.get(id) === child) pgeProcs.delete(id); blackDone(id); blackDone('exit:' + id, 350, 900);
     try { const b = fs.readFileSync(ev, 'utf8').slice(read); for (const l of b.split('\n')) pgeEvent(id, g, l.trim()); } catch (e) {}
     // 75 = the game asked to start again (e.g. switching to developer mode): it is started again from here so it stays tracked
     if (code === 75) { const want = PGE_WANT.get(id); PGE_WANT.delete(id);
