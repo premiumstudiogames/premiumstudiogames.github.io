@@ -5,6 +5,9 @@
 // profile, and the engine (your projects, and installing the engine). The sign-in screen: pick an account, or sign in.
 // Real data only: the games, prices, states, sizes, play time, projects and settings are the store's, this computer's and yours.
 import { SOON } from './soon.js';
+// a game's name: its engine goes in its details, not its name (a Premium Engine copy is told apart with "PE")
+const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\d+)?\s*$/i, ' PE').trim();
+const SOON_BY = Object.fromEntries(SOON.map(g => [g.id, g]));
 const SOON_ID = Object.fromEntries(SOON.map(g => [g.title.toUpperCase(), g.id]));
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const P = window.premiumStudio || null, isApp = !!P;
@@ -39,6 +42,7 @@ const hrs = ms => ms ? (ms / 3600000).toFixed(1) + ' HRS' : '0.0 HRS';
 /* ------------------------------------------------------------------ the frame ------------------------------------------------------------------ */
 let MODE = LS.get('pg-mode', 'gems');   // gems | engine
 const CUSTOM = { library: 1, settings: 1, tools: 1, profile: 1, projects: 1, enghub: 1 };
+const isCustom = v => !!CUSTOM[v] || /^soon-\d+$/.test(v);
 const viewOf = () => { const h = location.hash.replace(/^#/, '').split('?')[0]; return h.startsWith('pg-') ? h.slice(3) : (h || 'store'); };
 
 function build() {
@@ -48,7 +52,7 @@ function build() {
   const top = document.createElement('header'); top.id = 'pgTop';
   top.innerHTML = `<a class="pg-brand" href="#store" aria-label="Premium Gems"><img class="pg-bi" src="img/brand/gems-icon.png" alt=""><img class="pg-bt" src="img/brand/gems-text.png" alt="PREMIUM GEMS"></a>
     <div class="pg-hub"><span>OPERATIONAL</span><span>HUB</span></div>
-    <nav class="pg-tabs"><button type="button" data-mode="gems"><img src="img/brand/gems-icon.png" alt=""><b>PREMIUM<br>GEMS</b></button><button type="button" data-mode="engine"><img src="img/brand/engine-icon.png" alt=""><b>PREMIUM<br>ENGINE</b></button></nav>
+    <nav class="pg-tabs"><button type="button" data-mode="gems"><img src="img/brand/gems-icon.png" alt=""><b>PREMIUM<br>GEMS</b></button><button type="button" data-mode="engine"><img src="img/brand/engine-icon.png" alt=""><b>PREMIUM<br>ENGINE<sup class="pg-e1">1</sup></b></button></nav>
     <div class="pg-tr"><span class="pg-online" id="pgOnline"><i></i><span>ONLINE</span></span><span class="pg-bellslot"></span><span class="pg-sep"></span></div>`;
   document.body.prepend(top);
   const bell = $('#bell'); if (bell) top.querySelector('.pg-bellslot').appendChild(bell);
@@ -63,8 +67,9 @@ function build() {
     bar.innerHTML = `<div class="pg-chips">${['ALL', 'ACTION', 'HORROR', 'SANDBOX', 'STRATEGY', 'SIMULATION', 'UPCOMING'].map((c, i) => `<button type="button" class="pg-chip${i ? '' : ' on'}" data-f="${c}">${c}</button>`).join('')}</div>
       <label class="pg-search">${svg('search')}<input id="pgQ" type="search" placeholder="SEARCH STORE..." autocomplete="off"></label>`;
     store.prepend(bar); store.prepend(h);
-    bar.querySelectorAll('.pg-chip').forEach(b => b.onclick = () => { bar.querySelectorAll('.pg-chip').forEach(x => x.classList.toggle('on', x === b)); FILTER = b.dataset.f; LIMIT = 100; storeFilter(); });
-    bar.querySelector('#pgQ').oninput = e => { QUERY = e.target.value; storeFilter(); }; }
+    const pc = document.createElement('div'); pc.id = 'pgCards'; store.appendChild(pc); for (const x of [$('#grid'), $('#soonSec')]) if (x) pc.appendChild(x);
+    bar.querySelectorAll('.pg-chip').forEach(b => b.onclick = () => { bar.querySelectorAll('.pg-chip').forEach(x => x.classList.toggle('on', x === b)); FILTER = b.dataset.f; LIMIT = 100; const pc = $('#pgCards'); if (pc) pc.scrollTop = 0; storeFilter(); });
+    bar.querySelector('#pgQ').oninput = e => { QUERY = e.target.value; const pc = $('#pgCards'); if (pc) pc.scrollTop = 0; storeFilter(); }; }
   addEventListener('hashchange', route); route(); setMode(MODE, false);
   loadHundred(); wheelRows(); callsStart();
   gateBuild(); setInterval(tick, 1200); tick();
@@ -81,7 +86,7 @@ function drawSide() {
   const s = $('#pgSide'); if (!s) return; const v = viewOf();
   const item = (href, ic, label, on) => `<a class="pg-ni${on ? ' on' : ''}" href="#${href}">${svg(ic)}<span>${label}</span></a>`;
   const gems = MODE !== 'engine';
-  s.innerHTML = `<div class="pg-sh">NAVIGATION</div>${gems ? item('store', 'store', 'STORE', v === 'store' || v === 'game') + item('pg-library', 'library', 'LIBRARY', v === 'library')
+  s.innerHTML = `<div class="pg-sh">NAVIGATION</div>${gems ? item('store', 'store', 'STORE', v === 'store' || v === 'game') + item('library', 'library', 'LIBRARY', v === 'library')
       : item('pg-enghub', 'cube', 'ENGINE HUB', v === 'enghub') + item('pg-projects', 'folder', 'PROJECTS', v === 'projects')}
     <div class="pg-sl"></div><div class="pg-sh">${gems ? 'SUB CATEGORIES' : 'DEVELOPMENT TOOLS'}</div>
     ${gems ? item('pg-settings', 'settings', 'SETTINGS', v === 'settings') + item('pg-tools', 'tools', 'TOOLS', v === 'tools')
@@ -96,36 +101,34 @@ function drawSide() {
   const opb = s.querySelector('#pgOp'), opm = s.querySelector('#pgOpm');
   opb.onclick = e => { e.stopPropagation(); opm.hidden = !opm.hidden; if (!opm.hidden) setTimeout(() => document.addEventListener('click', () => { opm.hidden = true; }, { once: true }), 0); };
   opm.querySelectorAll('a').forEach(a => a.addEventListener('click', () => { if (a.dataset.op === 'privacy') SETC = 'privacy'; opm.hidden = true; }));
-  opm.querySelector('[data-op="switch"]').onclick = () => { opm.hidden = true; if (signedIn()) logout(); else { const b = $('#signIn'); if (b) b.click(); } };
+  opm.querySelector('[data-op="switch"]').onclick = () => { opm.hidden = true; if (signedIn()) changeAccount(); else { const b = $('#signIn'); if (b) b.click(); } };
   s.querySelectorAll('[data-pc="console"]').forEach(b => b.onclick = () => { const bp = $('a.bpbtn'); if (bp) bp.click(); else location.hash = 'bigpicture'; });
   s.querySelectorAll('[data-act]').forEach(a => a.onclick = e => { const k = a.dataset.act; if (k === 'docs') return; e.preventDefault(); engineAct(k); });
   tick(); langApply();
 }
 function route() {
   // the store's old pages have new ones: never show the old list
-  if (viewOf() === 'library') { location.replace('#pg-library'); return; }
+  if (viewOf() === 'pg-library' || location.hash === '#pg-library') { location.replace('#library'); return; }
   if (viewOf() === 'soon') { FILTER = 'UPCOMING'; $$('.pg-chip[data-f]').forEach(x => x.classList.toggle('on', x.dataset.f === 'UPCOMING')); location.replace('#store'); return; }
-  const v = viewOf(), custom = !!CUSTOM[v];
+  const v = viewOf(), custom = isCustom(v);
   if (MODE === 'engine' && !['projects', 'enghub'].includes(v)) { MODE = 'gems'; LS.set('pg-mode', MODE); document.body.classList.remove('pg-eng'); $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
   if (MODE !== 'engine' && ['projects', 'enghub'].includes(v)) { MODE = 'engine'; LS.set('pg-mode', MODE); document.body.classList.add('pg-eng'); $$('#pgTop [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE)); }
   document.body.classList.toggle('pg-custom', custom); document.body.dataset.pgv = v;
   drawSide(); if (custom) render(); else { const pv = $('#pgView'); if (pv) pv.innerHTML = ''; }
   if (v !== 'profile') profBack();
-  if (v === 'store') setTimeout(storeFilter, 0);
+  if (v === 'store') setTimeout(() => { storeFilter(); fitStore(); }, 0);
   langApply();
 }
-function logout() { location.hash = 'account'; let n = 0; const t = setInterval(() => { const b = [...document.querySelectorAll('#acct button, #prof button, section[data-view="account"] button')].find(x => /تسجيل الخروج|خروج/.test(x.textContent)); if (b || ++n > 40) { clearInterval(t); if (b) b.click(); } }, 150); }
 
 /* ------------------------------------------------------------------ live bits ------------------------------------------------------------------ */
 let INST = {}, LATEST = {}, FREE = 0, ENG = null;
-async function loadInstalled() { if (!isApp) return; try { INST = (await P.getInstalled()) || {}; } catch (e) {} try { LATEST = (await P.getLatest()) || {}; } catch (e) {} try { const d = await P.disk(); FREE = d && d.free || 0; } catch (e) {}
+async function loadInstalled() { if (!isApp) return; try { OWNED = P.getOwned ? await P.getOwned() : null; } catch (e) {} try { INST = (await P.getInstalled()) || {}; } catch (e) {} try { LATEST = (await P.getLatest()) || {}; } catch (e) {} try { const d = await P.disk(); FREE = d && d.free || 0; } catch (e) {}
   decorateCards(true); if (viewOf() === 'library') render(); tick(); }
 function signedIn() { const me = $('#me'); return !!(me && !me.hidden && ($('#meName') || {}).textContent); }
 function tick() {
   const nm = ($('#meName') || {}).textContent || '', on = signedIn();
   const o = $('#pgOpName'); if (o) { const v = on ? nm.toUpperCase() : tr('GUEST'); if (o.textContent !== v) o.textContent = v; }
-  if (on) { const last = LS.get('pg-ops', []); const pid = ($('#mePid') || {}).textContent || '', av = ($('#meAv') || {}).outerHTML || '';
-    if (!last[0] || last[0].name !== nm || last[0].av !== av) LS.set('pg-ops', [{ name: nm, pid, av, at: Date.now() }].concat(last.filter(x => x.name !== nm)).slice(0, 3)); }
+  if (on && (!tick.acc || Date.now() - tick.acc > 15000)) { tick.acc = Date.now(); accRemember(); }
   const st = $('#pgStor'); if (st) { const v = tr(FREE ? `STORAGE: ${gb(FREE)} AVAILABLE` : isApp ? 'STORAGE: —' : 'STORAGE: IN THE APP'); if (st.textContent !== v) st.textContent = v; }
   const ol = $('#pgOnline'); if (ol) { const up = navigator.onLine !== false; ol.classList.toggle('off', !up); const ov = tr(up ? 'ONLINE' : 'OFFLINE'); if (ol.querySelector('span').textContent !== ov) ol.querySelector('span').textContent = ov; }
   const out = $('#pgOut'); if (out) out.hidden = !on;
@@ -142,7 +145,8 @@ function priceText(card) { const p = card.querySelector('.price'); const t = p ?
   if (!t || /مجان|free|^\$?0(\.0+)?$/i.test(t)) return 'FREE'; return t; }
 function decorateCards(force) {
   const cards = $$('#grid .card'), soon = $$('.soongrid .card');
-  cards.forEach((c, i) => { const id = idOf(c), st = isApp ? stateOf(id) : 'avail', sig = 'g' + st + i + priceText(c);
+  cards.forEach((c, i) => { const tEl = c.querySelector('.t'); if (tEl && /Premium Engine/i.test(tEl.textContent)) tEl.textContent = pubName(tEl.textContent);
+    const id = idOf(c), st = isApp ? stateOf(id) : 'avail', sig = 'g' + st + i + priceText(c);
     if (c.dataset.pg === sig && !force && c.querySelector('.pg-cbar')) return; c.dataset.pg = sig;
     c.querySelectorAll('.pg-badge,.pg-cbar').forEach(x => x.remove()); const art = c.querySelector('.art'); if (!art) return;
     const b = document.createElement('span'); b.className = 'pg-badge ' + (i === 0 ? 'studio' : st);
@@ -150,12 +154,18 @@ function decorateCards(force) {
     const bar = document.createElement('div'); bar.className = 'pg-cbar'; bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(priceText(c))}</span>`; c.appendChild(bar); });
   soon.forEach(c => { if (c.querySelector('.pg-cbar')) return; const art = c.querySelector('.art'); if (!art) return;
     const sid = SOON_ID[((c.querySelector('.t') || {}).textContent || '').trim().toUpperCase()];
-    if (sid) art.insertAdjacentHTML('afterbegin', `<img class="pg-sart" src="img/soon/${sid}.jpg" alt="" loading="lazy" decoding="async">`);
+    if (sid) { art.insertAdjacentHTML('afterbegin', `<img class="pg-sart" src="img/soon/${sid}.jpg" alt="" loading="lazy" decoding="async">`); c.dataset.sid = sid; c.classList.add('pg-soonc'); c.onclick = () => { location.hash = 'pg-' + sid; }; }
     const b = document.createElement('span'); b.className = 'pg-badge soon'; b.innerHTML = '<b class="pg-hg"></b>UPCOMING'; art.appendChild(b);
     const when = c.querySelector('.ft .muted'); const bar = document.createElement('div'); bar.className = 'pg-cbar';
     bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(when ? qtr(when.textContent.trim()) : 'SOON')}</span>`; c.appendChild(bar); });
 }
 const qtr = t => { const m = t.match(/الربع\s*(الأول|الاول|الثاني|الثالث|الرابع)\s*(\d{4})/); return m ? 'Q' + ({ 'الأول': 1, 'الاول': 1, 'الثاني': 2, 'الثالث': 3, 'الرابع': 4 }[m[1]]) + ' ' + m[2] : t.replace(/قريب[ًا]*/, 'SOON'); };
+// the store shows exactly four whole rows of games; the wheel moves it one row at a time (never half a row)
+function fitStore() { const pc = $('#pgCards'); if (!pc || viewOf() !== 'store' || document.body.classList.contains('pg-custom')) return;
+  const mb = $('#pgMore'), bottom = mb && !mb.hidden ? 74 : 34, gap = 22, top = pc.getBoundingClientRect().top + scrollY;
+  const row = Math.max(110, Math.floor((innerHeight - top - bottom - 3 * gap) / 4)); pc.style.setProperty('--pg-row', row + 'px'); pc.style.height = (row * 4 + gap * 3) + 'px'; pc.__row = row + gap;
+  pc.scrollTop = Math.round(pc.scrollTop / pc.__row) * pc.__row; }
+addEventListener('resize', () => fitStore());
 function storeFilter() {
   const q = QUERY.trim().toLowerCase(), f = FILTER;
   const ok = (c, soon) => { const tx = c.textContent.toLowerCase(); if (q && !tx.includes(q)) return false; if (f === 'ALL') return true; if (f === 'UPCOMING') return soon; return GENRE[f] ? GENRE[f].test(c.textContent) : true; };
@@ -163,12 +173,14 @@ function storeFilter() {
   const put = (c, soon) => { let h = !ok(c, soon); if (!h) { if (shown >= LIMIT) { h = true; over++; } else shown++; } if (c.hidden !== h) c.hidden = h; };
   $$('#grid .card').forEach(c => put(c, false)); $$('.soongrid .card').forEach(c => put(c, true));
   const mb = $('#pgMore'); if (mb) { mb.hidden = !over; mb.textContent = LANG === 'ar' ? 'عرض المزيد' : 'SHOW MORE'; }
+  fitStore();
 }
 
 /* ------------------------------------------------------------------ my pages ------------------------------------------------------------------ */
 const head = (a, b, right = '') => `<div class="pg-head"><h1><span class="tri">▼</span> ${a} <i>// ${b}</i></h1>${right}</div>`;
 const corner = '<span class="pg-corner">' + svg('expand') + '</span>';
-function games() { return $$('#grid .card').map(c => ({ id: idOf(c), name: ((c.querySelector('.t') || {}).textContent || '').trim(), sub: ((c.querySelector('.body > .muted') || {}).textContent || '').trim(), card: c })).filter(g => g.id); }
+let OWNED = null;
+function games() { return $$('#grid .card').map(c => ({ id: idOf(c), name: pubName(((c.querySelector('.t') || {}).textContent || '').trim()), sub: ((c.querySelector('.body > .muted') || {}).textContent || '').trim(), card: c })).filter(g => g.id); }
 const ARTC = new Map();
 function artOf(card) { const a = card && card.querySelector('.art'); if (!a) return '<div class="pg-noart"></div>';
   const cv = a.querySelector('canvas'); if (cv) { try { const k = idOf(card); let u = ARTC.get(k); if (!u) { u = cv.toDataURL('image/png'); ARTC.set(k, u); } return `<img class="pg-art" src="${u}" alt="">`; } catch (e) {} }
@@ -176,15 +188,17 @@ function artOf(card) { const a = card && card.querySelector('.art'); if (!a) ret
   const sv = a.querySelector('svg:not(.ic)'); if (sv) { const c = sv.cloneNode(true); c.setAttribute('class', 'pg-art'); c.setAttribute('preserveAspectRatio', 'xMidYMid slice'); return c.outerHTML; }
   return '<div class="pg-noart"></div>'; }
 let LIBF = 'all', LIBSEL = LS.get('pg-libsel', ''), LIBQ = '';
-function render() { renderInner(); setTimeout(langApply, 0); }
+function render() { try { renderInner(); } catch (e) { console.warn('shell page', e); const el = $('#pgView'); if (el) el.innerHTML = head('PREMIUM GEMS', 'ERROR') + `<div class="pg-note big">${esc(e && e.message || e)}</div>`; } setTimeout(langApply, 0); }
 function renderInner() {
   const v = viewOf(), el = $('#pgView'); if (!el) return;
+  if (/^soon-\d+$/.test(v)) return renderSoon(el, v);
   if (v === 'library') return renderLibrary(el); if (v === 'settings') return renderSettings(el); if (v === 'tools') return renderTools(el);
   if (v === 'profile') return renderProfile(el); if (v === 'projects') return renderProjects(el); if (v === 'enghub') return renderEngHub(el);
 }
 // ---- the library: your games on the left, the one you pick big on the right
 function renderLibrary(el) {
-  const all = games(), favs = LS.get('pg-favs', []);
+  // the library: the games this account owns (and anything installed here), like Steam
+  const all = games().filter(g => !isApp || !OWNED || (OWNED[g.id] || []).length || instOf(g.id)), favs = LS.get('pg-favs', []);
   const list = all.filter(g => LIBF === 'all' || (LIBF === 'inst' ? !!instOf(g.id) : LIBF === 'recent' ? !!(instOf(g.id) || {}).lastPlayed : favs.includes(g.id)))
     .filter(g => !LIBQ || g.name.toLowerCase().includes(LIBQ.toLowerCase()));
   if (LIBF === 'recent') list.sort((a, b) => ((instOf(b.id) || {}).lastPlayed || 0) - ((instOf(a.id) || {}).lastPlayed || 0));
@@ -330,7 +344,13 @@ async function renderEngHub(el) {
 // game, its features as tags, the requirements in two columns; on the right the editions (price, get / play), the wishlist, its specs
 function decorateGame() {
   const gv = $('#gameView'); if (!gv || gv.hidden || !gv.querySelector('.banner') || gv.querySelector('.pg-crumb')) return;
-  const id = viewOf(), name = ((gv.querySelector('.gtitle') || {}).textContent || '').trim(), st = isApp ? stateOf(id) : 'web', inst = instOf(id), lat = LATEST[id] || {};
+  const id = viewOf(), rawName = ((gv.querySelector('.gtitle') || {}).textContent || '').trim(), pe = /Premium Engine/i.test(rawName), name = pubName(rawName), st = isApp ? stateOf(id) : 'web', inst = instOf(id), lat = LATEST[id] || {};
+  // the engine is said in the game's details only: not in its name, not in its description
+  if (pe) { const gt = gv.querySelector('.gtitle'); if (gt) gt.textContent = name;
+    gv.querySelectorAll('.ed .n').forEach(n => { if (/Premium Engine/i.test(n.textContent)) n.textContent = pubName(n.textContent); });
+    gv.querySelectorAll('.banner .muted, .about p').forEach(p => { p.textContent = p.textContent.replace(/\s*مبني من جديد على محركنا\s*Premium Engine(\s*\d+)?/g, ' بنسخة جديدة كليًا').replace(/[،,]?\s*شغّال على محرك\s*Premium Engine(\s*\d+)?/g, '').replace(/\s*(على|في)?\s*محرك(نا)?\s*Premium Engine(\s*\d+)?/g, '').replace(/Premium Engine(\s*\d+)?/g, '').replace(/\s+([.،])/g, '$1'); });
+    gv.querySelectorAll('ul.feat li').forEach(li => { if (/Premium Engine/i.test(li.textContent)) li.remove(); });
+    gv.querySelectorAll('dl.specs dd').forEach(dd => { if (/Premium Engine/i.test(dd.textContent)) dd.textContent = dd.textContent.split('·').map(x => x.trim()).filter(x => x && !/Premium Engine/i.test(x)).join(' · '); }); }
   const crumb = document.createElement('div'); crumb.className = 'pg-crumb';
   crumb.innerHTML = `<a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(name.toUpperCase())}</b></span><span class="pg-cid">STORE ID: #${esc(id.toUpperCase())}</span>`;
   gv.prepend(crumb);
@@ -350,10 +370,60 @@ function decorateGame() {
     if (sp) panel.appendChild(sp);
     const extra = document.createElement('dl'); extra.className = 'specs pg-xspecs';
     const add = (k, v) => { if (v) extra.insertAdjacentHTML('beforeend', `<dt>${k}</dt><dd>${esc(v)}</dd>`); };
-    add('PUBLISHER', 'PREMIUM GEMS'); if (isApp) { add('FILE SIZE', mbOrGb(inst ? inst.size : lat.size)); add('CURRENT VERSION', (inst && inst.version || lat.version || '') + (st === 'inst' ? ' // STABLE' : '')); if (inst) add('PLAY TIME', hrs(inst.playMs)); }
+    add('PUBLISHER', 'PREMIUM GEMS'); if (pe) add('ENGINE', 'PREMIUM ENGINE 1'); if (isApp) { add('FILE SIZE', mbOrGb(inst ? inst.size : lat.size)); add('CURRENT VERSION', (inst && inst.version || lat.version || '') + (st === 'inst' ? ' // STABLE' : '')); if (inst) add('PLAY TIME', hrs(inst.playMs)); }
     panel.appendChild(extra); const right = document.createElement('div'); right.className = 'pg-gright'; aside.before(right); right.append(aside, panel);
+    buyButtons(gv, id, name);
     if (isApp && inst) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pg-btnw big pg-gplay'; b.innerHTML = svg('play') + (st === 'update' ? 'UPDATE & PLAY' : 'PLAY GAME'); b.onclick = () => libPlay({ id }); aside.querySelector('.pg-deph').after(b); }
   }
+}
+
+// Buying: a free game is bought too (for 0), like the paid ones — "Buy", then a thank-you with the game and the 0 it cost.
+// A guest is asked to sign in first. The store itself records the purchase; this shows it.
+const ADD_RX = /أضف|للمكتبة|احصل|get|add to library/i;
+function buyButtons(gv, id, name) {
+  gv.querySelectorAll('.eds .ed').forEach(ed => {
+    const btn = ed.querySelector('.btn[data-ed]'), price = ((ed.querySelector('.price') || {}).textContent || '').trim(); if (!btn || btn.dataset.pgb) return;
+    const free = /^(FREE|مجاني)$/i.test(price) || /^\$?0(\.0+)?$/.test(price);
+    if (free && ADD_RX.test(btn.textContent)) { btn.dataset.orig = btn.textContent; btn.textContent = 'شراء'; btn.classList.add('buy'); }
+    btn.dataset.pgb = '1';
+    btn.addEventListener('click', e => {
+      if (!signedIn()) { e.preventDefault(); e.stopImmediatePropagation(); const si = $('#signIn'); if (si) si.click(); return; }
+      if (!free) return;
+      const edn = btn.dataset.ed, edName = ((ed.querySelector('.n') || {}).textContent || name).trim(), art = bannerArt(gv), t0 = Date.now();
+      const watch = setInterval(() => {   // bought: the store redraws the edition without its "buy"
+        const nb = $(`#gameView .ed .btn[data-ed="${edn}"]`), txt = nb ? (nb.dataset.orig || nb.textContent) : '';
+        const done = !nb || (!ADD_RX.test(txt) && txt.trim() !== 'شراء') || nb.disabled;
+        if (done && Date.now() - t0 > 250) { clearInterval(watch); receipt({ id, name, edName, art }); }
+        else if (Date.now() - t0 > 20000 || viewOf() !== id) clearInterval(watch);
+      }, 300);
+    }, true);
+  });
+}
+function bannerArt(gv) { const cv = gv.querySelector('.banner canvas'); if (cv) { try { return cv.toDataURL('image/jpeg', .9); } catch (e) {} } const im = gv.querySelector('.banner img:not([src*="brand/"])'); return im ? im.src : ''; }
+function receipt(o) {
+  const old = $('#pgRcpt'); if (old) old.remove();
+  const d = new Date(), w = document.createElement('div'); w.id = 'pgRcpt';
+  w.innerHTML = `<div class="pg-rc"><div class="pg-rch">${svg('check')}<span><b>THANK YOU FOR YOUR PURCHASE</b><small>شكراً على الشراء</small></span></div>
+    <div class="pg-rcart">${o.art ? `<img src="${o.art}" alt="">` : ''}<b>${esc(o.name.toUpperCase())}</b></div>
+    <div class="pg-rcl"><span>${esc(o.edName)}</span><b>$0.00</b></div><div class="pg-rcl t"><span>TOTAL / المبلغ</span><b>$0.00</b></div>
+    <div class="pg-rcm">${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} • ${esc(($('#meName') || {}).textContent || '')} • ADDED TO YOUR LIBRARY</div>
+    <div class="pg-rcb"><button type="button" class="pg-btnd" data-x>CLOSE</button><button type="button" class="pg-btnw" data-lib>${svg('library')}GO TO LIBRARY</button></div></div>`;
+  document.body.appendChild(w); setTimeout(langApply, 0);
+  const close = () => w.remove(); w.querySelector('[data-x]').onclick = close; w.onclick = e => { if (e.target === w) close(); };
+  w.querySelector('[data-lib]').onclick = () => { close(); LIBSEL = o.id; LS.set('pg-libsel', o.id); location.hash = 'library'; setTimeout(loadInstalled, 800); };
+}
+
+/* ------------------------------------------------------------------ a coming game's page ------------------------------------------------------------------ */
+function renderSoon(el, sid) {
+  const g = SOON_BY[sid]; if (!g) { location.hash = 'store'; return; }
+  const wl = LS.get('pg-wish-soon', []), on = wl.includes(sid), when = qtr(g.when || '');
+  el.innerHTML = `<div class="pg-sg"><div class="pg-crumb"><a class="pg-btnd" href="#store">← BACK TO STORE</a><span class="pg-cpath">STORE <i>//</i> GAMES <i>//</i> <b>${esc(g.title.toUpperCase())}</b></span><span class="pg-cid">STORE ID: #${esc(sid.toUpperCase())}</span></div>
+    <div class="pg-sban"><img src="img/soon/${sid}.jpg" alt=""><div class="pg-sshade"></div><span class="pg-pill a big pg-gstate">${'<b class="pg-hg"></b>'}UPCOMING • ${esc(when)}</span><div class="pg-scap"><h1>${esc(g.title.toUpperCase())}</h1><p>${esc(g.tagline || '')}</p></div></div>
+    <div class="pg-sabout"><div class="pg-ssec">ABOUT THE OPERATION</div><p>${esc(g.tagline || '')}. ${esc(g.genreAr || '')} — ${esc(g.when || '')}.</p><div class="pg-stags"><span>${esc((g.genre || '').toUpperCase())}</span><span>${esc(g.genreAr || '')}</span><span>PC</span></div></div>
+    <div class="pg-sright"><div class="pg-sdep"><div class="pg-deph">OPERATION DEPLOYMENT</div><div class="pg-ssoon">قريبًا</div><small>${esc(g.when || '')}</small>
+      <button type="button" class="pg-btnw big" disabled>${svg('hourglass')}COMING SOON</button><button type="button" class="pg-btnd" id="pgSw">${svg('star')}${on ? 'ON YOUR WISHLIST' : 'ADD TO WISHLIST'}</button></div>
+      <div class="pg-gspecs"><h3>OPERATION SPECS</h3><dl class="specs"><dt>GENRE</dt><dd>${esc(g.genreAr || g.genre || '')}</dd><dt>PLATFORM</dt><dd>PC (WINDOWS 64-BIT)</dd><dt>RELEASE DATE</dt><dd>${esc(when)}</dd><dt>STATUS</dt><dd>UPCOMING</dd></dl></div></div></div>`;
+  el.querySelector('#pgSw').onclick = () => { const l = LS.get('pg-wish-soon', []), i = l.indexOf(sid); if (i >= 0) l.splice(i, 1); else l.push(sid); LS.set('pg-wish-soon', l); render(); };
 }
 
 /* ------------------------------------------------------------------ feel ------------------------------------------------------------------ */
@@ -375,11 +445,11 @@ function wheelRows() {
     const list = e.target.closest && e.target.closest('.pg-libitems, .pg-plist');
     let el = null, row = 0;
     if (list && list.scrollHeight > list.clientHeight + 2) { el = list; const it = list.firstElementChild; row = it ? it.offsetHeight + parseFloat(getComputedStyle(list).rowGap || 12) : 100; }
-    else if (viewOf() === 'store' && !document.body.classList.contains('pg-custom') && !(e.target.closest && e.target.closest('#gate, .bell, .belllist, input, textarea'))) { el = window; const c = $('#grid .card:not([hidden]), .soongrid .card:not([hidden])'); row = c ? c.offsetHeight + 26 : 200; }
+    else if (viewOf() === 'store' && !document.body.classList.contains('pg-custom') && !(e.target.closest && e.target.closest('#gate, .bell, .belllist, input, textarea, #pgRcpt, #pgCall'))) { el = $('#pgCards'); row = el && el.__row || 226; if (!el) return; }
     if (!el) return;
     e.preventDefault();
     const cur = el.__pgTarget != null ? el.__pgTarget : (el === window ? scrollY : el.scrollTop);
-    smoothTo(el, cur + Math.sign(e.deltaY) * row);
+    smoothTo(el, Math.round(cur / row) * row + Math.sign(e.deltaY) * row);
   }, { passive: false });
 }
 
@@ -446,7 +516,7 @@ const AR = {
   'COMMUNITY': 'المجتمع', 'Friends, messages, groups and voice rooms': 'الأصدقاء والرسائل والمجموعات والغرف الصوتية', 'MARKET': 'السوق', 'Buy and sell items': 'بيع وشراء الأغراض', 'WORKSHOP': 'الورشة', 'Worlds and mods made by players': 'عوالم وإضافات من اللاعبين',
   'DOWNLOADS': 'التحميلات', 'What is downloading and installing': 'اللي يتحمّل ويتثبّت', 'PREMIUM PLUS': 'بريميوم بلس', 'The subscription': 'الاشتراك', 'PG COINS': 'عملات PG', 'Your coins and orders': 'عملاتك وطلباتك',
   'SCREENSHOTS': 'لقطات الشاشة', 'The pictures you took in games': 'الصور اللي صوّرتها في الألعاب', 'Premium Gems for Windows': 'Premium Gems للويندوز', 'STUDIO DASHBOARD': 'لوحة الاستوديو', 'For the studio': 'للاستوديو',
-  'ACCOUNT DETAILS & SECURITY OVERVIEW': 'تفاصيل الحساب والأمان', 'PROFILE ID:': 'رقم البروفايل:', 'PROFILE:': 'البروفايل:', 'STATUS:': 'الحالة:', 'GAMES INSTALLED:': 'الألعاب المثبتة:', 'TOTAL PLAY TIME:': 'إجمالي وقت اللعب:', 'GUEST ACCESS': 'دخول كضيف',
+  'ACCOUNT DETAILS & SECURITY OVERVIEW': 'تفاصيل الحساب والأمان', 'PROFILE ID:': 'رقم البروفايل:', 'PROFILE:': 'البروفايل:', 'STATUS:': 'الحالة:', 'GAMES INSTALLED:': 'الألعاب المثبتة:', 'TOTAL PLAY TIME:': 'إجمالي وقت اللعب:', 'GUEST ACCESS': 'دخول كضيف', 'SELECT PROFILE': 'اختر البروفايل', 'CHOOSE A PROFILE TO DEPLOY OR SIGN IN': 'اختر بروفايل أو سجّل الدخول', '+ ADD ACCOUNT': '+ أضف حساب', 'SIGN IN': 'تسجيل الدخول', 'ANOTHER ACCOUNT': 'حساب ثاني', 'TEMPORARY PROFILE': 'بروفايل مؤقت', '[ GUEST ACCESS ]': '[ ضيف ]', 'SAVED ON THIS DEVICE': 'محفوظ على هذا الجهاز', 'REMOVE': 'حذف',
   'ACTIVE // ONLINE': 'نشط // متصل', 'ENTER LAUNCHER • SIGN IN': 'تسجيل الدخول', 'SIGN IN TO SEE YOUR ACCOUNT DETAILS, SECURITY AND PARENTAL CONTROLS.': 'سجّل دخولك عشان تشوف تفاصيل حسابك والأمان والرقابة الأبوية.',
   'CURRENT OPERATIONS': 'المشاريع الحالية', 'CREATE NEW PROJECT': 'مشروع جديد', 'TYPE:': 'النوع:', '• ENGINE:': '• المحرك:', '• LEVELS:': '• المراحل:', '• MODIFIED:': '• آخر تعديل:', 'READY FOR EDITOR': 'جاهز للمحرر', 'PENDING ENGINE UPDATE': 'يحتاج تحديث المحرك',
   'OPEN': 'فتح', 'THIRD PERSON': 'منظور ثالث', 'FIRST PERSON': 'منظور أول', 'BLANK': 'فارغ', 'NO PROJECTS YET. CREATE ONE.': 'ما فيه مشاريع للحين. سوِّ واحد.', 'ENGINE INSTALLATION & BUILD SETUP': 'تثبيت المحرك', 'INSTALLATION': 'التثبيت',
@@ -456,18 +526,18 @@ const AR = {
   'BACK TO STORE': 'رجوع للمتجر', '← BACK TO STORE': '← رجوع للمتجر', 'GAMES': 'الألعاب', 'OPERATION DEPLOYMENT': 'شراء وتشغيل', 'OPERATION SPECS': 'معلومات اللعبة', 'ABOUT THE OPERATION': 'عن اللعبة', 'FEATURES': 'المميزات', 'SYSTEM REQUIREMENTS': 'متطلبات التشغيل',
   'TROPHIES': 'التروفيات', 'REVIEWS': 'التقييمات', 'MINIMUM SPECIFICATIONS': 'الحد الأدنى', 'RECOMMENDED SPECIFICATIONS': 'المستحسن', 'OS': 'النظام', 'CPU': 'المعالج', 'MEMORY': 'الذاكرة', 'GPU': 'كرت الشاشة', 'STORAGE': 'المساحة',
   'DEVELOPER': 'المطوّر', 'PLATFORM': 'المنصة', 'GENRE': 'النوع', 'LATEST VERSION': 'آخر إصدار', 'PUBLISHER': 'الناشر', 'FILE SIZE': 'الحجم', 'CURRENT VERSION': 'الإصدار الحالي', 'PLAY TIME': 'وقت اللعب', 'PREMIUM STUDIO': 'بريميوم ستوديو',
-  'PLAY READY • FREE TO PLAY': 'جاهزة • مجانية', 'INSTALLED • READY TO PLAY': 'مثبتة • جاهزة للعب', 'INCOMING VOICE CALL': 'مكالمة صوتية', 'INCOMING PARTY CALL': 'مكالمة جماعية', 'REMOTE PLAY INVITE': 'دعوة لعب' };
+  'PLAY READY • FREE TO PLAY': 'جاهزة • مجانية', 'INSTALLED • READY TO PLAY': 'مثبتة • جاهزة للعب', 'INCOMING VOICE CALL': 'مكالمة صوتية', 'THANK YOU FOR YOUR PURCHASE': 'شكراً على الشراء', 'CLOSE': 'إغلاق', 'GO TO LIBRARY': 'افتح المكتبة', 'TOTAL / المبلغ': 'المبلغ', 'COMING SOON': 'قريبًا', 'ADD TO WISHLIST': 'أضف لقائمة الأمنيات', 'ON YOUR WISHLIST': 'في قائمة أمنياتك', 'RELEASE DATE': 'تاريخ الإصدار', 'ENGINE': 'المحرك', 'PREMIUM ENGINE 1': 'Premium Engine 1', 'PC (WINDOWS 64-BIT)': 'كمبيوتر (ويندوز 64-بت)', 'INCOMING PARTY CALL': 'مكالمة جماعية', 'REMOTE PLAY INVITE': 'دعوة لعب' };
 // texts with a number or a name in them
 const AR_RX = [[/^ALL GAMES \((\d+)\)$/, 'كل الألعاب ($1)'], [/^INSTALLED \((\d+)\)$/, 'المثبتة ($1)'], [/^PROFILE: (.+)$/, 'البروفايل: $1'], [/^STORAGE: (.+) AVAILABLE$/, 'المساحة: $1 متوفرة'], [/^STORAGE: IN THE APP$/, 'المساحة: في التطبيق'],
   [/^\/\/ (\d+) OPERATIONS$/, '// $1 لعبة'], [/^\/\/ MY PROJECTS \((\d+) TOTAL\)$/, '// مشاريعي ($1)'], [/^CURRENT BUILD: (.+)$/, 'النسخة الحالية: $1'], [/^DOWNLOAD SIZE: (.+) \/\/ INSTALLED BUILDS: (\d+)$/, 'حجم التحميل: $1 // النسخ المثبتة: $2'],
   [/^AVAILABLE DISK SPACE: (.+) AVAILABLE$/, 'المساحة المتوفرة: $1'], [/^\[ ENGINE BUILD: (.+) • INSTALLED \]$/, '[ المحرك: $1 • مثبت ]'], [/^\[ ENGINE BUILD: (.+) • VERIFIED \]$/, '[ المحرك: $1 ]'], [/^STORE ID: (.+)$/, 'رقم اللعبة: $1'],
   [/^CONFIGURATION: LOCAL • CLIENT (.+)$/, 'الإعدادات: هذا الجهاز • التطبيق $1'], [/^ACCOUNT STATUS: (.+) \/\/ SECURE_LINK_01$/, 'حالة الحساب: $1'], [/^CONNECTED PROFILE: (.+)$/, 'البروفايل: $1'], [/^(\d+(?:\.\d+)?) HRS$/, '$1 ساعة'],
   [/^(\d+) DAYS AGO$/, 'قبل $1 أيام'], [/^(\d+) WEEKS AGO$/, 'قبل $1 أسابيع'], [/^SIZE: (.+)$/, 'الحجم: $1'], [/^DEVELOPER: PREMIUM STUDIO \/\/ OP_01$/, 'المطوّر: بريميوم ستوديو'], [/^(.+) • LATEST$/, '$1 • الأحدث'], [/^PREMIUM ENGINE (v.+)$/, 'Premium Engine $1'],
-  [/^(\d+(?:\.\d+)?) MB\/S$/, '$1 ميجا/ث'], [/^Q([1-4]) (\d{4})$/, 'ر$1 $2'], [/^(.+) \/\/ STABLE$/, '$1 // مستقرة'], [/^ID: (.+)$/, 'الرقم: $1'], [/^CORE_SYSTEM: ONLINE \/\/ DIRECTIVE_01$/, 'النظام: متصل'], [/^CORE_SYSTEM: OFFLINE \/\/ DIRECTIVE_01$/, 'النظام: غير متصل']];
+  [/^(\d+(?:\.\d+)?) MB\/S$/, '$1 ميجا/ث'], [/^Q([1-4]) (\d{4})$/, 'ر$1 $2'], [/^UPCOMING • (.+)$/, 'قريبًا • $1'], [/^(\d+) \/ (\d+) ACCOUNTS ON THIS DEVICE$/, '$1 / $2 حسابات على هذا الجهاز'], [/^MAXIMUM (\d+) ACCOUNTS$/, 'الحد الأقصى $1 حسابات'], [/^(.+) • ADDED TO YOUR LIBRARY$/, '$1 • انضافت لمكتبتك'], [/^(.+) \/\/ STABLE$/, '$1 // مستقرة'], [/^ID: (.+)$/, 'الرقم: $1'], [/^CORE_SYSTEM: ONLINE \/\/ DIRECTIVE_01$/, 'النظام: متصل'], [/^CORE_SYSTEM: OFFLINE \/\/ DIRECTIVE_01$/, 'النظام: غير متصل']];
 function tr(t) { if (LANG !== 'ar') return t; if (AR[t]) return AR[t]; for (const [rx, to] of AR_RX) if (rx.test(t)) return t.replace(rx, to); return t; }
 function langApply() {
   const ar = LANG === 'ar'; document.documentElement.classList.toggle('pg-ar', ar);
-  for (const root of [$('#pgTop .pg-tr'), $('#pgSide'), $('#pgView'), $('section[data-view="store"]'), $('#gameView .pg-crumb'), $('#gameView .pg-gright'), $('#gameView .banner'), $('#gameView .about'), $('#pgMore'), $('#pgCall')]) {
+  for (const root of [$('#pgTop .pg-tr'), $('#pgSide'), $('#pgView'), $('section[data-view="store"]'), $('#gameView .pg-crumb'), $('#gameView .pg-gright'), $('#gameView .banner'), $('#gameView .about'), $('#pgMore'), $('#pgCall'), $('#pgRcpt'), $('#gate .pg-pick')]) {
     if (!root) continue; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
     while ((n = w.nextNode())) { const el = n.parentElement; if (!el || el.closest('#pgAcctSlot, .troph, .gx, .feat, .gtitle, .pg-lt b, .pg-hb h2, .pg-pi h4, .pg-cbar b, .pg-path, .about p, .ed .n, .ed .d, input')) continue;
       const raw = n.nodeValue, t = raw.trim(); if (!t) continue;
@@ -482,25 +552,77 @@ function langApply() {
 
 /* ------------------------------------------------------------------ signing in ------------------------------------------------------------------ */
 // the store's sign-in box, in the design: pick an account (the ones signed in here before), a guest, or a new account; then sign in
+// Accounts on this device, like Steam: up to 10 remembered; pick one to go straight in (no password), or sign in to another.
+// The sign-in Firebase keeps for the signed-in account is copied (in the app: encrypted by Windows) and put back to switch.
+const ACC_MAX = 10;
+const ACC = isApp && P.accounts ? P.accounts : {
+  list: async () => LS.get('pg-accts', []).map(x => ({ uid: x.uid, name: x.name, pid: x.pid, av: x.av, at: x.at })),
+  save: async r => { const a = LS.get('pg-accts', []), i = a.findIndex(x => x.uid === r.uid); if (i < 0 && a.length >= ACC_MAX) return { ok: false, full: true, max: ACC_MAX }; if (i >= 0) a.splice(i, 1); a.unshift({ ...r, at: Date.now() }); LS.set('pg-accts', a); return { ok: true }; },
+  auth: async uid => (LS.get('pg-accts', []).find(x => x.uid === uid) || {}).auth || null,
+  remove: async uid => { LS.set('pg-accts', LS.get('pg-accts', []).filter(x => x.uid !== uid)); return true; } };
+function idb(mode, fn) { return new Promise(res => { try { const rq = indexedDB.open('firebaseLocalStorageDb', 1);
+  rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('firebaseLocalStorage')) rq.result.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' }); };
+  rq.onsuccess = () => { const db = rq.result; if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); return res(null); } const tx = db.transaction('firebaseLocalStorage', mode); let out = null;
+    fn(tx.objectStore('firebaseLocalStorage'), v => { out = v; }); tx.oncomplete = () => { db.close(); res(out); }; tx.onerror = tx.onabort = () => { db.close(); res(null); }; };
+  rq.onerror = () => res(null); } catch (e) { res(null); } }); }
+async function authRecord() {   // the signed-in account's session, as Firebase keeps it
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('firebase:authUser:')) return { store: 'ls', key: k, value: localStorage.getItem(k) }; } } catch (e) {}
+  return idb('readonly', (st, set) => { const g = st.getAll(); g.onsuccess = () => { const r = (g.result || []).find(x => String(x.fbase_key).startsWith('firebase:authUser:')); if (r) set({ store: 'idb', key: r.fbase_key, value: JSON.stringify(r.value) }); }; }); }
+async function authRestore(rec) {
+  if (rec.store === 'ls') { try { localStorage.setItem(rec.key, rec.value); return true; } catch (e) { return false; } }
+  const ok = await idb('readwrite', (st, set) => { const k = st.getAllKeys(); k.onsuccess = () => { for (const x of k.result) if (String(x).startsWith('firebase:authUser:')) st.delete(x); st.put({ fbase_key: rec.key, value: JSON.parse(rec.value) }); set(true); }; });
+  return !!ok; }
+let accLast = '', accFullFor = '';
+async function accRemember() {   // keeps the signed-in account (and its latest sign-in) on the list
+  if (!signedIn()) return; const rec = await authRecord(); if (!rec) return; let uid = ''; try { uid = JSON.parse(rec.value).uid; } catch (e) {} if (!uid) return;
+  const meta = { uid, name: ($('#meName') || {}).textContent || '', pid: ($('#mePid') || {}).textContent || '', av: ($('#meAv') || {}).outerHTML || '', auth: JSON.stringify(rec) };
+  const sig = JSON.stringify(meta); if (sig === accLast) return; accLast = sig;
+  const r = await ACC.save(meta).catch(() => null);
+  if (r && r.full && accFullFor !== uid) { accFullFor = uid; accFull(); }
+}
+async function accFull() {   // 10 accounts already: one has to go for this one to be remembered
+  const list = await ACC.list(), w = document.createElement('div'); w.id = 'pgRcpt';
+  w.innerHTML = `<div class="pg-rc"><div class="pg-rch">${svg('community')}<span><b>MAXIMUM ${ACC_MAX} ACCOUNTS</b><small>وصلت للحد الأقصى ${ACC_MAX} حسابات على هذا الجهاز. احذف حساب عشان ينحفظ هذا الحساب.</small></span></div>
+    ${list.map(a => `<div class="pg-rcl"><span>${esc(a.name || a.uid)}</span><button type="button" class="pg-btnd" data-rm="${esc(a.uid)}">REMOVE</button></div>`).join('')}<div class="pg-rcb"><button type="button" class="pg-btnd" data-x>CLOSE</button></div></div>`;
+  document.body.appendChild(w); w.querySelector('[data-x]').onclick = () => w.remove();
+  w.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { await ACC.remove(b.dataset.rm); w.remove(); accLast = ''; accFullFor = ''; accRemember(); });
+}
+// Log out: this account is forgotten on this device. Change account: it stays on the list, back to the account picker.
+async function signOutApp() { location.hash = 'account'; let n = 0; await new Promise(res => { const t = setInterval(() => { const b = [...document.querySelectorAll('#acct button, #prof button, section[data-view="account"] button')].find(x => /تسجيل الخروج|خروج/.test(x.textContent)); if (b || ++n > 40) { clearInterval(t); if (b) b.click(); res(); } }, 150); }); }
+async function logout() { const rec = await authRecord(); let uid = ''; try { uid = JSON.parse(rec.value).uid; } catch (e) {} if (uid) await ACC.remove(uid); accLast = ''; await signOutApp(); }
+async function changeAccount() { accLast = ''; await accRemember(); await signOutApp(); }
+async function accSwitch(uid) {
+  const raw = await ACC.auth(uid); let rec = null; try { rec = JSON.parse(raw); } catch (e) {}
+  if (!rec || !(await authRestore(rec))) return false;
+  location.hash = 'store'; location.reload(); return true; }
+async function gateCards() {
+  const g = $('#gate'), wrap = g && g.querySelector('.pg-accs'); if (!wrap) return; const box = $('#gbox');
+  const list = (await ACC.list().catch(() => [])).slice(0, ACC_MAX);
+  wrap.innerHTML = list.map((o, i) => `<button type="button" class="pg-acc" data-uid="${esc(o.uid)}"><span class="pg-arm" data-rm="${esc(o.uid)}" title="Remove from this device">✕</span><span class="pg-aav">${o.av || svg('user')}<i class="${i ? 'r' : 'g'}"></i></span><b>${esc((o.name || 'PROFILE').toUpperCase())}</b><em>[ ● ${i ? 'READY' : 'LAST SESSION'} ]</em><small>${esc(o.pid ? 'ID ' + o.pid : 'SAVED ON THIS DEVICE')}</small></button>`).join('')
+    + `<button type="button" class="pg-acc" data-guest="1"><span class="pg-aav guest">${svg('user')}</span><b>GUEST</b><em>[ GUEST ACCESS ]</em><small>TEMPORARY PROFILE</small></button>`
+    + (list.length < ACC_MAX ? `<button type="button" class="pg-acc" data-add="1"><span class="pg-aav add">${svg('plus')}</span><b>+ ADD ACCOUNT</b><em>SIGN IN</em><small>ANOTHER ACCOUNT</small></button>` : '');
+  const lim = g.querySelector('.pg-acclim'); if (lim) lim.textContent = `${list.length} / ${ACC_MAX} ACCOUNTS ON THIS DEVICE`;
+  const mode = m => { const b = box && box.querySelector(`.seg [data-m="${m}"]`); if (b) b.click(); };
+  wrap.querySelectorAll('[data-uid]').forEach(b => b.onclick = async e => {
+    if (e.target.closest('[data-rm]')) { e.stopPropagation(); await ACC.remove(e.target.closest('[data-rm]').dataset.rm); gateCards(); return; }
+    b.classList.add('busy'); if (!(await accSwitch(b.dataset.uid))) { b.classList.remove('busy'); mode('login'); const f = box && box.querySelector('input[type="email"], #aE'); if (f) f.focus(); } });
+  const gb = wrap.querySelector('[data-guest]'); if (gb) gb.onclick = () => { const b = [...g.querySelectorAll('button')].find(x => /ضيف/.test(x.textContent) && !x.closest('.pg-accs')); if (b) b.click(); };
+  const ad = wrap.querySelector('[data-add]'); if (ad) ad.onclick = () => { mode('login'); const f = box && box.querySelector('input[type="email"], #aE'); if (f) f.focus(); };
+  setTimeout(langApply, 0);
+}
 function gateBuild() {
   const g = $('#gate'), box = $('#gbox'); if (!g || !box || g.querySelector('.pg-gtop')) return;
-  const ops = LS.get('pg-ops', []);
   const topb = document.createElement('div'); topb.className = 'pg-gtop';
   topb.innerHTML = `<span class="pg-gbrand"><img src="img/brand/gems-icon.png" alt=""><img src="img/brand/gems-text.png" alt="PREMIUM GEMS"></span><span class="pg-hub"><span>OPERATIONAL</span><span>COMMAND</span><span>TERMINAL</span></span>
     <span class="pg-gst"><i></i>SYSTEM ONLINE // SECURE CONNECTION</span>`;
   const pick = document.createElement('div'); pick.className = 'pg-pick';
-  pick.innerHTML = `<div class="pg-ptitle"><h1>SELECT PROFILE</h1><p>CHOOSE A PROFILE TO DEPLOY OR SIGN IN</p></div><div class="pg-accs">
-    ${ops.slice(0, 2).map((o, i) => `<button type="button" class="pg-acc" data-op="${i}"><span class="pg-aav">${o.av || svg('user')}<i class="${i ? 'r' : 'g'}"></i></span><b>PROFILE: ${esc(o.name.toUpperCase())}</b><em>[ ● ${i ? 'READY' : 'LAST SESSION'} ]</em><small>${i ? 'READY TO DEPLOY' : 'SESSION. CACHED // ACTIVE'}</small></button>`).join('')}
-    <button type="button" class="pg-acc" data-guest="1"><span class="pg-aav guest">${svg('user')}</span><b>GUEST</b><em>[ GUEST ACCESS ]</em><small>TEMPORARY PROFILE</small></button>
-    <button type="button" class="pg-acc" data-add="1"><span class="pg-aav add">${svg('plus')}</span><b>+ ADD ACCOUNT</b><em>NEW PROFILE</em><small>REGISTER NEW SESSION</small></button></div>
+  pick.innerHTML = `<div class="pg-ptitle"><h1>SELECT PROFILE</h1><p>CHOOSE A PROFILE TO DEPLOY OR SIGN IN</p></div><div class="pg-acclim"></div><div class="pg-accs"></div>
     <div class="pg-cred"><div class="pg-credh">CREDENTIALS VERIFICATION // SIGN IN</div></div>`;
   g.prepend(topb); box.before(pick); pick.querySelector('.pg-cred').appendChild(box);
   const foot = document.createElement('div'); foot.className = 'pg-gfoot'; foot.textContent = `TERMINAL: SECURE // CLIENT VER. ${isApp && P.version || 'WEB'} // LAUNCHER SUBSYSTEM ACTIVE`; g.appendChild(foot);
   const mode = m => { const b = box.querySelector(`.seg [data-m="${m}"]`); if (b) b.click(); };
-  pick.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { mode('login'); const f = box.querySelector('input:not([type="checkbox"])'); if (f) f.focus(); });
-  pick.querySelector('[data-guest]').onclick = () => { const b = [...g.querySelectorAll('button')].find(x => /ضيف/.test(x.textContent) && !x.closest('.pg-accs')); if (b) b.click(); };
   mode('login'); setTimeout(() => mode('login'), 1200);
-  pick.querySelector('[data-add]').onclick = () => { mode('signup'); const f = box.querySelector('#aU'); if (f) f.focus(); };
+  gateCards(); new MutationObserver(() => { if (!g.hidden) gateCards(); }).observe(g, { attributes: true, attributeFilter: ['hidden'] });
 }
 
 const CSS = `
@@ -542,13 +664,15 @@ body.pg-shell.pg-custom #main>section.view{display:none!important}#pgView{displa
 .pg-search{margin-left:auto;display:flex;align-items:center;gap:10px;width:min(390px,32%);height:38px;border:1.5px solid #3a4550;border-radius:6px;background:#0d1116;padding:0 12px;color:#9aa4ae}.pg-search.wide{width:auto;flex:1;margin-left:0}
 .pg-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:#eef2f5;font-family:inherit;font-size:14px;font-weight:500;letter-spacing:.04em;padding:0}
 /* the store's cards */
-body.pg-shell section[data-view="store"]>*:not(.pg-head):not(.pg-storebar):not(#grid):not(#soonSec){display:none!important}
+body.pg-shell section[data-view="store"]>*:not(.pg-head):not(.pg-storebar):not(#pgCards){display:none!important}
 body.pg-shell #soonSec>.sec-h,body.pg-shell #soonSec .soonchips{display:none!important}
-body.pg-shell section[data-view="store"]:not([hidden]){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;direction:ltr;align-content:start}
-body.pg-shell section[data-view="store"]>.pg-head,body.pg-shell section[data-view="store"]>.pg-storebar,body.pg-shell #soonMore{grid-column:1/-1}body.pg-shell section[data-view="store"]>.pg-head,body.pg-shell section[data-view="store"]>.pg-storebar{margin-bottom:0}
+body.pg-shell section[data-view="store"]:not([hidden]){display:block!important;padding-bottom:0!important}
+#pgCards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;direction:ltr;align-content:start;overflow-y:auto;overscroll-behavior:contain;--pg-row:200px}
+#pgCards .card{height:var(--pg-row)}#pgCards .card .art{aspect-ratio:auto!important;height:calc(var(--pg-row) - 52px)!important;flex:none}.pg-soonc{cursor:pointer}
+body.pg-shell section[data-view="store"]>.pg-storebar{margin-bottom:22px}
 body.pg-shell #grid,body.pg-shell #soonSec,body.pg-shell .soongrid{display:contents!important}
 body.pg-shell .soongrid .art svg text{display:none}.pg-sart{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover;z-index:1}.pg-hg{display:inline-block;width:14px;height:15px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2b33d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9'/%3E%3C/svg%3E")}
-@media (max-width:1300px){body.pg-shell section[data-view="store"]:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 body.pg-shell #grid .card,body.pg-shell .soongrid .card{display:flex!important;flex-direction:column;border:1.5px solid #333d48!important;border-radius:7px!important;background:#121820!important;overflow:hidden;box-shadow:none!important;transform:none!important;text-decoration:none;color:#fff;padding:0!important}
 body.pg-shell #grid .card[hidden],body.pg-shell .soongrid .card[hidden]{display:none!important}
 body.pg-shell #grid .card:hover,body.pg-shell .soongrid .card:hover{border-color:#6a7783!important}
@@ -673,8 +797,8 @@ body.pg-shell img{-webkit-user-drag:none}
 body.pg-shell #main>section.view:not([hidden]),#pgView{animation:pgIn .2s ease-out}@keyframes pgIn{from{opacity:0;transform:translateY(6px)}}
 body.pg-shell #grid .card,body.pg-shell .soongrid .card{content-visibility:auto;contain-intrinsic-size:auto 200px}
 body.pg-shell #soonMore{position:fixed!important;left:-9999px!important;opacity:0!important;pointer-events:none}
-#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:15px;font-weight:600;letter-spacing:.05em;border-radius:6px;cursor:pointer;bottom:24px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:44px;padding:0 26px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
-body.pg-shell[data-pgv="store"] section[data-view="store"]{padding-bottom:70px}
+#pgMore[hidden]{display:none!important}body.pg-shell[data-pgv="store"] #pgMore:not([hidden]){display:block}#pgMore{display:none;position:fixed;font-family:inherit;font-size:15px;font-weight:600;letter-spacing:.05em;border-radius:6px;cursor:pointer;bottom:16px;left:calc(220px + (100vw - 220px) / 2);transform:translateX(-50%);z-index:45;margin:0!important;height:44px;padding:0 26px;box-shadow:0 8px 28px rgba(0,0,0,.6);background:#161c23!important;border:1.5px solid #c9d1d9!important;color:#fff!important}
+
 .pg-dd{position:relative}.pg-ddb{cursor:pointer;min-width:150px;justify-content:space-between;font-family:inherit}.pg-car{color:#9aa5af}
 .pg-ddm{position:absolute;right:0;top:calc(100% + 6px);min-width:150px;background:#11161c;border:1.5px solid #3b4550;border-radius:6px;overflow:hidden;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .pg-ddm button{display:block;width:100%;text-align:left;padding:10px 14px;background:none;border:0;color:#e5e9ed;font-family:inherit;font-size:15px;cursor:pointer}.pg-ddm button:hover{background:#1b222b}.pg-ddm button.on{color:var(--gr)}
@@ -692,6 +816,23 @@ html.pg-ar #pgTop,html.pg-ar #pgSide,html.pg-ar .pg-head,html.pg-ar .pg-bar,html
 .pg-opm{position:absolute;left:0;width:260px;bottom:calc(100% + 8px);background:#11161c;border:1.5px solid #3b4550;border-radius:8px;padding:6px;z-index:60;box-shadow:0 14px 40px rgba(0,0,0,.6);animation:pgIn .15s ease-out}
 .pg-opm>*{display:flex;align-items:center;gap:12px;width:100%;white-space:nowrap;padding:10px 10px;border:0;background:none;border-radius:5px;color:#e6eaee;text-decoration:none;font-family:inherit;font-size:14px;font-weight:600;letter-spacing:.03em;cursor:pointer;text-align:left}
 .pg-opm>*:hover{background:#1b222b}.pg-opm .ic{width:18px;height:18px;color:#b9c2ca}.pg-opm [data-op="switch"]{color:#fff}
+.pg-e1{font-size:.62em;vertical-align:super;margin-left:2px;color:#f2b33d}
+#pgRcpt{position:fixed;inset:0;z-index:9998;background:rgba(3,5,8,.72);display:grid;place-items:center;direction:ltr;animation:pgIn .2s ease-out}
+.pg-rc{width:min(520px,92vw);background:linear-gradient(#141a21,#0d1116);border:1.5px solid #3fd46a;border-radius:12px;padding:22px 24px;box-shadow:0 20px 70px rgba(0,0,0,.7)}
+.pg-rch{display:flex;align-items:center;gap:14px;margin-bottom:16px}.pg-rch>.ic{width:42px;height:42px;padding:8px;border-radius:50%;background:#2fb456;color:#fff}.pg-rch b{display:block;font-size:22px;font-weight:700;letter-spacing:.02em}.pg-rch small{color:#9aa5af;font-size:14px;font-family:'Readex Pro',sans-serif}
+.pg-rcart{position:relative;height:170px;border-radius:8px;overflow:hidden;border:1.5px solid #333d47;background:#0c1014;margin-bottom:14px}.pg-rcart img{width:100%;height:100%;object-fit:cover}.pg-rcart b{position:absolute;left:14px;bottom:10px;font-size:26px;font-weight:800;text-shadow:0 2px 10px #000}
+.pg-rcl{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #262f38;font-size:16px;color:#d7dde2}.pg-rcl span{unicode-bidi:plaintext}.pg-rcl.t{font-weight:700;color:#fff;font-size:19px;border-bottom:0}
+.pg-rcm{font-size:12.5px;color:#8f9aa5;letter-spacing:.04em;margin:6px 0 16px}.pg-rcb{display:flex;justify-content:flex-end;gap:12px}
+.pg-sg{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:24px 34px;align-items:start;direction:ltr}.pg-sg>.pg-crumb{grid-column:1/-1}
+.pg-sban{grid-column:1;grid-row:2;position:relative;height:clamp(260px,27vw,400px);border:1.5px solid #333d48;border-radius:10px;overflow:hidden}.pg-sban>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pg-sshade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,9,12,.85),rgba(6,9,12,.15) 60%,rgba(6,9,12,0))}.pg-scap{position:absolute;left:34px;bottom:28px}.pg-scap h1{margin:0;font-size:clamp(40px,4.4vw,66px);font-weight:800;color:#fff}.pg-scap p{margin:4px 0 0;font-size:19px;color:#d9dfe4;font-family:'Readex Pro',sans-serif;unicode-bidi:plaintext}
+.pg-sban .pg-gstate{position:absolute;top:22px;right:22px;gap:8px}
+.pg-sabout{grid-column:1;grid-row:3}.pg-ssec{font-size:21px;font-weight:600;margin-bottom:12px}.pg-sabout p{font-size:16.5px;line-height:1.65;color:#d7dde2;font-family:'Readex Pro',sans-serif;unicode-bidi:plaintext;margin:0 0 14px}
+.pg-stags{display:flex;gap:12px;flex-wrap:wrap}.pg-stags span{border:1.5px solid #3a4550;border-radius:5px;padding:5px 12px;background:#12171d;font-size:15px;color:#dfe5ea}
+.pg-sright{grid-column:2;grid-row:2/span 2;display:flex;flex-direction:column;gap:22px}.pg-sdep{border:1.5px solid #333d47;border-radius:10px;background:linear-gradient(#141a21,#0f1419);padding:22px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.pg-ssoon{font-size:48px;font-weight:800;color:#f2b33d;font-family:'Readex Pro',sans-serif}.pg-sdep small{color:#9fa9b3;font-size:15px;font-family:'Readex Pro',sans-serif}.pg-sdep .pg-btnw{margin:6px 0 0}
+.pg-accs .pg-acc{position:relative}.pg-acc .pg-arm{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:#2a323b;color:#cfd6dc;font-size:13px;cursor:pointer;display:none;line-height:24px}.pg-acc:hover .pg-arm{display:block}.pg-acc .pg-arm:hover{background:#e0443a;color:#fff}
+.pg-acc.busy{opacity:.6;pointer-events:none}.pg-acclim{font-size:13px;color:#9aa5af;margin:-18px 0 22px;letter-spacing:.04em}
 /* sign in */
 body.pg-shell:has(#gate:not([hidden])) :is(#pgTop,#pgSide){display:none!important}
 body.pg-shell #gate{padding:0!important;background:radial-gradient(circle at 50% 40%,#151a20,#07090c 75%)!important;overflow:auto}body.pg-shell #gate:not([hidden]){display:block!important}
@@ -714,10 +855,10 @@ body.pg-shell .pg-cred #gbox input:not([type="checkbox"]){background:#0c1014!imp
 body.pg-shell .pg-cred #gbox .btn.buy{background:#f3f5f7!important;color:#0c1015!important;border:1.5px solid #fff!important;border-radius:4px!important;font-family:'Barlow Semi Condensed',sans-serif!important;font-weight:800!important;font-size:17px!important;letter-spacing:.03em}
 .pg-gfoot{position:fixed;left:20px;bottom:10px;font-size:12.5px;font-weight:500;color:#8f9aa5;letter-spacing:.04em}
 @media (max-width:1100px){.pg-two,.pg-lib,.pg-eng2{grid-template-columns:1fr}.pg-tools{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:820px){#pgSide{width:64px;padding:16px 8px}.pg-ni span,.pg-sh,.pg-sfoot{display:none}body.pg-shell #main{margin-left:64px!important}.pg-hub,.pg-tabs b{display:none}body.pg-shell section[data-view="store"]:not([hidden]){grid-template-columns:repeat(2,1fr)}}
+@media (max-width:820px){#pgSide{width:64px;padding:16px 8px}.pg-ni span,.pg-sh,.pg-sfoot{display:none}body.pg-shell #main{margin-left:64px!important}.pg-hub,.pg-tabs b{display:none}#pgCards{grid-template-columns:repeat(2,1fr)}}
 `;
 { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700;800&display=swap'; document.head.appendChild(l); }
 const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 const go = () => { try { build(); } catch (e) { console.warn('shell', e); } document.documentElement.classList.remove('pg-pre'); };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
-window.__pgShell = { tick, render, decorateCards, route };
+window.__pgShell = { tick, render, decorateCards, route, receipt, fitStore };
