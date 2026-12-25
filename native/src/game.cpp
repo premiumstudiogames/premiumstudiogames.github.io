@@ -56,6 +56,7 @@ std::string keyCode(SDL_Scancode sc) {
 
 void applyMaterial(DrawItem& d, const Material& m) {
   d.color = m.color; d.emissive = m.emissive * m.emissiveIntensity; d.metal = m.metalness; d.rough = m.roughness; d.opacity = m.opacity;
+  d.shading = m.shadingId(); d.ssColor = m.subsurfaceColor; d.fuzz = m.fuzzColor; d.coat = m.clearCoat; d.coatRough = m.clearCoatRoughness;
   if (m.usesGraph()) {   // a node graph: its code, numbers and pictures; how it is drawn (blend mode, lit or not)
     auto c = m.compiled(); if (!c || !c->ok) return;
     d.mg = c; d.mgK = std::shared_ptr<const std::vector<glm::vec4>>(c, &c->k);
@@ -65,7 +66,7 @@ void applyMaterial(DrawItem& d, const Material& m) {
     return; }
   if (!m.hasMaps()) return;
   auto tx = [](const std::string& f, bool srgb) -> unsigned { const Texture* t = texture(f, srgb); return t ? t->id : 0; };
-  d.tex[0] = tx(m.baseMap, true); d.tex[1] = tx(m.roughnessMap, false); d.tex[2] = tx(m.metalMap, false); d.tex[3] = tx(m.normalMap, false); d.tex[4] = tx(m.aoMap, false); d.tex[5] = tx(m.emissiveMap, true);
+  d.tex[0] = tx(m.baseMap, true); d.tex[1] = tx(m.roughnessMap, false); d.tex[2] = tx(m.metalMap, false); d.tex[3] = tx(m.normalMap, false); d.tex[4] = tx(m.aoMap, false); d.tex[5] = tx(m.emissiveMap, true); d.heightTex = m.heightMap.empty() ? 0 : tx(m.heightMap, false); d.heightScale = m.heightScale;
   if (d.tex[5] && glm::length(d.emissive) < 1e-4f) d.emissive = glm::vec3(m.emissiveIntensity);   // an emissive picture with a black colour: the picture's own colours
   d.tiling = m.tiling; d.normalScale = m.normalStrength; d.aoStrength = m.aoStrength; d.worldUV = m.worldAligned; d.flipGreen = m.directXNormal;
   if (m.masked && d.tex[0]) d.cutoff = m.cutoff;
@@ -135,7 +136,7 @@ void addActorVisual(Frame& f, const Project& P, const Actor& a, const glm::mat4&
     f.draws.push_back(d);
   } else if (a.isLight()) {
     LightItem l; l.type = a.type == "DirectionalLight" ? 0 : a.type == "PointLight" ? 1 : 2; l.pos = pos; l.dir = fwd; l.color = a.light.color; l.intensity = a.light.intensity;
-    l.range = a.light.range; l.cosOuter = std::cos(glm::radians(glm::clamp(a.light.angle, 1.f, 89.f))); l.shadows = a.light.shadows; f.lights.push_back(l);
+    l.range = a.light.range; l.cosOuter = std::cos(glm::radians(glm::clamp(a.light.angle, 1.f, 89.f))); l.shadows = a.light.shadows; l.radius = a.light.sourceRadius; f.lights.push_back(l);
     if (editor) { icon("Sphere", a.type == "DirectionalLight" ? glm::vec3(1, 0.91f, 0.66f) : a.light.color, 0.3f);
       if (r && a.type != "PointLight") line(r->arrow(), rotOnly, glm::vec3(1, 0.85f, 0.4f), true); }
   } else if (a.type == "Landscape" && a.land) {

@@ -840,6 +840,14 @@ int main(int argc, char** argv) {
     CHECK(fromJson(j, q, &err) && toJson(q) == j, (std::string("round trip: ") + t).c_str());
   }
   { Project q; std::string err; CHECK(!fromJson("{not json", q, &err) && !err.empty(), "bad file gives an error"); }
+  { Project p = makeTemplate("Blank", "T"); Material m; m.name = "M_Car"; m.shading = "Clear Coat"; m.clearCoat = 0.7f; m.clearCoatRoughness = 0.2f; m.heightMap = "Textures/h.png"; m.heightScale = 0.06f; p.materials["M_Car"] = m;
+    Material s2; s2.name = "M_Skin"; s2.shading = "Subsurface"; s2.subsurfaceColor = {1, 0.2f, 0.1f}; p.materials["M_Skin"] = s2;
+    Actor l; l.type = "PointLight"; l.name = "Lamp"; l.light.sourceRadius = 0.4f; p.levels[0].second.actors.push_back(l);
+    std::string j = toJson(p), err; Project q; bool ok = fromJson(j, q, &err) && toJson(q) == j;
+    const Material& c = q.materials["M_Car"]; const Material& k = q.materials["M_Skin"]; float sr = 0; for (auto& a : q.levels[0].second.actors) if (a.name == "Lamp") sr = a.light.sourceRadius;
+    CHECK(ok && c.shadingId() == 2 && std::abs(c.clearCoat - 0.7f) < 1e-4f && c.heightMap == "Textures/h.png" && k.shadingId() == 1 && std::abs(k.subsurfaceColor.y - 0.2f) < 0.01f && std::abs(sr - 0.4f) < 1e-4f,
+      "shading models, height pictures and light source radius are saved and loaded");
+    DrawItem d; applyMaterial(d, c); CHECK(d.shading == 2 && std::abs(d.coat - 0.7f) < 1e-4f && std::abs(d.heightScale - 0.06f) < 1e-4f, "a clear coat material draws as clear coat"); }
 
   std::printf("script checks\n");
   CHECK(ScriptHost::check("function onUpdate(dt) { self.rotation.y += dt; }").empty(), "valid script compiles");

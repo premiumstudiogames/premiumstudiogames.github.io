@@ -251,7 +251,7 @@ static json actorJson(const Actor& a) {
   if (a.type == "Landscape" && a.land) j["landscape"] = a.land->toJson();
   if (a.type == "ParticleSystem") { j["particles"] = {{"system", a.particles.system}, {"autoActivate", a.particles.autoActivate}}; if (!a.particles.params.isDefault()) j["particles"]["params"] = a.particles.params.toJson(); }
   if (a.type == "ReflectionCapture") j["probe"] = {{"radius", a.probe.radius}, {"intensity", a.probe.intensity}};
-  if (a.isLight()) j["light"] = {{"color", colorHex(a.light.color)}, {"intensity", a.light.intensity}, {"range", a.light.range}, {"angle", a.light.angle}, {"shadows", a.light.shadows}};
+  if (a.isLight()) j["light"] = {{"color", colorHex(a.light.color)}, {"intensity", a.light.intensity}, {"range", a.light.range}, {"angle", a.light.angle}, {"shadows", a.light.shadows}}; if (a.isLight() && a.light.sourceRadius > 0) j["light"]["sourceRadius"] = a.light.sourceRadius;
   if (a.type == "TextRender") j["text"] = {{"value", a.text.value}, {"color", colorHex(a.text.color)}, {"size", a.text.size}};
   if (!a.script.empty()) j["script"] = a.script;
   return j;
@@ -280,7 +280,7 @@ static Actor actorFrom(const json& j) {
   if (j.contains("particles") && j["particles"].is_object()) { auto& q = j["particles"]; a.particles.system = get<std::string>(q, "system", a.particles.system); a.particles.autoActivate = get<bool>(q, "autoActivate", true);
     if (q.contains("params")) a.particles.params.fromJson(q["params"]); }
   if (j.contains("probe") && j["probe"].is_object()) { auto& q = j["probe"]; a.probe.radius = get<float>(q, "radius", 10.f); a.probe.intensity = get<float>(q, "intensity", 1.f); }
-  if (j.contains("light")) { auto& l = j["light"]; a.light.color = col(l, "color", a.light.color); a.light.intensity = get<float>(l, "intensity", a.light.intensity); a.light.range = get<float>(l, "range", a.light.range); a.light.angle = get<float>(l, "angle", a.light.angle); a.light.shadows = get<bool>(l, "shadows", true); }
+  if (j.contains("light")) { auto& l = j["light"]; a.light.color = col(l, "color", a.light.color); a.light.intensity = get<float>(l, "intensity", a.light.intensity); a.light.range = get<float>(l, "range", a.light.range); a.light.angle = get<float>(l, "angle", a.light.angle); a.light.shadows = get<bool>(l, "shadows", true); a.light.sourceRadius = std::clamp(get<float>(l, "sourceRadius", 0.f), 0.f, 50.f); }
   if (j.contains("text")) { auto& t = j["text"]; a.text.value = get<std::string>(t, "value", "Text"); a.text.color = col(t, "color", glm::vec3(1)); a.text.size = get<float>(t, "size", 0.6f); }
   return a;
 }
@@ -345,6 +345,8 @@ std::string toJson(const Project& p, int indent) {
     const std::pair<const char*, const std::string*> maps[6] = {{"baseMap", &m.baseMap}, {"normalMap", &m.normalMap}, {"roughnessMap", &m.roughnessMap}, {"metalMap", &m.metalMap}, {"aoMap", &m.aoMap}, {"emissiveMap", &m.emissiveMap}};
     for (auto& [k, v] : maps) if (!v->empty()) j[k] = *v;
     if (m.hasMaps()) { j["tiling"] = {m.tiling.x, m.tiling.y}; j["normalStrength"] = m.normalStrength; j["aoStrength"] = m.aoStrength; }
+    if (!m.heightMap.empty()) { j["heightMap"] = m.heightMap; j["heightScale"] = m.heightScale; }
+    if (m.shading != "Default Lit") { j["shading"] = m.shading; if (m.shading == "Subsurface" || m.shading == "Two Sided Foliage") j["subsurfaceColor"] = colorHex(m.subsurfaceColor); if (m.shading == "Cloth") j["fuzzColor"] = colorHex(m.fuzzColor); if (m.shading == "Clear Coat") { j["clearCoat"] = m.clearCoat; j["clearCoatRoughness"] = m.clearCoatRoughness; } }
     if (m.worldAligned) j["worldAligned"] = true; if (m.directXNormal) j["directXNormal"] = true; if (m.masked) { j["masked"] = true; j["cutoff"] = m.cutoff; }
     if (m.usesGraph()) { j["graph"] = m.graph; j["blend"] = m.blend; if (m.unlit) j["unlit"] = true; if (m.blend == "Masked") j["cutoff"] = m.cutoff; } }
   json scr = json::object(); for (auto& [id, s] : p.scripts) { scr[id] = {{"name", s.name}, {"code", s.code}}; if (s.blueprint()) scr[id]["blueprint"] = s.graph; }
@@ -371,6 +373,9 @@ bool fromJson(const std::string& text, Project& P, std::string* err) {
         if (m.contains("tiling") && m["tiling"].is_array() && m["tiling"].size() == 2 && m["tiling"][0].is_number() && m["tiling"][1].is_number()) x.tiling = {m["tiling"][0].get<float>(), m["tiling"][1].get<float>()};
         x.normalStrength = get<float>(m, "normalStrength", 1); x.aoStrength = get<float>(m, "aoStrength", 1); x.worldAligned = get<bool>(m, "worldAligned", false); x.directXNormal = get<bool>(m, "directXNormal", false);
         x.masked = get<bool>(m, "masked", false); x.cutoff = get<float>(m, "cutoff", 0.5f);
+        x.heightMap = get<std::string>(m, "heightMap", ""); x.heightScale = std::clamp(get<float>(m, "heightScale", 0.04f), 0.f, 0.3f);
+        x.shading = get<std::string>(m, "shading", "Default Lit"); x.subsurfaceColor = col(m, "subsurfaceColor", x.subsurfaceColor); x.fuzzColor = col(m, "fuzzColor", x.fuzzColor);
+        x.clearCoat = std::clamp(get<float>(m, "clearCoat", 1.f), 0.f, 1.f); x.clearCoatRoughness = std::clamp(get<float>(m, "clearCoatRoughness", 0.1f), 0.f, 1.f);
         if (m.contains("graph") && m["graph"].is_object()) { x.graph = MatGraph::fromJson(m["graph"]).toJson(); x.blend = get<std::string>(m, "blend", "Opaque"); x.unlit = get<bool>(m, "unlit", false); }
         p.materials[id] = x; }
       if (as.contains("vfx") && as["vfx"].is_object()) for (auto& [id, s] : as["vfx"].items()) p.vfx[id] = VfxSystem::fromJson(s, id);

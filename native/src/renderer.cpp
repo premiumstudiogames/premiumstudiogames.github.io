@@ -81,7 +81,7 @@ vec3 giLight(vec3 P, vec3 N, out float w){
   vec3 g = clamp(q, 0.0, 1.0) * (uGIN - 1.0) + 0.5; vec3 n2 = N * N; vec3 c = vec3(0.0);
   for(int a = 0; a < 3; a++){ vec3 t = vec3((g.x + float(a) * uGIN.x) / (3.0 * uGIN.x), g.y / uGIN.y, g.z / uGIN.z); c += n2[a] * (N[a] >= 0.0 ? texture(uGIPos, t).rgb : texture(uGINeg, t).rgb); }
   return c; }
-uniform int uNumLights; uniform int uLType[8]; uniform vec3 uLPos[8], uLDir[8], uLColor[8]; uniform float uLInt[8], uLRange[8], uLCos[8];
+uniform int uNumLights; uniform int uLType[8]; uniform vec3 uLPos[8], uLDir[8], uLColor[8]; uniform float uLInt[8], uLRange[8], uLCos[8], uLRad[8];
 uniform int uHasSun; uniform vec3 uSunDir, uSunColor; uniform float uSunInt; uniform sampler2DShadow uShadow;
 uniform float uFogFall, uFogBase, uFogSun;   // exponential height fog: how fast it thins with height (0 even), from where; the sun's glow in it
 // shadows of point and spot lights (like Unreal's): their depth in an atlas of 4 x 2 tiles; a spot light one tile, a point light six
@@ -89,16 +89,38 @@ uniform float uFogFall, uFogBase, uFogSun;   // exponential height fog: how fast
 uniform int uLSh[8]; uniform mat4 uLShM[8];
 uniform mat4 uCasc[4]; uniform vec4 uSplit; uniform vec4 uTexel; uniform vec3 uCamFwd, uFogLin; uniform int uCascades;
 uniform samplerCube uEnv; uniform int uHasEnv; uniform vec3 uEnvPos; uniform float uEnvRadius, uEnvInt, uEnvMips;   // a reflection capture around the surface
-const float PI = 3.14159265; float gAo = 1.0;   // ambient occlusion of the surface (maps), on the sky light only
+const float PI = 3.14159265; float gAo = 1.0; vec3 gNg = vec3(0.0);   // ambient occlusion of the surface (maps), on the sky light only
 // screen space reflections and bounced light, worked out before this pass for each pixel of the screen (opaque surfaces and water)
 uniform sampler2D uSSR, uSSGI; uniform int uHasSSR, uHasSSGI; uniform vec2 uScreen; uniform float uSSGIInt; float gWater = 0.0;
 float D_GGX(float NoH, float a){ float a2=a*a; float d=NoH*NoH*(a2-1.0)+1.0; return a2/(PI*d*d); }
 float V_Smith(float NoV, float NoL, float a){ float k=a*0.5; return 0.25/((NoV*(1.0-k)+k)*(NoL*(1.0-k)+k)); }
 vec3 F_Schlick(vec3 f0, float VoH){ return f0 + (1.0-f0)*pow(1.0-VoH,5.0); }
-vec3 brdf(vec3 N, vec3 V, vec3 L, vec3 base, float metal, float rough){
-  vec3 H = normalize(V+L); float NoL=max(dot(N,L),0.0), NoV=max(dot(N,V),1e-3), NoH=max(dot(N,H),0.0), VoH=max(dot(V,H),0.0);
-  float a = max(rough*rough, 0.002); vec3 f0 = mix(vec3(0.04), base, metal); vec3 F = F_Schlick(f0, VoH);
-  vec3 spec = D_GGX(NoH,a)*V_Smith(NoV,NoL,a)*F; vec3 diff = (1.0-F)*(1.0-metal)*base/PI; return (diff+spec)*NoL; }
+// shading models (like Unreal's): 0 Default Lit, 1 Subsurface (light through skin, wax, jade), 2 Clear Coat (car paint, lacquer:
+// a second shiny layer over the surface), 3 Cloth (soft sheen on velvet and fabric), 4 Two Sided Foliage (sunlight through leaves)
+int gShade = 0; vec3 gSS = vec3(0.0); float gCoat = 0.0, gCoatR = 0.1; vec3 gFuzz = vec3(0.0);
+// the split-sum environment BRDF (Karis' fit of Unreal's lookup table): how much of the light a smooth / rough surface reflects
+vec2 envAB(float NoV, float rough){ vec4 rr = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+  float a004 = min(rr.x * rr.x, exp2(-9.28 * NoV)) * rr.x + rr.y; return vec2(-1.04, 1.04) * a004 + rr.zw; }
+float D_Charlie(float NoH, float a){ float ia = 1.0 / max(a, 1e-3); float s2 = max(1.0 - NoH * NoH, 1e-4); return (2.0 + ia) * pow(s2, ia * 0.5) / (2.0 * PI); }   // cloth's sheen (Estevez & Kulla)
+float V_Kelemen(float VoH){ return 0.25 / max(VoH * VoH, 1e-3); }
+// light from one direction. widen: how much bigger the highlight gets from the light's size (Source Radius, Karis' sphere lights)
+vec3 brdfW(vec3 N, vec3 V, vec3 L, vec3 base, float metal, float rough, float widen){
+  vec3 H = normalize(V+L); float NoLr = dot(N,L), NoL=max(NoLr,0.0), NoV=max(dot(N,V),1e-3), NoH=max(dot(N,H),0.0), VoH=max(dot(V,H),0.0);
+  float a = max(rough*rough, 0.002), aw = clamp(a + widen, 0.002, 1.0), norm = (a / aw) * (a / aw); vec3 f0 = mix(vec3(0.04), base, metal); vec3 F = F_Schlick(f0, VoH);
+  vec2 AB = envAB(NoV, rough); vec3 ms = 1.0 + f0 * (1.0 / max(AB.x + AB.y, 0.05) - 1.0);   // the light rough metals lose between their micro bumps, given back (multiple scattering)
+  vec3 spec = D_GGX(NoH,aw)*V_Smith(NoV,NoL,aw)*F*norm*ms; vec3 diff = (1.0-F)*(1.0-metal)*base/PI;
+  vec3 res = (diff+spec)*NoL;
+  if(gShade == 3){ float sa = max(rough, 0.07); vec3 sheen = gFuzz * D_Charlie(NoH, sa) / (4.0 * (NoL + NoV - NoL * NoV) + 1e-3) * (1.0 - metal);   // cloth: the sheen, a little of the usual shine
+    res = (sheen + spec * 0.25) * NoL + (1.0-metal) * base / PI * clamp((NoLr + 0.5) / 2.25, 0.0, 1.0); }   // wrapped: soft cloth has no hard terminator
+  if(gShade == 1){   // subsurface: light wraps round the shadow side and passes through thin parts towards the eye
+    float wrap = clamp((NoLr + 0.5) / 2.25, 0.0, 1.0); float back = pow(clamp(dot(V, -L), 0.0, 1.0), 4.0);
+    res += gSS * (1.0 - metal) * ((wrap - NoL * 0.45) / PI + back * 0.35); }
+  if(gShade == 4) res += gSS * (1.0 - metal) * max(-NoLr, 0.0) / PI;   // two sided foliage: the light that comes through the leaf from behind
+  if(gShade == 2 && gCoat > 0.0){   // clear coat: its own sharp highlight on top, and it takes some light from the layer under it
+    float ac = max(gCoatR * gCoatR, 0.002); float Fc = (0.04 + 0.96 * pow(1.0 - VoH, 5.0)) * gCoat;
+    res = res * (1.0 - Fc) + vec3(D_GGX(NoH, clamp(ac + widen, 0.002, 1.0)) * V_Kelemen(VoH) * Fc * NoL); }
+  return res; }
+vec3 brdf(vec3 N, vec3 V, vec3 L, vec3 base, float metal, float rough){ return brdfW(N, V, L, base, metal, rough, 0.0); }
 // sun shadows: cascades (sharp near the camera, far ones cover 160 m) in a 2 x 2 atlas, soft edges (16 rotated taps,
 // each a hardware 2 x 2 comparison), moved off the surface along its normal so flat ground has no stripes
 const vec2 POIS[16] = vec2[](vec2(-0.94201624,-0.39906216), vec2(0.94558609,-0.76890725), vec2(-0.09418410,-0.92938870), vec2(0.34495938,0.29387760),
@@ -182,30 +204,42 @@ vec3 aces(vec3 c){ const mat3 I = mat3(vec3(0.59719,0.07600,0.02840), vec3(0.354
 vec3 srgb(vec3 c){ return mix(c*12.92, 1.055*pow(c, vec3(1.0/2.4))-0.055, step(vec3(0.0031308), c)); }
 vec3 lighting(vec3 N, vec3 P, vec3 base, float metal, float rough, float sh){
   vec3 V = normalize(uCam - P); vec3 col = vec3(0.0);
-  if(uHasSun==1){ col += brdf(N,V,normalize(-uSunDir),base,metal,rough) * uSunColor * uSunInt * sh * cloudShadowAt(P, normalize(-uSunDir)); }
+  if(uHasSun==1){ col += brdfW(N,V,normalize(-uSunDir),base,metal,rough,0.0047) * uSunColor * uSunInt * (gShade == 4 || gShade == 1 ? max(sh, 0.35 * step(0.0, -dot(N, normalize(-uSunDir)))) : sh) * cloudShadowAt(P, normalize(-uSunDir)); }
   for(int i=0;i<uNumLights;i++){ vec3 Lv = uLPos[i]-P; float d = length(Lv); vec3 L = Lv/max(d,1e-4);
     float att = 1.0/max(d*d,0.01); if(uLRange[i]>0.0){ float r = clamp(1.0-pow(d/uLRange[i],4.0),0.0,1.0); att *= r*r; }
     if(uLType[i]==2){ float c = dot(-L, normalize(uLDir[i])); att *= smoothstep(uLCos[i], mix(uLCos[i],1.0,0.3), c); }
     if(uLSh[i] >= 0 && att > 0.0) att *= localShadow(i, P, N, L, d);
-    col += brdf(N,V,L,base,metal,rough) * uLColor[i] * uLInt[i] * att; }
+    col += brdfW(N,V,L,base,metal,rough, uLRad[i] / max(2.0 * d, 1e-3)) * uLColor[i] * uLInt[i] * att; }
   vec3 hemi = mix(uGround, uSky, 0.5*N.y+0.5) * uAmbient * gAo;
   float giW = 0.0; if(uGI == 1){ vec3 g = giLight(P, N, giW) * uGIInt; hemi = mix(hemi, g * gAo, giW); }
   if(uHasSSGI == 1 && gWater == 0.0){ vec4 s = texture(uSSGI, gl_FragCoord.xy / uScreen); hemi = mix(hemi, hemi * (1.0 - s.a) + s.rgb * gAo, uSSGIInt); }   // rays that hit something take its light, the rest the probes' / sky's
   col += hemi * base * (1.0-metal) / PI;
+  if(gShade == 1 || gShade == 4) col += hemi * gSS * (1.0 - metal) * 0.25 / PI;   // the sky's light through the leaf / skin too
+  if(gShade == 3) col += hemi * gFuzz * (1.0 - metal) * 0.15 / PI;
   // sky reflection, so metals and glossy surfaces are not black without an environment map
   vec3 Rv = reflect(-V, N); vec3 env = mix(uGround, uSky, smoothstep(-0.3, 0.3, Rv.y)) * uAmbient;
   if(uGI == 1){ float w2; vec3 g = giLight(P, Rv, w2) * uGIInt / PI; env = mix(env, g, w2); }
   vec3 f0 = mix(vec3(0.04), base, metal); float NoV = max(dot(N,V), 0.0);
-  // the split-sum environment BRDF (Karis' fit of Unreal's lookup table), with the energy lost to single scattering given back (metals)
-  vec4 rr = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a004 = min(rr.x * rr.x, exp2(-9.28 * NoV)) * rr.x + rr.y;
-  vec2 AB = vec2(-1.04, 1.04) * a004 + rr.zw; vec3 fr = (f0 * AB.x + AB.y) * (1.0 + f0 * (1.0 / max(AB.x + AB.y, 0.05) - 1.0)); float k = 0.75 - rough * 0.25;   // the open sky: partly hidden by what is round
+  // the split-sum environment BRDF, with the energy lost to single scattering given back (metals)
+  vec2 AB = envAB(NoV, rough); vec3 fr = (f0 * AB.x + AB.y) * (1.0 + f0 * (1.0 / max(AB.x + AB.y, 0.05) - 1.0)); float k = 0.75 - rough * 0.25;   // the open sky: partly hidden by what is round
+  if(gShade == 3) fr = fr * 0.25 + gFuzz * (0.12 + 0.8 * pow(1.0 - NoV, 3.0)) * (1.0 - metal);   // cloth reflects its sheen colour, brightest at its edges (velvet)
   if(uHasEnv == 1){   // what the capture saw in that direction (parallax corrected on its sphere), blurrier for rough surfaces
     vec3 d = P - uEnvPos; float b = dot(d, Rv), c = dot(d, d) - uEnvRadius * uEnvRadius; float t = -b + sqrt(max(b * b - c, 0.0));
     vec3 cap = textureLod(uEnv, d + Rv * t, rough * uEnvMips).rgb; cap = mix(cap / 12.92, pow((cap + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), cap)) / max(uExposure, 1e-3) * uEnvInt;
     float w = 1.0 - smoothstep(uEnvRadius * 0.8, uEnvRadius, length(d)); env = mix(env, cap, w); k = mix(k, 1.0, w); }
   if(uHasSSR == 1){ vec4 r = texture(uSSR, gl_FragCoord.xy / uScreen); float a = gWater > 0.0 ? max(-r.a, 0.0) : max(r.a, 0.0);   // what is on screen, where the ray found it
     env = mix(env, r.rgb, a); k = mix(k, 1.0, a); }
-  col += env * fr * k * gAo;
+  // specular occlusion (Lagarde): creases and corners that block the sky also block its reflection, more for shiny surfaces
+  float so = clamp(pow(NoV + gAo, exp2(-16.0 * rough * rough - 1.0)) - 1.0 + gAo, 0.0, 1.0);
+  // horizon occlusion: a bump from the normal map can't reflect what is under the real surface
+  float hz = 1.0; if(dot(gNg, gNg) > 0.5){ vec3 Rn = reflect(-V, N); hz = clamp(1.0 + 1.1 * dot(Rn, gNg), 0.0, 1.0); hz *= hz; }
+  col += env * fr * k * so * hz;
+  if(gShade == 2 && gCoat > 0.0){ float Fc = (0.04 + 0.96 * pow(1.0 - NoV, 5.0)) * gCoat; vec3 cenv = mix(uGround, uSky, smoothstep(-0.3, 0.3, Rv.y)) * uAmbient;
+    if(uHasSSR == 1){ vec4 r = texture(uSSR, gl_FragCoord.xy / uScreen); cenv = mix(cenv, r.rgb, max(r.a, 0.0)); }
+    else if(uHasEnv == 1){ vec3 d = P - uEnvPos; float b = dot(d, Rv), c = dot(d, d) - uEnvRadius * uEnvRadius; float t = -b + sqrt(max(b * b - c, 0.0));
+      vec3 cap = textureLod(uEnv, d + Rv * t, gCoatR * uEnvMips).rgb; cap = mix(cap / 12.92, pow((cap + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), cap)) / max(uExposure, 1e-3) * uEnvInt;
+      float w = 1.0 - smoothstep(uEnvRadius * 0.8, uEnvRadius, length(d)); cenv = mix(cenv, cap, w); }
+    col = col * (1.0 - Fc) + cenv * Fc * so; }
   return col; }
 // the scene is in linear HDR light: the post pass tonemaps (ACES) and adds bloom and ambient occlusion.
 // Fog fades to the fog colour as it will look on screen (uFogLin is its value before the tonemapper), so it meets the sky.
@@ -225,6 +259,10 @@ in vec4 vCurC; in vec4 vPrevC; vec4 velOut(){ return vec4((vCurC.xy / vCurC.w - 
 uniform vec3 uColor, uEmissive; uniform float uMetal, uRough, uOpacity; uniform int uUnlit;
 uniform sampler2D uBaseTex, uRoughTex, uMetalTex, uNormTex, uAoTex, uEmisTex; uniform int uMaps, uVColor, uWorldUV, uFlipG;
 uniform vec2 uTiling; uniform float uNormalScale, uAoStr, uCutoff;
+uniform int uShadeM; uniform vec3 uSSCol, uFuzz; uniform float uCoat, uCoatRough, uHeight; uniform int uHasHeight;
+#ifdef PGE_POM
+uniform sampler2D uHeightTex;
+#endif
 uniform int uSplat; uniform sampler2D uL0, uL1, uL2, uL3; uniform vec3 uLCol[4]; uniform float uLTile[4], uLRough[4]; uniform int uLHas[4];
 )";
 static const char* LIT_FS_MAIN = R"(
@@ -238,6 +276,18 @@ void main(){
   vec3 Ng = normalize(vNor); if(!gl_FrontFacing) Ng = -Ng; vec3 N = Ng;
   vec2 uv = vUv * uTiling;
   if(uWorldUV == 1){ vec3 a = abs(Ng); uv = (a.x >= a.y && a.x >= a.z ? vec2(vPos.z * sign(Ng.x), -vPos.y) : a.y >= a.z ? vec2(vPos.x, vPos.z) : vec2(vPos.x * -sign(Ng.z), -vPos.y)) * uTiling; }
+  gNg = Ng; gShade = uShadeM; gSS = uSSCol; gCoat = uCoat; gCoatR = clamp(uCoatRough, 0.02, 1.0); gFuzz = uFuzz;
+#ifdef PGE_POM
+  if(uHasHeight == 1 && uHeight > 0.0){   // parallax occlusion mapping (like Unreal's): the surface looks deep — bricks stand out, cobbles have gaps
+    vec3 q0 = dFdx(vPos), q1 = dFdy(vPos); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 q1p = cross(q1, Ng), q0p = cross(Ng, q0);
+    vec3 T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float det = max(dot(T, T), dot(B, B));
+    if(det > 0.0){ float kk = inversesqrt(det); T *= kk; B *= kk; vec3 Vw = normalize(uCam - vPos); vec3 Vt = vec3(dot(Vw, T), dot(Vw, B), dot(Vw, Ng));
+      float dist = length(uCam - vPos), fade = 1.0 - smoothstep(18.0, 30.0, dist);
+      if(fade > 0.0 && Vt.z > 0.05){ float n = mix(28.0, 8.0, clamp(Vt.z, 0.0, 1.0)); float step1 = 1.0 / n; vec2 dUV = Vt.xy / Vt.z * uHeight * fade * step1;
+        vec2 dx = dFdx(uv), dy = dFdy(uv); float layer = 0.0; vec2 cuv = uv; float h = 1.0 - textureGrad(uHeightTex, cuv, dx, dy).r, ph = h;
+        for(int i = 0; i < 32; i++){ if(layer >= h || float(i) >= n) break; ph = h; cuv -= dUV; layer += step1; h = 1.0 - textureGrad(uHeightTex, cuv, dx, dy).r; }
+        float after = h - layer, before = ph - (layer - step1); float wgt = after / (after - before + 1e-5); uv = mix(cuv, cuv + dUV, wgt); } } }
+#endif
   vec4 base = vec4(uColor, uOpacity);
   if((uMaps & 1) != 0) base *= texture(uBaseTex, uv);
   if(uVColor == 1) base *= vCol;
@@ -512,26 +562,43 @@ void main(){
     float bw = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y); float zk = lz(texture(uDepth, uv).r);
     float w = (bw + 1e-3) / (1e-3 + abs(zk - z0) / max(z0, 1e-3) * 40.0); acc += textureLod(uFog, uv, 0.0) * w; wsum += w; }
   vec4 fg = acc / max(wsum, 1e-5); frag = vec4(c * fg.a + fg.rgb, 1.0); })";
-// ambient occlusion from the depth buffer: 12 samples in the half sphere over each pixel (view space), turned per pixel
+// ambient occlusion (GTAO, like Unreal's): for each pixel, in two slices of the screen round it, how high the surroundings rise
+// above it on either side (the horizons), and from them, exactly, how much of the sky's half sphere (cosine weighted) is still open
 static const char* SSAO_FS = R"(#version 330 core
-in vec2 vUv; out vec4 frag; uniform sampler2D uDepth; uniform mat4 uProj, uInvProj; uniform vec2 uTexel; uniform float uRadius;
+in vec2 vUv; out vec4 frag; uniform sampler2D uDepth; uniform mat4 uProj, uInvProj; uniform vec2 uTexel; uniform float uRadius; uniform float uNoiseT;
 vec3 vpos(vec2 uv){ float d = texture(uDepth, uv).r; vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
-const vec3 K[12] = vec3[](vec3(0.53,0.10,0.33), vec3(-0.31,0.47,0.25), vec3(0.11,-0.62,0.40), vec3(-0.44,-0.29,0.57), vec3(0.72,0.36,0.21), vec3(-0.15,0.18,0.86),
-  vec3(0.27,-0.21,0.77), vec3(-0.71,0.09,0.42), vec3(0.06,0.81,0.37), vec3(0.42,-0.58,0.65), vec3(-0.52,-0.71,0.31), vec3(0.33,0.42,0.71));
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+float facos(float x){ float a = abs(x); float r = (-0.156583 * a + 1.5707963) * sqrt(max(1.0 - a, 0.0)); return x >= 0.0 ? r : 3.14159265 - r; }
 void main(){
   vec2 uv0 = (floor(vUv / uTexel) + 0.5) * uTexel;   // on a full-size depth pixel, so its neighbours are really the next ones
   float d = texture(uDepth, uv0).r; if(d >= 1.0){ frag = vec4(1.0); return; }
   vec3 P = vpos(uv0);
   vec3 px = vpos(uv0 + vec2(uTexel.x, 0.0)) - P, nx = P - vpos(uv0 - vec2(uTexel.x, 0.0)), py = vpos(uv0 + vec2(0.0, uTexel.y)) - P, ny = P - vpos(uv0 - vec2(0.0, uTexel.y));
   vec3 N = normalize(cross(abs(px.z) < abs(nx.z) ? px : nx, abs(py.z) < abs(ny.z) ? py : ny)); if(dot(N, -P) < 0.0) N = -N;
-  float a = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-  vec3 r = vec3(cos(a), sin(a), 0.0); vec3 T = normalize(r - N * dot(r, N)); vec3 B = cross(N, T); mat3 TBN = mat3(T, B, N);
-  float rad = uRadius * clamp(-P.z / 4.0, 0.35, 1.0), occ = 0.0, bias = 0.03 + 0.008 * -P.z;   // depth gets coarse far away: a bigger margin there
-  for(int k = 0; k < 12; k++){ vec3 S = P + TBN * K[k] * rad * (0.3 + 0.7 * float(k) / 12.0);
-    vec4 c = uProj * vec4(S, 1.0); vec2 uv = c.xy / c.w * 0.5 + 0.5; if(uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
-    float z = vpos(uv).z; float range = smoothstep(0.0, 1.0, rad / max(abs(P.z - z), 1e-3));
-    occ += (z >= S.z + bias ? 1.0 : 0.0) * range; }
-  float ao = pow(clamp(1.0 - occ / 12.0, 0.0, 1.0), 1.4);
+  vec3 V = normalize(-P);
+  bool ortho = uProj[3][3] > 0.5;
+  float rad = uRadius * clamp(-P.z / 4.0, 0.35, 1.0) * 1.6;   // metres; a little wider far away (depth is coarser there)
+  vec2 rUV = ortho ? rad * vec2(uProj[0][0], uProj[1][1]) * 0.5 : rad / max(-P.z, 1e-3) * vec2(uProj[0][0], uProj[1][1]) * 0.5;
+  float minPx = 1.5 * max(uTexel.x, uTexel.y); if(max(rUV.x, rUV.y) < minPx * 2.0){ frag = vec4(1.0); return; }
+  float noise = ign(gl_FragCoord.xy + uNoiseT * 5.588), jit = fract(ign(gl_FragCoord.yx * 1.37 + uNoiseT * 3.17) + 0.5);
+  float falloff = rad * 0.6, fmul = -1.0 / max(rad - falloff, 1e-3), fadd = falloff / max(rad - falloff, 1e-3) + 1.0;
+  const int SLICES = 2, STEPS = 6; float vis = 0.0;
+  for(int s = 0; s < SLICES; s++){
+    float phi = (float(s) + noise) * 3.14159265 / float(SLICES); vec2 dir = vec2(cos(phi), sin(phi));
+    vec3 dirV = vec3(dir, 0.0); vec3 ortho3 = dirV - dot(dirV, V) * V; vec3 axis = normalize(cross(ortho3, V));
+    vec3 pN = N - axis * dot(N, axis); float pNL = length(pN); if(pNL < 1e-4) { vis += 1.0; continue; }
+    float sgn = sign(dot(ortho3, pN)); float cosN = clamp(dot(pN, V) / pNL, 0.0, 1.0); float n = sgn * facos(cosN);
+    float low0 = cos(n + 1.5707963), low1 = cos(n - 1.5707963); float h0c = low0, h1c = low1;
+    for(int k = 0; k < STEPS; k++){
+      float t = (float(k) + jit) / float(STEPS); t = t * t; vec2 o = dir * rUV * t; if(length(o / uTexel) < 1.0) o = normalize(dir) * uTexel * (1.0 + float(k));
+      vec2 ua = uv0 + o, ub = uv0 - o;
+      if(ua.x > 0.0 && ua.y > 0.0 && ua.x < 1.0 && ua.y < 1.0){ vec3 dA = vpos(ua) - P; float la = length(dA); float sa = dot(dA / max(la, 1e-5), V); float wa = clamp(la * fmul + fadd, 0.0, 1.0); h0c = max(h0c, mix(low0, sa, wa)); }
+      if(ub.x > 0.0 && ub.y > 0.0 && ub.x < 1.0 && ub.y < 1.0){ vec3 dB = vpos(ub) - P; float lb = length(dB); float sb = dot(dB / max(lb, 1e-5), V); float wb = clamp(lb * fmul + fadd, 0.0, 1.0); h1c = max(h1c, mix(low1, sb, wb)); } }
+    float h0 = -facos(h1c), h1 = facos(h0c);
+    h0 = n + clamp(h0 - n, -1.5707963, 1.5707963); h1 = n + clamp(h1 - n, -1.5707963, 1.5707963);
+    float sn = sin(n); float a0 = (cosN + 2.0 * h0 * sn - cos(2.0 * h0 - n)) * 0.25, a1 = (cosN + 2.0 * h1 * sn - cos(2.0 * h1 - n)) * 0.25;
+    vis += pNL * (a0 + a1); }
+  float ao = clamp(vis / float(SLICES), 0.0, 1.0); ao = pow(ao, 1.15);
   frag = vec4(mix(ao, 1.0, smoothstep(25.0, 50.0, -P.z))); })";
 static const char* AOBLUR_FS = R"(#version 330 core
 in vec2 vUv; out vec4 frag; uniform sampler2D uAo, uDepth; uniform mat4 uInvProj; uniform vec2 uTexel;
@@ -858,7 +925,8 @@ bool Renderer::init() {
   { const char* r = (const char*)glGetString(GL_RENDERER); std::string rn = r ? r : ""; for (auto& c : rn) c = (char)std::tolower((unsigned char)c);
     softwareGL_ = rn.find("llvmpipe") != std::string::npos || rn.find("softpipe") != std::string::npos || rn.find("swiftshader") != std::string::npos || rn.find("software") != std::string::npos || rn.find("gdi generic") != std::string::npos;
     if (softwareGL_) { quality.softShadows = false; quality.contactShadows = false; quality.volumetric = false; quality.atmoSky = false; quality.localShadows = false; } }
-  std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN, voxFs = std::string(VOX_FS_HEAD) + lightLib() + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + lightLib() + WAT_FS_MAIN;
+  std::string litFs = std::string(LIT_FS_HEAD) + lightLib() + LIT_FS_MAIN; if (g_fragUnits >= 22) litFs.insert(litFs.find('\n') + 1, "#define PGE_POM 1\n");   // parallax: a 22nd texture unit for the height picture
+  std::string voxFs = std::string(VOX_FS_HEAD) + lightLib() + VOX_FS_MAIN, watFs = std::string(VOX_FS_HEAD) + lightLib() + WAT_FS_MAIN;
   std::string litVs = std::string(SKIN_LIB) + LIT_VS_MAIN, depthVs = std::string(SKIN_LIB) + DEPTH_VS_MAIN;
   lit_ = compile(litVs.c_str(), litFs.c_str(), "lit"); vox_ = compile(VOX_VS, voxFs.c_str(), "voxels"); wat_ = compile(VOX_VS, watFs.c_str(), "water"); flat_ = compile(FLAT_VS, FLAT_FS, "flat"); depth_ = compile(depthVs.c_str(), DEPTH_FS, "depth"); vdepth_ = compile(VDEPTH_VS, VDEPTH_FS, "voxel depth"); idp_ = compile(depthVs.c_str(), ID_FS, "id");
   glGenTextures(1, &boneTex_); glBindTexture(GL_TEXTURE_2D, boneTex_); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -1354,10 +1422,10 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         if (!cs && softOk_) { glActiveTexture(GL_TEXTURE19); glBindTexture(GL_TEXTURE_2D, 0); }
         if (cs) { glActiveTexture(GL_TEXTURE19); glBindTexture(GL_TEXTURE_2D, P.preDepth); M4(p, "uCSVP", vp); glUniform2f(U(p, "uCSProj"), camJ.proj[2][2], camJ.proj[3][2]); glUniform1f(U(p, "uCSLen"), 0.45f); }
         glActiveTexture(GL_TEXTURE0); }
-      int n = 0, sun = 0; int types[8] = {0}; glm::vec3 pos[8], dir[8], col[8]; float in[8], rg[8], cs[8];
+      int n = 0, sun = 0; int types[8] = {0}; glm::vec3 pos[8], dir[8], col[8]; float in[8], rg[8], cs[8], rad[8];
       for (auto& l : f.lights) {
         if (l.type == 0 && !sun) { sun = 1; V3(p, "uSunDir", glm::normalize(l.dir)); V3(p, "uSunColor", lin(l.color) * (atmoOn ? atmoTrans : glm::vec3(1))); glUniform1f(U(p, "uSunInt"), l.intensity); continue; }
-        if (l.type == 0 || n >= 8) continue; types[n] = l.type; pos[n] = l.pos; dir[n] = l.dir; col[n] = lin(l.color); in[n] = l.intensity; rg[n] = l.range; cs[n] = l.cosOuter; n++;
+        if (l.type == 0 || n >= 8) continue; types[n] = l.type; pos[n] = l.pos; dir[n] = l.dir; col[n] = lin(l.color); in[n] = l.intensity; rg[n] = l.range; cs[n] = l.cosOuter; rad[n] = l.radius; n++;
       }
       glUniform1i(U(p, "uHasSun"), sun); glUniform1i(U(p, "uNumLights"), n);
       { int tl[8]; bool any = false; for (int i = 0; i < 8; i++) { tl[i] = i < n && !pre ? lshTile_[i] : -1; any |= tl[i] >= 0; }   // point / spot lights' shadows
@@ -1373,7 +1441,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       if (gi) { V3(p, "uGIMin", giMin_); V3(p, "uGIMax", giMax_); V3(p, "uGIN", glm::vec3(giN_)); glUniform1f(U(p, "uGIInt"), f.world.giIntensity);
         glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_3D, giTex_[0]); glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_3D, giTex_[1]); glActiveTexture(GL_TEXTURE0); }
       if (n) { glUniform1iv(U(p, "uLType"), n, types); glUniform3fv(U(p, "uLPos"), n, &pos[0].x); glUniform3fv(U(p, "uLDir"), n, &dir[0].x); glUniform3fv(U(p, "uLColor"), n, &col[0].x);
-        glUniform1fv(U(p, "uLInt"), n, in); glUniform1fv(U(p, "uLRange"), n, rg); glUniform1fv(U(p, "uLCos"), n, cs); }
+        glUniform1fv(U(p, "uLInt"), n, in); glUniform1fv(U(p, "uLRange"), n, rg); glUniform1fv(U(p, "uLCos"), n, cs); glUniform1fv(U(p, "uLRad"), n, rad); }
     };
     // a model's part: its matrix (and the one for its normals) and tint; chunks: none
     auto voxModel = [&](unsigned p, const VoxelDraw& v) {
@@ -1415,6 +1483,9 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
           glActiveTexture(GL_TEXTURE0); glUniform1iv(U(p, "uLHas"), 4, has); glUniform3fv(U(p, "uLCol"), 4, &lc[0].x); glUniform1fv(U(p, "uLTile"), 4, it.layerTile); glUniform1fv(U(p, "uLRough"), 4, it.layerRough); }
         glUniform1i(U(p, "uMaps"), maps); glUniform1i(U(p, "uVColor"), it.vcolor ? 1 : 0); glUniform1i(U(p, "uWorldUV"), it.worldUV ? 1 : 0); glUniform1i(U(p, "uFlipG"), it.flipGreen ? 1 : 0);
         glUniform2f(U(p, "uTiling"), it.tiling.x, it.tiling.y); glUniform1f(U(p, "uNormalScale"), it.normalScale); glUniform1f(U(p, "uAoStr"), it.aoStrength); glUniform1f(U(p, "uCutoff"), it.cutoff);
+        glUniform1i(U(p, "uShadeM"), it.shading); V3(p, "uSSCol", it.linear ? it.ssColor : lin(it.ssColor)); V3(p, "uFuzz", it.linear ? it.fuzz : lin(it.fuzz)); glUniform1f(U(p, "uCoat"), it.coat); glUniform1f(U(p, "uCoatRough"), it.coatRough);
+        { bool hh = it.heightTex && it.heightScale > 0 && !it.mg; glUniform1i(U(p, "uHasHeight"), hh ? 1 : 0); glUniform1f(U(p, "uHeight"), it.heightScale);
+          if (hh) { glActiveTexture(GL_TEXTURE21); glBindTexture(GL_TEXTURE_2D, it.heightTex); glUniform1i(U(p, "uHeightTex"), 21); glActiveTexture(GL_TEXTURE0); } }
         { const ProbeItem* best = nullptr; const Probe* bp = nullptr; glm::vec3 c(it.model[3]);   // the smallest capture around it (like Unreal)
           if (!capturing_) for (auto& pr : f.probes) { auto q = probes_.find(probeKey(pr)); if (q == probes_.end() || !q->second.ready) continue;
             if (glm::length(c - pr.pos) < pr.radius && (!best || pr.radius < best->radius)) { best = &pr; bp = &q->second; } }
@@ -1584,7 +1655,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     if (ao) {
       glBindFramebuffer(GL_FRAMEBUFFER, P.aoFbo[0]); glViewport(0, 0, hw, hh); glUseProgram(ssao_);
       glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, P.depthTex); glUniform1i(U(ssao_, "uDepth"), 0);
-      M4(ssao_, "uProj", camJ.proj); M4(ssao_, "uInvProj", glm::inverse(camJ.proj)); glUniform2f(U(ssao_, "uTexel"), 1.f / w, 1.f / h); glUniform1f(U(ssao_, "uRadius"), quality.aoRadius);
+      M4(ssao_, "uProj", camJ.proj); M4(ssao_, "uInvProj", glm::inverse(camJ.proj)); glUniform2f(U(ssao_, "uTexel"), 1.f / w, 1.f / h); glUniform1f(U(ssao_, "uRadius"), quality.aoRadius); glUniform1f(U(ssao_, "uNoiseT"), noiseT);
       glDrawArrays(GL_TRIANGLES, 0, 3);
       glBindFramebuffer(GL_FRAMEBUFFER, P.aoFbo[1]); glUseProgram(aoBlur_); glBindTexture(GL_TEXTURE_2D, P.aoTex[0]); glUniform1i(U(aoBlur_, "uAo"), 0);
       glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, P.depthTex); glUniform1i(U(aoBlur_, "uDepth"), 1); glActiveTexture(GL_TEXTURE0);

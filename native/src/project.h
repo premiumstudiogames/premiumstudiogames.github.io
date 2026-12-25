@@ -19,8 +19,12 @@ namespace pge {
 struct Material { std::string name = "M_Default"; glm::vec3 color{0.784f, 0.8f, 0.83f}; float metalness = 0, roughness = 0.6f; glm::vec3 emissive{0}; float emissiveIntensity = 1, opacity = 1;
   std::string baseMap, normalMap, roughnessMap, metalMap, aoMap, emissiveMap;
   glm::vec2 tiling{1}; float normalStrength = 1, aoStrength = 1, cutoff = 0.5f;
-  bool worldAligned = false, directXNormal = false, masked = false;   // world aligned: the pictures are laid on the world (1 tile = 1 m / tiling), not stretched with the mesh
-  bool hasMaps() const { return !baseMap.empty() || !normalMap.empty() || !roughnessMap.empty() || !metalMap.empty() || !aoMap.empty() || !emissiveMap.empty(); }
+  bool worldAligned = false, directXNormal = false, masked = false;
+  // Shading Model (like Unreal's): Default Lit, Subsurface, Clear Coat, Cloth, Two Sided Foliage, and their values
+  std::string shading = "Default Lit"; glm::vec3 subsurfaceColor{0.9f, 0.3f, 0.2f}, fuzzColor{0.9f, 0.9f, 0.9f}; float clearCoat = 1, clearCoatRoughness = 0.1f;
+  std::string heightMap; float heightScale = 0.04f;   // a height picture (white high): Parallax Occlusion Mapping makes the surface look deep   // world aligned: the pictures are laid on the world (1 tile = 1 m / tiling), not stretched with the mesh
+  bool hasMaps() const { return !baseMap.empty() || !normalMap.empty() || !roughnessMap.empty() || !metalMap.empty() || !aoMap.empty() || !emissiveMap.empty() || !heightMap.empty(); }
+  int shadingId() const { return shading == "Subsurface" ? 1 : shading == "Clear Coat" ? 2 : shading == "Cloth" ? 3 : shading == "Two Sided Foliage" ? 4 : 0; }
   // a node graph (matgraph.h, like Unreal's Material Editor): its Material Output decides the surface; the values above are what an
   // output pin with no wire keeps. blend: Opaque, Masked (cut out below cutoff: Opacity Mask), Translucent (Opacity), Additive (glows)
   nlohmann::json graph; std::string blend = "Opaque"; bool unlit = false;
@@ -29,7 +33,7 @@ struct Material { std::string name = "M_Default"; glm::vec3 color{0.784f, 0.8f, 
   std::shared_ptr<MgCompiled> compiled() const; };
 // a script: code, or a Blueprint (its graph is kept; code = what the graph compiled to, so it runs like any script)
 struct Script { std::string name, code; nlohmann::json graph; bool blueprint() const { return graph.is_object(); } };
-struct LightProps { glm::vec3 color{1}; float intensity = 1, range = 12, angle = 35; bool shadows = true; };
+struct LightProps { glm::vec3 color{1}; float intensity = 1, range = 12, angle = 35, sourceRadius = 0; bool shadows = true; };   // sourceRadius: the light's size (m): wider, softer highlights
 struct TextProps { std::string value = "Text"; glm::vec3 color{1}; float size = 0.6f; };
 struct PhysicsProps { bool simulate = false, collision = true; float mass = 1; bool replicates = false; };   // replicates: kept the same for every player of an online game (physics actors and cars always are)
 // a Particle System actor (Niagara System component): which system of the project, starts by itself, its User Parameters

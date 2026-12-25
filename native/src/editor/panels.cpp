@@ -473,6 +473,7 @@ void Editor::drawDetails() {
     rowLabel(a->type == "DirectionalLight" ? "Intensity (lux)" : "Intensity (cd)"); ch |= ImGui::DragFloat("##li", &a->light.intensity, a->type == "DirectionalLight" ? 0.02f : 0.5f, 0, 100000, "%.2f");
     if (a->type != "DirectionalLight") { rowLabel("Attenuation Radius"); ch |= ImGui::DragFloat("##lr", &a->light.range, 0.1f, 0.1f, 1000, "%.1f m"); }
     if (a->type == "SpotLight") { rowLabel("Outer Cone Angle"); ch |= ImGui::SliderFloat("##la", &a->light.angle, 1, 89, "%.0f deg"); }
+    if (a->type != "DirectionalLight") { rowLabel("Source Radius"); ch |= ImGui::DragFloat("##lsr", &a->light.sourceRadius, 0.01f, 0, 50, "%.2f m"); if (ImGui::IsItemHovered()) ImGui::SetTooltip("How big the light is (like Unreal's Source Radius): bigger lights give wider, softer highlights on shiny things."); }
     rowLabel("Cast Shadows"); ch |= ImGui::Checkbox("##ls", &a->light.shadows);
     if (a->type != "DirectionalLight" && a->light.shadows) { rowLabel(""); ImGui::TextDisabled("Up to 8 shadow sides at a time (a spot light 1, a point light 6), nearest first."); }
     ImGui::EndTable(); }
