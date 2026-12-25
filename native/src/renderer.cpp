@@ -81,7 +81,10 @@ vec3 giLight(vec3 P, vec3 N, out float w){
   vec3 g = clamp(q, 0.0, 1.0) * (uGIN - 1.0) + 0.5; vec3 n2 = N * N; vec3 c = vec3(0.0);
   for(int a = 0; a < 3; a++){ vec3 t = vec3((g.x + float(a) * uGIN.x) / (3.0 * uGIN.x), g.y / uGIN.y, g.z / uGIN.z); c += n2[a] * (N[a] >= 0.0 ? texture(uGIPos, t).rgb : texture(uGINeg, t).rgb); }
   return c; }
-uniform int uNumLights; uniform int uLType[8]; uniform vec3 uLPos[8], uLDir[8], uLColor[8]; uniform float uLInt[8], uLRange[8], uLCos[8], uLRad[8]; uniform vec3 uLRight[8]; uniform vec2 uLSize[8];   // rect lights: their width direction, half width / height
+uniform int uNumLights; uniform int uLType[8]; uniform vec3 uLPos[8], uLDir[8], uLColor[8]; uniform float uLInt[8], uLRange[8], uLCos[8], uLRad[8];
+#ifdef PGE_RECT
+uniform vec3 uLRight[8]; uniform vec2 uLSize[8];   // rect lights: their width direction, half width / height
+#endif
 uniform int uHasSun; uniform vec3 uSunDir, uSunColor; uniform float uSunInt; uniform sampler2DShadow uShadow;
 uniform float uFogFall, uFogBase, uFogSun;   // exponential height fog: how fast it thins with height (0 even), from where; the sun's glow in it
 // shadows of point and spot lights (like Unreal's): their depth in an atlas of 4 x 2 tiles; a spot light one tile, a point light six
