@@ -7,6 +7,9 @@
 import { SOON } from './soon.js';
 // a game's name: its engine goes in its details, not its name (a Premium Engine copy is told apart with "PE")
 const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\d+)?\s*$/i, ' PE').trim();
+// our games' covers (drawn from their store art, sharp at any screen scale)
+const COVER = { 'blockfall': 1, 'blockfall-pge': 1, 'last-recording': 1 };
+const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : '';
 const SOON_BY = Object.fromEntries(SOON.map(g => [g.id, g]));
 const SOON_ID = Object.fromEntries(SOON.map(g => [g.title.toUpperCase(), g.id]));
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -67,11 +70,13 @@ function build() {
     bar.innerHTML = `<div class="pg-chips">${['ALL', 'ACTION', 'HORROR', 'SANDBOX', 'STRATEGY', 'SIMULATION', 'UPCOMING'].map((c, i) => `<button type="button" class="pg-chip${i ? '' : ' on'}" data-f="${c}">${c}</button>`).join('')}</div>
       <label class="pg-search">${svg('search')}<input id="pgQ" type="search" placeholder="SEARCH STORE..." autocomplete="off"></label>`;
     store.prepend(bar); store.prepend(h);
-    const pc = document.createElement('div'); pc.id = 'pgCards'; store.appendChild(pc); for (const x of [$('#grid'), $('#soonSec')]) if (x) pc.appendChild(x);
+    const pc = document.createElement('div'); pc.id = 'pgCards'; store.appendChild(pc);
+    pc.insertAdjacentHTML('beforeend', '<section id="pgHero"></section><div id="pgFeatH" class="pg-head pg-feath"><h1>DEPLOYMENT OPERATIONS <i>// FEATURED GAMES</i></h1></div>');
+    for (const x of [$('#grid'), $('#soonSec')]) if (x) pc.appendChild(x); setTimeout(heroStart, 400);
     bar.querySelectorAll('.pg-chip').forEach(b => b.onclick = () => { bar.querySelectorAll('.pg-chip').forEach(x => x.classList.toggle('on', x === b)); FILTER = b.dataset.f; LIMIT = 100; const pc = $('#pgCards'); if (pc) pc.scrollTop = 0; storeFilter(); });
     bar.querySelector('#pgQ').oninput = e => { QUERY = e.target.value; const pc = $('#pgCards'); if (pc) pc.scrollTop = 0; storeFilter(); }; }
   addEventListener('hashchange', route); route(); setMode(MODE, false);
-  loadHundred(); wheelRows(); callsStart();
+  loadHundred(); wheelRows(); callsStart(); themeApply(); setInterval(() => { if (THEME === 'auto') themeApply(); }, 3600000);
   gateBuild(); setInterval(tick, 1200); tick();
   if (isApp) { loadInstalled(); setInterval(loadInstalled, 30000); try { P.onInstalledChanged(loadInstalled); } catch (e) {} try { P.engine.onChanged(() => { if (viewOf() === 'projects' || viewOf() === 'enghub') render(); }); } catch (e) {} }
   let moT = 0; const mo = new MutationObserver(() => { if (moT) return; moT = setTimeout(() => { moT = 0; decorateCards(); storeFilter(); if (LANG === 'ar') langApply(); }, 150); });
@@ -149,22 +154,27 @@ function decorateCards(force) {
     const id = idOf(c), st = isApp ? stateOf(id) : 'avail', sig = 'g' + st + i + priceText(c);
     if (c.dataset.pg === sig && !force && c.querySelector('.pg-cbar')) return; c.dataset.pg = sig;
     c.querySelectorAll('.pg-badge,.pg-cbar').forEach(x => x.remove()); const art = c.querySelector('.art'); if (!art) return;
+    if (coverOf(id) && !art.querySelector('.pg-sart')) art.insertAdjacentHTML('afterbegin', `<img class="pg-sart" src="${coverOf(id)}" alt="" decoding="async">`);
     const b = document.createElement('span'); b.className = 'pg-badge ' + (i === 0 ? 'studio' : st);
     b.innerHTML = i === 0 ? `<img src="img/brand/studio-icon.png" alt="">PREMIUM STUDIO` : st === 'inst' ? '<i></i>INSTALLED' : st === 'update' ? '<i></i>UPDATE' : '<i></i>AVAILABLE'; art.appendChild(b);
     const bar = document.createElement('div'); bar.className = 'pg-cbar'; bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(priceText(c))}</span>`; c.appendChild(bar); });
   soon.forEach(c => { if (c.querySelector('.pg-cbar')) return; const art = c.querySelector('.art'); if (!art) return;
     const sid = SOON_ID[((c.querySelector('.t') || {}).textContent || '').trim().toUpperCase()];
     if (sid) { art.insertAdjacentHTML('afterbegin', `<img class="pg-sart" src="img/soon/${sid}.jpg" alt="" loading="lazy" decoding="async">`); c.dataset.sid = sid; c.classList.add('pg-soonc'); c.onclick = () => { location.hash = 'pg-' + sid; }; }
-    const b = document.createElement('span'); b.className = 'pg-badge soon'; b.innerHTML = '<b class="pg-hg"></b>UPCOMING'; art.appendChild(b);
-    const when = c.querySelector('.ft .muted'); const bar = document.createElement('div'); bar.className = 'pg-cbar';
-    bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span>${esc(when ? qtr(when.textContent.trim()) : 'SOON')}</span>`; c.appendChild(bar); });
+    // outside: just «soon» where the price goes (the date is on the game's page)
+    const bar = document.createElement('div'); bar.className = 'pg-cbar';
+    bar.innerHTML = `<b>${esc(((c.querySelector('.t') || {}).textContent || '').toUpperCase())}</b><span class="pg-soont">SOON</span>`; c.appendChild(bar); });
 }
 const qtr = t => { const m = t.match(/الربع\s*(الأول|الاول|الثاني|الثالث|الرابع)\s*(\d{4})/); return m ? 'Q' + ({ 'الأول': 1, 'الاول': 1, 'الثاني': 2, 'الثالث': 3, 'الرابع': 4 }[m[1]]) + ' ' + m[2] : t.replace(/قريب[ًا]*/, 'SOON'); };
 // the store shows exactly four whole rows of games; the wheel moves it one row at a time (never half a row)
+// where the store's rows begin (each a stop for the wheel): the ad and its heading together are one stop, two rows tall
+function storeSnaps(pc) { const base = pc.getBoundingClientRect().top - pc.scrollTop, set = new Set([0]);
+  for (const c of pc.querySelectorAll('.card:not([hidden])')) set.add(Math.round(c.getBoundingClientRect().top - base));
+  return [...set].sort((a, b) => a - b); }
 function fitStore() { const pc = $('#pgCards'); if (!pc || viewOf() !== 'store' || document.body.classList.contains('pg-custom')) return;
   const mb = $('#pgMore'), bottom = mb && !mb.hidden ? 74 : 34, gap = 22, top = pc.getBoundingClientRect().top + scrollY;
   const row = Math.max(110, Math.floor((innerHeight - top - bottom - 3 * gap) / 4)); pc.style.setProperty('--pg-row', row + 'px'); pc.style.height = (row * 4 + gap * 3) + 'px'; pc.__row = row + gap;
-  pc.scrollTop = Math.round(pc.scrollTop / pc.__row) * pc.__row; }
+  const hero = $('#pgHero'), hh = $('#pgFeatH'); if (hero) { const show = FILTER === 'ALL' && !QUERY.trim(); hero.hidden = !show; if (hh) hh.hidden = !show; if (show) hero.style.height = Math.max(160, row * 2 + gap - ((hh && hh.offsetHeight) || 40) - gap) + 'px'; } }
 addEventListener('resize', () => fitStore());
 function storeFilter() {
   const q = QUERY.trim().toLowerCase(), f = FILTER;
@@ -182,7 +192,7 @@ const corner = '<span class="pg-corner">' + svg('expand') + '</span>';
 let OWNED = null;
 function games() { return $$('#grid .card').map(c => ({ id: idOf(c), name: pubName(((c.querySelector('.t') || {}).textContent || '').trim()), sub: ((c.querySelector('.body > .muted') || {}).textContent || '').trim(), card: c })).filter(g => g.id); }
 const ARTC = new Map();
-function artOf(card) { const a = card && card.querySelector('.art'); if (!a) return '<div class="pg-noart"></div>';
+function artOf(card) { const cid = card && idOf(card); if (coverOf(cid)) return `<img class="pg-art" src="${coverOf(cid)}" alt="">`; const a = card && card.querySelector('.art'); if (!a) return '<div class="pg-noart"></div>';
   const cv = a.querySelector('canvas'); if (cv) { try { const k = idOf(card); let u = ARTC.get(k); if (!u) { u = cv.toDataURL('image/png'); ARTC.set(k, u); } return `<img class="pg-art" src="${u}" alt="">`; } catch (e) {} }
   const im = a.querySelector('img:not([src*="brand/"])'); if (im) return `<img class="pg-art" src="${esc(im.src)}" alt="">`;
   const sv = a.querySelector('svg:not(.ic)'); if (sv) { const c = sv.cloneNode(true); c.setAttribute('class', 'pg-art'); c.setAttribute('preserveAspectRatio', 'xMidYMid slice'); return c.outerHTML; }
@@ -246,7 +256,7 @@ async function renderSettings(el) {
   const grp = t => `<div class="pg-grp">${t}</div>`, na = !isApp;
   let body = '';
   if (SETC === 'general') body = grp('APPLICATION STARTUP & BEHAVIOR') + row('RUN PREMIUM GEMS ON SYSTEM STARTUP', tg('startup', S.startup !== false, na)) + row('START IN CONSOLE MODE', tg('consoleBoot', !!S.consoleBoot, na), 'The PC boots straight into the console screen')
-    + row('LANGUAGE', `<div class="pg-dd"><button type="button" class="pg-sel pg-ddb" id="pgLang">${LANG === 'ar' ? 'العربية' : 'English'} <span class="pg-car">▾</span></button><div class="pg-ddm" hidden><button type="button" data-lang="ar"${LANG === 'ar' ? ' class="on"' : ''}>العربية</button><button type="button" data-lang="en"${LANG !== 'ar' ? ' class="on"' : ''}>English</button></div></div>`) + grp('NOTIFICATIONS & OVERLAY') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + row('GAME UPDATE ALERTS', '<span class="pg-sel">' + svg('bell') + 'IN THE BELL</span>');
+    + row('LANGUAGE', `<div class="pg-dd"><button type="button" class="pg-sel pg-ddb" id="pgLang">${LANG === 'ar' ? 'العربية' : 'English'} <span class="pg-car">▾</span></button><div class="pg-ddm" hidden><button type="button" data-lang="ar"${LANG === 'ar' ? ' class="on"' : ''}>العربية</button><button type="button" data-lang="en"${LANG !== 'ar' ? ' class="on"' : ''}>English</button></div></div>`) + row('THEME', `<div class="pg-dd"><button type="button" class="pg-sel pg-ddb" id="pgTheme">${{ auto: 'AUTO', none: 'DEFAULT', eid: 'EID', xmas: 'CHRISTMAS', color: 'COLOR PARTY' }[THEME] || 'AUTO'} <span class="pg-car">▾</span></button><div class="pg-ddm" hidden>${[['auto', 'AUTO'], ['none', 'DEFAULT'], ['eid', 'EID'], ['xmas', 'CHRISTMAS'], ['color', 'COLOR PARTY']].map(([k, l]) => `<button type="button" data-theme="${k}"${THEME === k ? ' class="on"' : ''}>${l}</button>`).join('')}</div></div>`, 'AUTO: Eid on its days, Christmas in late December') + grp('NOTIFICATIONS & OVERLAY') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + row('GAME UPDATE ALERTS', '<span class="pg-sel">' + svg('bell') + 'IN THE BELL</span>');
   if (SETC === 'video') body = grp('WINDOW') + row('FULL SCREEN', `<button type="button" class="pg-btnd" data-a="fs"${na ? ' disabled' : ''}>${svg('expand')}TOGGLE</button>`, 'F11 also switches it') + grp('GRAPHICS') + row('GAME GRAPHICS', '<span class="pg-sel">IN EACH GAME\'S OWN SETTINGS</span>');
   if (SETC === 'audio') body = grp('OUTPUT') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + grp('SQUAD COMMS') + row('VOICE ROOMS & FRIENDS', '<a class="pg-btnd" href="#friends">' + svg('community') + 'OPEN COMMUNITY</a>');
   if (SETC === 'input') body = grp('CONTROLLER') + row('USE THE CONTROLLER IN THE APP', tg('consolePad', S.consolePad !== false, na)) + row('BUTTON GLYPHS', ['auto', 'xbox', 'ps'].map(g => `<button type="button" class="pg-seg${(S.glyphs || 'auto') === g ? ' on' : ''}" data-gl="${g}"${na ? ' disabled' : ''}>${g.toUpperCase()}</button>`).join(''));
@@ -258,6 +268,8 @@ async function renderSettings(el) {
     <div class="pg-panel pg-setb"><h3>${cats.find(c => c[0] === SETC)[2]} <i>// SYSTEM & CLIENT PREFERENCES</i>${corner}</h3>${na ? '<div class="pg-note">THESE SETTINGS ARE IN THE PREMIUM GEMS APP. <a href="#download">GET THE APP</a></div>' : ''}${body}
       <div class="pg-pfoot"><span>ALL CHANGES ARE SAVED AUTOMATICALLY</span><span><button type="button" class="pg-btnd" id="pgReset">↺ RESET TO DEFAULT</button><button type="button" class="pg-btnw" id="pgApply">${svg('check')}APPLY & SAVE</button></span></div></div></div>`;
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { SETC = b.dataset.c; render(); });
+  const thb = el.querySelector('#pgTheme'); if (thb) { const m = thb.nextElementSibling; thb.onclick = e => { e.stopPropagation(); m.hidden = !m.hidden; }; document.addEventListener('click', () => { m.hidden = true; }, { once: true });
+    m.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { THEME = b.dataset.theme; LS.set('pg-theme', THEME); themeApply(); render(); }); }
   const lb = el.querySelector('#pgLang'); if (lb) { const m = lb.nextElementSibling; lb.onclick = e => { e.stopPropagation(); m.hidden = !m.hidden; }; document.addEventListener('click', () => { m.hidden = true; }, { once: true });
     m.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { LANG = b.dataset.lang; LS.set('pg-lang', LANG); drawSide(); render(); decorateCards(true); langApply(); }); }
   const save = async o => { if (!isApp) return; try { SETV = await P.setSettings(o); } catch (e) {} render(); };
@@ -339,6 +351,28 @@ async function renderEngHub(el) {
   act('[data-l]', 'l', v => P.engine.launch(v)); act('[data-f]', 'f', v => P.engine.showFolder(v)); act('[data-u]', 'u', v => confirm('UNINSTALL v' + v + '?') && P.engine.uninstall(v)); act('[data-i]', 'i', v => P.engine.install(v));
 }
 
+/* ------------------------------------------------------------------ the store's ad ------------------------------------------------------------------ */
+// the first thing in the store: our games, one after another (by itself, or with the arrows and dots), two rows tall
+let HI = 0, heroT = 0;
+function heroGames() { return games().filter(g => g.id); }
+function heroDraw() {
+  const el = $('#pgHero'); if (!el) return; const gs = heroGames(); if (!gs.length) return; HI = (HI + gs.length) % gs.length; const g = gs[HI];
+  const st = isApp ? stateOf(g.id) : 'web', price = priceText(g.card), free = price === 'FREE';
+  const img = coverOf(g.id) || ''; const art = img ? `<img class="pg-hart" src="${img}" alt="">` : artOf(g.card).replace('class="pg-art"', 'class="pg-hart"');
+  el.innerHTML = `${art}<div class="pg-hshade"></div>
+    <div class="pg-hdev"><img src="img/brand/studio-icon.png" alt=""><span><b>DEVELOPER: PREMIUM STUDIO</b> // OPERATIONAL FEATURE</span></div>
+    <span class="pg-pill ${st === 'update' ? 'a' : 'g'} big pg-hstate"><i></i>${st === 'inst' ? 'INSTALLED • READY TO PLAY' : st === 'update' ? 'UPDATE AVAILABLE' : free ? 'FREE • DEPLOY NOW' : 'AVAILABLE NOW'}</span>
+    <div class="pg-hbody"><h2>${esc(g.name.toUpperCase())}</h2><p class="pg-hsub">${esc(g.sub)} // ${free ? 'FREE TO PLAY' : esc(price)}</p>
+      <div class="pg-hacts"><button type="button" class="pg-btnw" data-h="go">${svg('play')}${st === 'inst' || st === 'update' ? 'PLAY GAME' : free ? 'PLAY FOR FREE' : 'BUY NOW'}</button><a class="pg-btnd" href="#${esc(g.id)}">${svg('settings')}VIEW DETAILS</a></div></div>
+    <div class="pg-hnav">${gs.map((x, i) => `<button type="button" class="pg-hdot${i === HI ? ' on' : ''}" data-i="${i}" aria-label="${esc(x.name)}"></button>`).join('')}<button type="button" class="pg-harr" data-d="-1">◀</button><button type="button" class="pg-harr" data-d="1">▶</button></div>`;
+  el.querySelector('[data-h="go"]').onclick = () => { if (isApp && (st === 'inst' || st === 'update')) libPlay({ id: g.id }); else location.hash = g.id; };
+  el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { HI = +b.dataset.i; heroDraw(); heroTimer(); });
+  el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { HI += +b.dataset.d; heroDraw(); heroTimer(); });
+  el.classList.remove('pg-hin'); void el.offsetWidth; el.classList.add('pg-hin'); setTimeout(langApply, 0);
+}
+function heroTimer() { clearInterval(heroT); heroT = setInterval(() => { if (viewOf() === 'store' && !document.hidden && !$('#pgHero:hover')) { HI++; heroDraw(); } }, 8000); }
+function heroStart() { let n = 0; const t = setInterval(() => { if (heroGames().length || ++n > 40) { clearInterval(t); heroDraw(); heroTimer(); fitStore(); } }, 250); }
+
 /* ------------------------------------------------------------------ a game's page ------------------------------------------------------------------ */
 // the store's game page in the design: back to the store and where you are, the banner with the studio and its state, about the
 // game, its features as tags, the requirements in two columns; on the right the editions (price, get / play), the wishlist, its specs
@@ -399,7 +433,7 @@ function buyButtons(gv, id, name) {
     }, true);
   });
 }
-function bannerArt(gv) { const cv = gv.querySelector('.banner canvas'); if (cv) { try { return cv.toDataURL('image/jpeg', .9); } catch (e) {} } const im = gv.querySelector('.banner img:not([src*="brand/"])'); return im ? im.src : ''; }
+function bannerArt(gv) { if (coverOf(viewOf())) return coverOf(viewOf()); const cv = gv.querySelector('.banner canvas'); if (cv) { try { return cv.toDataURL('image/jpeg', .9); } catch (e) {} } const im = gv.querySelector('.banner img:not([src*="brand/"])'); return im ? im.src : ''; }
 function receipt(o) {
   const old = $('#pgRcpt'); if (old) old.remove();
   const d = new Date(), w = document.createElement('div'); w.id = 'pgRcpt';
@@ -436,8 +470,8 @@ function loadHundred() { let n = 0; const t = setInterval(() => { const more = $
 // the mouse wheel moves a list one row at a time (the store's rows of games, the library's games, the projects), smoothly
 let wheelAnim = 0;
 function smoothTo(el, top) { cancelAnimationFrame(wheelAnim); const win = el === window, from = win ? scrollY : el.scrollTop, max = win ? document.documentElement.scrollHeight - innerHeight : el.scrollHeight - el.clientHeight;
-  top = Math.max(0, Math.min(max, top)); const t0 = performance.now(), d = 220; el.__pgTarget = top;
-  const step = now => { const k = Math.min(1, (now - t0) / d), e = 1 - Math.pow(1 - k, 3), y = from + (top - from) * e; if (win) scrollTo(0, y); else el.scrollTop = y; if (k < 1) wheelAnim = requestAnimationFrame(step); else el.__pgTarget = null; };
+  top = Math.max(0, Math.min(max, top)); const t0 = performance.now(), d = Math.min(620, 380 + Math.abs(top - from) * .25); el.__pgTarget = top;
+  const step = now => { const k = Math.min(1, (now - t0) / d), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, y = from + (top - from) * e; if (win) scrollTo(0, y); else el.scrollTop = y; if (k < 1) wheelAnim = requestAnimationFrame(step); else el.__pgTarget = null; };
   wheelAnim = requestAnimationFrame(step); }
 function wheelRows() {
   addEventListener('wheel', e => {
@@ -449,6 +483,7 @@ function wheelRows() {
     if (!el) return;
     e.preventDefault();
     const cur = el.__pgTarget != null ? el.__pgTarget : (el === window ? scrollY : el.scrollTop);
+    if (el.id === 'pgCards') { const pts = storeSnaps(el), dir = Math.sign(e.deltaY); let nx = dir > 0 ? pts.find(p => p > cur + 2) : [...pts].reverse().find(p => p < cur - 2); if (nx == null) nx = dir > 0 ? el.scrollHeight : 0; smoothTo(el, nx); return; }
     smoothTo(el, Math.round(cur / row) * row + Math.sign(e.deltaY) * row);
   }, { passive: false });
 }
@@ -506,7 +541,7 @@ const AR = {
   'Basic client settings, startup, language': 'إعدادات التطبيق الأساسية، التشغيل، اللغة', 'Resolution, window mode, graphics': 'النافذة والعرض والجرافيكس', 'Output, volume, squad comms': 'السماعات والصوت والمكالمات',
   'Controller, keybinds, overlays': 'اليد والأزرار', 'Bandwidth limits, install paths': 'سرعة التحميل ومكان التثبيت', 'Account, parental controls, data': 'الحساب والرقابة الأبوية والبيانات',
   '// SYSTEM & CLIENT PREFERENCES': '// تفضيلات النظام والتطبيق', 'APPLICATION STARTUP & BEHAVIOR': 'تشغيل التطبيق وسلوكه', 'RUN PREMIUM GEMS ON SYSTEM STARTUP': 'شغّل Premium Gems مع تشغيل الجهاز', 'START IN CONSOLE MODE': 'ابدأ بوضع الكونسول',
-  'The PC boots straight into the console screen': 'الجهاز يفتح على شاشة الكونسول مباشرة', 'LANGUAGE': 'اللغة', 'NOTIFICATIONS & OVERLAY': 'التنبيهات', 'INTERFACE SOUNDS': 'أصوات الواجهة', 'GAME UPDATE ALERTS': 'تنبيهات تحديث الألعاب', 'IN THE BELL': 'في الجرس',
+  'The PC boots straight into the console screen': 'الجهاز يفتح على شاشة الكونسول مباشرة', 'LANGUAGE': 'اللغة', 'THEME': 'الثيم', 'AUTO': 'تلقائي', 'DEFAULT': 'الافتراضي', 'EID': 'العيد', 'CHRISTMAS': 'الكريسمس', 'COLOR PARTY': 'حفلة الألوان', 'AUTO: Eid on its days, Christmas in late December': 'تلقائي: العيد في أيامه، والكريسمس آخر ديسمبر', '// EID MUBARAK FESTIVAL': '// مهرجان العيد', '// CHRISTMAS HOLIDAYS': '// أعياد الكريسمس', '// COLOR PARTY FESTIVAL': '// مهرجان الألوان', 'DEPLOYMENT OPERATIONS': 'الألعاب', '// FEATURED GAMES': '// ألعاب مميزة', '// OPERATIONAL FEATURE': '// إعلان', 'PLAY FOR FREE': 'العب مجانًا', 'BUY NOW': 'اشترِ الآن', 'VIEW DETAILS': 'التفاصيل', 'FREE • DEPLOY NOW': 'مجانية • العب الآن', 'AVAILABLE NOW': 'متاحة الآن', 'NOTIFICATIONS & OVERLAY': 'التنبيهات', 'INTERFACE SOUNDS': 'أصوات الواجهة', 'GAME UPDATE ALERTS': 'تنبيهات تحديث الألعاب', 'IN THE BELL': 'في الجرس',
   'WINDOW': 'النافذة', 'FULL SCREEN': 'ملء الشاشة', 'F11 also switches it': 'أو اضغط F11', 'TOGGLE': 'تبديل', 'GRAPHICS': 'الجرافيكس', 'GAME GRAPHICS': 'جرافيكس الألعاب', "IN EACH GAME'S OWN SETTINGS": 'من إعدادات كل لعبة',
   'OUTPUT': 'الصوت', 'SQUAD COMMS': 'المكالمات', 'VOICE ROOMS & FRIENDS': 'الغرف الصوتية والأصدقاء', 'OPEN COMMUNITY': 'افتح المجتمع', 'CONTROLLER': 'اليد', 'USE THE CONTROLLER IN THE APP': 'استخدم اليد في التطبيق', 'BUTTON GLYPHS': 'شكل الأزرار',
   'AUTO': 'تلقائي', 'XBOX': 'إكس بوكس', 'PS': 'بلايستيشن', 'DOWNLOADS & STORAGE MANAGEMENT': 'التحميلات والتخزين', 'LIMIT DOWNLOAD BANDWIDTH': 'حدّد سرعة التحميل', 'UNLIMITED': 'بدون حد', 'GAMES FOLDER': 'مجلد الألعاب', 'STORAGE AVAILABLE': 'المساحة المتوفرة',
@@ -549,6 +584,73 @@ function langApply() {
     }
   }
 }
+
+/* ------------------------------------------------------------------ themes ------------------------------------------------------------------ */
+// Seasonal looks for the whole app: Eid (gold lanterns, crescents, confetti), Christmas (lights, holly, snow) and Color Party
+// (neon paint). AUTO picks Eid on the days of Eid al-Fitr / al-Adha (Umm al-Qura calendar) and Christmas from 15 Dec to 5 Jan.
+let THEME = LS.get('pg-theme', 'auto');
+function themeNow() {
+  if (THEME !== 'auto') return THEME === 'none' ? '' : THEME;
+  const d = new Date(), m = d.getMonth() + 1, day = d.getDate();
+  try { const p = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric', day: 'numeric' }).formatToParts(d), hm = +p.find(x => x.type === 'month').value, hd = +p.find(x => x.type === 'day').value;
+    if ((hm === 10 && hd <= 3) || (hm === 12 && hd >= 9 && hd <= 13)) return 'eid'; } catch (e) {}
+  if ((m === 12 && day >= 15) || (m === 1 && day <= 5)) return 'xmas';
+  return '';
+}
+const TH = {
+  eid: { hub: 'EID CELEBRATION', sub: '// EID MUBARAK FESTIVAL', ban: '<span class="pg-tb-t">EID MUBARAK CELEBRATION //</span><span class="pg-tb-a">عيد مبارك سعيد</span>' },
+  xmas: { hub: 'CHRISTMAS EDITION', sub: '// CHRISTMAS HOLIDAYS', ban: '<span class="pg-tb-t">MERRY CHRISTMAS &amp; WINTER FESTIVAL //</span><span class="pg-tb-a">أعياد الشتاء</span>' },
+  color: { hub: 'COLOR PARTY THEME', sub: '// COLOR PARTY FESTIVAL', ban: '<span class="pg-tb-t">COLOR PARTY SPECIAL EVENT //</span><span class="pg-tb-a">حفلة الألوان</span>' } };
+const rnd = (a, b, R) => a + (b - a) * R();
+function seeded(n) { let x = n || 7; return () => (x = (x * 16807) % 2147483647) / 2147483647; }
+const SV = {
+  lantern: (w = 40) => `<svg class="pg-lan" viewBox="0 0 40 120" width="${w}" height="${w * 3}"><line x1="20" y1="0" x2="20" y2="34" stroke="#c9a04a" stroke-width="1.6"/><path d="M12 34h16l-3 8H15z" fill="#d8b25a"/>
+    <defs><radialGradient id="lg${w}"><stop offset="0" stop-color="#fff3c4"/><stop offset=".55" stop-color="#f6c75a"/><stop offset="1" stop-color="#9a6a1c"/></radialGradient></defs>
+    <path d="M14 42h12l7 14v24l-7 12H14l-7-12V56z" fill="url(#lg${w})" stroke="#d8b25a" stroke-width="2"/><path d="M14 42v50M26 42v50M7 56h26M7 80h26" stroke="#8a5f1a" stroke-width="1.4" opacity=".7"/>
+    <path d="M14 92h12l-2 6h-8z" fill="#d8b25a"/><path d="M20 98v10" stroke="#d8b25a" stroke-width="2"/><circle cx="20" cy="110" r="3" fill="#d8b25a"/></svg>`,
+  crescent: (s = 26, c = '#e9c46a') => `<svg viewBox="0 0 40 40" width="${s}" height="${s}"><path d="M26 4a16 16 0 1 0 10 28A13 13 0 1 1 26 4z" fill="${c}"/></svg>`,
+  star: (s = 14, c = '#e9c46a') => `<svg viewBox="0 0 20 20" width="${s}" height="${s}"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="${c}"/></svg>`,
+  firework: (s = 120, c = '#e9c46a') => { let l = ''; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, r0 = 10 + (i % 3) * 4, r1 = 44 + (i % 2) * 10; l += `<line x1="${60 + Math.cos(a) * r0}" y1="${60 + Math.sin(a) * r0}" x2="${60 + Math.cos(a) * r1}" y2="${60 + Math.sin(a) * r1}"/><circle cx="${60 + Math.cos(a) * (r1 + 4)}" cy="${60 + Math.sin(a) * (r1 + 4)}" r="1.6" fill="${c}"/>`; }
+    return `<svg class="pg-fw" viewBox="0 0 120 120" width="${s}" height="${s}"><g stroke="${c}" stroke-width="1.4" stroke-linecap="round" opacity=".85">${l}</g></svg>`; },
+  holly: (s = 70) => `<svg viewBox="0 0 70 50" width="${s}" height="${s * 50 / 70}"><path d="M35 26C24 10 8 12 2 18c8 0 10 6 6 10 6-2 12 4 8 8 8-4 16-2 19-10z" fill="#1f6b33" stroke="#0f3f1d" stroke-width="1.2"/><path d="M35 26c11-16 27-14 33-8-8 0-10 6-6 10-6-2-12 4-8 8-8-4-16-2-19-10z" fill="#24803c" stroke="#0f3f1d" stroke-width="1.2"/><circle cx="31" cy="27" r="5" fill="#d42a2a"/><circle cx="39" cy="28" r="5" fill="#e33b3b"/><circle cx="35" cy="21" r="5" fill="#c72222"/><circle cx="33" cy="19" r="1.4" fill="#fff" opacity=".7"/></svg>`,
+  lights: (w, n, seed) => { const R = seeded(seed); let b = '', path = `M0 6`; const cols = ['#ff3b3b', '#3bd16f', '#ffd23b', '#3b9bff', '#ff8a3b'];
+    for (let i = 0; i < n; i++) { const x0 = i * w / n, x1 = (i + 1) * w / n; path += ` Q${(x0 + x1) / 2} 22 ${x1} 6`; const bx = (x0 + x1) / 2, by = 14 + R() * 2, c = cols[i % cols.length];
+      b += `<g transform="translate(${bx} ${by})"><rect x="-2.5" y="-3" width="5" height="4" fill="#2a3a2a"/><ellipse cx="0" cy="6" rx="4" ry="6" fill="${c}"/><ellipse cx="0" cy="6" rx="9" ry="11" fill="${c}" opacity=".25"/></g>`; }
+    return `<svg class="pg-lights" viewBox="0 0 ${w} 34" width="${w}" height="34" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="#2b3b2b" stroke-width="2"/>${b}</svg>`; },
+  splash: (s, seed, cols) => { const R = seeded(seed), c = cols[Math.floor(R() * cols.length)]; let d = ''; const n = 14;
+    for (let i = 0; i <= n; i++) { const a = i / n * 6.283, r = 30 + R() * 16 + (i % 3 === 0 ? 12 : 0); d += (i ? 'L' : 'M') + (50 + Math.cos(a) * r).toFixed(1) + ' ' + (50 + Math.sin(a) * r).toFixed(1); }
+    let dots = ''; for (let i = 0; i < 9; i++) { const a = R() * 6.283, r = 50 + R() * 28; dots += `<circle cx="${(50 + Math.cos(a) * r).toFixed(1)}" cy="${(50 + Math.sin(a) * r).toFixed(1)}" r="${(1.5 + R() * 4).toFixed(1)}" fill="${c}"/>`; }
+    const drip = `<path d="M${46 + R() * 8} 80 q2 ${16 + R() * 20} 4 0z" fill="${c}"/>`;
+    return `<svg class="pg-spl" viewBox="-30 -30 160 160" width="${s}" height="${s}"><path d="${d}Z" fill="${c}" opacity=".92"/>${dots}${drip}</svg>`; } };
+function themeApply() {
+  const t = themeNow(), b = document.body; for (const k of Object.keys(TH)) b.classList.toggle('pg-th-' + k, k === t);
+  const hub = $('#pgTop .pg-hub'); if (hub) hub.innerHTML = t ? `<span>OPERATIONAL HUB</span><span>${TH[t].hub}</span>` : '<span>OPERATIONAL</span><span>HUB</span>';
+  const sh = $('.pg-storehead h1 i'); if (sh) sh.textContent = t ? TH[t].sub : '// STOREFRONT';
+  let ban = $('#pgTban'); if (!t) { if (ban) ban.remove(); } else { if (!ban) { ban = document.createElement('div'); ban.id = 'pgTban'; const tr = $('#pgTop .pg-tr'); if (tr) tr.before(ban); } ban.className = 'pg-tban-' + t; ban.innerHTML = themeBanner(t); }
+  let dc = $('#pgDeco'); if (!t) { if (dc) dc.remove(); return; } if (!dc) { dc = document.createElement('div'); dc.id = 'pgDeco'; document.body.appendChild(dc); }
+  dc.className = 'pg-deco-' + t; dc.innerHTML = themeDeco(t);
+}
+function themeBanner(t) {
+  if (t === 'eid') return `<i class="pg-tl l1">${SV.lantern(30)}</i><i class="pg-tc">${SV.crescent(30)}</i><span class="pg-tbx">${SV.star(18)}<b>${TH.eid.ban}</b></span><i class="pg-tc">${SV.crescent(30)}</i><i class="pg-tl l2">${SV.lantern(30)}</i>`;
+  if (t === 'xmas') return `<i class="pg-th1">${SV.holly(54)}</i><span class="pg-tbx">${TH.xmas.ban}</span><i class="pg-th2">${SV.holly(54)}</i>`;
+  return `<i class="pg-ts1">${SV.splash(120, 3, ['#ff2d95', '#18d6ff', '#ffe600', '#7cff3a', '#a64dff'])}</i><span class="pg-tbx">${TH.color.ban}</span><i class="pg-ts2">${SV.splash(120, 9, ['#ff2d95', '#18d6ff', '#ffe600', '#7cff3a', '#a64dff'])}</i>`;
+}
+function themeDeco(t) {
+  const R = seeded(t.length * 31), W = innerWidth, H = innerHeight;
+  if (t === 'eid') { let h = `<i class="pg-d" style="left:178px;top:76px">${SV.lantern(26)}</i><i class="pg-d" style="left:150px;top:68px;transform:scale(.8)">${SV.lantern(26)}</i>`;
+    h += `<i class="pg-d" style="right:120px;top:80px">${SV.firework(150)}</i><i class="pg-d" style="right:520px;top:60px;opacity:.6">${SV.firework(90)}</i><i class="pg-d" style="left:236px;top:${H * .38}px;opacity:.55">${SV.firework(110)}</i>`;
+    for (let i = 0; i < 46; i++) { const x = rnd(230, W - 20, R), y = rnd(70, H - 20, R), c = R() < .5 ? '#e9c46a' : '#2fb36a'; h += `<i class="pg-cf" style="left:${x}px;top:${y}px;background:${c};transform:rotate(${rnd(0, 180, R)}deg);animation-delay:${rnd(0, 6, R).toFixed(1)}s"></i>`; }
+    for (let i = 0; i < 14; i++) h += `<i class="pg-d pg-tw" style="left:${rnd(230, W, R)}px;top:${rnd(70, H * .4, R)}px;animation-delay:${rnd(0, 3, R).toFixed(1)}s">${SV.star(rnd(8, 14, R))}</i>`;
+    return h; }
+  if (t === 'xmas') { let h = `<i class="pg-d pg-lt1">${SV.lights(220, 9, 4)}</i><i class="pg-d pg-lt2" style="width:${W - 220}px">${SV.lights(Math.max(400, W - 220), Math.round((W - 220) / 64), 8)}</i>`;
+    h += `<i class="pg-d" style="left:-8px;top:118px">${SV.holly(64)}</i><i class="pg-d" style="right:-6px;top:118px;transform:scaleX(-1)">${SV.holly(64)}</i>`;
+    for (let i = 0; i < 60; i++) h += `<i class="pg-sn" style="left:${rnd(0, W, R)}px;animation-duration:${rnd(9, 20, R).toFixed(1)}s;animation-delay:-${rnd(0, 20, R).toFixed(1)}s;width:${rnd(2, 5, R).toFixed(1)}px;height:${rnd(2, 5, R).toFixed(1)}px;opacity:${rnd(.3, .8, R).toFixed(2)}"></i>`;
+    return h; }
+  const cols = ['#ff2d95', '#18d6ff', '#ffe600', '#7cff3a', '#a64dff', '#ff7a18']; let h = '';
+  for (const [x, y, sz, sd] of [[W - 160, 120, 220, 2], [178, 170, 120, 5], [W * .52, 150, 70, 7], [W - 60, H - 120, 200, 11], [230, H - 140, 170, 13], [W * .45, H - 40, 120, 17]]) h += `<i class="pg-d" style="left:${x - sz / 2}px;top:${y - sz / 2}px">${SV.splash(sz, sd, cols)}</i>`;
+  return h;
+}
+addEventListener('resize', () => { if (themeNow()) { const dc = $('#pgDeco'); if (dc) dc.innerHTML = themeDeco(themeNow()); } });
 
 /* ------------------------------------------------------------------ signing in ------------------------------------------------------------------ */
 // the store's sign-in box, in the design: pick an account (the ones signed in here before), a guest, or a new account; then sign in
@@ -626,7 +728,7 @@ function gateBuild() {
 }
 
 const CSS = `
-body.pg-shell{--gr:#3fd46a;--am:#f2b33d;--rd:#e0443a;background:#07090c!important;color:#e9edf1;font-family:'Barlow Semi Condensed','Barlow',system-ui,sans-serif}
+body.pg-shell{--gr:#3fd46a;--am:#f2b33d;--rd:#e0443a;background:#07090c!important;color:#e9edf1;font-family:'Saira Stencil One','Readex Pro',system-ui,sans-serif}
 body.pg-shell header.top,body.pg-shell footer.foot,body.pg-shell #hero,body.pg-shell #pgDock{display:none!important}
 .pg-shell .ic{width:22px;height:22px;flex:0 0 auto}
 #pgTop,#pgSide,#pgView,.pg-gtop,.pg-pick,.pg-gfoot{direction:ltr}
@@ -668,7 +770,10 @@ body.pg-shell section[data-view="store"]>*:not(.pg-head):not(.pg-storebar):not(#
 body.pg-shell #soonSec>.sec-h,body.pg-shell #soonSec .soonchips{display:none!important}
 body.pg-shell section[data-view="store"]:not([hidden]){display:block!important;padding-bottom:0!important}
 #pgCards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;direction:ltr;align-content:start;overflow-y:auto;overscroll-behavior:contain;--pg-row:200px}
-#pgCards .card{height:var(--pg-row)}#pgCards .card .art{aspect-ratio:auto!important;height:calc(var(--pg-row) - 52px)!important;flex:none}.pg-soonc{cursor:pointer}
+#pgCards .card{height:var(--pg-row)}body.pg-shell #pgCards .card .art{aspect-ratio:auto!important;height:calc(var(--pg-row) - 52px)!important;flex:none;overflow:hidden}
+body.pg-shell #pgCards .card .art>canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover}
+/* the game art is drawn for the screen's sharpness (bigger than its box on a scaled screen): it always fills its box, never just a corner of it */
+body.pg-shell #gameView .banner>canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover;display:block}.pg-soonc{cursor:pointer}.pg-soont{color:#f2b33d!important}
 body.pg-shell section[data-view="store"]>.pg-storebar{margin-bottom:22px}
 body.pg-shell #grid,body.pg-shell #soonSec,body.pg-shell .soongrid{display:contents!important}
 body.pg-shell .soongrid .art svg text{display:none}.pg-sart{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover;z-index:1}.pg-hg{display:inline-block;width:14px;height:15px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2b33d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9'/%3E%3C/svg%3E")}
@@ -756,7 +861,7 @@ body.pg-shell #gameView p,body.pg-shell #gameView li,body.pg-shell #gameView dd,
 body.pg-shell #gameView>.banner{grid-column:1;grid-row:2;height:clamp(260px,27vw,400px);border:1.5px solid #333d48;border-radius:10px;margin:0}
 body.pg-shell #gameView>.banner .shade{background:linear-gradient(90deg,rgba(6,9,12,.85),rgba(6,9,12,.2) 55%,rgba(6,9,12,0))!important}
 body.pg-shell #gameView>.banner .cap{left:34px!important;right:auto!important;bottom:28px!important;text-align:left!important;direction:ltr}
-body.pg-shell #gameView .banner .eyebrow{display:none}body.pg-shell #gameView .gtitle{font-family:'Barlow Semi Condensed',sans-serif!important;font-weight:800!important;font-size:clamp(40px,4.4vw,66px)!important;letter-spacing:.01em;color:#fff;margin:0}
+body.pg-shell #gameView .banner .eyebrow{display:none}body.pg-shell #gameView .gtitle{font-family:'Saira Stencil One',sans-serif!important;font-weight:800!important;font-size:clamp(40px,4.4vw,66px)!important;letter-spacing:.01em;color:#fff;margin:0}
 body.pg-shell #gameView .gtitle.ar{font-family:'Readex Pro','Reem Kufi',sans-serif!important}body.pg-shell #gameView .banner .muted{font-size:19px;color:#d9dfe4;margin-top:4px}
 .pg-gstudio{position:absolute;top:22px;left:22px;display:flex;align-items:center;gap:14px;padding:10px 16px;border:1.5px solid #59636e;border-radius:7px;background:rgba(9,13,17,.78);z-index:2}.pg-gstudio img{height:38px}
 .pg-gstudio b{display:block;font-size:20px;font-weight:600;color:#fff;letter-spacing:.02em}.pg-gstudio small{display:block;font-size:13.5px;color:#c4ccd3;letter-spacing:.03em}
@@ -765,7 +870,7 @@ body.pg-shell #gameView>.gp{display:contents!important}
 body.pg-shell #gameView .about{grid-column:1;grid-row:3;display:flex;flex-direction:column;gap:26px;direction:ltr}
 body.pg-shell #gameView .about p{max-width:none!important;font-size:16.5px;line-height:1.65;color:#d7dde2;margin:0 0 6px;font-family:'Readex Pro',system-ui,sans-serif}
 body.pg-shell #gameView .sec-h{display:flex;align-items:center;gap:10px;margin:0 0 12px!important;border:0}body.pg-shell #gameView .sec-h h2{display:none}
-body.pg-shell #gameView .sec-h small{font-size:21px;font-weight:600;color:#fff;letter-spacing:.02em;opacity:1;font-family:'Barlow Semi Condensed',sans-serif}
+body.pg-shell #gameView .sec-h small{font-size:21px;font-weight:600;color:#fff;letter-spacing:.02em;opacity:1;font-family:'Saira Stencil One',sans-serif}
 body.pg-shell #gameView .sec-h small::before{content:'';display:inline-block;width:18px;height:18px;margin-right:10px;vertical-align:-3px;border:1.5px solid #b9c2ca;border-radius:50%;box-shadow:inset 0 0 0 4px #07090c,inset 0 0 0 8px #b9c2ca}
 body.pg-shell #gameView ul.feat{display:flex;flex-direction:row!important;flex-wrap:wrap;gap:12px;list-style:none;padding:0;margin:0}
 body.pg-shell #gameView ul.feat li{width:auto!important;flex:0 0 auto;display:block!important;border:1.5px solid #3a4550;border-radius:5px;padding:5px 12px;background:#12171d;font-size:15px;color:#dfe5ea;font-family:'Readex Pro',system-ui,sans-serif}body.pg-shell #gameView ul.feat li::before{display:none}
@@ -779,7 +884,7 @@ body.pg-shell #gameView .eds::before{content:'';position:absolute;left:-1.5px;to
 .pg-deph{text-align:center;font-size:21px;font-weight:500;color:#c3cbd2;letter-spacing:.03em}
 body.pg-shell #gameView .ed{background:#10151b;border:1.5px solid #2d363f;border-radius:8px;padding:16px;gap:10px;direction:ltr;text-align:center}
 body.pg-shell #gameView .ed .h{display:flex;flex-direction:column;align-items:center;gap:2px}body.pg-shell #gameView .ed .n{font-size:17px;font-weight:600;color:#cfd6dc;unicode-bidi:plaintext}
-body.pg-shell #gameView .ed .price{font-size:44px!important;font-weight:800;color:#fff;font-family:'Barlow Semi Condensed',sans-serif;line-height:1.05}body.pg-shell #gameView .ed .d{color:#9fa9b3;font-size:14px;unicode-bidi:plaintext}
+body.pg-shell #gameView .ed .price{font-size:44px!important;font-weight:800;color:#fff;font-family:'Saira Stencil One',sans-serif;line-height:1.05}body.pg-shell #gameView .ed .d{color:#9fa9b3;font-size:14px;unicode-bidi:plaintext}
 body.pg-shell #gameView .ed.gold{border-color:#6a5420}
 body.pg-shell #gameView .ed .btn{height:50px;border-radius:6px!important;background:#f3f5f7!important;color:#0c1015!important;border:1.5px solid #fff!important;font-weight:700;font-size:16px}
 body.pg-shell #gameView .ed .btn:not(.buy){background:#161c23!important;color:#f1f4f6!important;border-color:#3e4853!important}
@@ -802,7 +907,7 @@ body.pg-shell #soonMore{position:fixed!important;left:-9999px!important;opacity:
 .pg-dd{position:relative}.pg-ddb{cursor:pointer;min-width:150px;justify-content:space-between;font-family:inherit}.pg-car{color:#9aa5af}
 .pg-ddm{position:absolute;right:0;top:calc(100% + 6px);min-width:150px;background:#11161c;border:1.5px solid #3b4550;border-radius:6px;overflow:hidden;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .pg-ddm button{display:block;width:100%;text-align:left;padding:10px 14px;background:none;border:0;color:#e5e9ed;font-family:inherit;font-size:15px;cursor:pointer}.pg-ddm button:hover{background:#1b222b}.pg-ddm button.on{color:var(--gr)}
-html.pg-ar #pgTop,html.pg-ar #pgSide,html.pg-ar .pg-head,html.pg-ar .pg-bar,html.pg-ar .pg-cbar{font-family:'Readex Pro','Barlow Semi Condensed',sans-serif}
+html.pg-ar #pgTop,html.pg-ar #pgSide,html.pg-ar .pg-head,html.pg-ar .pg-bar,html.pg-ar .pg-cbar{font-family:'Saira Stencil One','Readex Pro',sans-serif}
 .pg-eng2>.pg-panel{display:flex;flex-direction:column;overflow:auto}.pg-eng2>.pg-einst>*{flex:none}.pg-eng2 .pg-plist{flex:1;min-height:0;max-height:none}
 /* a friend's call */
 #pgCall{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:9999;width:min(520px,92vw);display:flex;align-items:center;gap:18px;padding:18px 20px;border-radius:14px;background:linear-gradient(#141a21,#0b0f13);border:1.5px solid #3fd46a;box-shadow:0 18px 60px rgba(0,0,0,.7),0 0 0 5px rgba(63,212,106,.12);color:#e9edf1;direction:ltr;animation:pgCallIn .35s ease-out}
@@ -816,7 +921,7 @@ html.pg-ar #pgTop,html.pg-ar #pgSide,html.pg-ar .pg-head,html.pg-ar .pg-bar,html
 .pg-opm{position:absolute;left:0;width:260px;bottom:calc(100% + 8px);background:#11161c;border:1.5px solid #3b4550;border-radius:8px;padding:6px;z-index:60;box-shadow:0 14px 40px rgba(0,0,0,.6);animation:pgIn .15s ease-out}
 .pg-opm>*{display:flex;align-items:center;gap:12px;width:100%;white-space:nowrap;padding:10px 10px;border:0;background:none;border-radius:5px;color:#e6eaee;text-decoration:none;font-family:inherit;font-size:14px;font-weight:600;letter-spacing:.03em;cursor:pointer;text-align:left}
 .pg-opm>*:hover{background:#1b222b}.pg-opm .ic{width:18px;height:18px;color:#b9c2ca}.pg-opm [data-op="switch"]{color:#fff}
-.pg-e1{font-size:.62em;vertical-align:super;margin-left:2px;color:#f2b33d}
+.pg-e1{font-size:1em;vertical-align:baseline;margin-left:5px;color:#fff;font-weight:inherit}
 #pgRcpt{position:fixed;inset:0;z-index:9998;background:rgba(3,5,8,.72);display:grid;place-items:center;direction:ltr;animation:pgIn .2s ease-out}
 .pg-rc{width:min(520px,92vw);background:linear-gradient(#141a21,#0d1116);border:1.5px solid #3fd46a;border-radius:12px;padding:22px 24px;box-shadow:0 20px 70px rgba(0,0,0,.7)}
 .pg-rch{display:flex;align-items:center;gap:14px;margin-bottom:16px}.pg-rch>.ic{width:42px;height:42px;padding:8px;border-radius:50%;background:#2fb456;color:#fff}.pg-rch b{display:block;font-size:22px;font-weight:700;letter-spacing:.02em}.pg-rch small{color:#9aa5af;font-size:14px;font-family:'Readex Pro',sans-serif}
@@ -833,6 +938,63 @@ html.pg-ar #pgTop,html.pg-ar #pgSide,html.pg-ar .pg-head,html.pg-ar .pg-bar,html
 .pg-ssoon{font-size:48px;font-weight:800;color:#f2b33d;font-family:'Readex Pro',sans-serif}.pg-sdep small{color:#9fa9b3;font-size:15px;font-family:'Readex Pro',sans-serif}.pg-sdep .pg-btnw{margin:6px 0 0}
 .pg-accs .pg-acc{position:relative}.pg-acc .pg-arm{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:#2a323b;color:#cfd6dc;font-size:13px;cursor:pointer;display:none;line-height:24px}.pg-acc:hover .pg-arm{display:block}.pg-acc .pg-arm:hover{background:#e0443a;color:#fff}
 .pg-acc.busy{opacity:.6;pointer-events:none}.pg-acclim{font-size:13px;color:#9aa5af;margin:-18px 0 22px;letter-spacing:.04em}
+/* letters */
+body.pg-shell :is(#pgTop,#pgSide,#pgView,#gameView,section[data-view="store"],#gate .pg-pick,#gate .pg-gtop,#pgCall,#pgRcpt,#pgMore,.pg-gfoot) *{font-synthesis:none}
+body.pg-shell :is(.pg-cat small,.pg-tool small,.pg-row small,.pg-pi p,.pg-box p,.pg-kv,.pg-lt small,.pg-stats small,.pg-req,.pg-lic,.pg-rcm,.pg-ddm button,.pg-sub i,.pg-search input,.pg-acc small,.pg-gfoot,.pg-cid,.pg-hr,.pg-dev span,.pg-gstudio small,.pg-coords,.pg-empty,.pg-pfoot,.pg-ct span){font-family:'Saira','Readex Pro',sans-serif!important}
+#pgHero{grid-column:1/-1;position:relative;container-type:size;border:1.5px solid #333d48;border-radius:10px;overflow:hidden;background:#0c1014}#pgHero[hidden],#pgFeatH[hidden]{display:none!important}
+.pg-hart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pg-hshade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,9,12,.94),rgba(6,9,12,.7) 38%,rgba(6,9,12,.05) 70%)}
+#pgHero.pg-hin .pg-hart{animation:pgHz 8.5s ease-out both}#pgHero.pg-hin .pg-hbody,#pgHero.pg-hin .pg-hdev{animation:pgHt .7s cubic-bezier(.2,.8,.2,1) both}@keyframes pgHz{from{transform:scale(1.06)}}@keyframes pgHt{from{opacity:0;transform:translateX(-18px)}}
+.pg-hdev{position:absolute;left:26px;top:22px;display:flex;align-items:center;gap:10px;padding:7px 14px;border:1.5px solid #3e4853;border-radius:6px;background:rgba(10,14,18,.72);font-size:14px;color:#aab4bd;letter-spacing:.03em}.pg-hdev img{height:22px}.pg-hdev b{color:#fff;font-weight:400}
+.pg-hstate{position:absolute;right:24px;top:22px;background:rgba(9,13,17,.78)!important}
+.pg-hbody{position:absolute;left:28px;bottom:24px;right:40%}.pg-hbody h2{margin:0;font-size:min(4.2vw,72px,21cqh);line-height:1;font-weight:400;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.5)}
+.pg-hsub{text-align:left;margin:min(8px,2cqh) 0 min(18px,5cqh);font-size:min(1.3vw,20px,7cqh);color:#c8d0d7;letter-spacing:.02em;unicode-bidi:plaintext}
+.pg-hacts{display:flex;gap:14px}.pg-hacts .pg-btnw,.pg-hacts .pg-btnd{height:min(50px,17cqh);font-size:min(18px,7cqh);padding:0 24px}
+@container (max-height:250px){.pg-hdev{display:none}.pg-hbody{bottom:18px}}
+.pg-hnav{position:absolute;right:24px;bottom:22px;display:flex;align-items:center;gap:8px}.pg-hdot{width:12px;height:12px;border-radius:50%;border:1.5px solid #c9d1d9;background:none;cursor:pointer;padding:0}.pg-hdot.on{background:#fff}
+.pg-harr{width:40px;height:36px;border:1.5px solid #3e4853;border-radius:6px;background:rgba(14,18,23,.85);color:#e6eaee;cursor:pointer;margin-left:6px;font-size:13px}.pg-harr:hover{border-color:#8a949e}
+.pg-feath{grid-column:1/-1;margin:0!important;padding:4px 0 10px!important}.pg-feath h1{font-size:19px!important}
+body.pg-shell #pgCards #grid .card .art,body.pg-shell #pgCards .soongrid .card .art{aspect-ratio:auto!important;height:calc(var(--pg-row) - 52px)!important;flex:none;overflow:hidden}
+/* themes */
+#pgDeco{position:fixed;inset:0;pointer-events:none;z-index:46;overflow:hidden}#pgDeco .pg-d{position:absolute;display:block}
+#pgTban{position:relative;flex:1;height:100%;display:flex;align-items:center;justify-content:center;gap:14px;min-width:0;-webkit-app-region:drag;overflow:visible}
+#pgTban i{display:block;font-style:normal;line-height:0}.pg-tbx{display:flex;align-items:center;gap:12px;white-space:nowrap}.pg-tbx b{display:flex;flex-direction:column;align-items:center;line-height:1.05;font-weight:400}
+.pg-tb-t{font-size:22px;letter-spacing:.02em}.pg-tb-a{font-family:'Readex Pro',sans-serif;font-size:19px;font-weight:600}
+.pg-cf{position:absolute;width:6px;height:12px;border-radius:1px;opacity:.85;animation:pgCf 6s ease-in-out infinite}@keyframes pgCf{50%{transform:translateY(8px) rotate(200deg)}}
+.pg-tw{animation:pgTw 2.4s ease-in-out infinite}@keyframes pgTw{50%{opacity:.25;transform:scale(.7)}}
+.pg-fw{animation:pgFw 4s ease-out infinite}@keyframes pgFw{0%{opacity:0;transform:scale(.4)}20%{opacity:1}70%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.05)}}
+/* eid: gold and teal, lanterns and crescents */
+body.pg-th-eid{background:radial-gradient(1200px 500px at 70% 0,#0f2a2a,transparent),#07100f!important}
+body.pg-th-eid #pgTop{background:linear-gradient(90deg,#0a1414,#0d2322 55%,#0a1414);border-bottom:1.5px solid #8a6a2a}
+body.pg-th-eid #pgSide{background:linear-gradient(#0f2422,#0b1716 40%,#0a1212);border-right:1.5px solid #5a4a22}
+body.pg-th-eid .pg-tabs button.on{background:linear-gradient(#2c2614,#191508);border:1.5px solid #c9a04a;box-shadow:inset 0 0 24px rgba(233,196,106,.25)}body.pg-th-eid .pg-tabs button.on::after{background:#e9c46a}
+body.pg-th-eid .pg-ni.on,body.pg-th-eid .pg-op{border-color:#e9c46a;background:linear-gradient(90deg,rgba(233,196,106,.18),rgba(233,196,106,.04));box-shadow:0 0 18px rgba(233,196,106,.18)}
+body.pg-th-eid #pgCards .card,body.pg-th-eid .pg-panel,body.pg-th-eid .pg-li,body.pg-th-eid .pg-proj{border-color:#6a5a2c!important}body.pg-th-eid #pgCards .card:hover{border-color:#e9c46a!important}
+body.pg-th-eid .pg-chip.on{border-color:#e9c46a;background:rgba(233,196,106,.14)}
+#pgTban.pg-tban-eid{color:#e9c46a;text-shadow:0 0 14px rgba(233,196,106,.35);background:radial-gradient(closest-side,rgba(233,196,106,.12),transparent)}
+#pgTban.pg-tban-eid .pg-tl{align-self:flex-start;filter:drop-shadow(0 0 10px rgba(255,210,110,.7));animation:pgSw 3.5s ease-in-out infinite;transform-origin:top center}#pgTban.pg-tban-eid .l2{animation-delay:-1.7s}
+@keyframes pgSw{50%{transform:rotate(4deg)}}body.pg-th-eid #pgDeco .pg-lan{filter:drop-shadow(0 0 8px rgba(255,210,110,.6));animation:pgSw 3.8s ease-in-out infinite;transform-origin:top center}
+body.pg-th-eid .pg-brand{position:relative}body.pg-th-eid .pg-brand::after{content:'';position:absolute;left:30px;top:-2px;width:22px;height:22px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M26 4a16 16 0 1 0 10 28A13 13 0 1 1 26 4z' fill='%23e9c46a'/%3E%3C/svg%3E")}
+/* christmas: red, lights, holly, snow */
+body.pg-th-xmas{background:radial-gradient(1000px 420px at 60% 0,#1a1d26,transparent),#080a0e!important}
+body.pg-th-xmas #pgTop{border-bottom:1.5px solid #3a2a2a}
+body.pg-th-xmas .pg-tabs button.on{background:linear-gradient(#7a1a1a,#4a0e0e);border:1.5px solid #e6e9ee;box-shadow:inset 0 0 14px rgba(255,255,255,.25)}body.pg-th-xmas .pg-tabs button.on::after{background:#fff}
+body.pg-th-xmas .pg-ni.on{border-color:#f2f4f7;background:linear-gradient(90deg,#8c1d1d,#5a1010);box-shadow:inset 0 0 12px rgba(255,255,255,.3),0 0 14px rgba(200,30,30,.35)}
+body.pg-th-xmas .pg-chip.on{border-color:#e33b3b;background:rgba(227,59,59,.14)}
+#pgTban.pg-tban-xmas .pg-tbx{background:linear-gradient(#c42a2a,#8e1616);color:#fff;padding:8px 30px;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.25);position:relative}
+#pgTban.pg-tban-xmas .pg-tbx b{flex-direction:row;gap:10px;align-items:baseline}#pgTban.pg-tban-xmas .pg-tb-t{font-size:19px}#pgTban.pg-tban-xmas .pg-tb-a{font-size:17px}
+#pgTban.pg-tban-xmas .pg-th1{margin-right:-26px;z-index:1}#pgTban.pg-tban-xmas .pg-th2{margin-left:-26px;z-index:1;transform:scaleX(-1)}
+.pg-lt1{left:0;top:62px}.pg-lt2{left:220px;top:62px}.pg-lights ellipse{animation:pgBl 1.8s ease-in-out infinite}.pg-lights g:nth-child(2n) ellipse{animation-delay:-.9s}@keyframes pgBl{50%{opacity:.45}}
+.pg-sn{position:absolute;top:-10px;border-radius:50%;background:#fff;animation:pgSn linear infinite}@keyframes pgSn{to{transform:translate(30px,105vh)}}
+/* color party: neon paint */
+body.pg-th-color #pgCards .card{border:2px solid transparent!important;background:linear-gradient(#121820,#121820) padding-box,linear-gradient(135deg,#ff2d95,#ffe600,#18d6ff,#a64dff,#7cff3a) border-box!important}
+body.pg-th-color .pg-tabs button.on{border:2px solid transparent;background:linear-gradient(#141a21,#141a21) padding-box,linear-gradient(135deg,#7cff3a,#18d6ff,#a64dff,#ff2d95,#ffe600) border-box;box-shadow:0 0 18px rgba(166,77,255,.35)}
+body.pg-th-color .pg-ni.on{border:2px solid transparent;background:linear-gradient(#10151b,#10151b) padding-box,linear-gradient(90deg,#ffe600,#ff2d95,#a64dff,#18d6ff) border-box;box-shadow:0 0 16px rgba(255,45,149,.3)}
+body.pg-th-color .pg-chip.on{border-color:#ffe600}
+#pgTban.pg-tban-color .pg-tbx{background:#161a2a;border:1.5px solid #ff2d95;border-radius:10px;padding:8px 22px;box-shadow:0 0 20px rgba(255,45,149,.45),0 0 40px rgba(24,214,255,.25)}
+#pgTban.pg-tban-color .pg-tbx b{flex-direction:row;gap:10px;align-items:baseline}#pgTban.pg-tban-color .pg-tb-t{font-size:19px}#pgTban.pg-tban-color .pg-tb-a{font-size:17px}
+#pgTban.pg-tban-color .pg-ts1{margin-right:-70px;opacity:.9}#pgTban.pg-tban-color .pg-ts2{margin-left:-70px;opacity:.9;transform:rotate(140deg)}
+body.pg-th-color #pgDeco .pg-spl{opacity:.75;filter:saturate(1.2)}
+@media (max-width:1400px){#pgTban .pg-tb-a{display:none}}@media (max-width:1150px){#pgTban{display:none}}
 /* sign in */
 body.pg-shell:has(#gate:not([hidden])) :is(#pgTop,#pgSide){display:none!important}
 body.pg-shell #gate{padding:0!important;background:radial-gradient(circle at 50% 40%,#151a20,#07090c 75%)!important;overflow:auto}body.pg-shell #gate:not([hidden]){display:block!important}
@@ -852,13 +1014,16 @@ body.pg-shell #gate{padding:0!important;background:radial-gradient(circle at 50%
 body.pg-shell .pg-cred #gbox{position:static!important;transform:none!important;width:auto!important;max-width:none!important;margin:0!important;border:0!important;background:none!important;box-shadow:none!important;padding:16px 18px!important}
 body.pg-shell .pg-cred #gbox>.brand,body.pg-shell .pg-cred #gbox>h1,body.pg-shell .pg-cred #gbox>p{display:none}
 body.pg-shell .pg-cred #gbox input:not([type="checkbox"]){background:#0c1014!important;border:1.5px solid #3a434d!important;border-radius:4px!important;color:#e9edf1!important}
-body.pg-shell .pg-cred #gbox .btn.buy{background:#f3f5f7!important;color:#0c1015!important;border:1.5px solid #fff!important;border-radius:4px!important;font-family:'Barlow Semi Condensed',sans-serif!important;font-weight:800!important;font-size:17px!important;letter-spacing:.03em}
+body.pg-shell .pg-cred #gbox .btn.buy{background:#f3f5f7!important;color:#0c1015!important;border:1.5px solid #fff!important;border-radius:4px!important;font-family:'Saira Stencil One',sans-serif!important;font-weight:400!important;font-size:17px!important;letter-spacing:.03em}
 .pg-gfoot{position:fixed;left:20px;bottom:10px;font-size:12.5px;font-weight:500;color:#8f9aa5;letter-spacing:.04em}
 @media (max-width:1100px){.pg-two,.pg-lib,.pg-eng2{grid-template-columns:1fr}.pg-tools{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:820px){#pgSide{width:64px;padding:16px 8px}.pg-ni span,.pg-sh,.pg-sfoot{display:none}body.pg-shell #main{margin-left:64px!important}.pg-hub,.pg-tabs b{display:none}#pgCards{grid-template-columns:repeat(2,1fr)}}
 `;
-{ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700;800&display=swap'; document.head.appendChild(l); }
-const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-const go = () => { try { build(); } catch (e) { console.warn('shell', e); } document.documentElement.classList.remove('pg-pre'); };
+// the app's letters: Saira Stencil One (the letters of the logos) for titles and labels, Saira for small reading text
+const FONTS = `@font-face{font-family:'Saira Stencil One';src:url(fonts/saira-stencil-one.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Saira';src:url(fonts/saira-400.woff2) format('woff2');font-weight:400;font-display:swap}@font-face{font-family:'Saira';src:url(fonts/saira-500.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Saira';src:url(fonts/saira-600.woff2) format('woff2');font-weight:600;font-display:swap}@font-face{font-family:'Saira';src:url(fonts/saira-700.woff2) format('woff2');font-weight:700;font-display:swap}`;
+const st = document.createElement('style'); st.textContent = FONTS + CSS; document.head.appendChild(st);
+const go = () => { try { build(); } catch (e) { console.warn('shell', e); } document.documentElement.classList.remove('pg-pre'); const ld = document.getElementById('pgLoad'); if (ld) { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); } };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 window.__pgShell = { tick, render, decorateCards, route, receipt, fitStore };
