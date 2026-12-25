@@ -451,6 +451,12 @@ void Editor::drawMaterialSimple(Material& m) {
     rowL("Emissive Color"); ch |= ImGui::ColorEdit3("##em", &m.emissive.x);
     rowL("Emissive Strength"); ch |= ImGui::DragFloat("##ei", &m.emissiveIntensity, 0.05f, 0, 100);
     rowL("Opacity"); ch |= ImGui::SliderFloat("##op", &m.opacity, 0, 1);
+    rowL("Shading Model"); { static const char* SM[] = {"Default Lit", "Subsurface", "Clear Coat", "Cloth", "Two Sided Foliage"}; int cur = m.shadingId();
+      if (ImGui::Combo("##sm", &cur, SM, 5)) { m.shading = SM[cur]; ch = true; }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("How light behaves on it (like Unreal's Shading Model):\nSubsurface: light goes into it and glows through (skin, wax, jade, ice)\nClear Coat: a shiny layer on top (car paint, lacquered wood, carbon)\nCloth: a soft sheen (velvet, cotton, wool)\nTwo Sided Foliage: sunlight through leaves and grass"); }
+    if (m.shading == "Subsurface" || m.shading == "Two Sided Foliage") { rowL("Subsurface Color"); ch |= ImGui::ColorEdit3("##ssc", &m.subsurfaceColor.x); }
+    if (m.shading == "Clear Coat") { rowL("Clear Coat"); ch |= ImGui::SliderFloat("##cc", &m.clearCoat, 0, 1); rowL("Clear Coat Roughness"); ch |= ImGui::SliderFloat("##ccr", &m.clearCoatRoughness, 0, 1); }
+    if (m.shading == "Cloth") { rowL("Fuzz Color"); ch |= ImGui::ColorEdit3("##fz", &m.fuzzColor.x); }
     ImGui::EndTable(); }
   ImGui::EndGroup();
   // pictures: each one multiplies its value above (roughness reads green, metal blue, occlusion red: a packed ORM picture fits all three)
@@ -461,12 +467,14 @@ void Editor::drawMaterialSimple(Material& m) {
     if (slot("Roughness", m.roughnessMap, false, "Rough (white) or shiny (black): the green channel. Multiplies Roughness.") && !m.roughnessMap.empty()) m.roughness = 1;
     if (slot("Metallic", m.metalMap, false, "Metal (white) or not (black): the blue channel. Multiplies Metallic.") && !m.metalMap.empty()) m.metalness = 1;
     slot("Ambient Occlusion", m.aoMap, false, "Dark creases: the red channel.");
+    slot("Height", m.heightMap, false, "How high each point is (white high, black deep): Parallax Occlusion Mapping makes bricks stand out and gaps look deep.");
     if (slot("Emissive", m.emissiveMap, true, "Glowing parts. Multiplies Emissive Color.") && !m.emissiveMap.empty() && glm::length(m.emissive) < 1e-4f) m.emissive = glm::vec3(1);
     if (m.hasMaps()) {
       rowL("Tiling"); ch |= ImGui::DragFloat2("##til", &m.tiling.x, 0.01f, 0.001f, 1000, "%.2f");
       rowL("World Aligned"); ch |= ImGui::Checkbox("##wa", &m.worldAligned); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Lay the pictures on the world (Tiling per metre): they don't stretch when an actor is scaled. For walls, floors, level blocks.");
       if (!m.normalMap.empty()) { rowL("Normal Strength"); ch |= ImGui::SliderFloat("##ns", &m.normalStrength, 0, 4); rowL("DirectX Normal"); ch |= ImGui::Checkbox("##dx", &m.directXNormal); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Normal maps made for DirectX / Unreal have green flipped: tick this if the bumps look upside down."); }
       if (!m.aoMap.empty()) { rowL("AO Strength"); ch |= ImGui::SliderFloat("##aos", &m.aoStrength, 0, 1); }
+      if (!m.heightMap.empty()) { rowL("Height Depth"); ch |= ImGui::SliderFloat("##hs", &m.heightScale, 0, 0.2f, "%.3f"); }
       if (!m.baseMap.empty()) { rowL("Masked"); ch |= ImGui::Checkbox("##msk", &m.masked); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Cut out where the picture's alpha is low: leaves, fences, grass. Shadows are cut too.");
         if (m.masked) { rowL("Opacity Clip"); ch |= ImGui::SliderFloat("##cut", &m.cutoff, 0.01f, 0.99f); } } }
     ImGui::EndTable(); }

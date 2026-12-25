@@ -20,8 +20,10 @@ struct DrawItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec3 c
   // a landscape: 4 painted layers blended by the vertex colour (their colour, picture laid on the world every `tile` m, roughness)
   // a material graph (matgraph.h): its compiled code, its numbers (uMgK, an actor can have its own), its pictures
   std::shared_ptr<const MgCompiled> mg; std::shared_ptr<const std::vector<glm::vec4>> mgK; unsigned mgTex[MG_MAX_TEX] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  // shading model (0 Default Lit, 1 Subsurface, 2 Clear Coat, 3 Cloth, 4 Two Sided Foliage) and its values; a height picture (parallax)
+  int shading = 0; glm::vec3 ssColor{0}, fuzz{0}; float coat = 0, coatRough = 0.1f; unsigned heightTex = 0; float heightScale = 0;
   bool splat = false; unsigned layerTex[4] = {0, 0, 0, 0}; glm::vec3 layerCol[4] = {glm::vec3(1), glm::vec3(1), glm::vec3(1), glm::vec3(1)}; float layerTile[4] = {4, 4, 4, 4}, layerRough[4] = {0.9f, 0.9f, 0.9f, 0.9f}; };   // a skinned model: its joints (model space), model = the actor
-struct LightItem { int type = 1; glm::vec3 pos{0}, dir{0, -1, 0}, color{1}; float intensity = 1, range = 10, cosOuter = 0.8f; bool shadows = false; };
+struct LightItem { int type = 1; glm::vec3 pos{0}, dir{0, -1, 0}, color{1}; float intensity = 1, range = 10, cosOuter = 0.8f, radius = 0; bool shadows = false; };   // radius: Source Radius (m): softer, wider highlights
 struct LineItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec4 color{1}; bool onTop = false, wire = false; unsigned id = 0; };   // wire: draw a triangle mesh as wireframe
 struct ProbeItem { glm::vec3 pos{0}; float radius = 10, intensity = 1; unsigned id = 0; };   // a Sphere Reflection Capture (id: for the editor's clicks)
 struct TextItem { std::string text; glm::mat4 model{1}; glm::vec3 color{1}; float size = 0.6f; unsigned id = 0; };   // camera-independent text in the XY plane, centred
