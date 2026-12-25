@@ -135,8 +135,10 @@ void addActorVisual(Frame& f, const Project& P, const Actor& a, const glm::mat4&
     applyMaterial(d, m); if (colorOverride) d.color = *colorOverride;
     f.draws.push_back(d);
   } else if (a.isLight()) {
-    LightItem l; l.type = a.type == "DirectionalLight" ? 0 : a.type == "PointLight" ? 1 : 2; l.pos = pos; l.dir = fwd; l.color = a.light.color; l.intensity = a.light.intensity;
-    l.range = a.light.range; l.cosOuter = std::cos(glm::radians(glm::clamp(a.light.angle, 1.f, 89.f))); l.shadows = a.light.shadows; l.radius = a.light.sourceRadius; f.lights.push_back(l);
+    LightItem l; l.type = a.type == "DirectionalLight" ? 0 : a.type == "PointLight" ? 1 : a.type == "RectLight" ? 3 : 2; l.pos = pos; l.dir = fwd; l.color = a.light.color; l.intensity = a.light.intensity;
+    l.range = a.light.range; l.cosOuter = std::cos(glm::radians(glm::clamp(a.light.angle, 1.f, 89.f))); l.shadows = a.light.shadows; l.radius = a.light.sourceRadius; if (l.type == 3) { glm::vec3 sc(glm::length(glm::vec3(W[0])), glm::length(glm::vec3(W[1])), 1.f); l.right = glm::normalize(glm::vec3(W[0]) + glm::vec3(1e-7f)); l.size = glm::max(glm::vec2(a.light.sourceWidth * sc.x, a.light.sourceHeight * sc.y) * 0.5f, glm::vec2(0.005f));
+      if (editor) { DrawItem d; d.mesh = &primitive("Cube"); d.model = glm::scale(rotOnly, glm::vec3(l.size.x * 2, l.size.y * 2, 0.02f)); d.color = a.light.color; d.emissive = a.light.color * 1.5f; d.castShadow = false; d.id = id; f.draws.push_back(d); } }
+    f.lights.push_back(l);
     if (editor) { icon("Sphere", a.type == "DirectionalLight" ? glm::vec3(1, 0.91f, 0.66f) : a.light.color, 0.3f);
       if (r && a.type != "PointLight") line(r->arrow(), rotOnly, glm::vec3(1, 0.85f, 0.4f), true); }
   } else if (a.type == "Landscape" && a.land) {

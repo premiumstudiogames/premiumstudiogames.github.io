@@ -23,7 +23,7 @@ struct DrawItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec3 c
   // shading model (0 Default Lit, 1 Subsurface, 2 Clear Coat, 3 Cloth, 4 Two Sided Foliage) and its values; a height picture (parallax)
   int shading = 0; glm::vec3 ssColor{0}, fuzz{0}; float coat = 0, coatRough = 0.1f; unsigned heightTex = 0; float heightScale = 0;
   bool splat = false; unsigned layerTex[4] = {0, 0, 0, 0}; glm::vec3 layerCol[4] = {glm::vec3(1), glm::vec3(1), glm::vec3(1), glm::vec3(1)}; float layerTile[4] = {4, 4, 4, 4}, layerRough[4] = {0.9f, 0.9f, 0.9f, 0.9f}; };   // a skinned model: its joints (model space), model = the actor
-struct LightItem { int type = 1; glm::vec3 pos{0}, dir{0, -1, 0}, color{1}; float intensity = 1, range = 10, cosOuter = 0.8f, radius = 0; bool shadows = false; };   // radius: Source Radius (m): softer, wider highlights
+struct LightItem { int type = 1; glm::vec3 pos{0}, dir{0, -1, 0}, color{1}; float intensity = 1, range = 10, cosOuter = 0.8f, radius = 0; bool shadows = false; glm::vec3 right{1, 0, 0}; glm::vec2 size{0.5f, 0.25f}; };   // type 3: a rect light (right: its width direction; size: half width / height)   // radius: Source Radius (m): softer, wider highlights
 struct LineItem { const GpuMesh* mesh = nullptr; glm::mat4 model{1}; glm::vec4 color{1}; bool onTop = false, wire = false; unsigned id = 0; };   // wire: draw a triangle mesh as wireframe
 struct ProbeItem { glm::vec3 pos{0}; float radius = 10, intensity = 1; unsigned id = 0; };   // a Sphere Reflection Capture (id: for the editor's clicks)
 struct TextItem { std::string text; glm::mat4 model{1}; glm::vec3 color{1}; float size = 0.6f; unsigned id = 0; };   // camera-independent text in the XY plane, centred
@@ -128,6 +128,8 @@ private:
   glm::vec3 giMin_{0}, giMax_{0}; glm::ivec3 giN_{0}; std::vector<glm::vec3> giData_; std::vector<uint8_t> giValid_; unsigned giTex_[2] = {0, 0};
   int giNext_ = 0, giPass_ = 0; size_t giVersion_ = (size_t)-1; bool giCapturing_ = false; bool giOn_ = false; RenderTarget giRT_;
   void bakeGI(const Frame& f); void giShadow(const Frame& f); void giUpload();
+  void farShadow(const Frame& f, const Camera& cam);   // far shadows: one big sun shadow map round the camera, past the cascades (redone when the camera or sun moves far enough)
+  unsigned farTex_ = 0, farFbo_ = 0; glm::mat4 farVP_{1}; float farTexel_ = 1; bool farOk_ = false; glm::vec3 farAt_{1e9f}, farSun_{0}; uint64_t farVer_ = ~0ull; int farUnit_ = 0;
   uint64_t giLightKey_ = 0, giShadowKey_ = 0, giUpdates_ = 0; glm::vec3 giAnchor_{1e9f}; bool giBlend_ = false, giSettled_ = false, giDyn_ = false;   // the lights it was worked out with; where the grid follows the camera (dynamic)
   const void* giLoaded_ = nullptr; float giCredit_ = 0, giCost_ = 0; unsigned giShadowTex_ = 0, giShadowFbo_ = 0, giAtlasTex_ = 0, giAtlasFbo_ = 0;
   struct GiRead { unsigned pbo = 0; void* fence = nullptr; int probe = -1, pass = 0; }; GiRead giRead_[3]; glm::mat4 giCasc_{1}; float giTexel_ = 0; bool giShadowOk_ = false; int giShadowPass_ = -1;
