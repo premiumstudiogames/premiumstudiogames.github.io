@@ -39,7 +39,7 @@ export function makeRTC(H){
     const c = {echoCancellation:prefs.noise !== false, noiseSuppression:prefs.noise !== false, autoGainControl:true, channelCount:1, sampleRate:48000, sampleSize:16};
     if (prefs.input) c.deviceId = {ideal:prefs.input};
     try { return await navigator.mediaDevices.getUserMedia({audio:c, video:false}); }
-    catch(e) { try { return await navigator.mediaDevices.getUserMedia({audio:true, video:false}); } catch(e2) { toast("ما قدرت أستخدم المايك: اسمح له من إعدادات الويندوز"); throw e2; } } }
+    catch(e) { try { return await navigator.mediaDevices.getUserMedia({audio:true, video:false}); } catch(e2) { toast("ما قدرت أستخدم المايك: اسمح له من إعدادات الجهاز"); throw e2; } } }
   async function start(kind, members, names, extra){
     const u = me(); if (!u) return; if (cur) await leave();
     const ref = F.doc(F.collection(fs, "calls"));

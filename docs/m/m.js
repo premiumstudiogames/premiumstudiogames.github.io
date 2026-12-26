@@ -6,12 +6,13 @@
    the Home Screen. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, setDoc, addDoc, collection, onSnapshot, query, where, orderBy, limit, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, collection, onSnapshot, query, where, orderBy, limit, writeBatch, serverTimestamp, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
+import { makeRTC } from "../rtc.js?v=4";
 
-const VERSION = "00.00.18";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.19";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -46,6 +47,13 @@ const IC = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
   grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>',
   rows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="7" rx="1"/><rect x="4" y="13" width="16" height="7" rx="1"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>',
+  hang: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .4-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  micoff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18"/></svg>',
+  spk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
+  spkoff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>',
+  screen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M12 13V7M9 10l3-3 3 3"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
   pc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>',
   dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
@@ -516,7 +524,7 @@ function comStart() {
 function lastSubs() {
   if (!subs.groups) return;
   const want = new Set([...Object.entries(FR).filter(([, f]) => f.status === 'ok').map(([id]) => 'd:' + id), ...Object.keys(GROUPS).map(id => 'g:' + id)]);
-  for (const k of want) if (!subs['l' + k]) keep('l' + k, onSnapshot(query(msgCol(k), orderBy('at', 'desc'), limit(1)), s => { const d = s.docs[0]; LAST[k] = d ? { id: d.id, ...d.data() } : null; drawBadges(); if (tab === 'community' && !route.push) drawTab('community'); }, () => {}));
+  for (const k of want) if (!subs['l' + k]) keep('l' + k, onSnapshot(query(msgCol(k), orderBy('at', 'desc'), limit(1)), s => { const d = s.docs[0], was = LAST[k]; LAST[k] = d ? { id: d.id, ...d.data() } : null; if (k in seenConv) msgNotify(k, was, LAST[k]); seenConv[k] = 1; drawBadges(); if (tab === 'community' && !route.push) drawTab('community'); }, () => {}));
   for (const k of Object.keys(subs)) if (k.startsWith('l') && (k.startsWith('ld:') || k.startsWith('lg:')) && !want.has(k.slice(1))) { off(k); delete LAST[k.slice(1)]; }
 }
 function convList() {
@@ -576,9 +584,10 @@ function drawChat(p, k) {
   if (chat.k !== k) { chatOff(); chat.k = k;
     keep('chat', onSnapshot(query(msgCol(k), orderBy('at', 'desc'), limit(80)), s => { chat.msgs = s.docs.map(d => ({ id: d.id, ...d.data() })).reverse(); drawMsgs(); markRead(); }, () => toast('ما قدرنا نفتح المحادثة'))); }
   p.style.padding = '0';
-  p.innerHTML = `<div class="chat"><div class="ch"><button class="back" type="button" data-back>${IC.back}</button><span class="av">${esc((name.replace('@', '')[0] || '?').toUpperCase())}</span><b>${esc(name)}</b></div>
+  p.innerHTML = `<div class="chat"><div class="ch"><button class="back" type="button" data-back>${IC.back}</button><span class="av">${esc((name.replace('@', '')[0] || '?').toUpperCase())}</span><b>${esc(name)}</b>${callBtn(k)}</div>
     <div class="msgs" id="msgs"></div><form class="cin" id="cin"><textarea id="ct" rows="1" placeholder="اكتب رسالة…" maxlength="1000"></textarea><button class="btn w" type="submit" aria-label="إرسال">${IC.send}</button></form></div>`;
   $('[data-back]', p).onclick = () => history.length > 1 ? history.back() : go('#community');
+  const cb = $('[data-call]', p); if (cb) cb.onclick = () => callStart(k);
   const ta = $('#ct', p); ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
   $('#cin', p).onsubmit = async e => { e.preventDefault(); const text = ta.value.trim(); if (!text) return; ta.value = ''; ta.style.height = 'auto';
     const d = { from: user.uid, text: text.slice(0, 1000), kind: 'text', at: serverTimestamp() }; if (isG) d.name = PROFILE.username || PROFILE.name || '';
@@ -658,6 +667,105 @@ function pick(title, items, cur) {   // a list to choose from (language, theme),
   return sheet(`<h3>${title}</h3><div class="picks">${items.map(([v, en, ar, sub]) => `<button type="button" class="opt pickb${v === cur ? ' on' : ''}" data-v="${v}"><span><b>${T(en, ar)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${v === cur ? IC.ok : ''}</button>`).join('')}</div>`, [[T('CLOSE', 'إغلاق'), '', null]], true);
 }
 
+/* ---------------- calls: voice with friends and groups, screens shared in them (the PC's rtc.js, the same calls) ----------------
+   A call comes in: a full-screen ring with Answer / Decline (and a notification when the app isn't in front). In a call: who's
+   in it and who's talking, mute, speaker off, hang up, and a friend's shared screen big (tap it for full screen, turn the phone
+   for landscape). Phones can watch a shared screen; sharing the phone's own screen isn't something phone browsers allow. */
+let RTC = null, ringing = '', callMin = false, callT0 = 0, ringAud = null;
+const seenConv = {};
+function rtcStart() {
+  if (RTC) { RTC.watchIncoming(); return; }
+  const F = { onSnapshot, query, collection, where, doc, setDoc, getDoc, updateDoc, addDoc, serverTimestamp, arrayUnion, arrayRemove };
+  RTC = makeRTC({ fs, F, me: () => user, toast, esc, PS: null, myName: () => PROFILE.username || PROFILE.name || (user && user.email || '').split('@')[0], gameStream: async () => null });
+  RTC.addListener(callUi); RTC.watchIncoming(); setInterval(() => { if (RTC && RTC.cur) callLive(); }, 250);
+}
+function callBtn(k) { const g = k.startsWith('g:') && RTC && RTC.groupCalls()[k.slice(2)];
+  return `<button class="btn sm ${g ? 'g' : ''}" type="button" data-call aria-label="${T('CALL', 'اتصال')}">${IC.phone}${g ? T('JOIN', 'انضم') : ''}</button>`; }
+async function callStart(k) {
+  if (!RTC) return; const id = k.slice(2);
+  if (k.startsWith('g:')) { const g = GROUPS[id]; if (!g) return; const live = RTC.groupCalls()[id]; if (live) return RTC.join(live.id);
+    const others = (g.members || []).filter(m => m !== user.uid); return RTC.start('group', others, g.names || {}, { group: id }); }
+  const f = FR[id]; if (!f) return; RTC.start('voice', [id], { [id]: f.username || '' });
+}
+const nameIn = (c, uid) => { const n = (c.names || {})[uid]; return n ? (n[0] === '@' ? n : '@' + n) : uid === (user && user.uid) ? T('YOU', 'أنت') : '…'; };
+function callUi() {
+  let box = $('#call'); const c = RTC && RTC.cur, inc = RTC ? Object.entries(RTC.incoming).filter(([, d]) => d.kind !== 'remote') : [];
+  // a call ringing for me
+  const ring = !c && inc.length ? inc[inc.length - 1] : null;
+  if (ring && ringing !== ring[0]) { ringing = ring[0]; ringStart(); notify(T('INCOMING CALL', 'مكالمة واردة'), nameIn(ring[1], ring[1].host) + (ring[1].kind === 'party' ? ' · ' + T('VOICE PARTY', 'حفلة صوتية') : ''), '#community', 'call'); }
+  if (!ring && ringing) { ringing = ''; ringStop(); }
+  if (!c && !ring) { if (box) box.remove(); callMin = false; callT0 = 0; drawCallBar(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'call'; document.body.appendChild(box); }
+  if (ring) { const [id, d] = ring;
+    box.className = 'ringing'; box.innerHTML = `<div class="cring"><span class="av lg pulse">${esc((nameIn(d, d.host).replace('@', '')[0] || '?').toUpperCase())}</span>
+      <b>${esc(nameIn(d, d.host))}</b><small>${T('INCOMING VOICE CALL', 'مكالمة صوتية واردة')}</small>
+      <div class="cacts"><button class="cbtn red" type="button" data-dec>${IC.hang}<span>${T('DECLINE', 'رفض')}</span></button><button class="cbtn green" type="button" data-acc>${IC.phone}<span>${T('ANSWER', 'رد')}</span></button></div></div>`;
+    $('[data-acc]', box).onclick = () => { ringStop(); RTC.join(id); }; $('[data-dec]', box).onclick = () => { ringStop(); RTC.decline(id); }; return; }
+  if (!callT0) callT0 = Date.now();
+  box.className = callMin ? 'min' : 'incall'; if (callMin) { box.innerHTML = ''; drawCallBar(); return; }
+  const d = c.data, others = (d.in || []).filter(x => x !== user.uid), sc = Object.entries(c.screens || {})[0];
+  const title = d.kind === 'group' ? ((GROUPS[d.group] || {}).name || T('GROUP CALL', 'مكالمة جماعية')) : others.length ? others.map(o => nameIn(d, o)).join('، ') : nameIn(d, (d.members || []).find(x => x !== user.uid));
+  box.innerHTML = `<div class="ctop"><button class="back" type="button" data-min>${IC.back}${T('BACK', 'رجوع')}</button><div class="ct1"><b>${esc(title)}</b><small id="cstate"></small></div></div>
+    ${sc ? `<div class="cscreen" data-full hidden><video playsinline autoplay muted></video><span class="badge ok"><i></i>${esc(nameIn(d, sc[0]))} ${T('IS SHARING', 'يشارك الشاشة')}</span></div>` : ''}
+    <div class="cpeople${sc ? ' small' : ''}">${[user.uid, ...others].map(u => `<div class="cp" data-lv="${esc(u)}"><span class="av${u === user.uid && c.muted ? ' muted' : ''}">${esc((nameIn(d, u).replace('@', '')[0] || '?').toUpperCase())}</span><small>${esc(u === user.uid ? T('YOU', 'أنت') : nameIn(d, u))}</small></div>`).join('')}
+      ${!others.length ? `<div class="cwait">${T('CALLING…', 'جاري الاتصال…')}</div>` : ''}</div>
+    <div class="cacts"><button class="cbtn${c.muted ? ' on' : ''}" type="button" data-mute>${c.muted ? IC.micoff : IC.mic}<span>${c.muted ? T('UNMUTE', 'إلغاء الكتم') : T('MUTE', 'كتم')}</span></button>
+      <button class="cbtn${c.deaf ? ' on' : ''}" type="button" data-deaf>${c.deaf ? IC.spkoff : IC.spk}<span>${c.deaf ? T('SOUND ON', 'تشغيل الصوت') : T('SOUND OFF', 'إيقاف الصوت')}</span></button>
+      ${navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? `<button class="cbtn${c.screen ? ' on' : ''}" type="button" data-share>${IC.screen}<span>${c.screen ? T('STOP SHARING', 'إيقاف المشاركة') : T('SHARE SCREEN', 'مشاركة الشاشة')}</span></button>` : ''}
+      <button class="cbtn red" type="button" data-hang>${IC.hang}<span>${T('LEAVE', 'إنهاء')}</span></button></div>`;
+  const vid = $('video', box); if (vid && sc) { vid.srcObject = sc[1]; vid.play().catch(() => {});   // shown once pictures really arrive
+    const show = () => { if (vid.videoWidth > 0) vid.parentElement.hidden = false; }; vid.onresize = show; vid.onloadeddata = show; vid.onplaying = show; show(); }
+  $('[data-min]', box).onclick = () => { callMin = true; callUi(); };
+  $('[data-mute]', box).onclick = () => RTC.mute(); $('[data-deaf]', box).onclick = () => RTC.deafen(); $('[data-hang]', box).onclick = () => RTC.leave();
+  const sh = $('[data-share]', box); if (sh) sh.onclick = () => c.screen ? RTC.stopShare() : RTC.share().then(ok => { if (!ok) toast('ما قدرنا نشارك الشاشة'); });
+  const fv = $('[data-full]', box); if (fv) fv.onclick = () => { const v = $('video', fv); try { (v.requestFullscreen || v.webkitEnterFullscreen || v.webkitRequestFullscreen).call(v); } catch (e) {} };
+  callLive(); drawCallBar();
+}
+function callLive() {   // who's talking, the call's time and its line
+  const c = RTC && RTC.cur; if (!c) return; const lv = RTC.levels(); $$('#call [data-lv]').forEach(el => el.classList.toggle('talk', (lv[el.dataset.lv] || 0) > 0.06));
+  const s = Math.floor((Date.now() - callT0) / 1000), st = RTC.connState(), el = $('#cstate'); if (el) el.textContent = st || `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const bt = $('#callbar small'); if (bt) bt.textContent = st || `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+function drawCallBar() {   // back in the app during a call: a green bar on top, tap to go back to the call
+  let b = $('#callbar'); const on = RTC && RTC.cur && callMin;
+  if (!on) { if (b) b.remove(); return; } if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'callbar'; document.body.appendChild(b); b.onclick = () => { callMin = false; callUi(); }; }
+  b.innerHTML = `${IC.phone}<b>${T('IN A CALL — TAP TO RETURN', 'في مكالمة — اضغط للرجوع')}</b><small></small>`; callLive();
+}
+function ringStart() {
+  ringStop(); try { navigator.vibrate && navigator.vibrate([400, 250, 400, 250, 400]); } catch (e) {}
+  try { const A = new (window.AudioContext || window.webkitAudioContext)(); ringAud = { A, t: 0 };
+    const ring = () => { const t = A.currentTime; [[659, 0], [523, .18], [659, .5], [523, .68]].forEach(([f, d]) => { const o = A.createOscillator(), g = A.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.2, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + .17); o.connect(g); g.connect(A.destination); o.start(t + d); o.stop(t + d + .2); }); };
+    ring(); ringAud.t = setInterval(ring, 2200); } catch (e) {}
+}
+function ringStop() { if (ringAud) { clearInterval(ringAud.t); try { ringAud.A.close(); } catch (e) {} ringAud = null; } try { navigator.vibrate && navigator.vibrate(0); } catch (e) {} }
+
+/* ---------------- notifications: new messages, friend requests and calls ----------------
+   In the app: a banner at the top. Not in front (another app, the screen locked while the app still runs): a phone notification,
+   once you allow them in Settings; tapping it opens the chat. */
+const notifOn = () => LS.get('pgm-notify', false) && 'Notification' in window && Notification.permission === 'granted';
+async function notify(title, body, hash, tag) {
+  if (document.visibilityState === 'visible') { if (tag !== 'call') banner(title, body, hash); return; }   // a call shows its own ring screen
+  if (!notifOn()) return;
+  try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); const o = { body, tag: tag || hash, renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { hash } };
+    if (reg) reg.showNotification(title, o); else new Notification(title, o); } catch (e) {}
+}
+function banner(title, body, hash) {
+  if (route.push === 'chat' && hash === '#chat/' + route.id) return;   // you're reading it already
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'nbanner'; b.innerHTML = `<b>${esc(title)}</b><small>${esc(body)}</small>`;
+  b.onclick = () => { b.remove(); if (hash) go(hash); }; document.body.appendChild(b); requestAnimationFrame(() => b.classList.add('on'));
+  setTimeout(() => { b.classList.remove('on'); setTimeout(() => b.remove(), 300); }, 4200);
+}
+function msgNotify(k, was, m) {
+  if (!m || !user || m.from === user.uid || (was && was.id === m.id)) return;
+  if (tsMs(m.at) && tsMs(m.at) <= (readMap()[k] || 0)) return;
+  const title = k.startsWith('g:') ? ((GROUPS[k.slice(2)] || {}).name || 'مجموعة') + (m.name ? ' · @' + m.name : '') : '@' + ((FR[k.slice(2)] || {}).username || '');
+  notify(title, m.kind === 'invite' ? '🎮 يدعوك تلعب' : String(m.text || '').slice(0, 140), '#chat/' + k, k);
+}
+let reqSeen = false;
+function reqNotify(old) { if (!reqSeen) { reqSeen = true; return; }
+  for (const [id, f] of Object.entries(FR)) if (f.status === 'in' && !(old[id] && old[id].status === 'in')) { comTab = 'requests'; notify(T('FRIEND REQUEST', 'طلب صداقة'), '@' + (f.username || '') + ' يبغى يضيفك صديق', '#community', 'req-' + id); } }
+navigator.serviceWorker && navigator.serviceWorker.addEventListener && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.hash) go(e.data.hash); });
+
 /* ---------------- settings ---------------- */
 let installEvt = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (tab === 'settings') drawTab('settings'); });
 const standalone = () => window.Capacitor || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -670,6 +778,8 @@ function drawSettings(v) {
     <div class="h">${T('APPEARANCE', 'المظهر')}</div>
     <button type="button" class="opt setb" id="sLang">${IC.info}<span><b>${T('LANGUAGE', 'اللغة')}</b><small>${LANG === 'ar' ? 'العربية' : 'English'}</small></span><i class="car">▾</i></button>
     <button type="button" class="opt setb" id="sTheme">${IC.set}<span><b>${T('THEME', 'الثيم')}</b><small>${(() => { const x = THEMES.find(t => t[0] === THEME) || THEMES[0]; return T(x[1], x[2]) + (THEME === 'auto' && themeNow() ? ' · ' + T((THEMES.find(t => t[0] === themeNow()) || [])[1] || '', (THEMES.find(t => t[0] === themeNow()) || [])[2] || '') : ''); })()}</small></span><i class="car">▾</i></button>
+    <div class="h">${T('NOTIFICATIONS', 'التنبيهات')}</div>
+    <button type="button" class="opt setb" id="sNotif">${IC.bell}<span><b>${T('MESSAGES, REQUESTS & CALLS', 'الرسائل والطلبات والمكالمات')}</b><small>${!('Notification' in window) ? (isIOS && !standalone() ? 'أضف التطبيق للشاشة الرئيسية أول' : 'الجهاز ما يدعمها') : Notification.permission === 'denied' ? 'مقفلة من إعدادات الجوال' : notifOn() ? T('ON', 'شغّالة') : T('OFF', 'مطفأة')}</small></span><i class="tg${notifOn() ? ' on' : ''}"><i></i></i></button>
     <div class="h">${T('MY DEVICES', 'أجهزتي')}</div>
     ${Object.values(DEVS).length ? Object.values(DEVS).map(d => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'متصل الآن' : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('') : `<div class="note">${IC.pc}<span>ما فيه أجهزة. حمّل تطبيق Premium Games على الكمبيوتر وسجّل بنفس الحساب.</span></div>`}
     ${!standalone() ? `<div class="h">${T('INSTALL THE APP', 'ثبّت التطبيق')}</div>
@@ -680,6 +790,9 @@ function drawSettings(v) {
     <div class="row"><span>المتجر على الكمبيوتر</span><b><a href="../" style="color:#fff">premiumstudiogames.github.io</a></b></div>
     <div style="margin-top:22px"><button class="btn r full" type="button" id="out">${T('SIGN OUT', 'تسجيل الخروج')}</button></div>
     <div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>`;
+  $('#sNotif', v).onclick = async () => { if (!('Notification' in window)) return toast(isIOS ? 'أضف التطبيق للشاشة الرئيسية من Safari وبعدين فعّلها' : 'الجهاز ما يدعم التنبيهات');
+    if (notifOn()) { LS.set('pgm-notify', false); return drawSettings(v); }
+    const p = await Notification.requestPermission().catch(() => 'denied'); if (p === 'granted') { LS.set('pgm-notify', true); notify('Premium Games', 'التنبيهات شغّالة ✓'); } else toast('التنبيهات مقفلة: افتحها من إعدادات الجوال'); drawSettings(v); };
   $('#sLang', v).onclick = async () => { const l = await pick(T('LANGUAGE', 'اللغة'), [['en', 'ENGLISH', 'English', 'English'], ['ar', 'العربية', 'العربية', 'Arabic']], LANG);
     if (!l || l === LANG) return; LANG = l; LS.set('pg-lang', LANG); frame(); themeApply(); const t = tab; tab = ''; setTab(t); drawBadges(); };
   $('#sTheme', v).onclick = async () => { const th = await pick(T('THEME', 'الثيم'), THEMES, THEME); if (!th || th === THEME) return; THEME = th; LS.set('pg-theme', THEME); themeApply(); drawSettings(v); };
@@ -692,15 +805,15 @@ function bootDone() { const b = $('#boot'); if (b && !b.classList.contains('out'
 function startData(u) {
   getDoc(doc(fs, 'users', u.uid)).then(d => { if (user !== u) return; const x = d.exists() ? d.data() : {}; PROFILE = { name: x.name || x.displayName || u.displayName || '', username: x.username || '', pid: x.pid || '' }; draw(); }).catch(() => {});
   keep('lib', onSnapshot(collection(fs, 'users', u.uid, 'library'), s => { LIB = {}; s.forEach(d => { LIB[d.id] = d.data(); }); draw(); }, () => {}));
-  keep('friends', onSnapshot(collection(fs, 'users', u.uid, 'friends'), s => { FR = {}; s.forEach(d => { FR[d.id] = d.data(); }); lastSubs(); drawBadges(); if (tab === 'community' && !route.push) drawTab('community'); }, () => {}));
+  keep('friends', onSnapshot(collection(fs, 'users', u.uid, 'friends'), s => { const old = FR; FR = {}; s.forEach(d => { FR[d.id] = d.data(); }); reqNotify(old); lastSubs(); drawBadges(); if (tab === 'community' && !route.push) drawTab('community'); }, () => {}));
   keep('devs', onValue(ref(db, `devices/${u.uid}`), s => { const v = s.val() || {}; DEVS = {}; for (const [k, d] of Object.entries(v)) if (d && typeof d === 'object' && d.name) DEVS[k] = d;
     if (tab === 'library' || route.push === 'game') { if (tab === 'library') drawTab('library'); if (route.push === 'game') drawPush(); } }, () => {}));
   getDocs(collection(fs, 'sales')).then(s => { SALES = {}; s.forEach(d => { SALES[d.id] = d.data(); }); draw(); }).catch(() => {});
 }
 onAuthStateChanged(auth, u => {
-  Object.keys(subs).forEach(off); user = u || null; PROFILE = {}; LIB = {}; DEVS = {}; FR = {}; GROUPS = {}; LAST = {}; qrStop();
+  Object.keys(subs).forEach(off); if (RTC && RTC.cur) RTC.leave(); callUi(); user = u || null; PROFILE = {}; LIB = {}; DEVS = {}; FR = {}; GROUPS = {}; LAST = {}; qrStop();
   if (!u) { drawLogin(); bootDone(); return; }
-  frame(); startData(u); tab = ''; route = {}; onRoute(); bootDone();
+  frame(); startData(u); rtcStart(); comStart(); tab = ''; route = {}; onRoute(); bootDone();
 });
 // Android (the app window): the back button closes a sheet, goes back a page, or leaves the app from a main tab
 const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
