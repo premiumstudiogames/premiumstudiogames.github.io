@@ -3,16 +3,42 @@
     "live": {
       "$pid": {
         ".read": "auth != null && data.child('members').child(auth.uid).exists()",
-        "owner": { ".write": "auth != null && !data.exists() && newData.val() === auth.uid" },
+        "owner": {
+          ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
+        },
         "members": {
-          "$uid": { ".write": "auth != null && (root.child('live').child($pid).child('owner').val() === auth.uid || root.child('live').child($pid).child('members').child(auth.uid).exists())" }
+          "$uid": {
+            ".write": "auth != null && (root.child('live').child($pid).child('owner').val() === auth.uid || root.child('live').child($pid).child('members').child(auth.uid).exists())"
+          }
         },
         "levels": {
           "$level": {
-            "users": { "$uid": { ".write": "auth != null && $uid === auth.uid && root.child('live').child($pid).child('members').child(auth.uid).exists()" } },
-            "actors": { ".write": "auth != null && root.child('live').child($pid).child('members').child(auth.uid).exists()" }
+            "users": {
+              "$uid": {
+                ".write": "auth != null && $uid === auth.uid && root.child('live').child($pid).child('members').child(auth.uid).exists()"
+              }
+            },
+            "actors": {
+              ".write": "auth != null && root.child('live').child($pid).child('members').child(auth.uid).exists()"
+            }
           }
         }
+      }
+    },
+    "devices": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$dev": {
+          ".validate": "$dev.matches(/^[a-z0-9]{12,40}$/)"
+        }
+      }
+    },
+    "qr": {
+      "$sid": {
+        ".read": true,
+        ".write": "(auth != null && !data.exists() && newData.child('by').val() === auth.uid) || (data.exists() && !newData.exists())",
+        ".validate": "!newData.exists() || ($sid.matches(/^[A-Za-z0-9_-]{22,64}$/) && newData.hasChildren(['c','iv','by','at']) && newData.child('c').isString() && newData.child('c').val().length < 24000 && newData.child('iv').isString() && newData.child('at').val() === now)"
       }
     }
   }

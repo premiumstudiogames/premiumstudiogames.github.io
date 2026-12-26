@@ -1,0 +1,12 @@
+{
+  "appId": "io.github.premiumstudiogames.games",
+  "appName": "Premium Games",
+  "webDir": "www",
+  "backgroundColor": "#07090c",
+  "server": {
+    "url": "https://premiumstudiogames.github.io/m/",
+    "androidScheme": "https",
+    "allowNavigation": ["premiumstudiogames.github.io"]
+  },
+  "android": { "allowMixedContent": false, "backgroundColor": "#07090c" }
+}

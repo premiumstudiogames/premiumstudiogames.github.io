@@ -1,6 +1,7 @@
 import { makeBP } from "./bp.js?v=14";
 import { makeRTC } from "./rtc.js?v=3";
 import { SOON, SOON_GENRES } from "./soon.js?v=1";
+import { GAMES as GAMES_DATA, REQ as REQ_DATA } from "./games-data.js?v=1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
   sendPasswordResetEmail, sendEmailVerification, updateProfile, setPersistence, browserLocalPersistence, updateCurrentUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -73,42 +74,8 @@ function toast(t){ const e = $("#toast"); e.textContent = t; e.classList.add("on
 $("#ver").textContent = "v" + SITE_VERSION + (PS ? " · App " + PS.version : "");
 
 /* ---------------- catalogue ---------------- */
-const GAMES = [
-  {id:"blockfall", title:"BLOCK I", ar:false, pcOnly:true, sub:"بناء · نجاة · عالم مفتوح",
-   tagline:"عالم ما بعد الحرب. اجمع، اصنع، ابنِ مركبتك، وانجُ.",
-   about:["سنة 3001. ثلاث سنوات مرّت على الحرب النووية والبيولوجية اللي بدأت في 2998 ودمّرت العالم. اللي بقى: أنقاض، مرتزقة، وزومبي، وأنت.",
-          "اجمع بلوكات بأحجام مختلفة من 20 سم إلى متر كامل، اصنع أدواتك وأسلحتك، وابنِ مركباتك فوق منصة الرفع."],
-   feat:["قصة من 5 فصول تغطي 2998 إلى 3001","بلوكات بأحجام مختلفة ومركبات تبنيها بنفسك","صناعة مثل ماينكرافت وأكثر من 100 سلاح واقعي","زومبي بستة أنواع ومرتزقة بالـ AK-47","دعم يد PS5 و Xbox"],
-   tags:["بناء","نجاة","قصة","أكشن"],
-   editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول العالم مجانًا"},{id:"std",name:"BLOCK I",price:39.99,d:"اللعبة كاملة"},{id:"gold",name:"BLOCK I Gold",price:99.99,d:"الإصدار الذهبي",gold:true}]},
-  // the Developer edition is its own program; it shows only for players who have it (the studio gives it)
-  {id:"blockfall-dev", title:"BLOCK I المطور", en:"BLOCK I DEV", ar:false, pcOnly:true, hidden:true, from:"blockfall", sub:"نسخة المطورين",
-   tagline:"نسخة المطورين من BLOCK I: قائمة المطور وورشة المشاريع.",
-   about:["برنامج مستقل عن BLOCK I العادية، له أيقونته وعوالمه وإعداداته.", "يعطيها الاستوديو للمطورين."],
-   feat:["قائمة المطور","ورشة المشاريع","عوالم وإعدادات مستقلة"], tags:["مطورين"],
-   editions:[{id:"dev",name:"BLOCK I المطور",price:null,studio:true,d:"قائمة المطور وورشة المشاريع"}]},
-  // BLOCKFALL rebuilt on our own engine (Premium Engine 1): its own game, only on Premium Games
-  {id:"blockfall-pge", title:"BLOCK I · Premium Engine 1", en:"BLOCK I · PREMIUM ENGINE", ar:false, sub:"على محرك Premium Engine · حصريًا على Premium Games",
-   tagline:"عالم BLOCK I مبني من جديد على محركنا Premium Engine.",
-   about:["نفس عالم BLOCK I بأرضه وأشجاره وكهوفه وبحيراته وبلوكاته بأحجامها من 20 سم إلى متر، شغّال على محرك Premium Engine.", "موجودة على متجر Premium Games بس، وتتحدّث تلقائيًا من التطبيق."],
-   feat:["محرك Premium Engine 1","عالم من −98 إلى +302 متر","بلوكات من 20 سم إلى متر بتسعة أشكال","تعديلاتك على العالم تنحفظ"],
-   tags:["بناء","عالم مفتوح","Premium Engine 1"],
-   editions:[{id:"std",name:"BLOCK I · Premium Engine 1",price:0,d:"مجانية"}]},
-  // BLOCK I rewritten in C++ on Premium Engine (a test build while it is made to match the original)
-  {id:"blocki-cpp", title:"BLOCK I C++ (تجريبي)", en:"BLOCK I C++ TEST", ar:false, pcOnly:true, sub:"نسخة تجريبية · مكتوبة بـ C++ على Premium Engine",
-   tagline:"BLOCK I مكتوبة من جديد بلغة C++ على محرك Premium Engine.",
-   about:["نفس عالم BLOCK I بالضبط (نفس البذرة تعطي نفس العالم)، منقول للغة C++ ويرسمه محرك الرسم الجديد.", "نسخة تجريبية: لسا ناقصها أشياء، وتتحدّث تلقائيًا من التطبيق."],
-   feat:["مكتوبة بـ C++","نفس عالم الأصلية بايت ببايت","إضاءة ومستويات جرافيكس Premium Engine"],
-   tags:["بناء","عالم مفتوح","تجريبي"],
-   editions:[{id:"std",name:"BLOCK I C++ (تجريبي)",price:0,d:"مجانية · تجريبية"}]},
-  {id:"last-recording", title:"التسجيل الأخير", en:"THE LAST RECORDING", ar:true, sub:"رعب نفسي · قصة · أونلاين",
-   tagline:"شريط واحد. ليلة واحدة. مول ما يطلع منه أحد.",
-   about:["ليلة 3 نوفمبر 1999، الساعة 3:33 الفجر. مول متعدد الطوابق بإضاءة نيون، وكاميرا فيديو قديمة في يدك ما زالت تسجّل.",
-          "دوّر على أشرطة المراقبة الخمسة واكشف وش صار هنا. رعب نفسي بمنظور أول شخص مستوحى من Resident Evil و Silent Hill."],
-   feat:["منظور كاميرا REC بالكامل","مول بإضاءة LED وانعكاسات على الأرضيات","مسدس وذخيرة ودم","العب أونلاين مع أصحابك"],
-   tags:["رعب نفسي","قصة","أونلاين"],
-   editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول جزء مجانًا"},{id:"std",name:"التسجيل الأخير",price:69.99,d:"اللعبة كاملة"},{id:"gold",name:"التسجيل الأخير · الذهبي",price:999999.99,d:"الإصدار الذهبي مع البيضة الذهبية",gold:true,egg:true}]}
-];
+// the games (and their requirements) live in games-data.js: the phone app (m/) sells the same list
+const GAMES = GAMES_DATA;
 const RANK = {demo:0, std:1, gold:2, dev:3};
 const byId = id => GAMES.find(g => g.id === id);
 const SHOP = GAMES.filter(g => !g.hidden);   // what the store shows (hidden games show only in the owner's library)
@@ -118,12 +85,7 @@ const libItem = v => v && v.game === "blockfall" && v.edition === "dev" ? {...v,
 const oneInstall = gid => ["bf-launcher", "pge"].includes((MANIFEST.games[gid] || {}).type);
 const isFree = g => !g.editions.some(e => e.price > 0);   // every edition free (no paid one)
 // what you need to run each game
-const REQ = {
-  blockfall:{min:[["النظام","Windows 10 64-bit"],["المعالج","Intel Core i3 / AMD Ryzen 3"],["الذاكرة","4 GB RAM"],["كرت الشاشة","Intel UHD 620 أو أفضل (WebGL 2)"],["المساحة","500 MB"]],
-             rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i5 / AMD Ryzen 5"],["الذاكرة","8 GB RAM"],["كرت الشاشة","NVIDIA GTX 1050 / AMD RX 560"],["المساحة","1 GB SSD"]]},
-  "last-recording":{min:[["النظام","Windows 10 64-bit"],["المعالج","Intel Core i3 / AMD Ryzen 3"],["الذاكرة","4 GB RAM"],["كرت الشاشة","Intel UHD 620 أو أفضل (WebGL 2)"],["المساحة","100 MB"]],
-             rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i5 / AMD Ryzen 5"],["الذاكرة","8 GB RAM"],["كرت الشاشة","NVIDIA GTX 1050 / AMD RX 560"],["المساحة","200 MB"]]}
-};
+const REQ = REQ_DATA;
 /* ---------------- trophies: bronze / silver / gold / platinum ---------------- */
 const TIERS = {platinum:{n:"بلاتيني", o:0}, gold:{n:"ذهبي", o:1}, silver:{n:"فضي", o:2}, bronze:{n:"برونزي", o:3}};
 const CUP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h10v2h3.5v3.2A4.3 4.3 0 0 1 16.4 11.5 5.1 5.1 0 0 1 13 14.4V17h3.2v3H7.8v-3H11v-2.6a5.1 5.1 0 0 1-3.4-2.9A4.3 4.3 0 0 1 3.5 7.2V4H7zm0 4H5.5v1.2A2.3 2.3 0 0 0 7 9.4zm10 0v3.4a2.3 2.3 0 0 0 1.5-2.2V6z"/></svg>';

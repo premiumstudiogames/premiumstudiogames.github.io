@@ -2,11 +2,15 @@
 // real-time listeners on your calls and your friends' / groups' last messages, and tells the app (watch-preload.js).
 // Listeners cost one read when they start and one per change: nothing while nothing happens (polling cost a read every few seconds).
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, query, where, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getDatabase, ref, onValue, onChildAdded, update, remove, onDisconnect, serverTimestamp as rtNow } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 const fb = initializeApp({ apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
-  storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0" });
+  storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
+  databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" });
 const auth = getAuth(fb), fs = getFirestore(fb), W = window.psWatch || { send() {} };
+// where the store keeps the session (app.js): a sign-in, a switch or a sign-out there reaches this page at once
+setPersistence(auth, browserLocalPersistence).catch(() => {});
 const ms = t => !t ? 0 : typeof t === 'number' ? t : t.toMillis ? t.toMillis() : 0;
 let subs = {}, me = '', calls = [];
 const off = k => { if (subs[k]) { try { subs[k](); } catch (e) {} delete subs[k]; } };
@@ -25,9 +29,10 @@ function lastIn(key, title, s) {
   if (!prev || prev === d.id || m.from === me) return;   // the first snapshot only learns what is there
   W.send('msg', { key, title: key.startsWith('g:') ? ((m.name ? '@' + m.name + ' · ' : '') + title) : title, text: m.kind === 'invite' ? '🎮 يدعوك تلعب' : String(m.text || '').slice(0, 120) });
 }
-onAuthStateChanged(auth, u => {
-  const uid = u ? u.uid : ''; if (uid === me) return; Object.keys(subs).forEach(off); me = uid; calls = []; W.send('user', uid);
-  if (!uid) return;
+// the message and call listeners run only while the store sleeps (the app turns them on and off); the phone link always
+const Q = new URLSearchParams(location.search), DEV = /^[a-z0-9]{12,40}$/.test(Q.get('dev') || '') ? Q.get('dev') : '';
+let msgsOn = Q.get('msgs') === '1';
+function msgsStart(uid) {
   on('calls', onSnapshot(query(collection(fs, 'calls'), where('members', 'array-contains', uid)), s => { calls = s.docs.map(d => ({ id: d.id, ...d.data() })); ringNow(); }, e => W.send('error', 'calls ' + e.code)));
   on('friends', onSnapshot(collection(fs, 'users', uid, 'friends'), s => {
     const ok = new Set();
@@ -41,5 +46,25 @@ onAuthStateChanged(auth, u => {
       on(key, onSnapshot(query(collection(fs, 'groups', d.id, 'msgs'), orderBy('at', 'desc'), limit(1)), x => lastIn(key, title, x), () => {})); });
     for (const k of Object.keys(subs)) if (k.startsWith('g:') && !ok.has(k.slice(2))) off(k);
   }, e => W.send('error', 'groups ' + e.code)));
+}
+function msgsStop() { Object.keys(subs).forEach(off); calls = []; for (const k of Object.keys(seen)) delete seen[k]; W.send('call', null); }
+window.pgWatch = { msgs(v) { v = !!v; if (v === msgsOn) return; msgsOn = v; if (!me) return; if (v) msgsStart(me); else msgsStop(); } };
+// this PC on the phone: devices/<uid>/<dev> {name, app, online, at, games, prog, run, cmds}
+const db = getDatabase(fb); let dev = null, devOff = [];
+function devStop() { devOff.forEach(f => { try { f(); } catch (e) {} }); devOff = []; if (dev) { update(dev, { online: false, at: rtNow() }).catch(() => {}); dev = null; } }
+function devStart(uid) {
+  if (!DEV) return; dev = ref(db, `devices/${uid}/${DEV}`); const mine = dev;
+  devOff.push(onValue(ref(db, '.info/connected'), s => { if (!s.val() || dev !== mine) return;
+    onDisconnect(mine).update({ online: false, at: rtNow() }).then(() => update(mine, { name: Q.get('name') || 'PC', app: Q.get('app') || '', online: true, at: rtNow() })).catch(() => {}); }));
+  devOff.push(onChildAdded(ref(db, `devices/${uid}/${DEV}/cmds`), s => { const c = s.val() || {}; remove(s.ref).catch(() => {});
+    if (typeof c.at === 'number' && Date.now() - c.at > 10 * 60000) return;   // an old command (the PC was off): not now
+    W.send('remote', { t: String(c.t || ''), game: String(c.game || ''), edition: String(c.edition || ''), key: String(c.key || '') }); }));
+}
+window.pgDev = { state(st) { if (!dev || !st) return; update(dev, { games: st.games || {}, prog: st.prog || {}, run: st.run || [], at: rtNow() }).catch(() => {}); } };
+onAuthStateChanged(auth, u => {
+  const uid = u ? u.uid : ''; if (uid === me) return; msgsStop(); devStop(); me = uid; W.send('user', uid);
+  if (!uid) return;
+  if (msgsOn) msgsStart(uid);
+  devStart(uid);
   W.send('ready', uid);
 });
