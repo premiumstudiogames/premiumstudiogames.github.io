@@ -9,7 +9,7 @@
   --gr:#3fd46a;--am:#f2b33d;--rd:#e0443a;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
   --st:'Saira Stencil One','Readex Pro',system-ui,sans-serif;--sa:'Saira','Readex Pro',system-ui,sans-serif;--ar:'Readex Pro',system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#0b0e12;color:var(--text);font-family:var(--st);overscroll-behavior:none}
+html,body{margin:0;height:100%;background:#0c1015;color:var(--text);font-family:var(--st);overscroll-behavior:none}
 body{-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none}
 input,textarea{user-select:text;-webkit-user-select:text}
 button{font-family:inherit;color:inherit}
@@ -31,7 +31,8 @@ img{display:block}
 /* ---------- frame ---------- */
 /* the app fills the screen from just under the phone's clock and battery down to its bottom edge; the tab bar keeps clear of the home bar */
 #app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
-.top{flex:0 0 auto;padding-top:var(--sat);background:var(--top);border-bottom:1px solid var(--line);position:relative;z-index:5}
+.ios-app #app{bottom:-30px}   /* the strip WebKit still draws under a short page */
+.top{flex:0 0 auto;padding-top:max(calc(var(--sat) - 12px),0px);background:var(--bg);border-bottom:1px solid var(--line);position:relative;z-index:5}
 .top .in{height:38px;align-items:flex-start;padding-top:2px;display:flex;align-items:center;padding:0 14px;gap:12px}
 .brand{display:flex;align-items:center;gap:9px;text-decoration:none}.brand .bi{height:30px}.brand .bt{height:20px}
 .hub{display:flex;flex-direction:column;justify-content:center;padding:0 8px;border-left:1.5px solid #4a535d;font:500 8.5px/1.25 var(--sa);color:#8b96a1;letter-spacing:.05em;height:24px}
