@@ -1,0 +1,520 @@
+/* Premium Games mobile (00.00.01) — the phone app of the PC store, on the same accounts and the same database:
+   the store and buying, your library and installing / starting games on your PC from the phone (Realtime Database
+   devices/<uid>/<pc>, kept by the PC app's watcher), friends and messages (the PC's Firestore paths, social.js), and signing
+   the PC in by scanning its QR code (shell.js qrSignIn). It lives at premiumstudiogames.github.io/m/ (same site as the store,
+   so a sign-in in either one counts in both) and runs as an installed app: the Android app wraps it, the iPhone adds it to
+   the Home Screen. */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, setDoc, addDoc, collection, onSnapshot, query, where, orderBy, limit, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
+import { SOON } from "../soon.js?v=2";
+
+const VERSION = "00.00.01";
+const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
+  storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
+  databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
+const fb = initializeApp(FB), auth = getAuth(fb), fs = getFirestore(fb), db = getDatabase(fb);
+const persisted = setPersistence(auth, browserLocalPersistence).catch(() => {});   // the same place the PC store keeps it
+const AUTH_KEY = `firebase:authUser:${FB.apiKey}:[DEFAULT]`;
+if ('serviceWorker' in navigator && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------------- helpers ---------------- */
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let LANG = LS.get('pg-lang', 'en');   // the PC app's setting (same site): its terminal labels in English or Arabic
+const T = (en, ar) => LANG === 'ar' ? ar : en;
+const money = p => p === 0 ? T('FREE', 'مجاني') : "$" + Number(p).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const finalPrice = (base, pct) => base * (100 - pct) / 100;   // the same arithmetic as the security rules
+const tsMs = t => !t ? 0 : typeof t === "number" ? t : t.toMillis ? t.toMillis() : 0;
+const hm = ms => { try { return new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
+const dayOf = ms => { const d = new Date(ms), n = new Date(); const y = new Date(n); y.setDate(n.getDate() - 1);
+  if (d.toDateString() === n.toDateString()) return T('TODAY', 'اليوم'); if (d.toDateString() === y.toDateString()) return T('YESTERDAY', 'أمس');
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); };
+const ago = ms => { const s = Math.max(0, (Date.now() - ms) / 1000); if (s < 60) return T('NOW', 'الآن'); if (s < 3600) return Math.floor(s / 60) + T('m', 'د'); if (s < 86400) return Math.floor(s / 3600) + T('h', 'س'); return dayOf(ms); };
+const gb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : (b / 1048576).toFixed(b > 10485760 ? 0 : 1) + " MB";
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); }
+const IC = {
+  store: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v7h14v-7M10 20v-5h4v5"/></svg>',
+  lib: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16.2 5.1l3.8-1 3 15.5-3.8 1z" transform="translate(-2 0)"/></svg>',
+  qr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2v2M14 18h2v2h4v-4"/></svg>',
+  com: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h11v8H8l-4 3z"/><path d="M15 9h5v8l-3-2h-6v-2"/></svg>',
+  set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6v5l-2 3h16l-2-3V8a6 6 0 0 0-6-6zm0 20a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 22z"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+  pc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>',
+  dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  send: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l5 5 9-10"/></svg>',
+};
+
+/* ---------------- the games: ours, Premium Engine games (catalog.json) and the coming ones ---------------- */
+const GAMES = GAMES_DATA.filter(g => !g.hidden).map(g => ({ ...g }));
+const ALLG = [...GAMES_DATA];
+const PG_PICS = {};
+const SOON_BY = Object.fromEntries(SOON.map(s => [s.id, s]));
+const byId = id => ALLG.find(g => g.id === id);
+const RANK = { demo: 0, std: 1, gold: 2, dev: 3 };
+const GENRE = { ACTION: /أكشن|اكشن|قتال|حرب|إطلاق|action|shoot/i, HORROR: /رعب|horror/i, SANDBOX: /بناء|ساندبوكس|عالم مفتوح|بلوك|sandbox|craft|build/i, STRATEGY: /استراتيج|strategy/i, SIMULATION: /محاكاة|simulat|سباق|racing/i };
+const CHIPS = ['ALL', 'ACTION', 'HORROR', 'SANDBOX', 'STRATEGY', 'SIMULATION', 'UPCOMING'];
+const CHIP_AR = { ALL: 'الكل', ACTION: 'أكشن', HORROR: 'رعب', SANDBOX: 'ساندبوكس', STRATEGY: 'استراتيجية', SIMULATION: 'محاكاة', UPCOMING: 'قريبًا' };
+const picsOf = id => (PICS[id] || (PG_PICS[id] ? [PG_PICS[id].cover, ...(PG_PICS[id].shots || [])].filter(Boolean) : null) ||
+  (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : [])).map(u => /^https?:/.test(u) ? u : '../' + u);
+const coverOf = id => picsOf(id)[0] || '';
+const pic = (src, cls = '') => `<i class="ph"></i>${src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}`;
+const titleOf = g => g.en || g.title;
+let SALES = {};
+const saleOf = gid => { const s = SALES[gid]; return s && s.pct > 0 && tsMs(s.ends) > Date.now() ? s : null; };
+const priceNow = (gid, p) => { const s = saleOf(gid); return s && p > 0 ? finalPrice(p, s.pct) : p; };
+async function loadCatalog() {
+  try { const c = await fetch('../catalog.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null); if (!c || !Array.isArray(c.games)) return;
+    for (const x of c.games) { if (!x || !/^[a-z0-9][a-z0-9-]{2,39}$/.test(x.id || '') || byId(x.id) || !x.dist) continue;
+      const lines = t => String(t || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+      const g = { id: x.id, title: x.title || x.titleEn, en: String(x.titleEn || x.title || '').toUpperCase(), sub: x.sub || '', tagline: x.sub || '', about: lines(x.about), feat: lines(x.features),
+        tags: String(x.tags || '').split(/[,،]/).map(s => s.trim()).filter(Boolean), pcOnly: true, engineGame: true,
+        editions: (x.editions || []).map(e => ({ id: String(e.id), name: String(e.name || e.id), price: Math.max(0, +e.price || 0), d: String(e.d || '') })) };
+      if (!g.editions.length) continue; GAMES.push(g); ALLG.push(g); PG_PICS[x.id] = { cover: x.cover || '', shots: x.shots || [] };
+      const R = x.req || {}, row = o => [["النظام", o.os], ["المعالج", o.cpu], ["الذاكرة", o.ram], ["كرت الشاشة", o.gpu], ["المساحة", o.disk]].filter(r => r[1]);
+      if (R.min || R.rec) REQ[x.id] = { min: row(R.min || {}), rec: row(R.rec || {}) }; }
+    draw();
+  } catch (e) {}
+}
+
+/* ---------------- state ---------------- */
+let user = null, PROFILE = {}, LIB = {}, DEVS = {}, FR = {}, GROUPS = {}, LAST = {}, subs = {};
+const OWNED_OK = ['free', 'paid', 'granted', 'plus'];
+const off = k => { if (subs[k]) { try { subs[k](); } catch (e) {} delete subs[k]; } };
+const keep = (k, f) => { off(k); subs[k] = f; };
+const libGame = (gid, v) => gid === 'blockfall' && v.edition === 'dev' ? 'blockfall-dev' : gid;
+function ownedEds(gid) { return Object.values(LIB).filter(v => libGame(v.game, v) === gid && OWNED_OK.includes(v.status)).map(v => v.edition); }
+function pendingEds(gid) { return Object.values(LIB).filter(v => libGame(v.game, v) === gid && v.status === 'pending').map(v => v.edition); }
+const owns = gid => ownedEds(gid).length > 0;
+const bestEd = gid => ownedEds(gid).sort((a, b) => (RANK[b] ?? 1) - (RANK[a] ?? 1))[0] || '';
+const covered = (gid, ed) => ownedEds(gid).some(o => o === ed || ((RANK[o] ?? 1) >= (RANK[ed] ?? 1) && ed !== 'demo' && o !== 'demo') || (ed === 'demo' && o !== 'demo'));
+const onlineDevs = () => Object.entries(DEVS).filter(([, d]) => d && d.online);
+const readMap = () => LS.get('pgm-read', {}), setRead = (k, t) => { const m = readMap(); m[k] = Math.max(m[k] || 0, t); LS.set('pgm-read', m); };
+
+/* ---------------- frame ---------------- */
+const app = $('#app');
+const TABS = [['store', IC.store, 'STORE', 'المتجر'], ['library', IC.lib, 'LIBRARY', 'المكتبة'], ['qr', IC.qr, 'QR CODE', 'QR'], ['community', IC.com, 'COMMUNITY', 'المجتمع'], ['settings', IC.set, 'SETTINGS', 'الإعدادات']];
+let tab = 'store', route = { tab: 'store' }, store = { chip: 'ALL', q: '', soonN: 12 }, comTab = 'chats';
+function frame() {
+  app.innerHTML = `<header class="top"><div class="in">
+      <a class="brand" href="#store"><img class="bi" src="../img/brand/gems-icon.png" alt=""><img class="bt" src="../img/brand/gems-text.png" alt="PREMIUM GAMES"></a>
+      <span class="hub"><span>MOBILE</span><span>COMPANION</span></span>
+      <div class="tr"><button class="ibtn" id="bell" type="button" aria-label="${T('Notifications', 'الإشعارات')}">${IC.bell}<span class="nb" hidden></span></button><a class="av" id="meAv" href="#settings"></a></div></div></header>
+    <div class="views">${TABS.map(([id]) => `<section class="view" data-v="${id}" hidden></section>`).join('')}<section class="view push" id="push" hidden></section></div>
+    <nav class="dock">${TABS.map(([id, ic, en, ar]) => `<button type="button" data-tab="${id}">${ic}<span>${T(en, ar)}</span><span class="nb" hidden></span></button>`).join('')}</nav>`;
+  $('#bell').onclick = () => { comTab = 'requests'; go('#community'); };
+  $$('.dock button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab && !route.push) { const v = $(`.view[data-v="${tab}"]`); v.scrollTo({ top: 0, behavior: 'smooth' }); } go('#' + b.dataset.tab); });
+}
+function go(h) { if (location.hash === h) onRoute(); else location.hash = h; }
+function parse() { const h = decodeURIComponent(location.hash.slice(1)) || 'store'; const [a, ...r] = h.split('/'); const id = r.join('/');
+  if (a === 'game' && id) return { tab: tab || 'store', push: 'game', id };
+  if (a === 'chat' && id) return { tab: 'community', push: 'chat', id };
+  return { tab: TABS.some(t => t[0] === a) ? a : 'store' }; }
+function onRoute() {
+  if (!user) return;
+  const r = parse(), was = route; route = r;
+  if (r.tab !== tab || !$(`.view[data-v="${r.tab}"]`).innerHTML) setTab(r.tab);
+  const p = $('#push'), under = $(`.view[data-v="${tab}"]`);
+  if (r.push) { p.hidden = false; drawPush(); requestAnimationFrame(() => { p.classList.remove('push'); under.classList.add('under'); }); if (!was.push || was.id !== r.id) p.scrollTop = 0; }
+  else if (!p.hidden) { p.classList.add('push'); under.classList.remove('under'); chatOff(); setTimeout(() => { if (!route.push) { p.hidden = true; p.innerHTML = ''; } }, 280); }
+}
+function setTab(t) {
+  if (tab === 'qr' && t !== 'qr') qrStop();
+  tab = t; $$('.view[data-v]').forEach(v => { v.hidden = v.dataset.v !== t; v.classList.remove('under'); });
+  $$('.dock button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  drawTab(t); if (t === 'community') comStart(); if (t === 'qr') qrStart();
+}
+function draw() { if (!user) return; if (tab !== 'qr') drawTab(tab); if (route.push === 'game') drawPush(); drawBadges(); }   // a chat or the camera is never redrawn under you
+function drawTab(t) { const v = $(`.view[data-v="${t}"]`); if (!v) return;
+  if (t === 'store') drawStore(v); else if (t === 'library') drawLibrary(v); else if (t === 'qr') drawQr(v); else if (t === 'community') drawCommunity(v); else if (t === 'settings') drawSettings(v); }
+function drawPush() { const p = $('#push'); if (route.push === 'game') drawGame(p, route.id); else if (route.push === 'chat') drawChat(p, route.id); }
+function drawBadges() {
+  const req = Object.values(FR).filter(f => f.status === 'in').length, rm = readMap();
+  const unread = Object.entries(LAST).filter(([k, m]) => m && m.from !== (user && user.uid) && tsMs(m.at) > (rm[k] || 0)).length;
+  const bn = $('#bell .nb'); if (bn) { bn.hidden = !req; bn.textContent = req; }
+  const cb = $('.dock [data-tab="community"] .nb'); if (cb) { cb.hidden = !(req + unread); cb.textContent = req + unread; }
+  const av = $('#meAv'); if (av) av.textContent = ((PROFILE.username || PROFILE.name || (user && user.email) || '?')[0] || '?').toUpperCase();
+}
+window.addEventListener('hashchange', onRoute);
+
+/* ---------------- sign in ---------------- */
+function drawLogin(msg) {
+  app.innerHTML = `<div class="login">
+    <img class="li" src="../img/brand/gems-icon.png" alt=""><img class="lt" src="../img/brand/gems-text.png" alt="PREMIUM GAMES">
+    <div class="ls">MOBILE COMPANION // ACCESS TERMINAL</div>
+    <form class="cred" id="lf" novalidate><span class="cn a"></span><span class="cn b"></span><span class="cn c"></span><span class="cn d"></span>
+      <div class="credh">${T('CREDENTIALS VERIFICATION // SIGN IN', 'التحقق من الهوية // تسجيل الدخول')}</div>
+      <div class="credb">
+        <label class="fl" for="le">الإيميل</label><div class="fi"><input id="le" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" dir="ltr"></div>
+        <label class="fl" for="lp">كلمة السر</label><div class="fi"><input id="lp" type="password" autocomplete="current-password" placeholder="••••••••" dir="ltr"><button class="eye" type="button" id="leye" aria-label="إظهار كلمة السر">${IC.eye}</button></div>
+        <div class="err" id="lerr">${esc(msg || '')}</div>
+        <button class="btn w full" id="lgo" type="submit">${T('SIGN IN', 'تسجيل الدخول')}</button>
+        <div class="lrow" style="margin:14px 0 0;justify-content:center"><button class="link" type="button" id="lfg">نسيت كلمة السر؟</button></div>
+      </div></form>
+    <div class="lfoot">ما عندك حساب؟ <a href="../" id="lnew">أنشئ حسابك في المتجر</a></div>
+    <div class="lterm">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div></div>`;
+  const e = $('#le'), p = $('#lp'), err = $('#lerr'), b = $('#lgo');
+  e.value = LS.get('pgm-email', '');
+  $('#leye').onclick = () => { p.type = p.type === 'password' ? 'text' : 'password'; };
+  $('#lf').onsubmit = async ev => { ev.preventDefault(); err.textContent = '';
+    const em = e.value.trim(), pw = p.value; if (!/^\S+@\S+\.\S+$/.test(em)) { err.textContent = 'اكتب الإيميل صح'; e.focus(); return; } if (!pw) { err.textContent = 'اكتب كلمة السر'; p.focus(); return; }
+    b.disabled = true; b.innerHTML = '<i class="sp"></i>';
+    try { await persisted; await signInWithEmailAndPassword(auth, em, pw); LS.set('pgm-email', em); }
+    catch (x) { const c = x && x.code || ''; err.textContent = /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c) ? 'الإيميل أو كلمة السر غلط' : /too-many/.test(c) ? 'محاولات كثيرة، جرّب بعد شوي' : /network/.test(c) ? 'تأكد من اتصال الإنترنت' : 'حدثت مشكلة غير معروفة، يرجى المحاولة مرة أخرى.';
+      b.disabled = false; b.textContent = T('SIGN IN', 'تسجيل الدخول'); } };
+  $('#lfg').onclick = async () => { const em = e.value.trim(); if (!/^\S+@\S+\.\S+$/.test(em)) { err.textContent = 'اكتب إيميلك فوق، وبعدين اضغط نسيت كلمة السر'; e.focus(); return; }
+    try { await sendPasswordResetEmail(auth, em); err.style.color = 'var(--gr)'; err.textContent = 'أرسلنا لك رابط تغيير كلمة السر على الإيميل'; } catch (x) { err.style.color = ''; err.textContent = 'ما قدرنا نرسل الرابط، تأكد من الإيميل'; } };
+}
+
+/* ---------------- store ---------------- */
+function gameBadge(g) {
+  if (g.soon) return `<span class="badge soon"><i></i>${T('SOON', 'قريبًا')}</span>`;
+  if (owns(g.id)) return `<span class="badge own">${T('OWNED', 'مملوكة')}</span>`;
+  if (pendingEds(g.id).length) return `<span class="badge pend">${T('PENDING', 'بانتظار الدفع')}</span>`;
+  return `<span class="badge ok"><i></i>${T('AVAILABLE', 'متاحة')}</span>`;
+}
+function priceTag(g) { if (g.soon) return `<span class="soon">${T('SOON', 'قريبًا')}</span>`;
+  const ps = g.editions.filter(e => typeof e.price === 'number'); if (!ps.length) return '';
+  const paid = ps.filter(e => e.price > 0); if (!paid.length) return `<span class="free">${T('FREE', 'مجاني')}</span>`;
+  const std = paid.find(e => e.id === 'std') || paid[0]; return `<span class="num">${money(Math.round(priceNow(g.id, std.price) * 100) / 100)}</span>`; }
+const soonGame = s => ({ id: s.id, title: s.title, en: s.title.toUpperCase(), soon: true, sub: s.genreAr || '', tagline: s.tagline || '', tags: [s.genreAr || ''], when: s.when || '', editions: [], genre: s.genre });
+function matches(g) {
+  const q = store.q.trim().toLowerCase(); if (q && !(`${g.title} ${g.en || ''} ${g.sub || ''} ${(g.tags || []).join(' ')}`.toLowerCase().includes(q))) return false;
+  if (store.chip === 'ALL') return true; if (store.chip === 'UPCOMING') return !!g.soon;
+  return GENRE[store.chip].test(`${(g.tags || []).join(' ')} ${g.sub || ''} ${g.genre || ''}`);
+}
+const card = g => `<div class="card" data-game="${esc(g.id)}"><div class="pic">${pic(coverOf(g.id))}${gameBadge(g)}</div><div class="cb"><b>${esc(titleOf(g))}</b>${priceTag(g)}</div></div>`;
+function drawStore(v) {
+  const keepY = v.scrollTop, hero = GAMES.filter(g => coverOf(g.id));
+  const list = GAMES.filter(matches), soon = SOON.map(soonGame).filter(matches), soonShow = soon.slice(0, store.soonN);
+  v.innerHTML = `<label class="search">${IC.search}<input id="sq" type="search" placeholder="${T('SEARCH STORE...', 'ابحث في المتجر...')}" value="${esc(store.q)}" enterkeyhint="search"></label>
+    <div class="chips">${CHIPS.map(c => `<button type="button" class="chip${store.chip === c ? ' on' : ''}" data-chip="${c}">${T(c, CHIP_AR[c])}</button>`).join('')}</div>
+    ${!store.q && store.chip === 'ALL' ? `<div class="h">${T('ACTIVE OPERATIONS', 'العمليات النشطة')} <em>// ${T('FEATURED', 'مميزة')}</em></div>
+      <div class="hero" id="hero">${hero.map(g => `<div class="slide" data-game="${esc(g.id)}">${pic(coverOf(g.id))}<div class="sh"></div>${owns(g.id) ? `<span class="badge own">${T('OWNED', 'مملوكة')}</span>` : `<span class="badge ok"><i></i>${T('AVAILABLE NOW', 'متاحة الآن')}</span>`}
+        <div class="tx"><b>${esc(titleOf(g))}</b><small>${esc(g.sub || '')}</small><div class="pr">${priceTag(g)}</div></div></div>`).join('')}</div>
+      <div class="dots">${hero.map((g, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
+    ${list.length ? `<div class="h">${T('DEPLOYMENT OPERATIONS', 'الألعاب')} <em>// ${T('OUR GAMES', 'ألعابنا')}</em><small>${list.length}</small></div><div class="grid">${list.map(card).join('')}</div>` : ''}
+    ${soon.length ? `<div class="h">${T('INCOMING OPERATIONS', 'قادمة')} <em>// ${T('COMING SOON', 'قريبًا')}</em><small>${soon.length}</small></div><div class="grid">${soonShow.map(card).join('')}</div>
+      ${soon.length > soonShow.length ? `<div class="more"><button class="btn sm" type="button" id="smore">${T('SHOW MORE', 'عرض المزيد')}</button></div>` : ''}` : ''}
+    ${!list.length && !soon.length ? `<div class="empty">${IC.search}ما لقينا لعبة بهالاسم</div>` : ''}
+    <div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>`;
+  v.scrollTop = keepY;
+  const sq = $('#sq', v); sq.oninput = () => { store.q = sq.value; clearTimeout(drawStore.t); drawStore.t = setTimeout(() => { const pos = sq.selectionStart; drawStore(v); const n = $('#sq', v); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }, 250); };
+  $$('[data-chip]', v).forEach(b => b.onclick = () => { store.chip = b.dataset.chip; store.soonN = 12; drawStore(v); });
+  const sm = $('#smore', v); if (sm) sm.onclick = () => { store.soonN += 12; drawStore(v); };
+  const h = $('#hero', v); if (h) { const dots = $$('.dots i', v); h.onscroll = () => { const i = Math.round(h.scrollLeft / h.clientWidth); dots.forEach((d, k) => d.classList.toggle('on', k === Math.abs(i))); }; }
+}
+app.addEventListener('click', e => { const c = e.target.closest('[data-game]'); if (c && !e.target.closest('button')) go('#game/' + c.dataset.game); });
+
+/* ---------------- game page ---------------- */
+function drawGame(p, id) {
+  p.style.padding = '';
+  const s = SOON_BY[id], g = s ? soonGame(s) : byId(id);
+  if (!g) { p.innerHTML = `<div class="empty">${IC.info}اللعبة مو موجودة</div>`; return; }
+  const shots = picsOf(id), R = REQ[id], sale = saleOf(id);
+  const edRow = e => {
+    const own = ownedEds(id).includes(e.id), cov = !own && covered(id, e.id), pend = pendingEds(id).includes(e.id), price = typeof e.price === 'number' ? e.price : null;
+    let act = '';
+    if (own || cov) act = `<button class="btn g" type="button" disabled>${IC.ok}${own ? T('OWNED', 'مملوكة') : T('INCLUDED', 'مشمولة')}</button>`;
+    else if (pend) act = `<button class="btn" type="button" disabled>${T('AWAITING PAYMENT', 'بانتظار تأكيد الدفع')}</button>`;
+    else if (price === null) act = `<button class="btn" type="button" disabled>${T('GIVEN BY THE STUDIO', 'يعطيها الاستوديو')}</button>`;
+    else act = `<button class="btn w" type="button" data-buy="${esc(e.id)}">${price === 0 ? T('GET FREE', 'احصل عليها مجانًا') : T('BUY', 'شراء')}</button>`;
+    const pr = price === null ? '' : price > 0 && sale ? `<span class="off">-${sale.pct}%</span><s>${money(price)}</s>${money(Math.round(finalPrice(price, sale.pct) * 100) / 100)}` : money(price);
+    return `<div class="ed"><div class="en"><b>${esc(e.name)}</b><span class="pr num">${pr}</span></div><p>${esc(e.d || '')}</p><div class="acts">${act}</div></div>`; };
+  const devs = onlineDevs(), ownNow = owns(id);
+  p.innerHTML = `<div class="crumb"><button class="back" type="button" data-back>${IC.back}${T('BACK', 'رجوع')}</button><span>${T('STORE // GAMES //', 'المتجر // الألعاب //')}</span><b>${esc(titleOf(g))}</b></div>
+    ${shots.length ? `<div class="gal">${shots.map(u => `<div class="s">${pic(u)}</div>`).join('')}</div>` : `<div class="gal"><div class="s"><i class="ph"></i></div></div>`}
+    <h1 class="gt">${esc(g.title)}</h1><div class="gsub">${esc(g.tagline || g.sub || '')}</div>
+    ${g.tags && g.tags.filter(Boolean).length ? `<div class="tags">${g.tags.filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    ${g.soon ? `<div class="h">${T('STATUS', 'الحالة')} <em>// ${T('COMING SOON', 'قريبًا')}</em></div><div class="note">${IC.info}<span>اللعبة جاية قريبًا${g.when ? ' — ' + esc(g.when) : ''}. بننبهك في المتجر أول ما تنزل.</span></div>`
+      : `<div class="h">${T('PURCHASE & PLAY', 'الشراء واللعب')}</div><div class="box notch">${g.editions.map(edRow).join('')}</div>
+      ${ownNow ? `<div class="h">${T('YOUR PC', 'جهازك')} <em>// ${T('REMOTE INSTALL', 'تحميل عن بعد')}</em></div>${remoteBox(id)}` : ''}
+      ${g.pcOnly !== false ? `<div class="note" style="margin-top:12px">${IC.pc}<span>هذه اللعبة للكمبيوتر. ${ownNow ? 'حمّلها على جهازك من هنا، وتلقاها جاهزة في تطبيق Premium Games.' : 'بعد ما تملكها تقدر تحمّلها على جهازك من الجوال.'}</span></div>` : ''}`}
+    ${g.about && g.about.length ? `<div class="h">${T('ABOUT THE GAME', 'عن اللعبة')}</div><div class="txt">${g.about.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
+    ${g.feat && g.feat.length ? `<div class="h">${T('FEATURES', 'المميزات')}</div><div class="feat">${g.feat.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    ${R ? `<div class="h">${T('SYSTEM REQUIREMENTS', 'متطلبات التشغيل')}</div><div class="seg" id="rseg"><button type="button" class="on" data-r="min">${T('MINIMUM', 'الأدنى')}</button><button type="button" data-r="rec">${T('RECOMMENDED', 'المستحسن')}</button></div>
+      <div class="box" style="margin-top:10px"><table class="req" id="rtab">${reqRows(R.min)}</table></div>` : ''}
+    <div class="foot">GAME ID: #${esc(id.toUpperCase())}</div>`;
+  $$('[data-back]', p).forEach(b => b.onclick = () => history.length > 1 ? history.back() : go('#' + tab));
+  $$('[data-buy]', p).forEach(b => b.onclick = () => buy(g, g.editions.find(e => e.id === b.dataset.buy)));
+  $$('#rseg button', p).forEach(b => b.onclick = () => { $$('#rseg button', p).forEach(x => x.classList.toggle('on', x === b)); $('#rtab', p).innerHTML = reqRows(R[b.dataset.r]); });
+  bindRemote(p);
+}
+const reqRows = rows => (rows || []).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+async function buy(g, e) {
+  if (!e || !user) return; const id = `${g.id}__${e.id}`, sale = saleOf(g.id);
+  if (e.price === 0) {
+    try { await setDoc(doc(fs, 'users', user.uid, 'library', id), { game: g.id, edition: e.id, price: 0, status: 'free', at: serverTimestamp() }); toast('صارت في مكتبتك ✓'); }
+    catch (x) { toast('ما قدرنا نضيفها، تأكد من الإنترنت'); } return; }
+  const price = sale ? finalPrice(e.price, sale.pct) : e.price;
+  const ok = await sheet(`<h3>${esc(e.name)}</h3><p>السعر <b class="num">${money(Math.round(price * 100) / 100)}</b>. يوصل طلب الشراء للاستوديو، وتتفعّل اللعبة في مكتبتك أول ما يتأكد الدفع.</p>`,
+    [[T('CONFIRM PURCHASE', 'تأكيد الشراء'), 'w', true], [T('CANCEL', 'إلغاء'), '', false]]);
+  if (!ok) return;
+  const d = { game: g.id, edition: e.id, price, status: 'pending', at: serverTimestamp() }; if (sale) d.sale = true;
+  try { await setDoc(doc(fs, 'users', user.uid, 'library', id), d); toast('انرسل طلب الشراء ✓ بانتظار تأكيد الدفع'); }
+  catch (x) { toast('ما قدرنا نرسل الطلب، جرّب مرة ثانية'); }
+}
+
+/* ---------------- your PC from the phone ---------------- */
+function remoteBox(gid) {
+  const all = Object.entries(DEVS); if (!all.length) return `<div class="note">${IC.pc}<span>افتح تطبيق Premium Games على الكمبيوتر وسجّل بنفس حسابك، ويطلع جهازك هنا.</span></div>`;
+  return all.map(([dev, d]) => { const k = Object.keys(d.games || {}).find(x => (d.games[x] || {}).g === gid), pr = Object.entries(d.prog || {}).find(([x]) => x === gid || x.startsWith(gid + '--'));
+    const running = k && (d.run || []).includes(k);
+    let act = '';
+    if (!d.online) act = `<span class="online off"><i></i>OFFLINE</span>`;
+    else if (pr) { const [, q] = pr, pc = q.t ? Math.min(100, Math.round(q.r / q.t * 100)) : 0; act = `<div style="flex:1"><small class="num" style="font-size:11px;color:#c9d1d9">${q.p === 'extract' ? T('INSTALLING', 'جاري التثبيت') : T('DOWNLOADING', 'جاري التحميل')} ${pc}%${q.t ? ' · ' + gb(q.r) + ' / ' + gb(q.t) : ''}</small><div class="prog"><i style="width:${pc}%"></i></div></div>`; }
+    else if (running) act = `<button class="btn sm r" type="button" data-rstop="${esc(dev)}|${esc(k)}">${IC.stop}${T('STOP', 'إيقاف')}</button>`;
+    else if (k) act = `<button class="btn sm w" type="button" data-rplay="${esc(dev)}|${esc(k)}|${esc(d.games[k].e || '')}">${IC.play}${T('PLAY', 'تشغيل')}</button>`;
+    else act = `<button class="btn sm w" type="button" data-rinst="${esc(dev)}|${esc(gid)}">${IC.dl}${T('INSTALL', 'تحميل')}</button>`;
+    return `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${k ? 'مثبتة' + (d.games[k].v ? ' · ' + esc(d.games[k].v) : '') : d.online ? 'متصل الآن' : 'غير متصل · آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div>${act}</div>`; }).join('');
+}
+function bindRemote(root) {
+  $$('[data-rinst]', root).forEach(b => b.onclick = () => { const [dev, gid] = b.dataset.rinst.split('|'); cmd(dev, { t: 'install', game: gid, edition: bestEd(gid) }, 'وصل الطلب لجهازك، بيبدأ التحميل الحين'); });
+  $$('[data-rplay]', root).forEach(b => b.onclick = () => { const [dev, key, ed] = b.dataset.rplay.split('|'); cmd(dev, { t: 'launch', key, edition: ed }, 'بتشتغل اللعبة على جهازك'); });
+  $$('[data-rstop]', root).forEach(b => b.onclick = () => { const [dev, key] = b.dataset.rstop.split('|'); cmd(dev, { t: 'stop', key }, 'بتنقفل اللعبة على جهازك'); });
+}
+async function cmd(dev, c, msg) { try { await push(ref(db, `devices/${user.uid}/${dev}/cmds`), { ...c, at: rtNow() }); toast(msg); } catch (e) { toast('ما قدرنا نوصل لجهازك، تأكد من الإنترنت'); } }
+
+/* ---------------- library ---------------- */
+function drawLibrary(v) {
+  const ids = [...new Set(Object.values(LIB).map(x => libGame(x.game, x)))].filter(id => byId(id));
+  const own = ids.filter(owns), pend = ids.filter(id => !owns(id) && pendingEds(id).length), devs = Object.entries(DEVS);
+  v.innerHTML = `<div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
+    ${devs.length ? devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')
+      : `<div class="note">${IC.pc}<span>افتح تطبيق Premium Games على الكمبيوتر وسجّل بنفس حسابك، ويطلع جهازك هنا. بعدها تقدر تحمّل وتشغّل ألعابك عليه من جوالك.</span></div>`}
+    <div class="h">${T('LIBRARY', 'المكتبة')} <em>// ${T('OWNED GAMES', 'ألعابك')}</em><small>${own.length}</small></div>
+    ${own.length ? own.map(id => libRow(id)).join('') : `<div class="empty">${IC.lib}مكتبتك فاضية. الألعاب اللي تملكها تطلع هنا.<div style="margin-top:14px"><a class="btn sm w" href="#store">${T('BROWSE STORE', 'تصفح المتجر')}</a></div></div>`}
+    ${pend.length ? `<div class="h">${T('PENDING', 'بانتظار الدفع')}</div>${pend.map(id => libRow(id, true)).join('')}` : ''}`;
+  bindRemote(v);
+}
+function libRow(id, pend) {
+  const g = byId(id), ed = pend ? pendingEds(id)[0] : bestEd(id), edn = (g.editions.find(e => e.id === ed) || { name: ed }).name;
+  const devs = Object.entries(DEVS); let act = '';
+  if (!pend && devs.length) {
+    const on = devs.filter(([, d]) => d.online), inst = on.find(([, d]) => Object.values(d.games || {}).some(x => x.g === id)), pr = on.find(([, d]) => Object.keys(d.prog || {}).some(x => x === id || x.startsWith(id + '--')));
+    if (pr) { const [, d] = pr, q = Object.entries(d.prog).find(([x]) => x === id || x.startsWith(id + '--'))[1], pc = q.t ? Math.min(100, Math.round(q.r / q.t * 100)) : 0;
+      act = `<small class="num" style="direction:ltr">${q.p === 'extract' ? T('INSTALLING', 'جاري التثبيت') : T('DOWNLOADING', 'جاري التحميل')} ${pc}% · ${esc(d.name || 'PC')}</small><div class="prog"><i style="width:${pc}%"></i></div>`; }
+    else if (inst) { const [dev, d] = inst, k = Object.keys(d.games).find(x => d.games[x].g === id), run = (d.run || []).includes(k);
+      act = `<div class="la">${run ? `<button class="btn sm r" type="button" data-rstop="${esc(dev)}|${esc(k)}">${IC.stop}${T('STOP', 'إيقاف')}</button>` : `<button class="btn sm w" type="button" data-rplay="${esc(dev)}|${esc(k)}|${esc(d.games[k].e || '')}">${IC.play}${T('PLAY', 'تشغيل')}</button>`}<span class="badge ok"><i></i>${esc(d.name || 'PC')}</span></div>`; }
+    else if (on.length) act = `<div class="la">${on.map(([dev, d]) => `<button class="btn sm" type="button" data-rinst="${esc(dev)}|${esc(id)}">${IC.dl}${on.length > 1 ? esc(d.name || 'PC') : T('INSTALL ON PC', 'حمّلها على جهازي')}</button>`).join('')}</div>`;
+    else act = `<small>جهازك غير متصل الآن</small>`;
+  }
+  return `<div class="lg"><div class="th" data-game="${esc(id)}">${pic(coverOf(id))}</div><div class="li"><b data-game="${esc(id)}">${esc(titleOf(g))}</b><small>${esc(edn)}${pend ? ' · بانتظار تأكيد الدفع' : ''}</small>${act}</div></div>`;
+}
+
+/* ---------------- QR: sign the PC in ---------------- */
+let qr = { stream: null, timer: 0, busy: false, det: null };
+function drawQr(v) {
+  v.style.padding = '0';
+  v.innerHTML = `<div class="qrv"><video playsinline muted></video><div class="qrf"><span class="cn a"></span><span class="cn b"></span><span class="cn c"></span><span class="cn d"></span><i class="ln"></i></div>
+    <div class="qrtop"><div class="h">${T('SIGN IN ON PC', 'تسجيل الدخول على الكمبيوتر')} <em>// QR</em></div></div>
+    <div class="qrt"><b>${T('SCAN THE CODE ON YOUR PC', 'امسح الكود اللي على الكمبيوتر')}</b><small>في تطبيق Premium Games على الكمبيوتر اضغط<br><b style="display:inline;font-size:13px">SIGN IN WITH PHONE // QR</b></small></div>
+    <div class="qroff" hidden>${IC.cam}<p id="qrmsg">نحتاج الكاميرا عشان نمسح الكود</p><button class="btn w" type="button" id="qrgo">${T('ALLOW CAMERA', 'السماح بالكاميرا')}</button></div></div>`;
+  $('#qrgo', v).onclick = () => qrStart(true);
+}
+async function qrStart(again) {
+  const v = $('.view[data-v="qr"]'); if (!v || tab !== 'qr' || qr.stream) return;
+  const video = $('video', v), offEl = $('.qroff', v);
+  try {
+    qr.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    if (tab !== 'qr') { qrStop(); return; }
+    video.srcObject = qr.stream; await video.play().catch(() => {}); offEl.hidden = true;
+    if (!qr.det && 'BarcodeDetector' in window) { try { const f = await BarcodeDetector.getSupportedFormats(); if (f.includes('qr_code')) qr.det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) {} }
+    if (!qr.det && !window.jsQR) await new Promise(res => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); });
+    const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
+    const tick = async () => {
+      if (!qr.stream || qr.busy) return; if (video.readyState < 2) return;
+      let text = '';
+      try { if (qr.det) { const r = await qr.det.detect(video); text = r && r[0] ? r[0].rawValue : ''; }
+        else if (window.jsQR) { const w = 480, h = Math.round(w * video.videoHeight / video.videoWidth) || 270; cv.width = w; cv.height = h; g.drawImage(video, 0, 0, w, h); const r = window.jsQR(g.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' }); text = r ? r.data : ''; } } catch (e) {}
+      if (text) qrFound(text);
+    };
+    clearInterval(qr.timer); qr.timer = setInterval(tick, 180);
+  } catch (e) { offEl.hidden = false; $('#qrmsg', v).textContent = e && e.name === 'NotAllowedError' ? 'الكاميرا مقفلة. اسمح للتطبيق يستخدم الكاميرا من إعدادات الجوال، وبعدين اضغط تحت.' : 'نحتاج الكاميرا عشان نمسح الكود'; qr.stream = null; }
+}
+function qrStop() { clearInterval(qr.timer); qr.timer = 0; if (qr.stream) { qr.stream.getTracks().forEach(t => t.stop()); qr.stream = null; } }
+const unb64 = t => Uint8Array.from(atob(String(t).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const b64 = a => btoa(String.fromCharCode(...a));
+async function qrFound(text) {
+  const m = /^pgqr:1:([A-Za-z0-9_-]{22,64}):([A-Za-z0-9_-]{43})$/.exec(text.trim());
+  if (!m) { if (!qrFound.warned || Date.now() - qrFound.warned > 4000) { qrFound.warned = Date.now(); toast('هذا مو كود تسجيل الدخول حق Premium Games'); } return; }
+  qr.busy = true; try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
+  const who = PROFILE.username ? '@' + PROFILE.username : (PROFILE.name || user.email);
+  const ok = await sheet(`<h3>${T('SIGN IN ON THIS PC?', 'تسجيل الدخول على الكمبيوتر؟')}</h3><p>بيدخل الكمبيوتر بحسابك <b dir="ltr">${esc(who)}</b>. وافق بس إذا الكود على جهازك أنت.</p>`, [[T('YES, SIGN IN', 'نعم، سجّل الدخول'), 'w', true], [T('CANCEL', 'إلغاء'), '', false]]);
+  if (!ok) { qr.busy = false; return; }
+  try {
+    await persisted; await user.getIdToken(true);   // a fresh session for the PC
+    const value = localStorage.getItem(AUTH_KEY); if (!value) throw new Error('no session');
+    const key = await crypto.subtle.importKey('raw', unb64(m[2]), 'AES-GCM', false, ['encrypt']), iv = crypto.getRandomValues(new Uint8Array(12));
+    const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify({ store: 'ls', key: AUTH_KEY, value }))));
+    await set(ref(db, `qr/${m[1]}`), { c: b64(c), iv: b64(iv), by: user.uid, at: rtNow() });
+    await sheet(`<div style="display:grid;place-items:center;margin:6px 0 10px;color:var(--gr)">${IC.ok.replace('<svg', '<svg width="56" height="56"')}</div><h3>${T('DONE', 'تم')}</h3><p>سجّل الكمبيوتر الدخول بحسابك.</p>`, [[T('OK', 'حسناً'), 'w', true]]);
+  } catch (e) { toast(/PERMISSION/i.test(String(e && (e.code || e.message))) ? 'الكود انتهى، حدّثه على الكمبيوتر وامسحه مرة ثانية' : 'ما قدرنا نسجّل الدخول، تأكد من الإنترنت'); }
+  setTimeout(() => { qr.busy = false; }, 1500);
+}
+
+/* ---------------- sheets ---------------- */
+function sheet(html, buttons) {
+  return new Promise(res => {
+    const veil = document.createElement('div'), sh = document.createElement('div'); veil.className = 'veil'; sh.className = 'sheet';
+    sh.innerHTML = `<div class="grab"></div>${html}<div class="acts">${buttons.map(([t, c], i) => `<button class="btn full ${c}" type="button" data-i="${i}">${t}</button>`).join('')}</div>`;
+    document.body.append(veil, sh); requestAnimationFrame(() => { veil.classList.add('on'); sh.classList.add('on'); });
+    const done = val => { veil.classList.remove('on'); sh.classList.remove('on'); setTimeout(() => { veil.remove(); sh.remove(); }, 280); res(val); };
+    veil.onclick = () => done(buttons.length > 1 ? buttons[buttons.length - 1][2] : buttons[0][2]);
+    $$('[data-i]', sh).forEach(b => b.onclick = () => done(buttons[+b.dataset.i][2]));
+  });
+}
+
+/* ---------------- community: friends, chats, groups (the PC's social.js data) ---------------- */
+const convKey = id => id;   // 'd:<uid>' a friend, 'g:<id>' a group
+const msgCol = k => k.startsWith('g:') ? collection(fs, 'groups', k.slice(2), 'msgs') : collection(fs, 'chats', [user.uid, k.slice(2)].sort().join('_'), 'msgs');
+const stateDoc = k => k.startsWith('g:') ? doc(fs, 'groups', k.slice(2), 'state', user.uid) : doc(fs, 'chats', [user.uid, k.slice(2)].sort().join('_'), 'state', user.uid);
+function comStart() {
+  if (subs.groups || !user) return;
+  keep('groups', onSnapshot(query(collection(fs, 'groups'), where('members', 'array-contains', user.uid)), s => {
+    GROUPS = {}; s.forEach(d => { GROUPS[d.id] = { id: d.id, ...d.data() }; }); lastSubs(); if (tab === 'community') drawTab('community');
+  }, () => {}));
+  lastSubs();
+}
+function lastSubs() {
+  if (!subs.groups) return;
+  const want = new Set([...Object.entries(FR).filter(([, f]) => f.status === 'ok').map(([id]) => 'd:' + id), ...Object.keys(GROUPS).map(id => 'g:' + id)]);
+  for (const k of want) if (!subs['l' + k]) keep('l' + k, onSnapshot(query(msgCol(k), orderBy('at', 'desc'), limit(1)), s => { const d = s.docs[0]; LAST[k] = d ? { id: d.id, ...d.data() } : null; drawBadges(); if (tab === 'community' && !route.push) drawTab('community'); }, () => {}));
+  for (const k of Object.keys(subs)) if (k.startsWith('l') && (k.startsWith('ld:') || k.startsWith('lg:')) && !want.has(k.slice(1))) { off(k); delete LAST[k.slice(1)]; }
+}
+function convList() {
+  const out = [];
+  for (const [id, f] of Object.entries(FR)) if (f.status === 'ok') out.push({ k: 'd:' + id, name: '@' + (f.username || ''), last: LAST['d:' + id] });
+  for (const g of Object.values(GROUPS)) out.push({ k: 'g:' + g.id, name: g.name || 'مجموعة', last: LAST['g:' + g.id], group: true, n: (g.members || []).length });
+  return out.sort((a, b) => tsMs(b.last && b.last.at) - tsMs(a.last && a.last.at));
+}
+const lastText = m => !m ? 'ما فيه رسائل' : m.kind === 'invite' ? '🎮 دعوة للعب' : (m.from === user.uid ? 'أنت: ' : (m.name ? m.name + ': ' : '')) + String(m.text || '');
+function drawCommunity(v) {
+  const req = Object.entries(FR).filter(([, f]) => f.status === 'in'), out = Object.entries(FR).filter(([, f]) => f.status === 'out'), rm = readMap();
+  const tb = (id, en, ar, n) => `<button type="button" class="chip${comTab === id ? ' on' : ''}" data-ct="${id}">${T(en, ar)}${n ? `<span class="nb">${n}</span>` : ''}</button>`;
+  const unread = convList().filter(c => c.last && c.last.from !== user.uid && tsMs(c.last.at) > (rm[c.k] || 0)).length;
+  let body = '';
+  if (comTab === 'chats') { const l = convList();
+    body = l.length ? l.map(c => { const un = c.last && c.last.from !== user.uid && tsMs(c.last.at) > (rm[c.k] || 0);
+      return `<div class="conv" data-conv="${esc(c.k)}"><span class="av">${esc((c.name.replace('@', '')[0] || '?').toUpperCase())}</span><div class="cm"><b>${esc(c.name)}${c.group ? ` <span style="color:#8d98a3;font-size:11px">· ${c.n}</span>` : ''}</b><small>${esc(lastText(c.last))}</small></div>
+        <div class="ct"><span>${c.last ? esc(ago(tsMs(c.last.at))) : ''}</span>${un ? '<span class="ub"></span>' : ''}</div></div>`; }).join('') : `<div class="empty">${IC.com}ما عندك محادثات. أضف أصدقاءك من تبويب الأصدقاء.</div>`; }
+  else if (comTab === 'friends') { const ok = Object.entries(FR).filter(([, f]) => f.status === 'ok');
+    body = `<form class="addf" id="addf"><input id="addu" placeholder="@username" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr"><button class="btn w" type="submit">${T('ADD', 'إضافة')}</button></form>
+      ${ok.length ? ok.map(([id, f]) => `<div class="conv" data-conv="d:${esc(id)}"><span class="av">${esc(((f.username || '?')[0]).toUpperCase())}</span><div class="cm"><b>@${esc(f.username || '')}</b><small>صديق</small></div><div class="acts"><button class="btn sm" type="button" data-chatw="${esc(id)}">${IC.com}</button></div></div>`).join('') : `<div class="empty">${IC.user}ما عندك أصدقاء للحين. اكتب اسم المستخدم حق صديقك فوق.</div>`}
+      ${out.length ? `<div class="h">${T('SENT REQUESTS', 'طلبات أرسلتها')}</div>${out.map(([id, f]) => `<div class="conv"><span class="av">${esc(((f.username || '?')[0]).toUpperCase())}</span><div class="cm"><b>@${esc(f.username || '')}</b><small>بانتظار موافقته</small></div><div class="acts"><button class="btn sm" type="button" data-fx="${esc(id)}">${T('CANCEL', 'إلغاء')}</button></div></div>`).join('')}` : ''}`; }
+  else { body = req.length ? req.map(([id, f]) => `<div class="conv"><span class="av">${esc(((f.username || '?')[0]).toUpperCase())}</span><div class="cm"><b>@${esc(f.username || '')}</b><small>يبغى يضيفك صديق</small></div>
+      <div class="acts"><button class="btn sm w" type="button" data-fa="${esc(id)}">${T('ACCEPT', 'قبول')}</button><button class="btn sm" type="button" data-fx="${esc(id)}">${T('DECLINE', 'رفض')}</button></div></div>`).join('') : `<div class="empty">${IC.bell}ما فيه طلبات صداقة جديدة.</div>`; }
+  v.innerHTML = `<div class="h">${T('PREMIUM COMMUNITY', 'مجتمع بريميوم')}</div><div class="tabs3">${tb('chats', 'CHATS', 'المحادثات', unread)}${tb('friends', 'FRIENDS', 'الأصدقاء', 0)}${tb('requests', 'REQUESTS', 'الطلبات', req.length)}</div>${body}`;
+  $$('[data-ct]', v).forEach(b => b.onclick = () => { comTab = b.dataset.ct; drawCommunity(v); });
+  $$('[data-conv]', v).forEach(b => b.onclick = e => { if (e.target.closest('button')) return; go('#chat/' + b.dataset.conv); });
+  $$('[data-chatw]', v).forEach(b => b.onclick = () => go('#chat/d:' + b.dataset.chatw));
+  $$('[data-fa]', v).forEach(b => b.onclick = () => friendAct(b.dataset.fa, 'accept', b));
+  $$('[data-fx]', v).forEach(b => b.onclick = () => friendAct(b.dataset.fx, 'remove', b));
+  const af = $('#addf', v); if (af) af.onsubmit = e => { e.preventDefault(); addFriend($('#addu', v).value); };
+}
+async function addFriend(raw) {
+  const un = String(raw || '').trim().toLowerCase().replace(/^@/, ''); if (!/^[a-z0-9_.]{3,20}$/.test(un)) return toast('اكتب اسم المستخدم صح (حروف إنجليزية وأرقام)');
+  try {
+    const d = await getDoc(doc(fs, 'usernames', un)); if (!d.exists()) return toast('ما فيه لاعب بهالاسم');
+    const them = d.data().uid; if (them === user.uid) return toast('هذا أنت 🙂'); if (FR[them]) return toast(FR[them].status === 'ok' ? 'هو صديقك من قبل' : 'فيه طلب بينكم من قبل');
+    if (!PROFILE.username) return toast('اختر اسم مستخدم لحسابك أول من المتجر');
+    const b = writeBatch(fs);
+    b.set(doc(fs, 'users', user.uid, 'friends', them), { username: un, status: 'out', at: serverTimestamp() });
+    b.set(doc(fs, 'users', them, 'friends', user.uid), { username: PROFILE.username, status: 'in', at: serverTimestamp() });
+    await b.commit(); toast('انرسل طلب الصداقة إلى @' + un);
+  } catch (e) { toast('ما قدرنا نرسل الطلب'); }
+}
+async function friendAct(id, a, el) {
+  if (el) el.disabled = true; const f = FR[id] || {};
+  try { const b = writeBatch(fs);
+    if (a === 'accept') { b.update(doc(fs, 'users', user.uid, 'friends', id), { status: 'ok' }); b.update(doc(fs, 'users', id, 'friends', user.uid), { status: 'ok' }); await b.commit(); toast('صرتوا أصدقاء مع @' + (f.username || '')); }
+    else { b.delete(doc(fs, 'users', user.uid, 'friends', id)); b.delete(doc(fs, 'users', id, 'friends', user.uid)); await b.commit(); }
+  } catch (e) { toast('ما قدرنا'); if (el) el.disabled = false; }
+}
+let chat = { k: '', msgs: [] };
+function chatOff() { off('chat'); chat = { k: '', msgs: [] }; }
+function drawChat(p, k) {
+  const isG = k.startsWith('g:'), id = k.slice(2), f = FR[id], g = GROUPS[id];
+  const name = isG ? (g ? g.name : 'مجموعة') : '@' + ((f && f.username) || '');
+  if (chat.k !== k) { chatOff(); chat.k = k;
+    keep('chat', onSnapshot(query(msgCol(k), orderBy('at', 'desc'), limit(80)), s => { chat.msgs = s.docs.map(d => ({ id: d.id, ...d.data() })).reverse(); drawMsgs(); markRead(); }, () => toast('ما قدرنا نفتح المحادثة'))); }
+  p.style.padding = '0';
+  p.innerHTML = `<div class="chat"><div class="ch"><button class="back" type="button" data-back>${IC.back}</button><span class="av">${esc((name.replace('@', '')[0] || '?').toUpperCase())}</span><b>${esc(name)}</b></div>
+    <div class="msgs" id="msgs"></div><form class="cin" id="cin"><textarea id="ct" rows="1" placeholder="اكتب رسالة…" maxlength="1000"></textarea><button class="btn w" type="submit" aria-label="إرسال">${IC.send}</button></form></div>`;
+  $('[data-back]', p).onclick = () => history.length > 1 ? history.back() : go('#community');
+  const ta = $('#ct', p); ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
+  $('#cin', p).onsubmit = async e => { e.preventDefault(); const text = ta.value.trim(); if (!text) return; ta.value = ''; ta.style.height = 'auto';
+    const d = { from: user.uid, text: text.slice(0, 1000), kind: 'text', at: serverTimestamp() }; if (isG) d.name = PROFILE.username || PROFILE.name || '';
+    try { await addDoc(msgCol(k), d); } catch (x) { ta.value = text; toast('ما انرسلت: تأكد من الإنترنت'); } };
+  drawMsgs();
+}
+function drawMsgs() {
+  const box = $('#msgs'); if (!box || !chat.k) return; const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  let lastDay = '', html = '';
+  for (const m of chat.msgs) { const ms = tsMs(m.at) || Date.now(), d = dayOf(ms); if (d !== lastDay) { html += `<div class="day">${esc(d)}</div>`; lastDay = d; }
+    const me = m.from === user.uid, inv = m.kind === 'invite', gm = inv && byId(m.game);
+    html += `<div class="bub ${me ? 'me' : 'them'}${inv ? ' inv' : ''}">${!me && chat.k.startsWith('g:') && m.name ? `<span class="who">@${esc(m.name)}</span>` : ''}${m.reply ? `<span class="rp">${esc(m.reply.text || '')}</span>` : ''}${inv ? `🎮 يدعوك تلعب ${esc(gm ? titleOf(gm) : (m.game || ''))}` : esc(m.text || '')}<time>${esc(hm(ms))}${m.edited ? ' · edited' : ''}</time></div>`; }
+  box.innerHTML = html || `<div class="empty">قول هلا 👋</div>`;
+  if (atEnd || !drawMsgs.k || drawMsgs.k !== chat.k) box.scrollTop = box.scrollHeight; drawMsgs.k = chat.k;
+}
+function markRead() { if (!chat.k || !chat.msgs.length) return; const t = Math.max(...chat.msgs.map(m => tsMs(m.at) || 0)); const before = readMap()[chat.k] || 0; setRead(chat.k, t || Date.now()); drawBadges();
+  if (t > before) setDoc(stateDoc(chat.k), { read: serverTimestamp() }, { merge: true }).catch(() => {}); }
+
+/* ---------------- settings ---------------- */
+let installEvt = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (tab === 'settings') drawTab('settings'); });
+const standalone = () => window.Capacitor || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function drawSettings(v) {
+  const who = PROFILE.username ? '@' + PROFILE.username : '';
+  v.innerHTML = `<div class="h">${T('ACCOUNT DETAILS', 'تفاصيل الحساب')}</div>
+    <div class="me notch"><span class="av lg">${esc(((PROFILE.username || PROFILE.name || user.email || '?')[0]).toUpperCase())}</span><div class="mi"><b>${esc(PROFILE.name || PROFILE.username || user.email.split('@')[0])}</b><small>${esc(who)}${PROFILE.pid ? ' · PID ' + esc(PROFILE.pid) : ''}</small></div></div>
+    <div class="row"><span>الإيميل</span><b>${esc(user.email || '')}</b></div>
+    <div class="h">${T('LANGUAGE', 'اللغة')}</div><div class="seg"><button type="button" data-lang="en" class="${LANG === 'en' ? 'on' : ''}">ENGLISH</button><button type="button" data-lang="ar" class="${LANG === 'ar' ? 'on' : ''}">العربية</button></div>
+    <div class="h">${T('MY DEVICES', 'أجهزتي')}</div>
+    ${Object.values(DEVS).length ? Object.values(DEVS).map(d => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'متصل الآن' : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('') : `<div class="note">${IC.pc}<span>ما فيه أجهزة. حمّل تطبيق Premium Games على الكمبيوتر وسجّل بنفس الحساب.</span></div>`}
+    ${!standalone() ? `<div class="h">${T('INSTALL THE APP', 'ثبّت التطبيق')}</div>
+      ${isIOS ? `<div class="note">${IC.info}<span>على الآيفون: اضغط زر المشاركة في Safari، وبعدين <b>إضافة إلى الشاشة الرئيسية</b>. يصير التطبيق على شاشتك مثل أي تطبيق.</span></div>`
+        : `<div style="display:flex;flex-direction:column;gap:9px">${installEvt ? `<button class="btn w full" type="button" id="inst">${IC.dl}${T('INSTALL APP', 'ثبّت التطبيق')}</button>` : ''}<a class="btn full" href="../downloads/PremiumGames.apk" download>${IC.dl}${T('DOWNLOAD FOR ANDROID (APK)', 'تحميل للأندرويد (APK)')}</a></div>`}` : ''}
+    <div class="h">${T('ABOUT', 'عن التطبيق')}</div>
+    <div class="row"><span>الإصدار</span><b class="num">${VERSION}</b></div>
+    <div class="row"><span>المتجر على الكمبيوتر</span><b><a href="../" style="color:#fff">premiumstudiogames.github.io</a></b></div>
+    <div style="margin-top:22px"><button class="btn r full" type="button" id="out">${T('SIGN OUT', 'تسجيل الخروج')}</button></div>
+    <div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>`;
+  $$('[data-lang]', v).forEach(b => b.onclick = () => { LANG = b.dataset.lang; LS.set('pg-lang', LANG); frame(); const t = tab; tab = ''; setTab(t); drawBadges(); });
+  const ib = $('#inst', v); if (ib) ib.onclick = async () => { try { installEvt.prompt(); await installEvt.userChoice; } catch (e) {} installEvt = null; drawSettings(v); };
+  $('#out', v).onclick = async () => { if (await sheet(`<h3>${T('SIGN OUT?', 'تسجيل الخروج؟')}</h3><p>بتطلع من حسابك على هذا الجوال.</p>`, [[T('SIGN OUT', 'تسجيل الخروج'), 'r', true], [T('CANCEL', 'إلغاء'), '', false]])) signOut(auth); };
+}
+
+/* ---------------- start ---------------- */
+function bootDone() { const b = $('#boot'); if (b && !b.classList.contains('out')) { b.classList.add('out'); setTimeout(() => b.remove(), 400); } }
+function startData(u) {
+  getDoc(doc(fs, 'users', u.uid)).then(d => { if (user !== u) return; const x = d.exists() ? d.data() : {}; PROFILE = { name: x.name || x.displayName || u.displayName || '', username: x.username || '', pid: x.pid || '' }; draw(); }).catch(() => {});
+  keep('lib', onSnapshot(collection(fs, 'users', u.uid, 'library'), s => { LIB = {}; s.forEach(d => { LIB[d.id] = d.data(); }); draw(); }, () => {}));
+  keep('friends', onSnapshot(collection(fs, 'users', u.uid, 'friends'), s => { FR = {}; s.forEach(d => { FR[d.id] = d.data(); }); lastSubs(); drawBadges(); if (tab === 'community' && !route.push) drawTab('community'); }, () => {}));
+  keep('devs', onValue(ref(db, `devices/${u.uid}`), s => { const v = s.val() || {}; DEVS = {}; for (const [k, d] of Object.entries(v)) if (d && typeof d === 'object' && d.name) DEVS[k] = d;
+    if (tab === 'library' || route.push === 'game') { if (tab === 'library') drawTab('library'); if (route.push === 'game') drawPush(); } }, () => {}));
+  getDocs(collection(fs, 'sales')).then(s => { SALES = {}; s.forEach(d => { SALES[d.id] = d.data(); }); draw(); }).catch(() => {});
+}
+onAuthStateChanged(auth, u => {
+  Object.keys(subs).forEach(off); user = u || null; PROFILE = {}; LIB = {}; DEVS = {}; FR = {}; GROUPS = {}; LAST = {}; qrStop();
+  if (!u) { drawLogin(); bootDone(); return; }
+  frame(); startData(u); tab = ''; route = {}; onRoute(); bootDone();
+});
+// Android (the app window): the back button closes a sheet, goes back a page, or leaves the app from a main tab
+const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+if (CapApp) CapApp.addListener('backButton', () => { const v = $('.veil.on'); if (v) { v.click(); return; }
+  if (user && (route.push || tab !== 'store')) { if (route.push) history.back(); else go('#store'); } else CapApp.exitApp(); });
+loadCatalog();
+setTimeout(bootDone, 6000);

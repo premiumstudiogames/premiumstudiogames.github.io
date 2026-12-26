@@ -1,0 +1,58 @@
+# Premium Games for Android: the phone app (docs/m/, premiumstudiogames.github.io/m/) in its own app window, with the camera
+# for signing the PC in by QR. On main the signed APK goes to docs/downloads/PremiumGames.apk (the phone app's Settings and
+# the store link it). The app shows the live site, so a change to docs/m/ reaches every phone without a new APK.
+# Signing: the ANDROID_KEYSTORE_B64 + ANDROID_KEY_PASS secrets keep one key for every build (an update installs over the
+# old app); without them each build makes its own key and a new APK needs the old one removed first.
+name: Premium Games for Android
+on:
+  push:
+    branches: [main, lift-wip]
+    paths: ['mobile/**', '.github/workflows/mobile.yml', 'docs/img/brand/gems-icon.png']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Capacitor project
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          pip install --quiet pillow
+          python3 tools/android.py
+          npx cap sync android
+      - name: Signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KP: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$KP" ]; then echo "$KS" | base64 -d > android/app/pg-release.jks; echo "PG_KEY_PASS=$KP" >> $GITHUB_ENV
+          else P=$(openssl rand -hex 16); keytool -genkeypair -keystore android/app/pg-release.jks -alias premiumgames -keyalg RSA -keysize 2048 -validity 10000 -storepass "$P" -keypass "$P" -dname "CN=Premium Studio, O=Premium Studio, C=SA" >/dev/null; echo "PG_KEY_PASS=$P" >> $GITHUB_ENV
+            echo "::warning::No ANDROID_KEYSTORE_B64 secret: this APK has its own signing key"; fi
+      - name: Build
+        run: |
+          cd android && chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../PremiumGames.apk
+          ls -l ../PremiumGames.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: PremiumGames-Android, path: mobile/PremiumGames.apk }
+      - name: Publish to docs/downloads
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        run: |
+          cp mobile/PremiumGames.apk /tmp/PremiumGames.apk
+          git config user.name "Premium Games bot"; git config user.email "actions@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            mkdir -p docs/downloads; cp /tmp/PremiumGames.apk docs/downloads/PremiumGames.apk
+            git add docs/downloads/PremiumGames.apk; git diff --cached --quiet && break
+            git commit -q -m "Premium Games for Android $(cat mobile/VERSION) [skip ci]" && git push -q origin HEAD:main && break
+            sleep 5
+          done

@@ -1,0 +1,12 @@
+{
+  "name": "premium-games-mobile",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Premium Games for Android: the phone app (premiumstudiogames.github.io/m/) in its own window",
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  }
+}

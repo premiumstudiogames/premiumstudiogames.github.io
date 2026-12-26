@@ -1052,6 +1052,57 @@ async function gateCards() {
   const ad = wrap.querySelector('[data-add]'); if (ad) ad.onclick = () => { mode('login'); const f = box && box.querySelector('input[type="email"], #aE'); if (f) f.focus(); };
   setTimeout(langApply, 0);
 }
+/* Sign in with the phone: the PC shows a QR code (a one-time id + a secret key). Premium Games on the phone scans it and, once you
+   say yes there, puts its session in the Realtime Database at qr/<id>, encrypted with that key (AES-GCM): the database only
+   ever holds what nobody without the code on this screen can read. The PC takes it, signs in with it, and deletes it. */
+const QR_IC = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2v2M14 18h2v2h4v-4"/></svg>';
+const RTDB = 'https://premium-studio-f9bc9-default-rtdb.firebaseio.com';
+const FB_KEY = 'AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0';
+const b64u = a => btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = t => Uint8Array.from(atob(String(t).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+let qrLib = null;
+function qrLoad() { return qrLib || (qrLib = new Promise((res, rej) => { if (window.qrcode) return res(window.qrcode); const sc = document.createElement('script');
+  sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; sc.onload = () => window.qrcode ? res(window.qrcode) : rej(new Error('qr')); sc.onerror = () => { qrLib = null; rej(new Error('qr')); }; document.head.appendChild(sc); })); }
+function qrDraw(cv, text) { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(), m = 4, S = 300, u = Math.floor(S / (n + m * 2)), w = u * (n + m * 2);
+  cv.width = cv.height = w; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); g.fillStyle = '#07090c';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect((c + m) * u, (r + m) * u, u, u); }
+async function qrSignIn() {
+  const old = $('#pgQr'); if (old) old.remove();
+  const w = document.createElement('div'); w.id = 'pgQr';
+  w.innerHTML = `<div class="pg-qrc"><span class="pg-qcn a"></span><span class="pg-qcn b"></span><span class="pg-qcn c"></span><span class="pg-qcn d"></span>
+    <div class="pg-qrh">${QR_IC}<b>SIGN IN WITH PHONE</b></div><div class="pg-qrbox"><canvas></canvas><i class="pg-qrsp"></i></div>
+    <ol class="pg-qrs"><li>افتح تطبيق Premium Games على جوالك</li><li>اضغط <b>QR</b> تحت وامسح هذا الكود</li><li>وافق على تسجيل الدخول من الجوال</li></ol>
+    <div class="pg-qrst">ينتهي الكود بعد <b class="num">3:00</b></div><button type="button" class="pg-btnd" data-x>CANCEL</button></div>`;
+  document.body.appendChild(w);
+  let es = null, done = false, t = null, sid = '';
+  const close = () => { done = true; clearInterval(t); try { es && es.close(); } catch (e) {} if (sid) fetch(`${RTDB}/qr/${sid}.json`, { method: 'DELETE' }).catch(() => {}); w.remove(); };
+  w.querySelector('[data-x]').onclick = close; w.onclick = e => { if (e.target === w) close(); };
+  const st = w.querySelector('.pg-qrst'), cv = w.querySelector('canvas');
+  const start = async () => {
+    if (done) return; try { es && es.close(); } catch (e) {} if (sid) fetch(`${RTDB}/qr/${sid}.json`, { method: 'DELETE' }).catch(() => {});
+    sid = b64u(crypto.getRandomValues(new Uint8Array(18))); const raw = crypto.getRandomValues(new Uint8Array(32));
+    try { await qrLoad(); qrDraw(cv, `pgqr:1:${sid}:${b64u(raw)}`); w.querySelector('.pg-qrbox').classList.add('on'); }
+    catch (e) { st.textContent = 'ما قدرنا نجهّز الكود: تأكد من اتصال الإنترنت'; return; }
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']), until = Date.now() + 180000, mySid = sid;
+    clearInterval(t); t = setInterval(() => { const left = until - Date.now(); if (left <= 0) { start(); return; } st.innerHTML = `ينتهي الكود بعد <b class="num">${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}</b>`; }, 500);
+    es = new EventSource(`${RTDB}/qr/${sid}.json`);
+    es.addEventListener('put', async ev => {
+      let d = null; try { d = JSON.parse(ev.data).data; } catch (e) {} if (!d || !d.c || !d.iv || done || mySid !== sid) return;
+      try {
+        const plain = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(d.iv) }, key, unb64(d.c)));
+        const rec = JSON.parse(plain), u = JSON.parse(rec.value);
+        if (!u || !u.uid || u.uid !== d.by || u.apiKey !== FB_KEY || !u.stsTokenManager || !u.stsTokenManager.refreshToken) throw new Error('bad');
+        st.innerHTML = '<b style="color:var(--gr)">تم ✓ جاري تسجيل الدخول…</b>'; done = true; clearInterval(t); try { es.close(); } catch (e) {}
+        await fetch(`${RTDB}/qr/${sid}.json`, { method: 'DELETE' }).catch(() => {});
+        try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('firebase:authUser:') && k.endsWith(':[DEFAULT]')) localStorage.removeItem(k); } } catch (e) {}
+        if (!(await authRestore({ store: 'ls', key: `firebase:authUser:${FB_KEY}:[DEFAULT]`, value: JSON.stringify(u) }))) throw new Error('save');
+        await authRestore({ store: 'idb', key: `firebase:authUser:${FB_KEY}:[DEFAULT]`, value: JSON.stringify(u) }).catch(() => {});   // whichever place Firebase looks first
+        setTimeout(() => { location.hash = 'store'; location.reload(); }, 400);
+      } catch (e) { if (!done) st.textContent = 'ما قدرنا نكمّل تسجيل الدخول، امسح الكود مرة ثانية'; }
+    });
+  };
+  start();
+}
 function gateBuild() {
   const g = $('#gate'), box = $('#gbox'); if (!g || !box || g.querySelector('.pg-gtop')) return;
   const topb = document.createElement('div'); topb.className = 'pg-gtop';
@@ -1061,6 +1112,8 @@ function gateBuild() {
   pick.innerHTML = `<div class="pg-ptitle"><h1>SELECT PROFILE</h1><p>CHOOSE A PROFILE TO DEPLOY OR SIGN IN</p></div><div class="pg-acclim"></div><div class="pg-accs"></div>
     <div class="pg-cred"><div class="pg-credh">CREDENTIALS VERIFICATION // SIGN IN</div></div>`;
   g.prepend(topb); box.before(pick); pick.querySelector('.pg-cred').appendChild(box);
+  const qb = document.createElement('button'); qb.type = 'button'; qb.className = 'pg-qrbtn'; qb.innerHTML = `${QR_IC}<span><b>SIGN IN WITH PHONE // QR</b><small>امسح الكود من تطبيق Premium Games على جوالك</small></span>`;
+  qb.onclick = qrSignIn; pick.querySelector('.pg-cred').after(qb);
   const foot = document.createElement('div'); foot.className = 'pg-gfoot'; foot.textContent = `TERMINAL: SECURE // CLIENT VER. ${isApp && P.version || 'WEB'} // LAUNCHER SUBSYSTEM ACTIVE`; g.appendChild(foot);
   const mode = m => { const b = box.querySelector(`.seg [data-m="${m}"]`); if (b) b.click(); };
   mode('login'); setTimeout(() => mode('login'), 1200);
@@ -1068,6 +1121,17 @@ function gateBuild() {
 }
 
 const CSS = `
+.pg-qrbtn{width:420px;max-width:100%;margin-top:14px;display:flex;align-items:center;gap:14px;padding:12px 16px;border:1.5px solid #3a434d;border-radius:8px;background:#11161c;color:#e9edf1;font-family:inherit;cursor:pointer;text-align:left;position:relative;transition:border-color .15s,background .15s}
+.pg-qrbtn:hover{border-color:#c9d1d9;background:#151b22}.pg-qrbtn::after{content:'';position:absolute;right:-1.5px;bottom:-1.5px;width:9px;height:9px;background:linear-gradient(135deg,transparent 50%,var(--am,#f2b33d) 50%)}
+.pg-qrbtn .ic{width:30px;height:30px}.pg-qrbtn span{display:flex;flex-direction:column;gap:3px}.pg-qrbtn b{font-size:15px;letter-spacing:.04em}.pg-qrbtn small{font:400 12.5px 'Readex Pro',system-ui,sans-serif;color:#8d98a3;direction:rtl;text-align:left}
+#pgQr{position:fixed;inset:0;z-index:9999;background:rgba(3,5,8,.78);display:grid;place-items:center;direction:ltr;animation:pgIn .2s ease-out}
+.pg-qrc{position:relative;width:min(420px,92vw);background:linear-gradient(#141a21,#0d1116);border:1.5px solid #3a434d;border-radius:12px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:16px;box-shadow:0 20px 70px rgba(0,0,0,.7)}
+.pg-qcn{position:absolute;width:18px;height:18px;border-color:#9aa6b2;border-style:solid;border-width:0}.pg-qcn.a{top:10px;left:10px;border-top-width:2px;border-left-width:2px}.pg-qcn.b{top:10px;right:10px;border-top-width:2px;border-right-width:2px}.pg-qcn.c{bottom:10px;left:10px;border-bottom-width:2px;border-left-width:2px}.pg-qcn.d{bottom:10px;right:10px;border-bottom-width:2px;border-right-width:2px}
+.pg-qrh{display:flex;align-items:center;gap:10px;font-size:19px;letter-spacing:.04em}.pg-qrh .ic{width:26px;height:26px}
+.pg-qrbox{width:260px;height:260px;border-radius:10px;background:#fff;display:grid;place-items:center;position:relative;overflow:hidden}.pg-qrbox canvas{width:252px;height:252px;opacity:0;transition:opacity .25s;image-rendering:pixelated}.pg-qrbox.on canvas{opacity:1}
+.pg-qrsp{position:absolute;width:34px;height:34px;border:3px solid #cfd6dd;border-top-color:#07090c;border-radius:50%;animation:pgSpin .8s linear infinite}.pg-qrbox.on .pg-qrsp{display:none}@keyframes pgSpin{to{transform:rotate(360deg)}}
+.pg-qrs{margin:0;padding:0 22px 0 0;direction:rtl;font:400 14px/1.9 'Readex Pro',system-ui,sans-serif;color:#c9d1d9;align-self:stretch}.pg-qrs b{color:#fff}
+.pg-qrst{font:400 13.5px 'Readex Pro',system-ui,sans-serif;color:#8d98a3;direction:rtl}.pg-qrst b{color:#e9edf1}
 body.pg-shell{--gr:#3fd46a;--am:#f2b33d;--rd:#e0443a;background:#07090c!important;color:#e9edf1;font-family:'Saira Stencil One','Readex Pro',system-ui,sans-serif}
 body.pg-shell header.top,body.pg-shell footer.foot,body.pg-shell #hero,body.pg-shell #pgDock{display:none!important}
 .pg-shell .ic{width:22px;height:22px;flex:0 0 auto}

@@ -389,7 +389,7 @@ function addPlaytime(r, ms) {
 const runningList = () => Object.fromEntries([...running].filter(([k]) => isCon(k) === consoleOn).map(([k, v]) => [plainKey(k), { since: v.since, game: v.game, name: v.name, app: !!v.app, closing: stopping.has(k) || !!v.closing }]));
 function runningChanged() {
   syncPadWatch();
-  if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('ps:running', runningList());
+  if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('ps:running', runningList()); watchPushSoon();
   updateTray();
 }
 /* ---------------- Game mode: Premium Games stays light while you play ----------------
@@ -531,7 +531,50 @@ ipcMain.handle('ps:callPending', guard(async () => { const p = callPend; callPen
 /* The watcher: while the store page sleeps, a small hidden page (SITE/watch.html) keeps real-time listeners on your calls and
    your friends' / groups' last messages. A listener costs a read when it starts and one per change, so a sleeping store
    costs nothing; the old way asked Firestore every 5 s (calls) and 40 s (messages) all day. REST is only the fallback. */
-let watchWin = null, watchOk = false;
+let watchWin = null, watchOk = false, watchMsgs = false, watchUid = '';
+/* The phone (Premium Games mobile, premiumstudiogames.github.io/m/): this PC shows there under its own name, with what it has
+   installed and what it is downloading, and the phone can tell it to install or start a game you own. The watcher keeps that
+   link (Realtime Database devices/<uid>/<this PC>, no Firestore reads) all the time the app runs; the message and call
+   listeners above only while the store sleeps. */
+const DEV_FILE = path.join(app.getPath('userData'), 'device-id.txt');
+const DEV_ID = (() => { try { const v = fs.readFileSync(DEV_FILE, 'utf8').trim(); if (/^[a-z0-9]{12,40}$/.test(v)) return v; } catch (e) {}
+  const v = require('crypto').randomBytes(12).toString('hex'); try { fs.mkdirSync(path.dirname(DEV_FILE), { recursive: true }); fs.writeFileSync(DEV_FILE, v); } catch (e) {} return v; })();
+const DEV_NAME = (() => { try { return String(require('os').hostname() || 'PC').slice(0, 40); } catch (e) { return 'PC'; } })();
+let watchSent = '', watchPushT = null;
+function watchState() {
+  const games = {}; for (const [k, v] of Object.entries(installedNow())) if (!isCon(k)) games[k] = { g: v.game || k.split('--')[0], e: v.edition || k.split('--')[1] || '', v: String(v.version || '') };
+  const prog = {}; for (const [k, p] of progNow) if (!isCon(k) && p && p.phase && p.phase !== 'clear') prog[k] = { p: String(p.phase), r: Math.round(p.received || 0), t: Math.round(p.total || 0) };
+  const run = [...running.keys()].filter(k => !isCon(k));
+  return { games, prog, run };
+}
+function watchPush(force) {
+  if (!watchWin || watchWin.isDestroyed() || !watchOk) return;
+  let st; try { st = JSON.stringify(watchState()); } catch (e) { return; }
+  if (!force && st === watchSent) return; watchSent = st;
+  watchWin.webContents.executeJavaScript(`window.pgDev && window.pgDev.state(${st})`).catch(() => {});
+}
+function watchPushSoon() { if (watchPushT) return; watchPushT = setTimeout(() => { watchPushT = null; watchPush(false); }, 1000); }
+// a command from the phone: only the signed-in account's own (the database lets nobody else write there), only games it owns
+async function remoteCmd(c) {
+  if (!c || typeof c !== 'object' || !currentUser || !currentUser.uid || currentUser.uid !== watchUid) return;
+  const game = String(c.game || ''), ed = String(c.edition || '');
+  try {
+    if (c.t === 'install') {
+      if (!validId(game) || (ed && !EDITIONS.includes(ed))) return;
+      const man = await fetchManifest(), m = (man.games || {})[game]; if (!m) return;
+      const own = await ownsGame(game); if (!own.ok) { msgNote('Premium Games', 'ما قدرنا نحمّل اللعبة من جوالك: الحساب ما يملكها'); return; }
+      const key = ['bf-launcher', 'pge'].includes(m.type) ? game : game + '--' + (ed || 'std');
+      msgNote('Premium Games', 'بدأ تحميل ' + (m.name || game) + ' من جوالك');
+      await install(key, {}); send('ps:installed-changed', {}); watchPush(true);
+      msgNote('Premium Games', 'خلص تحميل ' + (m.name || game) + ' ✓');
+    } else if (c.t === 'launch') {
+      const k = String(c.key || ''); if (!installedNow()[k] || isCon(k)) return;
+      await launchWithUpdate(k, EDITIONS.includes(ed) ? ed : undefined, {}); watchPushSoon();
+    } else if (c.t === 'stop') {
+      const k = String(c.key || ''); if (!running.has(k) || isCon(k)) return; await stopGame(k); watchPushSoon();
+    }
+  } catch (e) { msgNote('Premium Games', userMsg(e)); watchPush(true); }
+}
 function msgNote(who, text) {
   flash('💬 ' + who + ': ' + text);
   try { const { Notification } = require('electron'); if (Notification.isSupported()) { const n = new Notification({ title: who, body: text, icon: ICON, silent: false }); n.on('click', () => { wakeStore(false); createMain('friends'); }); n.show(); } } catch (e) {}
@@ -545,22 +588,25 @@ function watchStart() {
     w.webContents.on('will-navigate', e => e.preventDefault()); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     w.on('closed', () => { if (watchWin === w) { watchWin = null; watchOk = false; } });
     w.webContents.on('render-process-gone', () => { try { w.destroy(); } catch (e) {} });
-    w.loadURL(SITE + 'watch.html?v=' + Date.now()).catch(() => {});
+    w.loadURL(SITE + 'watch.html?v=' + Date.now() + '&dev=' + DEV_ID + '&name=' + encodeURIComponent(DEV_NAME) + '&app=' + encodeURIComponent(app.getVersion()) + '&msgs=' + (watchMsgs ? 1 : 0)).catch(() => {});
   } catch (e) { watchWin = null; }
 }
 function watchStop() { const w = watchWin; watchWin = null; watchOk = false; try { if (w && !w.isDestroyed()) w.destroy(); } catch (e) {} }
 ipcMain.on('ps:watch', (e, type, data) => {
   if (!watchWin || watchWin.isDestroyed() || e.sender !== watchWin.webContents) return;
-  if (type === 'ready') watchOk = true;
-  else if (type === 'user' && !data) watchOk = false;
+  if (type === 'ready') { watchOk = true; watchUid = typeof data === 'string' ? data : ''; watchSent = ''; watchPush(true); }
+  else if (type === 'user') { watchUid = typeof data === 'string' ? data : ''; if (!data) watchOk = false; }
+  else if (type === 'remote') remoteCmd(data);
   else if (type === 'call') { if (mainWin && !mainWin.isDestroyed()) return; if (data && typeof data.id === 'string' && /^[\w-]{1,64}$/.test(data.id)) showCall({ id: data.id, name: String(data.name || '').slice(0, 40), kind: String(data.kind || 'voice').slice(0, 10) }); else if (callCur) closeCall(); }
   else if (type === 'msg' && data && typeof data.title === 'string') msgNote(String(data.title).slice(0, 80), String(data.text || '').slice(0, 120));
 });
+function watchMsgsSet(on) { watchMsgs = on; if (watchWin && !watchWin.isDestroyed()) watchWin.webContents.executeJavaScript(`window.pgWatch && window.pgWatch.msgs(${on ? 'true' : 'false'})`).catch(() => {}); }
 function msgWatchStart() {
-  watchStart(); if (msgT) return; msgCheck(true).catch(() => {});
+  watchStart(); watchMsgsSet(true); if (msgT) return; msgCheck(true).catch(() => {});
   msgT = setInterval(() => { if (!watchOk) { if (!watchWin || watchWin.isDestroyed()) watchStart(); msgCheck(false).catch(() => {}); } }, 5 * 60000);   // fallback only
 }
-function msgWatchStop() { clearInterval(msgT); msgT = null; watchStop(); }
+function msgWatchStop() { clearInterval(msgT); msgT = null; watchMsgsSet(false); }   // the watcher stays: the phone's link
+app.whenReady().then(() => { watchStart(); setInterval(() => { if (!watchWin || watchWin.isDestroyed()) watchStart(); else watchPush(false); }, 60000); });
 // app: a console app (YouTube, Premium Engine) - it runs in the console like a game (Home, Control Center, switcher)
 function markRunning(key, app) {
   if (running.has(key)) return;
@@ -1457,7 +1503,7 @@ function send(ch, payload) { if (mainWin && !mainWin.isDestroyed()) mainWin.webC
 // a download's progress, shown by the system it belongs to (the page sees the plain key)
 const progNow = new Map();
 function sendProg(p) { const k = p.id; if (p.phase === 'done' || p.phase === 'error') progNow.delete(k); else progNow.set(k, p);
-  if (isCon(k) === consoleOn) send('ps:progress', { ...p, id: plainKey(k) }); }
+  if (isCon(k) === consoleOn) send('ps:progress', { ...p, id: plainKey(k) }); watchPushSoon(); }
 
 // every request gives up instead of waiting for ever: a connection that died (the computer slept, the Wi-Fi changed) used to
 // leave the update check waiting on it, and no update came until Premium Games was closed and opened again
