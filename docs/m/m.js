@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.05";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.06";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -106,7 +106,7 @@ const readMap = () => LS.get('pgm-read', {}), setRead = (k, t) => { const m = re
 /* ---------------- frame ---------------- */
 const app = $('#app');
 const TABS = [['store', IC.store, 'STORE', 'المتجر'], ['library', IC.lib, 'LIBRARY', 'المكتبة'], ['qr', IC.qr, 'QR CODE', 'QR'], ['community', IC.com, 'COMMUNITY', 'المجتمع'], ['settings', IC.set, 'SETTINGS', 'الإعدادات']];
-let tab = 'store', route = { tab: 'store' }, store = { chip: 'ALL', q: '', soonN: 12 }, comTab = 'chats';
+let tab = 'store', route = { tab: 'store' }, store = { chip: 'ALL', q: '', soonN: 16 }, comTab = 'chats';
 function frame() {
   app.innerHTML = `<header class="top"><div class="in">
       <a class="brand" href="#store"><img class="bi" src="../img/brand/gems-icon.png" alt=""><img class="bt" src="../img/brand/gems-text.png" alt="PREMIUM GAMES"></a>
@@ -200,20 +200,20 @@ function matches(g) {
 const card = g => `<div class="card" data-game="${esc(g.id)}"><div class="pic">${pic(coverOf(g.id))}${gameBadge(g)}</div><div class="cb"><b>${esc(titleOf(g))}</b>${priceTag(g)}</div></div>`;
 function drawStore(v) {
   const keepY = v.scrollTop, hero = GAMES.filter(g => coverOf(g.id));
-  const list = GAMES.filter(matches), soon = SOON.map(soonGame).filter(matches), soonShow = soon.slice(0, store.soonN);
+  // one list like the PC store: our games first, the coming ones after them, more with SHOW MORE
+  const list = GAMES.filter(matches), soon = SOON.map(soonGame).filter(matches), all = [...list, ...soon], shown = all.slice(0, list.length + store.soonN);
   v.innerHTML = `<label class="search">${IC.search}<input id="sq" type="search" placeholder="${T('SEARCH STORE...', 'ابحث في المتجر...')}" value="${esc(store.q)}" enterkeyhint="search"></label>
     <div class="chips">${CHIPS.map(c => `<button type="button" class="chip${store.chip === c ? ' on' : ''}" data-chip="${c}">${T(c, CHIP_AR[c])}</button>`).join('')}</div>
     ${!store.q && store.chip === 'ALL' ? `<div class="h">${T('ACTIVE OPERATIONS', 'العمليات النشطة')} <em>// ${T('FEATURED', 'مميزة')}</em></div>
       <div class="hero" id="hero"></div><div class="dots">${hero.map(() => '<i></i>').join('')}</div>` : ''}
-    ${list.length ? `<div class="h">${T('DEPLOYMENT OPERATIONS', 'الألعاب')} <em>// ${T('OUR GAMES', 'ألعابنا')}</em><small>${list.length}</small></div><div class="grid">${list.map(card).join('')}</div>` : ''}
-    ${soon.length ? `<div class="h">${T('INCOMING OPERATIONS', 'قادمة')} <em>// ${T('COMING SOON', 'قريبًا')}</em><small>${soon.length}</small></div><div class="grid">${soonShow.map(card).join('')}</div>
-      ${soon.length > soonShow.length ? `<div class="more"><button class="btn sm" type="button" id="smore">${T('SHOW MORE', 'عرض المزيد')}</button></div>` : ''}` : ''}
+    ${all.length ? `<div class="h">${T('DEPLOYMENT OPERATIONS', 'الألعاب')} <em>// ${T('FEATURED GAMES', 'الألعاب المميزة')}</em><small>${all.length}</small></div><div class="grid">${shown.map(card).join('')}</div>
+      ${all.length > shown.length ? `<div class="more"><button class="btn sm" type="button" id="smore">${T('SHOW MORE', 'عرض المزيد')}</button></div>` : ''}` : ''}
     ${!list.length && !soon.length ? `<div class="empty">${IC.search}ما لقينا لعبة بهالاسم</div>` : ''}
     <div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>`;
   v.scrollTop = keepY;
   const sq = $('#sq', v); sq.oninput = () => { store.q = sq.value; clearTimeout(drawStore.t); drawStore.t = setTimeout(() => { const pos = sq.selectionStart; drawStore(v); const n = $('#sq', v); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }, 250); };
-  $$('[data-chip]', v).forEach(b => b.onclick = () => { store.chip = b.dataset.chip; store.soonN = 12; drawStore(v); });
-  const sm = $('#smore', v); if (sm) sm.onclick = () => { store.soonN += 12; drawStore(v); };
+  $$('[data-chip]', v).forEach(b => b.onclick = () => { store.chip = b.dataset.chip; store.soonN = 16; drawStore(v); });
+  const sm = $('#smore', v); if (sm) sm.onclick = () => { store.soonN += 16; drawStore(v); };
   heroDraw(false); heroTimer();
   const h = $('#hero', v); if (h) { let x0 = null, y0 = 0;   // a swipe changes the feature, like the PC's arrows
     h.ontouchstart = e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; };
