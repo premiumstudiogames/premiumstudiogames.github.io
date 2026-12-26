@@ -117,6 +117,8 @@ function frame() {
   $('#bell').onclick = () => { comTab = 'requests'; go('#community'); };
   $$('.dock button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab && !route.push) { const v = $(`.view[data-v="${tab}"]`); v.scrollTo({ top: 0, behavior: 'smooth' }); } go('#' + b.dataset.tab); });
 }
+// a page comes in like on the PC store (pgIn): restart the animation each time
+function enter(el) { if (!el) return; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
 function go(h) { if (location.hash === h) onRoute(); else location.hash = h; }
 function parse() { const h = decodeURIComponent(location.hash.slice(1)) || 'store'; const [a, ...r] = h.split('/'); const id = r.join('/');
   if (a === 'game' && id) return { tab: tab || 'store', push: 'game', id };
@@ -126,13 +128,13 @@ function onRoute() {
   if (!user) return;
   const r = parse(), was = route; route = r;
   if (r.tab !== tab || !$(`.view[data-v="${r.tab}"]`).innerHTML) setTab(r.tab);
-  const p = $('#push'), under = $(`.view[data-v="${tab}"]`);
-  if (r.push) { p.hidden = false; drawPush(); requestAnimationFrame(() => { p.classList.remove('push'); under.classList.add('under'); }); if (!was.push || was.id !== r.id) p.scrollTop = 0; }
-  else if (!p.hidden) { p.classList.add('push'); under.classList.remove('under'); chatOff(); setTimeout(() => { if (!route.push) { p.hidden = true; p.innerHTML = ''; } }, 280); }
+  const p = $('#push');
+  if (r.push) { const fresh = !was.push || was.id !== r.id; p.hidden = false; drawPush(); if (fresh) { p.scrollTop = 0; enter(p); } }
+  else if (!p.hidden) { p.hidden = true; p.innerHTML = ''; p.style.padding = ''; chatOff(); enter($(`.view[data-v="${tab}"]`)); }
 }
 function setTab(t) {
   if (tab === 'qr' && t !== 'qr') qrStop();
-  tab = t; $$('.view[data-v]').forEach(v => { v.hidden = v.dataset.v !== t; v.classList.remove('under'); });
+  tab = t; $$('.view[data-v]').forEach(v => { v.hidden = v.dataset.v !== t; }); enter($(`.view[data-v="${t}"]`));
   $$('.dock button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   drawTab(t); if (t === 'community') comStart(); if (t === 'qr') qrStart();
 }
@@ -202,9 +204,7 @@ function drawStore(v) {
   v.innerHTML = `<label class="search">${IC.search}<input id="sq" type="search" placeholder="${T('SEARCH STORE...', 'ابحث في المتجر...')}" value="${esc(store.q)}" enterkeyhint="search"></label>
     <div class="chips">${CHIPS.map(c => `<button type="button" class="chip${store.chip === c ? ' on' : ''}" data-chip="${c}">${T(c, CHIP_AR[c])}</button>`).join('')}</div>
     ${!store.q && store.chip === 'ALL' ? `<div class="h">${T('ACTIVE OPERATIONS', 'العمليات النشطة')} <em>// ${T('FEATURED', 'مميزة')}</em></div>
-      <div class="hero" id="hero">${hero.map(g => `<div class="slide" data-game="${esc(g.id)}">${pic(coverOf(g.id))}<div class="sh"></div>${owns(g.id) ? `<span class="badge own">${T('OWNED', 'مملوكة')}</span>` : `<span class="badge ok"><i></i>${T('AVAILABLE NOW', 'متاحة الآن')}</span>`}
-        <div class="tx"><b>${esc(titleOf(g))}</b><small>${esc(g.sub || '')}</small><div class="pr">${priceTag(g)}</div></div></div>`).join('')}</div>
-      <div class="dots">${hero.map((g, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
+      <div class="hero" id="hero"></div><div class="dots">${hero.map(() => '<i></i>').join('')}</div>` : ''}
     ${list.length ? `<div class="h">${T('DEPLOYMENT OPERATIONS', 'الألعاب')} <em>// ${T('OUR GAMES', 'ألعابنا')}</em><small>${list.length}</small></div><div class="grid">${list.map(card).join('')}</div>` : ''}
     ${soon.length ? `<div class="h">${T('INCOMING OPERATIONS', 'قادمة')} <em>// ${T('COMING SOON', 'قريبًا')}</em><small>${soon.length}</small></div><div class="grid">${soonShow.map(card).join('')}</div>
       ${soon.length > soonShow.length ? `<div class="more"><button class="btn sm" type="button" id="smore">${T('SHOW MORE', 'عرض المزيد')}</button></div>` : ''}` : ''}
@@ -214,9 +214,24 @@ function drawStore(v) {
   const sq = $('#sq', v); sq.oninput = () => { store.q = sq.value; clearTimeout(drawStore.t); drawStore.t = setTimeout(() => { const pos = sq.selectionStart; drawStore(v); const n = $('#sq', v); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }, 250); };
   $$('[data-chip]', v).forEach(b => b.onclick = () => { store.chip = b.dataset.chip; store.soonN = 12; drawStore(v); });
   const sm = $('#smore', v); if (sm) sm.onclick = () => { store.soonN += 12; drawStore(v); };
-  const h = $('#hero', v); if (h) { const dots = $$('.dots i', v); h.onscroll = () => { const i = Math.round(h.scrollLeft / h.clientWidth); dots.forEach((d, k) => d.classList.toggle('on', k === Math.abs(i))); }; }
+  heroDraw(false); heroTimer();
+  const h = $('#hero', v); if (h) { let x0 = null, y0 = 0;   // a swipe changes the feature, like the PC's arrows
+    h.ontouchstart = e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; };
+    h.ontouchend = e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { heroI += dx < 0 ? 1 : -1; heroDraw(true); heroTimer(); heroSwiped = Date.now(); } };
+    $$('.dots i', v).forEach((d, k) => d.onclick = () => { heroI = k; heroDraw(true); heroTimer(); }); }
 }
-app.addEventListener('click', e => { const c = e.target.closest('[data-game]'); if (c && !e.target.closest('button')) go('#game/' + c.dataset.game); });
+// the feature at the top, like the PC store: one at a time, the next every 8 s
+let heroI = 0, heroT = 0, heroSwiped = 0;
+function heroDraw(anim) {
+  const h = $('#hero'); if (!h) return; const list = GAMES.filter(g => coverOf(g.id)); if (!list.length) return;
+  heroI = (heroI % list.length + list.length) % list.length; const g = list[heroI];
+  h.innerHTML = `<div class="slide${anim ? ' hin' : ''}" data-game="${esc(g.id)}">${pic(coverOf(g.id))}<div class="sh"></div>${owns(g.id) ? `<span class="badge own">${T('OWNED', 'مملوكة')}</span>` : `<span class="badge ok"><i></i>${T('AVAILABLE NOW', 'متاحة الآن')}</span>`}
+    <div class="tx"><b>${esc(titleOf(g))}</b><small>${esc(g.sub || '')}</small><div class="pr">${priceTag(g)}</div></div></div>`;
+  $$('.dots i').forEach((d, k) => d.classList.toggle('on', k === heroI));
+}
+function heroTimer() { clearInterval(heroT); heroT = setInterval(() => { if (tab === 'store' && !route.push && !document.hidden && $('#hero')) { heroI++; heroDraw(true); } }, 8000); }
+app.addEventListener('click', e => { if (Date.now() - heroSwiped < 400 && e.target.closest('#hero')) return; const c = e.target.closest('[data-game]'); if (c && !e.target.closest('button')) go('#game/' + c.dataset.game); });
 
 /* ---------------- game page ---------------- */
 function drawGame(p, id) {
