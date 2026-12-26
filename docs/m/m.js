@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.09";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.11";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -199,6 +199,7 @@ function matches(g) {
 }
 const card = g => `<div class="card" data-game="${esc(g.id)}"><div class="pic">${pic(coverOf(g.id))}${gameBadge(g)}</div><div class="cb"><b>${esc(titleOf(g))}</b>${priceTag(g)}</div></div>`;
 function drawStore(v) {
+  rowScroll(v);
   const keepY = v.scrollTop, hero = GAMES.filter(g => coverOf(g.id));
   // one list like the PC store: our games first, the coming ones after them, more with SHOW MORE
   const list = GAMES.filter(matches), soon = SOON.map(soonGame).filter(matches), all = [...list, ...soon], shown = all.slice(0, list.length + store.soonN);
@@ -219,6 +220,24 @@ function drawStore(v) {
     h.ontouchend = e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { heroI += dx < 0 ? 1 : -1; heroDraw(true); heroTimer(); heroSwiped = Date.now(); } };
     $$('.dots i', v).forEach((d, k) => d.onclick = () => { heroI = k; heroDraw(true); heroTimer(); }); }
+}
+/* scrolling like the PC store, with the phone's full speed: a flick runs as fast and as far as the phone throws it, and when it
+   comes to rest it glides (the PC's spring, smoothTo) onto the nearest stop: the top, a whole row of games, or the end */
+function smoothTo(el, top) { const max = el.scrollHeight - el.clientHeight; el.__t = Math.max(0, Math.min(max, top)); if (el.__a) return;
+  const A = el.__a = { y: el.scrollTop, v: 0, set: el.scrollTop, t: performance.now() }, W = 15;
+  const step = t => { if (el.__a !== A) return; if (Math.abs(el.scrollTop - A.set) > 3) { el.__a = null; return; }
+    const dt = Math.min(.05, (t - A.t) / 1000); A.t = t; const T = el.__t; for (let i = 0; i < 4; i++) { const h = dt / 4; A.v += (W * W * (T - A.y) - 2 * W * A.v) * h; A.y += A.v * h; }
+    if (Math.abs(T - A.y) < .5 && Math.abs(A.v) < 8) A.y = T; el.scrollTop = A.y; A.set = el.scrollTop; if (A.y === T) el.__a = null; else requestAnimationFrame(step); };
+  requestAnimationFrame(step); }
+function stopsOf(v) { const vt = v.getBoundingClientRect().top - v.scrollTop, gap = parseFloat(getComputedStyle(v).getPropertyValue('--rgap')) || 10, set = new Set([0]);
+  for (const c of v.querySelectorAll(v.dataset.v === 'store' ? '.grid > .card' : '.lg')) set.add(Math.round(c.getBoundingClientRect().top - vt - gap));
+  set.add(v.scrollHeight - v.clientHeight); return [...set].filter(x => x >= 0).sort((a, b) => a - b); }
+function rowScroll(v) {
+  if (v.__rows) return; v.__rows = true; let touching = false, t = 0;
+  const settle = () => { if (touching || v.__a) return; const y = v.scrollTop, st = stopsOf(v); let best = st[0]; for (const p of st) if (Math.abs(p - y) < Math.abs(best - y)) best = p; if (Math.abs(best - y) > 1) smoothTo(v, best); };
+  v.addEventListener('touchstart', () => { touching = true; v.__a = null; clearTimeout(t); }, { passive: true });
+  v.addEventListener('touchend', () => { touching = false; clearTimeout(t); t = setTimeout(settle, 160); }, { passive: true });
+  v.addEventListener('scroll', () => { if (v.__a) return; clearTimeout(t); t = setTimeout(settle, 160); }, { passive: true });
 }
 // 4 whole rows of games fill the store's screen (2 across), like the PC store's whole rows
 function fitRows(v) { v = v || $('.view[data-v="store"]'); if (!v || v.hidden) return; const gap = 10, H = v.clientHeight;
@@ -312,6 +331,7 @@ async function cmd(dev, c, msg) { try { await push(ref(db, `devices/${user.uid}/
 
 /* ---------------- library ---------------- */
 function drawLibrary(v) {
+  rowScroll(v);
   const ids = [...new Set(Object.values(LIB).map(x => libGame(x.game, x)))].filter(id => byId(id));
   const own = ids.filter(owns), pend = ids.filter(id => !owns(id) && pendingEds(id).length), devs = Object.entries(DEVS);
   v.innerHTML = `<div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
