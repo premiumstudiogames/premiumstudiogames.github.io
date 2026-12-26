@@ -374,7 +374,7 @@ static void createTeamProject(Editor& E, CloudUi& c) {
   startJob(c, "يسوي مشروع الفريق…", [cp, pid, name, root](CloudJob& j) {
     cloud::Session s; { std::lock_guard<std::mutex> l(cp->sm); s = cp->s; } std::string err;
     if (!cloud::docSet(s, "pc_projects/" + pid, {{"name", name}, {"owner", s.uid}, {"members", {{s.uid, {{"role", "owner"}, {"name", s.username}}}}}, {"memberIds", json::array({s.uid})}, {"head", 0}, {"createdAt", "$now"}}, &err, {}, true)) { j.msg = err; return; }
-    cloud::rtPut(s, "live/" + pid + "/members/" + s.uid, true, &err);
+    cloud::rtPut(s, "live/" + pid + "/owner", s.uid, &err); cloud::rtPut(s, "live/" + pid + "/members/" + s.uid, true, &err);
     j.say("يرفع ملفات المشروع…"); auto files = trackedFiles(root); json list = json::array(), map = json::object(); size_t i = 0;
     for (auto& [rel, full] : files) { j.progress = (double)(i++) / std::max<size_t>(1, files.size()); std::string sha = cloud::sha256File(full);
       if (!cloud::upload(s, "projects/" + pid + "/blobs/" + sha, full, "application/octet-stream", &err)) { j.msg = err; return; }

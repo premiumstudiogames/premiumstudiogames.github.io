@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "live": {
+      "$pid": {
+        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
+        "owner": { ".write": "auth != null && !data.exists() && newData.val() === auth.uid" },
+        "members": {
+          "$uid": { ".write": "auth != null && (root.child('live').child($pid).child('owner').val() === auth.uid || root.child('live').child($pid).child('members').child(auth.uid).exists())" }
+        },
+        "levels": {
+          "$level": {
+            "users": { "$uid": { ".write": "auth != null && $uid === auth.uid && root.child('live').child($pid).child('members').child(auth.uid).exists()" } },
+            "actors": { ".write": "auth != null && root.child('live').child($pid).child('members').child(auth.uid).exists()" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1468,7 +1468,14 @@ async function fetchJSON(url) {
   return r.json();
 }
 // (the end-to-end test can hand in the games list of the branch it tests)
-const fetchManifest = () => global.__psManifestFile ? Promise.resolve(JSON.parse(fs.readFileSync(global.__psManifestFile, 'utf8'))) : fetchJSON(SITE + 'games.json');
+// the store's games (games.json) and the games made with Premium Engine and published from it (Premium Cloud's catalog.json)
+const fetchManifest = async () => {
+  if (global.__psManifestFile) return JSON.parse(fs.readFileSync(global.__psManifestFile, 'utf8'));
+  const m = await fetchJSON(SITE + 'games.json'); m.games = m.games || {};
+  try { const c = await fetchJSON(SITE + 'catalog.json');
+    for (const x of (c && c.games) || []) if (x && /^[a-z0-9][a-z0-9-]{2,39}$/.test(x.id || '') && !m.games[x.id] && /^https:\/\//.test(x.dist || ''))
+      m.games[x.id] = { type: 'pge', name: x.titleEn || x.title, dist: x.dist, installSize: x.size || 0, free: !!x.free, achievements: {} }; } catch (e) {}
+  return m; };
 
 // Puts a freshly unpacked folder in place of the installed one. Windows may still hold files of a game that just closed
 // (the old copy is moved aside, with retries): if the new copy can't go in, the old one goes back, so a failed update

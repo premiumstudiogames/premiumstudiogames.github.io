@@ -199,6 +199,39 @@ await env.withSecurityRulesDisabled(async c => { const d = c.firestore(); await 
   await ok('server: anyone joins a public one', assertSucceeds(updateDoc(doc(B, 'servers/S1'), { members: ['A', 'C', 'B'], names: { A: 'alice', C: 'carl', B: 'bob' } })));
   await ok('server: a member leaves', assertSucceeds(updateDoc(doc(B, 'servers/S1'), { members: ['A', 'C'] })));
   await ok('server: the owner deletes it', assertSucceeds(deleteDoc(doc(A, 'servers/S1')))); }
+// Premium Cloud: games published from Premium Engine, team projects
+{ const g0 = { owner: 'A', ownerName: 'alice', team: { A: 'owner' }, teamIds: ['A'], status: 'draft', createdAt: serverTimestamp() };
+  await ok('pc: a developer takes a game name', assertSucceeds(setDoc(doc(A, 'pc_games/my-game'), g0)));
+  await ok('pc: nobody else takes it', assertFails(setDoc(doc(B, 'pc_games/my-game'), { ...g0, owner: 'B', team: { B: 'owner' } })));
+  await ok('pc: not a bad name', assertFails(setDoc(doc(A, 'pc_games/My Game'), g0)));
+  const page = { title: 'لعبتي', titleEn: 'My Game', editions: [{ id: 'std', name: 'My Game', price: 4.99 }, { id: 'demo', name: 'Demo', price: 0 }], prices: { std: 4.99, demo: 0 }, team: { A: 'owner', B: 'admin' }, teamIds: ['A', 'B'], status: 'published', latest: '00.00.01', free: false };
+  await ok('pc: the owner publishes the store page', assertSucceeds(updateDoc(doc(A, 'pc_games/my-game'), page)));
+  await ok('pc: an admin of its team updates it', assertSucceeds(updateDoc(doc(B, 'pc_games/my-game'), { sub: 'جديد' })));
+  await ok('pc: an outsider does not', assertFails(updateDoc(doc(C, 'pc_games/my-game'), { sub: 'x' })));
+  await ok('pc: the owner stays the owner', assertFails(updateDoc(doc(B, 'pc_games/my-game'), { owner: 'B' })));
+  const ver = { version: '00.00.01', object: 'builds/my-game/00.00.01/g.zip', sha256: 'x', size: 1, by: 'A', at: serverTimestamp(), review: { state: 'approved', auto: true, checks: [] } };
+  await ok('pc: a version approved by the automatic review', assertSucceeds(setDoc(doc(A, 'pc_games/my-game/versions/00.00.01'), ver)));
+  await ok('pc: an outsider adds no version', assertFails(setDoc(doc(C, 'pc_games/my-game/versions/00.00.02'), { ...ver, version: '00.00.02', by: 'C' })));
+  await ok('pc: anyone sees published games', assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'pc_games/my-game'))));
+  await ok('pc: a player gets the free demo', assertSucceeds(setDoc(doc(C, 'users/C/library/my-game__demo'), { game: 'my-game', edition: 'demo', price: 0, status: 'free', at: serverTimestamp() })));
+  await ok('pc: a player orders the full game at its price', assertSucceeds(setDoc(doc(C, 'users/C/library/my-game__std'), { game: 'my-game', edition: 'std', price: 4.99, status: 'pending', at: serverTimestamp() })));
+  await ok('pc: not at another price', assertFails(setDoc(doc(B, 'users/B/library/my-game__std'), { game: 'my-game', edition: 'std', price: 1, status: 'pending', at: serverTimestamp() })));
+  await ok('pc: not an edition it does not sell', assertFails(setDoc(doc(B, 'users/B/library/my-game__gold'), { game: 'my-game', edition: 'gold', price: 0, status: 'free', at: serverTimestamp() })));
+  const p0 = { name: 'Team', owner: 'A', members: { A: { role: 'owner', name: 'alice' } }, memberIds: ['A'], head: 0, createdAt: serverTimestamp() };
+  await ok('pc: a team project', assertSucceeds(setDoc(doc(A, 'pc_projects/tp1'), p0)));
+  await ok('pc: the owner adds a developer and a tester', assertSucceeds(updateDoc(doc(A, 'pc_projects/tp1'), { members: { A: { role: 'owner', name: 'alice' }, B: { role: 'developer', name: 'bob' }, C: { role: 'tester', name: 'carl' } }, memberIds: ['A', 'B', 'C'] })));
+  const submit = (db, by, n) => { const b = writeBatch(db); b.set(doc(db, `pc_projects/tp1/changes/${n}`), { n, by, name: by, message: 'm', files: [], at: serverTimestamp() }); b.update(doc(db, 'pc_projects/tp1'), { head: n }); return b.commit(); };
+  await ok('pc: a developer submits change 1', assertSucceeds(submit(B, 'B', 1)));
+  await ok('pc: nobody takes change 1 again', assertFails(submit(A, 'A', 1)));
+  await ok('pc: the head moves by one only', assertFails(submit(A, 'A', 5)));
+  await ok('pc: a tester does not submit', assertFails(submit(C, 'C', 2)));
+  await ok('pc: a tester reads the changes', assertSucceeds(getDoc(doc(C, 'pc_projects/tp1/changes/1'))));
+  await ok('pc: an outsider does not', assertFails(getDoc(doc(env.authenticatedContext('D').firestore(), 'pc_projects/tp1/changes/1'))));
+  await ok('pc: a developer locks a file', assertSucceeds(setDoc(doc(B, 'pc_projects/tp1/locks/f1'), { path: 'Content/x.json', uid: 'B', name: 'bob', at: serverTimestamp() })));
+  await ok('pc: nobody else takes the lock', assertFails(setDoc(doc(A, 'pc_projects/tp1/locks/f1'), { path: 'Content/x.json', uid: 'A', name: 'alice', at: serverTimestamp() })));
+  await ok('pc: a tester does not release it', assertFails(deleteDoc(doc(C, 'pc_projects/tp1/locks/f1'))));
+  await ok('pc: the owner releases it', assertSucceeds(deleteDoc(doc(A, 'pc_projects/tp1/locks/f1'))));
+  await ok('pc: a developer does not change the team', assertFails(updateDoc(doc(B, 'pc_projects/tp1'), { members: { A: { role: 'owner', name: 'alice' }, B: { role: 'owner', name: 'bob' } }, memberIds: ['A', 'B'] }))); }
 // existing features still work
 await ok('player still adds a demo', assertSucceeds(setDoc(doc(B, 'users/B/library/last-recording__demo'), { game: 'last-recording', edition: 'demo', price: 0, status: 'free', at: serverTimestamp() })));
 await ok('player adds the free BLOCKFALL on Premium Engine', assertSucceeds(setDoc(doc(B, 'users/B/library/blockfall-pge__std'), { game: 'blockfall-pge', edition: 'std', price: 0, status: 'free', at: serverTimestamp() })));

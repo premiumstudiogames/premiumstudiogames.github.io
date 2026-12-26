@@ -1,0 +1,34 @@
+name: Premium Cloud → Premium Games
+
+# Games published from Premium Engine (File > Publish to Premium Games): once Premium Games' review approves a build, it is
+# copied into this repo's releases and the store's catalog (docs/catalog.json) is updated. Every 15 minutes, or by hand.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: premium-cloud
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Copy approved builds and write the catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/premium-cloud-mirror.js
+      - name: Commit the catalog
+        run: |
+          git config user.name "Premium Games bot"; git config user.email "actions@users.noreply.github.com"
+          git add docs/catalog.json docs/catalog 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          for i in 1 2 3 4 5; do git commit -q -m "Premium Cloud: catalog" && git push -q origin HEAD:main && exit 0; git reset -q --soft HEAD~1; git pull -q --rebase origin main || true; sleep 5; done
