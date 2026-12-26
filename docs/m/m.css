@@ -9,7 +9,7 @@
   --gr:#3fd46a;--am:#f2b33d;--rd:#e0443a;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
   --st:'Saira Stencil One','Readex Pro',system-ui,sans-serif;--sa:'Saira','Readex Pro',system-ui,sans-serif;--ar:'Readex Pro',system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#0c1015;color:var(--text);font-family:var(--st);overscroll-behavior:none}
+html,body{margin:0;height:100%;background:#0b0e12;color:var(--text);font-family:var(--st);overscroll-behavior:none}
 body{-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none}
 input,textarea{user-select:text;-webkit-user-select:text}
 button{font-family:inherit;color:inherit}
@@ -31,15 +31,15 @@ img{display:block}
 /* ---------- frame ---------- */
 /* the app fills the screen from just under the phone's clock and battery down to its bottom edge; the tab bar keeps clear of the home bar */
 #app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
-.top{flex:0 0 auto;padding-top:var(--sat);background:linear-gradient(var(--top),#090c10);border-bottom:1px solid var(--line);position:relative;z-index:5}
-.top .in{height:48px;display:flex;align-items:center;padding:0 14px;gap:12px}
-.brand{display:flex;align-items:center;gap:9px;text-decoration:none}.brand .bi{height:34px}.brand .bt{height:22px}
+.top{flex:0 0 auto;padding-top:var(--sat);background:var(--top);border-bottom:1px solid var(--line);position:relative;z-index:5}
+.top .in{height:38px;align-items:flex-start;padding-top:2px;display:flex;align-items:center;padding:0 14px;gap:12px}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none}.brand .bi{height:30px}.brand .bt{height:20px}
 .hub{display:flex;flex-direction:column;justify-content:center;padding:0 8px;border-left:1.5px solid #4a535d;font:500 8.5px/1.25 var(--sa);color:#8b96a1;letter-spacing:.05em;height:24px}
 .tr{margin-left:auto;display:flex;align-items:center;gap:12px}
-.ibtn{position:relative;width:38px;height:38px;display:grid;place-items:center;border:0;background:none;padding:0;cursor:pointer;color:#d8dee4}
+.ibtn{position:relative;width:34px;height:34px;display:grid;place-items:center;border:0;background:none;padding:0;cursor:pointer;color:#d8dee4}
 .ibtn svg{width:23px;height:23px}
 .ibtn .nb{position:absolute;top:3px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--rd);color:#fff;font:700 10px/16px var(--sa);text-align:center}
-.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#1a2028;border:1.5px solid var(--steel);font:700 15px var(--sa);color:#fff;overflow:hidden;flex:0 0 auto}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#1a2028;border:1.5px solid var(--steel);font:700 15px var(--sa);color:#fff;overflow:hidden;flex:0 0 auto}
 .av.lg{width:64px;height:64px;font-size:26px}
 .online{display:flex;align-items:center;gap:5px;border:1.5px solid var(--gr);color:var(--gr);border-radius:5px;padding:2px 7px;font-size:10.5px;letter-spacing:.04em;background:rgba(63,212,106,.07)}
 .online i{width:7px;height:7px;border-radius:50%;background:var(--gr)}.online.off{color:#9aa3ad;border-color:#4a535d;background:none}.online.off i{background:#6b7480}
