@@ -32,7 +32,7 @@ img{display:block}
 /* the app fills the screen from just under the phone's clock and battery down to its bottom edge; the tab bar keeps clear of the home bar */
 #app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
 .top{flex:0 0 auto;padding-top:var(--sat);background:linear-gradient(var(--top),#090c10);border-bottom:1px solid var(--line);position:relative;z-index:5}
-.top .in{height:58px;display:flex;align-items:center;padding:0 14px;gap:12px}
+.top .in{height:48px;display:flex;align-items:center;padding:0 14px;gap:12px}
 .brand{display:flex;align-items:center;gap:9px;text-decoration:none}.brand .bi{height:34px}.brand .bt{height:22px}
 .hub{display:flex;flex-direction:column;justify-content:center;padding:0 8px;border-left:1.5px solid #4a535d;font:500 8.5px/1.25 var(--sa);color:#8b96a1;letter-spacing:.05em;height:24px}
 .tr{margin-left:auto;display:flex;align-items:center;gap:12px}
@@ -51,8 +51,8 @@ img{display:block}
 .view.in{animation:pgIn .2s ease-out}
 .view#push{background:var(--bg);z-index:2}
 
-.dock{flex:0 0 auto;display:flex;background:#0c1015;border-top:1px solid var(--line);padding-bottom:max(var(--sab),6px);position:relative;z-index:5}
-.dock button{flex:1;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;background:none;color:#8d98a3;font-size:10.5px;letter-spacing:.05em;position:relative;cursor:pointer;transition:color .15s}
+.dock{flex:0 0 auto;display:flex;background:#0c1015;border-top:1px solid var(--line);padding-bottom:max(calc(var(--sab) - 24px),3px);   /* as low as it goes: just clear of the home bar */position:relative;z-index:5}
+.dock button{flex:1;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;background:none;color:#8d98a3;font-size:10.5px;letter-spacing:.05em;position:relative;cursor:pointer;transition:color .15s}
 .dock button svg{width:23px;height:23px}
 .dock button.on{color:#fff;background:linear-gradient(#141a21,#0f1419)}
 .dock button.on::before{content:'';position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--steel)}
