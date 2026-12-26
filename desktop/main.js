@@ -1173,6 +1173,31 @@ function blackDone(key, delay, outMs) {
   clearTimeout(blackTimer); blackTimer = 0;
   const gen = blackGen; setTimeout(() => { if (w.isDestroyed() || gen !== blackGen) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, outMs || 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
 }
+// A message as a black square in the middle of the screen, its words centred (instead of Windows' grey rectangle).
+// It comes in and goes out softly; resolves with the button pressed (its index), or the last one when closed.
+function blackBox(title, msg, buttons) {
+  const fade = (w, from, to, ms, cb) => { const t0 = Date.now(); const iv = setInterval(() => { if (w.isDestroyed()) { clearInterval(iv); return; } const k = Math.min(1, (Date.now() - t0) / ms), e = k * k * (3 - 2 * k); try { w.setOpacity(from + (to - from) * e); } catch (er) {} if (k >= 1) { clearInterval(iv); if (cb) cb(); } }, 16); };
+  return new Promise(res => {
+    let done = false; const finish = i => { if (done) return; done = true; res(i); try { if (!w.isDestroyed()) fade(w, 1, 0, 220, () => { try { w.destroy(); } catch (e) {} }); } catch (e) {} };
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\n/g, '<br>');
+    const html = `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}html,body{width:100%;height:100%;background:#000;color:#fff;overflow:hidden;user-select:none;font-family:'Segoe UI',Tahoma,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:34px;gap:18px;-webkit-app-region:drag}
+h1{font-size:24px;font-weight:700;line-height:1.4}p{font-size:16px;color:#c9c9c9;line-height:1.8}
+.b{display:flex;gap:12px;justify-content:center;margin-top:10px;-webkit-app-region:no-drag}
+a{min-width:120px;padding:11px 18px;border:1.5px solid #fff;border-radius:6px;color:#fff;text-decoration:none;font-size:15px;transition:background .15s,color .15s}
+a:first-child{background:#fff;color:#000}a:hover{background:#ddd;color:#000}</style></head><body>
+<h1>${esc(title)}</h1><p>${esc(msg)}</p><div class="b">${buttons.map((t, i) => `<a href="#b${i}">${esc(t)}</a>`).join('')}</div>
+<script>addEventListener('keydown',e=>{if(e.key==='Escape')location.hash='b${buttons.length - 1}';if(e.key==='Enter')location.hash='b0';});</script></body></html>`;
+    const S = 440, w = new BrowserWindow({ width: S, height: S, frame: false, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true, show: false, opacity: 0,
+      backgroundColor: '#000000', title: title, icon: ICON, skipTaskbar: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    w.setAlwaysOnTop(true, 'screen-saver'); w.center();
+    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.show(); w.focus(); fade(w, 0, 1, 220); });
+    w.webContents.on('did-navigate-in-page', (e, url) => { const m = /#b(\d+)$/.exec(url); if (m) finish(+m[1]); });
+    w.on('closed', () => finish(buttons.length - 1));
+  });
+}
 // Like Steam: a game starts only for the signed-in account that owns it. The store's library (users/<uid>/library) is asked each
 // time; without internet the last check counts for 14 days. Not owned: "buy the game first" and its store page opens.
 const OWN_FILE = path.join(app.getPath('userData'), 'owned-check.json');
@@ -1211,11 +1236,10 @@ async function checkOwned(id) {
   const game = g.game || plainKey(id).split('--')[0];
   if (!app.isPackaged && process.env.PS_E2E) return;   // the tests (run unpackaged) play games that no account owns
   const r = await ownsGame(game); if (r.ok) return;
-  const msg = r.why === 'server' ? 'ما قدرنا نتأكد من حسابك الحين: خادم المتجر ما رد. جرّب بعد شوي.' : r.why === 'signin' ? 'سجّل دخولك بحسابك أولاً عشان تلعب.' : r.why === 'buy' ? 'هذا الحساب ما يملك اللعبة. اشترِ اللعبة أولاً.' : r.why === 'offline-old' ? 'مر أكثر من 14 يوم بدون اتصال. اتصل بالإنترنت مرة عشان نتأكد من حسابك.' : 'اتصل بالإنترنت أول مرة عشان نتأكد إن حسابك يملك اللعبة.';
-  try { const { dialog } = require('electron'); const w = mainWin && !mainWin.isDestroyed() ? mainWin : null;
-    const b = await dialog.showMessageBox(w, { type: 'warning', title: g.name || 'Premium Gems', message: r.why === 'buy' ? 'اشترِ اللعبة أولاً' : 'ما نقدر نشغّل اللعبة', detail: msg, buttons: r.why === 'buy' ? ['افتح صفحة اللعبة', 'إلغاء'] : r.why === 'signin' ? ['سجّل الدخول', 'إلغاء'] : ['حسناً'], defaultId: 0, cancelId: 1, noLink: true });
-    if (b.response === 0 && (r.why === 'buy' || r.why === 'signin')) { wakeStore(false); GM.asleep = false; createMain(r.why === 'buy' ? game : ''); }
-  } catch (e) {}
+  const title = r.why === 'buy' ? 'لا تملك هذه اللعبة' : r.why === 'signin' ? 'سجّل دخولك' : 'لم نتمكن من التحقق من الملكية';
+  const msg = r.why === 'buy' ? 'هذا الحساب لا يملك هذه اللعبة.\nلو تكررت محاولات السرقة قد تتعرض للمساءلة القانونية.' : r.why === 'signin' ? 'سجّل دخولك بحسابك أولاً عشان تلعب.' : 'تأكد من اتصال الإنترنت.';
+  const b = await blackBox(title, msg, r.why === 'buy' ? ['افتح صفحة اللعبة', 'إلغاء'] : r.why === 'signin' ? ['سجّل الدخول', 'إلغاء'] : ['حسناً']);
+  if (b === 0 && (r.why === 'buy' || r.why === 'signin')) { wakeStore(false); GM.asleep = false; createMain(r.why === 'buy' ? game : ''); }
   const err = new Error(msg); err.owned = false; throw err;
 }
 async function launchWithUpdate(id, edition, opts) {
