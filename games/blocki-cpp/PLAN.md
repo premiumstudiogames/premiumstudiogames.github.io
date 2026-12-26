@@ -35,10 +35,12 @@
 - [x] طاولة الصناعة 3×3، فرن المعادن وفرن الطبخ (قائمة الوصفات، الوقود، الطوابير)، الصناديق 27/54 ويرجع ما فيها لما تنكسر
 - [x] نماذج الطاولة (مترين) والفرنين والصندوق (غطاه ينفتح) مثل الأصلية (`src/models.cpp`)
 - [x] الحفظ: اللاعب والحقيبة والصناديق والأفران وكل بلوك كسرته أو بنيته (يرجع حتى لو القطعة انشالت من الذاكرة)، كل 20 ثانية وعند الإغلاق
+- [x] القوائم مثل الأصلية (`src/menu.cpp`): القائمة الرئيسية فوق عالم حي، اختيار العالم (عوالم كثيرة، بحث، تعديل الاسم، حذف)، إنشاء عالم (الاسم، الوضع، الشكل: عشوائي / مسطح / الأرض، الحجم، البايومات، البذرة)، الإعدادات (الرسومات، RPG، التحكم)، الكريدت، قائمة الإيقاف، شاشة التحميل — بخطوط الأصلية
 - [ ] شكل الشخصية الحقيقي في الحقيبة، الليد المتحرك، الإسعاف والليفل، كتاب الوصفات، طاولة الأسلحة
 
-## Real Premium Generation (RPG) — the engine's new graphics system (asked 2026-12-26)
-A system in Premium Engine like the modern ones that improve graphics: quality features (upscaling, sharpening, frame
-generation, better anti-aliasing) and AI features. BLOCK I C++ is its first test. To be designed and built in the engine
-(native/src) after the current BLOCK I stage, then switched on in BLOCK I's graphics menu. It must improve the picture a lot (also with AI help) and have its own
-settings so the player controls it. Logo: native/assets/rpg/rpg-logo.jpg (white hexagon cube + «RPG» on black).
+## Real Premium Generation (RPG) — نظام المحرك لتحسين الجرافيكس (`native/src/rpg.cpp`)
+- [x] دقة فائقة زمنية (TAAU): المشهد ينرسم أصغر بإزاحة جديدة كل فريم (Halton)، والعينات تنحط على تاريخ بحجم الشاشة يتبع متجهات الحركة، مع قص التاريخ (YCoCg) وتقليل وزنه في الحركة السريعة
+- [x] 6 أوضاع: أصلية + تنعيم (100%)، جودة فائقة (77%)، جودة (67%)، متوازن (58%)، أداء (50%)، أداء فائق (33%)
+- [x] تحسين التفاصيل بالذكاء الاصطناعي: شبكة التفافية صغيرة (3 طبقات 3×3، 8 قنوات) مدربة على صور اللعبة (`tools/rpg/train.py`) وتشتغل على كرت الشاشة
+- [x] الحدة (مثل RCAS)، الدقة الديناميكية (تتبع زمن كرت الشاشة)، توليد الإطارات (إعادة إسقاط آخر فريم بالعمق وحركة الكاميرا)، معلومات على الشاشة
+- [x] إعدادات RPG في قائمة الإعدادات بالشعار
