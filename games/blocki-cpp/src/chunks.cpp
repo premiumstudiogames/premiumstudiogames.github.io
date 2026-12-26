@@ -12,7 +12,8 @@
 
 namespace blocki {
 
-static const int WL = (int)jsround(WATER / C);   // water cells live below this layer (sea level)
+static const int WL = (int)jsround(WATER / C);
+static constexpr int MW = CS + 6, MW2 = CBW + 2;   // the mesh jobs' padded grids   // water cells live below this layer (sea level)
 
 void GpuPart::free() { if (vao) glDeleteVertexArrays(1, &vao); if (vbo) glDeleteBuffers(1, &vbo); if (ibo) glDeleteBuffers(1, &ibo); vao = vbo = ibo = 0; count = 0; }
 
@@ -156,19 +157,19 @@ void Chunks::requestMesh(Chunk& c) {
   c.meshBusy = true; c.meshAsked = c.meshV;
   auto list = std::make_shared<std::vector<MeshBlock>>(); list->reserve(c.b.size());
   for (size_t i = 1; i < c.b.size(); i++) { const Block& b = c.b[i]; if (!b.m) continue; list->push_back({b.x, b.y, b.z, b.s, b.sy, b.m, b.k, 0, b.r}); }
-  constexpr int W = CS + 6; auto P = std::make_shared<std::vector<uint8_t>>((size_t)W * W * (HC + 2), 0);
+  auto P = std::make_shared<std::vector<uint8_t>>((size_t)MW * MW * (HC + 2), 0);
   auto& Pv = *P;
-  for (int pz = 0; pz < W; pz++) for (int px = 0; px < W; px++) {
+  for (int pz = 0; pz < MW; pz++) for (int px = 0; px < MW; px++) {
     const int x = c.x0 - 1 + px, z = c.z0 - 1 + pz;
     const Chunk* n = (px >= 1 && px <= CS && pz >= 1 && pz <= CS) ? &c : chunkAt(x, z);
-    for (int y = 0; y < HC; y++) { uint8_t v = 1; if (n && n->gen) v = n->sol[(x - n->x0) + CS * (z - n->z0) + CS * CS * y]; Pv[px + W * (pz + W * (y + 1))] = v; }
-    Pv[px + W * pz] = cGet(x, -1, z) != 0 ? 1 : 0; Pv[px + W * (pz + W * (HC + 1))] = cGet(x, HC, z) != 0 ? 1 : 0;
+    for (int y = 0; y < HC; y++) { uint8_t v = 1; if (n && n->gen) v = n->sol[(x - n->x0) + CS * (z - n->z0) + CS * CS * y]; Pv[px + MW * (pz + MW * (y + 1))] = v; }
+    Pv[px + MW * pz] = cGet(x, -1, z) != 0 ? 1 : 0; Pv[px + MW * (pz + MW * (HC + 1))] = cGet(x, HC, z) != 0 ? 1 : 0;
   }
   // water (needs the neighbours' water and blocks): on this thread, it is quick
   auto water = std::make_shared<CpuPart>(); buildWater(c, *water);
   const int cx = c.cx, cz = c.cz, x0 = c.x0, z0 = c.z0, asked = c.meshAsked;
   post([this, list, P, water, cx, cz, x0, z0, asked](World& w) {
-    auto getc = [&](int x, int y, int z) { const int px = x - x0 + 1, pz = z - z0 + 1; if (px < 0 || pz < 0 || px >= W || pz >= W || y < -1 || y > HC) return -1; return (*P)[px + W * (pz + W * (y + 1))] ? -1 : 0; };
+    auto getc = [&](int x, int y, int z) { const int px = x - x0 + 1, pz = z - z0 + 1; if (px < 0 || pz < 0 || px >= MW || pz >= MW || y < -1 || y > HC) return -1; return (*P)[px + MW * (pz + MW * (y + 1))] ? -1 : 0; };
     GeoArrays A = buildGeoArrays(*list, getc, w); auto cp = std::make_shared<CpuPart>(); toVerts(A, cutout_, *cp);
     std::lock_guard<std::mutex> l(dm_);
     done_.push_back([this, cp, water, cx, cz, asked] { pending_--; Chunk* c = get(cx, cz); if (!c) return; c->meshBusy = false; uploadPart(c->solid, *cp); uploadPart(c->water, *water); (void)asked; });
@@ -177,10 +178,10 @@ void Chunks::requestMesh(Chunk& c) {
 
 void Chunks::requestCmesh(Chunk& c) {
   c.cmeshBusy = true; c.cmeshAsked = c.cmeshV;
-  constexpr int W2 = CBW + 2; auto Q = std::make_shared<std::vector<uint8_t>>((size_t)W2 * W2 * NCY, 0); auto& Qv = *Q;
+  auto Q = std::make_shared<std::vector<uint8_t>>((size_t)MW2 * MW2 * NCY, 0); auto& Qv = *Q;
   for (int Z = -1; Z <= CBW; Z++) for (int X = -1; X <= CBW; X++) {
-    const int x = c.x0 + X * 5, z = c.z0 + Z * 5; const Chunk* n = chunkAt(x, z); const int base = (X + 1) + W2 * (Z + 1);
-    if (!n || !n->gen) { for (int Y = 0; Y < NCY; Y++) Qv[base + W2 * W2 * Y] = 1; continue; }
+    const int x = c.x0 + X * 5, z = c.z0 + Z * 5; const Chunk* n = chunkAt(x, z); const int base = (X + 1) + MW2 * (Z + 1);
+    if (!n || !n->gen) { for (int Y = 0; Y < NCY; Y++) Qv[base + MW2 * MW2 * Y] = 1; continue; }
     const int LX = (x - n->x0) / 5, LZ = (z - n->z0) / 5;
     for (int Y = 0; Y < NCY; Y++) {
       const int yc = CY_MIN + Y * 5; uint8_t v;
@@ -191,13 +192,13 @@ void Chunks::requestCmesh(Chunk& c) {
             if (!m->sol[(x + dx - m->x0) + CS * (z + dz - m->z0) + CS * CS * y]) { v = 0; break; } }
         } else v = 1;
       } else v = n->gc[LX + CBW * (LZ + CBW * Y)] ? 1 : 0;
-      Qv[base + W2 * W2 * Y] = v;
+      Qv[base + MW2 * MW2 * Y] = v;
     }
   }
   auto gc = std::make_shared<std::vector<uint16_t>>(c.gc); auto top = std::make_shared<std::vector<float>>(c.ctop);
   const int cx = c.cx, cz = c.cz, x0 = c.x0, z0 = c.z0;
   post([this, Q, gc, top, cx, cz, x0, z0](World& w) {
-    auto S = [&](int X, int Y, int Z) -> int { if (Y < 0) return 1; if (Y >= NCY) return 0; if (X < -1 || Z < -1 || X > CBW || Z > CBW) return 1; return (*Q)[(X + 1) + W2 * ((Z + 1) + W2 * Y)]; };
+    auto S = [&](int X, int Y, int Z) -> int { if (Y < 0) return 1; if (Y >= NCY) return 0; if (X < -1 || Z < -1 || X > CBW || Z > CBW) return 1; return (*Q)[(X + 1) + MW2 * ((Z + 1) + MW2 * Y)]; };
     CoarseOut co = buildCoarseArrays(S, w, x0, z0, *gc, *top);
     auto U = std::make_shared<CpuPart>(), L = std::make_shared<CpuPart>(); if (co.hasU) toVerts(co.U, cutout_, *U); if (co.hasL) toVerts(co.L, cutout_, *L);
     std::lock_guard<std::mutex> l(dm_);
