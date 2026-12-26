@@ -1,0 +1,76 @@
+#pragma once
+// BLOCK I (C++): the game's menus like the original's (index.html #pMain, #pWorlds, #pNewW, #pSet, #pCred and the pause
+// menu): the main menu over a live world, the worlds list, making a world, the settings (graphics, Real Premium Generation,
+// controls), the credits, and the pause menu. Drawn with the original's fonts (IBM Plex Sans Arabic, Pixelify Sans, Reem Kufi).
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include <imgui.h>
+
+#include "rpg.h"
+
+namespace blocki {
+
+struct Settings {
+  int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false;
+  pge::RpgSettings rpg;
+};
+bool loadSettings(const std::string& file, Settings& s);
+void saveSettings(const std::string& file, const Settings& s);
+
+struct WorldInfo { std::string file, name; char mode = 's'; int seed = 1, genv = 5, size = 1000; bool lb = false; int64_t created = 0, played = 0; };
+std::vector<WorldInfo> listWorlds(const std::string& dir);
+bool readWorldInfo(const std::string& file, WorldInfo& w);
+
+struct NewWorld { std::string name, seedText; char mode = 's'; int shape = 0, size = 1; bool large = false; };
+
+struct MenuHooks {
+  std::function<void(const WorldInfo&)> play;
+  std::function<void(const NewWorld&)> create;
+  std::function<void(const WorldInfo&, const std::string&)> rename;
+  std::function<void(const WorldInfo&)> remove;
+  std::function<void()> quit, resume, saveExit, settingsChanged, toggleMode;
+};
+
+class Menu {
+ public:
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE };
+  Scr scr = MAIN;
+  unsigned icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
+  bool inGame = false; char gameMode = 's';
+  std::vector<WorldInfo> worlds;
+  void go(Scr s);
+  void draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
+  bool wantsDirt() const { return scr != MAIN && scr != PAUSE; }
+
+ private:
+  Scr setBack_ = MAIN; float fade_ = 1, t_ = 0; int sel_ = -1, slide_ = 0; float slideT_ = 0;
+  std::string search_, renameText_; bool renaming_ = false, confirmDel_ = false;
+  NewWorld nw_; int nwTab_ = 0; int setTab_ = 0;
+  int focus_ = 0;                       // the text field being typed in (0 none)
+  int dragSlider_ = 0; float listScroll_ = 0;
+  // input of this frame
+  ImVec2 mouse_{0, 0}; bool click_ = false, held_ = false; float wheel_ = 0; float u_ = 1;
+  bool hit(ImVec2 a, ImVec2 b) const { return mouse_.x >= a.x && mouse_.x < b.x && mouse_.y >= a.y && mouse_.y < b.y; }
+  // the kit
+  enum BtnStyle { GREY, GREEN, YELLOW, RED, CHIP };
+  bool button(ImDrawList* dl, ImVec2 a, ImVec2 b, const std::string& label, BtnStyle st = GREY, bool enabled = true, int icon = 0, bool on = false, float fs = 0);
+  int chips(ImDrawList* dl, ImVec2 a, float w, const std::vector<std::string>& opts, int cur);
+  bool slider(ImDrawList* dl, int id, ImVec2 a, float w, float& v, float lo, float hi, float step);
+  void field(ImDrawList* dl, int id, ImVec2 a, ImVec2 b, std::string& text, const std::string& placeholder, size_t maxLen = 24);
+  void title(ImDrawList* dl, ImVec2 disp, float y, const std::string& t);
+  void label(ImDrawList* dl, ImVec2 p, const std::string& t, float size, float align = 1, ImU32 col = IM_COL32(255, 255, 255, 255));
+  void dirt(ImDrawList* dl, ImVec2 disp) const;
+  void logo(ImDrawList* dl, ImVec2 disp);
+  void mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void worldsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void settingsScr(ImDrawList* dl, ImVec2 disp, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
+  void creditsScr(ImDrawList* dl, ImVec2 disp);
+};
+ImFont* bodyFont();
+ImFont* displayFont();
+}  // namespace blocki

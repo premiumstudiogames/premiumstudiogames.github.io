@@ -1,0 +1,336 @@
+// BLOCK I (C++): the menus. See menu.h.
+#include "menu.h"
+
+#include <algorithm>
+#include <cfloat>
+#include <cstdio>
+#include <cmath>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "arabic.h"
+#include "ui_style.h"
+
+namespace blocki {
+
+ImFont* bodyFont() { if (ImFont* f = pge::gameFont("body")) return f; ImFontAtlas* a = ImGui::GetIO().Fonts; return a->Fonts.Size > 1 ? a->Fonts[1] : a->Fonts[0]; }
+ImFont* displayFont() { if (ImFont* f = pge::gameFont("display")) return f; return bodyFont(); }
+static ImU32 rgb(int r, int g, int b, int a = 255) { return IM_COL32(r, g, b, a); }
+static ImVec2 tsz(ImFont* f, float size, const std::string& v) { return f->CalcTextSizeA(size, FLT_MAX, 0, v.c_str()); }
+// white text with the original's black outline (menus over the scene)
+static void outlined(ImDrawList* dl, ImFont* f, float size, ImVec2 p, ImU32 col, const std::string& v, float o = 1.5f) {
+  const ImU32 k = IM_COL32(0, 0, 0, (col >> 24) & 0xff);
+  for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (dx || dy) dl->AddText(f, size, {p.x + dx * o, p.y + dy * o}, k, v.c_str());
+  dl->AddText(f, size, p, col, v.c_str());
+}
+
+// ---------------------------------------------------------------- settings and worlds on disk
+bool loadSettings(const std::string& file, Settings& s) {
+  std::ifstream in(file); if (!in) return false; std::string k;
+  while (in >> k) { auto& r = s.rpg;
+    if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY;
+    else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
+    else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
+    else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
+  s.viewR = std::clamp(s.viewR, 2, 12); s.preset = std::clamp(s.preset, 0, 2); s.fov = std::clamp(s.fov, 60, 110); s.sens = std::clamp(s.sens, 0.2f, 3.f);
+  s.rpg.mode = std::clamp(s.rpg.mode, 0, 5); s.rpg.sharpness = std::clamp(s.rpg.sharpness, 0.f, 1.f); s.rpg.neuralStrength = std::clamp(s.rpg.neuralStrength, 0.f, 1.f); s.rpg.targetFps = std::clamp(s.rpg.targetFps, 30, 240);
+  return true;
+}
+void saveSettings(const std::string& file, const Settings& s) {
+  std::ofstream o(file); const auto& r = s.rpg;
+  o << "viewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY
+    << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
+    << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
+}
+bool readWorldInfo(const std::string& file, WorldInfo& w) {
+  std::ifstream in(file, std::ios::binary); if (!in) return false; std::string line; std::getline(in, line); if (line.rfind("BLOCKI-CPP", 0) != 0) return false;
+  w.file = file; int n = 0;
+  while (std::getline(in, line) && n++ < 12) {
+    if (line.rfind("name ", 0) == 0) w.name = line.substr(5);
+    else if (line.rfind("seed ", 0) == 0) std::sscanf(line.c_str() + 5, "%d %d", &w.seed, &w.genv);
+    else if (line.rfind("meta ", 0) == 0) { char m = 's'; int lb = 0; long long c = 0, p = 0; std::sscanf(line.c_str() + 5, "%c %d %d %lld %lld", &m, &w.size, &lb, &c, &p); w.mode = m; w.lb = lb; w.created = c; w.played = p; } }
+  if (w.name.empty()) w.name = "عالمي";
+  return true;
+}
+std::vector<WorldInfo> listWorlds(const std::string& dir) {
+  std::vector<WorldInfo> v; std::error_code ec;
+  for (auto& e : std::filesystem::directory_iterator(dir, ec)) { if (e.path().extension() != ".sav") continue; WorldInfo w; if (readWorldInfo(e.path().string(), w)) v.push_back(w); }
+  std::sort(v.begin(), v.end(), [](const WorldInfo& a, const WorldInfo& b) { return a.played > b.played; });
+  return v;
+}
+
+// ---------------------------------------------------------------- the kit
+void Menu::label(ImDrawList* dl, ImVec2 p, const std::string& t, float size, float align, ImU32 col) {
+  const std::string v = pge::visualText(t); const ImVec2 s = tsz(bodyFont(), size * u_, v); outlined(dl, bodyFont(), size * u_, {p.x - s.x * align, p.y}, col, v, 1.2f * u_);
+}
+void Menu::title(ImDrawList* dl, ImVec2 disp, float y, const std::string& t) {
+  const std::string v = pge::visualText(t); const float fs = 30 * u_; const ImVec2 s = tsz(displayFont(), fs, v); outlined(dl, displayFont(), fs, {disp.x / 2 - s.x / 2, y * u_}, rgb(255, 255, 255), v, 2 * u_);
+}
+bool Menu::button(ImDrawList* dl, ImVec2 a, ImVec2 b, const std::string& lbl, BtnStyle st, bool enabled, int icon, bool on, float fs) {
+  const bool h = enabled && hit(a, b); const float r = 0;
+  ImU32 fill = st == GREEN ? rgb(61, 142, 58, 235) : st == YELLOW ? rgb(240, 192, 50, 245) : st == RED ? rgb(142, 61, 53, 225) : st == CHIP ? (on ? rgb(233, 234, 236) : rgb(85, 88, 94, 225)) : rgb(98, 100, 106, 225);
+  if (h && st != YELLOW && !(st == CHIP && on)) fill = st == GREEN ? rgb(78, 165, 72, 240) : st == RED ? rgb(165, 72, 62, 235) : rgb(91, 96, 104, 240);
+  if (h && st == YELLOW) fill = rgb(252, 208, 74, 250);
+  if (!enabled) fill = (fill & 0x00ffffff) | (150u << 24);
+  dl->AddRectFilled(a, b, fill, r); dl->AddRect(a, b, rgb(0, 0, 0, enabled ? 255 : 150), r, 0, 2 * u_);
+  dl->AddLine({a.x + 2 * u_, a.y + 2 * u_}, {b.x - 2 * u_, a.y + 2 * u_}, rgb(255, 255, 255, enabled ? 60 : 25), 2 * u_);
+  dl->AddLine({a.x + 2 * u_, b.y - 2.5f * u_}, {b.x - 2 * u_, b.y - 2.5f * u_}, rgb(0, 0, 0, enabled ? 70 : 30), 2.5f * u_);
+  if (h) dl->AddRect({a.x + 2, a.y + 2}, {b.x - 2, b.y - 2}, rgb(255, 255, 255), 0, 0, 2);
+  const float size = (fs > 0 ? fs : 17) * u_; const std::string v = pge::visualText(lbl); const ImVec2 s = tsz(bodyFont(), size, v);
+  const ImU32 tc = st == YELLOW || (st == CHIP && on) ? rgb(37, 40, 44, enabled ? 255 : 140) : rgb(255, 255, 255, enabled ? 255 : 130);
+  const float cy = (a.y + b.y) / 2 - s.y / 2;
+  if (icon) {   // the original's small square icon at the left end; the label on the right
+    const float isz = 14 * u_, ix = a.x + 16 * u_, iy = (a.y + b.y) / 2;
+    if (icon == 1) dl->AddTriangleFilled({ix - isz * .35f, iy - isz * .45f}, {ix - isz * .35f, iy + isz * .45f}, {ix + isz * .45f, iy}, tc);
+    else if (icon == 2) dl->AddRect({ix - isz * .35f, iy - isz * .45f}, {ix + isz * .35f, iy + isz * .45f}, tc, 0, 0, 1.5f * u_);
+    else if (icon == 3) { dl->AddTriangleFilled({ix - isz * .45f, iy + isz * .05f}, {ix + isz * .45f, iy + isz * .05f}, {ix, iy - isz * .45f}, tc); dl->AddRectFilled({ix - isz * .45f, iy + isz * .2f}, {ix + isz * .45f, iy + isz * .4f}, tc); }
+    else if (icon == 4) { dl->AddCircle({ix, iy}, isz * .32f, tc, 12, 2 * u_); for (int k = 0; k < 8; k++) { const float an = k * 0.785f; dl->AddLine({ix + std::cos(an) * isz * .32f, iy + std::sin(an) * isz * .32f}, {ix + std::cos(an) * isz * .5f, iy + std::sin(an) * isz * .5f}, tc, 2 * u_); } }
+    else if (icon == 5) { dl->AddText(bodyFont(), 16 * u_, {ix - 7 * u_, iy - 10 * u_}, tc, "*"); }
+    const float tx = b.x - 18 * u_ - s.x; if (st == YELLOW) dl->AddText(displayFont(), size, {(a.x + b.x) / 2 - tsz(displayFont(), size, v).x / 2, cy}, tc, v.c_str());
+    else dl->AddText(bodyFont(), size, {std::max(tx, ix + isz), cy}, tc, v.c_str());
+  } else dl->AddText(bodyFont(), size, {(a.x + b.x) / 2 - s.x / 2, cy}, tc, v.c_str());
+  return h && click_;
+}
+int Menu::chips(ImDrawList* dl, ImVec2 a, float w, const std::vector<std::string>& opts, int cur) {
+  const float gap = 6 * u_, h = 34 * u_; const int n = (int)opts.size(); const int per = n > 4 ? 3 : n; const float bw = (w - gap * (per - 1)) / per; int out = cur;
+  for (int i = 0; i < n; i++) { const int r = i / per, c = i % per; const float x = a.x + w - (c + 1) * bw - c * gap, y = a.y + r * (h + gap);   // right to left
+    if (button(dl, {x, y}, {x + bw, y + h}, opts[i], CHIP, true, 0, i == cur, 15)) out = i; }
+  return out;
+}
+bool Menu::slider(ImDrawList* dl, int id, ImVec2 a, float w, float& v, float lo, float hi, float step) {
+  const float h = 26 * u_, cy = a.y + h / 2; const ImVec2 b(a.x + w, a.y + h);
+  if (hit(a, b) && click_) dragSlider_ = id; if (!held_ && dragSlider_ == id) dragSlider_ = 0;
+  const float old = v;
+  if (dragSlider_ == id) { float t = std::clamp((mouse_.x - a.x) / w, 0.f, 1.f); v = lo + (hi - lo) * t; if (step > 0) v = std::round(v / step) * step; v = std::clamp(v, lo, hi); }
+  const float t = (v - lo) / (hi - lo);
+  dl->AddRectFilled({a.x, cy - 3 * u_}, {b.x, cy + 3 * u_}, rgb(40, 42, 46, 220)); dl->AddRectFilled({a.x, cy - 3 * u_}, {a.x + w * t, cy + 3 * u_}, rgb(255, 207, 74));
+  const float kx = a.x + w * t; dl->AddRectFilled({kx - 7 * u_, a.y}, {kx + 7 * u_, b.y}, rgb(210, 212, 216)); dl->AddRect({kx - 7 * u_, a.y}, {kx + 7 * u_, b.y}, rgb(0, 0, 0), 0, 0, 2 * u_);
+  return v != old;
+}
+void Menu::field(ImDrawList* dl, int id, ImVec2 a, ImVec2 b, std::string& text, const std::string& ph, size_t maxLen) {
+  if (click_) { if (hit(a, b)) focus_ = id; else if (focus_ == id) focus_ = 0; }
+  const bool f = focus_ == id;
+  if (f) { ImGuiIO& io = ImGui::GetIO(); std::u32string u = pge::toU32(text);
+    for (ImWchar c : io.InputQueueCharacters) if (c >= 32 && c != 127 && u.size() < maxLen) u.push_back((char32_t)c);
+    if (ImGui::IsKeyPressed(ImGuiKey_Backspace, true) && !u.empty()) u.pop_back();
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) focus_ = 0;
+    text = pge::toUtf8(u); }
+  dl->AddRectFilled(a, b, rgb(0, 0, 0, 200)); dl->AddRect(a, b, f ? rgb(255, 255, 255) : rgb(160, 160, 160), 0, 0, 2 * u_);
+  const float size = 16 * u_; const bool empty = text.empty(); const std::string v = pge::visualText(empty ? ph : text); const ImVec2 s = tsz(bodyFont(), size, v);
+  const float tx = b.x - 10 * u_ - s.x, ty = (a.y + b.y) / 2 - s.y / 2;
+  dl->PushClipRect(a, b, true); dl->AddText(bodyFont(), size, {tx, ty}, empty ? rgb(150, 150, 150) : rgb(255, 255, 255), v.c_str());
+  if (f && std::fmod(t_, 1.0f) < 0.55f) { const float cx = empty ? b.x - 10 * u_ : tx - 2 * u_; dl->AddLine({cx, ty + 2 * u_}, {cx, ty + s.y - 2 * u_}, rgb(255, 255, 255), 1.5f * u_); }
+  dl->PopClipRect();
+}
+// the sub-screens' background: dirt, darkened (the original's camera goes into the ground for them)
+void Menu::dirt(ImDrawList* dl, ImVec2 disp) const {
+  if (!icons) { dl->AddRectFilled({0, 0}, disp, rgb(60, 40, 25)); return; }
+  const float ts = 216 * u_, AC = 30.f; const int t = 2; const ImVec2 u0((t % 30) / AC, (t / 30) / AC), u1((t % 30 + 1) / AC, (t / 30 + 1) / AC);
+  for (float y = 0; y < disp.y; y += ts) for (float x = 0; x < disp.x; x += ts) dl->AddImage((ImTextureID)(intptr_t)icons, {x, y}, {x + ts, y + ts}, u0, u1, rgb(120, 120, 120));
+  dl->AddRectFilled({0, 0}, disp, rgb(0, 0, 0, 70));
+}
+void Menu::logo(ImDrawList* dl, ImVec2 disp) {
+  const float cx = disp.x / 2, y = 26 * u_, fs = 58 * u_; const std::string t = "BLOCK I"; const ImVec2 s = tsz(displayFont(), fs, t);
+  const std::string tag = "C++"; const float tfs = 22 * u_; const ImVec2 ts = tsz(displayFont(), tfs, tag); const float bw = ts.x + 20 * u_, bh = 36 * u_;
+  const float total = bw + 14 * u_ + s.x, x0 = cx - total / 2;
+  dl->AddRectFilled({x0, y + 4 * u_}, {x0 + bw, y + 4 * u_ + bh}, rgb(235, 235, 235)); dl->AddRect({x0, y + 4 * u_}, {x0 + bw, y + 4 * u_ + bh}, rgb(0, 0, 0), 0, 0, 3 * u_);
+  dl->AddText(displayFont(), tfs, {x0 + 10 * u_, y + 4 * u_ + bh / 2 - ts.y / 2}, rgb(20, 20, 20), tag.c_str());
+  outlined(dl, displayFont(), fs, {x0 + bw + 14 * u_, y - 6 * u_}, rgb(255, 255, 255), t, 3 * u_);
+  const std::string tg = pge::visualText("ابنِ · ركّب · انطلق"); const float gfs = 20 * u_; const ImVec2 gs = tsz(displayFont(), gfs, tg);
+  const float bob = std::sin(t_ * 2.2f) * 0.04f + 1.f;   // the yellow line pulses gently, like Minecraft's
+  dl->AddText(displayFont(), gfs * bob, {cx - gs.x * bob / 2 + 20 * u_, y + 62 * u_}, rgb(255, 222, 40), tg.c_str());
+}
+
+void Menu::go(Scr s) { if (s == SET) setBack_ = scr; scr = s; fade_ = 0; focus_ = 0; renaming_ = confirmDel_ = false; listScroll_ = 0; if (s == NEWW) { nw_ = NewWorld(); nwTab_ = 0; nw_.name = "عالم " + std::to_string(worlds.size() + 1); } }
+
+// ---------------------------------------------------------------- the main menu (#pMain): news, story, play and the 2-column buttons
+void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  const float u = u_; const float L = 22 * u, R = 335 * u, M1 = 174 * u, M2 = 184 * u;
+  // the news card: slides that change by themselves (smoothly)
+  { const ImVec2 a(18 * u, 24 * u), b(336 * u, 160 * u); dl->AddRectFilled(a, b, rgb(16, 18, 22, 235)); dl->AddRect(a, b, rgb(0, 0, 0), 0, 0, 3 * u);
+    struct Slide { const char* badge; const char* title; const char* sub; bool logo; };
+    static const Slide S[3] = {{"جديد", "نظام RPG", "جرافيكس أقوى بالذكاء الاصطناعي", true}, {"BLOCK I C++", "Premium Engine", "نفس عالم الأصلية · أسرع وأجمل", false}, {"النجاة", "اصنع وابنِ", "طاولة الصناعة · الأفران · الصناديق", false}};
+    slideT_ += 1.f / 60; if (slideT_ > 6) { slideT_ = 0; slide_ = (slide_ + 1) % 3; }
+    const float al = std::min(1.f, slideT_ / 0.5f); const Slide& sl = S[slide_]; const int A = (int)(255 * al);
+    dl->PushClipRect(a, b, true);
+    const float textL = sl.logo && logoRpg ? a.x + 118 * u : a.x + 14 * u;
+    if (sl.logo && logoRpg) { const float lh = b.y - a.y - 28 * u; dl->AddImage((ImTextureID)(intptr_t)logoRpg, {a.x + 6 * u, a.y + 4 * u}, {a.x + 6 * u + lh, a.y + 4 * u + lh}, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, A)); }
+    else { for (int i = 0; i < 6; i++) dl->AddRectFilled({a.x + 10 * u + i * 16 * u, b.y - 52 * u - (i % 3) * 10 * u}, {a.x + 24 * u + i * 16 * u, b.y - 22 * u}, rgb(70 + i * 12, 110 + i * 6, 60, A / 3)); }
+    { const std::string bv = pge::visualText(sl.badge); const ImVec2 bs = tsz(bodyFont(), 13 * u, bv); const ImVec2 p(b.x - 12 * u - bs.x - 12 * u, a.y + 14 * u);
+      dl->AddRectFilled(p, {p.x + bs.x + 12 * u, p.y + bs.y + 6 * u}, rgb(232, 182, 40, A)); dl->AddRect(p, {p.x + bs.x + 12 * u, p.y + bs.y + 6 * u}, rgb(0, 0, 0, A), 0, 0, 1.5f * u); dl->AddText(bodyFont(), 13 * u, {p.x + 6 * u, p.y + 3 * u}, rgb(20, 20, 20, A), bv.c_str()); }
+    { const float room = b.x - 14 * u - textL; const std::string tv = pge::visualText(sl.title); float f1 = 26 * u; ImVec2 s = tsz(displayFont(), f1, tv); if (s.x > room) { f1 *= room / s.x; s = tsz(displayFont(), f1, tv); }
+      outlined(dl, displayFont(), f1, {b.x - 14 * u - s.x, a.y + 52 * u}, IM_COL32(255, 255, 255, A), tv, 1.5f * u);
+      const std::string sv = pge::visualText(sl.sub); float f2 = 12.5f * u; ImVec2 ss = tsz(bodyFont(), f2, sv); if (ss.x > room) { f2 *= room / ss.x; ss = tsz(bodyFont(), f2, sv); }
+      outlined(dl, bodyFont(), f2, {b.x - 14 * u - ss.x, a.y + 94 * u}, IM_COL32(255, 255, 255, A), sv, 1 * u); }
+    for (int i = 0; i < 3; i++) dl->AddRectFilled({a.x + 16 * u + i * 16 * u, b.y - 20 * u}, {a.x + 24 * u + i * 16 * u, b.y - 12 * u}, i == slide_ ? rgb(232, 182, 40) : rgb(90, 90, 90));
+    dl->PopClipRect(); if (hit(a, b) && click_) { slide_ = (slide_ + 1) % 3; slideT_ = 0; } }
+  button(dl, {L, 180 * u}, {R, 228 * u}, "BLOCK STORY MODE", YELLOW, false, 5);
+  if (button(dl, {L, 263 * u}, {R, 311 * u}, "اللعب", GREEN, true, 1)) go(WORLDS);
+  const char* rightCol[4] = {"السيرفرات", "شخصيتي", "الإعدادات", "أفضل اللاعبين"}, *leftCol[4] = {"اللعب عبر الشبكة", "ماركت بلايس", "التروفيات", "جزر المبدعين"};
+  for (int i = 0; i < 4; i++) { const float y = (321 + i * 60) * u;
+    const bool isSet = i == 2; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet, isSet ? 4 : 2) && isSet) go(SET);
+    button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, false, 2); }
+  if (button(dl, {L, 567 * u}, {R, 615 * u}, "الكريدت")) go(CRED);
+  if (button(dl, {L, 625 * u}, {R, 672 * u}, "مغادرة اللعبة", RED, true, 3) && h.quit) h.quit();
+  label(dl, {disp.x - 12 * u, disp.y - 26 * u}, "BLOCK I C++ · Premium Engine", 12.5f, 1, rgb(255, 255, 255, 200));
+}
+
+void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  dl->AddRectFilled({0, 0}, disp, rgb(0, 0, 0, 110));
+  title(dl, disp, 150, "قائمة اللعبة");
+  const float w = 400 * u_, x0 = disp.x / 2 - w / 2; float y = 220 * u_; const float bh = 48 * u_, g = 10 * u_;
+  if (button(dl, {x0, y}, {x0 + w, y + bh}, "استئناف", GREEN) && h.resume) h.resume(); y += bh + g;
+  if (button(dl, {x0, y}, {x0 + w, y + bh}, "الإعدادات")) go(SET); y += bh + g;
+  if (button(dl, {x0, y}, {x0 + w, y + bh}, std::string("وضع اللعب: ") + (gameMode == 's' ? "النجاة" : "الإبداع")) && h.toggleMode) h.toggleMode(); y += bh + g;
+  if (button(dl, {x0, y}, {x0 + w, y + bh}, "حفظ والخروج للقائمة", RED) && h.saveExit) h.saveExit(); y += bh + g;
+  if (button(dl, {x0, y}, {x0 + w, y + bh}, "مغادرة اللعبة") && h.quit) h.quit();
+}
+
+static std::string dateOf(int64_t t) { if (!t) return ""; std::time_t tt = (std::time_t)t; std::tm* m = std::localtime(&tt); if (!m) return ""; char b[32]; std::strftime(b, sizeof b, "%Y/%m/%d", m); return b; }
+
+// ---------------------------------------------------------------- choose a world (#pWorlds)
+void Menu::worldsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  const float u = u_, w = 620 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w;
+  title(dl, disp, 34, "اختر العالم");
+  { const float tw = 150 * u, g = 6 * u, tx = disp.x / 2 - (tw * 3 + g * 2) / 2, ty = 86 * u; const char* T[3] = {"الجزر", "القصة", "عوالمي"};
+    for (int i = 0; i < 3; i++) button(dl, {tx + i * (tw + g), ty}, {tx + i * (tw + g) + tw, ty + 34 * u}, T[i], CHIP, i == 2, 0, i == 2, 15); }
+  field(dl, 1, {x0, 130 * u}, {x1, 166 * u}, search_, "ابحث عن عالم…", 32);
+  const ImVec2 la(x0, 176 * u), lb(x1, 520 * u); dl->AddRectFilled(la, lb, rgb(0, 0, 0, 115));
+  std::vector<int> shown; for (int i = 0; i < (int)worlds.size(); i++) if (search_.empty() || worlds[i].name.find(search_) != std::string::npos) shown.push_back(i);
+  const float rh = 62 * u, gap = 4 * u, total = shown.size() * (rh + gap); const float maxS = std::max(0.f, total - (lb.y - la.y - 12 * u));
+  if (wheel_ != 0 && hit(la, lb)) listScroll_ = std::clamp(listScroll_ - wheel_ * rh, 0.f, maxS);
+  dl->PushClipRect(la, lb, true);
+  for (size_t k = 0; k < shown.size(); k++) { const WorldInfo& W = worlds[shown[k]]; const float y = la.y + 6 * u + k * (rh + gap) - listScroll_; const ImVec2 a(x0 + 6 * u, y), b(x1 - 6 * u, y + rh);
+    if (b.y < la.y || a.y > lb.y) continue; const bool on = sel_ == shown[k], hv = hit(a, b) && hit(la, lb);
+    dl->AddRectFilled(a, b, on ? rgb(255, 255, 255, 40) : hv ? rgb(255, 255, 255, 18) : rgb(0, 0, 0, 0)); if (on) dl->AddRect(a, b, rgb(255, 255, 255), 0, 0, 2 * u);
+    // the world's little picture: a grass block for normal worlds, flat stone for flat, the globe for the earth
+    { const float s = rh - 14 * u; const ImVec2 ia(b.x - 8 * u - s, a.y + 7 * u); if (icons) { const int t = W.genv == 3 ? 0 : W.genv == 5 ? 1 : 3; const float AC = 30.f; dl->AddImage((ImTextureID)(intptr_t)icons, ia, {ia.x + s, ia.y + s}, {(t % 30) / AC, (t / 30) / AC}, {(t % 30 + 1) / AC, (t / 30 + 1) / AC}); }
+      dl->AddRect(ia, {ia.x + s, ia.y + s}, rgb(0, 0, 0), 0, 0, 1.5f * u); }
+    label(dl, {b.x - rh - 6 * u, a.y + 6 * u}, W.name, 18);
+    const std::string sub = std::string(W.mode == 's' ? "النجاة" : "الإبداع") + " · " + (W.genv == 3 ? "الأرض" : W.genv == 5 ? "عشوائي" : "مسطح") + " · آخر لعب " + dateOf(W.played);
+    label(dl, {b.x - rh - 6 * u, a.y + 34 * u}, sub, 13, 1, rgb(200, 200, 200));
+    if (hv && click_) { if (on && ImGui::IsMouseDoubleClicked(0) && h.play) h.play(W); sel_ = shown[k]; }
+    if (hv && ImGui::IsMouseDoubleClicked(0) && h.play) h.play(W); }
+  if (worlds.empty()) label(dl, {disp.x / 2, 320 * u}, "ما عندك عوالم، أنشئ عالمك الأول", 16, .5f);
+  dl->PopClipRect();
+  label(dl, {x1, 526 * u}, "عدد العوالم: " + std::to_string(worlds.size()), 13);
+  const bool has = sel_ >= 0 && sel_ < (int)worlds.size(); const float bh = 44 * u, g = 8 * u, hw = (w - g) / 2, tw = (w - 2 * g) / 3;
+  if (button(dl, {x0 + hw + g, 556 * u}, {x1, 556 * u + bh}, "العب العالم المحدد", GREY, has) && has && h.play) h.play(worlds[sel_]);
+  if (button(dl, {x0, 556 * u}, {x0 + hw, 556 * u + bh}, "إنشاء عالم جديد", GREEN)) go(NEWW);
+  if (button(dl, {x1 - tw, 608 * u}, {x1, 608 * u + bh}, "تعديل الاسم", GREY, has) && has) { renaming_ = true; renameText_ = worlds[sel_].name; focus_ = 9; }
+  if (button(dl, {x1 - 2 * tw - g, 608 * u}, {x1 - tw - g, 608 * u + bh}, "حذف", GREY, has) && has) confirmDel_ = true;
+  if (button(dl, {x0, 608 * u}, {x0 + tw, 608 * u + bh}, "إلغاء")) go(inGame ? PAUSE : MAIN);
+  // the two small windows over it: a new name, and are you sure (delete)
+  if ((renaming_ || confirmDel_) && has) {
+    dl->AddRectFilled({0, 0}, disp, rgb(0, 0, 0, 150)); const float mw = 460 * u, mx = disp.x / 2 - mw / 2, my = 250 * u;
+    dl->AddRectFilled({mx, my}, {mx + mw, my + 190 * u}, rgb(30, 30, 34, 245)); dl->AddRect({mx, my}, {mx + mw, my + 190 * u}, rgb(0, 0, 0), 0, 0, 2 * u);
+    if (renaming_) { label(dl, {mx + mw - 16 * u, my + 14 * u}, "تعديل الاسم", 20); field(dl, 9, {mx + 16 * u, my + 60 * u}, {mx + mw - 16 * u, my + 98 * u}, renameText_, "اسم العالم");
+      if (button(dl, {mx + mw / 2 + 4 * u, my + 126 * u}, {mx + mw - 16 * u, my + 170 * u}, "حفظ", GREEN) && h.rename) { std::string n = renameText_; if (n.empty()) n = worlds[sel_].name; h.rename(worlds[sel_], n); renaming_ = false; }
+      if (button(dl, {mx + 16 * u, my + 126 * u}, {mx + mw / 2 - 4 * u, my + 170 * u}, "إلغاء")) renaming_ = false; }
+    else { label(dl, {mx + mw - 16 * u, my + 14 * u}, "حذف «" + worlds[sel_].name + "»؟", 20); label(dl, {mx + mw - 16 * u, my + 56 * u}, "العالم وكل اللي فيه ينحذف وما يرجع", 15, 1, rgb(220, 200, 200));
+      if (button(dl, {mx + mw / 2 + 4 * u, my + 126 * u}, {mx + mw - 16 * u, my + 170 * u}, "حذف", RED) && h.remove) { h.remove(worlds[sel_]); sel_ = -1; confirmDel_ = false; }
+      if (button(dl, {mx + 16 * u, my + 126 * u}, {mx + mw / 2 - 4 * u, my + 170 * u}, "إلغاء")) confirmDel_ = false; } }
+}
+
+// ---------------------------------------------------------------- make a world (#pNewW)
+void Menu::newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w; static const char* SH[3][2] = {{"عشوائي", "تضاريس وغابات وبحيرات تتولد من البذرة"}, {"مسطح", "أرض مستوية ببلوكات متر، مناسبة للبناء"}, {"الأرض", "الكرة الأرضية بحجمها الحقيقي بكل قاراتها وبحارها"}};
+  static const int SZ[4] = {500, 1000, 2000, 4000}; static const char* SZN[4] = {"صغير", "عادي", "كبير", "ضخم"};
+  title(dl, disp, 34, "إنشاء عالم جديد");
+  { const float tw = 170 * u, g = 6 * u, tx = disp.x / 2 - (tw * 2 + g) / 2, ty = 90 * u;
+    if (button(dl, {tx, ty}, {tx + tw, ty + 36 * u}, "العالم", CHIP, true, 0, nwTab_ == 1, 15)) nwTab_ = 1;
+    if (button(dl, {tx + tw + g, ty}, {tx + 2 * tw + g, ty + 36 * u}, "اللعبة", CHIP, true, 0, nwTab_ == 0, 15)) nwTab_ = 0; }
+  float y = 156 * u; const float bh = 46 * u;
+  if (nwTab_ == 0) {
+    label(dl, {x1, y}, "اسم العالم", 15); y += 26 * u; field(dl, 2, {x0, y}, {x1, y + 40 * u}, nw_.name, "اسم العالم"); y += 60 * u;
+    if (button(dl, {x0, y}, {x1, y + bh}, std::string("وضع اللعب: ") + (nw_.mode == 's' ? "النجاة" : "الإبداع"))) nw_.mode = nw_.mode == 's' ? 'c' : 's'; y += bh + 10 * u;
+    label(dl, {disp.x / 2, y}, nw_.mode == 's' ? "النجاة: تجمع وتكسر وتصنع، والطيران ما فيه" : "الإبداع: بناء حر، كل البلوكات معك، والطيران معك", 13.5f, .5f);
+  } else {
+    if (button(dl, {x0, y}, {x1, y + bh}, std::string("شكل الخريطة: ") + SH[nw_.shape][0])) nw_.shape = (nw_.shape + 1) % 3; y += bh + 6 * u;
+    label(dl, {disp.x / 2, y}, SH[nw_.shape][1], 13, .5f); y += 30 * u;
+    const bool earth = nw_.shape == 2;
+    if (button(dl, {x0, y}, {x1, y + bh}, earth ? std::string("حجم العالم: حجم الأرض الحقيقي") : std::string("حجم العالم: ") + SZN[nw_.size] + " (" + std::to_string(SZ[nw_.size]) + " × " + std::to_string(SZ[nw_.size]) + " م)", GREY, !earth)) nw_.size = (nw_.size + 1) % 4; y += bh + 10 * u;
+    if (button(dl, {x0, y}, {x1, y + bh}, std::string("البايومات: ") + (nw_.large && nw_.shape == 0 ? "كبيرة (أكبر ٤ مرات)" : "عادية"), GREY, nw_.shape == 0)) nw_.large = !nw_.large; y += bh + 16 * u;
+    label(dl, {x1, y}, "البذرة (السيد)", 15); y += 26 * u; field(dl, 3, {x0, y}, {x1, y + 40 * u}, nw_.seedText, "اتركها فاضية لبذرة عشوائية", 32);
+  }
+  const float by = 600 * u, hw = (w - 8 * u) / 2;
+  if (button(dl, {x0 + hw + 8 * u, by}, {x1, by + bh}, "إنشاء العالم", GREEN) && h.create) h.create(nw_);
+  if (button(dl, {x0, by}, {x0 + hw, by + bh}, "إلغاء")) go(WORLDS);
+}
+
+// ---------------------------------------------------------------- settings (#pSet): graphics, RPG, controls
+void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg& rpg, MenuHooks& h) {
+  const float u = u_, W = 880 * u, x0 = disp.x / 2 - W / 2, navW = 190 * u; title(dl, disp, 26, "الإعدادات");
+  const char* NAV[3] = {"الرسومات", "RPG", "التحكم"}; float ny = 84 * u;
+  for (int i = 0; i < 3; i++) { if (button(dl, {x0, ny}, {x0 + navW, ny + 42 * u}, NAV[i], CHIP, true, 0, setTab_ == i, 16)) { setTab_ = i; listScroll_ = 0; } ny += 49 * u; }
+  if (button(dl, {x0, ny + 10 * u}, {x0 + navW, ny + 52 * u}, "رجوع")) { if (h.settingsChanged) h.settingsChanged(); go(setBack_); return; }
+  const float bx0 = x0 + navW + 22 * u, bx1 = x0 + W, bw = bx1 - bx0; const ImVec2 ba(bx0 - 8 * u, 80 * u), bb(bx1 + 8 * u, disp.y - 20 * u);
+  dl->AddRectFilled(ba, bb, rgb(0, 0, 0, 90));
+  if (wheel_ != 0 && hit(ba, bb)) listScroll_ = std::max(0.f, listScroll_ - wheel_ * 50 * u);
+  dl->PushClipRect(ba, bb, true);
+  float y = 92 * u - listScroll_; bool changed = false;
+  auto row = [&](const std::string& name, const std::string& val = std::string()) { label(dl, {bx1, y}, name, 15); if (!val.empty()) label(dl, {bx0, y}, val, 15, 0, rgb(255, 207, 74)); y += 26 * u; };
+  auto hint = [&](const std::string& t) { label(dl, {bx1, y}, t, 12, 1, rgb(205, 205, 205)); y += 22 * u; };
+  auto chipsRow = [&](const std::vector<std::string>& o, int cur) { const int r = chips(dl, {bx0, y}, bw, o, cur); const int per = o.size() > 4 ? 3 : (int)o.size(), rows = ((int)o.size() + per - 1) / per; y += rows * 40 * u + 14 * u; if (r != cur) changed = true; return r; };
+  if (setTab_ == 0) {
+    float v = (float)S.viewR; row("مسافة الرؤية", std::to_string(S.viewR) + " شنك"); if (slider(dl, 1, {bx0, y}, bw, v, 2, 12, 1)) { S.viewR = (int)v; changed = true; } y += 34 * u;
+    hint("كل شنك 16 × 16 م. الأبعد يحتاج كمبيوتر أقوى");
+    row("جودة الرسومات"); S.preset = chipsRow({"منخفضة", "متوسطة", "عالية"}, S.preset);
+    float f = (float)S.fov; row("زاوية الرؤية", std::to_string(S.fov)); if (slider(dl, 2, {bx0, y}, bw, f, 60, 110, 1)) { S.fov = (int)f; changed = true; } y += 40 * u;
+    row("الظلال"); S.shadows = chipsRow({"تشغيل", "إيقاف"}, S.shadows ? 0 : 1) == 0;
+    row("الغيوم"); S.clouds = chipsRow({"تطلع", "مخفية"}, S.clouds ? 0 : 1) == 0;
+    row("الشاشة"); S.fullscreen = chipsRow({"ملء الشاشة", "نافذة"}, S.fullscreen ? 0 : 1) == 0;
+  } else if (setTab_ == 1) {
+    pge::RpgSettings& R = S.rpg;
+    if (logoRpg) { const float ls = 120 * u; dl->AddImage((ImTextureID)(intptr_t)logoRpg, {bx1 - ls, y}, {bx1, y + ls}); }
+    label(dl, {bx1 - 136 * u, y + 20 * u}, "Real Premium Generation", 22); label(dl, {bx1 - 136 * u, y + 56 * u}, "يحسّن الصورة على كرت الشاشة: دقة أعلى، حواف ناعمة، تفاصيل بالذكاء الاصطناعي، وفريمات أكثر", 12.5f, 1, rgb(215, 215, 215));
+    y += 132 * u;
+    row("النظام"); R.enabled = chipsRow({"يشتغل", "طافي"}, R.enabled ? 0 : 1) == 0;
+    row("الوضع", std::to_string((int)std::lround(pge::rpgModeScale(R.mode) * 100)) + "%"); { std::vector<std::string> m; for (int i = 0; i < 6; i++) m.push_back(pge::rpgModeName(i)); R.mode = chipsRow(m, R.mode); }
+    hint("أصلية: يرسم بحجم الشاشة وينعّم. البقية يرسم أصغر ويكبّر بذكاء: أسرع بكثير وتبقى الصورة حادة");
+    float sh = R.sharpness * 100; row("الحدة", std::to_string((int)std::lround(sh)) + "%"); if (slider(dl, 3, {bx0, y}, bw, sh, 0, 100, 5)) { R.sharpness = sh / 100; changed = true; } y += 40 * u;
+    row("تحسين التفاصيل بالذكاء الاصطناعي"); R.neural = chipsRow({"يشتغل", "طافي"}, R.neural ? 0 : 1) == 0;
+    if (R.neural) { float k = R.neuralStrength * 100; row("قوة التحسين", std::to_string((int)std::lround(k)) + "%"); if (slider(dl, 4, {bx0, y}, bw, k, 0, 100, 5)) { R.neuralStrength = k / 100; changed = true; } y += 40 * u; }
+    row("الدقة الديناميكية"); R.dynamicRes = chipsRow({"تشتغل", "طافية"}, R.dynamicRes ? 0 : 1) == 0;
+    hint("تكبّر وتصغّر حجم الرسم لحاله عشان الفريمات تبقى ثابتة");
+    if (R.dynamicRes) { static const int F[5] = {30, 60, 90, 120, 144}; int cur = 1; for (int i = 0; i < 5; i++) if (F[i] == R.targetFps) cur = i; row("الفريمات المطلوبة"); R.targetFps = F[chipsRow({"30", "60", "90", "120", "144"}, cur)]; }
+    row("توليد الإطارات"); R.frameGen = chipsRow({"يشتغل", "طافي"}, R.frameGen ? 0 : 1) == 0;
+    hint("يصنع إطارًا بين كل إطارين من حركة الكاميرا والعمق: فريمات أكثر بنفس كرت الشاشة");
+    row("معلومات RPG على الشاشة"); R.showStats = chipsRow({"تطلع", "مخفية"}, R.showStats ? 0 : 1) == 0;
+    if (rpg.outW) { char b[160]; std::snprintf(b, sizeof b, "الرسم %d×%d ← الشاشة %d×%d · كرت الشاشة %.1f ms", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs); hint(b); }
+  } else {
+    float s = S.sens * 100; row("حساسية الماوس", std::to_string((int)std::lround(s)) + "%"); if (slider(dl, 5, {bx0, y}, bw, s, 20, 300, 5)) { S.sens = s / 100; changed = true; } y += 40 * u;
+    row("عكس الماوس (فوق وتحت)"); S.invertY = chipsRow({"لا", "نعم"}, S.invertY ? 1 : 0) == 1;
+    hint("E الحقيبة · Q رمي · Z / X حجم البلوك · مسافة مرتين طيران (الإبداع) · F11 ملء الشاشة");
+  }
+  dl->PopClipRect();
+  listScroll_ = std::min(listScroll_, std::max(0.f, (y + listScroll_) - (bb.y - 20 * u)));
+  if (changed && h.settingsChanged) h.settingsChanged();
+}
+
+void Menu::creditsScr(ImDrawList* dl, ImVec2 disp) {
+  title(dl, disp, 40, "الكريدت"); float y = 120 * u_;
+  const char* L[] = {"BLOCK I C++", "Premium Studio", "", "المحرك: Premium Engine", "تحسين الصورة: Real Premium Generation (RPG)", "", "الخطوط: IBM Plex Sans Arabic · Pixelify Sans · Reem Kufi (رخصة OFL)",
+                     "خريطة الأرض: Natural Earth", "Dear ImGui · SDL2 · GLM · stb", "", "شكرًا لأنك تلعب"};
+  for (const char* l : L) { if (*l) label(dl, {disp.x / 2, y}, l, l == L[0] ? 26 : 16, .5f, l == L[0] ? rgb(255, 222, 40) : rgb(255, 255, 255)); y += (l == L[0] ? 40 : 30) * u_; }
+  if (button(dl, {disp.x / 2 - 150 * u_, 620 * u_}, {disp.x / 2 + 150 * u_, 666 * u_}, "رجوع")) go(MAIN);
+}
+
+void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h) {
+  ImGuiIO& io = ImGui::GetIO(); mouse_ = io.MousePos; click_ = ImGui::IsMouseClicked(0); held_ = ImGui::IsMouseDown(0); wheel_ = io.MouseWheel; t_ += dt;
+  u_ = std::max(0.6f, std::min(disp.y / 720.f, disp.x / 1100.f)); fade_ = std::min(1.f, fade_ + dt / 0.18f);
+  if (wantsDirt()) dirt(dl, disp);
+  const int v0 = dl->VtxBuffer.Size;
+  if (scr == MAIN) { logo(dl, disp); mainMenu(dl, disp, h); }
+  else if (scr == PAUSE) pauseMenu(dl, disp, h);
+  else if (scr == WORLDS) worldsScr(dl, disp, h);
+  else if (scr == NEWW) newWorldScr(dl, disp, h);
+  else if (scr == SET) settingsScr(dl, disp, set, rpg, h);
+  else if (scr == CRED) creditsScr(dl, disp);
+  // a new screen comes in softly
+  if (fade_ < 1) { const float a = fade_ * fade_ * (3 - 2 * fade_); for (int i = v0; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; const unsigned al = (unsigned)(((c >> 24) & 0xff) * a); c = (c & 0x00ffffff) | (al << 24); } }
+}
+}  // namespace blocki

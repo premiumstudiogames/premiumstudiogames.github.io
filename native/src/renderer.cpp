@@ -409,14 +409,14 @@ void main(){ vec3 w = (uModel * vec4(aPos, 1.0)).xyz + uOffset; vNor = normalize
 static const char* VOX_FS_HEAD = R"(#version 330 core
 in vec3 vPos; in vec3 vNor; in vec4 vLight; in vec2 vUv; in vec4 vCol; flat in int vTile; flat in int vFlags; layout(location=0) out vec4 frag; layout(location=1) out vec4 oVel;
 in vec4 vCurC; in vec4 vPrevC; vec4 velOut(){ return vec4((vCurC.xy / vCurC.w - vPrevC.xy / vPrevC.w) * 0.5, 0.0, 1.0); }
-uniform sampler2D uAtlas; uniform int uTiles, uA2C; uniform float uTime; float gCover = 1.0;
+uniform sampler2D uAtlas; uniform int uTiles, uA2C; uniform float uTime, uMipScale; float gCover = 1.0;
 vec3 toLin(vec3 c){ return mix(c/12.92, pow((c+0.055)/1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 atlasColor(vec3 base){
   if(uTiles > 0 && vTile != 65535){
     vec2 ts = vec2(textureSize(uAtlas, 0)); float tw = ts.x / float(uTiles); vec2 cell = vec2(tw) / ts;
     vec2 t = vec2(float(vTile % uTiles), float(vTile / uTiles)); vec2 f = fract(vUv); f.y = 1.0 - f.y;
     // the slope of the unwrapped UV picks the picture's size (no dark lines where a tile repeats), kept half a pixel inside the tile
-    vec2 gx = dFdx(vUv) * cell, gy = dFdy(vUv) * cell; gx.y = -gx.y; gy.y = -gy.y; float lod = clamp(log2(max(max(length(gx), length(gy)) * ts.x, 1.0)), 0.0, 6.0); float hp = min(0.5 * exp2(ceil(lod)) / tw, 0.25); f = clamp(f, vec2(hp), vec2(1.0 - hp));
+    float ms = uMipScale > 0.0 ? uMipScale : 1.0; vec2 gx = dFdx(vUv) * cell * ms, gy = dFdy(vUv) * cell * ms; gx.y = -gx.y; gy.y = -gy.y; float lod = clamp(log2(max(max(length(gx), length(gy)) * ts.x, 1.0)), 0.0, 6.0); float hp = min(0.5 * exp2(ceil(lod)) / tw, 0.25); f = clamp(f, vec2(hp), vec2(1.0 - hp));
     vec4 tx = textureGrad(uAtlas, (t + f) * cell, gx, gy);
     if((vFlags & 16) != 0){ gCover = clamp((tx.a - 0.5) / max(fwidth(tx.a), 1e-4) + 0.5, 0.0, 1.0); if(gCover <= (uA2C == 1 ? 0.01 : 0.5)) discard; if(uA2C == 0) gCover = 1.0; }
     // flag 32 (BLOCK I's grass): the colour is the biome's tint (x2.5) and only the green pixels take it, like the original
@@ -1115,6 +1115,9 @@ int Renderer::buildText(const TextItem& t) {
   glBindBuffer(GL_ARRAY_BUFFER, textVbo_); glBufferData(GL_ARRAY_BUFFER, v.size() * 4, v.data(), GL_STREAM_DRAW); return (int)v.size() / 5;
 }
 
+bool Renderer::viewBuffers(const RenderTarget* rt, unsigned& vel, unsigned& depth) const {
+  auto it = views_.find((const void*)rt); if (it == views_.end() || !it->second.hdrFbo) return false; vel = it->second.velTex; depth = it->second.depthTex; return vel && depth;
+}
 void Renderer::resizeTarget(RenderTarget& rt, int w, int h) {
   w = std::max(w, 1); h = std::max(h, 1); if (rt.fbo && rt.w == w && rt.h == h) return; freeTarget(rt); rt.w = w; rt.h = h;
   auto make = [&](unsigned& fbo, unsigned& tex, unsigned& depth, GLint fmt, GLenum type) {
@@ -1238,7 +1241,7 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
       drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); }
     glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
     if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", vp);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glActiveTexture(GL_TEXTURE0);
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
       for (auto& v : f.voxels) { if (!v.castShadow || !inBox(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } }
   }
   glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL); cascN_ = n; has = true;
@@ -1325,7 +1328,7 @@ void Renderer::localShadowPass(const Frame& f, const Camera& cam) {
       drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); }
     glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
     if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", j.vp);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glActiveTexture(GL_TEXTURE0);
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
       for (auto& v : f.voxels) { if (!v.castShadow || !inReach(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } } }
   glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -1493,7 +1496,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
   // camera effects this frame (the editor's previews and the light's captures have none)
   const PostProcess& pp = f.world.post; bool lit = f.viewMode == VM_Lit && !capturing_;
   bool taa = lit && quality.aa == AA_TAA, mblur = lit && pp.motionBlur > 0, dofOn = lit && pp.dof > 0, aeOn = lit && pp.autoExposure > 0.5f, fxaa = lit && quality.aa == AA_FXAA;
-  bool needVel = scene && (taa || mblur);
+  bool needVel = scene && (taa || mblur || forceVelocity);
   const LightItem* sunL = nullptr; for (auto& l : f.lights) if (l.type == 0) { sunL = &l; break; }
   glm::vec2 sunUV(0); float sunFade = 0;
   glm::mat4 vpn = cam.proj * cam.view;   // without the TAA jitter: motion vectors, lines and helpers drawn on top
@@ -1502,8 +1505,9 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
   bool shafts = sunFade > 0 && pp.sunShafts > 0;
   Camera camJ = cam;
   if (scene) { Post& P0 = post_;
-    if (taa) { auto halton = [](int i, int b) { float f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i /= b; } return r; };
+    if (taa || extJitter != glm::vec2(0)) { auto halton = [](int i, int b) { float f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i /= b; } return r; };
       int k = (int)(P0.frame % 8) + 1; float jx = (halton(k, 2) - 0.5f) * 2.f / w, jy = (halton(k, 3) - 0.5f) * 2.f / h;
+      if (extJitter != glm::vec2(0)) { jx = extJitter.x * 2.f / w; jy = extJitter.y * 2.f / h; }   // Real Premium Generation picks its own sub-pixel offsets
       if (camJ.proj[3][3] == 0) { camJ.proj[2][0] += jx; camJ.proj[2][1] += jy; } else { camJ.proj[3][0] += jx; camJ.proj[3][1] += jy; } } }
   bool cut = cam.cut || !post_.prevOk || glm::length(cam.pos - post_.prevPos) > 30.f;   // a jump (teleport, another camera): nothing from the frame before
   glm::mat4 prevVP = (!cut && post_.prevOk) ? post_.prevVP : vpn;
@@ -1592,7 +1596,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         M4(p, "uPrevDelta", q != P.prevM.end() && !cut ? q->second * glm::inverse(cm) : glm::mat4(1)); P.curM[mk] = cm; }
       M4(p, "uModel", v.model); M4(p, "uNrmM", glm::mat4(glm::transpose(glm::inverse(glm::mat3(v.model))))); V3(p, "uTint", v.tint); };
     auto voxCommon = [&](unsigned p, int water) { common(p); glUniform1f(U(p, "uTime"), f.time); glUniform1i(U(p, "uWater"), water); glUniform1i(U(p, "uA2C"), P.samples ? 1 : 0);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(p, "uAtlas"), 1); glUniform1i(U(p, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glActiveTexture(GL_TEXTURE0); };
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(p, "uAtlas"), 1); glUniform1i(U(p, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform1f(U(p, "uMipScale"), mipScale); glActiveTexture(GL_TEXTURE0); };
     unsigned p = lit_;
     bool occOn = quality.occlusion && !capturing_ && f.viewMode != VM_Wire; std::vector<std::pair<const DrawItem*, uint64_t>> tests;
     bool vxNow = false; glm::vec3 vxWriteMin(0);   // filling the voxel scene (ray traced light): every solid thing drawn into it, from 3 sides

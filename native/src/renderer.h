@@ -86,6 +86,9 @@ public:
   void giExport(GiBake& b) const { b.mn = giMin_; b.mx = giMax_; b.n = giN_; b.data = giData_; }
   glm::vec3 giAt(const glm::vec3& p, const glm::vec3& n) const;   // the bounced light at a place facing a way (tests)
   static int lodOf(const DrawItem& it, const glm::vec3& eye, float projY, const Quality& q);
+  // Real Premium Generation (rpg.h): the sub-pixel offset of this frame (pixels, 0 = none), motion vectors always, and a view's buffers
+  glm::vec2 extJitter{0}; bool forceVelocity = false; float mipScale = 1;   // mipScale < 1: textures as sharp as the full-size picture (drawn smaller)
+  bool viewBuffers(const RenderTarget* rt, unsigned& vel, unsigned& depth) const;
 private:
   static constexpr int SHADOW_SIZE = 2048;   // one cascade; the shadow texture holds 2 x 2
   // one view's buffers (the game's window, the editor's viewport, a preview: each keeps its own, with what it saw last frame)
