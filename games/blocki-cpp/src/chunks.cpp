@@ -118,7 +118,9 @@ void Chunks::applyGen(Chunk& c, GenChunk&& g) {
     if (!c.cav.empty() && !v) { const int lx = i % CS, lz = (i / CS) % CS, y = i / (CS * CS); if (c.cav[(size_t)(lx / 5 + CBW * (lz / 5 + CBW * (y / 5)))] == 1) continue; }
     c.w[i] = 1;
   }
-  c.gen = true; c.meshV++; c.cmeshV++;
+  c.gen = true; c.meshV++; c.cmeshV++; modelsV_++;
+  // what the player changed here comes back (the chunk may have been unloaded, or the game saved and opened again)
+  { auto it = edits_.find(key(c.cx, c.cz)); if (it != edits_.end()) { replaying_ = true; for (const Edit& e : it->second) { if (e.op == 0) breakAt(e.x, e.y, e.z); else place(e.x, e.y, e.z, e.s, e.m, e.sy, e.r); } replaying_ = false; } }
   // the neighbours' borders changed: they mesh again
   for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (dx || dz) if (Chunk* n = get(c.cx + dx, c.cz + dz)) if (n->gen) { n->meshV++; n->cmeshV++; }
 }
@@ -270,7 +272,7 @@ bool Chunks::breakAt(int x, int y, int z) {
       if (n->x0 > bx1 + 1 || n->x0 + CS < bx0 - 1 || n->z0 > bz1 + 1 || n->z0 + CS < bz0 - 1) continue; if (coarse) n->cmeshV++; else { n->meshV++; n->cmeshV++; } } };
   if (y < 0 || y >= HC) {
     const int ci = ((x - c->x0) / 5) + CBW * (((z - c->z0) / 5) + CBW * ((y - CY_MIN) / 5)); if (y < CY_MIN || y >= CY_MAX || !c->gc[ci] || c->gc[ci] == BEDROCK) return false;
-    c->gc[ci] = 0; const int X = x - ((x - c->x0) % 5), Z = z - ((z - c->z0) % 5); bump(X, Z, X + 4, Z + 4, true); return true;
+    c->gc[ci] = 0; const int X = x - ((x - c->x0) % 5), Z = z - ((z - c->z0) % 5); bump(X, Z, X + 4, Z + 4, true); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true;
   }
   const int id = c->g[(x - c->x0) + CS * ((z - c->z0) + CS * y)]; if (!id) return false;
   Block& b = c->b[id]; if (b.m == BEDROCK) return false;
@@ -283,19 +285,24 @@ bool Chunks::breakAt(int x, int y, int z) {
     for (int yy = 0; yy < WL; yy++) for (int zz = 0; zz < CS; zz++) for (int xx = 0; xx < CS; xx++) { const size_t i = (size_t)xx + CS * (zz + CS * yy); if (c->w[i] || c->g[i]) continue;
       const int wx = c->x0 + xx, wz = c->z0 + zz;
       if (waterAt(wx, yy + 1, wz) || waterAt(wx + 1, yy, wz) || waterAt(wx - 1, yy, wz) || waterAt(wx, yy, wz + 1) || waterAt(wx, yy, wz - 1)) { c->w[i] = 1; flow = true; } } }
-  bump(bx, bz, bx + bs - 1, bz + bs - 1, false); return true;
+  bump(bx, bz, bx + bs - 1, bz + bs - 1, false); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true;
 }
-bool Chunks::place(int x, int y, int z, int s, int m) {
-  if (y < 0 || y + s > HC) return false; Chunk* c = chunkAt(x, z); if (!c || !c->gen) return false;
+bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
+  if (sy <= 0) sy = s;
+  if (y < 0 || y + sy > HC) return false; Chunk* c = chunkAt(x, z); if (!c || !c->gen) return false;
   if (x < c->x0 || z < c->z0 || x + s > c->x0 + CS || z + s > c->z0 + CS) return false;
-  for (int yy = y; yy < y + s; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k != 1) return false; }
+  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k != 1) return false; }
+  // grass and flowers in the way give way
+  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k == 1) { const bool rp = replaying_; replaying_ = true; breakAt(xx, yy, zz); replaying_ = rp; } }
   const int lid = (int)c->b.size(); if (lid > 65535) return false; const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0;
-  c->b.push_back(Block{x, y, z, s, s, m, k, 0, false});
+  c->b.push_back(Block{x, y, z, s, sy, m, k, r, false});
   const uint8_t sv = (k == 0 && m != 6 && m != 27 && !MATS[m].tr) ? 1 : 0;
-  for (int yy = y; yy < y + s; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = (uint16_t)lid; c->sol[i] = sv; if (yy < WL) c->w[i] = 0; }
+  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = (uint16_t)lid; c->sol[i] = sv; if (yy < WL) c->w[i] = 0; }
   for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) { n->meshV++; if (!dx && !dz) n->cmeshV++; }
-  return true;
+  logEdit(*c, {1, x, y, z, s, m, sy, r}); modelsV_++; return true;
 }
+std::vector<const Chunk*> Chunks::loaded() const { std::vector<const Chunk*> v; for (auto& [k, c] : map_) if (c->gen) v.push_back(c.get()); return v; }
+void Chunks::logEdit(const Chunk& c, const Edit& e) { if (replaying_) return; edits_[key(c.cx, c.cz)].push_back(e); editsV_++; }
 
 void Chunks::setHidden(int x, int y, int z, bool on) {
   if (y < 0 || y >= HC) return; Chunk* c = chunkAt(x, z); if (!c || !c->gen) return;

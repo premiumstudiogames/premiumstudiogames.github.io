@@ -1,0 +1,42 @@
+#pragma once
+// BLOCK I (C++): the screens drawn like the original's: the hand row at the bottom, the bag (E: the 2 x 2 crafting, armour,
+// the 27 squares, the hand row; creative: every block by category), the crafting table (3 x 3), the chest, the furnaces.
+// Minecraft clicks: left takes / puts, right half or one, Shift moves fast, double click gathers, sweep to share out,
+// 1-9 over a square swaps it with the hand row, Q throws.
+#include <string>
+#include <vector>
+
+#include <imgui.h>
+
+#include "play.h"
+
+namespace blocki {
+
+class InvUI {
+ public:
+  unsigned icons = 0;                  // the original's 32 px atlas (data/atlas.png): item pictures and block faces
+  void hud(Play& p, ImDrawList* dl, ImVec2 disp);        // the hand row (always)
+  void screen(Play& p, ImDrawList* dl, ImVec2 disp);     // the open station's screen (p.station != 0)
+  bool closeAsked = false;             // the screen's own close button was pressed
+
+ private:
+  // the creative bag
+  int tab = 0, tabPage = 0, row = 0;
+  // input for this frame
+  ImVec2 mouse{0, 0}; bool down[2] = {false, false}, dbl = false, shift = false, ctrl = false, up[2] = {false, false};
+  float wheel = 0;
+  // the sweep over crafting squares with a held stack
+  bool dragOn = false; int dragBtn = 0; std::vector<int> dragCells; int dragN0 = 0, dragM = 0;
+  // what the pointer is over (for 1-9 and Q): 'b' bag cell (m), 'h' hand square (i), 'g' grid
+  char hov = 0; int hovI = -1, hovM = 0, hovN = 0;
+  int prevM = 0;                       // the picture in the bag's glass
+  float listScroll = 0;
+  std::string tip;                     // a name under the pointer (card screens)
+
+  void icon(ImDrawList* dl, int m, ImVec2 a, ImVec2 b, bool shadow = true) const;
+  bool hit(ImVec2 a, ImVec2 b) const { return mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y; }
+  void bag(Play& p, ImDrawList* dl, ImVec2 disp);
+  void card(Play& p, ImDrawList* dl, ImVec2 disp);
+  void keys(Play& p);
+};
+}  // namespace blocki

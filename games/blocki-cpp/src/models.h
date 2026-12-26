@@ -1,0 +1,8 @@
+#pragma once
+// BLOCK I (C++): blocks drawn with their own model like the original (crafting table, furnace, oven, chests). See models.cpp.
+#include "chunks.h"
+
+namespace blocki {
+bool hasModel(int m);
+void buildModel(CpuPart& out, const Block& b, float lidA = 0);   // lidA: a chest's lid, 0 shut .. 1 open
+}

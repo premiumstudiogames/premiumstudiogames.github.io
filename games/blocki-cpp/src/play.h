@@ -14,22 +14,36 @@
 
 #include "chunks.h"
 
+struct ImDrawList;
+
 namespace pge { struct Frame; }
 
 namespace blocki {
 
 enum class Mode { Creative, Survival };
 
+constexpr int HOTN = 11;              // the hand row: 1..9, then 0 (left end) and − (right end), like the original's HOT
+constexpr int BAGW = 9, BAGH = 3, BAGN = 27;
+struct Slot { int m = 0, n = 0; explicit operator bool() const { return m > 0 && n > 0; } };
 struct Inventory {
-  int hot[9] = {0}, hn[9] = {0};      // hotbar items and (survival) how many in each square
-  std::map<int, int> bag;             // the rest of what you carry
+  int hot[HOTN] = {0}, hn[HOTN] = {0}; // hand row items and (survival) how many in each square
+  std::map<int, int> bag;             // the rest of what you carry (not counting the hand row)
+  int bl[BAGN] = {0};                 // where each thing sits in the bag's 27 squares (the original's SV.bl)
+  int wantM = 0, wantA = -1;          // a stack just dropped on this square goes there
   int sel = 0;
   static int stackOf(int m);
+  static void sizeOf(int m, int& w, int& h);
   int hotCount(int m) const;
+  int bagCount(int m) const { auto it = bag.find(m); return it == bag.end() ? 0 : it->second; }
   int count(int m) const;
   int add(Mode mode, int m, int n);   // returns how many went in (invAdd)
+  void take(int m, int n);            // from the bag first, then the hand row (invTake + hotFix)
   bool takeHand(Mode mode);           // one from the selected square (placing)
   int bagCells() const;               // squares the bag uses
+  int room(int m) const;              // how many more of m fit (invRoom)
+  void layout(int cnt[BAGN]);         // the bag's squares: what is where and how many (bagLayout)
+  void bagAdd(int m, int n) { if (n <= 0) return; bag[m] += n; }
+  void bagSub(int m, int n) { auto it = bag.find(m); if (it == bag.end()) return; it->second -= n; if (it->second <= 0) bag.erase(it); }
 };
 
 struct Drop { int m, n; glm::vec3 p, v; float t, ph; };
@@ -37,7 +51,8 @@ struct Debris { int m; glm::vec3 p, v, w, rot, size; float t, life; bool rest; }
 struct Damage { int x, y, z, s, sy, m, Gy; std::vector<uint8_t> v; float prog = 0; double last = 0; bool dirty = true; int gone = 0; CpuPart mesh; GpuPart gpu; };
 
 double HARD(int m);
-double breakTime(const Block& b);
+double breakTime(const Block& b, int held);
+double toolMul(int m, int held);
 std::vector<std::pair<int, int>> dropsOf(const Block& b, std::mt19937& rng);
 
 class Play {
@@ -61,20 +76,61 @@ class Play {
   float mineProgress() const { return mineKey_ >= 0 ? (float)std::min(1.0, mineT_ / mineNeed_) : 0.f; }
   void say(const std::string& s) { toast = s; toastT = 2.2; }
 
+  // ---- crafting like Minecraft (2 x 2 in the bag, 3 x 3 on the table), furnaces, chests, throwing (craft.cpp)
+  int armorWorn = 0;                  // the armour on the character (the bag's chest square)
+  char station = 0;                   // 0 closed · 'i' the bag (E) · 'c' crafting table · 'f' furnace · 'o' oven · 'x' chest
+  int N = 2; Slot grid[9]; Slot cur;  // the crafting squares and what the pointer holds (survival: out of the bag meanwhile)
+  int hintS = -1, hintL = -1;         // the last recipe that matched is tried first (MCC.hint)
+  struct Match { int o = 0, n = 0; };
+  Match match();
+  void craftTake(bool all);           // click on the result (Shift: as many as you can)
+  void slotOp(Slot* g, int i, bool right);
+  void gridClick(int i, bool right, bool shift);
+  void bagClick(int m, int n, bool right, bool shift);
+  void bagDrop(bool right, int at = -1);
+  void hotClick(int i, bool right, bool shift);
+  void listClick(int m, bool right);  // creative: every item, free
+  void gather();                      // double click: collect matching items into the held stack
+  void spread(const std::vector<int>& cells, bool right);   // a held stack swept over grid squares
+  void returnAll();
+  void give(int m, int n);            // into the bag, what doesn't fit falls at your feet
+  int takeSurv(int m, int n);
+  bool openStation(char k, const std::string& chest = std::string(), int chestN = 27);
+  void closeStation();
+  struct Job { int o = 0, left = 0; double t = 0; };
+  Job jobs[2]; std::vector<Job> jobQ[2]; int fuel = 0;   // [0] furnace, [1] oven
+  bool canMake(int r, int times) const;
+  void make(int r, int times);
+  int fuelUnits() const;
+  bool takeFuel();
+  std::map<std::string, std::vector<Slot>> chests; std::string chestOpen; int chestN = 27;
+  void chestClick(int i, bool right, bool shift);
+  int chestPut(int m, int n);
+  bool use(const Aim& a);             // the right button on a crafting table, furnace or chest
+  glm::dvec3 me{0}; double meYaw = 0, mePitch = 0;   // where the player is (throwing)
+  void throwHeld(bool all);           // Q (Ctrl+Q: the whole stack)
+  void throwOut(int m, int n);        // from the bag screen (Q over a square)
+  // the game is kept between sessions (save.cpp)
+  void saveTo(std::string& out) const;
+  bool loadFrom(const std::string& in);
+
  private:
   Chunks& W;
   std::mt19937 rng_{1234567};
   std::vector<Drop> drops_; std::vector<Debris> debris_; std::vector<Damage> dmg_;
   long long mineKey_ = -1; double mineT_ = 0, mineNeed_ = 1, mineTap_ = 0;
-  GpuPart dropGpu_, debrisGpu_;
+  GpuPart dropGpu_, debrisGpu_, modelsGpu_; int modelsV_ = -1; float lidA_ = 0; std::string lidKey_; double dtLast_ = 0;
+  const Block* mainOf(const Block* b) const;
   Damage* dmgFor(const Block& b);
   void dmgDrop(size_t i);
   void dmgChunk(Damage& d, float f, glm::dvec3 hp, glm::ivec3 n);
   void dmgMesh(Damage& d);
   void breakNow(const Aim& a, bool drops);
-  void spawnDrop(int m, int n, glm::vec3 p);
+  Drop* spawnDrop(int m, int n, glm::vec3 p);
   void debrisSpawn(int m, glm::vec3 p, float size, glm::vec3 n);
 };
 
+class Play;
+void jobTickAll(Play& p, double dt);
 void addBox(CpuPart& out, glm::vec3 mn, glm::vec3 mx, int m, const glm::mat3* rot = nullptr, glm::vec3 c = glm::vec3(0), float lightK = 1.f);
 }  // namespace blocki
