@@ -156,13 +156,15 @@ void Chunks::buildWater(Chunk& c, CpuPart& out) const {
 void Chunks::requestMesh(Chunk& c) {
   c.meshBusy = true; c.meshAsked = c.meshV;
   auto list = std::make_shared<std::vector<MeshBlock>>(); list->reserve(c.b.size());
-  for (size_t i = 1; i < c.b.size(); i++) { const Block& b = c.b[i]; if (!b.m) continue; list->push_back({b.x, b.y, b.z, b.s, b.sy, b.m, b.k, 0, b.r}); }
+  for (size_t i = 1; i < c.b.size(); i++) { const Block& b = c.b[i]; if (!b.m || b.hid) continue; list->push_back({b.x, b.y, b.z, b.s, b.sy, b.m, b.k, 0, b.r}); }
   auto P = std::make_shared<std::vector<uint8_t>>((size_t)MW * MW * (HC + 2), 0);
   auto& Pv = *P;
   for (int pz = 0; pz < MW; pz++) for (int px = 0; px < MW; px++) {
     const int x = c.x0 - 1 + px, z = c.z0 - 1 + pz;
     const Chunk* n = (px >= 1 && px <= CS && pz >= 1 && pz <= CS) ? &c : chunkAt(x, z);
-    for (int y = 0; y < HC; y++) { uint8_t v = 1; if (n && n->gen) v = n->sol[(x - n->x0) + CS * (z - n->z0) + CS * CS * y]; Pv[px + MW * (pz + MW * (y + 1))] = v; }
+    for (int y = 0; y < HC; y++) { uint8_t v = 1; if (n && n->gen) { const size_t ci = (x - n->x0) + CS * (z - n->z0) + CS * CS * y; v = n->sol[ci];
+        if (v) { const uint16_t id = n->g[(x - n->x0) + CS * ((z - n->z0) + CS * y)]; if (id && id < n->b.size() && n->b[id].hid) v = 0; } }   // a block being broken: its neighbours show their faces
+      Pv[px + MW * (pz + MW * (y + 1))] = v; }
     Pv[px + MW * pz] = cGet(x, -1, z) != 0 ? 1 : 0; Pv[px + MW * (pz + MW * (HC + 1))] = cGet(x, HC, z) != 0 ? 1 : 0;
   }
   // water (needs the neighbours' water and blocks): on this thread, it is quick
@@ -293,6 +295,12 @@ bool Chunks::place(int x, int y, int z, int s, int m) {
   for (int yy = y; yy < y + s; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = (uint16_t)lid; c->sol[i] = sv; if (yy < WL) c->w[i] = 0; }
   for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) { n->meshV++; if (!dx && !dz) n->cmeshV++; }
   return true;
+}
+
+void Chunks::setHidden(int x, int y, int z, bool on) {
+  if (y < 0 || y >= HC) return; Chunk* c = chunkAt(x, z); if (!c || !c->gen) return;
+  const int id = c->g[(x - c->x0) + CS * ((z - c->z0) + CS * y)]; if (!id) return; Block& b = c->b[id]; if (b.hid == on) return; b.hid = on;
+  for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) n->meshV++;
 }
 
 bool Chunks::ready(const glm::vec3& p) const {

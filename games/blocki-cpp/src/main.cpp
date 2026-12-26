@@ -17,6 +17,7 @@
 
 #include "app.h"
 #include "chunks.h"
+#include "play.h"
 #include "gl.h"
 #include "mats_data.h"
 #include "renderer.h"
@@ -44,6 +45,8 @@ bool boxHits(double x0, double y0, double z0, double x1, double y1, double z1) {
   return false;
 }
 bool pHits(double x, double y, double z) { return boxHits(x - PW, y, z - PW, x + PW, y + PH, z + PW); }
+// a block of s cells at this corner would be inside the player (the original's overlapsPlayer)
+bool pBoxOverlap(int x, int y, int z, int s) { const double e = s * C; return x * C < P.x + PW && x * C + e > P.x - PW && z * C < P.z + PW && z * C + e > P.z - PW && y * C < P.y + PH && y * C + e > P.y; }
 bool tryStep(double dx, double dz) {
   for (double h : {0.2, 0.4}) if (!pHits(P.x, P.y + h, P.z) && !pHits(P.x + dx, P.y + h, P.z + dz)) { P.x += dx; P.z += dz; P.y += h; return true; }
   return false;
@@ -102,12 +105,13 @@ int main(int argc, char** argv) {
   // where the data is: next to the program (data/) or the source tree
   { std::string exe = argv[0]; size_t s = exe.find_last_of("/\\"); std::string dir = s == std::string::npos ? "." : exe.substr(0, s);
     for (std::string d : {dir + "/data", dir + "/../data", dir + "/../../games/blocki-cpp/data", std::string("games/blocki-cpp/data")}) { std::ifstream f(d + "/cm.png", std::ios::binary); if (f) { dataDir = d; break; } } }
-  int winW = 1280, winH = 720, preset = 1, viewR = 6; bool windowed = false; std::string drive; WorldCfg cfg; cfg.seed = 1; cfg.genv = 5; cfg.biov = 3; cfg.wsz = 1000; cfg.spx = cfg.spz = 500;
+  int winW = 1280, winH = 720, preset = 1, viewR = 6; bool windowed = false; std::string drive, modeArg; WorldCfg cfg; cfg.seed = 1; cfg.genv = 5; cfg.biov = 3; cfg.wsz = 1000; cfg.spx = cfg.spz = 500;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i]; auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
     if (a == "--size") { std::sscanf(next().c_str(), "%dx%d", &winW, &winH); } else if (a == "--drive") drive = next();
     else if (a == "--seed") cfg.seed = std::atoi(next().c_str()); else if (a == "--genv") cfg.genv = genvFromName(next()); else if (a == "--biov") cfg.biov = std::atoi(next().c_str());
     else if (a == "--windowed") windowed = true;
+    else if (a == "--mode") modeArg = next();
     else if (a == "--preset") { std::string p = next(); preset = p == "low" ? 0 : p == "high" ? 2 : 1; } else if (a == "--view") viewR = std::atoi(next().c_str());
   }
   { std::ifstream f(dataDir + "/ores.json"); std::string s((std::istreambuf_iterator<char>(f)), {}); std::array<int, 8> r{}; int k = 0; std::string num; bool in = false;
@@ -117,12 +121,18 @@ int main(int argc, char** argv) {
   if (!windowed && drive.empty()) SDL_SetWindowFullscreen(AW.win, SDL_WINDOW_FULLSCREEN_DESKTOP);
   pge::Renderer R; R.init(); R.applyPreset(preset);
   Chunks chunks(cfg); W = &chunks;
+  Play play(chunks); play.mode = modeArg == "survival" ? Mode::Survival : Mode::Creative;
+  bool invOpen = false;
   std::vector<uint8_t> cutout; const unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30); chunks.setAtlas(atlas, 30, cutout);
   // drive script (tests): wait N | shot FILE | look YAW PITCH | pos X Y Z | key NAME down|up | quit
   std::vector<std::string> dcmd; size_t dpc = 0; int dwait = 0; std::string dshot;
   if (!drive.empty()) { std::ifstream in(drive); std::string l; while (std::getline(in, l)) if (!l.empty() && l[0] != '#') dcmd.push_back(l); }
   std::vector<bool> keys(SDL_NUM_SCANCODES, false);
-  bool running = true, spawned = false, locked = drive.empty(); int hot = 0; const int HOTBAR[9] = {1, 2, 3, 4, 5, 8, 9, 6, 13};
+  bool running = true, spawned = false, locked = drive.empty(); int& hot = play.inv.sel; const int HOTBAR[9] = {1, 2, 3, 4, 5, 8, 9, 6, 13};
+  if (play.mode == Mode::Creative) for (int i = 0; i < 9; i++) { play.inv.hot[i] = HOTBAR[i]; play.inv.hn[i] = 1; }
+  auto aimNow = [&]() { Play::Aim A; const double cp = std::cos(P.pitch); const double fx = -std::sin(P.yaw) * cp, fy = std::sin(P.pitch), fz = -std::cos(P.yaw) * cp;
+    const double ey = P.smoothY + EYE - P.snk * 0.28; Hit h = ray(P.x, ey, P.z, fx, fy, fz, 6); if (!h.ok) return A;
+    A.ok = true; A.x = h.x; A.y = h.y; A.z = h.z; A.nx = h.nx; A.ny = h.ny; A.nz = h.nz; A.p = glm::dvec3((P.x + fx * h.t) / C, (ey + fy * h.t) / C, (P.z + fz * h.t) / C); return A; };
   SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE);
   Uint64 last = SDL_GetPerformanceCounter(); int frame = 0; double lastSpace = -1;
   const glm::vec3 SUN = glm::normalize(glm::vec3(0.45f, 0.85f, 0.3f));
@@ -135,20 +145,21 @@ int main(int argc, char** argv) {
       else if (e.type == SDL_KEYDOWN) { keys[e.key.keysym.scancode] = true;
         if (!e.key.repeat) {
           if (e.key.keysym.sym == SDLK_F11) { const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP; SDL_SetWindowFullscreen(AW.win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); }
-          if (e.key.keysym.sym == SDLK_ESCAPE) { locked = !locked; SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
+          if (e.key.keysym.sym == SDLK_ESCAPE) { if (invOpen) invOpen = false; else locked = !locked; SDL_SetRelativeMouseMode(locked && !invOpen ? SDL_TRUE : SDL_FALSE); }
+          if (e.key.keysym.sym == SDLK_e && (locked || invOpen)) { invOpen = !invOpen; play.releaseBreak(); SDL_SetRelativeMouseMode(invOpen ? SDL_FALSE : SDL_TRUE); }
+          if (e.key.keysym.sym == SDLK_z) play.sizeI = std::max(0, play.sizeI - 1);
+          if (e.key.keysym.sym == SDLK_x) play.sizeI = std::min(4, play.sizeI + 1);
           if (e.key.keysym.scancode == SDL_SCANCODE_SPACE) { const double now = SDL_GetTicks() / 1000.0; if (now - lastSpace < 0.3) { P.fly = !P.fly; P.vy = 0; lastSpace = -1; } else lastSpace = now; kJumpTap = true; }
           if (e.key.keysym.scancode >= SDL_SCANCODE_1 && e.key.keysym.scancode <= SDL_SCANCODE_9) hot = e.key.keysym.scancode - SDL_SCANCODE_1;
         } }
       else if (e.type == SDL_KEYUP) keys[e.key.keysym.scancode] = false;
-      else if (e.type == SDL_MOUSEMOTION && locked) { P.yaw -= e.motion.xrel * 0.0025; P.pitch = std::max(-1.55, std::min(1.55, P.pitch - e.motion.yrel * 0.0025)); }
+      else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) play.releaseBreak();
+      else if (e.type == SDL_MOUSEMOTION && locked && !invOpen) { P.yaw -= e.motion.xrel * 0.0025; P.pitch = std::max(-1.55, std::min(1.55, P.pitch - e.motion.yrel * 0.0025)); }
       else if (e.type == SDL_MOUSEWHEEL) hot = ((hot - e.wheel.y) % 9 + 9) % 9;
-      else if (e.type == SDL_MOUSEBUTTONDOWN && locked) {
-        const double cp = std::cos(P.pitch); const double fx = -std::sin(P.yaw) * cp, fy = std::sin(P.pitch), fz = -std::cos(P.yaw) * cp;
-        Hit h = ray(P.x, P.smoothY + EYE, P.z, fx, fy, fz, 6);
-        if (h.ok && e.button.button == SDL_BUTTON_LEFT) chunks.breakAt(h.x, h.y, h.z);
-        else if (h.ok && e.button.button == SDL_BUTTON_RIGHT) { const int s = 1; const int px = h.x + h.nx, py = h.y + h.ny, pz = h.z + h.nz;
-          if (!boxHits(px * C, py * C, pz * C, (px + s) * C, (py + s) * C, (pz + s) * C) || !pHits(P.x, P.y, P.z)) {
-            chunks.place(px, py, pz, s, HOTBAR[hot]); if (pHits(P.x, P.y, P.z)) chunks.breakAt(px, py, pz); } }
+      else if (e.type == SDL_MOUSEBUTTONDOWN && locked && !invOpen) {
+        const Play::Aim A = aimNow();
+        if (e.button.button == SDL_BUTTON_LEFT) play.pressBreak(A);
+        else if (e.button.button == SDL_BUTTON_RIGHT) play.place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); });
       }
     }
     // the test driver
@@ -164,6 +175,13 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "fly")) { P.fly = arg == "on"; continue; }
         if (!std::strcmp(op, "key")) { char k[32], how[8]; std::sscanf(arg.c_str(), "%31s %7s", k, how); SDL_Scancode sc = SDL_GetScancodeFromName(k); keys[sc] = !std::strcmp(how, "down"); continue; }
         if (!std::strcmp(op, "quit")) { running = false; break; }
+        if (!std::strcmp(op, "mode")) { play.mode = arg == "survival" ? Mode::Survival : Mode::Creative; continue; }
+        if (!std::strcmp(op, "mine")) { if (arg == "down") play.pressBreak(aimNow()); else play.releaseBreak(); continue; }
+        if (!std::strcmp(op, "placeit")) { play.place(aimNow(), [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }); continue; }
+        if (!std::strcmp(op, "size")) { play.sizeI = std::max(0, std::min(4, std::atoi(arg.c_str()))); continue; }
+        if (!std::strcmp(op, "inv")) { invOpen = arg == "on"; continue; }
+        if (!std::strcmp(op, "aim")) { const Play::Aim A = aimNow(); const Block* b = A.ok ? chunks.blockAt(A.x, A.y, A.z) : nullptr;
+          std::printf("aim ok=%d cell=%d,%d,%d n=%d,%d,%d block=%s s=%d sy=%d m=%d k=%d hid=%d prog=%.2f bag=%d hot=%d/%d\n", A.ok, A.x, A.y, A.z, A.nx, A.ny, A.nz, b ? "yes" : "no", b ? b->s : 0, b ? b->sy : 0, b ? b->m : 0, b ? b->k : 0, b ? (int)b->hid : 0, play.mineProgress(), (int)play.inv.bag.size(), play.inv.hot[play.inv.sel], play.inv.hn[play.inv.sel]); std::fflush(stdout); continue; }
       }
     }
     Uint64 now = SDL_GetPerformanceCounter(); double dt = (now - last) / (double)SDL_GetPerformanceFrequency(); last = now;
@@ -200,17 +218,43 @@ int main(int argc, char** argv) {
     F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f;
     F.world.gi = preset >= 1; F.world.giDynamic = true; F.world.ssgi = preset >= 1 ? 1.f : 0.f; F.world.clouds = 0.3f;
     pge::LightItem sun; sun.type = 0; sun.dir = -SUN; sun.color = glm::vec3(1.0f, 0.96f, 0.88f); sun.intensity = 2.4f; sun.shadows = true; F.lights.push_back(sun);
-    chunks.draw(F, Cm);
+    if (spawned) play.tick(dt, aimNow(), glm::dvec3(P.x, P.y, P.z));
+    chunks.draw(F, Cm); play.draw(F);
     R.render(F, Cm, dw, dh, nullptr);
     pge::beginFrame();
     { ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetForegroundDrawList(); const float cx = io.DisplaySize.x / 2, cyy = io.DisplaySize.y / 2;
       dl->AddLine({cx - 9, cyy}, {cx + 9, cyy}, IM_COL32(255, 255, 255, 220), 2); dl->AddLine({cx, cyy - 9}, {cx, cyy + 9}, IM_COL32(255, 255, 255, 220), 2);
       const float bw = 44, x0 = cx - bw * 4.5f, y0 = io.DisplaySize.y - bw - 12;
       for (int i = 0; i < 9; i++) { dl->AddRectFilled({x0 + i * bw, y0}, {x0 + i * bw + bw - 4, y0 + bw - 4}, IM_COL32(20, 20, 24, 150), 4);
-        const int m = HOTBAR[i]; const int t = MATS[m].t1; const float u0 = (t % 30) / 30.f, v0 = (t / 30) / 30.f;
-        dl->AddImage((ImTextureID)(intptr_t)atlas, {x0 + i * bw + 6, y0 + 6}, {x0 + i * bw + bw - 10, y0 + bw - 10}, {u0, v0}, {u0 + 1 / 30.f, v0 + 1 / 30.f});
+        const int m = play.inv.hot[i];
+        if (m > 0 && m < NMATS && (MATS[m].has & 2)) { const int t = MATS[m].t1; const float u0 = (t % 30) / 30.f, v0 = (t / 30) / 30.f;
+          dl->AddImage((ImTextureID)(intptr_t)atlas, {x0 + i * bw + 6, y0 + 6}, {x0 + i * bw + bw - 10, y0 + bw - 10}, {u0, v0}, {u0 + 1 / 30.f, v0 + 1 / 30.f}); }
+        else if (m > 0) dl->AddRectFilled({x0 + i * bw + 10, y0 + 10}, {x0 + i * bw + bw - 14, y0 + bw - 14}, IM_COL32(150, 150, 160, 255), 3);
+        if (m > 0 && play.mode == Mode::Survival && play.inv.hn[i] > 1) { char nb[16]; std::snprintf(nb, sizeof nb, "%d", play.inv.hn[i]); dl->AddText({x0 + i * bw + bw - 6 - ImGui::CalcTextSize(nb).x - 3, y0 + bw - 22}, IM_COL32(255, 255, 255, 255), nb); }
         if (i == hot) dl->AddRect({x0 + i * bw - 1, y0 - 1}, {x0 + i * bw + bw - 3, y0 + bw - 3}, IM_COL32(255, 255, 255, 255), 4, 0, 2.5f); }
       if (!spawned) dl->AddText({cx - 60, cyy + 30}, IM_COL32(255, 255, 255, 255), "... loading the world");
+      { // the size of what you place (Z / X), the mode, and the breaking under the crosshair
+        static const char* SZ[5] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play.sizeI], play.mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
+        dl->AddText({x0, y0 - 22}, IM_COL32(255, 255, 255, 220), sb);
+        const float pr = play.mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3); }
+        if (play.toastT > 0) { const ImVec2 ts = ImGui::CalcTextSize(play.toast.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 12, y0 - 64}, {cx + ts.x / 2 + 12, y0 - 38}, IM_COL32(0, 0, 0, 160), 6); dl->AddText({cx - ts.x / 2, y0 - 59}, IM_COL32(255, 255, 255, 255), play.toast.c_str()); } }
+      if (invOpen) {   // the bag (survival) or every block (creative): click one to put it in the selected hotbar square
+        ImGui::SetNextWindowPos({cx, cyy}, ImGuiCond_Always, {0.5f, 0.5f}); ImGui::SetNextWindowSize({560 * AW.dpi, 420 * AW.dpi});
+        ImGui::Begin(play.mode == Mode::Survival ? "BAG" : "BLOCKS", &invOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
+        const float cs = 46 * AW.dpi; int col = 0; const int per = std::max(1, (int)((ImGui::GetContentRegionAvail().x) / (cs + 6)));
+        auto cell = [&](int m, int n) { ImGui::PushID(m); const ImVec2 p0 = ImGui::GetCursorScreenPos(); const bool clicked = ImGui::InvisibleButton("c", {cs, cs});
+          ImDrawList* w = ImGui::GetWindowDrawList(); w->AddRectFilled(p0, {p0.x + cs, p0.y + cs}, ImGui::IsItemHovered() ? IM_COL32(60, 66, 76, 255) : IM_COL32(28, 32, 38, 255), 4);
+          if (MATS[m].has & 2) { const int t = MATS[m].t1; const float u0 = (t % 30) / 30.f, v0 = (t / 30) / 30.f; w->AddImage((ImTextureID)(intptr_t)atlas, {p0.x + 6, p0.y + 6}, {p0.x + cs - 6, p0.y + cs - 6}, {u0, v0}, {u0 + 1 / 30.f, v0 + 1 / 30.f}); }
+          else w->AddRectFilled({p0.x + 12, p0.y + 12}, {p0.x + cs - 12, p0.y + cs - 12}, IM_COL32(150, 150, 160, 255), 3);
+          if (n > 1) { char nb[16]; std::snprintf(nb, sizeof nb, "%d", n); w->AddText({p0.x + cs - ImGui::CalcTextSize(nb).x - 4, p0.y + cs - 17}, IM_COL32(255, 255, 255, 255), nb); }
+          if (clicked) { Inventory& I = play.inv; const int s = I.sel;
+            if (play.mode == Mode::Creative) { I.hot[s] = m; I.hn[s] = 1; }
+            else { if (I.hot[s] && I.hn[s] > 0) I.bag[I.hot[s]] += I.hn[s]; auto it = I.bag.find(m); const int t = std::min(it == I.bag.end() ? 0 : it->second, Inventory::stackOf(m)); if (t > 0) { I.hot[s] = m; I.hn[s] = t; it->second -= t; if (!it->second) I.bag.erase(it); } } }
+          ImGui::PopID(); if (++col % per) ImGui::SameLine(); };
+        if (play.mode == Mode::Survival) { std::vector<std::pair<int, int>> items(play.inv.bag.begin(), play.inv.bag.end()); for (auto& [m, n] : items) if (n > 0) cell(m, n); if (items.empty()) ImGui::TextUnformatted("The bag is empty: break blocks and walk over what falls"); }
+        else for (int m = 1; m < NMATS; m++) if (MATS[m].k == 0 && (MATS[m].has & 2) && !MATS[m].own) cell(m, 1);
+        ImGui::End(); if (!invOpen) SDL_SetRelativeMouseMode(SDL_TRUE);
+      }
       if (!locked && drive.empty()) {   // the pause menu (Esc)
         ImGui::GetBackgroundDrawList()->AddRectFilled({0, 0}, io.DisplaySize, IM_COL32(0, 0, 0, 120));
         ImGui::SetNextWindowPos({cx, cyy}, ImGuiCond_Always, {0.5f, 0.5f}); ImGui::SetNextWindowSize({300 * AW.dpi, 0});
@@ -221,6 +265,8 @@ int main(int argc, char** argv) {
         { const char* L[] = {"Graphics: Low", "Graphics: Medium", "Graphics: High"}; ImGui::SetNextItemWidth(-1);
           if (ImGui::BeginCombo("##q", L[preset])) { for (int i = 0; i < 3; i++) if (ImGui::Selectable(L[i], preset == i)) { preset = i; R.applyPreset(i); } ImGui::EndCombo(); } }
         { ImGui::SetNextItemWidth(-1); ImGui::SliderInt("##vd", &viewR, 2, 12, "View distance: %d chunks"); }
+        if (ImGui::Button(play.mode == Mode::Survival ? "Mode: Survival" : "Mode: Creative", bw)) { play.mode = play.mode == Mode::Survival ? Mode::Creative : Mode::Survival; play.releaseBreak();
+          if (play.mode == Mode::Survival) for (int i = 0; i < 9; i++) { play.inv.hot[i] = 0; play.inv.hn[i] = 0; } else for (int i = 0; i < 9; i++) { play.inv.hot[i] = HOTBAR[i]; play.inv.hn[i] = 1; } }
         if (ImGui::Button("Quit", bw)) running = false;
         ImGui::End();
       }

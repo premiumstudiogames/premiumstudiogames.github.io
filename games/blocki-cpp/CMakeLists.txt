@@ -7,7 +7,7 @@ if(MSVC)
 else()
   target_compile_options(blocki_core PRIVATE -ffp-contract=off)
 endif()
-add_executable(BlockI WIN32 src/main.cpp src/chunks.cpp)
+add_executable(BlockI WIN32 src/main.cpp src/play.cpp src/chunks.cpp)
 target_link_libraries(BlockI PRIVATE blocki_core pgcore SDL2::SDL2main)
 add_custom_command(TARGET BlockI POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/data $<TARGET_FILE_DIR:BlockI>/data
