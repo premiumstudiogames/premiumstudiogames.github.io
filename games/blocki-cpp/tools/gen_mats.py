@@ -11,7 +11,7 @@ for e in m:
   else: t0=t1=t2=0; hs=0
   row.append('{%d,%d,%d,%d,1|%d,%d,%d,%d}'%(k,1 if e.get('tr') else 0,1 if e.get('own') else 0,int(e.get('shp') or 0),hs*2,t0,t1,t2))
 for i in range(0,len(row),12): o.append(','.join(row[i:i+12])+',')
-o.append('};'); o.append(f'constexpr int NTILES={len(t)};'); o.append('inline const float TAVG[NTILES][3]={')
-for i in range(0,len(t),6): o.append(','.join('{%.9g,%.9g,%.9g}'%tuple(c) for c in t[i:i+6])+',')
+o.append('};'); o.append(f'constexpr int NTILES={len(t)};'); o.append('inline const double TAVG[NTILES][3]={')
+for i in range(0,len(t),6): o.append(','.join('{%.17g,%.17g,%.17g}'%tuple(c) for c in t[i:i+6])+',')
 o.append('};','}') if False else (o.append('};'),o.append('}'))
 open('src/mats_data.h','w').write('\n'.join(o)+'\n')
