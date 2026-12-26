@@ -94,6 +94,13 @@ const GAMES = [
    feat:["محرك Premium Engine 1","عالم من −98 إلى +302 متر","بلوكات من 20 سم إلى متر بتسعة أشكال","تعديلاتك على العالم تنحفظ"],
    tags:["بناء","عالم مفتوح","Premium Engine 1"],
    editions:[{id:"std",name:"BLOCK I · Premium Engine 1",price:0,d:"مجانية"}]},
+  // BLOCK I rewritten in C++ on Premium Engine (a test build while it is made to match the original)
+  {id:"blocki-cpp", title:"BLOCK I C++ (تجريبي)", en:"BLOCK I C++ TEST", ar:false, pcOnly:true, sub:"نسخة تجريبية · مكتوبة بـ C++ على Premium Engine",
+   tagline:"BLOCK I مكتوبة من جديد بلغة C++ على محرك Premium Engine.",
+   about:["نفس عالم BLOCK I بالضبط (نفس البذرة تعطي نفس العالم)، منقول للغة C++ ويرسمه محرك الرسم الجديد.", "نسخة تجريبية: لسا ناقصها أشياء، وتتحدّث تلقائيًا من التطبيق."],
+   feat:["مكتوبة بـ C++","نفس عالم الأصلية بايت ببايت","إضاءة ومستويات جرافيكس Premium Engine"],
+   tags:["بناء","عالم مفتوح","تجريبي"],
+   editions:[{id:"std",name:"BLOCK I C++ (تجريبي)",price:0,d:"مجانية · تجريبية"}]},
   {id:"last-recording", title:"التسجيل الأخير", en:"THE LAST RECORDING", ar:true, sub:"رعب نفسي · قصة · أونلاين",
    tagline:"شريط واحد. ليلة واحدة. مول ما يطلع منه أحد.",
    about:["ليلة 3 نوفمبر 1999، الساعة 3:33 الفجر. مول متعدد الطوابق بإضاءة نيون، وكاميرا فيديو قديمة في يدك ما زالت تسجّل.",

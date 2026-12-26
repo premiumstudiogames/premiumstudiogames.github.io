@@ -9,7 +9,7 @@ import { SOON } from './soon.js?v=2';
 const noEngine = t => String(t || '').split(/\s*[·•]\s*/).filter(x => x && !/Premium Engine/i.test(x)).join(' · ').trim();   // a details line without the part that names the engine
 const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\d+)?\s*$/i, ' PE').trim();
 // our games' covers (drawn from their store art, sharp at any screen scale)
-const COVER = { 'blockfall': 1, 'blockfall-pge': 1, 'last-recording': 1 };
+const COVER = { 'blockfall': 1, 'blockfall-pge': 1, 'blocki-cpp': 1, 'last-recording': 1 };
 // upcoming games without art yet: a clean white frame with a camera in the middle
 const PH = '<i class="pg-ph" aria-hidden="true"></i>';
 const PIC = (src, cls, lazy) => PH + (src ? `<img class="${cls}" src="${src}" alt=""${lazy ? ' loading="lazy"' : ''} decoding="async" onerror="this.remove()">` : '');
@@ -17,6 +17,7 @@ const soonArt = (sid, cls) => PIC(SOON_BY[sid] && SOON_BY[sid].plain ? '' : `img
 // a game's pictures (its page shows them big, with the gallery under): the coming games' art, our games' covers and screenshots
 const SHOTS = { 'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
+  'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg'],
   'last-recording': ['img/covers/last-recording.jpg'] };
 const picsOf = id => SHOTS[id] || (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : []);
 const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : '';
