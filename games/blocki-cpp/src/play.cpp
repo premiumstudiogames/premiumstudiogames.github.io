@@ -204,7 +204,7 @@ void Play::dmgMesh(Damage& d) {
       // the inside of a block (where pieces came off) is a little darker, like the original's broken faces
       const bool outer = (f == 0 && i == G - 1) || (f == 1 && i == 0) || (f == 2 && j == Gy - 1) || (f == 3 && j == 0) || (f == 4 && k == G - 1) || (f == 5 && k == 0);
       quad(d.mesh, q, glm::vec3(D[f][0], D[f][1], D[f][2]), f == 2 ? top : f == 3 ? bot : side, outer ? 1.f : 0.82f); } }
-  uploadPart(d.gpu, d.mesh); d.dirty = false;
+  uploadPart(d.gpu, d.mesh, true); d.dirty = false;
 }
 void Play::debrisSpawn(int m, glm::vec3 p, float size, glm::vec3 n) {
   std::uniform_real_distribution<float> R(0, 1); if (debris_.size() > 70) debris_.erase(debris_.begin());
@@ -353,6 +353,6 @@ void Play::draw(pge::Frame& f) {
         for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u, 0u, 2u, 1u, 0u, 3u, 2u}) cp.i.push_back(b0 + i); }
       continue; } addBox(cp, c - glm::vec3(h), c + glm::vec3(h), d.m, &R, c, 1.f);
     if (d.n > 1) { const glm::vec3 c2 = c + glm::vec3(0.06f, 0.05f, 0.04f); addBox(cp, c2 - glm::vec3(h), c2 + glm::vec3(h), d.m, &R, c2, 0.9f); } }
-  if (!cp.v.empty()) { uploadPart(debrisGpu_, cp); pge::VoxelDraw v; v.vao = debrisGpu_.vao; v.count = debrisGpu_.count; v.mn = debrisGpu_.mn; v.mx = debrisGpu_.mx; v.visible = true; f.voxels.push_back(v); }
+  if (!cp.v.empty()) { uploadPart(debrisGpu_, cp, true); pge::VoxelDraw v; v.vao = debrisGpu_.vao; v.count = debrisGpu_.count; v.mn = debrisGpu_.mn; v.mx = debrisGpu_.mx; v.visible = true; f.voxels.push_back(v); }
 }
 }  // namespace blocki

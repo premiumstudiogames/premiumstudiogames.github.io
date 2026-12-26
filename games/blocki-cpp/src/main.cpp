@@ -1,6 +1,7 @@
 // BLOCK I (C++) on Premium Engine: the program. The world, its meshes and the player's movement are the original's,
 // ported line by line; the picture is drawn by the engine's renderer (its lighting, shadows, ray traced light on High).
 #include <SDL.h>
+#include <SDL_vulkan.h>
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl2.h>
@@ -8,6 +9,7 @@
 #define _USE_MATH_DEFINES
 #include <cmath>
 #include <cctype>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -27,6 +29,7 @@
 #include "gl.h"
 #include "mats_data.h"
 #include "renderer.h"
+#include "vkr.h"
 #include "stb_image.h"
 #include "arabic.h"
 #include <filesystem>
@@ -103,6 +106,7 @@ unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int ti
   const int tw = w / tiles; cutout.assign(tiles * tiles, 0);
   for (int t = 0; t < tiles * tiles; t++) { const int x0 = (t % tiles) * tw, y0 = (t / tiles) * tw; bool any = false;
     for (int y = y0; y < y0 + tw && !any; y++) for (int x = x0; x < x0 + tw; x++) if (px[(y * w + x) * 4 + 3] < 128) { any = true; break; } cutout[t] = any; }
+  if (g_vulkan) { pge::vkr::setAtlas(px, w, h, tiles); stbi_image_free(px); return 1; }
   unsigned tex; glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px); glGenerateMipmap(GL_TEXTURE_2D);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
@@ -110,11 +114,13 @@ unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int ti
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   stbi_image_free(px); return tex;
 }
-unsigned loadIcons(const std::string& file) {   // the original's 32 px atlas for the item pictures: sharp pixels
+uint64_t loadIcons(const std::string& file, bool smooth = false) {   // the original's 32 px atlas for the item pictures: sharp pixels (the logo: smooth)
   int w = 0, h = 0, n = 0; unsigned char* px = stbi_load(file.c_str(), &w, &h, &n, 4); if (!px) return 0;
+  if (g_vulkan) { const uint64_t t = (uint64_t)pge::vkr::uiTexture(px, w, h, smooth); stbi_image_free(px); return t; }
   unsigned tex; glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); stbi_image_free(px); return tex;
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  if (smooth) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); } stbi_image_free(px); return tex;
 }
 
 // ---------------------------------------------------------------- the save: the world's settings, the player, what you carry, chests, furnaces and every block you broke or built
@@ -166,6 +172,9 @@ int32_t seedOf(const std::string& t0) {   // the original's seedOf: empty = rand
   if (num && t.size() < 11) return (int32_t)std::atoll(t.c_str());
   uint32_t h = 0; for (char32_t c : pge::toU32(t)) h = (h ^ (uint32_t)c) * 16777619u; return (int32_t)h;
 }
+FILE* gLog = nullptr;   // log.txt in the player's folder: what happened (to find problems on any computer)
+void logf(const char* fmt, ...) { if (!gLog) return; char b[600]; va_list a; va_start(a, fmt); std::vsnprintf(b, sizeof b, fmt, a); va_end(a);
+  std::time_t t = std::time(nullptr); char ts[32]; std::strftime(ts, sizeof ts, "%H:%M:%S", std::localtime(&t)); std::fprintf(gLog, "[%s] %s\n", ts, b); std::fflush(gLog); }
 std::string slug() { char b[40]; std::snprintf(b, sizeof b, "w%llx", (unsigned long long)std::time(nullptr) * 1000ull + (unsigned long long)(SDL_GetTicks() % 1000)); return b; }
 }  // namespace
 
@@ -173,7 +182,7 @@ int main(int argc, char** argv) {
   // where the data is: next to the program (data/) or the source tree
   { std::string exe = argv[0]; size_t s = exe.find_last_of("/\\"); std::string dir = s == std::string::npos ? "." : exe.substr(0, s);
     for (std::string d : {dir + "/data", dir + "/../data", dir + "/../../games/blocki-cpp/data", std::string("games/blocki-cpp/data")}) { std::ifstream f(d + "/cm.png", std::ios::binary); if (f) { dataDir = d; break; } } }
-  int winW = 1280, winH = 720; bool windowed = false, fresh = false, menuTest = false; std::string drive, modeArg, presetArg; int viewArg = 0;
+  int winW = 1280, winH = 720; bool windowed = false, fresh = false, menuTest = false; int backendArg = -1; std::string drive, modeArg, presetArg; int viewArg = 0;
   WorldCfg argCfg; argCfg.seed = 1; argCfg.genv = 5; argCfg.biov = 3; argCfg.wsz = 1000; argCfg.spx = argCfg.spz = 500;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i]; auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
@@ -184,6 +193,7 @@ int main(int argc, char** argv) {
     else if (a == "--save") savePath = next();
     else if (a == "--fresh") fresh = true;
     else if (a == "--menu") menuTest = true;
+    else if (a == "--vulkan") backendArg = 1; else if (a == "--opengl") backendArg = 0;
     else if (a == "--preset") presetArg = next(); else if (a == "--view") viewArg = std::atoi(next().c_str());
   }
   std::vector<std::array<int, 8>> ores;
@@ -195,19 +205,25 @@ int main(int argc, char** argv) {
   const std::string worldsDir = prefDir + "worlds/", settingsFile = prefDir + "settings.txt"; { std::error_code ec; std::filesystem::create_directories(worldsDir, ec); }
   // a world saved by 00.00.03 (one world, "world-<seed>.sav") joins the list
   { std::error_code ec; for (auto& e : std::filesystem::directory_iterator(prefDir, ec)) { const std::string n = e.path().filename().string(); if (n.rfind("world-", 0) == 0 && e.path().extension() == ".sav") std::filesystem::rename(e.path(), worldsDir + n, ec); } }
+  gLog = std::fopen((prefDir + "log.txt").c_str(), "wb"); logf("BLOCK I C++ starts (data: %s)", dataDir.c_str());
   Settings set; const bool hadSettings = loadSettings(settingsFile, set);
   if (!presetArg.empty()) set.preset = presetArg == "low" ? 0 : presetArg == "high" ? 2 : 1; if (viewArg) set.viewR = viewArg;
-  pge::AppWindow AW; if (!pge::openWindow(AW, "BLOCK I", winW, winH, false, false)) return 1;
+  // the window: Vulkan (ray tracing) when chosen and the computer has it, otherwise OpenGL
+  pge::AppWindow AW; g_vulkan = (backendArg >= 0 ? backendArg : set.backend) == 1;
+  if (g_vulkan && !pge::vkr::openWindow(AW.win, "BLOCK I", winW, winH, AW.dpi)) { logf("Vulkan could not start: OpenGL instead"); pge::vkr::closeWindow(AW.win); g_vulkan = false; }
+  if (g_vulkan) logf("Vulkan: %s%s", pge::vkr::gpuName().c_str(), pge::vkr::rtSupported() ? " (ray tracing)" : " (no ray tracing)");
+  if (!g_vulkan && !pge::openWindow(AW, "BLOCK I", winW, winH, false, false)) return 1;
   if (!windowed && drive.empty() && set.fullscreen) SDL_SetWindowFullscreen(AW.win, SDL_WINDOW_FULLSCREEN_DESKTOP);
   // the original's fonts: IBM Plex Sans Arabic for everything, Pixelify Sans (Latin) with Reem Kufi (Arabic) for titles
   pge::requestGameFont("body", {dataDir + "/fonts/IBMPlexSansArabic-600.ttf"}); pge::requestGameFont("display", {dataDir + "/fonts/PixelifySans-700.ttf", dataDir + "/fonts/ReemKufi-700.ttf"});
-  pge::Renderer R; R.init(); R.applyPreset(set.preset);
-  pge::Rpg rpg; rpg.s = set.rpg; if (!hadSettings && R.softwareGL()) rpg.s.mode = 4;
+  pge::Renderer R; if (!g_vulkan) { R.init(); R.applyPreset(set.preset); }
+  auto setVsync = [&](bool on) { if (g_vulkan) pge::vkr::setVsync(on); else SDL_GL_SetSwapInterval(on ? 1 : 0); };
+  pge::Rpg rpg; auto gpuNow = [&]() { return g_vulkan ? pge::vkr::gpuMs() : rpg.gpuMs; }; rpg.s = set.rpg; if (!hadSettings && !g_vulkan && R.softwareGL()) rpg.s.mode = 4;
   std::vector<uint8_t> cutout; const unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30);
   InvUI ui; ui.icons = loadIcons(dataDir + "/atlas.png");
   Menu menu; menu.icons = ui.icons;
   { std::string lp; for (std::string d : {dataDir + "/../assets/rpg/rpg-logo.jpg", dataDir + "/../../../native/assets/rpg/rpg-logo.jpg", std::string("assets/rpg/rpg-logo.jpg")}) if (std::filesystem::exists(d)) { lp = d; break; }
-    if (!lp.empty()) menu.logoRpg = loadIcons(lp); if (menu.logoRpg) { glBindTexture(GL_TEXTURE_2D, menu.logoRpg); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); } }
+    if (!lp.empty()) menu.logoRpg = loadIcons(lp, true); }
   // the menu's world behind the buttons (the original's menu world: seed 1, its spawn)
   WorldCfg menuCfg = withOres(argCfg); menuCfg.seed = 1; menuCfg.genv = 5; menuCfg.biov = 3;
   std::unique_ptr<Chunks> menuW, gameW; std::unique_ptr<Play> play; WorldCfg cfg = argCfg;
@@ -219,7 +235,7 @@ int main(int argc, char** argv) {
   double saveT = 0; std::string lastSave;
   auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
-  auto applySettings = [&]() { R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+  auto applySettings = [&]() { if (!g_vulkan) R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
     if (drive.empty() && full != set.fullscreen) SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); };
   // starting a world: its chunks, the player's things from its save, then the loading screen until the ground is there
   auto startWorld = [&](const WorldCfg& c, const std::string& file, bool fromSave) {
@@ -228,6 +244,7 @@ int main(int argc, char** argv) {
     bool loaded = false; if (fromSave && !fresh) { loaded = loadGame(*play, havePos); WorldInfo wi; if (readWorldInfo(file, wi)) curInfo = wi; }
     if (!modeArg.empty()) play->mode = modeArg == "survival" ? Mode::Survival : Mode::Creative; else if (!loaded) play->mode = curInfo.mode == 'c' ? Mode::Creative : Mode::Survival;
     if (!loaded && play->mode == Mode::Creative) for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
+    logf("world starts: %s seed %d genv %d file %s (from save %d, loaded %d)", curInfo.name.c_str(), cfg.seed, cfg.genv, file.c_str(), fromSave, loaded);
     state = ST_LOADING; locked = false; pauseOpen = false; menu.inGame = true; menu.scr = Menu::PAUSE; SDL_SetRelativeMouseMode(SDL_FALSE); saveT = 0; lastSave.clear(); };
   auto leaveWorld = [&]() { if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
     if (!menuW) { menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); } W = menuW.get(); menu.inGame = false; menu.go(Menu::MAIN); refreshWorlds(); };
@@ -257,6 +274,15 @@ int main(int argc, char** argv) {
     std::getline(is, line); out = line + "\n"; while (std::getline(is, line)) { if (!done && line.rfind("name ", 0) == 0) { out += "name " + name + "\n"; done = true; } else out += line + "\n"; }
     if (!done) out.insert(out.find('\n') + 1, "name " + name + "\n"); std::ofstream o(w.file, std::ios::binary); o << out; o.close(); refreshWorlds(); };
   hooks.remove = [&](const WorldInfo& w) { std::error_code ec; std::filesystem::remove(w.file, ec); refreshWorlds(); };
+  // the performance test (F8 in the menus, or the RPG settings' button): flies a fixed path in a test world with each RPG setting
+  struct Bench { bool on = false; int phase = -1; double t = 0; std::vector<double> ft; double gpu = 0; int gpuN = 0; std::vector<std::string> lines; Settings keep; } bench;
+  std::string benchResult;
+  static const char* BN[8] = {"بدون RPG", "RPG أصلية + تنعيم", "RPG جودة", "RPG متوازن", "RPG أداء", "RPG أداء فائق", "RPG جودة بدون ذكاء اصطناعي", "RPG جودة + توليد الإطارات"};
+  auto benchSet = [&](int ph) { pge::RpgSettings r = bench.keep.rpg; r.dynamicRes = false; r.frameGen = false; r.neural = true; r.showStats = false; r.enabled = ph != 0;
+    r.mode = ph == 1 ? 0 : ph == 3 ? 3 : ph == 4 ? 4 : ph == 5 ? 5 : 2; if (ph == 6) r.neural = false; if (ph == 7) r.frameGen = true; rpg.s = r; };
+  hooks.benchmark = [&]() { if (bench.on) return; bench = Bench(); bench.on = true; bench.keep = set; benchResult.clear(); setVsync(false);
+    WorldCfg c = argCfg; c.seed = 1; c.genv = 5; c.biov = 3; c.wsz = 1000; c.spx = c.spz = 500; curInfo = WorldInfo(); curInfo.name = "اختبار الأداء"; curInfo.mode = 'c';
+    logf("benchmark starts"); startWorld(c, "", false); };
   if (autoStart) { curInfo.name = "اختبار"; curInfo.mode = modeArg == "creative" ? 'c' : 's'; startWorld(argCfg, savePath, !savePath.empty()); }
   // drive script (tests): wait N | shot FILE | look YAW PITCH | pos X Y Z | key NAME down|up | quit | ...
   std::vector<std::string> dcmd; size_t dpc = 0; int dwait = 0; std::string dshot;
@@ -266,6 +292,7 @@ int main(int argc, char** argv) {
     const double ey = P.smoothY + EYE - P.snk * 0.28; Hit h = ray(P.x, ey, P.z, fx, fy, fz, 6); if (!h.ok) return A;
     A.ok = true; A.x = h.x; A.y = h.y; A.z = h.z; A.nx = h.nx; A.ny = h.ny; A.nz = h.nz; A.p = glm::dvec3((P.x + fx * h.t) / C, (ey + fy * h.t) / C, (P.z + fz * h.t) / C); return A; };
   auto openUI = [&](bool on) { SDL_SetRelativeMouseMode(on || !locked ? SDL_FALSE : SDL_TRUE); if (on) { int ww, wh; SDL_GetWindowSize(AW.win, &ww, &wh); SDL_WarpMouseInWindow(AW.win, ww / 2, wh / 2); } };
+  int dw0 = 0, dh0 = 0;
   Uint64 last = SDL_GetPerformanceCounter(); int frame = 0; double lastSpace = -1; float menuT = 0; bool genNext = false;
   const glm::vec3 SUN = glm::normalize(glm::vec3(0.45f, 0.85f, 0.3f));
   W = gameW ? gameW.get() : menuW.get();
@@ -283,7 +310,9 @@ int main(int argc, char** argv) {
             if (inGame) { if (play->station) { play->closeStation(); openUI(false); }
               else if (!pauseOpen) { locked = false; pauseOpen = true; menu.inGame = true; menu.gameMode = play->mode == Mode::Survival ? 's' : 'c'; menu.go(Menu::PAUSE); SDL_SetRelativeMouseMode(SDL_FALSE); }
               else if (menu.scr == Menu::PAUSE) hooks.resume(); else menu.go(Menu::PAUSE); }
+            else if (state == ST_MENU && !benchResult.empty()) benchResult.clear();
             else if (state == ST_MENU && menu.scr != Menu::MAIN) menu.go(menu.scr == Menu::NEWW ? Menu::WORLDS : Menu::MAIN); }
+          if (e.key.keysym.sym == SDLK_F8 && state == ST_MENU && !bench.on) hooks.benchmark();
           if (inGame && e.key.keysym.sym == SDLK_e && (locked || play->station)) { if (play->station) play->closeStation(); else play->openStation('i'); openUI(play->station != 0); }
           if (inGame && e.key.keysym.sym == SDLK_q && locked && !play->station) play->throwHeld((SDL_GetModState() & KMOD_CTRL) != 0);
           if (inGame && locked && !play->station) {
@@ -319,12 +348,14 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "type")) { ImGui::GetIO().AddInputCharactersUTF8(arg.c_str()); dwait = 1; break; }
         if (!std::strcmp(op, "menu")) { static const std::pair<const char*, Menu::Scr> M[] = {{"main", Menu::MAIN}, {"worlds", Menu::WORLDS}, {"neww", Menu::NEWW}, {"set", Menu::SET}, {"cred", Menu::CRED}, {"pause", Menu::PAUSE}};
           for (auto& [n, sc] : M) if (arg.rfind(n, 0) == 0) menu.go(sc); if (arg == "pause") { menu.inGame = true; locked = false; pauseOpen = true; } continue; }
+        if (!std::strcmp(op, "bench")) { hooks.benchmark(); continue; }
+        if (!std::strcmp(op, "until-menu-state")) { if (state != ST_MENU || bench.on) { dpc--; break; } continue; }
         if (!std::strcmp(op, "settab")) { /* the settings' section by clicking (see tests) */ continue; }
         if (!std::strcmp(op, "rpg")) { char k[32]; float v = 0; std::sscanf(arg.c_str(), "%31s %f", k, &v); std::string K = k;
           if (K == "on") set.rpg.enabled = v != 0; else if (K == "mode") set.rpg.mode = (int)v; else if (K == "neural") set.rpg.neural = v != 0; else if (K == "sharp") set.rpg.sharpness = v; else if (K == "fg") set.rpg.frameGen = v != 0; else if (K == "stats") set.rpg.showStats = v != 0;
           rpg.s = set.rpg; continue; }
         if (!std::strcmp(op, "dump")) { char file[256], what[16] = "final"; std::sscanf(arg.c_str(), "%255s %15s", file, what); std::vector<uint8_t> px; int w, h;
-          rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
+          if (g_vulkan) continue; rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
         if (!std::strcmp(op, "stats")) { std::printf("rpg %dx%d -> %dx%d gpu %.2f ms dyn %.2f trained %d\n", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.dynScale, rpg.neuralTrained()); std::fflush(stdout); continue; }
         if (!play) continue;
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
@@ -350,14 +381,15 @@ int main(int argc, char** argv) {
           std::printf("aim ok=%d cell=%d,%d,%d block=%s m=%d prog=%.2f\n", A.ok, A.x, A.y, A.z, b ? "yes" : "no", b ? b->m : 0, play->mineProgress()); std::fflush(stdout); continue; }
       }
     }
-    Uint64 now = SDL_GetPerformanceCounter(); double dt = (now - last) / (double)SDL_GetPerformanceFrequency(); last = now;
+    Uint64 now = SDL_GetPerformanceCounter(); double dt = (now - last) / (double)SDL_GetPerformanceFrequency(); last = now; const double realDt = dt;
+    { int a, b; if (g_vulkan) SDL_Vulkan_GetDrawableSize(AW.win, &a, &b); else SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
     if (!drive.empty()) dt = 1.0 / 60; dt = std::min(dt, 0.05); menuT += (float)dt;
     Chunks* CW = gameW ? gameW.get() : menuW.get();
     if (gameW) {
       gameW->update(glm::vec3((float)P.x, (float)P.y, (float)P.z), set.viewR);
       if (!spawned) { if (havePos) { if (gameW->ready(glm::vec3((float)P.x, 0, (float)P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
         else { const double sx = cfg.spx + 0.1, sz = cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::vec3((float)sx, 0, (float)sz))) { placeSpawn(cfg); spawned = true; } }
-        if (spawned) { state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
+        if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
       else if (state == ST_GAME) {
         const bool canMove = locked && !play->station;
         // the original's update(): Minecraft-like walking, sprinting (Ctrl), sneaking (Shift), jumping, flying (double Space), swimming
@@ -384,6 +416,26 @@ int main(int argc, char** argv) {
     // the frame
     int dw, dh; SDL_GL_GetDrawableSize(AW.win, &dw, &dh);
     pge::Frame F; pge::Camera Cm; glm::vec3 eye, fwd;
+    if (bench.on && state == ST_GAME && play) {
+      bench.t += dt; const double T = bench.t; locked = false; pauseOpen = false; P.fly = true;
+      P.x = 500 + std::sin(T * 0.35) * 30; P.z = 501 - T * 3.0; P.y = P.smoothY = 13 + std::sin(T * 0.9) * 3; P.yaw = 0.3 + std::sin(T * 0.5) * 1.2; P.pitch = -0.3 + std::sin(T * 0.7) * 0.18; P.vx = P.vy = P.vz = 0;
+      static const double PH = std::getenv("BLOCKI_BENCH_SECONDS") ? std::atof(std::getenv("BLOCKI_BENCH_SECONDS")) : 8, WARM = PH / 4; const int ph = (int)(T / PH);
+      if (ph != bench.phase) {
+        if (bench.phase >= 0 && !bench.ft.empty()) { std::vector<double> f = bench.ft; std::sort(f.begin(), f.end()); double sum = 0; for (double x : f) sum += x;
+          const double avg = f.size() / sum, low = 1.0 / f[std::min(f.size() - 1, (size_t)(f.size() * 0.99))]; char b[200], gms[32] = "-"; if (bench.gpuN) std::snprintf(gms, sizeof gms, "%.1f ms", bench.gpu / bench.gpuN);
+          std::snprintf(b, sizeof b, "%s|%.1f FPS   ·   1%%: %.1f   ·   GPU %s", BN[bench.phase], avg, low, gms);
+          bench.lines.push_back(b); logf("benchmark: %s", b); }
+        bench.phase = ph; bench.ft.clear(); bench.gpu = 0; bench.gpuN = 0;
+        if (ph >= 8) {   // done: the results on screen and in a file, the player's settings back
+          char head[300]; std::snprintf(head, sizeof head, "BLOCK I C++ — RPG\n%dx%d · %s · graphics %d · view %d\n", dw0, dh0, glGetString(GL_RENDERER) ? (const char*)glGetString(GL_RENDERER) : "?", set.preset, set.viewR);
+          benchResult = head; for (auto& l : bench.lines) benchResult += l + "\n";
+          std::string fileText = head; for (auto& l : bench.lines) { std::string t = l; const size_t bar = t.find('|'); if (bar != std::string::npos) t = t.substr(0, bar) + " — " + t.substr(bar + 1); fileText += t + "\n"; }
+          std::string dl = std::string(std::getenv("USERPROFILE") ? std::getenv("USERPROFILE") : (std::getenv("HOME") ? std::getenv("HOME") : ".")) + "/Downloads/BLOCK I - RPG test.txt";
+          for (const std::string& f : {dl, prefDir + "rpg-test.txt"}) if (FILE* o = std::fopen(f.c_str(), "wb")) { std::fputs("\xEF\xBB\xBF", o); std::fputs(fileText.c_str(), o); std::fclose(o); }
+          bench.on = false; set = bench.keep; rpg.s = set.rpg; setVsync(true); savePath.clear(); leaveWorld(); }
+        else benchSet(ph); }
+      else if (std::fmod(T, PH) > WARM) { bench.ft.push_back(std::max(1e-5, realDt)); if (gpuNow() > 0) { bench.gpu += gpuNow(); bench.gpuN++; } }
+    }
     if (gameW && state == ST_GAME) { const double cp = std::cos(P.pitch); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); eye = glm::vec3((float)P.x, (float)(P.smoothY + EYE - P.snk * 0.28), (float)P.z); }
     else { // the menu's camera: turning slowly over the world (like the original's menu)
       const float yaw = menuT * 0.035f + 0.6f; const double mx = menuCfg.spx + std::sin(menuT * 0.02f) * 6, mz = menuCfg.spz + std::cos(menuT * 0.02f) * 6;
@@ -394,17 +446,20 @@ int main(int argc, char** argv) {
     F.eye = eye; F.time = drive.empty() ? SDL_GetTicks() / 1000.f : frame / 60.f; F.shadowCenter = eye;
     F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f;
     F.world.gi = set.preset >= 1; F.world.giDynamic = true; F.world.ssgi = set.preset >= 1 ? 1.f : 0.f; F.world.clouds = set.clouds ? 0.3f : 0.f;
+    if (set.cinematic) { auto& pp = F.world.post; pp.bloom = 1.3f; pp.vignette = 0.22f; pp.sunShafts = set.preset >= 1 ? 0.8f : 0.f; pp.saturation = 1.08f; pp.contrast = 1.05f; pp.tonemapper = 0; }
     pge::LightItem sun; sun.type = 0; sun.dir = -SUN; sun.color = glm::vec3(1.0f, 0.96f, 0.88f); sun.intensity = 2.4f; sun.shadows = set.shadows; F.lights.push_back(sun);
     if (play && spawned) { play->meYaw = P.yaw; play->mePitch = P.pitch; play->tick(dt, aimNow(), glm::dvec3(P.x, P.y, P.z)); }
     const bool loading = state == ST_LOADING;
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
-    if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
+    bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
+      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f; pge::vkr::drawWorld(F, Cm, vo); } }
+    else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
     else { if (CW) CW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
     // kept every 20 seconds when something changed (and when the game closes)
     if (play && spawned && state == ST_GAME) { saveT += dt; if (saveT > 20 && !savePath.empty()) { saveT = 0; std::string nowS; play->saveTo(nowS); nowS += std::to_string(gameW->editsVersion()) + std::to_string((int)(P.x * 2)) + std::to_string((int)(P.z * 2));
         if (nowS != lastSave) { saveGame(cfg, *play); lastSave = nowS; } } }
-    pge::beginFrame();
+    if (g_vulkan) pge::vkr::uiNewFrame(); else pge::beginFrame();
     { ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetForegroundDrawList(); const float cx = io.DisplaySize.x / 2, cyy = io.DisplaySize.y / 2;
       if (loading) {   // the loading screen: dirt, the world's name, how far it has got
         const float u = std::max(0.6f, io.DisplaySize.y / 720.f), ts = 216 * u, AC = 30.f; for (float y = 0; y < io.DisplaySize.y; y += ts) for (float x = 0; x < io.DisplaySize.x; x += ts) dl->AddImage((ImTextureID)(intptr_t)ui.icons, {x, y}, {x + ts, y + ts}, {2 / AC, 0}, {3 / AC, 1 / AC}, IM_COL32(120, 120, 120, 255));
@@ -415,27 +470,44 @@ int main(int argc, char** argv) {
         dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(40, 40, 40, 255)); dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx - pw / 2 + pw * pr, cyy + 30 * u}, IM_COL32(110, 200, 80, 255));
         dl->AddRect({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(0, 0, 0, 255), 0, 0, 2); }
       else if (state == ST_GAME && play) {
-        if (!play->station && locked) { dl->AddLine({cx - 9, cyy}, {cx + 9, cyy}, IM_COL32(255, 255, 255, 220), 2); dl->AddLine({cx, cyy - 9}, {cx, cyy + 9}, IM_COL32(255, 255, 255, 220), 2); }
-        const float y0 = io.DisplaySize.y - 72;
+        { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
+        const float K = std::max(1.f, std::min(io.DisplaySize.y / 900.f, io.DisplaySize.x / 1600.f)), y0 = io.DisplaySize.y - 72 * K;
         if (!play->station) ui.hud(*play, dl, io.DisplaySize);
         static const char* SZ[5] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play->sizeI], play->mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
-        if (!play->station && locked) dl->AddText({cx - 230, y0 - 22}, IM_COL32(255, 255, 255, 220), sb);
-        const float pr = play->mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3); }
-        if (play->toastT > 0) { const std::string v = pge::visualText(play->toast); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(16, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 12, y0 - 64}, {cx + ts.x / 2 + 12, y0 - 34}, IM_COL32(0, 0, 0, 160), 6); dl->AddText(bf, 16, {cx - ts.x / 2, y0 - 60}, IM_COL32(255, 255, 255, 255), v.c_str()); }
+        if (!play->station && locked) dl->AddText(bodyFont(), 15 * K, {cx - 230 * K, y0 - 24 * K}, IM_COL32(255, 255, 255, 220), sb);
+        const float pr = play->mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16 * K, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3 * K); }
+        if (play->toastT > 0) { const std::string v = pge::visualText(play->toast); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 12 * K, y0 - 66 * K}, {cx + ts.x / 2 + 12 * K, y0 - 34 * K}, IM_COL32(0, 0, 0, 160), 6 * K); dl->AddText(bf, 16 * K, {cx - ts.x / 2, y0 - 62 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
         if (play->station) { ui.screen(*play, dl, io.DisplaySize); if (ui.closeAsked) { ui.closeAsked = false; play->closeStation(); openUI(false); } }
         if (pauseOpen && !play->station) menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
       }
-      else menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
-      if (rpg.s.showStats && !loading) { char b[200]; std::snprintf(b, sizeof b, "RPG  %s  %d×%d → %d×%d  GPU %.1f ms%s%s  FPS %.0f", pge::rpgModeName(rpg.s.mode), rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.s.neural ? "  AI" : "", rpg.s.frameGen ? "  FG" : "", io.Framerate);
-        const std::string v = pge::visualText(b); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(14, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({8, 8}, {20 + ts.x, 30}, IM_COL32(0, 0, 0, 150), 4); dl->AddText(bf, 14, {14, 10}, IM_COL32(255, 255, 255, 255), v.c_str()); }
+      else { menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
+        if (!benchResult.empty()) { const float K = std::max(1.f, io.DisplaySize.y / 900.f); ImFont* bf = bodyFont(); std::istringstream is(benchResult); std::string line; std::vector<std::string> L; while (std::getline(is, line)) L.push_back(line);
+          const float lh = 24 * K, w = 760 * K, h = (L.size() + 3) * lh; const ImVec2 a(cx - w / 2, cyy - h / 2), b(cx + w / 2, cyy + h / 2);
+          dl->AddRectFilled({0, 0}, io.DisplaySize, IM_COL32(0, 0, 0, 150)); dl->AddRectFilled(a, b, IM_COL32(20, 22, 26, 245)); dl->AddRect(a, b, IM_COL32(0, 0, 0, 255), 0, 0, 2 * K);
+          float y = a.y + lh * .6f; const std::string t = pge::visualText("نتيجة اختبار الأداء"); dl->AddText(displayFont(), 24 * K, {cx - displayFont()->CalcTextSizeA(24 * K, FLT_MAX, 0, t.c_str()).x / 2, y}, IM_COL32(255, 222, 40, 255), t.c_str()); y += lh * 1.4f;
+          for (auto& l : L) { const size_t bar = l.find('|');
+            if (bar == std::string::npos) { const std::string v = pge::visualText(l); dl->AddText(bf, 14 * K, {a.x + 20 * K, y}, IM_COL32(200, 200, 200, 255), v.c_str()); }
+            else { const std::string n = pge::visualText(l.substr(0, bar)), r = l.substr(bar + 1); dl->AddText(bf, 16 * K, {b.x - 20 * K - bf->CalcTextSizeA(16 * K, FLT_MAX, 0, n.c_str()).x, y}, IM_COL32(255, 255, 255, 255), n.c_str());
+              dl->AddText(bf, 16 * K, {a.x + 20 * K, y}, IM_COL32(255, 222, 40, 255), r.c_str()); }
+            y += lh; }
+          const std::string f = pge::visualText("انحفظت في التنزيلات · Esc للإغلاق"); dl->AddText(bf, 13 * K, {a.x + 20 * K, b.y - lh}, IM_COL32(190, 190, 190, 255), f.c_str()); } }
+      if (bench.on) { const float K = std::max(1.f, io.DisplaySize.y / 900.f); char b[160]; std::snprintf(b, sizeof b, "اختبار الأداء %d/8 · %s", std::max(1, bench.phase + 1), bench.phase >= 0 && bench.phase < 8 ? BN[bench.phase] : "التحميل…");
+        const std::string v = pge::visualText(b); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(18 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 14 * K, 20 * K}, {cx + ts.x / 2 + 14 * K, 24 * K + ts.y + 8 * K}, IM_COL32(0, 0, 0, 180), 6 * K); dl->AddText(bf, 18 * K, {cx - ts.x / 2, 24 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
+      if (g_vulkan && rpg.s.showStats && !loading) { char b[200]; std::snprintf(b, sizeof b, "Vulkan  %s%s  %d×%d  GPU %.1f ms  FPS %.0f", pge::vkr::gpuName().c_str(), pge::vkr::rtSupported() ? "  RT" : "", dw0, dh0, pge::vkr::gpuMs(), io.Framerate);
+        const float K = std::max(1.f, io.DisplaySize.y / 900.f); const std::string v = pge::visualText(b); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(15 * K, FLT_MAX, 0, v.c_str());
+        const float sx = io.DisplaySize.x - ts.x - 24 * K, sy = 8 * K; dl->AddRectFilled({sx, sy}, {sx + ts.x + 14 * K, sy + ts.y + 8 * K}, IM_COL32(0, 0, 0, 160), 4 * K); dl->AddText(bf, 15 * K, {sx + 7 * K, sy + 4 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
+      else if (rpg.s.showStats && !loading) { char b[200]; std::snprintf(b, sizeof b, "RPG  %s  %d×%d → %d×%d  GPU %.1f ms%s%s  FPS %.0f", pge::rpgModeName(rpg.s.mode), rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.s.neural ? "  AI" : "", rpg.s.frameGen ? "  FG" : "", io.Framerate);
+        const float K = std::max(1.f, io.DisplaySize.y / 900.f); const std::string v = pge::visualText(b); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(15 * K, FLT_MAX, 0, v.c_str());
+        const float sx = io.DisplaySize.x - ts.x - 24 * K, sy = 8 * K; dl->AddRectFilled({sx, sy}, {sx + ts.x + 14 * K, sy + ts.y + 8 * K}, IM_COL32(0, 0, 0, 160), 4 * K); dl->AddText(bf, 15 * K, {sx + 7 * K, sy + 4 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
     }
-    pge::endFrame(AW, dshot); dshot.clear();
+    if (g_vulkan) pge::vkr::endFrame(vkFrame ? dshot : std::string()); else pge::endFrame(AW, dshot); dshot.clear();
   }
   if (play && spawned) { play->closeStation(); saveGame(cfg, *play); }
   // Premium Games: the game is closing (its black screen comes in smoothly before the window goes)
   if (const char* ev = std::getenv("PREMIUM_GAMES_EVENTS"); ev && *ev) {
     if (FILE* o = std::fopen(ev, "ab")) { std::fputs("quit\n", o); std::fclose(o); }
     const Uint32 t0 = SDL_GetTicks(); while (SDL_GetTicks() - t0 < 650) { SDL_PumpEvents(); SDL_Delay(15); } }
-  play.reset(); gameW.reset(); menuW.reset(); rpg.shutdown(); R.shutdown(); pge::closeWindow(AW);
+  play.reset(); gameW.reset(); menuW.reset();
+  if (g_vulkan) pge::vkr::closeWindow(AW.win); else { rpg.shutdown(); R.shutdown(); pge::closeWindow(AW); }
   return 0;
 }

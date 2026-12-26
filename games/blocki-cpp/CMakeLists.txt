@@ -8,7 +8,7 @@ else()
   target_compile_options(blocki_core PRIVATE -ffp-contract=off)
 endif()
 add_executable(BlockI WIN32 src/main.cpp src/play.cpp src/chunks.cpp src/craft.cpp src/inv_ui.cpp src/save.cpp src/models.cpp src/menu.cpp)
-target_link_libraries(BlockI PRIVATE blocki_core pgcore SDL2::SDL2main)
+target_link_libraries(BlockI PRIVATE blocki_core pgcore pgvk SDL2::SDL2main)
 add_custom_command(TARGET BlockI POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/data $<TARGET_FILE_DIR:BlockI>/data
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:BlockI>/assets)

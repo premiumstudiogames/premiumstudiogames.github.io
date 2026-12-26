@@ -1,0 +1,21 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "cs_common.glsl"
+// temporal anti-aliasing: the camera moves by less than a pixel each frame; the frames together give smooth edges and fine detail
+vec3 toY(vec3 c){ return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
+vec3 fromY(vec3 y){ return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); }
+vec3 tm(vec3 c){ return c / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722))); }
+vec3 itm(vec3 c){ return c / max(1.0 - dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4); }
+void main(){
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy); if(!inside(px)) return; ivec2 R = RES();
+  vec3 c = tm(imageLoad(hdr, px).rgb); vec3 mn = vec3(1e9), mx = vec3(-1e9), m1 = vec3(0.0), m2 = vec3(0.0);
+  for(int dy = -1; dy <= 1; dy++) for(int dx = -1; dx <= 1; dx++){ vec3 y = toY(tm(imageLoad(hdr, clamp(px + ivec2(dx, dy), ivec2(0), R - 1)).rgb)); mn = min(mn, y); mx = max(mx, y); m1 += y; m2 += y * y; }
+  m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)); mn = max(mn, m1 - sd * 1.25); mx = min(mx, m1 + sd * 1.25);
+  vec4 P = imageLoad(gPos, px); vec3 wp = P.w > 0.0 ? P.xyz : F.camPos.xyz + rayDir((vec2(px) + 0.5) / vec2(R)) * 10000.0;
+  // where this pixel's centre was last frame: its centre plus the motion of what it shows (no jitter in it, so a still camera reads the history exactly: no blur)
+  vec4 pc = F.prevViewProj * vec4(wp, 1.0), cc = F.viewProjNJ * vec4(wp, 1.0);
+  vec2 uv = (vec2(px) + 0.5) / vec2(R) + (pc.xy / pc.w - cc.xy / cc.w) * 0.5; vec3 o = c;
+  if(pc.w > 0.0 && F.rt2.y < 0.5 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))){
+    vec3 h = toY(textureLod(taaPrevS, uv, 0.0).rgb); h = fromY(clamp(h, mn, mx)); o = mix(h, c, 0.1); }
+  imageStore(taa, px, vec4(o, 1.0)); }

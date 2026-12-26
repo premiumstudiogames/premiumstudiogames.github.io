@@ -62,6 +62,7 @@ static float emFactor(const std::string& file) {
   unsigned n = u16(4); size_t head = 0, hhea = 0; for (unsigned i = 0; i < n; i++) { size_t r = 12 + i * 16; std::string tag(d.begin() + r, d.begin() + r + 4); if (tag == "head") head = u32(r + 8); if (tag == "hhea") hhea = u32(r + 8); }
   if (!head || !hhea) return 1; float upem = (float)u16(head + 18); int asc = s16(hhea + 4), desc = s16(hhea + 6); if (upem <= 0 || asc - desc <= 0) return 1;
   return (asc - desc) / upem; }
+void (*g_rebuildFontTexture)() = nullptr;
 ImFont* gameFont(const std::string& name) { auto it = g_fonts.find(name); return it == g_fonts.end() ? nullptr : it->second; }
 void requestGameFont(const std::string& name, const std::vector<std::string>& files) { if (!name.empty() && !files.empty() && !g_fonts.count(name)) g_pending.push_back({name, files}); }
 bool applyGameFonts() { if (g_pending.empty()) return false; ImGuiIO& io = ImGui::GetIO(); bool any = false;
@@ -74,5 +75,5 @@ bool applyGameFonts() { if (g_pending.empty()) return false; ImGuiIO& io = ImGui
     g_fonts[name] = f; any = true; }
   g_pending.clear(); if (!any) return false;
   io.Fonts->Build(); for (auto& [nm, f] : g_fonts) f->FontSize = 48.f;   // drawn sizes are CSS sizes (the em square)
-  ImGui_ImplOpenGL3_DestroyFontsTexture(); ImGui_ImplOpenGL3_CreateFontsTexture(); return true; }
+  if (g_rebuildFontTexture) g_rebuildFontTexture(); else { ImGui_ImplOpenGL3_DestroyFontsTexture(); ImGui_ImplOpenGL3_CreateFontsTexture(); } return true; }
 }

@@ -1,0 +1,19 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "cs_common.glsl"
+// adding up the frames: each pixel finds where it was last frame and blends its new rays with what it had (the noise melts away)
+void main(){
+  ivec2 px = ivec2(gl_GlobalInvocationID.xy); if(!inside(px)) return; ivec2 R = RES();
+  vec4 cur = imageLoad(rtOut, px); float vol = imageLoad(rtVol, px).x; vec4 P = imageLoad(gPos, px);
+  if(P.w <= 0.0){ float pv = imageLoad(metaPrev, px).y; imageStore(accum, px, cur); imageStore(meta, px, vec4(1.0, F.rt2.y > 0.5 ? vol : mix(pv, vol, 0.08), 0, 0)); return; }
+  vec3 N = imageLoad(gNor, px).xyz;
+  vec4 pc = F.prevViewProj * vec4(P.xyz, 1.0), cc = F.viewProjNJ * vec4(P.xyz, 1.0); vec2 pp = vec2(px) + (pc.xy / pc.w - cc.xy / cc.w) * 0.5 * vec2(R);
+  ivec2 b = ivec2(floor(pp)); vec2 f = pp - vec2(b); vec4 hist = vec4(0.0); vec2 hm = vec2(0.0); float ws = 0.0;
+  if(pc.w > 0.0 && F.rt2.y < 0.5) for(int k = 0; k < 4; k++){ ivec2 q = b + ivec2(k & 1, k >> 1); if(!inside(q)) continue;
+    vec4 qp = imageLoad(gPosPrev, q); vec3 qn = imageLoad(gNorPrev, q).xyz;
+    if(qp.w <= 0.0 || distance(qp.xyz, P.xyz) > 0.06 + 0.012 * P.w || dot(qn, N) < 0.85) continue;
+    float w = ((k & 1) == 1 ? f.x : 1.0 - f.x) * ((k >> 1) == 1 ? f.y : 1.0 - f.y); hist += imageLoad(accumPrev, q) * w; hm += imageLoad(metaPrev, q).xy * w; ws += w; }
+  float len = 1.0; vec4 o = cur; float ov = vol;
+  if(ws > 0.01){ hist /= ws; hm /= ws; len = min(hm.x + 1.0, 48.0); float a = 1.0 / len; o = mix(hist, cur, a); ov = mix(hm.y, vol, max(a, 0.06)); }
+  imageStore(accum, px, o); imageStore(meta, px, vec4(len, ov, 0, 0)); }

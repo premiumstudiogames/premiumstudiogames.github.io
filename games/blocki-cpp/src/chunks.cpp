@@ -1,6 +1,7 @@
 // BLOCK I (C++): chunk streaming. Same jobs as the original's workers: 'gen' (world.cpp), 'mesh' and 'cmesh' (mesher.cpp),
 // with the same inputs (the chunk's cells plus a border from its neighbours), then the engine draws the result.
 #include "chunks.h"
+#include "vkr.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,10 +16,12 @@ namespace blocki {
 static const int WL = (int)jsround(WATER / C);
 static constexpr int MW = CS + 6, MW2 = CBW + 2;   // the mesh jobs' padded grids   // water cells live below this layer (sea level)
 
-void GpuPart::free() { if (vao) glDeleteVertexArrays(1, &vao); if (vbo) glDeleteBuffers(1, &vbo); if (ibo) glDeleteBuffers(1, &ibo); vao = vbo = ibo = 0; count = 0; }
+bool g_vulkan = false;
+void GpuPart::free() { if (g_vulkan) { if (vao) pge::vkr::meshFree(vao); vao = vbo = ibo = 0; count = 0; return; } if (vao) glDeleteVertexArrays(1, &vao); if (vbo) glDeleteBuffers(1, &vbo); if (ibo) glDeleteBuffers(1, &ibo); vao = vbo = ibo = 0; count = 0; }
 
-void uploadPart(GpuPart& gp, const CpuPart& cp) {
+void uploadPart(GpuPart& gp, const CpuPart& cp, bool dynamic) {
   if (cp.i.empty()) { gp.free(); return; }
+  if (g_vulkan) { gp.vao = pge::vkr::meshUpload(gp.vao, cp.v.data(), cp.v.size(), cp.i.data(), cp.i.size(), dynamic); gp.count = (int)cp.i.size(); gp.mn = cp.mn; gp.mx = cp.mx; return; }
   if (!gp.vao) { glGenVertexArrays(1, &gp.vao); glGenBuffers(1, &gp.vbo); glGenBuffers(1, &gp.ibo); }
   glBindVertexArray(gp.vao);
   glBindBuffer(GL_ARRAY_BUFFER, gp.vbo); glBufferData(GL_ARRAY_BUFFER, cp.v.size() * sizeof(VVert), cp.v.data(), GL_STATIC_DRAW);

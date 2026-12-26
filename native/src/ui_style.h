@@ -10,4 +10,5 @@ void loadFonts(const std::string& assetsDir, float scale = 1.0f);
 ImFont* gameFont(const std::string& name);
 void requestGameFont(const std::string& name, const std::vector<std::string>& files);
 bool applyGameFonts();
+extern void (*g_rebuildFontTexture)();   // another graphics API (Vulkan) remakes Dear ImGui's font picture its own way
 }
