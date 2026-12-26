@@ -24,9 +24,14 @@ void setVsync(bool on);
 uint32_t meshUpload(uint32_t id, const void* verts, size_t nverts, const uint32_t* idx, size_t nidx, bool dynamic);
 void meshFree(uint32_t id);
 void setAtlas(const uint8_t* rgba, int w, int h, int tiles);
+void setAtlasMaps(const uint8_t* normalRgba, const uint8_t* specRgba, int w, int h);   // the atlas' PBR maps (same layout): normal + height, roughness/metalness/cavity
 ImTextureID uiTexture(const uint8_t* rgba, int w, int h, bool smooth);   // a picture for Dear ImGui (icons, logos)
 
-struct Options { bool shadows = true, rt = true; float exposure = 1; int giRays = 1; float godRays = 1; };   // giRays: bounced-light rays per pixel each frame; godRays: the sun through the air (0 off)
+struct Options { bool shadows = true, rt = true; float exposure = 1; int giRays = 1; float godRays = 1;   // giRays: bounced-light rays per pixel each frame; godRays: the sun through the air (0 off)
+  float fogStart = 0, fogEnd = 0;   // the view's edge melts into the sky between these (m; 0 = off)
+  bool underwater = false; float waterLevel = -1e9f;   // the camera is in the water; the sea's surface (caustics below it)
+  glm::vec4 ripples[8] = {};   // rings on the water: x, z, when (Frame::time), strength (0 = none)
+};   // giRays: bounced-light rays per pixel each frame; godRays: the sun through the air (0 off)
 bool beginFrame(int& w, int& h);    // false: nothing to draw into (minimised)
 void drawWorld(const Frame& f, const Camera& cam, const Options& o);
 void uiNewFrame();

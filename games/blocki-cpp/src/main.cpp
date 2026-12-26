@@ -106,7 +106,12 @@ unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int ti
   const int tw = w / tiles; cutout.assign(tiles * tiles, 0);
   for (int t = 0; t < tiles * tiles; t++) { const int x0 = (t % tiles) * tw, y0 = (t / tiles) * tw; bool any = false;
     for (int y = y0; y < y0 + tw && !any; y++) for (int x = x0; x < x0 + tw; x++) if (px[(y * w + x) * 4 + 3] < 128) { any = true; break; } cutout[t] = any; }
-  if (g_vulkan) { pge::vkr::setAtlas(px, w, h, tiles); stbi_image_free(px); return 1; }
+  if (g_vulkan) { pge::vkr::setAtlas(px, w, h, tiles); stbi_image_free(px);
+    // the PBR maps made from the pictures (tools/gen_pbr.py): normal + height, roughness/metalness/cavity
+    const std::string base = file.substr(0, file.size() - 4); int nw = 0, nh = 0, sw = 0, sh = 0, nn = 0;
+    unsigned char* nm = stbi_load((base + "_n.png").c_str(), &nw, &nh, &nn, 4); unsigned char* sm = stbi_load((base + "_s.png").c_str(), &sw, &sh, &nn, 4);
+    if (nm && sm && nw == w && sw == w && nh == h && sh == h) pge::vkr::setAtlasMaps(nm, sm, w, h);
+    if (nm) stbi_image_free(nm); if (sm) stbi_image_free(sm); return 1; }
   unsigned tex; glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px); glGenerateMipmap(GL_TEXTURE_2D);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
@@ -233,6 +238,7 @@ int main(int argc, char** argv) {
   bool locked = false, spawned = false, havePos = false, pauseOpen = false; static int dummySel = 0; int* hotp = &dummySel;
   const int HOTBAR[9] = {1, 2, 3, 4, 5, 8, 9, 6, 13};
   double saveT = 0; std::string lastSave;
+  glm::vec4 ripples[8] = {}; int ripN = 0; double rippleT = 0; bool wasInWater = false;
   auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
   auto applySettings = [&]() { if (!g_vulkan) R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -360,6 +366,12 @@ int main(int argc, char** argv) {
         if (!play) continue;
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
         if (!std::strcmp(op, "pos")) { std::sscanf(arg.c_str(), "%lf %lf %lf", &P.x, &P.y, &P.z); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; continue; }
+        if (!std::strcmp(op, "findwater")) {   // tests: go to the nearest shore (water with land beside it)
+          const bool deep = arg == "deep" || arg == "under"; double best = 1e9, bx = 0, bz = 0; for (int dz = -160; dz <= 160; dz++) for (int dx = -160; dx <= 160; dx++) { const double x = P.x + dx, z = P.z + dz;
+            if (!isWaterW(x, WATER - 0.1, z)) continue;
+            if (deep) { bool ok = true; for (int k = 0; k < 4 && ok; k++) ok = isWaterW(x + (k == 0 ? 3 : k == 1 ? -3 : 0), WATER - 2.2, z + (k == 2 ? 3 : k == 3 ? -3 : 0)); if (!ok || !isWaterW(x, WATER - 2.2, z)) continue; }
+            else if (isWaterW(x + 4, WATER - 0.1, z) == isWaterW(x - 4, WATER - 0.1, z)) continue; const double d = dx * dx + dz * dz; if (d < best) { best = d; bx = x; bz = z; } }
+          std::printf("findwater %s %.1f %.1f\n", best < 1e9 ? "ok" : "none", bx, bz); std::fflush(stdout); if (best < 1e9) { P.x = bx; P.z = bz; P.y = arg == "under" ? WATER - 1.1 - EYE : WATER + 3; P.smoothY = P.y; } continue; }
         if (!std::strcmp(op, "fly")) { P.fly = arg == "on"; continue; }
         if (!std::strcmp(op, "key")) { char k[32], how[8]; std::sscanf(arg.c_str(), "%31s %7s", k, how); SDL_Scancode sc = SDL_GetScancodeFromName(k); keys[sc] = !std::strcmp(how, "down"); continue; }
         if (!std::strcmp(op, "mode")) { play->mode = arg == "survival" ? Mode::Survival : Mode::Creative; continue; }
@@ -372,6 +384,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "open")) { play->openStation(arg.empty() ? 'i' : arg[0], "0,0,0", 27); continue; }
         if (!std::strcmp(op, "close")) { play->closeStation(); continue; }
         if (!std::strcmp(op, "throw")) { play->throwHeld(arg == "all"); continue; }
+        if (!std::strcmp(op, "hot")) { int i = 0, m = 0, n = 1; std::sscanf(arg.c_str(), "%d %d %d", &i, &m, &n); if (i >= 0 && i < HOTN) { play->inv.hot[i] = m; play->inv.hn[i] = n; } continue; }   // tests: put blocks in the hand row
         if (!std::strcmp(op, "sel")) { play->inv.sel = std::atoi(arg.c_str()); continue; }
         if (!std::strcmp(op, "save")) { std::printf("save %d\n", saveGame(cfg, *play)); std::fflush(stdout); continue; }
         if (!std::strcmp(op, "ikey")) { const ImGuiKey k = arg == "q" ? ImGuiKey_Q : (ImGuiKey)(ImGuiKey_1 + std::atoi(arg.c_str()) - 1); ImGui::GetIO().AddKeyEvent(k, true); ImGui::GetIO().AddKeyEvent(k, false); dwait = 1; break; }
@@ -447,12 +460,23 @@ int main(int argc, char** argv) {
     F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f;
     F.world.gi = set.preset >= 1; F.world.giDynamic = true; F.world.ssgi = set.preset >= 1 ? 1.f : 0.f; F.world.clouds = set.clouds ? 0.3f : 0.f;
     if (set.cinematic) { auto& pp = F.world.post; pp.bloom = 1.3f; pp.vignette = 0.22f; pp.sunShafts = set.preset >= 1 ? 0.8f : 0.f; pp.saturation = 1.08f; pp.contrast = 1.05f; pp.tonemapper = 0; }
+    // the view's end hides in the fog (it moves out with the view distance): the last blocks never show the empty space past them
+    { const float edge = (float)set.viewR * 16.f; F.world.fogEdgeStart = edge * 0.55f; F.world.fogEdgeEnd = edge * 0.93f; }
+    // the water: under it (its murk), and rings where the player moves at its surface (a big splash when jumping in)
+    const bool underwaterNow = W && isWaterW(eye.x, eye.y, eye.z);
+    if (underwaterNow && !g_vulkan) { F.world.sky = F.world.fogColor = glm::vec3(0.08f, 0.32f, 0.40f); F.world.fogDensity = 0.12f; }
+    if (gameW && state == ST_GAME && spawned) {
+      const bool atSurface = isWaterW(P.x, P.y + 0.05, P.z) && P.y + EYE > WATER - 0.35; const double sp = std::hypot(P.vx, P.vz);
+      if (atSurface && !wasInWater && P.vy < -2) { ripples[ripN++ % 8] = glm::vec4((float)P.x, (float)P.z, F.time, 2.0f); rippleT = 0; }
+      else if (atSurface && sp > 0.4) { rippleT += dt; if (rippleT > 0.16) { rippleT = 0; ripples[ripN++ % 8] = glm::vec4((float)P.x, (float)P.z, F.time, (float)std::min(1.0, sp / 4.0)); } }
+      wasInWater = atSurface; }
     pge::LightItem sun; sun.type = 0; sun.dir = -SUN; sun.color = glm::vec3(1.0f, 0.96f, 0.88f); sun.intensity = 2.4f; sun.shadows = set.shadows; F.lights.push_back(sun);
     if (play && spawned) { play->meYaw = P.yaw; play->mePitch = P.pitch; play->tick(dt, aimNow(), glm::dvec3(P.x, P.y, P.z)); }
     const bool loading = state == ST_LOADING;
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
-      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f; pge::vkr::drawWorld(F, Cm, vo); } }
+      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
+        vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) vo.ripples[i] = ripples[i]; pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
     else { if (CW) CW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }

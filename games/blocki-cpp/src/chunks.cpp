@@ -19,8 +19,10 @@ static constexpr int MW = CS + 6, MW2 = CBW + 2;   // the mesh jobs' padded grid
 bool g_vulkan = false;
 void GpuPart::free() { if (g_vulkan) { if (vao) pge::vkr::meshFree(vao); vao = vbo = ibo = 0; count = 0; return; } if (vao) glDeleteVertexArrays(1, &vao); if (vbo) glDeleteBuffers(1, &vbo); if (ibo) glDeleteBuffers(1, &ibo); vao = vbo = ibo = 0; count = 0; }
 
-void uploadPart(GpuPart& gp, const CpuPart& cp, bool dynamic) {
-  if (cp.i.empty()) { gp.free(); return; }
+void uploadPart(GpuPart& gp, const CpuPart& cp0, bool dynamic) {
+  if (cp0.i.empty()) { gp.free(); return; }
+  // corners on a 1/1024 m grid: neighbouring faces (and chunks) meet exactly, so no hairline cracks show the faces below
+  CpuPart cp = cp0; for (VVert& v : cp.v) { v.x = std::round(v.x * 1024.f) / 1024.f; v.y = std::round(v.y * 1024.f) / 1024.f; v.z = std::round(v.z * 1024.f) / 1024.f; }
   if (g_vulkan) { gp.vao = pge::vkr::meshUpload(gp.vao, cp.v.data(), cp.v.size(), cp.i.data(), cp.i.size(), dynamic); gp.count = (int)cp.i.size(); gp.mn = cp.mn; gp.mx = cp.mx; return; }
   if (!gp.vao) { glGenVertexArrays(1, &gp.vao); glGenBuffers(1, &gp.vbo); glGenBuffers(1, &gp.ibo); }
   glBindVertexArray(gp.vao);
