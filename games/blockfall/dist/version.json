@@ -1,12 +1,12 @@
 {
   "name": "BLOCK I · Premium Engine",
-  "version": "00.01.46-3",
+  "version": "00.01.46-4",
   "engine": "00.20.13",
   "file": "BLOCKI-PremiumEngine-Windows.zip",
   "zipRoot": "BLOCK I - Premium Engine/",
   "exe": "BLOCK I.exe",
-  "sha256": "ab5a0c39651c01b0e05465ab73c20446b975950f27e68785ca8ebaf4cb72d536",
-  "size": 43685270,
+  "sha256": "a29596fe3a79d33a4843e7c7db5351ed768a5737958d409bf95de88353aad5d9",
+  "size": 43685263,
   "pms": [
     {
       "id": "story-01",
@@ -15,10 +15,10 @@
       "default": false,
       "required": false,
       "file": "BLOCKI-PMS-story-01.zip",
-      "sha256": "5ba0abf039f3eeece3bd3bf25db072501f46bd093a5b8068ce0b7512a318e2f6",
+      "sha256": "9d4998ca164251e9f53a99f74b609b58dc2ea912777b4cca25a00c6bb59d2115",
       "size": 52051884,
       "unpacked": 56751055,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-3/BLOCKI-PMS-story-01.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-4/BLOCKI-PMS-story-01.zip"
     },
     {
       "id": "story-02",
@@ -27,10 +27,10 @@
       "default": false,
       "required": false,
       "file": "BLOCKI-PMS-story-02.zip",
-      "sha256": "6af2624d9009bc838870e5a9a1a390403dae4b52ce15896331be740e3d543f9b",
+      "sha256": "ce2f14331d2e125040a8af0c4fd72b6c5deb93307c9f50a36130db657834e6ac",
       "size": 2923,
       "unpacked": 8603,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-3/BLOCKI-PMS-story-02.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-4/BLOCKI-PMS-story-02.zip"
     },
     {
       "id": "world",
@@ -39,10 +39,10 @@
       "default": false,
       "required": false,
       "file": "BLOCKI-PMS-world.zip",
-      "sha256": "edda1c2634436fb4e3e3b84b3ac8e29752a058a904cf300a25ea603a42a4b2f1",
+      "sha256": "dceb4b031545cfa42b180ffbd22e5a3001783d6ac6771e06ea9ad342e16a803f",
       "size": 116627,
       "unpacked": 173191,
-      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-3/BLOCKI-PMS-world.zip"
+      "url": "https://github.com/premiumstudiogames/premiumstudiogames.github.io/releases/download/blockfall-00.01.46-4/BLOCKI-PMS-world.zip"
     }
   ]
 }
