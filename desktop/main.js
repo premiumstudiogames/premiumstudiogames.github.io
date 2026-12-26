@@ -1981,10 +1981,13 @@ new MutationObserver(lock).observe(document.documentElement,{childList:true,subt
 }
 
 /* ---------------- IPC ---------------- */
+const UNKNOWN_MSG = 'حدثت مشكلة غير معروفة، يرجى المحاولة مرة أخرى.';
+const userMsg = err => { const m = String((err && err.message) || err || ''); return /[\u0600-\u06FF]/.test(m) ? m : UNKNOWN_MSG; };
 function guard(fn) {
   return async (e, ...args) => {
     if (!isTrusted(e.senderFrame && e.senderFrame.url)) throw new Error('غير مسموح');
-    return fn(...args);
+    // a message the player can read: ours are in Arabic; anything else (a system error, a bug) is "unknown problem"
+    try { return await fn(...args); } catch (err) { throw new Error(userMsg(err)); }
   };
 }
 /* ---------------- Premium Engine: install, update and launch it from Premium Games (like Epic Games Launcher with Unreal) ----------------
