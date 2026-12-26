@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.13";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.14";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -201,12 +201,15 @@ function matches(g) {
    and 4x2 (the whole screen). They show our own games (ours first, then the coming ones), each opening its page. */
 const AD_SHAPES = [[2, 2], [2, 1], [1, 2], [4, 2]];
 function adGames() { return [...GAMES.filter(g => coverOf(g.id)), ...SOON.filter(x => !x.plain).map(soonGame)]; }
-function adTile(n) {
+function adOne(g, r, c) {
+  const more = r >= 4 ? (g.about && g.about[0]) || g.tagline || g.sub || '' : g.tagline || g.sub || '';
+  return `<div class="ad ad${r}x${c}" data-game="${esc(g.id)}" style="grid-row:span ${r};grid-column:span ${c}"><div class="ad-pic">${pic(coverOf(g.id))}<span class="badge ad-tag">${T('AD', 'إعلان')}</span></div>
+    <div class="ad-tx"><b>${esc(titleOf(g))}</b><small>${esc(more)}</small><span class="btn sm w">${g.soon ? T('COMING SOON', 'قريبًا') : owns(g.id) ? T('PLAY', 'العب') : T('VIEW', 'شاهد')}</span></div></div>`;
+}
+function adTile(n) {   // the picture on top, the bottom half for the writing; a 2x1 always comes as a pair side by side
   const [r, c] = AD_SHAPES[n % AD_SHAPES.length], pool = adGames(); if (!pool.length) return '';
-  const g = pool[(n * 7 + 3) % pool.length], big = r * c >= 4;
-  return `<div class="ad ad${r}x${c}" data-game="${esc(g.id)}" style="grid-row:span ${r};grid-column:span ${c}">${pic(coverOf(g.id))}<div class="sh"></div>
-    <span class="badge ad-tag">${T('AD', 'إعلان')}</span><div class="tx"><b>${esc(titleOf(g))}</b>${r > 1 || c > 1 ? `<small>${esc(g.tagline || g.sub || '')}</small>` : ''}
-    <span class="btn sm w">${g.soon ? T('COMING SOON', 'قريبًا') : owns(g.id) ? T('PLAY', 'العب') : T('VIEW', 'شاهد')}</span></div></div>`;
+  const g = pool[(n * 7 + 3) % pool.length];
+  return c === 1 ? adOne(g, r, 1) + adOne(pool[(n * 7 + 4) % pool.length], r, 1) : adOne(g, r, c);
 }
 function withAds(list) { let out = '', n = 0; list.forEach((g, i) => { out += card(g); if ((i + 1) % 16 === 0) out += adTile(n++); }); return out; }
 const card = g => `<div class="card" data-game="${esc(g.id)}"><div class="pic">${pic(coverOf(g.id))}${gameBadge(g)}</div><div class="cb"><b>${esc(titleOf(g))}</b>${priceTag(g)}</div></div>`;
