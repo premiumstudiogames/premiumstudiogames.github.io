@@ -31,7 +31,7 @@ struct MatEdState {
 };
 struct ScriptTab { std::string id; std::unique_ptr<TextEditor> ed; std::string savedText, error; int errorLine = 0; bool focus = false; };
 extern int g_edLang; const char* edTr(const char* en);   // the editor's words in the chosen language (Arabic shaped for the screen)
-struct Prefs { bool autosave = true; int autosaveMinutes = 2; bool invertY = false; float camSpeed = 4; bool showFps = false; float uiScale = 1; int bpLang = 0; int lang = 0; };   // lang: the editor's menus 0 English, 1 Arabic   // bpLang: Blueprint names 0 English, 1 Arabic, 2 both
+struct Prefs { bool autosave = true; int autosaveMinutes = 2; bool invertY = false; float camSpeed = 4; bool showFps = false; float uiScale = 1; int bpLang = 0; int lang = 0; int gfx = 1; };   // gfx: the graphics level (0 Low, 1 Medium, 2 High)   // lang: the editor's menus 0 English, 1 Arabic   // bpLang: Blueprint names 0 English, 1 Arabic, 2 both
 struct BpTab;
 
 class Editor {
