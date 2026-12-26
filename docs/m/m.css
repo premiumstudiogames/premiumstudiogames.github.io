@@ -335,6 +335,17 @@ img{display:block}
 .th-color .card{border:2px solid transparent;background:linear-gradient(#121820,#121820) padding-box,linear-gradient(135deg,#ff2d95,#ffe600,#18d6ff,#a64dff,#7cff3a) border-box}
 .th-color .dock button.on::before{background:linear-gradient(90deg,#ffe600,#ff2d95,#a64dff,#18d6ff)}
 
-.lview{margin:0 0 12px}
 .lgrid.wide{grid-template-columns:1fr}
 .lgrid.wide .card .cb b{font-size:14px}.lgrid.wide .slot.empty span{font-size:15px}
+
+.lvbtn{flex:0 0 auto;width:30px;height:30px;display:grid;place-items:center;border:1.5px solid var(--l3);border-radius:6px;background:#11161c;color:#e9edf1;padding:0;cursor:pointer}
+.lvbtn svg{width:17px;height:17px}
+/* wide: the game's picture on the left half, its details on the right half */
+.lgrid.wide .wcard{flex-direction:row}
+.lgrid.wide .wcard .pic{flex:0 0 50%;height:100%}
+.winfo{flex:1 1 50%;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border-left:1px solid #232b34}
+.winfo b{font-size:15px;font-weight:400;line-height:1.15;overflow-wrap:anywhere;max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;unicode-bidi:plaintext}
+.winfo small{font:400 12px var(--ar);color:#8d98a3;max-width:100%;unicode-bidi:plaintext}
+.winfo .prog{align-self:stretch}
+.winfo .wact{margin-top:auto;align-self:stretch;display:flex}.winfo .wact .btn{flex:1;height:34px;font-size:11.5px;padding:0 8px}
+.lsp{display:block}
