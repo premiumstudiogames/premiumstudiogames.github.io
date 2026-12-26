@@ -156,7 +156,7 @@ void Chunks::requestMesh(Chunk& c) {
   c.meshBusy = true; c.meshAsked = c.meshV;
   auto list = std::make_shared<std::vector<MeshBlock>>(); list->reserve(c.b.size());
   for (size_t i = 1; i < c.b.size(); i++) { const Block& b = c.b[i]; if (!b.m) continue; list->push_back({b.x, b.y, b.z, b.s, b.sy, b.m, b.k, 0, b.r}); }
-  const int W = CS + 6; auto P = std::make_shared<std::vector<uint8_t>>((size_t)W * W * (HC + 2), 0);
+  constexpr int W = CS + 6; auto P = std::make_shared<std::vector<uint8_t>>((size_t)W * W * (HC + 2), 0);
   auto& Pv = *P;
   for (int pz = 0; pz < W; pz++) for (int px = 0; px < W; px++) {
     const int x = c.x0 - 1 + px, z = c.z0 - 1 + pz;
@@ -177,7 +177,7 @@ void Chunks::requestMesh(Chunk& c) {
 
 void Chunks::requestCmesh(Chunk& c) {
   c.cmeshBusy = true; c.cmeshAsked = c.cmeshV;
-  const int W2 = CBW + 2; auto Q = std::make_shared<std::vector<uint8_t>>((size_t)W2 * W2 * NCY, 0); auto& Qv = *Q;
+  constexpr int W2 = CBW + 2; auto Q = std::make_shared<std::vector<uint8_t>>((size_t)W2 * W2 * NCY, 0); auto& Qv = *Q;
   for (int Z = -1; Z <= CBW; Z++) for (int X = -1; X <= CBW; X++) {
     const int x = c.x0 + X * 5, z = c.z0 + Z * 5; const Chunk* n = chunkAt(x, z); const int base = (X + 1) + W2 * (Z + 1);
     if (!n || !n->gen) { for (int Y = 0; Y < NCY; Y++) Qv[base + W2 * W2 * Y] = 1; continue; }
