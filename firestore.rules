@@ -18,6 +18,11 @@ service cloud.firestore {
         'last-recording__demo': 0, 'last-recording__std': 69.99, 'last-recording__gold': 999999.99
       };
     }
+    // games made with Premium Engine and published from it (pc_games): their own editions and prices, set by their team
+    function pcGame(g) { return get(/databases/$(database)/documents/pc_games/$(g)).data; }
+    function pcSells(g, ed) { return g.matches('^[a-z0-9][a-z0-9-]{2,39}$') && exists(/databases/$(database)/documents/pc_games/$(g))
+      && pcGame(g).status == 'published' && ed in pcGame(g).prices; }
+    function priceOf(g, ed) { return (g + '__' + ed) in prices() ? prices()[g + '__' + ed] : pcGame(g).prices[ed]; }
     function codeOf(code) { return get(/databases/$(database)/documents/codes/$(code)).data; }
     function validCode(code, game) {
       return code is string
@@ -319,35 +324,35 @@ service cloud.firestore {
       match /library/{itemId} {
         allow read: if isMe(uid) || isAdmin() || inFamilyOf(uid);
         allow create: if isMe(uid)
-          && itemId in prices()
+          && (itemId in prices() || pcSells(request.resource.data.game, request.resource.data.edition))
           && request.resource.data.game + '__' + request.resource.data.edition == itemId
           && request.resource.data.at == request.time
           && (
             // no code: full price
             (request.resource.data.keys().hasOnly(['game', 'edition', 'price', 'status', 'at'])
-              && request.resource.data.price == prices()[itemId]
-              && ((prices()[itemId] == 0 && request.resource.data.status == 'free')
-                  || (prices()[itemId] > 0 && request.resource.data.status == 'pending')))
+              && request.resource.data.price == priceOf(request.resource.data.game, request.resource.data.edition)
+              && ((priceOf(request.resource.data.game, request.resource.data.edition) == 0 && request.resource.data.status == 'free')
+                  || (priceOf(request.resource.data.game, request.resource.data.edition) > 0 && request.resource.data.status == 'pending')))
             // with a discount code
             || (request.resource.data.keys().hasOnly(['game', 'edition', 'price', 'status', 'at', 'code'])
-              && prices()[itemId] > 0
+              && priceOf(request.resource.data.game, request.resource.data.edition) > 0
               && validCode(request.resource.data.code, request.resource.data.game)
-              && request.resource.data.price == prices()[itemId] * (100 - codeOf(request.resource.data.code).pct) / 100
+              && request.resource.data.price == priceOf(request.resource.data.game, request.resource.data.edition) * (100 - codeOf(request.resource.data.code).pct) / 100
               && ((request.resource.data.price == 0 && request.resource.data.status == 'granted')
                   || (request.resource.data.price > 0 && request.resource.data.status == 'pending')))
             // during a sale the studio started (sales/<game>), at the sale price
             || (request.resource.data.keys().hasOnly(['game', 'edition', 'price', 'status', 'at', 'sale'])
               && request.resource.data.sale == true
-              && prices()[itemId] > 0
+              && priceOf(request.resource.data.game, request.resource.data.edition) > 0
               && saleOn(request.resource.data.game)
-              && request.resource.data.price == prices()[itemId] * (100 - saleOf(request.resource.data.game).pct) / 100
+              && request.resource.data.price == priceOf(request.resource.data.game, request.resource.data.edition) * (100 - saleOf(request.resource.data.game).pct) / 100
               && request.resource.data.status == 'pending')
             // Premium Plus member discount (set by the studio in config/plus)
             || (request.resource.data.keys().hasOnly(['game', 'edition', 'price', 'status', 'at', 'plus'])
               && request.resource.data.plus == true
-              && prices()[itemId] > 0
+              && priceOf(request.resource.data.game, request.resource.data.edition) > 0
               && plusActive() && plusCfg().discount > 0
-              && request.resource.data.price == prices()[itemId] * (100 - plusCfg().discount) / 100
+              && request.resource.data.price == priceOf(request.resource.data.game, request.resource.data.edition) * (100 - plusCfg().discount) / 100
               && request.resource.data.status == 'pending')
             // a Premium Plus game: monthly games for every tier, catalog games for their tier and up.
             // It counts only while the subscription is on (the app and the download keys check that).
@@ -780,6 +785,67 @@ service cloud.firestore {
     // Studio dashboard reads every library across players
     match /{path=**}/library/{itemId} {
       allow read: if isAdmin();
+    }
+    // ---- Premium Cloud (native/CLOUD.md): games published from Premium Engine, and team projects
+    function pcAutoReview() { return !exists(/databases/$(database)/documents/config/pcReview) || get(/databases/$(database)/documents/config/pcReview).data.auto == true; }
+    function pcPrices(m) { return m is map && m.size() <= 10; }
+    match /pc_games/{g} {
+      allow read: if true;
+      allow create: if signedIn() && g.matches('^[a-z0-9][a-z0-9-]{2,39}$')
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.team == {(request.auth.uid): 'owner'}
+        && request.resource.data.status == 'draft';
+      // the owner and admins of its team: the store page; the owner stays the owner
+      allow update: if signedIn() && (resource.data.team[request.auth.uid] in ['owner', 'admin'] || isAdmin())
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.team[resource.data.owner] == 'owner'
+        && (!('prices' in request.resource.data) || pcPrices(request.resource.data.prices))
+        && request.resource.data.status in ['draft', 'published', 'hidden'];
+      allow delete: if isAdmin();
+      match /versions/{v} {
+        allow read: if true;
+        // Premium Games' review: approved at once while the studio keeps automatic review on (config/pcReview)
+        allow create: if signedIn() && v.matches('^[0-9]{2}[.][0-9]{2}[.][0-9]{2}$')
+          && get(/databases/$(database)/documents/pc_games/$(g)).data.team[request.auth.uid] in ['owner', 'admin']
+          && request.resource.data.by == request.auth.uid && request.resource.data.version == v
+          && (request.resource.data.review.state == 'pending' || (request.resource.data.review.state == 'approved' && pcAutoReview()));
+        allow update, delete: if isAdmin();
+      }
+    }
+    function pcProj(p) { return get(/databases/$(database)/documents/pc_projects/$(p)).data; }
+    function pcMember(p) { return signedIn() && request.auth.uid in pcProj(p).memberIds; }
+    function pcSubmitter(p) { return pcMember(p) && pcProj(p).members[request.auth.uid].role in ['owner', 'admin', 'developer', 'artist']; }
+    match /pc_projects/{p} {
+      allow read: if signedIn() && (request.auth.uid in resource.data.memberIds || isAdmin());
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid] && request.resource.data.members[request.auth.uid].role == 'owner'
+        && request.resource.data.head == 0;
+      allow update: if signedIn() && request.auth.uid in resource.data.memberIds && request.resource.data.owner == resource.data.owner
+        && (
+          // a submit: the head moves on by one, to a change that is written in the same commit
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['head'])
+            && request.resource.data.head == resource.data.head + 1
+            && resource.data.members[request.auth.uid].role in ['owner', 'admin', 'developer', 'artist']
+            && existsAfter(/databases/$(database)/documents/pc_projects/$(p)/changes/$(string(request.resource.data.head))))
+          // the team: owner and admins; the owner stays
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberIds'])
+            && resource.data.members[request.auth.uid].role in ['owner', 'admin']
+            && request.resource.data.members[resource.data.owner].role == 'owner'
+            && request.resource.data.memberIds.size() <= 200)
+        );
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+      match /changes/{n} {
+        allow read: if pcMember(p);
+        allow create: if pcSubmitter(p) && request.resource.data.by == request.auth.uid && string(request.resource.data.n) == n
+          && request.resource.data.files is list && request.resource.data.files.size() <= 5000;
+        allow update, delete: if false;
+      }
+      match /locks/{f} {
+        allow read: if pcMember(p);
+        allow create: if pcSubmitter(p) && request.resource.data.uid == request.auth.uid;
+        allow delete: if pcMember(p) && (resource.data.uid == request.auth.uid || pcProj(p).members[request.auth.uid].role in ['owner', 'admin']);
+        allow update: if false;
+      }
     }
   }
 }

@@ -19,8 +19,8 @@ const SHOTS = { 'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg'],
   'last-recording': ['img/covers/last-recording.jpg'] };
-const picsOf = id => SHOTS[id] || (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : []);
-const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : '';
+const picsOf = id => SHOTS[id] || (window.PG_PICS && window.PG_PICS[id] ? [window.PG_PICS[id].cover, ...(window.PG_PICS[id].shots || [])].filter(Boolean) : null) || (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : []);
+const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : (window.PG_PICS && window.PG_PICS[id] && window.PG_PICS[id].cover) || '';   // engine games: their own cover (Premium Cloud)
 const SOON_BY = Object.fromEntries(SOON.map(g => [g.id, g]));
 const SOON_ID = Object.fromEntries(SOON.map(g => [g.title.toUpperCase(), g.id]));
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];

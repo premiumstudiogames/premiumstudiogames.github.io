@@ -47,7 +47,8 @@ static void watchdog(HANDLE mainThread) {
 #endif
 
 int main(int argc, char** argv) {
-  std::string selftest, ctest, bptest, mtest; bool console = false;
+  std::string selftest, ctest, bptest, mtest, uishot; bool console = false;
+  for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--uishot")) uishot = argv[i + 1];   // pictures of the Publish and Team windows (checking their look)
   for (int i = 1; i + 1 < argc; i++) { if (!std::strcmp(argv[i], "--selftest")) selftest = argv[i + 1]; if (!std::strcmp(argv[i], "--consoletest")) ctest = argv[i + 1]; if (!std::strcmp(argv[i], "--bptest")) bptest = argv[i + 1]; if (!std::strcmp(argv[i], "--modeltest")) mtest = argv[i + 1]; }
   if (!bptest.empty() || !mtest.empty()) selftest.clear();
 #ifdef _WIN32
@@ -69,7 +70,7 @@ int main(int argc, char** argv) {
     if (!selftest.empty() || !bptest.empty() || !mtest.empty() || !ctest.empty()) { ed.homeOff = true; ed.wHome = false; }   // tests drive the editor themselves
     std::string newT, newN; for (int i = 1; i + 2 < argc; i++) if (!std::strcmp(argv[i], "--new")) { newT = argv[i + 1]; newN = argv[i + 2]; }   // from Premium Games: new project
     if (!newT.empty()) ed.queue("newProject:" + newT + ":" + newN);
-    else for (int i = 1; i < argc && selftest.empty(); i++) { const char* prev = i > 1 ? argv[i - 1] : ""; if (argv[i][0] != '-' && std::strcmp(prev, "--home") && std::strcmp(prev, "--consoletest") && std::strcmp(prev, "--bptest") && std::strcmp(prev, "--modeltest")) { ed.openProjectFile(argv[i]); break; } }
+    else for (int i = 1; i < argc && selftest.empty(); i++) { const char* prev = i > 1 ? argv[i - 1] : ""; if (argv[i][0] != '-' && std::strcmp(prev, "--home") && std::strcmp(prev, "--consoletest") && std::strcmp(prev, "--bptest") && std::strcmp(prev, "--modeltest") && std::strcmp(prev, "--uishot")) { ed.openProjectFile(argv[i]); break; } }
     if (!selftest.empty()) { std::error_code ec; std::filesystem::create_directories(std::filesystem::u8path(selftest), ec); ed.prefs.autosave = false;
       ed.queue("newProject:FirstPerson:SelfTest" + std::to_string(SDL_GetTicks())); }
     int frame = 0;
@@ -81,6 +82,14 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
       g_beat++;
 #endif
+      if (!uishot.empty()) {   // the Premium Cloud windows, each Publish step, then the Team window
+        static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
+        if (f == 3) ed.queue("newProject:FirstPerson:CloudShot");
+        if (f == 40) ed.cloudTestState(0);
+        for (int st = 0; st < 6; st++) { if (f == 50 + st * 12) ed.cloudTestState(st); if (f == 58 + st * 12) ed.shotFile = uishot + "/publish-" + std::to_string(st) + ".bmp"; }
+        if (f == 130) { ed.wPublish = false; ed.wTeam = true; } if (f == 140) ed.shotFile = uishot + "/team.bmp";
+        if (f == 150) { ed.cloudTestState(7); ed.wTeam = false; } if (f == 160) ed.shotFile = uishot + "/publish-done.bmp";
+        if (f == 170) break; }
       if (!bptest.empty()) {   // CI: the Blueprint Editor used like a person would - a wire dragged with the mouse, a node found by searching, Play
         frame++; static std::string log; auto check = [&](bool c, const std::string& what) { log += (c ? "ok   " : "FAIL ") + what + "\n"; if (!c) code = 2; };
         Uint32 wid = SDL_GetWindowID(W.win); SDL_Window* sw = W.win; auto mouse = [wid, sw](float x, float y, int btn = 0, bool down = false, bool up = false) { SDL_WarpMouseInWindow(sw, (int)x, (int)y); SDL_Event e{}; e.type = SDL_MOUSEMOTION; e.motion.windowID = wid; e.motion.x = (int)x; e.motion.y = (int)y; SDL_PushEvent(&e);

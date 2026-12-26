@@ -175,6 +175,14 @@ std::string toJson(const Project& p, int indent = 1);
 bool fromJson(const std::string& text, Project& out, std::string* err = nullptr);
 bool saveProjectFile(Project& p, const std::string& file, std::string* err = nullptr);
 bool loadProjectFile(const std::string& file, Project& out, std::string* err = nullptr);
+// team projects: the same project kept as many small files (Content/Levels/<level>/Actors/<id>.json, one per actor, and one per
+// material, script and effect) so people working together rarely touch the same file. The .pge.json then says "split": true;
+// loadProjectFile reads both kinds. Only files whose contents changed are written; removed things' files are deleted.
+bool saveProjectSplit(Project& p, const std::string& file, std::string* err = nullptr);
+bool isSplitProject(const std::string& file);
+// one actor as JSON and back (live editing sends changed actors to the others in the session)
+std::string actorToJson(const Actor& a);
+bool actorFromJson(const std::string& text, Actor& out);
 std::string levelToJson(const Level& l, bool withBake = true);   // withBake false: what the level is, not its worked out light
 bool levelFromJson(const std::string& text, Level& out);
 

@@ -1,0 +1,25 @@
+rules_version = '2';
+// Premium Cloud files (native/CLOUD.md). Published pictures and builds: anyone reads them (players, the releases mirror);
+// only the game's owner and admins write. A team project's files: only its members.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function game(g) { return firestore.get(/databases/(default)/documents/pc_games/$(g)).data; }
+    function proj(p) { return firestore.get(/databases/(default)/documents/pc_projects/$(p)).data; }
+    function signedIn() { return request.auth != null; }
+    match /media/{g}/{file} {
+      allow read: if true;
+      allow write: if signedIn() && game(g).team[request.auth.uid] in ['owner', 'admin']
+        && request.resource.size < 15 * 1024 * 1024 && request.resource.contentType.matches('image/(png|jpeg)');
+    }
+    match /builds/{g}/{v}/{file} {
+      allow read: if true;
+      allow create: if signedIn() && game(g).team[request.auth.uid] in ['owner', 'admin'] && v.matches('^[0-9]{2}[.][0-9]{2}[.][0-9]{2}$');
+      allow update, delete: if false;
+    }
+    match /projects/{p}/blobs/{sha} {
+      allow read: if signedIn() && request.auth.uid in proj(p).memberIds;
+      allow create: if signedIn() && request.auth.uid in proj(p).memberIds && proj(p).members[request.auth.uid].role in ['owner', 'admin', 'developer', 'artist'];
+      allow update, delete: if false;
+    }
+  }
+}

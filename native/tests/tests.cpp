@@ -75,6 +75,18 @@ int main(int argc, char** argv) {
     { int ok = 0; for (auto& pr : vfxPresets()) { VfxSystem s = vfxPreset(pr); VfxWorld w; w.spawn(s, glm::mat4(1)); int most = 0; for (int i = 0; i < 90; i++) { w.update(1.f / 60); most = std::max(most, w.particles()); } VfxSystem back = VfxSystem::fromJson(s.toJson(), s.name);
         bool good = most > 0 && back.toJson() == s.toJson() && std::string(vfxPresetAr(pr)).size() > 0; ok += good; if (!good) std::printf("    %s: %d particles, same %d\n", pr.c_str(), most, (int)(back.toJson() == s.toJson())); }
       CHECK(ok == (int)vfxPresets().size(), ("every ready made system plays and saves / loads the same (" + std::to_string(ok) + "/" + std::to_string(vfxPresets().size()) + ")").c_str()); }
+    {   // team projects: saved as one file per actor and read back the same; only changed files are written; removed ones go
+      namespace fsx = std::filesystem; fsx::path d = fsx::temp_directory_path() / ("pge-split-" + std::to_string(std::rand())); fsx::create_directories(d);
+      Project q = makeTemplate("Blank", "SplitTest"); q.scripts["SC_A"] = {"SC_A", "// hi"}; Actor a1 = newActor("Empty", "One"), a2 = newActor("PointLight", "Two"); q.levels[0].second.actors.push_back(a1); q.levels[0].second.actors.push_back(a2);
+      std::string file = (d / "SplitTest.pge.json").u8string(), err; bool ok = saveProjectSplit(q, file, &err);
+      Project r; ok = ok && loadProjectFile(file, r, &err);
+      std::string A = toJson(q, -1), B = toJson(r, -1); auto strip = [](std::string s) { size_t i = s.find("\"updated\""); if (i != std::string::npos) s.erase(i, s.find(',', i) - i); return s; };
+      CHECK(ok && isSplitProject(file) && strip(A) == strip(B), ("a split project reads back the same" + (err.empty() ? std::string() : ": " + err)).c_str());
+      fsx::path f2 = d / "Content" / "Levels" / "Main" / "Actors" / (a2.id + ".json"); auto t0 = fsx::last_write_time(f2);
+      r.levels[0].second.actors.erase(std::remove_if(r.levels[0].second.actors.begin(), r.levels[0].second.actors.end(), [&](const Actor& x) { return x.id == a1.id; }), r.levels[0].second.actors.end());
+      saveProjectSplit(r, file, &err);
+      CHECK(!fsx::exists(d / "Content" / "Levels" / "Main" / "Actors" / (a1.id + ".json")) && fsx::exists(f2) && fsx::last_write_time(f2) == t0, "removing an actor deletes only its file (the others stay untouched)");
+      std::error_code ec; fsx::remove_all(d, ec); }
     {   // in a project and a game: a Particle System actor, a script that spawns one, Blueprint nodes
       Project q = makeTemplate("Blank", "VfxTest"); q.vfx["NS_Fire"] = vfxPreset("Fire"); Actor a = newActor("ParticleSystem", "Torch"); a.particles.system = "NS_Fire"; a.p = {0, 1, 0};
       Actor b = newActor("ParticleSystem", "Off"); b.particles.system = "NS_Fire"; b.particles.autoActivate = false; b.p = {5, 1, 0};

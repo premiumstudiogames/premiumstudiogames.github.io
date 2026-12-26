@@ -132,6 +132,10 @@ public:
   VfxWorld edVfx; std::map<std::string, std::pair<int, size_t>> edVfxInst;   // the viewport's: an instance per Particle System actor (and what it was made from)
   VfxWorld vfxPrev; int vfxPrevId = 0; size_t vfxPrevHash = 0; float vfxPrevYaw = 0.7f, vfxPrevPitch = 0.22f, vfxPrevDist = 7, vfxPrevSpeed = 1, vfxPrevWait = 0; bool vfxPrevPause = false, vfxPrevGround = true; RenderTarget vfxRT;
   bool modelDetails(Actor& a);
+  // Premium Cloud (cloud_ui.cpp): the account, File > Publish to Premium Games, the team project (members, sync, submit,
+  // file locks, history) and live editing together
+  std::shared_ptr<struct CloudUi> cloud_; bool wCloud = false, wPublish = false, wTeam = false;
+  void drawCloud(); void cloudAfterCommit(); void cloudFrame(Frame& f); bool cloudLinked() const; void cloudInit(); void cloudShutdown(); void cloudTestState(int publishStep);   // tests: signed in (not for real), Publish at this step
 
   // ---- UI (panels.cpp / dialogs.cpp)
   void drawMenuBar(); void drawToolbar(); void drawStatusBar(); void drawViewport();

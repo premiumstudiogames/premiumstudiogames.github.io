@@ -1,4 +1,5 @@
 #include "project.h"
+#include <set>
 #include "blueprint.h"
 #include <nlohmann/json.hpp>
 #include <fstream>
@@ -338,6 +339,8 @@ static WorldSettings worldFrom(const json& j) {
 }
 static json levelJ(const Level& l) { json a = json::array(); for (auto& x : l.actors) a.push_back(actorJson(x)); return {{"actors", a}, {"world", worldJson(l.world)}}; }
 static Level levelF(const json& j) { Level l; if (j.contains("actors")) for (auto& a : j["actors"]) l.actors.push_back(actorFrom(a)); if (j.contains("world")) l.world = worldFrom(j["world"]); return l; }
+std::string actorToJson(const Actor& a) { return actorJson(a).dump(); }
+bool actorFromJson(const std::string& t, Actor& out) { try { out = actorFrom(json::parse(t)); return true; } catch (...) { return false; } }
 std::string levelToJson(const Level& l, bool withBake) { json j = levelJ(l); if (!withBake && j.contains("world")) j["world"].erase("giBake"); return j.dump(); }
 bool levelFromJson(const std::string& t, Level& out) { try { out = levelF(json::parse(t)); return true; } catch (...) { return false; } }
 
@@ -395,9 +398,56 @@ bool saveProjectFile(Project& p, const std::string& file, std::string* err) {
     fs::rename(fs::u8path(tmp), fs::u8path(file)); p.path = file; return true;
   } catch (std::exception& e) { if (err) *err = e.what(); return false; }
 }
+static std::string slurp(const fs::path& f) { std::ifstream i(f, std::ios::binary); if (!i) return ""; std::stringstream ss; ss << i.rdbuf(); return ss.str(); }
+static bool writeIfChanged(const fs::path& f, const std::string& text) {
+  if (fs::exists(f) && slurp(f) == text) return true; std::error_code ec; fs::create_directories(f.parent_path(), ec);
+  fs::path tmp = f; tmp += ".tmp"; { std::ofstream o(tmp, std::ios::binary); if (!o) return false; o << text; } fs::rename(tmp, f, ec); return !ec; }
+// a name safe as a file name (levels, ids): letters, digits, - _ . and anything else as %XX
+static std::string fileKey(const std::string& s) { std::string o; char t[4]; for (unsigned char c : s) { if (std::isalnum(c) || c == '-' || c == '_' || c == '.') o += (char)c; else { std::snprintf(t, sizeof t, "%%%02X", c); o += t; } } return o; }
+static std::string unKey(const std::string& s) { std::string o; for (size_t i = 0; i < s.size(); i++) { if (s[i] == '%' && i + 2 < s.size()) { o += (char)std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else o += s[i]; } return o; }
+bool isSplitProject(const std::string& file) { try { auto j = json::parse(slurp(fs::u8path(file))); return j.value("split", false); } catch (...) { return false; } }
+bool saveProjectSplit(Project& p, const std::string& file, std::string* err) {
+  try {
+    p.updated = nowMs(); json all = json::parse(toJson(p, -1)); const fs::path root = fs::u8path(file).parent_path(), C = root / "Content";
+    std::set<fs::path> keep;
+    auto put = [&](const fs::path& f, const json& j) { keep.insert(f); if (!writeIfChanged(f, j.dump(1))) throw std::runtime_error("Can't write " + f.u8string()); };
+    for (auto& [ln, lv] : all["levels"].items()) {
+      const fs::path L = C / "Levels" / fs::u8path(fileKey(ln));
+      put(L / "World.json", lv.value("world", json::object()));
+      // each actor keeps its place in the list ("o") across saves, so adding or removing one doesn't rewrite the others
+      int maxO = -1; std::map<std::string, int> oldO;
+      for (auto& a : lv["actors"]) { fs::path f = L / "Actors" / fs::u8path(fileKey(a.value("id", "")) + ".json"); if (fs::exists(f)) { try { int o = json::parse(slurp(f)).value("o", -1); oldO[a.value("id", "")] = o; maxO = std::max(maxO, o); } catch (...) {} } }
+      int prev = -1;
+      for (auto& a : lv["actors"]) { const std::string id = a.value("id", ""); int o = oldO.count(id) && oldO[id] > prev ? oldO[id] : std::max(prev, maxO) + 1; if (!oldO.count(id)) maxO = std::max(maxO, o); prev = o;
+        json x = a; x["o"] = o; put(L / "Actors" / fs::u8path(fileKey(id) + ".json"), x); }
+    }
+    for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}})
+      if (all["assets"].contains(kind)) for (auto& [id, a] : all["assets"][kind].items()) put(C / dir / fs::u8path(fileKey(id) + ".json"), a);
+    // what is gone: its file goes too
+    std::error_code ec;
+    if (fs::exists(C)) for (auto it = fs::recursive_directory_iterator(C, ec); it != fs::recursive_directory_iterator(); it.increment(ec)) if (it->is_regular_file() && it->path().extension() == ".json" && !keep.count(it->path())) fs::remove(it->path(), ec);
+    json head = all; head.erase("levels"); head.erase("assets"); head["split"] = true;
+    if (!writeIfChanged(fs::u8path(file), head.dump(1))) { if (err) *err = "Can't write " + file; return false; }
+    p.path = file; return true;
+  } catch (std::exception& e) { if (err) *err = e.what(); return false; }
+}
+static bool readSplit(const std::string& file, json head, std::string& text) {
+  const fs::path C = fs::u8path(file).parent_path() / "Content"; json levels = json::object(), assets = {{"materials", json::object()}, {"scripts", json::object()}, {"vfx", json::object()}};
+  std::error_code ec;
+  for (auto& d : fs::directory_iterator(C / "Levels", ec)) { if (!d.is_directory()) continue; const std::string ln = unKey(d.path().filename().u8string());
+    json lv = {{"world", json::object()}, {"actors", json::array()}}; try { lv["world"] = json::parse(slurp(d.path() / "World.json")); } catch (...) {}
+    std::vector<json> acts; for (auto& a : fs::directory_iterator(d.path() / "Actors", ec)) if (a.path().extension() == ".json") { try { acts.push_back(json::parse(slurp(a.path()))); } catch (...) {} }
+    std::sort(acts.begin(), acts.end(), [](const json& a, const json& b) { int x = a.value("o", 0), y = b.value("o", 0); return x != y ? x < y : a.value("id", "") < b.value("id", ""); });
+    for (auto& a : acts) { a.erase("o"); lv["actors"].push_back(a); } levels[ln] = lv; }
+  for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}})
+    for (auto& a : fs::directory_iterator(C / dir, ec)) if (a.path().extension() == ".json") { try { assets[kind][unKey(a.path().stem().u8string())] = json::parse(slurp(a.path())); } catch (...) {} }
+  head["levels"] = levels; head["assets"] = assets; head.erase("split"); text = head.dump(); return true;
+}
 bool loadProjectFile(const std::string& file, Project& out, std::string* err) {
   std::ifstream i(fs::u8path(file), std::ios::binary); if (!i) { if (err) *err = "Can't open " + file; return false; }
-  std::stringstream ss; ss << i.rdbuf(); if (!fromJson(ss.str(), out, err)) return false; out.path = file; return true;
+  std::stringstream ss; ss << i.rdbuf(); std::string text = ss.str();
+  try { json h = json::parse(text); if (h.value("split", false)) readSplit(file, h, text); } catch (...) {}
+  if (!fromJson(text, out, err)) return false; out.path = file; return true;
 }
 
 static std::string g_docs;

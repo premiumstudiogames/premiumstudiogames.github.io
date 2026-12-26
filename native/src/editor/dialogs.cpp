@@ -423,6 +423,7 @@ static bool beginDialog(const char* title, bool* open, ImVec2 size) {
 }
 
 void Editor::drawDialogs() {
+  drawCloud();
   float s = win.dpi;
   if (beginDialog("New Level", &wNewLevel, {380 * s, 0})) {
     ImGui::Text("Level name"); ImGui::SetNextItemWidth(-1); if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
@@ -590,7 +591,7 @@ const char* edTr(const char* en) {
     {"File", "ملف"}, {"Edit", "تحرير"}, {"Window", "النوافذ"}, {"Tools", "أدوات"}, {"Build", "بناء"}, {"Select", "تحديد"}, {"Actor", "ممثل"}, {"Help", "مساعدة"},
     {"OPEN", "فتح"}, {"SAVE", "حفظ"}, {"IMPORT / EXPORT", "استيراد / تصدير"}, {"PROJECT", "المشروع"}, {"HISTORY", "السجل"}, {"EDIT", "تحرير"}, {"CONFIGURATION", "الإعدادات"},
     {"LEVEL EDITOR", "محرر المستوى"}, {"GENERAL", "عام"}, {"DEBUG", "تصحيح"}, {"LAYOUT", "الترتيب"}, {"SCRIPTING", "البرمجة"}, {"BUILD", "بناء"}, {"VERIFICATION", "فحص"},
-    {"PACKAGE", "تجهيز اللعبة"}, {"SELECTION", "التحديد"}, {"BY TYPE", "حسب النوع"}, {"PLACE", "إضافة"}, {"TRANSFORM", "التحريك"}, {"ATTACHMENT", "الربط"}, {"VISIBILITY", "الظهور"},
+    {"PACKAGE", "تجهيز اللعبة"}, {"PREMIUM CLOUD", "Premium Cloud"}, {"Publish to Premium Games...", "النشر في بريميوم جيمز..."}, {"Team Project...", "مشروع الفريق..."}, {"Premium Cloud Account / Team Projects...", "حساب Premium Cloud / مشاريع الفريق..."}, {"SELECTION", "التحديد"}, {"BY TYPE", "حسب النوع"}, {"PLACE", "إضافة"}, {"TRANSFORM", "التحريك"}, {"ATTACHMENT", "الربط"}, {"VISIBILITY", "الظهور"},
     {"VIEW", "العرض"}, {"HELP", "مساعدة"}, {"BASIC", "أساسي"}, {"PHYSICS", "فيزياء"}, {"SHAPES", "أشكال"}, {"LIGHTS", "إضاءة"},
     {"New Level...", "مستوى جديد..."}, {"Open Level...", "فتح مستوى..."}, {"Save Current Level", "حفظ المستوى الحالي"}, {"Save All", "حفظ الكل"},
     {"Import Model or Picture...", "استيراد مجسم أو صورة..."}, {"Import Into Level...", "استيراد إلى المستوى..."}, {"Open Project Folder", "فتح مجلد المشروع"},

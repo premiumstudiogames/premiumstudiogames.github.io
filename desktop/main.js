@@ -459,8 +459,7 @@ async function msgCheck(first) {
   for (const c of convs.slice(0, 60)) { const m = await lastMsg(c.parent).catch(() => null); if (!m) continue; const prev = msgSeen[c.key]; msgSeen[c.key] = m.id;
     if (first || !prev || prev === m.id || m.from === me) continue;
     const who = c.key.startsWith('g:') ? (m.name ? '@' + m.name + ' · ' : '') + c.title : c.title, text = m.kind === 'invite' ? '🎮 يدعوك تلعب' : String(m.text || '').slice(0, 120);
-    flash('💬 ' + who + ': ' + text);
-    try { const { Notification } = require('electron'); if (Notification.isSupported()) { const n = new Notification({ title: who, body: text, icon: ICON, silent: false }); n.on('click', () => { wakeStore(false); createMain('friends'); }); n.show(); } } catch (e) {} }
+    msgNote(who, text); }
 }
 // A friend calls: a call window like Discord's pops up over everything (over a game too, even with the store closed in the
 // tray): the friend, a ringtone, Answer and Decline. With the store open the page tells us (it sees the call at once); with it
@@ -519,7 +518,9 @@ async function callCheck() {
     const names = ((fl.names || {}).mapValue || {}).fields || {}; ring = { id, kind: f.kind || 'voice', name: fv(names[f.host]) || 'صديق' }; }
   if (ring) showCall(ring); else if (callCur) closeCall();
 }
-function callWatch() { if (callT) return; callT = setInterval(() => callCheck().catch(() => {}), 5000); }
+// calls while the store sleeps come from the watcher's live listener; asking Firestore (REST) is only the fallback when the
+// watcher can't run (no internet when it started): every 30 s, not every 5 (polling was most of the store's daily reads)
+function callWatch() { if (callT) return; callT = setInterval(() => { if (!watchOk) callCheck().catch(() => {}); }, 30000); }
 // the page asks for the black screen (the console turning on / off): it answers once the screen is fully black
 ipcMain.handle('ps:blackIn', guard(async key => { if (!/^[\w-]{1,20}$/.test(key || '')) return false; return new Promise(res => { blackIn('ui:' + key, 8000, { inMs: 500, onFull: () => res(true) }); setTimeout(() => res(false), 1500); }); }));
 ipcMain.handle('ps:blackOut', guard(async key => { if (/^[\w-]{1,20}$/.test(key || '')) blackDone('ui:' + key, 0, 800); return true; }));
@@ -527,8 +528,39 @@ ipcMain.handle('ps:titleBar', guard(async o => { const ok = x => typeof x === 's
 ipcMain.handle('ps:callRing', guard(async c => { if (c && typeof c.id === 'string' && /^[\w-]{1,64}$/.test(c.id)) showCall({ id: c.id, name: String(c.name || '').slice(0, 40), kind: String(c.kind || 'voice').slice(0, 10) }); return true; }));
 ipcMain.handle('ps:callStop', guard(async id => { if (callCur && (!id || callCur.id === id)) closeCall(); return true; }));
 ipcMain.handle('ps:callPending', guard(async () => { const p = callPend; callPend = null; return p && Date.now() - p.at < 120000 ? p : null; }));
-function msgWatchStart() { if (msgT) return; msgCheck(true).catch(() => {}); msgT = setInterval(() => msgCheck(false).catch(() => {}), 40000); }
-function msgWatchStop() { clearInterval(msgT); msgT = null; }
+/* The watcher: while the store page sleeps, a small hidden page (SITE/watch.html) keeps real-time listeners on your calls and
+   your friends' / groups' last messages. A listener costs a read when it starts and one per change, so a sleeping store
+   costs nothing; the old way asked Firestore every 5 s (calls) and 40 s (messages) all day. REST is only the fallback. */
+let watchWin = null, watchOk = false;
+function msgNote(who, text) {
+  flash('💬 ' + who + ': ' + text);
+  try { const { Notification } = require('electron'); if (Notification.isSupported()) { const n = new Notification({ title: who, body: text, icon: ICON, silent: false }); n.on('click', () => { wakeStore(false); createMain('friends'); }); n.show(); } } catch (e) {}
+}
+function watchStart() {
+  if (watchWin && !watchWin.isDestroyed()) return; watchOk = false;
+  try {
+    const w = watchWin = new BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, focusable: false,
+      webPreferences: { preload: path.join(__dirname, 'watch-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false } });
+    w.webContents.setAudioMuted(true);
+    w.webContents.on('will-navigate', e => e.preventDefault()); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.on('closed', () => { if (watchWin === w) { watchWin = null; watchOk = false; } });
+    w.webContents.on('render-process-gone', () => { try { w.destroy(); } catch (e) {} });
+    w.loadURL(SITE + 'watch.html?v=' + Date.now()).catch(() => {});
+  } catch (e) { watchWin = null; }
+}
+function watchStop() { const w = watchWin; watchWin = null; watchOk = false; try { if (w && !w.isDestroyed()) w.destroy(); } catch (e) {} }
+ipcMain.on('ps:watch', (e, type, data) => {
+  if (!watchWin || watchWin.isDestroyed() || e.sender !== watchWin.webContents) return;
+  if (type === 'ready') watchOk = true;
+  else if (type === 'user' && !data) watchOk = false;
+  else if (type === 'call') { if (mainWin && !mainWin.isDestroyed()) return; if (data && typeof data.id === 'string' && /^[\w-]{1,64}$/.test(data.id)) showCall({ id: data.id, name: String(data.name || '').slice(0, 40), kind: String(data.kind || 'voice').slice(0, 10) }); else if (callCur) closeCall(); }
+  else if (type === 'msg' && data && typeof data.title === 'string') msgNote(String(data.title).slice(0, 80), String(data.text || '').slice(0, 120));
+});
+function msgWatchStart() {
+  watchStart(); if (msgT) return; msgCheck(true).catch(() => {});
+  msgT = setInterval(() => { if (!watchOk) { if (!watchWin || watchWin.isDestroyed()) watchStart(); msgCheck(false).catch(() => {}); } }, 5 * 60000);   // fallback only
+}
+function msgWatchStop() { clearInterval(msgT); msgT = null; watchStop(); }
 // app: a console app (YouTube, Premium Engine) - it runs in the console like a game (Home, Control Center, switcher)
 function markRunning(key, app) {
   if (running.has(key)) return;
@@ -1141,6 +1173,31 @@ function blackDone(key, delay, outMs) {
   clearTimeout(blackTimer); blackTimer = 0;
   const gen = blackGen; setTimeout(() => { if (w.isDestroyed() || gen !== blackGen) return; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 0, outMs || 700, () => { if (blackWin === w) blackWin = null; try { w.destroy(); } catch (e) {} }); }, delay || 0);
 }
+// A message as a black square in the middle of the screen, its words centred (instead of Windows' grey rectangle).
+// It comes in and goes out softly; resolves with the button pressed (its index), or the last one when closed.
+function blackBox(title, msg, buttons) {
+  const fade = (w, from, to, ms, cb) => { const t0 = Date.now(); const iv = setInterval(() => { if (w.isDestroyed()) { clearInterval(iv); return; } const k = Math.min(1, (Date.now() - t0) / ms), e = k * k * (3 - 2 * k); try { w.setOpacity(from + (to - from) * e); } catch (er) {} if (k >= 1) { clearInterval(iv); if (cb) cb(); } }, 16); };
+  return new Promise(res => {
+    let done = false; const finish = i => { if (done) return; done = true; res(i); try { if (!w.isDestroyed()) fade(w, 1, 0, 220, () => { try { w.destroy(); } catch (e) {} }); } catch (e) {} };
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\n/g, '<br>');
+    const html = `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}html,body{background:transparent;width:100%;height:100%;color:#fff;overflow:hidden;user-select:none;font-family:'Segoe UI',Tahoma,sans-serif}
+body{padding:0}.box{width:100%;height:100%;background:#000;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:34px;gap:18px;-webkit-app-region:drag}
+h1{font-size:24px;font-weight:700;line-height:1.4}p{font-size:16px;color:#c9c9c9;line-height:1.8}
+.b{display:flex;gap:12px;justify-content:center;margin-top:10px;-webkit-app-region:no-drag}
+a{min-width:120px;padding:11px 18px;border:1.5px solid #fff;border-radius:6px;color:#fff;text-decoration:none;font-size:15px;transition:background .15s,color .15s}
+a:first-child{background:#fff;color:#000}a:hover{background:#ddd;color:#000}</style></head><body><div class="box">
+<h1>${esc(title)}</h1><p>${esc(msg)}</p><div class="b">${buttons.map((t, i) => `<a href="#b${i}">${esc(t)}</a>`).join('')}</div></div>
+<script>addEventListener('keydown',e=>{if(e.key==='Escape')location.hash='b${buttons.length - 1}';if(e.key==='Enter')location.hash='b0';});</script></body></html>`;
+    const S = 440, w = new BrowserWindow({ width: S, height: S, frame: false, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true, show: false, opacity: 0, transparent: true, hasShadow: false,   // see-through window: only the rounded black square shows
+      backgroundColor: '#00000000', title: title, icon: ICON, skipTaskbar: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    w.setAlwaysOnTop(true, 'screen-saver'); w.center();
+    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.show(); w.focus(); fade(w, 0, 1, 220); });
+    w.webContents.on('did-navigate-in-page', (e, url) => { const m = /#b(\d+)$/.exec(url); if (m) finish(+m[1]); });
+    w.on('closed', () => finish(buttons.length - 1));
+  });
+}
 // Like Steam: a game starts only for the signed-in account that owns it. The store's library (users/<uid>/library) is asked each
 // time; without internet the last check counts for 14 days. Not owned: "buy the game first" and its store page opens.
 const OWN_FILE = path.join(app.getPath('userData'), 'owned-check.json');
@@ -1148,16 +1205,30 @@ const OWNED_OK = ['free', 'paid', 'granted', 'plus'];
 async function ownsGame(game) {
   if (!currentUser || !currentUser.uid) return { ok: false, why: 'signin' };
   let cache = {}; try { cache = JSON.parse(fs.readFileSync(OWN_FILE, 'utf8')); } catch (e) {}
-  const ck = currentUser.uid + ':' + game, page = (currentUser.owned || {})[game];
-  let online = false, own = false;
+  const ck = currentUser.uid + ':' + game, page = (currentUser.owned || {})[game], pageOwns = Array.isArray(page) && page.length > 0;
+  const keep = own => { if (own) cache[ck] = Date.now(); else delete cache[ck]; try { fs.writeFileSync(OWN_FILE, JSON.stringify(cache)); } catch (e) {} };
+  // a free game (every edition costs nothing): signed in is enough, like Steam's free-to-play games
+  let man = null; try { man = ((await fetchManifest()).games || {})[game] || null; } catch (e) {}
+  if (man && man.free === true) { keep(true); return { ok: true }; }
+  // the store's library, only this game's entries (a few reads, not the whole library)
+  let state = 'offline', own = false;   // offline: no answer at all; server: Firestore answered with an error (busy, over its daily limit)
   try {
     const t = await fbToken();
-    if (t) { const r = await Promise.race([net.fetch(`https://firestore.googleapis.com/v1/${FB_DB}/users/${currentUser.uid}/library?pageSize=300`, { headers: { authorization: 'Bearer ' + t } }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]);
-      if (r.ok) { online = true; const j = await r.json(); for (const d of j.documents || []) { const f = d.fields || {}; if (fv(f.game) === game && OWNED_OK.includes(fv(f.status))) own = true; } } }
+    if (!t) state = 'server';
+    else {
+      const body = { structuredQuery: { from: [{ collectionId: 'library' }], where: { fieldFilter: { field: { fieldPath: 'game' }, op: 'EQUAL', value: { stringValue: game } } }, limit: 10 } };
+      const r = await Promise.race([net.fetch(`https://firestore.googleapis.com/v1/${FB_DB}/users/${currentUser.uid}:runQuery`, { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]);
+      if (r.ok) { state = 'online'; const j = await r.json(); for (const x of j || []) { const f = (x.document || {}).fields || {}; if (fv(f.game) === game && OWNED_OK.includes(fv(f.status))) own = true; } }
+      else state = 'server';
+    }
   } catch (e) {}
-  if (online && !own && Array.isArray(page) && page.length) own = true;   // shared with them by family (the store knows)
-  if (online) { if (own) cache[ck] = Date.now(); else delete cache[ck]; try { fs.writeFileSync(OWN_FILE, JSON.stringify(cache)); } catch (e) {} return { ok: own, why: own ? '' : 'buy' }; }
+  if (state === 'online') { if (!own && pageOwns) own = true;   // shared with them by family (the store knows)
+    keep(own); return { ok: own, why: own ? '' : 'buy' }; }
+  // no answer: what the store showed this session, then the last check (14 days)
+  if (pageOwns) { keep(true); return { ok: true, offline: true }; }
   if (cache[ck] && Date.now() - cache[ck] < 14 * 864e5) return { ok: true, offline: true };
+  if (state === 'server') return { ok: false, why: 'server' };
   return { ok: false, why: cache[ck] ? 'offline-old' : 'offline' };
 }
 async function checkOwned(id) {
@@ -1165,11 +1236,10 @@ async function checkOwned(id) {
   const game = g.game || plainKey(id).split('--')[0];
   if (!app.isPackaged && process.env.PS_E2E) return;   // the tests (run unpackaged) play games that no account owns
   const r = await ownsGame(game); if (r.ok) return;
-  const msg = r.why === 'signin' ? 'سجّل دخولك بحسابك أولاً عشان تلعب.' : r.why === 'buy' ? 'هذا الحساب ما يملك اللعبة. اشترِ اللعبة أولاً.' : r.why === 'offline-old' ? 'مر أكثر من 14 يوم بدون اتصال. اتصل بالإنترنت مرة عشان نتأكد من حسابك.' : 'اتصل بالإنترنت أول مرة عشان نتأكد إن حسابك يملك اللعبة.';
-  try { const { dialog } = require('electron'); const w = mainWin && !mainWin.isDestroyed() ? mainWin : null;
-    const b = await dialog.showMessageBox(w, { type: 'warning', title: g.name || 'Premium Gems', message: r.why === 'buy' ? 'اشترِ اللعبة أولاً' : 'ما نقدر نشغّل اللعبة', detail: msg, buttons: r.why === 'buy' ? ['افتح صفحة اللعبة', 'إلغاء'] : r.why === 'signin' ? ['سجّل الدخول', 'إلغاء'] : ['حسناً'], defaultId: 0, cancelId: 1, noLink: true });
-    if (b.response === 0 && (r.why === 'buy' || r.why === 'signin')) { wakeStore(false); GM.asleep = false; createMain(r.why === 'buy' ? game : ''); }
-  } catch (e) {}
+  const title = r.why === 'buy' ? 'لا تملك هذه اللعبة' : r.why === 'signin' ? 'سجّل دخولك' : 'لم نتمكن من التحقق من الملكية';
+  const msg = r.why === 'buy' ? 'هذا الحساب لا يملك هذه اللعبة.\nلو تكررت محاولات السرقة قد تتعرض للمساءلة القانونية.' : r.why === 'signin' ? 'سجّل دخولك بحسابك أولاً عشان تلعب.' : 'تأكد من اتصال الإنترنت.';
+  const b = await blackBox(title, msg, r.why === 'buy' ? ['افتح صفحة اللعبة', 'إلغاء'] : r.why === 'signin' ? ['سجّل الدخول', 'إلغاء'] : ['حسناً']);
+  if (b === 0 && (r.why === 'buy' || r.why === 'signin')) { wakeStore(false); GM.asleep = false; createMain(r.why === 'buy' ? game : ''); }
   const err = new Error(msg); err.owned = false; throw err;
 }
 async function launchWithUpdate(id, edition, opts) {
@@ -1398,7 +1468,14 @@ async function fetchJSON(url) {
   return r.json();
 }
 // (the end-to-end test can hand in the games list of the branch it tests)
-const fetchManifest = () => global.__psManifestFile ? Promise.resolve(JSON.parse(fs.readFileSync(global.__psManifestFile, 'utf8'))) : fetchJSON(SITE + 'games.json');
+// the store's games (games.json) and the games made with Premium Engine and published from it (Premium Cloud's catalog.json)
+const fetchManifest = async () => {
+  if (global.__psManifestFile) return JSON.parse(fs.readFileSync(global.__psManifestFile, 'utf8'));
+  const m = await fetchJSON(SITE + 'games.json'); m.games = m.games || {};
+  try { const c = await fetchJSON(SITE + 'catalog.json');
+    for (const x of (c && c.games) || []) if (x && /^[a-z0-9][a-z0-9-]{2,39}$/.test(x.id || '') && !m.games[x.id] && /^https:\/\//.test(x.dist || ''))
+      m.games[x.id] = { type: 'pge', name: x.titleEn || x.title, dist: x.dist, installSize: x.size || 0, free: !!x.free, achievements: {} }; } catch (e) {}
+  return m; };
 
 // Puts a freshly unpacked folder in place of the installed one. Windows may still hold files of a game that just closed
 // (the old copy is moved aside, with retries): if the new copy can't go in, the old one goes back, so a failed update
@@ -1911,10 +1988,13 @@ new MutationObserver(lock).observe(document.documentElement,{childList:true,subt
 }
 
 /* ---------------- IPC ---------------- */
+const UNKNOWN_MSG = 'حدثت مشكلة غير معروفة، يرجى المحاولة مرة أخرى.';
+const userMsg = err => { const m = String((err && err.message) || err || ''); return /[\u0600-\u06FF]/.test(m) ? m : UNKNOWN_MSG; };
 function guard(fn) {
   return async (e, ...args) => {
     if (!isTrusted(e.senderFrame && e.senderFrame.url)) throw new Error('غير مسموح');
-    return fn(...args);
+    // a message the player can read: ours are in Arabic; anything else (a system error, a bug) is "unknown problem"
+    try { return await fn(...args); } catch (err) { throw new Error(userMsg(err)); }
   };
 }
 /* ---------------- Premium Engine: install, update and launch it from Premium Games (like Epic Games Launcher with Unreal) ----------------

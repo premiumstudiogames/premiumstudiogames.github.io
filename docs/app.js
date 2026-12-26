@@ -164,7 +164,27 @@ async function loadLatest(){
   }
   render();
 }
-fetch("games.json", {cache:"no-store"}).then(r => r.json()).then(j => { MANIFEST = j; render(); loadLatest(); }).catch(()=>{});
+fetch("games.json", {cache:"no-store"}).then(r => r.json()).then(j => { MANIFEST = j; catalogManifest(); render(); loadLatest(); }).catch(()=>{});
+/* games made with Premium Engine and published from it (File > Publish to Premium Games): Premium Cloud's catalog, written by
+   .github/workflows/premium-cloud.yml once Premium Games' review approves a build. Read as a file: no database reads. */
+let CATALOG = [];
+const PGIMG = {};
+window.PG_PICS = window.PG_PICS || {};
+function catalogManifest(){ for (const x of CATALOG) MANIFEST.games[x.id] = Object.assign({}, MANIFEST.games[x.id] || {}, {type:"pge", name:x.titleEn || x.title, dist:x.dist, installSize:x.size || 0, free:!!x.free, achievements:{}}); }
+function addCatalogGame(x){
+  if (!x || !/^[a-z0-9][a-z0-9-]{2,39}$/.test(x.id || "") || byId(x.id) || !x.dist) return;
+  const lines = t => String(t || "").split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const g = {id:x.id, title:x.title || x.titleEn, en:String(x.titleEn || x.title || "").toUpperCase(), ar:x.lang !== "en", pcOnly:true, sub:x.sub || "", tagline:x.sub || "",
+    about:lines(x.about), feat:lines(x.features), tags:String(x.tags || "").split(/[,،]/).map(s => s.trim()).filter(Boolean),
+    editions:(x.editions || []).map(e => ({id:String(e.id), name:String(e.name || e.id), price:Math.max(0, +e.price || 0), d:String(e.d || "")})), credits:x.credits || [], engineGame:true};
+  if (!g.editions.length) return;
+  GAMES.push(g); SHOP.push(g); CATALOG.push(x);
+  const R = x.req || {}, row = o => [["النظام", o.os], ["المعالج", o.cpu], ["الذاكرة", o.ram], ["كرت الشاشة", o.gpu], ["المساحة", o.disk]].filter(r => r[1]);
+  if (R.min || R.rec) REQ[x.id] = {min:row(R.min || {}), rec:row(R.rec || {})};
+  window.PG_PICS[x.id] = {cover:x.cover || "", shots:x.shots || []};
+  if (x.cover) { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => { PGIMG[x.id] = im; for (const o of [...covers]) if (o.id === x.id) paint(o); }; im.src = x.cover; }
+}
+fetch("catalog.json", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(c => { if (!c || !Array.isArray(c.games)) return; for (const x of c.games) addCatalogGame(x); catalogManifest(); render(); loadLatest(); }).catch(()=>{});
 setInterval(() => { if (document.visibilityState === "visible") loadLatest(); }, 10 * 60 * 1000);   // pick up new releases while the store stays open
 /* the store's access code for BLOCKFALL's launcher download; only owners can read it */
 async function bfCode(){ try { const s = await getDoc(doc(fs, "keys", "blockfall")); return s.exists() ? s.data().code : ""; } catch(e) { return ""; } }
@@ -220,7 +240,9 @@ async function loadGameIcons(){ if (!PS || !PS.gameIcons) return; let m = {}; tr
 function cover(el, id){ const c = document.createElement("canvas"); el.prepend(c); const o = {c, id}; covers.add(o); paint(o); }
 function paint(o, t){ const box = o.c.parentElement; if (!box || !box.isConnected) return false; const dpr = Math.min(devicePixelRatio || 1, 2);
   const w = Math.max(40, box.clientWidth*dpr|0), h = Math.max(30, box.clientHeight*dpr|0); if (o.c.width !== w || o.c.height !== h){ o.c.width = w; o.c.height = h; }
-  const g = o.c.getContext("2d"); g.setTransform(1,0,0,1,0,0); g.shadowBlur = 0; g.textAlign = "left"; if (GICON[o.id] && GICON[o.id].complete && GICON[o.id].naturalWidth) drawGameIcon(g,w,h,GICON[o.id]); else if (o.id === "blockfall" || o.id === "blockfall-dev" || o.id === "blockfall-pge") drawBlockfall(g,w,h); else if (o.id === "premium-engine") drawEngine(g,w,h); else drawHorror(g,w,h,t); return true; }
+  const g = o.c.getContext("2d"); g.setTransform(1,0,0,1,0,0); g.shadowBlur = 0; g.textAlign = "left"; if (GICON[o.id] && GICON[o.id].complete && GICON[o.id].naturalWidth) drawGameIcon(g,w,h,GICON[o.id]); else if (o.id === "blockfall" || o.id === "blockfall-dev" || o.id === "blockfall-pge") drawBlockfall(g,w,h); else if (o.id === "premium-engine") drawEngine(g,w,h); else if (PGIMG[o.id]) drawCoverImg(g,w,h,PGIMG[o.id]); else if (o.id !== "last-recording") drawEngine(g,w,h); else drawHorror(g,w,h,t); return true; }
+// a cover picture filling the tile (cropped to it, centred)
+function drawCoverImg(g,w,h,im){ const s = Math.max(w / im.naturalWidth, h / im.naturalHeight), dw = im.naturalWidth * s, dh = im.naturalHeight * s; g.fillStyle = "#000"; g.fillRect(0,0,w,h); g.drawImage(im,(w-dw)/2,(h-dh)/2,dw,dh); }
 function drawEngine(g,w,h){ const gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,"#0a84ff"); gr.addColorStop(1,"#00306f"); g.fillStyle = gr; g.fillRect(0,0,w,h);
   g.fillStyle = "#fff"; g.font = `800 ${Math.round(Math.min(w,h)*0.42)}px system-ui,sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("PE", w/2, h/2); g.textAlign = "left"; g.textBaseline = "alphabetic"; }
 let rsT = 0; addEventListener("resize", () => { clearTimeout(rsT); rsT = setTimeout(() => { for (const o of [...covers]) if (!paint(o)) covers.delete(o); }, 150); });
@@ -234,10 +256,10 @@ let INSTALLED = {}, PROGRESS = {}, RUNNING = {}, PLAY = {}, PRES = {}, REFUNDS =
 let unsubs = [];
 /* entitlement: highest owned (free or paid) edition, plus any pending order */
 function ent(gid){
-  let best = null, pending = null;
+  let best = null, pending = null; const rk = e => RANK[e] ?? 1;   // editions of engine games have their own codes
   for (const [k, v] of Object.entries(LIB)) { if (v.game !== gid) continue;
-    if (v.status === "pending") { if (!pending || RANK[v.edition] > RANK[pending.edition]) pending = v; }
-    else if (!best || RANK[v.edition] > RANK[best.edition]) best = v; }
+    if (v.status === "pending") { if (!pending || rk(v.edition) > rk(pending.edition)) pending = v; }
+    else if (!best || rk(v.edition) > rk(best.edition)) best = v; }
   return {best, pending};
 }
 
