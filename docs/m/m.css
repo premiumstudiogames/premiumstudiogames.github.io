@@ -246,7 +246,7 @@ img{display:block}
 
 /* scrolling like the PC store: the store and the library stop on whole rows of games, never half a row; the top (search, filters
    and the featured game) is one stop; the snap glides in smoothly */
-.view[data-v="store"],.view[data-v="library"]{scroll-snap-type:y mandatory;scroll-padding-top:16px;scroll-padding-bottom:12px}
+/* (the stops are set by m.js: the phone's own fast momentum first, then a soft glide onto the nearest whole row) */
 .view[data-v="store"]>.search,.view[data-v="store"] .card,.view[data-v="library"]>.h:first-child,.view[data-v="library"] .lg{scroll-snap-align:start}
 .view[data-v="library"]>:last-child{scroll-snap-align:end}
 
