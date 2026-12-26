@@ -537,6 +537,7 @@
     "blockfall-pge": {
       "type": "pge",
       "name": "BLOCK I · Premium Engine",
+      "free": true,
       "dist": "https://raw.githubusercontent.com/premiumstudiogames/premiumstudiogames.github.io/main/games/blockfall/dist/",
       "installSize": 7000000,
       "achievements": {}
@@ -544,6 +545,7 @@
     "blocki-cpp": {
       "type": "pge",
       "name": "BLOCK I C++ (تجريبي)",
+      "free": true,
       "dist": "https://raw.githubusercontent.com/premiumstudiogames/premiumstudiogames.github.io/main/games/blocki-cpp/dist/",
       "installSize": 30000000,
       "achievements": {}
