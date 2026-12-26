@@ -44,11 +44,11 @@ img{display:block}
 .online i{width:7px;height:7px;border-radius:50%;background:var(--gr)}.online.off{color:#9aa3ad;border-color:#4a535d;background:none}.online.off i{background:#6b7480}
 
 .views{flex:1 1 auto;position:relative;overflow:hidden}
-.view{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:16px 14px 22px;scroll-behavior:auto;
-  transition:transform .26s cubic-bezier(.2,.7,.2,1),opacity .26s ease;will-change:transform}
-.view#push{background:var(--bg);z-index:2;box-shadow:-12px 0 30px rgba(0,0,0,.45)}
-.view.push{transform:translateX(100%)}.view.under{transform:translateX(-18%);opacity:.6;pointer-events:none}
-.view.fade{opacity:0}
+.view{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:16px 14px 22px;scroll-behavior:auto}
+/* the PC store's page change: the new page fades in rising 6px (pgIn .2s), nothing slides */
+@keyframes pgIn{from{opacity:0;transform:translateY(6px)}}
+.view.in{animation:pgIn .2s ease-out}
+.view#push{background:var(--bg);z-index:2}
 
 .dock{flex:0 0 auto;display:flex;background:#0c1015;border-top:1px solid var(--line);padding-bottom:max(var(--sab),var(--hb,0px),6px);position:relative;z-index:5}
 .dock button{flex:1;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;background:none;color:#8d98a3;font-size:10.5px;letter-spacing:.05em;position:relative;cursor:pointer;transition:color .15s}
@@ -84,9 +84,10 @@ img{display:block}
 .badge.ok{color:var(--gr);border:1.5px solid var(--gr)}.badge.soon{color:var(--am);border:1.5px solid var(--am)}.badge.own{color:#fff;border:1.5px solid var(--steel)}.badge.pend{color:var(--am);border:1.5px dashed var(--am)}
 
 /* hero */
-.hero{margin:16px -14px 0;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 14px;scrollbar-width:none}
-.hero::-webkit-scrollbar{display:none}
-.slide{flex:0 0 100%;scroll-snap-align:center;position:relative;aspect-ratio:16/10;border:1.5px solid #333d48;border-radius:10px;overflow:hidden;background:#11161c;cursor:pointer}
+.hero{margin-top:16px;touch-action:pan-y}
+@keyframes pgHz{from{transform:scale(1.06)}}@keyframes pgHt{from{opacity:0;transform:translateX(-18px)}}
+.slide{position:relative;aspect-ratio:16/10;border:1.5px solid #333d48;border-radius:10px;overflow:hidden;background:#11161c;cursor:pointer}
+.slide.hin img{animation:pgHz 8.5s ease-out both}.slide.hin .tx,.slide.hin .badge{animation:pgHt .7s cubic-bezier(.2,.8,.2,1) both}
 .slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .slide .sh{position:absolute;inset:0;background:linear-gradient(rgba(6,9,12,0) 35%,rgba(6,9,12,.6) 65%,rgba(6,9,12,.95))}
 .slide .badge{position:absolute;top:10px;right:10px}
@@ -193,10 +194,10 @@ img{display:block}
 .qroff svg{width:64px;height:64px;color:#c9d1d9}.qroff p{margin:0;font:400 14px/1.8 var(--ar);color:#c9d1d9}
 
 /* sheets */
-.veil{position:fixed;top:0;left:0;right:0;bottom:calc(-1 * var(--gap,0px));z-index:40;background:rgba(3,5,8,.62);opacity:0;transition:opacity .22s ease}
+.veil{position:fixed;top:0;left:0;right:0;bottom:calc(-1 * var(--gap,0px));z-index:40;background:rgba(3,5,8,.72);opacity:0;transition:opacity .2s ease-out}
 .veil.on{opacity:1}
-.sheet{position:fixed;left:0;right:0;bottom:calc(-1 * var(--gap,0px));z-index:41;background:linear-gradient(#141a21,#0d1116);border-top:1.5px solid var(--l3);border-radius:16px 16px 0 0;padding:10px 16px calc(18px + max(var(--sab),var(--hb,0px)));transform:translateY(105%);transition:transform .26s cubic-bezier(.2,.7,.2,1);max-height:86vh;overflow-y:auto}
-.sheet.on{transform:none}
+.sheet{position:fixed;left:0;right:0;bottom:calc(-1 * var(--gap,0px));z-index:41;background:linear-gradient(#141a21,#0d1116);border-top:1.5px solid var(--l3);border-radius:16px 16px 0 0;padding:10px 16px calc(18px + max(var(--sab),var(--hb,0px)));opacity:0;transform:translateY(6px);transition:opacity .2s ease-out,transform .2s ease-out;max-height:86vh;overflow-y:auto;pointer-events:none}
+.sheet.on{opacity:1;transform:none;pointer-events:auto}
 .sheet .grab{width:42px;height:4px;border-radius:2px;background:#3a434d;margin:0 auto 14px}
 .sheet h3{margin:0 0 6px;font-size:18px;font-weight:400;letter-spacing:.03em;text-align:center}
 .sheet p{margin:0 0 16px;font:400 14px/1.8 var(--ar);color:#c9d1d9;text-align:center;direction:rtl}
