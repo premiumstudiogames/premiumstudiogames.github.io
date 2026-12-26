@@ -251,7 +251,7 @@ img{display:block}
 .view[data-v="library"]>:last-child{scroll-snap-align:end}
 
 /* the store's games like the PC: exactly 2 across and 4 rows filling the screen, and each swipe moves one whole row */
-.view[data-v="store"]{scroll-padding-top:var(--rgap,10px);padding-bottom:var(--rgap,10px)}
+.view[data-v="store"],.view[data-v="library"]{padding-bottom:var(--rgap,10px)}
 .view[data-v="store"] .grid{gap:var(--rgap,10px);grid-auto-rows:var(--row,200px);grid-auto-flow:row dense}
 .view[data-v="store"] .card{height:100%;display:flex;flex-direction:column}   /* a slow swipe: one row; a fast flick: many, always landing on a whole row */
 .view[data-v="store"] .card .pic{flex:1 1 auto;aspect-ratio:auto;min-height:0}
@@ -281,3 +281,20 @@ img{display:block}
 .ad2x1 .ad-tx b{font-size:14.5px}.ad2x1 .ad-tx small{font-size:11.5px;-webkit-line-clamp:4}
 .ad2x2 .ad-tx b{font-size:22px}.ad2x2 .ad-tx small{-webkit-line-clamp:4;font-size:13px}
 .ad4x2 .ad-tx{padding:16px 16px 18px;gap:9px}.ad4x2 .ad-tx b{font-size:32px}.ad4x2 .ad-tx small{font-size:14.5px;-webkit-line-clamp:7}.ad4x2 .ad-tx .btn{height:40px;font-size:13px;padding:0 20px}
+
+/* the library: the store's whole rows, 100 squares, empty ones marked, hold and drag to arrange */
+.view[data-v="library"] .grid{gap:var(--rgap,10px);grid-auto-rows:var(--row,200px)}
+.view[data-v="library"] .card{height:100%;display:flex;flex-direction:column}
+.view[data-v="library"] .card .pic{flex:1 1 auto;aspect-ratio:auto;min-height:0}
+.view[data-v="library"] .card .cb{flex:0 0 auto;min-height:0;height:34px;padding:0 9px}
+.view[data-v="library"] .card .cb b{font-size:12px}.view[data-v="library"] .card .cb span{font-size:11px}
+.view[data-v="library"] .tail{height:calc(var(--row,200px) + var(--rgap,10px));display:flex;align-items:center;justify-content:center}
+.view[data-v="library"] .tail .foot{margin:0;font:400 12px var(--ar);letter-spacing:0;direction:rtl}
+.ltop{display:flow-root}.ltop .h:first-child{margin-top:4px}
+.slot{-webkit-touch-callout:none;transition:transform .18s ease,opacity .18s ease,border-color .15s}
+.slot.empty{border:1.5px dashed #2c343d;border-radius:9px;display:grid;place-items:center;background:repeating-linear-gradient(45deg,#0c1015 0 10px,#0e1318 10px 20px)}
+.slot.empty span{font:500 13px var(--ar);color:#59636d}
+.slot.over{border-color:var(--steel)!important;border-style:solid!important;transform:scale(.97)}
+.slot.lifting{opacity:.25}
+.ghost{position:fixed;z-index:50;pointer-events:none;transform:scale(1.05);box-shadow:0 18px 40px rgba(0,0,0,.6);border-color:var(--steel)!important;transition:transform .15s ease}
+.lp{position:absolute;left:8px;right:8px;bottom:8px;margin:0}

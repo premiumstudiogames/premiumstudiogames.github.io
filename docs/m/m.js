@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.14";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.15";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -245,9 +245,8 @@ function smoothTo(el, top) { const max = el.scrollHeight - el.clientHeight; el._
     if (Math.abs(T - A.y) < .5 && Math.abs(A.v) < 8) A.y = T; el.scrollTop = A.y; A.set = el.scrollTop; if (A.y === T) el.__a = null; else requestAnimationFrame(step); };
   requestAnimationFrame(step); }
 function stopsOf(v) { const vt = v.getBoundingClientRect().top - v.scrollTop, gap = parseFloat(getComputedStyle(v).getPropertyValue('--rgap')) || 10, set = new Set([0]);
-  if (v.dataset.v === 'store') { const g = $('.grid', v); if (g) { const top = g.getBoundingClientRect().top - vt, step = (parseFloat(getComputedStyle(v).getPropertyValue('--row')) || 0) + gap;
+  { const g = $('.grid', v); if (g) { const top = g.getBoundingClientRect().top - vt, step = (parseFloat(getComputedStyle(v).getPropertyValue('--row')) || 0) + gap;
       if (step > gap) for (let y = 0; y <= g.offsetHeight + 1; y += step) set.add(Math.round(top + y - gap)); } }
-  else for (const c of v.querySelectorAll('.lg')) set.add(Math.round(c.getBoundingClientRect().top - vt - gap));
   set.add(v.scrollHeight - v.clientHeight); return [...set].filter(x => x >= 0).sort((a, b) => a - b); }
 function rowScroll(v) {
   // the finger moves the list 1:1; letting go throws it as far as the flick's speed carries it, and one smooth spring (the PC's)
@@ -255,23 +254,23 @@ function rowScroll(v) {
   if (v.__rows) return; v.__rows = true; v.style.touchAction = 'pan-x';
   let y0 = 0, x0 = 0, s0 = 0, axis = '', pts = [];
   v.addEventListener('touchstart', e => { const t = e.touches[0]; y0 = t.clientY; x0 = t.clientX; s0 = v.scrollTop; axis = ''; pts = [[t.clientY, e.timeStamp]]; v.__a = null; }, { passive: true });
-  v.addEventListener('touchmove', e => { const t = e.touches[0], dy = t.clientY - y0, dx = t.clientX - x0;
+  v.addEventListener('touchmove', e => { if (v.__drag) return; const t = e.touches[0], dy = t.clientY - y0, dx = t.clientX - x0;
     if (!axis) { if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x'; }
     if (axis !== 'y') return; e.preventDefault();
     const max = v.scrollHeight - v.clientHeight; let y = s0 - dy; if (y < 0) y = y / 3; if (y > max) y = max + (y - max) / 3; v.scrollTop = y;   // a soft edge
     pts.push([t.clientY, e.timeStamp]); if (pts.length > 6) pts.shift(); }, { passive: false });
-  v.addEventListener('touchend', e => { if (axis !== 'y') return; const a = pts[0], b = pts[pts.length - 1], dt = Math.max(1, b[1] - a[1]);
+  v.addEventListener('touchend', e => { if (axis !== 'y' || v.__drag) return; const a = pts[0], b = pts[pts.length - 1], dt = Math.max(1, b[1] - a[1]);
     let vel = (a[0] - b[0]) / dt; if (e.timeStamp - b[1] > 80) vel = 0;   // held still before letting go: no throw
     const aim = v.scrollTop + vel * 380, st = stopsOf(v); let best = st[0]; for (const p of st) if (Math.abs(p - aim) < Math.abs(best - aim)) best = p;
     smoothTo(v, best); }, { passive: true });
 }
 // 4 whole rows of games fill the store's screen (2 across), like the PC store's whole rows
-function fitRows(v) { v = v || $('.view[data-v="store"]'); if (!v || v.hidden) return; const gap = 10, H = v.clientHeight;
+function fitRows(v) { v = v || $(`.view[data-v="${tab}"]`); if (!v || v.hidden || !['store', 'library'].includes(v.dataset.v)) return; const gap = 10, H = v.clientHeight;
   const ROWS = 4, row = Math.max(96, (H - gap * (ROWS + 1)) / ROWS);   // exact: the next row starts right at the bottom edge
   v.style.setProperty('--row', row + 'px'); v.style.setProperty('--rgap', gap + 'px');
   // the top (search, filters, the featured game) ends on a row line too, so at the top no game shows cut either: the featured
   // picture grows by what's left to the next whole row
-  const hero = $('#hero', v), grid = $('.grid', v); if (!hero || !grid) return; hero.style.height = '';
+  const hero = $('#hero', v) || $('.ltop', v), grid = $('.grid', v); if (!hero || !grid) return; hero.style.height = '';
   const step = row + gap, top = grid.offsetTop - gap, extra = (step - (top % step)) % step; hero.style.height = (hero.offsetHeight + extra) + 'px'; }
 addEventListener('resize', () => fitRows());
 // the feature at the top, like the PC store: one at a time, the next every 8 s
@@ -284,7 +283,7 @@ function heroDraw(anim) {
   $$('.dots i').forEach((d, k) => d.classList.toggle('on', k === heroI));
 }
 function heroTimer() { clearInterval(heroT); heroT = setInterval(() => { if (tab === 'store' && !route.push && !document.hidden && $('#hero')) { heroI++; heroDraw(true); } }, 8000); }
-app.addEventListener('click', e => { if (Date.now() - heroSwiped < 400 && e.target.closest('#hero')) return; const c = e.target.closest('[data-game]'); if (c && !e.target.closest('button')) go('#game/' + c.dataset.game); });
+app.addEventListener('click', e => { if (Date.now() - heroSwiped < 400 && e.target.closest('#hero')) return; if (Date.now() - dragEnd < 450) return; const c = e.target.closest('[data-game]'); if (c && !e.target.closest('button')) go('#game/' + c.dataset.game); });
 
 /* ---------------- game page ---------------- */
 function drawGame(p, id) {
@@ -356,31 +355,62 @@ function bindRemote(root) {
 async function cmd(dev, c, msg) { try { await push(ref(db, `devices/${user.uid}/${dev}/cmds`), { ...c, at: rtNow() }); toast(msg); } catch (e) { toast('ما قدرنا نوصل لجهازك، تأكد من الإنترنت'); } }
 
 /* ---------------- library ---------------- */
-function drawLibrary(v) {
-  rowScroll(v);
-  const ids = [...new Set(Object.values(LIB).map(x => libGame(x.game, x)))].filter(id => byId(id));
-  const own = ids.filter(owns), pend = ids.filter(id => !owns(id) && pendingEds(id).length), devs = Object.entries(DEVS);
-  v.innerHTML = `<div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
-    ${devs.length ? devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')
-      : `<div class="note">${IC.pc}<span>افتح تطبيق Premium Games على الكمبيوتر وسجّل بنفس حسابك، ويطلع جهازك هنا. بعدها تقدر تحمّل وتشغّل ألعابك عليه من جوالك.</span></div>`}
-    <div class="h">${T('LIBRARY', 'المكتبة')} <em>// ${T('OWNED GAMES', 'ألعابك')}</em><small>${own.length}</small></div>
-    ${own.length ? own.map(id => libRow(id)).join('') : `<div class="empty">${IC.lib}مكتبتك فاضية. الألعاب اللي تملكها تطلع هنا.<div style="margin-top:14px"><a class="btn sm w" href="#store">${T('BROWSE STORE', 'تصفح المتجر')}</a></div></div>`}
-    ${pend.length ? `<div class="h">${T('PENDING', 'بانتظار الدفع')}</div>${pend.map(id => libRow(id, true)).join('')}` : ''}`;
-  bindRemote(v);
+/* the library: 100 squares (more when you own more), like the store's 2 x 4 whole rows. Your games sit in the squares you put
+   them in (kept on this phone, per account); a new game takes the first empty square. Hold a game a moment, then drag it to
+   any square: onto an empty one it moves, onto a game they swap. Tapping a game opens its page (install / play on your PC). */
+const SLOTS_MIN = 100;
+let dragEnd = 0;
+const slotKey = () => 'pgm-libslots-' + (user && user.uid);
+function libSlots() {
+  const ids = [...new Set(Object.values(LIB).map(x => libGame(x.game, x)))].filter(id => byId(id) && (owns(id) || pendingEds(id).length));
+  const m = LS.get(slotKey(), {}), used = new Set(), out = {};
+  for (const id of ids) { const k = m[id]; if (Number.isInteger(k) && k >= 0 && !used.has(k)) { out[id] = k; used.add(k); } }
+  let free = 0; for (const id of ids) if (!(id in out)) { while (used.has(free)) free++; out[id] = free; used.add(free); }
+  LS.set(slotKey(), out); return out;
 }
-function libRow(id, pend) {
-  const g = byId(id), ed = pend ? pendingEds(id)[0] : bestEd(id), edn = (g.editions.find(e => e.id === ed) || { name: ed }).name;
-  const devs = Object.entries(DEVS); let act = '';
-  if (!pend && devs.length) {
-    const on = devs.filter(([, d]) => d.online), inst = on.find(([, d]) => Object.values(d.games || {}).some(x => x.g === id)), pr = on.find(([, d]) => Object.keys(d.prog || {}).some(x => x === id || x.startsWith(id + '--')));
-    if (pr) { const [, d] = pr, q = Object.entries(d.prog).find(([x]) => x === id || x.startsWith(id + '--'))[1], pc = q.t ? Math.min(100, Math.round(q.r / q.t * 100)) : 0;
-      act = `<small class="num" style="direction:ltr">${q.p === 'extract' ? T('INSTALLING', 'جاري التثبيت') : T('DOWNLOADING', 'جاري التحميل')} ${pc}% · ${esc(d.name || 'PC')}</small><div class="prog"><i style="width:${pc}%"></i></div>`; }
-    else if (inst) { const [dev, d] = inst, k = Object.keys(d.games).find(x => d.games[x].g === id), run = (d.run || []).includes(k);
-      act = `<div class="la">${run ? `<button class="btn sm r" type="button" data-rstop="${esc(dev)}|${esc(k)}">${IC.stop}${T('STOP', 'إيقاف')}</button>` : `<button class="btn sm w" type="button" data-rplay="${esc(dev)}|${esc(k)}|${esc(d.games[k].e || '')}">${IC.play}${T('PLAY', 'تشغيل')}</button>`}<span class="badge ok"><i></i>${esc(d.name || 'PC')}</span></div>`; }
-    else if (on.length) act = `<div class="la">${on.map(([dev, d]) => `<button class="btn sm" type="button" data-rinst="${esc(dev)}|${esc(id)}">${IC.dl}${on.length > 1 ? esc(d.name || 'PC') : T('INSTALL ON PC', 'حمّلها على جهازي')}</button>`).join('')}</div>`;
-    else act = `<small>جهازك غير متصل الآن</small>`;
-  }
-  return `<div class="lg"><div class="th" data-game="${esc(id)}">${pic(coverOf(id))}</div><div class="li"><b data-game="${esc(id)}">${esc(titleOf(g))}</b><small>${esc(edn)}${pend ? ' · بانتظار تأكيد الدفع' : ''}</small>${act}</div></div>`;
+function devBadge(id) {
+  for (const d of Object.values(DEVS)) { if (!d.online) continue;
+    const pr = Object.entries(d.prog || {}).find(([x]) => x === id || x.startsWith(id + '--')); if (pr) { const q = pr[1]; return { prog: q.t ? Math.min(100, Math.round(q.r / q.t * 100)) : 0, name: d.name || 'PC' }; }
+    const k = Object.keys(d.games || {}).find(x => (d.games[x] || {}).g === id); if (k) return { inst: true, run: (d.run || []).includes(k), name: d.name || 'PC' }; }
+  return null;
+}
+function drawLibrary(v) {
+  rowScroll(v); libDrag(v);
+  const keepY = v.scrollTop, slots = libSlots(), at = {}; for (const [id, k] of Object.entries(slots)) at[k] = id;
+  const max = Math.max(-1, ...Object.values(slots)), total = Math.max(SLOTS_MIN, (max + 1) + ((max + 1) % 2)), owned = Object.keys(slots).length, devs = Object.entries(DEVS);
+  let cells = ''; for (let i = 0; i < total; i++) { const id = at[i];
+    if (!id) { cells += `<div class="slot empty" data-slot="${i}"><span>${T('EMPTY', 'فارغ')}</span></div>`; continue; }
+    const g = byId(id), pend = !owns(id), b = !pend && devBadge(id);
+    const badge = pend ? `<span class="badge pend">${T('PENDING', 'بانتظار الدفع')}</span>` : b && b.run ? `<span class="badge ok"><i></i>${T('PLAYING', 'شغّالة')}</span>` : b && b.inst ? `<span class="badge ok"><i></i>${T('INSTALLED', 'مثبتة')}</span>` : '';
+    cells += `<div class="slot card" data-slot="${i}" data-game="${esc(id)}"><div class="pic">${pic(coverOf(id))}${badge}${b && 'prog' in b ? `<div class="prog lp"><i style="width:${b.prog}%"></i></div>` : ''}</div><div class="cb"><b>${esc(titleOf(g))}</b>${b && 'prog' in b ? `<span class="num">${b.prog}%</span>` : ''}</div></div>`; }
+  v.innerHTML = `<div class="ltop"><div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
+    ${devs.length ? devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')
+      : `<div class="note">${IC.pc}<span>افتح تطبيق Premium Games على الكمبيوتر وسجّل بنفس حسابك، ويطلع جهازك هنا. بعدها تحمّل وتشغّل ألعابك عليه من جوالك.</span></div>`}
+    <div class="h">${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div></div>
+    <div class="grid lgrid">${cells}</div><div class="tail"><div class="foot">${T('HOLD A GAME, THEN DRAG IT TO ANY SQUARE', 'اضغط مطولًا على لعبة واسحبها لأي خانة')}</div></div>`;
+  fitRows(v); v.scrollTop = keepY;
+}
+function libDrag(v) {
+  if (v.__dragOn) return; v.__dragOn = true; let timer = 0, D = null, sx = 0, sy = 0, auto = 0, lastY = 0;
+  const end = () => { clearTimeout(timer); cancelAnimationFrame(auto); auto = 0; if (!D) return; const d = D; D = null; v.__drag = false; dragEnd = Date.now();
+    d.ghost.remove(); d.el.classList.remove('lifting'); $$('.slot.over', v).forEach(x => x.classList.remove('over'));
+    if (d.over != null && d.over !== d.from) { const m = LS.get(slotKey(), {}), other = Object.keys(m).find(k => m[k] === d.over); if (other) m[other] = d.from; m[d.id] = d.over; LS.set(slotKey(), m); }
+    drawLibrary(v); };
+  const hover = (x, y) => { const el = document.elementFromPoint(x, y), s = el && el.closest && el.closest('.slot'); $$('.slot.over', v).forEach(z => { if (z !== s) z.classList.remove('over'); });
+    if (s && v.contains(s)) { s.classList.add('over'); D.over = +s.dataset.slot; } else D.over = null; };
+  const tick = () => { if (!D) return; const r = v.getBoundingClientRect(), edge = 70; let dv = 0;
+    if (lastY < r.top + edge) dv = -Math.ceil((r.top + edge - lastY) / 6); else if (lastY > r.bottom - edge) dv = Math.ceil((lastY - (r.bottom - edge)) / 6);
+    if (dv) { v.scrollTop += dv; hover(sx, lastY); } auto = requestAnimationFrame(tick); };
+  v.addEventListener('touchstart', e => { const el = e.target.closest('.slot[data-game]'); if (!el || e.touches.length > 1) return; const t = e.touches[0]; sx = t.clientX; sy = t.clientY; lastY = sy;
+    clearTimeout(timer); timer = setTimeout(() => { if (v.__a) return; const r = el.getBoundingClientRect(), ghost = el.cloneNode(true); ghost.classList.add('ghost');
+      Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); document.body.appendChild(ghost);
+      el.classList.add('lifting'); v.__drag = true; D = { el, ghost, id: el.dataset.game, from: +el.dataset.slot, ox: sx - r.left, oy: sy - r.top, over: null };
+      try { navigator.vibrate && navigator.vibrate(25); } catch (x) {} auto = requestAnimationFrame(tick); }, 380); }, { passive: true });
+  v.addEventListener('touchmove', e => { const t = e.touches[0];
+    if (!D) { if (Math.abs(t.clientX - sx) > 8 || Math.abs(t.clientY - sy) > 8) clearTimeout(timer); return; }
+    e.preventDefault(); sx = t.clientX; lastY = t.clientY; D.ghost.style.left = (t.clientX - D.ox) + 'px'; D.ghost.style.top = (t.clientY - D.oy) + 'px'; hover(t.clientX, t.clientY); }, { passive: false });
+  v.addEventListener('touchend', end, { passive: true }); v.addEventListener('touchcancel', end, { passive: true });
+  v.addEventListener('contextmenu', e => e.preventDefault());
 }
 
 /* ---------------- QR: sign the PC in ---------------- */
