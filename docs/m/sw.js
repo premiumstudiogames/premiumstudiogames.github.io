@@ -1,7 +1,7 @@
 /* Premium Games mobile: opens without internet (the last copy), always fresh with it (pages and code are asked again every time, past the browser's own cache). Pages and code: the network first;
    pictures and fonts: what's kept first. Firebase and other sites are never touched here. */
-const C = 'pgm-5';
-const SHELL = ['./', 'index.html', 'm.css?v=5', 'm.js?v=5', 'manifest.webmanifest', 'icons/icon-192.png', '../img/brand/gems-icon.png', '../img/brand/gems-text.png'];
+const C = 'pgm-6';
+const SHELL = ['./', 'index.html', 'm.css?v=6', 'm.js?v=6', 'manifest.webmanifest', 'icons/icon-192.png', '../img/brand/gems-icon.png', '../img/brand/gems-text.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
