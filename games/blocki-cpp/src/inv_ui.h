@@ -17,7 +17,8 @@ class InvUI {
   unsigned icons = 0;                  // the original's 32 px atlas (data/atlas.png): item pictures and block faces
   void hud(Play& p, ImDrawList* dl, ImVec2 disp);        // the hand row (always)
   void screen(Play& p, ImDrawList* dl, ImVec2 disp);     // the open station's screen (p.station != 0)
-  bool closeAsked = false;             // the screen's own close button was pressed
+  bool closeAsked = false;
+  float k_ = 1;                        // the card screens' scale (big screens)             // the screen's own close button was pressed
 
  private:
   // the creative bag
@@ -38,5 +39,7 @@ class InvUI {
   void bag(Play& p, ImDrawList* dl, ImVec2 disp);
   void card(Play& p, ImDrawList* dl, ImVec2 disp);
   void keys(Play& p);
+  void hudImpl(Play& p, ImDrawList* dl, ImVec2 disp);
+  void screenImpl(Play& p, ImDrawList* dl, ImVec2 disp);
 };
 }  // namespace blocki

@@ -150,12 +150,12 @@ void Rpg::ensure(int w, int h) {
 
 void Rpg::render(Renderer& R, const Frame& f, const Camera& cam, int w, int h) {
   w = std::max(w, 1); h = std::max(h, 1); outW = w; outH = h; lastGenerated = false;
-  if (!s.enabled) { R.render(f, cam, w, h, nullptr); internalW = w; internalH = h; histOk_ = false; return; }
   if (!inited_) init();
-  ensure(w, h);
-  // the GPU time of the frame before (dynamic resolution, the stats)
+  // the GPU time of the frame before (dynamic resolution, the stats, the performance test)
   { const int o = qi_ ^ 1; if (qBusy_[o]) { GLuint ready = 0; glGetQueryObjectuiv(q_[o], GL_QUERY_RESULT_AVAILABLE, &ready); if (ready) { GLuint64 ns = 0; glGetQueryObjectui64v(q_[o], GL_QUERY_RESULT, &ns); gpuMs = gpuMs * 0.85f + (float)(ns / 1e6) * 0.15f; qBusy_[o] = false; } } }
-  if (!qBusy_[qi_]) { glBeginQuery(GL_TIME_ELAPSED, q_[qi_]); }
+  const bool timing = !qBusy_[qi_]; if (timing) glBeginQuery(GL_TIME_ELAPSED, q_[qi_]);
+  if (!s.enabled) { R.render(f, cam, w, h, nullptr); internalW = w; internalH = h; histOk_ = false; if (timing) { glEndQuery(GL_TIME_ELAPSED); qBusy_[qi_] = true; qi_ ^= 1; } return; }
+  ensure(w, h);
   // how big the scene is drawn
   float sc = rpgModeScale(s.mode);
   if (s.dynamicRes) { const double now = SDL_GetTicks() / 1000.0; const float target = 1000.f / std::max(20, s.targetFps);
@@ -202,7 +202,7 @@ void Rpg::render(Renderer& R, const Frame& f, const Camera& cam, int w, int h) {
   glBindFramebuffer(GL_READ_FRAMEBUFFER, finFbo_); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0); glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
   glBindFramebuffer(GL_FRAMEBUFFER, 0); glUseProgram(0); glBindVertexArray(0); glActiveTexture(GL_TEXTURE0);
   lastVP_ = vp; lastInvVP_ = glm::inverse(vp);
-  if (!qBusy_[qi_]) { glEndQuery(GL_TIME_ELAPSED); qBusy_[qi_] = true; qi_ ^= 1; }
+  if (timing) { glEndQuery(GL_TIME_ELAPSED); qBusy_[qi_] = true; qi_ ^= 1; }
 }
 
 bool Rpg::generate(const Camera& cam, int w, int h) {

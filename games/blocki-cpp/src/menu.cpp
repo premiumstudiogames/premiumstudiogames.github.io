@@ -1,6 +1,8 @@
 // BLOCK I (C++): the menus. See menu.h.
 #include "menu.h"
 
+#include <SDL.h>
+
 #include <algorithm>
 #include <cfloat>
 #include <cstdio>
@@ -14,6 +16,9 @@
 #include "ui_style.h"
 
 namespace blocki {
+// where the pointer is, from SDL's own window-relative position (Dear ImGui's "global mouse" fallback can be off on
+// high-DPI Windows screens: clicks then miss the buttons)
+static ImVec2 mouseNow() { int x = 0, y = 0; SDL_GetMouseState(&x, &y); return ImVec2((float)x, (float)y); }
 
 ImFont* bodyFont() { if (ImFont* f = pge::gameFont("body")) return f; ImFontAtlas* a = ImGui::GetIO().Fonts; return a->Fonts.Size > 1 ? a->Fonts[1] : a->Fonts[0]; }
 ImFont* displayFont() { if (ImFont* f = pge::gameFont("display")) return f; return bodyFont(); }
@@ -31,7 +36,7 @@ bool loadSettings(const std::string& file, Settings& s) {
   std::ifstream in(file); if (!in) return false; std::string k;
   while (in >> k) { auto& r = s.rpg;
     if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
-    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
     else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
@@ -41,7 +46,7 @@ bool loadSettings(const std::string& file, Settings& s) {
 }
 void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
-  o << "viewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY
+  o << "viewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
     << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
 }
@@ -281,6 +286,8 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
     row("جودة الرسومات"); S.preset = chipsRow({"منخفضة", "متوسطة", "عالية"}, S.preset);
     float f = (float)S.fov; row("زاوية الرؤية", std::to_string(S.fov)); if (slider(dl, 2, {bx0, y}, bw, f, 60, 110, 1)) { S.fov = (int)f; changed = true; } y += 40 * u;
     row("الظلال"); S.shadows = chipsRow({"تشغيل", "إيقاف"}, S.shadows ? 0 : 1) == 0;
+    row("مؤثرات الصورة السينمائية"); S.cinematic = chipsRow({"تشتغل", "طافية"}, S.cinematic ? 0 : 1) == 0;
+    hint("توهج الأضواء، أشعة الشمس، ألوان أغنى وتغبيش خفيف للأطراف");
     row("الغيوم"); S.clouds = chipsRow({"تطلع", "مخفية"}, S.clouds ? 0 : 1) == 0;
     row("الشاشة"); S.fullscreen = chipsRow({"ملء الشاشة", "نافذة"}, S.fullscreen ? 0 : 1) == 0;
   } else if (setTab_ == 1) {
@@ -300,6 +307,7 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
     row("توليد الإطارات"); R.frameGen = chipsRow({"يشتغل", "طافي"}, R.frameGen ? 0 : 1) == 0;
     hint("يصنع إطارًا بين كل إطارين من حركة الكاميرا والعمق: فريمات أكثر بنفس كرت الشاشة");
     row("معلومات RPG على الشاشة"); R.showStats = chipsRow({"تطلع", "مخفية"}, R.showStats ? 0 : 1) == 0;
+    y += 6 * u_; if (button(dl, {bx0, y}, {bx1, y + 44 * u_}, "اختبار الأداء (F8): يقيس الفريمات بكل إعداد ويحفظ النتيجة", GREEN) && h.benchmark) h.benchmark(); y += 56 * u_;
     if (rpg.outW) { char b[160]; std::snprintf(b, sizeof b, "الرسم %d×%d ← الشاشة %d×%d · كرت الشاشة %.1f ms", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs); hint(b); }
   } else {
     float s = S.sens * 100; row("حساسية الماوس", std::to_string((int)std::lround(s)) + "%"); if (slider(dl, 5, {bx0, y}, bw, s, 20, 300, 5)) { S.sens = s / 100; changed = true; } y += 40 * u;
@@ -320,7 +328,7 @@ void Menu::creditsScr(ImDrawList* dl, ImVec2 disp) {
 }
 
 void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h) {
-  ImGuiIO& io = ImGui::GetIO(); mouse_ = io.MousePos; click_ = ImGui::IsMouseClicked(0); held_ = ImGui::IsMouseDown(0); wheel_ = io.MouseWheel; t_ += dt;
+  ImGuiIO& io = ImGui::GetIO(); mouse_ = mouseNow(); click_ = ImGui::IsMouseClicked(0); held_ = ImGui::IsMouseDown(0); wheel_ = io.MouseWheel; t_ += dt;
   u_ = std::max(0.6f, std::min(disp.y / 720.f, disp.x / 1100.f)); fade_ = std::min(1.f, fade_ + dt / 0.18f);
   if (wantsDirt()) dirt(dl, disp);
   const int v0 = dl->VtxBuffer.Size;

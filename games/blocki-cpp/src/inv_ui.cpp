@@ -2,6 +2,8 @@
 // bagCraftUI, mccRender, renderStation, #bar). See inv_ui.h.
 #include "inv_ui.h"
 
+#include <SDL.h>
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -12,6 +14,9 @@
 #include "mats_data.h"
 
 namespace blocki {
+// where the pointer is, from SDL's own window-relative position (Dear ImGui's "global mouse" fallback can be off on
+// high-DPI Windows screens: clicks then miss the buttons)
+static ImVec2 mouseNow() { int x = 0, y = 0; SDL_GetMouseState(&x, &y); return ImVec2((float)x, (float)y); }
 
 static ImFont* F() { ImFontAtlas* a = ImGui::GetIO().Fonts; return a->Fonts.Size > 1 ? a->Fonts[1] : a->Fonts[0]; }
 static ImVec2 tsize(float size, const std::string& v) { return F()->CalcTextSizeA(size, FLT_MAX, 0, v.c_str()); }
@@ -55,7 +60,7 @@ void InvUI::icon(ImDrawList* dl, int m, ImVec2 a, ImVec2 b, bool shadow) const {
 static std::string num(int n) { return std::to_string(n); }
 
 // ---------------------------------------------------------------- the hand row (#bar): 0 | 1 … 9 | −
-void InvUI::hud(Play& p, ImDrawList* dl, ImVec2 disp) {
+void InvUI::hudImpl(Play& p, ImDrawList* dl, ImVec2 disp) {
   const float sl = std::max(26.f, std::min(52.f, (disp.x - 92) / 11.6f)), gap = 4, sep = 12;
   const float W = sl * 11 + gap * 10 + sep * 2 + 8, x0 = disp.x / 2 - W / 2, y0 = disp.y - 3 - sl - 8;
   dl->AddRectFilled({x0, y0}, {x0 + W, y0 + sl + 8}, rgb(16, 26, 36, 150), 3); dl->AddRect({x0, y0}, {x0 + W, y0 + sl + 8}, rgb(0, 0, 0, 255), 3, 0, 2);
@@ -85,8 +90,8 @@ void InvUI::keys(Play& p) {
     hov = 0; }
 }
 
-void InvUI::screen(Play& p, ImDrawList* dl, ImVec2 disp) {
-  ImGuiIO& io = ImGui::GetIO(); mouse = io.MousePos; for (int b = 0; b < 2; b++) { down[b] = ImGui::IsMouseClicked(b); up[b] = ImGui::IsMouseReleased(b); }
+void InvUI::screenImpl(Play& p, ImDrawList* dl, ImVec2 disp) {
+  ImGuiIO& io = ImGui::GetIO(); { const ImVec2 m = mouseNow(); mouse = ImVec2(m.x / k_, m.y / k_); } for (int b = 0; b < 2; b++) { down[b] = ImGui::IsMouseClicked(b); up[b] = ImGui::IsMouseReleased(b); }
   dbl = ImGui::IsMouseDoubleClicked(0); shift = io.KeyShift; ctrl = io.KeyCtrl; wheel = io.MouseWheel; hov = 0; hovI = -1; hovM = hovN = 0; tip.clear();
   if (p.station == 'i') bag(p, dl, disp); else card(p, dl, disp);
   // the sweep ends: the held stack is shared out over the squares it passed
@@ -97,6 +102,19 @@ void InvUI::screen(Play& p, ImDrawList* dl, ImVec2 disp) {
     if (p.cur.n > 1) txt(dl, 15, {b.x, b.y - 16}, rgb(255, 255, 255), num(p.cur.n), 1, rgb(63, 63, 63), 1.5f); }
   else if (!tip.empty() && p.station != 'i') { const std::string v = pge::visualText(tip); const ImVec2 ts = tsize(15, v); const ImVec2 a(mouse.x + 14, mouse.y + 18);
     dl->AddRectFilled(a, {a.x + ts.x + 12, a.y + ts.y + 8}, rgb(20, 20, 24, 235), 3); dl->AddText(F(), 15, {a.x + 6, a.y + 4}, rgb(255, 255, 255), v.c_str()); }
+}
+
+// big screens (4K): the hand row and the card screens are drawn at their original size, then scaled up together
+static float uiScale(ImVec2 disp) { return std::max(1.f, std::min(disp.y / 900.f, disp.x / 1600.f)); }
+template <class F> static void scaled(ImDrawList* dl, float k, F draw) {
+  const int v0 = dl->VtxBuffer.Size, c0 = dl->CmdBuffer.Size > 0 ? dl->CmdBuffer.Size - 1 : 0; draw();
+  if (k == 1.f) return; for (int i = v0; i < dl->VtxBuffer.Size; i++) { dl->VtxBuffer[i].pos.x *= k; dl->VtxBuffer[i].pos.y *= k; }
+  for (int i = c0; i < dl->CmdBuffer.Size; i++) { ImVec4& r = dl->CmdBuffer[i].ClipRect; r.x *= k; r.y *= k; r.z *= k; r.w *= k; }
+}
+void InvUI::hud(Play& p, ImDrawList* dl, ImVec2 disp) { const float k = uiScale(disp); scaled(dl, k, [&] { hudImpl(p, dl, ImVec2(disp.x / k, disp.y / k)); }); }
+void InvUI::screen(Play& p, ImDrawList* dl, ImVec2 disp) {
+  if (p.station == 'i') { k_ = 1; screenImpl(p, dl, disp); return; }   // the bag sizes itself to the screen
+  k_ = uiScale(disp); scaled(dl, k_, [&] { screenImpl(p, dl, ImVec2(disp.x / k_, disp.y / k_)); });
 }
 
 // a square of the bag screens: the hover colour, the picture and the count

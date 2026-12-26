@@ -14,7 +14,7 @@
 namespace blocki {
 
 struct Settings {
-  int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false;
+  int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false; bool cinematic = true;
   pge::RpgSettings rpg;
 };
 bool loadSettings(const std::string& file, Settings& s);
@@ -31,7 +31,7 @@ struct MenuHooks {
   std::function<void(const NewWorld&)> create;
   std::function<void(const WorldInfo&, const std::string&)> rename;
   std::function<void(const WorldInfo&)> remove;
-  std::function<void()> quit, resume, saveExit, settingsChanged, toggleMode;
+  std::function<void()> quit, resume, saveExit, settingsChanged, toggleMode, benchmark;
 };
 
 class Menu {
