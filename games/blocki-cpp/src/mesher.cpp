@@ -1,6 +1,7 @@
 // BLOCK I (C++): the original's mesher (reference/world-worker.js: buildGeoArrays, shapeTris, buildCoarseArrays), line by line.
 #include "mesher.h"
 
+#define _USE_MATH_DEFINES
 #include <cmath>
 #include <cstring>
 #include <map>

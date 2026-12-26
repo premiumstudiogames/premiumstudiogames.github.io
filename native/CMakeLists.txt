@@ -131,6 +131,11 @@ foreach(t PremiumEngine PremiumEnginePlayer)
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:${t}>/assets)
 endforeach()
 
+# BLOCK I in C++ (games/blocki-cpp)
+if(EXISTS ${CMAKE_SOURCE_DIR}/../games/blocki-cpp/CMakeLists.txt)
+  add_subdirectory(${CMAKE_SOURCE_DIR}/../games/blocki-cpp ${CMAKE_BINARY_DIR}/blocki)
+endif()
+
 # engine tests (no window needed)
 add_executable(PremiumEngineTests tests/tests.cpp)
 target_link_libraries(PremiumEngineTests PRIVATE pgcore SDL2::SDL2main)   # tests.cpp includes SDL.h, which renames main

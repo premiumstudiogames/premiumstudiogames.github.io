@@ -1,0 +1,62 @@
+name: BLOCK I (C++) on Premium Engine
+
+# Builds the C++ port of BLOCK I with the engine for Windows and Linux, checks that its world and meshes are exactly the
+# original's (the original's own code makes the reference), and keeps the Windows build as an artifact to try.
+on:
+  push:
+    paths: ['games/blocki-cpp/**', 'native/src/renderer.cpp', '.github/workflows/blocki-cpp.yml']
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build xvfb libgl1-mesa-dri libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxinerama-dev libxss-dev libxfixes-dev libxxf86vm-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build
+        run: cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --target BlockI BlockIWorldTest BlockIMeshTest --parallel
+      - name: Same world and meshes as the original
+        run: |
+          node games/blocki-cpp/tests/ref-world.js games/blocki-cpp/reference/world-worker.js ref-world.bin
+          build/blocki/BlockIWorldTest ref-world.bin games/blocki-cpp/tests/world-cases.json
+          node games/blocki-cpp/tests/ref-mesh.js games/blocki-cpp/reference/world-worker.js ref-mesh.bin
+          build/blocki/BlockIMeshTest ref-mesh.bin | tail -3
+      - name: The game runs (software OpenGL) and draws the world
+        run: |
+          printf 'until-ready\nwait 30\nshot shot.bmp\nquit\n' > drive.txt
+          timeout 900 xvfb-run -a -s "-screen 0 1600x900x24" build/blocki/BlockI --size 640x360 --view 2 --preset low --drive drive.txt
+          test -s shot.bmp
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: blocki-linux-shot, path: shot.bmp }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: cmake -S native -B build -A x64 && cmake --build build --config Release --target BlockI BlockIWorldTest BlockIMeshTest --parallel
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Same world and meshes as the original (MSVC)
+        shell: bash
+        run: |
+          node games/blocki-cpp/tests/ref-world.js games/blocki-cpp/reference/world-worker.js ref-world.bin
+          build/blocki/Release/BlockIWorldTest.exe ref-world.bin games/blocki-cpp/tests/world-cases.json
+          node games/blocki-cpp/tests/ref-mesh.js games/blocki-cpp/reference/world-worker.js ref-mesh.bin
+          build/blocki/Release/BlockIMeshTest.exe ref-mesh.bin | tail -3
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p out/BlockI && cp build/blocki/Release/BlockI.exe out/BlockI/ && cp build/blocki/Release/*.dll out/BlockI/ 2>/dev/null || true
+          cp -r games/blocki-cpp/data out/BlockI/ && cp -r native/assets out/BlockI/
+      - uses: actions/upload-artifact@v4
+        with: { name: BlockI-cpp-Windows, path: out }

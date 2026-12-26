@@ -1,0 +1,87 @@
+#pragma once
+// BLOCK I (C++): the loaded world around the player. Chunks are generated and meshed on background threads with the ported
+// original code (world.cpp, mesher.cpp), then uploaded and drawn by Premium Engine's renderer.
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+#include <glm/glm.hpp>
+
+#include "mesher.h"
+#include "world.h"
+
+namespace pge { struct Frame; struct Camera; }
+
+namespace blocki {
+
+// the engine's voxel vertex (native/src/voxel.cpp VVert): same layout
+struct VVert { float x, y, z, u, v; uint8_t r, g, b, ao; int8_t nx, ny, nz, pad; uint16_t tile; uint8_t flags, pad2; };
+static_assert(sizeof(VVert) == 32, "VVert layout");
+
+struct GpuPart { unsigned vao = 0, vbo = 0, ibo = 0; int count = 0; glm::vec3 mn{0}, mx{0}; void free(); };
+struct CpuPart { std::vector<VVert> v; std::vector<uint32_t> i; glm::vec3 mn{1e9f}, mx{-1e9f}; };
+
+struct Block { int x, y, z, s, sy, m, k, r; bool p; };
+
+struct Chunk {
+  int cx = 0, cz = 0, x0 = 0, z0 = 0;
+  bool gen = false;                 // generated (blocks in)
+  std::vector<Block> b;             // index = block id inside the chunk (b[0] unused, like the original)
+  std::vector<uint16_t> g, gc; std::vector<uint8_t> sol, cav; std::vector<float> ctop;
+  std::vector<uint8_t> w;           // water cells below sea level (CS*CS*WL)
+  int meshV = 0, meshAsked = -1, cmeshV = 0, cmeshAsked = -1;   // versions: a change bumps meshV, a finished job brings the asked one
+  bool meshBusy = false, cmeshBusy = false;
+  GpuPart solid, water, cU, cL;
+};
+
+class Chunks {
+ public:
+  Chunks(const WorldCfg& cfg, int threads = 0);
+  ~Chunks();
+  void setAtlas(unsigned tex, int tiles, std::vector<uint8_t> cutoutTiles) { atlas_ = tex; tiles_ = tiles; cutout_ = std::move(cutoutTiles); }
+  void update(const glm::vec3& focus, int viewR);   // main thread, every frame
+  void draw(pge::Frame& f, const pge::Camera& cam) const;
+  bool ready(const glm::vec3& p) const;             // the chunk under p and its neighbours are meshed
+  int pendingJobs() const { return (int)pending_.load(); }
+  size_t loadedCount() const { return map_.size(); }
+
+  // the world's cells (fine 20 cm coordinates). id: block id in its chunk, -1 = not loaded
+  Chunk* chunkAt(int x, int z);
+  const Chunk* chunkAt(int x, int z) const;
+  int getId(int x, int y, int z) const;
+  const Block* blockAt(int x, int y, int z) const;
+  int cGet(int x, int y, int z) const;              // coarse cell material (y in fine units), -1 = not loaded
+  bool solidCell(int x, int y, int z) const;        // collides (blocks that aren't plants, coarse cells)
+  int topSolid(int x, int z) const;                 // the first free cell above the highest solid one in the band
+  bool waterAt(int x, int y, int z) const;
+  World& world() { return main_; }
+  bool breakAt(int x, int y, int z);                 // removes the block (or the 1 m cell) at this cell
+  bool place(int x, int y, int z, int s, int m);     // a block of s cells, corner at this cell (inside the band)
+
+ private:
+  WorldCfg cfg_; World main_;
+  std::unordered_map<int64_t, std::unique_ptr<Chunk>> map_;
+  static int64_t key(int cx, int cz) { return ((int64_t)cx << 32) ^ (uint32_t)cz; }
+  Chunk* get(int cx, int cz) const { auto it = map_.find(key(cx, cz)); return it == map_.end() ? nullptr : it->second.get(); }
+  // the background threads: each has its own World (the original's workers too)
+  struct Job { std::function<void(World&)> run; };
+  std::vector<std::thread> th_; std::deque<std::function<void(World&)>> q_; std::mutex qm_; std::condition_variable qc_; bool stop_ = false;
+  std::deque<std::function<void()>> done_; std::mutex dm_; std::atomic<int> pending_{0};
+  void post(std::function<void(World&)> job);
+  void requestMesh(Chunk& c);
+  void requestCmesh(Chunk& c);
+  void applyGen(Chunk& c, GenChunk&& g);
+  void buildWater(Chunk& c, CpuPart& out) const;
+  unsigned atlas_ = 0; int tiles_ = 0; std::vector<uint8_t> cutout_;
+  glm::vec3 focus_{0};
+};
+
+void uploadPart(GpuPart& gp, const CpuPart& cp);
+}  // namespace blocki

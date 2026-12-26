@@ -415,8 +415,12 @@ vec3 atlasColor(vec3 base){
   if(uTiles > 0 && vTile != 65535){
     vec2 ts = vec2(textureSize(uAtlas, 0)); float tw = ts.x / float(uTiles); vec2 cell = vec2(tw) / ts;
     vec2 t = vec2(float(vTile % uTiles), float(vTile / uTiles)); vec2 f = fract(vUv); f.y = 1.0 - f.y;
-    vec4 tx = texture(uAtlas, (t + f) * cell);
+    // the slope of the unwrapped UV picks the picture's size (no dark lines where a tile repeats), kept half a pixel inside the tile
+    vec2 gx = dFdx(vUv) * cell, gy = dFdy(vUv) * cell; gx.y = -gx.y; gy.y = -gy.y; float lod = clamp(log2(max(max(length(gx), length(gy)) * ts.x, 1.0)), 0.0, 6.0); float hp = min(0.5 * exp2(ceil(lod)) / tw, 0.25); f = clamp(f, vec2(hp), vec2(1.0 - hp));
+    vec4 tx = textureGrad(uAtlas, (t + f) * cell, gx, gy);
     if((vFlags & 16) != 0){ gCover = clamp((tx.a - 0.5) / max(fwidth(tx.a), 1e-4) + 0.5, 0.0, 1.0); if(gCover <= (uA2C == 1 ? 0.01 : 0.5)) discard; if(uA2C == 0) gCover = 1.0; }
+    // flag 32 (BLOCK I's grass): the colour is the biome's tint (x2.5) and only the green pixels take it, like the original
+    if((vFlags & 32) != 0){ vec3 tint = vCol.rgb * 2.5; float gm = smoothstep(0.02, 0.1, tx.g - max(tx.r, tx.b)); tx.rgb = mix(tx.rgb, clamp(tx.rgb * tint, 0.0, 1.0), gm); base = vec3(1.0); }
     base *= toLin(tx.rgb); }
   return base; }
 )";
