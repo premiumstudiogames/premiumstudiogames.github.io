@@ -11,7 +11,9 @@ layout(set = 0, binding = 0) uniform Frame {
   mat4 prevViewProj;  // the last frame's (no jitter): reprojection
   mat4 viewProjNJ;    // this frame's without jitter
   vec4 rt;            // x GI rays, y sun angle (radians), z god rays strength, w resolution x
-  vec4 rt2;           // x resolution y, y history reset, z,w jitter (pixels)
+  vec4 rt2;           // x resolution y, y history reset, z jitter, w debug view
+  vec4 rt3;           // x the fog's start, y its end (the view's edge hides in it), z 1 = the camera is under water, w the water's level (m)
+  vec4 rip[8];        // rings on the water: x, z, when (s), how strong
 } F;
 vec3 toLin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 // the sky's light in a direction (the sky pass, misses of rays, reflections); disc = include the sun's disc
@@ -26,14 +28,47 @@ float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); 
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p){ float s = 0.0, a = 0.5; for(int i = 0; i < 5; i++){ s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
-// the sky with its clouds (a layer high above, moving slowly; lit by the sun, thinner near the horizon)
+// the clouds: a real layer 900 m up (each ray meets it at its true place: no stretching toward the horizon), drifting with the wind
+const float CLOUD_H = 900.0;
+float cloudDensity(vec2 p, float detail){
+  vec2 w = p / 1500.0 + vec2(F.camPos.w * 0.0025, F.camPos.w * 0.0009);
+  vec2 q = vec2(fbm(w * 0.5), fbm(w * 0.5 + 5.2));   // the wind folds the shapes (domain warping)
+  float n = fbm(w + q * 1.1); if(detail > 0.5) n += (fbm(w * 3.7 + q * 2.0) - 0.5) * 0.28;   // billowy edges
+  float cov = clamp(F.misc.z, 0.0, 1.0); return smoothstep(0.56 - cov * 0.36, 0.72 - cov * 0.26, n); }
+float cloudShadowAt(vec3 P){   // how much the clouds cover the sun over a point (their shadows move over the land)
+  if(F.misc.z <= 0.0) return 1.0; vec3 L = normalize(F.sunDir.xyz); if(L.y <= 0.02) return 1.0;
+  vec2 c = P.xz + L.xz / L.y * (CLOUD_H - P.y); return 1.0 - cloudDensity(c, 0.0) * 0.72; }
 vec3 skyFull(vec3 d, bool disc){
-  vec3 col = skyRadiance(d, disc); float h = d.y; vec3 L = normalize(F.sunDir.xyz); float mu = max(dot(d, L), 0.0);
-  if(F.misc.z > 0.0 && h > 0.0){
-    vec2 cp = d.xz / (h + 0.06) * 1.6 + F.camPos.xz * 0.0012 + vec2(F.camPos.w * 0.006, F.camPos.w * 0.002);
-    float n = fbm(cp), cov = smoothstep(0.62 - F.misc.z * 0.5, 0.95 - F.misc.z * 0.4, n);
-    float lit = clamp(0.55 + (fbm(cp + L.xz * 0.12) - n) * -2.5, 0.25, 1.0);
-    vec3 cc = mix(F.horizon.rgb * 0.62, vec3(1.0) * (0.9 + F.sunColor.rgb * 0.25), lit) + F.sunColor.rgb * pow(mu, 8.0) * 0.4;
-    col = mix(col, cc, cov * smoothstep(0.0, 0.18, h) * 0.95); }
+  vec3 col = skyRadiance(d, disc); vec3 L = normalize(F.sunDir.xyz); float mu = max(dot(d, L), 0.0);
+  if(F.misc.z > 0.0 && d.y > 0.0){
+    float t = (CLOUD_H - F.camPos.y) / max(d.y, 1e-4); vec2 p = F.camPos.xz + d.xz * t;
+    float dens = cloudDensity(p, 1.0);
+    float toSun = cloudDensity(p + L.xz * 180.0, 0.0);   // thicker toward the sun = a darker underside
+    vec3 lit = F.sunColor.rgb * F.sunColor.w * 0.55 * (1.15 - toSun * 0.75) + F.skyColor.rgb * 0.9;   // bright tops, greyer bellies where it is thick toward the sun
+    vec3 cc = lit + F.sunColor.rgb * pow(mu, 10.0) * 0.8 * (1.0 - dens * 0.6);   // silver lining near the sun
+    float far = exp(-t / 38000.0) * smoothstep(0.0, 0.06, d.y);   // far away they thin into the haze
+    col = mix(col, cc, dens * far * 0.97); }
   return col; }
 vec3 rayDir(vec2 uv){ vec4 w = F.invViewProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0); return normalize(w.xyz / w.w - F.camPos.xyz); }
+// the water's surface: rolling waves (several directions and sizes), fine ripples, and rings where something moved in it
+float waveH(vec2 p, float t){
+  float h = 0.0;
+  h += sin(dot(p, vec2(0.80, 0.60)) * 0.9 + t * 1.30) * 0.050;
+  h += sin(dot(p, vec2(-0.45, 0.89)) * 1.6 + t * 1.75) * 0.028;
+  h += sin(dot(p, vec2(0.97, -0.24)) * 2.9 + t * 2.40) * 0.014;
+  h += sin(dot(p, vec2(-0.71, -0.70)) * 5.3 + t * 3.30) * 0.007;
+  h += (vnoise(p * 3.1 + vec2(t * 0.9, t * 0.4)) - 0.5) * 0.012 + (vnoise(p * 7.7 - vec2(t * 1.3, t * 0.7)) - 0.5) * 0.005;
+  for(int i = 0; i < 8; i++){ vec4 r = F.rip[i]; if(r.w <= 0.0) continue; float age = t - r.z; if(age < 0.0 || age > 4.0) continue;
+    float d = length(p - r.xy), front = age * 1.35; float env = exp(-abs(d - front) * 3.5) * exp(-age * 1.1) * r.w / (1.0 + d * 1.5);
+    h += sin((d - front) * 16.0) * 0.035 * env; }
+  return h; }
+vec3 waterNormal(vec2 p, float t){ float e = 0.03; float h = waveH(p, t);
+  return normalize(vec3(-(waveH(p + vec2(e, 0), t) - h) / e, 1.0, -(waveH(p + vec2(0, e), t) - h) / e)); }
+// light under water: the bright moving net the waves make on the floor (caustics)
+float caustics(vec2 p, float t){ float c = 0.0; vec2 q = p * 1.6;
+  for(int i = 0; i < 3; i++){ vec2 g = q + vec2(sin(q.y * 1.3 + t * 0.8), cos(q.x * 1.1 - t * 0.7)) * 0.6; c += pow(abs(sin(g.x) * sin(g.y)), 0.25); q = q * 1.7 + vec2(1.3, 2.1); }
+  return pow(clamp(1.0 - c / 3.0, 0.0, 1.0), 3.0) * 3.0; }
+// the edge of the view hides in the sky's own colour (the far land melts into it)
+float edgeFog(float d){ return F.rt3.y > 0.0 ? smoothstep(F.rt3.x, F.rt3.y, d) : 0.0; }
+const vec3 WATER_ABS = vec3(0.42, 0.11, 0.075);   // how fast water swallows red, green, blue (per m)
+vec3 underFogColor(){ return vec3(0.02, 0.12, 0.16) * (F.skyColor.rgb * 1.5 + F.sunColor.rgb * F.sunColor.w * 0.25); }

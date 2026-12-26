@@ -105,7 +105,7 @@ uniform int uNumLights; uniform int uLType[8]; uniform vec3 uLPos[8], uLDir[8], 
 uniform vec3 uLRight[8]; uniform vec2 uLSize[8];   // rect lights: their width direction, half width / height
 #endif
 uniform int uHasSun; uniform vec3 uSunDir, uSunColor; uniform float uSunInt; uniform sampler2DShadow uShadow;
-uniform float uFogFall, uFogBase, uFogSun;   // exponential height fog: how fast it thins with height (0 even), from where; the sun's glow in it
+uniform float uFogFall, uFogBase, uFogSun; uniform vec2 uFogEdge;   // exponential height fog: how fast it thins with height (0 even), from where; the sun's glow in it
 // shadows of point and spot lights (like Unreal's): their depth in an atlas of 4 x 2 tiles; a spot light one tile, a point light six
 // (one for each side of a cube round it); uLSh: a light's first tile (-1 none)
 uniform int uLSh[8]; uniform mat4 uLShM[8];
@@ -319,6 +319,7 @@ vec3 finish(vec3 col, vec3 P){
       float dy = P.y - uCam.y, k = uFogFall; float fr = abs(k * dy) > 1e-3 ? (1.0 - exp(-k * dy)) / (k * dy) : 1.0;
       f = 1.0 - exp(-uFogDensity * d * fr * exp(-k * (uCam.y - uFogBase))); }
     else f = 1.0 - exp(-pow(uFogDensity*d,2.0));
+    if(uFogEdge.y > 0.0) f = max(f, smoothstep(uFogEdge.x, uFogEdge.y, d));   // the view's end hides in the fog
     vec3 fc = uFogLin; if(uFogSun > 0.0 && uHasSun == 1){ float g = pow(max(dot(normalize(P - uCam), normalize(-uSunDir)), 0.0), 8.0); fc += uSunColor * uSunInt * g * uFogSun * 0.25; }
     col = mix(col, fc, clamp(f,0.0,1.0)); }
   return col; }
@@ -1580,7 +1581,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
       { bool cl = f.world.clouds > 0 && quality.clouds && f.viewMode == VM_Lit && !giCapturing_; glUniform1f(U(p, "uClouds"), cl ? f.world.clouds : 0.f);
         glUniform1f(U(p, "uCloudH"), f.world.cloudHeight); glUniform1f(U(p, "uCloudT"), f.world.cloudThickness); glUniform1f(U(p, "uCloudShadow"), f.world.cloudShadows);
         glUniform2f(U(p, "uCloudOff"), f.time * f.world.cloudSpeed, f.time * f.world.cloudSpeed * 0.35f);
-        glUniform1f(U(p, "uFogFall"), f.world.fogHeightFalloff); glUniform1f(U(p, "uFogBase"), f.world.fogBase); glUniform1f(U(p, "uFogSun"), f.world.fogSunScatter); }
+        glUniform1f(U(p, "uFogFall"), f.world.fogHeightFalloff); glUniform1f(U(p, "uFogBase"), f.world.fogBase); glUniform1f(U(p, "uFogSun"), f.world.fogSunScatter); glUniform2f(U(p, "uFogEdge"), f.world.fogEdgeStart, f.world.fogEdgeEnd); }
       glUniform1i(U(p, "uGIPos"), 14); glUniform1i(U(p, "uGINeg"), 15); bool gi = giOn_ && giTex_[0] && f.viewMode == VM_Lit && !firstBounce; glUniform1i(U(p, "uGI"), gi ? 1 : 0);
       if (gi) { V3(p, "uGIMin", giMin_); V3(p, "uGIMax", giMax_); V3(p, "uGIN", glm::vec3(giN_)); glUniform1f(U(p, "uGIInt"), f.world.giIntensity);
         glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_3D, giTex_[0]); glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_3D, giTex_[1]); glActiveTexture(GL_TEXTURE0); }

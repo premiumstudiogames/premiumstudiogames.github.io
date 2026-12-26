@@ -2,19 +2,27 @@
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
 #include "cs_common.glsl"
-// the denoiser (edge-avoiding a-trous): neighbours on the same surface are averaged, wider each pass; edges and corners stay sharp
+// the denoiser (edge-avoiding a-trous): neighbours on the same surface are averaged, wider each pass; edges, corners and the blocks' relief stay sharp.
+// Reflections are smoothed only as far as the surface is rough (a mirror stays a mirror).
 layout(push_constant) uniform PC { int step, src, dst, shadow; } pc;
 const float K[5] = float[](1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
+float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void main(){
   ivec2 px = ivec2(gl_GlobalInvocationID.xy); if(!inside(px)) return;
-  vec4 c = imageLoad(uF[pc.src], px); vec4 P = imageLoad(gPos, px); if(P.w <= 0.0){ imageStore(uF[pc.dst], px, c); return; }
-  vec3 N = imageLoad(gNor, px).xyz; float len = imageLoad(meta, px).x;
-  float lc = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); float sl = 1.2 + 6.0 / len;   // young pixels (few frames) are blurred more
-  vec3 s = vec3(0.0); float sa = 0.0, ws = 0.0, wa = 0.0;
+  vec4 c = imageLoad(uF[pc.src], px), cs = imageLoad(uF[pc.src + 4], px); vec4 P = imageLoad(gPos, px);
+  if(P.w <= 0.0){ imageStore(uF[pc.dst], px, c); imageStore(uF[pc.dst + 4], px, cs); return; }
+  vec3 N = imageLoad(gNor, px).xyz; vec4 M = imageLoad(gMat, px); vec4 mt = imageLoad(meta, px); float Ny = M.w;
+  float lc = lum(c.rgb), ls = lum(cs.rgb); float sl = 1.2 + 6.0 / mt.x, sls = 1.0 + 4.0 / mt.z;
+  bool doS = float(pc.step) <= M.x * 16.0;
+  vec3 s = vec3(0.0), ss = vec3(0.0); float sa = 0.0, ws = 0.0, wa = 0.0, wss = 0.0;
   for(int dy = -2; dy <= 2; dy++) for(int dx = -2; dx <= 2; dx++){
     ivec2 q = px + ivec2(dx, dy) * pc.step; if(!inside(q)) continue; vec4 qp = imageLoad(gPos, q); if(qp.w <= 0.0) continue;
-    vec3 qn = imageLoad(gNor, q).xyz; vec4 qc = imageLoad(uF[pc.src], q);
-    float w = K[dx + 2] * K[dy + 2] * pow(max(dot(N, qn), 0.0), 48.0) * exp(-abs(dot(N, qp.xyz - P.xyz)) / (0.02 + 0.004 * P.w));
-    float wl = exp(-abs(dot(qc.rgb, vec3(0.2126, 0.7152, 0.0722)) - lc) / (sl * (lc + 0.05)));
-    s += qc.rgb * w * wl; ws += w * wl; sa += qc.a * w; wa += w; }
-  imageStore(uF[pc.dst], px, vec4(ws > 0.0 ? s / ws : c.rgb, (pc.shadow == 1 && wa > 0.0) ? sa / wa : c.a)); }
+    vec4 qm = imageLoad(gMat, q); vec3 qn = imageLoad(gNor, q).xyz; vec4 qc = imageLoad(uF[pc.src], q);
+    // the same face: the planes (from the faces' own normals: the relief does not break it up) and the normals
+    float plane = exp(-abs(dot(N, qp.xyz - P.xyz)) / (0.02 + 0.004 * P.w));
+    float w = K[dx + 2] * K[dy + 2] * plane * pow(max(dot(N, qn), 0.0), 12.0) * (abs(qm.w - Ny) < 0.3 ? 1.0 : 0.05);
+    float wl = exp(-abs(lum(qc.rgb) - lc) / (sl * (lc + 0.05)));
+    s += qc.rgb * w * wl; ws += w * wl; sa += qc.a * w; wa += w;
+    if(doS){ vec4 qs = imageLoad(uF[pc.src + 4], q); float w2 = w * pow(max(dot(N, qn), 0.0), 64.0) * exp(-abs(qm.x - M.x) * 8.0) * exp(-abs(lum(qs.rgb) - ls) / (sls * (ls + 0.05))); ss += qs.rgb * w2; wss += w2; } }
+  imageStore(uF[pc.dst], px, vec4(ws > 0.0 ? s / ws : c.rgb, (pc.shadow == 1 && wa > 0.0) ? sa / wa : c.a));
+  imageStore(uF[pc.dst + 4], px, vec4(doS && wss > 0.0 ? ss / wss : cs.rgb, cs.a)); }

@@ -132,6 +132,7 @@ struct WorldSettings {
   // the exponential fog thins with height like Unreal's Exponential Height Fog (0 = even everywhere), from fogBase up; looking
   // towards the sun it glows in the sun's colour (Directional Inscattering, 0 .. 1)
   float fogHeightFalloff = 0, fogBase = 0, fogSunScatter = 0;
+  float fogEdgeStart = 0, fogEdgeEnd = 0;   // the end of what can be seen (a game's view distance): the fog thickens to full between these (m), so the world's edge never shows (0 = off)
   float shadowSoftness = 1;   // how big the sun looks to the shadows: wider soft edges the farther a shadow falls (0 sharp)
   bool ssr = false; float ssrIntensity = 1, ssrMaxRoughness = 0.6f;   // screen space reflections (like Unreal): floors, water, metal mirror what is on screen
   float ssgi = 0;   // screen space global illumination: light bounced from what is on screen, moving things too (0 = off, 1 = full)
