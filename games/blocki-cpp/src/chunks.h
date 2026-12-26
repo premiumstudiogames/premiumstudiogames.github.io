@@ -28,7 +28,7 @@ static_assert(sizeof(VVert) == 32, "VVert layout");
 struct GpuPart { unsigned vao = 0, vbo = 0, ibo = 0; int count = 0; glm::vec3 mn{0}, mx{0}; void free(); };
 struct CpuPart { std::vector<VVert> v; std::vector<uint32_t> i; glm::vec3 mn{1e9f}, mx{-1e9f}; };
 
-struct Block { int x, y, z, s, sy, m, k, r; bool p; };
+struct Block { int x, y, z, s, sy, m, k, r; bool p; bool hid = false; };   // hid: being broken (play.cpp draws its pieces instead)
 
 struct Chunk {
   int cx = 0, cz = 0, x0 = 0, z0 = 0;
@@ -64,6 +64,7 @@ class Chunks {
   World& world() { return main_; }
   bool breakAt(int x, int y, int z);                 // removes the block (or the 1 m cell) at this cell
   bool place(int x, int y, int z, int s, int m);     // a block of s cells, corner at this cell (inside the band)
+  void setHidden(int x, int y, int z, bool on);      // the block at this cell stops / starts being drawn by its chunk
 
  private:
   WorldCfg cfg_; World main_;
