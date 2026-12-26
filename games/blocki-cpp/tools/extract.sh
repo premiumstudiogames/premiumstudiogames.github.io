@@ -11,6 +11,7 @@ import json, base64, sys
 d = json.load(open(sys.argv[1] + '/data/localStorage.json', encoding='utf8')); o = 'games/blocki-cpp/'
 open(o + 'reference/world-worker.js', 'w', encoding='utf8').write(d['bfx_wk'])
 open(o + 'data/mats.json', 'w', encoding='utf8').write(d['bfx_mats']); open(o + 'data/tavg.json', 'w').write(d['bfx_tavg']); open(o + 'data/const.json', 'w').write(d['bfx_const'])
+open(o + 'data/cm.png', 'wb').write(base64.b64decode(d['bfx_cm'].split(',', 1)[1])); open(o + 'data/ores.json', 'w').write(d['bfx_ores'])
 open(o + 'data/atlas.png', 'wb').write(base64.b64decode(d['bfx_atlas'].split(',', 1)[1]))
 PY
 echo done

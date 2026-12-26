@@ -1,0 +1,9 @@
+until ok: window.__bfTest (frame 1)
+js localStorage.setItem('bfx_wk', __bfTest.ev("wkSource()")); 'ok' => ok
+js localStorage.setItem('bfx_mats', __bfTest.ev("JSON.stringify(MATS)")); 'ok' => ok
+js localStorage.setItem('bfx_tavg', __bfTest.ev("JSON.stringify(TAVG)")); 'ok' => ok
+js localStorage.setItem('bfx_atlas', __bfTest.ev("atlasCv.toDataURL('image/png')")) => ok
+js localStorage.setItem('bfx_const', __bfTest.ev("JSON.stringify({C,HC,CS,WATER,AC, => ok
+js localStorage.setItem('bfx_cm', __bfTest.ev("(cmEnsure(), CMS.cv.toDataURL('image => ok
+js localStorage.setItem('bfx_ores', __bfTest.ev("JSON.stringify(oreRows())")); 'ok' => ok
+quit
