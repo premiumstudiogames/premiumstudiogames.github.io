@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.15";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.16";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -115,6 +115,7 @@ function frame() {
     <div class="views">${TABS.map(([id]) => `<section class="view" data-v="${id}" hidden></section>`).join('')}<section class="view push" id="push" hidden></section></div>
     <nav class="dock">${TABS.map(([id, ic, en, ar]) => `<button type="button" data-tab="${id}">${ic}<span>${T(en, ar)}</span><span class="nb" hidden></span></button>`).join('')}</nav>`;
   $('#bell').onclick = () => { comTab = 'requests'; go('#community'); };
+  requestAnimationFrame(() => { const tp = $('.top'); if (tp) document.documentElement.style.setProperty('--topH', tp.offsetHeight + 'px'); themeApply(); });
   $$('.dock button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab && !route.push) { const v = $(`.view[data-v="${tab}"]`); v.scrollTo({ top: 0, behavior: 'smooth' }); } go('#' + b.dataset.tab); });
 }
 // a page comes in like on the PC store (pgIn): restart the animation each time
@@ -229,7 +230,7 @@ function drawStore(v) {
   const sq = $('#sq', v); sq.oninput = () => { store.q = sq.value; clearTimeout(drawStore.t); drawStore.t = setTimeout(() => { const pos = sq.selectionStart; drawStore(v); const n = $('#sq', v); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }, 250); };
   $$('[data-chip]', v).forEach(b => b.onclick = () => { store.chip = b.dataset.chip; store.soonN = 16; drawStore(v); });
   const sm = $('#smore', v); if (sm) sm.onclick = () => { store.soonN += 16; drawStore(v); };
-  heroDraw(false); fitRows(v); heroTimer();
+  heroDraw(false); fitRows(v); heroTimer(); snowOnSearch();
   const h = $('#hero', v); if (h) { let x0 = null, y0 = 0;   // a swipe changes the feature, like the PC's arrows
     h.ontouchstart = e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; };
     h.ontouchend = e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
@@ -359,6 +360,7 @@ async function cmd(dev, c, msg) { try { await push(ref(db, `devices/${user.uid}/
    them in (kept on this phone, per account); a new game takes the first empty square. Hold a game a moment, then drag it to
    any square: onto an empty one it moves, onto a game they swap. Tapping a game opens its page (install / play on your PC). */
 const SLOTS_MIN = 100;
+let LV = LS.get('pgm-libview', 'sq');   // the library's squares: 'sq' (2 across) or 'wide' (one square tall, two wide)
 let dragEnd = 0;
 const slotKey = () => 'pgm-libslots-' + (user && user.uid);
 function libSlots() {
@@ -386,9 +388,11 @@ function drawLibrary(v) {
   v.innerHTML = `<div class="ltop"><div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
     ${devs.length ? devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')
       : `<div class="note">${IC.pc}<span>افتح تطبيق Premium Games على الكمبيوتر وسجّل بنفس حسابك، ويطلع جهازك هنا. بعدها تحمّل وتشغّل ألعابك عليه من جوالك.</span></div>`}
-    <div class="h">${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div></div>
-    <div class="grid lgrid">${cells}</div><div class="tail"><div class="foot">${T('HOLD A GAME, THEN DRAG IT TO ANY SQUARE', 'اضغط مطولًا على لعبة واسحبها لأي خانة')}</div></div>`;
+    <div class="h">${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div>
+    <div class="seg lview"><button type="button" data-lv="sq" class="${LV === 'sq' ? 'on' : ''}">${T('SQUARES', 'مربعات')}</button><button type="button" data-lv="wide" class="${LV === 'wide' ? 'on' : ''}">${T('WIDE', 'عريضة')}</button></div></div>
+    <div class="grid lgrid${LV === 'wide' ? ' wide' : ''}">${cells}</div><div class="tail"><div class="foot">${T('HOLD A GAME, THEN DRAG IT TO ANY SQUARE', 'اضغط مطولًا على لعبة واسحبها لأي خانة')}</div></div>`;
   fitRows(v); v.scrollTop = keepY;
+  $$('[data-lv]', v).forEach(b => b.onclick = () => { if (LV === b.dataset.lv) return; LV = b.dataset.lv; LS.set('pgm-libview', LV); drawLibrary(v); });
 }
 function libDrag(v) {
   if (v.__dragOn) return; v.__dragOn = true; let timer = 0, D = null, sx = 0, sy = 0, auto = 0, lastY = 0;
@@ -465,7 +469,7 @@ async function qrFound(text) {
 }
 
 /* ---------------- sheets ---------------- */
-function sheet(html, buttons) {
+function sheet(html, buttons, picks) {
   return new Promise(res => {
     const veil = document.createElement('div'), sh = document.createElement('div'); veil.className = 'veil'; sh.className = 'sheet';
     sh.innerHTML = `<div class="grab"></div>${html}<div class="acts">${buttons.map(([t, c], i) => `<button class="btn full ${c}" type="button" data-i="${i}">${t}</button>`).join('')}</div>`;
@@ -473,6 +477,7 @@ function sheet(html, buttons) {
     const done = val => { veil.classList.remove('on'); sh.classList.remove('on'); setTimeout(() => { veil.remove(); sh.remove(); }, 280); res(val); };
     veil.onclick = () => done(buttons.length > 1 ? buttons[buttons.length - 1][2] : buttons[0][2]);
     $$('[data-i]', sh).forEach(b => b.onclick = () => done(buttons[+b.dataset.i][2]));
+    if (picks) $$('.pickb', sh).forEach(b => b.onclick = () => done(b.dataset.v));
   });
 }
 
@@ -571,6 +576,67 @@ function drawMsgs() {
 function markRead() { if (!chat.k || !chat.msgs.length) return; const t = Math.max(...chat.msgs.map(m => tsMs(m.at) || 0)); const before = readMap()[chat.k] || 0; setRead(chat.k, t || Date.now()); drawBadges();
   if (t > before) setDoc(stateDoc(chat.k), { read: serverTimestamp() }, { merge: true }).catch(() => {}); }
 
+/* ---------------- themes: the PC store's seasonal looks (same setting, pg-theme) ----------------
+   AUTO picks Eid on the days of Eid al-Fitr / al-Adha (Umm al-Qura) and Winter from 15 Dec to 5 Jan, like the PC. Winter: lights
+   under the top bar, snow falling, red for what's chosen, and snow lying on the search box with flakes settling on it. */
+let THEME = LS.get('pg-theme', 'auto');
+const THEMES = [['auto', 'AUTO', 'تلقائي', 'حسب المناسبة'], ['none', 'NONE', 'بدون', 'الشكل العادي'], ['xmas', 'WINTER', 'الشتاء', 'ثلج وأضواء'], ['eid', 'EID', 'العيد', 'فوانيس وهلال'], ['color', 'COLOR PARTY', 'حفلة الألوان', 'ألوان نيون']];
+function themeNow() {
+  if (THEME !== 'auto') return THEME === 'none' ? '' : THEME;
+  const d = new Date(), m = d.getMonth() + 1, day = d.getDate();
+  try { const p = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric', day: 'numeric' }).formatToParts(d), hm = +p.find(x => x.type === 'month').value, hd = +p.find(x => x.type === 'day').value;
+    if ((hm === 10 && hd <= 3) || (hm === 12 && hd >= 9 && hd <= 13)) return 'eid'; } catch (e) {}
+  if ((m === 12 && day >= 15) || (m === 1 && day <= 5)) return 'xmas';
+  return '';
+}
+const seeded = n => { let x = n || 7; return () => (x = (x * 16807) % 2147483647) / 2147483647; };
+const rnd = (a, b, R) => a + (b - a) * R();
+const SV = {
+  lantern: (w = 22) => `<svg class="lan" viewBox="0 0 40 120" width="${w}" height="${w * 3}"><line x1="20" y1="0" x2="20" y2="34" stroke="#c9a04a" stroke-width="1.6"/><path d="M12 34h16l-3 8H15z" fill="#d8b25a"/><defs><radialGradient id="mlg${w}"><stop offset="0" stop-color="#fff3c4"/><stop offset=".55" stop-color="#f6c75a"/><stop offset="1" stop-color="#9a6a1c"/></radialGradient></defs><path d="M14 42h12l7 14v24l-7 12H14l-7-12V56z" fill="url(#mlg${w})" stroke="#d8b25a" stroke-width="2"/><path d="M14 42v50M26 42v50M7 56h26M7 80h26" stroke="#8a5f1a" stroke-width="1.4" opacity=".7"/><path d="M14 92h12l-2 6h-8z" fill="#d8b25a"/><path d="M20 98v10" stroke="#d8b25a" stroke-width="2"/><circle cx="20" cy="110" r="3" fill="#d8b25a"/></svg>`,
+  crescent: (sz = 22, c = '#e9c46a') => `<svg viewBox="0 0 40 40" width="${sz}" height="${sz}"><path d="M26 4a16 16 0 1 0 10 28A13 13 0 1 1 26 4z" fill="${c}"/></svg>`,
+  star: (sz = 12, c = '#e9c46a') => `<svg viewBox="0 0 20 20" width="${sz}" height="${sz}"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="${c}"/></svg>`,
+  holly: (sz = 44) => `<svg viewBox="0 0 70 50" width="${sz}" height="${sz * 50 / 70}"><path d="M35 26C24 10 8 12 2 18c8 0 10 6 6 10 6-2 12 4 8 8 8-4 16-2 19-10z" fill="#1f6b33" stroke="#0f3f1d" stroke-width="1.2"/><path d="M35 26c11-16 27-14 33-8-8 0-10 6-6 10-6-2-12 4-8 8-8-4-16-2-19-10z" fill="#24803c" stroke="#0f3f1d" stroke-width="1.2"/><circle cx="31" cy="27" r="5" fill="#d42a2a"/><circle cx="39" cy="28" r="5" fill="#e23434"/><circle cx="35" cy="21" r="5" fill="#c92323"/></svg>`,
+  lights: (w, n, seed) => { const R = seeded(seed); let b = '', path = 'M0 6'; const cols = ['#ff3b3b', '#3bd16f', '#ffd23b', '#3b9bff', '#ff8a3b'];
+    for (let i = 0; i < n; i++) { const x0 = i * w / n, x1 = (i + 1) * w / n; path += ` Q${(x0 + x1) / 2} 22 ${x1} 6`; const bx = (x0 + x1) / 2, by = 14 + R() * 2, c = cols[i % cols.length];
+      b += `<g transform="translate(${bx} ${by})"><rect x="-2.5" y="-3" width="5" height="4" fill="#2a3a2a"/><ellipse class="bulb" style="animation-delay:${(i % 5) * .35}s" cx="0" cy="6" rx="4" ry="6" fill="${c}"/><ellipse cx="0" cy="6" rx="9" ry="11" fill="${c}" opacity=".22"/></g>`; }
+    return `<svg class="lights" viewBox="0 0 ${w} 34" width="100%" height="30" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="#2b3b2b" stroke-width="2"/>${b}</svg>`; },
+  splash: (sz, seed, cols) => { const R = seeded(seed), c = cols[Math.floor(R() * cols.length)]; let d = ''; const n = 14;
+    for (let i = 0; i <= n; i++) { const a = i / n * 6.283, r = 30 + R() * 16 + (i % 3 === 0 ? 12 : 0); d += (i ? 'L' : 'M') + (50 + Math.cos(a) * r).toFixed(1) + ' ' + (50 + Math.sin(a) * r).toFixed(1); }
+    let dots = ''; for (let i = 0; i < 9; i++) { const a = R() * 6.283, r = 50 + R() * 28; dots += `<circle cx="${(50 + Math.cos(a) * r).toFixed(1)}" cy="${(50 + Math.sin(a) * r).toFixed(1)}" r="${(1.5 + R() * 4).toFixed(1)}" fill="${c}"/>`; }
+    return `<svg viewBox="-30 -30 160 160" width="${sz}" height="${sz}"><path d="${d}Z" fill="${c}" opacity=".9"/>${dots}</svg>`; },
+  // snow lying on the search box: a soft white lip along its top with a few lumps, glinting now and then
+  snowcap: () => { const R = seeded(41); let d = 'M0 14 '; for (let x = 0; x <= 100; x += 5) d += `L${x} ${(6 + R() * 5 + (x % 25 === 0 ? -3 : 0)).toFixed(1)} `; d += 'L100 14 Z';
+    return `<svg class="snowcap" viewBox="0 0 100 16" preserveAspectRatio="none"><defs><linearGradient id="scg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe3f5"/></linearGradient></defs><path d="${d}" fill="url(#scg)"/></svg>`; } };
+function themeApply() {
+  const t = themeNow(), h = document.documentElement; for (const k of ['xmas', 'eid', 'color']) h.classList.toggle('th-' + k, k === t);
+  const hub = $('.top .hub'); if (hub) hub.innerHTML = t ? `<span>${t === 'xmas' ? 'WINTER' : t === 'eid' ? 'EID' : 'COLOR PARTY'}</span><span>EDITION</span>` : '<span>MOBILE</span><span>COMPANION</span>';
+  let dc = $('#deco'); if (!t) { if (dc) dc.remove(); } else { if (!dc) { dc = document.createElement('div'); dc.id = 'deco'; document.body.appendChild(dc); } dc.className = 'deco-' + t; dc.innerHTML = themeDeco(t); }
+  snowOnSearch();
+}
+function themeDeco(t) {
+  const R = seeded(t.length * 31), W = innerWidth, H = innerHeight;
+  if (t === 'xmas') { let h = `<div class="lightsbar">${SV.lights(Math.max(360, W), Math.round(W / 46), 8)}</div>`;
+    for (let i = 0; i < 46; i++) h += `<i class="sn" style="left:${rnd(0, W, R).toFixed(0)}px;animation-duration:${rnd(9, 20, R).toFixed(1)}s;animation-delay:-${rnd(0, 20, R).toFixed(1)}s;width:${rnd(2, 4.5, R).toFixed(1)}px;height:${rnd(2, 4.5, R).toFixed(1)}px;opacity:${rnd(.3, .8, R).toFixed(2)}"></i>`;
+    return h; }
+  if (t === 'eid') { let h = `<i class="d" style="left:12px;top:calc(var(--topH,60px) - 4px)">${SV.lantern(18)}</i><i class="d" style="right:14px;top:calc(var(--topH,60px) - 4px)">${SV.lantern(16)}</i>`;
+    for (let i = 0; i < 18; i++) h += `<i class="cf" style="left:${rnd(10, W - 10, R).toFixed(0)}px;top:${rnd(H * .15, H - 90, R).toFixed(0)}px;background:${R() < .5 ? '#e9c46a' : '#2fb36a'};transform:rotate(${rnd(0, 180, R).toFixed(0)}deg);animation-delay:${rnd(0, 6, R).toFixed(1)}s"></i>`;
+    for (let i = 0; i < 8; i++) h += `<i class="d tw" style="left:${rnd(10, W - 10, R).toFixed(0)}px;top:${rnd(80, H * .45, R).toFixed(0)}px;animation-delay:${rnd(0, 3, R).toFixed(1)}s">${SV.star(rnd(7, 12, R))}</i>`;
+    return h; }
+  const cols = ['#ff2d95', '#18d6ff', '#ffe600', '#7cff3a', '#a64dff', '#ff7a18']; let h = '';
+  for (const [x, y, sz, sd] of [[W - 30, 120, 140, 2], [20, H * .42, 90, 5], [W - 10, H * .7, 120, 11], [30, H - 110, 110, 13]]) h += `<i class="d spl" style="left:${(x - sz / 2).toFixed(0)}px;top:${(y - sz / 2).toFixed(0)}px">${SV.splash(sz, sd, cols)}</i>`;
+  return h;
+}
+// winter: snow lying on the search box, with a few flakes coming down and settling on it
+function snowOnSearch() { const s = $('.view[data-v="store"] > .search'); if (!s) return; const on = themeNow() === 'xmas'; let cap = s.querySelector('.snowbox');
+  if (!on) { if (cap) cap.remove(); return; } if (cap) return; cap = document.createElement('span'); cap.className = 'snowbox'; const R = seeded(77);
+  cap.innerHTML = SV.snowcap() + Array.from({ length: 9 }, () => `<i class="land" style="left:${rnd(4, 96, R).toFixed(0)}%;animation-delay:-${rnd(0, 7, R).toFixed(1)}s;animation-duration:${rnd(5, 8, R).toFixed(1)}s"></i>`).join('') + '<i class="glint"></i>';
+  s.appendChild(cap); }
+addEventListener('resize', () => { const t = themeNow(); const dc = $('#deco'); if (t && dc) dc.innerHTML = themeDeco(t); });
+setInterval(() => { if (THEME === 'auto') themeApply(); }, 3600000);
+function pick(title, items, cur) {   // a list to choose from (language, theme), on a sheet
+  return sheet(`<h3>${title}</h3><div class="picks">${items.map(([v, en, ar, sub]) => `<button type="button" class="opt pickb${v === cur ? ' on' : ''}" data-v="${v}"><span><b>${T(en, ar)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${v === cur ? IC.ok : ''}</button>`).join('')}</div>`, [[T('CLOSE', 'إغلاق'), '', null]], true);
+}
+
 /* ---------------- settings ---------------- */
 let installEvt = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (tab === 'settings') drawTab('settings'); });
 const standalone = () => window.Capacitor || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -580,7 +646,9 @@ function drawSettings(v) {
   v.innerHTML = `<div class="h">${T('ACCOUNT DETAILS', 'تفاصيل الحساب')}</div>
     <div class="me notch"><span class="av lg">${esc(((PROFILE.username || PROFILE.name || user.email || '?')[0]).toUpperCase())}</span><div class="mi"><b>${esc(PROFILE.name || PROFILE.username || user.email.split('@')[0])}</b><small>${esc(who)}${PROFILE.pid ? ' · PID ' + esc(PROFILE.pid) : ''}</small></div></div>
     <div class="row"><span>الإيميل</span><b>${esc(user.email || '')}</b></div>
-    <div class="h">${T('LANGUAGE', 'اللغة')}</div><div class="seg"><button type="button" data-lang="en" class="${LANG === 'en' ? 'on' : ''}">ENGLISH</button><button type="button" data-lang="ar" class="${LANG === 'ar' ? 'on' : ''}">العربية</button></div>
+    <div class="h">${T('APPEARANCE', 'المظهر')}</div>
+    <button type="button" class="opt setb" id="sLang">${IC.info}<span><b>${T('LANGUAGE', 'اللغة')}</b><small>${LANG === 'ar' ? 'العربية' : 'English'}</small></span><i class="car">▾</i></button>
+    <button type="button" class="opt setb" id="sTheme">${IC.set}<span><b>${T('THEME', 'الثيم')}</b><small>${(() => { const x = THEMES.find(t => t[0] === THEME) || THEMES[0]; return T(x[1], x[2]) + (THEME === 'auto' && themeNow() ? ' · ' + T((THEMES.find(t => t[0] === themeNow()) || [])[1] || '', (THEMES.find(t => t[0] === themeNow()) || [])[2] || '') : ''); })()}</small></span><i class="car">▾</i></button>
     <div class="h">${T('MY DEVICES', 'أجهزتي')}</div>
     ${Object.values(DEVS).length ? Object.values(DEVS).map(d => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'متصل الآن' : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('') : `<div class="note">${IC.pc}<span>ما فيه أجهزة. حمّل تطبيق Premium Games على الكمبيوتر وسجّل بنفس الحساب.</span></div>`}
     ${!standalone() ? `<div class="h">${T('INSTALL THE APP', 'ثبّت التطبيق')}</div>
@@ -591,7 +659,9 @@ function drawSettings(v) {
     <div class="row"><span>المتجر على الكمبيوتر</span><b><a href="../" style="color:#fff">premiumstudiogames.github.io</a></b></div>
     <div style="margin-top:22px"><button class="btn r full" type="button" id="out">${T('SIGN OUT', 'تسجيل الخروج')}</button></div>
     <div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>`;
-  $$('[data-lang]', v).forEach(b => b.onclick = () => { LANG = b.dataset.lang; LS.set('pg-lang', LANG); frame(); const t = tab; tab = ''; setTab(t); drawBadges(); });
+  $('#sLang', v).onclick = async () => { const l = await pick(T('LANGUAGE', 'اللغة'), [['en', 'ENGLISH', 'English', 'English'], ['ar', 'العربية', 'العربية', 'Arabic']], LANG);
+    if (!l || l === LANG) return; LANG = l; LS.set('pg-lang', LANG); frame(); themeApply(); const t = tab; tab = ''; setTab(t); drawBadges(); };
+  $('#sTheme', v).onclick = async () => { const th = await pick(T('THEME', 'الثيم'), THEMES, THEME); if (!th || th === THEME) return; THEME = th; LS.set('pg-theme', THEME); themeApply(); drawSettings(v); };
   const ib = $('#inst', v); if (ib) ib.onclick = async () => { try { installEvt.prompt(); await installEvt.userChoice; } catch (e) {} installEvt = null; drawSettings(v); };
   $('#out', v).onclick = async () => { if (await sheet(`<h3>${T('SIGN OUT?', 'تسجيل الخروج؟')}</h3><p>بتطلع من حسابك على هذا الجوال.</p>`, [[T('SIGN OUT', 'تسجيل الخروج'), 'r', true], [T('CANCEL', 'إلغاء'), '', false]])) signOut(auth); };
 }
