@@ -1,0 +1,8 @@
+until window.__bfTest ~900
+js localStorage.setItem('bfx_wk', __bfTest.ev("wkSource()")); 'ok'
+js localStorage.setItem('bfx_mats', __bfTest.ev("JSON.stringify(MATS)")); 'ok'
+js localStorage.setItem('bfx_tavg', __bfTest.ev("JSON.stringify(TAVG)")); 'ok'
+js localStorage.setItem('bfx_atlas', __bfTest.ev("atlasCv.toDataURL('image/png')")); 'ok'
+js localStorage.setItem('bfx_const', __bfTest.ev("JSON.stringify({C,HC,CS,WATER,AC,TS,RS,SEAT,WHEEL,PROP,LIFT})")); 'ok'
+wait 30
+quit
