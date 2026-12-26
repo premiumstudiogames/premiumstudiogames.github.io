@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.01";
+const VERSION = "00.00.02";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -531,5 +531,22 @@ onAuthStateChanged(auth, u => {
 const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
 if (CapApp) CapApp.addListener('backButton', () => { const v = $('.veil.on'); if (v) { v.click(); return; }
   if (user && (route.push || tab !== 'store')) { if (route.push) history.back(); else go('#store'); } else CapApp.exitApp(); });
+/* updates by themselves: the app asks m/version.json (never from a cache) when it opens, when you come back to it and every
+   5 minutes; a newer version reloads it — at once when you come back to it, otherwise as soon as you're on a main page with
+   nothing open (no chat, no dialog), so nothing you're doing is lost. No removing and adding it again. */
+let updWant = false;
+async function updCheck(resume) {
+  try { const j = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null); if (!j || !j.version || j.version === VERSION) return;
+    const k = 'pgm-upd-' + j.version, last = +sessionStorage.getItem(k) || 0; if (Date.now() - last < 60000) return;   // never a reload loop
+    updWant = j.version; if (resume || updIdle()) updGo(); } catch (e) {}
+}
+const updIdle = () => !route.push && !$('.veil') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName));
+function updGo() { try { sessionStorage.setItem('pgm-upd-' + updWant, Date.now()); } catch (e) {}
+  const go = () => location.reload(); if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(r => r ? r.update().catch(() => {}).then(go) : go()).catch(go); else go(); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updCheck(true); });
+addEventListener('pageshow', e => { if (e.persisted) updCheck(true); });
+setInterval(() => { if (updWant && updIdle()) updGo(); else updCheck(false); }, 5 * 60000);
+setInterval(() => { if (updWant && updIdle() && document.visibilityState === 'visible') updGo(); }, 5000);
+updCheck(true);
 loadCatalog();
 setTimeout(bootDone, 6000);
