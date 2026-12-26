@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Premium Games</title>
 <meta name="description" content="Premium Games على جوالك: المتجر، مكتبتك، تحميل ألعابك على الكمبيوتر، أصدقاؤك ورسائلك، وتسجيل الدخول على الكمبيوتر بالـ QR">
-<meta name="theme-color" content="#0b0e12">
+<meta name="theme-color" content="#07090c">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Premium Games">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -18,12 +18,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap">
 <link rel="preload" href="../fonts/saira-stencil-one.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="m.css?v=7">
+<link rel="stylesheet" href="m.css?v=8">
 </head>
 <body>
+<script>/* iPhone Home Screen app with the see-through clock bar: the page is laid out short at the bottom (a WebKit bug), so it
+   reaches down the part it may still draw; everywhere else nothing changes */
+if(navigator.standalone)document.documentElement.classList.add('ios-app');</script>
 <div id="boot"><img class="i" src="../img/brand/gems-icon.png" alt=""><img class="t" src="../img/brand/gems-text.png" alt="PREMIUM GAMES"><i></i></div>
 <div id="app"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="m.js?v=7"></script>
+<script type="module" src="m.js?v=8"></script>
 </body>
 </html>
