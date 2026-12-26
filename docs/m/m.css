@@ -31,7 +31,7 @@ img{display:block}
 /* ---------- frame ---------- */
 /* the app fills the screen from just under the phone's clock and battery down to its bottom edge; the tab bar keeps clear of the home bar */
 #app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
-.ios-app #app{bottom:-18px}   /* the strip WebKit still draws under a short page */
+   /* the strip WebKit still draws under a short page */
 .top{flex:0 0 auto;padding-top:max(calc(var(--sat) - 20px),0px);background:var(--bg);border-bottom:1px solid var(--line);position:relative;z-index:5}
 .top .in{height:38px;align-items:flex-start;padding-top:2px;display:flex;align-items:center;padding:0 14px;gap:12px}
 .brand{display:flex;align-items:center;gap:9px;text-decoration:none}.brand .bi{height:30px}.brand .bt{height:20px}

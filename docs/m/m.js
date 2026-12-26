@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.12";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.13";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -236,7 +236,7 @@ function drawStore(v) {
 /* scrolling like the PC store, with the phone's full speed: a flick runs as fast and as far as the phone throws it, and when it
    comes to rest it glides (the PC's spring, smoothTo) onto the nearest stop: the top, a whole row of games, or the end */
 function smoothTo(el, top) { const max = el.scrollHeight - el.clientHeight; el.__t = Math.max(0, Math.min(max, top)); if (el.__a) return;
-  const A = el.__a = { y: el.scrollTop, v: 0, set: el.scrollTop, t: performance.now() }, W = 15;
+  const A = el.__a = { y: el.scrollTop, v: 0, set: el.scrollTop, t: performance.now() }, W = 11;
   const step = t => { if (el.__a !== A) return; if (Math.abs(el.scrollTop - A.set) > 3) { el.__a = null; return; }
     const dt = Math.min(.05, (t - A.t) / 1000); A.t = t; const T = el.__t; for (let i = 0; i < 4; i++) { const h = dt / 4; A.v += (W * W * (T - A.y) - 2 * W * A.v) * h; A.y += A.v * h; }
     if (Math.abs(T - A.y) < .5 && Math.abs(A.v) < 8) A.y = T; el.scrollTop = A.y; A.set = el.scrollTop; if (A.y === T) el.__a = null; else requestAnimationFrame(step); };
@@ -247,11 +247,20 @@ function stopsOf(v) { const vt = v.getBoundingClientRect().top - v.scrollTop, ga
   else for (const c of v.querySelectorAll('.lg')) set.add(Math.round(c.getBoundingClientRect().top - vt - gap));
   set.add(v.scrollHeight - v.clientHeight); return [...set].filter(x => x >= 0).sort((a, b) => a - b); }
 function rowScroll(v) {
-  if (v.__rows) return; v.__rows = true; let touching = false, t = 0;
-  const settle = () => { if (touching || v.__a) return; const y = v.scrollTop, st = stopsOf(v); let best = st[0]; for (const p of st) if (Math.abs(p - y) < Math.abs(best - y)) best = p; if (Math.abs(best - y) > 1) smoothTo(v, best); };
-  v.addEventListener('touchstart', () => { touching = true; v.__a = null; clearTimeout(t); }, { passive: true });
-  v.addEventListener('touchend', () => { touching = false; clearTimeout(t); t = setTimeout(settle, 160); }, { passive: true });
-  v.addEventListener('scroll', () => { if (v.__a) return; clearTimeout(t); t = setTimeout(settle, 160); }, { passive: true });
+  // the finger moves the list 1:1; letting go throws it as far as the flick's speed carries it, and one smooth spring (the PC's)
+  // takes it there and lands it on the nearest whole row — one motion, no second jump
+  if (v.__rows) return; v.__rows = true; v.style.touchAction = 'pan-x';
+  let y0 = 0, x0 = 0, s0 = 0, axis = '', pts = [];
+  v.addEventListener('touchstart', e => { const t = e.touches[0]; y0 = t.clientY; x0 = t.clientX; s0 = v.scrollTop; axis = ''; pts = [[t.clientY, e.timeStamp]]; v.__a = null; }, { passive: true });
+  v.addEventListener('touchmove', e => { const t = e.touches[0], dy = t.clientY - y0, dx = t.clientX - x0;
+    if (!axis) { if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x'; }
+    if (axis !== 'y') return; e.preventDefault();
+    const max = v.scrollHeight - v.clientHeight; let y = s0 - dy; if (y < 0) y = y / 3; if (y > max) y = max + (y - max) / 3; v.scrollTop = y;   // a soft edge
+    pts.push([t.clientY, e.timeStamp]); if (pts.length > 6) pts.shift(); }, { passive: false });
+  v.addEventListener('touchend', e => { if (axis !== 'y') return; const a = pts[0], b = pts[pts.length - 1], dt = Math.max(1, b[1] - a[1]);
+    let vel = (a[0] - b[0]) / dt; if (e.timeStamp - b[1] > 80) vel = 0;   // held still before letting go: no throw
+    const aim = v.scrollTop + vel * 380, st = stopsOf(v); let best = st[0]; for (const p of st) if (Math.abs(p - aim) < Math.abs(best - aim)) best = p;
+    smoothTo(v, best); }, { passive: true });
 }
 // 4 whole rows of games fill the store's screen (2 across), like the PC store's whole rows
 function fitRows(v) { v = v || $('.view[data-v="store"]'); if (!v || v.hidden) return; const gap = 10, H = v.clientHeight;
