@@ -31,7 +31,7 @@ img{display:block}
 /* ---------- frame ---------- */
 /* the app fills the screen from just under the phone's clock and battery down to its bottom edge; the tab bar keeps clear of the home bar */
 #app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
-.ios-app #app{bottom:-18px}   /* the strip WebKit still draws under a short page */
+   /* the strip WebKit still draws under a short page */
 .top{flex:0 0 auto;padding-top:max(calc(var(--sat) - 20px),0px);background:var(--bg);border-bottom:1px solid var(--line);position:relative;z-index:5}
 .top .in{height:38px;align-items:flex-start;padding-top:2px;display:flex;align-items:center;padding:0 14px;gap:12px}
 .brand{display:flex;align-items:center;gap:9px;text-decoration:none}.brand .bi{height:30px}.brand .bt{height:20px}
@@ -252,8 +252,8 @@ img{display:block}
 
 /* the store's games like the PC: exactly 2 across and 4 rows filling the screen, and each swipe moves one whole row */
 .view[data-v="store"]{scroll-padding-top:var(--rgap,10px);padding-bottom:var(--rgap,10px)}
-.view[data-v="store"] .grid{gap:var(--rgap,10px)}
-.view[data-v="store"] .card{height:var(--row,auto);display:flex;flex-direction:column}   /* a slow swipe: one row; a fast flick: many, always landing on a whole row */
+.view[data-v="store"] .grid{gap:var(--rgap,10px);grid-auto-rows:var(--row,200px);grid-auto-flow:row dense}
+.view[data-v="store"] .card{height:100%;display:flex;flex-direction:column}   /* a slow swipe: one row; a fast flick: many, always landing on a whole row */
 .view[data-v="store"] .card .pic{flex:1 1 auto;aspect-ratio:auto;min-height:0}
 .view[data-v="store"] .card .cb{flex:0 0 auto;min-height:0;height:34px;padding:0 9px}
 .view[data-v="store"] .card .cb b{font-size:12px}.view[data-v="store"] .card .cb span{font-size:11px}
@@ -267,3 +267,16 @@ img{display:block}
 /* no scroll line on the side while moving (the PC store shows none either) */
 .view,.msgs,.chips,.gal,.sheet{scrollbar-width:none}
 .view::-webkit-scrollbar,.msgs::-webkit-scrollbar,.gal::-webkit-scrollbar,.sheet::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* ads in the games list (2x2, 2x1, 1x2, 4x2 squares) */
+.ad{position:relative;border:1.5px solid #333d48;border-radius:9px;overflow:hidden;background:#11161c;cursor:pointer}
+.ad img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ad .sh{position:absolute;inset:0;background:linear-gradient(rgba(6,9,12,0) 30%,rgba(6,9,12,.65) 62%,rgba(6,9,12,.96))}
+.ad .ad-tag{position:absolute;top:8px;left:8px;color:#fff;border:1.5px solid var(--steel);font-size:9.5px;padding:2px 6px}
+.ad .tx{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.ad .tx b{font-size:20px;line-height:1.05;font-weight:400;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.6);overflow-wrap:anywhere}
+.ad .tx small{font:400 12.5px var(--ar);color:#c9d1d9;direction:rtl;text-align:left;unicode-bidi:plaintext}
+.ad .tx .btn{pointer-events:none;height:30px;font-size:11.5px;padding:0 12px}
+.ad2x1 .tx b,.ad1x2 .tx b{font-size:16px}.ad1x2 .tx{flex-direction:row;align-items:flex-end;justify-content:space-between}.ad1x2 .tx b{flex:1;min-width:0}
+.ad4x2 .tx{bottom:18px;left:16px;right:16px;gap:9px}.ad4x2 .tx b{font-size:34px}.ad4x2 .tx small{font-size:14px}.ad4x2 .tx .btn{height:38px;font-size:13px;padding:0 18px}
+.ad2x2 .tx b{font-size:24px}
