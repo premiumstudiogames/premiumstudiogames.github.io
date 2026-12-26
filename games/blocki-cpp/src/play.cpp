@@ -1,6 +1,7 @@
 // BLOCK I (C++): creative and survival play, ported from the original (game.js: invAdd, HARD/breakTime, mineTick, dmgFor,
 // dmgChunk, dmgMesh, debrisSpawn/debrisTick, dropsOf, spawnDrop/dropTick, doPlace0/placeSpot). See play.h.
 #include "play.h"
+#include "models.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,8 @@
 #include <SDL.h>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "craft_data.h"
+#include "mat_names.h"
 #include "mats_data.h"
 #include "renderer.h"
 #include "world.h"
@@ -16,33 +19,74 @@ namespace blocki {
 
 static constexpr int DG = 20;          // pieces across a block when it is being broken
 static constexpr double DMG_HOLD = 8;  // a half-broken block heals after this many seconds
-static constexpr int BAGN = 27;
 
-// ---------------------------------------------------------------- the bag and the hotbar (the original's invAdd)
+// ---------------------------------------------------------------- the bag and the hand row (the original's invRoom / invAdd / invTake)
 int Inventory::stackOf(int m) { if (m <= 0 || m >= NMATS) return 64; const int k = MATS[m].k; return (k == 11 || k == 12 || k == 13) ? 1 : 64; }
-int Inventory::hotCount(int m) const { int t = 0; for (int i = 0; i < 9; i++) if (hot[i] == m) t += hn[i]; return t; }
-int Inventory::count(int m) const { auto it = bag.find(m); return (it == bag.end() ? 0 : it->second) + hotCount(m); }
-int Inventory::bagCells() const { int u = 0; for (auto& [m, n] : bag) if (n > 0) u += (n + stackOf(m) - 1) / stackOf(m); return u; }
+void Inventory::sizeOf(int m, int& w, int& h) {   // squares in the bag: doors and the bed lie across two, armour takes four (sizeOf)
+  w = h = 1; if (m <= 0 || m >= NMATS) return; const std::string n = MAT_NAME[m];
+  if (n.rfind("باب", 0) == 0 || n.find("باب ") != std::string::npos || (m >= 51 && m <= 54) || n == "سرير") { w = 2; return; }
+  for (auto& a : craft::ARMOR) if (a.m == m) { w = h = 2; return; }
+}
+int Inventory::hotCount(int m) const { int t = 0; for (int i = 0; i < HOTN; i++) if (hot[i] == m) t += hn[i]; return t; }
+int Inventory::count(int m) const { return bagCount(m) + hotCount(m); }
+int Inventory::bagCells() const { int u = 0; for (auto& [m, n] : bag) if (n > 0) { int w, h; sizeOf(m, w, h); u += (n + stackOf(m) - 1) / stackOf(m) * w * h; } return u; }
+int Inventory::room(int m) const {
+  const int S = stackOf(m); int r = 0, w, h; sizeOf(m, w, h);
+  for (int i = 0; i < HOTN; i++) { if (hot[i] == m) r += std::max(0, S - hn[i]); else if (!hot[i]) r += S; }
+  const int b = bagCount(m), slack = b > 0 ? (b + S - 1) / S * S - b : 0;
+  return r + slack + std::max(0, BAGN - bagCells()) / (w * h) * S;
+}
 int Inventory::add(Mode mode, int m, int n) {
   if (n <= 0 || m <= 0) return 0;
   if (mode == Mode::Creative) { bag[m] += n; return n; }
-  const int S = stackOf(m); int left = n;
-  // 1) stacks already in the hotbar (the one in hand first)
-  int order[9], no = 0; if (hot[sel] == m) order[no++] = sel; for (int i = 0; i < 9; i++) if (i != sel && hot[i] == m) order[no++] = i;
+  const int got = std::min(n, room(m)); if (got <= 0) return 0;
+  const int S = stackOf(m); int left = got;
+  // like Minecraft: 1) stacks already in the hand row (the one in hand first), 2) a half stack in the bag, 3) empty squares, 4) the bag
+  int order[HOTN], no = 0; if (hot[sel] == m) order[no++] = sel; for (int i = 0; i < HOTN; i++) if (i != sel && hot[i] == m) order[no++] = i;
   for (int k = 0; k < no && left > 0; k++) { const int i = order[k], t = std::min(left, S - hn[i]); if (t > 0) { hn[i] += t; left -= t; } }
-  // 2) a half stack already in the bag
-  { auto it = bag.find(m); const int b = it == bag.end() ? 0 : it->second; const int slack = b > 0 ? ((b + S - 1) / S) * S - b : 0; const int t = std::min(left, slack); if (t > 0) { bag[m] += t; left -= t; } }
-  // 3) empty hotbar squares, 1 → 9
-  for (int i = 0; i < 9 && left > 0; i++) if (!hot[i]) { const int t = std::min(left, S); hot[i] = m; hn[i] = t; left -= t; }
-  // 4) the bag's free squares
-  if (left > 0) { const int room = std::max(0, BAGN - bagCells()) * S, t = std::min(left, room); if (t > 0) { bag[m] += t; left -= t; } }
-  return n - left;
+  { const int b = bagCount(m), slack = b > 0 ? (b + S - 1) / S * S - b : 0, t = std::min(left, slack); if (t > 0) { bag[m] += t; left -= t; } }
+  for (int i = 0; i < HOTN && left > 0; i++) if (!hot[i]) { const int t = std::min(left, S); hot[i] = m; hn[i] = t; left -= t; }
+  if (left > 0) bag[m] += left;
+  return got;
+}
+void Inventory::take(int m, int n) {
+  const int b = std::min(n, bagCount(m)); bagSub(m, b); n -= b;
+  // the rest from the hand row, the squares not in hand first (hotFix)
+  for (int pass = 0; pass < 2 && n > 0; pass++) for (int i = 0; i < HOTN && n > 0; i++) { if (hot[i] != m || (pass == 0) == (i == sel)) continue;
+    const int t = std::min(n, hn[i]); hn[i] -= t; n -= t; if (!hn[i]) hot[i] = 0; }
 }
 bool Inventory::takeHand(Mode mode) {
   const int m = hot[sel]; if (!m) return false; if (mode == Mode::Creative) return true;
   if (hn[sel] <= 0) return false; hn[sel]--;
-  if (!hn[sel]) { auto it = bag.find(m); if (it != bag.end() && it->second > 0) { const int t = std::min(it->second, stackOf(m)); hn[sel] = t; it->second -= t; if (!it->second) bag.erase(it); } else hot[sel] = 0; }
+  if (!hn[sel]) { const int t = std::min(bagCount(m), stackOf(m)); if (t > 0) { hn[sel] = t; bagSub(m, t); } else hot[sel] = 0; }
   return true;
+}
+void Inventory::layout(int cnt[BAGN]) {
+  constexpr int S = 64;   // the original counts the bag's squares in its stack size (stackMax), whatever they hold
+  auto fits = [](const int* occ, int x, int y, int w, int h) { if (x + w > BAGW || y + h > BAGH) return false; for (int j = 0; j < h; j++) for (int k = 0; k < w; k++) if (occ[(y + j) * BAGW + x + k]) return false; return true; };
+  auto occOf = [&](int* occ) { std::fill(occ, occ + BAGN, 0); for (int i = 0; i < BAGN; i++) { const int m = bl[i]; if (!m) continue; int w, h; sizeOf(m, w, h); const int x = i % BAGW, y = i / BAGW;
+      for (int j = 0; j < h; j++) for (int k = 0; k < w; k++) if (x + k < BAGW && y + j < BAGH) occ[(y + j) * BAGW + x + k] = i + 1; } };
+  for (int pass = 0; pass < 2; pass++) {
+    { int occ[BAGN] = {0}; for (int i = 0; i < BAGN; i++) { const int m = bl[i]; if (!m || bagCount(m) <= 0) { bl[i] = 0; continue; } int w, h; sizeOf(m, w, h); const int x = i % BAGW, y = i / BAGW;
+        if (!fits(occ, x, y, w, h)) { bl[i] = 0; continue; } for (int j = 0; j < h; j++) for (int k = 0; k < w; k++) occ[(y + j) * BAGW + x + k] = 1; } }
+    bool full = false;
+    for (auto& [m, b] : bag) { if (b <= 0) continue; const int need = (b + S - 1) / S; int w, h; sizeOf(m, w, h); std::vector<int> cells; for (int i = 0; i < BAGN; i++) if (bl[i] == m) cells.push_back(i);
+      while ((int)cells.size() > need) { bl[cells.back()] = 0; cells.pop_back(); }
+      while ((int)cells.size() < need) { int occ[BAGN]; occOf(occ); int at = -1;
+        if (wantM == m && wantA >= 0 && fits(occ, wantA % BAGW, wantA / BAGW, w, h)) at = wantA;
+        for (int i = 0; i < BAGN && at < 0; i++) if (fits(occ, i % BAGW, i / BAGW, w, h)) at = i;
+        if (at < 0) { full = true; break; } bl[at] = m; cells.push_back(at); }
+      if (full) break; }
+    if (!full || pass == 1) break;
+    // no free place left for something new: everything packed again, biggest first (bagCompact)
+    std::vector<int> st; for (auto& [m, b] : bag) if (b > 0) for (int k = (b + S - 1) / S; k > 0; k--) st.push_back(m);
+    std::stable_sort(st.begin(), st.end(), [](int a, int b) { int aw, ah, bw, bh; sizeOf(a, aw, ah); sizeOf(b, bw, bh); return aw * ah > bw * bh; });
+    std::fill(bl, bl + BAGN, 0); int occ[BAGN] = {0};
+    for (int m : st) { int w, h; sizeOf(m, w, h); for (int i = 0; i < BAGN; i++) if (fits(occ, i % BAGW, i / BAGW, w, h)) { bl[i] = m; for (int j = 0; j < h; j++) for (int k = 0; k < w; k++) occ[(i / BAGW + j) * BAGW + i % BAGW + k] = 1; break; } }
+  }
+  wantM = 0; wantA = -1;
+  std::fill(cnt, cnt + BAGN, 0);
+  for (auto& [m, b] : bag) { int left = b; for (int i = 0; i < BAGN; i++) if (bl[i] == m) { cnt[i] = std::min(S, left); left -= cnt[i]; } }
 }
 
 // ---------------------------------------------------------------- how long a block takes to break
@@ -59,7 +103,21 @@ double HARD(int m) {
   if (m == ids::TORCH || m == ids::CROP0 || m == ids::CROP1 || m == ids::CROP2) return 0.05;
   if (m == ids::DIAORE) return 4.2; if (m == 9) return 3.6; if (m == ids::LIFT) return 2; return 1.2;
 }
-double breakTime(const Block& b) { return HARD(b.m) * (0.45 + 0.55 * std::min(5, b.s) / 5.0) / 1.0; }   // no tools yet: toolMul = 1
+// the tool in hand: a shovel digs earth, an axe wood, a pick rock, a hoe leaves; the better the tier the faster (toolMul)
+static const craft::Tool* toolOf(int held) { for (auto& t : craft::TOOLS) if (t.m == held) return &t; return nullptr; }
+static bool isLeafM(int m) { return m == 6 || m == 27 || (m > 0 && m < NMATS && MATS[m].tr); }
+double toolMul(int m, int held) {
+  const craft::Tool* T = toolOf(held); if (!T) return 1;
+  const double x = T->tier >= 3 ? 8 : T->tier == 2 ? 6 : T->tier == 1 ? 3.5 : T->tier == 0.5f ? 9 : T->tier == 0 ? 2.2 : 1.6;
+  const int MM = (m > 0 && m < NMATS) ? MATS[m].mine : 0;
+  if (MM) { if ((T->t == 4 && MM == 1) || (T->t == 3 && MM == 2) || (T->t == 2 && MM == 3)) return x; }
+  if (T->t == 5 && isLeafM(m)) return x;
+  const bool dig = m == 1 || m == 2 || m == 4 || m == 17 || m == 20;
+  const bool wood = m == 5 || m == 7 || m == 26 || m == ids::CRAFT || m == ids::STUMP || m == 6 || m == 27 || (m > 0 && m < NMATS && MATS[m].k == 1);
+  const bool rock = m == 3 || m == 19 || m == 8 || m == 9 || m == 10 || m == ids::FURN || m == ids::OVEN || m == ids::ORE || m == ids::DIAORE || m == ids::IRONORE || m == ids::COALORE || isCon(m);
+  if (T->t == 4 && dig) return x; if (T->t == 3 && wood) return x; if (T->t == 2 && rock) return x; if (T->t == 1 && isLeafM(m)) return 2; return 1;
+}
+double breakTime(const Block& b, int held) { return HARD(b.m) * (0.45 + 0.55 * std::min(5, b.s) / 5.0) / toolMul(b.m, held); }
 
 std::vector<std::pair<int, int>> dropsOf(const Block& b, std::mt19937& rng) {
   std::uniform_real_distribution<double> R(0, 1); std::vector<std::pair<int, int>> out; const int m = b.m, s = b.s;
@@ -154,12 +212,24 @@ void Play::debrisSpawn(int m, glm::vec3 p, float size, glm::vec3 n) {
   o.rot = glm::vec3(R(rng_) * 6, R(rng_) * 6, R(rng_) * 6); o.v = glm::vec3(n.x * 1.6f + (R(rng_) - .5f) * 1.4f, 0.8f + R(rng_) * 1.6f + n.y * 1.2f, n.z * 1.6f + (R(rng_) - .5f) * 1.4f);
   o.w = glm::vec3((R(rng_) - .5f) * 9, (R(rng_) - .5f) * 9, (R(rng_) - .5f) * 9); o.t = 0; o.life = 3 + R(rng_) * 1.5f; o.rest = false; debris_.push_back(o);
 }
-void Play::spawnDrop(int m, int n, glm::vec3 p) {
-  if (m <= 0 || n <= 0) return; for (auto& d : drops_) if (d.m == m && glm::length(d.p - p) < 0.6f && d.n < 64) { d.n += n; return; }
+Drop* Play::spawnDrop(int m, int n, glm::vec3 p) {
+  if (m <= 0 || n <= 0) return nullptr; for (auto& d : drops_) if (d.m == m && glm::length(d.p - p) < 0.6f && d.n < 64) { d.n += n; return &d; }
   if (drops_.size() > 300) drops_.erase(drops_.begin()); std::uniform_real_distribution<float> R(0, 1); const float a = R(rng_) * 6.28f;
-  drops_.push_back({m, n, p, glm::vec3(std::cos(a) * 1.2f, 2.5f + R(rng_), std::sin(a) * 1.2f), 0, R(rng_) * 6});
+  drops_.push_back({m, n, p, glm::vec3(std::cos(a) * 1.2f, 2.5f + R(rng_), std::sin(a) * 1.2f), 0, R(rng_) * 6}); return &drops_.back();
 }
-void Play::breakNow(const Aim& a, bool drops) {
+// the other half of a 2 m piece (crafting table + its EXTB, big chest + CHESTBX)
+static const int TBL_D2[4][2] = {{5, 0}, {0, -5}, {-5, 0}, {0, 5}};
+const Block* Play::mainOf(const Block* b) const {
+  if (!b || (b->m != ids::EXTB && b->m != ids::CHESTBX)) return b; const int want = b->m == ids::EXTB ? ids::CRAFT : ids::CHESTB;
+  for (int r = 0; r < 4; r++) { const Block* q = W.blockAt(b->x - TBL_D2[r][0], b->y, b->z - TBL_D2[r][1]); if (q && q->m == want && (q->r & 3) == r) return q; }
+  return b;
+}
+void Play::breakNow(const Aim& a0, bool drops) {
+  Aim a = a0;
+  { const Block* b0 = W.blockAt(a.x, a.y, a.z); const Block* mb = mainOf(b0);
+    if (mb && mb != b0) { a.x = mb->x; a.y = mb->y; a.z = mb->z; }
+    if (mb && (mb->m == ids::CRAFT || mb->m == ids::CHESTB)) { const int r = mb->r & 3; const Block* ex = W.blockAt(mb->x + TBL_D2[r][0], mb->y, mb->z + TBL_D2[r][1]);
+      if (ex && (ex->m == ids::EXTB || ex->m == ids::CHESTBX)) W.breakAt(ex->x, ex->y, ex->z); } }
   const Block* b = W.blockAt(a.x, a.y, a.z); Block copy{}; bool coarse = false;
   if (b) copy = *b; else { const int cm = W.cGet(a.x, a.y, a.z); if (cm <= 0) return; coarse = true; copy = Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, cm, 0, 0, false}; }
   if (copy.m == BEDROCK || copy.m == ids::BEDROCK_M) { say("البيدروك ما ينكسر"); return; }
@@ -170,6 +240,9 @@ void Play::breakNow(const Aim& a, bool drops) {
   std::uniform_real_distribution<float> R(0, 1); const float s = copy.s * (float)C; const int n = std::min(9, 3 + (int)std::lround(copy.s * 1.4));
   if (copy.k == 0) for (int i = 0; i < n; i++) debrisSpawn(copy.m, c + glm::vec3((R(rng_) - .5f) * s * .6f, (R(rng_) - .5f) * s * .6f, (R(rng_) - .5f) * s * .6f), s * (0.22f + R(rng_) * 0.18f), glm::vec3((R(rng_) - .5f) * 1.2f, 0.4f, (R(rng_) - .5f) * 1.2f));
   if (drops && mode == Mode::Survival) for (auto& [m, k] : dropsOf(copy, rng_)) spawnDrop(m, k, c);
+  if (copy.m == ids::CHEST || copy.m == ids::CHESTB) {   // a chest gives back what was in it
+    const std::string key = std::to_string(copy.x) + "," + std::to_string(copy.y) + "," + std::to_string(copy.z); auto it = chests.find(key);
+    if (it != chests.end()) { if (mode == Mode::Survival) for (auto& s2 : it->second) if (s2) spawnDrop(s2.m, s2.n, c); chests.erase(it); } }
   (void)coarse;
 }
 void Play::pressBreak(const Aim& a) {
@@ -184,8 +257,9 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
   if (!a.ok) return false; swing = 0.25f; const int m = inv.hot[inv.sel];
   if (!m) { say("الخانة فارغة، اختر مادة من الحقيبة (E)"); return false; }
   if (mode == Mode::Survival && inv.hn[inv.sel] <= 0) return false;
-  if (MATS[m].k == 11 || MATS[m].k == 12 || MATS[m].k == 13 || !(MATS[m].has & 2)) return false;   // tools, guns, things that aren't blocks
-  const int s = curSize(); const Block* hb = W.blockAt(a.x, a.y, a.z); Block H = hb ? *hb : Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, 3, 0, 0, false};
+  const bool model = hasModel(m);
+  if (!model && (MATS[m].k == 11 || MATS[m].k == 12 || MATS[m].k == 13 || !(MATS[m].has & 2))) return false;   // tools, guns, things that aren't blocks
+  const int s = model ? 5 : curSize(); const Block* hb = W.blockAt(a.x, a.y, a.z); Block H = hb ? *hb : Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, 3, 0, 0, false};
   const int n[3] = {a.nx, a.ny, a.nz}, ad[3] = {a.x + a.nx, a.y + a.ny, a.z + a.nz}, ho[3] = {H.x, H.y, H.z}; const double hp[3] = {a.p.x, a.p.y, a.p.z}; int o[3];
   for (int k = 0; k < 3; k++) {
     if (n[k]) o[k] = n[k] > 0 ? ((k == 1 && H.k == 1) ? ho[1] : ad[k]) : ad[k] - (s - 1);   // on grass / flowers: in their place
@@ -195,6 +269,16 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
   }
   if (o[1] < HC && o[1] + s > HC) o[1] = ad[1] >= HC ? HC : HC - s; if (o[1] < 0 && o[1] + s > 0) o[1] = ad[1] < 0 ? -s : 0;
   if (H.k == 1 && n[1] > 0) W.breakAt(a.x, a.y, a.z);   // the grass / flower gives way
+  if (model) {   // the crafting table (2 m long) and the big chest (2 m wide) take the next metre too, the way you face (TBL_D)
+    static const int TBL_D[4][2] = {{5, 0}, {0, -5}, {-5, 0}, {0, 5}};
+    const int r = ((int)std::lround(meYaw / 1.5707963267948966) % 4 + 4) % 4, sy = (m == ids::CHEST || m == ids::CHESTB) ? 4 : 5;
+    const bool two = m == ids::CRAFT || m == ids::CHESTB; const int ex = o[0] + TBL_D[r][0], ez = o[2] + TBL_D[r][1];
+    auto freeAt = [&](int x, int y, int z) { for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + 5; zz++) for (int xx = x; xx < x + 5; xx++) { const Block* b = W.blockAt(xx, yy, zz); if ((b && b->k != 1) || W.cGet(xx, yy, zz) > 0) return false; } return true; };
+    if (!freeAt(o[0], o[1], o[2]) || blocked(o[0], o[1], o[2], 5)) { say(m == ids::CHEST || m == ids::CHESTB ? "الصندوق يحتاج مكانًا بحجم متر" : "يحتاج مكانًا بحجم متر"); return false; }
+    if (two && (!freeAt(ex, o[1], ez) || blocked(ex, o[1], ez, 5))) { say(m == ids::CRAFT ? "طاولة الصناعة طولها مترين، ما فيه مكان كافٍ جنبها" : "الصندوق الكبير عرضه مترين، ما فيه مكان كافٍ جنبه"); return false; }
+    if (!W.place(o[0], o[1], o[2], 5, m, sy, r)) return false;
+    if (two) W.place(ex, o[1], ez, 5, m == ids::CRAFT ? ids::EXTB : ids::CHESTBX, sy, r);
+    inv.takeHand(mode); return true; }
   if (blocked(o[0], o[1], o[2], s)) return false;
   if (!W.place(o[0], o[1], o[2], s, m)) return false;
   inv.takeHand(mode); return true;
@@ -202,14 +286,14 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
 
 // ---------------------------------------------------------------- every frame
 void Play::tick(double dt, const Aim& a, const glm::dvec3& P) {
-  const double now = SDL_GetTicks() / 1000.0; swing = std::max(0.f, swing - (float)dt); toastT = std::max(0.0, toastT - dt);
+  const double now = SDL_GetTicks() / 1000.0; swing = std::max(0.f, swing - (float)dt); toastT = std::max(0.0, toastT - dt); me = P; dtLast_ = dt; jobTickAll(*this, dt);
   // holding the button (survival): the block breaks in the original's time, a lump falls off it every 0.3 s
   if (mining && mode == Mode::Survival && a.ok) {
     const Block* b = W.blockAt(a.x, a.y, a.z); Block bb{}; bool coarse = false;
     if (b) bb = *b; else { const int cm = W.cGet(a.x, a.y, a.z); if (cm > 0) { bb = Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, cm, 0, 0, false}; coarse = true; } else bb.m = 0; }
     if (bb.m) {
       const long long key = ((long long)(bb.x & 0xfffff) << 40) ^ ((long long)(bb.y & 0xfff) << 28) ^ ((long long)(bb.z & 0xfffff) << 8) ^ (bb.m & 0xff);
-      if (mineKey_ != key) { mineKey_ = key; mineNeed_ = breakTime(bb); mineT_ = 0; mineTap_ = 0;
+      if (mineKey_ != key) { mineKey_ = key; mineNeed_ = breakTime(bb, inv.hot[inv.sel]); mineT_ = 0; mineTap_ = 0;
         for (auto& d : dmg_) if (d.x == bb.x && d.y == bb.y && d.z == bb.z && d.m == bb.m) mineT_ = d.prog * mineNeed_; }   // damage left on it: go on from there
       mineT_ += dt; mineTap_ -= dt; bool tapped = false; if (mineTap_ <= 0) { mineTap_ = 0.3; swing = 0.25f; tapped = true; }
       const float f = (float)std::min(1.0, mineT_ / mineNeed_);
@@ -244,6 +328,14 @@ void Play::tick(double dt, const Aim& a, const glm::dvec3& P) {
 }
 
 void Play::draw(pge::Frame& f) {
+  { // the blocks with their own model (rebuilt when blocks come or go, or a chest's lid moves)
+    const float want = station == 'x' ? 1.f : 0.f; const bool lidMoving = std::fabs(lidA_ - want) > 0.004f;
+    if (lidMoving) lidA_ += (want - lidA_) * std::min(1.f, (float)dtLast_ * 8); else lidA_ = want;
+    if (W.modelsVersion() != modelsV_ || lidMoving || lidKey_ != chestOpen) { modelsV_ = W.modelsVersion(); if (!chestOpen.empty()) lidKey_ = chestOpen; else if (!lidMoving) lidKey_.clear();
+      CpuPart cp; for (const Chunk* c : W.loaded()) for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (!b.m || !hasModel(b.m)) continue; if (b.x < c->x0 || b.x >= c->x0 + CS || b.z < c->z0 || b.z >= c->z0 + CS) continue;
+          const std::string key = std::to_string(b.x) + "," + std::to_string(b.y) + "," + std::to_string(b.z); buildModel(cp, b, key == lidKey_ ? lidA_ : 0.f); }
+      modelsGpu_.free(); if (!cp.v.empty()) uploadPart(modelsGpu_, cp); }
+    if (modelsGpu_.vao && modelsGpu_.count) { pge::VoxelDraw v; v.vao = modelsGpu_.vao; v.count = modelsGpu_.count; v.mn = modelsGpu_.mn; v.mx = modelsGpu_.mx; v.visible = true; f.voxels.push_back(v); } }
   for (auto& d : dmg_) { if (d.dirty) dmgMesh(d); if (d.gpu.vao && d.gpu.count) { pge::VoxelDraw v; v.vao = d.gpu.vao; v.count = d.gpu.count; v.mn = d.gpu.mn; v.mx = d.gpu.mx; v.visible = true; f.voxels.push_back(v); } }
   CpuPart cp; const float t = SDL_GetTicks() / 1000.f;
   for (auto& p : debris_) { const float k = std::max(0.01f, std::min(1.f, (p.life - p.t) / 0.6f)); const glm::vec3 h = p.size * 0.5f * k;

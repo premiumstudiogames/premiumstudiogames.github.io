@@ -29,4 +29,16 @@
 - [x] وضع الإبداع والنجاة (`src/play.cpp`، من قائمة Esc): في الإبداع تنكسر البلوكات فورًا والشريط ما يخلص
 - [x] النجاة: الحقيبة والشريط بأكوام حقيقية (ترتيب invAdd الأصلي، 27 خانة، 64 بالكومة)، التكسير بالضغط المستمر بوقت الأصلية (HARD × الحجم)، كل ضربة تشيل كتلة من مكانها (شبكة 20×20 لكل بلوك، dmgChunk) والكتل تطيح وتنط، البلوك نص المكسور يرجع بعد 8 ثواني، وش يطيح منه (dropsOf) ويجيك لما تمشي عليه
 - [x] البناء بالأحجام (Z / X: من 20 سم إلى متر) بقاعدة الوضع الأصلية (placeSpot، الوسط) ويأخذ من يدك في النجاة
-- [ ] الأدوات (toolMul: الفأس والمعول والمجرفة)، رمي الأغراض (Q)، شكل الحقيبة الأصلي وأسماء الأغراض بالعربي، حفظ العالم والحقيبة
+- [x] الأدوات (toolMul من جدول TOOLS الأصلي)، رمي الأغراض (Q / Ctrl+Q)، شريط اليد 11 خانة (0 | 1-9 | −)
+- [x] الحقيبة بشكلها الأصلي (renderMcInv: الزجاجة باسم الغرض وصورته، شرائط الليد، الدروع، الشخصية، الصنع 2×2، 27 خانة بمكانها المحفوظ bagLayout، شريط اليد) وأقسام الإبداع (CATS) — صور الأغراض من atlas الأصلية والبلوكات مكعبات (isoClass)
+- [x] الصنع مثل ماينكرافت (`src/craft.cpp`: وصفات الأصلية بعد mccBuild — 66 بشكل و253 بدون شكل)، كل حركات الماوس (يسار/يمين/Shift/دبل كلك/السحب للتوزيع/1-9/Q)
+- [x] طاولة الصناعة 3×3، فرن المعادن وفرن الطبخ (قائمة الوصفات، الوقود، الطوابير)، الصناديق 27/54 ويرجع ما فيها لما تنكسر
+- [x] نماذج الطاولة (مترين) والفرنين والصندوق (غطاه ينفتح) مثل الأصلية (`src/models.cpp`)
+- [x] الحفظ: اللاعب والحقيبة والصناديق والأفران وكل بلوك كسرته أو بنيته (يرجع حتى لو القطعة انشالت من الذاكرة)، كل 20 ثانية وعند الإغلاق
+- [ ] شكل الشخصية الحقيقي في الحقيبة، الليد المتحرك، الإسعاف والليفل، كتاب الوصفات، طاولة الأسلحة
+
+## Real Premium Generation (RPG) — the engine's new graphics system (asked 2026-12-26)
+A system in Premium Engine like the modern ones that improve graphics: quality features (upscaling, sharpening, frame
+generation, better anti-aliasing) and AI features. BLOCK I C++ is its first test. To be designed and built in the engine
+(native/src) after the current BLOCK I stage, then switched on in BLOCK I's graphics menu. It must improve the picture a lot (also with AI help) and have its own
+settings so the player controls it. Logo: native/assets/rpg/rpg-logo.jpg (white hexagon cube + «RPG» on black).

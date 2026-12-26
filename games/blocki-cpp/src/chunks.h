@@ -63,8 +63,14 @@ class Chunks {
   bool waterAt(int x, int y, int z) const;
   World& world() { return main_; }
   bool breakAt(int x, int y, int z);                 // removes the block (or the 1 m cell) at this cell
-  bool place(int x, int y, int z, int s, int m);     // a block of s cells, corner at this cell (inside the band)
+  bool place(int x, int y, int z, int s, int m, int sy = 0, int r = 0);   // a block of s cells (sy tall), corner at this cell, facing r
+  std::vector<const Chunk*> loaded() const;
+  int modelsVersion() const { return modelsV_; }   // changes when blocks with their own model may have come or gone
   void setHidden(int x, int y, int z, bool on);      // the block at this cell stops / starts being drawn by its chunk
+  // everything the player broke and built, chunk by chunk, in order: played again when a chunk is made (and saved with the game)
+  struct Edit { int op, x, y, z, s, m, sy, r; };            // op 0: broke the block at this cell · 1: placed a block of s cells
+  std::unordered_map<int64_t, std::vector<Edit>>& edits() { return edits_; }
+  int editsVersion() const { return editsV_; }
 
  private:
   WorldCfg cfg_; World main_;
@@ -80,6 +86,8 @@ class Chunks {
   void requestCmesh(Chunk& c);
   void applyGen(Chunk& c, GenChunk&& g);
   void buildWater(Chunk& c, CpuPart& out) const;
+  std::unordered_map<int64_t, std::vector<Edit>> edits_; bool replaying_ = false; int editsV_ = 0, modelsV_ = 0;
+  void logEdit(const Chunk& c, const Edit& e);
   unsigned atlas_ = 0; int tiles_ = 0; std::vector<uint8_t> cutout_;
   glm::vec3 focus_{0};
 };
