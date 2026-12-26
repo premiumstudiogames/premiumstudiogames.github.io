@@ -1181,16 +1181,16 @@ function blackBox(title, msg, buttons) {
     let done = false; const finish = i => { if (done) return; done = true; res(i); try { if (!w.isDestroyed()) fade(w, 1, 0, 220, () => { try { w.destroy(); } catch (e) {} }); } catch (e) {} };
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\n/g, '<br>');
     const html = `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>
-*{box-sizing:border-box;margin:0}html,body{width:100%;height:100%;background:#000;color:#fff;overflow:hidden;user-select:none;font-family:'Segoe UI',Tahoma,sans-serif}
-body{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:34px;gap:18px;-webkit-app-region:drag}
+*{box-sizing:border-box;margin:0}html,body{background:transparent;width:100%;height:100%;color:#fff;overflow:hidden;user-select:none;font-family:'Segoe UI',Tahoma,sans-serif}
+body{padding:0}.box{width:100%;height:100%;background:#000;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:34px;gap:18px;-webkit-app-region:drag}
 h1{font-size:24px;font-weight:700;line-height:1.4}p{font-size:16px;color:#c9c9c9;line-height:1.8}
 .b{display:flex;gap:12px;justify-content:center;margin-top:10px;-webkit-app-region:no-drag}
 a{min-width:120px;padding:11px 18px;border:1.5px solid #fff;border-radius:6px;color:#fff;text-decoration:none;font-size:15px;transition:background .15s,color .15s}
-a:first-child{background:#fff;color:#000}a:hover{background:#ddd;color:#000}</style></head><body>
-<h1>${esc(title)}</h1><p>${esc(msg)}</p><div class="b">${buttons.map((t, i) => `<a href="#b${i}">${esc(t)}</a>`).join('')}</div>
+a:first-child{background:#fff;color:#000}a:hover{background:#ddd;color:#000}</style></head><body><div class="box">
+<h1>${esc(title)}</h1><p>${esc(msg)}</p><div class="b">${buttons.map((t, i) => `<a href="#b${i}">${esc(t)}</a>`).join('')}</div></div>
 <script>addEventListener('keydown',e=>{if(e.key==='Escape')location.hash='b${buttons.length - 1}';if(e.key==='Enter')location.hash='b0';});</script></body></html>`;
-    const S = 440, w = new BrowserWindow({ width: S, height: S, frame: false, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true, show: false, opacity: 0,
-      backgroundColor: '#000000', title: title, icon: ICON, skipTaskbar: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    const S = 440, w = new BrowserWindow({ width: S, height: S, frame: false, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true, show: false, opacity: 0, transparent: true, hasShadow: false,   // see-through window: only the rounded black square shows
+      backgroundColor: '#00000000', title: title, icon: ICON, skipTaskbar: false, webPreferences: { sandbox: true, contextIsolation: true } });
     w.setAlwaysOnTop(true, 'screen-saver'); w.center();
     w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.show(); w.focus(); fade(w, 0, 1, 220); });
