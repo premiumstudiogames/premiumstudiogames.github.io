@@ -25,7 +25,7 @@ using json = nlohmann::json;
 namespace pge {
 
 Editor::Editor(AppWindow& w) : win(w) {}
-Editor::~Editor() { if (game) stopPlay(); destroy(navLines); R.freeTarget(vpRT); R.shutdown(); }
+Editor::~Editor() { cloudShutdown(); if (game) stopPlay(); destroy(navLines); R.freeTarget(vpRT); R.shutdown(); }
 
 bool Editor::init() {
   R.init(); loadPrefs(); prof::setEnabled(true);
@@ -63,7 +63,8 @@ bool Editor::save() {
   P.updated = nowMs(); std::string err;
   if (P.path.empty()) P.path = (fs::u8path(projectsDir()) / fs::u8path(sanitizeName(P.name)) / fs::u8path(sanitizeName(P.name) + ".pge.json")).u8string();
   std::error_code ec; fs::create_directories(fs::u8path(P.path).parent_path(), ec); setAssetRoot(fs::u8path(P.path).parent_path().u8string());
-  if (!saveProjectFile(P, P.path, &err)) { logMsg("error: save failed: " + err, LogKind::Error); notify("Save failed: " + err); return false; }
+  const bool split = cloudLinked() || isSplitProject(P.path);   // team projects: one file per actor (see saveProjectSplit)
+  if (!(split ? saveProjectSplit(P, P.path, &err) : saveProjectFile(P, P.path, &err))) { logMsg("error: save failed: " + err, LogKind::Error); notify("Save failed: " + err); return false; }
   dirty = false; saveThumbnail(); logMsg("Saved " + P.path, LogKind::Ok); notify("Saved"); lastAutosave_ = SDL_GetTicks() / 1000.0; return true;
 }
 void Editor::saveThumbnail() {
@@ -85,7 +86,7 @@ std::string Editor::uniqueName(const std::string& base) {
 
 /* ------------------------------------------------------------------ undo */
 void Editor::touch() { pending_ = true; dirty = true; }
-void Editor::commit() { undo_.push_back(stable_); while (undo_.size() > 200) undo_.pop_front(); redo_.clear(); stable_ = toJson(P, -1); pending_ = false; }
+void Editor::commit() { undo_.push_back(stable_); while (undo_.size() > 200) undo_.pop_front(); redo_.clear(); stable_ = toJson(P, -1); pending_ = false; cloudAfterCommit(); }
 static void restoreInto(Project& P, const std::string& j) { std::string path = P.path; Project q; if (fromJson(j, q)) { P = std::move(q); P.path = path; } }
 void Editor::undo() {
   if (pending_) commit(); if (undo_.empty()) return;
@@ -660,6 +661,7 @@ void Editor::defaultLayout(unsigned dockId) {
 /* ------------------------------------------------------------------ viewport */
 void Editor::buildFrame(Frame& f, Camera& cam, float aspect) {
   f = Frame(); f.world = L().world; f.fog = L().world.fog; f.viewMode = viewMode; f.grid = showGrid; f.time = animClock; f.eye = camPos;
+  cloudFrame(f);   // live editing: the others' changes in, their cameras shown
   { double t = SDL_GetTicks() / 1000.0; if (t - levelHashAt_ > 0.5) { levelHashAt_ = t; Level lv = L(); WorldSettings& lw = lv.world;   // what the light depends on: camera effects, screen space rays and exposure don't (no work again for them)
     lw.post = PostProcess(); lw.ssr = false; lw.ssrIntensity = 1; lw.ssrMaxRoughness = 0.6f; lw.ssgi = 0; lw.exposure = 1; lw.fov = 75; lw.giDynamic = false; lw.giIntensity = 1; lw.volFog = 0; lw.clouds = 0; lw.fogHeightFalloff = 0; lw.fogSunScatter = 0; lw.volFogHeight = 25; lw.volFogBase = 0; lw.volFogScatter = 0.7f; lw.volFogDistance = 200; lw.shadowSoftness = 1;
     levelHash_ = std::hash<std::string>()(levelToJson(lv, false)); } f.probeVersion = levelHash_ + probeBump_;

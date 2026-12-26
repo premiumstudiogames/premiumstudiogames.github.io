@@ -60,6 +60,7 @@ void Editor::drawMenuBar() {
     section("SAVE"); if (item("Save Current Level", "Ctrl+S")) run("save"); if (item("Save All", "Ctrl+Shift+S")) run("saveAll");
     if (!console) { section("IMPORT / EXPORT"); if (item("Import Model or Picture...")) run("importAsset"); if (item("Import Into Level...")) run("importLevel"); if (item("Open Project Folder")) openInExplorer(fs::u8path(P.path).parent_path().u8string()); }
     section("PROJECT"); if (item("New Project...")) run("newProject"); if (item("Open Project...")) run("openProject"); if (item("Package Project")) run("package");
+    section("PREMIUM CLOUD"); if (item("Publish to Premium Games...", nullptr, hasProject)) { wPublish = true; save(); } if (item("Team Project...", nullptr, hasProject)) wTeam = true; if (item("Premium Cloud Account / Team Projects...")) wCloud = true;
     if (ImGui::BeginMenu(edTr("Recent Projects"))) { for (auto& r : recent) if (item(fs::u8path(r).stem().stem().u8string().c_str())) { if (dirty) save(); openProjectFile(r); break; } ImGui::EndMenu(); }
     ImGui::Separator(); if (item("Exit")) run("exit");
     ImGui::EndMenu();
