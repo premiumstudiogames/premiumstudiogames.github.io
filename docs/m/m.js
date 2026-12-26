@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.07";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.08";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -207,23 +207,27 @@ function drawStore(v) {
     ${!store.q && store.chip === 'ALL' ? `<div class="h">${T('ACTIVE OPERATIONS', 'العمليات النشطة')} <em>// ${T('FEATURED', 'مميزة')}</em></div>
       <div class="hero" id="hero"></div><div class="dots">${hero.map(() => '<i></i>').join('')}</div>` : ''}
     ${all.length ? `<div class="h">${T('DEPLOYMENT OPERATIONS', 'الألعاب')} <em>// ${T('FEATURED GAMES', 'الألعاب المميزة')}</em><small>${all.length}</small></div><div class="grid">${shown.map(card).join('')}</div>
-      ${all.length > shown.length ? `<div class="more"><button class="btn sm" type="button" id="smore">${T('SHOW MORE', 'عرض المزيد')}</button></div>` : ''}` : ''}
-    ${!list.length && !soon.length ? `<div class="empty">${IC.search}ما لقينا لعبة بهالاسم</div>` : ''}
-    <div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>`;
+      <div class="tail">${all.length > shown.length ? `<button class="btn sm" type="button" id="smore">${T('SHOW MORE', 'عرض المزيد')}</button>` : ''}<div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div></div>` : ''}
+    ${!list.length && !soon.length ? `<div class="empty">${IC.search}ما لقينا لعبة بهالاسم</div><div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>` : ''}`;
   v.scrollTop = keepY;
   const sq = $('#sq', v); sq.oninput = () => { store.q = sq.value; clearTimeout(drawStore.t); drawStore.t = setTimeout(() => { const pos = sq.selectionStart; drawStore(v); const n = $('#sq', v); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }, 250); };
   $$('[data-chip]', v).forEach(b => b.onclick = () => { store.chip = b.dataset.chip; store.soonN = 16; drawStore(v); });
   const sm = $('#smore', v); if (sm) sm.onclick = () => { store.soonN += 16; drawStore(v); };
-  fitRows(v); heroDraw(false); heroTimer();
+  heroDraw(false); fitRows(v); heroTimer();
   const h = $('#hero', v); if (h) { let x0 = null, y0 = 0;   // a swipe changes the feature, like the PC's arrows
     h.ontouchstart = e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; };
     h.ontouchend = e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { heroI += dx < 0 ? 1 : -1; heroDraw(true); heroTimer(); heroSwiped = Date.now(); } };
     $$('.dots i', v).forEach((d, k) => d.onclick = () => { heroI = k; heroDraw(true); heroTimer(); }); }
 }
-// 6 whole rows of games fill the store's screen (2 across), like the PC store's whole rows
+// 4 whole rows of games fill the store's screen (2 across), like the PC store's whole rows
 function fitRows(v) { v = v || $('.view[data-v="store"]'); if (!v || v.hidden) return; const gap = 10, H = v.clientHeight;
-  const row = Math.max(96, (H - gap * 7) / 6);   // exact: the 7th row starts right at the bottom edge v.style.setProperty('--row', row + 'px'); v.style.setProperty('--rgap', gap + 'px'); }
+  const ROWS = 4, row = Math.max(96, (H - gap * (ROWS + 1)) / ROWS);   // exact: the next row starts right at the bottom edge
+  v.style.setProperty('--row', row + 'px'); v.style.setProperty('--rgap', gap + 'px');
+  // the top (search, filters, the featured game) ends on a row line too, so at the top no game shows cut either: the featured
+  // picture grows by what's left to the next whole row
+  const hero = $('#hero', v), grid = $('.grid', v); if (!hero || !grid) return; hero.style.height = '';
+  const step = row + gap, top = grid.offsetTop - gap, extra = (step - (top % step)) % step; hero.style.height = (hero.offsetHeight + extra) + 'px'; }
 addEventListener('resize', () => fitRows());
 // the feature at the top, like the PC store: one at a time, the next every 8 s
 let heroI = 0, heroT = 0, heroSwiped = 0;
