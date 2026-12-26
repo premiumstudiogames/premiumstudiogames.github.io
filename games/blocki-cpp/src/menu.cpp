@@ -36,7 +36,7 @@ bool loadSettings(const std::string& file, Settings& s) {
   std::ifstream in(file); if (!in) return false; std::string k;
   while (in >> k) { auto& r = s.rpg;
     if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
-    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
     else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
@@ -46,7 +46,7 @@ bool loadSettings(const std::string& file, Settings& s) {
 }
 void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
-  o << "viewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic
+  o << "viewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
     << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
 }
@@ -290,6 +290,8 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
     hint("توهج الأضواء، أشعة الشمس، ألوان أغنى وتغبيش خفيف للأطراف");
     row("الغيوم"); S.clouds = chipsRow({"تطلع", "مخفية"}, S.clouds ? 0 : 1) == 0;
     row("الشاشة"); S.fullscreen = chipsRow({"ملء الشاشة", "نافذة"}, S.fullscreen ? 0 : 1) == 0;
+    row("واجهة الرسم"); S.backend = chipsRow({"OpenGL", "Vulkan · تتبع الأشعة"}, S.backend == 1 ? 1 : 0);
+    hint(S.backend == 1 ? "تجريبي: ظلال وإضاءة سماء بتتبع الأشعة الحقيقي · يتطبق لما تعيد تشغيل اللعبة" : "Vulkan تجريبي: ظلال بتتبع الأشعة الحقيقي · يتطبق لما تعيد تشغيل اللعبة");
   } else if (setTab_ == 1) {
     pge::RpgSettings& R = S.rpg;
     if (logoRpg) { const float ls = 120 * u; dl->AddImage((ImTextureID)(intptr_t)logoRpg, {bx1 - ls, y}, {bx1, y + ls}); }

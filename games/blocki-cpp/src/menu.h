@@ -15,6 +15,7 @@ namespace blocki {
 
 struct Settings {
   int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false; bool cinematic = true;
+  int backend = 0;   // 0 OpenGL, 1 Vulkan (ray tracing): used when the game starts
   pge::RpgSettings rpg;
 };
 bool loadSettings(const std::string& file, Settings& s);
@@ -38,7 +39,7 @@ class Menu {
  public:
   enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE };
   Scr scr = MAIN;
-  unsigned icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
+  uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
   bool inGame = false; char gameMode = 's';
   std::vector<WorldInfo> worlds;
   void go(Scr s);

@@ -14,7 +14,7 @@ namespace blocki {
 
 class InvUI {
  public:
-  unsigned icons = 0;                  // the original's 32 px atlas (data/atlas.png): item pictures and block faces
+  uint64_t icons = 0;                  // the original's 32 px atlas (data/atlas.png): item pictures and block faces
   void hud(Play& p, ImDrawList* dl, ImVec2 disp);        // the hand row (always)
   void screen(Play& p, ImDrawList* dl, ImVec2 disp);     // the open station's screen (p.station != 0)
   bool closeAsked = false;

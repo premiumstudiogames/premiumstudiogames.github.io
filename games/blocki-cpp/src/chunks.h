@@ -92,5 +92,6 @@ class Chunks {
   glm::vec3 focus_{0};
 };
 
-void uploadPart(GpuPart& gp, const CpuPart& cp);
+void uploadPart(GpuPart& gp, const CpuPart& cp, bool dynamic = false);   // dynamic: changes often (no ray tracing structure)
+extern bool g_vulkan;   // the world is drawn by the Vulkan renderer (vkr.h)
 }  // namespace blocki

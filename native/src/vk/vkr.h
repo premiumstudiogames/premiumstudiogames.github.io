@@ -1,0 +1,35 @@
+#pragma once
+// Premium Engine's Vulkan renderer (first stage): block worlds drawn with Vulkan, ray traced sun shadows and sky light on
+// graphics cards with ray tracing (RTX / RX 6000+ / Arc), Dear ImGui on top. The OpenGL renderer stays for everything else.
+// Frame: beginFrame() → drawWorld() → uiNewFrame() → (the game's UI) → endFrame().
+#include <SDL.h>
+
+#include <cstdint>
+#include <string>
+
+#include <imgui.h>
+
+#include "renderer.h"
+
+namespace pge { namespace vkr {
+
+bool openWindow(SDL_Window*& win, const std::string& title, int width, int height, float& dpi);   // SDL + Vulkan + Dear ImGui
+void closeWindow(SDL_Window*& win);
+bool ready();
+bool rtSupported();                 // hardware ray tracing (ray queries) on this card
+std::string gpuName();
+void setVsync(bool on);
+
+// meshes in the engine's voxel vertex format (32 bytes, native/src/voxel.cpp VVert); returns the mesh's id (0 = none)
+uint32_t meshUpload(uint32_t id, const void* verts, size_t nverts, const uint32_t* idx, size_t nidx, bool dynamic);
+void meshFree(uint32_t id);
+void setAtlas(const uint8_t* rgba, int w, int h, int tiles);
+ImTextureID uiTexture(const uint8_t* rgba, int w, int h, bool smooth);   // a picture for Dear ImGui (icons, logos)
+
+struct Options { bool shadows = true, rt = true; float exposure = 1; };
+bool beginFrame(int& w, int& h);    // false: nothing to draw into (minimised)
+void drawWorld(const Frame& f, const Camera& cam, const Options& o);
+void uiNewFrame();
+void endFrame(const std::string& shotBmp = std::string());
+float gpuMs();
+}}  // namespace pge::vkr

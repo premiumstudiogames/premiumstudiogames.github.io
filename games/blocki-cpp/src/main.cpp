@@ -1,6 +1,7 @@
 // BLOCK I (C++) on Premium Engine: the program. The world, its meshes and the player's movement are the original's,
 // ported line by line; the picture is drawn by the engine's renderer (its lighting, shadows, ray traced light on High).
 #include <SDL.h>
+#include <SDL_vulkan.h>
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl2.h>
@@ -28,6 +29,7 @@
 #include "gl.h"
 #include "mats_data.h"
 #include "renderer.h"
+#include "vkr.h"
 #include "stb_image.h"
 #include "arabic.h"
 #include <filesystem>
@@ -104,6 +106,7 @@ unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int ti
   const int tw = w / tiles; cutout.assign(tiles * tiles, 0);
   for (int t = 0; t < tiles * tiles; t++) { const int x0 = (t % tiles) * tw, y0 = (t / tiles) * tw; bool any = false;
     for (int y = y0; y < y0 + tw && !any; y++) for (int x = x0; x < x0 + tw; x++) if (px[(y * w + x) * 4 + 3] < 128) { any = true; break; } cutout[t] = any; }
+  if (g_vulkan) { pge::vkr::setAtlas(px, w, h, tiles); stbi_image_free(px); return 1; }
   unsigned tex; glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px); glGenerateMipmap(GL_TEXTURE_2D);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
@@ -111,11 +114,13 @@ unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int ti
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   stbi_image_free(px); return tex;
 }
-unsigned loadIcons(const std::string& file) {   // the original's 32 px atlas for the item pictures: sharp pixels
+uint64_t loadIcons(const std::string& file, bool smooth = false) {   // the original's 32 px atlas for the item pictures: sharp pixels (the logo: smooth)
   int w = 0, h = 0, n = 0; unsigned char* px = stbi_load(file.c_str(), &w, &h, &n, 4); if (!px) return 0;
+  if (g_vulkan) { const uint64_t t = (uint64_t)pge::vkr::uiTexture(px, w, h, smooth); stbi_image_free(px); return t; }
   unsigned tex; glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); stbi_image_free(px); return tex;
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  if (smooth) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); } stbi_image_free(px); return tex;
 }
 
 // ---------------------------------------------------------------- the save: the world's settings, the player, what you carry, chests, furnaces and every block you broke or built
@@ -177,7 +182,7 @@ int main(int argc, char** argv) {
   // where the data is: next to the program (data/) or the source tree
   { std::string exe = argv[0]; size_t s = exe.find_last_of("/\\"); std::string dir = s == std::string::npos ? "." : exe.substr(0, s);
     for (std::string d : {dir + "/data", dir + "/../data", dir + "/../../games/blocki-cpp/data", std::string("games/blocki-cpp/data")}) { std::ifstream f(d + "/cm.png", std::ios::binary); if (f) { dataDir = d; break; } } }
-  int winW = 1280, winH = 720; bool windowed = false, fresh = false, menuTest = false; std::string drive, modeArg, presetArg; int viewArg = 0;
+  int winW = 1280, winH = 720; bool windowed = false, fresh = false, menuTest = false; int backendArg = -1; std::string drive, modeArg, presetArg; int viewArg = 0;
   WorldCfg argCfg; argCfg.seed = 1; argCfg.genv = 5; argCfg.biov = 3; argCfg.wsz = 1000; argCfg.spx = argCfg.spz = 500;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i]; auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
@@ -188,6 +193,7 @@ int main(int argc, char** argv) {
     else if (a == "--save") savePath = next();
     else if (a == "--fresh") fresh = true;
     else if (a == "--menu") menuTest = true;
+    else if (a == "--vulkan") backendArg = 1; else if (a == "--opengl") backendArg = 0;
     else if (a == "--preset") presetArg = next(); else if (a == "--view") viewArg = std::atoi(next().c_str());
   }
   std::vector<std::array<int, 8>> ores;
@@ -202,17 +208,22 @@ int main(int argc, char** argv) {
   gLog = std::fopen((prefDir + "log.txt").c_str(), "wb"); logf("BLOCK I C++ starts (data: %s)", dataDir.c_str());
   Settings set; const bool hadSettings = loadSettings(settingsFile, set);
   if (!presetArg.empty()) set.preset = presetArg == "low" ? 0 : presetArg == "high" ? 2 : 1; if (viewArg) set.viewR = viewArg;
-  pge::AppWindow AW; if (!pge::openWindow(AW, "BLOCK I", winW, winH, false, false)) return 1;
+  // the window: Vulkan (ray tracing) when chosen and the computer has it, otherwise OpenGL
+  pge::AppWindow AW; g_vulkan = (backendArg >= 0 ? backendArg : set.backend) == 1;
+  if (g_vulkan && !pge::vkr::openWindow(AW.win, "BLOCK I", winW, winH, AW.dpi)) { logf("Vulkan could not start: OpenGL instead"); pge::vkr::closeWindow(AW.win); g_vulkan = false; }
+  if (g_vulkan) logf("Vulkan: %s%s", pge::vkr::gpuName().c_str(), pge::vkr::rtSupported() ? " (ray tracing)" : " (no ray tracing)");
+  if (!g_vulkan && !pge::openWindow(AW, "BLOCK I", winW, winH, false, false)) return 1;
   if (!windowed && drive.empty() && set.fullscreen) SDL_SetWindowFullscreen(AW.win, SDL_WINDOW_FULLSCREEN_DESKTOP);
   // the original's fonts: IBM Plex Sans Arabic for everything, Pixelify Sans (Latin) with Reem Kufi (Arabic) for titles
   pge::requestGameFont("body", {dataDir + "/fonts/IBMPlexSansArabic-600.ttf"}); pge::requestGameFont("display", {dataDir + "/fonts/PixelifySans-700.ttf", dataDir + "/fonts/ReemKufi-700.ttf"});
-  pge::Renderer R; R.init(); R.applyPreset(set.preset);
-  pge::Rpg rpg; rpg.s = set.rpg; if (!hadSettings && R.softwareGL()) rpg.s.mode = 4;
+  pge::Renderer R; if (!g_vulkan) { R.init(); R.applyPreset(set.preset); }
+  auto setVsync = [&](bool on) { if (g_vulkan) pge::vkr::setVsync(on); else SDL_GL_SetSwapInterval(on ? 1 : 0); };
+  pge::Rpg rpg; auto gpuNow = [&]() { return g_vulkan ? pge::vkr::gpuMs() : rpg.gpuMs; }; rpg.s = set.rpg; if (!hadSettings && !g_vulkan && R.softwareGL()) rpg.s.mode = 4;
   std::vector<uint8_t> cutout; const unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30);
   InvUI ui; ui.icons = loadIcons(dataDir + "/atlas.png");
   Menu menu; menu.icons = ui.icons;
   { std::string lp; for (std::string d : {dataDir + "/../assets/rpg/rpg-logo.jpg", dataDir + "/../../../native/assets/rpg/rpg-logo.jpg", std::string("assets/rpg/rpg-logo.jpg")}) if (std::filesystem::exists(d)) { lp = d; break; }
-    if (!lp.empty()) menu.logoRpg = loadIcons(lp); if (menu.logoRpg) { glBindTexture(GL_TEXTURE_2D, menu.logoRpg); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); } }
+    if (!lp.empty()) menu.logoRpg = loadIcons(lp, true); }
   // the menu's world behind the buttons (the original's menu world: seed 1, its spawn)
   WorldCfg menuCfg = withOres(argCfg); menuCfg.seed = 1; menuCfg.genv = 5; menuCfg.biov = 3;
   std::unique_ptr<Chunks> menuW, gameW; std::unique_ptr<Play> play; WorldCfg cfg = argCfg;
@@ -224,7 +235,7 @@ int main(int argc, char** argv) {
   double saveT = 0; std::string lastSave;
   auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
-  auto applySettings = [&]() { R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+  auto applySettings = [&]() { if (!g_vulkan) R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
     if (drive.empty() && full != set.fullscreen) SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); };
   // starting a world: its chunks, the player's things from its save, then the loading screen until the ground is there
   auto startWorld = [&](const WorldCfg& c, const std::string& file, bool fromSave) {
@@ -269,7 +280,7 @@ int main(int argc, char** argv) {
   static const char* BN[8] = {"بدون RPG", "RPG أصلية + تنعيم", "RPG جودة", "RPG متوازن", "RPG أداء", "RPG أداء فائق", "RPG جودة بدون ذكاء اصطناعي", "RPG جودة + توليد الإطارات"};
   auto benchSet = [&](int ph) { pge::RpgSettings r = bench.keep.rpg; r.dynamicRes = false; r.frameGen = false; r.neural = true; r.showStats = false; r.enabled = ph != 0;
     r.mode = ph == 1 ? 0 : ph == 3 ? 3 : ph == 4 ? 4 : ph == 5 ? 5 : 2; if (ph == 6) r.neural = false; if (ph == 7) r.frameGen = true; rpg.s = r; };
-  hooks.benchmark = [&]() { if (bench.on) return; bench = Bench(); bench.on = true; bench.keep = set; benchResult.clear(); SDL_GL_SetSwapInterval(0);
+  hooks.benchmark = [&]() { if (bench.on) return; bench = Bench(); bench.on = true; bench.keep = set; benchResult.clear(); setVsync(false);
     WorldCfg c = argCfg; c.seed = 1; c.genv = 5; c.biov = 3; c.wsz = 1000; c.spx = c.spz = 500; curInfo = WorldInfo(); curInfo.name = "اختبار الأداء"; curInfo.mode = 'c';
     logf("benchmark starts"); startWorld(c, "", false); };
   if (autoStart) { curInfo.name = "اختبار"; curInfo.mode = modeArg == "creative" ? 'c' : 's'; startWorld(argCfg, savePath, !savePath.empty()); }
@@ -344,7 +355,7 @@ int main(int argc, char** argv) {
           if (K == "on") set.rpg.enabled = v != 0; else if (K == "mode") set.rpg.mode = (int)v; else if (K == "neural") set.rpg.neural = v != 0; else if (K == "sharp") set.rpg.sharpness = v; else if (K == "fg") set.rpg.frameGen = v != 0; else if (K == "stats") set.rpg.showStats = v != 0;
           rpg.s = set.rpg; continue; }
         if (!std::strcmp(op, "dump")) { char file[256], what[16] = "final"; std::sscanf(arg.c_str(), "%255s %15s", file, what); std::vector<uint8_t> px; int w, h;
-          rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
+          if (g_vulkan) continue; rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
         if (!std::strcmp(op, "stats")) { std::printf("rpg %dx%d -> %dx%d gpu %.2f ms dyn %.2f trained %d\n", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.dynScale, rpg.neuralTrained()); std::fflush(stdout); continue; }
         if (!play) continue;
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
@@ -371,7 +382,7 @@ int main(int argc, char** argv) {
       }
     }
     Uint64 now = SDL_GetPerformanceCounter(); double dt = (now - last) / (double)SDL_GetPerformanceFrequency(); last = now; const double realDt = dt;
-    { int a, b; SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
+    { int a, b; if (g_vulkan) SDL_Vulkan_GetDrawableSize(AW.win, &a, &b); else SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
     if (!drive.empty()) dt = 1.0 / 60; dt = std::min(dt, 0.05); menuT += (float)dt;
     Chunks* CW = gameW ? gameW.get() : menuW.get();
     if (gameW) {
@@ -421,9 +432,9 @@ int main(int argc, char** argv) {
           std::string fileText = head; for (auto& l : bench.lines) { std::string t = l; const size_t bar = t.find('|'); if (bar != std::string::npos) t = t.substr(0, bar) + " — " + t.substr(bar + 1); fileText += t + "\n"; }
           std::string dl = std::string(std::getenv("USERPROFILE") ? std::getenv("USERPROFILE") : (std::getenv("HOME") ? std::getenv("HOME") : ".")) + "/Downloads/BLOCK I - RPG test.txt";
           for (const std::string& f : {dl, prefDir + "rpg-test.txt"}) if (FILE* o = std::fopen(f.c_str(), "wb")) { std::fputs("\xEF\xBB\xBF", o); std::fputs(fileText.c_str(), o); std::fclose(o); }
-          bench.on = false; set = bench.keep; rpg.s = set.rpg; SDL_GL_SetSwapInterval(1); savePath.clear(); leaveWorld(); }
+          bench.on = false; set = bench.keep; rpg.s = set.rpg; setVsync(true); savePath.clear(); leaveWorld(); }
         else benchSet(ph); }
-      else if (std::fmod(T, PH) > WARM) { bench.ft.push_back(std::max(1e-5, realDt)); if (rpg.gpuMs > 0) { bench.gpu += rpg.gpuMs; bench.gpuN++; } }
+      else if (std::fmod(T, PH) > WARM) { bench.ft.push_back(std::max(1e-5, realDt)); if (gpuNow() > 0) { bench.gpu += gpuNow(); bench.gpuN++; } }
     }
     if (gameW && state == ST_GAME) { const double cp = std::cos(P.pitch); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); eye = glm::vec3((float)P.x, (float)(P.smoothY + EYE - P.snk * 0.28), (float)P.z); }
     else { // the menu's camera: turning slowly over the world (like the original's menu)
@@ -440,13 +451,15 @@ int main(int argc, char** argv) {
     if (play && spawned) { play->meYaw = P.yaw; play->mePitch = P.pitch; play->tick(dt, aimNow(), glm::dvec3(P.x, P.y, P.z)); }
     const bool loading = state == ST_LOADING;
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
-    if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
+    bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
+      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; pge::vkr::drawWorld(F, Cm, vo); } }
+    else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
     else { if (CW) CW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
     // kept every 20 seconds when something changed (and when the game closes)
     if (play && spawned && state == ST_GAME) { saveT += dt; if (saveT > 20 && !savePath.empty()) { saveT = 0; std::string nowS; play->saveTo(nowS); nowS += std::to_string(gameW->editsVersion()) + std::to_string((int)(P.x * 2)) + std::to_string((int)(P.z * 2));
         if (nowS != lastSave) { saveGame(cfg, *play); lastSave = nowS; } } }
-    pge::beginFrame();
+    if (g_vulkan) pge::vkr::uiNewFrame(); else pge::beginFrame();
     { ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetForegroundDrawList(); const float cx = io.DisplaySize.x / 2, cyy = io.DisplaySize.y / 2;
       if (loading) {   // the loading screen: dirt, the world's name, how far it has got
         const float u = std::max(0.6f, io.DisplaySize.y / 720.f), ts = 216 * u, AC = 30.f; for (float y = 0; y < io.DisplaySize.y; y += ts) for (float x = 0; x < io.DisplaySize.x; x += ts) dl->AddImage((ImTextureID)(intptr_t)ui.icons, {x, y}, {x + ts, y + ts}, {2 / AC, 0}, {3 / AC, 1 / AC}, IM_COL32(120, 120, 120, 255));
@@ -480,17 +493,21 @@ int main(int argc, char** argv) {
           const std::string f = pge::visualText("انحفظت في التنزيلات · Esc للإغلاق"); dl->AddText(bf, 13 * K, {a.x + 20 * K, b.y - lh}, IM_COL32(190, 190, 190, 255), f.c_str()); } }
       if (bench.on) { const float K = std::max(1.f, io.DisplaySize.y / 900.f); char b[160]; std::snprintf(b, sizeof b, "اختبار الأداء %d/8 · %s", std::max(1, bench.phase + 1), bench.phase >= 0 && bench.phase < 8 ? BN[bench.phase] : "التحميل…");
         const std::string v = pge::visualText(b); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(18 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 14 * K, 20 * K}, {cx + ts.x / 2 + 14 * K, 24 * K + ts.y + 8 * K}, IM_COL32(0, 0, 0, 180), 6 * K); dl->AddText(bf, 18 * K, {cx - ts.x / 2, 24 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
-      if (rpg.s.showStats && !loading) { char b[200]; std::snprintf(b, sizeof b, "RPG  %s  %d×%d → %d×%d  GPU %.1f ms%s%s  FPS %.0f", pge::rpgModeName(rpg.s.mode), rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.s.neural ? "  AI" : "", rpg.s.frameGen ? "  FG" : "", io.Framerate);
+      if (g_vulkan && rpg.s.showStats && !loading) { char b[200]; std::snprintf(b, sizeof b, "Vulkan  %s%s  %d×%d  GPU %.1f ms  FPS %.0f", pge::vkr::gpuName().c_str(), pge::vkr::rtSupported() ? "  RT" : "", dw0, dh0, pge::vkr::gpuMs(), io.Framerate);
+        const float K = std::max(1.f, io.DisplaySize.y / 900.f); const std::string v = pge::visualText(b); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(15 * K, FLT_MAX, 0, v.c_str());
+        const float sx = io.DisplaySize.x - ts.x - 24 * K, sy = 8 * K; dl->AddRectFilled({sx, sy}, {sx + ts.x + 14 * K, sy + ts.y + 8 * K}, IM_COL32(0, 0, 0, 160), 4 * K); dl->AddText(bf, 15 * K, {sx + 7 * K, sy + 4 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
+      else if (rpg.s.showStats && !loading) { char b[200]; std::snprintf(b, sizeof b, "RPG  %s  %d×%d → %d×%d  GPU %.1f ms%s%s  FPS %.0f", pge::rpgModeName(rpg.s.mode), rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.s.neural ? "  AI" : "", rpg.s.frameGen ? "  FG" : "", io.Framerate);
         const float K = std::max(1.f, io.DisplaySize.y / 900.f); const std::string v = pge::visualText(b); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(15 * K, FLT_MAX, 0, v.c_str());
         const float sx = io.DisplaySize.x - ts.x - 24 * K, sy = 8 * K; dl->AddRectFilled({sx, sy}, {sx + ts.x + 14 * K, sy + ts.y + 8 * K}, IM_COL32(0, 0, 0, 160), 4 * K); dl->AddText(bf, 15 * K, {sx + 7 * K, sy + 4 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
     }
-    pge::endFrame(AW, dshot); dshot.clear();
+    if (g_vulkan) pge::vkr::endFrame(vkFrame ? dshot : std::string()); else pge::endFrame(AW, dshot); dshot.clear();
   }
   if (play && spawned) { play->closeStation(); saveGame(cfg, *play); }
   // Premium Games: the game is closing (its black screen comes in smoothly before the window goes)
   if (const char* ev = std::getenv("PREMIUM_GAMES_EVENTS"); ev && *ev) {
     if (FILE* o = std::fopen(ev, "ab")) { std::fputs("quit\n", o); std::fclose(o); }
     const Uint32 t0 = SDL_GetTicks(); while (SDL_GetTicks() - t0 < 650) { SDL_PumpEvents(); SDL_Delay(15); } }
-  play.reset(); gameW.reset(); menuW.reset(); rpg.shutdown(); R.shutdown(); pge::closeWindow(AW);
+  play.reset(); gameW.reset(); menuW.reset();
+  if (g_vulkan) pge::vkr::closeWindow(AW.win); else { rpg.shutdown(); R.shutdown(); pge::closeWindow(AW); }
   return 0;
 }
