@@ -452,7 +452,7 @@ int main(int argc, char** argv) {
     const bool loading = state == ST_LOADING;
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
-      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; pge::vkr::drawWorld(F, Cm, vo); } }
+      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f; pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
     else { if (CW) CW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }

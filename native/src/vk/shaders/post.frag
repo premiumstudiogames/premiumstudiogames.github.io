@@ -1,7 +1,12 @@
 #version 460
 layout(location = 0) in vec2 vUv; layout(location = 0) out vec4 frag;
 layout(set = 0, binding = 0) uniform sampler2D uHdr;
-layout(push_constant) uniform PC { vec4 p; } pc;   // x exposure, y tonemapper
+layout(push_constant) uniform PC { vec4 p; } pc;   // x exposure, y 1 = the picture is the TAA's (kept tonemapped), z sharpening
 vec3 aces(vec3 x){ x *= 0.6; return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 vec3 toSrgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
-void main(){ vec3 c = texture(uHdr, vUv).rgb * pc.p.x; frag = vec4(toSrgb(aces(c)), 1.0); }
+vec3 itm(vec3 c){ return c / max(1.0 - dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4); }
+vec3 get(vec2 uv){ vec3 c = textureLod(uHdr, uv, 0.0).rgb; return pc.p.y > 0.5 ? itm(c) : c; }
+void main(){
+  vec2 px = 1.0 / vec2(textureSize(uHdr, 0)); vec3 c = get(vUv);
+  if(pc.p.z > 0.0){ vec3 n = get(vUv + vec2(px.x, 0)) + get(vUv - vec2(px.x, 0)) + get(vUv + vec2(0, px.y)) + get(vUv - vec2(0, px.y)); c = max(c + (c * 4.0 - n) * pc.p.z * 0.25, 0.0); }
+  frag = vec4(toSrgb(aces(c * pc.p.x)), 1.0); }

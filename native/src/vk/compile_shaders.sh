@@ -17,4 +17,11 @@ emit water_frag frag "" water.frag
 emit full_vert vert "" full.vert
 emit sky_frag frag "" sky.frag
 emit post_frag frag "" post.frag
+emit gbuf_frag frag "" gbuf.frag
+emit water_rt_frag frag "" water_rt.frag
+emit rt_comp comp "" rt.comp
+emit temporal_comp comp "" temporal.comp
+emit atrous_comp comp "" atrous.comp
+emit composite_comp comp "" composite.comp
+emit taa_comp comp "" taa.comp
 mv $T/h $OUT; echo "wrote $OUT"

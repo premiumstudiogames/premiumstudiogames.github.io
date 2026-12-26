@@ -26,7 +26,7 @@ void meshFree(uint32_t id);
 void setAtlas(const uint8_t* rgba, int w, int h, int tiles);
 ImTextureID uiTexture(const uint8_t* rgba, int w, int h, bool smooth);   // a picture for Dear ImGui (icons, logos)
 
-struct Options { bool shadows = true, rt = true; float exposure = 1; };
+struct Options { bool shadows = true, rt = true; float exposure = 1; int giRays = 1; float godRays = 1; };   // giRays: bounced-light rays per pixel each frame; godRays: the sun through the air (0 off)
 bool beginFrame(int& w, int& h);    // false: nothing to draw into (minimised)
 void drawWorld(const Frame& f, const Camera& cam, const Options& o);
 void uiNewFrame();
