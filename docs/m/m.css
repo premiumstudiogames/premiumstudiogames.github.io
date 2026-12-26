@@ -247,13 +247,17 @@ img{display:block}
    and the featured game) is one stop; the snap glides in smoothly */
 .view[data-v="store"],.view[data-v="library"]{scroll-snap-type:y mandatory;scroll-padding-top:16px;scroll-padding-bottom:12px}
 .view[data-v="store"]>.search,.view[data-v="store"] .card,.view[data-v="library"]>.h:first-child,.view[data-v="library"] .lg{scroll-snap-align:start}
-.view[data-v="store"] .foot,.view[data-v="library"]>:last-child{scroll-snap-align:end}
+.view[data-v="library"]>:last-child{scroll-snap-align:end}
 
-/* the store's games like the PC: exactly 2 across and 6 rows filling the screen, and each swipe moves one whole row */
-.view[data-v="store"]{scroll-padding-top:var(--rgap,10px)}
+/* the store's games like the PC: exactly 2 across and 4 rows filling the screen, and each swipe moves one whole row */
+.view[data-v="store"]{scroll-padding-top:var(--rgap,10px);padding-bottom:var(--rgap,10px)}
 .view[data-v="store"] .grid{gap:var(--rgap,10px)}
 .view[data-v="store"] .card{height:var(--row,auto);display:flex;flex-direction:column;scroll-snap-stop:always}
 .view[data-v="store"] .card .pic{flex:1 1 auto;aspect-ratio:auto;min-height:0}
 .view[data-v="store"] .card .cb{flex:0 0 auto;min-height:0;height:34px;padding:0 9px}
 .view[data-v="store"] .card .cb b{font-size:12px}.view[data-v="store"] .card .cb span{font-size:11px}
-.view[data-v="store"]>.search{scroll-snap-stop:always}
+.view[data-v="store"]>.search{scroll-snap-stop:always;scroll-margin-top:6px}   /* the top stop is the very top (16px padding = 10px snap padding + 6px) */
+.view[data-v="store"] .hero .slide{aspect-ratio:auto;height:100%}
+.view[data-v="store"] .hero{aspect-ratio:16/10}
+.view[data-v="store"] .tail{height:calc(var(--row,200px) + var(--rgap,10px));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;scroll-snap-align:end;scroll-snap-stop:always}
+.view[data-v="store"] .tail .foot{margin:0}
