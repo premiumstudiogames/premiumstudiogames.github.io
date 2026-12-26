@@ -47,15 +47,15 @@ const std::vector<Tri>& shapeTris(int sh) {
       T.push_back({V3{1, poly[0][0], poly[0][1]}, V3{1, poly[i][0], poly[i][1]}, V3{1, poly[i + 1][0], poly[i + 1][1]}});
     }
   };
-  auto ring = [](int k, double r = .5) { std::vector<P2> p; for (int i = 0; i < k; i++) { const double a = (double)i / k * M_PI * 2 + (k == 6 ? 0 : M_PI / k); p.push_back({.5 + std::cos(a) * r, .5 + std::sin(a) * r}); } return p; };
+  auto ring = [](int k, double r = .5) { std::vector<P2> p; for (int i = 0; i < k; i++) { const double a = (double)i / k * 3.141592653589793 * 2 + (k == 6 ? 0 : 3.141592653589793 / k); p.push_back({.5 + std::cos(a) * r, .5 + std::sin(a) * r}); } return p; };
   if (sh == 2) prismY({{0, 0}, {1, 0}, {1, 1}, {0, 1}}, 0, .5);
   else if (sh == 3) prismY(ring(6), 0, 1);
   else if (sh == 6) prismY(ring(14), 0, 1);
-  else if (sh == 4) { std::vector<P2> p; for (int i = 0; i <= 10; i++) { const double a = (double)i / 10 * M_PI; p.push_back({std::sin(a) * .5, .5 + std::cos(a) * .5}); } prismX(p); }
+  else if (sh == 4) { std::vector<P2> p; for (int i = 0; i <= 10; i++) { const double a = (double)i / 10 * 3.141592653589793; p.push_back({std::sin(a) * .5, .5 + std::cos(a) * .5}); } prismX(p); }
   else if (sh == 5) prismX({{0, 0}, {.5, 0}, {0, 1}});
   else if (sh == 8) prismX({{0, 0}, {1, .5}, {0, 1}});
   else if (sh == 20 || sh == 21) {
-    const double r2 = M_SQRT1_2; const double sft[3] = {0, sh == 20 ? 1.0 : 0.0, sh == 20 ? 0.0 : 1.0};
+    const double r2 = 0.70710678118654757; const double sft[3] = {0, sh == 20 ? 1.0 : 0.0, sh == 20 ? 0.0 : 1.0};
     auto V = [&](double i, double j, double k) { const double kk = .002 + k; return V3{i - sft[0], .5 - r2 * (j - .5) + r2 * kk - sft[1], .5 + r2 * (j - .5) + r2 * kk - sft[2]}; };
     const double F[6][4][3] = {{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}, {{0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}}, {{0, 0, 0}, {1, 0, 0}, {1, 0, 1}, {0, 0, 1}},
                                {{0, 1, 0}, {1, 1, 0}, {1, 1, 1}, {0, 1, 1}}, {{0, 0, 0}, {0, 1, 0}, {0, 1, 1}, {0, 0, 1}}, {{1, 0, 0}, {1, 1, 0}, {1, 1, 1}, {1, 0, 1}}};

@@ -61,7 +61,7 @@ bool isWaterW(double x, double y, double z) { return W->waterAt((int)std::floor(
 
 void placeSpawn(const WorldCfg& cfg) {
   const double x = cfg.spx + 0.1, z = cfg.spz + 1.1; const int cx = (int)std::floor(x / C), cz = (int)std::floor(z / C);
-  P.x = x; P.z = z; P.y = W->topSolid(cx, cz) * C + 0.01; P.vx = P.vy = P.vz = 0; P.yaw = -M_PI / 2 + 0.35; P.pitch = -0.2; P.fly = false;
+  P.x = x; P.z = z; P.y = W->topSolid(cx, cz) * C + 0.01; P.vx = P.vy = P.vz = 0; P.yaw = -3.141592653589793 / 2 + 0.35; P.pitch = -0.2; P.fly = false;
   int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C;
   P.smoothY = P.y;
 }
