@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.16";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.17";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -44,6 +44,8 @@ const IC = {
   set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   bell: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6v5l-2 3h16l-2-3V8a6 6 0 0 0-6-6zm0 20a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 22z"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>',
+  rows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="7" rx="1"/><rect x="4" y="13" width="16" height="7" rx="1"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
   pc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>',
   dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
@@ -271,8 +273,10 @@ function fitRows(v) { v = v || $(`.view[data-v="${tab}"]`); if (!v || v.hidden |
   v.style.setProperty('--row', row + 'px'); v.style.setProperty('--rgap', gap + 'px');
   // the top (search, filters, the featured game) ends on a row line too, so at the top no game shows cut either: the featured
   // picture grows by what's left to the next whole row
-  const hero = $('#hero', v) || $('.ltop', v), grid = $('.grid', v); if (!hero || !grid) return; hero.style.height = '';
-  const step = row + gap, top = grid.offsetTop - gap, extra = (step - (top % step)) % step; hero.style.height = (hero.offsetHeight + extra) + 'px'; }
+  const grid = $('.grid', v), step = row + gap; if (!grid) return;
+  const sp = $('.lsp', v); if (sp) { sp.style.height = '0px'; const extra = (step - ((grid.offsetTop - gap) % step)) % step; sp.style.height = extra + 'px'; return; }   // the library: the room goes between your PCs and your games
+  const hero = $('#hero', v); if (!hero) return; hero.style.height = '';
+  const top = grid.offsetTop - gap, extra = (step - (top % step)) % step; hero.style.height = (hero.offsetHeight + extra) + 'px'; }
 addEventListener('resize', () => fitRows());
 // the feature at the top, like the PC store: one at a time, the next every 8 s
 let heroI = 0, heroT = 0, heroSwiped = 0;
@@ -384,15 +388,30 @@ function drawLibrary(v) {
     if (!id) { cells += `<div class="slot empty" data-slot="${i}"><span>${T('EMPTY', 'فارغ')}</span></div>`; continue; }
     const g = byId(id), pend = !owns(id), b = !pend && devBadge(id);
     const badge = pend ? `<span class="badge pend">${T('PENDING', 'بانتظار الدفع')}</span>` : b && b.run ? `<span class="badge ok"><i></i>${T('PLAYING', 'شغّالة')}</span>` : b && b.inst ? `<span class="badge ok"><i></i>${T('INSTALLED', 'مثبتة')}</span>` : '';
+    if (LV === 'wide') { cells += wideCard(i, id, g, pend, b); continue; }
     cells += `<div class="slot card" data-slot="${i}" data-game="${esc(id)}"><div class="pic">${pic(coverOf(id))}${badge}${b && 'prog' in b ? `<div class="prog lp"><i style="width:${b.prog}%"></i></div>` : ''}</div><div class="cb"><b>${esc(titleOf(g))}</b>${b && 'prog' in b ? `<span class="num">${b.prog}%</span>` : ''}</div></div>`; }
   v.innerHTML = `<div class="ltop"><div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
     ${devs.length ? devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')
       : `<div class="note">${IC.pc}<span>افتح تطبيق Premium Games على الكمبيوتر وسجّل بنفس حسابك، ويطلع جهازك هنا. بعدها تحمّل وتشغّل ألعابك عليه من جوالك.</span></div>`}
-    <div class="h">${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div>
-    <div class="seg lview"><button type="button" data-lv="sq" class="${LV === 'sq' ? 'on' : ''}">${T('SQUARES', 'مربعات')}</button><button type="button" data-lv="wide" class="${LV === 'wide' ? 'on' : ''}">${T('WIDE', 'عريضة')}</button></div></div>
+    <i class="lsp"></i><div class="h"><button type="button" class="lvbtn" id="lvb" aria-label="${LV === 'wide' ? T('SQUARES', 'مربعات') : T('WIDE', 'عريضة')}">${LV === 'wide' ? IC.grid : IC.rows}</button>${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div></div>
     <div class="grid lgrid${LV === 'wide' ? ' wide' : ''}">${cells}</div><div class="tail"><div class="foot">${T('HOLD A GAME, THEN DRAG IT TO ANY SQUARE', 'اضغط مطولًا على لعبة واسحبها لأي خانة')}</div></div>`;
   fitRows(v); v.scrollTop = keepY;
-  $$('[data-lv]', v).forEach(b => b.onclick = () => { if (LV === b.dataset.lv) return; LV = b.dataset.lv; LS.set('pgm-libview', LV); drawLibrary(v); });
+  $('#lvb', v).onclick = () => { LV = LV === 'wide' ? 'sq' : 'wide'; LS.set('pgm-libview', LV); drawLibrary(v); };
+  bindRemote(v);
+}
+function wideCard(i, id, g, pend, b) {
+  const ed = pend ? pendingEds(id)[0] : bestEd(id), edn = (g.editions.find(e => e.id === ed) || { name: ed }).name;
+  let st = '', act = '';
+  if (pend) st = `<span class="badge pend">${T('AWAITING PAYMENT', 'بانتظار الدفع')}</span>`;
+  else if (b && 'prog' in b) st = `<small class="num">${T('DOWNLOADING', 'جاري التحميل')} ${b.prog}% · ${esc(b.name)}</small><div class="prog"><i style="width:${b.prog}%"></i></div>`;
+  else if (b && b.inst) st = `<span class="badge ok"><i></i>${b.run ? T('PLAYING', 'شغّالة') : T('INSTALLED', 'مثبتة')} · ${esc(b.name)}</span>`;
+  else st = `<span class="badge own">${T('OWNED', 'مملوكة')}</span>`;
+  if (!pend) { const on = onlineDevs(), inst = on.find(([, d]) => Object.values(d.games || {}).some(x => x.g === id));
+    if (inst) { const [dev, d] = inst, k = Object.keys(d.games).find(x => d.games[x].g === id), run = (d.run || []).includes(k);
+      act = run ? `<button class="btn sm r" type="button" data-rstop="${esc(dev)}|${esc(k)}">${IC.stop}${T('STOP', 'إيقاف')}</button>` : `<button class="btn sm w" type="button" data-rplay="${esc(dev)}|${esc(k)}|${esc(d.games[k].e || '')}">${IC.play}${T('PLAY', 'تشغيل')}</button>`; }
+    else if (on.length && !(b && 'prog' in b)) act = `<button class="btn sm" type="button" data-rinst="${esc(on[0][0])}|${esc(id)}">${IC.dl}${T('INSTALL ON PC', 'حمّلها على جهازي')}</button>`; }
+  return `<div class="slot card wcard" data-slot="${i}" data-game="${esc(id)}"><div class="pic">${pic(coverOf(id))}</div>
+    <div class="winfo"><b>${esc(titleOf(g))}</b><small>${esc(edn)}</small>${st}<div class="wact">${act}</div></div></div>`;
 }
 function libDrag(v) {
   if (v.__dragOn) return; v.__dragOn = true; let timer = 0, D = null, sx = 0, sy = 0, auto = 0, lastY = 0;
