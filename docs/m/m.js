@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.11";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.12";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -197,6 +197,18 @@ function matches(g) {
   if (store.chip === 'ALL') return true; if (store.chip === 'UPCOMING') return !!g.soon;
   return GENRE[store.chip].test(`${(g.tags || []).join(' ')} ${g.sub || ''} ${g.genre || ''}`);
 }
+/* ads in the games list: one after every 16 games, in four shapes (rows x columns of game squares) taking turns: 2x2, 2x1, 1x2
+   and 4x2 (the whole screen). They show our own games (ours first, then the coming ones), each opening its page. */
+const AD_SHAPES = [[2, 2], [2, 1], [1, 2], [4, 2]];
+function adGames() { return [...GAMES.filter(g => coverOf(g.id)), ...SOON.filter(x => !x.plain).map(soonGame)]; }
+function adTile(n) {
+  const [r, c] = AD_SHAPES[n % AD_SHAPES.length], pool = adGames(); if (!pool.length) return '';
+  const g = pool[(n * 7 + 3) % pool.length], big = r * c >= 4;
+  return `<div class="ad ad${r}x${c}" data-game="${esc(g.id)}" style="grid-row:span ${r};grid-column:span ${c}">${pic(coverOf(g.id))}<div class="sh"></div>
+    <span class="badge ad-tag">${T('AD', 'إعلان')}</span><div class="tx"><b>${esc(titleOf(g))}</b>${r > 1 || c > 1 ? `<small>${esc(g.tagline || g.sub || '')}</small>` : ''}
+    <span class="btn sm w">${g.soon ? T('COMING SOON', 'قريبًا') : owns(g.id) ? T('PLAY', 'العب') : T('VIEW', 'شاهد')}</span></div></div>`;
+}
+function withAds(list) { let out = '', n = 0; list.forEach((g, i) => { out += card(g); if ((i + 1) % 16 === 0) out += adTile(n++); }); return out; }
 const card = g => `<div class="card" data-game="${esc(g.id)}"><div class="pic">${pic(coverOf(g.id))}${gameBadge(g)}</div><div class="cb"><b>${esc(titleOf(g))}</b>${priceTag(g)}</div></div>`;
 function drawStore(v) {
   rowScroll(v);
@@ -207,7 +219,7 @@ function drawStore(v) {
     <div class="chips">${CHIPS.map(c => `<button type="button" class="chip${store.chip === c ? ' on' : ''}" data-chip="${c}">${T(c, CHIP_AR[c])}</button>`).join('')}</div>
     ${!store.q && store.chip === 'ALL' ? `<div class="h">${T('ACTIVE OPERATIONS', 'العمليات النشطة')} <em>// ${T('FEATURED', 'مميزة')}</em></div>
       <div class="hero" id="hero"></div><div class="dots">${hero.map(() => '<i></i>').join('')}</div>` : ''}
-    ${all.length ? `<div class="h">${T('DEPLOYMENT OPERATIONS', 'الألعاب')} <em>// ${T('FEATURED GAMES', 'الألعاب المميزة')}</em><small>${all.length}</small></div><div class="grid">${shown.map(card).join('')}</div>
+    ${all.length ? `<div class="h">${T('DEPLOYMENT OPERATIONS', 'الألعاب')} <em>// ${T('FEATURED GAMES', 'الألعاب المميزة')}</em><small>${all.length}</small></div><div class="grid">${withAds(shown)}</div>
       <div class="tail">${all.length > shown.length ? `<button class="btn sm" type="button" id="smore">${T('SHOW MORE', 'عرض المزيد')}</button>` : ''}<div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div></div>` : ''}
     ${!list.length && !soon.length ? `<div class="empty">${IC.search}ما لقينا لعبة بهالاسم</div><div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>` : ''}`;
   v.scrollTop = keepY;
@@ -230,7 +242,9 @@ function smoothTo(el, top) { const max = el.scrollHeight - el.clientHeight; el._
     if (Math.abs(T - A.y) < .5 && Math.abs(A.v) < 8) A.y = T; el.scrollTop = A.y; A.set = el.scrollTop; if (A.y === T) el.__a = null; else requestAnimationFrame(step); };
   requestAnimationFrame(step); }
 function stopsOf(v) { const vt = v.getBoundingClientRect().top - v.scrollTop, gap = parseFloat(getComputedStyle(v).getPropertyValue('--rgap')) || 10, set = new Set([0]);
-  for (const c of v.querySelectorAll(v.dataset.v === 'store' ? '.grid > .card' : '.lg')) set.add(Math.round(c.getBoundingClientRect().top - vt - gap));
+  if (v.dataset.v === 'store') { const g = $('.grid', v); if (g) { const top = g.getBoundingClientRect().top - vt, step = (parseFloat(getComputedStyle(v).getPropertyValue('--row')) || 0) + gap;
+      if (step > gap) for (let y = 0; y <= g.offsetHeight + 1; y += step) set.add(Math.round(top + y - gap)); } }
+  else for (const c of v.querySelectorAll('.lg')) set.add(Math.round(c.getBoundingClientRect().top - vt - gap));
   set.add(v.scrollHeight - v.clientHeight); return [...set].filter(x => x >= 0).sort((a, b) => a - b); }
 function rowScroll(v) {
   if (v.__rows) return; v.__rows = true; let touching = false, t = 0;
