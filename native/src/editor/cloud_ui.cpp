@@ -33,7 +33,8 @@ static const char* T(const char* en, const char* ar) {
   static std::map<const char*, std::string> cache; auto it = cache.find(ar); if (it != cache.end()) return it->second.c_str();
   return (cache[ar] = visualText(ar)).c_str();
 }
-static std::string Ts(const std::string& s) { return g_edLang ? visualText(s) : s; }   // a message (Arabic from the service) for the screen
+static bool hasArabic(const std::string& s);
+static std::string Ts(const std::string& s) { return hasArabic(s) ? visualText(s) : s; }   // a message (Arabic from the service) shaped for the screen
 static bool hasArabic(const std::string& s) { for (size_t i = 0; i + 1 < s.size(); i++) { unsigned char c = (unsigned char)s[i]; if (c == 0xD8 || c == 0xD9 || c == 0xDA || c == 0xDB) return true; } return false; }
 static void arPreview(const std::string& s) { if (hasArabic(s)) { ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(170, 190, 205, 255)); ImGui::TextWrapped("%s", visualText(s).c_str()); ImGui::PopStyleColor(); } }
 static std::string slurp(const fs::path& f) { std::ifstream i(f, std::ios::binary); std::stringstream ss; ss << i.rdbuf(); return ss.str(); }
@@ -608,6 +609,14 @@ static void teamProjectsUi(Editor& E, CloudUi& c) {
   if (ImGui::SmallButton(T("Refresh", "تحديث"))) asked = false;
 }
 
+void Editor::cloudTestState(int st) {
+  cloudInit(); CloudUi& c = *cloud_; c.s.uid = "test"; c.s.username = "tester"; c.s.refreshToken = "x"; c.s.idToken = "x"; c.s.expires = 4e9;
+  if (c.store.is_null()) loadStore(*this, c);
+  if (st == 1) c.store["cover"] = (fs::u8path(exeDir()) / "assets" / "textures" / "grid.png").u8string();
+  if (st == 4) c.store["team"] = json::array({{{"username", "sara"}, {"role", "admin"}}, {{"username", "omar"}, {"role", "artist"}}});
+  if (st == 7) c.review = {{"checks", json::array({{{"what", "zip"}, {"ok", true}}, {{"what", "program"}, {"ok", true}}, {{"what", "size"}, {"ok", true}}})}};
+  c.step = st; wPublish = true;
+}
 void Editor::drawCloud() {
   cloudInit(); CloudUi& c = *cloud_;
   if (c.job && c.job->done && c.after) { auto a = c.after; c.after = nullptr; a(*c.job); }

@@ -135,7 +135,7 @@ public:
   // Premium Cloud (cloud_ui.cpp): the account, File > Publish to Premium Games, the team project (members, sync, submit,
   // file locks, history) and live editing together
   std::shared_ptr<struct CloudUi> cloud_; bool wCloud = false, wPublish = false, wTeam = false;
-  void drawCloud(); void cloudAfterCommit(); void cloudFrame(Frame& f); bool cloudLinked() const; void cloudInit(); void cloudShutdown();
+  void drawCloud(); void cloudAfterCommit(); void cloudFrame(Frame& f); bool cloudLinked() const; void cloudInit(); void cloudShutdown(); void cloudTestState(int publishStep);   // tests: signed in (not for real), Publish at this step
 
   // ---- UI (panels.cpp / dialogs.cpp)
   void drawMenuBar(); void drawToolbar(); void drawStatusBar(); void drawViewport();

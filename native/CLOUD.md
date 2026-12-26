@@ -25,10 +25,10 @@ owner: everything (delete, roles) · admin: members, store page, publish · deve
 tester: sync and play only.
 
 ## Status
-- [ ] cloud.cpp: HTTP (curl), sign in / refresh, Firestore, Storage
-- [ ] Publish window (store page, editions, requirements, team, build, review, done)
-- [ ] Team window: members, sync, submit, locks, history; levels saved one file per actor
-- [ ] Live editing session
-- [ ] Rules (Firestore, Storage, Realtime Database)
-- [ ] premium-games-releases repo + workflow + catalog
-- [ ] Premium Games: catalog games in the store and library, install, ownership, prices
+- [x] cloud.cpp: HTTP (curl), sign in / refresh, Firestore, Storage
+- [x] Publish window (store page, editions, requirements, team, build, review, done)
+- [x] Team window: members, sync, submit, locks, history; levels saved one file per actor
+- [x] Live editing session
+- [~] Rules: Realtime Database live; Firestore pc_* and Storage written and tested, deployed once Blaze is on
+- [~] Mirror workflow + catalog in this repo (its own premium-games-releases repo later)
+- [x] Premium Games: catalog games in the store and library, install, ownership, prices
