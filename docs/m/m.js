@@ -11,7 +11,7 @@ import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
 import { SOON } from "../soon.js?v=2";
 
-const VERSION = "00.00.17";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.18";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -274,7 +274,9 @@ function fitRows(v) { v = v || $(`.view[data-v="${tab}"]`); if (!v || v.hidden |
   // the top (search, filters, the featured game) ends on a row line too, so at the top no game shows cut either: the featured
   // picture grows by what's left to the next whole row
   const grid = $('.grid', v), step = row + gap; if (!grid) return;
-  const sp = $('.lsp', v); if (sp) { sp.style.height = '0px'; const extra = (step - ((grid.offsetTop - gap) % step)) % step; sp.style.height = extra + 'px'; return; }   // the library: the room goes between your PCs and your games
+  const sp = $('.lsp', v); if (sp) {   // the library: the room left to the next whole row is shared out among the PC squares (a little taller each), no empty gap
+    const ds = $$('.ltop .dev', v); ds.forEach(d => { d.style.minHeight = ''; }); const extra = (step - ((grid.offsetTop - gap) % step)) % step;
+    if (ds.length) { const h0 = ds.map(d => d.offsetHeight); ds.forEach((d, k) => { d.style.minHeight = (h0[k] + extra / ds.length) + 'px'; }); sp.style.height = '0px'; } else sp.style.height = extra + 'px'; return; }
   const hero = $('#hero', v); if (!hero) return; hero.style.height = '';
   const top = grid.offsetTop - gap, extra = (step - (top % step)) % step; hero.style.height = (hero.offsetHeight + extra) + 'px'; }
 addEventListener('resize', () => fitRows());
@@ -391,8 +393,8 @@ function drawLibrary(v) {
     if (LV === 'wide') { cells += wideCard(i, id, g, pend, b); continue; }
     cells += `<div class="slot card" data-slot="${i}" data-game="${esc(id)}"><div class="pic">${pic(coverOf(id))}${badge}${b && 'prog' in b ? `<div class="prog lp"><i style="width:${b.prog}%"></i></div>` : ''}</div><div class="cb"><b>${esc(titleOf(g))}</b>${b && 'prog' in b ? `<span class="num">${b.prog}%</span>` : ''}</div></div>`; }
   v.innerHTML = `<div class="ltop"><div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
-    ${devs.length ? devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')
-      : `<div class="note">${IC.pc}<span>افتح تطبيق Premium Games على الكمبيوتر وسجّل بنفس حسابك، ويطلع جهازك هنا. بعدها تحمّل وتشغّل ألعابك عليه من جوالك.</span></div>`}
+    ${devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')}
+    ${Array.from({ length: Math.max(0, 3 - devs.length) }, () => `<div class="dev empty"><span>${T('EMPTY', 'فارغ')}</span><small>${T('SIGN IN ON A PC TO ADD IT', 'سجّل دخولك في تطبيق الكمبيوتر ويطلع هنا')}</small></div>`).join('')}
     <i class="lsp"></i><div class="h"><button type="button" class="lvbtn" id="lvb" aria-label="${LV === 'wide' ? T('SQUARES', 'مربعات') : T('WIDE', 'عريضة')}">${LV === 'wide' ? IC.grid : IC.rows}</button>${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div></div>
     <div class="grid lgrid${LV === 'wide' ? ' wide' : ''}">${cells}</div><div class="tail"><div class="foot">${T('HOLD A GAME, THEN DRAG IT TO ANY SQUARE', 'اضغط مطولًا على لعبة واسحبها لأي خانة')}</div></div>`;
   fitRows(v); v.scrollTop = keepY;
