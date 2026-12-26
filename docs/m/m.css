@@ -61,7 +61,8 @@ img{display:block}
 .dock .nb{position:absolute;top:8px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--rd);color:#fff;font:700 10px/16px var(--sa)}
 
 /* ---------- pieces ---------- */
-.h{display:flex;align-items:center;gap:10px;margin:22px 0 12px;font-size:15px;letter-spacing:.03em;white-space:nowrap}
+.h{display:flex;align-items:center;gap:10px;margin:22px 0 12px;font-size:14px;letter-spacing:.02em;white-space:nowrap;overflow:hidden}
+.h em{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}.h small{flex:0 0 auto}
 .h:first-child{margin-top:4px}.h em{font-style:normal;color:#8d98a3}.h::after{content:'';flex:1;height:1px;background:var(--l2)}
 .h small{font:500 11px var(--sa);color:#8d98a3;letter-spacing:.05em;order:3}
 .search{display:flex;align-items:center;gap:10px;height:44px;border:1.5px solid var(--l3);border-radius:8px;background:var(--p2);padding:0 12px}
@@ -252,12 +253,17 @@ img{display:block}
 /* the store's games like the PC: exactly 2 across and 4 rows filling the screen, and each swipe moves one whole row */
 .view[data-v="store"]{scroll-padding-top:var(--rgap,10px);padding-bottom:var(--rgap,10px)}
 .view[data-v="store"] .grid{gap:var(--rgap,10px)}
-.view[data-v="store"] .card{height:var(--row,auto);display:flex;flex-direction:column;scroll-snap-stop:always}
+.view[data-v="store"] .card{height:var(--row,auto);display:flex;flex-direction:column}   /* a slow swipe: one row; a fast flick: many, always landing on a whole row */
 .view[data-v="store"] .card .pic{flex:1 1 auto;aspect-ratio:auto;min-height:0}
 .view[data-v="store"] .card .cb{flex:0 0 auto;min-height:0;height:34px;padding:0 9px}
 .view[data-v="store"] .card .cb b{font-size:12px}.view[data-v="store"] .card .cb span{font-size:11px}
-.view[data-v="store"]>.search{scroll-snap-stop:always;scroll-margin-top:6px}   /* the top stop is the very top (16px padding = 10px snap padding + 6px) */
+.view[data-v="store"]>.search{scroll-margin-top:6px}   /* the top stop is the very top (16px padding = 10px snap padding + 6px) */
 .view[data-v="store"] .hero .slide{aspect-ratio:auto;height:100%}
-.view[data-v="store"] .hero{aspect-ratio:16/10}
-.view[data-v="store"] .tail{height:calc(var(--row,200px) + var(--rgap,10px));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;scroll-snap-align:end;scroll-snap-stop:always}
+.view[data-v="store"] .hero{width:100%;aspect-ratio:16/10}
+.view[data-v="store"] .hero[style*="height"]{aspect-ratio:auto}   /* once fitted to the rows its width stays the screen's */
+.view[data-v="store"] .tail{height:calc(var(--row,200px) + var(--rgap,10px));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;scroll-snap-align:end}
 .view[data-v="store"] .tail .foot{margin:0}
+
+/* no scroll line on the side while moving (the PC store shows none either) */
+.view,.msgs,.chips,.gal,.sheet{scrollbar-width:none}
+.view::-webkit-scrollbar,.msgs::-webkit-scrollbar,.gal::-webkit-scrollbar,.sheet::-webkit-scrollbar{display:none;width:0;height:0}
