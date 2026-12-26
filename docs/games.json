@@ -541,6 +541,13 @@
       "installSize": 7000000,
       "achievements": {}
     },
+    "blocki-cpp": {
+      "type": "pge",
+      "name": "BLOCK I C++ (تجريبي)",
+      "dist": "https://raw.githubusercontent.com/premiumstudiogames/premiumstudiogames.github.io/main/games/blocki-cpp/dist/",
+      "installSize": 30000000,
+      "achievements": {}
+    },
     "last-recording": {
       "type": "manifest",
       "name": "التسجيل الأخير",

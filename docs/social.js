@@ -39,7 +39,7 @@ export async function mountSocial(H, RTC) {
   const short = t => { const d = Date.now() - t; return !t ? '' : d < 864e5 && new Date(t).getDate() === new Date().getDate() ? clock(t) : dayName(t); };
   const linkify = s => esc(s).replace(/(https?:\/\/[^\s<>"']+)/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g, '<br>');
   const emojiOnly = s => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\s){1,12}$/u.test(s) && /\p{Extended_Pictographic}/u.test(s);
-  const KNOWN = { 'blockfall-pge': 'BLOCK I', blockfall: 'BLOCK I', 'blockfall-dev': 'BLOCK I المطور', 'last-recording': 'التسجيل الأخير' };
+  const KNOWN = { 'blockfall-pge': 'BLOCK I', 'blocki-cpp': 'BLOCK I C++', blockfall: 'BLOCK I', 'blockfall-dev': 'BLOCK I المطور', 'last-recording': 'التسجيل الأخير' };
   const gameName = id => { try { const g = (H.games && H.games()[id]) || null; if (g && g.name) return g.name; } catch (e) {} return KNOWN[String(id).split('--')[0]] || id; };
   const beep = () => { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(.08, a.currentTime + .01); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .25); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .3); setTimeout(() => a.close(), 500); } catch (e) {} };
 

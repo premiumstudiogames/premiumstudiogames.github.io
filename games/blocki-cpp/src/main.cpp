@@ -102,17 +102,19 @@ int main(int argc, char** argv) {
   // where the data is: next to the program (data/) or the source tree
   { std::string exe = argv[0]; size_t s = exe.find_last_of("/\\"); std::string dir = s == std::string::npos ? "." : exe.substr(0, s);
     for (std::string d : {dir + "/data", dir + "/../data", dir + "/../../games/blocki-cpp/data", std::string("games/blocki-cpp/data")}) { std::ifstream f(d + "/cm.png", std::ios::binary); if (f) { dataDir = d; break; } } }
-  int winW = 1280, winH = 720, preset = 1, viewR = 6; std::string drive; WorldCfg cfg; cfg.seed = 1; cfg.genv = 5; cfg.biov = 3; cfg.wsz = 1000; cfg.spx = cfg.spz = 500;
+  int winW = 1280, winH = 720, preset = 1, viewR = 6; bool windowed = false; std::string drive; WorldCfg cfg; cfg.seed = 1; cfg.genv = 5; cfg.biov = 3; cfg.wsz = 1000; cfg.spx = cfg.spz = 500;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i]; auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
     if (a == "--size") { std::sscanf(next().c_str(), "%dx%d", &winW, &winH); } else if (a == "--drive") drive = next();
     else if (a == "--seed") cfg.seed = std::atoi(next().c_str()); else if (a == "--genv") cfg.genv = genvFromName(next()); else if (a == "--biov") cfg.biov = std::atoi(next().c_str());
+    else if (a == "--windowed") windowed = true;
     else if (a == "--preset") { std::string p = next(); preset = p == "low" ? 0 : p == "high" ? 2 : 1; } else if (a == "--view") viewR = std::atoi(next().c_str());
   }
   { std::ifstream f(dataDir + "/ores.json"); std::string s((std::istreambuf_iterator<char>(f)), {}); std::array<int, 8> r{}; int k = 0; std::string num; bool in = false;
     for (char ch : s) { if ((ch >= '0' && ch <= '9') || ch == '-') { num += ch; in = true; } else if (in) { r[k++] = std::atoi(num.c_str()); num.clear(); in = false; if (k == 8) { cfg.ores.push_back(r); k = 0; } } }
     cfg.hasOres = !cfg.ores.empty(); }
   pge::AppWindow AW; if (!pge::openWindow(AW, "BLOCK I", winW, winH, false, false)) return 1;
+  if (!windowed && drive.empty()) SDL_SetWindowFullscreen(AW.win, SDL_WINDOW_FULLSCREEN_DESKTOP);
   pge::Renderer R; R.init(); R.applyPreset(preset);
   Chunks chunks(cfg); W = &chunks;
   std::vector<uint8_t> cutout; const unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30); chunks.setAtlas(atlas, 30, cutout);
@@ -132,6 +134,7 @@ int main(int argc, char** argv) {
       if (e.type == SDL_QUIT) running = false;
       else if (e.type == SDL_KEYDOWN) { keys[e.key.keysym.scancode] = true;
         if (!e.key.repeat) {
+          if (e.key.keysym.sym == SDLK_F11) { const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP; SDL_SetWindowFullscreen(AW.win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); }
           if (e.key.keysym.sym == SDLK_ESCAPE) { locked = !locked; SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           if (e.key.keysym.scancode == SDL_SCANCODE_SPACE) { const double now = SDL_GetTicks() / 1000.0; if (now - lastSpace < 0.3) { P.fly = !P.fly; P.vy = 0; lastSpace = -1; } else lastSpace = now; kJumpTap = true; }
           if (e.key.keysym.scancode >= SDL_SCANCODE_1 && e.key.keysym.scancode <= SDL_SCANCODE_9) hot = e.key.keysym.scancode - SDL_SCANCODE_1;
@@ -147,7 +150,6 @@ int main(int argc, char** argv) {
           if (!boxHits(px * C, py * C, pz * C, (px + s) * C, (py + s) * C, (pz + s) * C) || !pHits(P.x, P.y, P.z)) {
             chunks.place(px, py, pz, s, HOTBAR[hot]); if (pHits(P.x, P.y, P.z)) chunks.breakAt(px, py, pz); } }
       }
-      else if (e.type == SDL_MOUSEBUTTONDOWN && !locked && drive.empty()) { locked = true; SDL_SetRelativeMouseMode(SDL_TRUE); }
     }
     // the test driver
     if (!dcmd.empty()) {
@@ -209,9 +211,26 @@ int main(int argc, char** argv) {
         dl->AddImage((ImTextureID)(intptr_t)atlas, {x0 + i * bw + 6, y0 + 6}, {x0 + i * bw + bw - 10, y0 + bw - 10}, {u0, v0}, {u0 + 1 / 30.f, v0 + 1 / 30.f});
         if (i == hot) dl->AddRect({x0 + i * bw - 1, y0 - 1}, {x0 + i * bw + bw - 3, y0 + bw - 3}, IM_COL32(255, 255, 255, 255), 4, 0, 2.5f); }
       if (!spawned) dl->AddText({cx - 60, cyy + 30}, IM_COL32(255, 255, 255, 255), "... loading the world");
+      if (!locked && drive.empty()) {   // the pause menu (Esc)
+        ImGui::GetBackgroundDrawList()->AddRectFilled({0, 0}, io.DisplaySize, IM_COL32(0, 0, 0, 120));
+        ImGui::SetNextWindowPos({cx, cyy}, ImGuiCond_Always, {0.5f, 0.5f}); ImGui::SetNextWindowSize({300 * AW.dpi, 0});
+        ImGui::Begin("BLOCK I C++ (test)", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
+        const ImVec2 bw(-1, 34 * AW.dpi);
+        if (ImGui::Button("Resume", bw)) { locked = true; SDL_SetRelativeMouseMode(SDL_TRUE); }
+        if (ImGui::Button((SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP) ? "Windowed (F11)" : "Full Screen (F11)", bw)) { const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP; SDL_SetWindowFullscreen(AW.win, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); }
+        { const char* L[] = {"Graphics: Low", "Graphics: Medium", "Graphics: High"}; ImGui::SetNextItemWidth(-1);
+          if (ImGui::BeginCombo("##q", L[preset])) { for (int i = 0; i < 3; i++) if (ImGui::Selectable(L[i], preset == i)) { preset = i; R.applyPreset(i); } ImGui::EndCombo(); } }
+        { ImGui::SetNextItemWidth(-1); ImGui::SliderInt("##vd", &viewR, 2, 12, "View distance: %d chunks"); }
+        if (ImGui::Button("Quit", bw)) running = false;
+        ImGui::End();
+      }
     }
     pge::endFrame(AW, dshot); dshot.clear();
   }
+  // Premium Games: the game is closing (its black screen comes in smoothly before the window goes)
+  if (const char* ev = std::getenv("PREMIUM_GAMES_EVENTS"); ev && *ev) {
+    if (FILE* o = std::fopen(ev, "ab")) { std::fputs("quit\n", o); std::fclose(o); }
+    const Uint32 t0 = SDL_GetTicks(); while (SDL_GetTicks() - t0 < 650) { SDL_PumpEvents(); SDL_Delay(15); } }
   R.shutdown(); pge::closeWindow(AW);
   return 0;
 }

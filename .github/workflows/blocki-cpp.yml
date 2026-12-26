@@ -2,10 +2,18 @@ name: BLOCK I (C++) on Premium Engine
 
 # Builds the C++ port of BLOCK I with the engine for Windows and Linux, checks that its world and meshes are exactly the
 # original's (the original's own code makes the reference), and keeps the Windows build as an artifact to try.
+# On main, a play test that passes publishes it to Premium Games (store entry blocki-cpp, games/blocki-cpp/dist/version.json).
 on:
   push:
     paths: ['games/blocki-cpp/**', 'native/src/renderer.cpp', '.github/workflows/blocki-cpp.yml']
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blocki-cpp-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   linux:
@@ -53,10 +61,69 @@ jobs:
           build/blocki/Release/BlockIWorldTest.exe ref-world.bin games/blocki-cpp/tests/world-cases.json
           node games/blocki-cpp/tests/ref-mesh.js games/blocki-cpp/reference/world-worker.js ref-mesh.bin
           build/blocki/Release/BlockIMeshTest.exe ref-mesh.bin | tail -3
-      - name: Package
+      - name: "Package: the program (its icon and name), data, the engine assets"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(cat games/blocki-cpp/VERSION | tr -d '\r\n'); echo "VER=$VER" >> "$GITHUB_ENV"
+          D="out/BLOCK I C++"; mkdir -p "$D"
+          cp build/blocki/Release/BlockI.exe "$D/BlockI.exe"; cp build/blocki/Release/*.dll "$D/" 2>/dev/null || true
+          cp -r games/blocki-cpp/data "$D/"; cp -r native/assets "$D/"
+          gh release download v2.0.0 -R electron/rcedit -p rcedit-x64.exe -D . --clobber
+          ./rcedit-x64.exe "$D/BlockI.exe" --set-icon docs/icons/blockfall.ico --set-version-string ProductName "BLOCK I C++" --set-version-string FileDescription "BLOCK I C++" \
+            --set-version-string CompanyName "Premium Studio" --set-file-version "$(echo "$VER" | awk -F. '{printf "%d.%d.%d.0",$1,$2,$3}')" --set-product-version "$VER"
+          mkdir -p dist && (cd out && 7z a -tzip ../dist/BLOCKI-CPP-Windows.zip "BLOCK I C++" > /dev/null) && echo "$VER" > dist/ver.txt && ls -la dist "$D"
+      - name: "Plays on software OpenGL (loads the world and draws it)"
         shell: bash
         run: |
-          mkdir -p out/BlockI && cp build/blocki/Release/BlockI.exe out/BlockI/ && cp build/blocki/Release/*.dll out/BlockI/ 2>/dev/null || true
-          cp -r games/blocki-cpp/data out/BlockI/ && cp -r native/assets out/BlockI/
+          gh release download 25.2.7 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa || gh release download -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D mesa
+          7z x mesa/*.7z -omesa/x -y > /dev/null; GL=$(find mesa/x -iname opengl32.dll | grep -iv "x86\|arm" | head -1)
+          rm -rf t && cp -r "out/BLOCK I C++" t && cp "$(dirname "$GL")"/*.dll t/
+          printf 'until-ready\nwait 30\nshot shot.bmp\nquit\n' > t/drive.txt
+          (cd t && GALLIUM_DRIVER=llvmpipe SDL_OPENGL_LIBRARY="$(cygpath -w "$PWD/opengl32.dll")" timeout 1200 ./BlockI.exe --size 640x360 --view 2 --preset low --drive drive.txt) || true
+          test -s t/shot.bmp && cp t/shot.bmp win-shot.bmp
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
-        with: { name: BlockI-cpp-Windows, path: out }
+        with: { name: BlockI-cpp-Windows, path: dist }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: blocki-windows-shot, path: win-shot.bmp }
+
+  publish:
+    needs: [linux, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: BlockI-cpp-Windows, path: dist }
+      - name: Publish to games/blocki-cpp/dist (Premium Games installs and updates it from there)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(cat dist/ver.txt); Z=dist/BLOCKI-CPP-Windows.zip; SHA=$(sha256sum "$Z" | cut -d' ' -f1); SIZE=$(stat -c %s "$Z")
+          REPO="${{ github.repository }}"; cp "$Z" /tmp/BLOCKI-CPP-Windows.zip
+          # a new build of the same version: base-1, base-2 ... so the store sees an update
+          git config user.name "Premium Games bot"; git config user.email "actions@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            V=$(node -e '
+              const fs = require("fs"); const [base, sha] = process.argv.slice(1); let old = {}; try { old = JSON.parse(fs.readFileSync("games/blocki-cpp/dist/version.json", "utf8")); } catch (e) {}
+              let v = base; const m = String(old.version || "").match(/^(.*?)(?:-(\d+))?$/); if (m && m[1] === base) v = old.sha256 === sha ? old.version : base + "-" + ((+m[2] || 0) + 1);
+              process.stdout.write(v);' "$VER" "$SHA")
+            mkdir -p games/blocki-cpp/dist; cp /tmp/BLOCKI-CPP-Windows.zip games/blocki-cpp/dist/
+            node -e '
+              const fs = require("fs"); const [v, sha, size] = process.argv.slice(1);
+              const cur = { name: "BLOCK I C++ (تجريبي)", version: v, file: "BLOCKI-CPP-Windows.zip", zipRoot: "BLOCK I C++/", exe: "BlockI.exe", sha256: sha, size: +size };
+              fs.writeFileSync("games/blocki-cpp/dist/version.json", JSON.stringify(cur, null, 2) + "\n");
+              let L = { versions: [] }; try { L = JSON.parse(fs.readFileSync("games/blocki-cpp/dist/versions.json", "utf8")); } catch (e) {}
+              L.versions = [Object.assign({}, cur, { date: new Date().toISOString().slice(0, 10) })].concat((L.versions || []).filter(x => x.version !== v)).slice(0, 1);
+              fs.writeFileSync("games/blocki-cpp/dist/versions.json", JSON.stringify(L, null, 1) + "\n");' "$V" "$SHA" "$SIZE"
+            git add games/blocki-cpp/dist
+            git diff --cached --quiet && break
+            git commit -q -m "BLOCK I C++ $V: Windows build [skip ci]" && git push -q origin HEAD:main && break
+            sleep 5
+          done
