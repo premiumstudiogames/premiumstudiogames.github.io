@@ -42,7 +42,7 @@ Play::Match Play::match() {
 
 // ---------------------------------------------------------------- moving items (survival takes them out of the bag while they sit in the grid or on the pointer)
 int Play::takeSurv(int m, int n) { if (mode != Mode::Survival) return n; const int t = std::min(n, inv.count(m)); if (t > 0) inv.take(m, t); return t; }
-void Play::give(int m, int n) { if (mode != Mode::Survival || n <= 0) return; const int a = inv.add(mode, m, n); if (a < n) spawnDrop(m, n - a, glm::vec3((float)me.x, (float)me.y + 1, (float)me.z)); }
+void Play::give(int m, int n) { if (mode != Mode::Survival || n <= 0) return; const int a = inv.add(mode, m, n); if (a < n) spawnDrop(m, n - a, glm::dvec3(me.x, me.y + 1, me.z)); }
 void Play::returnAll() { for (int i = 0; i < 9; i++) if (grid[i]) { give(grid[i].m, grid[i].n); grid[i] = Slot(); } if (cur) { give(cur.m, cur.n); cur = Slot(); } }
 void Play::slotOp(Slot* g, int i, bool right) {
   Slot& s = g[i]; Slot& c = cur;
@@ -178,7 +178,7 @@ void Play::throwHeld(bool all) {
 }
 void Play::throwOut(int m, int n) {
   if (m <= 0 || n <= 0) return; const glm::vec3 fw((float)-std::sin(meYaw), 0, (float)-std::cos(meYaw));
-  if (Drop* d = spawnDrop(m, n, glm::vec3((float)me.x + fw.x * 1.2f, (float)me.y + 1.2f, (float)me.z + fw.z * 1.2f))) d->t = -1.2f;
+  if (Drop* d = spawnDrop(m, n, glm::dvec3(me.x + fw.x * 1.2, me.y + 1.2, me.z + fw.z * 1.2))) d->t = -1.2f;
 }
 
 void jobTickAll(Play& p, double dt) { jobTickOne(p, 0, dt); jobTickOne(p, 1, dt); }

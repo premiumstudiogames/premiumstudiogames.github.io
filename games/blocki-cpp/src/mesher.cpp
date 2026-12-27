@@ -1,4 +1,5 @@
 // BLOCK I (C++): the original's mesher (reference/world-worker.js: buildGeoArrays, shapeTris, buildCoarseArrays), line by line.
+#include <type_traits>
 #include "mesher.h"
 
 #define _USE_MATH_DEFINES
@@ -75,7 +76,7 @@ GeoArrays buildGeoArrays(const std::vector<MeshBlock>& list, const std::function
   std::vector<uint32_t> IG[7]; int vc = 0, cur = 6; int q[3] = {0, 0, 0}, q2[3] = {0, 0, 0};
   auto open = [](int id) { return id == 0; };  // the worker's kindOf is ()=>1: open = empty cell
   auto solid = [&](int x, int y, int z) { return get(x, y, z) < 0 ? 1 : 0; };
-  auto push3 = [](std::vector<float>& v, double a, double b, double c) { v.push_back((float)a); v.push_back((float)b); v.push_back((float)c); };
+  auto push3 = [](auto& v, double a, double b, double c) { using T = typename std::decay_t<decltype(v)>::value_type; v.push_back((T)a); v.push_back((T)b); v.push_back((T)c); };
   for (const MeshBlock& b : list) {
     if (b.k == 2 || b.k == 8) continue;
     const bool hasM = b.m >= 0 && b.m < NMATS && (MATS[b.m].has & 1);
@@ -181,7 +182,7 @@ CoarseOut buildCoarseArrays(const std::function<int(int, int, int)>& S, World& w
   std::vector<float> ctop(CBW * CBW, -1e9f);
   for (int Z = 0; Z < CBW; Z++) for (int X = 0; X < CBW; X++) for (int Y = NCY - 1; Y >= 0; Y--) { const int yc = CY_MIN + Y * 5; if (yc >= 0 && yc < HC) continue; if (g[cIdx(X, Y, Z)]) { ctop[X + CBW * Z] = (float)((yc + 5) * C); break; } }
   int o[3], q[3], r[3], wv[3], av[4];
-  auto push3 = [](std::vector<float>& v, double a, double b, double c) { v.push_back((float)a); v.push_back((float)b); v.push_back((float)c); };
+  auto push3 = [](auto& v, double a, double b, double c) { using T = typename std::decay_t<decltype(v)>::value_type; v.push_back((T)a); v.push_back((T)b); v.push_back((T)c); };
   for (int Y = 0; Y < NCY; Y++) {
     const int yc = CY_MIN + Y * 5; if (yc >= 0 && yc < HC) continue; GeoArrays& P = yc < 0 ? PL : PU; auto* IG = yc < 0 ? IGL : IGU;
     for (int Z = 0; Z < CBW; Z++) for (int X = 0; X < CBW; X++) {

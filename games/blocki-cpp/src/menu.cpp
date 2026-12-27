@@ -243,7 +243,7 @@ void Menu::worldsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
 // ---------------------------------------------------------------- make a world (#pNewW)
 void Menu::newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w; static const char* SH[3][2] = {{"عشوائي", "تضاريس وغابات وبحيرات تتولد من البذرة"}, {"مسطح", "أرض مستوية ببلوكات متر، مناسبة للبناء"}, {"الأرض", "الكرة الأرضية بحجمها الحقيقي بكل قاراتها وبحارها"}};
-  static const int SZ[4] = {500, 1000, 2000, 4000}; static const char* SZN[4] = {"صغير", "عادي", "كبير", "ضخم"};
+  static const int SZ[4] = {1000, 4000, 64000, 22627417}; static const char* SZN[4] = {"صغير", "متوسط", "كبير", "طبيعي"};   // طبيعي: 1.41 مليون شنك في كل اتجاه = 2 تريليون شنك
   title(dl, disp, 34, "إنشاء عالم جديد");
   { const float tw = 170 * u, g = 6 * u, tx = disp.x / 2 - (tw * 2 + g) / 2, ty = 90 * u;
     if (button(dl, {tx, ty}, {tx + tw, ty + 36 * u}, "العالم", CHIP, true, 0, nwTab_ == 1, 15)) nwTab_ = 1;
@@ -257,7 +257,7 @@ void Menu::newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     if (button(dl, {x0, y}, {x1, y + bh}, std::string("شكل الخريطة: ") + SH[nw_.shape][0])) nw_.shape = (nw_.shape + 1) % 3; y += bh + 6 * u;
     label(dl, {disp.x / 2, y}, SH[nw_.shape][1], 13, .5f); y += 30 * u;
     const bool earth = nw_.shape == 2;
-    if (button(dl, {x0, y}, {x1, y + bh}, earth ? std::string("حجم العالم: حجم الأرض الحقيقي") : std::string("حجم العالم: ") + SZN[nw_.size] + " (" + std::to_string(SZ[nw_.size]) + " × " + std::to_string(SZ[nw_.size]) + " م)", GREY, !earth)) nw_.size = (nw_.size + 1) % 4; y += bh + 10 * u;
+    if (button(dl, {x0, y}, {x1, y + bh}, earth ? std::string("حجم العالم: حجم الأرض الحقيقي") : std::string("حجم العالم: ") + SZN[nw_.size] + (nw_.size == 3 ? std::string(" (2 تريليون شنك · 22,627 كم)") : " (" + std::to_string(SZ[nw_.size]) + " × " + std::to_string(SZ[nw_.size]) + " م)"), GREY, !earth)) nw_.size = (nw_.size + 1) % 4; y += bh + 10 * u;
     if (button(dl, {x0, y}, {x1, y + bh}, std::string("البايومات: ") + (nw_.large && nw_.shape == 0 ? "كبيرة (أكبر ٤ مرات)" : "عادية"), GREY, nw_.shape == 0)) nw_.large = !nw_.large; y += bh + 16 * u;
     label(dl, {x1, y}, "البذرة (السيد)", 15); y += 26 * u; field(dl, 3, {x0, y}, {x1, y + 40 * u}, nw_.seedText, "اتركها فاضية لبذرة عشوائية", 32);
   }

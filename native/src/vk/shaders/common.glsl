@@ -14,6 +14,7 @@ layout(set = 0, binding = 0) uniform Frame {
   vec4 rt2;           // x resolution y, y history reset, z jitter, w debug view
   vec4 rt3;           // x the fog's start, y its end (the view's edge hides in it), z 1 = the camera is under water, w the water's level (m)
   vec4 rip[8];        // rings on the water: x, z, when (s), how strong
+  vec4 origin;        // xz: where the render anchor is in the world (wrapped): clouds and waves stay put when it moves
 } F;
 vec3 toLin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 // the sky's light in a direction (the sky pass, misses of rays, reflections); disc = include the sun's disc
@@ -44,11 +45,11 @@ float cloudDensity(vec2 p, float detail){
   float cov = clamp(F.misc.z, 0.0, 1.0); return smoothstep(0.52 - cov * 0.2, 0.66 - cov * 0.16, n); }
 float cloudShadowAt(vec3 P){   // how much the clouds cover the sun over a point (their shadows move over the land)
   if(F.misc.z <= 0.0) return 1.0; vec3 L = normalize(F.sunDir.xyz); if(L.y <= 0.02) return 1.0;
-  vec2 c = P.xz + L.xz / L.y * (CLOUD_H - P.y); return 1.0 - cloudDensity(c, 0.0) * 0.72; }
+  vec2 c = P.xz + F.origin.xz + L.xz / L.y * (CLOUD_H - P.y); return 1.0 - cloudDensity(c, 0.0) * 0.72; }
 vec3 skyFull(vec3 d, bool disc){
   vec3 col = skyRadiance(d, disc); vec3 L = normalize(F.sunDir.xyz); float mu = max(dot(d, L), 0.0);
   if(F.misc.z > 0.0 && d.y > 0.0){
-    float t = (CLOUD_H - F.camPos.y) / max(d.y, 1e-4); vec2 p = F.camPos.xz + d.xz * t;
+    float t = (CLOUD_H - F.camPos.y) / max(d.y, 1e-4); vec2 p = F.camPos.xz + F.origin.xz + d.xz * t;
     float dens = cloudDensity(p, 1.0);
     float toSun = cloudDensity(p + L.xz * 180.0, 0.0);   // thicker toward the sun = a darker underside
     vec3 lit = F.sunColor.rgb * F.sunColor.w * 0.55 * (1.15 - toSun * 0.75) + F.skyColor.rgb * 0.9;   // bright tops, greyer bellies where it is thick toward the sun
@@ -59,12 +60,12 @@ vec3 skyFull(vec3 d, bool disc){
 vec3 rayDir(vec2 uv){ vec4 w = F.invViewProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0); return normalize(w.xyz / w.w - F.camPos.xyz); }
 // the water's surface: rolling waves (several directions and sizes), fine ripples, and rings where something moved in it
 float waveH(vec2 p, float t){
-  float h = 0.0;
-  h += sin(dot(p, vec2(0.80, 0.60)) * 0.9 + t * 1.30) * 0.050;
-  h += sin(dot(p, vec2(-0.45, 0.89)) * 1.6 + t * 1.75) * 0.028;
-  h += sin(dot(p, vec2(0.97, -0.24)) * 2.9 + t * 2.40) * 0.014;
-  h += sin(dot(p, vec2(-0.71, -0.70)) * 5.3 + t * 3.30) * 0.007;
-  h += (vnoise(p * 3.1 + vec2(t * 0.9, t * 0.4)) - 0.5) * 0.012 + (vnoise(p * 7.7 - vec2(t * 1.3, t * 0.7)) - 0.5) * 0.005;
+  float h = 0.0; vec2 q = p + F.origin.xz;   // the waves lie on the world (p is near the anchor; the rings below use p)
+  h += sin(dot(q, vec2(0.80, 0.60)) * 0.9 + t * 1.30) * 0.050;
+  h += sin(dot(q, vec2(-0.45, 0.89)) * 1.6 + t * 1.75) * 0.028;
+  h += sin(dot(q, vec2(0.97, -0.24)) * 2.9 + t * 2.40) * 0.014;
+  h += sin(dot(q, vec2(-0.71, -0.70)) * 5.3 + t * 3.30) * 0.007;
+  h += (vnoise(q * 3.1 + vec2(t * 0.9, t * 0.4)) - 0.5) * 0.012 + (vnoise(q * 7.7 - vec2(t * 1.3, t * 0.7)) - 0.5) * 0.005;
   for(int i = 0; i < 8; i++){ vec4 r = F.rip[i]; if(r.w <= 0.0) continue; float age = t - r.z; if(age < 0.0 || age > 4.0) continue;
     float d = length(p - r.xy), front = age * 1.35; float env = exp(-abs(d - front) * 3.5) * exp(-age * 1.1) * r.w / (1.0 + d * 1.5);
     h += sin((d - front) * 16.0) * 0.035 * env; }

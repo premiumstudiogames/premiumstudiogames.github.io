@@ -25,7 +25,12 @@ namespace blocki {
 struct VVert { float x, y, z, u, v; uint8_t r, g, b, ao; int8_t nx, ny, nz, pad; uint16_t tile; uint8_t flags, pad2; };
 static_assert(sizeof(VVert) == 32, "VVert layout");
 
-struct GpuPart { unsigned vao = 0, vbo = 0, ibo = 0; int count = 0; glm::vec3 mn{0}, mx{0}; void free(); };
+struct GpuPart { unsigned vao = 0, vbo = 0, ibo = 0; int count = 0; glm::vec3 mn{0}, mx{0}; glm::dvec3 at{0}; void free(); };   // at: where its vertices' 0 is in the world (they are local to it)
+// the render anchor: everything drawn is placed relative to it (a whole metre point near the player, moved now and then),
+// so floats stay exact even millions of metres from the world's corner
+extern glm::dvec3 g_anchor;
+inline glm::vec3 relA(const glm::dvec3& p) { return glm::vec3(p - g_anchor); }
+void drawPart(pge::Frame& f, const GpuPart& gp, bool visible, bool water = false);   // adds it to the frame at its place relative to the anchor
 struct CpuPart { std::vector<VVert> v; std::vector<uint32_t> i; glm::vec3 mn{1e9f}, mx{-1e9f}; };
 
 struct Block { int x, y, z, s, sy, m, k, r; bool p; bool hid = false; };   // hid: being broken (play.cpp draws its pieces instead)
@@ -46,9 +51,9 @@ class Chunks {
   Chunks(const WorldCfg& cfg, int threads = 0);
   ~Chunks();
   void setAtlas(unsigned tex, int tiles, std::vector<uint8_t> cutoutTiles) { atlas_ = tex; tiles_ = tiles; cutout_ = std::move(cutoutTiles); }
-  void update(const glm::vec3& focus, int viewR);   // main thread, every frame
+  void update(const glm::dvec3& focus, int viewR);   // main thread, every frame
   void draw(pge::Frame& f, const pge::Camera& cam) const;
-  bool ready(const glm::vec3& p) const;             // the chunk under p and its neighbours are meshed
+  bool ready(const glm::dvec3& p) const;             // the chunk under p and its neighbours are meshed
   int pendingJobs() const { return (int)pending_.load(); }
   size_t loadedCount() const { return map_.size(); }
   bool meshed(int cx, int cz) const { Chunk* c = get(cx, cz); return c && c->gen && c->meshAsked >= 0 && !c->meshBusy; }   // its blocks are drawn (the far view leaves it out)
@@ -90,9 +95,9 @@ class Chunks {
   std::unordered_map<int64_t, std::vector<Edit>> edits_; bool replaying_ = false; int editsV_ = 0, modelsV_ = 0;
   void logEdit(const Chunk& c, const Edit& e);
   unsigned atlas_ = 0; int tiles_ = 0; std::vector<uint8_t> cutout_;
-  glm::vec3 focus_{0};
+  glm::dvec3 focus_{0};
 };
 
-void uploadPart(GpuPart& gp, const CpuPart& cp, bool dynamic = false);   // dynamic: changes often (no ray tracing structure)
+void uploadPart(GpuPart& gp, const CpuPart& cp, bool dynamic = false, glm::dvec3 at = glm::dvec3(0));   // dynamic: changes often (no ray tracing structure)
 extern bool g_vulkan;   // the world is drawn by the Vulkan renderer (vkr.h)
 }  // namespace blocki

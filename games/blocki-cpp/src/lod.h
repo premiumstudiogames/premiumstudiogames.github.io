@@ -23,7 +23,7 @@ class FarLand {
   // cacheFile: where the columns are kept between games ("" = not kept)
   FarLand(const WorldCfg& cfg, const std::vector<uint8_t>& atlas, int aw, int ah, const std::string& cacheFile);
   ~FarLand();
-  void update(const glm::vec3& focus, int detailR, int viewR, const Chunks& near);   // every frame
+  void update(const glm::dvec3& focus, int detailR, int viewR, const Chunks& near);   // every frame
   void draw(pge::Frame& f, const pge::Camera& cam) const;
   int chunksReady() const { return (int)nCols_.load(); }
   static constexpr int REG = 64;   // m (4 x 4 chunks)

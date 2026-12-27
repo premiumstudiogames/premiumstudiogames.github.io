@@ -17,9 +17,14 @@ static const int WL = (int)jsround(WATER / C);
 static constexpr int MW = CS + 6, MW2 = CBW + 2;   // the mesh jobs' padded grids   // water cells live below this layer (sea level)
 
 bool g_vulkan = false;
+glm::dvec3 g_anchor(0);
+void drawPart(pge::Frame& f, const GpuPart& gp, bool visible, bool water) {
+  if (!gp.vao || !gp.count) return; pge::VoxelDraw v; v.vao = gp.vao; v.count = gp.count; v.offset = glm::vec3(gp.at - g_anchor); v.mn = gp.mn + v.offset; v.mx = gp.mx + v.offset; v.visible = visible;
+  (water ? f.voxelWater : f.voxels).push_back(v); }
 void GpuPart::free() { if (g_vulkan) { if (vao) pge::vkr::meshFree(vao); vao = vbo = ibo = 0; count = 0; return; } if (vao) glDeleteVertexArrays(1, &vao); if (vbo) glDeleteBuffers(1, &vbo); if (ibo) glDeleteBuffers(1, &ibo); vao = vbo = ibo = 0; count = 0; }
 
-void uploadPart(GpuPart& gp, const CpuPart& cp0, bool dynamic) {
+void uploadPart(GpuPart& gp, const CpuPart& cp0, bool dynamic, glm::dvec3 at) {
+  gp.at = at;
   if (cp0.i.empty()) { gp.free(); return; }
   // corners on a 1/1024 m grid: neighbouring faces (and chunks) meet exactly, so no hairline cracks show the faces below
   CpuPart cp = cp0; for (VVert& v : cp.v) { v.x = std::round(v.x * 1024.f) / 1024.f; v.y = std::round(v.y * 1024.f) / 1024.f; v.z = std::round(v.z * 1024.f) / 1024.f; }
@@ -39,10 +44,10 @@ void uploadPart(GpuPart& gp, const CpuPart& cp0, bool dynamic) {
 
 // the original's arrays → the engine's vertices, with the original shader's texture rules done here:
 // textures lie on the world a metre a tile (grass sides keep their fringe on top), own pictures (logs, plants) use the block's own UV
-static void toVerts(const GeoArrays& A, const std::vector<uint8_t>& cutout, CpuPart& out) {
+static void toVerts(const GeoArrays& A, const std::vector<uint8_t>& cutout, CpuPart& out, glm::dvec3 org) {   // org: the chunk's corner (vertices local to it; it is a whole number of 16 m, so the textures stay put)
   out.v.resize(A.vc); out.i = A.ind;
   for (int k = 0; k < A.vc; k++) {
-    VVert& v = out.v[k]; const float px = A.pos[k * 3], py = A.pos[k * 3 + 1], pz = A.pos[k * 3 + 2];
+    VVert& v = out.v[k]; const float px = (float)(A.pos[k * 3] - org.x), py = (float)(A.pos[k * 3 + 1] - org.y), pz = (float)(A.pos[k * 3 + 2] - org.z);
     const float nx = A.nor[k * 3], ny = A.nor[k * 3 + 1], nz = A.nor[k * 3 + 2]; const float bx = A.bu[k * 3], by = A.bu[k * 3 + 1], bz = A.bu[k * 3 + 2];
     const int tile = (int)A.tl[k]; const float dk = A.dk.empty() ? 0.f : A.dk[k];
     v.x = px; v.y = py; v.z = pz; out.mn = glm::min(out.mn, glm::vec3(px, py, pz)); out.mx = glm::max(out.mx, glm::vec3(px, py, pz));
@@ -141,19 +146,19 @@ void Chunks::buildWater(Chunk& c, CpuPart& out) const {
       out.mn = glm::min(out.mn, p); out.mx = glm::max(out.mx, p); }
     for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u}) out.i.push_back(base + k);
   };
-  const float Cf = (float)C;
+  const float Cf = (float)C; const int X0 = x0, Z0 = z0;   // local to the chunk's corner
   for (int y = 0; y < WL; y++) {
     const float top = (y + 1) * Cf - (y == WL - 1 ? 0.03f : 0.01f), bot = y * Cf;
     for (int z = z0; z < z0 + CS; z++) {
       int run = -1;
       for (int x = x0; x <= x0 + CS; x++) { const bool t = x < x0 + CS && W_(x, y, z) && air(x, y + 1, z);
-        if (t && run < 0) run = x; if (!t && run >= 0) { quad({run * Cf, top, z * Cf}, {run * Cf, top, (z + 1) * Cf}, {x * Cf, top, (z + 1) * Cf}, {x * Cf, top, z * Cf}, {0, 1, 0}); run = -1; } }
+        if (t && run < 0) run = x; if (!t && run >= 0) { quad({(run - X0) * Cf, top, (z - Z0) * Cf}, {(run - X0) * Cf, top, (z + 1 - Z0) * Cf}, {(x - X0) * Cf, top, (z + 1 - Z0) * Cf}, {(x - X0) * Cf, top, (z - Z0) * Cf}, {0, 1, 0}); run = -1; } }
       for (int x = x0; x < x0 + CS; x++) {
         if (!W_(x, y, z)) continue; const float h = top;
-        if (air(x + 1, y, z)) quad({(x + 1) * Cf, bot, z * Cf}, {(x + 1) * Cf, h, z * Cf}, {(x + 1) * Cf, h, (z + 1) * Cf}, {(x + 1) * Cf, bot, (z + 1) * Cf}, {1, 0, 0});
-        if (air(x - 1, y, z)) quad({x * Cf, bot, z * Cf}, {x * Cf, bot, (z + 1) * Cf}, {x * Cf, h, (z + 1) * Cf}, {x * Cf, h, z * Cf}, {-1, 0, 0});
-        if (air(x, y, z + 1)) quad({x * Cf, bot, (z + 1) * Cf}, {(x + 1) * Cf, bot, (z + 1) * Cf}, {(x + 1) * Cf, h, (z + 1) * Cf}, {x * Cf, h, (z + 1) * Cf}, {0, 0, 1});
-        if (air(x, y, z - 1)) quad({x * Cf, bot, z * Cf}, {x * Cf, h, z * Cf}, {(x + 1) * Cf, h, z * Cf}, {(x + 1) * Cf, bot, z * Cf}, {0, 0, -1});
+        if (air(x + 1, y, z)) quad({(x + 1 - X0) * Cf, bot, (z - Z0) * Cf}, {(x + 1 - X0) * Cf, h, (z - Z0) * Cf}, {(x + 1 - X0) * Cf, h, (z + 1 - Z0) * Cf}, {(x + 1 - X0) * Cf, bot, (z + 1 - Z0) * Cf}, {1, 0, 0});
+        if (air(x - 1, y, z)) quad({(x - X0) * Cf, bot, (z - Z0) * Cf}, {(x - X0) * Cf, bot, (z + 1 - Z0) * Cf}, {(x - X0) * Cf, h, (z + 1 - Z0) * Cf}, {(x - X0) * Cf, h, (z - Z0) * Cf}, {-1, 0, 0});
+        if (air(x, y, z + 1)) quad({(x - X0) * Cf, bot, (z + 1 - Z0) * Cf}, {(x + 1 - X0) * Cf, bot, (z + 1 - Z0) * Cf}, {(x + 1 - X0) * Cf, h, (z + 1 - Z0) * Cf}, {(x - X0) * Cf, h, (z + 1 - Z0) * Cf}, {0, 0, 1});
+        if (air(x, y, z - 1)) quad({(x - X0) * Cf, bot, (z - Z0) * Cf}, {(x - X0) * Cf, h, (z - Z0) * Cf}, {(x + 1 - X0) * Cf, h, (z - Z0) * Cf}, {(x + 1 - X0) * Cf, bot, (z - Z0) * Cf}, {0, 0, -1});
       }
     }
   }
@@ -179,9 +184,9 @@ void Chunks::requestMesh(Chunk& c) {
   const int cx = c.cx, cz = c.cz, x0 = c.x0, z0 = c.z0, asked = c.meshAsked;
   post([this, list, P, water, cx, cz, x0, z0, asked](World& w) {
     auto getc = [&](int x, int y, int z) { const int px = x - x0 + 1, pz = z - z0 + 1; if (px < 0 || pz < 0 || px >= MW || pz >= MW || y < -1 || y > HC) return -1; return (*P)[px + MW * (pz + MW * (y + 1))] ? -1 : 0; };
-    GeoArrays A = buildGeoArrays(*list, getc, w); auto cp = std::make_shared<CpuPart>(); toVerts(A, cutout_, *cp);
+    GeoArrays A = buildGeoArrays(*list, getc, w); auto cp = std::make_shared<CpuPart>(); toVerts(A, cutout_, *cp, glm::dvec3(x0 * C, 0, z0 * C));
     std::lock_guard<std::mutex> l(dm_);
-    done_.push_back([this, cp, water, cx, cz, asked] { pending_--; Chunk* c = get(cx, cz); if (!c) return; c->meshBusy = false; uploadPart(c->solid, *cp); uploadPart(c->water, *water); (void)asked; });
+    done_.push_back([this, cp, water, cx, cz, asked] { pending_--; Chunk* c = get(cx, cz); if (!c) return; c->meshBusy = false; uploadPart(c->solid, *cp, false, glm::dvec3(c->x0 * C, 0, c->z0 * C)); uploadPart(c->water, *water, false, glm::dvec3(c->x0 * C, 0, c->z0 * C)); (void)asked; });
   });
 }
 
@@ -209,13 +214,13 @@ void Chunks::requestCmesh(Chunk& c) {
   post([this, Q, gc, top, cx, cz, x0, z0](World& w) {
     auto S = [&](int X, int Y, int Z) -> int { if (Y < 0) return 1; if (Y >= NCY) return 0; if (X < -1 || Z < -1 || X > CBW || Z > CBW) return 1; return (*Q)[(X + 1) + MW2 * ((Z + 1) + MW2 * Y)]; };
     CoarseOut co = buildCoarseArrays(S, w, x0, z0, *gc, *top);
-    auto U = std::make_shared<CpuPart>(), L = std::make_shared<CpuPart>(); if (co.hasU) toVerts(co.U, cutout_, *U); if (co.hasL) toVerts(co.L, cutout_, *L);
+    auto U = std::make_shared<CpuPart>(), L = std::make_shared<CpuPart>(); const glm::dvec3 org(x0 * C, 0, z0 * C); if (co.hasU) toVerts(co.U, cutout_, *U, org); if (co.hasL) toVerts(co.L, cutout_, *L, org);
     std::lock_guard<std::mutex> l(dm_);
-    done_.push_back([this, U, L, cx, cz] { pending_--; Chunk* c = get(cx, cz); if (!c) return; c->cmeshBusy = false; uploadPart(c->cU, *U); uploadPart(c->cL, *L); });
+    done_.push_back([this, U, L, cx, cz] { pending_--; Chunk* c = get(cx, cz); if (!c) return; c->cmeshBusy = false; uploadPart(c->cU, *U, false, glm::dvec3(c->x0 * C, 0, c->z0 * C)); uploadPart(c->cL, *L, false, glm::dvec3(c->x0 * C, 0, c->z0 * C)); });
   });
 }
 
-void Chunks::update(const glm::vec3& focus, int viewR) {
+void Chunks::update(const glm::dvec3& focus, int viewR) {
   focus_ = focus;
   // finished work (a few ms a frame at most, like wkApplyReady)
   { std::deque<std::function<void()>> d; { std::lock_guard<std::mutex> l(dm_); d.swap(done_); } for (auto& f : d) f(); }
@@ -259,12 +264,10 @@ void Chunks::draw(pge::Frame& f, const pge::Camera& cam) const {
   for (auto& [k, cp] : map_) {
     const Chunk& c = *cp;
     for (const GpuPart* gp : {&c.solid, &c.cU}) {   // the coarse part under the band (cL) is not drawn: no sheet shows under the world
-      if (!gp || !gp->vao || !gp->count) continue; const bool out = outside(gp->mn, gp->mx);
-      if (out && glm::length(glm::vec2(glm::max(gp->mn.x - cam.pos.x, glm::max(0.f, cam.pos.x - gp->mx.x)), glm::max(gp->mn.z - cam.pos.z, glm::max(0.f, cam.pos.z - gp->mx.z)))) > 70.f) continue;
-      pge::VoxelDraw v; v.vao = gp->vao; v.count = gp->count; v.offset = glm::vec3(0); v.mn = gp->mn; v.mx = gp->mx; v.visible = !out; f.voxels.push_back(v);
-    }
-    if (c.water.vao && c.water.count && !outside(c.water.mn - glm::vec3(0, 0.1f, 0), c.water.mx)) {
-      pge::VoxelDraw v; v.vao = c.water.vao; v.count = c.water.count; v.mn = c.water.mn; v.mx = c.water.mx; f.voxelWater.push_back(v); }
+      if (!gp->vao || !gp->count) continue; const glm::vec3 o(gp->at - g_anchor), mn = gp->mn + o, mx = gp->mx + o; const bool out = outside(mn, mx);
+      if (out && glm::length(glm::vec2(glm::max(mn.x - cam.pos.x, glm::max(0.f, cam.pos.x - mx.x)), glm::max(mn.z - cam.pos.z, glm::max(0.f, cam.pos.z - mx.z)))) > 70.f) continue;
+      drawPart(f, *gp, !out); }
+    if (c.water.vao && c.water.count) { const glm::vec3 o(c.water.at - g_anchor); if (!outside(c.water.mn + o - glm::vec3(0, 0.1f, 0), c.water.mx + o)) drawPart(f, c.water, true, true); }
   }
   f.voxelAtlas = atlas_; f.voxelTiles = tiles_;
 }
@@ -314,7 +317,7 @@ void Chunks::setHidden(int x, int y, int z, bool on) {
   for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) n->meshV++;
 }
 
-bool Chunks::ready(const glm::vec3& p) const {
+bool Chunks::ready(const glm::dvec3& p) const {
   const int cx = (int)std::floor(p.x / (CS * C)), cz = (int)std::floor(p.z / (CS * C));
   for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { const Chunk* c = get(cx + dx, cz + dz); if (!c || !c->gen) return false; }
   const Chunk* c = get(cx, cz); return c && c->solid.vao;

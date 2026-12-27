@@ -199,6 +199,7 @@ int main(int argc, char** argv) {
     else if (a == "--save") savePath = next();
     else if (a == "--fresh") fresh = true;
     else if (a == "--menu") menuTest = true;
+    else if (a == "--wsz") { argCfg.wsz = std::atof(next().c_str()); argCfg.spx = argCfg.spz = argCfg.wsz / 2; }   // tests: the world's size (spawn in the middle)
     else if (a == "--vulkan") backendArg = 1; else if (a == "--opengl") backendArg = 0;
     else if (a == "--preset") presetArg = next(); else if (a == "--view") viewArg = std::atoi(next().c_str());
   }
@@ -242,7 +243,7 @@ int main(int argc, char** argv) {
   std::unique_ptr<FarLand> farW; const Chunks* farOwner = nullptr;
   std::vector<uint8_t> atlasPx; int atlasW = 0, atlasH = 0;   // the blocks' pictures (the far view's colours)
   { int n = 0; if (unsigned char* px = stbi_load((dataDir + "/cm.png").c_str(), &atlasW, &atlasH, &n, 4)) { atlasPx.assign(px, px + (size_t)atlasW * atlasH * 4); stbi_image_free(px); } }
-  glm::vec4 ripples[8] = {}; int ripN = 0; double rippleT = 0; bool wasInWater = false;
+  glm::vec4 ripples[8] = {}; glm::dvec2 ripplesW[8] = {}; int ripN = 0; double rippleT = 0; bool wasInWater = false;
   auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
   auto applySettings = [&]() { if (!g_vulkan) R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -269,7 +270,7 @@ int main(int argc, char** argv) {
     menu.gameMode = play->mode == Mode::Survival ? 's' : 'c'; };
   hooks.play = [&](const WorldInfo& w) { WorldCfg c = argCfg; c.seed = w.seed; c.genv = w.genv; readCfg(w.file, c); curInfo = w; startWorld(c, w.file, true); };
   hooks.create = [&](const NewWorld& n) {
-    static const int SZ[4] = {500, 1000, 2000, 4000}; WorldCfg c = argCfg; c.seed = seedOf(n.seedText); c.biov = 3; c.bscale = 1; c.gox = c.goz = 0;
+    static const int SZ[4] = {1000, 4000, 64000, 22627417}; WorldCfg c = argCfg; c.seed = seedOf(n.seedText); c.biov = 3; c.bscale = 1; c.gox = c.goz = 0;
     if (n.shape == 0) { c.genv = 5; c.wsz = SZ[n.size]; c.bscale = n.large ? 4 : 1; }
     else if (n.shape == 1) { c.genv = genvFromName("flat1"); c.wsz = SZ[n.size]; }
     else { c.genv = 3; c.wsz = 1000;   // a famous place on Earth to start (the original's EARTH_SPOTS)
@@ -349,7 +350,7 @@ int main(int argc, char** argv) {
         std::string l = dcmd[dpc++]; char op[32] = {0}; std::sscanf(l.c_str(), "%31s", op); std::string arg = l.size() > strlen(op) ? l.substr(strlen(op) + 1) : "";
         if (!std::strcmp(op, "wait")) { dwait = std::atoi(arg.c_str()); break; }
         if (!std::strcmp(op, "until-ready")) { if (!spawned || !gameW || gameW->pendingJobs() > 0) { dpc--; break; } continue; }
-        if (!std::strcmp(op, "until-menu")) { if (!menuW || !menuW->ready(glm::vec3((float)menuCfg.spx, 0, (float)menuCfg.spz)) || menuW->pendingJobs() > 0) { dpc--; break; } continue; }
+        if (!std::strcmp(op, "until-menu")) { if (!menuW || !menuW->ready(glm::dvec3(menuCfg.spx, 0, menuCfg.spz)) || menuW->pendingJobs() > 0) { dpc--; break; } continue; }
         if (!std::strcmp(op, "shot")) { dshot = arg; break; }
         if (!std::strcmp(op, "quit")) { running = false; break; }
         if (!std::strcmp(op, "mouse")) { float mx, my; std::sscanf(arg.c_str(), "%f %f", &mx, &my); SDL_WarpMouseInWindow(AW.win, (int)mx, (int)my); ImGui::GetIO().AddMousePosEvent(mx, my); continue; }
@@ -407,9 +408,9 @@ int main(int argc, char** argv) {
     const int detailR = std::min(set.viewR, gameW ? detailCap : 6);
     if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, atlasPx, atlasW, atlasH, CW == gameW.get() ? (savePath.empty() ? std::string() : savePath + ".lod") : (drive.empty() ? prefDir + "menu.lod" : std::string())); farOwner = CW; }
     if (gameW) {
-      gameW->update(glm::vec3((float)P.x, (float)P.y, (float)P.z), detailR);
-      if (!spawned) { if (havePos) { if (gameW->ready(glm::vec3((float)P.x, 0, (float)P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
-        else { const double sx = cfg.spx + 0.1, sz = cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::vec3((float)sx, 0, (float)sz))) { placeSpawn(cfg); spawned = true; } }
+      gameW->update(glm::dvec3(P.x, P.y, P.z), detailR);
+      if (!spawned) { if (havePos) { if (gameW->ready(glm::dvec3(P.x, 0, P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
+        else { const double sx = cfg.spx + 0.1, sz = cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
       else if (state == ST_GAME) {
         const bool canMove = locked && !play->station;
@@ -433,11 +434,11 @@ int main(int argc, char** argv) {
         P.g = !P.fly && P.vy <= 0 && pHits(P.x, P.y - 0.02, P.z);
         if (P.y > P.smoothY && P.y - P.smoothY < 0.6) P.smoothY += (P.y - P.smoothY) * std::min(1.0, dt * 14); else P.smoothY = P.y;
       }
-    } else if (menuW) menuW->update(glm::vec3((float)menuCfg.spx, 30.f, (float)menuCfg.spz), detailR);
-    if (farW && CW) farW->update(gameW ? glm::vec3((float)P.x, (float)P.y, (float)P.z) : glm::vec3((float)menuCfg.spx, 30.f, (float)menuCfg.spz), detailR, set.viewR, *CW);
+    } else if (menuW) menuW->update(glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR);
+    if (farW && CW) farW->update(gameW ? glm::dvec3(P.x, P.y, P.z) : glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR, set.viewR, *CW);
     // the frame
     int dw, dh; SDL_GL_GetDrawableSize(AW.win, &dw, &dh);
-    pge::Frame F; pge::Camera Cm; glm::vec3 eye, fwd;
+    pge::Frame F; pge::Camera Cm; glm::vec3 eye, fwd; glm::dvec3 eyeW;   // eyeW: the eye in world metres (double); eye: relative to the render anchor
     if (bench.on && state == ST_GAME && play) {
       bench.t += dt; const double T = bench.t; locked = false; pauseOpen = false; P.fly = true;
       P.x = 500 + std::sin(T * 0.35) * 30; P.z = 501 - T * 3.0; P.y = P.smoothY = 13 + std::sin(T * 0.9) * 3; P.yaw = 0.3 + std::sin(T * 0.5) * 1.2; P.pitch = -0.3 + std::sin(T * 0.7) * 0.18; P.vx = P.vy = P.vz = 0;
@@ -458,12 +459,15 @@ int main(int argc, char** argv) {
         else benchSet(ph); }
       else if (std::fmod(T, PH) > WARM) { bench.ft.push_back(std::max(1e-5, realDt)); if (gpuNow() > 0) { bench.gpu += gpuNow(); bench.gpuN++; } }
     }
-    if (gameW && state == ST_GAME) { const double cp = std::cos(P.pitch); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); eye = glm::vec3((float)P.x, (float)(P.smoothY + EYE - P.snk * 0.28), (float)P.z); }
+    if (gameW && state == ST_GAME) { const double cp = std::cos(P.pitch); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); eyeW = glm::dvec3(P.x, P.smoothY + EYE - P.snk * 0.28, P.z); }
     else { // the menu's camera: turning slowly over the world (like the original's menu)
       const float yaw = menuT * 0.035f + 0.6f; const double mx = menuCfg.spx + std::sin(menuT * 0.02f) * 6, mz = menuCfg.spz + std::cos(menuT * 0.02f) * 6;
       double gy = 20; if (menuW && menuW->chunkAt((int)std::floor(mx / C), (int)std::floor(mz / C))) gy = menuW->topSolid((int)std::floor(mx / C), (int)std::floor(mz / C)) * C;
       static double smoothGy = -1; if (smoothGy < 0) smoothGy = gy; smoothGy += (gy - smoothGy) * std::min(1.0, dt * 0.8);
-      eye = glm::vec3((float)mx, (float)(smoothGy + 3.2), (float)mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw))); }
+      eyeW = glm::dvec3(mx, smoothGy + 3.2, mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw))); }
+    // the render anchor follows the eye in 256 m steps (moved once it is 1 km away): what is drawn stays near 0, exact in floats anywhere in the world
+    if (std::fabs(eyeW.x - g_anchor.x) > 1024 || std::fabs(eyeW.z - g_anchor.z) > 1024) g_anchor = glm::dvec3(std::round(eyeW.x / 256) * 256, 0, std::round(eyeW.z / 256) * 256);
+    eye = glm::vec3(eyeW - g_anchor);
     Cm.pos = eye; Cm.view = glm::lookAt(eye, eye + fwd, glm::vec3(0, 1, 0)); Cm.proj = glm::perspective(glm::radians((float)set.fov), dh ? (float)dw / dh : 1.f, 0.05f, 3000.f);
     F.eye = eye; F.time = drive.empty() ? SDL_GetTicks() / 1000.f : frame / 60.f; F.shadowCenter = eye;
     F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f * std::sqrt(10.f / (float)std::max(10, set.viewR));   // thinner with a far view: the land far away still shows through the air
@@ -472,12 +476,12 @@ int main(int argc, char** argv) {
     // the view's end hides in the fog (it moves out with the view distance): the last blocks never show the empty space past them
     { const float edge = (float)set.viewR * 16.f; F.world.fogEdgeStart = edge * 0.55f; F.world.fogEdgeEnd = edge * 0.93f; }
     // the water: under it (its murk), and rings where the player moves at its surface (a big splash when jumping in)
-    const bool underwaterNow = W && isWaterW(eye.x, eye.y, eye.z);
+    const bool underwaterNow = W && isWaterW(eyeW.x, eyeW.y, eyeW.z);
     if (underwaterNow && !g_vulkan) { F.world.sky = F.world.fogColor = glm::vec3(0.08f, 0.32f, 0.40f); F.world.fogDensity = 0.12f; }
     if (gameW && state == ST_GAME && spawned) {
       const bool atSurface = isWaterW(P.x, P.y + 0.05, P.z) && P.y + EYE > WATER - 0.35; const double sp = std::hypot(P.vx, P.vz);
-      if (atSurface && !wasInWater && P.vy < -2) { ripples[ripN++ % 8] = glm::vec4((float)P.x, (float)P.z, F.time, 2.0f); rippleT = 0; }
-      else if (atSurface && sp > 0.4) { rippleT += dt; if (rippleT > 0.16) { rippleT = 0; ripples[ripN++ % 8] = glm::vec4((float)P.x, (float)P.z, F.time, (float)std::min(1.0, sp / 4.0)); } }
+      if (atSurface && !wasInWater && P.vy < -2) { ripples[ripN++ % 8] = glm::vec4((float)P.x, (float)P.z, F.time, 2.0f); ripplesW[(ripN - 1) % 8] = glm::dvec2(P.x, P.z); rippleT = 0; }
+      else if (atSurface && sp > 0.4) { rippleT += dt; if (rippleT > 0.16) { rippleT = 0; ripples[ripN++ % 8] = glm::vec4((float)P.x, (float)P.z, F.time, (float)std::min(1.0, sp / 4.0)); ripplesW[(ripN - 1) % 8] = glm::dvec2(P.x, P.z); } }
       wasInWater = atSurface; }
     pge::LightItem sun; sun.type = 0; sun.dir = -SUN; sun.color = glm::vec3(1.0f, 0.96f, 0.88f); sun.intensity = 2.4f; sun.shadows = set.shadows; F.lights.push_back(sun);
     if (play && spawned) { play->meYaw = P.yaw; play->mePitch = P.pitch; play->tick(dt, aimNow(), glm::dvec3(P.x, P.y, P.z)); }
@@ -485,7 +489,7 @@ int main(int argc, char** argv) {
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
       if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
-        vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) vo.ripples[i] = ripples[i]; pge::vkr::drawWorld(F, Cm, vo); } }
+        vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) { vo.ripples[i] = ripples[i]; vo.ripples[i].x = (float)(ripplesW[i].x - g_anchor.x); vo.ripples[i].y = (float)(ripplesW[i].y - g_anchor.z); }   /* relative to the anchor */ vo.worldOffset = glm::vec2((float)std::fmod(g_anchor.x, 8192.0), (float)std::fmod(g_anchor.z, 8192.0)); pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
     else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }

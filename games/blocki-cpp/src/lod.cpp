@@ -26,13 +26,15 @@ FarLand::FarLand(const WorldCfg& cfg, const std::vector<uint8_t>& atlas, int aw,
         for (int x = 0; x < tw_; x++) { const uint8_t* p = &px[((size_t)y * tw_ + x) * 4]; if (p[3] < 128) continue; s += glm::dvec3(toLinD(p[0] / 255.0), toLinD(p[1] / 255.0), toLinD(p[2] / 255.0)); n++; } }
       if (n) tileLin_[t] = s / (double)n; }
   // the columns kept from earlier games
-  if (!cacheFile_.empty()) if (FILE* f = std::fopen(cacheFile_.c_str(), "rb")) {
+  if (!cacheFile_.empty()) if (FILE* f = std::fopen(cacheFile_.c_str(), "rb")) {   // past 768 MB it starts again (the far view is remade as you go)
+    std::fseek(f, 0, SEEK_END); const long sz = std::ftell(f); std::fseek(f, 0, SEEK_SET); if (sz > 768L * 1024 * 1024) { std::fclose(f); std::remove(cacheFile_.c_str()); f = nullptr; }
+    if (f) {
     CacheHead h{}, want = headOf(cfg_);
     if (std::fread(&h, sizeof h, 1, f) == 1 && !std::memcmp(&h, &want, sizeof h)) {
       int32_t xz[2]; ChunkCols c;
       while (std::fread(xz, sizeof xz, 1, f) == 1 && std::fread(c.data(), sizeof(Col), 256, f) == 256) cols_[ck(xz[0], xz[1])] = std::make_shared<ChunkCols>(c);
       nCols_ = (int)cols_.size(); }
-    std::fclose(f); }
+    std::fclose(f); } }
   const int n = std::max(1, (int)std::thread::hardware_concurrency() / 2);
   for (int i = 0; i < n; i++) th_.emplace_back([this, i] { work(i); });
 }
@@ -132,7 +134,7 @@ void FarLand::mesh(const MeshJob& j, MeshOut& o) {
     const uint32_t i0 = vert(p, a, nr, col), i1 = vert(p, b, nr, col), i2 = vert(p, c, nr, col), i3 = vert(p, d, nr, col); p.i.insert(p.i.end(), {i0, i1, i2, i0, i2, i3}); };
   // a vertical face on one side of a cell, between two heights (x/z direction ox, oz)
   auto side = [&](int xi, int zi, int ox, int oz, float y0, float y1, glm::vec3 col) {
-    if (y1 <= y0 + 0.01f) return; const float ax = (float)(mx0 + (xi - 1) * s), az = (float)(mz0 + (zi - 1) * s), bx = ax + s, bz = az + s;
+    if (y1 <= y0 + 0.01f) return; const float ax = (float)((xi - 1) * s), az = (float)((zi - 1) * s), bx = ax + s, bz = az + s;
     if (ox > 0) quad(L, {bx, y0, az}, {bx, y1, az}, {bx, y1, bz}, {bx, y0, bz}, {1, 0, 0}, col);
     else if (ox < 0) quad(L, {ax, y0, bz}, {ax, y1, bz}, {ax, y1, az}, {ax, y0, az}, {-1, 0, 0}, col);
     else if (oz > 0) quad(L, {bx, y0, bz}, {bx, y1, bz}, {ax, y1, bz}, {ax, y0, bz}, {0, 0, 1}, col);
@@ -141,11 +143,11 @@ void FarLand::mesh(const MeshJob& j, MeshOut& o) {
     for (int xi = 1; xi <= n;) {   // ground tops, merged along the row
       const Cell& c = G[xi + NE * zi]; if (!c.ok) { xi++; continue; }
       int e = xi + 1; while (e <= n) { const Cell& d = G[e + NE * zi]; if (!d.ok || d.h != c.h || glm::length(d.c - c.c) > 0.012f) break; e++; }
-      const float ax = (float)(mx0 + (xi - 1) * s), bx = (float)(mx0 + (e - 1) * s), az = (float)(mz0 + (zi - 1) * s), bz = az + s;
+      const float ax = (float)((xi - 1) * s), bx = (float)((e - 1) * s), az = (float)((zi - 1) * s), bz = az + s;
       quad(L, {ax, c.h, az}, {ax, c.h, bz}, {bx, c.h, bz}, {bx, c.h, az}, {0, 1, 0}, c.c); xi = e; }
     for (int xi = 1; xi <= n; xi++) {
       const Cell& c = G[xi + NE * zi]; if (!c.ok) continue;
-      const float ax = (float)(mx0 + (xi - 1) * s), az = (float)(mz0 + (zi - 1) * s), bx = ax + s, bz = az + s;
+      const float ax = (float)((xi - 1) * s), az = (float)((zi - 1) * s), bx = ax + s, bz = az + s;
       const int DX[4] = {1, -1, 0, 0}, DZ[4] = {0, 0, 1, -1};
       for (int k = 0; k < 4; k++) { const Cell& d = G[(xi + DX[k]) + NE * (zi + DZ[k])];
         side(xi, zi, DX[k], DZ[k], d.ok ? d.h : c.h - 6.f, c.h, c.c * 0.86f);   // the ground's step down (unknown next door: a short skirt)
@@ -157,10 +159,11 @@ void FarLand::mesh(const MeshJob& j, MeshOut& o) {
   }
 }
 
-void FarLand::update(const glm::vec3& focus, int detailR, int viewR, const Chunks& near) {
+void FarLand::update(const glm::dvec3& focus, int detailR, int viewR, const Chunks& near) {
   { std::deque<MeshOut> d; { std::lock_guard<std::mutex> l(doneM_); d.swap(done_); }
     for (auto& o : d) { auto it = regions_.find({o.rx, o.rz}); if (it == regions_.end()) continue; Region& r = it->second; r.busy = false; r.built = o.sig;
-      if (o.land->i.empty()) r.land.free(); else uploadPart(r.land, *o.land); if (o.sea->i.empty()) r.sea.free(); else uploadPart(r.sea, *o.sea); } }
+      const glm::dvec3 at(o.rx * (double)REG, 0, o.rz * (double)REG);   // the region's vertices are local to its corner
+      if (o.land->i.empty()) r.land.free(); else uploadPart(r.land, *o.land, false, at); if (o.sea->i.empty()) r.sea.free(); else uploadPart(r.sea, *o.sea, false, at); } }
   const int pcx = (int)std::floor(focus.x / 16.0), pcz = (int)std::floor(focus.z / 16.0);
   // the chunks to make: out to the view's end, nearest first (those drawn as blocks near you are left out)
   if (pcx != lastPcx_ || pcz != lastPcz_ || viewR != lastViewR_) {
@@ -202,7 +205,7 @@ void FarLand::draw(pge::Frame& f, const pge::Camera& cam) const {
     return false; };
   for (auto& [k, r] : regions_) {
     if (!r.want) continue;
-    if (r.land.vao && r.land.count) { pge::VoxelDraw v; v.vao = r.land.vao; v.count = r.land.count; v.mn = r.land.mn; v.mx = r.land.mx; v.visible = !outside(r.land.mn, r.land.mx); f.voxels.push_back(v); }
-    if (r.sea.vao && r.sea.count && !outside(r.sea.mn - glm::vec3(0, 0.1f, 0), r.sea.mx + glm::vec3(0, 0.1f, 0))) { pge::VoxelDraw v; v.vao = r.sea.vao; v.count = r.sea.count; v.mn = r.sea.mn; v.mx = r.sea.mx; f.voxelWater.push_back(v); } }
+    if (r.land.vao && r.land.count) { const glm::vec3 o(r.land.at - g_anchor); drawPart(f, r.land, !outside(r.land.mn + o, r.land.mx + o)); }
+    if (r.sea.vao && r.sea.count) { const glm::vec3 o(r.sea.at - g_anchor); if (!outside(r.sea.mn + o - glm::vec3(0, 0.1f, 0), r.sea.mx + o + glm::vec3(0, 0.1f, 0))) drawPart(f, r.sea, true, true); } }
 }
 }  // namespace blocki
