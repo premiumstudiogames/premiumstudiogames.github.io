@@ -67,11 +67,11 @@ std::vector<ImVec2> clipPoly(std::vector<ImVec2> p, const std::vector<ImVec2>& c
   }
   return p;
 }
-void imageClipped(ImDrawList* dl, uint64_t tex, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, const std::vector<ImVec2>& clip) {
+void imageClipped(ImDrawList* dl, uint64_t tex, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, const std::vector<ImVec2>& clip, ImU32 col = IM_COL32_WHITE) {
   const std::vector<ImVec2> q = clipPoly({a, {b.x, a.y}, b, {a.x, b.y}}, clip); if (q.size() < 3) return;
   dl->PushTextureID((ImTextureID)(intptr_t)tex); dl->PrimReserve((int)(q.size() - 2) * 3, (int)q.size());
   const ImDrawIdx base = (ImDrawIdx)dl->_VtxCurrentIdx;
-  for (auto& v : q) { const ImVec2 uv(uv0.x + (v.x - a.x) / (b.x - a.x) * (uv1.x - uv0.x), uv0.y + (v.y - a.y) / (b.y - a.y) * (uv1.y - uv0.y)); dl->PrimWriteVtx(v, uv, IM_COL32_WHITE); }
+  for (auto& v : q) { const ImVec2 uv(uv0.x + (v.x - a.x) / (b.x - a.x) * (uv1.x - uv0.x), uv0.y + (v.y - a.y) / (b.y - a.y) * (uv1.y - uv0.y)); dl->PrimWriteVtx(v, uv, col); }
   for (size_t i = 1; i + 1 < q.size(); i++) { dl->PrimWriteIdx(base); dl->PrimWriteIdx((ImDrawIdx)(base + i)); dl->PrimWriteIdx((ImDrawIdx)(base + i + 1)); }
   dl->PopTextureID();
 }
@@ -171,9 +171,12 @@ void WorldMap::renderGen(World& w, int L, int64_t tx, int64_t tz, std::vector<ui
   const double p = (double)(1 << L), X0 = tx * TS * p, Z0 = tz * TS * p; const int N = TS + 2;
   day.assign((size_t)TS * TS * 4, 0); topo.assign((size_t)TS * TS * 4, 0);
   std::vector<double> H((size_t)N * N);
-  for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { const double mx = X0 + (i - 1 + .5) * p, mz = Z0 + (j - 1 + .5) * p;
-    if (mx < 0 || mz < 0 || mx >= wx_ || mz >= wz_) { H[i + (size_t)N * j] = NONE; continue; }
-    const int fx = (int)std::floor(mx / C), fz = (int)std::floor(mz / C); H[i + (size_t)N * j] = cfg_.genv == 5 ? w.terrainH(fx, fz) : w.terrainCells(fx, fz) * C; }
+  const int st = L >= 2 ? 2 : 1;   // coarse levels: the height every 2 pixels, the ones between in between (4 times quicker; their pixels cover far more than that detail)
+  auto Hs = [&](int i, int j) { const double mx = X0 + (i - 1 + .5) * p, mz = Z0 + (j - 1 + .5) * p; if (mx < 0 || mz < 0 || mx >= wx_ || mz >= wz_) return (double)NONE;
+    const int fx = (int)std::floor(mx / C), fz = (int)std::floor(mz / C); return cfg_.genv == 5 ? w.terrainH(fx, fz) : w.terrainCells(fx, fz) * C; };
+  for (int j = 0; j < N; j += st) for (int i = 0; i < N; i += st) H[i + (size_t)N * j] = Hs(i, j);
+  if (st == 2) { for (int j = 0; j < N; j += 2) { for (int i = 1; i < N; i += 2) { const double a = H[i - 1 + (size_t)N * j], b = i + 1 < N ? H[i + 1 + (size_t)N * j] : a; H[i + (size_t)N * j] = (a == NONE || b == NONE) ? Hs(i, j) : (a + b) / 2; } }
+    for (int j = 1; j < N; j += 2) for (int i = 0; i < N; i++) { const double a = H[i + (size_t)N * (j - 1)], b = j + 1 < N ? H[i + (size_t)N * (j + 1)] : a; H[i + (size_t)N * j] = (a == NONE || b == NONE) ? Hs(i, j) : (a + b) / 2; } }
   const float k0 = (float)(1 / std::sqrt(p)), iv = (float)(2 * std::max(1.0, p / 2));
   for (int j = 0; j < TS; j++) for (int i = 0; i < TS; i++) {
     const size_t o = (size_t)j * TS + i; const double h = H[(i + 1) + (size_t)N * (j + 1)];
@@ -326,18 +329,28 @@ void WorldMap::drawTiles(ImDrawList* dl, const std::vector<ImVec2>& clip, ImVec2
   std::vector<std::pair<double, std::pair<int64_t, int64_t>>> list;
   for (int64_t tz = tz0; tz <= tz1; tz++) for (int64_t tx = tx0; tx <= tx1; tx++) { const double dx = (tx + .5) * tmL - cx, dz = (tz + .5) * tmL - cz; list.push_back({dx * dx + dz * dz, {tx, tz}}); }
   std::sort(list.begin(), list.end(), [](auto& a, auto& b) { return a.first < b.first; });
+  // asks: the farthest first, so the middle (asked last) is drawn first; each tile's coarser parents before it
+  for (auto it = list.rbegin(); it != list.rend(); ++it) want(tile(L, it->second.first, it->second.second));
+  for (auto it = list.rbegin(); it != list.rend(); ++it) for (int L2 = L + 1; L2 <= std::min(lmax_, L + 3); L2++) { const double tm2 = (double)TS * (1 << L2);
+    want(tile(L2, (int64_t)std::floor(it->second.first * tmL / tm2), (int64_t)std::floor(it->second.second * tmL / tm2))); }
+  const double spp = tmL * ppm / TS;   // screen pixels per tile pixel at this level
   for (auto& [d, q] : list) {
-    const int64_t tx = q.first, tz = q.second; Tile& t = tile(L, tx, tz); want(t);
+    const int64_t tx = q.first, tz = q.second; Tile& t = tile(L, tx, tz);
     const double X0 = tx * tmL, Z0 = tz * tmL;
     const ImVec2 a((float)(ctr.x + (X0 - cx) * ppm), (float)(ctr.y + (Z0 - cz) * ppm)), b((float)(ctr.x + (X0 + tmL - cx) * ppm), (float)(ctr.y + (Z0 + tmL - cz) * ppm));
-    if (ensure(t)) { imageClipped(dl, t.tex, a, b, {0, 0}, {1, 1}, clip); continue; }
-    for (int L2 = L + 1; L2 <= lmax_; L2++) {   // not ready: the part of a coarser tile that covers it
-      const double tm2 = (double)TS * (1 << L2); const int64_t px = (int64_t)std::floor(X0 / tm2), pz = (int64_t)std::floor(Z0 / tm2);
-      auto it = tiles_.find(tkey(L2, px, pz)); if (it == tiles_.end()) { if (L2 == L + 1) want(tile(L2, px, pz)); continue; }
-      Tile& p = it->second; p.used = frame_; if (!ensure(p)) continue;
-      const ImVec2 uv0((float)((X0 - px * tm2) / tm2), (float)((Z0 - pz * tm2) / tm2)), uv1((float)((X0 + tmL - px * tm2) / tm2), (float)((Z0 + tmL - pz * tm2) / tm2));
-      imageClipped(dl, p.tex, a, b, uv0, uv1, clip); break;
+    const bool ok = ensure(t);
+    if (!ok || t.shown < 1) {   // until it is ready (and while it fades in): the coarser tile under it, smooth, never blocks
+      for (int L2 = L + 1; L2 <= lmax_; L2++) {
+        const double tm2 = (double)TS * (1 << L2); const int64_t px = (int64_t)std::floor(X0 / tm2), pz = (int64_t)std::floor(Z0 / tm2);
+        auto f = tiles_.find(tkey(L2, px, pz)); if (f == tiles_.end()) continue;
+        Tile& p = f->second; p.used = frame_; if (!ensure(p)) continue;
+        const ImVec2 uv0((float)((X0 - px * tm2) / tm2), (float)((Z0 - pz * tm2) / tm2)), uv1((float)((X0 + tmL - px * tm2) / tm2), (float)((Z0 + tmL - pz * tm2) / tm2));
+        imageClipped(dl, smoothTex(p.tex), a, b, uv0, uv1, clip); break;
+      }
     }
+    if (ok) { if (t.shownFrame != frame_) { t.shownFrame = frame_; t.shown = std::min(1.f, t.shown + std::max(.06f, ImGui::GetIO().DeltaTime * 5)); }
+      const uint64_t tx2 = (L == 0 && spp >= 1.5) ? t.tex : smoothTex(t.tex);   // whole blocks sharp when zoomed in, smooth otherwise
+      imageClipped(dl, tx2, a, b, {0, 0}, {1, 1}, clip, IM_COL32(255, 255, 255, (int)(255 * t.shown))); }
   }
 }
 
@@ -380,7 +393,7 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
   const bool earth = cfg_.earthN == 2 && !countries_.empty(); if (earth && !countriesPlaced_) placeCountries();
   if (v3d_) {
     // the 3D view: the renderer draws the world from the map's camera; drag moves, right drag turns, the wheel goes nearer / further
-    if (!overUi && io.MouseWheel != 0) { dist3_ *= std::pow(.85, io.MouseWheel); if (dist3_ > 700) { v3d_ = false; ppm_ = 8; } dist3_ = std::clamp(dist3_, 6.0, 700.0); }
+    if (!overUi && io.MouseWheel != 0) { dist3_ *= std::pow(.85, io.MouseWheel); if (dist3_ > max3_) { v3d_ = false; ppm_ = 32; } dist3_ = std::clamp(dist3_, 6.0, max3_); }   // further than the blocks' full quality: back to the map
     if (!overUi && ImGui::IsMouseClicked(0)) { drag_ = true; dragAt_ = io.MousePos; dcx_ = cx_; dcz_ = cz_; moved_ = 0; ctx_ = false; }
     if (!overUi && (ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2))) { rot_ = true; rotAt_ = io.MousePos; ryaw_ = yaw3_; rpitch_ = pitch3_; }
     if (drag_) { const float dx = io.MousePos.x - dragAt_.x, dy = io.MousePos.y - dragAt_.y; moved_ = std::max(moved_, std::hypot(dx, dy));
@@ -392,7 +405,7 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
   // zoom: the original's steps (whole pixels per block), and further out down to the whole world; right in, the 3D view
   if (!overUi && io.MouseWheel != 0) {
     const int dir = io.MouseWheel > 0 ? 1 : -1; double n = ppm_;
-    if (dir > 0 && ppm_ >= 32 - 1e-9) { v3d_ = true; dist3_ = std::max(10.0, ah / ppm_ * 1.1); yaw3_ = 0; pitch3_ = 1.2; const auto [gx, gz] = at(io.MousePos); if (!follow_ || std::hypot(io.MousePos.x - ctr.x, io.MousePos.y - ctr.y) > 2) { cx_ = gx; cz_ = gz; follow_ = false; } }
+    if (dir > 0 && ppm_ >= 32 - 1e-9) { v3d_ = true; dist3_ = std::clamp(ah / ppm_ * 1.1, 10.0, max3_ * .8); yaw3_ = 0; pitch3_ = 1.2; const auto [gx, gz] = at(io.MousePos); if (!follow_ || std::hypot(io.MousePos.x - ctr.x, io.MousePos.y - ctr.y) > 2) { cx_ = gx; cz_ = gz; follow_ = false; } }
     else {
     if (dir > 0) { if (ppm_ < .25 - 1e-9) n = std::min(.25, ppm_ * 2); else { for (double z : JM_Z) if (z > ppm_ + 1e-9) { n = z; break; } } }
     else { if (ppm_ <= .25 + 1e-9) n = std::max(minPpm, ppm_ / 2); else { for (int i = 11; i >= 0; i--) if (JM_Z[i] < ppm_ - 1e-9) { n = JM_Z[i]; break; } } }
@@ -455,7 +468,7 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
     auto B = [&](const std::string& s, bool on) { const float w = txtW(bf, 14 * u, s) + 24 * u; const bool c = btn(dl, {x - w, y0}, {x, y1}, s, on, u); x -= w + 6 * u; return c; };
     static const char* MN[5] = {"تلقائي", "نهار", "ليل", "تضاريس", "قديمة"}; for (int i = 0; i < 5; i++) if (B(MN[i], mode_ == i)) mode_ = i;
     x -= 12 * u; if (B("تتبعني", follow_)) follow_ = !follow_; if (B("الشبكة", grid_)) grid_ = !grid_;
-    if (B("3D", v3d_)) { v3d_ = !v3d_; if (v3d_) { dist3_ = std::clamp(ah / ppm_ * 1.1, 10.0, 500.0); pitch3_ = 1.2; yaw3_ = 0; } else ppm_ = std::max(ppm_, 8.0); }
+    if (B("3D", v3d_)) { v3d_ = !v3d_; if (v3d_) { dist3_ = std::clamp(ah / ppm_ * 1.1, 10.0, max3_ * .8); pitch3_ = 1.2; yaw3_ = 0; } else ppm_ = std::max(ppm_, 8.0); }
     if (earth) { x -= 12 * u; if (B("الحدود", borders_)) borders_ = !borders_; if (B("المساحات", stats_)) stats_ = !stats_; if (B("قارن الحجم", cmpTool_)) { cmpTool_ = !cmpTool_; if (!cmpTool_) { cmpC_ = -1; cmpHeld_ = false; } } }
     x -= 12 * u; if (B("نقاط الطريق", panel_ == 2)) panel_ = panel_ == 2 ? 0 : 2; if (B("الإعدادات", panel_ == 1)) panel_ = panel_ == 1 ? 0 : 1;
     if (btn(dl, {12 * u, y0}, {12 * u + 110 * u, y1}, "إغلاق (M)", false, u)) closeMap(); }
@@ -518,11 +531,14 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
 
 
 // ---------------------------------------------------------------- textures, places, countries, distortion, the 3D camera
+uint64_t WorldMap::smoothTex(uint64_t t) {
+  if (!al_) return t; auto it = smooth_.find(t); if (it != smooth_.end()) return it->second; const uint64_t s2 = al_(t); smooth_[t] = s2 ? s2 : t; return smooth_[t];
+}
 uint64_t WorldMap::takeTex() {
   if (!freeTex_.empty()) { const uint64_t t = freeTex_.back(); freeTex_.pop_back(); return t; }
   if (texCount_ < MAXTEX) { std::vector<uint8_t> z((size_t)TS * TS * 4, 0); texCount_++; return mk_(z.data(), TS, TS); }
   Tile* old = nullptr; for (auto& [k, o] : tiles_) if (o.tex && frame_ - o.used > 1 && (!old || o.used < old->used)) old = &o;   // the one nobody looked at for longest
-  if (!old) return 0; const uint64_t t = old->tex; old->tex = 0; old->texVer = -1; return t;
+  if (!old) return 0; const uint64_t t = old->tex; old->tex = 0; old->texVer = -1; old->shown = 0; return t;
 }
 bool WorldMap::lonLat(double x, double z, double& lon, double& lat) const {
   if (cfg_.earthN == 2) return eqe::inv(x, z, lon, lat);
