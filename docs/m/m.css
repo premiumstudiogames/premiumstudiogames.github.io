@@ -388,3 +388,4 @@ img{display:block}
 .mhero .winfo{position:absolute;left:14px;right:14px;bottom:12px;gap:6px}.mhero .winfo b{font-size:22px;text-shadow:0 2px 10px rgba(0,0,0,.6)}.mhero .winfo small{color:#c9d1d9}
 .mhero .winfo .wact{margin-top:4px}.mhero .winfo .wact .btn{height:38px;font-size:12.5px}
 .mlics{margin:4px 0 12px}.mlics .pglic-it{width:100%}.mlics .pglic-name b{font-size:26px}
+.dev .pwb{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;border:1.5px solid var(--l3);border-radius:7px;background:#11161c;color:#e9edf1;padding:0;cursor:pointer;margin-inline:4px}.dev .pwb svg{width:17px;height:17px}.dev .pwb:active{transform:scale(.94)}
