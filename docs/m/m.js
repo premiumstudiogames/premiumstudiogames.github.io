@@ -13,7 +13,7 @@ import { SOON } from "../soon.js?v=2";
 import { makeRTC } from "../rtc.js?v=4";
 import { startAvatars, onAvatar, pickPicture, setAvatar, myAvatar } from "../avatar.js?v=1";
 
-const VERSION = "00.00.20";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.21";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
