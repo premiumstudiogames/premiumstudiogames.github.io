@@ -71,7 +71,7 @@ const Clim& World::climate(double mx, double mz) {
   if (c_.earthN) {   // the real Earth's land and seas, at their real size; the climate follows the latitude
     const double L = earthGrid(eL_, 8, x, z, false), L2 = earthGrid(eL2_, 512, x, z, true);
     Cn = -.78 + 1.0 * L + .34 * L * L2 + (nz(wx, wz, .0013 * S, sd(303)) * .18 + nz(wx, wz, .006 * S, sd(304)) * .12) * (.4 + .6 * L) + (fbm(x / 2200, z / 2200, 81) - .5) * .2;
-    const double lat = 90 - z / 111132.95, lon = x / 111319.49 - 180, al = std::fabs(lat);
+    double lon = 0, lat = 0; earthLL(x, z, lon, lat); const double al = std::fabs(lat);
     T = T * .2 + (.5 - al / 90 * 1.6) * .8;   // warm at the equator (jungles, savannas), snow from about 60°
     // the deserts (Sahara and Arabia, Australia, the US south-west, Kalahari, Gobi, Atacama): soft edges bent by noise, not boxes
     const double wl = lat + (fbm(x / 900000, z / 900000, sd(720)) - .5) * 9, wo = lon + (fbm(x / 900000 + 7, z / 900000, sd(721)) - .5) * 12;
@@ -230,6 +230,15 @@ double World::landAt(double gx, double gz) {
   const double a = eBit(ix, iy), b = eBit(ix + 1, iy), c = eBit(ix, iy + 1), d = eBit(ix + 1, iy + 1);
   return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
 }
+bool World::earthLL(double X, double Z, double& lon, double& lat) const {
+  if (c_.earthN == 2) return eqe::inv(X, Z, lon, lat);
+  lon = X / 111319.49 - 180; lat = 90 - Z / 111132.95; return true;
+}
+double World::earthLand(double X, double Z) {
+  if (c_.earthN != 2) return landAt(X, Z);
+  double lon, lat; if (!eqe::inv(X, Z, lon, lat)) return 0;   // outside the Earth: open sea
+  return landAt((lon + 180) * 111319.49, (90 - lat) * 111132.95);
+}
 int World::earthCells(int x, int z) {
   const double gx = (x + .5) * C + c_.gox, gz = (z + .5) * C + c_.goz; double h;
   const double cw = isEvent() ? cityW(gx, gz) : 0; if (cw >= 1) return CITY_Y;
@@ -298,7 +307,7 @@ double World::earthGrid(std::unordered_map<int64_t, double>& m, double step, dou
   const double fx = x / step, fz = z / step; const int64_t X = (int64_t)std::floor(fx), Z = (int64_t)std::floor(fz); const double u = fx - X, v = fz - Z; double c[4];
   for (int i = 0; i < 4; i++) { const int64_t gx = X + (i & 1), gz = Z + (i >> 1), k = (gx << 32) ^ (gz & 0xffffffffLL); auto it = m.find(k);
     if (it != m.end()) { c[i] = it->second; continue; }
-    const double px = gx * step, pz = gz * step; const double val = wide ? (landAt(px + 60000, pz) + landAt(px - 60000, pz) + landAt(px, pz + 60000) + landAt(px, pz - 60000)) * .25 : landAt(px, pz);
+    const double px = gx * step, pz = gz * step; const double val = wide ? (earthLand(px + 60000, pz) + earthLand(px - 60000, pz) + earthLand(px, pz + 60000) + earthLand(px, pz - 60000)) * .25 : earthLand(px, pz);
     if (m.size() > 300000) m.clear(); m.emplace(k, val); c[i] = val; }
   return (c[0] * (1 - u) + c[1] * u) * (1 - v) + (c[2] * (1 - u) + c[3] * u) * v;
 }

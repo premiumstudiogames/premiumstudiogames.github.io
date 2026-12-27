@@ -49,8 +49,14 @@ class WorldMap {
   void drawMini(ImDrawList* dl, ImVec2 disp, const Me& me, Settings& set, World& w);
   Waypoint& addWaypoint(double x, double z, double y, const std::string& name = std::string());
   std::vector<Waypoint> wps;
+  void set3D(bool on) { v3d_ = on; dist3_ = 70; pitch3_ = .8; yaw3_ = .6; }   // tests
   void zoomTo(double x, double z, double ppm) { follow_ = false; cx_ = x; cz_ = z; ppm_ = ppm; }   // tests
   static std::string bioAr(int b);
+  void loadCountries(const std::string& file);   // borders, names and real areas (Natural Earth): for the Earth world
+  // the 3D view: zoomed right in, the map shows the real world in 3D (the renderer draws it from this camera; chunks load around it)
+  bool in3D() const { return open && v3d_; }
+  void camera3D(double groundY, double& ex, double& ey, double& ez, double& tx, double& ty, double& tz) const;
+  void setProject(std::function<bool(double, double, double, ImVec2&)> p) { proj_ = std::move(p); }
 
  private:
   static constexpr int TS = 256;   // a tile: 256 x 256 pixels; level 0 = 1 m a pixel (a 256 m region), level L = 2^L m a pixel
@@ -89,7 +95,25 @@ class WorldMap {
   double cx_ = 0, cz_ = 0, ppm_ = 4; bool follow_ = true; int mode_ = 0; bool grid_ = true; int panel_ = 0;   // mode: 0 auto 1 day 2 night 3 topo; panel: 1 options 2 waypoints
   bool drag_ = false; ImVec2 dragAt_; double dcx_ = 0, dcz_ = 0; float moved_ = 0;
   bool ctx_ = false; ImVec2 ctxAt_; double ctxX_ = 0, ctxZ_ = 0;
-  uint64_t globe_ = 0;
+  // textures: a fixed pool (the UI's descriptor pool is limited), reused by whatever tile is in view
+  static constexpr int MAXTEX = 280;
+  std::vector<uint64_t> freeTex_; int texCount_ = 0;
+  uint64_t takeTex();
+  void dropTile(Tile& t) { if (t.tex) { freeTex_.push_back(t.tex); t.tex = 0; t.texVer = -1; } }
+  bool lonLat(double x, double z, double& lon, double& lat) const;
+  std::string where(double x, double z) const;
+  // countries (Earth worlds): rings in longitude / latitude, and placed on the world
+  struct Country { std::string name; double area = 0; std::vector<std::vector<std::array<float, 2>>> ll; std::vector<std::vector<std::array<double, 2>>> w; double bx0 = 0, bz0 = 0, bx1 = 0, bz1 = 0, lx = 0, lz = 0, lon0 = 0, lat0 = 0; };
+  std::vector<Country> countries_; bool countriesPlaced_ = false; void placeCountries();
+  int countryAt(double x, double z) const;
+  bool borders_ = true, stats_ = false;   // layers
+  int cmpC_ = -1; bool cmpTool_ = false, cmpHeld_ = false; double cmpLon_ = 0, cmpLat_ = 0;   // the size comparison
+  void drawCountries(ImDrawList* dl, ImVec2 a0, ImVec2 a1, ImVec2 ctr, bool lore, int hover);
+  void drawCompare(ImDrawList* dl, ImVec2 a0, ImVec2 a1, ImVec2 ctr);
+  void distortion(double x, double z, double& area, double& ang) const;
+  // the 3D view's camera
+  bool v3d_ = false; double dist3_ = 120, yaw3_ = 0, pitch3_ = .9; bool rot_ = false; ImVec2 rotAt_; double ryaw_ = 0, rpitch_ = 0;
+  std::function<bool(double, double, double, ImVec2&)> proj_;
 };
 
 }  // namespace blocki

@@ -189,7 +189,7 @@ VkPipeline makeCompute(const uint32_t* cs, size_t sz) {
   ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, m, "main", nullptr}; ci.layout = S.csPL;
   VkPipeline p = VK_NULL_HANDLE; VKC(vkCreateComputePipelines(S.dev, VK_NULL_HANDLE, 1, &ci, nullptr, &p)); vkDestroyShaderModule(S.dev, m, nullptr); return p;
 }
-struct FrameUBO { glm::mat4 viewProj, invViewProj; glm::vec4 camPos, sunDir, sunColor, skyColor, fogColor, horizon, misc; glm::mat4 prevViewProj, viewProjNJ; glm::vec4 rt, rt2, rt3; glm::vec4 rip[8]; glm::vec4 origin; };
+struct FrameUBO { glm::mat4 viewProj, invViewProj; glm::vec4 camPos, sunDir, sunColor, skyColor, fogColor, horizon, misc; glm::mat4 prevViewProj, viewProjNJ; glm::vec4 rt, rt2, rt3; glm::vec4 rip[8]; glm::vec4 origin; glm::vec4 lodc; };
 
 // freed once no frame on the GPU can still use it: while a frame is being recorded, after that frame (its slot's fence);
 // between frames, after the frame now running (the other slot), since the next frame recorded will not use it
@@ -312,7 +312,7 @@ bool openWindow(SDL_Window*& win, const std::string& title, int width, int heigh
   // a 1 x 1 atlas until the game gives its own
   { const uint8_t w4[4] = {255, 255, 255, 255}; setAtlas(w4, 1, 1, 0); const uint8_t n4[4] = {128, 128, 255, 128}, s4[4] = {204, 0, 255, 255}; setAtlasMaps(n4, s4, 1, 1); }
   // Dear ImGui on Vulkan
-  { VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 256}; VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO}; pi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT; pi.maxSets = 256; pi.poolSizeCount = 1; pi.pPoolSizes = &ps;
+  { VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1024}; VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO}; pi.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT; pi.maxSets = 1024; pi.poolSizeCount = 1; pi.pPoolSizes = &ps;
     vkCreateDescriptorPool(S.dev, &pi, nullptr, &S.imguiPool); }
   float ddpi = 96; if (SDL_GetDisplayDPI(SDL_GetWindowDisplayIndex(win), &ddpi, nullptr, nullptr) == 0 && ddpi > 0) dpi = std::max(1.f, ddpi / 96.f);
   IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGui::GetIO().IniFilename = nullptr; applyEditorStyle(dpi); loadFonts(assetsDir(), dpi);
@@ -475,7 +475,7 @@ void drawWorld(const Frame& fr, const Camera& cam, const Options& o) {
   u.viewProj = proj * cam.view; u.invViewProj = glm::inverse(u.viewProj); u.camPos = glm::vec4(cam.pos, fr.time);
   const bool reset = !S.historyOk || glm::distance(cam.pos, S.prevCam) > 4.f;
   u.prevViewProj = reset ? vpNJ : S.prevVP; u.viewProjNJ = vpNJ;
-  u.rt = glm::vec4((float)std::max(1, o.giRays), 0.012f, o.godRays * 0.9f, (float)S.ext.width); u.rt3 = glm::vec4(o.fogStart, o.fogEnd, o.underwater ? 1.f : 0.f, o.waterLevel); for (int i = 0; i < 8; i++) u.rip[i] = o.ripples[i]; u.origin = glm::vec4(o.worldOffset.x, o.lodFadeStart, o.worldOffset.y, o.lodFadeEnd);
+  u.rt = glm::vec4((float)std::max(1, o.giRays), 0.012f, o.godRays * 0.9f, (float)S.ext.width); u.rt3 = glm::vec4(o.fogStart, o.fogEnd, o.underwater ? 1.f : 0.f, o.waterLevel); for (int i = 0; i < 8; i++) u.rip[i] = o.ripples[i]; u.origin = glm::vec4(o.worldOffset.x, o.lodFadeStart, o.worldOffset.y, o.lodFadeEnd); u.lodc = o.lodAtCenter ? glm::vec4(o.lodCenter.x, o.lodCenter.y, 1, 0) : glm::vec4(cam.pos.x, cam.pos.z, 0, 0);
   u.rt2 = glm::vec4((float)S.ext.height, reset ? 1.f : 0.f, jit.x, std::getenv("PREMIUM_VK_DEBUG") ? (float)std::atoi(std::getenv("PREMIUM_VK_DEBUG")) : 0.f);
   S.prevVP = vpNJ; S.prevCam = cam.pos; S.historyOk = rtPath;
   glm::vec3 sunD(0.45f, 0.85f, 0.3f), sunC(1); float sunI = 2.4f; for (auto& l : fr.lights) if (l.type == 0) { sunD = -glm::normalize(l.dir); sunC = l.color; sunI = l.intensity; break; }

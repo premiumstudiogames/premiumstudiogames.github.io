@@ -140,7 +140,7 @@ bool saveGame(const WorldCfg& cfg, Play& play) {
   std::string o = "BLOCKI-CPP 1\nname " + curInfo.name + "\nseed " + std::to_string(cfg.seed) + " " + std::to_string(cfg.genv) + "\n";
   std::snprintf(b, sizeof b, "meta %c %d %d %lld %lld\n", play.mode == Mode::Survival ? 's' : 'c', curInfo.size, curInfo.lb ? 1 : 0, (long long)curInfo.created, (long long)curInfo.played); o += b;
   std::snprintf(b, sizeof b, "cfg %d %d %.6f %.6f %.6f %.6f %.6f %.6f\n", cfg.genv, cfg.biov, cfg.bscale, cfg.wsz, cfg.spx, cfg.spz, cfg.gox, cfg.goz); o += b;
-  if (cfg.natSpawn) o += "nsp 1\n"; if (cfg.earthN) o += "ear 1\n";
+  if (cfg.natSpawn) o += "nsp 1\n"; if (cfg.earthN) o += "ear " + std::to_string(cfg.earthN) + "\n";
   std::snprintf(b, sizeof b, "player %.4f %.4f %.4f %.5f %.5f %d\n", P.x, P.y, P.z, P.yaw, P.pitch, P.fly ? 1 : 0); o += b;
   play.saveTo(o); if (g_map) g_map->saveTo(o);
   for (auto& [k, v] : W->edits()) for (auto& e : v) { std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; }
@@ -154,7 +154,7 @@ bool readCfg(const std::string& file, WorldCfg& cfg) {
     if (line.rfind("seed ", 0) == 0) std::sscanf(line.c_str() + 5, "%d %d", &cfg.seed, &cfg.genv);
     else if (line.rfind("cfg ", 0) == 0) std::sscanf(line.c_str() + 4, "%d %d %lf %lf %lf %lf %lf %lf", &cfg.genv, &cfg.biov, &cfg.bscale, &cfg.wsz, &cfg.spx, &cfg.spz, &cfg.gox, &cfg.goz);
     else if (line.rfind("nsp ", 0) == 0) cfg.natSpawn = std::atoi(line.c_str() + 4) != 0;
-    else if (line.rfind("ear ", 0) == 0) cfg.earthN = std::atoi(line.c_str() + 4) != 0; }
+    else if (line.rfind("ear ", 0) == 0) cfg.earthN = std::atoi(line.c_str() + 4); }
   return true;
 }
 bool loadGame(Play& play, bool& havePos) {
@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i]; auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
     if (a == "--size") { std::sscanf(next().c_str(), "%dx%d", &winW, &winH); } else if (a == "--drive") drive = next();
-    else if (a == "--earth") { const double la = std::atof(next().c_str()), lo = std::atof(next().c_str()); argCfg.earthN = argCfg.natSpawn = true; argCfg.genv = 5; argCfg.wsz = 40075000; argCfg.spx = (lo + 180) * 111319.49; argCfg.spz = (90 - la) * 111132.95; }   // tests: the Earth world at a latitude/longitude
+    else if (a == "--earth") { const double la = std::atof(next().c_str()), lo = std::atof(next().c_str()); argCfg.earthN = 2; argCfg.natSpawn = true; argCfg.genv = 5; argCfg.wsz = eqe::width(); eqe::fwd(lo, la, argCfg.spx, argCfg.spz); }   // tests: the Earth world at a latitude/longitude
     else if (a == "--seed") argCfg.seed = std::atoi(next().c_str()); else if (a == "--genv") argCfg.genv = genvFromName(next()); else if (a == "--biov") argCfg.biov = std::atoi(next().c_str());
     else if (a == "--windowed") windowed = true;
     else if (a == "--mode") modeArg = next();
@@ -262,6 +262,7 @@ int main(int argc, char** argv) {
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); return t; },
     [](uint64_t id, const uint8_t* px, int w, int h) { if (g_vulkan) { pge::vkr::uiTextureUpdate((ImTextureID)id, px, w, h); return; }
       glBindTexture(GL_TEXTURE_2D, (unsigned)id); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px); }, tileCol);
+  if (g_map) g_map->loadCountries(dataDir + "/countries.bin");
   glm::vec4 ripples[8] = {}; glm::dvec2 ripplesW[8] = {}; int ripN = 0; double rippleT = 0; bool wasInWater = false;
   auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
@@ -292,10 +293,10 @@ int main(int argc, char** argv) {
     static const int SZ[4] = {1000, 4000, 64000, 22627417}; WorldCfg c = argCfg; c.seed = seedOf(n.seedText); c.biov = 3; c.bscale = 1; c.gox = c.goz = 0;
     if (n.shape == 0) { c.genv = 5; c.wsz = SZ[n.size]; c.bscale = n.large ? 4 : 1; }
     else if (n.shape == 1) { c.genv = genvFromName("flat1"); c.wsz = SZ[n.size]; }
-    else { c.genv = 5; c.earthN = true; c.wsz = 40075000;   // the natural world shaped like the real Earth, at its real size; the start is near a famous place (the original's EARTH_SPOTS)
+    else { c.genv = 5; c.earthN = 2; c.wsz = eqe::width();   // the natural world shaped like the real Earth, at its real size; the start is near a famous place (the original's EARTH_SPOTS)
       static const double SP[12][2] = {{46.5, 10.6}, {-1.4, 36.9}, {-3.2, -60.1}, {36.6, -119.4}, {35.5, 138.6}, {57.1, -4.6}, {-43.9, -70.2}, {-24.8, 133.2}, {54.2, -104.8}, {26.1, 32.6}, {61.2, 99.8}, {64.1, -19.5}};
       std::mt19937 rg((uint32_t)c.seed); const auto& sp = SP[rg() % 12]; const double CHM = CS * C;
-      c.spx = (sp[1] + 180) * 111319.49; c.spz = (90 - sp[0]) * 111132.95; (void)CHM; }
+      eqe::fwd(sp[1], sp[0], c.spx, c.spz); (void)CHM; }
     if (!c.earthN) c.spx = c.spz = c.wsz / 2;
     const double cx0 = c.spx, cz0 = c.spz;
     if (c.genv == 5) {   // like Minecraft: the world is not changed for the start; the start looks for dry land near the middle
@@ -427,7 +428,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "open")) { play->openStation(arg.empty() ? 'i' : arg[0], "0,0,0", 27); continue; }
         if (!std::strcmp(op, "close")) { play->closeStation(); continue; }
         if (!std::strcmp(op, "throw")) { play->throwHeld(arg == "all"); continue; }
-        if (!std::strcmp(op, "map")) { if (g_map) { if (arg == "off") g_map->open = false; else if (arg.rfind("zoom ", 0) == 0) g_map->zoomTo(P.x, P.z, std::atof(arg.c_str() + 5)); else if (arg == "wp") g_map->addWaypoint(P.x + 40, P.z - 30, P.y); else g_map->openMap(mapMe()); } continue; }   // tests: the world map
+        if (!std::strcmp(op, "map")) { if (g_map) { if (arg == "off") g_map->open = false; else if (arg.rfind("zoom ", 0) == 0) g_map->zoomTo(P.x, P.z, std::atof(arg.c_str() + 5)); else if (arg == "wp") g_map->addWaypoint(P.x + 40, P.z - 30, P.y); else if (arg == "3d") g_map->set3D(true); else if (arg == "2d") g_map->set3D(false); else g_map->openMap(mapMe()); } continue; }   // tests: the world map
         if (!std::strcmp(op, "hot")) { int i = 0, m = 0, n = 1; std::sscanf(arg.c_str(), "%d %d %d", &i, &m, &n); if (i >= 0 && i < HOTN) { play->inv.hot[i] = m; play->inv.hn[i] = n; } continue; }   // tests: put blocks in the hand row
         if (!std::strcmp(op, "sel")) { play->inv.sel = std::atoi(arg.c_str()); continue; }
         if (!std::strcmp(op, "save")) { std::printf("save %d\n", saveGame(cfg, *play)); std::fflush(stdout); continue; }
@@ -446,8 +447,14 @@ int main(int argc, char** argv) {
     static const int detailCap = std::getenv("BLOCKI_DETAIL") ? std::atoi(std::getenv("BLOCKI_DETAIL")) : 12;   // tests: fewer block chunks
     const int detailR = std::min(set.viewR, gameW ? detailCap : 6);
     if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, atlasPx, atlasW, atlasH, CW == gameW.get() ? (savePath.empty() ? std::string() : savePath + ".lod") : (drive.empty() ? prefDir + "menu.lod" : std::string()), cutout); farOwner = CW; }
+    // the map's 3D view: the world is drawn from the map's camera, and the chunks load around what it looks at
+    const bool map3d = g_map && gameW && state == ST_GAME && g_map->in3D(); glm::dvec3 m3eye(0), m3tgt(0);
+    if (map3d) { static double gys = -1e9; double ex, ey, ez, tx, ty, tz; g_map->camera3D(0, ex, ey, ez, tx, ty, tz); const int fx = (int)std::floor(tx / C), fz = (int)std::floor(tz / C);
+      double gy = cfg.genv == 5 ? gameW->world().terrainH(fx, fz) : gameW->world().terrainCells(fx, fz) * C; if (gameW->chunkAt(fx, fz)) gy = std::max(gy, gameW->topSolid(fx, fz) * C);
+      if (gys < -1e8 || std::fabs(gy - gys) > 60) gys = gy; gys += (gy - gys) * std::min(1.0, dt * 4); g_map->camera3D(gys, ex, ey, ez, tx, ty, tz); m3eye = {ex, ey, ez}; m3tgt = {tx, ty, tz}; }
+    const glm::dvec3 focusW = map3d ? m3tgt : glm::dvec3(P.x, P.y, P.z);
     if (gameW) {
-      gameW->update(glm::dvec3(P.x, P.y, P.z), detailR);
+      gameW->update(focusW, detailR);
       if (!spawned) { if (havePos) { if (gameW->ready(glm::dvec3(P.x, 0, P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
         else { const double sx = cfg.spx + 0.1, sz = cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
@@ -474,7 +481,7 @@ int main(int argc, char** argv) {
         if (P.y > P.smoothY && P.y - P.smoothY < 0.6) P.smoothY += (P.y - P.smoothY) * std::min(1.0, dt * 14); else P.smoothY = P.y;
       }
     } else if (menuW) menuW->update(glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR);
-    if (farW && CW) farW->update(gameW ? glm::dvec3(P.x, P.y, P.z) : glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR, set.viewR, *CW);
+    if (farW && CW) farW->update(gameW ? focusW : glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR, set.viewR, *CW);
     // the frame
     int dw, dh; SDL_GL_GetDrawableSize(AW.win, &dw, &dh);
     pge::Frame F; pge::Camera Cm; glm::vec3 eye, fwd; glm::dvec3 eyeW;   // eyeW: the eye in world metres (double); eye: relative to the render anchor
@@ -498,7 +505,8 @@ int main(int argc, char** argv) {
         else benchSet(ph); }
       else if (std::fmod(T, PH) > WARM) { bench.ft.push_back(std::max(1e-5, realDt)); if (gpuNow() > 0) { bench.gpu += gpuNow(); bench.gpuN++; } }
     }
-    if (gameW && state == ST_GAME) { const double cp = std::cos(P.pitch); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); eyeW = glm::dvec3(P.x, P.smoothY + EYE - P.snk * 0.28, P.z); }
+    if (map3d) { eyeW = m3eye; fwd = glm::normalize(glm::vec3(m3tgt - m3eye)); }
+    else if (gameW && state == ST_GAME) { const double cp = std::cos(P.pitch); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); eyeW = glm::dvec3(P.x, P.smoothY + EYE - P.snk * 0.28, P.z); }
     else { // the menu's camera: turning slowly over the world (like the original's menu)
       const float yaw = menuT * 0.035f + 0.6f; const double mx = menuCfg.spx + std::sin(menuT * 0.02f) * 6, mz = menuCfg.spz + std::cos(menuT * 0.02f) * 6;
       double gy = 20; if (menuW && menuW->chunkAt((int)std::floor(mx / C), (int)std::floor(mz / C))) gy = menuW->topSolid((int)std::floor(mx / C), (int)std::floor(mz / C)) * C;
@@ -508,15 +516,20 @@ int main(int argc, char** argv) {
     if (std::fabs(eyeW.x - g_anchor.x) > 1024 || std::fabs(eyeW.z - g_anchor.z) > 1024) g_anchor = glm::dvec3(std::round(eyeW.x / 256) * 256, 0, std::round(eyeW.z / 256) * 256);
     eye = glm::vec3(eyeW - g_anchor);
     Cm.pos = eye; Cm.view = glm::lookAt(eye, eye + fwd, glm::vec3(0, 1, 0)); Cm.proj = glm::perspective(glm::radians((float)set.fov), dh ? (float)dw / dh : 1.f, 0.05f, 3000.f);
+    if (g_map) { const glm::mat4 vp = Cm.proj * Cm.view; const float W2 = (float)dw, H2 = (float)dh; ImVec2 dsz = ImGui::GetIO().DisplaySize; const float sx = dsz.x > 0 ? dsz.x / std::max(1.f, W2) : 1, sy = dsz.y > 0 ? dsz.y / std::max(1.f, H2) : 1;
+      g_map->setProject([vp, W2, H2, sx, sy](double x, double y, double z, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(x - g_anchor.x), (float)(y - g_anchor.y), (float)(z - g_anchor.z), 1); if (q.w < .05f) return false;
+        o = {(q.x / q.w * .5f + .5f) * W2 * sx, (1 - (q.y / q.w * .5f + .5f)) * H2 * sy}; return true; }); }
     F.eye = eye; F.time = drive.empty() ? SDL_GetTicks() / 1000.f : frame / 60.f; F.shadowCenter = eye;
     F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f * std::sqrt(10.f / (float)std::max(10, set.viewR));   // thinner with a far view: the land far away still shows through the air
     F.world.gi = set.preset >= 1; F.world.giDynamic = true; F.world.ssgi = set.preset >= 1 ? 1.f : 0.f; F.world.clouds = set.clouds ? 0.3f : 0.f;
     if (set.cinematic) { auto& pp = F.world.post; pp.bloom = 1.3f; pp.vignette = 0.22f; pp.sunShafts = set.preset >= 1 ? 0.8f : 0.f; pp.saturation = 1.08f; pp.contrast = 1.05f; pp.tonemapper = 0; }
     // the view's end hides in the fog (it moves out with the view distance): the last blocks never show the empty space past them
-    { const float edge = (float)set.viewR * 16.f; F.world.fogEdgeStart = edge * 0.55f; F.world.fogEdgeEnd = edge * 0.93f; }
+    { const float edge = (float)set.viewR * 16.f, far3 = map3d ? (float)glm::length(m3eye - m3tgt) : 0.f; F.world.fogEdgeStart = edge * 0.55f + far3; F.world.fogEdgeEnd = edge * 0.93f + far3;   // the map's 3D view: the fog starts past what it looks at
+      if (map3d) F.world.fogDensity *= 0.25f; }
     // the near blocks hand over to the far view within one ring of chunks, by a fine dither (TAA blends it): no line where the detail changes
     { const int dR = std::min(set.viewR, gameW ? detailCap : 6); F.world.lodFadeStart = (dR - 1) * 16.f + 2.f; F.world.lodFadeEnd = dR * 16.f - 2.f;
-      F.world.worldOffX = (float)std::fmod(g_anchor.x, 8192.0); F.world.worldOffZ = (float)std::fmod(g_anchor.z, 8192.0); }
+      F.world.worldOffX = (float)std::fmod(g_anchor.x, 8192.0); F.world.worldOffZ = (float)std::fmod(g_anchor.z, 8192.0);
+      F.world.lodAtCenter = map3d; F.world.lodCX = (float)(focusW.x - g_anchor.x); F.world.lodCZ = (float)(focusW.z - g_anchor.z); }
     // the water: under it (its murk), and rings where the player moves at its surface (a big splash when jumping in)
     const bool underwaterNow = W && isWaterW(eyeW.x, eyeW.y, eyeW.z);
     if (underwaterNow && !g_vulkan) { F.world.sky = F.world.fogColor = glm::vec3(0.08f, 0.32f, 0.40f); F.world.fogDensity = 0.12f; }
@@ -531,7 +544,7 @@ int main(int argc, char** argv) {
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
       if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
-        vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) { vo.ripples[i] = ripples[i]; vo.ripples[i].x = (float)(ripplesW[i].x - g_anchor.x); vo.ripples[i].y = (float)(ripplesW[i].y - g_anchor.z); }   /* relative to the anchor */ vo.worldOffset = glm::vec2(F.world.worldOffX, F.world.worldOffZ); vo.lodFadeStart = F.world.lodFadeStart; vo.lodFadeEnd = F.world.lodFadeEnd; pge::vkr::drawWorld(F, Cm, vo); } }
+        vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) { vo.ripples[i] = ripples[i]; vo.ripples[i].x = (float)(ripplesW[i].x - g_anchor.x); vo.ripples[i].y = (float)(ripplesW[i].y - g_anchor.z); }   /* relative to the anchor */ vo.worldOffset = glm::vec2(F.world.worldOffX, F.world.worldOffZ); vo.lodFadeStart = F.world.lodFadeStart; vo.lodFadeEnd = F.world.lodFadeEnd; vo.lodAtCenter = F.world.lodAtCenter; vo.lodCenter = glm::vec2(F.world.lodCX, F.world.lodCZ); pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
     else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
@@ -552,7 +565,7 @@ int main(int argc, char** argv) {
       else if (state == ST_GAME && play) {
         { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
         const float K = std::max(1.f, std::min(io.DisplaySize.y / 900.f, io.DisplaySize.x / 1600.f)), y0 = io.DisplaySize.y - 72 * K;
-        if (!play->station) ui.hud(*play, dl, io.DisplaySize);
+        if (!play->station && !(g_map && g_map->open)) ui.hud(*play, dl, io.DisplaySize);
         static const char* SZ[5] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play->sizeI], play->mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
         if (!play->station && locked) dl->AddText(bodyFont(), 15 * K, {cx - 230 * K, y0 - 24 * K}, IM_COL32(255, 255, 255, 220), sb);
         const float pr = play->mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16 * K, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3 * K); }

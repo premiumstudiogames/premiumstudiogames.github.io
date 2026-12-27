@@ -133,7 +133,7 @@ struct WorldSettings {
   // towards the sun it glows in the sun's colour (Directional Inscattering, 0 .. 1)
   float fogHeightFalloff = 0, fogBase = 0, fogSunScatter = 0;
   float fogEdgeStart = 0, fogEdgeEnd = 0;
-  float lodFadeStart = 0, lodFadeEnd = 0;
+  float lodFadeStart = 0, lodFadeEnd = 0; bool lodAtCenter = false; float lodCX = 0, lodCZ = 0;   // the near blocks' centre (relative to the anchor); off: the eye
   float worldOffX = 0, worldOffZ = 0;   // a game drawing relative to a moving anchor: where it is (wrapped), so patterns stay on the world   // a game's far view (vertex flag 64) and its near blocks trade places between these distances (m) by a fine dither: no seam where the detail changes   // the end of what can be seen (a game's view distance): the fog thickens to full between these (m), so the world's edge never shows (0 = off)
   float shadowSoftness = 1;   // how big the sun looks to the shadows: wider soft edges the farther a shadow falls (0 sharp)
   bool ssr = false; float ssrIntensity = 1, ssrMaxRoughness = 0.6f;   // screen space reflections (like Unreal): floors, water, metal mirror what is on screen

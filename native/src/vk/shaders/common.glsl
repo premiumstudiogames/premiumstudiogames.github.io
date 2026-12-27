@@ -15,6 +15,7 @@ layout(set = 0, binding = 0) uniform Frame {
   vec4 rt3;           // x the fog's start, y its end (the view's edge hides in it), z 1 = the camera is under water, w the water's level (m)
   vec4 rip[8];        // rings on the water: x, z, when (s), how strong
   vec4 origin;        // xz: where the render anchor is in the world (wrapped): clouds and waves stay put when it moves; y, w: the near blocks and the far view trade places between these distances (m)
+  vec4 lodc;          // xy: where the near blocks are centred (the camera, or what the map's 3D view looks at)
 } F;
 vec3 toLin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 // the sky's light in a direction (the sky pass, misses of rays, reflections); disc = include the sun's disc
