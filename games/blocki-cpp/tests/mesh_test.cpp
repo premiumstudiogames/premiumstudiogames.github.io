@@ -21,7 +21,8 @@ static void cmpGeo(const char* nm, const GeoArrays& A, bool dk) {
   auto pos = arr<float>(), nor = arr<float>(), col = arr<float>(), bu = arr<float>(), tl = arr<float>(), ao = arr<float>(); std::vector<float> dkv; if (dk) dkv = arr<float>();
   auto ind = arr<uint32_t>(); auto rg = arr<int32_t>();
   std::printf(" %s: %zu verts\n", nm, pos.size() / 3);
-  cmp("pos", pos, A.pos); cmp("nor", nor, A.nor); cmp("col", col, A.col); cmp("bu", bu, A.bu); cmp("tl", tl, A.tl); cmp("ao", ao, A.ao); if (dk) cmp("dk", dkv, A.dk);
+  std::vector<float> posF(A.pos.begin(), A.pos.end());   // the game keeps positions in double; the original in Float32Array
+  cmp("pos", pos, posF); cmp("nor", nor, A.nor); cmp("col", col, A.col); cmp("bu", bu, A.bu); cmp("tl", tl, A.tl); cmp("ao", ao, A.ao); if (dk) cmp("dk", dkv, A.dk);
   cmp("ind", ind, A.ind); std::vector<int> r2; for (auto& r : A.ranges) { r2.push_back(r[0]); r2.push_back(r[1]); } cmp("ranges", rg, r2);
 }
 int main(int argc, char** argv) {
