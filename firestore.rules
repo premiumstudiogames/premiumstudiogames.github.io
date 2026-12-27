@@ -4,7 +4,8 @@ service cloud.firestore {
     function signed() { return request.auth != null && request.auth.token.email != null; }
     function myKey() { return request.auth.token.email.split('@')[0]; }
     function accPath() { return /databases/$(db)/documents/accounts/$(myKey()); }
-    function hasAcc() { return signed() && exists(accPath()); }
+    function hasAcc() { return signed() && exists(accPath()) && get(accPath()).data.get('legacy', false) == false; }
+    function importer() { return signed() && request.auth.token.email == 'importer@sofra.app'; }
     function acc() { return get(accPath()).data; }
     function staff() { return hasAcc() && acc().role in ['owner','manager','cashier','kitchen','driver']; }
     function mgr() { return hasAcc() && acc().role in ['owner','manager']; }
@@ -35,14 +36,17 @@ service cloud.firestore {
     match /codes/{id} { allow read: if false; allow create: if owner(); allow delete: if owner(); }
 
     match /accounts/{k} {
-      allow get: if signed() && (k == myKey() || staff());
+      allow get: if signed() && ((k == myKey() && resource.data.get('legacy', false) == false) || staff());
       allow list: if staff();
       allow create: if (signed() && k == myKey() && (
                           (k.matches('c[0-9]+') && request.resource.data.role == 'customer') ||
                           (k.matches('s[0-9]+') && request.resource.data.role in ['owner','manager'] &&
                              exists(/databases/$(db)/documents/codes/$(request.resource.data.codeHash)))))
                     || (mgr() && k.matches('s[0-9]+') && request.resource.data.role in ['manager','cashier','kitchen','driver']);
-      allow update: if staff() || (signed() && k == myKey() && !changed().hasAny(['role','idHash','phone','rate','codeHash']));
+      allow update: if staff()
+                    || (signed() && k == myKey() && resource.data.get('legacy', false) == false && !changed().hasAny(['role','idHash','phone','rate','codeHash','legacy','legacyHash']))
+                    || (signed() && k == myKey() && resource.data.get('legacy', false) == true && changed().hasOnly(['legacy','claim'])
+                        && request.resource.data.legacy == false && request.resource.data.claim == get(/databases/$(db)/documents/legacy/$(k)).data.hash);
       allow delete: if mgr();
     }
 
@@ -62,6 +66,9 @@ service cloud.firestore {
     }
     match /counters/{id} { allow read, write: if hasAcc(); }
     match /audit/{id}    { allow read: if mgr(); allow create: if hasAcc(); allow delete: if mgr(); }
+
+    // old-app password hashes: never readable by anyone, used only by the rule above
+    match /legacy/{id} { allow read: if false; allow write: if false; }
 
     match /shifts/{id}     { allow read, write: if staff(); }
     match /expenses/{id}   { allow read, write: if staff(); }

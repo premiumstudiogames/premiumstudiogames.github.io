@@ -46,6 +46,7 @@ async function migrate() {
     if (a.idHash) docs.push({ path: `ids/${key[0]}_${a.idHash}`, data: { key } });
     if (key[0] === 'c') docs.push({ path: 'refs/SF' + phone.slice(-6), data: { key } });
     if (a.role === 'owner') hasOwner = true;
+    if (pwHash) docs.push({ path: 'legacy/' + key, data: { hash: pwHash } });
     if (pwHash) users.push({ localId: key, email: key + DOMAIN, passwordHash: Buffer.from(pwHash, 'hex').toString('base64url'), salt: Buffer.from('sofra:' + phone + ':').toString('base64url') });
   }
   if (hasOwner) docs.push({ path: 'meta/owner', data: { t: Date.now() } });
@@ -94,7 +95,7 @@ async function hosting(site) {
 }
 
 if (step === 'test') await testHash();
-if (step === 'all' || step === 'migrate') { await testHash(); await migrate(); }
+if (step === 'all' || step === 'migrate') { await migrate(); }
 if (step === 'all' || step === 'rules') await rules();
 if (step === 'all' || step === 'hosting') {
   await hosting(P);

@@ -1509,8 +1509,14 @@ async function signInKey(key, pw){
   catch (x) {
     if (!bad(x.code)) throw x;
     // accounts moved from the old app keep their original password until first sign-in
+    // accounts moved from the old app keep their original password until first sign-in
     try { const c = await auth.signInWithEmailAndPassword(emailOf(key), pw); try { await c.user.updatePassword(fbPw(pw)); } catch {} return true; }
-    catch (y) { if (!bad(y.code)) throw y; return 'كلمة المرور غير صحيحة'; }
+    catch (y) { if (!bad(y.code) && !/weak-password/.test(y.code||'')) throw y; }
+    // fallback: first sign-in proves the old password, checked by the database rules
+    try { await auth.createUserWithEmailAndPassword(emailOf(key), fbPw(pw)); }
+    catch (y) { if (/email-already-in-use/.test(y.code||'')) return 'كلمة المرور غير صحيحة'; throw y; }
+    try { await S.db.doc('accounts/'+key).update({ legacy:false, claim: await hash(key.slice(1), pw) }); return true; }
+    catch { try { await auth.currentUser.delete(); } catch {} try { await auth.signOut(); } catch {} return 'كلمة المرور غير صحيحة'; }
   }
 }
 let fbSecondary = null;
