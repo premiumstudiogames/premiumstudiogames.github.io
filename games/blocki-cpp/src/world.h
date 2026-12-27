@@ -46,6 +46,7 @@ struct WorldCfg {
   double bscale = 1, spx = 500, spz = 500, wsz = 1000, gox = 0, goz = 0;
   bool hasOres = false;
   int earthN = 0;                        // the natural world shaped like the real Earth: 1 = plate carrée (00.00.13), 2 = Equal Earth (real areas: every country its real size)
+  bool hasRs = false; double rsx = 0, rsz = 0;   // the start point the player chose on the map (creative)
   bool natSpawn = false;                 // the start is like the rest of the world: nothing flattened, no lift (new worlds)
   std::vector<std::array<int, 8>> ores;  // [ore, deepslate ore, veins, size, minY, maxY, triangular, special]
   std::vector<uint8_t> ebits;            // the earth mask (GENV 3/4), 8192x4096 bits
@@ -128,7 +129,8 @@ class World {
   int pickBiome(const Clim& c);
   int earthCells(int x, int z);
   double landAt(double gx, double gz);
-  double earthLand(double X, double Z);   // the Earth world's land at a world point (Equal Earth or plate carrée)
+  double earthLand(double X, double Z);
+  double earthLandIn(double X, double Z);   // the Earth world's land at a world point (Equal Earth or plate carrée)
   bool earthLL(double X, double Z, double& lon, double& lat) const;   // a world point's longitude / latitude
   int eBit(int px, int py) const;
   int earthBiome(double gx, double gz);
