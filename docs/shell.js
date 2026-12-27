@@ -5,6 +5,8 @@
 // profile, and the engine (your projects, and installing the engine). The sign-in screen: pick an account, or sign in.
 // Real data only: the games, prices, states, sizes, play time, projects and settings are the store's, this computer's and yours.
 import { SOON } from './soon.js?v=2';
+import { GAMES as GDATA } from './games-data.js?v=2';
+import { startAvatars, onAvatar, pickPicture, setAvatar, avatarOf, myAvatar } from './avatar.js?v=1';
 // a game's name: its engine goes in its details, not its name (a Premium Engine copy is told apart with "PE")
 const noEngine = t => String(t || '').split(/\s*[·•]\s*/).filter(x => x && !/Premium Engine/i.test(x)).join(' · ').trim();   // a details line without the part that names the engine
 const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\d+)?\s*$/i, ' PE').trim();
@@ -17,7 +19,7 @@ const soonArt = (sid, cls) => PIC(SOON_BY[sid] && SOON_BY[sid].plain ? '' : `img
 // a game's pictures (its page shows them big, with the gallery under): the coming games' art, our games' covers and screenshots
 const SHOTS = { 'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
-  'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg'],
+  'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg', 'img/shots/blocki-cpp-4.jpg', 'img/shots/blocki-cpp-5.jpg'],
   'last-recording': ['img/covers/last-recording.jpg'] };
 const picsOf = id => SHOTS[id] || (window.PG_PICS && window.PG_PICS[id] ? [window.PG_PICS[id].cover, ...(window.PG_PICS[id].shots || [])].filter(Boolean) : null) || (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : []);
 const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : (window.PG_PICS && window.PG_PICS[id] && window.PG_PICS[id].cover) || '';   // engine games: their own cover (Premium Cloud)
@@ -37,6 +39,8 @@ const IC = {
   logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
   bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  sq: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  rows: '<rect x="4" y="4.5" width="16" height="6" rx="1"/><rect x="4" y="13.5" width="16" height="6" rx="1"/>',
   cube: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   doc: '<path d="M7 3h7l5 5v13H7Z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
@@ -122,7 +126,7 @@ function drawSide() {
       : `<a class="pg-ni" href="#" data-act="editor">${svg('tools')}<span>VOXEL EDITOR</span></a><a class="pg-ni" href="#" data-act="assets">${svg('cube')}<span>ASSET MANAGER</span></a><a class="pg-ni" href="engine/" data-act="docs">${svg('doc')}<span>DOCUMENTATION</span></a>`}
 ` + sideFoot(v);
   sideWire(s); }
-function sideFoot(v) { return `    <div class="pg-sfoot"><div class="pg-opw"><button type="button" class="pg-op${v === 'profile' ? ' on' : ''}" id="pgOp">${svg('user')}<span>PROFILE: <b id="pgOpName">GUEST</b></span><i class="pg-opc">▴</i></button>
+function sideFoot(v) { return `    <div class="pg-sfoot"><div class="pg-opw"><button type="button" class="pg-op${v === 'profile' ? ' on' : ''}" id="pgOp"><span class="pg-opi">${svg('user')}</span><span>PROFILE: <b id="pgOpName">GUEST</b></span><i class="pg-opc">▴</i></button>
       <div class="pg-opm" id="pgOpm" hidden><a href="#pg-profile">${svg('user')}<span>VIEW PROFILE</span></a><button type="button" data-op="switch">${svg('community')}<span>CHANGE ACCOUNT</span></button>
         <a href="#account">${svg('settings')}<span>ACCOUNT SETTINGS</span></a><a href="#pg-settings" data-op="privacy">${svg('shield')}<span>PRIVACY & SECURITY</span></a><a href="#downloads">${svg('dl')}<span>DOWNLOADS</span></a></div></div><div class="pg-sl"></div>
       <div class="pg-stor" id="pgStor">STORAGE: —</div>
@@ -212,7 +216,7 @@ function storeFilter() {
   let shown = 0, over = 0;
   const put = (c, soon) => { let h = !ok(c, soon); if (!h) { if (shown >= LIMIT) { h = true; over++; } else shown++; } if (c.hidden !== h) c.hidden = h; };
   $$('#grid .card').forEach(c => put(c, false)); $$('.soongrid .card').forEach(c => put(c, true));
-  const mb = $('#pgMore'); if (mb) { mb.hidden = false; mb.dataset.more = over ? '1' : ''; mb.textContent = LANG === 'ar' ? 'عرض المزيد' : 'SHOW MORE'; }
+  const mb = $('#pgMore'); if (mb) { mb.hidden = false; mb.dataset.more = over ? '1' : ''; } moreLabel();
   fitStore();
 }
 
@@ -236,7 +240,16 @@ function renderInner() {
   if (v === 'cart') return renderCart(el); if (v === 'library') return renderLibrary(el); if (v === 'settings') return renderSettings(el); if (v === 'tools') return renderTools(el);
   if (v === 'profile') return renderProfile(el); if (v === 'projects') return renderProjects(el); if (v === 'enghub') return renderEngHub(el);
 }
-// ---- the library: your games on the left, the one you pick big on the right
+// ---- the library: your games on the left (100 places you arrange yourself, like the phone app), the one you pick on the right
+let LIBV = LS.get('pg-libview', 'wide');   // 'wide': long rows · 'sq': squares
+const LIB_MIN = 100;
+const libKey = () => 'pg-libslots-' + ((() => { try { const S = SOC(); return S && S.api.uid() || 'guest'; } catch (e) { return 'guest'; } })());
+function libSlots(ids) {   // each game's place (kept on this computer, per account); a new game takes the first empty place
+  const m = LS.get(libKey(), {}), used = new Set(), out = {};
+  for (const id of ids) { const k = m[id]; if (Number.isInteger(k) && k >= 0 && !used.has(k)) { out[id] = k; used.add(k); } }
+  let free = 0; for (const id of ids) if (!(id in out)) { while (used.has(free)) free++; out[id] = free; used.add(free); }
+  LS.set(libKey(), Object.assign({}, m, out)); return out;
+}
 function renderLibrary(el) {
   // the library: the games this account owns (and anything installed here), like Steam
   const all = games().filter(g => !isApp || !OWNED || (OWNED[g.id] || []).length || instOf(g.id)), favs = LS.get('pg-favs', []);
@@ -248,31 +261,54 @@ function renderLibrary(el) {
   const sel = all.find(g => g.id === LIBSEL);
   const pill = g => { const st = isApp ? stateOf(g.id) : 'web'; return st === 'inst' ? '<span class="pg-pill g"><i></i>INSTALLED</span>' : st === 'update' ? '<span class="pg-pill a"><i></i>UPDATE AVAILABLE</span>' : isApp ? `<span class="pg-pill n">${svg('dl')}READY TO DOWNLOAD</span>` : '<span class="pg-pill n">AVAILABLE</span>'; };
   const meta = g => { const i = instOf(g.id); return i ? `${hrs(i.playMs)} · ${ago(i.lastPlayed)}` : `SIZE: ${mbOrGb((LATEST[g.id] || {}).size)}`; };
+  // all games, no search: the 100 places (drag a game onto any place: onto an empty one it moves, onto a game they swap)
+  const arrange = LIBF === 'all' && !LIBQ;
+  const item = (g, slot) => LIBV === 'sq'
+    ? `<button type="button" class="pg-li pg-lsq${g.id === LIBSEL ? ' on' : ''}" data-g="${esc(g.id)}"${slot != null ? ` data-slot="${slot}" draggable="true"` : ''}><span class="pg-th">${artOf(g.card)}</span><span class="pg-lt"><b>${esc(g.name.toUpperCase())}</b>${pill(g)}</span></button>`
+    : `<button type="button" class="pg-li${g.id === LIBSEL ? ' on' : ''}" data-g="${esc(g.id)}"${slot != null ? ` data-slot="${slot}" draggable="true"` : ''}><span class="pg-th">${artOf(g.card)}</span><span class="pg-lt"><b>${esc(g.name.toUpperCase())}</b>${pill(g)}<small>${esc(meta(g))}</small></span></button>`;
+  let cells = '', count = list.length;
+  if (arrange) { const slots = libSlots(all.map(g => g.id)), at = {}; for (const [id, k] of Object.entries(slots)) at[k] = all.find(g => g.id === id);
+    const max = Math.max(-1, ...Object.values(slots)), total = Math.max(LIB_MIN, max + 1); count = total;
+    for (let k = 0; k < total; k++) cells += at[k] ? item(at[k], k) : `<div class="pg-li pg-lempty${LIBV === 'sq' ? ' pg-lsq' : ''}" data-slot="${k}"><span>EMPTY</span></div>`; }
+  else cells = list.map(g => item(g, null)).join('') || '<p class="pg-empty">NO GAMES HERE YET.</p>';
   el.innerHTML = head('MY LIBRARY', 'MY GAMES & SOFTWARE', corner) + `<div class="pg-bar"><div class="pg-chips">
       <button type="button" class="pg-chip${LIBF === 'all' ? ' on' : ''}" data-l="all">ALL GAMES (${all.length})</button><button type="button" class="pg-chip${LIBF === 'inst' ? ' on' : ''}" data-l="inst">INSTALLED (${nInst})</button>
       <button type="button" class="pg-chip${LIBF === 'recent' ? ' on' : ''}" data-l="recent">RECENT</button><button type="button" class="pg-chip${LIBF === 'fav' ? ' on' : ''}" data-l="fav">FAVORITES</button></div>
-      <label class="pg-search">${svg('search')}<input id="pgLq" type="search" placeholder="SEARCH LIBRARY..." value="${esc(LIBQ)}" autocomplete="off"></label></div>
-    <div class="pg-lib"><div class="pg-liblist"><div class="pg-sub">DEPLOYMENT ROSTER <i>// ${list.length} OPERATIONS</i></div><div class="pg-libitems">${list.map(g => `<button type="button" class="pg-li${g.id === LIBSEL ? ' on' : ''}" data-g="${esc(g.id)}">
-        <span class="pg-th">${artOf(g.card)}</span><span class="pg-lt"><b>${esc(g.name.toUpperCase())}</b>${pill(g)}<small>${esc(meta(g))}</small></span></button>`).join('') || '<p class="pg-empty">NO GAMES HERE YET.</p>'}</div></div>
+      <span class="pg-lbar"><button type="button" class="pg-lv" id="pgLv" title="${LIBV === 'sq' ? 'ROWS' : 'SQUARES'}">${svg(LIBV === 'sq' ? 'rows' : 'sq')}</button><label class="pg-search">${svg('search')}<input id="pgLq" type="search" placeholder="SEARCH LIBRARY..." value="${esc(LIBQ)}" autocomplete="off"></label></span></div>
+    <div class="pg-lib"><div class="pg-liblist"><div class="pg-sub">DEPLOYMENT ROSTER <i>// ${arrange ? `${all.length} / ${count}` : list.length} OPERATIONS</i>${arrange ? '<i class="pg-lhint">DRAG A GAME TO ANY PLACE</i>' : ''}</div><div class="pg-libitems${LIBV === 'sq' ? ' sq' : ''}">${cells}</div></div>
       <div class="pg-libdet">${sel ? libDetail(sel) : '<p class="pg-empty" style="padding:24px">PICK A GAME.</p>'}</div></div>`;
+  const keep = LIBSCROLL; const box = el.querySelector('.pg-libitems'); if (box) { box.scrollTop = keep; box.onscroll = () => { LIBSCROLL = box.scrollTop; }; }
   el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { LIBF = b.dataset.l; render(); });
+  el.querySelector('#pgLv').onclick = () => { LIBV = LIBV === 'sq' ? 'wide' : 'sq'; LS.set('pg-libview', LIBV); render(); };
   const q = el.querySelector('#pgLq'); q.oninput = () => { LIBQ = q.value; const p = q.selectionStart; render(); const n = $('#pgLq'); if (n) { n.focus(); n.setSelectionRange(p, p); } };
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { LIBSEL = b.dataset.g; LS.set('pg-libsel', LIBSEL); render(); });
+  if (arrange) {   // drag and drop between the places
+    let from = null;
+    el.querySelectorAll('.pg-libitems [data-slot]').forEach(c => {
+      c.addEventListener('dragstart', e => { from = { id: c.dataset.g, slot: +c.dataset.slot }; c.classList.add('lifting'); try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.dataset.g); } catch (x) {} });
+      c.addEventListener('dragend', () => { c.classList.remove('lifting'); el.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
+      c.addEventListener('dragover', e => { if (!from) return; e.preventDefault(); el.querySelectorAll('.over').forEach(x => { if (x !== c) x.classList.remove('over'); }); c.classList.add('over'); });
+      c.addEventListener('dragleave', () => c.classList.remove('over'));
+      c.addEventListener('drop', e => { e.preventDefault(); if (!from) return; const to = +c.dataset.slot; if (to !== from.slot) { const m = LS.get(libKey(), {}); const other = Object.keys(m).find(k => m[k] === to); if (other) m[other] = from.slot; m[from.id] = to; LS.set(libKey(), m); }
+        from = null; render(); }); });
+  }
   const play = el.querySelector('#pgPlay'); if (play) play.onclick = () => libPlay(sel);
   const man = el.querySelector('#pgManage'); if (man) man.onclick = () => { location.hash = sel.id; };
   const fav = el.querySelector('#pgFav'); if (fav) fav.onclick = () => { const f = LS.get('pg-favs', []); const i = f.indexOf(sel.id); if (i >= 0) f.splice(i, 1); else f.push(sel.id); LS.set('pg-favs', f); render(); };
 }
+let LIBSCROLL = 0;
 function libDetail(g) {
   const i = instOf(g.id), st = isApp ? stateOf(g.id) : 'web', fav = LS.get('pg-favs', []).includes(g.id);
   const status = st === 'inst' ? '<span class="pg-pill g big"><i></i>INSTALLED // READY TO PLAY</span>' : st === 'update' ? '<span class="pg-pill a big"><i></i>UPDATE AVAILABLE</span>' : isApp ? '<span class="pg-pill n big">NOT INSTALLED</span>' : '<span class="pg-pill n big">PLAY IN THE APP</span>';
   const ver = i && i.version || (LATEST[g.id] || {}).version || '—';
-  return `<div class="pg-hero">${artOf(g.card)}<div class="pg-shade"></div>
-    <div class="pg-dev"><img src="img/brand/studio-icon.png" alt=""><span>DEVELOPER:<b>PREMIUM STUDIO // OP_01</b></span></div>${status}
-    <div class="pg-hb"><h2>${esc(g.name.toUpperCase())}</h2><p>${esc(g.sub)}</p>
-      <div class="pg-stats"><div><small>PLAY TIME:</small><b>${i ? hrs(i.playMs) : '—'}</b></div><div><small>LAST PLAYED:</small><b>${i ? ago(i.lastPlayed) : '—'}</b></div><div><small>SIZE:</small><b>${mbOrGb(i ? i.size : (LATEST[g.id] || {}).size)}</b></div><div><small>VERSION:</small><b>${esc(ver)}${st === 'inst' ? ' // STABLE' : ''}</b></div></div>
-      <div class="pg-acts"><button type="button" class="pg-btnw" id="pgPlay">${svg(st === 'inst' || st === 'update' || !isApp ? 'play' : 'dl')}${st === 'inst' ? 'PLAY GAME' : st === 'update' ? 'UPDATE & PLAY' : isApp ? 'INSTALL' : 'GAME PAGE'}</button>
-        <button type="button" class="pg-btnd" id="pgManage">${svg('settings')}MANAGE</button><button type="button" class="pg-btnd pg-fav${fav ? ' on' : ''}" id="pgFav" title="Favorite">${svg('star')}</button></div></div>
-    <div class="pg-coords">CORE_SYSTEM: ${navigator.onLine !== false ? 'ONLINE' : 'OFFLINE'} // DIRECTIVE_01<br>ID: ${esc(g.id.toUpperCase())}</div></div>`;
+  const d = GDATA.find(x => x.id === g.id) || {};
+  const about = (d.about || []).map(p => `<p>${esc(p)}</p>`).join(''), feat = (d.feat || []).map(f => `<li>${esc(f)}</li>`).join(''), tags = (d.tags || []).map(t => `<span>${esc(t)}</span>`).join('');
+  return `<div class="pg-ldet"><div class="pg-lpic">${artOf(g.card)}${status}</div>
+    <div class="pg-lhead"><div class="pg-dev"><img src="img/brand/studio-icon.png" alt=""><span>DEVELOPER:<b>PREMIUM STUDIO // OP_01</b></span></div><h2>${esc(g.name.toUpperCase())}</h2><p class="pg-lsub">${esc(g.sub)}</p></div>
+    <div class="pg-stats"><div><small>PLAY TIME:</small><b>${i ? hrs(i.playMs) : '—'}</b></div><div><small>LAST PLAYED:</small><b>${i ? ago(i.lastPlayed) : '—'}</b></div><div><small>SIZE:</small><b>${mbOrGb(i ? i.size : (LATEST[g.id] || {}).size)}</b></div><div><small>VERSION:</small><b>${esc(ver)}${st === 'inst' ? ' // STABLE' : ''}</b></div></div>
+    <div class="pg-acts"><button type="button" class="pg-btnw" id="pgPlay">${svg(st === 'inst' || st === 'update' || !isApp ? 'play' : 'dl')}${st === 'inst' ? 'PLAY GAME' : st === 'update' ? 'UPDATE & PLAY' : isApp ? 'INSTALL' : 'GAME PAGE'}</button>
+      <button type="button" class="pg-btnd" id="pgManage">${svg('settings')}MANAGE</button><button type="button" class="pg-btnd pg-fav${fav ? ' on' : ''}" id="pgFav" title="Favorite">${svg('star')}</button></div>
+    <div class="pg-ltext" dir="rtl">${d.tagline ? `<p class="pg-ltag">${esc(d.tagline)}</p>` : ''}${about}${feat ? `<ul>${feat}</ul>` : ''}${tags ? `<div class="pg-ltags">${tags}</div>` : ''}</div></div>`;
 }
 async function libPlay(g) { if (!g) return; if (!isApp) { location.hash = g.id; return; } const st = stateOf(g.id);
   try { if (st === 'avail') await P.install(g.id); else await P.launch(g.id); } catch (e) { location.hash = g.id; } setTimeout(loadInstalled, 1500); }
@@ -327,13 +363,22 @@ function profBack() { const sec = $('section[data-view="account"]'); if (!sec) r
 function renderProfile(el) {
   const nm = ($('#meName') || {}).textContent || 'GUEST', pid = ($('#mePid') || {}).textContent || '', av = ($('#meAv') || {}).outerHTML || '', on = signedIn();
   el.innerHTML = head('MY PROFILE', 'ACCOUNT & SECURITY PROTOCOLS', `<span class="pg-hr">ACCOUNT STATUS: ${on ? 'VERIFIED' : 'GUEST'} // SECURE_LINK_01</span>${corner}`) + `<div class="pg-two pg-prof">
-    <div class="pg-panel pg-pcard"><div class="pg-avb">${on && av ? av : svg('user')}<i class="${on ? 'on' : ''}"></i></div><h2>PROFILE: ${esc(nm.toUpperCase())}</h2><p>${on ? 'ACTIVE // ONLINE' : 'GUEST ACCESS'}</p>
+    <div class="pg-panel pg-pcard"><div class="pg-avb">${on && myAvatar() ? `<img class="pg-aimg" src="${esc(myAvatar())}" alt="">` : on && av ? av : svg('user')}<i class="${on ? 'on' : ''}"></i></div>
+      ${on ? `<div class="pg-avacts"><button type="button" class="pg-btnd" id="pgAvSet">${svg('user')}CHANGE PICTURE</button>${myAvatar() ? '<button type="button" class="pg-btnd" id="pgAvRm">REMOVE</button>' : ''}</div><p class="pg-avmsg" id="pgAvMsg"></p>` : ''}<h2>PROFILE: ${esc(nm.toUpperCase())}</h2><p>${on ? 'ACTIVE // ONLINE' : 'GUEST ACCESS'}</p>
       <div class="pg-kv"><div><span>PROFILE ID:</span><b>${esc(pid || '—')}</b></div><div><span>STATUS:</span><b>${on ? 'ACTIVE // ONLINE' : 'GUEST'}</b></div><div><span>GAMES INSTALLED:</span><b>${isApp ? Object.keys(INST).length : '—'}</b></div><div><span>TOTAL PLAY TIME:</span><b>${isApp ? hrs(Object.values(INST).reduce((a, x) => a + (x.playMs || 0), 0)) : '—'}</b></div></div>
       ${on ? '' : '<button type="button" class="pg-btnw" id="pgSignIn">ENTER LAUNCHER • SIGN IN</button>'}</div>
     <div class="pg-panel pg-acctp"><h3>ACCOUNT DETAILS & SECURITY OVERVIEW${corner}</h3><div id="pgAcctSlot"></div></div></div>`;
   const slot = el.querySelector('#pgAcctSlot'); if (slot && !on) slot.innerHTML = '<p class="pg-empty" style="direction:ltr;text-align:left">SIGN IN TO SEE YOUR ACCOUNT DETAILS, SECURITY AND PARENTAL CONTROLS.</p>'; else if (slot) for (const id of ACCT) { const n = document.getElementById(id); if (n) slot.appendChild(n); }
   const si = el.querySelector('#pgSignIn'); if (si) si.onclick = () => { const b = $('#signIn'); if (b) b.click(); };
+  // the account's picture: pick one on this computer (cut to a square), saved to the account (the phone shows it too)
+  const msg = t => { const m = el.querySelector('#pgAvMsg'); if (m) m.textContent = t; };
+  const set = el.querySelector('#pgAvSet'); if (set) set.onclick = async () => { const img = await pickPicture(); if (!img) return; msg(LANG === 'ar' ? 'جارٍ الحفظ…' : 'SAVING…');
+    try { await setAvatar(img); msg(''); render(); } catch (e) { msg(LANG === 'ar' ? 'ما انحفظت الصورة، جرّب مرة ثانية' : 'COULD NOT SAVE THE PICTURE'); } };
+  const rm = el.querySelector('#pgAvRm'); if (rm) rm.onclick = async () => { try { await setAvatar(''); render(); } catch (e) { msg(LANG === 'ar' ? 'ما انشالت الصورة' : 'COULD NOT REMOVE IT'); } };
 }
+// the picture on the account's own places (the top bar's letter, the side's profile button): drawn over them
+function avCss(img) { let st = document.getElementById('pgAvCss'); if (!st) { st = document.createElement('style'); st.id = 'pgAvCss'; document.head.appendChild(st); }
+  st.textContent = img ? `#meAv,.pg-avb .av{background:url("${img}") center/cover no-repeat!important;color:transparent!important;font-size:0!important}#meAv *,.pg-avb .av *{visibility:hidden}.pg-opi{background:url("${img}") center/cover no-repeat;border-radius:50%}.pg-opi>.ic{opacity:0}` : ''; }
 // ---- the engine: your projects, and installing it
 async function engineData() { if (!isApp) return null; try { ENG = await P.engine.status(); } catch (e) { ENG = null; } return ENG; }
 async function engineAct(k) { if (!isApp) { location.href = 'engine/'; return; } const e = ENG || await engineData(); const ver = e && e.installed && e.installed[0] && e.installed[0].version;
@@ -792,12 +837,21 @@ function renderSoon(el, sid) {
 let LIMIT = 100;
 function loadHundred() { let n = 0; const t = setInterval(() => { const more = $('#soonMore');   // the store hands its games over in pages: take them all, show 100
   if (!more || more.hidden || !more.getClientRects().length) { if (++n > 20) clearInterval(t); return; } n = 0; more.click(); }, 120);
-  const b = document.createElement('button'); b.type = 'button'; b.id = 'pgMore'; b.textContent = 'SHOW MORE'; b.hidden = true; b.onclick = () => { const pc = $('#pgCards'); if (b.dataset.more) { const at = pc ? pc.scrollTop : 0; LIMIT += 100; storeFilter(); if (pc) pc.scrollTop = at; } if (pc) smoothTo(pc, pc.scrollTop + (pc.__row || 226) * 2); };
+  const b = document.createElement('button'); b.type = 'button'; b.id = 'pgMore'; b.textContent = 'SHOW MORE'; b.hidden = true; b.onclick = () => { const pc = $('#pgCards'); if (!pc) return;
+    const end = pc.scrollTop + pc.clientHeight >= pc.scrollHeight - 4;
+    if (b.dataset.more) { const at = pc.scrollTop; LIMIT += 100; storeFilter(); pc.scrollTop = at; smoothTo(pc, at + (pc.__row || 226) * 2); }
+    else if (end) smoothTo(pc, 0);   // all of them are shown and you are at the end: back to the top
+    else smoothTo(pc, pc.scrollTop + (pc.__row || 226) * 2); moreLabel(); };
   document.body.appendChild(b); }
 // the mouse wheel moves a list one row at a time (the store's rows of games, the library's games, the projects), smoothly
+// «show more»: at the end of everything it says «back to the top» (it always does something)
+function moreLabel() { const mb = $('#pgMore'), pc = $('#pgCards'); if (!mb) return; const end = pc && !mb.dataset.more && pc.scrollTop + pc.clientHeight >= pc.scrollHeight - 4;
+  mb.textContent = end ? (LANG === 'ar' ? 'رجوع للأعلى' : 'BACK TO TOP') : (LANG === 'ar' ? 'عرض المزيد' : 'SHOW MORE');
+  if (pc && !pc.__moreBound) { pc.__moreBound = true; pc.addEventListener('scroll', () => moreLabel(), { passive: true }); } }
 function smoothTo(el, top) { const win = el === window, now = win ? scrollY : el.scrollTop, max = win ? document.documentElement.scrollHeight - innerHeight : el.scrollHeight - el.clientHeight;
   el.__pgTarget = Math.max(0, Math.min(max, top));
-  if (el.__pgAnim) return; const A = el.__pgAnim = { y: now, v: 0, set: now, t: performance.now() }, W = 15;
+  if (el.__pgAnim && performance.now() - el.__pgAnim.t < 250) return;   // one running: it takes the new target (a stuck one starts again)
+  const A = el.__pgAnim = { y: now, v: 0, set: now, t: performance.now() }, W = 15;
   const step = t => { if (el.__pgAnim !== A) return; const cur = win ? scrollY : el.scrollTop;
     if (Math.abs(cur - A.set) > 3) { el.__pgAnim = null; el.__pgTarget = null; return; }   // something else moved it: let go
     let dt = Math.min(.05, (t - A.t) / 1000); A.t = t; const T = el.__pgTarget; for (let i = 0; i < 4; i++) { const h = dt / 4; A.v += (W * W * (T - A.y) - 2 * W * A.v) * h; A.y += A.v * h; }
@@ -1040,7 +1094,7 @@ async function accSwitch(uid) {
 async function gateCards() {
   const g = $('#gate'), wrap = g && g.querySelector('.pg-accs'); if (!wrap) return; const box = $('#gbox');
   const list = (await ACC.list().catch(() => [])).slice(0, ACC_MAX);
-  wrap.innerHTML = list.map((o, i) => `<button type="button" class="pg-acc" data-uid="${esc(o.uid)}"><span class="pg-arm" data-rm="${esc(o.uid)}" title="Remove from this device">✕</span><span class="pg-aav">${o.av || svg('user')}<i class="${i ? 'r' : 'g'}"></i></span><b>${esc((o.name || 'PROFILE').toUpperCase())}</b><em>[ ● ${i ? 'READY' : 'LAST SESSION'} ]</em><small>${esc(o.pid ? 'ID ' + o.pid : 'SAVED ON THIS DEVICE')}</small></button>`).join('')
+  wrap.innerHTML = list.map((o, i) => `<button type="button" class="pg-acc" data-uid="${esc(o.uid)}"><span class="pg-arm" data-rm="${esc(o.uid)}" title="Remove from this device">✕</span><span class="pg-aav">${avatarOf(o.uid) ? `<img class="pg-aimg" src="${esc(avatarOf(o.uid))}" alt="">` : (o.av || svg('user'))}<i class="${i ? 'r' : 'g'}"></i></span><b>${esc((o.name || 'PROFILE').toUpperCase())}</b><em>[ ● ${i ? 'READY' : 'LAST SESSION'} ]</em><small>${esc(o.pid ? 'ID ' + o.pid : 'SAVED ON THIS DEVICE')}</small></button>`).join('')
     + `<button type="button" class="pg-acc" data-guest="1"><span class="pg-aav guest">${svg('user')}</span><b>GUEST</b><em>[ GUEST ACCESS ]</em><small>TEMPORARY PROFILE</small></button>`
     + (list.length < ACC_MAX ? `<button type="button" class="pg-acc" data-add="1"><span class="pg-aav add">${svg('plus')}</span><b>+ ADD ACCOUNT</b><em>SIGN IN</em><small>ANOTHER ACCOUNT</small></button>` : '');
   const lim = g.querySelector('.pg-acclim'); if (lim) lim.textContent = `${list.length} / ${ACC_MAX} ACCOUNTS ON THIS DEVICE`;
@@ -1219,28 +1273,36 @@ body.pg-shell #soonMore{display:block;margin:0 auto;justify-self:center;border:1
 .pg-pill.g{color:var(--gr);border:1.5px solid var(--gr);background:rgba(63,212,106,.07)}.pg-pill.a{color:var(--am);border:1.5px solid var(--am);background:rgba(242,179,61,.07)}.pg-pill.n{color:#d5dbe0;border:1.5px solid #4a5560;background:rgba(10,14,18,.6)}.pg-pill.big{height:34px;font-size:15.5px;padding:0 13px}
 .pg-empty{color:#9aa5af;font-size:14.5px;font-weight:500;letter-spacing:.04em}.pg-empty a{color:#fff}
 /* library */
-.pg-lib{display:grid;grid-template-columns:minmax(330px,1fr) minmax(0,2.3fr);gap:26px;border-top:1px solid #262f38;padding-top:26px}
+.pg-lib{display:grid;grid-template-columns:minmax(440px,1.3fr) minmax(0,1.7fr);gap:26px;border-top:1px solid #262f38;padding-top:26px}
 .pg-sub{font-size:18px;font-weight:600;letter-spacing:.02em;border-bottom:1px solid #262f38;padding-bottom:10px;margin-bottom:14px}.pg-sub i{font-style:normal;font-weight:500;color:#a7b1bb}
-.pg-libitems{display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 330px);overflow:auto;padding-right:6px}
-.pg-li{display:flex;gap:18px;align-items:center;padding:12px 16px;border:1.5px solid #2f3842;border-radius:7px;background:#121820;color:#fff;cursor:pointer;text-align:left;position:relative;font-family:inherit}
-.pg-li.on{border-color:#3d4852;background:#171e26}.pg-li.on::before{content:'';position:absolute;left:-1.5px;top:-1.5px;bottom:-1.5px;width:5px;border-radius:7px 0 0 7px;background:var(--am)}
-.pg-th{width:146px;height:84px;border-radius:5px;overflow:hidden;flex:0 0 auto;border:1px solid #2c353e;background:#0d1116}.pg-th>*{width:100%;height:100%;object-fit:cover;display:block}
-.pg-lt{display:flex;flex-direction:column;gap:7px;min-width:0}.pg-lt b{font-size:21px;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg-lt small{color:#a6b0ba;font-size:14.5px;font-weight:500;letter-spacing:.03em}.pg-lt .pg-pill{align-self:flex-start}
-.pg-libdet{border:1.5px solid #2d363f;border-radius:10px;overflow:hidden;min-height:560px;position:relative;background:#0c1014}
-.pg-hero{position:absolute;inset:0}.pg-hero>.pg-art,.pg-hero>svg,.pg-hero>.pg-noart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.pg-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,9,12,.55),rgba(6,9,12,0) 30%,rgba(6,9,12,.15) 50%,rgba(6,9,12,.92) 82%)}
-.pg-dev{position:absolute;top:24px;left:26px;display:flex;align-items:center;gap:14px;font-size:14.5px;font-weight:500;color:#d6dce1;letter-spacing:.03em}.pg-dev img{height:46px}.pg-dev b{display:block;color:#fff;font-weight:600}
-.pg-hero>.pg-pill{position:absolute;top:26px;right:26px}
-.pg-hb{position:absolute;left:28px;right:28px;bottom:24px}.pg-hb h2{margin:0;font-size:clamp(40px,5vw,74px);line-height:1;font-weight:800;letter-spacing:.01em}.pg-hb p{margin:8px 0 16px;font-size:18px;font-weight:500;color:#cfd6dc;letter-spacing:.02em;direction:rtl;text-align:left}
-.pg-stats{display:flex;margin-bottom:20px}.pg-stats>div{padding:0 26px;border-left:1px solid #4a545e}.pg-stats>div:first-child{padding-left:0;border-left:0}.pg-stats small{display:block;color:#b9c2ca;font-size:14.5px;font-weight:500}.pg-stats b{font-size:20px;font-weight:600}
+.pg-libitems{display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 330px);overflow:auto;padding-right:6px}
+.pg-libitems.sq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start}
+.pg-li{display:flex;gap:20px;align-items:center;width:100%;box-sizing:border-box;padding:14px 18px;border:1.5px solid #2f3842;border-radius:8px;background:#121820;color:#fff;cursor:pointer;text-align:left;position:relative;font-family:inherit;flex:0 0 auto;transition:transform .18s ease,opacity .18s ease,border-color .15s}
+.pg-li.on{border-color:#3d4852;background:#171e26}.pg-li.on::before{content:'';position:absolute;left:-1.5px;top:-1.5px;bottom:-1.5px;width:5px;border-radius:8px 0 0 8px;background:var(--am)}
+.pg-th{width:200px;height:112px;border-radius:6px;overflow:hidden;flex:0 0 auto;border:1px solid #2c353e;background:#0d1116;position:relative}.pg-th>*{width:100%;height:100%;object-fit:cover;display:block}.pg-th>.pg-ph{position:absolute;inset:0}
+.pg-lt{display:flex;flex-direction:column;gap:8px;min-width:0}.pg-lt b{font-size:24px;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg-lt small{color:#a6b0ba;font-size:15px;font-weight:500;letter-spacing:.03em}.pg-lt .pg-pill{align-self:flex-start}
+.pg-lempty{min-height:142px;justify-content:center;border:1.5px dashed #2c343d;background:repeating-linear-gradient(45deg,#0c1015 0 10px,#0e1318 10px 20px);cursor:default}.pg-lempty span{color:#59636d;font-size:14px;font-weight:600;letter-spacing:.12em}
+.pg-lsq{flex-direction:column;align-items:stretch;gap:12px;padding:12px}.pg-lsq .pg-th{width:100%;height:auto;aspect-ratio:16/9}.pg-lsq .pg-lt b{font-size:18px}.pg-lempty.pg-lsq{min-height:0;aspect-ratio:16/12}
+.pg-li.over{border-color:var(--am)!important;border-style:solid!important;transform:scale(.98)}.pg-li.lifting{opacity:.3}
+.pg-lbar{display:flex;gap:12px;align-items:center;margin-left:auto;flex:0 1 460px;justify-content:flex-end}.pg-lbar .pg-search{margin-left:0;width:auto;flex:1 1 auto;max-width:390px}.pg-lv{width:44px;height:44px;border:1.5px solid #2f3842;border-radius:7px;background:#121820;color:#dfe5ea;cursor:pointer;display:grid;place-items:center}.pg-lv:hover{border-color:#6a7783}.pg-lv .ic{width:22px;height:22px}
+.pg-lhint{display:block;font-style:normal;color:#6f7a85;font-size:13px;margin-top:4px}
+.pg-libdet{border:1.5px solid #2d363f;border-radius:10px;min-height:560px;position:relative;background:#0c1014;max-height:calc(100vh - 290px);overflow:auto}
+.pg-ldet{display:flex;flex-direction:column;gap:18px;padding:24px 26px 30px}
+.pg-lpic{position:relative;width:88%;margin-left:auto;aspect-ratio:16/9;border-radius:8px;overflow:hidden;border:1px solid #2c353e;background:#0d1116}.pg-lpic>.pg-art,.pg-lpic>svg,.pg-lpic>.pg-noart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pg-lpic>.pg-ph{position:absolute;inset:0}.pg-lpic>.pg-pill{position:absolute;top:14px;right:14px}
+.pg-lhead h2{margin:10px 0 0;font-size:clamp(34px,3.4vw,54px);line-height:1;font-weight:800;letter-spacing:.01em}.pg-lsub{margin:8px 0 0;font-size:18px;font-weight:500;color:#cfd6dc;direction:rtl;text-align:left}
+.pg-dev{display:flex;align-items:center;gap:14px;font-size:14.5px;font-weight:500;color:#d6dce1;letter-spacing:.03em}.pg-dev img{height:40px}.pg-dev b{display:block;color:#fff;font-weight:600}
+.pg-stats{display:flex;flex-wrap:wrap;row-gap:10px}.pg-stats>div{padding:0 26px;border-left:1px solid #4a545e}.pg-stats>div:first-child{padding-left:0;border-left:0}.pg-stats small{display:block;color:#b9c2ca;font-size:14.5px;font-weight:500}.pg-stats b{font-size:20px;font-weight:600}
 .pg-acts{display:flex;gap:14px}.pg-acts .pg-btnw,.pg-acts .pg-btnd{height:52px;font-size:20px;padding:0 24px}.pg-fav.on{color:var(--am);border-color:var(--am)}
-.pg-coords{position:absolute;right:26px;bottom:24px;font-size:12.5px;line-height:1.5;font-weight:500;color:#c3cbd2;text-align:right;border:1px solid #59636e;border-width:0 1px;padding:4px 10px;letter-spacing:.03em}
+.pg-ltext{border-top:1px solid #262f38;padding-top:18px;color:#fff;font-family:'Readex Pro',system-ui,sans-serif;font-size:17px;line-height:1.85;text-align:right}
+.pg-ltext p{margin:0 0 12px;color:#fff}.pg-ltext .pg-ltag{font-size:20px;font-weight:600}.pg-ltext ul{margin:6px 0 14px;padding:0 22px 0 0}.pg-ltext li{margin:4px 0;color:#fff}
+.pg-ltags{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.pg-ltags span{border:1px solid #4a545e;border-radius:999px;padding:3px 12px;font-size:14px;color:#fff}
 /* tools */
 .pg-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}.pg-tool{display:flex;flex-direction:column;gap:8px;padding:22px;border:1.5px solid #2f3842;border-radius:8px;background:#121820;color:#fff;text-decoration:none}
 .pg-tool:hover{border-color:#6a7783}.pg-tool .ic{width:34px;height:34px;color:#d9dfe4}.pg-tool b{font-size:19px;font-weight:600;letter-spacing:.03em}.pg-tool small{color:#a3adb7;font-size:15px}
 /* profile */
 .pg-pcard{text-align:center}.pg-avb{width:190px;height:190px;margin:10px auto 22px;border-radius:50%;border:4px solid #4b5560;position:relative;display:grid;place-items:center;background:#1a2129}
 .pg-avb .av{width:100%!important;height:100%!important;border-radius:50%!important;font-size:64px!important;display:grid!important;place-items:center;overflow:hidden}.pg-avb>.ic{width:90px;height:90px}
+.pg-aimg{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}.pg-avacts{display:flex;gap:10px;justify-content:center;margin:-8px 0 8px}.pg-avacts .pg-btnd{height:38px;font-size:14px;padding:0 14px}.pg-avmsg{min-height:18px;margin:0 0 6px;color:#c9d1d9;font-size:13px}.pg-opi{display:inline-grid;place-items:center;width:26px;height:26px;flex:0 0 auto}.pg-opi>.ic{width:22px;height:22px}
 .pg-avb>i{position:absolute;right:8px;bottom:8px;width:34px;height:34px;border-radius:50%;background:#6b7480;border:4px solid #0f1418}.pg-avb>i.on{background:var(--gr)}
 .pg-pcard h2{margin:0;font-size:36px;font-weight:800;letter-spacing:.01em}.pg-pcard>p{margin:4px 0 22px;color:#aab4bd;font-size:17px;font-weight:500;letter-spacing:.03em}
 .pg-kv{border-top:1px solid #2a333c;padding-top:18px;text-align:left}.pg-kv>div{display:flex;justify-content:space-between;padding:7px 0;font-size:16px;font-weight:500}.pg-kv span{color:#a6b0ba}.pg-kv b{font-weight:600}
@@ -1510,4 +1572,5 @@ const FONTS = `@font-face{font-family:'Saira Stencil One';src:url(fonts/saira-st
 const st = document.createElement('style'); st.textContent = FONTS + CSS; document.head.appendChild(st);
 const go = () => { try { build(); } catch (e) { console.warn('shell', e); } document.documentElement.classList.remove('pg-pre'); const ld = document.getElementById('pgLoad'); if (ld) { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); } };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+startAvatars(); onAvatar(img => { avCss(img); if (viewOf() === 'profile') render(); });
 window.__pgShell = { tick, render, decorateCards, route, receipt, fitStore };

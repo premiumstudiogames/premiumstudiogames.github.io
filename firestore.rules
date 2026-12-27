@@ -78,6 +78,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Account pictures: one small square JPEG per account. Anyone signed in sees it; only its owner changes or removes it.
+    match /avatars/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['img', 'at'])
+        && request.resource.data.img is string && request.resource.data.img.size() <= 60000
+        && request.resource.data.img.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+        && request.resource.data.at == request.time;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
     // Account numbers: one document per number, so no two accounts share one. Never changes.
     match /playerIds/{pid} {
       allow get: if signedIn();
