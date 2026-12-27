@@ -1,7 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
-#define RT_ATLAS 1
+#define RT_ATLAS 7
 #define RT_TLAS 2
 #define RT_INST 3
 #include "rt_common.glsl"

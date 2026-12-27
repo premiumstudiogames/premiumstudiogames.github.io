@@ -281,8 +281,8 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
   auto hint = [&](const std::string& t) { label(dl, {bx1, y}, t, 12, 1, rgb(205, 205, 205)); y += 22 * u; };
   auto chipsRow = [&](const std::vector<std::string>& o, int cur) { const int r = chips(dl, {bx0, y}, bw, o, cur); const int per = o.size() > 4 ? 3 : (int)o.size(), rows = ((int)o.size() + per - 1) / per; y += rows * 40 * u + 14 * u; if (r != cur) changed = true; return r; };
   if (setTab_ == 0) {
-    float v = (float)S.viewR; row("مسافة الرؤية", std::to_string(S.viewR) + " شنك"); if (slider(dl, 1, {bx0, y}, bw, v, 2, 12, 1)) { S.viewR = (int)v; changed = true; } y += 34 * u;
-    hint("كل شنك 16 × 16 م. الأبعد يحتاج كمبيوتر أقوى");
+    float v = (float)S.viewR; row("مسافة الرؤية", std::to_string(S.viewR) + " شنك"); if (slider(dl, 1, {bx0, y}, bw, v, 2, 100, 1)) { S.viewR = (int)v; changed = true; } y += 34 * u;
+    hint("كل شنك 16 × 16 م. أول 16 شنك بلوكات كاملة، وبعدها الأرض البعيدة لين 100 شنك (1.6 كم)");
     row("جودة الرسومات"); S.preset = chipsRow({"منخفضة", "متوسطة", "عالية"}, S.preset);
     float f = (float)S.fov; row("زاوية الرؤية", std::to_string(S.fov)); if (slider(dl, 2, {bx0, y}, bw, f, 60, 110, 1)) { S.fov = (int)f; changed = true; } y += 40 * u;
     row("الظلال"); S.shadows = chipsRow({"تشغيل", "إيقاف"}, S.shadows ? 0 : 1) == 0;

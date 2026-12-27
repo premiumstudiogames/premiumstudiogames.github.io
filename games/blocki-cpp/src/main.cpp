@@ -21,6 +21,7 @@
 
 #include "app.h"
 #include "chunks.h"
+#include "lod.h"
 #include "inv_ui.h"
 #include "menu.h"
 #include "rpg.h"
@@ -238,6 +239,10 @@ int main(int argc, char** argv) {
   bool locked = false, spawned = false, havePos = false, pauseOpen = false; static int dummySel = 0; int* hotp = &dummySel;
   const int HOTBAR[9] = {1, 2, 3, 4, 5, 8, 9, 6, 13};
   double saveT = 0; std::string lastSave;
+  std::unique_ptr<FarLand> farW; const Chunks* farOwner = nullptr;
+  std::vector<uint8_t> grassTile; int grassTW = 0;   // the grass top's pixels (the far land's grass colour)
+  { int w = 0, h = 0, n = 0; if (unsigned char* px = stbi_load((dataDir + "/cm.png").c_str(), &w, &h, &n, 4)) { grassTW = w / 30; grassTile.resize((size_t)grassTW * grassTW * 4);
+      for (int y = 0; y < grassTW; y++) std::memcpy(&grassTile[(size_t)y * grassTW * 4], px + (size_t)y * w * 4, (size_t)grassTW * 4); stbi_image_free(px); } }
   glm::vec4 ripples[8] = {}; int ripN = 0; double rippleT = 0; bool wasInWater = false;
   auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
@@ -398,8 +403,12 @@ int main(int argc, char** argv) {
     { int a, b; if (g_vulkan) SDL_Vulkan_GetDrawableSize(AW.win, &a, &b); else SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
     if (!drive.empty()) dt = 1.0 / 60; dt = std::min(dt, 0.05); menuT += (float)dt;
     Chunks* CW = gameW ? gameW.get() : menuW.get();
+    // the view: chunks block by block up to 16 (the menu: 6), the far land past them to the chosen distance (up to 100 chunks)
+    static const int detailCap = std::getenv("BLOCKI_DETAIL") ? std::atoi(std::getenv("BLOCKI_DETAIL")) : 16;   // tests: fewer block chunks
+    const int detailR = std::min(set.viewR, gameW ? detailCap : 6);
+    if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, grassTile, grassTW); farOwner = CW; }
     if (gameW) {
-      gameW->update(glm::vec3((float)P.x, (float)P.y, (float)P.z), set.viewR);
+      gameW->update(glm::vec3((float)P.x, (float)P.y, (float)P.z), detailR);
       if (!spawned) { if (havePos) { if (gameW->ready(glm::vec3((float)P.x, 0, (float)P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
         else { const double sx = cfg.spx + 0.1, sz = cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::vec3((float)sx, 0, (float)sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
@@ -425,7 +434,8 @@ int main(int argc, char** argv) {
         P.g = !P.fly && P.vy <= 0 && pHits(P.x, P.y - 0.02, P.z);
         if (P.y > P.smoothY && P.y - P.smoothY < 0.6) P.smoothY += (P.y - P.smoothY) * std::min(1.0, dt * 14); else P.smoothY = P.y;
       }
-    } else if (menuW) menuW->update(glm::vec3((float)menuCfg.spx, 30.f, (float)menuCfg.spz), std::min(set.viewR, 6));
+    } else if (menuW) menuW->update(glm::vec3((float)menuCfg.spx, 30.f, (float)menuCfg.spz), detailR);
+    if (farW && CW) farW->update(gameW ? glm::vec3((float)P.x, (float)P.y, (float)P.z) : glm::vec3((float)menuCfg.spx, 30.f, (float)menuCfg.spz), detailR, set.viewR, *CW);
     // the frame
     int dw, dh; SDL_GL_GetDrawableSize(AW.win, &dw, &dh);
     pge::Frame F; pge::Camera Cm; glm::vec3 eye, fwd;
@@ -457,7 +467,7 @@ int main(int argc, char** argv) {
       eye = glm::vec3((float)mx, (float)(smoothGy + 3.2), (float)mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw))); }
     Cm.pos = eye; Cm.view = glm::lookAt(eye, eye + fwd, glm::vec3(0, 1, 0)); Cm.proj = glm::perspective(glm::radians((float)set.fov), dh ? (float)dw / dh : 1.f, 0.05f, 3000.f);
     F.eye = eye; F.time = drive.empty() ? SDL_GetTicks() / 1000.f : frame / 60.f; F.shadowCenter = eye;
-    F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f;
+    F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f * std::sqrt(10.f / (float)std::max(10, set.viewR));   // thinner with a far view: the land far away still shows through the air
     F.world.gi = set.preset >= 1; F.world.giDynamic = true; F.world.ssgi = set.preset >= 1 ? 1.f : 0.f; F.world.clouds = set.clouds ? 0.3f : 0.f;
     if (set.cinematic) { auto& pp = F.world.post; pp.bloom = 1.3f; pp.vignette = 0.22f; pp.sunShafts = set.preset >= 1 ? 0.8f : 0.f; pp.saturation = 1.08f; pp.contrast = 1.05f; pp.tonemapper = 0; }
     // the view's end hides in the fog (it moves out with the view distance): the last blocks never show the empty space past them
@@ -475,11 +485,11 @@ int main(int argc, char** argv) {
     const bool loading = state == ST_LOADING;
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
-      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
+      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
         vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) vo.ripples[i] = ripples[i]; pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
-    else { if (CW) CW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
+    else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
     // kept every 20 seconds when something changed (and when the game closes)
     if (play && spawned && state == ST_GAME) { saveT += dt; if (saveT > 20 && !savePath.empty()) { saveT = 0; std::string nowS; play->saveTo(nowS); nowS += std::to_string(gameW->editsVersion()) + std::to_string((int)(P.x * 2)) + std::to_string((int)(P.z * 2));
         if (nowS != lastSave) { saveGame(cfg, *play); lastSave = nowS; } } }
@@ -490,7 +500,7 @@ int main(int argc, char** argv) {
         const std::string t1 = pge::visualText(curInfo.name), t2 = pge::visualText("جارٍ تحميل العالم…"); ImFont* df = displayFont(); ImFont* bf = bodyFont();
         const ImVec2 s1 = df->CalcTextSizeA(30 * u, FLT_MAX, 0, t1.c_str()), s2 = bf->CalcTextSizeA(17 * u, FLT_MAX, 0, t2.c_str());
         dl->AddText(df, 30 * u, {cx - s1.x / 2, cyy - 70 * u}, IM_COL32(255, 255, 255, 255), t1.c_str()); dl->AddText(bf, 17 * u, {cx - s2.x / 2, cyy - 20 * u}, IM_COL32(230, 230, 230, 255), t2.c_str());
-        const float pw = 360 * u, pr = gameW ? std::min(1.f, (float)gameW->loadedCount() / std::max(1, (2 * set.viewR + 1) * (2 * set.viewR + 1))) : 0;
+        const float pw = 360 * u, pr = gameW ? std::min(1.f, (float)gameW->loadedCount() / std::max(1, (2 * std::min(set.viewR, 16) + 1) * (2 * std::min(set.viewR, 16) + 1))) : 0;
         dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(40, 40, 40, 255)); dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx - pw / 2 + pw * pr, cyy + 30 * u}, IM_COL32(110, 200, 80, 255));
         dl->AddRect({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(0, 0, 0, 255), 0, 0, 2); }
       else if (state == ST_GAME && play) {
@@ -531,7 +541,7 @@ int main(int argc, char** argv) {
   if (const char* ev = std::getenv("PREMIUM_GAMES_EVENTS"); ev && *ev) {
     if (FILE* o = std::fopen(ev, "ab")) { std::fputs("quit\n", o); std::fclose(o); }
     const Uint32 t0 = SDL_GetTicks(); while (SDL_GetTicks() - t0 < 650) { SDL_PumpEvents(); SDL_Delay(15); } }
-  play.reset(); gameW.reset(); menuW.reset();
+  farW.reset(); play.reset(); gameW.reset(); menuW.reset();
   if (g_vulkan) pge::vkr::closeWindow(AW.win); else { rpg.shutdown(); R.shutdown(); pge::closeWindow(AW); }
   return 0;
 }

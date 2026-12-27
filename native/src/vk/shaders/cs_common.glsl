@@ -1,6 +1,6 @@
 // the compute passes' images (each frame swaps "this" and "last")
 #define RT_TLAS 1
-#define RT_ATLAS 2
+#define RT_ATLAS 24
 #define RT_INST 3
 layout(set = 0, binding = 4, rgba16f) uniform image2D gAlb;
 layout(set = 0, binding = 5, rgba16f) uniform image2D gNor;

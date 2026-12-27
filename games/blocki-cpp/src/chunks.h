@@ -51,6 +51,7 @@ class Chunks {
   bool ready(const glm::vec3& p) const;             // the chunk under p and its neighbours are meshed
   int pendingJobs() const { return (int)pending_.load(); }
   size_t loadedCount() const { return map_.size(); }
+  bool meshed(int cx, int cz) const { Chunk* c = get(cx, cz); return c && c->gen && c->meshAsked >= 0 && !c->meshBusy; }   // its blocks are drawn (the far view leaves it out)
 
   // the world's cells (fine 20 cm coordinates). id: block id in its chunk, -1 = not loaded
   Chunk* chunkAt(int x, int z);
