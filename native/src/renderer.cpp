@@ -1250,7 +1250,7 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
       drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); }
     glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
     if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", vp);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(vdepth_, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.eye.x, f.eye.z); glUniform2f(U(vdepth_, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(vdepth_, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.world.lodAtCenter ? f.world.lodCX : f.eye.x, f.world.lodAtCenter ? f.world.lodCZ : f.eye.z); glUniform2f(U(vdepth_, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
       for (auto& v : f.voxels) { if (!v.castShadow || !inBox(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } }
   }
   glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL); cascN_ = n; has = true;
@@ -1337,7 +1337,7 @@ void Renderer::localShadowPass(const Frame& f, const Camera& cam) {
       drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); }
     glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
     if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", j.vp);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(vdepth_, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.eye.x, f.eye.z); glUniform2f(U(vdepth_, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(vdepth_, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.world.lodAtCenter ? f.world.lodCX : f.eye.x, f.world.lodAtCenter ? f.world.lodCZ : f.eye.z); glUniform2f(U(vdepth_, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
       for (auto& v : f.voxels) { if (!v.castShadow || !inReach(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } } }
   glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -1605,7 +1605,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         M4(p, "uPrevDelta", q != P.prevM.end() && !cut ? q->second * glm::inverse(cm) : glm::mat4(1)); P.curM[mk] = cm; }
       M4(p, "uModel", v.model); M4(p, "uNrmM", glm::mat4(glm::transpose(glm::inverse(glm::mat3(v.model))))); V3(p, "uTint", v.tint); };
     auto voxCommon = [&](unsigned p, int water) { common(p); glUniform1f(U(p, "uTime"), f.time); glUniform1i(U(p, "uWater"), water); glUniform1i(U(p, "uA2C"), P.samples ? 1 : 0);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(p, "uAtlas"), 1); glUniform1i(U(p, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(p, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.eye.x, f.eye.z); glUniform2f(U(p, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(p, "uMipScale"), mipScale); glActiveTexture(GL_TEXTURE0); };
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(p, "uAtlas"), 1); glUniform1i(U(p, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(p, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.world.lodAtCenter ? f.world.lodCX : f.eye.x, f.world.lodAtCenter ? f.world.lodCZ : f.eye.z); glUniform2f(U(p, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(p, "uMipScale"), mipScale); glActiveTexture(GL_TEXTURE0); };
     unsigned p = lit_;
     bool occOn = quality.occlusion && !capturing_ && f.viewMode != VM_Wire; std::vector<std::pair<const DrawItem*, uint64_t>> tests;
     bool vxNow = false; glm::vec3 vxWriteMin(0);   // filling the voxel scene (ray traced light): every solid thing drawn into it, from 3 sides

@@ -56,7 +56,7 @@ bool readWorldInfo(const std::string& file, WorldInfo& w) {
   while (std::getline(in, line) && n++ < 12) {
     if (line.rfind("name ", 0) == 0) w.name = line.substr(5);
     else if (line.rfind("seed ", 0) == 0) std::sscanf(line.c_str() + 5, "%d %d", &w.seed, &w.genv);
-    else if (line.rfind("ear 1", 0) == 0) w.earth = true;
+    else if (line.rfind("ear ", 0) == 0) w.earth = std::atoi(line.c_str() + 4) != 0;
     else if (line.rfind("meta ", 0) == 0) { char m = 's'; int lb = 0; long long c = 0, p = 0; std::sscanf(line.c_str() + 5, "%c %d %d %lld %lld", &m, &w.size, &lb, &c, &p); w.mode = m; w.lb = lb; w.created = c; w.played = p; } }
   if (w.name.empty()) w.name = "عالمي";
   return true;

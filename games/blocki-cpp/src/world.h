@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
 // BLOCK I (C++): world generation, ported line by line from the original (reference/world-worker.js).
 // The same seed and settings give the same blocks as the original: tests/world_test.cpp compares whole chunks.
 #include <array>
@@ -43,11 +45,31 @@ struct WorldCfg {
   int genv = 2, biov = 0;
   double bscale = 1, spx = 500, spz = 500, wsz = 1000, gox = 0, goz = 0;
   bool hasOres = false;
-  bool earthN = false;                   // the natural world shaped like the real Earth (x = metres from 180°W, z = metres from the North Pole)
+  int earthN = 0;                        // the natural world shaped like the real Earth: 1 = plate carrée (00.00.13), 2 = Equal Earth (real areas: every country its real size)
   bool natSpawn = false;                 // the start is like the rest of the world: nothing flattened, no lift (new worlds)
   std::vector<std::array<int, 8>> ores;  // [ore, deepslate ore, veins, size, minY, maxY, triangular, special]
   std::vector<uint8_t> ebits;            // the earth mask (GENV 3/4), 8192x4096 bits
 };
+
+// Equal Earth (Šavrič, Patterson, Jenny 2018): an equal-area projection; the Earth world's ground is laid out on it, so areas and
+// sizes are real everywhere and shapes stay natural. X: metres from the west edge, Z: metres from the top (north).
+namespace eqe {
+constexpr double A1 = 1.340264, A2 = -0.081106, A3 = 0.000893, A4 = 0.003796, R = 6371007.18, PI = 3.14159265358979323846, S3 = 1.7320508075688772;
+inline double yOf(double t) { const double t2 = t * t, t6 = t2 * t2 * t2; return t * (A1 + A2 * t2 + t6 * (A3 + A4 * t2)); }
+inline double dyOf(double t) { const double t2 = t * t, t6 = t2 * t2 * t2; return A1 + 3 * A2 * t2 + t6 * (7 * A3 + 9 * A4 * t2); }
+inline double xMax() { return 2 * S3 * PI / (3 * A1); }
+inline double yMax() { return yOf(PI / 3); }
+inline double width() { return 2 * xMax() * R; }
+inline double height() { return 2 * yMax() * R; }
+inline void fwd(double lonDeg, double latDeg, double& X, double& Z) {
+  const double l = lonDeg * PI / 180, t = std::asin(S3 / 2 * std::sin(latDeg * PI / 180));
+  X = (2 * S3 * l * std::cos(t) / (3 * dyOf(t)) + xMax()) * R; Z = (yMax() - yOf(t)) * R; }
+inline bool inv(double X, double Z, double& lonDeg, double& latDeg) {   // false outside the Earth
+  const double x = X / R - xMax(), y = yMax() - Z / R; if (std::fabs(y) > yMax()) return false;
+  double t = y / A1; for (int i = 0; i < 8; i++) { const double d = (yOf(t) - y) / dyOf(t); t -= d; if (std::fabs(d) < 1e-12) break; }
+  const double l = 3 * x * dyOf(t) / (2 * S3 * std::cos(t)); if (std::fabs(l) > PI) return false;
+  lonDeg = l * 180 / PI; latDeg = std::asin(std::clamp(2 * std::sin(t) / S3, -1.0, 1.0)) * 180 / PI; return true; }
+}  // namespace eqe
 
 struct Clim { double T, H, C, E, W, PV, riv, mush, h; uint8_t b; };
 
@@ -106,6 +128,8 @@ class World {
   int pickBiome(const Clim& c);
   int earthCells(int x, int z);
   double landAt(double gx, double gz);
+  double earthLand(double X, double Z);   // the Earth world's land at a world point (Equal Earth or plate carrée)
+  bool earthLL(double X, double Z, double& lon, double& lat) const;   // a world point's longitude / latitude
   int eBit(int px, int py) const;
   int earthBiome(double gx, double gz);
   std::unordered_map<int64_t, int> oreVeins(int cx, int cz);
