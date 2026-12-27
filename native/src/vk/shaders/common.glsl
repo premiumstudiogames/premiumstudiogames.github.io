@@ -14,7 +14,7 @@ layout(set = 0, binding = 0) uniform Frame {
   vec4 rt2;           // x resolution y, y history reset, z jitter, w debug view
   vec4 rt3;           // x the fog's start, y its end (the view's edge hides in it), z 1 = the camera is under water, w the water's level (m)
   vec4 rip[8];        // rings on the water: x, z, when (s), how strong
-  vec4 origin;        // xz: where the render anchor is in the world (wrapped): clouds and waves stay put when it moves
+  vec4 origin;        // xz: where the render anchor is in the world (wrapped): clouds and waves stay put when it moves; y, w: the near blocks and the far view trade places between these distances (m)
 } F;
 vec3 toLin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 // the sky's light in a direction (the sky pass, misses of rays, reflections); disc = include the sun's disc
@@ -80,3 +80,8 @@ float caustics(vec2 p, float t){ float c = 0.0; vec2 q = p * 1.6;
 float edgeFog(float d){ return F.rt3.y > 0.0 ? smoothstep(F.rt3.x, F.rt3.y, d) : 0.0; }
 const vec3 WATER_ABS = vec3(0.42, 0.11, 0.075);   // how fast water swallows red, green, blue (per m)
 vec3 underFogColor(){ return vec3(0.02, 0.12, 0.16) * (F.skyColor.rgb * 1.5 + F.sunColor.rgb * F.sunColor.w * 0.25); }
+// grass, dirt, sand and snow tops: each metre's picture turned its own way (a quarter turn by a hash of where it is in the world)
+vec2 turnedUv(vec2 uv, vec3 pos, vec3 n, uint tile){
+  if(n.y < 0.5 || !(tile == 0u || tile == 2u || tile == 4u || tile == 10u)) return uv;
+  vec2 cw = floor(pos.xz + F.origin.xz + 0.001); uint h = uint(int(cw.x) * 73856093 ^ int(cw.y) * 19349663); h = (h ^ (h >> 13u)) * 1274126177u; uint r = (h >> 16u) & 3u;
+  vec2 c = floor(uv), f = uv - c; f = r == 1u ? vec2(1.0 - f.y, f.x) : r == 2u ? 1.0 - f : r == 3u ? vec2(f.y, 1.0 - f.x) : f; return c + f; }

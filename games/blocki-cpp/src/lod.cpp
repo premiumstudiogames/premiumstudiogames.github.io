@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <chrono>
 #include <cstring>
 #include <glm/gtc/matrix_transform.hpp>
 #include "mats_data.h"
@@ -15,9 +16,9 @@ static double toSrgbD(double c) { c = std::clamp(c, 0.0, 1.0); return c <= 0.003
 static bool tintedTile(int t) { return t == 0 || t == 1 || t == 13 || t == 14; }   // grass and leaves: coloured by their biome (as the mesher does)
 
 struct CacheHead { char magic[8]; int32_t seed, genv, biov; double wsz, gox, goz, bscale; };
-static CacheHead headOf(const WorldCfg& c) { CacheHead h{}; std::memcpy(h.magic, "BLOD0002", 8); h.seed = c.seed; h.genv = c.genv; h.biov = c.biov; h.wsz = c.wsz; h.gox = c.gox; h.goz = c.goz; h.bscale = c.bscale; return h; }
+static CacheHead headOf(const WorldCfg& c) { CacheHead h{}; std::memcpy(h.magic, "BLOD0003", 8); h.seed = c.seed; h.genv = c.genv; h.biov = c.biov; h.wsz = c.wsz; h.gox = c.gox; h.goz = c.goz; h.bscale = c.bscale; return h; }
 
-FarLand::FarLand(const WorldCfg& cfg, const std::vector<uint8_t>& atlas, int aw, int ah, const std::string& cacheFile) : cfg_(cfg), cacheFile_(cacheFile) {
+FarLand::FarLand(const WorldCfg& cfg, const std::vector<uint8_t>& atlas, int aw, int ah, const std::string& cacheFile, std::vector<uint8_t> cutoutTiles) : cfg_(cfg), cacheFile_(cacheFile), cutout_(std::move(cutoutTiles)) {
   // each tile's pixels and mean light
   const int T = 30; tw_ = aw / T; tileLin_.assign(T * T, glm::dvec3(0.5)); tilePx_.resize(T * T);
   if (!atlas.empty() && tw_ > 0 && ah / T == tw_)
@@ -35,7 +36,7 @@ FarLand::FarLand(const WorldCfg& cfg, const std::vector<uint8_t>& atlas, int aw,
       while (std::fread(xz, sizeof xz, 1, f) == 1 && std::fread(c.data(), sizeof(Col), 256, f) == 256) cols_[ck(xz[0], xz[1])] = std::make_shared<ChunkCols>(c);
       nCols_ = (int)cols_.size(); }
     std::fclose(f); } }
-  const int n = std::max(1, (int)std::thread::hardware_concurrency() / 2);
+  const int n = std::max(1, (int)std::thread::hardware_concurrency() / 2 - 1);
   for (int i = 0; i < n; i++) th_.emplace_back([this, i] { work(i); });
 }
 FarLand::~FarLand() { quit_ = true; qC_.notify_all(); for (auto& t : th_) if (t.joinable()) t.join(); for (auto& [k, r] : regions_) { r.land.free(); r.sea.free(); } }
@@ -64,8 +65,9 @@ void FarLand::makeCols(World& w, int cx, int cz, ChunkCols& out) {
     for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) { const int id = g.g[(X * 5 + i) + CS * ((Z * 5 + j) + CS * fy)]; if (!id) continue;
       const int m = matOfId(id); if (m <= 0 || m >= NMATS || ((MATS[m].has & 1) && MATS[m].k == 1)) continue; return m; }
     return 0; };
-  auto colorOf = [&](int m, int X, int Z) { const int tile = MATS[m].t0; return tileColor(tile, tintedTile(tile) ? w.biomeTint(x0 + X * 5 + 2, z0 + Z * 5 + 2) : nullptr); };
+  auto tintOf = [&](int X, int Z) { return w.biomeTint(x0 + X * 5 + 2, z0 + Z * 5 + 2); };
   int topFy = CY_MAX - 1; { bool any = false; for (int Y = NCY - 1; Y >= 0; Y--) { for (int i = 0; i < 256 && !any; i++) any = g.gc.size() > (size_t)(i + 256 * Y) && g.gc[i + 256 * Y]; if (any) { topFy = std::max(HC - 1, Y * 5 + CY_MIN + 4); break; } } if (!any) topFy = HC - 1; }
+  auto dm = [](double m) { return (int16_t)std::clamp((long)std::lround(m * 10), -32000L, 32000L); };
   for (int Z = 0; Z < 16; Z++) for (int X = 0; X < 16; X++) {
     Col& c = out[X + 16 * Z]; c = Col();
     int fy = topFy, m1 = 0; while (fy >= CY_MIN && !(m1 = layer(X, Z, fy))) fy -= (fy >= HC || fy < 0) ? 5 : 1;
@@ -74,13 +76,19 @@ void FarLand::makeCols(World& w, int cx, int cz, ChunkCols& out) {
     int b = fy; while (b > CY_MIN && layer(X, Z, b - 1)) b -= 1;   // the solid run's bottom
     int gfy = b - 1, m2 = 0; const int gapMax = 60;   // something under a gap (at most 12 m down): the ground
     while (gfy >= CY_MIN && b - gfy < gapMax && !(m2 = layer(X, Z, gfy))) gfy--;
-    const glm::vec3 c1 = colorOf(m1, X, Z);
-    auto dm = [](int fineY) { return (int16_t)std::clamp((long)std::lround(fineY * C * 10), -32000L, 32000L); };
-    if (m2 && b - gfy >= 2) {   // a hanging part over the ground
-      const glm::vec3 c2 = colorOf(m2, X, Z); c.gh = dm(gfy + 1); c.hb = dm(b); c.h = dm(top);
-      c.r = (uint8_t)std::lround(c2.r * 255); c.g = (uint8_t)std::lround(c2.g * 255); c.b = (uint8_t)std::lround(c2.b * 255);
-      c.tr = (uint8_t)std::lround(c1.r * 255); c.tg = (uint8_t)std::lround(c1.g * 255); c.tb = (uint8_t)std::lround(c1.b * 255); c.water = (gfy + 1) * C < WATER - 0.05; }
-    else { c.gh = dm(top); c.r = (uint8_t)std::lround(c1.r * 255); c.g = (uint8_t)std::lround(c1.g * 255); c.b = (uint8_t)std::lround(c1.b * 255); c.water = top * C < WATER - 0.05; } }
+    const bool hang = m2 && b - gfy >= 2; const int gm = hang ? m2 : m1; int gTop = hang ? gfy + 1 : top;
+    // in the band, the ground's height is the middle of its 25 fine columns (the near blocks' 20 cm steps meet it closely)
+    if (gTop > 0 && gTop <= HC) { int hs[25], n = 0;
+      for (int j = 0; j < 5; j++) for (int i = 0; i < 5; i++) { int y = std::min(HC - 1, gTop + 2), f = -1;
+        for (; y >= std::max(0, gTop - 12); y--) { const int id = g.g[(X * 5 + i) + CS * ((Z * 5 + j) + CS * y)]; if (!id) continue; const int m = matOfId(id);
+          if (m <= 0 || m >= NMATS || ((MATS[m].has & 1) && MATS[m].k == 1)) continue; f = y + 1; break; }
+        if (f >= 0) hs[n++] = f; }
+      if (n) { std::nth_element(hs, hs + n / 2, hs + n); gTop = hs[n / 2]; } }
+    c.gh = dm(gTop * C); c.water = gTop * C < WATER - 0.05;
+    c.tile = (uint16_t)MATS[gm].t0; c.side = (uint16_t)(tintedTile(MATS[gm].t1) ? MATS[gm].t2 : MATS[gm].t1);
+    bool tinted = tintedTile(c.tile); if (tinted) c.fl |= 1;
+    if (hang) { c.hb = dm(b * C); c.h = dm(top * C); c.ttile = (uint16_t)MATS[m1].t0; if (tintedTile(c.ttile)) { c.fl |= 2; tinted = true; } if (c.ttile < cutout_.size() && cutout_[c.ttile]) c.fl |= 4; }
+    if (tinted) { const double* t = tintOf(X, Z); c.tr = (uint8_t)std::lround(std::min(1.0, t[0] / 2.5) * 255); c.tg = (uint8_t)std::lround(std::min(1.0, t[1] / 2.5) * 255); c.tb = (uint8_t)std::lround(std::min(1.0, t[2] / 2.5) * 255); } }
 }
 
 std::shared_ptr<const FarLand::ChunkCols> FarLand::cols(int cx, int cz) { std::lock_guard<std::mutex> l(colsM_); auto it = cols_.find(ck(cx, cz)); return it == cols_.end() ? nullptr : it->second; }
@@ -95,8 +103,8 @@ void FarLand::work(int) {
   World w(cfg_);   // its own generator (the generator keeps caches: one per thread)
   for (;;) {
     MeshJob mj{}; std::pair<int, int> gj; bool isMesh = false;
-    { std::unique_lock<std::mutex> l(qM_); qC_.wait(l, [&] { return quit_ || !meshQ_.empty() || !genQ_.empty(); }); if (quit_) return;
-      if (!meshQ_.empty()) { mj = meshQ_.front(); meshQ_.pop_front(); isMesh = true; } else { gj = genQ_.front(); genQ_.pop_front(); } }
+    { std::unique_lock<std::mutex> l(qM_); qC_.wait_for(l, std::chrono::milliseconds(50), [&] { return quit_ || !meshQ_.empty() || (!genQ_.empty() && !nearBusy_); }); if (quit_) return;
+      if (!meshQ_.empty()) { mj = meshQ_.front(); meshQ_.pop_front(); isMesh = true; } else if (!genQ_.empty() && !nearBusy_) { gj = genQ_.front(); genQ_.pop_front(); } else continue; }
     if (isMesh) { MeshOut o; mesh(mj, o); std::lock_guard<std::mutex> l(doneM_); done_.push_back(std::move(o)); continue; }
     if (cols(gj.first, gj.second)) continue;
     auto c = std::make_shared<ChunkCols>(); makeCols(w, gj.first, gj.second, *c); w.trimCaches(200000);
@@ -114,48 +122,64 @@ void FarLand::mesh(const MeshJob& j, MeshOut& o) {
     if (cx >= cx0 && cx < cx0 + 4 && cz >= cz0 && cz < cz0 + 4 && (j.skip >> ((cx - cx0) + 4 * (cz - cz0)) & 1)) return nullptr;
     auto it = cache.find(ck(cx, cz)); if (it == cache.end()) it = cache.emplace(ck(cx, cz), cols(cx, cz)).first; if (!it->second) return nullptr;
     return &(*it->second)[(mx - cx * 16) + 16 * (mz - cz * 16)]; };
-  struct Cell { float h = -1e9f; glm::vec3 c{0}; bool water = false, ok = false; bool top = false; float tb = 0, th = 0; glm::vec3 tc{0}; };
+  // a cell at this level: the ground (the middle height of its columns, the most common top picture) and the hanging part when most of it has one
+  struct Cell { float h = -1e9f; bool water = false, ok = false, skip = false, top = false; float tb = 0, th = 0; uint16_t tile = 0, side = 0, ttile = 0; uint8_t fl = 0; glm::vec3 tint{0.5f}; };
   std::vector<Cell> G((size_t)NE * NE);
   const int mx0 = j.rx * REG, mz0 = j.rz * REG;
+  auto skipped = [&](int mx, int mz) { const int cx = (int)std::floor(mx / 16.0), cz = (int)std::floor(mz / 16.0);
+    return cx >= cx0 && cx < cx0 + 4 && cz >= cz0 && cz < cz0 + 4 && (j.skip >> ((cx - cx0) + 4 * (cz - cz0)) & 1); };
   for (int zi = 0; zi < NE; zi++) for (int xi = 0; xi < NE; xi++) {
-    Cell& c = G[xi + NE * zi]; int nw = 0, nn = 0, nt = 0; glm::vec3 sum(0), tsum(0); int gmax = -32768, hmax = -32768, hbmin = 32767;
-    for (int dz = 0; dz < s; dz++) for (int dx = 0; dx < s; dx++) { const Col* p = colAt(mx0 + (xi - 1) * s + dx, mz0 + (zi - 1) * s + dz); if (!p || p->gh == -32768) continue;
-      nn++; gmax = std::max(gmax, (int)p->gh); sum += glm::vec3(p->r, p->g, p->b) / 255.f; nw += p->water;
-      if (p->h != -32768) { nt++; hmax = std::max(hmax, (int)p->h); hbmin = std::min(hbmin, (int)p->hb); tsum += glm::vec3(p->tr, p->tg, p->tb) / 255.f; } }
-    if (!nn) continue; c.ok = true; c.h = gmax / 10.f; c.c = sum / (float)nn; c.water = nw * 2 > nn;
-    if (nt * 3 >= nn && hbmin / 10.f > c.h + 0.3f) { c.top = true; c.th = hmax / 10.f; c.tb = hbmin / 10.f; c.tc = tsum / (float)nt; }
-    else if (nt) { c.h = std::max(c.h, hmax / 10.f); c.c = tsum / (float)nt; } }   // too little hangs over (or close to the ground): one column
+    Cell& c = G[xi + NE * zi]; int nn = 0, nw = 0, nt = 0, hs[64]; int hmax = -32768, hbmin = 32767; std::map<uint16_t, int> tiles; const Col* rep = nullptr; const Col* trep = nullptr;
+    for (int dz = 0; dz < s; dz++) for (int dx = 0; dx < s; dx++) { const int mx = mx0 + (xi - 1) * s + dx, mz = mz0 + (zi - 1) * s + dz;
+      if (skipped(mx, mz)) { c.skip = true; continue; }
+      const Col* p = colAt(mx, mz); if (!p || p->gh == -32768) continue;
+      if (nn < 64) hs[nn] = p->gh; nn++; nw += p->water; if (++tiles[p->tile] >= 1 && !rep) rep = p;
+      if (p->h != -32768) { nt++; hmax = std::max(hmax, (int)p->h); hbmin = std::min(hbmin, (int)p->hb); trep = p; } }
+    if (!nn) continue;
+    const int k = std::min(nn, 64); std::nth_element(hs, hs + k / 2, hs + k);
+    c.ok = true; c.h = hs[k / 2] / 10.f; c.water = nw * 2 > nn;
+    uint16_t best = rep->tile; int bn = 0; for (auto& [t, n2] : tiles) if (n2 > bn) { bn = n2; best = t; }
+    for (int dz = 0; dz < s && rep->tile != best; dz++) for (int dx = 0; dx < s; dx++) { const Col* p = colAt(mx0 + (xi - 1) * s + dx, mz0 + (zi - 1) * s + dz); if (p && p->tile == best) { rep = p; break; } }
+    c.tile = rep->tile; c.side = rep->side; c.fl = rep->fl & 1; c.tint = glm::vec3(rep->tr, rep->tg, rep->tb) / 255.f;
+    if (trep && nt * 2 >= nn && hbmin / 10.f > c.h + 0.3f) { c.top = true; c.th = hmax / 10.f; c.tb = hbmin / 10.f; c.ttile = trep->ttile; c.fl |= trep->fl & 6; if (trep->fl & 2) c.tint = glm::vec3(trep->tr, trep->tg, trep->tb) / 255.f; } }
   CpuPart& L = *o.land; CpuPart& S = *o.sea;
-  auto vert = [&](CpuPart& p, glm::vec3 pos, glm::vec3 nr, glm::vec3 c) {
-    VVert v{}; v.x = pos.x; v.y = pos.y; v.z = pos.z; v.r = (uint8_t)std::min(255.f, c.r * 127.5f); v.g = (uint8_t)std::min(255.f, c.g * 127.5f); v.b = (uint8_t)std::min(255.f, c.b * 127.5f); v.ao = 255;
-    v.nx = (int8_t)std::lround(nr.x * 127); v.ny = (int8_t)std::lround(nr.y * 127); v.nz = (int8_t)std::lround(nr.z * 127); v.tile = 65535; v.flags = 0;
+  // vertices like the near blocks': the picture by world metres (the region's corner is a whole 64 m, so they line up), tinted grass and leaves, flag 64 = the far view
+  auto vert = [&](CpuPart& p, glm::vec3 pos, glm::vec3 nr, uint16_t tile, uint8_t flags, glm::vec3 tint, bool tinted) {
+    VVert v{}; v.x = pos.x; v.y = pos.y; v.z = pos.z;
+    if (std::fabs(nr.x) > 0.5f) { v.u = pos.z; v.v = pos.y; } else if (std::fabs(nr.y) > 0.5f) { v.u = pos.x; v.v = pos.z; } else { v.u = pos.x; v.v = pos.y; }
+    if (tinted) { v.r = (uint8_t)std::lround(tint.r * 255); v.g = (uint8_t)std::lround(tint.g * 255); v.b = (uint8_t)std::lround(tint.b * 255); } else v.r = v.g = v.b = 128;
+    v.ao = 255; v.nx = (int8_t)std::lround(nr.x * 127); v.ny = (int8_t)std::lround(nr.y * 127); v.nz = (int8_t)std::lround(nr.z * 127); v.tile = tile; v.flags = (uint8_t)(flags | 64);
     p.v.push_back(v); p.mn = glm::min(p.mn, pos); p.mx = glm::max(p.mx, pos); return (uint32_t)p.v.size() - 1; };
-  auto quad = [&](CpuPart& p, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 nr, glm::vec3 col) {   // a b c d around, facing nr
-    const uint32_t i0 = vert(p, a, nr, col), i1 = vert(p, b, nr, col), i2 = vert(p, c, nr, col), i3 = vert(p, d, nr, col); p.i.insert(p.i.end(), {i0, i1, i2, i0, i2, i3}); };
-  // a vertical face on one side of a cell, between two heights (x/z direction ox, oz)
-  auto side = [&](int xi, int zi, int ox, int oz, float y0, float y1, glm::vec3 col) {
+  auto quad = [&](CpuPart& p, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 nr, uint16_t tile, uint8_t flags, glm::vec3 tint, bool tinted) {
+    const uint32_t i0 = vert(p, a, nr, tile, flags, tint, tinted), i1 = vert(p, b, nr, tile, flags, tint, tinted), i2 = vert(p, c, nr, tile, flags, tint, tinted), i3 = vert(p, d, nr, tile, flags, tint, tinted);
+    p.i.insert(p.i.end(), {i0, i1, i2, i0, i2, i3}); };
+  auto side = [&](int xi, int zi, int ox, int oz, float y0, float y1, uint16_t tile, uint8_t flags, glm::vec3 tint, bool tinted) {
     if (y1 <= y0 + 0.01f) return; const float ax = (float)((xi - 1) * s), az = (float)((zi - 1) * s), bx = ax + s, bz = az + s;
-    if (ox > 0) quad(L, {bx, y0, az}, {bx, y1, az}, {bx, y1, bz}, {bx, y0, bz}, {1, 0, 0}, col);
-    else if (ox < 0) quad(L, {ax, y0, bz}, {ax, y1, bz}, {ax, y1, az}, {ax, y0, az}, {-1, 0, 0}, col);
-    else if (oz > 0) quad(L, {bx, y0, bz}, {bx, y1, bz}, {ax, y1, bz}, {ax, y0, bz}, {0, 0, 1}, col);
-    else quad(L, {ax, y0, az}, {ax, y1, az}, {bx, y1, az}, {bx, y0, az}, {0, 0, -1}, col); };
+    if (ox > 0) quad(L, {bx, y0, az}, {bx, y1, az}, {bx, y1, bz}, {bx, y0, bz}, {1, 0, 0}, tile, flags, tint, tinted);
+    else if (ox < 0) quad(L, {ax, y0, bz}, {ax, y1, bz}, {ax, y1, az}, {ax, y0, az}, {-1, 0, 0}, tile, flags, tint, tinted);
+    else if (oz > 0) quad(L, {bx, y0, bz}, {bx, y1, bz}, {ax, y1, bz}, {ax, y0, bz}, {0, 0, 1}, tile, flags, tint, tinted);
+    else quad(L, {ax, y0, az}, {ax, y1, az}, {bx, y1, az}, {bx, y0, az}, {0, 0, -1}, tile, flags, tint, tinted); };
   for (int zi = 1; zi <= n; zi++) {
-    for (int xi = 1; xi <= n;) {   // ground tops, merged along the row
+    for (int xi = 1; xi <= n;) {   // ground tops, merged along the row where height and picture match
       const Cell& c = G[xi + NE * zi]; if (!c.ok) { xi++; continue; }
-      int e = xi + 1; while (e <= n) { const Cell& d = G[e + NE * zi]; if (!d.ok || d.h != c.h || glm::length(d.c - c.c) > 0.012f) break; e++; }
-      const float ax = (float)((xi - 1) * s), bx = (float)((e - 1) * s), az = (float)((zi - 1) * s), bz = az + s;
-      quad(L, {ax, c.h, az}, {ax, c.h, bz}, {bx, c.h, bz}, {bx, c.h, az}, {0, 1, 0}, c.c); xi = e; }
+      int e = xi + 1; while (e <= n) { const Cell& d = G[e + NE * zi]; if (!d.ok || d.h != c.h || d.tile != c.tile || glm::length(d.tint - c.tint) > 0.01f) break; e++; }
+      const float ax = (float)((xi - 1) * s), bx = (float)((e - 1) * s), az = (float)((zi - 1) * s), bz = az + s; const bool tn = c.fl & 1;
+      quad(L, {ax, c.h, az}, {ax, c.h, bz}, {bx, c.h, bz}, {bx, c.h, az}, {0, 1, 0}, c.tile, tn ? 32 : 0, c.tint, tn); xi = e; }
     for (int xi = 1; xi <= n; xi++) {
       const Cell& c = G[xi + NE * zi]; if (!c.ok) continue;
       const float ax = (float)((xi - 1) * s), az = (float)((zi - 1) * s), bx = ax + s, bz = az + s;
       const int DX[4] = {1, -1, 0, 0}, DZ[4] = {0, 0, 1, -1};
       for (int k = 0; k < 4; k++) { const Cell& d = G[(xi + DX[k]) + NE * (zi + DZ[k])];
-        side(xi, zi, DX[k], DZ[k], d.ok ? d.h : c.h - 6.f, c.h, c.c * 0.86f);   // the ground's step down (unknown next door: a short skirt)
+        // the ground's step down; next to the near blocks: nothing (they show there); next to land not made yet: a short skirt
+        if (!d.skip) side(xi, zi, DX[k], DZ[k], d.ok ? d.h : c.h - 1.f, c.h, c.side, 0, c.tint, false);
         if (c.top) { float lo = c.tb, hi = c.th;   // the hanging part's sides, where the neighbour's does not cover them
           if (d.ok && d.top) { if (d.th >= hi && d.tb <= lo) continue; if (d.tb <= lo) lo = std::max(lo, d.th); else if (d.th >= hi) hi = std::min(hi, d.tb); }
-          side(xi, zi, DX[k], DZ[k], lo, hi, c.tc * 0.88f); } }
-      if (c.top) { quad(L, {ax, c.th, az}, {ax, c.th, bz}, {bx, c.th, bz}, {bx, c.th, az}, {0, 1, 0}, c.tc); quad(L, {ax, c.tb, az}, {bx, c.tb, az}, {bx, c.tb, bz}, {ax, c.tb, bz}, {0, -1, 0}, c.tc * 0.7f); }
-      if (c.water) { const float wy = (float)WATER; quad(S, {ax, wy, az}, {ax, wy, bz}, {bx, wy, bz}, {bx, wy, az}, {0, 1, 0}, glm::vec3(0.2f, 0.45f, 0.6f)); } }
+          const bool tn = c.fl & 2; side(xi, zi, DX[k], DZ[k], lo, hi, c.ttile, (uint8_t)((tn ? 32 : 0) | ((c.fl & 4) ? 16 : 0)), c.tint, tn); } }
+      if (c.top) { const bool tn = c.fl & 2; const uint8_t f2 = (uint8_t)((tn ? 32 : 0) | ((c.fl & 4) ? 16 : 0));
+        quad(L, {ax, c.th, az}, {ax, c.th, bz}, {bx, c.th, bz}, {bx, c.th, az}, {0, 1, 0}, c.ttile, f2, c.tint, tn); quad(L, {ax, c.tb, az}, {bx, c.tb, az}, {bx, c.tb, bz}, {ax, c.tb, bz}, {0, -1, 0}, c.ttile, f2, c.tint, tn); }
+      if (c.water) { const float wy = (float)WATER; const uint32_t i0 = (uint32_t)S.v.size();
+        for (glm::vec3 pp : {glm::vec3(ax, wy, az), glm::vec3(ax, wy, bz), glm::vec3(bx, wy, bz), glm::vec3(bx, wy, az)}) { VVert v{}; v.x = pp.x; v.y = pp.y; v.z = pp.z; v.r = 30; v.g = 92; v.b = 128; v.ao = 178; v.ny = 127; v.tile = 65535; v.flags = 64; S.v.push_back(v); S.mn = glm::min(S.mn, pp); S.mx = glm::max(S.mx, pp); }
+        S.i.insert(S.i.end(), {i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3}); } }
   }
 }
 
@@ -175,6 +199,8 @@ void FarLand::update(const glm::dvec3& focus, int detailR, int viewR, const Chun
     std::lock_guard<std::mutex> l(qM_); genQ_.clear();
     { std::lock_guard<std::mutex> l2(colsM_); for (auto& [d, p] : want) if (!cols_.count(ck(p.first, p.second))) genQ_.push_back(p); }
     qC_.notify_all(); }
+  nearBusy_ = near.pendingJobs() > 0; if (!nearBusy_) qC_.notify_all();
+  auto r_new = [&](int rx, int rz) { return !regions_.count({rx, rz}); };
   // the regions: their level by distance, rebuilt when their chunks or the blocks near you change
   const double R = viewR * 16.0; const int frx = (int)std::floor(focus.x / REG), frz = (int)std::floor(focus.z / REG), TR = (int)std::ceil(R / REG) + 1;
   for (auto& [k, r] : regions_) r.want = false;
@@ -182,16 +208,20 @@ void FarLand::update(const glm::dvec3& focus, int detailR, int viewR, const Chun
   for (int dz = -TR; dz <= TR; dz++) for (int dx = -TR; dx <= TR; dx++) {
     const int rx = frx + dx, rz = frz + dz; const double ox = (rx + 0.5) * REG - focus.x, oz = (rz + 0.5) * REG - focus.z;
     const double d = std::max(0.0, std::sqrt(ox * ox + oz * oz) - REG * 0.71); if (d > R) continue;
-    const int level = d < 380 ? 0 : d < 760 ? 1 : d < 1300 ? 2 : 3;
+    // its level: 1 m columns from the near blocks' edge, then 2, 4, 8 m further out (a 24 m margin before it changes back: no flicker)
+    static const double TH[3] = {24 * 16.0, 44 * 16.0, 72 * 16.0};
+    int& lv = level_[{rx, rz}]; if (lv < 0 || lv > 3) lv = 0; { int want = d < TH[0] ? 0 : d < TH[1] ? 1 : d < TH[2] ? 2 : 3;
+      if (want > lv && d > TH[want - 1] + 24) lv = want; else if (want < lv && d < TH[lv - 1] - 24) lv = want; else if (want != lv && r_new(rx, rz)) lv = want; }
+    const int level = lv;
     uint32_t present = 0, skip = 0;
     { std::lock_guard<std::mutex> l(colsM_);
       for (int i = 0; i < 16; i++) { const int ccx = rx * 4 + (i & 3), ccz = rz * 4 + (i >> 2); if (cols_.count(ck(ccx, ccz))) present |= 1u << i;
-        if (std::max(std::abs(ccx - pcx), std::abs(ccz - pcz)) <= detailR && near.meshed(ccx, ccz)) skip |= 1u << i; } }
+        if (std::max(std::abs(ccx - pcx), std::abs(ccz - pcz)) <= detailR - 2 && near.meshed(ccx, ccz)) skip |= 1u << i; } }   // the last two rings of near blocks overlap the far view (they trade places by a dither)
     if (!(present & ~skip)) { auto it = regions_.find({rx, rz}); if (it != regions_.end()) it->second.want = false; continue; }
     Region& r = regions_[{rx, rz}]; r.rx = rx; r.rz = rz; r.want = true;
     const uint64_t sig = (uint64_t)level | ((uint64_t)present << 4) | ((uint64_t)skip << 20);
     if (sig != r.built && !r.busy) { r.busy = true; r.sig = sig; jobs.push_back({d, MeshJob{rx, rz, level, skip, sig}}); } }
-  for (auto it = regions_.begin(); it != regions_.end();) { if (!it->second.want && !it->second.busy) { it->second.land.free(); it->second.sea.free(); it = regions_.erase(it); } else ++it; }
+  for (auto it = regions_.begin(); it != regions_.end();) { if (!it->second.want && !it->second.busy) { it->second.land.free(); it->second.sea.free(); level_.erase(it->first); it = regions_.erase(it); } else ++it; }
   if (!jobs.empty()) { std::sort(jobs.begin(), jobs.end(), [](auto& a, auto& b) { return a.first < b.first; });
     std::lock_guard<std::mutex> l(qM_); for (auto& [d, j] : jobs) meshQ_.push_back(j); qC_.notify_all(); }
 }

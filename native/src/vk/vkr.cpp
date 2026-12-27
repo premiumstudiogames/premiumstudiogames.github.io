@@ -467,7 +467,7 @@ void drawWorld(const Frame& fr, const Camera& cam, const Options& o) {
   u.viewProj = proj * cam.view; u.invViewProj = glm::inverse(u.viewProj); u.camPos = glm::vec4(cam.pos, fr.time);
   const bool reset = !S.historyOk || glm::distance(cam.pos, S.prevCam) > 4.f;
   u.prevViewProj = reset ? vpNJ : S.prevVP; u.viewProjNJ = vpNJ;
-  u.rt = glm::vec4((float)std::max(1, o.giRays), 0.012f, o.godRays * 0.9f, (float)S.ext.width); u.rt3 = glm::vec4(o.fogStart, o.fogEnd, o.underwater ? 1.f : 0.f, o.waterLevel); for (int i = 0; i < 8; i++) u.rip[i] = o.ripples[i]; u.origin = glm::vec4(o.worldOffset.x, 0, o.worldOffset.y, 0);
+  u.rt = glm::vec4((float)std::max(1, o.giRays), 0.012f, o.godRays * 0.9f, (float)S.ext.width); u.rt3 = glm::vec4(o.fogStart, o.fogEnd, o.underwater ? 1.f : 0.f, o.waterLevel); for (int i = 0; i < 8; i++) u.rip[i] = o.ripples[i]; u.origin = glm::vec4(o.worldOffset.x, o.lodFadeStart, o.worldOffset.y, o.lodFadeEnd);
   u.rt2 = glm::vec4((float)S.ext.height, reset ? 1.f : 0.f, jit.x, std::getenv("PREMIUM_VK_DEBUG") ? (float)std::atoi(std::getenv("PREMIUM_VK_DEBUG")) : 0.f);
   S.prevVP = vpNJ; S.prevCam = cam.pos; S.historyOk = rtPath;
   glm::vec3 sunD(0.45f, 0.85f, 0.3f), sunC(1); float sunI = 2.4f; for (auto& l : fr.lights) if (l.type == 0) { sunD = -glm::normalize(l.dir); sunC = l.color; sunI = l.intensity; break; }

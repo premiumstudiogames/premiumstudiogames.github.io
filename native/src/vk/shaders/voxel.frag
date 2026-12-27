@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_ray_query : enable
 #include "common.glsl"
+#include "lod_dither.glsl"
 layout(set = 0, binding = 1) uniform sampler2D uAtlas;
 #ifdef RT
 layout(set = 0, binding = 2) uniform accelerationStructureEXT uTlas;
@@ -47,6 +48,7 @@ float skyOpen(vec3 p, vec3 n){
 #endif
 }
 void main(){
+  if(lodHidden(vPos, vFlags)) discard;
   vec3 N = normalize(vNor); vec3 base = atlasColor(toLin(vCol.rgb * 2.0));
   float ao = mix(0.42, 1.0, vCol.a); vec3 an = abs(N); ao *= N.y > 0.5 ? 1.0 : N.y < -0.5 ? 0.55 : mix(0.72, 0.86, an.x / max(an.x + an.z, 1e-4));
   vec3 L = normalize(F.sunDir.xyz); float ndl = max(dot(N, L), 0.0); float sh = ndl > 0.0 ? sunShadow(vPos, N) : 0.0;

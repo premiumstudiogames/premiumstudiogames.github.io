@@ -411,11 +411,19 @@ static const char* VOX_FS_HEAD = R"(#version 330 core
 in vec3 vPos; in vec3 vNor; in vec4 vLight; in vec2 vUv; in vec4 vCol; flat in int vTile; flat in int vFlags; layout(location=0) out vec4 frag; layout(location=1) out vec4 oVel;
 in vec4 vCurC; in vec4 vPrevC; vec4 velOut(){ return vec4((vCurC.xy / vCurC.w - vPrevC.xy / vPrevC.w) * 0.5, 0.0, 1.0); }
 uniform sampler2D uAtlas; uniform int uTiles, uA2C; uniform float uTime, uMipScale; float gCover = 1.0;
+uniform vec4 uLodFade; uniform vec2 uWorldOff;   // where the render anchor is (wrapped): the turned tiles stay put   // the near blocks and the far view trade places between x and y metres from the eye (z, w)
+void lodDither(){ if(uLodFade.y <= 0.0) return; vec2 dd = abs(vPos.xz - uLodFade.zw); float d = max(dd.x, dd.y), k = smoothstep(uLodFade.x, uLodFade.y, d); if(k <= 0.0 && (vFlags & 64) == 0) return;
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy + vec2(5.588, 3.31) * floor(uTime * 60.0), vec2(0.06711056, 0.00583715))));
+  if((vFlags & 64) != 0 ? n >= k : n < k) discard; }
 vec3 toLin(vec3 c){ return mix(c/12.92, pow((c+0.055)/1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 atlasColor(vec3 base){
+  lodDither();
   if(uTiles > 0 && vTile != 65535){
     vec2 ts = vec2(textureSize(uAtlas, 0)); float tw = ts.x / float(uTiles); vec2 cell = vec2(tw) / ts;
     vec2 t = vec2(float(vTile % uTiles), float(vTile / uTiles)); vec2 f = fract(vUv); f.y = 1.0 - f.y;
+    if(vNor.y > 0.5 && (vTile == 0 || vTile == 2 || vTile == 4 || vTile == 10)){   // grass, dirt, sand and snow tops: each metre turned its own way
+      vec2 cw = floor(vPos.xz + uWorldOff + 0.001); uint h = uint(int(cw.x) * 73856093 ^ int(cw.y) * 19349663); h = (h ^ (h >> 13u)) * 1274126177u; int r = int((h >> 16u) & 3u);
+      f = r == 1 ? vec2(1.0 - f.y, f.x) : r == 2 ? 1.0 - f : r == 3 ? vec2(f.y, 1.0 - f.x) : f; }
     // the slope of the unwrapped UV picks the picture's size (no dark lines where a tile repeats), kept half a pixel inside the tile
     float ms = uMipScale > 0.0 ? uMipScale : 1.0; vec2 gx = dFdx(vUv) * cell * ms, gy = dFdy(vUv) * cell * ms; gx.y = -gx.y; gy.y = -gy.y; float lod = clamp(log2(max(max(length(gx), length(gy)) * ts.x, 1.0)), 0.0, 6.0); float hp = min(0.5 * exp2(ceil(lod)) / tw, 0.25); f = clamp(f, vec2(hp), vec2(1.0 - hp));
     vec4 tx = textureGrad(uAtlas, (t + f) * cell, gx, gy);
@@ -1242,7 +1250,7 @@ void Renderer::shadowPass(const Frame& f, const Camera& cam, bool& has) {
       drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); }
     glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
     if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", vp);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(vdepth_, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.eye.x, f.eye.z); glUniform2f(U(vdepth_, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
       for (auto& v : f.voxels) { if (!v.castShadow || !inBox(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } }
   }
   glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL); cascN_ = n; has = true;
@@ -1329,7 +1337,7 @@ void Renderer::localShadowPass(const Frame& f, const Camera& cam) {
       drawMesh(it, lodOf(it, cam.pos, cam.proj[1][1], quality)); }
     glUniform1i(U(depth_, "uInstN"), 0); glUniform1f(U(depth_, "uWind"), 0);
     if (!f.voxels.empty()) { glUseProgram(vdepth_); M4(vdepth_, "uVP", j.vp);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(vdepth_, "uAtlas"), 1); glUniform1i(U(vdepth_, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(vdepth_, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.eye.x, f.eye.z); glUniform2f(U(vdepth_, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(vdepth_, "uMipScale"), 1.f); glActiveTexture(GL_TEXTURE0);
       for (auto& v : f.voxels) { if (!v.castShadow || !inReach(v.mn, v.mx)) continue; M4(vdepth_, "uModel", glm::translate(glm::mat4(1), v.offset) * v.model); glBindVertexArray(v.vao); glDrawElements(GL_TRIANGLES, v.count, GL_UNSIGNED_INT, nullptr); } } }
   glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL);
 }
@@ -1597,7 +1605,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
         M4(p, "uPrevDelta", q != P.prevM.end() && !cut ? q->second * glm::inverse(cm) : glm::mat4(1)); P.curM[mk] = cm; }
       M4(p, "uModel", v.model); M4(p, "uNrmM", glm::mat4(glm::transpose(glm::inverse(glm::mat3(v.model))))); V3(p, "uTint", v.tint); };
     auto voxCommon = [&](unsigned p, int water) { common(p); glUniform1f(U(p, "uTime"), f.time); glUniform1i(U(p, "uWater"), water); glUniform1i(U(p, "uA2C"), P.samples ? 1 : 0);
-      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(p, "uAtlas"), 1); glUniform1i(U(p, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform1f(U(p, "uMipScale"), mipScale); glActiveTexture(GL_TEXTURE0); };
+      glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, f.voxelAtlas); glUniform1i(U(p, "uAtlas"), 1); glUniform1i(U(p, "uTiles"), f.voxelAtlas ? f.voxelTiles : 0); glUniform4f(U(p, "uLodFade"), f.world.lodFadeStart, f.world.lodFadeEnd, f.eye.x, f.eye.z); glUniform2f(U(p, "uWorldOff"), f.world.worldOffX, f.world.worldOffZ); glUniform1f(U(p, "uMipScale"), mipScale); glActiveTexture(GL_TEXTURE0); };
     unsigned p = lit_;
     bool occOn = quality.occlusion && !capturing_ && f.viewMode != VM_Wire; std::vector<std::pair<const DrawItem*, uint64_t>> tests;
     bool vxNow = false; glm::vec3 vxWriteMin(0);   // filling the voxel scene (ray traced light): every solid thing drawn into it, from 3 sides

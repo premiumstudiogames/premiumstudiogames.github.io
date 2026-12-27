@@ -404,9 +404,9 @@ int main(int argc, char** argv) {
     if (!drive.empty()) dt = 1.0 / 60; dt = std::min(dt, 0.05); menuT += (float)dt;
     Chunks* CW = gameW ? gameW.get() : menuW.get();
     // the view: chunks block by block up to 16 (the menu: 6), the far land past them to the chosen distance (up to 100 chunks)
-    static const int detailCap = std::getenv("BLOCKI_DETAIL") ? std::atoi(std::getenv("BLOCKI_DETAIL")) : 16;   // tests: fewer block chunks
+    static const int detailCap = std::getenv("BLOCKI_DETAIL") ? std::atoi(std::getenv("BLOCKI_DETAIL")) : 12;   // tests: fewer block chunks
     const int detailR = std::min(set.viewR, gameW ? detailCap : 6);
-    if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, atlasPx, atlasW, atlasH, CW == gameW.get() ? (savePath.empty() ? std::string() : savePath + ".lod") : (drive.empty() ? prefDir + "menu.lod" : std::string())); farOwner = CW; }
+    if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, atlasPx, atlasW, atlasH, CW == gameW.get() ? (savePath.empty() ? std::string() : savePath + ".lod") : (drive.empty() ? prefDir + "menu.lod" : std::string()), cutout); farOwner = CW; }
     if (gameW) {
       gameW->update(glm::dvec3(P.x, P.y, P.z), detailR);
       if (!spawned) { if (havePos) { if (gameW->ready(glm::dvec3(P.x, 0, P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
@@ -475,6 +475,9 @@ int main(int argc, char** argv) {
     if (set.cinematic) { auto& pp = F.world.post; pp.bloom = 1.3f; pp.vignette = 0.22f; pp.sunShafts = set.preset >= 1 ? 0.8f : 0.f; pp.saturation = 1.08f; pp.contrast = 1.05f; pp.tonemapper = 0; }
     // the view's end hides in the fog (it moves out with the view distance): the last blocks never show the empty space past them
     { const float edge = (float)set.viewR * 16.f; F.world.fogEdgeStart = edge * 0.55f; F.world.fogEdgeEnd = edge * 0.93f; }
+    // the near blocks hand over to the far view within one ring of chunks, by a fine dither (TAA blends it): no line where the detail changes
+    { const int dR = std::min(set.viewR, gameW ? detailCap : 6); F.world.lodFadeStart = (dR - 1) * 16.f + 2.f; F.world.lodFadeEnd = dR * 16.f - 2.f;
+      F.world.worldOffX = (float)std::fmod(g_anchor.x, 8192.0); F.world.worldOffZ = (float)std::fmod(g_anchor.z, 8192.0); }
     // the water: under it (its murk), and rings where the player moves at its surface (a big splash when jumping in)
     const bool underwaterNow = W && isWaterW(eyeW.x, eyeW.y, eyeW.z);
     if (underwaterNow && !g_vulkan) { F.world.sky = F.world.fogColor = glm::vec3(0.08f, 0.32f, 0.40f); F.world.fogDensity = 0.12f; }
@@ -489,7 +492,7 @@ int main(int argc, char** argv) {
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
       if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
-        vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) { vo.ripples[i] = ripples[i]; vo.ripples[i].x = (float)(ripplesW[i].x - g_anchor.x); vo.ripples[i].y = (float)(ripplesW[i].y - g_anchor.z); }   /* relative to the anchor */ vo.worldOffset = glm::vec2((float)std::fmod(g_anchor.x, 8192.0), (float)std::fmod(g_anchor.z, 8192.0)); pge::vkr::drawWorld(F, Cm, vo); } }
+        vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) { vo.ripples[i] = ripples[i]; vo.ripples[i].x = (float)(ripplesW[i].x - g_anchor.x); vo.ripples[i].y = (float)(ripplesW[i].y - g_anchor.z); }   /* relative to the anchor */ vo.worldOffset = glm::vec2(F.world.worldOffX, F.world.worldOffZ); vo.lodFadeStart = F.world.lodFadeStart; vo.lodFadeEnd = F.world.lodFadeEnd; pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
     else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
