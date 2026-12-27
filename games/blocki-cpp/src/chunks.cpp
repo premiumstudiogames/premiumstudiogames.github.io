@@ -86,12 +86,20 @@ void Chunks::post(std::function<void(World&)> job) { pending_++; { std::lock_gua
 
 Chunk* Chunks::chunkAt(int x, int z) { return get((int)std::floor(x / (double)CS), (int)std::floor(z / (double)CS)); }
 const Chunk* Chunks::chunkAt(int x, int z) const { return get((int)std::floor(x / (double)CS), (int)std::floor(z / (double)CS)); }
+void Chunk::lzFill(const Block& b, uint32_t id) {
+  if (lz.empty()) { if (!id) return; lz.assign((size_t)CS * CS, {}); }
+  for (int z = b.z; z < b.z + b.s; z++) for (int x = b.x; x < b.x + b.s; x++) { if (x < x0 || z < z0 || x >= x0 + CS || z >= z0 + CS) continue; auto& col = lz[(x - x0) + CS * (z - z0)];
+    if (id) col.push_back({(int16_t)b.y, (int16_t)(b.y + b.sy), id});
+    else col.erase(std::remove_if(col.begin(), col.end(), [&](const LzRun& r) { return r.y0 == b.y && r.y1 == b.y + b.sy; }), col.end()); }
+}
 int Chunks::getId(int x, int y, int z) const {
-  if (y < 0 || y >= HC) return 0; const Chunk* c = chunkAt(x, z); if (!c || !c->gen) return -1;
+  if (y < 0 || y >= HC) { const Chunk* c = chunkAt(x, z); if (!c || !c->gen) return -1; return (int)c->lzAt(x, y, z); }
+  const Chunk* c = chunkAt(x, z); if (!c || !c->gen) return -1;
   return c->g[(x - c->x0) + CS * ((z - c->z0) + CS * y)];
 }
 const Block* Chunks::blockAt(int x, int y, int z) const {
-  if (y < 0 || y >= HC) return nullptr; const Chunk* c = chunkAt(x, z); if (!c || !c->gen) return nullptr;
+  if (y < 0 || y >= HC) { const Chunk* c = chunkAt(x, z); if (!c || !c->gen) return nullptr; const uint32_t id = c->lzAt(x, y, z); return id && c->b[id].m ? &c->b[id] : nullptr; }
+  const Chunk* c = chunkAt(x, z); if (!c || !c->gen) return nullptr;
   const int id = c->g[(x - c->x0) + CS * ((z - c->z0) + CS * y)]; return id ? &c->b[id] : nullptr;
 }
 int Chunks::cGet(int x, int y, int z) const {
@@ -99,7 +107,7 @@ int Chunks::cGet(int x, int y, int z) const {
   return c->gc[((x - c->x0) / 5) + CBW * (((z - c->z0) / 5) + CBW * ((y - CY_MIN) / 5))];
 }
 bool Chunks::solidCell(int x, int y, int z) const {
-  if (y < 0 || y >= HC) return cGet(x, y, z) != 0;
+  if (y < 0 || y >= HC) { if (const Block* b = blockAt(x, y, z)) return b->k != 1; return cGet(x, y, z) != 0; }
   const Chunk* c = chunkAt(x, z); if (!c || !c->gen) return true;
   const int v = c->g[(x - c->x0) + CS * ((z - c->z0) + CS * y)]; if (!v) return false;
   const Block& b = c->b[v]; if (b.k == 1) return false;
@@ -116,11 +124,14 @@ bool Chunks::waterAt(int x, int y, int z) const {
 
 void Chunks::applyGen(Chunk& c, GenChunk&& g) {
   c.g = std::move(g.g); c.sol = std::move(g.sol); c.gc = std::move(g.gc); c.ctop = std::move(g.ctop); c.cav = std::move(g.cav);
-  c.b.assign(1, Block{});
+  c.b.assign(1, Block{}); c.lz.clear();
   for (size_t i = 0; i + 8 <= g.rec.size(); i += 8) {
     const int m = g.rec[i + 4]; const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0;
     c.b.push_back(Block{g.rec[i], g.rec[i + 1], g.rec[i + 2], g.rec[i + 3], g.rec[i + 6], m, k, g.rec[i + 7], g.rec[i + 5] == 1});
   }
+  for (size_t i = 0; i + 5 <= g.skin.size(); i += 5) {   // the skin (mountains' outsides, caves' walls): loose 20 cm .. 1 m pieces
+    const int m = g.skin[i + 4]; const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0;
+    const Block nb{g.skin[i], g.skin[i + 1], g.skin[i + 2], g.skin[i + 3], g.skin[i + 3], m, k, 0, false}; c.b.push_back(nb); c.lzFill(nb, (uint32_t)(c.b.size() - 1)); }
   // water: every empty (or plant) cell under sea level, except caves inside the band (wInitChunk)
   c.w.assign((size_t)CS * CS * WL, 0);
   for (int i = 0; i < CS * CS * WL; i++) {
@@ -177,13 +188,26 @@ void Chunks::requestMesh(Chunk& c) {
     for (int y = 0; y < HC; y++) { uint8_t v = 1; if (n && n->gen) { const size_t ci = (x - n->x0) + CS * (z - n->z0) + CS * CS * y; v = n->sol[ci];
         if (v) { const uint16_t id = n->g[(x - n->x0) + CS * ((z - n->z0) + CS * y)]; if (id && id < n->b.size() && n->b[id].hid) v = 0; } }   // a block being broken: its neighbours show their faces
       Pv[px + MW * (pz + MW * (y + 1))] = v; }
-    Pv[px + MW * pz] = cGet(x, -1, z) != 0 ? 1 : 0; Pv[px + MW * (pz + MW * (HC + 1))] = cGet(x, HC, z) != 0 ? 1 : 0;
+    Pv[px + MW * pz] = solidCell(x, -1, z) ? 1 : 0; Pv[px + MW * (pz + MW * (HC + 1))] = solidCell(x, HC, z) ? 1 : 0;   // just under and over the band (1 m cells or loose pieces)
   }
+  // outside the band (the chunk has loose pieces): what is solid around them — the loose pieces' runs and the 1 m cells, with a border from the neighbours
+  struct OutSnap { std::vector<std::vector<Chunk::LzRun>> cols; std::vector<uint8_t> coarse; };
+  std::shared_ptr<OutSnap> out;
+  if (!c.lz.empty()) { out = std::make_shared<OutSnap>(); out->cols.resize((size_t)MW * MW); const int CW2 = CBW + 2; out->coarse.assign((size_t)CW2 * CW2 * NCY, 1);
+    for (int pz = 0; pz < MW; pz++) for (int px = 0; px < MW; px++) { const int x = c.x0 - 1 + px, z = c.z0 - 1 + pz; const Chunk* n = chunkAt(x, z); if (!n || !n->gen || n->lz.empty()) continue;
+      for (const Chunk::LzRun& r : n->lz[(x - n->x0) + CS * (z - n->z0)]) if (r.id < n->b.size() && n->b[r.id].m && n->b[r.id].k != 1 && !n->b[r.id].hid) out->cols[px + MW * pz].push_back(r); }
+    for (int CZ = -1; CZ <= CBW; CZ++) for (int CX = -1; CX <= CBW; CX++) { const int x = c.x0 + CX * 5, z = c.z0 + CZ * 5; const Chunk* n = chunkAt(x, z); if (!n || !n->gen) continue;
+      const int LX = (x - n->x0) / 5, LZ = (z - n->z0) / 5; for (int Y = 0; Y < NCY; Y++) out->coarse[(CX + 1) + CW2 * ((CZ + 1) + CW2 * Y)] = n->gc[LX + CBW * (LZ + CBW * Y)] ? 1 : 0; } }
   // water (needs the neighbours' water and blocks): on this thread, it is quick
   auto water = std::make_shared<CpuPart>(); buildWater(c, *water);
   const int cx = c.cx, cz = c.cz, x0 = c.x0, z0 = c.z0, asked = c.meshAsked;
-  post([this, list, P, water, cx, cz, x0, z0, asked](World& w) {
-    auto getc = [&](int x, int y, int z) { const int px = x - x0 + 1, pz = z - z0 + 1; if (px < 0 || pz < 0 || px >= MW || pz >= MW || y < -1 || y > HC) return -1; return (*P)[px + MW * (pz + MW * (y + 1))] ? -1 : 0; };
+  post([this, list, P, out, water, cx, cz, x0, z0, asked](World& w) {
+    auto getc = [&](int x, int y, int z) { const int px = x - x0 + 1, pz = z - z0 + 1; if (px < 0 || pz < 0 || px >= MW || pz >= MW) return -1;
+      if (y >= -1 && y <= HC) return (*P)[px + MW * (pz + MW * (y + 1))] ? -1 : 0;
+      if (!out) return -1;   // outside the band: loose pieces, then 1 m cells
+      for (const Chunk::LzRun& r : out->cols[px + MW * pz]) if (y >= r.y0 && y < r.y1) return -1;
+      if (y < CY_MIN) return 0; if (y >= CY_MAX) return 0; const int CX = (int)std::floor((x - x0) / 5.0) + 1, CZ = (int)std::floor((z - z0) / 5.0) + 1, CW2 = CBW + 2;
+      return out->coarse[CX + CW2 * (CZ + CW2 * ((y - CY_MIN) / 5))] ? -1 : 0; };
     GeoArrays A = buildGeoArrays(*list, getc, w); auto cp = std::make_shared<CpuPart>(); toVerts(A, cutout_, *cp, glm::dvec3(x0 * C, 0, z0 * C));
     std::lock_guard<std::mutex> l(dm_);
     done_.push_back([this, cp, water, cx, cz, asked] { pending_--; Chunk* c = get(cx, cz); if (!c) return; c->meshBusy = false; uploadPart(c->solid, *cp, false, glm::dvec3(c->x0 * C, 0, c->z0 * C)); uploadPart(c->water, *water, false, glm::dvec3(c->x0 * C, 0, c->z0 * C)); (void)asked; });
@@ -212,7 +236,7 @@ void Chunks::requestCmesh(Chunk& c) {
   auto gc = std::make_shared<std::vector<uint16_t>>(c.gc); auto top = std::make_shared<std::vector<float>>(c.ctop);
   const int cx = c.cx, cz = c.cz, x0 = c.x0, z0 = c.z0;
   post([this, Q, gc, top, cx, cz, x0, z0](World& w) {
-    auto S = [&](int X, int Y, int Z) -> int { if (Y < 0) return 1; if (Y >= NCY) return 0; if (X < -1 || Z < -1 || X > CBW || Z > CBW) return 1; return (*Q)[(X + 1) + MW2 * ((Z + 1) + MW2 * Y)]; };
+    auto S = [&](int X, int Y, int Z) -> int { if (Y < 0) return 0;   /* the world's floor has a face: closed from below */ if (Y >= NCY) return 0; if (X < -1 || Z < -1 || X > CBW || Z > CBW) return 1; return (*Q)[(X + 1) + MW2 * ((Z + 1) + MW2 * Y)]; };
     CoarseOut co = buildCoarseArrays(S, w, x0, z0, *gc, *top);
     auto U = std::make_shared<CpuPart>(), L = std::make_shared<CpuPart>(); const glm::dvec3 org(x0 * C, 0, z0 * C); if (co.hasU) toVerts(co.U, cutout_, *U, org); if (co.hasL) toVerts(co.L, cutout_, *L, org);
     std::lock_guard<std::mutex> l(dm_);
@@ -238,7 +262,7 @@ void Chunks::update(const glm::dvec3& focus, int viewR) {
     auto [cx, cz] = p; Chunk* c = get(cx, cz);
     if (!c) {
       auto nc = std::make_unique<Chunk>(); nc->cx = cx; nc->cz = cz; nc->x0 = cx * CS; nc->z0 = cz * CS; map_[key(cx, cz)] = std::move(nc);
-      post([this, cx, cz](World& w) { auto g = std::make_shared<GenChunk>(w.gen(cx, cz)); std::lock_guard<std::mutex> l(dm_);
+      post([this, cx, cz](World& w) { auto g = std::make_shared<GenChunk>(w.gen(cx, cz)); makeSkin(w, *g); std::lock_guard<std::mutex> l(dm_);
         done_.push_back([this, g, cx, cz] { pending_--; if (Chunk* c = get(cx, cz)) applyGen(*c, std::move(*g)); }); });
       asked++; continue;
     }
@@ -263,7 +287,7 @@ void Chunks::draw(pge::Frame& f, const pge::Camera& cam) const {
     return false; };
   for (auto& [k, cp] : map_) {
     const Chunk& c = *cp;
-    for (const GpuPart* gp : {&c.solid, &c.cU}) {   // the coarse part under the band (cL) is not drawn: no sheet shows under the world
+    for (const GpuPart* gp : {&c.solid, &c.cU, &c.cL}) {   // the band, the 1 m ground above it and under it: the world is solid all the way down
       if (!gp->vao || !gp->count) continue; const glm::vec3 o(gp->at - g_anchor), mn = gp->mn + o, mx = gp->mx + o; const bool out = outside(mn, mx);
       if (out && glm::length(glm::vec2(glm::max(mn.x - cam.pos.x, glm::max(0.f, cam.pos.x - mx.x)), glm::max(mn.z - cam.pos.z, glm::max(0.f, cam.pos.z - mx.z)))) > 70.f) continue;
       drawPart(f, *gp, !out); }
@@ -277,6 +301,9 @@ bool Chunks::breakAt(int x, int y, int z) {
   auto bump = [&](int bx0, int bz0, int bx1, int bz1, bool coarse) {
     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { Chunk* n = get(c->cx + dx, c->cz + dz); if (!n || !n->gen) continue;
       if (n->x0 > bx1 + 1 || n->x0 + CS < bx0 - 1 || n->z0 > bz1 + 1 || n->z0 + CS < bz0 - 1) continue; if (coarse) n->cmeshV++; else { n->meshV++; n->cmeshV++; } } };
+  if ((y < 0 || y >= HC) && c->lzAt(x, y, z)) {   // a loose piece (the skin, or built outside the band)
+    const uint32_t id = c->lzAt(x, y, z); Block& b = c->b[id]; if (b.m == BEDROCK) return false; c->lzFill(b, 0);
+    const int bx = b.x, bz = b.z, bs = b.s; b.m = 0; bump(bx, bz, bx + bs - 1, bz + bs - 1, false); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true; }
   if (y < 0 || y >= HC) {
     const int ci = ((x - c->x0) / 5) + CBW * (((z - c->z0) / 5) + CBW * ((y - CY_MIN) / 5)); if (y < CY_MIN || y >= CY_MAX || !c->gc[ci] || c->gc[ci] == BEDROCK) return false;
     c->gc[ci] = 0; const int X = x - ((x - c->x0) % 5), Z = z - ((z - c->z0) % 5); bump(X, Z, X + 4, Z + 4, true); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true;
@@ -296,13 +323,24 @@ bool Chunks::breakAt(int x, int y, int z) {
 }
 bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
   if (sy <= 0) sy = s;
-  if (y < 0 || y + sy > HC) return false; Chunk* c = chunkAt(x, z); if (!c || !c->gen) return false;
+  Chunk* c = chunkAt(x, z); if (!c || !c->gen) return false;
   if (x < c->x0 || z < c->z0 || x + s > c->x0 + CS || z + s > c->z0 + CS) return false;
+  if (y + sy <= 0 || y >= HC) {   // outside the band: a loose piece of its real size (where nothing is: no piece, no 1 m cell)
+    if (y < CY_MIN || y + sy > CY_MAX) return false;
+    for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { if (c->lzAt(xx, yy, zz)) { const Block& o = c->b[c->lzAt(xx, yy, zz)]; if (o.k != 1) return false; } if (cGet(xx, yy, zz) > 0) return false; }
+    const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0; const Block nb{x, y, z, s, sy, m, k, r, false};
+    uint32_t id = 0; for (size_t i = 65536; i < c->b.size(); i++) if (!c->b[i].m) { id = (uint32_t)i; break; }
+    if (!id) { c->b.push_back(nb); id = (uint32_t)(c->b.size() - 1); } else c->b[id] = nb;
+    c->lzFill(nb, id);
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) { n->meshV++; n->cmeshV++; }
+    logEdit(*c, {1, x, y, z, s, m, sy, r}); modelsV_++; return true; }
+  if (y < 0 || y + sy > HC) return false;
   for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k != 1) return false; }
   // grass and flowers in the way give way
   for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k == 1) { const bool rp = replaying_; replaying_ = true; breakAt(xx, yy, zz); replaying_ = rp; } }
-  const int lid = (int)c->b.size(); if (lid > 65535) return false; const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0;
-  c->b.push_back(Block{x, y, z, s, sy, m, k, r, false});
+  int lid = (int)c->b.size(); if (lid > 65535) { lid = 0; for (int i = 1; i < 65536; i++) if (!c->b[i].m) { lid = i; break; } if (!lid) return false; }   // the band's grid holds 16-bit ids: reuse a freed one
+  const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0;
+  if (lid == (int)c->b.size()) c->b.push_back(Block{x, y, z, s, sy, m, k, r, false}); else c->b[lid] = Block{x, y, z, s, sy, m, k, r, false};
   const uint8_t sv = (k == 0 && m != 6 && m != 27 && !MATS[m].tr) ? 1 : 0;
   for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = (uint16_t)lid; c->sol[i] = sv; if (yy < WL) c->w[i] = 0; }
   for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) { n->meshV++; if (!dx && !dz) n->cmeshV++; }

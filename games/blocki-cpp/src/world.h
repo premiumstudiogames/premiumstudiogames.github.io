@@ -59,6 +59,9 @@ struct GenChunk {
   std::vector<float> ctop;     // the ground's height per 1 m column (CBW*CBW)
   std::vector<uint8_t> cav;    // caves inside the band per 1 m cell (empty = none)
   int nblocks = 0;
+  // the skin (skin.cpp): fine pieces (x, y, z, s, m in 20 cm cells) over the 1 m cells outside the band — mountains' outsides and caves' walls —
+  // and the 1 m cells they take the place of (indices into gc)
+  std::vector<int32_t> skin; std::vector<int> skinClr;
 };
 
 class World {
@@ -72,7 +75,8 @@ class World {
   double terrainH(int x, int z);
   int biomeAt(double mx, double mz);
   const Clim& climate(double mx, double mz);
-  const double* biomeTint(int x, int z);
+  const double* biomeTint(int x, int z);   // grass/leaf colour: smooth blend of the biomes around (7x7 m), interpolated between metres
+  static inline bool refTint = false;     // tests: the original's 8x8 cached colour
   bool caveAir(double mx, double my, double mz, double surf);
   int caveBiome(double mx, double my, double mz, double surf);
   double mountainM(double mx, double mz);
@@ -84,12 +88,13 @@ class World {
   bool isEarth() const { return c_.genv == 3 || c_.genv == 4; }
   bool isEvent() const { return c_.genv == 4; }
   bool deepOn() const { return c_.genv == 5; }
-  void trimCaches(size_t maxEntries) { if (clim_.size() > maxEntries) clim_.clear(); if (bt_.size() > maxEntries) bt_.clear(); }   // the far view's generator: memory stays bounded
+  void trimCaches(size_t maxEntries) { if (clim_.size() > maxEntries) clim_.clear(); if (bt_.size() > maxEntries) bt_.clear(); if (bm_.size() > maxEntries) bm_.clear(); }   // the far view's generator: memory stays bounded
 
  private:
   WorldCfg c_;
   std::unordered_map<int64_t, Clim> clim_;
-  std::unordered_map<int64_t, std::array<double, 3>> bt_;
+  std::unordered_map<int64_t, std::array<double, 3>> bt_, bm_;
+  const double* metreTint(int X, int Z);
   Portal portal_; bool portalDone_ = false;
   int32_t sd(int k) const { return (int32_t)((uint32_t)c_.seed + (uint32_t)k); }
   int zcCells(double gx, double gz);
@@ -110,5 +115,6 @@ class World {
 // JS helpers
 inline double jsround(double x) { double r = std::floor(x); return (x - r >= 0.5) ? r + 1 : r; }
 double jshypot(double a, double b);  // V8's Math.hypot (same last bit)
+void makeSkin(World& w, GenChunk& g);   // skin.cpp: the 20 cm skin over the 1 m cells outside the band (mountains, caves)
 
 }  // namespace blocki

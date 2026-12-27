@@ -160,7 +160,9 @@ GeoArrays buildGeoArrays(const std::vector<MeshBlock>& list, const std::function
             const double* tc = (tile == 0 || tile == 1 || tile == 13 || tile == 14) ? w.biomeTint(o[0], o[2]) : tavg(tile); push3(col, tc[0], tc[1], tc[2]); tl.push_back((float)tile);
             const double bz = M.own ? -1 : s;
             if (a == 0) push3(bu, (double)(wv[2] - o[2]) / s, (double)(wv[1] - o[1]) / s, bz); else if (a == 2) push3(bu, (double)(wv[0] - o[0]) / s, (double)(wv[1] - o[1]) / s, bz);
-            else push3(bu, (double)(wv[0] - o[0]) / s, (double)(wv[2] - o[2]) / s, bz);
+            else { double bu0 = (double)(wv[0] - o[0]) / s, bu1 = (double)(wv[2] - o[2]) / s;
+              if (M.own && (tile == 175 || tile == 177 || tile == 179 || tile == 181 || tile == 29 || tile == 30)) for (int k = 0; k < (b.r & 3); k++) { const double t0 = bu0; bu0 = 1 - bu1; bu1 = t0; }   // road markings turn with the block
+              push3(bu, bu0, bu1, bz); }
             const int iu = c[0] == u0 ? u0 : u1 - 1, ou = c[0] == u0 ? u0 - 1 : u1, iv = c[1] == v0 ? v0 : v1 - 1, ov = c[1] == v0 ? v0 - 1 : v1;
             const int s1 = g2(ou, iv), s2 = g2(iu, ov), cc = g2(ou, ov); const int val = (s1 && s2) ? 0 : 3 - (s1 + s2 + cc); av[ci] = val; ao.push_back((float)val);
           }

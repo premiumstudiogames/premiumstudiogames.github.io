@@ -14,14 +14,14 @@ void main(){
   vec3 base = toLin(vCol.rgb * 2.0); vec3 N = Ng; vec4 mat = vec4(0.8, 0.0, 1.0, 0.0);
   int tiles = int(F.horizon.w);
   if(tiles > 0 && vTile != 65535u){
-    vec2 tuv = turnedUv(vUv, vPos, Ng, vTile); vec3 uvw = vec3(tuv.x, 1.0 - tuv.y, float(vTile));
+    uint rt = turnOf(vPos, Ng, vTile); vec2 tuv = turnUv(vUv, rt); vec3 uvw = vec3(tuv.x, 1.0 - tuv.y, float(vTile));
     vec2 gdx = dFdx(vUv), gdy = dFdy(vUv); gdx.y = -gdx.y; gdy.y = -gdy.y;   // the unturned slope: no seam where a turned metre starts
     vec4 tx = textureGrad(uAlbA, uvw, gdx, gdy);
     if((vFlags & 16u) != 0u){ float lod = textureQueryLod(uAlbA, uvw.xy).y; if(textureLod(uAlbA, uvw, min(lod, 1.0)).a < 0.5) discard; }   // cut-outs keep their shape far away
     if((vFlags & 32u) != 0u){ vec3 tint = vCol.rgb * 2.5; float gm = smoothstep(0.02, 0.1, tx.g - max(tx.r, tx.b)); tx.rgb = mix(tx.rgb, clamp(tx.rgb * tint, 0.0, 1.0), gm); base = vec3(1.0); }
     base *= toLin(tx.rgb);
     // the relief: the normal map turned onto this face (its frame from how the picture lies on it)
-    vec3 nm = textureGrad(uNormA, uvw, gdx, gdy).xyz * 2.0 - 1.0; nm.y = -nm.y;
+    vec3 nm = textureGrad(uNormA, uvw, gdx, gdy).xyz * 2.0 - 1.0; nm.y = -nm.y; nm.xy = turnBack(nm.xy, rt);
     vec3 dp1 = dFdx(vPos), dp2 = dFdy(vPos); vec2 du1 = dFdx(vUv), du2 = dFdy(vUv);
     vec3 p2 = cross(dp2, Ng), p1 = cross(Ng, dp1); vec3 T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y;
     float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));

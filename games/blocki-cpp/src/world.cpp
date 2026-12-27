@@ -282,7 +282,21 @@ int World::biomeAt(double mx, double mz) {
   if (t < 0.36) return B_snow; if (t > 0.6 && h < 0.44) return B_desert; if (t > 0.56 && h < 0.56) return B_savanna;
   if (h > 0.62) return t > 0.52 ? B_jungle : B_forest; return B_plains;
 }
+const double* World::metreTint(int X, int Z) {
+  const int64_t k = (int64_t)X * 4000003 + Z; auto it = bm_.find(k); if (it != bm_.end()) return it->second.data();
+  double a[3] = {0, 0, 0}; int n = 0;   // like Minecraft's biome blend: a 7x7 box of metres
+  for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++) { const int b = biomeAt(X + dx + .5, Z + dz + .5); const double* t = btint(b); a[0] += t[0]; a[1] += t[1]; a[2] += t[2]; n++; }
+  if (bm_.size() > 200000) bm_.clear();
+  return bm_.emplace(k, std::array<double, 3>{a[0] / n, a[1] / n, a[2] / n}).first->second.data();
+}
 const double* World::biomeTint(int x, int z) {
+  if (!refTint && c_.biov >= 2 && c_.genv == 5) {   // smooth: bilinear between the metres' colours, so neighbouring blocks differ softly
+    thread_local std::array<double, 3> ring[8]; thread_local int ri = 0; std::array<double, 3>& o = ring[ri = (ri + 1) & 7];
+    const double fx = x * C - 0.5, fz = z * C - 0.5; const int X = (int)std::floor(fx), Z = (int)std::floor(fz); const double u = fx - X, v = fz - Z;
+    const double *a = metreTint(X, Z), *b = metreTint(X + 1, Z), *c = metreTint(X, Z + 1), *d = metreTint(X + 1, Z + 1);
+    for (int i = 0; i < 3; i++) o[i] = (a[i] * (1 - u) + b[i] * u) * (1 - v) + (c[i] * (1 - u) + d[i] * u) * v;
+    return o.data();
+  }
   // the original caches by (x>>3)*100000+(z>>3): the first column asked in each 8x8 sets the colour (kept as is)
   const int64_t k = (int64_t)(x >> 3) * 100000 + (z >> 3);
   auto it = bt_.find(k); if (it != bt_.end()) return it->second.data();
