@@ -133,6 +133,7 @@ uint64_t loadIcons(const std::string& file, bool smooth = false) {   // the orig
 // ---------------------------------------------------------------- the save: the world's settings, the player, what you carry, chests, furnaces and every block you broke or built
 std::string savePath; WorldInfo curInfo;
 std::unique_ptr<WorldMap> g_map;   // the world map (M)
+bool g_hideHud = false;
 bool saveGame(const WorldCfg& cfg, Play& play) {
   if (savePath.empty()) return false;
   curInfo.played = (int64_t)std::time(nullptr); if (!curInfo.created) curInfo.created = curInfo.played;
@@ -409,6 +410,8 @@ int main(int argc, char** argv) {
         if (!play) continue;
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
         if (!std::strcmp(op, "pos")) { std::sscanf(arg.c_str(), "%lf %lf %lf", &P.x, &P.y, &P.z); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; continue; }
+        if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }   // tests / store pictures: no hand row, no minimap
+        if (!std::strcmp(op, "move")) { double dx = 0, dy = 0, dz = 0; std::sscanf(arg.c_str(), "%lf %lf %lf", &dx, &dy, &dz); P.x += dx; P.y += dy; P.z += dz; P.smoothY = P.y; continue; }   // tests: move by
         if (!std::strcmp(op, "findmount")) {   // tests: go above the highest ground within 400 m
           double best = -1e9, bx = P.x, bz = P.z; for (int dz = -400; dz <= 400; dz += 8) for (int dx = -400; dx <= 400; dx += 8) { const double h = W->world().terrainH((int)std::floor((P.x + dx) / C), (int)std::floor((P.z + dz) / C)); if (h > best) { best = h; bx = P.x + dx; bz = P.z + dz; } }
           std::printf("findmount %.1f at %.1f %.1f\n", best, bx, bz); std::fflush(stdout); P.x = bx; P.z = bz; P.y = best + 8; P.smoothY = P.y; continue; }
@@ -568,13 +571,13 @@ int main(int argc, char** argv) {
       else if (state == ST_GAME && play) {
         { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
         const float K = std::max(1.f, std::min(io.DisplaySize.y / 900.f, io.DisplaySize.x / 1600.f)), y0 = io.DisplaySize.y - 72 * K;
-        if (!play->station && !(g_map && g_map->open)) ui.hud(*play, dl, io.DisplaySize);
+        if (!play->station && !(g_map && g_map->open) && !g_hideHud) ui.hud(*play, dl, io.DisplaySize);
         static const char* SZ[5] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play->sizeI], play->mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
         if (!play->station && locked) dl->AddText(bodyFont(), 15 * K, {cx - 230 * K, y0 - 24 * K}, IM_COL32(255, 255, 255, 220), sb);
         const float pr = play->mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16 * K, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3 * K); }
         if (play->toastT > 0) { const std::string v = pge::visualText(play->toast); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 12 * K, y0 - 66 * K}, {cx + ts.x / 2 + 12 * K, y0 - 34 * K}, IM_COL32(0, 0, 0, 160), 6 * K); dl->AddText(bf, 16 * K, {cx - ts.x / 2, y0 - 62 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
         if (play->station) { ui.screen(*play, dl, io.DisplaySize); if (ui.closeAsked) { ui.closeAsked = false; play->closeStation(); openUI(false); } }
-        if (g_map && !g_map->open && !play->station && gameW) {
+        if (g_map && !g_map->open && !play->station && gameW && !g_hideHud) {
           if (set.mapBeams) for (auto& w : g_map->wps) if (w.on) {   // waypoints' beams in the world, with their name and how far
             const glm::mat4 vp = Cm.proj * Cm.view; auto proj = [&](double y, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(w.x - g_anchor.x), (float)(y - g_anchor.y), (float)(w.z - g_anchor.z), 1); if (q.w < .05f) return false; o = {(q.x / q.w * .5f + .5f) * io.DisplaySize.x, (1 - (q.y / q.w * .5f + .5f)) * io.DisplaySize.y}; return true; };
             ImVec2 a, b; const double base = std::max(w.y - 2, 0.0); if (!proj(base, a) || !proj(base + 160, b)) continue; const ImU32 c = (w.col & 0x00ffffff) | 0x99000000u;

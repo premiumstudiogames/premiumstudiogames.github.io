@@ -23,9 +23,12 @@ export const GAMES = [
    editions:[{id:"std",name:"BLOCK I · Premium Engine 1",price:0,d:"مجانية"}]},
   // BLOCK I rewritten in C++ on Premium Engine (a test build while it is made to match the original)
   {id:"blocki-cpp", title:"BLOCK I C++ (تجريبي)", en:"BLOCK I C++ TEST", ar:false, pcOnly:true, sub:"نسخة تجريبية · مكتوبة بـ C++ على Premium Engine",
-   tagline:"BLOCK I مكتوبة من جديد بلغة C++ على محرك Premium Engine.",
-   about:["نفس عالم BLOCK I بالضبط (نفس البذرة تعطي نفس العالم)، منقول للغة C++ ويرسمه محرك الرسم الجديد.", "نسخة تجريبية: لسا ناقصها أشياء، وتتحدّث تلقائيًا من التطبيق."],
-   feat:["مكتوبة بـ C++","نفس عالم الأصلية بايت ببايت","إضاءة ومستويات جرافيكس Premium Engine"],
+   tagline:"BLOCK I مكتوبة من جديد بلغة C++ على محرك Premium Engine: عالم بحجم الأرض، تتبع أشعة، وخريطة كروية.",
+   about:["نفس عالم BLOCK I (نفس البذرة تعطي نفس العالم)، منقول للغة C++ ويرسمه محرك الرسم الجديد بتتبع الأشعة: ظلال وانعكاسات وإضاءة حقيقية، ماء وغيوم وضباب يخفي نهاية الرؤية.",
+          "العالم الطبيعي بحجم 22,627 كم (تريليونين شنك)، وعالم الأرض بنفس شكل الأرض الحقيقية ومساحاتها: الجزيرة العربية، الأمريكتين، أفريقيا وآسيا في أماكنها. الجبال والكهوف مبنية ببلوكات كاملة وقطع 20 سم، والرؤية لين 100 شنك بأرض بعيدة ناعمة.",
+          "خريطة مثل JourneyMap: كرة من بعيد مثل خرائط أبل، مسطحة من قريب بلوكة ببكسل، و3D لما تقرّب لآخر حد، والكواكب حول الشمس لو بعّدت أكثر. نقاط طريق بأشعة في العالم، وانتقال سريع في الإبداع.",
+          "نسخة تجريبية: لسا ناقصها أشياء، وتتحدّث تلقائيًا من التطبيق."],
+   feat:["مكتوبة بـ C++ على Premium Engine","تتبع أشعة وPBR وغيوم وماء واقعي","عالم طبيعي بحجم 22,627 كم وعالم الأرض الحقيقي","جبال وكهوف بقطع 20 سم وبلوكات كاملة","خريطة كروية ومسطحة و3D ونقاط طريق","رؤية لين 100 شنك بأرض بعيدة ناعمة"],
    tags:["بناء","عالم مفتوح","تجريبي"],
    editions:[{id:"std",name:"BLOCK I C++ (تجريبي)",price:0,d:"مجانية · تجريبية"}]},
   {id:"last-recording", title:"التسجيل الأخير", en:"THE LAST RECORDING", ar:true, sub:"رعب نفسي · قصة · أونلاين",
@@ -47,5 +50,5 @@ export const REQ = {
 export const PICS = {
   'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
-  'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg'],
+  'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg', 'img/shots/blocki-cpp-4.jpg', 'img/shots/blocki-cpp-5.jpg'],
   'last-recording': ['img/covers/last-recording.jpg'] };

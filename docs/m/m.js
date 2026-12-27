@@ -8,11 +8,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, collection, onSnapshot, query, where, orderBy, limit, writeBatch, serverTimestamp, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=1";
+import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=2";
 import { SOON } from "../soon.js?v=2";
 import { makeRTC } from "../rtc.js?v=4";
+import { startAvatars, onAvatar, pickPicture, setAvatar, myAvatar } from "../avatar.js?v=1";
 
-const VERSION = "00.00.19";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.20";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -158,9 +159,10 @@ function drawBadges() {
   const unread = Object.entries(LAST).filter(([k, m]) => m && m.from !== (user && user.uid) && tsMs(m.at) > (rm[k] || 0)).length;
   const bn = $('#bell .nb'); if (bn) { bn.hidden = !req; bn.textContent = req; }
   const cb = $('.dock [data-tab="community"] .nb'); if (cb) { cb.hidden = !(req + unread); cb.textContent = req + unread; }
-  const av = $('#meAv'); if (av) av.textContent = ((PROFILE.username || PROFILE.name || (user && user.email) || '?')[0] || '?').toUpperCase();
+  const av = $('#meAv'); if (av) { const img = myAvatar(); av.textContent = img ? '' : ((PROFILE.username || PROFILE.name || (user && user.email) || '?')[0] || '?').toUpperCase(); av.style.background = img ? `url("${img}") center/cover no-repeat` : ''; }
 }
 window.addEventListener('hashchange', onRoute);
+startAvatars(); onAvatar(() => { drawBadges(); if (tab === 'settings' && !route.push && user) drawTab('settings'); });
 
 /* ---------------- sign in ---------------- */
 function drawLogin(msg) {
@@ -773,7 +775,8 @@ const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platfo
 function drawSettings(v) {
   const who = PROFILE.username ? '@' + PROFILE.username : '';
   v.innerHTML = `<div class="h">${T('ACCOUNT DETAILS', 'تفاصيل الحساب')}</div>
-    <div class="me notch"><span class="av lg">${esc(((PROFILE.username || PROFILE.name || user.email || '?')[0]).toUpperCase())}</span><div class="mi"><b>${esc(PROFILE.name || PROFILE.username || user.email.split('@')[0])}</b><small>${esc(who)}${PROFILE.pid ? ' · PID ' + esc(PROFILE.pid) : ''}</small></div></div>
+    <div class="me notch"><span class="av lg"${myAvatar() ? ` style="background:url('${esc(myAvatar())}') center/cover no-repeat"` : ''}>${myAvatar() ? '' : esc(((PROFILE.username || PROFILE.name || user.email || '?')[0]).toUpperCase())}</span><div class="mi"><b>${esc(PROFILE.name || PROFILE.username || user.email.split('@')[0])}</b><small>${esc(who)}${PROFILE.pid ? ' · PID ' + esc(PROFILE.pid) : ''}</small></div></div>
+    <div style="display:flex;gap:9px;margin:2px 0 10px"><button class="btn full" type="button" id="avSet">${T('CHANGE PICTURE', 'تغيير الصورة')}</button>${myAvatar() ? `<button class="btn full" type="button" id="avRm">${T('REMOVE', 'شيل الصورة')}</button>` : ''}</div>
     <div class="row"><span>الإيميل</span><b>${esc(user.email || '')}</b></div>
     <div class="h">${T('APPEARANCE', 'المظهر')}</div>
     <button type="button" class="opt setb" id="sLang">${IC.info}<span><b>${T('LANGUAGE', 'اللغة')}</b><small>${LANG === 'ar' ? 'العربية' : 'English'}</small></span><i class="car">▾</i></button>
@@ -790,6 +793,9 @@ function drawSettings(v) {
     <div class="row"><span>المتجر على الكمبيوتر</span><b><a href="../" style="color:#fff">premiumstudiogames.github.io</a></b></div>
     <div style="margin-top:22px"><button class="btn r full" type="button" id="out">${T('SIGN OUT', 'تسجيل الخروج')}</button></div>
     <div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>`;
+  $('#avSet', v).onclick = async () => { const img = await pickPicture(); if (!img) return; toast(T('SAVING…', 'جارٍ الحفظ…'));   // the account's picture (the computer shows it too)
+    try { await setAvatar(img); toast(T('PICTURE CHANGED', 'تغيّرت الصورة ✓')); } catch (e) { toast(T('COULD NOT SAVE IT', 'ما انحفظت الصورة، جرّب مرة ثانية')); } drawSettings(v); };
+  const avr = $('#avRm', v); if (avr) avr.onclick = async () => { try { await setAvatar(''); } catch (e) { toast(T('COULD NOT REMOVE IT', 'ما انشالت الصورة')); } drawSettings(v); };
   $('#sNotif', v).onclick = async () => { if (!('Notification' in window)) return toast(isIOS ? 'أضف التطبيق للشاشة الرئيسية من Safari وبعدين فعّلها' : 'الجهاز ما يدعم التنبيهات');
     if (notifOn()) { LS.set('pgm-notify', false); return drawSettings(v); }
     const p = await Notification.requestPermission().catch(() => 'denied'); if (p === 'granted') { LS.set('pgm-notify', true); notify('Premium Games', 'التنبيهات شغّالة ✓'); } else toast('التنبيهات مقفلة: افتحها من إعدادات الجوال'); drawSettings(v); };

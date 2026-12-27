@@ -522,7 +522,7 @@ async function callCheck() {
 // watcher can't run (no internet when it started): every 30 s, not every 5 (polling was most of the store's daily reads)
 function callWatch() { if (callT) return; callT = setInterval(() => { if (!watchOk) callCheck().catch(() => {}); }, 30000); }
 // the page asks for the black screen (the console turning on / off): it answers once the screen is fully black
-ipcMain.handle('ps:blackIn', guard(async key => { if (!/^[\w-]{1,20}$/.test(key || '')) return false; return new Promise(res => { blackIn('ui:' + key, 8000, { inMs: 500, onFull: () => res(true) }); setTimeout(() => res(false), 1500); }); }));
+ipcMain.handle('ps:blackIn', guard(async key => { if (!/^[\w-]{1,20}$/.test(key || '')) return false; return new Promise(res => { blackIn('ui:' + key, 8000, { inMs: 450, onFull: () => res(true) }); setTimeout(() => res(false), 3000); }); }));   // waits until the screen is fully black (the page changes under it)
 ipcMain.handle('ps:blackOut', guard(async key => { if (/^[\w-]{1,20}$/.test(key || '')) blackDone('ui:' + key, 0, 800); return true; }));
 ipcMain.handle('ps:titleBar', guard(async o => { const ok = x => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x); if (o && ok(o.c) && ok(o.s) && mainWin && !mainWin.isDestroyed()) { try { mainWin.setTitleBarOverlay({ color: o.c, symbolColor: o.s, height: 68 }); } catch (e) {} } return true; }));
 ipcMain.handle('ps:callRing', guard(async c => { if (c && typeof c.id === 'string' && /^[\w-]{1,64}$/.test(c.id)) showCall({ id: c.id, name: String(c.name || '').slice(0, 40), kind: String(c.kind || 'voice').slice(0, 10) }); return true; }));
@@ -1201,13 +1201,13 @@ function blackFade(w, from, to, ms, done) { clearInterval(blackAnim); const t0 =
     try { w.setOpacity(from + (to - from) * e); } catch (er) {} if (k >= 1) { clearInterval(blackAnim); if (done) done(); } }, 16); }
 function blackIn(key, maxMs, opt) { opt = opt || {};
   try {
-    if (blackWin && !blackWin.isDestroyed()) { blackFor = key; blackGen++; clearTimeout(blackTimer); blackTimer = setTimeout(() => blackDone(key), maxMs || 20000);
+    if (blackWin && !blackWin.isDestroyed()) { blackFor = key; blackGen++; clearTimeout(blackTimer); try { blackWin.setAlwaysOnTop(true, 'screen-saver'); blackWin.moveTop(); } catch (e) {} blackTimer = setTimeout(() => blackDone(key), maxMs || 20000);
       const w = blackWin; let from = 1; try { from = w.getOpacity(); } catch (e) {} blackFade(w, from, 1, from >= .99 ? 1 : (opt.inMs || 450), () => { if (opt.onFull) opt.onFull(); }); return; }
     const { screen } = require('electron'); const ref = mainWin && !mainWin.isDestroyed() && mainWin.isVisible() ? mainWin.getBounds() : null;
     const d = (ref ? screen.getDisplayMatching(ref) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).bounds;
     const w = blackWin = new BrowserWindow({ x: d.x, y: d.y, width: d.width, height: d.height, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, focusable: false,
       skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false, backgroundColor: '#000000', opacity: 0, enableLargerThanScreen: true, webPreferences: { sandbox: true, contextIsolation: true } });
-    blackFor = key; blackGen++; w.setIgnoreMouseEvents(true); w.setBounds(d);
+    blackFor = key; blackGen++; w.setIgnoreMouseEvents(true); w.setBounds(d); try { w.setAlwaysOnTop(true, 'screen-saver'); } catch (e) {}   // over full-screen windows too (leaving the console: it is full screen)
     w.loadURL('data:text/html,<html style="background:%23000;cursor:none"><body></body></html>');
     w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.showInactive(); try { if (splash && !splash.isDestroyed()) splash.moveTop(); if (opt.top && opt.top()) opt.top().moveTop(); } catch (e) {} blackFade(w, 0, 1, opt.inMs || 450, () => { if (opt.onFull) opt.onFull(); }); });
     w.on('closed', () => { if (blackWin === w) { blackWin = null; blackFor = ''; } });
