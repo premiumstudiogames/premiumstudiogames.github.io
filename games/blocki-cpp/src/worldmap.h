@@ -64,7 +64,7 @@ class WorldMap {
     int level = 0; int64_t tx = 0, tz = 0;
     std::vector<uint8_t> day, topo;       // from the generator
     bool ready = false, asked = false;
-    uint64_t tex = 0; int texMode = -1, texVer = -1; int ver = 0;   // ver: the explored data / mask changed
+    uint64_t tex = 0; int texMode = -1, texVer = -1; int ver = 0; float shown = 0; uint64_t shownFrame = 0;   // ver: the explored data / mask changed
     uint64_t used = 0;
   };
   struct Explored { std::vector<uint8_t> day, topo, mask; };
@@ -99,7 +99,13 @@ class WorldMap {
   static constexpr int MAXTEX = 280;
   std::vector<uint64_t> freeTex_; int texCount_ = 0;
   uint64_t takeTex();
-  void dropTile(Tile& t) { if (t.tex) { freeTex_.push_back(t.tex); t.tex = 0; t.texVer = -1; } }
+  std::function<uint64_t(uint64_t)> al_; std::unordered_map<uint64_t, uint64_t> smooth_; uint64_t smoothTex(uint64_t t);
+ public:
+  void setAlias(std::function<uint64_t(uint64_t)> a) { al_ = std::move(a); }   // the same picture with smooth filtering
+  void setMax3D(double m) { max3_ = m; }   // 3D only this far (the blocks' full quality reach)
+ private:
+  double max3_ = 150;
+  void dropTile(Tile& t) { if (t.tex) { freeTex_.push_back(t.tex); t.tex = 0; t.texVer = -1; t.shown = 0; } }
   bool lonLat(double x, double z, double& lon, double& lat) const;
   std::string where(double x, double z) const;
   // countries (Earth worlds): rings in longitude / latitude, and placed on the world

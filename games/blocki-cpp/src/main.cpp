@@ -263,6 +263,7 @@ int main(int argc, char** argv) {
     [](uint64_t id, const uint8_t* px, int w, int h) { if (g_vulkan) { pge::vkr::uiTextureUpdate((ImTextureID)id, px, w, h); return; }
       glBindTexture(GL_TEXTURE_2D, (unsigned)id); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px); }, tileCol);
   if (g_map) g_map->loadCountries(dataDir + "/countries.bin");
+  if (g_map) g_map->setAlias([](uint64_t id) -> uint64_t { return g_vulkan ? (uint64_t)pge::vkr::uiTextureAlias((ImTextureID)id, true) : id; });
   glm::vec4 ripples[8] = {}; glm::dvec2 ripplesW[8] = {}; int ripN = 0; double rippleT = 0; bool wasInWater = false;
   auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
@@ -448,6 +449,7 @@ int main(int argc, char** argv) {
     const int detailR = std::min(set.viewR, gameW ? detailCap : 6);
     if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, atlasPx, atlasW, atlasH, CW == gameW.get() ? (savePath.empty() ? std::string() : savePath + ".lod") : (drive.empty() ? prefDir + "menu.lod" : std::string()), cutout); farOwner = CW; }
     // the map's 3D view: the world is drawn from the map's camera, and the chunks load around what it looks at
+    if (g_map) g_map->setMax3D(std::max(48.0, detailR * 16.0 * .8));
     const bool map3d = g_map && gameW && state == ST_GAME && g_map->in3D(); glm::dvec3 m3eye(0), m3tgt(0);
     if (map3d) { static double gys = -1e9; double ex, ey, ez, tx, ty, tz; g_map->camera3D(0, ex, ey, ez, tx, ty, tz); const int fx = (int)std::floor(tx / C), fz = (int)std::floor(tz / C);
       double gy = cfg.genv == 5 ? gameW->world().terrainH(fx, fz) : gameW->world().terrainCells(fx, fz) * C; if (gameW->chunkAt(fx, fz)) gy = std::max(gy, gameW->topSolid(fx, fz) * C);

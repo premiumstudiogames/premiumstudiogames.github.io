@@ -437,6 +437,10 @@ ImTextureID uiTexture(const uint8_t* rgba, int w, int h, bool smooth) {
   barrier(c, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); onceEnd(c); freeBuf(st); keep.push_back(im);
   const ImTextureID id = (ImTextureID)ImGui_ImplVulkan_AddTexture(smooth ? S.linear : nearest, im.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); S.uiIds.push_back(id); return id;
 }
+ImTextureID uiTextureAlias(ImTextureID id, bool smooth) {
+  if (!S.ok) return (ImTextureID)0; size_t k = 0; while (k < S.uiIds.size() && S.uiIds[k] != id) k++; if (k >= S.uiIds.size()) return (ImTextureID)0;
+  return (ImTextureID)ImGui_ImplVulkan_AddTexture(smooth ? S.linear : S.uiNearest, S.uiImgs[k].v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+}
 void uiTextureUpdate(ImTextureID id, const uint8_t* rgba, int w, int h) {
   if (!S.ok) return; size_t k = 0; while (k < S.uiIds.size() && S.uiIds[k] != id) k++; if (k >= S.uiIds.size()) return; Img& im = S.uiImgs[k]; if ((int)im.w != w || (int)im.h != h) return;
   static uint64_t idleAt = ~0ull; if (idleAt != S.frameNo) { vkDeviceWaitIdle(S.dev); idleAt = S.frameNo; }   // frames in flight may still read it (once a frame: the copies after it wait for themselves)
