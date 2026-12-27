@@ -36,17 +36,17 @@ bool loadSettings(const std::string& file, Settings& s) {
   std::ifstream in(file); if (!in) return false; std::string k;
   while (in >> k) { auto& r = s.rpg;
     if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
-    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
     else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
-  s.viewR = std::clamp(s.viewR, 2, 12); s.preset = std::clamp(s.preset, 0, 2); s.fov = std::clamp(s.fov, 60, 110); s.sens = std::clamp(s.sens, 0.2f, 3.f);
+  s.viewR = std::clamp(s.viewR, 2, 100); s.preset = std::clamp(s.preset, 0, 2); s.fov = std::clamp(s.fov, 60, 110); s.sens = std::clamp(s.sens, 0.2f, 3.f);
   s.rpg.mode = std::clamp(s.rpg.mode, 0, 5); s.rpg.sharpness = std::clamp(s.rpg.sharpness, 0.f, 1.f); s.rpg.neuralStrength = std::clamp(s.rpg.neuralStrength, 0.f, 1.f); s.rpg.targetFps = std::clamp(s.rpg.targetFps, 30, 240);
   return true;
 }
 void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
-  o << "viewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
+  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
     << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
 }
@@ -56,6 +56,7 @@ bool readWorldInfo(const std::string& file, WorldInfo& w) {
   while (std::getline(in, line) && n++ < 12) {
     if (line.rfind("name ", 0) == 0) w.name = line.substr(5);
     else if (line.rfind("seed ", 0) == 0) std::sscanf(line.c_str() + 5, "%d %d", &w.seed, &w.genv);
+    else if (line.rfind("ear 1", 0) == 0) w.earth = true;
     else if (line.rfind("meta ", 0) == 0) { char m = 's'; int lb = 0; long long c = 0, p = 0; std::sscanf(line.c_str() + 5, "%c %d %d %lld %lld", &m, &w.size, &lb, &c, &p); w.mode = m; w.lb = lb; w.created = c; w.played = p; } }
   if (w.name.empty()) w.name = "عالمي";
   return true;
@@ -212,10 +213,10 @@ void Menu::worldsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     if (b.y < la.y || a.y > lb.y) continue; const bool on = sel_ == shown[k], hv = hit(a, b) && hit(la, lb);
     dl->AddRectFilled(a, b, on ? rgb(255, 255, 255, 40) : hv ? rgb(255, 255, 255, 18) : rgb(0, 0, 0, 0)); if (on) dl->AddRect(a, b, rgb(255, 255, 255), 0, 0, 2 * u);
     // the world's little picture: a grass block for normal worlds, flat stone for flat, the globe for the earth
-    { const float s = rh - 14 * u; const ImVec2 ia(b.x - 8 * u - s, a.y + 7 * u); if (icons) { const int t = W.genv == 3 ? 0 : W.genv == 5 ? 1 : 3; const float AC = 30.f; dl->AddImage((ImTextureID)(intptr_t)icons, ia, {ia.x + s, ia.y + s}, {(t % 30) / AC, (t / 30) / AC}, {(t % 30 + 1) / AC, (t / 30 + 1) / AC}); }
+    { const float s = rh - 14 * u; const ImVec2 ia(b.x - 8 * u - s, a.y + 7 * u); if (icons) { const int t = (W.genv == 3 || W.earth) ? 0 : W.genv == 5 ? 1 : 3; const float AC = 30.f; dl->AddImage((ImTextureID)(intptr_t)icons, ia, {ia.x + s, ia.y + s}, {(t % 30) / AC, (t / 30) / AC}, {(t % 30 + 1) / AC, (t / 30 + 1) / AC}); }
       dl->AddRect(ia, {ia.x + s, ia.y + s}, rgb(0, 0, 0), 0, 0, 1.5f * u); }
     label(dl, {b.x - rh - 6 * u, a.y + 6 * u}, W.name, 18);
-    const std::string sub = std::string(W.mode == 's' ? "النجاة" : "الإبداع") + " · " + (W.genv == 3 ? "الأرض" : W.genv == 5 ? "عشوائي" : "مسطح") + " · آخر لعب " + dateOf(W.played);
+    const std::string sub = std::string(W.mode == 's' ? "النجاة" : "الإبداع") + " · " + ((W.genv == 3 || W.earth) ? "الأرض" : W.genv == 5 ? "عشوائي" : "مسطح") + " · آخر لعب " + dateOf(W.played);
     label(dl, {b.x - rh - 6 * u, a.y + 34 * u}, sub, 13, 1, rgb(200, 200, 200));
     if (hv && click_) { if (on && ImGui::IsMouseDoubleClicked(0) && h.play) h.play(W); sel_ = shown[k]; }
     if (hv && ImGui::IsMouseDoubleClicked(0) && h.play) h.play(W); }
@@ -314,7 +315,8 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
   } else {
     float s = S.sens * 100; row("حساسية الماوس", std::to_string((int)std::lround(s)) + "%"); if (slider(dl, 5, {bx0, y}, bw, s, 20, 300, 5)) { S.sens = s / 100; changed = true; } y += 40 * u;
     row("عكس الماوس (فوق وتحت)"); S.invertY = chipsRow({"لا", "نعم"}, S.invertY ? 1 : 0) == 1;
-    hint("E الحقيبة · Q رمي · Z / X حجم البلوك · مسافة مرتين طيران (الإبداع) · F11 ملء الشاشة");
+    row("الخريطة (M)"); S.mapAll = chipsRow({"تكشف العالم كامل", "بس الأماكن اللي رحتها"}, S.mapAll ? 0 : 1) == 0;
+    hint("M الخريطة · E الحقيبة · Q رمي · Z / X حجم البلوك · مسافة مرتين طيران (الإبداع) · F11 ملء الشاشة");
   }
   dl->PopClipRect();
   listScroll_ = std::min(listScroll_, std::max(0.f, (y + listScroll_) - (bb.y - 20 * u)));

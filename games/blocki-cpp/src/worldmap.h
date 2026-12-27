@@ -1,0 +1,95 @@
+// The world map, ported from the original's JourneyMap-style map (J / M): 1 block = 1 pixel when zoomed in, day / night / topo,
+// a minimap in the corner, waypoints with beams. What you explored is drawn from the real chunks (what you built shows);
+// the rest of the world comes straight from the generator, so the whole world is on the map from the start
+// (option: only the places you have been).
+#pragma once
+#include "chunks.h"
+#include "world.h"
+#include <imgui.h>
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+
+
+namespace blocki {
+struct Settings;
+
+struct Waypoint { std::string name; double x = 0, z = 0, y = 0; uint32_t col = 0xff3f42e8; bool on = true; };
+
+class WorldMap {
+ public:
+  using MakeTex = std::function<uint64_t(const uint8_t*, int, int)>;
+  using UpdTex = std::function<void(uint64_t, const uint8_t*, int, int)>;
+  struct Me { double x = 0, y = 0, z = 0, yaw = 0; bool creative = false; };
+  WorldMap(MakeTex mk, UpdTex up, std::vector<std::array<float, 3>> tileCol) : mk_(std::move(mk)), up_(std::move(up)), tileCol_(std::move(tileCol)) {}
+  ~WorldMap() { stop(); }
+
+  void start(const WorldCfg& cfg, const std::string& savePath);   // a world starts: the whole world's map starts drawing at once
+  void stop();
+  void saveTo(std::string& o) const;            // waypoints, in the world's save
+  bool loadLine(const std::string& line);
+  void saveExplored();                          // the explored pictures, next to the save (<save>.jm)
+  void tick(Chunks& W, float dt, bool all);     // draws newly loaded / changed chunks into the map
+  void uploads();                               // pictures to the GPU (before the frame's drawing)
+
+  bool open = false;
+  void openMap(const Me& me);
+  void closeMap() { open = false; panel_ = 0; ctx_ = false; drag_ = false; }
+  // returns true when a setting changed (the caller saves them); teleport: creative "go here"
+  bool drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Settings& set, const std::function<void(double, double)>& teleport);
+  void drawMini(ImDrawList* dl, ImVec2 disp, const Me& me, Settings& set, World& w);
+  Waypoint& addWaypoint(double x, double z, double y, const std::string& name = std::string());
+  std::vector<Waypoint> wps;
+  void zoomTo(double x, double z, double ppm) { follow_ = false; cx_ = x; cz_ = z; ppm_ = ppm; }   // tests
+  static std::string bioAr(int b);
+
+ private:
+  static constexpr int TS = 256;   // a tile: 256 x 256 pixels; level 0 = 1 m a pixel (a 256 m region), level L = 2^L m a pixel
+  struct Tile {
+    int level = 0; int64_t tx = 0, tz = 0;
+    std::vector<uint8_t> day, topo;       // from the generator
+    bool ready = false, asked = false;
+    uint64_t tex = 0; int texMode = -1, texVer = -1; int ver = 0;   // ver: the explored data / mask changed
+    uint64_t used = 0;
+  };
+  struct Explored { std::vector<uint8_t> day, topo, mask; };
+  static uint64_t tkey(int L, int64_t tx, int64_t tz) { return ((uint64_t)L << 58) | ((uint64_t)(tx & 0x1fffffff) << 29) | (uint64_t)(tz & 0x1fffffff); }
+  static int64_t rkey(int64_t rx, int64_t rz) { return (rx << 32) ^ (rz & 0xffffffffLL); }
+
+  Tile& tile(int L, int64_t tx, int64_t tz);
+  void want(Tile& t);
+  void worker(int id);
+  void renderGen(World& w, int L, int64_t tx, int64_t tz, std::vector<uint8_t>& day, std::vector<uint8_t>& topo);
+  void buildChunk(Chunks& W, const Chunk& c);
+  void compose(const Tile& t, int mode, std::vector<uint8_t>& out) const;
+  int levelFor(double ppm) const;
+  void drawTiles(ImDrawList* dl, const std::vector<ImVec2>& clip, ImVec2 ctr, double cx, double cz, double ppm, int mode);
+  void drawMarks(ImDrawList* dl, ImVec2 c0, ImVec2 c1, ImVec2 ctr, double cx, double cz, double ppm, const Me& me, bool mini, bool round);
+
+  MakeTex mk_; UpdTex up_; std::vector<std::array<float, 3>> tileCol_;
+  WorldCfg cfg_; std::string jmFile_; double wx_ = 1000, wz_ = 1000; int lmax_ = 0;
+  std::unordered_map<uint64_t, Tile> tiles_; uint64_t frame_ = 0;
+  std::unordered_map<int64_t, Explored> exp_; std::unordered_map<int64_t, int> built_;   // explored regions; chunk -> version drawn
+  std::set<int64_t> seenR_; int seenVer_ = 0; bool expChanged_ = false;
+  std::vector<std::thread> th_; std::mutex m_; std::condition_variable cv_; bool quit_ = false;
+  std::vector<uint64_t> queue_;   // tiles to draw (the newest first)
+  struct Done { uint64_t k; std::vector<uint8_t> day, topo; };
+  std::vector<Done> done_;
+  bool all_ = true;
+  // the full map's view
+  double cx_ = 0, cz_ = 0, ppm_ = 4; bool follow_ = true; int mode_ = 0; bool grid_ = true; int panel_ = 0;   // mode: 0 auto 1 day 2 night 3 topo; panel: 1 options 2 waypoints
+  bool drag_ = false; ImVec2 dragAt_; double dcx_ = 0, dcz_ = 0; float moved_ = 0;
+  bool ctx_ = false; ImVec2 ctxAt_; double ctxX_ = 0, ctxZ_ = 0;
+  uint64_t globe_ = 0;
+};
+
+}  // namespace blocki
