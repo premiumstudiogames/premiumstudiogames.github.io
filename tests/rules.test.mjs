@@ -237,5 +237,12 @@ await ok('player still adds a demo', assertSucceeds(setDoc(doc(B, 'users/B/libra
 await ok('player adds the free BLOCKFALL on Premium Engine', assertSucceeds(setDoc(doc(B, 'users/B/library/blockfall-pge__std'), { game: 'blockfall-pge', edition: 'std', price: 0, status: 'free', at: serverTimestamp() })));
 await ok('but not as a paid-for item', assertFails(setDoc(doc(B, 'users/B/library/blockfall-pge__std'), { game: 'blockfall-pge', edition: 'std', price: 0, status: 'paid', at: serverTimestamp() })));
 await ok('player still renames', assertSucceeds(updateDoc(doc(B, 'users/B'), { name: 'Bobby' })));
+// licenses: only the group grants them; you see only yours; you mark the notice seen
+await ok('admin grants the programmer license', assertSucceeds(setDoc(doc(ADM, 'licenses/A'), { programmer: { at: serverTimestamp() } })));
+await ok('a player cannot grant himself a license', assertFails(setDoc(doc(B, 'licenses/B'), { programmer: { at: serverTimestamp() } })));
+await ok('the owner sees his licenses', assertSucceeds(getDoc(doc(A, 'licenses/A'))));
+await ok('others cannot see them', assertFails(getDoc(doc(B, 'licenses/A'))));
+await ok('the owner marks the notice seen', assertSucceeds(setDoc(doc(A, 'licseen/A'), { programmer: true }, { merge: true })));
+await ok('not for someone else', assertFails(setDoc(doc(B, 'licseen/A'), { programmer: true })));
 await env.cleanup();
 console.log(failed ? failed + ' FAILED' : 'ALL PASSED'); process.exit(failed ? 1 : 0);

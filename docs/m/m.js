@@ -12,8 +12,9 @@ import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=2";
 import { SOON } from "../soon.js?v=2";
 import { makeRTC } from "../rtc.js?v=4";
 import { startAvatars, onAvatar, pickPicture, setAvatar, myAvatar } from "../avatar.js?v=1";
+import { startLicenses, onLicenses, licensesSection } from "../licenses.js?v=1";
 
-const VERSION = "00.00.21";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.22";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -48,6 +49,7 @@ const IC = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
   grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>',
   rows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="7" rx="1"/><rect x="4" y="13" width="16" height="7" rx="1"/></svg>',
+  mix: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>',
   phone: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>',
   hang: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .4-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -162,6 +164,7 @@ function drawBadges() {
   const av = $('#meAv'); if (av) { const img = myAvatar(); av.textContent = img ? '' : ((PROFILE.username || PROFILE.name || (user && user.email) || '?')[0] || '?').toUpperCase(); av.style.background = img ? `url("${img}") center/cover no-repeat` : ''; }
 }
 window.addEventListener('hashchange', onRoute);
+startLicenses(); onLicenses(() => { if (tab === 'settings' && !route.push && user) drawTab('settings'); });
 startAvatars(); onAvatar(() => { drawBadges(); if (tab === 'settings' && !route.push && user) drawTab('settings'); });
 
 /* ---------------- sign in ---------------- */
@@ -376,7 +379,9 @@ async function cmd(dev, c, msg) { try { await push(ref(db, `devices/${user.uid}/
    them in (kept on this phone, per account); a new game takes the first empty square. Hold a game a moment, then drag it to
    any square: onto an empty one it moves, onto a game they swap. Tapping a game opens its page (install / play on your PC). */
 const SLOTS_MIN = 100;
-let LV = LS.get('pgm-libview', 'sq');   // the library's squares: 'sq' (2 across) or 'wide' (one square tall, two wide)
+let LV = LS.get('pgm-libview', 'sq');   // the library's shape: 'sq' (2 across), 'wide' (one square tall, two wide) or 'mix' (a big picture on top, the squares under it)
+const LVNEXT = { sq: 'wide', wide: 'mix', mix: 'sq' }; if (!LVNEXT[LV]) LV = 'sq';
+const lvIcon = m => m === 'sq' ? IC.grid : m === 'wide' ? IC.rows : IC.mix, lvName = m => m === 'sq' ? T('SQUARES', 'مربعات') : m === 'wide' ? T('WIDE', 'عريضة') : T('BIG PICTURE', 'صورة كبيرة ومربعات');
 let dragEnd = 0;
 const slotKey = () => 'pgm-libslots-' + (user && user.uid);
 function libSlots() {
@@ -405,11 +410,18 @@ function drawLibrary(v) {
   v.innerHTML = `<div class="ltop"><div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
     ${devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')}
     ${Array.from({ length: Math.max(0, 3 - devs.length) }, () => `<div class="dev empty"><span>${T('EMPTY', 'فارغ')}</span><small>${T('SIGN IN ON A PC TO ADD IT', 'سجّل دخولك في تطبيق الكمبيوتر ويطلع هنا')}</small></div>`).join('')}
-    <i class="lsp"></i><div class="h"><button type="button" class="lvbtn" id="lvb" aria-label="${LV === 'wide' ? T('SQUARES', 'مربعات') : T('WIDE', 'عريضة')}">${LV === 'wide' ? IC.grid : IC.rows}</button>${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div></div>
-    <div class="grid lgrid${LV === 'wide' ? ' wide' : ''}">${cells}</div><div class="tail"><div class="foot">${T('HOLD A GAME, THEN DRAG IT TO ANY SQUARE', 'اضغط مطولًا على لعبة واسحبها لأي خانة')}</div></div>`;
+    <i class="lsp"></i><div class="h"><button type="button" class="lvbtn" id="lvb" aria-label="${lvName(LVNEXT[LV])}">${lvIcon(LVNEXT[LV])}</button>${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div></div>
+    <div class="grid lgrid${LV === 'wide' ? ' wide' : ''}">${LV === 'mix' ? mixHero(slots) : ''}${cells}</div><div class="tail"><div class="foot">${T('HOLD A GAME, THEN DRAG IT TO ANY SQUARE', 'اضغط مطولًا على لعبة واسحبها لأي خانة')}</div></div>`;
   fitRows(v); v.scrollTop = keepY;
-  $('#lvb', v).onclick = () => { LV = LV === 'wide' ? 'sq' : 'wide'; LS.set('pgm-libview', LV); drawLibrary(v); };
+  $('#lvb', v).onclick = () => { LV = LVNEXT[LV]; LS.set('pgm-libview', LV); drawLibrary(v); };
   bindRemote(v);
+}
+// the third shape: your first game as a big picture across the whole width (two rows tall), with its state and button
+function mixHero(slots) {
+  const id = Object.keys(slots).sort((a, b) => slots[a] - slots[b])[0]; if (!id) return '';
+  const g = byId(id), pend = !owns(id), b = !pend && devBadge(id), h = wideCard(-1, id, g, pend, b);
+  const info = h.slice(h.indexOf('<div class="winfo">'), h.lastIndexOf('</div>'));
+  return `<div class="card mhero" data-game="${esc(id)}"><div class="pic">${pic(coverOf(id))}</div><div class="msh"></div>${info}</div>`;
 }
 function wideCard(i, id, g, pend, b) {
   const ed = pend ? pendingEds(id)[0] : bestEd(id), edn = (g.editions.find(e => e.id === ed) || { name: ed }).name;
@@ -778,6 +790,7 @@ function drawSettings(v) {
     <div class="me notch"><span class="av lg"${myAvatar() ? ` style="background:url('${esc(myAvatar())}') center/cover no-repeat"` : ''}>${myAvatar() ? '' : esc(((PROFILE.username || PROFILE.name || user.email || '?')[0]).toUpperCase())}</span><div class="mi"><b>${esc(PROFILE.name || PROFILE.username || user.email.split('@')[0])}</b><small>${esc(who)}${PROFILE.pid ? ' · PID ' + esc(PROFILE.pid) : ''}</small></div></div>
     <div style="display:flex;gap:9px;margin:2px 0 10px"><button class="btn full" type="button" id="avSet">${T('CHANGE PICTURE', 'تغيير الصورة')}</button>${myAvatar() ? `<button class="btn full" type="button" id="avRm">${T('REMOVE', 'شيل الصورة')}</button>` : ''}</div>
     <div class="row"><span>الإيميل</span><b>${esc(user.email || '')}</b></div>
+    <div class="h">${T('LICENSES', 'الرخص')}</div><div class="mlics">${licensesSection({ base: '../' })}</div>
     <div class="h">${T('APPEARANCE', 'المظهر')}</div>
     <button type="button" class="opt setb" id="sLang">${IC.info}<span><b>${T('LANGUAGE', 'اللغة')}</b><small>${LANG === 'ar' ? 'العربية' : 'English'}</small></span><i class="car">▾</i></button>
     <button type="button" class="opt setb" id="sTheme">${IC.set}<span><b>${T('THEME', 'الثيم')}</b><small>${(() => { const x = THEMES.find(t => t[0] === THEME) || THEMES[0]; return T(x[1], x[2]) + (THEME === 'auto' && themeNow() ? ' · ' + T((THEMES.find(t => t[0] === themeNow()) || [])[1] || '', (THEMES.find(t => t[0] === themeNow()) || [])[2] || '') : ''); })()}</small></span><i class="car">▾</i></button>

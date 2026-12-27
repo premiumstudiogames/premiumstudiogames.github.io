@@ -28,6 +28,7 @@
 #include "rpg.h"
 #include "ui_style.h"
 #include "play.h"
+#include "life.h"
 #include "gl.h"
 #include "mats_data.h"
 #include "renderer.h"
@@ -133,6 +134,7 @@ uint64_t loadIcons(const std::string& file, bool smooth = false) {   // the orig
 // ---------------------------------------------------------------- the save: the world's settings, the player, what you carry, chests, furnaces and every block you broke or built
 std::string savePath; WorldInfo curInfo;
 std::unique_ptr<WorldMap> g_map;   // the world map (M)
+std::unique_ptr<Life> g_life;      // the day and night, the weather, survival, sounds, creatures and weapons
 bool g_hideHud = false;
 bool saveGame(const WorldCfg& cfg, Play& play) {
   if (savePath.empty()) return false;
@@ -143,7 +145,7 @@ bool saveGame(const WorldCfg& cfg, Play& play) {
   std::snprintf(b, sizeof b, "cfg %d %d %.6f %.6f %.6f %.6f %.6f %.6f\n", cfg.genv, cfg.biov, cfg.bscale, cfg.wsz, cfg.spx, cfg.spz, cfg.gox, cfg.goz); o += b;
   if (cfg.natSpawn) o += "nsp 1\n"; if (cfg.hasRs) { char rb[96]; std::snprintf(rb, sizeof rb, "rsp %.3f %.3f\n", cfg.rsx, cfg.rsz); o += rb; } if (cfg.earthN) o += "ear " + std::to_string(cfg.earthN) + "\n";
   std::snprintf(b, sizeof b, "player %.4f %.4f %.4f %.5f %.5f %d\n", P.x, P.y, P.z, P.yaw, P.pitch, P.fly ? 1 : 0); o += b;
-  play.saveTo(o); if (g_map) g_map->saveTo(o);
+  play.saveTo(o); if (g_map) g_map->saveTo(o); if (g_life) g_life->saveTo(o);
   for (auto& [k, v] : W->edits()) for (auto& e : v) { std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; }
   const std::string tmp = savePath + ".tmp"; { std::ofstream f(tmp, std::ios::binary); if (!f) return false; f << o; if (!f) return false; }
   std::remove(savePath.c_str()); return std::rename(tmp.c_str(), savePath.c_str()) == 0;
@@ -167,6 +169,7 @@ bool loadGame(Play& play, bool& havePos) {
     else if (line.rfind("e ", 0) == 0) { long long k; Chunks::Edit e{}; if (std::sscanf(line.c_str() + 2, "%lld %d %d %d %d %d %d %d %d", &k, &e.op, &e.x, &e.y, &e.z, &e.s, &e.m, &e.sy, &e.r) >= 7) W->edits()[(int64_t)k].push_back(e); }
     else if (line.rfind("name ", 0) == 0 || line.rfind("seed ", 0) == 0 || line.rfind("meta ", 0) == 0 || line.rfind("cfg ", 0) == 0 || line.rfind("nsp ", 0) == 0 || line.rfind("ear ", 0) == 0 || line.rfind("rsp ", 0) == 0) continue;
     else if (g_map && g_map->loadLine(line)) continue;
+    else if (g_life && g_life->loadLine(line)) continue;
     else rest += line + "\n"; }
   play.loadFrom(rest); return true;
 }
@@ -273,14 +276,14 @@ int main(int argc, char** argv) {
     if (drive.empty() && full != set.fullscreen) SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); };
   // starting a world: its chunks, the player's things from its save, then the loading screen until the ground is there
   auto startWorld = [&](const WorldCfg& c, const std::string& file, bool fromSave) {
-    play.reset(); gameW.reset(); cfg = withOres(c); savePath = file; spawned = false; havePos = false; P = Player(); if (g_map) g_map->start(cfg, file);
-    gameW = std::make_unique<Chunks>(cfg); gameW->setAtlas(atlas, 30, cutout); W = gameW.get(); play = std::make_unique<Play>(*gameW); hotp = &play->inv.sel;
+    g_life.reset(); play.reset(); gameW.reset(); cfg = withOres(c); savePath = file; spawned = false; havePos = false; P = Player(); if (g_map) g_map->start(cfg, file);
+    gameW = std::make_unique<Chunks>(cfg); gameW->setAtlas(atlas, 30, cutout); W = gameW.get(); play = std::make_unique<Play>(*gameW); g_life = std::make_unique<Life>(*gameW, *play); hotp = &play->inv.sel;
     bool loaded = false; if (fromSave && !fresh) { loaded = loadGame(*play, havePos); WorldInfo wi; if (readWorldInfo(file, wi)) curInfo = wi; }
     if (!modeArg.empty()) play->mode = modeArg == "survival" ? Mode::Survival : Mode::Creative; else if (!loaded) play->mode = curInfo.mode == 'c' ? Mode::Creative : Mode::Survival;
     if (!loaded && play->mode == Mode::Creative) for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
     logf("world starts: %s seed %d genv %d file %s (from save %d, loaded %d)", curInfo.name.c_str(), cfg.seed, cfg.genv, file.c_str(), fromSave, loaded);
     state = ST_LOADING; locked = false; pauseOpen = false; menu.inGame = true; menu.scr = Menu::PAUSE; SDL_SetRelativeMouseMode(SDL_FALSE); saveT = 0; lastSave.clear(); };
-  auto leaveWorld = [&]() { if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(); g_map->stop(); g_map->closeMap(); } play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
+  auto leaveWorld = [&]() { if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(); g_map->stop(); g_map->closeMap(); } g_life.reset(); play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
     if (!menuW) { menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); } W = menuW.get(); menu.inGame = false; menu.go(Menu::MAIN); refreshWorlds(); };
   bool running = true;
   MenuHooks hooks;
@@ -334,9 +337,18 @@ int main(int argc, char** argv) {
   auto aimNow = [&]() { Play::Aim A; if (!gameW) return A; const double cp = std::cos(P.pitch); const double fx = -std::sin(P.yaw) * cp, fy = std::sin(P.pitch), fz = -std::cos(P.yaw) * cp;
     const double ey = P.smoothY + EYE - P.snk * 0.28; Hit h = ray(P.x, ey, P.z, fx, fy, fz, 6); if (!h.ok) return A;
     A.ok = true; A.x = h.x; A.y = h.y; A.z = h.z; A.nx = h.nx; A.ny = h.ny; A.nz = h.nz; A.p = glm::dvec3((P.x + fx * h.t) / C, (ey + fy * h.t) / C, (P.z + fz * h.t) / C); return A; };
+  auto lifeIO = [&]() { LifeIO o; o.pos = {P.x, P.y, P.z}; o.vel = {P.vx, P.vy, P.vz}; o.yaw = P.yaw; o.pitch = P.pitch; o.ground = P.g; o.fly = P.fly;
+    o.inWater = isWaterW(P.x, P.y + 0.3, P.z); o.headWater = isWaterW(P.x, P.smoothY + EYE, P.z); const double cp = std::cos(P.pitch);
+    o.fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); o.eye = glm::dvec3(P.x, P.smoothY + EYE - P.snk * 0.28, P.z);
+    o.locked = locked && play && !play->station; o.sneak = P.snk > 0.5; return o; };
   auto openUI = [&](bool on) { SDL_SetRelativeMouseMode(on || !locked ? SDL_FALSE : SDL_TRUE); if (on) { int ww, wh; SDL_GetWindowSize(AW.win, &ww, &wh); SDL_WarpMouseInWindow(AW.win, ww / 2, wh / 2); } };
   int dw0 = 0, dh0 = 0;
   Uint64 last = SDL_GetPerformanceCounter(); int frame = 0; double lastSpace = -1; float menuT = 0; bool genNext = false;
+  // a controller (Xbox / PlayStation, like the original): its buttons become the keys and mouse buttons the game already knows
+  SDL_GameController* pad = nullptr; bool padRT = false, padLT = false;
+  for (int i = 0; i < SDL_NumJoysticks() && !pad; i++) if (SDL_IsGameController(i)) pad = SDL_GameControllerOpen(i);
+  auto padKey = [](SDL_Keycode k, bool down) { SDL_Event x{}; x.type = down ? SDL_KEYDOWN : SDL_KEYUP; x.key.state = down ? SDL_PRESSED : SDL_RELEASED; x.key.keysym.sym = k; x.key.keysym.scancode = SDL_GetScancodeFromKey(k); SDL_PushEvent(&x); };
+  auto padMouse = [](int b, bool down) { SDL_Event x{}; x.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP; x.button.button = (Uint8)b; x.button.state = down ? SDL_PRESSED : SDL_RELEASED; x.button.which = 0; SDL_PushEvent(&x); };
   const glm::vec3 SUN = glm::normalize(glm::vec3(0.45f, 0.85f, 0.3f));
   W = gameW ? gameW.get() : menuW.get();
   while (running) {
@@ -346,6 +358,14 @@ int main(int argc, char** argv) {
     while (SDL_PollEvent(&e)) {
       ImGui_ImplSDL2_ProcessEvent(&e);
       if (e.type == SDL_QUIT) running = false;
+      else if (e.type == SDL_CONTROLLERDEVICEADDED) { if (!pad) pad = SDL_GameControllerOpen(e.cdevice.which); }
+      else if (e.type == SDL_CONTROLLERDEVICEREMOVED) { if (pad && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) == e.cdevice.which) { SDL_GameControllerClose(pad); pad = nullptr; } }
+      else if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) { const bool dn = e.type == SDL_CONTROLLERBUTTONDOWN;
+        switch (e.cbutton.button) { case SDL_CONTROLLER_BUTTON_A: padKey(SDLK_SPACE, dn); break; case SDL_CONTROLLER_BUTTON_B: padKey(SDLK_LSHIFT, dn); break; case SDL_CONTROLLER_BUTTON_X: padKey(SDLK_r, dn); break;
+          case SDL_CONTROLLER_BUTTON_Y: padKey(SDLK_e, dn); break; case SDL_CONTROLLER_BUTTON_START: padKey(SDLK_ESCAPE, dn); break; case SDL_CONTROLLER_BUTTON_BACK: padKey(SDLK_m, dn); break;
+          case SDL_CONTROLLER_BUTTON_LEFTSTICK: padKey(SDLK_LCTRL, dn); break; case SDL_CONTROLLER_BUTTON_DPAD_UP: padKey(SDLK_n, dn); break; case SDL_CONTROLLER_BUTTON_DPAD_DOWN: padKey(SDLK_q, dn); break;
+          case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: if (dn) { SDL_Event x{}; x.type = SDL_MOUSEWHEEL; x.wheel.y = e.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ? 1 : -1; SDL_PushEvent(&x); } break;
+          default: break; } }
       else if (e.type == SDL_KEYDOWN) { keys[e.key.keysym.scancode] = true;
         if (!e.key.repeat) {
           if (e.key.keysym.sym == SDLK_F11) { set.fullscreen = !(SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP); SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); }
@@ -365,6 +385,7 @@ int main(int argc, char** argv) {
           if (e.key.keysym.sym == SDLK_F8 && state == ST_MENU && !bench.on) hooks.benchmark();
           if (inGame && e.key.keysym.sym == SDLK_e && (locked || play->station)) { if (play->station) play->closeStation(); else play->openStation('i'); openUI(play->station != 0); }
           if (inGame && e.key.keysym.sym == SDLK_q && locked && !play->station) play->throwHeld((SDL_GetModState() & KMOD_CTRL) != 0);
+          if (inGame && g_life && !play->station && (locked || g_life->dead) && e.key.keysym.sym != SDLK_ESCAPE) g_life->key(e.key.keysym.sym, lifeIO());   // R reload · N fire mode · Enter / Space on the death screen
           if (inGame && locked && !play->station) {
             if (e.key.keysym.scancode == SDL_SCANCODE_0) hot = 9; if (e.key.keysym.scancode == SDL_SCANCODE_MINUS) hot = 10;
             if (e.key.keysym.scancode >= SDL_SCANCODE_1 && e.key.keysym.scancode <= SDL_SCANCODE_9) hot = e.key.keysym.scancode - SDL_SCANCODE_1;
@@ -372,14 +393,19 @@ int main(int argc, char** argv) {
             if (e.key.keysym.scancode == SDL_SCANCODE_SPACE) { const double now = SDL_GetTicks() / 1000.0; if (now - lastSpace < 0.3 && play->mode == Mode::Creative) { P.fly = !P.fly; P.vy = 0; lastSpace = -1; } else lastSpace = now; kJumpTap = true; } }
         } }
       else if (e.type == SDL_KEYUP) keys[e.key.keysym.scancode] = false;
-      else if (inGame && e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) play->releaseBreak();
+      else if (inGame && e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) { play->releaseBreak(); if (g_life) g_life->leftUp(); }
+      else if (inGame && e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_RIGHT) { if (g_life) g_life->rightUp(); }
       else if (inGame && e.type == SDL_MOUSEMOTION && locked && !play->station) { const double k = 0.0025 * set.sens; P.yaw -= e.motion.xrel * k; P.pitch = std::max(-1.55, std::min(1.55, P.pitch - e.motion.yrel * k * (set.invertY ? -1 : 1))); }
       else if (inGame && e.type == SDL_MOUSEWHEEL && locked && !play->station) hot = ((hot - e.wheel.y) % 9 + 9) % 9;
       else if (inGame && e.type == SDL_MOUSEBUTTONDOWN && locked && !play->station) {
         const Play::Aim A = aimNow();
-        if (e.button.button == SDL_BUTTON_LEFT) play->pressBreak(A);
+        const LifeIO lio = lifeIO(); const double aimD = A.ok ? glm::length(glm::dvec3(A.p.x * C, A.p.y * C, A.p.z * C) - lio.eye) : 6;
+        if (e.button.button == SDL_BUTTON_LEFT) { if (!(g_life && g_life->leftDown(lio))) play->pressBreak(A); }
         else if (e.button.button == SDL_BUTTON_RIGHT) { const bool sneak = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
-          if (!sneak && play->use(A)) openUI(true); else play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }); }
+          const Block* bb = A.ok ? gameW->blockAt(A.x, A.y, A.z) : nullptr;
+          if (g_life && bb && !sneak && (bb->m == 121 || bb->m == 712)) g_life->sleepAsk(lio);   // the bed: sleep through the night
+          else if (g_life && g_life->rightDown(lio, A.ok, aimD)) {}
+          else if (!sneak && play->use(A)) openUI(true); else if (play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }) && g_life) g_life->sound("place", nullptr, .6f); }
       }
     }
     // the test driver
@@ -410,7 +436,16 @@ int main(int argc, char** argv) {
         if (!play) continue;
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
         if (!std::strcmp(op, "pos")) { std::sscanf(arg.c_str(), "%lf %lf %lf", &P.x, &P.y, &P.z); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; continue; }
-        if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }   // tests / store pictures: no hand row, no minimap
+        if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }
+        if (!std::strcmp(op, "life") && g_life && play) {   // tests: life tod T | life wx N | life spawn KIND [dist] | life hold M | life fire | life hp N
+          char w2[16] = {0}; double v = 0, v2 = 6; std::sscanf(arg.c_str(), "%15s %lf %lf", w2, &v, &v2);
+          if (!std::strcmp(w2, "tod")) g_life->tod = v; else if (!std::strcmp(w2, "wx")) { g_life->wx = (int)v; g_life->wxT = 1e9; g_life->mixRain = (int)v == 2 ? 1.f : (int)v == 3 ? 1.8f : 0.f; g_life->mixCl = (int)v >= 1 ? 1.f : .25f; g_life->mixDark = (int)v == 3 ? .62f : (int)v == 2 ? .45f : 0.f; }
+          else if (!std::strcmp(w2, "spawn")) { const double cp = std::cos(P.pitch); const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; (void)cp; g_life->spawn((int)v, glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z)); }
+          else if (!std::strcmp(w2, "hold")) { play->inv.hot[play->inv.sel] = (int)v; play->inv.hn[play->inv.sel] = 1; }
+          else if (!std::strcmp(w2, "fire")) { const LifeIO lio = lifeIO(); g_life->leftDown(lio); g_life->leftUp(); }
+          else if (!std::strcmp(w2, "aim")) { const LifeIO lio = lifeIO(); if (v > 0) g_life->rightDown(lio, false, 6); else g_life->rightUp(); }
+          else if (!std::strcmp(w2, "hp")) g_life->hurt((float)v, "اختبار");
+          continue; }   // tests / store pictures: no hand row, no minimap
         if (!std::strcmp(op, "move")) { double dx = 0, dy = 0, dz = 0; std::sscanf(arg.c_str(), "%lf %lf %lf", &dx, &dy, &dz); P.x += dx; P.y += dy; P.z += dz; P.smoothY = P.y; continue; }   // tests: move by
         if (!std::strcmp(op, "findmount")) {   // tests: go above the highest ground within 400 m
           double best = -1e9, bx = P.x, bz = P.z; for (int dz = -400; dz <= 400; dz += 8) for (int dx = -400; dx <= 400; dx += 8) { const double h = W->world().terrainH((int)std::floor((P.x + dx) / C), (int)std::floor((P.z + dz) / C)); if (h > best) { best = h; bx = P.x + dx; bz = P.z + dz; } }
@@ -465,10 +500,17 @@ int main(int argc, char** argv) {
         else { const double sx = cfg.hasRs ? cfg.rsx : cfg.spx + 0.1, sz = cfg.hasRs ? cfg.rsz : cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
       else if (state == ST_GAME) {
-        const bool canMove = locked && !play->station;
+        const bool canMove = locked && !play->station && !(g_life && g_life->dead);
         // the original's update(): Minecraft-like walking, sprinting (Ctrl), sneaking (Shift), jumping, flying (double Space), swimming
         double mx = canMove ? (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0) : 0, mz = canMove ? (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0) : 0;
         if (!drive.empty()) { mx = (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0); mz = (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0); }
+        if (pad && canMove) { const double lx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX) / 32767.0, ly = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY) / 32767.0;
+          if (std::hypot(lx, ly) > 0.22) { mx = lx; mz = -ly; }
+          const double rx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX) / 32767.0, ry = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY) / 32767.0, k = dt * set.sens * (g_life ? g_life->fovMul() : 1.f);
+          auto curve = [](double v) { return std::fabs(v) < 0.15 ? 0.0 : (v > 0 ? 1 : -1) * std::pow((std::fabs(v) - 0.15) / 0.85, 1.6); };
+          P.yaw -= curve(rx) * 3.0 * k; P.pitch = std::max(-1.55, std::min(1.55, P.pitch - curve(ry) * 2.2 * k * (set.invertY ? -1 : 1))); }
+        if (pad) { const bool rt = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000, lt = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;   // the triggers: break / fire, place / aim
+          if (rt != padRT) { padRT = rt; padMouse(SDL_BUTTON_LEFT, rt); } if (lt != padLT) { padLT = lt; padMouse(SDL_BUTTON_RIGHT, lt); } }
         const double l = std::hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
         const bool kJump = (canMove || !drive.empty()) && (keys[SDL_SCANCODE_SPACE] || kJumpTap), kDown = (canMove || !drive.empty()) && (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]);
         const bool sneak = !P.fly && kDown, mv = l > 0.1, spr = (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]) && mv && !sneak && (P.fly || mz > 0.2);
@@ -485,6 +527,10 @@ int main(int argc, char** argv) {
         if (sneak && wasG && !pHits(P.x, P.y - 0.15, P.z)) { const double nx = P.x, nz = P.z; P.x = ox; if (pHits(P.x, P.y - 0.15, nz)) { P.z = nz; P.vx = 0; } else { P.x = nx; P.z = oz; if (pHits(nx, P.y - 0.15, oz)) P.vz = 0; else { P.x = ox; P.vx = P.vz = 0; } } }
         P.g = !P.fly && P.vy <= 0 && pHits(P.x, P.y - 0.02, P.z);
         if (P.y > P.smoothY && P.y - P.smoothY < 0.6) P.smoothY += (P.y - P.smoothY) * std::min(1.0, dt * 14); else P.smoothY = P.y;
+        if (g_life) { LifeIO lio = lifeIO(); lio.sprint = spr; lio.moving = mv; lio.sneak = sneak; lio.locked = canMove;
+          g_life->tick(dt, lio, play->mode == Mode::Survival); P.pitch = lio.pitch;
+          if (g_life->dead && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); }   // the death screen: the mouse is free for its button
+          if (g_life->respawnAsked) { placeSpawn(cfg); g_life->respawned(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
       }
     } else if (menuW) menuW->update(glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR);
     if (farW && CW) farW->update(gameW ? focusW : glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR, set.viewR, *CW);
@@ -521,13 +567,16 @@ int main(int argc, char** argv) {
     // the render anchor follows the eye in 256 m steps (moved once it is 1 km away): what is drawn stays near 0, exact in floats anywhere in the world
     if (std::fabs(eyeW.x - g_anchor.x) > 1024 || std::fabs(eyeW.z - g_anchor.z) > 1024) g_anchor = glm::dvec3(std::round(eyeW.x / 256) * 256, 0, std::round(eyeW.z / 256) * 256);
     eye = glm::vec3(eyeW - g_anchor);
-    Cm.pos = eye; Cm.view = glm::lookAt(eye, eye + fwd, glm::vec3(0, 1, 0)); Cm.proj = glm::perspective(glm::radians((float)set.fov), dh ? (float)dw / dh : 1.f, 0.05f, 3000.f);
+    Cm.pos = eye; Cm.view = glm::lookAt(eye, eye + fwd, glm::vec3(0, 1, 0)); Cm.proj = glm::perspective(glm::radians((float)set.fov * (g_life && state == ST_GAME && !map3d ? g_life->fovMul() : 1.f)), dh ? (float)dw / dh : 1.f, 0.05f, 3000.f);   // aiming a weapon narrows the view
     if (g_map) { const glm::mat4 vp = Cm.proj * Cm.view; const float W2 = (float)dw, H2 = (float)dh; ImVec2 dsz = ImGui::GetIO().DisplaySize; const float sx = dsz.x > 0 ? dsz.x / std::max(1.f, W2) : 1, sy = dsz.y > 0 ? dsz.y / std::max(1.f, H2) : 1;
       g_map->setProject([vp, W2, H2, sx, sy](double x, double y, double z, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(x - g_anchor.x), (float)(y - g_anchor.y), (float)(z - g_anchor.z), 1); if (q.w < .05f) return false;
         o = {(q.x / q.w * .5f + .5f) * W2 * sx, (1 - (q.y / q.w * .5f + .5f)) * H2 * sy}; return true; }); }
     F.eye = eye; F.time = drive.empty() ? SDL_GetTicks() / 1000.f : frame / 60.f; F.shadowCenter = eye;
     F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f * std::sqrt(10.f / (float)std::max(10, set.viewR));   // thinner with a far view: the land far away still shows through the air
     F.world.gi = set.preset >= 1; F.world.giDynamic = true; F.world.ssgi = set.preset >= 1 ? 1.f : 0.f; F.world.clouds = set.clouds ? 0.3f : 0.f;
+    glm::vec3 sunDirNow = SUN, sunColNow(1.0f, 0.96f, 0.88f); float sunINow = 2.4f, daylightNow = 1, starsNow = 0;
+    if (g_life && state == ST_GAME) { const Life::Sky ls = g_life->sky(set.clouds); F.world.sky = ls.sky; F.world.fogColor = ls.fog; F.world.fogDensity *= ls.fogMul; F.world.clouds = ls.clouds;   // the day and night, the weather
+      sunDirNow = ls.sunDir; sunColNow = ls.sunCol; sunINow = ls.sunI; daylightNow = ls.daylight; starsNow = ls.stars; }
     if (set.cinematic) { auto& pp = F.world.post; pp.bloom = 1.3f; pp.vignette = 0.22f; pp.sunShafts = set.preset >= 1 ? 0.8f : 0.f; pp.saturation = 1.08f; pp.contrast = 1.05f; pp.tonemapper = 0; }
     // the view's end hides in the fog (it moves out with the view distance): the last blocks never show the empty space past them
     { const float edge = (float)set.viewR * 16.f, far3 = map3d ? (float)glm::length(m3eye - m3tgt) : 0.f; F.world.fogEdgeStart = edge * 0.55f + far3; F.world.fogEdgeEnd = edge * 0.93f + far3;   // the map's 3D view: the fog starts past what it looks at
@@ -544,16 +593,16 @@ int main(int argc, char** argv) {
       if (atSurface && !wasInWater && P.vy < -2) { ripples[ripN++ % 8] = glm::vec4((float)P.x, (float)P.z, F.time, 2.0f); ripplesW[(ripN - 1) % 8] = glm::dvec2(P.x, P.z); rippleT = 0; }
       else if (atSurface && sp > 0.4) { rippleT += dt; if (rippleT > 0.16) { rippleT = 0; ripples[ripN++ % 8] = glm::vec4((float)P.x, (float)P.z, F.time, (float)std::min(1.0, sp / 4.0)); ripplesW[(ripN - 1) % 8] = glm::dvec2(P.x, P.z); } }
       wasInWater = atSurface; }
-    pge::LightItem sun; sun.type = 0; sun.dir = -SUN; sun.color = glm::vec3(1.0f, 0.96f, 0.88f); sun.intensity = 2.4f; sun.shadows = set.shadows; F.lights.push_back(sun);
+    pge::LightItem sun; sun.type = 0; sun.dir = -sunDirNow; sun.color = sunColNow; sun.intensity = sunINow; sun.shadows = set.shadows; F.lights.push_back(sun);
     if (play && spawned) { play->meYaw = P.yaw; play->mePitch = P.pitch; play->tick(dt, aimNow(), glm::dvec3(P.x, P.y, P.z)); }
     const bool loading = state == ST_LOADING;
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
-      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); pge::vkr::Options vo; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
+      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); pge::vkr::Options vo; vo.daylight = daylightNow; vo.stars = starsNow; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
         vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) { vo.ripples[i] = ripples[i]; vo.ripples[i].x = (float)(ripplesW[i].x - g_anchor.x); vo.ripples[i].y = (float)(ripplesW[i].y - g_anchor.z); }   /* relative to the anchor */ vo.worldOffset = glm::vec2(F.world.worldOffX, F.world.worldOffZ); vo.lodFadeStart = F.world.lodFadeStart; vo.lodFadeEnd = F.world.lodFadeEnd; vo.lodAtCenter = F.world.lodAtCenter; vo.lodCenter = glm::vec2(F.world.lodCX, F.world.lodCZ); pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
-    else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
+    else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
     // kept every 20 seconds when something changed (and when the game closes)
     if (play && spawned && state == ST_GAME) { saveT += dt; if (saveT > 20 && !savePath.empty()) { saveT = 0; std::string nowS; play->saveTo(nowS); nowS += std::to_string(gameW->editsVersion()) + std::to_string((int)(P.x * 2)) + std::to_string((int)(P.z * 2));
         if (nowS != lastSave) { saveGame(cfg, *play); lastSave = nowS; } } }
@@ -569,7 +618,7 @@ int main(int argc, char** argv) {
         dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(40, 40, 40, 255)); dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx - pw / 2 + pw * pr, cyy + 30 * u}, IM_COL32(110, 200, 80, 255));
         dl->AddRect({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(0, 0, 0, 255), 0, 0, 2); }
       else if (state == ST_GAME && play) {
-        { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
+        { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked && !(g_life && g_life->scoped())) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
         const float K = std::max(1.f, std::min(io.DisplaySize.y / 900.f, io.DisplaySize.x / 1600.f)), y0 = io.DisplaySize.y - 72 * K;
         if (!play->station && !(g_map && g_map->open) && !g_hideHud) ui.hud(*play, dl, io.DisplaySize);
         static const char* SZ[5] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play->sizeI], play->mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
@@ -590,6 +639,9 @@ int main(int argc, char** argv) {
             P.x = x; P.z = z; const int fx = (int)std::floor(x / C), fz = (int)std::floor(z / C);
             P.y = std::max(P.y, (cfg.genv == 5 ? gameW->world().terrainH(fx, fz) : gameW->world().terrainCells(fx, fz) * C) + 3); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.fly = true; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); })) saveSettings(settingsFile, set);
         { static bool wasOpen = false; if (g_map && wasOpen && !g_map->open && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasOpen = g_map && g_map->open; }   // closed from its own button
+        if (g_life && !(g_map && g_map->open) && !play->station) { const glm::mat4 vp = Cm.proj * Cm.view; const ImVec2 ds = io.DisplaySize;   // rain, the bars, the weapon, the death screen
+          g_life->drawHud(dl, ds, [&](const glm::dvec3& p, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(p.x - g_anchor.x), (float)(p.y - g_anchor.y), (float)(p.z - g_anchor.z), 1); if (q.w < .05f) return false;
+            o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; }, !g_hideHud); }
         if (pauseOpen && !play->station) menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
       }
       else { menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);

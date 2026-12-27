@@ -2135,7 +2135,12 @@ function removeEngineShortcutsIfTarget(ver) {
   }
 }
 function engineRunningVersion(ver, con) { for (const r of engineRunning.values()) if (r.version === ver && !!r.con === !!con) return true; return false; }
+// the licenses of the account signed in on the page (licenses/{uid} in Firestore): Premium Engine needs the programmer license
+let LICENSES = new Set();
+ipcMain.handle('lic:set', guard(async ids => { LICENSES = new Set((Array.isArray(ids) ? ids : []).filter(x => typeof x === 'string').slice(0, 32)); return true; }));
+const needEngineLicense = () => { if (!LICENSES.has('programmer')) throw new Error('تحتاج رخصة مبرمج عشان تستخدم Premium Engine'); };
 function engineLaunch(ver, args, project, con) {
+  needEngineLicense();
   const exe = engineExe(ver, con); if (!fs.existsSync(exe)) throw new Error('النسخة مو مثبتة');
   const { spawn } = require('child_process');
   if (con) {   // the console version: one at a time, a console app (Home → Control Center over it, closed from there; it saves as it closes)
@@ -2186,6 +2191,7 @@ ipcMain.handle('eng:launch', guard(async (ver, project) => {
   if (project != null && !engineProjectOk(project, consoleOn)) throw new Error('المشروع مو موجود');
   return engineLaunch(ver, project ? [project] : [], project, consoleOn); }));
 ipcMain.handle('eng:new', guard(async (ver, templ, name) => {
+  needEngineLicense();
   if (!validVer(ver)) throw new Error('bad version');
   if (!['Blank', 'FirstPerson', 'ThirdPerson'].includes(templ)) throw new Error('قالب غير معروف');
   name = String(name || '').trim(); if (!name || name.length > 40 || /[\\/:*?"<>|]/.test(name)) throw new Error('اسم المشروع ما يصلح');

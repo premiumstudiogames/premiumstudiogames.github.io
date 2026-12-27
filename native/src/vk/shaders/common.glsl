@@ -21,9 +21,15 @@ vec3 toLin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), s
 // the sky's light in a direction (the sky pass, misses of rays, reflections); disc = include the sun's disc
 vec3 skyRadiance(vec3 d, bool disc){
   vec3 L = normalize(F.sunDir.xyz); float h = clamp(d.y, -1.0, 1.0), hu = max(h, 0.0);
-  vec3 col = mix(F.horizon.rgb, vec3(0.10, 0.28, 0.72), pow(hu, 0.42));
-  float mu = max(dot(d, L), 0.0); col += F.sunColor.rgb * (pow(mu, 6.0) * 0.18 + pow(mu, 64.0) * 0.5) * smoothstep(-0.05, 0.05, h);
-  if(disc) col += F.sunColor.rgb * smoothstep(0.99955, 0.9998, mu) * 40.0 * smoothstep(-0.01, 0.01, h);
+  float dl = F.lodc.z > 0.0 ? F.lodc.z : 1.0;   // the day's light (night: a dark blue sky)
+  vec3 col = mix(F.horizon.rgb, vec3(0.10, 0.28, 0.72) * dl, pow(hu, 0.42));
+  if(F.lodc.w > 0.01 && h > 0.0){   // the stars: fixed points on the sky, twinkling a little
+    vec3 q = d * 340.0; vec3 c = floor(q); float n = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    if(n > 0.9965){ vec3 f = fract(q) - 0.5; float s = smoothstep(0.32, 0.0, length(f)); float tw = 0.7 + 0.3 * sin(F.camPos.w * 3.0 + n * 900.0);
+      col += vec3(0.9, 0.95, 1.0) * s * tw * F.lodc.w * smoothstep(0.0, 0.12, h) * 1.6; } }
+  vec3 sc = F.sunColor.rgb * min(1.0, F.sunColor.w / 1.8);   // the glow follows the light's strength (the moon glows far less than the sun)
+  float mu = max(dot(d, L), 0.0); col += sc * (pow(mu, 6.0) * 0.18 + pow(mu, 64.0) * 0.5) * smoothstep(-0.05, 0.05, h);
+  if(disc) col += F.sunColor.rgb * smoothstep(0.99955, 0.9998, mu) * 40.0 * max(0.08, min(1.0, F.sunColor.w / 1.8)) * smoothstep(-0.01, 0.01, h);
   if(h < 0.0) col = mix(F.horizon.rgb, F.fogColor.rgb * 0.8, clamp(-h * 4.0, 0.0, 1.0));
   return col; }
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -54,7 +60,7 @@ vec3 skyFull(vec3 d, bool disc){
     float dens = cloudDensity(p, 1.0);
     float toSun = cloudDensity(p + L.xz * 180.0, 0.0);   // thicker toward the sun = a darker underside
     vec3 lit = F.sunColor.rgb * F.sunColor.w * 0.55 * (1.15 - toSun * 0.75) + F.skyColor.rgb * 0.9;   // bright tops, greyer bellies where it is thick toward the sun
-    vec3 cc = lit + F.sunColor.rgb * pow(mu, 10.0) * 0.8 * (1.0 - dens * 0.6);   // silver lining near the sun
+    vec3 cc = lit + F.sunColor.rgb * min(1.0, F.sunColor.w / 1.8) * pow(mu, 10.0) * 0.8 * (1.0 - dens * 0.6);   // silver lining near the sun
     float far = exp(-t / 38000.0) * smoothstep(0.0, 0.06, d.y);   // far away they thin into the haze
     col = mix(col, cc, dens * far * 0.97); }
   return col; }

@@ -75,6 +75,8 @@ class Play {
   void draw(pge::Frame& f);
   float mineProgress() const { return mineKey_ >= 0 ? (float)std::min(1.0, mineT_ / mineNeed_) : 0.f; }
   void say(const std::string& s) { toast = s; toastT = 2.2; }
+  std::function<void(int what, int m, glm::dvec3 p)> sfx;   // sounds (life.cpp): 0 a block broke · 2 a hit while breaking
+  void dropAt(int m, int n, glm::dvec3 p) { if (m > 0 && n > 0) spawnDrop(m, n, p); }   // something left on the ground (a creature's drops)
 
   // ---- crafting like Minecraft (2 x 2 in the bag, 3 x 3 on the table), furnaces, chests, throwing (craft.cpp)
   int armorWorn = 0;                  // the armour on the character (the bag's chest square)
