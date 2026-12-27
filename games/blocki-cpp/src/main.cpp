@@ -79,7 +79,7 @@ void moveP(double dx, double dy, double dz) {
 bool isWaterW(double x, double y, double z) { return W->waterAt((int)std::floor(x / C), (int)std::floor(y / C), (int)std::floor(z / C)); }
 
 void placeSpawn(const WorldCfg& cfg) {
-  const double x = cfg.spx + 0.1, z = cfg.spz + 1.1; const int cx = (int)std::floor(x / C), cz = (int)std::floor(z / C);
+  const double x = (cfg.hasRs ? cfg.rsx : cfg.spx + 0.1), z = (cfg.hasRs ? cfg.rsz : cfg.spz + 1.1); const int cx = (int)std::floor(x / C), cz = (int)std::floor(z / C);   // the start point chosen on the map, or the world's
   P.x = x; P.z = z; P.y = W->topSolid(cx, cz) * C + 0.01; P.vx = P.vy = P.vz = 0; P.yaw = -3.141592653589793 / 2 + 0.35; P.pitch = -0.2; P.fly = false;
   int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C;
   P.smoothY = P.y;
@@ -140,7 +140,7 @@ bool saveGame(const WorldCfg& cfg, Play& play) {
   std::string o = "BLOCKI-CPP 1\nname " + curInfo.name + "\nseed " + std::to_string(cfg.seed) + " " + std::to_string(cfg.genv) + "\n";
   std::snprintf(b, sizeof b, "meta %c %d %d %lld %lld\n", play.mode == Mode::Survival ? 's' : 'c', curInfo.size, curInfo.lb ? 1 : 0, (long long)curInfo.created, (long long)curInfo.played); o += b;
   std::snprintf(b, sizeof b, "cfg %d %d %.6f %.6f %.6f %.6f %.6f %.6f\n", cfg.genv, cfg.biov, cfg.bscale, cfg.wsz, cfg.spx, cfg.spz, cfg.gox, cfg.goz); o += b;
-  if (cfg.natSpawn) o += "nsp 1\n"; if (cfg.earthN) o += "ear " + std::to_string(cfg.earthN) + "\n";
+  if (cfg.natSpawn) o += "nsp 1\n"; if (cfg.hasRs) { char rb[96]; std::snprintf(rb, sizeof rb, "rsp %.3f %.3f\n", cfg.rsx, cfg.rsz); o += rb; } if (cfg.earthN) o += "ear " + std::to_string(cfg.earthN) + "\n";
   std::snprintf(b, sizeof b, "player %.4f %.4f %.4f %.5f %.5f %d\n", P.x, P.y, P.z, P.yaw, P.pitch, P.fly ? 1 : 0); o += b;
   play.saveTo(o); if (g_map) g_map->saveTo(o);
   for (auto& [k, v] : W->edits()) for (auto& e : v) { std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; }
@@ -154,6 +154,7 @@ bool readCfg(const std::string& file, WorldCfg& cfg) {
     if (line.rfind("seed ", 0) == 0) std::sscanf(line.c_str() + 5, "%d %d", &cfg.seed, &cfg.genv);
     else if (line.rfind("cfg ", 0) == 0) std::sscanf(line.c_str() + 4, "%d %d %lf %lf %lf %lf %lf %lf", &cfg.genv, &cfg.biov, &cfg.bscale, &cfg.wsz, &cfg.spx, &cfg.spz, &cfg.gox, &cfg.goz);
     else if (line.rfind("nsp ", 0) == 0) cfg.natSpawn = std::atoi(line.c_str() + 4) != 0;
+    else if (line.rfind("rsp ", 0) == 0) cfg.hasRs = std::sscanf(line.c_str() + 4, "%lf %lf", &cfg.rsx, &cfg.rsz) == 2;
     else if (line.rfind("ear ", 0) == 0) cfg.earthN = std::atoi(line.c_str() + 4); }
   return true;
 }
@@ -163,7 +164,7 @@ bool loadGame(Play& play, bool& havePos) {
   while (std::getline(is, line)) {
     if (line.rfind("player ", 0) == 0) { int fl = 0; if (std::sscanf(line.c_str() + 7, "%lf %lf %lf %lf %lf %d", &P.x, &P.y, &P.z, &P.yaw, &P.pitch, &fl) == 6) { P.fly = fl; P.smoothY = P.y; havePos = true; } }
     else if (line.rfind("e ", 0) == 0) { long long k; Chunks::Edit e{}; if (std::sscanf(line.c_str() + 2, "%lld %d %d %d %d %d %d %d %d", &k, &e.op, &e.x, &e.y, &e.z, &e.s, &e.m, &e.sy, &e.r) >= 7) W->edits()[(int64_t)k].push_back(e); }
-    else if (line.rfind("name ", 0) == 0 || line.rfind("seed ", 0) == 0 || line.rfind("meta ", 0) == 0 || line.rfind("cfg ", 0) == 0 || line.rfind("nsp ", 0) == 0 || line.rfind("ear ", 0) == 0) continue;
+    else if (line.rfind("name ", 0) == 0 || line.rfind("seed ", 0) == 0 || line.rfind("meta ", 0) == 0 || line.rfind("cfg ", 0) == 0 || line.rfind("nsp ", 0) == 0 || line.rfind("ear ", 0) == 0 || line.rfind("rsp ", 0) == 0) continue;
     else if (g_map && g_map->loadLine(line)) continue;
     else rest += line + "\n"; }
   play.loadFrom(rest); return true;
@@ -353,7 +354,7 @@ int main(int argc, char** argv) {
           else if (inGame && g_map && locked && !play->station && e.key.keysym.sym == SDLK_BACKSLASH) { set.mapMini = !set.mapMini; saveSettings(settingsFile, set); play->toast = set.mapMini ? "الخريطة الصغيرة ظاهرة" : "الخريطة الصغيرة مخفية"; play->toastT = 2; }
           else if (inGame && g_map && locked && !play->station && (e.key.keysym.sym == SDLK_LEFTBRACKET || e.key.keysym.sym == SDLK_RIGHTBRACKET)) { static const int Z[6] = {1, 2, 3, 4, 6, 8}; int i = 3; for (int q = 0; q < 6; q++) if (Z[q] == set.mapZoom) i = q;
             i = std::clamp(i + (e.key.keysym.sym == SDLK_RIGHTBRACKET ? 1 : -1), 0, 5); set.mapZoom = Z[i]; saveSettings(settingsFile, set); play->toast = "الخريطة الصغيرة: " + std::to_string(set.mapZoom) + " بكسل لكل بلوكة"; play->toastT = 2; }
-          else if (inGame && g_map && locked && !play->station && e.key.keysym.sym == SDLK_b) { Waypoint& w = g_map->addWaypoint(P.x, P.z, P.y); play->toast = "⚑ " + w.name + " انحفظت · عدّلها من الخريطة (M)"; play->toastT = 3; }
+          else if (inGame && g_map && locked && !play->station && e.key.keysym.sym == SDLK_b) { Waypoint& w = g_map->addWaypoint(P.x, P.z, P.y); play->toast = w.name + " انحفظت · عدّلها من الخريطة (M)"; play->toastT = 3; }
           else if (e.key.keysym.sym == SDLK_ESCAPE) {
             if (inGame) { if (play->station) { play->closeStation(); openUI(false); }
               else if (!pauseOpen) { locked = false; pauseOpen = true; menu.inGame = true; menu.gameMode = play->mode == Mode::Survival ? 's' : 'c'; menu.go(Menu::PAUSE); SDL_SetRelativeMouseMode(SDL_FALSE); }
@@ -429,7 +430,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "open")) { play->openStation(arg.empty() ? 'i' : arg[0], "0,0,0", 27); continue; }
         if (!std::strcmp(op, "close")) { play->closeStation(); continue; }
         if (!std::strcmp(op, "throw")) { play->throwHeld(arg == "all"); continue; }
-        if (!std::strcmp(op, "map")) { if (g_map) { if (arg == "off") g_map->open = false; else if (arg.rfind("zoom ", 0) == 0) g_map->zoomTo(P.x, P.z, std::atof(arg.c_str() + 5)); else if (arg == "wp") g_map->addWaypoint(P.x + 40, P.z - 30, P.y); else if (arg == "3d") g_map->set3D(true); else if (arg == "2d") g_map->set3D(false); else g_map->openMap(mapMe()); } continue; }   // tests: the world map
+        if (!std::strcmp(op, "map")) { if (g_map) { if (arg == "off") g_map->open = false; else if (arg.rfind("zoom ", 0) == 0) g_map->zoomTo(P.x, P.z, std::atof(arg.c_str() + 5)); else if (arg.rfind("ll ", 0) == 0) { double la = 0, lo = 0, pp = 1e-5, X, Z; std::sscanf(arg.c_str() + 3, "%lf %lf %lf", &la, &lo, &pp); eqe::fwd(lo, la, X, Z); g_map->zoomTo(X, Z, pp); } else if (arg == "wp") g_map->addWaypoint(P.x + 40, P.z - 30, P.y); else if (arg == "3d") g_map->set3D(true); else if (arg == "sel") g_map->selectAt(P.x + 3, P.z + 2); else if (arg == "2d") g_map->set3D(false); else g_map->openMap(mapMe()); } continue; }   // tests: the world map
         if (!std::strcmp(op, "hot")) { int i = 0, m = 0, n = 1; std::sscanf(arg.c_str(), "%d %d %d", &i, &m, &n); if (i >= 0 && i < HOTN) { play->inv.hot[i] = m; play->inv.hn[i] = n; } continue; }   // tests: put blocks in the hand row
         if (!std::strcmp(op, "sel")) { play->inv.sel = std::atoi(arg.c_str()); continue; }
         if (!std::strcmp(op, "save")) { std::printf("save %d\n", saveGame(cfg, *play)); std::fflush(stdout); continue; }
@@ -449,16 +450,16 @@ int main(int argc, char** argv) {
     const int detailR = std::min(set.viewR, gameW ? detailCap : 6);
     if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, atlasPx, atlasW, atlasH, CW == gameW.get() ? (savePath.empty() ? std::string() : savePath + ".lod") : (drive.empty() ? prefDir + "menu.lod" : std::string()), cutout); farOwner = CW; }
     // the map's 3D view: the world is drawn from the map's camera, and the chunks load around what it looks at
-    if (g_map) g_map->setMax3D(std::max(48.0, detailR * 16.0 * .8));
+    if (g_map) { g_map->setMax3D(std::max(40.0, detailR * 16.0 * .6)); g_map->setFov(set.fov); }   // from straight above, the view's sides stay inside the full-quality blocks
     const bool map3d = g_map && gameW && state == ST_GAME && g_map->in3D(); glm::dvec3 m3eye(0), m3tgt(0);
     if (map3d) { static double gys = -1e9; double ex, ey, ez, tx, ty, tz; g_map->camera3D(0, ex, ey, ez, tx, ty, tz); const int fx = (int)std::floor(tx / C), fz = (int)std::floor(tz / C);
       double gy = cfg.genv == 5 ? gameW->world().terrainH(fx, fz) : gameW->world().terrainCells(fx, fz) * C; if (gameW->chunkAt(fx, fz)) gy = std::max(gy, gameW->topSolid(fx, fz) * C);
-      if (gys < -1e8 || std::fabs(gy - gys) > 60) gys = gy; gys += (gy - gys) * std::min(1.0, dt * 4); g_map->camera3D(gys, ex, ey, ez, tx, ty, tz); m3eye = {ex, ey, ez}; m3tgt = {tx, ty, tz}; }
+      if (gys < -1e8 || std::fabs(gy - gys) > 60) gys = gy; gys += (gy - gys) * std::min(1.0, dt * 4); g_map->camera3D(gys, ex, ey, ez, tx, ty, tz); m3eye = {ex, ey, ez}; m3tgt = {tx, ty, tz}; g_map->setReady3D(gameW->ready(m3tgt)); }
     const glm::dvec3 focusW = map3d ? m3tgt : glm::dvec3(P.x, P.y, P.z);
     if (gameW) {
       gameW->update(focusW, detailR);
       if (!spawned) { if (havePos) { if (gameW->ready(glm::dvec3(P.x, 0, P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
-        else { const double sx = cfg.spx + 0.1, sz = cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
+        else { const double sx = cfg.hasRs ? cfg.rsx : cfg.spx + 0.1, sz = cfg.hasRs ? cfg.rsz : cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
       else if (state == ST_GAME) {
         const bool canMove = locked && !play->station;
@@ -581,7 +582,9 @@ int main(int argc, char** argv) {
             ImVec2 l; if (proj(std::max(P.y, base) + 3, l)) { const std::string t = pge::visualText(w.name + " · " + db); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(14 * K2, FLT_MAX, 0, t.c_str());
               dl->AddRectFilled({l.x - ts.x / 2 - 6 * K2, l.y - ts.y - 4 * K2}, {l.x + ts.x / 2 + 6 * K2, l.y + 2 * K2}, IM_COL32(0, 0, 0, 150), 4 * K2); dl->AddText(bf, 14 * K2, {l.x - ts.x / 2, l.y - ts.y - 1 * K2}, IM_COL32(255, 255, 255, 255), t.c_str()); } }
           g_map->drawMini(dl, io.DisplaySize, mapMe(), set, gameW->world()); }
-        if (g_map && g_map->open && g_map->drawFull(dl, io.DisplaySize, mapMe(), (float)dt, set, [&](double x, double z) { P.x = x; P.z = z; const int fx = (int)std::floor(x / C), fz = (int)std::floor(z / C);
+        if (g_map && g_map->open && g_map->drawFull(dl, io.DisplaySize, mapMe(), (float)dt, set, [&](double x, double z, int kind) {
+            if (kind == 1) { cfg.rsx = x; cfg.rsz = z; cfg.hasRs = true; play->toast = "صارت نقطة البداية هنا"; play->toastT = 2.5; return; }   // the start point (creative)
+            P.x = x; P.z = z; const int fx = (int)std::floor(x / C), fz = (int)std::floor(z / C);
             P.y = std::max(P.y, (cfg.genv == 5 ? gameW->world().terrainH(fx, fz) : gameW->world().terrainCells(fx, fz) * C) + 3); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.fly = true; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); })) saveSettings(settingsFile, set);
         { static bool wasOpen = false; if (g_map && wasOpen && !g_map->open && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasOpen = g_map && g_map->open; }   // closed from its own button
         if (pauseOpen && !play->station) menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);

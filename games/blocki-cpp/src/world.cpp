@@ -219,6 +219,7 @@ bool World::inPortalZone(double xm, double zm) { const Portal& ps = portalSite()
 // ---------------------------------------------------------------- the earth and the city
 int World::eBit(int px, int py) const {
   px = ((px % EARTH_W) + EARTH_W) % EARTH_W; if (py < 0 || py >= EARTH_H) return py < 0 ? 0 : 1;
+  if (py >= 3968) return 1;   // the mask's data stops at 85°S: all of it further south is Antarctica's ice
   const int64_t k = (int64_t)py * EARTH_W + px; if (c_.ebits.empty()) return 0;
   return (c_.ebits[(size_t)(k >> 3)] >> (k & 7)) & 1;
 }
@@ -237,6 +238,13 @@ bool World::earthLL(double X, double Z, double& lon, double& lat) const {
 double World::earthLand(double X, double Z) {
   if (c_.earthN != 2) return landAt(X, Z);
   double lon, lat; if (!eqe::inv(X, Z, lon, lat)) return 0;   // outside the Earth: open sea
+  return landAt((lon + 180) * 111319.49, (90 - lat) * 111132.95);
+}
+double World::earthLandIn(double X, double Z) {   // the land at a point, held inside the Earth (past the edge: the edge's)
+  if (c_.earthN != 2) return landAt(X, Z);
+  const double ym = eqe::yMax() * eqe::R; Z = std::clamp(Z, 1.0, 2 * ym - 1); double lon, lat;
+  if (!eqe::inv(X, Z, lon, lat)) { const double y = ym - Z, t0 = y / eqe::R; double th = t0 / eqe::A1; for (int k = 0; k < 8; k++) th -= (eqe::yOf(th) - t0) / eqe::dyOf(th);
+    lat = std::asin(std::clamp(2 * std::sin(th) / eqe::S3, -1.0, 1.0)) * 180 / eqe::PI; lon = X < eqe::xMax() * eqe::R ? -179.999 : 179.999; }
   return landAt((lon + 180) * 111319.49, (90 - lat) * 111132.95);
 }
 int World::earthCells(int x, int z) {
@@ -307,7 +315,7 @@ double World::earthGrid(std::unordered_map<int64_t, double>& m, double step, dou
   const double fx = x / step, fz = z / step; const int64_t X = (int64_t)std::floor(fx), Z = (int64_t)std::floor(fz); const double u = fx - X, v = fz - Z; double c[4];
   for (int i = 0; i < 4; i++) { const int64_t gx = X + (i & 1), gz = Z + (i >> 1), k = (gx << 32) ^ (gz & 0xffffffffLL); auto it = m.find(k);
     if (it != m.end()) { c[i] = it->second; continue; }
-    const double px = gx * step, pz = gz * step; const double val = wide ? (earthLand(px + 60000, pz) + earthLand(px - 60000, pz) + earthLand(px, pz + 60000) + earthLand(px, pz - 60000)) * .25 : earthLand(px, pz);
+    const double px = gx * step, pz = gz * step; const double val = wide ? (earthLandIn(px + 60000, pz) + earthLandIn(px - 60000, pz) + earthLandIn(px, pz + 60000) + earthLandIn(px, pz - 60000)) * .25 : earthLand(px, pz);   // how far inland: points past the edge count as the edge (the poles stay land)
     if (m.size() > 300000) m.clear(); m.emplace(k, val); c[i] = val; }
   return (c[0] * (1 - u) + c[1] * u) * (1 - v) + (c[2] * (1 - u) + c[3] * u) * v;
 }

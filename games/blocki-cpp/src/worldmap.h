@@ -45,16 +45,18 @@ class WorldMap {
   void openMap(const Me& me);
   void closeMap() { open = false; panel_ = 0; ctx_ = false; drag_ = false; }
   // returns true when a setting changed (the caller saves them); teleport: creative "go here"
-  bool drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Settings& set, const std::function<void(double, double)>& teleport);
+  bool drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Settings& set, const std::function<void(double, double, int)>& teleport);   // teleport kind: 0 go there, 1 make it the start point
   void drawMini(ImDrawList* dl, ImVec2 disp, const Me& me, Settings& set, World& w);
   Waypoint& addWaypoint(double x, double z, double y, const std::string& name = std::string());
   std::vector<Waypoint> wps;
-  void set3D(bool on) { v3d_ = on; dist3_ = 70; pitch3_ = .8; yaw3_ = .6; }   // tests
-  void zoomTo(double x, double z, double ppm) { follow_ = false; cx_ = tcx_ = x; cz_ = tcz_ = z; ppm_ = tppm_ = ppm; }   // tests
+  void selectAt(double x, double z) { ctx_ = true; ctxX_ = std::floor(x) + .5; ctxZ_ = std::floor(z) + .5; }   // tests
+  void set3D(bool on) { want3_ = v3d_ = on; dist3_ = tdist3_ = 70; }   // tests
+  void zoomTo(double x, double z, double ppm) { follow_ = false; zoomAnchor_ = false; cx_ = tcx_ = x; cz_ = tcz_ = z; ppm_ = tppm_ = ppm; }   // tests
   static std::string bioAr(int b);
   void loadCountries(const std::string& file);   // borders, names and real areas (Natural Earth): for the Earth world
   // the 3D view: zoomed right in, the map shows the real world in 3D (the renderer draws it from this camera; chunks load around it)
   bool in3D() const { return open && v3d_; }
+  float blend3D() const { return blend3_; }
   void camera3D(double groundY, double& ex, double& ey, double& ez, double& tx, double& ty, double& tz) const;
   void setProject(std::function<bool(double, double, double, ImVec2&)> p) { proj_ = std::move(p); }
 
@@ -78,7 +80,8 @@ class WorldMap {
   void buildChunk(Chunks& W, const Chunk& c);
   void compose(const Tile& t, int mode, std::vector<uint8_t>& out) const;
   int levelFor(double ppm) const;
-  void drawTiles(ImDrawList* dl, const std::vector<ImVec2>& clip, ImVec2 ctr, double cx, double cz, double ppm, int mode);
+  void drawTiles(ImDrawList* dl, const std::vector<ImVec2>& clip, ImVec2 ctr, double cx, double cz, double ppm, int mode, float alpha = 1);
+  bool ensureTex(Tile& t, int tm); uint64_t budgetFrame_ = ~0ull; int budget_ = 0;
   void drawMarks(ImDrawList* dl, ImVec2 c0, ImVec2 c1, ImVec2 ctr, double cx, double cz, double ppm, const Me& me, bool mini, bool round);
 
   MakeTex mk_; UpdTex up_; std::vector<std::array<float, 3>> tileCol_;
@@ -102,12 +105,17 @@ class WorldMap {
   std::function<uint64_t(uint64_t)> al_; std::unordered_map<uint64_t, uint64_t> smooth_; uint64_t smoothTex(uint64_t t);
  public:
   void setAlias(std::function<uint64_t(uint64_t)> a) { al_ = std::move(a); }   // the same picture with smooth filtering
-  void setMax3D(double m) { max3_ = m; }   // 3D only this far (the blocks' full quality reach)
+  void setMax3D(double m) { max3_ = m; }
+  void setReady3D(bool r) { ready3_ = r; }
+  void setFov(double f) { fov_ = f; }   // 3D only this far (the blocks' full quality reach)
  private:
   double max3_ = 150;
   double tppm_ = 4, tcx_ = 0, tcz_ = 0; bool globe_ = false; double dlon_ = 0, dlat_ = 0;   // where the view glides to; the Earth seen as a globe from far
-  uint64_t globeTex_ = 0; std::vector<uint8_t> globePx_; double gLon_ = 1e9, gLat_ = 0; uint64_t gFrame_ = 0;
-  void drawGlobe(ImDrawList* dl, ImVec2 ctr, int mode, const Me& me);
+  void drawGlobe(ImDrawList* dl, ImVec2 ctr, ImVec2 a0, ImVec2 a1, int mode, const Me& me, float alpha);
+  bool screenLL(ImVec2 p, ImVec2 ctr, double gr, double& lon, double& lat) const;
+  bool want3_ = false, ready3_ = false; double tdist3_ = 120, fov_ = 80; float blend3_ = 0;   // the 3D view: asked for, its blocks there, the cross-fade
+  bool zoomAnchor_ = false, anGlobe_ = false; ImVec2 anS_; double anX_ = 0, anZ_ = 0, anLon_ = 0, anLat_ = 0;   // the point kept under the mouse while zooming
+  ImVec2 spaceView(ImDrawList* dl, ImVec2 ctr, ImVec2 a0, ImVec2 a1, double minP, double minSpace);
   void dropTile(Tile& t) { if (t.tex) { freeTex_.push_back(t.tex); t.tex = 0; t.texVer = -1; t.shown = 0; } }
   bool lonLat(double x, double z, double& lon, double& lat) const;
   std::string where(double x, double z) const;
