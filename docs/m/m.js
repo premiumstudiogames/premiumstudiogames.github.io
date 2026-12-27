@@ -14,7 +14,7 @@ import { makeRTC } from "../rtc.js?v=4";
 import { startAvatars, onAvatar, pickPicture, setAvatar, myAvatar } from "../avatar.js?v=1";
 import { startLicenses, onLicenses, licensesSection } from "../licenses.js?v=1";
 
-const VERSION = "00.00.22";   // m/version.json says the newest one: a different one there and the app updates itself
+const VERSION = "00.00.23";   // m/version.json says the newest one: a different one there and the app updates itself
 const FB = { apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0",
   databaseURL: "https://premium-studio-f9bc9-default-rtdb.firebaseio.com" };
@@ -61,6 +61,7 @@ const IC = {
   pc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>',
   dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>',
+  power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>',
   stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg>',
@@ -367,7 +368,25 @@ function remoteBox(gid) {
     else act = `<button class="btn sm w" type="button" data-rinst="${esc(dev)}|${esc(gid)}">${IC.dl}${T('INSTALL', 'تحميل')}</button>`;
     return `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${k ? 'مثبتة' + (d.games[k].v ? ' · ' + esc(d.games[k].v) : '') : d.online ? 'متصل الآن' : 'غير متصل · آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div>${act}</div>`; }).join('');
 }
+// the PC's power from the phone: sleep, restart, shut down (Premium Games on it does it); turning it on: Wake-on-LAN, sent by
+// another of your PCs that is on (a phone's browser can't send it), to the network card this PC told us about
+function bindPower(root) { $$('[data-pw]', root).forEach(b => b.onclick = e => { e.stopPropagation(); powerMenu(b.dataset.pw); }); }
+async function powerMenu(dev) {
+  const d = DEVS[dev]; if (!d) return; const nm = esc(d.name || 'PC');
+  if (d.online) {
+    const v = await pick(nm, [['sleep', 'SLEEP', 'سكون', 'ينام الجهاز ويبقى شغلك مثل ما هو'], ['restart', 'RESTART', 'إعادة تشغيل', 'يطفي ويشتغل من جديد'], ['shutdown', 'SHUT DOWN', 'إيقاف التشغيل', 'يطفي الجهاز']]);
+    if (!v) return;
+    if (v !== 'sleep') { const ok = await sheet(`<h3>${v === 'shutdown' ? T('SHUT DOWN?', 'تطفي الجهاز؟') : T('RESTART?', 'تعيد تشغيل الجهاز؟')}</h3><p class="sub">${T('UNSAVED WORK ON IT MAY BE LOST.', 'الشغل اللي ما انحفظ في الجهاز ممكن يروح. الجهاز يطفي بعد 15 ثانية.')}</p>`, [[T('YES', 'إيه'), 'r', true], [T('CANCEL', 'إلغاء'), '', false]]); if (!ok) return; }
+    cmd(dev, { t: 'power', key: v }, v === 'sleep' ? 'الجهاز بينام الحين' : v === 'restart' ? 'الجهاز بيعيد التشغيل' : 'الجهاز بيطفي بعد 15 ثانية');
+    return; }
+  const wol = Array.isArray(d.wol) ? d.wol.filter(w => w && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(w.mac || '')) : [];
+  const other = Object.entries(DEVS).find(([k, x]) => k !== dev && x.online);
+  const ok = await sheet(`<h3>${T('TURN ON', 'تشغيل')} ${nm}</h3><p class="sub">${!wol.length ? 'افتح Premium Games على هذا الجهاز مرة وحدة وهو شغّال، عشان نعرف بطاقة الشبكة حقته.' : !other ? 'التشغيل عن بعد (Wake-on-LAN) يرسله جهاز ثاني شغّال فيه Premium Games على نفس الشبكة. الجوال ما يقدر يرسله من المتصفح.' : 'بنرسل أمر التشغيل من ' + esc(other[1].name || 'PC') + '. لازم يكون Wake-on-LAN مفعّل في الجهاز وموصول بالشبكة.'}</p>`,
+    wol.length && other ? [[T('TURN ON', 'شغّله'), 'w', true], [T('CANCEL', 'إلغاء'), '', false]] : [[T('OK', 'تمام'), '', false]]);
+  if (ok) cmd(other[0], { t: 'wake', key: wol.map(w => w.mac + '@' + (w.bc || '255.255.255.255')).join(',') }, 'أرسلنا أمر التشغيل للجهاز');
+}
 function bindRemote(root) {
+  bindPower(root);
   $$('[data-rinst]', root).forEach(b => b.onclick = () => { const [dev, gid] = b.dataset.rinst.split('|'); cmd(dev, { t: 'install', game: gid, edition: bestEd(gid) }, 'وصل الطلب لجهازك، بيبدأ التحميل الحين'); });
   $$('[data-rplay]', root).forEach(b => b.onclick = () => { const [dev, key, ed] = b.dataset.rplay.split('|'); cmd(dev, { t: 'launch', key, edition: ed }, 'بتشتغل اللعبة على جهازك'); });
   $$('[data-rstop]', root).forEach(b => b.onclick = () => { const [dev, key] = b.dataset.rstop.split('|'); cmd(dev, { t: 'stop', key }, 'بتنقفل اللعبة على جهازك'); });
@@ -408,7 +427,7 @@ function drawLibrary(v) {
     if (LV === 'wide') { cells += wideCard(i, id, g, pend, b); continue; }
     cells += `<div class="slot card" data-slot="${i}" data-game="${esc(id)}"><div class="pic">${pic(coverOf(id))}${badge}${b && 'prog' in b ? `<div class="prog lp"><i style="width:${b.prog}%"></i></div>` : ''}</div><div class="cb"><b>${esc(titleOf(g))}</b>${b && 'prog' in b ? `<span class="num">${b.prog}%</span>` : ''}</div></div>`; }
   v.innerHTML = `<div class="ltop"><div class="h">${T('MY DEVICES', 'أجهزتي')} <em>// PC</em><small>${onlineDevs().length} ${T('ONLINE', 'متصل')}</small></div>
-    ${devs.map(([, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')}
+    ${devs.map(([k, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'Premium Games ' + esc(d.app || '') : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><button type="button" class="pwb" data-pw="${esc(k)}" aria-label="${T('POWER', 'التشغيل والإيقاف')}">${IC.power}</button><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('')}
     ${Array.from({ length: Math.max(0, 3 - devs.length) }, () => `<div class="dev empty"><span>${T('EMPTY', 'فارغ')}</span><small>${T('SIGN IN ON A PC TO ADD IT', 'سجّل دخولك في تطبيق الكمبيوتر ويطلع هنا')}</small></div>`).join('')}
     <i class="lsp"></i><div class="h"><button type="button" class="lvbtn" id="lvb" aria-label="${lvName(LVNEXT[LV])}">${lvIcon(LVNEXT[LV])}</button>${T('LIBRARY', 'المكتبة')} <em>// ${T('MY GAMES', 'ألعابي')}</em><small>${owned} / ${total}</small></div></div>
     <div class="grid lgrid${LV === 'wide' ? ' wide' : ''}">${LV === 'mix' ? mixHero(slots) : ''}${cells}</div><div class="tail"><div class="foot">${T('HOLD A GAME, THEN DRAG IT TO ANY SQUARE', 'اضغط مطولًا على لعبة واسحبها لأي خانة')}</div></div>`;
@@ -797,7 +816,7 @@ function drawSettings(v) {
     <div class="h">${T('NOTIFICATIONS', 'التنبيهات')}</div>
     <button type="button" class="opt setb" id="sNotif">${IC.bell}<span><b>${T('MESSAGES, REQUESTS & CALLS', 'الرسائل والطلبات والمكالمات')}</b><small>${!('Notification' in window) ? (isIOS && !standalone() ? 'أضف التطبيق للشاشة الرئيسية أول' : 'الجهاز ما يدعمها') : Notification.permission === 'denied' ? 'مقفلة من إعدادات الجوال' : notifOn() ? T('ON', 'شغّالة') : T('OFF', 'مطفأة')}</small></span><i class="tg${notifOn() ? ' on' : ''}"><i></i></i></button>
     <div class="h">${T('MY DEVICES', 'أجهزتي')}</div>
-    ${Object.values(DEVS).length ? Object.values(DEVS).map(d => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'متصل الآن' : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('') : `<div class="note">${IC.pc}<span>ما فيه أجهزة. حمّل تطبيق Premium Games على الكمبيوتر وسجّل بنفس الحساب.</span></div>`}
+    ${Object.values(DEVS).length ? Object.entries(DEVS).map(([k, d]) => `<div class="dev">${IC.pc}<div class="dn"><b>${esc(d.name || 'PC')}</b><small>${d.online ? 'متصل الآن' : 'آخر ظهور ' + esc(ago(tsMs(d.at)))}</small></div><button type="button" class="pwb" data-pw="${esc(k)}" aria-label="${T('POWER', 'التشغيل والإيقاف')}">${IC.power}</button><span class="online${d.online ? '' : ' off'}"><i></i>${d.online ? 'ONLINE' : 'OFFLINE'}</span></div>`).join('') : `<div class="note">${IC.pc}<span>ما فيه أجهزة. حمّل تطبيق Premium Games على الكمبيوتر وسجّل بنفس الحساب.</span></div>`}
     ${!standalone() ? `<div class="h">${T('INSTALL THE APP', 'ثبّت التطبيق')}</div>
       ${isIOS ? `<div class="note">${IC.info}<span>على الآيفون: اضغط زر المشاركة في Safari، وبعدين <b>إضافة إلى الشاشة الرئيسية</b>. يصير التطبيق على شاشتك مثل أي تطبيق.</span></div>`
         : `<div style="display:flex;flex-direction:column;gap:9px">${installEvt ? `<button class="btn w full" type="button" id="inst">${IC.dl}${T('INSTALL APP', 'ثبّت التطبيق')}</button>` : ''}<a class="btn full" href="../downloads/PremiumGames.apk" download>${IC.dl}${T('DOWNLOAD FOR ANDROID (APK)', 'تحميل للأندرويد (APK)')}</a></div>`}` : ''}
@@ -806,6 +825,7 @@ function drawSettings(v) {
     <div class="row"><span>المتجر على الكمبيوتر</span><b><a href="../" style="color:#fff">premiumstudiogames.github.io</a></b></div>
     <div style="margin-top:22px"><button class="btn r full" type="button" id="out">${T('SIGN OUT', 'تسجيل الخروج')}</button></div>
     <div class="foot">TERMINAL: SECURE // MOBILE COMPANION ${VERSION}</div>`;
+  bindPower(v);
   $('#avSet', v).onclick = async () => { const img = await pickPicture(); if (!img) return; toast(T('SAVING…', 'جارٍ الحفظ…'));   // the account's picture (the computer shows it too)
     try { await setAvatar(img); toast(T('PICTURE CHANGED', 'تغيّرت الصورة ✓')); } catch (e) { toast(T('COULD NOT SAVE IT', 'ما انحفظت الصورة، جرّب مرة ثانية')); } drawSettings(v); };
   const avr = $('#avRm', v); if (avr) avr.onclick = async () => { try { await setAvatar(''); } catch (e) { toast(T('COULD NOT REMOVE IT', 'ما انشالت الصورة')); } drawSettings(v); };

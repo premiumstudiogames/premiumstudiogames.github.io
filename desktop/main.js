@@ -545,7 +545,7 @@ function watchState() {
   const games = {}; for (const [k, v] of Object.entries(installedNow())) if (!isCon(k)) games[k] = { g: v.game || k.split('--')[0], e: v.edition || k.split('--')[1] || '', v: String(v.version || '') };
   const prog = {}; for (const [k, p] of progNow) if (!isCon(k) && p && p.phase && p.phase !== 'clear') prog[k] = { p: String(p.phase), r: Math.round(p.received || 0), t: Math.round(p.total || 0) };
   const run = [...running.keys()].filter(k => !isCon(k));
-  return { games, prog, run };
+  return { games, prog, run, wol: wolCards() };
 }
 function watchPush(force) {
   if (!watchWin || watchWin.isDestroyed() || !watchOk) return;
@@ -554,6 +554,33 @@ function watchPush(force) {
   watchWin.webContents.executeJavaScript(`window.pgDev && window.pgDev.state(${st})`).catch(() => {});
 }
 function watchPushSoon() { if (watchPushT) return; watchPushT = setTimeout(() => { watchPushT = null; watchPush(false); }, 1000); }
+// this PC's wired / wireless cards (for turning it on from the phone: Wake-on-LAN sent by another PC on the network)
+function wolCards() {
+  const out = []; try { for (const [name, list] of Object.entries(require('os').networkInterfaces())) for (const a of list || []) {
+    if (a.internal || a.family !== 'IPv4' || !a.mac || a.mac === '00:00:00:00:00:00' || /vmware|virtual|vbox|hyper-v|loopback|vethernet|wsl/i.test(name)) continue;
+    const ip = a.address.split('.').map(Number), nm = String(a.netmask || '255.255.255.0').split('.').map(Number);
+    out.push({ mac: a.mac.toLowerCase(), bc: ip.map((v, i) => (v | (~nm[i] & 255)) & 255).join('.') }); } } catch (e) {}
+  return out.slice(0, 4);
+}
+// the magic packet: 6 × FF then the card's address 16 times, sent to the network's broadcast (ports 9 and 7), a few times
+function sendWake(list) {
+  const dgram = require('dgram');
+  for (const it of String(list || '').split(',').slice(0, 4)) { const [mac, bc0] = it.split('@'); if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac || '')) continue;
+    const bc = /^\d{1,3}(\.\d{1,3}){3}$/.test(bc0 || '') ? bc0 : '255.255.255.255', m = Buffer.from(mac.split(':').map(h => parseInt(h, 16)));
+    const pkt = Buffer.alloc(102, 0xff); for (let i = 0; i < 16; i++) m.copy(pkt, 6 + i * 6);
+    const sock = dgram.createSocket('udp4'); sock.on('error', () => { try { sock.close(); } catch (e) {} });
+    sock.bind(() => { try { sock.setBroadcast(true); } catch (e) {} let n = 0;
+      const go = () => { for (const port of [9, 7]) { sock.send(pkt, port, bc); if (bc !== '255.255.255.255') sock.send(pkt, port, '255.255.255.255'); } if (++n < 3) setTimeout(go, 300); else setTimeout(() => { try { sock.close(); } catch (e) {} }, 500); };
+      go(); }); }
+}
+// the PC's power from the phone (sleep / restart / shut down): only a fresh command (a minute old at most), never one left from before
+function powerCmd(what) {
+  if (process.platform !== 'win32') return; const { spawn } = require('child_process');
+  if (what === 'sleep') { msgNote('Premium Games', 'الجهاز بينام بطلب من جوالك');
+    setTimeout(() => spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState([System.Windows.Forms.PowerState]::Suspend, $false, $false)'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(), 1500); }
+  else if (what === 'shutdown' || what === 'restart') { msgNote('Premium Games', (what === 'shutdown' ? 'الجهاز بيطفي' : 'الجهاز بيعيد التشغيل') + ' بعد 15 ثانية بطلب من جوالك');
+    spawn('shutdown.exe', [what === 'shutdown' ? '/s' : '/r', '/t', '15', '/c', 'Premium Games: requested from your phone'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); }
+}
 // a command from the phone: only the signed-in account's own (the database lets nobody else write there), only games it owns
 async function remoteCmd(c) {
   if (!c || typeof c !== 'object' || !currentUser || !currentUser.uid || currentUser.uid !== watchUid) return;
@@ -572,6 +599,11 @@ async function remoteCmd(c) {
       await launchWithUpdate(k, EDITIONS.includes(ed) ? ed : undefined, {}); watchPushSoon();
     } else if (c.t === 'stop') {
       const k = String(c.key || ''); if (!running.has(k) || isCon(k)) return; await stopGame(k); watchPushSoon();
+    } else if (c.t === 'power') {
+      if (!(typeof c.at === 'number' && Math.abs(Date.now() - c.at) < 60000)) return;
+      if (['sleep', 'restart', 'shutdown'].includes(c.key)) powerCmd(c.key);
+    } else if (c.t === 'wake') {
+      if (!(typeof c.at === 'number' && Math.abs(Date.now() - c.at) < 60000)) return; sendWake(c.key);
     }
   } catch (e) { msgNote('Premium Games', userMsg(e)); watchPush(true); }
 }

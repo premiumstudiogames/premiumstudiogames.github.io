@@ -58,9 +58,9 @@ function devStart(uid) {
     onDisconnect(mine).update({ online: false, at: rtNow() }).then(() => update(mine, { name: Q.get('name') || 'PC', app: Q.get('app') || '', online: true, at: rtNow() })).catch(() => {}); }));
   devOff.push(onChildAdded(ref(db, `devices/${uid}/${DEV}/cmds`), s => { const c = s.val() || {}; remove(s.ref).catch(() => {});
     if (typeof c.at === 'number' && Date.now() - c.at > 10 * 60000) return;   // an old command (the PC was off): not now
-    W.send('remote', { t: String(c.t || ''), game: String(c.game || ''), edition: String(c.edition || ''), key: String(c.key || '') }); }));
+    W.send('remote', { t: String(c.t || ''), game: String(c.game || ''), edition: String(c.edition || ''), key: String(c.key || '').slice(0, 400), at: typeof c.at === 'number' ? c.at : 0 }); }));
 }
-window.pgDev = { state(st) { if (!dev || !st) return; update(dev, { games: st.games || {}, prog: st.prog || {}, run: st.run || [], at: rtNow() }).catch(() => {}); } };
+window.pgDev = { state(st) { if (!dev || !st) return; update(dev, { games: st.games || {}, prog: st.prog || {}, run: st.run || [], wol: Array.isArray(st.wol) ? st.wol.slice(0, 4) : [], at: rtNow() }).catch(() => {}); } };
 onAuthStateChanged(auth, u => {
   const uid = u ? u.uid : ''; if (uid === me) return; msgsStop(); devStop(); me = uid; W.send('user', uid);
   if (!uid) return;
