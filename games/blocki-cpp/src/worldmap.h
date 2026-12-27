@@ -50,7 +50,7 @@ class WorldMap {
   Waypoint& addWaypoint(double x, double z, double y, const std::string& name = std::string());
   std::vector<Waypoint> wps;
   void set3D(bool on) { v3d_ = on; dist3_ = 70; pitch3_ = .8; yaw3_ = .6; }   // tests
-  void zoomTo(double x, double z, double ppm) { follow_ = false; cx_ = x; cz_ = z; ppm_ = ppm; }   // tests
+  void zoomTo(double x, double z, double ppm) { follow_ = false; cx_ = tcx_ = x; cz_ = tcz_ = z; ppm_ = tppm_ = ppm; }   // tests
   static std::string bioAr(int b);
   void loadCountries(const std::string& file);   // borders, names and real areas (Natural Earth): for the Earth world
   // the 3D view: zoomed right in, the map shows the real world in 3D (the renderer draws it from this camera; chunks load around it)
@@ -105,6 +105,9 @@ class WorldMap {
   void setMax3D(double m) { max3_ = m; }   // 3D only this far (the blocks' full quality reach)
  private:
   double max3_ = 150;
+  double tppm_ = 4, tcx_ = 0, tcz_ = 0; bool globe_ = false; double dlon_ = 0, dlat_ = 0;   // where the view glides to; the Earth seen as a globe from far
+  uint64_t globeTex_ = 0; std::vector<uint8_t> globePx_; double gLon_ = 1e9, gLat_ = 0; uint64_t gFrame_ = 0;
+  void drawGlobe(ImDrawList* dl, ImVec2 ctr, int mode, const Me& me);
   void dropTile(Tile& t) { if (t.tex) { freeTex_.push_back(t.tex); t.tex = 0; t.texVer = -1; t.shown = 0; } }
   bool lonLat(double x, double z, double& lon, double& lat) const;
   std::string where(double x, double z) const;
