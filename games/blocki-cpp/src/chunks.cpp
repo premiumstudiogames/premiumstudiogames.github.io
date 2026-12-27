@@ -256,10 +256,9 @@ void Chunks::draw(pge::Frame& f, const pge::Camera& cam) const {
       for (int i = 0; i < 8 && !inside; i++) { glm::vec4 q = vp * glm::vec4((i & 1) ? mx.x : mn.x, (i & 2) ? mx.y : mn.y, (i & 4) ? mx.z : mn.z, 1); if (sg * q[ax] <= q.w) inside = true; }
       if (!inside) return true; }
     return false; };
-  const bool deep = cam.pos.y < 1.0f;   // the underground part shows when you are near or under the band's floor
   for (auto& [k, cp] : map_) {
     const Chunk& c = *cp;
-    for (const GpuPart* gp : {&c.solid, &c.cU, deep ? &c.cL : nullptr}) {
+    for (const GpuPart* gp : {&c.solid, &c.cU}) {   // the coarse part under the band (cL) is not drawn: no sheet shows under the world
       if (!gp || !gp->vao || !gp->count) continue; const bool out = outside(gp->mn, gp->mx);
       if (out && glm::length(glm::vec2(glm::max(gp->mn.x - cam.pos.x, glm::max(0.f, cam.pos.x - gp->mx.x)), glm::max(gp->mn.z - cam.pos.z, glm::max(0.f, cam.pos.z - gp->mx.z)))) > 70.f) continue;
       pge::VoxelDraw v; v.vao = gp->vao; v.count = gp->count; v.offset = glm::vec3(0); v.mn = gp->mn; v.mx = gp->mx; v.visible = !out; f.voxels.push_back(v);

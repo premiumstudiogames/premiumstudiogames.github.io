@@ -28,13 +28,20 @@ float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); 
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p){ float s = 0.0, a = 0.5; for(int i = 0; i < 5; i++){ s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+// gradient noise (smooth, no grid lines) and its fbm with each octave turned, so no direction shows: the clouds
+vec2 hash22(vec2 p){ uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; uvec2 r = uvec2(n, n * 3812015801u); return vec2(r & uvec2(0x7fffffffu)) / float(0x7fffffff) * 2.0 - 1.0; }
+float gnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float a = dot(hash22(i), f), b = dot(hash22(i + vec2(1, 0)), f - vec2(1, 0)), c = dot(hash22(i + vec2(0, 1)), f - vec2(0, 1)), d = dot(hash22(i + vec2(1, 1)), f - vec2(1, 1));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 0.5 + 0.5; }
+float cfbm(vec2 p, int oct){ const mat2 R = mat2(0.80, 0.60, -0.60, 0.80); float s = 0.0, a = 0.5, n = 0.0;
+  for(int i = 0; i < 6; i++){ if(i >= oct) break; s += a * gnoise(p); n += a; p = R * p * 2.02 + vec2(31.7, 11.3); a *= 0.5; } return s / n; }
 // the clouds: a real layer 900 m up (each ray meets it at its true place: no stretching toward the horizon), drifting with the wind
 const float CLOUD_H = 900.0;
 float cloudDensity(vec2 p, float detail){
-  vec2 w = p / 1500.0 + vec2(F.camPos.w * 0.0025, F.camPos.w * 0.0009);
-  vec2 q = vec2(fbm(w * 0.5), fbm(w * 0.5 + 5.2));   // the wind folds the shapes (domain warping)
-  float n = fbm(w + q * 1.1); if(detail > 0.5) n += (fbm(w * 3.7 + q * 2.0) - 0.5) * 0.28;   // billowy edges
-  float cov = clamp(F.misc.z, 0.0, 1.0); return smoothstep(0.56 - cov * 0.36, 0.72 - cov * 0.26, n); }
+  vec2 w = p / 1400.0 + vec2(F.camPos.w * 0.0022, F.camPos.w * 0.0008);
+  vec2 q = vec2(cfbm(w * 0.35 + 3.1, 3), cfbm(w * 0.35 + 8.7, 3)) - 0.5;   // a gentle wind fold (no creases)
+  float n = cfbm(w + q * 0.6, detail > 0.5 ? 6 : 3);
+  float cov = clamp(F.misc.z, 0.0, 1.0); return smoothstep(0.52 - cov * 0.2, 0.66 - cov * 0.16, n); }
 float cloudShadowAt(vec3 P){   // how much the clouds cover the sun over a point (their shadows move over the land)
   if(F.misc.z <= 0.0) return 1.0; vec3 L = normalize(F.sunDir.xyz); if(L.y <= 0.02) return 1.0;
   vec2 c = P.xz + L.xz / L.y * (CLOUD_H - P.y); return 1.0 - cloudDensity(c, 0.0) * 0.72; }

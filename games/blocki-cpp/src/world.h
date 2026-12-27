@@ -84,6 +84,7 @@ class World {
   bool isEarth() const { return c_.genv == 3 || c_.genv == 4; }
   bool isEvent() const { return c_.genv == 4; }
   bool deepOn() const { return c_.genv == 5; }
+  void trimCaches(size_t maxEntries) { if (clim_.size() > maxEntries) clim_.clear(); if (bt_.size() > maxEntries) bt_.clear(); }   // the far view's generator: memory stays bounded
 
  private:
   WorldCfg c_;

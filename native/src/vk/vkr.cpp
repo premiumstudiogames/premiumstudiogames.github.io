@@ -39,12 +39,13 @@ struct FrameRes {
   std::vector<std::pair<Buf, VkAccelerationStructureKHR>> trash; std::vector<Buf> trashBufs; VkQueryPool qp = VK_NULL_HANDLE; bool qUsed = false;
 };
 struct State {
-  float exposure = 0.85f; bool ok = false, rt = false, vsync = true; SDL_Window* win = nullptr;
+  float exposure = 0.85f; bool aniso = false; bool ok = false, rt = false, vsync = true; SDL_Window* win = nullptr;
   VkInstance inst = VK_NULL_HANDLE; VkPhysicalDevice phys = VK_NULL_HANDLE; VkDevice dev = VK_NULL_HANDLE; VkQueue q = VK_NULL_HANDLE; uint32_t qf = 0; VkSurfaceKHR surf = VK_NULL_HANDLE;
   VmaAllocator vma = nullptr; std::string name; float tsPeriod = 1;
   VkSwapchainKHR sc = VK_NULL_HANDLE; VkFormat scFmt = VK_FORMAT_B8G8R8A8_UNORM; VkExtent2D ext{0, 0}; std::vector<VkImage> scImgs; std::vector<VkImageView> scViews; std::vector<VkSemaphore> scDone;
   FrameRes fr[FRAMES]; int cur = 0; uint32_t img = 0; bool inFrame = false, worldDrawn = false; uint64_t frameNo = 0;
-  Img hdr, depth; VkSampler linear = VK_NULL_HANDLE, atlasSampler = VK_NULL_HANDLE; Img atlas; int tiles = 0;
+  Img hdr, depth; VkSampler linear = VK_NULL_HANDLE, atlasSampler = VK_NULL_HANDLE, arraySampler = VK_NULL_HANDLE; Img atlas; int tiles = 0;
+  Img arrAlb, arrNrm, arrSpec;   // the blocks' pictures as texture arrays (one layer per tile, each with its own mip maps: no bleeding between tiles, anisotropic filtering)
   VkDescriptorSetLayout worldLayout = VK_NULL_HANDLE, postLayout = VK_NULL_HANDLE; VkDescriptorPool pool = VK_NULL_HANDLE, imguiPool = VK_NULL_HANDLE;
   VkPipelineLayout worldPL = VK_NULL_HANDLE, postPL = VK_NULL_HANDLE; VkPipeline sky = VK_NULL_HANDLE, voxel = VK_NULL_HANDLE, water = VK_NULL_HANDLE, post = VK_NULL_HANDLE;
   VkCommandPool oncePool = VK_NULL_HANDLE; std::unordered_map<uint32_t, Mesh> meshes; uint32_t nextId = 1; float gpuMs = 0;
@@ -249,7 +250,7 @@ bool openWindow(SDL_Window*& win, const std::string& title, int width, int heigh
   VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES}; f13.dynamicRendering = VK_TRUE; f13.synchronization2 = VK_TRUE; if (S.rt) f13.pNext = &asf;
   VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES}; f12.bufferDeviceAddress = S.rt; f12.hostQueryReset = VK_TRUE; f12.pNext = &f13;
   VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2}; f2.pNext = &f12;
-  { VkPhysicalDeviceFeatures have{}; vkGetPhysicalDeviceFeatures(S.phys, &have); if (!have.shaderStorageImageArrayDynamicIndexing) S.rt = false; f2.features.shaderStorageImageArrayDynamicIndexing = have.shaderStorageImageArrayDynamicIndexing; }
+  { VkPhysicalDeviceFeatures have{}; vkGetPhysicalDeviceFeatures(S.phys, &have); if (!have.shaderStorageImageArrayDynamicIndexing) S.rt = false; f2.features.shaderStorageImageArrayDynamicIndexing = have.shaderStorageImageArrayDynamicIndexing; f2.features.samplerAnisotropy = have.samplerAnisotropy; S.aniso = have.samplerAnisotropy; }
   VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO}; dci.pNext = &f2; dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.enabledExtensionCount = (uint32_t)dext.size(); dci.ppEnabledExtensionNames = dext.data();
   if (vkCreateDevice(S.phys, &dci, nullptr, &S.dev) != VK_SUCCESS) { fail("device"); return false; }
   volkLoadDevice(S.dev); vkGetDeviceQueue(S.dev, S.qf, 0, &S.q);
@@ -259,18 +260,23 @@ bool openWindow(SDL_Window*& win, const std::string& title, int width, int heigh
   { VkCommandPoolCreateInfo pc{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; pc.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; pc.queueFamilyIndex = S.qf; vkCreateCommandPool(S.dev, &pc, nullptr, &S.oncePool); }
   // samplers, layouts, the frames' things
   { VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO}; si.magFilter = si.minFilter = VK_FILTER_LINEAR; si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; si.maxLod = 0; vkCreateSampler(S.dev, &si, nullptr, &S.linear);
-    si.magFilter = VK_FILTER_NEAREST; si.minFilter = VK_FILTER_NEAREST; si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; si.maxLod = 16; vkCreateSampler(S.dev, &si, nullptr, &S.atlasSampler); }
+    si.magFilter = VK_FILTER_NEAREST; si.minFilter = VK_FILTER_NEAREST; si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; si.maxLod = 16; vkCreateSampler(S.dev, &si, nullptr, &S.atlasSampler);
+    // the arrays: sharp pixels up close, smooth mip maps and 16x anisotropic filtering far away, tiles repeat on their own
+    si.magFilter = VK_FILTER_NEAREST; si.minFilter = VK_FILTER_LINEAR; si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    if (S.aniso) { VkPhysicalDeviceProperties pr; vkGetPhysicalDeviceProperties(S.phys, &pr); si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = std::min(16.f, pr.limits.maxSamplerAnisotropy); }
+    vkCreateSampler(S.dev, &si, nullptr, &S.arraySampler); }
   { VkDescriptorSetLayoutBinding b[3] = {{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
                                          {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, {2, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
-    VkDescriptorSetLayoutBinding b4[7] = {b[0], b[1], b[2], {3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-      {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
-    VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO}; li.bindingCount = S.rt ? 7 : 2; li.pBindings = b4;
+    VkDescriptorSetLayoutBinding b4[8] = {b[0], b[1], b[2], {3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}, {7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+    VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO}; li.bindingCount = S.rt ? 8 : 2; li.pBindings = b4;
     if (S.rt) {   // the compute passes' set: see cs_common.glsl
       std::vector<VkDescriptorSetLayoutBinding> cb = {{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}, {1, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
         {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}, {3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}};
       for (uint32_t i = 4; i <= 18; i++) cb.push_back({i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, i == 15 ? 8u : 1u, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
       cb.push_back({19, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
       for (uint32_t i = 20; i <= 23; i++) cb.push_back({i, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
+      cb.push_back({24, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
       VkDescriptorSetLayoutCreateInfo cl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO}; cl.bindingCount = (uint32_t)cb.size(); cl.pBindings = cb.data(); vkCreateDescriptorSetLayout(S.dev, &cl, nullptr, &S.csLayout);
       VkPushConstantRange pr{VK_SHADER_STAGE_COMPUTE_BIT, 0, 16}; VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO}; pl.setLayoutCount = 1; pl.pSetLayouts = &S.csLayout; pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &pr;
       vkCreatePipelineLayout(S.dev, &pl, nullptr, &S.csPL); } vkCreateDescriptorSetLayout(S.dev, &li, nullptr, &S.worldLayout);
@@ -326,11 +332,11 @@ void closeWindow(SDL_Window*& win) {
     for (auto& [id, m] : S.meshes) { if (m.blas) vkDestroyAccelerationStructureKHR(S.dev, m.blas, nullptr); freeBuf(m.blasBuf); freeBuf(m.vb); freeBuf(m.ib); } S.meshes.clear();
     for (auto& f : S.fr) { emptyTrash(f); if (f.tlas) vkDestroyAccelerationStructureKHR(S.dev, f.tlas, nullptr); freeBuf(f.tlasBuf); freeBuf(f.scratch); freeBuf(f.inst); freeBuf(f.instInfo); freeBuf(f.ubo);
       vkDestroyQueryPool(S.dev, f.qp, nullptr); vkDestroyFence(S.dev, f.fence, nullptr); vkDestroySemaphore(S.dev, f.acquired, nullptr); vkDestroyCommandPool(S.dev, f.pool, nullptr); }
-    destroySwapchain(); freeImg(S.atlas); freeImg(S.atlasN); freeImg(S.atlasS); for (auto& im : S.uiImgs) freeImg(im); S.uiImgs.clear(); if (S.uiNearest) vkDestroySampler(S.dev, S.uiNearest, nullptr);
+    destroySwapchain(); freeImg(S.atlas); freeImg(S.atlasN); freeImg(S.atlasS); freeImg(S.arrAlb); freeImg(S.arrNrm); freeImg(S.arrSpec); for (auto& im : S.uiImgs) freeImg(im); S.uiImgs.clear(); if (S.uiNearest) vkDestroySampler(S.dev, S.uiNearest, nullptr);
     for (VkPipeline p : {S.sky, S.voxel, S.water, S.post, S.gbuf, S.waterRT, S.csRt, S.csTemporal, S.csAtrous, S.csComposite, S.csTaa}) if (p) vkDestroyPipeline(S.dev, p, nullptr);
     if (S.csPL) vkDestroyPipelineLayout(S.dev, S.csPL, nullptr); if (S.csLayout) vkDestroyDescriptorSetLayout(S.dev, S.csLayout, nullptr);
     vkDestroyPipelineLayout(S.dev, S.worldPL, nullptr); vkDestroyPipelineLayout(S.dev, S.postPL, nullptr); vkDestroyDescriptorSetLayout(S.dev, S.worldLayout, nullptr); vkDestroyDescriptorSetLayout(S.dev, S.postLayout, nullptr);
-    vkDestroyDescriptorPool(S.dev, S.pool, nullptr); vkDestroyDescriptorPool(S.dev, S.imguiPool, nullptr); vkDestroySampler(S.dev, S.linear, nullptr); vkDestroySampler(S.dev, S.atlasSampler, nullptr);
+    vkDestroyDescriptorPool(S.dev, S.pool, nullptr); vkDestroyDescriptorPool(S.dev, S.imguiPool, nullptr); vkDestroySampler(S.dev, S.linear, nullptr); vkDestroySampler(S.dev, S.atlasSampler, nullptr); vkDestroySampler(S.dev, S.arraySampler, nullptr);
     vkDestroyCommandPool(S.dev, S.oncePool, nullptr); vmaDestroyAllocator(S.vma); vkDestroyDevice(S.dev, nullptr); }
   if (S.surf) vkDestroySurfaceKHR(S.inst, S.surf, nullptr); if (S.inst) vkDestroyInstance(S.inst, nullptr);
   if (win) SDL_DestroyWindow(win); win = nullptr; SDL_Quit(); S = State();
@@ -374,6 +380,37 @@ Img uploadMipped(const uint8_t* rgba, int w, int h) {   // a picture with its sm
   barrier(c, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT, mips - 1, 1); onceEnd(c); freeBuf(st);
   return im;
 }
+Img uploadArray(const uint8_t* rgba, int w, int h, int tiles) {   // an atlas of tiles x tiles squares as a texture array (layer = tile), each layer mipped on its own
+  const int T = std::max(1, tiles), TW = w / T, TH = h / T, L = T * T;
+  uint32_t mips = 1; { int m = std::max(TW, TH); while (m > 1) { m >>= 1; mips++; } }
+  Img im; im.w = TW; im.h = TH; im.f = VK_FORMAT_R8G8B8A8_UNORM; im.mips = mips;
+  VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO}; ii.imageType = VK_IMAGE_TYPE_2D; ii.format = im.f; ii.extent = {(uint32_t)TW, (uint32_t)TH, 1}; ii.mipLevels = mips; ii.arrayLayers = (uint32_t)L;
+  ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.tiling = VK_IMAGE_TILING_OPTIMAL; ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+  VmaAllocationCreateInfo ai{}; ai.usage = VMA_MEMORY_USAGE_AUTO; if (vmaCreateImage(S.vma, &ii, &ai, &im.i, &im.a, nullptr) != VK_SUCCESS) { fail("array image"); return Img(); }
+  VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO}; vi.image = im.i; vi.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY; vi.format = im.f; vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mips, 0, (uint32_t)L}; vkCreateImageView(S.dev, &vi, nullptr, &im.v);
+  Buf st = makeBuf((VkDeviceSize)w * h * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); std::memcpy(st.map, rgba, (size_t)w * h * 4);
+  std::vector<VkBufferImageCopy> rg(L);
+  for (int t = 0; t < L; t++) { VkBufferImageCopy& r = rg[t]; r = {}; r.bufferOffset = ((VkDeviceSize)(t / T) * TH * w + (VkDeviceSize)(t % T) * TW) * 4; r.bufferRowLength = (uint32_t)w; r.bufferImageHeight = (uint32_t)h;
+    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)t, 1}; r.imageExtent = {(uint32_t)TW, (uint32_t)TH, 1}; }
+  VkCommandBuffer c = onceBegin();
+  auto bar = [&](VkImageLayout a, VkImageLayout b, uint32_t m0, uint32_t n) { VkImageMemoryBarrier2 x{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2}; x.srcStageMask = x.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    x.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT; x.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT; x.oldLayout = a; x.newLayout = b; x.image = im.i; x.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, m0, n, 0, (uint32_t)L};
+    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO}; d.imageMemoryBarrierCount = 1; d.pImageMemoryBarriers = &x; vkCmdPipelineBarrier2(c, &d); };
+  bar(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, mips);
+  vkCmdCopyBufferToImage(c, st.b, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)rg.size(), rg.data());
+  int mw = TW, mh = TH;
+  for (uint32_t i = 1; i < mips; i++) { bar(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, i - 1, 1);
+    VkImageBlit b{}; b.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i - 1, 0, (uint32_t)L}; b.srcOffsets[1] = {mw, mh, 1}; mw = std::max(1, mw / 2); mh = std::max(1, mh / 2);
+    b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, (uint32_t)L}; b.dstOffsets[1] = {mw, mh, 1}; vkCmdBlitImage(c, im.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
+    bar(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, i - 1, 1); }
+  bar(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, mips - 1, 1); onceEnd(c); freeBuf(st);
+  return im;
+}
+void bindArray(uint32_t worldBinding, uint32_t csBinding, const Img& im) {
+  for (auto& f : S.fr) { VkDescriptorImageInfo ii{S.arraySampler, im.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}; VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    wr.dstSet = f.worldSet; wr.dstBinding = worldBinding; wr.descriptorCount = 1; wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wr.pImageInfo = &ii; vkUpdateDescriptorSets(S.dev, 1, &wr, 0, nullptr);
+    if (csBinding) for (VkDescriptorSet cs : f.csSet) if (cs) { wr.dstSet = cs; wr.dstBinding = csBinding; vkUpdateDescriptorSets(S.dev, 1, &wr, 0, nullptr); } }
+}
 void bindSampled(uint32_t binding, const Img& im, VkSampler smp, bool compute) {
   for (auto& f : S.fr) { VkDescriptorImageInfo ii{smp, im.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}; VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
     wr.dstSet = f.worldSet; wr.dstBinding = binding; wr.descriptorCount = 1; wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wr.pImageInfo = &ii; vkUpdateDescriptorSets(S.dev, 1, &wr, 0, nullptr);
@@ -383,10 +420,11 @@ void bindSampled(uint32_t binding, const Img& im, VkSampler smp, bool compute) {
 void setAtlas(const uint8_t* rgba, int w, int h, int tiles) {
   if (!S.dev) return; vkDeviceWaitIdle(S.dev); freeImg(S.atlas);
   S.atlas = uploadMipped(rgba, w, h); S.tiles = tiles; bindSampled(1, S.atlas, S.atlasSampler, true);
+  if (S.rt) { freeImg(S.arrAlb); S.arrAlb = uploadArray(rgba, w, h, tiles); bindArray(7, 24, S.arrAlb); }
 }
 void setAtlasMaps(const uint8_t* nrm, const uint8_t* spec, int w, int h) {
   if (!S.dev || !S.rt) return; vkDeviceWaitIdle(S.dev); freeImg(S.atlasN); freeImg(S.atlasS);
-  S.atlasN = uploadMipped(nrm, w, h); S.atlasS = uploadMipped(spec, w, h); bindSampled(4, S.atlasN, S.atlasSampler, false); bindSampled(5, S.atlasS, S.atlasSampler, false);
+  S.atlasN = uploadArray(nrm, w, h, S.tiles); S.atlasS = uploadArray(spec, w, h, S.tiles); bindArray(4, 0, S.atlasN); bindArray(5, 0, S.atlasS);
 }
 ImTextureID uiTexture(const uint8_t* rgba, int w, int h, bool smooth) {
   if (!S.ok) return (ImTextureID)0;

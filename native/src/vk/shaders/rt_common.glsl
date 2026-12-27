@@ -7,7 +7,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Idx
 struct InstInfo { uvec2 vb; uvec2 ib; };
 layout(set = 0, binding = RT_TLAS) uniform accelerationStructureEXT uTlas;
 layout(set = 0, binding = RT_INST, std430) readonly buffer Insts { InstInfo inst[]; };
-layout(set = 0, binding = RT_ATLAS) uniform sampler2D uAtlasRT;
+layout(set = 0, binding = RT_ATLAS) uniform sampler2DArray uAtlasRT;   // the pictures, one layer per tile
 
 struct Hit { vec3 pos, nor, albedo; float emit; uint flags; };
 uint rngState;
@@ -24,10 +24,8 @@ void fetchTri(int ii, int prim, vec2 bc, out vec2 uv, out vec4 col, out uint til
   col = unpackUnorm4x8(V.v[a * 8u + 5u]) * w.x + unpackUnorm4x8(V.v[b * 8u + 5u]) * w.y + unpackUnorm4x8(V.v[c * 8u + 5u]) * w.z;
   on = unpackSnorm4x8(V.v[a * 8u + 6u]).xyz; uint info = V.v[a * 8u + 7u]; tile = info & 0xffffu; flags = (info >> 16u) & 255u; }
 vec4 atlasAt(uint tile, vec2 uv, float lod){
-  int tiles = int(F.horizon.w); if(tiles <= 0 || tile == 65535u) return vec4(1.0);
-  vec2 ts = vec2(textureSize(uAtlasRT, 0)); float tw = ts.x / float(tiles); vec2 cell = vec2(tw) / ts;
-  vec2 t = vec2(float(int(tile) % tiles), float(int(tile) / tiles)); vec2 f = fract(uv); f.y = 1.0 - f.y; f = clamp(f, vec2(0.5 / tw), vec2(1.0 - 0.5 / tw));
-  return textureLod(uAtlasRT, (t + f) * cell, lod); }
+  if(int(F.horizon.w) <= 0 || tile == 65535u) return vec4(1.0);
+  return textureLod(uAtlasRT, vec3(uv.x, 1.0 - uv.y, float(tile)), lod); }
 vec3 albedoOf(uint tile, uint flags, vec4 col, vec2 uv){
   vec4 tx = atlasAt(tile, uv, 1.0); vec3 base = toLin(col.rgb * 2.0);
   if(int(F.horizon.w) <= 0 || tile == 65535u) return base;
