@@ -180,7 +180,7 @@ void WorldMap::renderGen(World& w, int L, int64_t tx, int64_t tz, std::vector<ui
   const float k0 = (float)(1 / std::sqrt(p)), iv = (float)(2 * std::max(1.0, p / 2));
   for (int j = 0; j < TS; j++) for (int i = 0; i < TS; i++) {
     const size_t o = (size_t)j * TS + i; const double h = H[(i + 1) + (size_t)N * (j + 1)];
-    if (h == NONE) { put(day, o, 8, 9, 11); put(topo, o, 8, 9, 11); continue; }
+    if (h == NONE) { if (cfg_.earthN) { put(day, o, 30, 72, 170); put(topo, o, 30, 56, 142); } else { put(day, o, 8, 9, 11); put(topo, o, 8, 9, 11); } continue; }   // past the Earth: open sea
     const double mx = X0 + (i + .5) * p, mz = Z0 + (j + .5) * p; const int b = w.biomeAt(mx, mz);
     int m = 1;
     if (h < WATER) m = h > WATER - 2.5 ? 4 : 2;
@@ -206,7 +206,7 @@ void WorldMap::renderGen(World& w, int L, int64_t tx, int64_t tz, std::vector<ui
       if (bnd != bW || bnd != bN) { const float k = (bnd % 5 == 0 || bW % 5 == 0 || bN % 5 == 0) ? .45f : .68f; T = {T[0] * k, T[1] * k, T[2] * k}; } }
     put(topo, o, T[0], T[1], T[2]);
   }
-  for (int pass = 0, passes = p >= 4096 ? 3 : p >= 512 ? 2 : p >= 64 ? 1 : 0; pass < passes; pass++) {   // a pixel covers much more than the ground's small detail: soften it (no speckles)
+  for (int pass = 0, passes = p >= 256 ? 3 : p >= 16 ? 2 : p >= 2 ? 1 : 0; pass < passes; pass++) {   // a pixel covers much more than the ground's small detail: soften it (no speckles)
     std::vector<uint8_t> s = day;
     for (int j = 0; j < TS; j++) for (int i = 0; i < TS; i++) { int a[3] = {0, 0, 0}, n = 0;
       for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { const int x = i + dx, z = j + dz; if (x < 0 || z < 0 || x >= TS || z >= TS) continue; const uint8_t* q = &s[((size_t)z * TS + x) * 4]; a[0] += q[0]; a[1] += q[1]; a[2] += q[2]; n++; }
@@ -377,7 +377,7 @@ void WorldMap::drawMarks(ImDrawList* dl, ImVec2 c0, ImVec2 c1, ImVec2 ctr, doubl
   const ImVec2 B[3] = {Rp(0, -7), Rp(4.5f, 5.5f), Rp(0, 2.6f)}; dl->AddTriangleFilled(B[0], B[1], B[2], IM_COL32(232, 66, 63, 255));
 }
 
-void WorldMap::openMap(const Me& me) { open = true; follow_ = true; cx_ = me.x; cz_ = me.z; ctx_ = false; panel_ = 0; drag_ = false; }
+void WorldMap::openMap(const Me& me) { open = true; follow_ = true; cx_ = tcx_ = me.x; cz_ = tcz_ = me.z; tppm_ = ppm_; ctx_ = false; panel_ = 0; drag_ = false; }
 
 bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Settings& set, const std::function<void(double, double)>& teleport) {
   (void)dt; if (!open) return false;
@@ -385,7 +385,6 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
   const float barH = 52 * u, infoH = 32 * u; const ImVec2 a0(0, barH), a1(disp.x, disp.y - infoH), ctr((a0.x + a1.x) / 2, (a0.y + a1.y) / 2);
   const float aw = a1.x - a0.x, ah = a1.y - a0.y;
   const double minPpm = std::min(aw / wx_, ah / wz_) * .9;
-  if (follow_) { cx_ = me.x; cz_ = me.z; }
   const float panW = 340 * u; const ImVec2 pa(a1.x - panW - 10 * u, a0.y + 10 * u), pb(a1.x - 10 * u, a1.y - 10 * u);
   const ImVec2 ca(ctxAt_), cb(ctxAt_.x + 230 * u, ctxAt_.y + (teleport && me.creative ? 112 : 80) * u);
   const bool overUi = io.MousePos.y < a0.y || io.MousePos.y > a1.y || (panel_ && hover(pa, pb)) || (ctx_ && hover(ca, cb));
@@ -393,41 +392,52 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
   const bool earth = cfg_.earthN == 2 && !countries_.empty(); if (earth && !countriesPlaced_) placeCountries();
   if (v3d_) {
     // the 3D view: the renderer draws the world from the map's camera; drag moves, right drag turns, the wheel goes nearer / further
-    if (!overUi && io.MouseWheel != 0) { dist3_ *= std::pow(.85, io.MouseWheel); if (dist3_ > max3_) { v3d_ = false; ppm_ = 32; } dist3_ = std::clamp(dist3_, 6.0, max3_); }   // further than the blocks' full quality: back to the map
+    if (!overUi && io.MouseWheel != 0) { dist3_ *= std::pow(.85, io.MouseWheel); if (dist3_ > max3_) { v3d_ = false; ppm_ = tppm_ = 32; tcx_ = cx_; tcz_ = cz_; } dist3_ = std::clamp(dist3_, 6.0, max3_); }   // further than the blocks' full quality: back to the map
     if (!overUi && ImGui::IsMouseClicked(0)) { drag_ = true; dragAt_ = io.MousePos; dcx_ = cx_; dcz_ = cz_; moved_ = 0; ctx_ = false; }
     if (!overUi && (ImGui::IsMouseClicked(1) || ImGui::IsMouseClicked(2))) { rot_ = true; rotAt_ = io.MousePos; ryaw_ = yaw3_; rpitch_ = pitch3_; }
     if (drag_) { const float dx = io.MousePos.x - dragAt_.x, dy = io.MousePos.y - dragAt_.y; moved_ = std::max(moved_, std::hypot(dx, dy));
       if (moved_ > 3) { follow_ = false; const double k = dist3_ / ah * 1.4, sy = std::sin(yaw3_), cy = std::cos(yaw3_);
-        cx_ = dcx_ - (dx * cy + dy * sy) * k; cz_ = dcz_ - (-dx * sy + dy * cy) * k; }
+        cx_ = tcx_ = dcx_ - (dx * cy + dy * sy) * k; cz_ = tcz_ = dcz_ - (-dx * sy + dy * cy) * k; }
       if (!io.MouseDown[0]) drag_ = false; }
     if (rot_) { yaw3_ = ryaw_ - (io.MousePos.x - rotAt_.x) * .006; pitch3_ = std::clamp(rpitch_ + (io.MousePos.y - rotAt_.y) * .005, .2, 1.5); if (!io.MouseDown[1] && !io.MouseDown[2]) rot_ = false; }
   } else {
-  // zoom: the original's steps (whole pixels per block), and further out down to the whole world; right in, the 3D view
+  // zoom: the original's steps (whole pixels per block), further out down to the whole world (the Earth: a globe), right in the 3D view.
+  // The view glides to where the wheel asked (smooth, never a jump).
+  const bool globeOn = earth && set.mapGlobe;   // like Apple's map: a globe from far, flat close up (option: always flat)
+  const double minP = globeOn ? ah * .28 / eqe::R : minPpm; if (tppm_ < minP) tppm_ = minP;
   if (!overUi && io.MouseWheel != 0) {
-    const int dir = io.MouseWheel > 0 ? 1 : -1; double n = ppm_;
-    if (dir > 0 && ppm_ >= 32 - 1e-9) { v3d_ = true; dist3_ = std::clamp(ah / ppm_ * 1.1, 10.0, max3_ * .8); yaw3_ = 0; pitch3_ = 1.2; const auto [gx, gz] = at(io.MousePos); if (!follow_ || std::hypot(io.MousePos.x - ctr.x, io.MousePos.y - ctr.y) > 2) { cx_ = gx; cz_ = gz; follow_ = false; } }
+    const int dir = io.MouseWheel > 0 ? 1 : -1; double n = tppm_;
+    if (dir > 0 && tppm_ >= 32 - 1e-9) { v3d_ = true; dist3_ = std::clamp(ah / ppm_ * 1.1, 10.0, max3_ * .8); yaw3_ = 0; pitch3_ = 1.2; const auto [gx, gz] = at(io.MousePos); if (!follow_ || std::hypot(io.MousePos.x - ctr.x, io.MousePos.y - ctr.y) > 2) { cx_ = tcx_ = gx; cz_ = tcz_ = gz; follow_ = false; } }
     else {
-    if (dir > 0) { if (ppm_ < .25 - 1e-9) n = std::min(.25, ppm_ * 2); else { for (double z : JM_Z) if (z > ppm_ + 1e-9) { n = z; break; } } }
-    else { if (ppm_ <= .25 + 1e-9) n = std::max(minPpm, ppm_ / 2); else { for (int i = 11; i >= 0; i--) if (JM_Z[i] < ppm_ - 1e-9) { n = JM_Z[i]; break; } } }
-    const auto [gx, gz] = at(io.MousePos); if (std::fabs(io.MousePos.x - ctr.x) > 2 || std::fabs(io.MousePos.y - ctr.y) > 2) follow_ = false;
-    if (!follow_) { cx_ = gx - (io.MousePos.x - ctr.x) / n; cz_ = gz - (io.MousePos.y - ctr.y) / n; } ppm_ = n; }
+      if (dir > 0) { if (tppm_ < .25 - 1e-9) n = std::min(.25, tppm_ * 2); else { for (double z : JM_Z) if (z > tppm_ + 1e-9) { n = z; break; } } }
+      else { if (tppm_ <= .25 + 1e-9) n = std::max(minP, tppm_ / 2); else { for (int k2 = 11; k2 >= 0; k2--) if (JM_Z[k2] < tppm_ - 1e-9) { n = JM_Z[k2]; break; } } }
+      if (!globe_) { const auto [gx, gz] = at(io.MousePos); if (std::fabs(io.MousePos.x - ctr.x) > 2 || std::fabs(io.MousePos.y - ctr.y) > 2) follow_ = false;   // the point under the mouse stays under it
+        if (!follow_) { tcx_ = gx - (io.MousePos.x - ctr.x) / n; tcz_ = gz - (io.MousePos.y - ctr.y) / n; } }
+      tppm_ = n; }
   }
-  // the size comparison: a click picks the country under it, it follows the mouse with its real size, the next click leaves it there
-  bool toolClick = false;
-  if (cmpTool_ && earth && !overUi && ImGui::IsMouseClicked(0)) { toolClick = true; const auto [gx, gz] = at(io.MousePos);
-    if (cmpHeld_) { cmpHeld_ = false; lonLat(gx, gz, cmpLon_, cmpLat_); } else { const int c = countryAt(gx, gz); if (c >= 0) { cmpC_ = c; cmpHeld_ = true; } else cmpC_ = -1; } }
-  // drag to move; a right click without moving opens the menu
-  for (int bnum = 0; bnum < 3; bnum++) if (!overUi && !(bnum == 0 && toolClick) && ImGui::IsMouseClicked(bnum)) { drag_ = true; dragAt_ = io.MousePos; dcx_ = cx_; dcz_ = cz_; moved_ = 0; if (bnum == 0) ctx_ = false; }
+  // drag to move (on the globe: turn it); a right click without moving opens the menu
+  for (int bnum = 0; bnum < 3; bnum++) if (!overUi && ImGui::IsMouseClicked(bnum)) { drag_ = true; dragAt_ = io.MousePos; dcx_ = cx_; dcz_ = cz_; moved_ = 0; if (bnum == 0) ctx_ = false;
+    if (globe_) lonLat(cx_, cz_, dlon_, dlat_); }
   if (drag_) { const float d = std::hypot(io.MousePos.x - dragAt_.x, io.MousePos.y - dragAt_.y); moved_ = std::max(moved_, d);
-    if (moved_ > 4) { follow_ = false; cx_ = dcx_ - (io.MousePos.x - dragAt_.x) / ppm_; cz_ = dcz_ - (io.MousePos.y - dragAt_.y) / ppm_; }
-    if (!io.MouseDown[0] && !io.MouseDown[1] && !io.MouseDown[2]) { drag_ = false; if (moved_ < 6 && ImGui::IsMouseReleased(1)) { ctx_ = true; ctxAt_ = io.MousePos; const auto [gx, gz] = at(io.MousePos); ctxX_ = gx; ctxZ_ = gz; } } }
+    if (moved_ > 4) { follow_ = false;
+      if (globe_) { const double gr = ppm_ * eqe::R; double lo = dlon_ - (io.MousePos.x - dragAt_.x) / gr * 180 / eqe::PI, la = std::clamp(dlat_ + (io.MousePos.y - dragAt_.y) / gr * 180 / eqe::PI, -85.0, 85.0);
+        lo = std::fmod(lo + 540.0, 360.0) - 180; eqe::fwd(lo, la, cx_, cz_); }
+      else { cx_ = dcx_ - (io.MousePos.x - dragAt_.x) / ppm_; cz_ = dcz_ - (io.MousePos.y - dragAt_.y) / ppm_; }
+      tcx_ = cx_; tcz_ = cz_; }
+    if (!io.MouseDown[0] && !io.MouseDown[1] && !io.MouseDown[2]) { drag_ = false; if (moved_ < 6 && ImGui::IsMouseReleased(1) && !globe_) { ctx_ = true; ctxAt_ = io.MousePos; const auto [gx, gz] = at(io.MousePos); ctxX_ = gx; ctxZ_ = gz; } } }
+  if (follow_) { tcx_ = me.x; tcz_ = me.z; }
+  { const double kk = 1 - std::exp(-std::min(dt, .1f) * 12.0); ppm_ = std::exp(std::log(ppm_) + (std::log(tppm_) - std::log(ppm_)) * kk);
+    if (!drag_) { cx_ += (tcx_ - cx_) * kk; cz_ += (tcz_ - cz_) * kk; if (std::fabs(tppm_ - ppm_) < tppm_ * 1e-4) ppm_ = tppm_; } }
+  globe_ = globeOn && ppm_ * eqe::R < ah * .8;
   }
   cx_ = std::clamp(cx_, 0.0, wx_); cz_ = std::clamp(cz_, 0.0, wz_);
   const int mode = mode_ == 0 ? 1 : mode_;
   int hoverC = -1;
   if (!v3d_) {
   // the map
-  dl->AddRectFilled({0, 0}, disp, mode == 4 ? IM_COL32(120, 98, 66, 255) : IM_COL32(8, 9, 11, 255));
+  if (globe_) { dl->AddRectFilled({0, 0}, disp, IM_COL32(6, 8, 14, 255)); dl->PushClipRect(a0, a1, true); drawGlobe(dl, ctr, mode, me); dl->PopClipRect(); }
+  else {
+  dl->AddRectFilled({0, 0}, disp, mode == 4 ? IM_COL32(150, 128, 92, 255) : cfg_.earthN ? IM_COL32(30, 72, 170, 255) : IM_COL32(8, 9, 11, 255));
   drawTiles(dl, rectPoly(a0, a1), ctr, cx_, cz_, ppm_, mode);
   dl->PushClipRect(a0, a1, true);
   if (mode == 2) dl->AddRectFilled(a0, a1, IM_COL32(3, 6, 26, 163));
@@ -437,10 +447,10 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
     if (ppm_ >= 10) { for (double g = std::ceil(gx0); g <= gx1; g += 1) { const float p = std::round((float)(ctr.x + (g - cx_) * ppm_)) + .5f; dl->AddLine({p, a0.y}, {p, a1.y}, IM_COL32(0, 0, 0, 36)); }
       for (double g = std::ceil(gz0); g <= gz1; g += 1) { const float p = std::round((float)(ctr.y + (g - cz_) * ppm_)) + .5f; dl->AddLine({a0.x, p}, {a1.x, p}, IM_COL32(0, 0, 0, 36)); } } }
   if (earth && !overUi && hover(a0, a1)) { const auto [hx, hz] = at(io.MousePos); hoverC = countryAt(hx, hz); }
-  if (earth && (borders_ || stats_ || mode == 4)) drawCountries(dl, a0, a1, ctr, mode == 4, hoverC);
-  if (earth && cmpC_ >= 0) drawCompare(dl, a0, a1, ctr);
+  if (earth && (borders_ || mode == 4)) drawCountries(dl, a0, a1, ctr, mode == 4, hoverC);
   drawMarks(dl, a0, a1, ctr, cx_, cz_, ppm_, me, false, false);
   dl->PopClipRect();
+  }
   } else {
     // 3D: only the marks over the world the renderer drew
     dl->PushClipRect(a0, a1, true);
@@ -451,12 +461,12 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
   }
   auto disp2 = [&](double gx, double gz) { return where(gx, gz); };
   // the distortion here (the Earth world is laid out on an equal-area projection: areas are real; the angles bend a little away from the middle)
-  if (earth && !v3d_) { double ar = 0, an = 0; distortion(cx_, cz_, ar, an); char b[128]; std::snprintf(b, sizeof b, "التشويه هنا: المساحة %.1f%% · الزوايا %.1f°", ar, an);
+  if (earth && !v3d_ && !globe_) { double ar = 0, an = 0; distortion(cx_, cz_, ar, an); char b[128]; std::snprintf(b, sizeof b, "التشويه هنا: المساحة %.1f%% · الزوايا %.1f°", ar, an);
     const float w = txtW(bf, 13 * u, b) + 20 * u, x1 = a1.x - 14 * u - (panel_ ? panW + 10 * u : 0); dl->AddRectFilled({x1 - w, a1.y - 40 * u}, {x1, a1.y - 14 * u}, IM_COL32(0, 0, 0, 150), 4 * u);
     txt(dl, bf, 13 * u, {x1 - 10 * u, a1.y - 37 * u}, IM_COL32(255, 255, 255, 255), b, 1, false); }
   if (v3d_) txt(dl, bf, 14 * u, {a0.x + 16 * u, a1.y - 34 * u}, IM_COL32(255, 255, 255, 255), "3D · اسحب للتحريك · كلك يمين واسحب للف · العجلة قرّب وبعّد", 0);
   // the scale
-  if (!v3d_) { const double target = aw * .16 / ppm_; const double nice[] = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000};
+  if (!v3d_ && !globe_) { const double target = aw * .16 / ppm_; const double nice[] = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000};
     double nv = 10000000; for (double v : nice) if (v >= target) { nv = v; break; } const float bl = (float)(nv * ppm_); const float x0 = a0.x + 14 * u, y0 = a1.y - 46 * u;
     dl->AddRectFilled({x0, y0}, {x0 + bl + 16 * u, y0 + 26 * u}, IM_COL32(0, 0, 0, 140)); dl->AddRectFilled({x0 + 8 * u, y0 + 18 * u}, {x0 + 8 * u + bl, y0 + 21 * u}, IM_COL32(255, 255, 255, 255));
     dl->AddRectFilled({x0 + 8 * u, y0 + 12 * u}, {x0 + 10 * u, y0 + 21 * u}, IM_COL32(255, 255, 255, 255)); dl->AddRectFilled({x0 + 6 * u + bl, y0 + 12 * u}, {x0 + 8 * u + bl, y0 + 21 * u}, IM_COL32(255, 255, 255, 255));
@@ -468,8 +478,8 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
     auto B = [&](const std::string& s, bool on) { const float w = txtW(bf, 14 * u, s) + 24 * u; const bool c = btn(dl, {x - w, y0}, {x, y1}, s, on, u); x -= w + 6 * u; return c; };
     static const char* MN[5] = {"تلقائي", "نهار", "ليل", "تضاريس", "قديمة"}; for (int i = 0; i < 5; i++) if (B(MN[i], mode_ == i)) mode_ = i;
     x -= 12 * u; if (B("تتبعني", follow_)) follow_ = !follow_; if (B("الشبكة", grid_)) grid_ = !grid_;
-    if (B("3D", v3d_)) { v3d_ = !v3d_; if (v3d_) { dist3_ = std::clamp(ah / ppm_ * 1.1, 10.0, max3_ * .8); pitch3_ = 1.2; yaw3_ = 0; } else ppm_ = std::max(ppm_, 8.0); }
-    if (earth) { x -= 12 * u; if (B("الحدود", borders_)) borders_ = !borders_; if (B("المساحات", stats_)) stats_ = !stats_; if (B("قارن الحجم", cmpTool_)) { cmpTool_ = !cmpTool_; if (!cmpTool_) { cmpC_ = -1; cmpHeld_ = false; } } }
+    if (B("3D", v3d_)) { v3d_ = !v3d_; if (v3d_) { dist3_ = std::clamp(ah / ppm_ * 1.1, 10.0, max3_ * .8); pitch3_ = 1.2; yaw3_ = 0; } else { ppm_ = tppm_ = std::max(ppm_, 8.0); tcx_ = cx_; tcz_ = cz_; } }
+    if (earth) { x -= 12 * u; if (B("الحدود", borders_)) borders_ = !borders_; if (B(set.mapGlobe ? "كروية" : "مسطحة", set.mapGlobe)) { set.mapGlobe = !set.mapGlobe; changed = true; } }
     x -= 12 * u; if (B("نقاط الطريق", panel_ == 2)) panel_ = panel_ == 2 ? 0 : 2; if (B("الإعدادات", panel_ == 1)) panel_ = panel_ == 1 ? 0 : 1;
     if (btn(dl, {12 * u, y0}, {12 * u + 110 * u, y1}, "إغلاق (M)", false, u)) closeMap(); }
   // the info line
@@ -480,7 +490,6 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
     if (!overUi && !v3d_ && hover(a0, a1)) { const auto [hx, hz] = at(io.MousePos); char cb2[64]; std::snprintf(cb2, sizeof cb2, "%lld, %lld", (long long)std::floor(hx / 16), (long long)std::floor(hz / 16));
       s += "   |   " + disp2(hx, hz) + " · شنك " + cb2;
       if (hoverC >= 0) { char ab[64]; std::snprintf(ab, sizeof ab, "%.0f", countries_[hoverC].area); std::string a = ab; for (int k = (int)a.size() - 3; k > 0; k -= 3) a.insert((size_t)k, ","); s += " · " + countries_[hoverC].name + " (" + a + " كم²)"; } }
-    if (cmpTool_ && earth) s = cmpC_ < 0 ? std::string("قارن الحجم: اضغط على دولة، تتحرك مع الماوس بحجمها الحقيقي، واضغط مرة ثانية تتركها") : s;
     txt(dl, bf, 14 * u, {disp.x / 2, a1.y + 7 * u}, IM_COL32(230, 230, 230, 255), s, .5f, false); }
   // the side panel: options / waypoints
   if (panel_) {
@@ -492,6 +501,7 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
     if (panel_ == 1) {
       txt(dl, df, 20 * u, {x1, y}, IM_COL32(255, 222, 40, 255), "إعدادات الخريطة", 1); y += 34 * u;
       label("الخريطة تكشف"); set.mapAll = chips({"العالم كامل", "الأماكن اللي رحتها"}, set.mapAll ? 0 : 1) == 0;
+      if (earth) { label("شكل خريطة الأرض"); set.mapGlobe = chips({"كروية من بعيد", "مسطحة دايم"}, set.mapGlobe ? 0 : 1) == 0; }
       label("الخريطة الصغيرة"); set.mapMini = chips({"ظاهرة", "مخفية"}, set.mapMini ? 0 : 1) == 0;
       label("الشكل"); set.mapRound = chips({"مربع", "دائري"}, set.mapRound ? 1 : 0) == 1;
       label("الحجم"); set.mapSize = chips({"صغير", "وسط", "كبير"}, std::clamp(set.mapSize, 1, 3) - 1) + 1;
@@ -512,7 +522,7 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
         float bx = x0; auto sb = [&](const std::string& s, bool on) { const float w = txtW(bf, 14 * u, s) + 16 * u; const bool c = btn(dl, {bx, y + 8 * u}, {bx + w, y + 36 * u}, s, on, u); bx += w + 4 * u; return c; };
         if (sb("حذف", false)) del = (int)i;
         if (sb(p.on ? "ظاهرة" : "مخفية", p.on)) p.on = !p.on;
-        if (sb("ورّني", false)) { follow_ = false; cx_ = p.x; cz_ = p.z; ppm_ = std::max(ppm_, 1.0); }
+        if (sb("ورّني", false)) { follow_ = false; tcx_ = p.x; tcz_ = p.z; tppm_ = std::max(tppm_, 1.0); }
         if (teleport && me.creative && sb("انتقل", false)) { teleport(p.x, p.z); closeMap(); return changed; }
         y += 50 * u; }
       if (del >= 0) wps.erase(wps.begin() + del);
@@ -629,6 +639,44 @@ void WorldMap::distortion(double x, double z, double& area, double& ang) const {
 void WorldMap::camera3D(double groundY, double& ex, double& ey, double& ez, double& tx, double& ty, double& tz) const {
   tx = cx_; ty = groundY; tz = cz_; const double cp = std::cos(pitch3_);
   ex = tx + std::sin(yaw3_) * cp * dist3_; ey = ty + std::sin(pitch3_) * dist3_; ez = tz + std::cos(yaw3_) * cp * dist3_;
+}
+
+
+// the Earth from far: a globe (no flat map can keep every continent's shape and size; the globe does), drawn into one picture
+void WorldMap::drawGlobe(ImDrawList* dl, ImVec2 ctr, int mode, const Me& me) {
+  const float u = std::max(.7f, ImGui::GetIO().DisplaySize.y / 900.f); const double gr = ppm_ * eqe::R; double lon0 = 0, lat0 = 0; lonLat(cx_, cz_, lon0, lat0);
+  const int G = 512; const double d2r = eqe::PI / 180, s0 = std::sin(lat0 * d2r), c0 = std::cos(lat0 * d2r);
+  if (!globeTex_) { std::vector<uint8_t> z((size_t)G * G * 4, 0); globeTex_ = mk_(z.data(), G, G); }
+  // drawn again when it turned, or now and then while sharper pictures come in
+  if (std::fabs(lon0 - gLon_) > 1e-4 || std::fabs(lat0 - gLat_) > 1e-4 || frame_ - gFrame_ > 20) {
+    gLon_ = lon0; gLat_ = lat0; gFrame_ = frame_; globePx_.assign((size_t)G * G * 4, 0);
+    const int L = std::max(0, lmax_ - 2); const int tm = mode == 3 ? 3 : 1; std::unordered_map<uint64_t, const Tile*> cache;
+    auto sample = [&](double X, double Z, uint8_t* o) {
+      for (int L2 = L; L2 <= lmax_; L2++) { const double tmL = (double)TS * (1 << L2); const int64_t tx = (int64_t)std::floor(X / tmL), tz = (int64_t)std::floor(Z / tmL); const uint64_t k = tkey(L2, tx, tz);
+        auto it = cache.find(k); const Tile* t; if (it != cache.end()) t = it->second; else { auto f = tiles_.find(k); t = f != tiles_.end() && f->second.ready ? &f->second : nullptr; if (!t && L2 == L) want(tile(L2, tx, tz)); cache[k] = t; }
+        if (!t) continue; const int px = std::clamp((int)((X - tx * tmL) / tmL * TS), 0, TS - 1), pz = std::clamp((int)((Z - tz * tmL) / tmL * TS), 0, TS - 1);
+        std::memcpy(o, &(tm == 3 ? t->topo : t->day)[((size_t)pz * TS + px) * 4], 3); return true; }
+      o[0] = 30; o[1] = 72; o[2] = 170; return false; };
+    for (int j = 0; j < G; j++) for (int i = 0; i < G; i++) {
+      const double x = (i + .5) / G * 2 - 1, y = 1 - (j + .5) / G * 2, r = std::sqrt(x * x + y * y); if (r >= 1) continue;
+      const double c = std::asin(r), sc = std::sin(c), cc = std::cos(c); double la = r < 1e-9 ? lat0 : std::asin(std::clamp(cc * s0 + y * sc * c0 / r, -1.0, 1.0)) / d2r, lo = lon0 + std::atan2(x * sc, r * c0 * cc - y * s0 * sc) / d2r;
+      lo = std::fmod(lo + 540.0, 360.0) - 180; double X, Z; eqe::fwd(lo, la, X, Z); uint8_t* o = &globePx_[((size_t)j * G + i) * 4]; sample(X, Z, o);
+      const float sh = (float)(.72 + .28 * cc); for (int q = 0; q < 3; q++) o[q] = (uint8_t)(o[q] * sh); o[3] = (uint8_t)std::clamp((1 - r) * G * .5 * 255, 0.0, 255.0); }
+    up_(globeTex_, globePx_.data(), G, G);
+  }
+  dl->AddCircleFilled(ctr, (float)gr * 1.035f, IM_COL32(90, 150, 255, 40), 96); dl->AddCircleFilled(ctr, (float)gr * 1.015f, IM_COL32(120, 180, 255, 70), 96);   // the air around it
+  dl->AddImage((ImTextureID)(intptr_t)smoothTex(globeTex_), {ctr.x - (float)gr, ctr.y - (float)gr}, {ctr.x + (float)gr, ctr.y + (float)gr});
+  if (mode == 2) dl->AddCircleFilled(ctr, (float)gr, IM_COL32(3, 6, 26, 150), 96);
+  // borders and names on the side facing you
+  auto P = [&](double lo, double la, ImVec2& q) { const double l = (lo - lon0) * d2r, f = la * d2r; const double cz = s0 * std::sin(f) + c0 * std::cos(f) * std::cos(l); if (cz < 0) return false;
+    q = {(float)(ctr.x + std::cos(f) * std::sin(l) * gr), (float)(ctr.y - (c0 * std::sin(f) - s0 * std::cos(f) * std::cos(l)) * gr)}; return true; };
+  ImFont* bf = bodyFont(); std::vector<ImVec2> pts;
+  if (borders_ || mode == 4) for (const Country& c : countries_) {
+    for (auto& ring : c.ll) { pts.clear(); for (size_t k = 0; k < ring.size(); k += 2) { ImVec2 q; if (P(ring[k][0], ring[k][1], q)) pts.push_back(q); else { if (pts.size() > 1) dl->AddPolyline(pts.data(), (int)pts.size(), IM_COL32(255, 255, 255, 120), 0, 1.f * u); pts.clear(); } }
+      if (pts.size() > 1) dl->AddPolyline(pts.data(), (int)pts.size(), IM_COL32(255, 255, 255, 120), 0, 1.f * u); }
+    ImVec2 q; const double side = std::sqrt(c.area) * 1000 / eqe::R * gr; if (side > 50 * u && P(c.lon0, c.lat0, q)) { const float fs = (float)std::clamp(side / 7, 11.0 * u, 22.0 * u); txt(dl, bf, fs, {q.x, q.y - fs * .6f}, IM_COL32(255, 255, 255, 230), c.name, .5f); } }
+  ImVec2 q; double plo, pla; if (lonLat(me.x, me.z, plo, pla) && P(plo, pla, q)) { dl->AddCircleFilled(q, 6 * u, IM_COL32(232, 66, 63, 255)); dl->AddCircle(q, 6 * u, IM_COL32(255, 255, 255, 255), 0, 2 * u); }
+  for (auto& w : wps) if (w.on && lonLat(w.x, w.z, plo, pla) && P(plo, pla, q)) { const float s2 = 5 * u; dl->AddQuadFilled({q.x, q.y - s2}, {q.x + s2, q.y}, {q.x, q.y + s2}, {q.x - s2, q.y}, w.col); }
 }
 
 void WorldMap::drawMini(ImDrawList* dl, ImVec2 disp, const Me& me, Settings& set, World& w) {

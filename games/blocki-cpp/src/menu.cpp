@@ -36,7 +36,7 @@ bool loadSettings(const std::string& file, Settings& s) {
   std::ifstream in(file); if (!in) return false; std::string k;
   while (in >> k) { auto& r = s.rpg;
     if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
-    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
     else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
@@ -46,7 +46,7 @@ bool loadSettings(const std::string& file, Settings& s) {
 }
 void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
-  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
+  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
     << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
 }
