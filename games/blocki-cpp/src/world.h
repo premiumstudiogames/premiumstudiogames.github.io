@@ -43,6 +43,8 @@ struct WorldCfg {
   int genv = 2, biov = 0;
   double bscale = 1, spx = 500, spz = 500, wsz = 1000, gox = 0, goz = 0;
   bool hasOres = false;
+  bool earthN = false;                   // the natural world shaped like the real Earth (x = metres from 180°W, z = metres from the North Pole)
+  bool natSpawn = false;                 // the start is like the rest of the world: nothing flattened, no lift (new worlds)
   std::vector<std::array<int, 8>> ores;  // [ore, deepslate ore, veins, size, minY, maxY, triangular, special]
   std::vector<uint8_t> ebits;            // the earth mask (GENV 3/4), 8192x4096 bits
 };
@@ -88,13 +90,15 @@ class World {
   bool isEarth() const { return c_.genv == 3 || c_.genv == 4; }
   bool isEvent() const { return c_.genv == 4; }
   bool deepOn() const { return c_.genv == 5; }
-  void trimCaches(size_t maxEntries) { if (clim_.size() > maxEntries) clim_.clear(); if (bt_.size() > maxEntries) bt_.clear(); if (bm_.size() > maxEntries) bm_.clear(); }   // the far view's generator: memory stays bounded
+  void trimCaches(size_t maxEntries) { if (clim_.size() > maxEntries) clim_.clear(); if (bt_.size() > maxEntries) bt_.clear(); if (bm_.size() > maxEntries) bm_.clear(); if (eL_.size() > maxEntries) eL_.clear(); if (eL2_.size() > maxEntries) eL2_.clear(); }   // the far view's generator: memory stays bounded
 
  private:
   WorldCfg c_;
   std::unordered_map<int64_t, Clim> clim_;
   std::unordered_map<int64_t, std::array<double, 3>> bt_, bm_;
   const double* metreTint(int X, int Z);
+  std::unordered_map<int64_t, double> eL_, eL2_;   // the Earth's land (8 m grid) and how far inland (512 m grid)
+  double earthGrid(std::unordered_map<int64_t, double>& m, double step, double x, double z, bool wide);
   Portal portal_; bool portalDone_ = false;
   int32_t sd(int k) const { return (int32_t)((uint32_t)c_.seed + (uint32_t)k); }
   int zcCells(double gx, double gz);

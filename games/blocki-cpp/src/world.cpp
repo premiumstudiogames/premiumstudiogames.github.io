@@ -68,9 +68,21 @@ const Clim& World::climate(double mx, double mz) {
          Cn = nz(wx, wz, .0013 * S, sd(303)) * .88 + nz(wx, wz, .006 * S, sd(304)) * .14 + .02, E = nz(wx, wz, .0017 * S, sd(404)), W = nz(wx, wz, .0029 * S, sd(505));
   const double d = jshypot(x - c_.spx, z - c_.spz) * (.75 + fbm(x * .006, z * .006, sd(992)) * .5),
                sp = 1 - smooth(c_.biov >= 3 ? 30 : 70, c_.biov >= 3 ? 75 : 170, d);
-  if (sp > 0) { T += (.05 - T) * sp; Hm += (-.12 - Hm) * sp; Cn += (.22 - Cn) * sp; E += (.45 - E) * sp; W += (.35 - W) * sp; }
+  if (c_.earthN) {   // the real Earth's land and seas, at their real size; the climate follows the latitude
+    const double L = earthGrid(eL_, 8, x, z, false), L2 = earthGrid(eL2_, 512, x, z, true);
+    Cn = -.78 + 1.0 * L + .34 * L * L2 + (nz(wx, wz, .0013 * S, sd(303)) * .18 + nz(wx, wz, .006 * S, sd(304)) * .12) * (.4 + .6 * L) + (fbm(x / 2200, z / 2200, 81) - .5) * .2;
+    const double lat = 90 - z / 111132.95, lon = x / 111319.49 - 180, al = std::fabs(lat);
+    T = T * .2 + (.5 - al / 90 * 1.6) * .8;   // warm at the equator (jungles, savannas), snow from about 60°
+    // the deserts (Sahara and Arabia, Australia, the US south-west, Kalahari, Gobi, Atacama): soft edges bent by noise, not boxes
+    const double wl = lat + (fbm(x / 900000, z / 900000, sd(720)) - .5) * 9, wo = lon + (fbm(x / 900000 + 7, z / 900000, sd(721)) - .5) * 12;
+    static const double BOX[6][4] = {{14, 33, -17, 62}, {-32, -19, 117, 145}, {26, 37, -117, -104}, {-28, -18, 15, 25}, {38, 46, 90, 112}, {-28, -18, -71, -68}};
+    double dry = 0; for (auto& b : BOX) { const double d = std::max(std::max(b[0] - wl, wl - b[1]), std::max(b[2] - wo, wo - b[3])); dry = std::max(dry, 1 - smooth(-2.5, 2.5, d)); }
+    const double wet = (1 - dry) * (1 - smooth(8, 16, al));
+    Hm += (Hm * .3 - .6 - Hm) * dry + (Hm * .4 + .45 - Hm) * wet; T = T + (std::max(T, .66) - T) * dry;   // deserts
+  }
+  if (sp > 0 && !c_.natSpawn) { T += (.05 - T) * sp; Hm += (-.12 - Hm) * sp; Cn += (.22 - Cn) * sp; E += (.45 - E) * sp; W += (.35 - W) * sp; }
   const double e = min4(x, z, c_.wsz - x, c_.wsz - z), ed = 1 - smooth(15, std::min(95.0, c_.wsz * .08), e);
-  if (ed > 0) Cn += (-.82 - Cn) * ed;
+  if (ed > 0 && !c_.earthN) Cn += (-.82 - Cn) * ed;
   const double PV = 1 - std::fabs(3 * std::fabs(W) - 2), riv = Cn > -.32 ? (1 - smooth(.025, .075, std::fabs(W))) * smooth(-.32, -.18, Cn) : 0;
   const double mush = Cn < -.55 ? smooth(.8, .9, fbm(x * .004 * S, z * .004 * S, sd(606))) * smooth(-.55, -.7, Cn) : 0;
   Clim c{T, Hm, Cn, E, W, PV, riv, mush, 0, 0};
@@ -282,6 +294,14 @@ int World::biomeAt(double mx, double mz) {
   if (t < 0.36) return B_snow; if (t > 0.6 && h < 0.44) return B_desert; if (t > 0.56 && h < 0.56) return B_savanna;
   if (h > 0.62) return t > 0.52 ? B_jungle : B_forest; return B_plains;
 }
+double World::earthGrid(std::unordered_map<int64_t, double>& m, double step, double x, double z, bool wide) {   // bilinear between grid points (the mask is ~5 km a pixel: plenty)
+  const double fx = x / step, fz = z / step; const int64_t X = (int64_t)std::floor(fx), Z = (int64_t)std::floor(fz); const double u = fx - X, v = fz - Z; double c[4];
+  for (int i = 0; i < 4; i++) { const int64_t gx = X + (i & 1), gz = Z + (i >> 1), k = (gx << 32) ^ (gz & 0xffffffffLL); auto it = m.find(k);
+    if (it != m.end()) { c[i] = it->second; continue; }
+    const double px = gx * step, pz = gz * step; const double val = wide ? (landAt(px + 60000, pz) + landAt(px - 60000, pz) + landAt(px, pz + 60000) + landAt(px, pz - 60000)) * .25 : landAt(px, pz);
+    if (m.size() > 300000) m.clear(); m.emplace(k, val); c[i] = val; }
+  return (c[0] * (1 - u) + c[1] * u) * (1 - v) + (c[2] * (1 - u) + c[3] * u) * v;
+}
 const double* World::metreTint(int X, int Z) {
   const int64_t k = (int64_t)X * 4000003 + Z; auto it = bm_.find(k); if (it != bm_.end()) return it->second.data();
   double a[3] = {0, 0, 0}; int n = 0;   // like Minecraft's biome blend: a 7x7 box of metres
@@ -316,7 +336,7 @@ double World::mountainM(double mx, double mz) {
   const double mask = smooth(.5, .66, fbm(mx * .0017, mz * .0017, sd(500))); if (mask <= 0) return 0;
   const double r = 1 - std::fabs(2 * fbm(mx * .0055, mz * .0055, sd(501)) - 1);
   double h = (std::pow(r, 2.3) * 84 + fbm(mx * .02, mz * .02, sd(502)) * 16 + (vn(mx * .09, mz * .09, sd(503)) - .5) * 3) * mask;
-  h *= smooth(140, 260, jshypot(mx - c_.spx, mz - c_.spz)); h *= smooth(40, 120, min4(mx, mz, c_.wsz - mx, c_.wsz - mz));
+  if (!c_.natSpawn) h *= smooth(140, 260, jshypot(mx - c_.spx, mz - c_.spz)); h *= smooth(40, 120, min4(mx, mz, c_.wsz - mx, c_.wsz - mz));
   return std::max(0.0, h);
 }
 bool World::caveAir(double mx, double my, double mz, double surf) {
@@ -324,7 +344,7 @@ bool World::caveAir(double mx, double my, double mz, double surf) {
   const bool ent = vn(mx * .012, mz * .012, sd(610)) > .8;
   if (my > surf - (ent ? 0 : 3.5)) return false;
   if (surf < WATER + 1.3 && my > -14) return false;
-  if (jshypot(mx - c_.spx, mz - c_.spz) < 24 && my > -12) return false;
+  if (!c_.natSpawn && jshypot(mx - c_.spx, mz - c_.spz) < 24 && my > -12) return false;
   const double a = vn3(mx / 26, my / 17, mz / 26, sd(611)) - .5, b = vn3(mx / 26, my / 17, mz / 26, sd(612)) - .5;
   if (a * a + b * b < (ent ? .0028 : .0021)) return true;
   if (my < -10) { const double c = vn3(mx / 64, my / 30, mz / 64, sd(613)) * .72 + vn3(mx / 22, my / 12, mz / 22, sd(614)) * .28; if (c > .715) return true; }
@@ -557,10 +577,10 @@ void World::genNatural(Ctx& ch) {
     if (inC(x, z, s) && ch.canPlace(x, y, z, s)) { ch.addBlock(x, y, z, s, m); return true; } return false;
   };
   auto center = [&](double cx, double y, double cz, int s, int m) { return tryAdd(jsround(cx - s / 2.0), y, jsround(cz - s / 2.0), s, m); };
-  auto nearSpawn = [&](int x, int z) { return !isEarth() && jshypot(x * C - c_.spx, z * C - c_.spz) < 2.5; };
+  auto nearSpawn = [&](int x, int z) { return !isEarth() && !c_.natSpawn && jshypot(x * C - c_.spx, z * C - c_.spz) < 2.5; };
   auto okLand = [&](int x, int z) { return H(x, z) * C > WATER + 0.7 && !nearSpawn(x, z) && !inPortalZone(x * C, z * C) && biomeAt(x * C, z * C) != B_desert; };
   // spawn lift
-  if (G != G_FLAT && G != G_FLAT1 && G != G_OCEAN && G != G_ZC && !isEarth()) {
+  if (G != G_FLAT && G != G_FLAT1 && G != G_OCEAN && G != G_ZC && !isEarth() && !c_.natSpawn) {
     const int lx = (int)jsround((c_.spx + 2.5) / C), lz = (int)jsround((c_.spz - 0.5) / C);
     if (inC(lx, lz, 5)) ch.addBlock(lx, topAt(lx, lz, 5), lz, 5, LIFT, true);
   }

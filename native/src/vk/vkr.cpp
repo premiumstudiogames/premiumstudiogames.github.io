@@ -56,7 +56,7 @@ struct State {
   VkDescriptorSetLayout csLayout = VK_NULL_HANDLE; VkPipelineLayout csPL = VK_NULL_HANDLE; VkDescriptorSet postTaa[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
   VkPipeline gbuf = VK_NULL_HANDLE, waterRT = VK_NULL_HANDLE, csRt = VK_NULL_HANDLE, csTemporal = VK_NULL_HANDLE, csAtrous = VK_NULL_HANDLE, csComposite = VK_NULL_HANDLE, csTaa = VK_NULL_HANDLE;
   bool underwater = false; float time = 0;
-  std::vector<Img> uiImgs; VkSampler uiNearest = VK_NULL_HANDLE;   // the game's pictures for the menus (item icons, the RPG logo)
+  std::vector<Img> uiImgs; std::vector<ImTextureID> uiIds; VkSampler uiNearest = VK_NULL_HANDLE;   // the game's pictures for the menus (item icons, the RPG logo)
   glm::mat4 prevVP{1}; glm::vec3 prevCam{0}; bool historyOk = false, rtFrame = false; int parity = 0;
 };
 State S;
@@ -332,7 +332,7 @@ void closeWindow(SDL_Window*& win) {
     for (auto& [id, m] : S.meshes) { if (m.blas) vkDestroyAccelerationStructureKHR(S.dev, m.blas, nullptr); freeBuf(m.blasBuf); freeBuf(m.vb); freeBuf(m.ib); } S.meshes.clear();
     for (auto& f : S.fr) { emptyTrash(f); if (f.tlas) vkDestroyAccelerationStructureKHR(S.dev, f.tlas, nullptr); freeBuf(f.tlasBuf); freeBuf(f.scratch); freeBuf(f.inst); freeBuf(f.instInfo); freeBuf(f.ubo);
       vkDestroyQueryPool(S.dev, f.qp, nullptr); vkDestroyFence(S.dev, f.fence, nullptr); vkDestroySemaphore(S.dev, f.acquired, nullptr); vkDestroyCommandPool(S.dev, f.pool, nullptr); }
-    destroySwapchain(); freeImg(S.atlas); freeImg(S.atlasN); freeImg(S.atlasS); freeImg(S.arrAlb); freeImg(S.arrNrm); freeImg(S.arrSpec); for (auto& im : S.uiImgs) freeImg(im); S.uiImgs.clear(); if (S.uiNearest) vkDestroySampler(S.dev, S.uiNearest, nullptr);
+    destroySwapchain(); freeImg(S.atlas); freeImg(S.atlasN); freeImg(S.atlasS); freeImg(S.arrAlb); freeImg(S.arrNrm); freeImg(S.arrSpec); for (auto& im : S.uiImgs) freeImg(im); S.uiImgs.clear(); S.uiIds.clear(); if (S.uiNearest) vkDestroySampler(S.dev, S.uiNearest, nullptr);
     for (VkPipeline p : {S.sky, S.voxel, S.water, S.post, S.gbuf, S.waterRT, S.csRt, S.csTemporal, S.csAtrous, S.csComposite, S.csTaa}) if (p) vkDestroyPipeline(S.dev, p, nullptr);
     if (S.csPL) vkDestroyPipelineLayout(S.dev, S.csPL, nullptr); if (S.csLayout) vkDestroyDescriptorSetLayout(S.dev, S.csLayout, nullptr);
     vkDestroyPipelineLayout(S.dev, S.worldPL, nullptr); vkDestroyPipelineLayout(S.dev, S.postPL, nullptr); vkDestroyDescriptorSetLayout(S.dev, S.worldLayout, nullptr); vkDestroyDescriptorSetLayout(S.dev, S.postLayout, nullptr);
@@ -435,7 +435,15 @@ ImTextureID uiTexture(const uint8_t* rgba, int w, int h, bool smooth) {
   VkCommandBuffer c = onceBegin(); barrier(c, im.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
   VkBufferImageCopy r{}; r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; r.imageExtent = {(uint32_t)w, (uint32_t)h, 1}; vkCmdCopyBufferToImage(c, st.b, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
   barrier(c, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); onceEnd(c); freeBuf(st); keep.push_back(im);
-  return (ImTextureID)ImGui_ImplVulkan_AddTexture(smooth ? S.linear : nearest, im.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+  const ImTextureID id = (ImTextureID)ImGui_ImplVulkan_AddTexture(smooth ? S.linear : nearest, im.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); S.uiIds.push_back(id); return id;
+}
+void uiTextureUpdate(ImTextureID id, const uint8_t* rgba, int w, int h) {
+  if (!S.ok) return; size_t k = 0; while (k < S.uiIds.size() && S.uiIds[k] != id) k++; if (k >= S.uiIds.size()) return; Img& im = S.uiImgs[k]; if ((int)im.w != w || (int)im.h != h) return;
+  static uint64_t idleAt = ~0ull; if (idleAt != S.frameNo) { vkDeviceWaitIdle(S.dev); idleAt = S.frameNo; }   // frames in flight may still read it (once a frame: the copies after it wait for themselves)
+  Buf st = makeBuf((VkDeviceSize)w * h * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); std::memcpy(st.map, rgba, (size_t)w * h * 4);
+  VkCommandBuffer c = onceBegin(); barrier(c, im.i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  VkBufferImageCopy r{}; r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; r.imageExtent = {(uint32_t)w, (uint32_t)h, 1}; vkCmdCopyBufferToImage(c, st.b, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+  barrier(c, im.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); onceEnd(c); freeBuf(st);
 }
 
 // ---------------------------------------------------------------- a frame

@@ -14,14 +14,15 @@
 namespace blocki {
 
 struct Settings {
-  int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false; bool cinematic = true;
+  int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false; bool cinematic = true; bool mapAll = true;   // the map shows the whole world from the start (off: only where you have been)
+  bool mapMini = true, mapRound = false, mapBeams = true; int mapSize = 2, mapZoom = 4;   // the minimap (the original's JMS)
   int backend = 0;   // 0 OpenGL, 1 Vulkan (ray tracing): used when the game starts
   pge::RpgSettings rpg;
 };
 bool loadSettings(const std::string& file, Settings& s);
 void saveSettings(const std::string& file, const Settings& s);
 
-struct WorldInfo { std::string file, name; char mode = 's'; int seed = 1, genv = 5, size = 1000; bool lb = false; int64_t created = 0, played = 0; };
+struct WorldInfo { std::string file, name; char mode = 's'; int seed = 1, genv = 5, size = 1000; bool lb = false, earth = false; int64_t created = 0, played = 0; };
 std::vector<WorldInfo> listWorlds(const std::string& dir);
 bool readWorldInfo(const std::string& file, WorldInfo& w);
 
