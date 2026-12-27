@@ -240,9 +240,8 @@ int main(int argc, char** argv) {
   const int HOTBAR[9] = {1, 2, 3, 4, 5, 8, 9, 6, 13};
   double saveT = 0; std::string lastSave;
   std::unique_ptr<FarLand> farW; const Chunks* farOwner = nullptr;
-  std::vector<uint8_t> grassTile; int grassTW = 0;   // the grass top's pixels (the far land's grass colour)
-  { int w = 0, h = 0, n = 0; if (unsigned char* px = stbi_load((dataDir + "/cm.png").c_str(), &w, &h, &n, 4)) { grassTW = w / 30; grassTile.resize((size_t)grassTW * grassTW * 4);
-      for (int y = 0; y < grassTW; y++) std::memcpy(&grassTile[(size_t)y * grassTW * 4], px + (size_t)y * w * 4, (size_t)grassTW * 4); stbi_image_free(px); } }
+  std::vector<uint8_t> atlasPx; int atlasW = 0, atlasH = 0;   // the blocks' pictures (the far view's colours)
+  { int n = 0; if (unsigned char* px = stbi_load((dataDir + "/cm.png").c_str(), &atlasW, &atlasH, &n, 4)) { atlasPx.assign(px, px + (size_t)atlasW * atlasH * 4); stbi_image_free(px); } }
   glm::vec4 ripples[8] = {}; int ripN = 0; double rippleT = 0; bool wasInWater = false;
   auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
@@ -406,7 +405,7 @@ int main(int argc, char** argv) {
     // the view: chunks block by block up to 16 (the menu: 6), the far land past them to the chosen distance (up to 100 chunks)
     static const int detailCap = std::getenv("BLOCKI_DETAIL") ? std::atoi(std::getenv("BLOCKI_DETAIL")) : 16;   // tests: fewer block chunks
     const int detailR = std::min(set.viewR, gameW ? detailCap : 6);
-    if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, grassTile, grassTW); farOwner = CW; }
+    if (CW != farOwner) { farW.reset(); if (CW) farW = std::make_unique<FarLand>(CW == gameW.get() ? cfg : menuCfg, atlasPx, atlasW, atlasH, CW == gameW.get() ? (savePath.empty() ? std::string() : savePath + ".lod") : (drive.empty() ? prefDir + "menu.lod" : std::string())); farOwner = CW; }
     if (gameW) {
       gameW->update(glm::vec3((float)P.x, (float)P.y, (float)P.z), detailR);
       if (!spawned) { if (havePos) { if (gameW->ready(glm::vec3((float)P.x, 0, (float)P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
