@@ -50,7 +50,7 @@ Player P; Chunks* W = nullptr;
 bool boxHits(double x0, double y0, double z0, double x1, double y1, double z1) {
   const int a = (int)std::floor(x0 / C), b = (int)std::floor((x1 - 1e-4) / C), c = (int)std::floor(y0 / C), d = (int)std::floor((y1 - 1e-4) / C), e = (int)std::floor(z0 / C), f = (int)std::floor((z1 - 1e-4) / C);
   for (int y = c; y <= d; y++) {
-    if (y < 0 || y >= HC) { for (int z = e; z <= f; z++) for (int x = a; x <= b; x++) if (W->cGet(x, y, z) != 0) return true; continue; }
+    if (y < 0 || y >= HC) { for (int z = e; z <= f; z++) for (int x = a; x <= b; x++) if (W->solidCell(x, y, z)) return true; continue; }   // 1 m cells and loose pieces
     for (int z = e; z <= f; z++) for (int x = a; x <= b; x++) {
       const Chunk* ch = W->chunkAt(x, z); if (!ch || !ch->gen) return true;
       const int v = ch->g[(x - ch->x0) + CS * ((z - ch->z0) + CS * y)];
@@ -94,7 +94,7 @@ Hit ray(double ox, double oy, double oz, double dx, double dy, double dz, double
   int nx = 0, ny = 0, nz = 0; double t = 0;
   while (t <= maxD) {
     if (y >= 0 && y < HC) { const Block* b = W->blockAt(x, y, z); if (b) { h = {true, x, y, z, nx, ny, nz, t}; return h; } }
-    else if (W->cGet(x, y, z) > 0) { h = {true, x, y, z, nx, ny, nz, t}; return h; }
+    else if (W->blockAt(x, y, z) || W->cGet(x, y, z) > 0) { h = {true, x, y, z, nx, ny, nz, t}; return h; }   // loose pieces, then 1 m cells
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += ddx; nx = -sx; ny = nz = 0; }
     else if (ty < tz) { y += sy; t = ty; ty += ddy; ny = -sy; nx = nz = 0; }
     else { z += sz; t = tz; tz += ddz; nz = -sz; nx = ny = 0; }
@@ -371,6 +371,9 @@ int main(int argc, char** argv) {
         if (!play) continue;
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
         if (!std::strcmp(op, "pos")) { std::sscanf(arg.c_str(), "%lf %lf %lf", &P.x, &P.y, &P.z); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; continue; }
+        if (!std::strcmp(op, "findmount")) {   // tests: go above the highest ground within 400 m
+          double best = -1e9, bx = P.x, bz = P.z; for (int dz = -400; dz <= 400; dz += 8) for (int dx = -400; dx <= 400; dx += 8) { const double h = W->world().terrainH((int)std::floor((P.x + dx) / C), (int)std::floor((P.z + dz) / C)); if (h > best) { best = h; bx = P.x + dx; bz = P.z + dz; } }
+          std::printf("findmount %.1f at %.1f %.1f\n", best, bx, bz); std::fflush(stdout); P.x = bx; P.z = bz; P.y = best + 8; P.smoothY = P.y; continue; }
         if (!std::strcmp(op, "findwater")) {   // tests: go to the nearest shore (water with land beside it)
           const bool deep = arg == "deep" || arg == "under"; double best = 1e9, bx = 0, bz = 0; for (int dz = -160; dz <= 160; dz++) for (int dx = -160; dx <= 160; dx++) { const double x = P.x + dx, z = P.z + dz;
             if (!isWaterW(x, WATER - 0.1, z)) continue;

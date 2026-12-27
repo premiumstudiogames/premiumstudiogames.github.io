@@ -1,5 +1,5 @@
 # BLOCK I (C++) on Premium Engine: built with the engine (native/CMakeLists.txt adds this folder)
-add_library(blocki_core STATIC src/world.cpp src/mesher.cpp)
+add_library(blocki_core STATIC src/world.cpp src/mesher.cpp src/skin.cpp)
 target_include_directories(blocki_core PUBLIC src)
 # the world must come out bit for bit like the original's JavaScript: no fused multiply-add
 if(MSVC)

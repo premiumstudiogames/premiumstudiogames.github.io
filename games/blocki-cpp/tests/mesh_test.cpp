@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
                                              {197, 198, 4, 8, -127, -48, 0, 0}, {195, 196, 2, 7, -95, -31, 1, 0}, {87, 0, 7, 4, -143, -47, 1, 0}, {199, 200, 20, 3, -79, 417, 1, 1}};
   int nc = i32();
   for (int k = 0; k < nc; k++) {
-    auto h = arr<int32_t>(); WorldCfg c; c.genv = h[0]; c.biov = h[1]; c.seed = h[2]; c.hasOres = true; c.ores = ores; World w(c);
+    auto h = arr<int32_t>(); WorldCfg c; c.genv = h[0]; c.biov = h[1]; c.seed = h[2]; c.hasOres = true; c.ores = ores; World::refTint = true; World w(c);
     const int x0 = h[3] * CS, z0 = h[4] * CS; std::printf("case genv %d biov %d seed %d chunk %d,%d\n", h[0], h[1], h[2], h[3], h[4]);
     auto rec = arr<int32_t>(); auto own = arr<uint8_t>(); auto bord = arr<uint8_t>();
     std::vector<MeshBlock> list; for (size_t i = 0; i < rec.size(); i += 10) list.push_back({rec[i], rec[i + 1], rec[i + 2], rec[i + 3], rec[i + 4], rec[i + 5], rec[i + 6], rec[i + 7], rec[i + 8]});

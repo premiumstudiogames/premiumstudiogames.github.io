@@ -44,6 +44,11 @@ struct Chunk {
   int meshV = 0, meshAsked = -1, cmeshV = 0, cmeshAsked = -1;   // versions: a change bumps meshV, a finished job brings the asked one
   bool meshBusy = false, cmeshBusy = false;
   GpuPart solid, water, cU, cL;
+  // loose blocks: pieces outside the 20 m band (the skin of mountains and caves, what is built there): per 20 cm column, the runs of cells they fill
+  struct LzRun { int16_t y0, y1; uint32_t id; };   // cells y0 .. y1-1 belong to block id
+  std::vector<std::vector<LzRun>> lz;   // CS*CS columns (empty: none in this chunk)
+  uint32_t lzAt(int x, int y, int z) const { if (lz.empty()) return 0; for (const LzRun& r : lz[(x - x0) + CS * (z - z0)]) if (y >= r.y0 && y < r.y1) return r.id; return 0; }
+  void lzFill(const Block& b, uint32_t id);   // marks (id) or clears (0) its cells
 };
 
 class Chunks {
