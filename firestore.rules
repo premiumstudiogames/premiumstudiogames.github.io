@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null && request.auth.token.email != null; }
+    function myKey() { return request.auth.token.email.split('@')[0]; }
+    function accPath() { return /databases/$(db)/documents/accounts/$(myKey()); }
+    function hasAcc() { return signed() && exists(accPath()); }
+    function acc() { return get(accPath()).data; }
+    function staff() { return hasAcc() && acc().role in ['owner','manager','cashier','kitchen','driver']; }
+    function mgr() { return hasAcc() && acc().role in ['owner','manager']; }
+    function owner() { return hasAcc() && acc().role == 'owner'; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // public: menu and restaurant info
+    match /settings/{id}   { allow read: if true; allow write: if mgr(); }
+    match /meta/{id}       { allow read: if true; allow write: if owner(); }
+    match /categories/{id} { allow read: if true; allow write: if mgr(); }
+    match /items/{id} {
+      allow read: if true;
+      allow create, delete: if mgr();
+      allow update: if mgr() || (hasAcc() && changed().hasOnly(['stock','available']));
+    }
+
+    // sign-in lookups: readable one at a time by exact id, never listable
+    match /ids/{id} {
+      allow get: if true;
+      allow create: if (signed() && request.resource.data.key == myKey()) || mgr();
+      allow delete: if mgr();
+    }
+    match /refs/{id} {
+      allow get: if true;
+      allow create: if signed() && request.resource.data.key == myKey();
+    }
+    // admin access codes: nobody can read them; checked by the rule below
+    match /codes/{id} { allow read: if false; allow create: if owner(); allow delete: if owner(); }
+
+    match /accounts/{k} {
+      allow get: if signed() && (k == myKey() || staff());
+      allow list: if staff();
+      allow create: if (signed() && k == myKey() && (
+                          (k.matches('c[0-9]+') && request.resource.data.role == 'customer') ||
+                          (k.matches('s[0-9]+') && request.resource.data.role in ['owner','manager'] &&
+                             exists(/databases/$(db)/documents/codes/$(request.resource.data.codeHash)))))
+                    || (mgr() && k.matches('s[0-9]+') && request.resource.data.role in ['manager','cashier','kitchen','driver']);
+      allow update: if staff() || (signed() && k == myKey() && !changed().hasAny(['role','idHash','phone','rate','codeHash']));
+      allow delete: if mgr();
+    }
+
+    match /orders/{id} {
+      allow read: if staff() || (hasAcc() && resource.data.customerPhone == acc().phone);
+      allow create: if staff() || (hasAcc() && request.resource.data.customerPhone == acc().phone && request.resource.data.status == 'new');
+      allow update: if staff() || (hasAcc() && resource.data.customerPhone == acc().phone &&
+                     changed().hasOnly(['status','history','arrivedAt','car','rating','review','pointsReturned','pointsClawed','giftReturned','stockReturned','refunded','refundAt','refundBy','refundShift']) &&
+                     (!('status' in changed()) || request.resource.data.status == 'cancelled'));
+      allow delete: if mgr();
+    }
+
+    match /gifts/{id} {
+      allow get: if signed();
+      allow list, create, delete: if staff();
+      allow update: if staff() || (hasAcc() && changed().hasOnly(['balance']));
+    }
+    match /counters/{id} { allow read, write: if hasAcc(); }
+    match /audit/{id}    { allow read: if mgr(); allow create: if hasAcc(); allow delete: if mgr(); }
+
+    match /shifts/{id}     { allow read, write: if staff(); }
+    match /expenses/{id}   { allow read, write: if staff(); }
+    match /materials/{id}  { allow read, write: if staff(); }
+    match /suppliers/{id}  { allow read, write: if staff(); }
+    match /purchases/{id}  { allow read, write: if staff(); }
+    match /supPays/{id}    { allow read, write: if staff(); }
+    match /waste/{id}      { allow read, write: if staff(); }
+    match /attendance/{id} { allow read, write: if staff(); }
+  }
+}
