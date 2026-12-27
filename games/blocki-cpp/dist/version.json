@@ -1,9 +1,9 @@
 {
   "name": "BLOCK I C++ (تجريبي)",
-  "version": "00.00.12",
+  "version": "00.00.13",
   "file": "BLOCKI-CPP-Windows.zip",
   "zipRoot": "BLOCK I C++/",
   "exe": "BlockI.exe",
-  "sha256": "14ea301ab3f9c51f3c5a05717b0163102e30a2f47e982eeba0d0b7becf3c3e8e",
-  "size": 21201535
+  "sha256": "534df27f27926b00111e8d1d79db3f61c8fad93b7cdcefa227902639dd914b89",
+  "size": 21257928
 }
