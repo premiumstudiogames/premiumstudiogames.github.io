@@ -80,6 +80,8 @@ if (ok) {
       showFolder: what => inv('eng:showFolder', what),
       onChanged: cb => { const f = () => cb(); ipcRenderer.on('eng:changed', f); return () => ipcRenderer.removeListener('eng:changed', f); }
     },
+    // the signed-in account's licenses (رخص), so the app knows if Premium Engine may open (رخصة مبرمج)
+    setLicenses: ids => inv('lic:set', ids),
     // PMS (PREMIUM Modular System): a game's parts
     pms: { open: (id, part) => inv('pms:open', id, part), status: id => inv('pms:status', id) },
     onInstalledChanged: cb => { const f = () => cb(); ipcRenderer.on('ps:installed-changed', f); return () => ipcRenderer.removeListener('ps:installed-changed', f); }

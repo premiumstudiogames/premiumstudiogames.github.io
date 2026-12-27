@@ -479,13 +479,13 @@ void drawWorld(const Frame& fr, const Camera& cam, const Options& o) {
   u.viewProj = proj * cam.view; u.invViewProj = glm::inverse(u.viewProj); u.camPos = glm::vec4(cam.pos, fr.time);
   const bool reset = !S.historyOk || glm::distance(cam.pos, S.prevCam) > 4.f;
   u.prevViewProj = reset ? vpNJ : S.prevVP; u.viewProjNJ = vpNJ;
-  u.rt = glm::vec4((float)std::max(1, o.giRays), 0.012f, o.godRays * 0.9f, (float)S.ext.width); u.rt3 = glm::vec4(o.fogStart, o.fogEnd, o.underwater ? 1.f : 0.f, o.waterLevel); for (int i = 0; i < 8; i++) u.rip[i] = o.ripples[i]; u.origin = glm::vec4(o.worldOffset.x, o.lodFadeStart, o.worldOffset.y, o.lodFadeEnd); u.lodc = o.lodAtCenter ? glm::vec4(o.lodCenter.x, o.lodCenter.y, 1, 0) : glm::vec4(cam.pos.x, cam.pos.z, 0, 0);
+  u.rt = glm::vec4((float)std::max(1, o.giRays), 0.012f, o.godRays * 0.9f, (float)S.ext.width); u.rt3 = glm::vec4(o.fogStart, o.fogEnd, o.underwater ? 1.f : 0.f, o.waterLevel); for (int i = 0; i < 8; i++) u.rip[i] = o.ripples[i]; u.origin = glm::vec4(o.worldOffset.x, o.lodFadeStart, o.worldOffset.y, o.lodFadeEnd); u.lodc = o.lodAtCenter ? glm::vec4(o.lodCenter.x, o.lodCenter.y, o.daylight, o.stars) : glm::vec4(cam.pos.x, cam.pos.z, o.daylight, o.stars);   // zw: the day's light, the stars
   u.rt2 = glm::vec4((float)S.ext.height, reset ? 1.f : 0.f, jit.x, std::getenv("PREMIUM_VK_DEBUG") ? (float)std::atoi(std::getenv("PREMIUM_VK_DEBUG")) : 0.f);
   S.prevVP = vpNJ; S.prevCam = cam.pos; S.historyOk = rtPath;
   glm::vec3 sunD(0.45f, 0.85f, 0.3f), sunC(1); float sunI = 2.4f; for (auto& l : fr.lights) if (l.type == 0) { sunD = -glm::normalize(l.dir); sunC = l.color; sunI = l.intensity; break; }
   auto lin = [](glm::vec3 c) { return glm::pow(c, glm::vec3(2.2f)); };
   u.sunDir = glm::vec4(sunD, o.shadows ? 1.f : 0.f); u.sunColor = glm::vec4(lin(sunC), sunI * 0.75f);
-  const glm::vec3 sky = lin(fr.world.sky); u.skyColor = glm::vec4(glm::vec3(0.22f, 0.36f, 0.62f) * 0.9f + sky * 0.1f, (o.rt && S.rt) ? 1.f : 0.f); u.fogColor = glm::vec4(lin(fr.world.fogColor), fr.world.fog ? fr.world.fogDensity * 1.4f : 0.f);
+  const glm::vec3 sky = lin(fr.world.sky); u.skyColor = glm::vec4((glm::vec3(0.22f, 0.36f, 0.62f) * 0.9f + sky * 0.1f) * std::clamp(o.daylight, 0.02f, 1.f), (o.rt && S.rt) ? 1.f : 0.f);   // the sky's light: dims at night u.fogColor = glm::vec4(lin(fr.world.fogColor), fr.world.fog ? fr.world.fogDensity * 1.4f : 0.f);
   u.horizon = glm::vec4(lin(glm::mix(fr.world.sky, glm::vec3(1), 0.25f)), (float)(S.atlas.w > 1 ? S.tiles : 0)); u.misc = glm::vec4(o.exposure, 1, fr.world.clouds, (float)(S.frameNo % 1024));
   std::memcpy(f.ubo.map, &u, sizeof u); S.underwater = o.underwater; S.time = fr.time; S.exposure = (rtPath ? 0.62f : 0.72f) * o.exposure;
   // the top level structure: every chunk (and model) that throws a shadow, where it is

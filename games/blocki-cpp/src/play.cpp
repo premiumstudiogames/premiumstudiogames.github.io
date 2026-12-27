@@ -226,7 +226,7 @@ const Block* Play::mainOf(const Block* b) const {
 }
 void Play::breakNow(const Aim& a0, bool drops) {
   Aim a = a0;
-  { const Block* b0 = W.blockAt(a.x, a.y, a.z); const Block* mb = mainOf(b0);
+  { const Block* b0 = W.blockAt(a.x, a.y, a.z); const Block* mb = mainOf(b0); if (sfx && (mb || b0)) sfx(0, (mb ? mb : b0)->m, glm::dvec3(a.p * C));
     if (mb && mb != b0) { a.x = mb->x; a.y = mb->y; a.z = mb->z; }
     if (mb && (mb->m == ids::CRAFT || mb->m == ids::CHESTB)) { const int r = mb->r & 3; const Block* ex = W.blockAt(mb->x + TBL_D2[r][0], mb->y, mb->z + TBL_D2[r][1]);
       if (ex && (ex->m == ids::EXTB || ex->m == ids::CHESTBX)) W.breakAt(ex->x, ex->y, ex->z); } }
@@ -295,7 +295,7 @@ void Play::tick(double dt, const Aim& a, const glm::dvec3& P) {
       const long long key = ((long long)(bb.x & 0xfffff) << 40) ^ ((long long)(bb.y & 0xfff) << 28) ^ ((long long)(bb.z & 0xfffff) << 8) ^ (bb.m & 0xff);
       if (mineKey_ != key) { mineKey_ = key; mineNeed_ = breakTime(bb, inv.hot[inv.sel]); mineT_ = 0; mineTap_ = 0;
         for (auto& d : dmg_) if (d.x == bb.x && d.y == bb.y && d.z == bb.z && d.m == bb.m) mineT_ = d.prog * mineNeed_; }   // damage left on it: go on from there
-      mineT_ += dt; mineTap_ -= dt; bool tapped = false; if (mineTap_ <= 0) { mineTap_ = 0.3; swing = 0.25f; tapped = true; }
+      mineT_ += dt; mineTap_ -= dt; bool tapped = false; if (mineTap_ <= 0) { mineTap_ = 0.3; swing = 0.25f; tapped = true; if (sfx) sfx(2, bb.m, glm::dvec3(a.p * C)); }
       const float f = (float)std::min(1.0, mineT_ / mineNeed_);
       if (!coarse && bb.k == 0) { Damage* d = dmgFor(bb); d->prog = f; d->last = now; if (tapped) dmgChunk(*d, f, glm::dvec3(a.p.x - bb.x, a.p.y - bb.y, a.p.z - bb.z), glm::ivec3(a.nx, a.ny, a.nz)); }
       if (mineT_ >= mineNeed_) { mineKey_ = -1; breakNow(a, true); }

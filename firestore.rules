@@ -90,6 +90,22 @@ service cloud.firestore {
       allow delete: if signedIn() && request.auth.uid == uid;
     }
 
+    // Licenses (الرخص): granted only by the Premium Games group (admin / the console). You can see only yours.
+    match /licenses/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    // That you saw a license's notice ("تم قبول الرخصة"): yours to write, once per license.
+    match /licseen/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['programmer'])
+        && request.resource.data.programmer == true;
+      allow delete: if false;
+    }
+
     // Account numbers: one document per number, so no two accounts share one. Never changes.
     match /playerIds/{pid} {
       allow get: if signedIn();

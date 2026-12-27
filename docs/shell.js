@@ -7,6 +7,7 @@
 import { SOON } from './soon.js?v=2';
 import { GAMES as GDATA } from './games-data.js?v=2';
 import { startAvatars, onAvatar, pickPicture, setAvatar, avatarOf, myAvatar } from './avatar.js?v=1';
+import { startLicenses, onLicenses, hasLicense, licensesSection, licenseCard, myLicenses } from './licenses.js?v=1';
 // a game's name: its engine goes in its details, not its name (a Premium Engine copy is told apart with "PE")
 const noEngine = t => String(t || '').split(/\s*[·•]\s*/).filter(x => x && !/Premium Engine/i.test(x)).join(' · ').trim();   // a details line without the part that names the engine
 const pubName = n => String(n || '').replace(/\s*[·\-–]\s*Premium Engine(\s*\d+)?\s*$/i, ' PE').trim();
@@ -41,6 +42,7 @@ const IC = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   sq: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
   rows: '<rect x="4" y="4.5" width="16" height="6" rx="1"/><rect x="4" y="13.5" width="16" height="6" rx="1"/>',
+  mix: '<rect x="4" y="4" width="16" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
   cube: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   doc: '<path d="M7 3h7l5 5v13H7Z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
@@ -241,7 +243,9 @@ function renderInner() {
   if (v === 'profile') return renderProfile(el); if (v === 'projects') return renderProjects(el); if (v === 'enghub') return renderEngHub(el);
 }
 // ---- the library: your games on the left (100 places you arrange yourself, like the phone app), the one you pick on the right
-let LIBV = LS.get('pg-libview', 'wide');   // 'wide': long rows · 'sq': squares
+let LIBV = LS.get('pg-libview', 'wide');   // 'wide': long rows · 'sq': squares · 'mix': the big picture on top, every place in small squares under it
+const LIBNEXT = { wide: 'sq', sq: 'mix', mix: 'wide' }, LIBNAME = { wide: 'ROWS', sq: 'SQUARES', mix: 'BIG PICTURE + SQUARES' };
+if (!LIBNEXT[LIBV]) LIBV = 'wide';
 const LIB_MIN = 100;
 const libKey = () => 'pg-libslots-' + ((() => { try { const S = SOC(); return S && S.api.uid() || 'guest'; } catch (e) { return 'guest'; } })());
 function libSlots(ids) {   // each game's place (kept on this computer, per account); a new game takes the first empty place
@@ -263,23 +267,25 @@ function renderLibrary(el) {
   const meta = g => { const i = instOf(g.id); return i ? `${hrs(i.playMs)} · ${ago(i.lastPlayed)}` : `SIZE: ${mbOrGb((LATEST[g.id] || {}).size)}`; };
   // all games, no search: the 100 places (drag a game onto any place: onto an empty one it moves, onto a game they swap)
   const arrange = LIBF === 'all' && !LIBQ;
-  const item = (g, slot) => LIBV === 'sq'
+  const item = (g, slot) => LIBV === 'mix'
+    ? `<button type="button" class="pg-li pg-lsq pg-lmx${g.id === LIBSEL ? ' on' : ''}" data-g="${esc(g.id)}"${slot != null ? ` data-slot="${slot}" draggable="true"` : ''}><span class="pg-th">${artOf(g.card)}</span><span class="pg-lt"><b>${esc(g.name.toUpperCase())}</b><small>${esc(meta(g))}</small></span></button>`
+    : LIBV === 'sq'
     ? `<button type="button" class="pg-li pg-lsq${g.id === LIBSEL ? ' on' : ''}" data-g="${esc(g.id)}"${slot != null ? ` data-slot="${slot}" draggable="true"` : ''}><span class="pg-th">${artOf(g.card)}</span><span class="pg-lt"><b>${esc(g.name.toUpperCase())}</b>${pill(g)}</span></button>`
     : `<button type="button" class="pg-li${g.id === LIBSEL ? ' on' : ''}" data-g="${esc(g.id)}"${slot != null ? ` data-slot="${slot}" draggable="true"` : ''}><span class="pg-th">${artOf(g.card)}</span><span class="pg-lt"><b>${esc(g.name.toUpperCase())}</b>${pill(g)}<small>${esc(meta(g))}</small></span></button>`;
   let cells = '', count = list.length;
   if (arrange) { const slots = libSlots(all.map(g => g.id)), at = {}; for (const [id, k] of Object.entries(slots)) at[k] = all.find(g => g.id === id);
     const max = Math.max(-1, ...Object.values(slots)), total = Math.max(LIB_MIN, max + 1); count = total;
-    for (let k = 0; k < total; k++) cells += at[k] ? item(at[k], k) : `<div class="pg-li pg-lempty${LIBV === 'sq' ? ' pg-lsq' : ''}" data-slot="${k}"><span>EMPTY</span></div>`; }
+    for (let k = 0; k < total; k++) cells += at[k] ? item(at[k], k) : LIBV === 'mix' ? `<div class="pg-li pg-lempty pg-lsq pg-lmx" data-slot="${k}"><span class="pg-lplus">+</span></div>` : `<div class="pg-li pg-lempty${LIBV === 'sq' ? ' pg-lsq' : ''}" data-slot="${k}"><span>EMPTY</span></div>`; }
   else cells = list.map(g => item(g, null)).join('') || '<p class="pg-empty">NO GAMES HERE YET.</p>';
   el.innerHTML = head('MY LIBRARY', 'MY GAMES & SOFTWARE', corner) + `<div class="pg-bar"><div class="pg-chips">
       <button type="button" class="pg-chip${LIBF === 'all' ? ' on' : ''}" data-l="all">ALL GAMES (${all.length})</button><button type="button" class="pg-chip${LIBF === 'inst' ? ' on' : ''}" data-l="inst">INSTALLED (${nInst})</button>
       <button type="button" class="pg-chip${LIBF === 'recent' ? ' on' : ''}" data-l="recent">RECENT</button><button type="button" class="pg-chip${LIBF === 'fav' ? ' on' : ''}" data-l="fav">FAVORITES</button></div>
-      <span class="pg-lbar"><button type="button" class="pg-lv" id="pgLv" title="${LIBV === 'sq' ? 'ROWS' : 'SQUARES'}">${svg(LIBV === 'sq' ? 'rows' : 'sq')}</button><label class="pg-search">${svg('search')}<input id="pgLq" type="search" placeholder="SEARCH LIBRARY..." value="${esc(LIBQ)}" autocomplete="off"></label></span></div>
-    <div class="pg-lib"><div class="pg-liblist"><div class="pg-sub">DEPLOYMENT ROSTER <i>// ${arrange ? `${all.length} / ${count}` : list.length} OPERATIONS</i>${arrange ? '<i class="pg-lhint">DRAG A GAME TO ANY PLACE</i>' : ''}</div><div class="pg-libitems${LIBV === 'sq' ? ' sq' : ''}">${cells}</div></div>
-      <div class="pg-libdet">${sel ? libDetail(sel) : '<p class="pg-empty" style="padding:24px">PICK A GAME.</p>'}</div></div>`;
+      <span class="pg-lbar"><button type="button" class="pg-lv" id="pgLv" title="${LIBNAME[LIBNEXT[LIBV]]}">${svg(LIBNEXT[LIBV] === 'wide' ? 'rows' : LIBNEXT[LIBV])}</button><label class="pg-search">${svg('search')}<input id="pgLq" type="search" placeholder="SEARCH LIBRARY..." value="${esc(LIBQ)}" autocomplete="off"></label></span></div>
+    ${LIBV === 'mix' ? libMix(all, list, arrange, item, cells, count, sel) : `<div class="pg-lib"><div class="pg-liblist"><div class="pg-sub">DEPLOYMENT ROSTER <i>// ${arrange ? `${all.length} / ${count}` : list.length} OPERATIONS</i>${arrange ? '<i class="pg-lhint">DRAG A GAME TO ANY PLACE</i>' : ''}</div><div class="pg-libitems${LIBV === 'sq' ? ' sq' : ''}">${cells}</div></div>
+      <div class="pg-libdet">${sel ? libDetail(sel) : '<p class="pg-empty" style="padding:24px">PICK A GAME.</p>'}</div></div>`}`;
   const keep = LIBSCROLL; const box = el.querySelector('.pg-libitems'); if (box) { box.scrollTop = keep; box.onscroll = () => { LIBSCROLL = box.scrollTop; }; }
   el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { LIBF = b.dataset.l; render(); });
-  el.querySelector('#pgLv').onclick = () => { LIBV = LIBV === 'sq' ? 'wide' : 'sq'; LS.set('pg-libview', LIBV); render(); };
+  el.querySelector('#pgLv').onclick = () => { LIBV = LIBNEXT[LIBV]; LIBSCROLL = 0; LS.set('pg-libview', LIBV); render(); };
   const q = el.querySelector('#pgLq'); q.oninput = () => { LIBQ = q.value; const p = q.selectionStart; render(); const n = $('#pgLq'); if (n) { n.focus(); n.setSelectionRange(p, p); } };
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { LIBSEL = b.dataset.g; LS.set('pg-libsel', LIBSEL); render(); });
   if (arrange) {   // drag and drop between the places
@@ -297,6 +303,26 @@ function renderLibrary(el) {
   const fav = el.querySelector('#pgFav'); if (fav) fav.onclick = () => { const f = LS.get('pg-favs', []); const i = f.indexOf(sel.id); if (i >= 0) f.splice(i, 1); else f.push(sel.id); LS.set('pg-favs', f); render(); };
 }
 let LIBSCROLL = 0;
+// the third shape: your first games as rows on the left, the picked one as a big picture filling the middle, and every place in small squares under them
+function libMix(all, list, arrange, item, cells, count, sel) {
+  const order = arrange ? (() => { const sl = libSlots(all.map(g => g.id)); return all.slice().sort((a, b) => sl[a.id] - sl[b.id]); })() : list;
+  const top = order.slice(0, 4).map(g => { const v = LIBV; LIBV = 'wide'; const h = item(g, null); LIBV = v; return h; }).join('') || '<p class="pg-empty">NO GAMES HERE YET.</p>';
+  return `<div class="pg-lib pg-lmix"><div class="pg-liblist"><div class="pg-sub">DEPLOYMENT ROSTER <i>// ${order.length} OPERATIONS</i></div><div class="pg-libtop">${top}</div></div>
+    <div class="pg-lhero">${sel ? libHero(sel) : '<p class="pg-empty" style="padding:24px">PICK A GAME.</p>'}</div></div>
+    <div class="pg-sub pg-lallh">FULL LIBRARY <i>// ${arrange ? `${all.length} / ${count}` : list.length} PLACES</i>${arrange ? '<i class="pg-lhint">DRAG A GAME TO ANY PLACE</i>' : ''}</div>
+    <div class="pg-libitems mx">${cells}</div>`;
+}
+function libHero(g) {
+  const i = instOf(g.id), st = isApp ? stateOf(g.id) : 'web', fav = LS.get('pg-favs', []).includes(g.id);
+  const status = st === 'inst' ? '<span class="pg-pill g"><i></i>INSTALLED // READY TO PLAY</span>' : st === 'update' ? '<span class="pg-pill a"><i></i>UPDATE AVAILABLE</span>' : isApp ? '<span class="pg-pill n">NOT INSTALLED</span>' : '<span class="pg-pill n">PLAY IN THE APP</span>';
+  const ver = i && i.version || (LATEST[g.id] || {}).version || '—';
+  return `<div class="pg-lhpic">${artOf(g.card)}</div><div class="pg-lhfade"></div><div class="pg-lhtop">${status}</div>
+    <div class="pg-lhbody"><div class="pg-dev"><img src="img/brand/studio-icon.png" alt=""><span>DEVELOPER:<b>PREMIUM STUDIO // OP_01</b></span></div>
+      <h2>${esc(g.name.toUpperCase())}</h2><p class="pg-lsub">${esc(g.sub)}</p>
+      <div class="pg-stats"><div><small>PLAY TIME:</small><b>${i ? hrs(i.playMs) : '—'}</b></div><div><small>LAST PLAYED:</small><b>${i ? ago(i.lastPlayed) : '—'}</b></div><div><small>SIZE:</small><b>${mbOrGb(i ? i.size : (LATEST[g.id] || {}).size)}</b></div><div><small>VERSION:</small><b>${esc(ver)}</b></div></div>
+      <div class="pg-acts"><button type="button" class="pg-btnw" id="pgPlay">${svg(st === 'inst' || st === 'update' || !isApp ? 'play' : 'dl')}${st === 'inst' ? 'PLAY GAME' : st === 'update' ? 'UPDATE & PLAY' : isApp ? 'INSTALL' : 'GAME PAGE'}</button>
+        <button type="button" class="pg-btnd" id="pgManage">${svg('settings')}MANAGE</button><button type="button" class="pg-btnd pg-fav${fav ? ' on' : ''}" id="pgFav" title="Favorite">${svg('star')}</button></div></div>`;
+}
 function libDetail(g) {
   const i = instOf(g.id), st = isApp ? stateOf(g.id) : 'web', fav = LS.get('pg-favs', []).includes(g.id);
   const status = st === 'inst' ? '<span class="pg-pill g big"><i></i>INSTALLED // READY TO PLAY</span>' : st === 'update' ? '<span class="pg-pill a big"><i></i>UPDATE AVAILABLE</span>' : isApp ? '<span class="pg-pill n big">NOT INSTALLED</span>' : '<span class="pg-pill n big">PLAY IN THE APP</span>';
@@ -367,7 +393,8 @@ function renderProfile(el) {
       ${on ? `<div class="pg-avacts"><button type="button" class="pg-btnd" id="pgAvSet">${svg('user')}CHANGE PICTURE</button>${myAvatar() ? '<button type="button" class="pg-btnd" id="pgAvRm">REMOVE</button>' : ''}</div><p class="pg-avmsg" id="pgAvMsg"></p>` : ''}<h2>PROFILE: ${esc(nm.toUpperCase())}</h2><p>${on ? 'ACTIVE // ONLINE' : 'GUEST ACCESS'}</p>
       <div class="pg-kv"><div><span>PROFILE ID:</span><b>${esc(pid || '—')}</b></div><div><span>STATUS:</span><b>${on ? 'ACTIVE // ONLINE' : 'GUEST'}</b></div><div><span>GAMES INSTALLED:</span><b>${isApp ? Object.keys(INST).length : '—'}</b></div><div><span>TOTAL PLAY TIME:</span><b>${isApp ? hrs(Object.values(INST).reduce((a, x) => a + (x.playMs || 0), 0)) : '—'}</b></div></div>
       ${on ? '' : '<button type="button" class="pg-btnw" id="pgSignIn">ENTER LAUNCHER • SIGN IN</button>'}</div>
-    <div class="pg-panel pg-acctp"><h3>ACCOUNT DETAILS & SECURITY OVERVIEW${corner}</h3><div id="pgAcctSlot"></div></div></div>`;
+    <div class="pg-panel pg-acctp"><h3>ACCOUNT DETAILS & SECURITY OVERVIEW${corner}</h3><div id="pgAcctSlot"></div></div></div>
+    ${on ? `<div class="pg-panel pg-licp"><h3>LICENSES <i>// الرخص</i>${corner}</h3>${licensesSection()}</div>` : ''}`;
   const slot = el.querySelector('#pgAcctSlot'); if (slot && !on) slot.innerHTML = '<p class="pg-empty" style="direction:ltr;text-align:left">SIGN IN TO SEE YOUR ACCOUNT DETAILS, SECURITY AND PARENTAL CONTROLS.</p>'; else if (slot) for (const id of ACCT) { const n = document.getElementById(id); if (n) slot.appendChild(n); }
   const si = el.querySelector('#pgSignIn'); if (si) si.onclick = () => { const b = $('#signIn'); if (b) b.click(); };
   // the account's picture: pick one on this computer (cut to a square), saved to the account (the phone shows it too)
@@ -380,11 +407,15 @@ function renderProfile(el) {
 function avCss(img) { let st = document.getElementById('pgAvCss'); if (!st) { st = document.createElement('style'); st.id = 'pgAvCss'; document.head.appendChild(st); }
   st.textContent = img ? `#meAv,.pg-avb .av{background:url("${img}") center/cover no-repeat!important;color:transparent!important;font-size:0!important}#meAv *,.pg-avb .av *{visibility:hidden}.pg-opi{background:url("${img}") center/cover no-repeat;border-radius:50%}.pg-opi>.ic{opacity:0}` : ''; }
 // ---- the engine: your projects, and installing it
+// Premium Engine needs the programmer license (رخصة مبرمج): without it the engine's pages show the locked card instead
+const engLocked = () => isApp && !hasLicense('programmer');
+const engLockHtml = (t, s) => head(t, s) + `<div class="pglock">${licenseCard('programmer', { big: true })}<h3>تحتاج رخصة مبرمج</h3><p>Premium Engine يشتغل بس للحسابات اللي عندها رخصة مبرمج معتمدة من مجموعة بريميوم جيمز. ${signedIn() ? 'حسابك ما عنده الرخصة للحين.' : 'سجّل دخولك بحساب عنده الرخصة.'}</p></div>`;
 async function engineData() { if (!isApp) return null; try { ENG = await P.engine.status(); } catch (e) { ENG = null; } return ENG; }
-async function engineAct(k) { if (!isApp) { location.href = 'engine/'; return; } const e = ENG || await engineData(); const ver = e && e.installed && e.installed[0] && e.installed[0].version;
+async function engineAct(k) { if (!isApp) { location.href = 'engine/'; return; } if (engLocked()) { location.hash = 'pg-projects'; return; } const e = ENG || await engineData(); const ver = e && e.installed && e.installed[0] && e.installed[0].version;
   try { if (k === 'editor') { if (ver) await P.engine.launch(ver); else location.hash = 'pg-projects'; } if (k === 'assets') await P.engine.showFolder('projects'); } catch (er) { alert(er && er.message || er); } }
 async function renderProjects(el) {
   if (!isApp) { el.innerHTML = head('PROJECTS MANAGER', 'ENGINE INSTALLATION & BUILD MANAGER') + `<div class="pg-note big">PREMIUM ENGINE RUNS ON YOUR COMPUTER: <a href="#download">GET THE APP</a> OR <a href="engine/">SEE THE ENGINE</a>.</div>`; return; }
+  if (engLocked()) { el.innerHTML = engLockHtml('PROJECTS MANAGER', 'ENGINE INSTALLATION & BUILD MANAGER'); return; }
   if (!el.innerHTML) el.innerHTML = head('PROJECTS MANAGER', 'ENGINE INSTALLATION & BUILD MANAGER') + '<p class="pg-empty">LOADING…</p>';
   const e = await engineData() || { installed: [], projects: [], available: [] }; if (viewOf() !== 'projects') return;
   const cur = e.latest || ((e.available || [])[0] || {}).version || '', inst = e.installed || [], have = inst.find(x => x.version === cur), ver = (inst[0] || {}).version, av = (e.available || []).find(x => x.version === cur) || {};
@@ -420,6 +451,7 @@ function fitPanels() { const ps = $$('.pg-eng2>.pg-panel'); if (!ps.length) retu
 addEventListener('resize', () => { if (viewOf() === 'projects') fitPanels(); });
 async function renderEngHub(el) {
   if (!isApp) { el.innerHTML = head('ENGINE HUB', 'INSTALLED BUILDS & STATUS') + `<div class="pg-note big">PREMIUM ENGINE RUNS ON YOUR COMPUTER: <a href="#download">GET THE APP</a> OR <a href="engine/">SEE THE ENGINE</a>.</div>`; return; }
+  if (engLocked()) { el.innerHTML = engLockHtml('ENGINE HUB', 'INSTALLED BUILDS & STATUS'); return; }
   const e = await engineData() || { installed: [], available: [], running: [] }; if (viewOf() !== 'enghub') return;
   el.innerHTML = head('ENGINE HUB', 'INSTALLED BUILDS & STATUS', corner) + `<div class="pg-panel"><h3>INSTALLED BUILDS</h3>${(e.installed || []).map(x => `<div class="pg-row"><div><span>PREMIUM ENGINE v${esc(x.version)}</span><small>${esc(x.dir)}</small></div>
       <div><button type="button" class="pg-btnw" data-l="${esc(x.version)}">${svg('play')}LAUNCH</button><button type="button" class="pg-btnd" data-f="${esc(x.version)}">${svg('folder')}FOLDER</button><button type="button" class="pg-btnd" data-u="${esc(x.version)}">UNINSTALL</button></div></div>`).join('') || '<p class="pg-empty">NO BUILD INSTALLED. <a href="#pg-projects">INSTALL ONE</a>.</p>'}
@@ -1285,6 +1317,12 @@ body.pg-shell #soonMore{display:block;margin:0 auto;justify-self:center;border:1
 .pg-lsq{flex-direction:column;align-items:stretch;gap:12px;padding:12px}.pg-lsq .pg-th{width:100%;height:auto;aspect-ratio:16/9}.pg-lsq .pg-lt b{font-size:18px}.pg-lempty.pg-lsq{min-height:0;aspect-ratio:16/12}
 .pg-li.over{border-color:var(--am)!important;border-style:solid!important;transform:scale(.98)}.pg-li.lifting{opacity:.3}
 .pg-lbar{display:flex;gap:12px;align-items:center;margin-left:auto;flex:0 1 460px;justify-content:flex-end}.pg-lbar .pg-search{margin-left:0;width:auto;flex:1 1 auto;max-width:390px}.pg-lv{width:44px;height:44px;border:1.5px solid #2f3842;border-radius:7px;background:#121820;color:#dfe5ea;cursor:pointer;display:grid;place-items:center}.pg-lv:hover{border-color:#6a7783}.pg-lv .ic{width:22px;height:22px}
+.pg-licp{margin-top:26px}.pg-licp h3 i{font-style:normal;color:#a7b1bb;font-family:'Readex Pro',sans-serif}
+.pg-lmix{grid-template-columns:minmax(380px,1fr) minmax(0,2fr)}.pg-libtop{display:flex;flex-direction:column;gap:10px}.pg-libtop .pg-li{padding:10px 14px;gap:16px}.pg-libtop .pg-th{width:150px;height:84px}.pg-libtop .pg-lt b{font-size:20px}.pg-libtop .pg-lt small{font-size:13.5px}
+.pg-lhero{position:relative;border:1.5px solid #2d363f;border-radius:10px;overflow:hidden;background:#0c1014;min-height:420px}.pg-lhpic{position:absolute;inset:0}.pg-lhpic>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.pg-lhfade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,11,14,.92) 0%,rgba(8,11,14,.6) 45%,rgba(8,11,14,0) 75%),linear-gradient(0deg,rgba(8,11,14,.85),rgba(8,11,14,0) 55%)}
+.pg-lhtop{position:absolute;top:16px;right:16px}.pg-lhbody{position:absolute;left:26px;right:26px;bottom:24px;display:flex;flex-direction:column;gap:14px}.pg-lhbody h2{margin:0;font-size:clamp(34px,3.6vw,60px);line-height:1;font-weight:800;text-shadow:0 2px 14px rgba(0,0,0,.6)}.pg-lhbody .pg-lsub{margin:0}
+.pg-lallh{margin-top:24px}.pg-libitems.mx{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;align-content:start;max-height:max(300px,calc(100vh - 720px))}
+.pg-lmx{padding:8px;gap:8px;aspect-ratio:1/1;justify-content:flex-start}.pg-lmx .pg-th{aspect-ratio:16/11}.pg-lmx .pg-lt{gap:3px}.pg-lmx .pg-lt b{font-size:14.5px}.pg-lmx .pg-lt small{font-size:11.5px}.pg-lempty.pg-lmx{aspect-ratio:1/1;align-items:center;justify-content:center;border-style:solid;background:#10151b}.pg-lplus{color:#7d8893!important;font-size:46px!important;font-weight:300!important;letter-spacing:0!important;line-height:1}
 .pg-lhint{display:block;font-style:normal;color:#6f7a85;font-size:13px;margin-top:4px}
 .pg-libdet{border:1.5px solid #2d363f;border-radius:10px;min-height:560px;position:relative;background:#0c1014;max-height:calc(100vh - 290px);overflow:auto}
 .pg-ldet{display:flex;flex-direction:column;gap:18px;padding:24px 26px 30px}
@@ -1572,5 +1610,6 @@ const FONTS = `@font-face{font-family:'Saira Stencil One';src:url(fonts/saira-st
 const st = document.createElement('style'); st.textContent = FONTS + CSS; document.head.appendChild(st);
 const go = () => { try { build(); } catch (e) { console.warn('shell', e); } document.documentElement.classList.remove('pg-pre'); const ld = document.getElementById('pgLoad'); if (ld) { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); } };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+startLicenses(); onLicenses(lic => { try { if (isApp && P.setLicenses) P.setLicenses(Object.keys(lic || {})); } catch (e) {} if (['profile', 'projects', 'enghub'].includes(viewOf())) render(); });
 startAvatars(); onAvatar(img => { avCss(img); if (viewOf() === 'profile') render(); });
 window.__pgShell = { tick, render, decorateCards, route, receipt, fitStore };
