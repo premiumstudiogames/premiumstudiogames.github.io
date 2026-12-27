@@ -25,7 +25,7 @@ struct WorldInfo { std::string file, name; char mode = 's'; int seed = 1, genv =
 std::vector<WorldInfo> listWorlds(const std::string& dir);
 bool readWorldInfo(const std::string& file, WorldInfo& w);
 
-struct NewWorld { std::string name, seedText; char mode = 's'; int shape = 0, size = 1; bool large = false; };
+struct NewWorld { std::string name, seedText; char mode = 's'; int shape = 0, size = 3; bool large = false; };   // size 3: the natural world (2 trillion chunks)
 
 struct MenuHooks {
   std::function<void(const WorldInfo&)> play;

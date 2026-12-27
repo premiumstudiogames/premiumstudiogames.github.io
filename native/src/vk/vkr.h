@@ -30,7 +30,8 @@ ImTextureID uiTexture(const uint8_t* rgba, int w, int h, bool smooth);   // a pi
 struct Options { bool shadows = true, rt = true; float exposure = 1; int giRays = 1; float godRays = 1;   // giRays: bounced-light rays per pixel each frame; godRays: the sun through the air (0 off)
   float fogStart = 0, fogEnd = 0;   // the view's edge melts into the sky between these (m; 0 = off)
   bool underwater = false; float waterLevel = -1e9f;   // the camera is in the water; the sea's surface (caustics below it)
-  glm::vec4 ripples[8] = {};   // rings on the water: x, z, when (Frame::time), strength (0 = none)
+  glm::vec4 ripples[8] = {};
+  glm::vec2 worldOffset{0};   // where the render anchor is in the world (wrapped to a few km): clouds and waves stay put when it moves   // rings on the water: x, z, when (Frame::time), strength (0 = none)
 };   // giRays: bounced-light rays per pixel each frame; godRays: the sun through the air (0 off)
 bool beginFrame(int& w, int& h);    // false: nothing to draw into (minimised)
 void drawWorld(const Frame& f, const Camera& cam, const Options& o);

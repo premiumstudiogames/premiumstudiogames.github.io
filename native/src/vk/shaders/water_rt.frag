@@ -31,7 +31,7 @@ void main(){
     vec3 H = normalize(L + V); float spec = pow(max(dot(N, H), 0.0), 900.0) * 60.0 + pow(max(dot(N, H), 0.0), 120.0) * 1.2;
     col = mix(refrC, refl, fres) + F.sunColor.rgb * F.sunColor.w * spec * sv * 0.25;
     // foam: where it meets the shore and where you stir it
-    float shore = 1.0 - smoothstep(0.0, 0.3, th); float fn = vnoise(vPos.xz * 7.0 + vec2(t * 0.6, -t * 0.4)) * 0.6 + vnoise(vPos.xz * 19.0 - t) * 0.4;
+    float shore = 1.0 - smoothstep(0.0, 0.3, th); vec2 wq = vPos.xz + F.origin.xz; float fn = vnoise(wq * 7.0 + vec2(t * 0.6, -t * 0.4)) * 0.6 + vnoise(wq * 19.0 - t) * 0.4;
     float stir = 0.0; for(int i = 0; i < 8; i++){ vec4 r = F.rip[i]; float age = t - r.z; if(r.w <= 0.0 || age < 0.0 || age > 2.5) continue; float dd = length(vPos.xz - r.xy); stir += exp(-abs(dd - age * 1.35) * 9.0) * exp(-age * 2.0) * r.w; }
     float foam = clamp(smoothstep(0.45, 0.8, fn + shore * 0.55) * shore + smoothstep(0.3, 0.9, fn) * min(stir, 1.0), 0.0, 1.0);
     col = mix(col, lightW * 0.85, foam * 0.85);

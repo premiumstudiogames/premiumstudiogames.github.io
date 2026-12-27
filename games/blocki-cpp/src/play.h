@@ -46,8 +46,8 @@ struct Inventory {
   void bagSub(int m, int n) { auto it = bag.find(m); if (it == bag.end()) return; it->second -= n; if (it->second <= 0) bag.erase(it); }
 };
 
-struct Drop { int m, n; glm::vec3 p, v; float t, ph; };
-struct Debris { int m; glm::vec3 p, v, w, rot, size; float t, life; bool rest; };
+struct Drop { int m, n; glm::dvec3 p; glm::vec3 v; float t, ph; };   // p: world metres (double)
+struct Debris { int m; glm::dvec3 p; glm::vec3 v, w, rot, size; float t, life; bool rest; };
 struct Damage { int x, y, z, s, sy, m, Gy; std::vector<uint8_t> v; float prog = 0; double last = 0; bool dirty = true; int gone = 0; CpuPart mesh; GpuPart gpu; };
 
 double HARD(int m);
@@ -126,8 +126,8 @@ class Play {
   void dmgChunk(Damage& d, float f, glm::dvec3 hp, glm::ivec3 n);
   void dmgMesh(Damage& d);
   void breakNow(const Aim& a, bool drops);
-  Drop* spawnDrop(int m, int n, glm::vec3 p);
-  void debrisSpawn(int m, glm::vec3 p, float size, glm::vec3 n);
+  Drop* spawnDrop(int m, int n, glm::dvec3 p);
+  void debrisSpawn(int m, glm::dvec3 p, float size, glm::vec3 n);
 };
 
 class Play;

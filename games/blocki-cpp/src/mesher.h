@@ -12,7 +12,8 @@ class World;
 struct MeshBlock { int x, y, z, s, sy, m, k, sh, r; };
 
 struct GeoArrays {
-  std::vector<float> pos, nor, col, bu, tl, ao, dk;
+  std::vector<double> pos;   // world metres (double: worlds millions of km wide keep every block exact)
+  std::vector<float> nor, col, bu, tl, ao, dk;
   std::vector<uint32_t> ind;
   std::array<std::array<int, 2>, 7> ranges{};  // index start / count per face direction (+X -X +Y -Y +Z -Z, shapes)
   int vc = 0;

@@ -179,7 +179,7 @@ void Play::dmgChunk(Damage& d, float f, glm::dvec3 hp, glm::ivec3 n) {
     for (int j = std::max(0, cj - 6); j <= std::min(Gy - 1, cj + 6); j++) for (int k = std::max(0, ck - 6); k <= std::min(G - 1, ck + 6); k++) for (int i = std::max(0, ci - 6); i <= std::min(G - 1, ci + 6); i++) {
       const int q = (j * G + k) * G + i; if (!d.v[q]) continue; if (std::sqrt((double)(i - ci) * (i - ci) + ((j - cj) * vy / vs) * ((j - cj) * vy / vs) + (double)(k - ck) * (k - ck)) + eroHash(q) * 1.8 < r) { d.v[q] = 0; cnt++; } }
     if (cnt) { d.gone += cnt; const float sz = (float)(std::max(vs, std::cbrt((double)cnt) * vs) * C);
-      const glm::vec3 at((float)((d.x + (ci + .5) * vs) * C), (float)((d.y + (cj + .5) * vy) * C), (float)((d.z + (ck + .5) * vs) * C));
+      const glm::dvec3 at((d.x + (ci + .5) * vs) * C, (d.y + (cj + .5) * vy) * C, (d.z + (ck + .5) * vs) * C);
       debrisSpawn(d.m, at, sz * 0.9f, glm::vec3(n)); if (cnt > 40 && R(rng_) < .6) debrisSpawn(d.m, at, sz * 0.5f, glm::vec3(n)); } }
   d.dirty = true;
 }
@@ -193,7 +193,7 @@ void Play::dmgMesh(Damage& d) {
   int top, side, bot; tilesOf(d.m, top, side, bot);
   const int D[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
   for (int j = 0; j < Gy; j++) for (int k = 0; k < G; k++) for (int i = 0; i < G; i++) { if (!d.v[(j * G + k) * G + i]) continue;
-    const glm::vec3 a((float)((d.x + i * vs) * C), (float)((d.y + j * vy) * C), (float)((d.z + k * vs) * C)), b((float)((d.x + (i + 1) * vs) * C), (float)((d.y + (j + 1) * vy) * C), (float)((d.z + (k + 1) * vs) * C));
+    const glm::vec3 a(relA(glm::dvec3((d.x + i * vs) * C, (d.y + j * vy) * C, (d.z + k * vs) * C))), b(relA(glm::dvec3((d.x + (i + 1) * vs) * C, (d.y + (j + 1) * vy) * C, (d.z + (k + 1) * vs) * C)));
     for (int f = 0; f < 6; f++) { if (solidV(i + D[f][0], j + D[f][1], k + D[f][2])) continue; glm::vec3 q[4];
       switch (f) { case 0: q[0] = {b.x, a.y, a.z}; q[1] = {b.x, a.y, b.z}; q[2] = {b.x, b.y, b.z}; q[3] = {b.x, b.y, a.z}; break;
         case 1: q[0] = {a.x, a.y, b.z}; q[1] = {a.x, a.y, a.z}; q[2] = {a.x, b.y, a.z}; q[3] = {a.x, b.y, b.z}; break;
@@ -204,16 +204,16 @@ void Play::dmgMesh(Damage& d) {
       // the inside of a block (where pieces came off) is a little darker, like the original's broken faces
       const bool outer = (f == 0 && i == G - 1) || (f == 1 && i == 0) || (f == 2 && j == Gy - 1) || (f == 3 && j == 0) || (f == 4 && k == G - 1) || (f == 5 && k == 0);
       quad(d.mesh, q, glm::vec3(D[f][0], D[f][1], D[f][2]), f == 2 ? top : f == 3 ? bot : side, outer ? 1.f : 0.82f); } }
-  uploadPart(d.gpu, d.mesh, true); d.dirty = false;
+  uploadPart(d.gpu, d.mesh, true, g_anchor); d.dirty = false;
 }
-void Play::debrisSpawn(int m, glm::vec3 p, float size, glm::vec3 n) {
+void Play::debrisSpawn(int m, glm::dvec3 p, float size, glm::vec3 n) {
   std::uniform_real_distribution<float> R(0, 1); if (debris_.size() > 70) debris_.erase(debris_.begin());
   Debris o; o.m = m; o.p = p; o.size = glm::vec3(size * (0.75f + R(rng_) * .5f), size * (0.55f + R(rng_) * .5f), size * (0.7f + R(rng_) * .5f));
   o.rot = glm::vec3(R(rng_) * 6, R(rng_) * 6, R(rng_) * 6); o.v = glm::vec3(n.x * 1.6f + (R(rng_) - .5f) * 1.4f, 0.8f + R(rng_) * 1.6f + n.y * 1.2f, n.z * 1.6f + (R(rng_) - .5f) * 1.4f);
   o.w = glm::vec3((R(rng_) - .5f) * 9, (R(rng_) - .5f) * 9, (R(rng_) - .5f) * 9); o.t = 0; o.life = 3 + R(rng_) * 1.5f; o.rest = false; debris_.push_back(o);
 }
-Drop* Play::spawnDrop(int m, int n, glm::vec3 p) {
-  if (m <= 0 || n <= 0) return nullptr; for (auto& d : drops_) if (d.m == m && glm::length(d.p - p) < 0.6f && d.n < 64) { d.n += n; return &d; }
+Drop* Play::spawnDrop(int m, int n, glm::dvec3 p) {
+  if (m <= 0 || n <= 0) return nullptr; for (auto& d : drops_) if (d.m == m && glm::length(d.p - p) < 0.6 && d.n < 64) { d.n += n; return &d; }
   if (drops_.size() > 300) drops_.erase(drops_.begin()); std::uniform_real_distribution<float> R(0, 1); const float a = R(rng_) * 6.28f;
   drops_.push_back({m, n, p, glm::vec3(std::cos(a) * 1.2f, 2.5f + R(rng_), std::sin(a) * 1.2f), 0, R(rng_) * 6}); return &drops_.back();
 }
@@ -235,10 +235,10 @@ void Play::breakNow(const Aim& a0, bool drops) {
   if (copy.m == BEDROCK || copy.m == ids::BEDROCK_M) { say("البيدروك ما ينكسر"); return; }
   for (size_t i = 0; i < dmg_.size(); i++) if (dmg_[i].x == copy.x && dmg_[i].y == copy.y && dmg_[i].z == copy.z) { dmgDrop(i); break; }
   if (!W.breakAt(a.x, a.y, a.z)) return;
-  const glm::vec3 c((float)((copy.x + copy.s / 2.0) * C), (float)((copy.y + (copy.sy ? copy.sy : copy.s) / 2.0) * C), (float)((copy.z + copy.s / 2.0) * C));
+  const glm::dvec3 c((copy.x + copy.s / 2.0) * C, (copy.y + (copy.sy ? copy.sy : copy.s) / 2.0) * C, (copy.z + copy.s / 2.0) * C);
   // the block bursts into a few pieces (the original's debrisBurst, solid blocks)
   std::uniform_real_distribution<float> R(0, 1); const float s = copy.s * (float)C; const int n = std::min(9, 3 + (int)std::lround(copy.s * 1.4));
-  if (copy.k == 0) for (int i = 0; i < n; i++) debrisSpawn(copy.m, c + glm::vec3((R(rng_) - .5f) * s * .6f, (R(rng_) - .5f) * s * .6f, (R(rng_) - .5f) * s * .6f), s * (0.22f + R(rng_) * 0.18f), glm::vec3((R(rng_) - .5f) * 1.2f, 0.4f, (R(rng_) - .5f) * 1.2f));
+  if (copy.k == 0) for (int i = 0; i < n; i++) debrisSpawn(copy.m, c + glm::dvec3((R(rng_) - .5f) * s * .6f, (R(rng_) - .5f) * s * .6f, (R(rng_) - .5f) * s * .6f), s * (0.22f + R(rng_) * 0.18f), glm::vec3((R(rng_) - .5f) * 1.2f, 0.4f, (R(rng_) - .5f) * 1.2f));
   if (drops && mode == Mode::Survival) for (auto& [m, k] : dropsOf(copy, rng_)) spawnDrop(m, k, c);
   if (copy.m == ids::CHEST || copy.m == ids::CHESTB) {   // a chest gives back what was in it
     const std::string key = std::to_string(copy.x) + "," + std::to_string(copy.y) + "," + std::to_string(copy.z); auto it = chests.find(key);
@@ -308,21 +308,21 @@ void Play::tick(double dt, const Aim& a, const glm::dvec3& P) {
     if (key != mineKey_ && now - d.last > DMG_HOLD) dmgDrop(i); }
   // the lumps that came off: they fall, bounce and settle, then fade
   for (size_t i = debris_.size(); i-- > 0;) { Debris& p = debris_[i]; p.t += (float)dt;
-    if (!p.rest) { p.v.y -= 12 * (float)dt; const glm::vec3 nx = p.p + p.v * (float)dt; const float h = p.size.y / 2;
-      auto sol = [&](float x, float y, float z) { return W.solidCell((int)std::floor(x / C), (int)std::floor(y / C), (int)std::floor(z / C)); };
+    if (!p.rest) { p.v.y -= 12 * (float)dt; const glm::dvec3 nx = p.p + glm::dvec3(p.v) * dt; const double h = p.size.y / 2;
+      auto sol = [&](double x, double y, double z) { return W.solidCell((int)std::floor(x / C), (int)std::floor(y / C), (int)std::floor(z / C)); };
       if (sol(nx.x, nx.y - h, nx.z) && p.v.y < 0) { p.v.y = -p.v.y * 0.28f; p.v.x *= 0.55f; p.v.z *= 0.55f; p.w *= 0.5f; if (std::fabs(p.v.y) < 0.6f) { p.rest = true; p.v = glm::vec3(0); } }
       else { if (sol(nx.x, nx.y, p.p.z)) p.v.x *= -0.3f; else p.p.x = nx.x; if (sol(p.p.x, nx.y, nx.z)) p.v.z *= -0.3f; else p.p.z = nx.z; p.p.y = nx.y; }
       p.rot += p.w * (float)dt; }
     if (p.t >= p.life || p.p.y < -50) debris_.erase(debris_.begin() + i); }
   // what fell on the ground: it waits, and comes to you when you walk over it (survival)
-  const glm::vec3 me((float)P.x, (float)P.y + 0.7f, (float)P.z);
-  for (size_t i = drops_.size(); i-- > 0;) { Drop& d = drops_[i]; d.t += (float)dt; const float dist = glm::length(d.p - me);
-    if (mode == Mode::Survival && d.t > 0.5f && dist < 1.7f) { const float k = std::min(1.f, (float)dt * 10); d.p += (me - d.p) * k;
+  const glm::dvec3 me(P.x, P.y + 0.7, P.z);
+  for (size_t i = drops_.size(); i-- > 0;) { Drop& d = drops_[i]; d.t += (float)dt; const double dist = glm::length(d.p - me);
+    if (mode == Mode::Survival && d.t > 0.5f && dist < 1.7) { const double k = std::min(1.0, dt * 10); d.p += (me - d.p) * k;
       if (dist < 0.55f) { const int got = inv.add(mode, d.m, d.n); if (got < d.n) { d.n -= got; d.t = -3; if (!got) { if (toastT <= 0) say("الحقيبة ممتلئة"); continue; } } else { drops_.erase(drops_.begin() + i); continue; } } }
-    else { d.v.y -= 16 * (float)dt; const glm::vec3 np = d.p + glm::vec3(d.v.x, 0, d.v.z) * (float)dt;
-      if (W.solidCell((int)std::floor(np.x / C), (int)std::floor((d.p.y + 0.05f) / C), (int)std::floor(np.z / C))) { d.v.x *= -0.3f; d.v.z *= -0.3f; } else { d.p.x = np.x; d.p.z = np.z; }
-      d.p.y += d.v.y * (float)dt; const int gx = (int)std::floor(d.p.x / C), gz = (int)std::floor(d.p.z / C);
-      if (W.solidCell(gx, (int)std::floor((d.p.y - 0.12f) / C), gz) && d.v.y <= 0) { d.p.y = (float)((std::floor((d.p.y - 0.12f) / C) + 1) * C + 0.12); d.v.y = d.v.y < -3 ? -d.v.y * 0.3f : 0; d.v.x *= 0.55f; d.v.z *= 0.55f; }
+    else { d.v.y -= 16 * (float)dt; const glm::dvec3 np = d.p + glm::dvec3(d.v.x, 0, d.v.z) * dt;
+      if (W.solidCell((int)std::floor(np.x / C), (int)std::floor((d.p.y + 0.05) / C), (int)std::floor(np.z / C))) { d.v.x *= -0.3f; d.v.z *= -0.3f; } else { d.p.x = np.x; d.p.z = np.z; }
+      d.p.y += d.v.y * dt; const int gx = (int)std::floor(d.p.x / C), gz = (int)std::floor(d.p.z / C);
+      if (W.solidCell(gx, (int)std::floor((d.p.y - 0.12) / C), gz) && d.v.y <= 0) { d.p.y = (std::floor((d.p.y - 0.12) / C) + 1) * C + 0.12; d.v.y = d.v.y < -3 ? -d.v.y * 0.3f : 0; d.v.x *= 0.55f; d.v.z *= 0.55f; }
       if (W.waterAt(gx, (int)std::floor(d.p.y / C), gz)) d.v.y = std::max(d.v.y, 0.5f); }
     if (d.t > 300 || d.p.y < -60) drops_.erase(drops_.begin() + i); }
 }
@@ -331,17 +331,17 @@ void Play::draw(pge::Frame& f) {
   { // the blocks with their own model (rebuilt when blocks come or go, or a chest's lid moves)
     const float want = station == 'x' ? 1.f : 0.f; const bool lidMoving = std::fabs(lidA_ - want) > 0.004f;
     if (lidMoving) lidA_ += (want - lidA_) * std::min(1.f, (float)dtLast_ * 8); else lidA_ = want;
-    if (W.modelsVersion() != modelsV_ || lidMoving || lidKey_ != chestOpen) { modelsV_ = W.modelsVersion(); if (!chestOpen.empty()) lidKey_ = chestOpen; else if (!lidMoving) lidKey_.clear();
+    if (W.modelsVersion() != modelsV_ || lidMoving || lidKey_ != chestOpen || modelsGpu_.at != g_anchor) { modelsV_ = W.modelsVersion(); if (!chestOpen.empty()) lidKey_ = chestOpen; else if (!lidMoving) lidKey_.clear();
       CpuPart cp; for (const Chunk* c : W.loaded()) for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (!b.m || !hasModel(b.m)) continue; if (b.x < c->x0 || b.x >= c->x0 + CS || b.z < c->z0 || b.z >= c->z0 + CS) continue;
           const std::string key = std::to_string(b.x) + "," + std::to_string(b.y) + "," + std::to_string(b.z); buildModel(cp, b, key == lidKey_ ? lidA_ : 0.f); }
-      modelsGpu_.free(); if (!cp.v.empty()) uploadPart(modelsGpu_, cp); }
-    if (modelsGpu_.vao && modelsGpu_.count) { pge::VoxelDraw v; v.vao = modelsGpu_.vao; v.count = modelsGpu_.count; v.mn = modelsGpu_.mn; v.mx = modelsGpu_.mx; v.visible = true; f.voxels.push_back(v); } }
-  for (auto& d : dmg_) { if (d.dirty) dmgMesh(d); if (d.gpu.vao && d.gpu.count) { pge::VoxelDraw v; v.vao = d.gpu.vao; v.count = d.gpu.count; v.mn = d.gpu.mn; v.mx = d.gpu.mx; v.visible = true; f.voxels.push_back(v); } }
+      modelsGpu_.free(); if (!cp.v.empty()) uploadPart(modelsGpu_, cp, false, g_anchor); else modelsGpu_.at = g_anchor; }
+    drawPart(f, modelsGpu_, true); }
+  for (auto& d : dmg_) { if (d.dirty || (d.gpu.vao && d.gpu.at != g_anchor)) dmgMesh(d); drawPart(f, d.gpu, true); }
   CpuPart cp; const float t = SDL_GetTicks() / 1000.f;
   for (auto& p : debris_) { const float k = std::max(0.01f, std::min(1.f, (p.life - p.t) / 0.6f)); const glm::vec3 h = p.size * 0.5f * k;
     glm::mat3 R = glm::mat3(glm::rotate(glm::mat4(1), p.rot.x, glm::vec3(1, 0, 0)) * glm::rotate(glm::mat4(1), p.rot.y, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), p.rot.z, glm::vec3(0, 0, 1)));
-    addBox(cp, p.p - h, p.p + h, p.m, &R, p.p, 1.f); }
-  for (auto& d : drops_) { const glm::vec3 c = d.p + glm::vec3(0, 0.05f + std::sin(d.t * 2.4f + d.ph) * 0.04f, 0); const float h = 0.11f;
+    const glm::vec3 pr = relA(p.p); addBox(cp, pr - h, pr + h, p.m, &R, pr, 1.f); }
+  for (auto& d : drops_) { const glm::vec3 c = relA(d.p) + glm::vec3(0, 0.05f + std::sin(d.t * 2.4f + d.ph) * 0.04f, 0); const float h = 0.11f;
     glm::mat3 R = glm::mat3(glm::rotate(glm::mat4(1), t * 1.6f + d.ph, glm::vec3(0, 1, 0)));
     const int k = MATS[d.m].k;
     if ((k == 1 || k == 9 || k == 11) && (MATS[d.m].has & 2)) {   // plants, crops and tools: two crossed pictures (the original's sprite)
@@ -353,6 +353,6 @@ void Play::draw(pge::Frame& f) {
         for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u, 0u, 2u, 1u, 0u, 3u, 2u}) cp.i.push_back(b0 + i); }
       continue; } addBox(cp, c - glm::vec3(h), c + glm::vec3(h), d.m, &R, c, 1.f);
     if (d.n > 1) { const glm::vec3 c2 = c + glm::vec3(0.06f, 0.05f, 0.04f); addBox(cp, c2 - glm::vec3(h), c2 + glm::vec3(h), d.m, &R, c2, 0.9f); } }
-  if (!cp.v.empty()) { uploadPart(debrisGpu_, cp, true); pge::VoxelDraw v; v.vao = debrisGpu_.vao; v.count = debrisGpu_.count; v.mn = debrisGpu_.mn; v.mx = debrisGpu_.mx; v.visible = true; f.voxels.push_back(v); }
+  if (!cp.v.empty()) { uploadPart(debrisGpu_, cp, true, g_anchor); drawPart(f, debrisGpu_, true); }
 }
 }  // namespace blocki

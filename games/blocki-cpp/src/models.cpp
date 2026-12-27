@@ -118,7 +118,7 @@ bool hasModel(int m) { return m == ids::CRAFT || m == ids::FURN || m == ids::OVE
 
 void buildModel(CpuPart& out, const Block& b, float lidA) {
   const float e = b.s * (float)C;
-  glm::mat4 M = glm::translate(glm::mat4(1), glm::vec3(b.x * (float)C + e / 2, b.y * (float)C, b.z * (float)C + e / 2));
+  glm::mat4 M = glm::translate(glm::mat4(1), relA(glm::dvec3(b.x * C + e / 2.0, b.y * C, b.z * C + e / 2.0)));   // relative to the render anchor
   M = glm::rotate(M, (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0)); M = glm::scale(M, glm::vec3(e));
   B g{out, M};
   if (b.m == ids::CRAFT) table(g); else if (b.m == ids::FURN) furnace(g); else if (b.m == ids::OVEN) oven(g);
