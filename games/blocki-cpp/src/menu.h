@@ -34,14 +34,15 @@ struct MenuHooks {
   std::function<void(const WorldInfo&, const std::string&)> rename;
   std::function<void(const WorldInfo&)> remove;
   std::function<void()> quit, resume, saveExit, settingsChanged, toggleMode, benchmark;
+  std::function<void(int)> island;   // جزر المبدعين: 0 ZOMBIE ROUND
 };
 
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
-  bool inGame = false; char gameMode = 's';
+  bool inGame = false, inIsland = false; char gameMode = 's';
   std::vector<WorldInfo> worlds;
   void go(Scr s);
   void draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
@@ -72,6 +73,10 @@ class Menu {
   void newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void settingsScr(ImDrawList* dl, ImVec2 disp, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
   void creditsScr(ImDrawList* dl, ImVec2 disp);
+  void trophiesScr(ImDrawList* dl, ImVec2 disp);
+  void charScr(ImDrawList* dl, ImVec2 disp);
+  void islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  float troScroll_ = 0;
 };
 ImFont* bodyFont();
 ImFont* displayFont();
