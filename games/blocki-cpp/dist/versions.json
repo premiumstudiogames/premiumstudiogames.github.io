@@ -2,12 +2,12 @@
  "versions": [
   {
    "name": "BLOCK I C++ (تجريبي)",
-   "version": "00.00.19",
+   "version": "00.00.20",
    "file": "BLOCKI-CPP-Windows.zip",
    "zipRoot": "BLOCK I C++/",
    "exe": "BlockI.exe",
-   "sha256": "0d7507225c6c721bbd5be7e9cd7d47951ff1809bbdc650a9b184bb42c5a9664f",
-   "size": 22365925,
+   "sha256": "6eeb4e86c45414cfd33ae236672eca90cdf876266917dde687986d76225bb240",
+   "size": 22378649,
    "date": "2026-12-28"
   }
  ]
