@@ -624,17 +624,21 @@ void Life::draw(pge::Frame& f) {
         B({-.36f, 1.02f, 0}, {.2f, .66f, .2f}, skin, arm); B({.36f, 1.02f, 0}, {.2f, .66f, .2f}, skin, arm); break; }
     }
   }
-  for (const Car& c : cars) {   // the roadster «سهم» (low, red) and RAPTOR (a big grey pickup); wheels turn and steer
-    const bool rs = c.m == 39; const float hk = c.hurtT > 0 ? 1.f : 0.f, wr = rs ? .35f : .5f;
+  for (size_t ci = 0; ci < cars.size(); ci++) { const Car& c = cars[ci];   // the roadster «سهم» (low, red) and RAPTOR (a big grey pickup); wheels turn and steer
+    const bool rs = c.m == 39, inside = (int)ci == drivingCar; const float hk = c.hurtT > 0 ? 1.f : 0.f, wr = rs ? .35f : .5f;   // inside: from the driver's seat, no glass or roof in front of the eyes, a dashboard instead
     const glm::mat4 M = glm::translate(glm::mat4(1), relA(c.p)) * glm::rotate(glm::mat4(1), (float)c.yaw, glm::vec3(0, 1, 0));
     auto B = [&](glm::vec3 p, glm::vec3 sz, uint32_t col) { cbox(cp, p, sz, col, M, hk); };
     if (rs) { B({0, .62f, 0}, {1.8f, .42f, 4.2f}, 0xc0262b); B({0, .9f, .75f}, {1.7f, .16f, 1.6f}, 0xb02227); B({0, .92f, -1.3f}, {1.7f, .14f, 1.5f}, 0xb02227);
-      B({0, 1.08f, -.35f}, {1.5f, .34f, .12f}, 0x1c2a33); B({-.42f, .95f, .15f}, {.5f, .5f, .55f}, 0x1a1a1a); B({.42f, .95f, .15f}, {.5f, .5f, .55f}, 0x1a1a1a);
+      if (!inside) { B({0, 1.08f, -.35f}, {1.5f, .34f, .12f}, 0x1c2a33); B({-.42f, .95f, .15f}, {.5f, .5f, .55f}, 0x1a1a1a); } else { B({0, .9f, -.55f}, {1.5f, .1f, .3f}, 0x1a1a1a); B({-.42f, .98f, -.42f}, {.34f, .34f, .04f}, 0x2a2a2a); B({-.76f, 1.08f, -.35f}, {.04f, .34f, .1f}, 0x1a1a1a); B({.76f, 1.08f, -.35f}, {.04f, .34f, .1f}, 0x1a1a1a); }
+      B({.42f, .95f, .15f}, {.5f, .5f, .55f}, 0x1a1a1a);
       B({-.42f, 1.0f, -.5f}, {.36f, .1f, .1f}, 0x222222); B({-.65f, .66f, -2.11f}, {.34f, .12f, .03f}, 0xfff4c0); B({.65f, .66f, -2.11f}, {.34f, .12f, .03f}, 0xfff4c0); B({-.65f, .7f, 2.11f}, {.34f, .1f, .03f}, 0xd01010); B({.65f, .7f, 2.11f}, {.34f, .1f, .03f}, 0xd01010);
       B({0, 1.06f, 1.95f}, {1.6f, .06f, .3f}, 0x1a1a1a); }
-    else { B({0, 1.0f, 0}, {2.1f, .7f, 5.0f}, 0x5a6066); B({0, 1.75f, -.3f}, {1.95f, .8f, 2.3f}, 0x4e545a); B({0, 1.8f, -1.47f}, {1.8f, .55f, .06f}, 0x1c2a33); B({-.99f, 1.8f, -.3f}, {.04f, .5f, 1.9f}, 0x1c2a33); B({.99f, 1.8f, -.3f}, {.04f, .5f, 1.9f}, 0x1c2a33);
+    else { B({0, 1.0f, 0}, {2.1f, .7f, 5.0f}, 0x5a6066);
+      if (!inside) { B({0, 1.75f, -.3f}, {1.95f, .8f, 2.3f}, 0x4e545a); B({0, 1.8f, -1.47f}, {1.8f, .55f, .06f}, 0x1c2a33); B({-.99f, 1.8f, -.3f}, {.04f, .5f, 1.9f}, 0x1c2a33); B({.99f, 1.8f, -.3f}, {.04f, .5f, 1.9f}, 0x1c2a33); }
+      else { B({0, 2.17f, -.1f}, {1.95f, .06f, 1.9f}, 0x4e545a); B({0, 1.47f, -1.25f}, {1.9f, .22f, .5f}, 0x1a1a1a); B({-.48f, 1.58f, -1.05f}, {.28f, .28f, .04f}, 0x2a2a2a);
+        B({-.96f, 1.8f, -1.4f}, {.06f, .8f, .08f}, 0x4e545a); B({.96f, 1.8f, -1.4f}, {.06f, .8f, .08f}, 0x4e545a); }
       B({0, 1.4f, 1.75f}, {2.0f, .1f, 1.5f}, 0x2a2e32); B({0, .85f, -2.55f}, {2.0f, .35f, .12f}, 0x1a1a1a); B({-.7f, 1.12f, -2.52f}, {.4f, .16f, .03f}, 0xfff4c0); B({.7f, 1.12f, -2.52f}, {.4f, .16f, .03f}, 0xfff4c0);
-      B({-.8f, 1.1f, 2.52f}, {.3f, .2f, .03f}, 0xd01010); B({.8f, 1.1f, 2.52f}, {.3f, .2f, .03f}, 0xd01010); B({-.48f, 1.55f, -.2f}, {.6f, .7f, .6f}, 0x1a1a1a); }
+      B({-.8f, 1.1f, 2.52f}, {.3f, .2f, .03f}, 0xd01010); B({.8f, 1.1f, 2.52f}, {.3f, .2f, .03f}, 0xd01010); if (!inside) B({-.48f, 1.55f, -.2f}, {.6f, .7f, .6f}, 0x1a1a1a); }
     const float wx = rs ? .88f : 1.05f, wz = rs ? 1.35f : 1.7f, ww = rs ? .3f : .42f;
     for (int i = 0; i < 4; i++) { const float sx = i & 1 ? wx : -wx, sz = i < 2 ? -wz : wz; const bool front = i < 2;
       const glm::mat4 W2 = M * glm::translate(glm::mat4(1), glm::vec3(sx, wr, sz)) * glm::rotate(glm::mat4(1), front ? (float)-c.steer : 0.f, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), (float)-c.wheel, glm::vec3(1, 0, 0));
