@@ -118,6 +118,9 @@ int Chunks::topSolid(int x, int z) const {
   return const_cast<World&>(main_).terrainCells(x, z);
 }
 bool Chunks::waterAt(int x, int y, int z) const {
+  if (y < 0 && y > CY_MIN && main_.cfg().seaV) {   // under the band: the sea goes on down to its floor (open water straight above, up to the sea)
+    if (solidCell(x, y, z)) return false; const Chunk* c = chunkAt(x, z); if (!c || c->w.empty() || !c->w[(x - c->x0) + CS * (z - c->z0)]) return false;
+    for (int yy = y + 1; yy < 0; yy++) if (solidCell(x, yy, z)) return false; return true; }
   if (y < 0 || y >= WL) return false; const Chunk* c = chunkAt(x, z); if (!c || c->w.empty()) return false;
   return c->w[(x - c->x0) + CS * ((z - c->z0) + CS * y)] != 0;
 }
