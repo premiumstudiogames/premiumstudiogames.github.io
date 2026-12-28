@@ -15,6 +15,7 @@
 
 #include "arabic.h"
 #include "ui_style.h"
+#include "story_data.h"
 
 namespace blocki {
 // where the pointer is, from SDL's own window-relative position (Dear ImGui's "global mouse" fallback can be off on
@@ -174,7 +175,7 @@ void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       outlined(dl, bodyFont(), f2, {b.x - 14 * u - ss.x, a.y + 94 * u}, IM_COL32(255, 255, 255, A), sv, 1 * u); }
     for (int i = 0; i < 3; i++) dl->AddRectFilled({a.x + 16 * u + i * 16 * u, b.y - 20 * u}, {a.x + 24 * u + i * 16 * u, b.y - 12 * u}, i == slide_ ? rgb(232, 182, 40) : rgb(90, 90, 90));
     dl->PopClipRect(); if (hit(a, b) && click_) { slide_ = (slide_ + 1) % 3; slideT_ = 0; } }
-  button(dl, {L, 180 * u}, {R, 228 * u}, "BLOCK STORY MODE", YELLOW, false, 5);
+  if (button(dl, {L, 180 * u}, {R, 228 * u}, "BLOCK STORY MODE", YELLOW, true, 5)) go(STO);
   if (button(dl, {L, 263 * u}, {R, 311 * u}, "اللعب", GREEN, true, 1)) go(WORLDS);
   const char* rightCol[4] = {"السيرفرات", "شخصيتي", "الإعدادات", "أفضل اللاعبين"}, *leftCol[4] = {"اللعب عبر الشبكة", "ماركت بلايس", "التروفيات", "جزر المبدعين"};
   for (int i = 0; i < 4; i++) { const float y = (321 + i * 60) * u;
@@ -369,6 +370,29 @@ void Menu::islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
 }
 
+// BLOCK STORY MODE: the parts side by side (the first on the right), each with its five chapters; a chapter opens when the
+// one before it is done (the first of each part is always open)
+void Menu::storyScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  title(dl, disp, 26, "BLOCK STORY MODE"); const float u = u_, gap = 20 * u, W = std::min(disp.x - 60 * u, 1040 * u), cw = (W - gap) / 2, x0 = disp.x / 2 - W / 2, top = 96 * u;
+  static const char* ORD[5] = {"الأول", "الثاني", "الثالث", "الرابع", "الخامس"};
+  for (int p = 0; p < ST_NPARTS && p < 2; p++) {
+    const float bx1 = x0 + W - p * (cw + gap), bx0 = bx1 - cw, by1 = disp.y - 84 * u; const ImVec2 a(bx0, top), b(bx1, by1);
+    dl->AddRectFilled(a, b, rgb(10, 8, 6, 215), 8 * u); dl->AddRect(a, b, rgb(232, 182, 40, 150), 8 * u, 0, 2 * u);
+    const StPart& P = ST_PARTS[p]; label(dl, {bx1 - 20 * u, top + 14 * u}, P.title, 24, 1, rgb(255, 207, 74)); label(dl, {bx0 + 20 * u, top + 20 * u}, P.years, 14, 0, rgb(200, 200, 200));
+    label(dl, {bx1 - 20 * u, top + 52 * u}, P.blurb, 13, 1, rgb(225, 225, 225));
+    int done = 0; for (int i = 0; i < 5; i++) if (storyFinished(p * 5 + i)) done++;
+    { const float py = top + 80 * u; dl->AddRectFilled({bx0 + 20 * u, py}, {bx1 - 20 * u, py + 6 * u}, rgb(30, 30, 30)); dl->AddRectFilled({bx1 - 20 * u - (cw - 40 * u) * done / 5.f, py}, {bx1 - 20 * u, py + 6 * u}, rgb(255, 207, 74)); }
+    const float rh = std::min(62 * u, (by1 - top - 110 * u) / 5 - 6 * u);
+    for (int i = 0; i < 5; i++) { const int ch = p * 5 + i; const StChapter& c = ST_CHAPTERS[ch]; const bool open = storyOpen(ch), fin = storyFinished(ch);
+      const float ry = top + 100 * u + i * (rh + 6 * u); const ImVec2 ra(bx0 + 16 * u, ry), rb(bx1 - 16 * u, ry + rh); const bool hov = open && hit(ra, rb);
+      dl->AddRectFilled(ra, rb, hov ? rgb(255, 207, 74, 40) : rgb(255, 255, 255, open ? 14 : 6), 6 * u); if (hov) dl->AddRect(ra, rb, rgb(255, 207, 74, 200), 6 * u, 0, 1.5f * u);
+      label(dl, {rb.x - 14 * u, ry + 8 * u}, std::string("الفصل ") + ORD[i] + " · " + c.title, 16, 1, open ? rgb(255, 255, 255) : rgb(130, 130, 130));
+      char d[24]; std::snprintf(d, sizeof d, "%d/%02d/%02d", c.y, c.mo, c.d); label(dl, {rb.x - 14 * u, ry + 32 * u}, std::string(d) + " · " + c.blurb, 12, 1, open ? rgb(190, 190, 190) : rgb(110, 110, 110));
+      label(dl, {ra.x + 14 * u, ry + rh / 2 - 9 * u}, fin ? "خلص" : open ? "العب" : "مقفل", 14, 0, fin ? rgb(140, 220, 120) : open ? rgb(255, 207, 74) : rgb(120, 120, 120));
+      if (hov && click_ && h.story) { h.story(ch); return; } } }
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
+}
+
 void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h) {
   ImGuiIO& io = ImGui::GetIO(); mouse_ = mouseNow(); click_ = ImGui::IsMouseClicked(0); held_ = ImGui::IsMouseDown(0); wheel_ = io.MouseWheel; t_ += dt;
   u_ = std::max(0.6f, std::min(disp.y / 720.f, disp.x / 1100.f)); fade_ = std::min(1.f, fade_ + dt / 0.18f);
@@ -383,6 +407,7 @@ void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge:
   else if (scr == TRO) trophiesScr(dl, disp);
   else if (scr == CHR) charScr(dl, disp);
   else if (scr == ISL) islandsScr(dl, disp, h);
+  else if (scr == STO) storyScr(dl, disp, h);
   // a new screen comes in softly
   if (fade_ < 1) { const float a = fade_ * fade_ * (3 - 2 * fade_); for (int i = v0; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; const unsigned al = (unsigned)(((c >> 24) & 0xff) * a); c = (c & 0x00ffffff) | (al << 24); } }
 }
