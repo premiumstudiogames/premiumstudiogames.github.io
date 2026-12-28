@@ -48,6 +48,7 @@ struct WorldCfg {
   int earthN = 0;                        // the natural world shaped like the real Earth: 1 = plate carrée (00.00.13), 2 = Equal Earth (real areas: every country its real size)
   bool hasRs = false; double rsx = 0, rsz = 0;   // the start point the player chose on the map (creative)
   bool natSpawn = false;                 // the start is like the rest of the world: nothing flattened, no lift (new worlds)
+  int seaV = 0;                          // 1: the game's seas (deeper oceans, a natural sea floor of mostly dirt with sand / gravel / clay, sea plants); 0: the original's (the tests)
   std::vector<std::array<int, 8>> ores;  // [ore, deepslate ore, veins, size, minY, maxY, triangular, special]
   std::vector<uint8_t> ebits;            // the earth mask (GENV 3/4), 8192x4096 bits
 };

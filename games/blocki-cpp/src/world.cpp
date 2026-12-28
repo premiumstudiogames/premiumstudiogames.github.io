@@ -93,7 +93,12 @@ const Clim& World::climate(double mx, double mz) {
 
 double World::terrainOffset(const Clim& c, double x, double z) {
   static const std::vector<std::pair<double, double>> P = {{-1, -34}, {-.75, -24}, {-.5, -10}, {-.3, -3.2}, {-.2, -.8}, {-.12, .9}, {0, 2.4}, {.3, 5.5}, {.6, 9}, {1, 14}};
-  double h = spl(c.C, P);
+  // the game's seas: a shallow shelf by the coast, then the slope down to deep oceans (like the real sea: tens of metres, the deep ones ~80 m)
+  static const std::vector<std::pair<double, double>> P2 = {{-1, -82}, {-.88, -66}, {-.76, -48}, {-.64, -30}, {-.54, -17}, {-.44, -9}, {-.34, -4.2}, {-.25, -1.6}, {-.18, -.3}, {-.12, .9}, {0, 2.4}, {.3, 5.5}, {.6, 9}, {1, 14}};
+  double h = spl(c.C, c_.seaV ? P2 : P);
+  if (c_.seaV && h < -2) {   // the sea floor is not flat: wide swells, sand ripples, and here and there a deeper trench
+    const double k = smooth(-2, -12, h); h += k * ((fbm(x * .006, z * .006, sd(520)) - .5) * 14 + (fbm(x * .03, z * .03, sd(521)) - .5) * 3.2 + (vn(x * .25, z * .25, sd(522)) - .5) * .5);
+    const double tr = 1 - std::fabs(2 * fbm(x * .0016, z * .0016, sd(523)) - 1); h -= k * smooth(-30, -55, h) * std::pow(tr, 6) * 30; }
   const double inland = smooth(-.1, .4, c.C), mtn = inland * (1 - smooth(-.62, -.12, c.E)), pv = std::max(0.0, c.PV);
   if (mtn > 0) {
     const double ridge = 1 - std::fabs(2 * fbm(x * .011, z * .011, sd(507)) - 1);
@@ -521,6 +526,13 @@ void World::genNatural(Ctx& ch) {
   const int32_t sd83 = sd(83);
   auto surf2 = [&](int x, int y, int z, int s, bool top, double hh, int hcol) -> int {
     const int b = BIOc(x, z), dd = hcol - (y + s); const double q = h2(x * 7 + y, z * 13 + y, sd83);
+    if (c_.seaV && hh < WATER - .05 && b != B_swamp && b != B_mushroom) {   // under the water: no grass; the sea floor is mostly dirt, then sand, gravel, clay (in patches)
+      const double p = fbm(x * C * .05, z * C * .05, sd(524)) * .82 + fbm(x * C * .22, z * C * .22, sd(77)) * .18;
+      if (b == B_river || b == B_frozen_river) return p < .45 ? 4 : p < .7 ? 2 : p < .85 ? BM::gravel : BM::clay;
+      if (b == B_warm_ocean) return p < .5 ? 4 : p < .85 ? 2 : BM::clay;
+      if (b == B_deep_ocean) return p < .5 ? 2 : p < .72 ? BM::gravel : p < .88 ? BM::clay : 4;
+      if (b == B_beach || b == B_snowy_beach || b == B_desert) return dd < 4 ? 4 : BM::sandst;
+      return p < .56 ? 2 : p < .76 ? 4 : p < .88 ? BM::gravel : BM::clay; }
     if (hh < WATER + .5 && (b == B_ocean || b == B_deep_ocean || b == B_warm_ocean || b == B_frozen_ocean || b == B_river || b == B_frozen_river || b == B_beach ||
                             b == B_snowy_beach || b == B_swamp || b == B_mushroom || b == B_stony_shore)) {
       if (b == B_swamp) return top ? (q < .5 ? BM::mud : 1) : 2; if (b == B_stony_shore) return 3; if (b == B_mushroom) return top ? 1 : 2;
@@ -782,6 +794,11 @@ void World::genNatural(Ctx& ch) {
     const bool noFl = G == G_FLAT || G == G_FLAT1 || G == G_DGE || G == G_DRAGON || inCityC || inPortalZone(x0 * C + 8, z0 * C + 8);
     const int nf = noFl ? 0 : 12 + (int)(R() * 30);
     for (int n = 0; n < nf; n++) { int x, z; rp(0, x, z); if (H(x, z) * C < WATER + 0.5 || rocky(x, z) > 0.72) continue; tryAdd(x, H(x, z), z, 1, n % 4 == 0 ? fl[(int)(R() * 4)] : 18); }
+    if (c_.seaV && B2) {   // sea plants on the floor under the water (in the band): sea grass in meadows, moss, corals in warm seas (their own random, the rest stays the same)
+      Mulberry R2((int32_t)((uint32_t)imul(x0 + 31, 7919) ^ (uint32_t)imul(z0 + 17, 6271) ^ (uint32_t)c_.seed ^ 0x5ea5u));
+      for (int n = 0; n < 160; n++) { const int x = x0 + (int)(R2() * CS), z = z0 + (int)(R2() * CS); const int hy = H(x, z); if (hy <= 0 || hy * C > WATER - .7) continue;
+        const int b = BIOc(x, z); const double meadow = fbm(x * C * .04, z * C * .04, sd(525)); if (meadow < .45 && R2() < .7) continue;
+        const int m = b == B_warm_ocean && R2() < .25 ? 347 + (int)(R2() * 5) : R2() < .12 ? BM::moss : 18; tryAdd(x, hy, z, 1, m); } }
   }
 }
 

@@ -219,7 +219,7 @@ int main(int argc, char** argv) {
   std::vector<std::array<int, 8>> ores;
   { std::ifstream f(dataDir + "/ores.json"); std::string s((std::istreambuf_iterator<char>(f)), {}); std::array<int, 8> r{}; int k = 0; std::string num; bool in = false;
     for (char ch : s) { if ((ch >= '0' && ch <= '9') || ch == '-') { num += ch; in = true; } else if (in) { r[k++] = std::atoi(num.c_str()); num.clear(); in = false; if (k == 8) { ores.push_back(r); k = 0; } } } }
-  auto withOres = [&](WorldCfg c) { c.ores = ores; c.hasOres = !ores.empty(); if (c.genv == 3 || c.genv == 4 || c.earthN) c.ebits = earthBits(); return c; };
+  auto withOres = [&](WorldCfg c) { c.seaV = 1; c.ores = ores; c.hasOres = !ores.empty(); if (c.genv == 3 || c.genv == 4 || c.earthN) c.ebits = earthBits(); return c; };
   // the player's folder: settings and worlds
   std::string prefDir; if (char* pp = SDL_GetPrefPath("Premium Studio", "BLOCK I C++")) { prefDir = pp; SDL_free(pp); }
   const std::string worldsDir = prefDir + "worlds/", settingsFile = prefDir + "settings.txt"; { std::error_code ec; std::filesystem::create_directories(worldsDir, ec); }
@@ -445,6 +445,11 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "stats")) { std::printf("rpg %dx%d -> %dx%d gpu %.2f ms dyn %.2f trained %d\n", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.dynScale, rpg.neuralTrained()); std::fflush(stdout); continue; }
         if (!play) continue;
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
+        if (!std::strcmp(op, "sea")) {   // tests: go to the nearest sea at least N m deep (the surface above it)
+          double want = 20; std::sscanf(arg.c_str(), "%lf", &want); bool found = false;
+          for (int r = 16; r < 6000 && !found; r += 16) for (int a = 0; a < 64 && !found; a++) { const double x = P.x + std::cos(a * 0.098) * r, z = P.z + std::sin(a * 0.098) * r;
+            if (gameW->world().terrainH((int)std::floor(x / C), (int)std::floor(z / C)) < -want) { P.x = x; P.z = z; P.y = 3; P.smoothY = P.y; found = true; } }
+          logf("sea %s at %.1f %.1f", found ? "found" : "not found", P.x, P.z); continue; }
         if (!std::strcmp(op, "pos")) { std::sscanf(arg.c_str(), "%lf %lf %lf", &P.x, &P.y, &P.z); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; continue; }
         if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }
         if (!std::strcmp(op, "life") && g_life && play) {   // tests: life tod T | life wx N | life spawn KIND [dist] | life hold M | life fire | life hp N
