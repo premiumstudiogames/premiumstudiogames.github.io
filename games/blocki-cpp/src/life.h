@@ -30,6 +30,17 @@ struct LifeIO {                 // the player, as main.cpp moves it (Life may ch
   glm::dvec3 eye{0}; glm::vec3 fwd{0, 0, -1};
 };
 
+// the 100 trophies + the platinum (the original's TRO): progress in stats that follow the player (not the world), in
+// trophies.txt beside the settings. stat() adds, statMax() keeps the biggest.
+void trophiesInit(const std::string& file);
+void stat(const std::string& k, double add = 1);
+void statMax(const std::string& k, double v);
+void trophiesSave();
+
+struct Car {                    // a ready-made vehicle (the roadster «سهم», RAPTOR): placed from its item, driven from the seat
+  int m = 39; glm::dvec3 p{0}; double yaw = 0, sp = 0, vy = 0, steer = 0, wheel = 0; bool ground = false; float hp = 40, hurtT = 0;
+};
+
 struct Mob {
   int kind = 0;                 // MobKind
   glm::dvec3 p{0}; double vy = 0, yaw = 0, kx = 0, kz = 0;
@@ -85,6 +96,19 @@ class Life {
   bool useEgg(int m, const glm::dvec3& at);
   void spawn(int kind, const glm::dvec3& at);
   std::vector<Mob> mobs;
+  std::vector<Car> cars;
+  int drivingCar = -1;                      // the car the player sits in (-1: walking)
+  bool driving() const { return drivingCar >= 0 && drivingCar < (int)cars.size(); }
+  float drvThrottle = 0, drvSteer = 0; bool drvBrake = false;   // main.cpp: W/S, A/D, Space while driving
+  glm::ivec3 aimCell{0}; bool aimOk = false;   // main.cpp: the block the cross points at (doors, switches, wires)
+  // doors (open = the block steps aside, drawn swung open) and electricity: generators / batteries feed lamps through
+  // wires (the wire item links two devices) and through devices that touch; switches cut it; wireless senders feed receivers
+  struct Door { Block b; };
+  std::vector<Door> doors;
+  struct Link { glm::ivec3 a, b; };
+  std::vector<Link> links;
+  std::vector<glm::ivec3> switchesOff;
+  bool troOpen = false; float troScroll = 0;   // the trophy screen (T)
   std::string held;                         // the weapon in hand (its name), for the hud
 
  private:
@@ -124,6 +148,20 @@ class Life {
   double groundAt(double x, double z) const;
   void makeSounds();
   void weatherTick(double dt, const LifeIO& io);
+  void carTick(Car& c, double dt, bool mine);
+  void powerTick();
+  struct Lamp { glm::dvec3 p; int m; };
+  std::vector<Lamp> lit_; double powerT_ = 0; bool wirePend_ = false; glm::ivec3 wireA_{0};
+  int hitDoor(const glm::dvec3& o, const glm::dvec3& d, double maxD) const;
+  int hitCar(const glm::dvec3& o, const glm::dvec3& d, double maxD, double& t) const;
+  double floorBelow(double x, double y, double z, double down) const;
+  void drawTrophies(ImDrawList* dl, const ImVec2& S, float K);
+  struct TroCard { int i; float t; };
+  std::vector<TroCard> troCards_; bool enterYaw_ = false; int engH_ = 0;
+ public:
+  bool exitAsk_ = false; glm::dvec3 exitTo_{0};   // main.cpp: the player steps out of the car here
+ private:
+  double troChk_ = 1, troSave_ = 30, statT_ = 0; bool troNight_ = false; double lastTod_ = -1;
   float roofAt(double x, double z);
 };
 

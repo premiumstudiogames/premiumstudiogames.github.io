@@ -107,7 +107,7 @@ void Play::craftTake(bool all) {
     if (all) { if (mode == Mode::Survival) give(r.o, r.n); else { int i = -1; for (int j = 0; j < HOTN; j++) if (inv.hot[j] == r.o) { i = j; break; }
         if (i < 0) { for (int j = 0; j < HOTN; j++) if (!inv.hot[j]) { i = j; break; } if (i < 0) i = inv.sel; inv.hot[i] = r.o; inv.hn[i] = 1; } } }
     else { if (cur) cur.n += r.n; else cur = {r.o, r.n}; }
-    made++; last = r.o; }
+    made++; last = r.o; if (sfx) sfx(3, r.o, glm::dvec3(0)); }
   if (made && all) say(std::string("صنعت ") + MAT_NAME[last] + " ×" + std::to_string(made));
 }
 
