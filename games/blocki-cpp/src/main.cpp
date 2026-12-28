@@ -29,6 +29,7 @@
 #include "ui_style.h"
 #include "play.h"
 #include "life.h"
+#include "mat_names.h"
 #include "gl.h"
 #include "mats_data.h"
 #include "renderer.h"
@@ -224,6 +225,7 @@ int main(int argc, char** argv) {
   const std::string worldsDir = prefDir + "worlds/", settingsFile = prefDir + "settings.txt"; { std::error_code ec; std::filesystem::create_directories(worldsDir, ec); }
   // a world saved by 00.00.03 (one world, "world-<seed>.sav") joins the list
   { std::error_code ec; for (auto& e : std::filesystem::directory_iterator(prefDir, ec)) { const std::string n = e.path().filename().string(); if (n.rfind("world-", 0) == 0 && e.path().extension() == ".sav") std::filesystem::rename(e.path(), worldsDir + n, ec); } }
+  trophiesInit(prefDir + "trophies.txt");   // the 100 trophies follow the player across worlds
   gLog = std::fopen((prefDir + "log.txt").c_str(), "wb"); logf("BLOCK I C++ starts (data: %s)", dataDir.c_str());
   Settings set; const bool hadSettings = loadSettings(settingsFile, set);
   if (!presetArg.empty()) set.preset = presetArg == "low" ? 0 : presetArg == "high" ? 2 : 1; if (viewArg) set.viewR = viewArg;
@@ -296,6 +298,7 @@ int main(int argc, char** argv) {
     menu.gameMode = play->mode == Mode::Survival ? 's' : 'c'; };
   hooks.play = [&](const WorldInfo& w) { WorldCfg c = argCfg; c.seed = w.seed; c.genv = w.genv; readCfg(w.file, c); curInfo = w; startWorld(c, w.file, true); };
   hooks.create = [&](const NewWorld& n) {
+    stat("worldsMade"); { int nw = 1; std::error_code ec; for (auto& e2 : std::filesystem::directory_iterator(worldsDir, ec)) if (e2.path().extension() == ".sav") nw++; statMax("worlds", nw); }
     static const int SZ[4] = {1000, 4000, 64000, 22627417}; WorldCfg c = argCfg; c.seed = seedOf(n.seedText); c.biov = 3; c.bscale = 1; c.gox = c.goz = 0;
     if (n.shape == 0) { c.genv = 5; c.wsz = SZ[n.size]; c.bscale = n.large ? 4 : 1; }
     else if (n.shape == 1) { c.genv = genvFromName("flat1"); c.wsz = SZ[n.size]; }
@@ -357,7 +360,7 @@ int main(int argc, char** argv) {
     SDL_Event e; bool kJumpTap = false;
     while (SDL_PollEvent(&e)) {
       ImGui_ImplSDL2_ProcessEvent(&e);
-      if (e.type == SDL_QUIT) running = false;
+      if (e.type == SDL_QUIT) { running = false; trophiesSave(); }
       else if (e.type == SDL_CONTROLLERDEVICEADDED) { if (!pad) pad = SDL_GameControllerOpen(e.cdevice.which); }
       else if (e.type == SDL_CONTROLLERDEVICEREMOVED) { if (pad && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) == e.cdevice.which) { SDL_GameControllerClose(pad); pad = nullptr; } }
       else if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) { const bool dn = e.type == SDL_CONTROLLERBUTTONDOWN;
@@ -371,6 +374,7 @@ int main(int argc, char** argv) {
           if (e.key.keysym.sym == SDLK_F11) { set.fullscreen = !(SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP); SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); }
           if (inGame && g_map && (e.key.keysym.sym == SDLK_m || e.key.keysym.sym == SDLK_j) && !pauseOpen && !play->station) {   // the map (JourneyMap): the mouse is free while it is open
             if (!g_map->open) { g_map->openMap(mapMe()); locked = false; SDL_SetRelativeMouseMode(SDL_FALSE); } else { g_map->closeMap(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
+          else if (inGame && g_life && g_life->troOpen && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_t)) { g_life->troOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (e.key.keysym.sym == SDLK_ESCAPE && inGame && g_map && g_map->open) { g_map->closeMap(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (inGame && g_map && locked && !play->station && e.key.keysym.sym == SDLK_BACKSLASH) { set.mapMini = !set.mapMini; saveSettings(settingsFile, set); play->toast = set.mapMini ? "الخريطة الصغيرة ظاهرة" : "الخريطة الصغيرة مخفية"; play->toastT = 2; }
           else if (inGame && g_map && locked && !play->station && (e.key.keysym.sym == SDLK_LEFTBRACKET || e.key.keysym.sym == SDLK_RIGHTBRACKET)) { static const int Z[6] = {1, 2, 3, 4, 6, 8}; int i = 3; for (int q = 0; q < 6; q++) if (Z[q] == set.mapZoom) i = q;
@@ -385,7 +389,8 @@ int main(int argc, char** argv) {
           if (e.key.keysym.sym == SDLK_F8 && state == ST_MENU && !bench.on) hooks.benchmark();
           if (inGame && e.key.keysym.sym == SDLK_e && (locked || play->station)) { if (play->station) play->closeStation(); else play->openStation('i'); openUI(play->station != 0); }
           if (inGame && e.key.keysym.sym == SDLK_q && locked && !play->station) play->throwHeld((SDL_GetModState() & KMOD_CTRL) != 0);
-          if (inGame && g_life && !play->station && (locked || g_life->dead) && e.key.keysym.sym != SDLK_ESCAPE) g_life->key(e.key.keysym.sym, lifeIO());   // R reload · N fire mode · Enter / Space on the death screen
+          if (inGame && g_life && !play->station && (locked || g_life->dead) && e.key.keysym.sym != SDLK_ESCAPE) { g_life->key(e.key.keysym.sym, lifeIO());
+            if (g_life->troOpen && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }   // R reload · N fire mode · Enter / Space on the death screen
           if (inGame && locked && !play->station) {
             if (e.key.keysym.scancode == SDL_SCANCODE_0) hot = 9; if (e.key.keysym.scancode == SDL_SCANCODE_MINUS) hot = 10;
             if (e.key.keysym.scancode >= SDL_SCANCODE_1 && e.key.keysym.scancode <= SDL_SCANCODE_9) hot = e.key.keysym.scancode - SDL_SCANCODE_1;
@@ -404,8 +409,9 @@ int main(int argc, char** argv) {
         else if (e.button.button == SDL_BUTTON_RIGHT) { const bool sneak = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
           const Block* bb = A.ok ? gameW->blockAt(A.x, A.y, A.z) : nullptr;
           if (g_life && bb && !sneak && (bb->m == 121 || bb->m == 712)) g_life->sleepAsk(lio);   // the bed: sleep through the night
-          else if (g_life && g_life->rightDown(lio, A.ok, aimD)) {}
-          else if (!sneak && play->use(A)) openUI(true); else if (play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }) && g_life) g_life->sound("place", nullptr, .6f); }
+          else if (g_life && (g_life->aimCell = glm::ivec3(A.x, A.y, A.z), g_life->aimOk = A.ok, g_life->rightDown(lio, A.ok, aimD))) {}
+          else if (!sneak && play->use(A)) openUI(true); else { const int pm = play->inv.hot[play->inv.sel]; if (play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }) && g_life) { g_life->sound("place", nullptr, .6f);
+            stat("plc"); if (pm > 0 && pm < NMATS) { const char* nm = MAT_NAME[pm]; if (std::strstr(nm, "زجاج")) stat("pGlass"); if (std::strstr(nm, "مشعل")) stat("pTorch"); if (pm == 635) stat("wire"); } } } }
       }
     }
     // the test driver
@@ -445,6 +451,10 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "fire")) { const LifeIO lio = lifeIO(); g_life->leftDown(lio); g_life->leftUp(); }
           else if (!std::strcmp(w2, "aim")) { const LifeIO lio = lifeIO(); if (v > 0) g_life->rightDown(lio, false, 6); else g_life->rightUp(); }
           else if (!std::strcmp(w2, "hp")) g_life->hurt((float)v, "اختبار");
+          else if (!std::strcmp(w2, "car")) { Car c; c.m = v > 0 ? (int)v : 39; c.p = glm::dvec3(P.x - std::sin(P.yaw) * 6, 0, P.z - std::cos(P.yaw) * 6); c.p.y = gameW->topSolid((int)std::floor(c.p.x / C), (int)std::floor(c.p.z / C)) * C; c.yaw = P.yaw + 0.6; g_life->cars.push_back(c); }
+          else if (!std::strcmp(w2, "enter")) { g_life->drivingCar = (int)g_life->cars.size() - 1; }
+          else if (!std::strcmp(w2, "tro")) { g_life->troOpen = !g_life->troOpen; }
+          else if (!std::strcmp(w2, "stat")) stat("plc", v);
           continue; }   // tests / store pictures: no hand row, no minimap
         if (!std::strcmp(op, "move")) { double dx = 0, dy = 0, dz = 0; std::sscanf(arg.c_str(), "%lf %lf %lf", &dx, &dy, &dz); P.x += dx; P.y += dy; P.z += dz; P.smoothY = P.y; continue; }   // tests: move by
         if (!std::strcmp(op, "findmount")) {   // tests: go above the highest ground within 400 m
@@ -515,7 +525,10 @@ int main(int argc, char** argv) {
         const bool kJump = (canMove || !drive.empty()) && (keys[SDL_SCANCODE_SPACE] || kJumpTap), kDown = (canMove || !drive.empty()) && (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]);
         const bool sneak = !P.fly && kDown, mv = l > 0.1, spr = (keys[SDL_SCANCODE_LCTRL] || keys[SDL_SCANCODE_RCTRL]) && mv && !sneak && (P.fly || mz > 0.2);
         P.snk += ((sneak ? 1 : 0) - P.snk) * std::min(1.0, dt * 14);
+        const bool drivingNow = g_life && g_life->driving();
+        if (g_life) { g_life->drvThrottle = drivingNow ? (float)mz : 0.f; g_life->drvSteer = drivingNow ? (float)mx : 0.f; g_life->drvBrake = drivingNow && canMove && keys[SDL_SCANCODE_SPACE]; }
         const double sy = std::sin(P.yaw), cy = std::cos(P.yaw), sp = (P.fly ? 8 : sneak ? 1.31 : 4.317) * (spr ? (P.fly ? 1.6 : 1.3) : 1);
+        if (!drivingNow) {
         const double wx = (-sy * mz + cy * mx) * sp, wz = (-cy * mz - sy * mx) * sp, acc = (P.g || P.fly) ? (mv ? 46 : 34) : 9;
         P.vx += std::max(-acc * dt, std::min(acc * dt, wx - P.vx)); P.vz += std::max(-acc * dt, std::min(acc * dt, wz - P.vz));
         if (P.fly) P.vy = ((kJump ? 1 : 0) - (kDown ? 1 : 0)) * 6.0;
@@ -527,8 +540,11 @@ int main(int argc, char** argv) {
         if (sneak && wasG && !pHits(P.x, P.y - 0.15, P.z)) { const double nx = P.x, nz = P.z; P.x = ox; if (pHits(P.x, P.y - 0.15, nz)) { P.z = nz; P.vx = 0; } else { P.x = nx; P.z = oz; if (pHits(nx, P.y - 0.15, oz)) P.vz = 0; else { P.x = ox; P.vx = P.vz = 0; } } }
         P.g = !P.fly && P.vy <= 0 && pHits(P.x, P.y - 0.02, P.z);
         if (P.y > P.smoothY && P.y - P.smoothY < 0.6) P.smoothY += (P.y - P.smoothY) * std::min(1.0, dt * 14); else P.smoothY = P.y;
+        }
         if (g_life) { LifeIO lio = lifeIO(); lio.sprint = spr; lio.moving = mv; lio.sneak = sneak; lio.locked = canMove;
-          g_life->tick(dt, lio, play->mode == Mode::Survival); P.pitch = lio.pitch;
+          g_life->tick(dt, lio, play->mode == Mode::Survival); P.pitch = lio.pitch; P.yaw = lio.yaw;
+          if (g_life->driving()) { P.x = lio.pos.x; P.y = lio.pos.y; P.z = lio.pos.z; P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.g = true; P.fly = false; }   // in the car: the seat carries you
+          if (g_life->exitAsk_) { g_life->exitAsk_ = false; P.x = g_life->exitTo_.x; P.y = g_life->exitTo_.y; P.z = g_life->exitTo_.z; P.smoothY = P.y; for (int q = 0; q < 40 && pHits(P.x, P.y, P.z); q++) P.y += C; }
           if (g_life->dead && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); }   // the death screen: the mouse is free for its button
           if (g_life->respawnAsked) { placeSpawn(cfg); g_life->respawned(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
       }

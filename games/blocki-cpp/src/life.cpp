@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <sstream>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -25,6 +26,7 @@
 #include "play.h"
 #include "renderer.h"
 #include "weapons_data.h"
+#include "trophies_data.h"
 
 namespace blocki {
 using json = nlohmann::json;
@@ -63,6 +65,23 @@ void cbox(CpuPart& out, glm::vec3 c, glm::vec3 s, uint32_t col, const glm::mat4&
 ImU32 rgba(int r, int g, int b, int a) { return IM_COL32(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(b, 0, 255), std::clamp(a, 0, 255)); }
 }  // namespace
 
+// ---------------------------------------------------------------- trophies (global: they follow the player, not the world)
+namespace { std::map<std::string, double> g_stats; std::map<std::string, long long> g_have; std::string g_troFile; bool g_troDirty = false; }
+void trophiesInit(const std::string& f) { g_troFile = f; g_stats.clear(); g_have.clear(); if (FILE* fp = std::fopen(f.c_str(), "rb")) { char k[64]; double v;
+    while (std::fscanf(fp, "%63s %lf", k, &v) == 2) { if (!std::strncmp(k, "have:", 5)) g_have[k + 5] = (long long)v; else g_stats[k] = v; } std::fclose(fp); } }
+void trophiesSave() { if (g_troFile.empty() || !g_troDirty) return; g_troDirty = false; const std::string tmp = g_troFile + ".tmp"; if (FILE* fp = std::fopen(tmp.c_str(), "wb")) {
+    for (auto& [k, v] : g_stats) std::fprintf(fp, "%s %.3f\n", k.c_str(), v); for (auto& [k, v] : g_have) std::fprintf(fp, "have:%s %lld\n", k.c_str(), v); std::fclose(fp); std::remove(g_troFile.c_str()); std::rename(tmp.c_str(), g_troFile.c_str()); } }
+void stat(const std::string& k, double add) { g_stats[k] += add; g_troDirty = true; }
+void statMax(const std::string& k, double v) { double& x = g_stats[k]; if (v > x) { x = v; g_troDirty = true; } }
+static double statOf(const char* k) { const auto it = g_stats.find(k); return it == g_stats.end() ? 0 : it->second; }
+static double troValue(const TrophyDef& t) {
+  const std::string k = t.stat;
+  if (k == "kz") return statOf("k_walker") + statOf("k_runner") + statOf("k_crawler") + statOf("k_brute") + statOf("k_boomer") + statOf("k_archer");
+  if (k == "kanimal") return statOf("k_sheep") + statOf("k_cow") + statOf("k_chicken");
+  if (k == "sheep") return statOf("k_sheep");
+  return statOf(t.stat);
+}
+
 int foodOf(int m) {
   switch (m) { case 63: return 22; case 64: return 8; case 65: return 40; case 125: return 30; case 129: return 10; case 130: return 45; case 131: return 8; case 132: return 32; case 135: return 6;
     case 445: return 12; case 446: return 6; case 447: return 30; case 448: return 8; case 449: return 45; case 450: return 6; case 451: return 30; case 452: return 6; case 453: return 35;
@@ -71,10 +90,10 @@ int foodOf(int m) {
 
 Life::Life(Chunks& w, Play& p) : W(w), P(p) {
   au_ = std::make_unique<pge::Audio>(false); if (!au_->ok()) au_.reset(); else makeSounds();
-  P.sfx = [this](int what, int m, glm::dvec3 at) { if (what == 0) { sound("break", &at, .8f, .9f + (float)std::uniform_real_distribution<double>(0, .2)(rng_)); } else step(m, at); };
+  P.sfx = [this](int what, int m, glm::dvec3 at) { if (what == 0) { stat("brk"); if (nameHas(m, "جذع")) stat("tree"); sound("break", &at, .8f, .9f + (float)std::uniform_real_distribution<double>(0, .2)(rng_)); } else if (what == 3) stat("craft"); else step(m, at); };
   rain_.resize(900);
 }
-Life::~Life() { gpu_.free(); }
+Life::~Life() { gpu_.free(); trophiesSave(); }
 
 // ---------------------------------------------------------------- the sounds (made by code, like the original's tone() / burst())
 void Life::makeSounds() {
@@ -94,6 +113,9 @@ void Life::makeSounds() {
   mk("cluck", {{"voices", {{{"type", "square"}, {"freq", {950, 620}}, {"length", .06}, {"volume", .12}}, {{"type", "square"}, {"start", .1}, {"freq", {900, 600}}, {"length", .06}, {"volume", .1}}}}});
   mk("groan", {{"voices", {{{"type", "sawtooth"}, {"freq", {115, 78}}, {"length", 1.1}, {"volume", .3}, {"vibrato", {{"rate", 4}, {"depth", 30}}}, {"filter", {{"type", "lowpass"}, {"freq", 520}}}, {"gain", {{"attack", .15}, {"decay", .9}, {"sustain", 0}}}}}}});
   mk("hitmob", {{"voices", {noise(.12f, {{"type", "lowpass"}, {"freq", 1300}}, .6f), {{"type", "sine"}, {"freq", {110, 60}}, {"length", .12}, {"volume", .4}}}}});
+  mk("trophy", {{"voices", {{{"type", "sine"}, {"freq", 880}, {"length", .14}, {"volume", .3}}, {{"type", "sine"}, {"start", .12}, {"freq", 1175}, {"length", .14}, {"volume", .3}}, {{"type", "sine"}, {"start", .24}, {"freq", 1568}, {"length", .3}, {"volume", .32}}}}});
+  mk("engine", {{"voices", {{{"type", "sawtooth"}, {"freq", 62}, {"length", 2.0}, {"volume", .5}, {"filter", {{"type", "lowpass"}, {"freq", 420}}}}, {{"type", "square"}, {"freq", 31}, {"length", 2.0}, {"volume", .25}, {"filter", {{"type", "lowpass"}, {"freq", 300}}}}}}});
+  mk("bump", {{"voices", {noise(.25f, {{"type", "lowpass"}, {"freq", 500}}, 1.f), {{"type", "sine"}, {"freq", {90, 40}}, {"length", .2}, {"volume", .6}}}}});
   mk("break", {{"voices", {noise(.2f, {{"type", "lowpass"}, {"freq", {3200, 400}}}, .8f), {{"type", "sine"}, {"freq", {160, 70}}, {"length", .12}, {"volume", .3}}}}});
   mk("place", {{"voices", {noise(.07f, {{"type", "bandpass"}, {"freq", 900}, {"q", 1.5}}, .7f), {{"type", "sine"}, {"freq", {140, 90}}, {"length", .07}, {"volume", .3}}}}});
   mk("punch", {{"voices", {noise(.07f, {{"type", "lowpass"}, {"freq", 700}}, .6f)}}});
@@ -128,7 +150,7 @@ void Life::hurt(float n, const std::string& w) {
   if (dead || n <= 0 || P.mode != Mode::Survival) return;
   if (P.armorWorn) n *= .75f;
   hp -= n; hurtFlash = std::min(1.f, hurtFlash + .35f + n / 40); sound("hurt", nullptr, .7f);
-  if (hp <= 0) { hp = 0; dead = true; why = w; deadT = 0; adsHeld_ = false; trig_ = false; }
+  if (hp <= 0) { hp = 0; dead = true; why = w; stat("deaths"); deadT = 0; adsHeld_ = false; trig_ = false; }
 }
 void Life::land(float vy) {
   if (vy < -7) sound("land", &io_.pos, std::min(1.f, -vy / 20));
@@ -195,7 +217,27 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   // footsteps
   if (io.ground && !io.fly && io.moving) { stepD_ += std::hypot(io.vel.x, io.vel.z) * dt; if (stepD_ > (io.sprint ? .75 : .6)) { stepD_ = 0;
       const Block* b = W.blockAt((int)std::floor(io.pos.x / C), (int)std::floor((io.pos.y - .05) / C), (int)std::floor(io.pos.z / C)); if (b) step(b->m, io.pos); } }
-  if (dead) { deadT += (float)dt; return; }
+  // the trophies' counters
+  statT_ += dt; if (statT_ >= 1) { stat("t", statT_); statT_ = 0; }
+  if (io.inWater && !driving()) stat("swim", dt);
+  if (io.ground && io.moving && !driving()) stat("dWalk", std::hypot(io.vel.x, io.vel.z) * dt);
+  statMax("hiY", io.pos.y); statMax("deepY", -io.pos.y);
+  if (survival && !dead) { if (lastTod_ >= 0 && lastTod_ < .25 && tod >= .25 && troNight_) { stat("nights"); troNight_ = false; } if (tod > .8 || tod < .2) troNight_ = true; } lastTod_ = tod;
+  troChk_ -= dt; if (troChk_ <= 0) { troChk_ = 1; int have = 0;
+    for (int i = 0; i < NTROPHIES; i++) { const TrophyDef& t = TROPHIES[i]; if (g_have.count(t.id)) { have++; continue; }
+      if (troValue(t) >= t.target) { g_have[t.id] = (long long)std::time(nullptr); g_troDirty = true; have++; troCards_.push_back({i, 0}); sound("trophy", nullptr, .8f); } }
+    if (have >= NTROPHIES && !g_have.count("platinum")) { g_have["platinum"] = (long long)std::time(nullptr); g_troDirty = true; troCards_.push_back({-1, 0}); sound("trophy", nullptr, 1.f, .8f); } }
+  troSave_ -= dt; if (troSave_ <= 0) { troSave_ = 30; trophiesSave(); }
+  powerT_ -= dt; if (powerT_ <= 0) { powerT_ = .5; powerTick(); }
+  for (auto& tc : troCards_) tc.t += (float)dt; while (!troCards_.empty() && troCards_.front().t > 4.5f) { troCards_.erase(troCards_.begin()); if (!troCards_.empty()) troCards_.front().t = std::min(troCards_.front().t, 0.f); }
+  // the cars: the one you drive follows W/S/A/D, the others roll to a stop
+  for (int i = 0; i < (int)cars.size(); i++) if (W.chunkAt((int)std::floor(cars[i].p.x / C), (int)std::floor(cars[i].p.z / C))) carTick(cars[i], dt, i == drivingCar && !dead);
+  if (driving()) { Car& c = cars[drivingCar]; const double eyeH = c.m == 39 ? 1.12 : 1.95, sx = c.m == 39 ? -.42 : -.48, cy = std::cos(c.yaw), sy = std::sin(c.yaw);
+    io.pos = glm::dvec3(c.p.x + cy * sx, c.p.y + eyeH - 1.62, c.p.z - sy * sx); io.vel = glm::dvec3(0); io.ground = true; stat("dVeh", std::fabs(c.sp) * dt);
+    if (enterYaw_) { io.yaw = c.yaw; enterYaw_ = false; }
+    if (au_) { if (!engH_) engH_ = au_->play("engine", json{{"loop", true}, {"volume", .0}}); if (engH_) au_->set(engH_, json{{"volume", .22 + std::min(.3, std::fabs(c.sp) / 120)}, {"pitch", .6 + std::fabs(c.sp) / 30}}); } }
+  else if (engH_ && au_) { au_->stop(engH_, .3f); engH_ = 0; }
+  if (dead) { deadT += (float)dt; if (driving()) drivingCar = -1; return; }
   // the gun
   const WeaponDef* wd = weapon(); held = wd ? wd->name : "";
   if (wd && wd->m != gunM_) { gunM_ = wd->m; reload_ = 0; burst_ = 0; fireMode_ = wd->mode; auto& g = guns_[wd->m]; if (g.mag < 0) g.mag = P.mode == Mode::Creative ? wd->mag : 0; }
@@ -308,8 +350,88 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
   if (m.p.y < -400) m.hp = 0;
   m.ph += (float)(walk ? spd * dt * 5 : 0); if (!walk) m.ph *= (float)std::pow(.001, dt);
 }
+// ---------------------------------------------------------------- cars
+double Life::floorBelow(double x, double y, double z, double down) const {   // the top of the first solid cell under (x, y, z), down to `down` metres
+  const int cx = (int)std::floor(x / C), cz = (int)std::floor(z / C); int cy = (int)std::floor(y / C); const int lo = cy - (int)std::ceil(down / C);
+  if (!W.chunkAt(cx, cz)) return y; for (; cy >= lo; cy--) if (W.solidCell(cx, cy, cz)) return (cy + 1) * C; return -1e9;
+}
+void Life::carTick(Car& c, double dt, bool mine) {
+  const bool rs = c.m == 39; const double V = rs ? 44 : 36, A = rs ? 11 : 9, hw = rs ? .9 : 1.05, hl = rs ? 2.1 : 2.5, wb = rs ? 2.5 : 3.1;
+  c.hurtT = std::max(0.f, c.hurtT - (float)dt);
+  const double sg = c.sp > 0 ? 1 : c.sp < 0 ? -1 : 0;
+  if (mine && c.ground) {
+    if (drvThrottle > .05f) c.sp += A * drvThrottle * dt * (c.sp < 0 ? 2.5 : 1) * (1 - std::max(0.0, c.sp) / V * .7);
+    else if (drvThrottle < -.05f) c.sp -= (c.sp > .5 ? 18 : 6) * -drvThrottle * dt;
+    else c.sp -= sg * std::min(std::fabs(c.sp), 2.5 * dt);
+    if (drvBrake) c.sp -= sg * std::min(std::fabs(c.sp), 24 * dt);
+  } else c.sp -= sg * std::min(std::fabs(c.sp), (c.ground ? 6 : .5) * dt);
+  c.sp = std::clamp(c.sp, -10.0, V);
+  const double maxSt = .55 / (1 + std::fabs(c.sp) / 14); c.steer += ((mine ? drvSteer : 0) * maxSt - c.steer) * std::min(1.0, dt * 6);
+  if (c.ground) c.yaw -= c.sp * std::tan(c.steer) / wb * dt;
+  const double fx = -std::sin(c.yaw), fz = -std::cos(c.yaw), rx = std::cos(c.yaw), rz = -std::sin(c.yaw);
+  const double nx = c.p.x + fx * c.sp * dt, nz = c.p.z + fz * c.sp * dt;
+  // a wall in front (taller than a step): it stops and bounces back a little
+  bool blocked = false; if (std::fabs(c.sp) > .01) { const double dir = c.sp > 0 ? 1 : -1;
+    for (double q : {-hw * .85, 0.0, hw * .85}) { const double px = nx + fx * hl * dir + rx * q, pz = nz + fz * hl * dir + rz * q; const double g = floorBelow(px, c.p.y + 1.6, pz, 1.6);
+      if (g > c.p.y + .62) { blocked = true; break; } } }
+  if (blocked) { if (std::fabs(c.sp) > 4) sound("bump", &c.p, std::min(1.f, (float)std::fabs(c.sp) / 20)); c.sp = -c.sp * .25; }
+  else { c.p.x = nx; c.p.z = nz; }
+  // the ground under the four wheels: it climbs steps, falls off edges
+  double g = -1e9; for (double a : {-1.0, 1.0}) for (double b : {-1.0, 1.0}) g = std::max(g, floorBelow(c.p.x + fx * hl * .75 * a + rx * hw * .8 * b, c.p.y + .7, c.p.z + fz * hl * .75 * a + rz * hw * .8 * b, 6));
+  if (g > -1e8 && g >= c.p.y - .02) { c.p.y = g; c.vy = 0; c.ground = true; }
+  else { c.vy -= 24 * dt; c.p.y += c.vy * dt; c.ground = false; if (g > -1e8 && c.p.y <= g) { if (c.vy < -12 && mine) hurt((float)(-c.vy - 12) * 3, "حادث"); c.p.y = g; c.vy = 0; c.ground = true; } }
+  if (W.waterAt((int)std::floor(c.p.x / C), (int)std::floor((c.p.y + .4) / C), (int)std::floor(c.p.z / C))) c.sp *= std::pow(.25, dt);
+  c.wheel += c.sp * dt / (rs ? .35 : .5);
+  // running into creatures
+  if (std::fabs(c.sp) > 6) for (auto& m : mobs) { const double dx = m.p.x - (c.p.x + fx * hl * (c.sp > 0 ? 1 : -1)), dz = m.p.z - (c.p.z + fz * hl * (c.sp > 0 ? 1 : -1));
+    if (dx * dx + dz * dz < 2.2 && std::fabs(m.p.y - c.p.y) < 1.5 && m.hurtT <= 0) { m.hp -= (float)std::fabs(c.sp) * 1.5f; m.hurtT = .4f; m.kx += fx * c.sp * .6; m.kz += fz * c.sp * .6; m.vy = 5; sound("hitmob", &m.p, .8f); if (m.hp <= 0) kill(m); c.sp *= .8; } }
+}
+int Life::hitCar(const glm::dvec3& o, const glm::dvec3& d, double maxD, double& tOut) const {
+  int best = -1; double bt = maxD;
+  for (size_t i = 0; i < cars.size(); i++) { const Car& c = cars[i]; const bool rs = c.m == 39; const double hw = rs ? .9 : 1.05, hl = rs ? 2.1 : 2.5, h = rs ? 1.3 : 2.2;
+    // into the car's own frame (turned by its yaw), then a box test
+    const double cy = std::cos(c.yaw), sy = std::sin(c.yaw); auto loc = [&](glm::dvec3 v, bool dir) { if (!dir) v -= c.p; return glm::dvec3(v.x * cy - v.z * sy, v.y, v.x * sy + v.z * cy); };
+    const glm::dvec3 lo = loc(o, false), ld = loc(d, true), mn(-hw, 0, -hl), mx(hw, h, hl); double t0 = 0, t1 = bt; bool ok = true;
+    for (int a = 0; a < 3 && ok; a++) { if (std::fabs(ld[a]) < 1e-9) { if (lo[a] < mn[a] || lo[a] > mx[a]) ok = false; continue; } double u = (mn[a] - lo[a]) / ld[a], v = (mx[a] - lo[a]) / ld[a]; if (u > v) std::swap(u, v); t0 = std::max(t0, u); t1 = std::min(t1, v); if (t0 > t1) ok = false; }
+    if (ok && t0 < bt) { bt = t0; best = (int)i; } }
+  tOut = bt; return best;
+}
+int Life::hitDoor(const glm::dvec3& o, const glm::dvec3& d, double maxD) const {
+  int best = -1; double bt = maxD;
+  for (size_t i = 0; i < doors.size(); i++) { const Block& b = doors[i].b; const glm::dvec3 mn(b.x * C, b.y * C, b.z * C), mx((b.x + b.s) * C, (b.y + (b.sy ? b.sy : b.s)) * C, (b.z + b.s) * C);
+    double t0 = 0, t1 = bt; bool ok = true;
+    for (int a = 0; a < 3 && ok; a++) { if (std::fabs(d[a]) < 1e-9) { if (o[a] < mn[a] || o[a] > mx[a]) ok = false; continue; } double u = (mn[a] - o[a]) / d[a], v = (mx[a] - o[a]) / d[a]; if (u > v) std::swap(u, v); t0 = std::max(t0, u); t1 = std::min(t1, v); if (t0 > t1) ok = false; }
+    if (ok && t0 < bt) { bt = t0; best = (int)i; } }
+  return best;
+}
+// electricity: devices near the player, joined by wires and by touching; a group with a generator / battery is powered
+void Life::powerTick() {
+  struct Node { glm::ivec3 k; int m, s, sy; int par; };
+  std::vector<Node> n; const double R = 64;
+  auto isDev = [](int m) { return m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 656 || m == 665 || m == 667 || m == 668 || m == 663 || m == 664; };
+  for (const Chunk* c : W.loaded()) { if (std::fabs((c->x0 + CS / 2) * C - io_.pos.x) > R + CS * C || std::fabs((c->z0 + CS / 2) * C - io_.pos.z) > R + CS * C) continue;
+    for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || !isDev(b.m) || b.hid) continue; if (b.m == 656 && std::find(switchesOff.begin(), switchesOff.end(), glm::ivec3(b.x, b.y, b.z)) != switchesOff.end()) continue;
+      n.push_back({glm::ivec3(b.x, b.y, b.z), b.m, b.s, b.sy ? b.sy : b.s, (int)n.size()}); } }
+  std::function<int(int)> find = [&](int i) { while (n[i].par != i) { n[i].par = n[n[i].par].par; i = n[i].par; } return i; };
+  auto join = [&](int a, int b) { a = find(a); b = find(b); if (a != b) n[a].par = b; };
+  auto idx = [&](const glm::ivec3& k) { for (size_t i = 0; i < n.size(); i++) if (n[i].k == k) return (int)i; return -1; };
+  for (size_t i = 0; i < links.size();) { const int a = idx(links[i].a), b = idx(links[i].b); const bool aliveA = W.blockAt(links[i].a.x, links[i].a.y, links[i].a.z), aliveB = W.blockAt(links[i].b.x, links[i].b.y, links[i].b.z);
+    if (!aliveA || !aliveB) { const bool farA = glm::length(glm::dvec3(links[i].a) * C - io_.pos) > R; if (!farA) { links.erase(links.begin() + i); continue; } } if (a >= 0 && b >= 0) join(a, b); i++; }
+  for (size_t i = 0; i < n.size(); i++) for (size_t j = i + 1; j < n.size(); j++) { const Node &a = n[i], &b = n[j];   // touching devices
+    if (a.k.x <= b.k.x + b.s && b.k.x <= a.k.x + a.s && a.k.y <= b.k.y + b.sy && b.k.y <= a.k.y + a.sy && a.k.z <= b.k.z + b.s && b.k.z <= a.k.z + a.s) join((int)i, (int)j); }
+  auto src = [](int m) { return m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706; };
+  std::vector<char> on(n.size(), 0);
+  for (int pass = 0; pass < 2; pass++) { std::vector<char> root(n.size(), 0); for (size_t i = 0; i < n.size(); i++) if (src(n[i].m) || (pass && n[i].m == 664 && on[i])) root[find((int)i)] = 1;
+    for (size_t i = 0; i < n.size(); i++) on[i] = root[find((int)i)];
+    bool send = false; for (size_t i = 0; i < n.size(); i++) if (on[i] && n[i].m == 663) send = true;   // a powered wireless sender feeds every receiver around
+    if (!send) break; for (size_t i = 0; i < n.size(); i++) if (n[i].m == 664) on[i] = 1; }
+  lit_.clear(); std::map<int, int> grp;
+  for (size_t i = 0; i < n.size(); i++) { grp[find((int)i)]++; if (on[i] && (n[i].m == 665 || n[i].m == 667 || n[i].m == 668)) lit_.push_back({glm::dvec3((n[i].k.x + n[i].s * .5) * C, (n[i].k.y + n[i].sy * .5) * C, (n[i].k.z + n[i].s * .5) * C), n[i].m}); }
+  int big = 0; for (auto& [r, c] : grp) big = std::max(big, c); statMax("links", big - 1);
+}
 void Life::kill(Mob& m) {
   std::uniform_real_distribution<double> R(0, 1); const glm::dvec3 p = m.p + glm::dvec3(0, .4, 0); m.hp = 0;
+  { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy"}; stat(KS[m.kind]); }
   switch (m.kind) { case MK_SHEEP: P.dropAt(64, 1 + (int)(R(rng_) * 2), p); P.dropAt(69, 1, p); break; case MK_COW: P.dropAt(129, 1 + (int)(R(rng_) * 3), p); P.dropAt(133, (int)(R(rng_) * 3), p); break;
     case MK_CHICKEN: P.dropAt(131, 1, p); P.dropAt(134, (int)(R(rng_) * 3), p); break; case MK_MERC: P.dropAt(468, R(rng_) < .25 ? 1 : 0, p); P.dropAt(473, 10 + (int)(R(rng_) * 30), p); break;
     case MK_HEAVY: P.dropAt(555, R(rng_) < .3 ? 1 : 0, p); P.dropAt(469, 30 + (int)(R(rng_) * 60), p); P.dropAt(138, 1, p); break;
@@ -349,7 +471,7 @@ void Life::startReload() {
 void Life::fire(const LifeIO& io) {
   const WeaponDef* wd = weapon(); if (!wd || reload_ > 0 || cd_ > 0) return; auto& g = guns_[wd->m];
   if (g.mag <= 0) { sound("click"); cd_ = .25f; trig_ = false; startReload(); return; }
-  g.mag--; cd_ = 60.f / std::max(1.f, wd->rpm); flashT_ = .05f; std::uniform_real_distribution<double> R(0, 1), N(-1, 1);
+  g.mag--; stat("shots"); cd_ = 60.f / std::max(1.f, wd->rpm); flashT_ = .05f; std::uniform_real_distribution<double> R(0, 1), N(-1, 1);
   { char s[8] = "gun_p"; s[4] = wd->snd; sound(s, nullptr, .8f, .96f + (float)R(rng_) * .08f); }
   kick_ += wd->recoil * (ads_ > .6f ? .6f : 1.f) * (io.sneak ? .75f : 1.f); bloom_ = std::min(2.f, bloom_ + .18f); shake_ = std::max(shake_, .04f + wd->recoil * .5f);
   const glm::dvec3 o = io.eye; glm::dvec3 f(io.fwd); const glm::dvec3 up(0, 1, 0), rt = glm::normalize(glm::cross(f, up)), u2 = glm::cross(rt, f);
@@ -381,6 +503,7 @@ void Life::explode(const glm::dvec3& p, int ex, bool byPlayer) {
     if (W.blockAt(x, y, z) || W.cGet(x, y, z) > 0) { if (W.breakAt(x, y, z)) broken++; } }
   // who is in the blast
   const double pd = glm::length(io_.pos + glm::dvec3(0, .9, 0) - p);
+  if (pd < 30) stat("boom");
   if (pd < E.dmgR) { hurt((float)((E.dmgR - pd) / E.dmgR * E.dmg * 3.2), "الانفجار"); shake_ = .6f + E.scale * .25f; }
   else if (pd < 50 * E.scale) shake_ = std::max(shake_, (float)(.35 * E.scale * (1 - pd / (50 * E.scale))));
   for (auto& m : mobs) { const double d = glm::length(m.p + glm::dvec3(0, .6, 0) - p); if (d < E.dmgR) { m.hp -= (float)((E.dmgR - d) / E.dmgR * E.dmg * (byPlayer ? 1.5 : 1)); m.hurtT = .3f; const glm::dvec3 k = (m.p - p) / std::max(.5, d); m.kx += k.x * 6; m.kz += k.z * 6; m.vy += 5; if (m.hp <= 0) kill(m); } }
@@ -392,6 +515,10 @@ void Life::explode(const glm::dvec3& p, int ex, bool byPlayer) {
 bool Life::leftDown(const LifeIO& io) {
   if (dead) return true; const WeaponDef* wd = weapon();
   if (wd) { trig_ = true; if (fireMode_ == 2) { if (burst_ <= 0 && cd_ <= 0) { burst_ = 3; fire(io); burst_--; } } else fire(io); return true; }
+  if (driving()) return true;
+  // a hit on a car (it breaks after a few: back to its item)
+  { double tc = 0; const int ci = hitCar(io.eye, glm::dvec3(io.fwd), 4, tc); if (ci >= 0 && rayBlock(io.eye, glm::dvec3(io.fwd), tc) >= tc - .05) { Car& c = cars[ci]; c.hp -= 8; c.hurtT = .25f; sound("bump", &c.p, .5f, 1.3f); P.swing = 1;
+      if (c.hp <= 0) { P.dropAt(c.m, 1, c.p + glm::dvec3(0, .8, 0)); cars.erase(cars.begin() + ci); if (drivingCar > ci) drivingCar--; } return true; } }
   // a hit with the hand or a sword: the creature in front, nearer than the block
   double tm = 0; const glm::dvec3 d(io.fwd); const int mi = hitMob(io.eye, d, 3.6, tm); if (mi < 0) return false;
   if (rayBlock(io.eye, d, tm) < tm - .05) return false;
@@ -403,11 +530,30 @@ bool Life::leftDown(const LifeIO& io) {
 void Life::leftUp() { trig_ = false; }
 bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
   if (dead) return true; const int h = P.inv.hot[P.inv.sel];
+  if (driving()) return true;
+  // an open door in front: it closes (if nobody stands in it)
+  { const int di = hitDoor(io.eye, glm::dvec3(io.fwd), aimBlock ? std::min(blockDist, 4.0) : 4.0); if (di >= 0) { const Block& b = doors[di].b;
+      const double x0 = b.x * C, x1 = (b.x + b.s) * C, z0 = b.z * C, z1 = (b.z + b.s) * C, y0 = b.y * C, y1 = (b.y + (b.sy ? b.sy : b.s)) * C;
+      if (io.pos.x + .3 > x0 && io.pos.x - .3 < x1 && io.pos.z + .3 > z0 && io.pos.z - .3 < z1 && io.pos.y + 1.8 > y0 && io.pos.y < y1) { P.say("أنت واقف في الباب"); return true; }
+      W.place(b.x, b.y, b.z, b.s, b.m, b.sy, b.r); doors.erase(doors.begin() + di); sound("place", &io.pos, .6f, .8f); return true; } }
+  if (aimOk && aimBlock) { const Block* b0 = W.blockAt(aimCell.x, aimCell.y, aimCell.z);
+    if (b0 && b0->m >= 51 && b0->m <= 54 && h != 635) { Block b = *b0; if (W.breakAt(b.x, b.y, b.z)) { doors.push_back({b}); sound("place", &io.pos, .6f, 1.2f); } return true; }   // open the door
+    if (b0 && b0->m == 656 && h != 635) { const glm::ivec3 k(b0->x, b0->y, b0->z); auto it = std::find(switchesOff.begin(), switchesOff.end(), k);
+      if (it == switchesOff.end()) { switchesOff.push_back(k); P.say("المفتاح: مطفي"); } else { switchesOff.erase(it); P.say("المفتاح: شغّال"); } sound("click", nullptr, .8f, .6f); powerT_ = 0; return true; }
+    if (h == 635 && b0) { static const int DEV[] = {636, 641, 642, 643, 644, 706, 656, 665, 667, 668, 663, 664}; bool dev = false; for (int m : DEV) if (b0->m == m) dev = true;
+      if (!dev) { P.say("السلك يوصّل الأجهزة: المولد، البطارية، المفتاح، الأضواء، المرسل والمستقبل"); return true; }
+      const glm::ivec3 k(b0->x, b0->y, b0->z);
+      if (!wirePend_) { wirePend_ = true; wireA_ = k; P.say("الحين اضغط على الجهاز الثاني"); return true; }
+      wirePend_ = false; if (k == wireA_) return true; if (glm::length(glm::dvec3(k - wireA_)) * C > 24) { P.say("بعيد: السلك يوصل لين 24 م"); return true; }
+      links.push_back({wireA_, k}); stat("wire"); if (P.mode == Mode::Survival) P.inv.take(635, 1); P.say("انوصلوا"); sound("click", nullptr, .8f); powerT_ = 0; return true; } }
+  { double tc = 0; const int ci = hitCar(io.eye, glm::dvec3(io.fwd), 4, tc); if (ci >= 0 && (!aimBlock || tc < blockDist)) { drivingCar = ci; enterYaw_ = true; stat("drives"); P.say("بالسيارة: W / S تمشي وترجع · A / D تلف · Space فرامل · Shift تنزل"); return true; } }
+  if ((h == 39 || h == 41 || h == 42) && aimBlock) { const glm::dvec3 at = io.eye + glm::dvec3(io.fwd) * std::max(0.0, blockDist - .05); Car c; c.m = h == 42 ? 41 : h; c.p = glm::dvec3(at.x, at.y, at.z) + glm::dvec3(io.fwd.x, 0, io.fwd.z) * 1.5;
+    const double g = floorBelow(c.p.x, c.p.y + 1, c.p.z, 4); if (g > -1e8) c.p.y = g; c.yaw = io.yaw; cars.push_back(c); if (P.mode == Mode::Survival) P.inv.take(h, 1); sound("place", &c.p, .8f, .7f); return true; }
   if (weapon()) { adsHeld_ = true; return true; }
   if (h >= 625 && h <= 693 && aimBlock) { const glm::dvec3 at = io.eye + glm::dvec3(io.fwd) * std::max(0.0, blockDist - .1); if (useEgg(h, glm::dvec3(at.x, at.y, at.z))) { if (P.mode == Mode::Survival) P.inv.take(h, 1); return true; } }
   if (P.mode == Mode::Survival) {
     const int fv = foodOf(h);
-    if (fv > 0) { if (food >= 98) { P.say("أنت شبعان"); return true; } P.inv.take(h, 1); food = std::min(100.f, food + fv); hp = std::min(100.f, hp + (h == 65 ? 10.f : 3.f)); sound("eat", nullptr, .8f);
+    if (fv > 0) { if (food >= 98) { P.say("أنت شبعان"); return true; } P.inv.take(h, 1); stat("eat"); food = std::min(100.f, food + fv); hp = std::min(100.f, hp + (h == 65 ? 10.f : 3.f)); sound("eat", nullptr, .8f);
       if (h == 135 && std::uniform_real_distribution<double>(0, 1)(rng_) < .6) { food = std::max(0.f, food - 8); P.say("اللحم المتعفن خرّب معدتك… جوعك زاد"); }
       else if (h == 64 || h == 129 || h == 131 || h == 448) P.say("أكلت لحمًا نيئًا… الأفضل تطبخه"); return true; }
     if (!h || h == 413) {   // drink: water within reach (or standing in it)
@@ -420,10 +566,14 @@ void Life::rightUp() { adsHeld_ = false; }
 void Life::sleepAsk(const LifeIO&) {
   const double s = std::sin(2 * PI * (tod - 0.25)); if (s > -.02) { P.say("تقدر تنام بالليل بس"); return; }
   for (auto& m : mobs) if (MD[m.kind].hostile && std::hypot(m.p.x - io_.pos.x, m.p.z - io_.pos.z) < 12) { P.say("ما تقدر تنام والأعداء قريبين"); return; }
-  tod = 0.255; if (tod < 0.25) day++; day++; P.say("صباح الخير"); flash = .0f;
+  tod = 0.255; day++; stat("sleep"); P.say("صباح الخير");
 }
 bool Life::key(int k, const LifeIO& io) {
   if (dead) { if (k == SDLK_RETURN || k == SDLK_SPACE) { respawnAsked = true; return true; } return true; }
+  if (k == SDLK_t) { troOpen = !troOpen; troScroll = 0; return true; }
+  if (driving() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) {   // out of the car, beside the driver's door
+    Car& c = cars[drivingCar]; const double cy = std::cos(c.yaw), sy = std::sin(c.yaw), side = c.m == 39 ? -1.7 : -1.9; glm::dvec3 p(c.p.x + cy * side, c.p.y + 1, c.p.z - sy * side);
+    const double g = floorBelow(p.x, p.y + 1, p.z, 6); exitTo_ = glm::dvec3(p.x, g > -1e8 ? g : c.p.y, p.z); exitAsk_ = true; drivingCar = -1; return true; }
   const WeaponDef* wd = weapon();
   if (k == SDLK_r && wd) { startReload(); return true; }
   if (k == SDLK_n && wd) { static const int order[6] = {1, 2, 0, 3, 4, 5}; (void)order; const int m0 = wd->mode;
@@ -474,6 +624,38 @@ void Life::draw(pge::Frame& f) {
         B({-.36f, 1.02f, 0}, {.2f, .66f, .2f}, skin, arm); B({.36f, 1.02f, 0}, {.2f, .66f, .2f}, skin, arm); break; }
     }
   }
+  for (size_t ci = 0; ci < cars.size(); ci++) { const Car& c = cars[ci];   // the roadster «سهم» (low, red) and RAPTOR (a big grey pickup); wheels turn and steer
+    const bool rs = c.m == 39, inside = (int)ci == drivingCar; const float hk = c.hurtT > 0 ? 1.f : 0.f, wr = rs ? .35f : .5f;   // inside: from the driver's seat, no glass or roof in front of the eyes, a dashboard instead
+    const glm::mat4 M = glm::translate(glm::mat4(1), relA(c.p)) * glm::rotate(glm::mat4(1), (float)c.yaw, glm::vec3(0, 1, 0));
+    auto B = [&](glm::vec3 p, glm::vec3 sz, uint32_t col) { cbox(cp, p, sz, col, M, hk); };
+    if (rs) { B({0, .62f, 0}, {1.8f, .42f, 4.2f}, 0xc0262b); B({0, .9f, .75f}, {1.7f, .16f, 1.6f}, 0xb02227); B({0, .92f, -1.3f}, {1.7f, .14f, 1.5f}, 0xb02227);
+      if (!inside) { B({0, 1.08f, -.35f}, {1.5f, .34f, .12f}, 0x1c2a33); B({-.42f, .95f, .15f}, {.5f, .5f, .55f}, 0x1a1a1a); } else { B({0, .9f, -.55f}, {1.5f, .1f, .3f}, 0x1a1a1a); B({-.42f, .98f, -.42f}, {.34f, .34f, .04f}, 0x2a2a2a); B({-.76f, 1.08f, -.35f}, {.04f, .34f, .1f}, 0x1a1a1a); B({.76f, 1.08f, -.35f}, {.04f, .34f, .1f}, 0x1a1a1a); }
+      B({.42f, .95f, .15f}, {.5f, .5f, .55f}, 0x1a1a1a);
+      B({-.42f, 1.0f, -.5f}, {.36f, .1f, .1f}, 0x222222); B({-.65f, .66f, -2.11f}, {.34f, .12f, .03f}, 0xfff4c0); B({.65f, .66f, -2.11f}, {.34f, .12f, .03f}, 0xfff4c0); B({-.65f, .7f, 2.11f}, {.34f, .1f, .03f}, 0xd01010); B({.65f, .7f, 2.11f}, {.34f, .1f, .03f}, 0xd01010);
+      B({0, 1.06f, 1.95f}, {1.6f, .06f, .3f}, 0x1a1a1a); }
+    else { B({0, 1.0f, 0}, {2.1f, .7f, 5.0f}, 0x5a6066);
+      if (!inside) { B({0, 1.75f, -.3f}, {1.95f, .8f, 2.3f}, 0x4e545a); B({0, 1.8f, -1.47f}, {1.8f, .55f, .06f}, 0x1c2a33); B({-.99f, 1.8f, -.3f}, {.04f, .5f, 1.9f}, 0x1c2a33); B({.99f, 1.8f, -.3f}, {.04f, .5f, 1.9f}, 0x1c2a33); }
+      else { B({0, 2.17f, -.1f}, {1.95f, .06f, 1.9f}, 0x4e545a); B({0, 1.47f, -1.25f}, {1.9f, .22f, .5f}, 0x1a1a1a); B({-.48f, 1.58f, -1.05f}, {.28f, .28f, .04f}, 0x2a2a2a);
+        B({-.96f, 1.8f, -1.4f}, {.06f, .8f, .08f}, 0x4e545a); B({.96f, 1.8f, -1.4f}, {.06f, .8f, .08f}, 0x4e545a); }
+      B({0, 1.4f, 1.75f}, {2.0f, .1f, 1.5f}, 0x2a2e32); B({0, .85f, -2.55f}, {2.0f, .35f, .12f}, 0x1a1a1a); B({-.7f, 1.12f, -2.52f}, {.4f, .16f, .03f}, 0xfff4c0); B({.7f, 1.12f, -2.52f}, {.4f, .16f, .03f}, 0xfff4c0);
+      B({-.8f, 1.1f, 2.52f}, {.3f, .2f, .03f}, 0xd01010); B({.8f, 1.1f, 2.52f}, {.3f, .2f, .03f}, 0xd01010); if (!inside) B({-.48f, 1.55f, -.2f}, {.6f, .7f, .6f}, 0x1a1a1a); }
+    const float wx = rs ? .88f : 1.05f, wz = rs ? 1.35f : 1.7f, ww = rs ? .3f : .42f;
+    for (int i = 0; i < 4; i++) { const float sx = i & 1 ? wx : -wx, sz = i < 2 ? -wz : wz; const bool front = i < 2;
+      const glm::mat4 W2 = M * glm::translate(glm::mat4(1), glm::vec3(sx, wr, sz)) * glm::rotate(glm::mat4(1), front ? (float)-c.steer : 0.f, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), (float)-c.wheel, glm::vec3(1, 0, 0));
+      cbox(cp, {0, 0, 0}, {ww, wr * 2, wr * 1.4f}, 0x151515, W2, hk); cbox(cp, {0, 0, 0}, {ww, wr * 1.4f, wr * 2}, 0x151515, W2, hk); cbox(cp, {0, 0, 0}, {ww + .02f, wr * .9f, wr * .9f}, 0x9aa0a6, W2, hk); } }
+  for (const Door& d : doors) { const Block& b = d.b; const float w = b.s * (float)C, h = (b.sy ? b.sy : b.s) * (float)C; const glm::vec3 o = relA(glm::dvec3(b.x * C, b.y * C, b.z * C));
+    const uint32_t col = b.m == 51 ? 0x8a5a2b : b.m == 52 ? 0xe6e6e2 : b.m == 53 ? 0xbfc4c8 : 0x4a4e52; const bool ax = b.r % 2 == 0;
+    const glm::mat4 M = glm::translate(glm::mat4(1), o); if (ax) cbox(cp, {.06f, h / 2, w / 2}, {.1f, h, w}, col, M); else cbox(cp, {w / 2, h / 2, .06f}, {w, h, .1f}, col, M);
+    if (ax) cbox(cp, {.14f, h * .48f, w - .12f}, {.06f, .06f, .14f}, 0x2a2a2a, M); else cbox(cp, {w - .12f, h * .48f, .14f}, {.14f, .06f, .06f}, 0x2a2a2a, M); }
+  for (const Link& l : links) { const glm::dvec3 a((l.a.x + .5) * C, (l.a.y + .5) * C, (l.a.z + .5) * C), b((l.b.x + .5) * C, (l.b.y + .5) * C, (l.b.z + .5) * C); const glm::dvec3 d = b - a; const double L = glm::length(d); if (L < .01 || glm::length(a - io_.pos) > 90) continue;
+    const glm::vec3 dn = glm::vec3(d / L); const float yaw = std::atan2(-dn.x, -dn.z), pit = std::asin(std::clamp(dn.y, -1.f, 1.f));
+    const glm::mat4 M = glm::translate(glm::mat4(1), relA((a + b) * .5)) * glm::rotate(glm::mat4(1), yaw, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), pit, glm::vec3(1, 0, 0)); cbox(cp, {0, 0, 0}, {.035f, .035f, (float)L}, 0x1a1a1a, M); }
+  { std::vector<std::pair<double, const Lamp*>> near; for (const Lamp& l : lit_) near.push_back({glm::length(l.p - io_.pos), &l}); std::sort(near.begin(), near.end(), [](auto& a, auto& b) { return a.first < b.first; });
+    const float tt = (float)SDL_GetTicks() / 1000.f;
+    for (size_t i = 0; i < near.size() && i < 24; i++) { const Lamp& l = *near[i].second; const bool warn = l.m == 667; if (warn && std::fmod(tt, 1.f) > .5f) continue;
+      pge::LightItem L; L.type = 1; L.pos = relA(l.p) - glm::vec3(0, .15f, 0); L.color = warn ? glm::vec3(1, .15f, .1f) : l.m == 668 ? glm::vec3(1, .97f, .9f) : glm::vec3(1, .88f, .7f);
+      L.intensity = l.m == 668 ? 14.f : warn ? 5.f : 7.f; L.range = l.m == 668 ? 30.f : 14.f; L.radius = .1f; f.lights.push_back(L);
+      cbox(cp, relA(l.p) - glm::vec3(0, .02f, 0), glm::vec3(.16f), warn ? 0xff3020 : 0xfff6d0, glm::mat4(1)); } }
   for (const Rocket& r : rockets_) { const glm::vec3 c = relA(r.p), d = glm::normalize(glm::vec3(r.v)); const float yaw = std::atan2(-d.x, -d.z), pit = std::asin(std::clamp(d.y, -1.f, 1.f));
     const glm::mat4 M = glm::translate(glm::mat4(1), c) * glm::rotate(glm::mat4(1), yaw, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), pit, glm::vec3(1, 0, 0));
     cbox(cp, {0, 0, 0}, {.09f, .09f, .5f}, 0x4d5a3c, M); cbox(cp, {0, 0, -.3f}, {.12f, .12f, .14f}, 0x3a3d32, M); cbox(cp, {0, 0, .3f}, {.06f, .06f, .12f}, 0xffb040, M); }
@@ -536,6 +718,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     else text("R تلقيم · N نوع الإطلاق · الزر اليمين تصويب", 12 * K, {x1, y}, IM_COL32(200, 205, 210, 170), 1); }
   // the time and the weather (top right, small)
   if (hudOn && !dead) { const int mins = (int)(tod * 24 * 60); char b[64]; std::snprintf(b, sizeof b, "%02d:%02d", mins / 60, mins % 60); text(std::string(b) + " · " + (snowHere && mixRain > .3f ? "ثلج" : WX[wx].n), 14 * K, {22 * K, 10 * K}, IM_COL32(255, 255, 255, 210)); }
+  drawTrophies(dl, S, K);
   // death
   if (dead) { const float a = std::min(1.f, deadT * 1.5f); dl->AddRectFilled({0, 0}, S, rgba(90, 0, 0, (int)(170 * a)));
     ImFont* df = displayFont(); const std::string t = pge::visualText("مت"); const ImVec2 ts = df->CalcTextSizeA(64 * K, FLT_MAX, 0, t.c_str()); dl->AddText(df, 64 * K, {c.x - ts.x / 2, c.y - 130 * K}, rgba(255, 255, 255, (int)(255 * a)), t.c_str());
@@ -546,16 +729,60 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     if (deadT > .6f && over && ImGui::IsMouseClicked(0)) respawnAsked = true; }
 }
 
+// ---------------------------------------------------------------- trophies on the screen: the card when one is earned, and the list (J)
+void Life::drawTrophies(ImDrawList* dl, const ImVec2& S, float K) {
+  ImFont* bf = bodyFont();
+  auto text = [&](const std::string& s0, float sz, ImVec2 at, ImU32 col, float align = 0) { const std::string s = pge::visualText(s0); const ImVec2 ts = bf->CalcTextSizeA(sz, FLT_MAX, 0, s.c_str()); at.x -= ts.x * align; dl->AddText(bf, sz, at, col, s.c_str()); };
+  auto tierCol = [](char t, int a) { switch (t) { case 'b': return IM_COL32(205, 132, 76, a); case 's': return IM_COL32(176, 186, 197, a); case 'g': return IM_COL32(232, 184, 60, a); default: return IM_COL32(165, 220, 238, a); } };
+  auto cup = [&](ImVec2 c, float r, char t, bool on) { dl->AddCircleFilled(c, r, on ? tierCol(t, 255) : IM_COL32(60, 66, 72, 255)); dl->AddCircle(c, r, IM_COL32(0, 0, 0, 200), 0, 2 * K);
+    const ImU32 k = on ? IM_COL32(30, 24, 14, 255) : IM_COL32(110, 116, 122, 255); dl->AddRectFilled({c.x - r * .42f, c.y - r * .45f}, {c.x + r * .42f, c.y + r * .05f}, k, r * .2f); dl->AddRectFilled({c.x - r * .08f, c.y}, {c.x + r * .08f, c.y + r * .32f}, k); dl->AddRectFilled({c.x - r * .3f, c.y + r * .3f}, {c.x + r * .3f, c.y + r * .45f}, k); };
+  if (!troCards_.empty()) { const TroCard& tc = troCards_.front(); const float a = std::clamp(std::min(tc.t * 4, (4.5f - tc.t) * 3), 0.f, 1.f); const float w = 420 * K, h = 74 * K, x0 = S.x / 2 - w / 2, y0 = 20 * K - (1 - a) * 30 * K;
+    const char tier = tc.i < 0 ? 'p' : TROPHIES[tc.i].tier; dl->AddRectFilled({x0, y0}, {x0 + w, y0 + h}, IM_COL32(14, 18, 24, (int)(235 * a)), 8 * K); dl->AddRect({x0, y0}, {x0 + w, y0 + h}, tierCol(tier, (int)(255 * a)), 8 * K, 0, 2 * K);
+    cup({x0 + w - 40 * K, y0 + h / 2}, 24 * K, tier, true);
+    text(tc.i < 0 ? "التروفي البلاتيني!" : "حصلت على تروفي", 13 * K, {x0 + w - 74 * K, y0 + 10 * K}, IM_COL32(200, 206, 212, (int)(255 * a)), 1);
+    text(tc.i < 0 ? "جمعت كل الـ 100 تروفي" : TROPHIES[tc.i].name, 20 * K, {x0 + w - 74 * K, y0 + 28 * K}, IM_COL32(255, 255, 255, (int)(255 * a)), 1);
+    if (tc.i >= 0) text(TROPHIES[tc.i].how, 12 * K, {x0 + w - 74 * K, y0 + 52 * K}, IM_COL32(190, 196, 202, (int)(230 * a)), 1); }
+  if (!troOpen) return;
+  dl->AddRectFilled({0, 0}, S, IM_COL32(6, 9, 12, 225));
+  int have = 0; for (int i = 0; i < NTROPHIES; i++) if (g_have.count(TROPHIES[i].id)) have++; const bool plat = g_have.count("platinum") > 0;
+  const float pw = std::min(S.x - 60 * K, 1100 * K), x0 = (S.x - pw) / 2, top = 30 * K;
+  text("التروفيات", 34 * K, {x0 + pw, top}, IM_COL32(255, 255, 255, 255), 1);
+  char b[96]; std::snprintf(b, sizeof b, "%d من %d · %d%%", have, NTROPHIES, have * 100 / NTROPHIES); text(b, 16 * K, {x0 + pw, top + 44 * K}, IM_COL32(200, 206, 212, 255), 1);
+  dl->AddRectFilled({x0, top + 70 * K}, {x0 + pw, top + 76 * K}, IM_COL32(40, 46, 52, 255)); dl->AddRectFilled({x0 + pw - pw * have / NTROPHIES, top + 70 * K}, {x0 + pw, top + 76 * K}, IM_COL32(232, 184, 60, 255));
+  cup({x0 + 30 * K, top + 30 * K}, 26 * K, 'p', plat); text(plat ? "البلاتيني: معك" : "البلاتيني: اجمع الـ 100", 14 * K, {x0 + 64 * K, top + 22 * K}, plat ? IM_COL32(165, 220, 238, 255) : IM_COL32(150, 156, 162, 255));
+  text("T أو Esc للرجوع · العجلة للتمرير", 12 * K, {x0, top + 48 * K}, IM_COL32(150, 156, 162, 200));
+  const float listTop = top + 92 * K, rowH = 64 * K, colW = (pw - 16 * K) / 2; const int rows = (NTROPHIES + 1) / 2; const float maxScroll = std::max(0.f, rows * rowH - (S.y - listTop - 20 * K));
+  troScroll = std::clamp(troScroll - ImGui::GetIO().MouseWheel * rowH * 1.5f, 0.f, maxScroll);
+  dl->PushClipRect({0, listTop}, {S.x, S.y - 10 * K}, true);
+  for (int i = 0; i < NTROPHIES; i++) { const TrophyDef& t = TROPHIES[i]; const bool on = g_have.count(t.id) > 0; const int col = i % 2, row = i / 2;
+    const float rx1 = x0 + pw - col * (colW + 16 * K), rx0 = rx1 - colW, ry = listTop + row * rowH - troScroll; if (ry > S.y || ry + rowH < listTop) continue;
+    dl->AddRectFilled({rx0, ry}, {rx1, ry + rowH - 8 * K}, on ? IM_COL32(26, 32, 40, 255) : IM_COL32(18, 22, 28, 255), 6 * K); if (on) dl->AddRect({rx0, ry}, {rx1, ry + rowH - 8 * K}, tierCol(t.tier, 160), 6 * K, 0, 1.5f * K);
+    cup({rx1 - 30 * K, ry + (rowH - 8 * K) / 2}, 20 * K, t.tier, on);
+    text(t.name, 16 * K, {rx1 - 60 * K, ry + 7 * K}, on ? IM_COL32(255, 255, 255, 255) : IM_COL32(190, 196, 202, 255), 1);
+    text(t.how, 12 * K, {rx1 - 60 * K, ry + 29 * K}, IM_COL32(160, 166, 172, 255), 1);
+    if (!on) { const double v = std::min(troValue(t), t.target); const float bw = 120 * K, p = (float)(v / t.target); dl->AddRectFilled({rx0 + 12 * K, ry + 24 * K}, {rx0 + 12 * K + bw, ry + 30 * K}, IM_COL32(40, 46, 52, 255)); dl->AddRectFilled({rx0 + 12 * K + bw * (1 - p), ry + 24 * K}, {rx0 + 12 * K + bw, ry + 30 * K}, tierCol(t.tier, 255));
+      char q[64]; std::snprintf(q, sizeof q, "%.0f / %.0f", std::floor(v), t.target); text(q, 11 * K, {rx0 + 12 * K, ry + 34 * K}, IM_COL32(150, 156, 162, 255)); } }
+  dl->PopClipRect();
+}
+
 // ---------------------------------------------------------------- the save
 void Life::saveTo(std::string& out) const {
   char b[200]; std::snprintf(b, sizeof b, "life t %.5f %d %d %.1f\nlife sv %.2f %.2f %.2f %.2f %d\n", tod, day, wx, wxT, hp, food, water, air, dead ? 1 : 0); out += b;
   for (auto& [m, g] : guns_) { std::snprintf(b, sizeof b, "life gun %d %d %d\n", m, g.mag, g.loaded); out += b; }
+  for (auto& d : doors) { std::snprintf(b, sizeof b, "life door %d %d %d %d %d %d %d\n", d.b.x, d.b.y, d.b.z, d.b.s, d.b.sy, d.b.m, d.b.r); out += b; }
+  for (auto& l : links) { std::snprintf(b, sizeof b, "life link %d %d %d %d %d %d\n", l.a.x, l.a.y, l.a.z, l.b.x, l.b.y, l.b.z); out += b; }
+  for (auto& k : switchesOff) { std::snprintf(b, sizeof b, "life swoff %d %d %d\n", k.x, k.y, k.z); out += b; }
+  for (auto& c : cars) { std::snprintf(b, sizeof b, "life car %d %.3f %.3f %.3f %.4f\n", c.m, c.p.x, c.p.y, c.p.z, c.yaw); out += b; }
   for (auto& m : mobs) if (!MD[m.kind].hostile) { std::snprintf(b, sizeof b, "life mob %d %.3f %.3f %.3f %.2f\n", m.kind, m.p.x, m.p.y, m.p.z, m.hp); out += b; }
 }
 bool Life::loadLine(const std::string& line) {
   if (line.rfind("life ", 0) != 0) return false; std::istringstream l(line.substr(5)); std::string w; l >> w;
   if (w == "t") { l >> tod >> day >> wx >> wxT; tod = std::fmod(std::max(0.0, tod), 1.0); wx = std::clamp(wx, 0, 4); mixCl = WX[wx].cl; mixDark = WX[wx].dark; mixRain = WX[wx].rain; mixFog = WX[wx].fog; }
   else if (w == "sv") { int d = 0; l >> hp >> food >> water >> air >> d; dead = d != 0; if (dead) why = "—"; }
+  else if (w == "door") { Block b{}; if (l >> b.x >> b.y >> b.z >> b.s >> b.sy >> b.m >> b.r) doors.push_back({b}); }
+  else if (w == "link") { Link k; if (l >> k.a.x >> k.a.y >> k.a.z >> k.b.x >> k.b.y >> k.b.z) links.push_back(k); }
+  else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) switchesOff.push_back(k); }
+  else if (w == "car") { Car c; if (l >> c.m >> c.p.x >> c.p.y >> c.p.z >> c.yaw) cars.push_back(c); }
   else if (w == "gun") { int m, mg, ld; if (l >> m >> mg >> ld) guns_[m] = {mg, ld}; }
   else if (w == "mob") { int k; double x, y, z; float h; if (l >> k >> x >> y >> z >> h && k >= 0 && k < MK_N) { Mob m; m.kind = k; m.p = {x, y, z}; m.maxHp = MD[k].hp; m.hp = h; m.tx = x; m.tz = z; m.sayT = 8; mobs.push_back(m); } }
   return true;
