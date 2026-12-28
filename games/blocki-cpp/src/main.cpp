@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
   const std::string worldsDir = prefDir + "worlds/", settingsFile = prefDir + "settings.txt"; { std::error_code ec; std::filesystem::create_directories(worldsDir, ec); }
   // a world saved by 00.00.03 (one world, "world-<seed>.sav") joins the list
   { std::error_code ec; for (auto& e : std::filesystem::directory_iterator(prefDir, ec)) { const std::string n = e.path().filename().string(); if (n.rfind("world-", 0) == 0 && e.path().extension() == ".sav") std::filesystem::rename(e.path(), worldsDir + n, ec); } }
-  trophiesInit(prefDir + "trophies.txt");   // the 100 trophies follow the player across worlds
+  trophiesInit(prefDir + "trophies.txt"); charLoad(prefDir + "character.txt");   // the 100 trophies follow the player across worlds
   gLog = std::fopen((prefDir + "log.txt").c_str(), "wb"); logf("BLOCK I C++ starts (data: %s)", dataDir.c_str());
   Settings set; const bool hadSettings = loadSettings(settingsFile, set);
   if (!presetArg.empty()) set.preset = presetArg == "low" ? 0 : presetArg == "high" ? 2 : 1; if (viewArg) set.viewR = viewArg;
@@ -285,7 +285,7 @@ int main(int argc, char** argv) {
     if (!loaded && play->mode == Mode::Creative) for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
     logf("world starts: %s seed %d genv %d file %s (from save %d, loaded %d)", curInfo.name.c_str(), cfg.seed, cfg.genv, file.c_str(), fromSave, loaded);
     state = ST_LOADING; locked = false; pauseOpen = false; menu.inGame = true; menu.scr = Menu::PAUSE; SDL_SetRelativeMouseMode(SDL_FALSE); saveT = 0; lastSave.clear(); };
-  auto leaveWorld = [&]() { if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(); g_map->stop(); g_map->closeMap(); } g_life.reset(); play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
+  auto leaveWorld = [&]() { menu.inIsland = false; if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(); g_map->stop(); g_map->closeMap(); } g_life.reset(); play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
     if (!menuW) { menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); } W = menuW.get(); menu.inGame = false; menu.go(Menu::MAIN); refreshWorlds(); };
   bool running = true;
   MenuHooks hooks;
@@ -296,7 +296,10 @@ int main(int argc, char** argv) {
   hooks.toggleMode = [&]() { if (!play) return; play->mode = play->mode == Mode::Survival ? Mode::Creative : Mode::Survival; play->releaseBreak();
     if (play->mode == Mode::Survival) { for (int i = 0; i < HOTN; i++) { play->inv.hot[i] = 0; play->inv.hn[i] = 0; } play->inv.bag.clear(); } else for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
     menu.gameMode = play->mode == Mode::Survival ? 's' : 'c'; };
-  hooks.play = [&](const WorldInfo& w) { WorldCfg c = argCfg; c.seed = w.seed; c.genv = w.genv; readCfg(w.file, c); curInfo = w; startWorld(c, w.file, true); };
+  hooks.island = [&](int id) {   // جزر المبدعين: ZOMBIE ROUND (its own flat world; every visit starts at round 1)
+    if (id != 0) return; for (auto& w : menu.worlds) if (w.name == "ZOMBIE ROUND") { hooks.play(w); if (g_life) g_life->zrPending = true; menu.inIsland = true; return; }
+    NewWorld n; n.name = "ZOMBIE ROUND"; n.seedText = "zombie-round"; n.mode = 's'; n.shape = 1; n.size = 0; hooks.create(n); if (g_life) g_life->zrPending = true; menu.inIsland = true; };
+  hooks.play = [&](const WorldInfo& w) { menu.inIsland = w.name == "ZOMBIE ROUND"; WorldCfg c = argCfg; c.seed = w.seed; c.genv = w.genv; readCfg(w.file, c); curInfo = w; startWorld(c, w.file, true); };
   hooks.create = [&](const NewWorld& n) {
     stat("worldsMade"); { int nw = 1; std::error_code ec; for (auto& e2 : std::filesystem::directory_iterator(worldsDir, ec)) if (e2.path().extension() == ".sav") nw++; statMax("worlds", nw); }
     static const int SZ[4] = {1000, 4000, 64000, 22627417}; WorldCfg c = argCfg; c.seed = seedOf(n.seedText); c.biov = 3; c.bscale = 1; c.gox = c.goz = 0;
@@ -371,6 +374,7 @@ int main(int argc, char** argv) {
           default: break; } }
       else if (e.type == SDL_KEYDOWN) { keys[e.key.keysym.scancode] = true;
         if (!e.key.repeat) {
+          if (e.key.keysym.sym == SDLK_F5 && inGame && g_life) { g_life->camView = (g_life->camView + 1) % 3; play->toast = g_life->camView == 0 ? "منظور: من عيونك" : g_life->camView == 1 ? "منظور: من ورا" : "منظور: من قدام"; play->toastT = 1.5; }
           if (e.key.keysym.sym == SDLK_F11) { set.fullscreen = !(SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP); SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); }
           if (inGame && g_map && (e.key.keysym.sym == SDLK_m || e.key.keysym.sym == SDLK_j) && !pauseOpen && !play->station) {   // the map (JourneyMap): the mouse is free while it is open
             if (!g_map->open) { g_map->openMap(mapMe()); locked = false; SDL_SetRelativeMouseMode(SDL_FALSE); } else { g_map->closeMap(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
@@ -454,6 +458,8 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "car")) { Car c; c.m = v > 0 ? (int)v : 39; c.p = glm::dvec3(P.x - std::sin(P.yaw) * 6, 0, P.z - std::cos(P.yaw) * 6); c.p.y = gameW->topSolid((int)std::floor(c.p.x / C), (int)std::floor(c.p.z / C)) * C; c.yaw = P.yaw + 0.6; g_life->cars.push_back(c); }
           else if (!std::strcmp(w2, "enter")) { g_life->drivingCar = (int)g_life->cars.size() - 1; }
           else if (!std::strcmp(w2, "tro")) { g_life->troOpen = !g_life->troOpen; }
+          else if (!std::strcmp(w2, "zr")) g_life->zrStart();
+          else if (!std::strcmp(w2, "cam")) g_life->camView = (int)v;
           else if (!std::strcmp(w2, "stat")) stat("plc", v);
           continue; }   // tests / store pictures: no hand row, no minimap
         if (!std::strcmp(op, "move")) { double dx = 0, dy = 0, dz = 0; std::sscanf(arg.c_str(), "%lf %lf %lf", &dx, &dy, &dz); P.x += dx; P.y += dy; P.z += dz; P.smoothY = P.y; continue; }   // tests: move by
@@ -580,6 +586,10 @@ int main(int argc, char** argv) {
       double gy = 20; if (menuW && menuW->chunkAt((int)std::floor(mx / C), (int)std::floor(mz / C))) gy = menuW->topSolid((int)std::floor(mx / C), (int)std::floor(mz / C)) * C;
       static double smoothGy = -1; if (smoothGy < 0) smoothGy = gy; smoothGy += (gy - smoothGy) * std::min(1.0, dt * 0.8);
       eyeW = glm::dvec3(mx, smoothGy + 3.2, mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw))); }
+    if (state == ST_GAME && g_life && g_life->camView != 0 && !map3d && !(g_map && g_map->open)) {   // third person: the camera steps back (or in front) until a wall
+      const glm::dvec3 dir = glm::dvec3(g_life->camView == 1 ? -fwd : fwd); const double want = g_life->driving() ? 7.0 : 4.0; double d = 0;
+      while (d < want) { const glm::dvec3 q = eyeW + dir * (d + .25); if (gameW && gameW->solidCell((int)std::floor(q.x / C), (int)std::floor(q.y / C), (int)std::floor(q.z / C))) break; d += .1; }
+      eyeW += dir * std::max(0.0, d - .15); if (g_life->camView == 2) fwd = -fwd; }
     // the render anchor follows the eye in 256 m steps (moved once it is 1 km away): what is drawn stays near 0, exact in floats anywhere in the world
     if (std::fabs(eyeW.x - g_anchor.x) > 1024 || std::fabs(eyeW.z - g_anchor.z) > 1024) g_anchor = glm::dvec3(std::round(eyeW.x / 256) * 256, 0, std::round(eyeW.z / 256) * 256);
     eye = glm::vec3(eyeW - g_anchor);

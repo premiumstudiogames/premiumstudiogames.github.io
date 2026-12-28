@@ -82,6 +82,21 @@ static double troValue(const TrophyDef& t) {
   return statOf(t.stat);
 }
 
+// ---------------------------------------------------------------- the player's look
+namespace { CharLook g_look; std::string g_lookFile; }
+CharLook& charLook() { return g_look; }
+void charLoad(const std::string& f) { g_lookFile = f; if (FILE* fp = std::fopen(f.c_str(), "rb")) { unsigned a[6]; if (std::fscanf(fp, "%x %x %x %x %x %x", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6) g_look = {a[0], a[1], a[2], a[3], a[4], a[5]}; std::fclose(fp); } }
+void charSave() { if (g_lookFile.empty()) return; if (FILE* fp = std::fopen(g_lookFile.c_str(), "wb")) { std::fprintf(fp, "%06x %06x %06x %06x %06x %06x\n", g_look.skin, g_look.hair, g_look.shirt, g_look.pants, g_look.shoes, g_look.eyes); std::fclose(fp); } }
+void drawCharPreview(ImDrawList* dl, float cx, float top, float h) {   // front view, in proportion to the 1.8 m body
+  const float k = h / 1.8f; auto col = [](uint32_t c) { return IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255); };
+  auto R = [&](float x0, float y0, float x1, float y1, uint32_t c) { dl->AddRectFilled({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, col(c)); dl->AddRect({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, IM_COL32(0, 0, 0, 90)); };
+  const CharLook& L = g_look;
+  R(-.25f, .0f, -.02f, .08f, L.shoes); R(.02f, .0f, .25f, .08f, L.shoes); R(-.24f, .08f, -.02f, .84f, L.pants); R(.02f, .08f, .24f, .84f, L.pants);
+  R(-.26f, .84f, .26f, 1.4f, L.shirt); R(-.42f, .86f, -.27f, 1.38f, L.shirt); R(.27f, .86f, .42f, 1.38f, L.shirt); R(-.42f, .74f, -.27f, .9f, L.skin); R(.27f, .74f, .42f, .9f, L.skin);
+  R(-.19f, 1.42f, .19f, 1.8f, L.skin); R(-.2f, 1.7f, .2f, 1.82f, L.hair); R(-.2f, 1.5f, -.17f, 1.72f, L.hair); R(.17f, 1.5f, .2f, 1.72f, L.hair);
+  R(-.12f, 1.6f, -.05f, 1.65f, L.eyes); R(.05f, 1.6f, .12f, 1.65f, L.eyes); R(-.06f, 1.5f, .06f, 1.52f, 0x7a4a3a);
+}
+
 int foodOf(int m) {
   switch (m) { case 63: return 22; case 64: return 8; case 65: return 40; case 125: return 30; case 129: return 10; case 130: return 45; case 131: return 8; case 132: return 32; case 135: return 6;
     case 445: return 12; case 446: return 6; case 447: return 30; case 448: return 8; case 449: return 45; case 450: return 6; case 451: return 30; case 452: return 6; case 453: return 35;
@@ -156,7 +171,7 @@ void Life::land(float vy) {
   if (vy < -7) sound("land", &io_.pos, std::min(1.f, -vy / 20));
   if (vy < -14.5f && !io_.inWater) hurt((-vy - 14.5f) * 6.5f, "السقوط");
 }
-void Life::respawned() { hp = 100; food = water = 100; air = 10; dead = false; why.clear(); hurtFlash = 0; respawnAsked = false; reload_ = 0; }
+void Life::respawned() { hp = 100; food = water = 100; air = 10; dead = false; why.clear(); hurtFlash = 0; respawnAsked = false; reload_ = 0; if (zr) zrStart(); }
 
 // ---------------------------------------------------------------- the sky for this moment
 Life::Sky Life::sky(bool cloudsOn) const {
@@ -199,6 +214,7 @@ float Life::roofAt(double x, double z) {   // the top of what's built or grown o
 // ---------------------------------------------------------------- the frame
 void Life::tick(double dt, LifeIO& io, bool survival) {
   const bool wasGround = io_.ground; const double prevVy = io_.vel.y; io_ = io;
+  if (zrPending) { zrPending = false; zrStart(); }
   tod += dt / DAY_LEN; if (tod >= 1) { tod -= 1; day++; }
   roofT_ += dt; weatherTick(dt, io);
   if (au_) au_->update(relA(io.eye), io.fwd, nullptr);
@@ -214,6 +230,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   } else if (!survival) { hp = 100; food = water = 100; air = 10; dead = false; }
   if (!wasGround && io.ground && !io.fly && !survival && prevVy < -7) sound("land", &io.pos, .6f);
   if (io.inWater && !wasWater_ && prevVy < -3) sound("splash", &io.pos, std::min(1.f, (float)-prevVy / 10)); wasWater_ = io.inWater;
+  walkPh_ += (float)(io.ground && io.moving ? std::hypot(io.vel.x, io.vel.z) * dt * 2.2 : 0); if (!io.moving) walkPh_ *= (float)std::pow(.02, dt);
   // footsteps
   if (io.ground && !io.fly && io.moving) { stepD_ += std::hypot(io.vel.x, io.vel.z) * dt; if (stepD_ > (io.sprint ? .75 : .6)) { stepD_ = 0;
       const Block* b = W.blockAt((int)std::floor(io.pos.x / C), (int)std::floor((io.pos.y - .05) / C), (int)std::floor(io.pos.z / C)); if (b) step(b->m, io.pos); } }
@@ -263,7 +280,8 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   shake_ = std::max(0.f, shake_ - (float)dt);
   // the creatures: they come by themselves around the player (animals on grass; at night, or always in survival's dark, the hostile ones)
   spawnT_ -= dt;
-  if (spawnT_ <= 0) { spawnT_ = 1;
+  if (zr) zrTick(dt, io);
+  else if (spawnT_ <= 0) { spawnT_ = 1;
     int passive = 0, hostile = 0; for (auto& m : mobs) (MD[m.kind].hostile ? hostile : passive)++;
     std::uniform_real_distribution<double> R(0, 1); const double a = R(rng_) * 2 * PI, r = 24 + R(rng_) * 40; const double x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r;
     const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C);
@@ -277,7 +295,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
           else if (rr < (night ? .62 : .06)) spawn(R(rng_) < .8 ? MK_MERC : MK_HEAVY, glm::dvec3(x, gy, z)); } } } }
   for (auto& m : mobs) if (W.chunkAt((int)std::floor(m.p.x / C), (int)std::floor(m.p.z / C))) mobTick(m, dt, io, survival);   // a creature whose ground isn't loaded waits
   for (size_t i = 0; i < mobs.size();) { Mob& m = mobs[i]; const double d = std::hypot(m.p.x - io.pos.x, m.p.z - io.pos.z);
-    if (m.hp <= 0 || d > 140 || (MD[m.kind].hostile && !survival && d > 60)) mobs.erase(mobs.begin() + i); else i++; }
+    if (m.hp <= 0 || (!zr && (d > 140 || (MD[m.kind].hostile && !survival && d > 60)))) mobs.erase(mobs.begin() + i); else i++; }
   // drops, if the gun or a hit moved the player
   io_ = io;
 }
@@ -308,7 +326,7 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
   const glm::dvec3 me = io.pos; const double dx = me.x - m.p.x, dz = me.z - m.p.z, dist = std::hypot(dx, dz), dy = me.y - m.p.y;
   double spd = D.spd, want = m.yaw; bool walk = false;
   const bool armed = m.kind == MK_MERC || m.kind == MK_HEAVY;
-  if (D.hostile && survival && !dead && dist < D.see) {
+  if (D.hostile && survival && !dead && (dist < D.see || zr)) {
     m.st = 3; want = std::atan2(-dx, -dz);
     if (armed) {   // keep a fighting distance, shoot in bursts when it sees you
       const glm::dvec3 eye = m.p + glm::dvec3(0, D.h * .85, 0), tgt = io.eye - glm::dvec3(0, .3, 0); const glm::dvec3 dd = tgt - eye; const double L = glm::length(dd);
@@ -429,9 +447,31 @@ void Life::powerTick() {
   for (size_t i = 0; i < n.size(); i++) { grp[find((int)i)]++; if (on[i] && (n[i].m == 665 || n[i].m == 667 || n[i].m == 668)) lit_.push_back({glm::dvec3((n[i].k.x + n[i].s * .5) * C, (n[i].k.y + n[i].sy * .5) * C, (n[i].k.z + n[i].s * .5) * C), n[i].m}); }
   int big = 0; for (auto& [r, c] : grp) big = std::max(big, c); statMax("links", big - 1);
 }
+// ---------------------------------------------------------------- ZOMBIE ROUND
+void Life::zrStart() {
+  zr = true; zrRound = 0; zrLeft = 0; zrScore = 0; zrKills = 0; zrBreak = 4; mobs.clear(); rockets_.clear(); tod = .93; wx = 4; wxT = 1e9; stat("islands");
+  hp = food = water = 100; air = 10; dead = false;
+  const int gun = weaponIndex(477) >= 0 ? 477 : WEAPONS[0].m; const WeaponDef& w = WEAPONS[weaponIndex(gun)];   // a pistol to start with (Glock 17), like Black Ops
+  if (P.inv.count(gun) == 0) P.give(gun, 1); if (w.nAmmo) P.give(w.ammo[0], 80); guns_[gun].mag = w.mag;
+  P.say("ZOMBIE ROUND: صمد أطول ما تقدر");
+}
+void Life::zrTick(double dt, const LifeIO& io) {
+  tod = .93; int alive = 0; for (auto& m : mobs) if (MD[m.kind].hostile && m.hp > 0) alive++;
+  std::uniform_real_distribution<double> R(0, 1);
+  if (zrBreak > 0) { zrBreak -= (float)dt; if (zrBreak <= 0) { zrRound++; zrLeft = 6 + zrRound * 3; hp = std::min(100.f, hp + 40); food = water = 100; sound("thunder", nullptr, .6f, 1.4f);
+      static const int REW[5][2] = {{3, 466}, {5, 463}, {8, 468}, {12, 555}, {16, 93}};   // MP5, Remington 870, AK-47, M249, RPG-7   // every 4 rounds a better weapon (the arsenal's ids), with ammo
+      for (auto& r : REW) if (zrRound == r[0] && weaponIndex(r[1]) >= 0) { const WeaponDef& w = WEAPONS[weaponIndex(r[1])]; P.give(r[1], 1); if (w.nAmmo) P.give(w.ammo[0], w.launcher ? 6 : w.mag * 4); P.say(std::string("سلاح جديد: ") + w.name); } }
+    return; }
+  if (zrLeft > 0 && alive < 12 && spawnT_ <= 0) { spawnT_ = std::max(.35, 1.6 - zrRound * .08);
+    const double a = R(rng_) * 2 * PI, r = 18 + R(rng_) * 12; const double x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r; const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C);
+    if (W.chunkAt(gx, gz)) { const double q = R(rng_); const int k = zrRound >= 5 && q < .1 ? MK_BRUTE : zrRound >= 4 && q < .2 ? MK_BOOMER : zrRound >= 3 && q < .45 ? MK_RUNNER : zrRound >= 2 && q < .55 ? MK_CRAWLER : MK_WALKER;
+      spawn(k, glm::dvec3(x, W.topSolid(gx, gz) * C, z)); Mob& m = mobs.back(); m.hp = m.maxHp = MD[k].hp * (1 + .12f * (zrRound - 1)); zrLeft--; } }
+  else if (zrLeft == 0 && alive == 0) { zrBreak = 10; statMax("zrBest", zrRound); P.say("خلصت الجولة " + std::to_string(zrRound)); }
+}
 void Life::kill(Mob& m) {
   std::uniform_real_distribution<double> R(0, 1); const glm::dvec3 p = m.p + glm::dvec3(0, .4, 0); m.hp = 0;
   { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy"}; stat(KS[m.kind]); }
+  if (zr && MD[m.kind].hostile) { zrScore += m.kind == MK_BRUTE ? 300 : 100; zrKills++; }
   switch (m.kind) { case MK_SHEEP: P.dropAt(64, 1 + (int)(R(rng_) * 2), p); P.dropAt(69, 1, p); break; case MK_COW: P.dropAt(129, 1 + (int)(R(rng_) * 3), p); P.dropAt(133, (int)(R(rng_) * 3), p); break;
     case MK_CHICKEN: P.dropAt(131, 1, p); P.dropAt(134, (int)(R(rng_) * 3), p); break; case MK_MERC: P.dropAt(468, R(rng_) < .25 ? 1 : 0, p); P.dropAt(473, 10 + (int)(R(rng_) * 30), p); break;
     case MK_HEAVY: P.dropAt(555, R(rng_) < .3 ? 1 : 0, p); P.dropAt(469, 30 + (int)(R(rng_) * 60), p); P.dropAt(138, 1, p); break;
@@ -584,8 +624,28 @@ float Life::fovMul() const { const WeaponDef* wd = weapon(); if (!wd) return 1; 
 bool Life::scoped() const { const WeaponDef* wd = weapon(); return wd && wd->scope && ads_ > .85f; }
 
 // ---------------------------------------------------------------- drawing in the world
+// the player's body (seen in third person): knees and elbows bend, the head follows the look, the weapon in both hands
+void Life::drawPlayer(CpuPart& cp) {
+  const CharLook& L = g_look; const glm::vec3 base = relA(io_.pos); const float sw = std::sin(walkPh_) * .55f, hurtK = hurtFlash > .3f ? .6f : 0.f, crouch = io_.sneak ? .14f : 0.f;
+  const glm::mat4 M = glm::translate(glm::mat4(1), base) * glm::rotate(glm::mat4(1), (float)io_.yaw, glm::vec3(0, 1, 0));
+  auto B = [&](glm::vec3 c, glm::vec3 sz, uint32_t col, const glm::mat4& Lm = glm::mat4(1)) { cbox(cp, c, sz, col, M * Lm, hurtK); };
+  auto rotX = [](glm::vec3 pv, float a) { return glm::translate(glm::mat4(1), pv) * glm::rotate(glm::mat4(1), a, glm::vec3(1, 0, 0)) * glm::translate(glm::mat4(1), -pv); };
+  for (int i = 0; i < 2; i++) { const float X = i ? .12f : -.12f, a = (i ? sw : -sw), knee = std::max(0.f, (i ? -1.f : 1.f) * std::sin(walkPh_)) * .9f + crouch * 3;   // legs: hip, then the knee
+    const glm::mat4 hip = rotX({X, .84f - crouch, 0}, a - crouch * 2), kn = hip * rotX({X, .46f - crouch, 0}, knee);
+    B({X, .66f - crouch, 0}, {.2f, .38f, .22f}, L.pants, hip); B({X, .27f - crouch, 0}, {.19f, .38f, .2f}, L.pants, kn); B({X, .05f - crouch, -.03f}, {.21f, .1f, .28f}, L.shoes, kn); }
+  const float ty = .84f - crouch; B({0, ty + .28f, 0}, {.5f, .56f, .26f}, L.shirt);
+  const WeaponDef* wd = weapon(); const float pit = (float)io_.pitch;
+  for (int i = 0; i < 2; i++) { const float X = i ? .34f : -.34f; const float a = wd ? -1.35f - pit : (i ? -sw : sw) * .8f, el = wd ? (i ? -.5f : -.2f) : -.25f - std::fabs(sw) * .3f;   // arms: shoulder, then the elbow
+    const glm::mat4 sh = rotX({X, ty + .52f, 0}, a), elb = sh * rotX({X, ty + .26f, 0}, el);
+    B({X, ty + .39f, 0}, {.16f, .28f, .17f}, L.shirt, sh); B({X, ty + .13f, 0}, {.15f, .28f, .16f}, L.skin, elb); }
+  if (wd) { const glm::mat4 g = rotX({0, ty + .5f, 0}, -pit); B({.05f, ty + .48f, -.55f}, {.08f, .12f, .7f}, 0x1c1c1c, g); B({.05f, ty + .38f, -.45f}, {.06f, .18f, .08f}, 0x1c1c1c, g); }
+  const glm::mat4 hd = rotX({0, ty + .58f, 0}, -pit * .8f);
+  B({0, ty + .77f, 0}, {.38f, .38f, .38f}, L.skin, hd); B({0, ty + .97f, .02f}, {.4f, .06f, .4f}, L.hair, hd); B({0, ty + .82f, .19f}, {.4f, .3f, .04f}, L.hair, hd);
+  B({-.085f, ty + .8f, -.192f}, {.07f, .05f, .01f}, L.eyes, hd); B({.085f, ty + .8f, -.192f}, {.07f, .05f, .01f}, L.eyes, hd); B({0, ty + .68f, -.192f}, {.1f, .025f, .01f}, 0x7a4a3a, hd);
+}
 void Life::draw(pge::Frame& f) {
   CpuPart cp;
+  if (camView != 0 && !driving() && !dead) drawPlayer(cp);
   for (const Mob& m : mobs) {
     const glm::vec3 base = relA(m.p); const float sw = std::sin(m.ph) * .6f, hurtK = m.hurtT > 0 ? 1.f : 0.f, s = m.kind == MK_BRUTE ? 1.28f : m.kind == MK_HEAVY ? 1.25f : 1.f;
     glm::mat4 M = glm::translate(glm::mat4(1), base) * glm::rotate(glm::mat4(1), (float)m.yaw, glm::vec3(0, 1, 0)) * glm::scale(glm::mat4(1), glm::vec3(s));
@@ -717,15 +777,24 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     if (reload_ > 0) { const float w = 160 * K, p = 1 - reload_ / std::max(.01f, wd->reload); dl->AddRectFilled({x1 - w, y}, {x1, y + 6 * K}, IM_COL32(0, 0, 0, 150)); dl->AddRectFilled({x1 - w, y}, {x1 - w + w * p, y + 6 * K}, IM_COL32(255, 210, 80, 255)); text("تلقيم…", 13 * K, {x1, y + 9 * K}, IM_COL32(255, 220, 120, 230), 1); }
     else text("R تلقيم · N نوع الإطلاق · الزر اليمين تصويب", 12 * K, {x1, y}, IM_COL32(200, 205, 210, 170), 1); }
   // the time and the weather (top right, small)
-  if (hudOn && !dead) { const int mins = (int)(tod * 24 * 60); char b[64]; std::snprintf(b, sizeof b, "%02d:%02d", mins / 60, mins % 60); text(std::string(b) + " · " + (snowHere && mixRain > .3f ? "ثلج" : WX[wx].n), 14 * K, {22 * K, 10 * K}, IM_COL32(255, 255, 255, 210)); }
+  if (hudOn && zr) {   // the round: tally marks for 1-5, then red brush numerals (the approved style); points and what's left
+    const float x0 = 26 * K, y0 = (P.mode == Mode::Survival && !dead ? 112 : 20) * K;   // under the bars
+    if (zrRound <= 5) { for (int i = 0; i < std::min(zrRound, 4); i++) dl->AddLine({x0 + i * 16 * K, y0}, {x0 + i * 16 * K + 3 * K, y0 + 52 * K}, IM_COL32(200, 20, 20, 255), 7 * K);
+      if (zrRound == 5) dl->AddLine({x0 - 8 * K, y0 + 40 * K}, {x0 + 58 * K, y0 + 10 * K}, IM_COL32(200, 20, 20, 255), 7 * K); }
+    else { ImFont* df = displayFont(); const std::string t = std::to_string(zrRound); dl->AddText(df, 66 * K, {x0 + 3 * K, y0 - 6 * K}, IM_COL32(0, 0, 0, 200), t.c_str()); dl->AddText(df, 66 * K, {x0, y0 - 9 * K}, IM_COL32(200, 20, 20, 255), t.c_str()); }
+    char b[96]; std::snprintf(b, sizeof b, "النقاط %d · القتلى %d", zrScore, zrKills); text(b, 16 * K, {x0, y0 + 64 * K}, IM_COL32(255, 255, 255, 230));
+    if (zrBreak > 0 && zrRound > 0) text("استعد… الجولة " + std::to_string(zrRound + 1), 15 * K, {x0, y0 + 86 * K}, IM_COL32(255, 210, 90, 230));
+    else if (zrBreak > 0) text("الجولة الأولى تبدأ…", 15 * K, {x0, y0 + 86 * K}, IM_COL32(255, 210, 90, 230)); }
+  else if (hudOn && !dead) { const int mins = (int)(tod * 24 * 60); char b[64]; std::snprintf(b, sizeof b, "%02d:%02d", mins / 60, mins % 60); text(std::string(b) + " · " + (snowHere && mixRain > .3f ? "ثلج" : WX[wx].n), 14 * K, {22 * K, 10 * K}, IM_COL32(255, 255, 255, 210)); }
   drawTrophies(dl, S, K);
   // death
   if (dead) { const float a = std::min(1.f, deadT * 1.5f); dl->AddRectFilled({0, 0}, S, rgba(90, 0, 0, (int)(170 * a)));
     ImFont* df = displayFont(); const std::string t = pge::visualText("مت"); const ImVec2 ts = df->CalcTextSizeA(64 * K, FLT_MAX, 0, t.c_str()); dl->AddText(df, 64 * K, {c.x - ts.x / 2, c.y - 130 * K}, rgba(255, 255, 255, (int)(255 * a)), t.c_str());
     text("السبب: " + why, 20 * K, {c.x, c.y - 40 * K}, rgba(255, 220, 220, (int)(255 * a)), .5f);
+    if (zr) text("وصلت للجولة " + std::to_string(zrRound) + " · النقاط " + std::to_string(zrScore), 18 * K, {c.x, c.y - 14 * K}, rgba(255, 210, 90, (int)(255 * a)), .5f);
     const ImVec2 b0(c.x - 150 * K, c.y + 10 * K), b1(c.x + 150 * K, c.y + 58 * K); const ImVec2 mp = ImGui::GetIO().MousePos; const bool over = mp.x >= b0.x && mp.x <= b1.x && mp.y >= b0.y && mp.y <= b1.y;
     dl->AddRectFilled(b0, b1, over ? IM_COL32(150, 150, 150, 255) : IM_COL32(110, 110, 110, 255)); dl->AddRect(b0, b1, IM_COL32(0, 0, 0, 255), 0, 0, 2 * K);
-    text("ارجع للحياة", 18 * K, {c.x, c.y + 22 * K}, IM_COL32(255, 255, 255, 255), .5f);
+    text(zr ? "العب من جديد" : "ارجع للحياة", 18 * K, {c.x, c.y + 22 * K}, IM_COL32(255, 255, 255, 255), .5f);
     if (deadT > .6f && over && ImGui::IsMouseClicked(0)) respawnAsked = true; }
 }
 
@@ -742,7 +811,14 @@ void Life::drawTrophies(ImDrawList* dl, const ImVec2& S, float K) {
     text(tc.i < 0 ? "التروفي البلاتيني!" : "حصلت على تروفي", 13 * K, {x0 + w - 74 * K, y0 + 10 * K}, IM_COL32(200, 206, 212, (int)(255 * a)), 1);
     text(tc.i < 0 ? "جمعت كل الـ 100 تروفي" : TROPHIES[tc.i].name, 20 * K, {x0 + w - 74 * K, y0 + 28 * K}, IM_COL32(255, 255, 255, (int)(255 * a)), 1);
     if (tc.i >= 0) text(TROPHIES[tc.i].how, 12 * K, {x0 + w - 74 * K, y0 + 52 * K}, IM_COL32(190, 196, 202, (int)(230 * a)), 1); }
-  if (!troOpen) return;
+  if (troOpen) drawTrophyList(dl, S, K, troScroll);
+}
+void drawTrophyList(ImDrawList* dl, const ImVec2& S, float K, float& troScroll) {
+  ImFont* bf = bodyFont();
+  auto text = [&](const std::string& s0, float sz, ImVec2 at, ImU32 col, float align = 0) { const std::string s = pge::visualText(s0); const ImVec2 ts = bf->CalcTextSizeA(sz, FLT_MAX, 0, s.c_str()); at.x -= ts.x * align; dl->AddText(bf, sz, at, col, s.c_str()); };
+  auto tierCol = [](char t, int a) { switch (t) { case 'b': return IM_COL32(205, 132, 76, a); case 's': return IM_COL32(176, 186, 197, a); case 'g': return IM_COL32(232, 184, 60, a); default: return IM_COL32(165, 220, 238, a); } };
+  auto cup = [&](ImVec2 c, float r, char t, bool on) { dl->AddCircleFilled(c, r, on ? tierCol(t, 255) : IM_COL32(60, 66, 72, 255)); dl->AddCircle(c, r, IM_COL32(0, 0, 0, 200), 0, 2 * K);
+    const ImU32 k = on ? IM_COL32(30, 24, 14, 255) : IM_COL32(110, 116, 122, 255); dl->AddRectFilled({c.x - r * .42f, c.y - r * .45f}, {c.x + r * .42f, c.y + r * .05f}, k, r * .2f); dl->AddRectFilled({c.x - r * .08f, c.y}, {c.x + r * .08f, c.y + r * .32f}, k); dl->AddRectFilled({c.x - r * .3f, c.y + r * .3f}, {c.x + r * .3f, c.y + r * .45f}, k); };
   dl->AddRectFilled({0, 0}, S, IM_COL32(6, 9, 12, 225));
   int have = 0; for (int i = 0; i < NTROPHIES; i++) if (g_have.count(TROPHIES[i].id)) have++; const bool plat = g_have.count("platinum") > 0;
   const float pw = std::min(S.x - 60 * K, 1100 * K), x0 = (S.x - pw) / 2, top = 30 * K;
@@ -750,7 +826,7 @@ void Life::drawTrophies(ImDrawList* dl, const ImVec2& S, float K) {
   char b[96]; std::snprintf(b, sizeof b, "%d من %d · %d%%", have, NTROPHIES, have * 100 / NTROPHIES); text(b, 16 * K, {x0 + pw, top + 44 * K}, IM_COL32(200, 206, 212, 255), 1);
   dl->AddRectFilled({x0, top + 70 * K}, {x0 + pw, top + 76 * K}, IM_COL32(40, 46, 52, 255)); dl->AddRectFilled({x0 + pw - pw * have / NTROPHIES, top + 70 * K}, {x0 + pw, top + 76 * K}, IM_COL32(232, 184, 60, 255));
   cup({x0 + 30 * K, top + 30 * K}, 26 * K, 'p', plat); text(plat ? "البلاتيني: معك" : "البلاتيني: اجمع الـ 100", 14 * K, {x0 + 64 * K, top + 22 * K}, plat ? IM_COL32(165, 220, 238, 255) : IM_COL32(150, 156, 162, 255));
-  text("T أو Esc للرجوع · العجلة للتمرير", 12 * K, {x0, top + 48 * K}, IM_COL32(150, 156, 162, 200));
+  text("Esc للرجوع · العجلة للتمرير", 12 * K, {x0, top + 48 * K}, IM_COL32(150, 156, 162, 200));
   const float listTop = top + 92 * K, rowH = 64 * K, colW = (pw - 16 * K) / 2; const int rows = (NTROPHIES + 1) / 2; const float maxScroll = std::max(0.f, rows * rowH - (S.y - listTop - 20 * K));
   troScroll = std::clamp(troScroll - ImGui::GetIO().MouseWheel * rowH * 1.5f, 0.f, maxScroll);
   dl->PushClipRect({0, listTop}, {S.x, S.y - 10 * K}, true);
@@ -769,6 +845,7 @@ void Life::drawTrophies(ImDrawList* dl, const ImVec2& S, float K) {
 void Life::saveTo(std::string& out) const {
   char b[200]; std::snprintf(b, sizeof b, "life t %.5f %d %d %.1f\nlife sv %.2f %.2f %.2f %.2f %d\n", tod, day, wx, wxT, hp, food, water, air, dead ? 1 : 0); out += b;
   for (auto& [m, g] : guns_) { std::snprintf(b, sizeof b, "life gun %d %d %d\n", m, g.mag, g.loaded); out += b; }
+  if (zr) out += "life zr\n";   // an island world: each visit starts from round 1
   for (auto& d : doors) { std::snprintf(b, sizeof b, "life door %d %d %d %d %d %d %d\n", d.b.x, d.b.y, d.b.z, d.b.s, d.b.sy, d.b.m, d.b.r); out += b; }
   for (auto& l : links) { std::snprintf(b, sizeof b, "life link %d %d %d %d %d %d\n", l.a.x, l.a.y, l.a.z, l.b.x, l.b.y, l.b.z); out += b; }
   for (auto& k : switchesOff) { std::snprintf(b, sizeof b, "life swoff %d %d %d\n", k.x, k.y, k.z); out += b; }
@@ -779,6 +856,7 @@ bool Life::loadLine(const std::string& line) {
   if (line.rfind("life ", 0) != 0) return false; std::istringstream l(line.substr(5)); std::string w; l >> w;
   if (w == "t") { l >> tod >> day >> wx >> wxT; tod = std::fmod(std::max(0.0, tod), 1.0); wx = std::clamp(wx, 0, 4); mixCl = WX[wx].cl; mixDark = WX[wx].dark; mixRain = WX[wx].rain; mixFog = WX[wx].fog; }
   else if (w == "sv") { int d = 0; l >> hp >> food >> water >> air >> d; dead = d != 0; if (dead) why = "—"; }
+  else if (w == "zr") zrPending = true;
   else if (w == "door") { Block b{}; if (l >> b.x >> b.y >> b.z >> b.s >> b.sy >> b.m >> b.r) doors.push_back({b}); }
   else if (w == "link") { Link k; if (l >> k.a.x >> k.a.y >> k.a.z >> k.b.x >> k.b.y >> k.b.z) links.push_back(k); }
   else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) switchesOff.push_back(k); }

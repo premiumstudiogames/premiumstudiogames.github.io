@@ -36,6 +36,13 @@ void trophiesInit(const std::string& file);
 void stat(const std::string& k, double add = 1);
 void statMax(const std::string& k, double v);
 void trophiesSave();
+void drawTrophyList(ImDrawList* dl, const ImVec2& S, float K, float& scroll);   // the trophy screen (in the game: T; the main menu: التروفيات)
+// the player's look (شخصيتي): chosen in the main menu, worn in the game (third person: F5), kept in character.txt
+struct CharLook { uint32_t skin = 0xc89a72, hair = 0x2b1d14, shirt = 0x2e6fb0, pants = 0x2f3a4a, shoes = 0x1e1e1e, eyes = 0x2a5a8a; };
+CharLook& charLook();
+void charLoad(const std::string& file);
+void charSave();
+void drawCharPreview(ImDrawList* dl, float cx, float top, float h);   // the figure, from the front (the menu)
 
 struct Car {                    // a ready-made vehicle (the roadster «سهم», RAPTOR): placed from its item, driven from the seat
   int m = 39; glm::dvec3 p{0}; double yaw = 0, sp = 0, vy = 0, steer = 0, wheel = 0; bool ground = false; float hp = 40, hurtT = 0;
@@ -108,6 +115,10 @@ class Life {
   struct Link { glm::ivec3 a, b; };
   std::vector<Link> links;
   std::vector<glm::ivec3> switchesOff;
+  int camView = 0;                          // 0 first person · 1 behind · 2 in front (F5); the body is drawn in 1 and 2
+  // ZOMBIE ROUND (an island, like Black Ops' zombies): rounds that grow, points for each zombie, a new weapon every few rounds
+  bool zr = false; int zrRound = 0, zrLeft = 0, zrScore = 0, zrKills = 0; float zrBreak = 0;
+  void zrStart(); bool zrPending = false;   // main.cpp: start it once the world is there
   bool troOpen = false; float troScroll = 0;   // the trophy screen (T)
   std::string held;                         // the weapon in hand (its name), for the hud
 
@@ -150,6 +161,9 @@ class Life {
   void weatherTick(double dt, const LifeIO& io);
   void carTick(Car& c, double dt, bool mine);
   void powerTick();
+  void drawPlayer(CpuPart& cp);
+  void zrTick(double dt, const LifeIO& io);
+  float walkPh_ = 0;
   struct Lamp { glm::dvec3 p; int m; };
   std::vector<Lamp> lit_; double powerT_ = 0; bool wirePend_ = false; glm::ivec3 wireA_{0};
   int hitDoor(const glm::dvec3& o, const glm::dvec3& d, double maxD) const;

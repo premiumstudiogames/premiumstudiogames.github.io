@@ -1,5 +1,6 @@
 // BLOCK I (C++): the menus. See menu.h.
 #include "menu.h"
+#include "life.h"
 
 #include <SDL.h>
 
@@ -177,8 +178,8 @@ void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (button(dl, {L, 263 * u}, {R, 311 * u}, "اللعب", GREEN, true, 1)) go(WORLDS);
   const char* rightCol[4] = {"السيرفرات", "شخصيتي", "الإعدادات", "أفضل اللاعبين"}, *leftCol[4] = {"اللعب عبر الشبكة", "ماركت بلايس", "التروفيات", "جزر المبدعين"};
   for (int i = 0; i < 4; i++) { const float y = (321 + i * 60) * u;
-    const bool isSet = i == 2; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet, isSet ? 4 : 2) && isSet) go(SET);
-    button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, false, 2); }
+    const bool isSet = i == 2, isChar = i == 1; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet || isChar, isSet ? 4 : 2)) { if (isSet) go(SET); else if (isChar) go(CHR); }
+    const bool isTro = i == 2, isIsl = i == 3; if (button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, isTro || isIsl, 2)) { if (isTro) { troScroll_ = 0; go(TRO); } else if (isIsl) go(ISL); } }
   if (button(dl, {L, 567 * u}, {R, 615 * u}, "الكريدت")) go(CRED);
   if (button(dl, {L, 625 * u}, {R, 672 * u}, "مغادرة اللعبة", RED, true, 3) && h.quit) h.quit();
   label(dl, {disp.x - 12 * u, disp.y - 26 * u}, "BLOCK I C++ · Premium Engine", 12.5f, 1, rgb(255, 255, 255, 200));
@@ -190,7 +191,8 @@ void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float w = 400 * u_, x0 = disp.x / 2 - w / 2; float y = 220 * u_; const float bh = 48 * u_, g = 10 * u_;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "استئناف", GREEN) && h.resume) h.resume(); y += bh + g;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "الإعدادات")) go(SET); y += bh + g;
-  if (button(dl, {x0, y}, {x0 + w, y + bh}, std::string("وضع اللعب: ") + (gameMode == 's' ? "النجاة" : "الإبداع")) && h.toggleMode) h.toggleMode(); y += bh + g;
+  if (!inIsland) { if (button(dl, {x0, y}, {x0 + w, y + bh}, std::string("وضع اللعب: ") + (gameMode == 's' ? "النجاة" : "الإبداع")) && h.toggleMode) h.toggleMode(); y += bh + g; }
+  if (inIsland) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "مغادرة", RED) && h.saveExit) h.saveExit(); return; }   // an island: one fixed «مغادرة» back to the game
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "حفظ والخروج للقائمة", RED) && h.saveExit) h.saveExit(); y += bh + g;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "مغادرة اللعبة") && h.quit) h.quit();
 }
@@ -331,6 +333,42 @@ void Menu::creditsScr(ImDrawList* dl, ImVec2 disp) {
   if (button(dl, {disp.x / 2 - 150 * u_, 620 * u_}, {disp.x / 2 + 150 * u_, 666 * u_}, "رجوع")) go(MAIN);
 }
 
+// ---------------------------------------------------------------- التروفيات · شخصيتي · جزر المبدعين
+void Menu::trophiesScr(ImDrawList* dl, ImVec2 disp) {
+  drawTrophyList(dl, {disp.x, disp.y - 70 * u_}, u_, troScroll_);
+  if (button(dl, {disp.x / 2 - 150 * u_, disp.y - 60 * u_}, {disp.x / 2 + 150 * u_, disp.y - 16 * u_}, "رجوع")) go(MAIN);
+}
+void Menu::charScr(ImDrawList* dl, ImVec2 disp) {
+  title(dl, disp, 26, "شخصيتي"); const float u = u_, W = 900 * u, x0 = disp.x / 2 - W / 2, top = 90 * u;
+  dl->AddRectFilled({x0, top}, {x0 + 300 * u, top + 470 * u}, rgb(0, 0, 0, 120), 6 * u); drawCharPreview(dl, x0 + 150 * u, top + 25 * u, 420 * u);
+  CharLook& L = charLook(); bool changed = false;
+  struct Row { const char* n; uint32_t* v; std::vector<uint32_t> c; };
+  Row rows[6] = {{"البشرة", &L.skin, {0xf3d2b3, 0xe2b48f, 0xc89a72, 0xa97852, 0x8a5a3a, 0x6a4128, 0x4a2c1a, 0x3a2216}},
+                 {"الشعر", &L.hair, {0x0e0e0e, 0x2b1d14, 0x4a3020, 0x7a4a24, 0xb8863b, 0xe2c26a, 0x9a9a9a, 0x8a1e1e}},
+                 {"القميص", &L.shirt, {0x2e6fb0, 0xb02e2e, 0x2e8a3a, 0xe8e8e8, 0x1e1e1e, 0x5b5b3a, 0xd08a1e, 0x6a2e9a}},
+                 {"البنطلون", &L.pants, {0x2f3a4a, 0x1e1e1e, 0x5a4a32, 0x3d3d2a, 0x22395a, 0x8a8a8a, 0x6a2a2a, 0xd8c8a0}},
+                 {"الحذاء", &L.shoes, {0x1e1e1e, 0x4a3020, 0xe8e8e8, 0x7a2020, 0x2a3a5a, 0x6a6a6a, 0xb08a5a, 0x2a4a2a}},
+                 {"العيون", &L.eyes, {0x2a5a8a, 0x3a2a1a, 0x2a6a3a, 0x6a6a6a, 0x1a1a1a, 0x5a3a1a, 0x4a8aba, 0x8a6a2a}}};
+  const float rx1 = x0 + W, sw = 46 * u, gap = 10 * u; float y = top + 6 * u;
+  for (auto& r : rows) { label(dl, {rx1, y}, r.n, 17, 1); y += 28 * u;
+    for (int i = 0; i < 8; i++) { const float bx1 = rx1 - i * (sw + gap), bx0 = bx1 - sw; const ImVec2 a(bx0, y), b(bx1, y + sw * .7f); const uint32_t c = r.c[i];
+      dl->AddRectFilled(a, b, rgb((c >> 16) & 255, (c >> 8) & 255, c & 255), 4 * u); const bool on = *r.v == c; dl->AddRect(a, b, on ? rgb(255, 222, 40) : rgb(0, 0, 0, 160), 4 * u, 0, (on ? 3 : 1.5f) * u);
+      if (hit(a, b) && click_) { *r.v = c; changed = true; } }
+    y += sw * .7f + 16 * u; }
+  if (changed) charSave();
+  label(dl, {rx1, y + 4 * u}, "تشوف شخصيتك في اللعبة بزر F5", 13, 1, rgb(220, 220, 220));
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
+}
+void Menu::islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  title(dl, disp, 26, "جزر المبدعين"); const float u = u_, W = 760 * u, x0 = disp.x / 2 - W / 2, top = 100 * u;
+  const ImVec2 a(x0, top), b(x0 + W, top + 190 * u); dl->AddRectFilled(a, b, rgb(20, 8, 8, 220), 8 * u); dl->AddRect(a, b, rgb(170, 20, 20), 8 * u, 0, 2 * u);
+  label(dl, {b.x - 24 * u, top + 18 * u}, "ZOMBIE ROUND", 30, 1, rgb(220, 30, 30));
+  label(dl, {b.x - 24 * u, top + 66 * u}, "جولات زومبي تكبر كل مرة، نقاط على كل زومبي، وسلاح أقوى كل كم جولة. صمد أطول ما تقدر.", 14, 1, rgb(235, 235, 235));
+  label(dl, {b.x - 24 * u, top + 92 * u}, "تبدأ بمسدس · الليل ثابت · من الجولة 3 يطلع الراكض، 4 المتفجر، 5 الضخم", 12.5f, 1, rgb(190, 190, 190));
+  if (button(dl, {x0 + 24 * u, top + 128 * u}, {x0 + 264 * u, top + 172 * u}, "العب", GREEN, true, 1) && h.island) h.island(0);
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
+}
+
 void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h) {
   ImGuiIO& io = ImGui::GetIO(); mouse_ = mouseNow(); click_ = ImGui::IsMouseClicked(0); held_ = ImGui::IsMouseDown(0); wheel_ = io.MouseWheel; t_ += dt;
   u_ = std::max(0.6f, std::min(disp.y / 720.f, disp.x / 1100.f)); fade_ = std::min(1.f, fade_ + dt / 0.18f);
@@ -342,6 +380,9 @@ void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge:
   else if (scr == NEWW) newWorldScr(dl, disp, h);
   else if (scr == SET) settingsScr(dl, disp, set, rpg, h);
   else if (scr == CRED) creditsScr(dl, disp);
+  else if (scr == TRO) trophiesScr(dl, disp);
+  else if (scr == CHR) charScr(dl, disp);
+  else if (scr == ISL) islandsScr(dl, disp, h);
   // a new screen comes in softly
   if (fade_ < 1) { const float a = fade_ * fade_ * (3 - 2 * fade_); for (int i = v0; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; const unsigned al = (unsigned)(((c >> 24) & 0xff) * a); c = (c & 0x00ffffff) | (al << 24); } }
 }
