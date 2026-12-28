@@ -35,11 +35,12 @@ struct MenuHooks {
   std::function<void(const WorldInfo&)> remove;
   std::function<void()> quit, resume, saveExit, settingsChanged, toggleMode, benchmark;
   std::function<void(int)> island;   // جزر المبدعين: 0 ZOMBIE ROUND
+  std::function<void(int)> story;    // BLOCK STORY MODE: a chapter 0..9
 };
 
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
   bool inGame = false, inIsland = false; char gameMode = 's';
@@ -76,6 +77,7 @@ class Menu {
   void trophiesScr(ImDrawList* dl, ImVec2 disp);
   void charScr(ImDrawList* dl, ImVec2 disp);
   void islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void storyScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   float troScroll_ = 0;
 };
 ImFont* bodyFont();

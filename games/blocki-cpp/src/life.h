@@ -60,6 +60,8 @@ struct Mob {
   double tx = 0, tz = 0;        // where it walks
   bool ground = false, female = false;
   int mag = 0;                  // armed humans: bullets left
+  bool boss = false;            // الذيب: the story's warlord
+  int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
 };
 
 class Life {
@@ -123,6 +125,19 @@ class Life {
   // ZOMBIE ROUND (an island, like Black Ops' zombies): rounds that grow, points for each zombie, a new weapon every few rounds
   bool zr = false; int zrRound = 0, zrLeft = 0, zrScore = 0, zrKills = 0; float zrBreak = 0;
   void zrStart(); bool zrPending = false;   // main.cpp: start it once the world is there
+  // BLOCK STORY MODE (story.inc): the original's chapters, their places, steps, scenes and cast
+  int stPending = -1;                       // main.cpp: start this chapter (0..9) once the world is there
+  bool stOn = false, stEnd = false; int stCh = 0, stStep = 0, stCnt = 0; double stAcc = 0, stP0 = 0, stWv = 0, stSk = 0; glm::dvec3 stOrg{0}, stGoal{0}; bool stHasGoal = false;
+  std::vector<glm::dvec3> stSites; std::vector<char> stBuilt; int stAllies = 0;   // bit per cast member who walks with you
+  bool stCine = false; int stShot = 0; float stShotT = 0, stHold = 0; glm::dvec3 stCamO{0}; double stCamYaw = 0, stSaveYaw = 0, stSavePitch = 0; std::vector<char> stFxDone; bool stNightSeen = false;
+  bool stSirenOn = false; double stSirenT = 0; bool stHasLast = false; glm::dvec3 stLast{0};
+  bool stCardOn = false; std::string stCardK, stCardTitle; std::vector<std::string> stCardLines; int stCardNext = -1; float stCardT = 0;
+  struct StMis { glm::dvec3 a, b; float t, d; bool boom; }; std::vector<StMis> stMis_; float nukeT_ = 0, nukeWave_ = -1;
+  bool stResume_ = false, stRestoreLook_ = false; int stLine_ = -1;
+  bool stFrozen() const { return stCine || stCardOn; }      // main.cpp: no walking in a scene or on a card
+  bool cineCam(glm::dvec3& eye, glm::vec3& fwd) const;      // main.cpp: the scene's camera
+  void storyStart(int ch); void storyTick(double dt, LifeIO& io); void stBegin();
+  void storyHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   bool troOpen = false; float troScroll = 0;   // the trophy screen (T)
   std::string held;                         // the weapon in hand (its name), for the hud
 
@@ -165,6 +180,8 @@ class Life {
   void weatherTick(double dt, const LifeIO& io);
   void carTick(Car& c, double dt, bool mine);
   void powerTick();
+  void stNext(); void stFinish(); void stBuildSite(int i); void stFx(const struct StFx& e, bool skip); void stSpawnRing(const std::string& types, int n, const glm::dvec3& c);
+  void stAllySpawn(int cast, const glm::dvec3& at); void stAllyRemove(int cast); void stShotStart(); void stCineEnd(); void stKilled(const Mob& m); void storyDraw(CpuPart& cp); glm::dvec3 stLand(double x, double z) const; int stItem(const std::string& name) const;
   void drawPlayer(CpuPart& cp);
   void zrTick(double dt, const LifeIO& io);
   float walkPh_ = 0;
@@ -185,5 +202,11 @@ class Life {
 
 // the original's food values (MATS[m].food) and the creatures' kinds
 int foodOf(int m);
-enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_N };
+enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_N };
+// BLOCK STORY MODE: which chapters are open (the first of each part always), kept in story.txt beside the settings
+void storyInit(const std::string& file);
+bool storyOpen(int ch);
+void storyDone(int ch);
+bool storyFinished(int ch);
+std::string storyChapterName(int ch);
 }  // namespace blocki

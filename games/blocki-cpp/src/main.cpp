@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
   const std::string worldsDir = prefDir + "worlds/", settingsFile = prefDir + "settings.txt"; { std::error_code ec; std::filesystem::create_directories(worldsDir, ec); }
   // a world saved by 00.00.03 (one world, "world-<seed>.sav") joins the list
   { std::error_code ec; for (auto& e : std::filesystem::directory_iterator(prefDir, ec)) { const std::string n = e.path().filename().string(); if (n.rfind("world-", 0) == 0 && e.path().extension() == ".sav") std::filesystem::rename(e.path(), worldsDir + n, ec); } }
-  trophiesInit(prefDir + "trophies.txt"); charLoad(prefDir + "character.txt");   // the 100 trophies follow the player across worlds
+  trophiesInit(prefDir + "trophies.txt"); charLoad(prefDir + "character.txt"); storyInit(prefDir + "story.txt");   // the 100 trophies follow the player across worlds
   gLog = std::fopen((prefDir + "log.txt").c_str(), "wb"); logf("BLOCK I C++ starts (data: %s)", dataDir.c_str());
   Settings set; const bool hadSettings = loadSettings(settingsFile, set);
   if (!presetArg.empty()) set.preset = presetArg == "low" ? 0 : presetArg == "high" ? 2 : 1; if (viewArg) set.viewR = viewArg;
@@ -299,6 +299,9 @@ int main(int argc, char** argv) {
   hooks.island = [&](int id) {   // جزر المبدعين: ZOMBIE ROUND (its own flat world; every visit starts at round 1)
     if (id != 0) return; for (auto& w : menu.worlds) if (w.name == "ZOMBIE ROUND") { hooks.play(w); if (g_life) g_life->zrPending = true; menu.inIsland = true; return; }
     NewWorld n; n.name = "ZOMBIE ROUND"; n.seedText = "zombie-round"; n.mode = 's'; n.shape = 1; n.size = 0; hooks.create(n); if (g_life) g_life->zrPending = true; menu.inIsland = true; };
+  hooks.story = [&](int ch) {   // BLOCK STORY MODE: each chapter opens its own world (the original's «القصة · …»); the next chapters go on in it
+    const std::string nm = "القصة · " + storyChapterName(ch); for (auto& w : menu.worlds) if (w.name == nm) { hooks.play(w); return; }
+    NewWorld n; n.name = nm; n.seedText = "story-" + std::to_string(2999 + ch); n.mode = 's'; n.shape = 0; n.size = 3; hooks.create(n); if (g_life) g_life->stPending = ch; };
   hooks.play = [&](const WorldInfo& w) { menu.inIsland = w.name == "ZOMBIE ROUND"; WorldCfg c = argCfg; c.seed = w.seed; c.genv = w.genv; readCfg(w.file, c); curInfo = w; startWorld(c, w.file, true); };
   hooks.create = [&](const NewWorld& n) {
     stat("worldsMade"); { int nw = 1; std::error_code ec; for (auto& e2 : std::filesystem::directory_iterator(worldsDir, ec)) if (e2.path().extension() == ".sav") nw++; statMax("worlds", nw); }
@@ -406,7 +409,7 @@ int main(int argc, char** argv) {
       else if (inGame && e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_RIGHT) { if (g_life) g_life->rightUp(); }
       else if (inGame && e.type == SDL_MOUSEMOTION && locked && !play->station) { const double k = 0.0025 * set.sens; P.yaw -= e.motion.xrel * k; P.pitch = std::max(-1.55, std::min(1.55, P.pitch - e.motion.yrel * k * (set.invertY ? -1 : 1))); }
       else if (inGame && e.type == SDL_MOUSEWHEEL && locked && !play->station) hot = ((hot - e.wheel.y) % 9 + 9) % 9;
-      else if (inGame && e.type == SDL_MOUSEBUTTONDOWN && locked && !play->station) {
+      else if (inGame && e.type == SDL_MOUSEBUTTONDOWN && locked && !play->station && !(g_life && g_life->stFrozen())) {
         const Play::Aim A = aimNow();
         const LifeIO lio = lifeIO(); const double aimD = A.ok ? glm::length(glm::dvec3(A.p.x * C, A.p.y * C, A.p.z * C) - lio.eye) : 6;
         if (e.button.button == SDL_BUTTON_LEFT) { if (!(g_life && g_life->leftDown(lio))) play->pressBreak(A); }
@@ -472,6 +475,8 @@ int main(int argc, char** argv) {
             const bool ps = gameW->place(bx, y1 + 3, bz + 5, 5, 12, 5, 0), pe = gameW->place(bx, y1 + 3, bz - 10, 5, 36, 5, 0), pw = gameW->place(bx - 10, y1, bz - 10, 5, 13, 5, 0); logf("veh place seat %d eng %d wheel %d", ps, pe, pw);
             g_life->aimCell = glm::ivec3(bx, by, bz); g_life->aimOk = true; const LifeIO lio = lifeIO(); g_life->rightDown(lio, true, 6); logf("veh: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size()); }
           else if (!std::strcmp(w2, "cam")) g_life->camView = (int)v;
+          else if (!std::strcmp(w2, "story")) g_life->stPending = (int)v;   // start a chapter here
+          else if (!std::strcmp(w2, "stnext")) { if (g_life->stCine) { g_life->stCine = false; g_life->stStep++; g_life->stBegin(); } else if (g_life->stCardOn) { g_life->stCardOn = false; if (g_life->stCardNext >= 0) g_life->storyStart(g_life->stCardNext); } else { g_life->stStep++; g_life->stBegin(); } logf("story: ch %d step %d cine %d", g_life->stCh, g_life->stStep, (int)g_life->stCine); }
           else if (!std::strcmp(w2, "stat")) stat("plc", v);
           continue; }   // tests / store pictures: no hand row, no minimap
         if (!std::strcmp(op, "move")) { double dx = 0, dy = 0, dz = 0; std::sscanf(arg.c_str(), "%lf %lf %lf", &dx, &dy, &dz); P.x += dx; P.y += dy; P.z += dz; P.smoothY = P.y; continue; }   // tests: move by
@@ -528,7 +533,7 @@ int main(int argc, char** argv) {
         else { const double sx = cfg.hasRs ? cfg.rsx : cfg.spx + 0.1, sz = cfg.hasRs ? cfg.rsz : cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
       else if (state == ST_GAME) {
-        const bool canMove = locked && !play->station && !(g_life && g_life->dead);
+        const bool canMove = locked && !play->station && !(g_life && (g_life->dead || g_life->stFrozen()));   // a story scene or card: no walking
         // the original's update(): Minecraft-like walking, sprinting (Ctrl), sneaking (Shift), jumping, flying (double Space), swimming
         double mx = canMove ? (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0) : 0, mz = canMove ? (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0) : 0;
         if (!drive.empty()) { mx = (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0); mz = (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0); }
@@ -598,7 +603,8 @@ int main(int argc, char** argv) {
       double gy = 20; if (menuW && menuW->chunkAt((int)std::floor(mx / C), (int)std::floor(mz / C))) gy = menuW->topSolid((int)std::floor(mx / C), (int)std::floor(mz / C)) * C;
       static double smoothGy = -1; if (smoothGy < 0) smoothGy = gy; smoothGy += (gy - smoothGy) * std::min(1.0, dt * 0.8);
       eyeW = glm::dvec3(mx, smoothGy + 3.2, mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw))); }
-    if (state == ST_GAME && g_life && g_life->camView != 0 && !map3d && !(g_map && g_map->open)) {   // third person: the camera steps back (or in front) until a wall
+    if (state == ST_GAME && g_life && !map3d && !(g_map && g_map->open)) { glm::dvec3 ce; glm::vec3 cf; if (g_life->cineCam(ce, cf)) { eyeW = ce; fwd = cf; } }   // BLOCK STORY MODE: the scene's camera
+    if (state == ST_GAME && g_life && g_life->camView != 0 && !g_life->stCine && !map3d && !(g_map && g_map->open)) {   // third person: the camera steps back (or in front) until a wall
       const glm::dvec3 dir = glm::dvec3(g_life->camView == 1 ? -fwd : fwd); const double want = g_life->driving() ? 7.0 : 4.0; double d = 0;
       while (d < want) { const glm::dvec3 q = eyeW + dir * (d + .25); if (gameW && gameW->solidCell((int)std::floor(q.x / C), (int)std::floor(q.y / C), (int)std::floor(q.z / C))) break; d += .1; }
       eyeW += dir * std::max(0.0, d - .15); if (g_life->camView == 2) fwd = -fwd; }
@@ -656,15 +662,15 @@ int main(int argc, char** argv) {
         dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(40, 40, 40, 255)); dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx - pw / 2 + pw * pr, cyy + 30 * u}, IM_COL32(110, 200, 80, 255));
         dl->AddRect({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(0, 0, 0, 255), 0, 0, 2); }
       else if (state == ST_GAME && play) {
-        { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked && !(g_life && g_life->scoped())) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
+        { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked && !(g_life && (g_life->scoped() || g_life->stFrozen()))) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
         const float K = std::max(1.f, std::min(io.DisplaySize.y / 900.f, io.DisplaySize.x / 1600.f)), y0 = io.DisplaySize.y - 72 * K;
-        if (!play->station && !(g_map && g_map->open) && !g_hideHud) ui.hud(*play, dl, io.DisplaySize);
+        if (!play->station && !(g_map && g_map->open) && !(g_hideHud || (g_life && g_life->stFrozen()))) ui.hud(*play, dl, io.DisplaySize);
         static const char* SZ[5] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play->sizeI], play->mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
         if (!play->station && locked) dl->AddText(bodyFont(), 15 * K, {cx - 230 * K, y0 - 24 * K}, IM_COL32(255, 255, 255, 220), sb);
         const float pr = play->mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16 * K, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3 * K); }
         if (play->toastT > 0) { const std::string v = pge::visualText(play->toast); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 12 * K, y0 - 66 * K}, {cx + ts.x / 2 + 12 * K, y0 - 34 * K}, IM_COL32(0, 0, 0, 160), 6 * K); dl->AddText(bf, 16 * K, {cx - ts.x / 2, y0 - 62 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
         if (play->station) { ui.screen(*play, dl, io.DisplaySize); if (ui.closeAsked) { ui.closeAsked = false; play->closeStation(); openUI(false); } }
-        if (g_map && !g_map->open && !play->station && gameW && !g_hideHud) {
+        if (g_map && !g_map->open && !play->station && gameW && !(g_hideHud || (g_life && g_life->stFrozen()))) {
           if (set.mapBeams) for (auto& w : g_map->wps) if (w.on) {   // waypoints' beams in the world, with their name and how far
             const glm::mat4 vp = Cm.proj * Cm.view; auto proj = [&](double y, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(w.x - g_anchor.x), (float)(y - g_anchor.y), (float)(w.z - g_anchor.z), 1); if (q.w < .05f) return false; o = {(q.x / q.w * .5f + .5f) * io.DisplaySize.x, (1 - (q.y / q.w * .5f + .5f)) * io.DisplaySize.y}; return true; };
             ImVec2 a, b; const double base = std::max(w.y - 2, 0.0); if (!proj(base, a) || !proj(base + 160, b)) continue; const ImU32 c = (w.col & 0x00ffffff) | 0x99000000u;
@@ -679,7 +685,7 @@ int main(int argc, char** argv) {
         { static bool wasOpen = false; if (g_map && wasOpen && !g_map->open && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasOpen = g_map && g_map->open; }   // closed from its own button
         if (g_life && !(g_map && g_map->open) && !play->station) { const glm::mat4 vp = Cm.proj * Cm.view; const ImVec2 ds = io.DisplaySize;   // rain, the bars, the weapon, the death screen
           g_life->drawHud(dl, ds, [&](const glm::dvec3& p, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(p.x - g_anchor.x), (float)(p.y - g_anchor.y), (float)(p.z - g_anchor.z), 1); if (q.w < .05f) return false;
-            o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; }, !g_hideHud); }
+            o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; }, !(g_hideHud || (g_life && g_life->stFrozen()))); }
         if (pauseOpen && !play->station) menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
       }
       else { menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
