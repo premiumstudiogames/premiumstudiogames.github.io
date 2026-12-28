@@ -464,6 +464,13 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "enter")) { g_life->drivingCar = (int)g_life->cars.size() - 1; }
           else if (!std::strcmp(w2, "tro")) { g_life->troOpen = !g_life->troOpen; }
           else if (!std::strcmp(w2, "zr")) g_life->zrStart();
+          else if (!std::strcmp(w2, "veh")) {   // tests: a lift 6 m ahead, a small vehicle on it (frame, 4 wheels, seat, V8), then the lift's right click
+            int bx = (int)std::floor((P.x - std::sin(P.yaw) * 6) / C), bz = (int)std::floor((P.z - std::cos(P.yaw) * 6) / C); bx = (int)std::floor(bx / (double)CS) * CS + 25; bz = (int)std::floor(bz / (double)CS) * CS + 25; const int by = gameW->topSolid(bx, bz);
+            gameW->place(bx, by, bz, 5, LIFT, 5, 0); const int y1 = by + 5;
+            for (int x = -5; x < 10; x += 5) for (int z = -10; z < 15; z += 5) gameW->place(bx + x, y1, bz + z, 5, 5, 3, 0);
+            gameW->place(bx - 10, y1, bz - 10, 5, 13, 5, 0); gameW->place(bx + 10, y1, bz - 10, 5, 13, 5, 0); gameW->place(bx - 10, y1, bz + 10, 5, 13, 5, 0); gameW->place(bx + 10, y1, bz + 10, 5, 13, 5, 0);
+            const bool ps = gameW->place(bx, y1 + 3, bz + 5, 5, 12, 5, 0), pe = gameW->place(bx, y1 + 3, bz - 10, 5, 36, 5, 0), pw = gameW->place(bx - 10, y1, bz - 10, 5, 13, 5, 0); logf("veh place seat %d eng %d wheel %d", ps, pe, pw);
+            g_life->aimCell = glm::ivec3(bx, by, bz); g_life->aimOk = true; const LifeIO lio = lifeIO(); g_life->rightDown(lio, true, 6); logf("veh: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size()); }
           else if (!std::strcmp(w2, "cam")) g_life->camView = (int)v;
           else if (!std::strcmp(w2, "stat")) stat("plc", v);
           continue; }   // tests / store pictures: no hand row, no minimap

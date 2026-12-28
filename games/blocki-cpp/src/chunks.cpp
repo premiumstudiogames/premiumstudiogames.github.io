@@ -331,7 +331,7 @@ bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
   if (y + sy <= 0 || y >= HC) {   // outside the band: a loose piece of its real size (where nothing is: no piece, no 1 m cell)
     if (y < CY_MIN || y + sy > CY_MAX) return false;
     for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { if (c->lzAt(xx, yy, zz)) { const Block& o = c->b[c->lzAt(xx, yy, zz)]; if (o.k != 1) return false; } if (cGet(xx, yy, zz) > 0) return false; }
-    const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0; const Block nb{x, y, z, s, sy, m, k, r, false};
+    const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0; const Block nb{x, y, z, s, sy, m, k, r, true};   // p: put by a player (built vehicles take only these)
     uint32_t id = 0; for (size_t i = 65536; i < c->b.size(); i++) if (!c->b[i].m) { id = (uint32_t)i; break; }
     if (!id) { c->b.push_back(nb); id = (uint32_t)(c->b.size() - 1); } else c->b[id] = nb;
     c->lzFill(nb, id);
@@ -343,7 +343,7 @@ bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
   for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k == 1) { const bool rp = replaying_; replaying_ = true; breakAt(xx, yy, zz); replaying_ = rp; } }
   int lid = (int)c->b.size(); if (lid > 65535) { lid = 0; for (int i = 1; i < 65536; i++) if (!c->b[i].m) { lid = i; break; } if (!lid) return false; }   // the band's grid holds 16-bit ids: reuse a freed one
   const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0;
-  if (lid == (int)c->b.size()) c->b.push_back(Block{x, y, z, s, sy, m, k, r, false}); else c->b[lid] = Block{x, y, z, s, sy, m, k, r, false};
+  if (lid == (int)c->b.size()) c->b.push_back(Block{x, y, z, s, sy, m, k, r, true}); else c->b[lid] = Block{x, y, z, s, sy, m, k, r, true};
   const uint8_t sv = (k == 0 && m != 6 && m != 27 && !MATS[m].tr) ? 1 : 0;
   for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = (uint16_t)lid; c->sol[i] = sv; if (yy < WL) c->w[i] = 0; }
   for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) { n->meshV++; if (!dx && !dz) n->cmeshV++; }
