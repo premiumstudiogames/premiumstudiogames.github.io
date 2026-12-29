@@ -52,7 +52,14 @@ struct Car {                    // a ready-made vehicle (the roadster «سهم»
   std::vector<CarPart> parts;   // built: its blocks; the numbers below come from them (size, seat, engines' power)
   float hw = .9f, hl = 2.1f, h = 1.3f, eyeH = 1.12f, sx = -.42f, sz = 0, V = 44, A = 11, wr = .35f;
 };
-void carDims(Car& c);           // the size, seat and power of a car (from its kind, or from its parts)
+void carDims(Car& c);
+// rails: a piece of track is a smooth curve from a to b (ta / tb: its direction at each end, flat); an end may sit on
+// another piece (att: that piece and where along it), which makes the joins, the forks and the merges
+struct Track { int m = 89; glm::dvec3 a{0}, b{0}; glm::dvec2 ta{0, 1}, tb{0, 1}; int attJ[2] = {-1, -1}; double attS[2] = {0, 0};
+  std::vector<glm::dvec3> pts; std::vector<double> cum; double L = 0; std::shared_ptr<GpuPart> gp; };   // gp: its mesh (built once)
+struct TrkS { int tr = -1; double s = 0; int dir = 1; };
+struct TCar { int m = 95; float hp = 40, hurtT = 0; bool rev = false; glm::dvec3 p{0}; double yaw = 0, pitch = 0; TrkS st; };
+struct Consist { std::vector<TCar> cars; TrkS head; double sp = 0; std::vector<std::pair<int, int>> hist; float bumpT = 0; };           // the size, seat and power of a car (from its kind, or from its parts)
 
 struct Mob {
   int kind = 0;                 // MobKind
@@ -115,7 +122,26 @@ class Life {
   std::vector<Mob> mobs;
   std::vector<Car> cars;
   int drivingCar = -1;                      // the car the player sits in (-1: walking)
-  bool driving() const { return drivingCar >= 0 && drivingCar < (int)cars.size(); }
+  bool inCar() const { return drivingCar >= 0 && drivingCar < (int)cars.size(); }
+  bool inTrain() const { return drivingTrain >= 0 && drivingTrain < (int)trains.size() && drivingTCar >= 0 && drivingTCar < (int)trains[drivingTrain].cars.size(); }
+  bool driving() const { return inCar() || inTrain(); }
+  // rails and trains (train.inc)
+  std::vector<Track> tracks; std::vector<Consist> trains; int drivingTrain = -1, drivingTCar = 0;
+  void trkBuild(Track& t) const;
+  void trkAt(const Track& t, double s, glm::dvec3& p, glm::dvec3& tan) const;
+  bool trkMove(TrkS& st, double d, int steer, std::vector<std::pair<int, int>>* rec, const std::vector<std::pair<int, int>>* pref) const;
+  bool consPose(Consist& c) const;
+  void trainTick(double dt, LifeIO& io);
+  bool trainRight(const LifeIO& io, bool aimBlock, double blockDist);
+  bool trainLeft(const LifeIO& io);
+  void trainDraw(CpuPart& cp, pge::Frame& f);
+  void trainHud(ImDrawList* dl, const ImVec2& S, float K);
+  void trainExit();
+  int hitTCar(const glm::dvec3& o, const glm::dvec3& d, double maxD, double& t, int* car) const;
+  int trkNear(const glm::dvec3& p, double maxD, double& s, double& dist) const;
+  bool trkPlace(const glm::dvec3& a, const glm::dvec3& b, int m, bool survival);   // tests and the second tap
+  bool trkPend_ = false; glm::dvec3 trkA_{0}; int trkAJ_ = -1; double trkAS_ = 0; glm::dvec2 trkAT_{0}; bool trkAFix_ = false, trkAMid_ = false; int trkM_ = 89;
+  glm::dvec3 trkAim_{0}; bool trkAimOk_ = false; std::string trkTip_; bool trkTipOk_ = false; float trainHitT_ = 0; double trkLastD_ = 0;
   float drvThrottle = 0, drvSteer = 0; bool drvBrake = false;   // main.cpp: W/S, A/D, Space while driving
   glm::ivec3 aimCell{0}; bool aimOk = false;   // main.cpp: the block the cross points at (doors, switches, wires)
   // doors (open = the block steps aside, drawn swung open) and electricity: generators / batteries feed lamps through
