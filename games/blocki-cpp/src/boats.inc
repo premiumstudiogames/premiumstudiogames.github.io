@@ -56,3 +56,25 @@ void Life::carBreak(int ci) {
   P.say("المركبة تكسّرت"); cars.erase(cars.begin() + ci); if (drivingCar > ci) drivingCar--;
 }
 }  // namespace blocki
+// ---- suspension (the original's spring under the body): the wheels follow the ground, the body rides on springs — it leans
+// with the slope under it, dips its nose when braking and squats when it pulls away, leans out in a corner, and bounces when it
+// climbs a step or lands a jump. The springs are the vehicle's: sport (stiff), normal, off-road (soft and long), or none (hard)
+namespace blocki {
+void Life::suspTick(Car& c, double dt, double vyBefore, bool wasGround) {
+  if (dt <= 0) return; const double fx = -std::sin(c.yaw), fz = -std::cos(c.yaw), rx = std::cos(c.yaw), rz = -std::sin(c.yaw);
+  auto gAt = [&](double a, double b) { const double g = floorBelow(c.p.x + fx * c.hl * .75 * a + rx * c.hw * .8 * b, c.p.y + .7, c.p.z + fz * c.hl * .75 * a + rz * c.hw * .8 * b, 2.5); return g > -1e8 ? g : c.p.y - .6; };
+  double tp = 0, tr = 0;
+  if (c.ground) { const double gF = (gAt(1, -1) + gAt(1, 1)) / 2, gR = (gAt(-1, -1) + gAt(-1, 1)) / 2, gL = (gAt(1, -1) + gAt(-1, -1)) / 2, gRt = (gAt(1, 1) + gAt(-1, 1)) / 2;
+    tp = std::atan2(std::clamp(gF - gR, -.6, .6), c.hl * 1.5); tr = std::atan2(std::clamp(gRt - gL, -.6, .6), c.hw * 1.6); }
+  const double soft = c.susp == 48 ? 1.6 : c.susp == 47 ? 1.15 : c.susp == 46 ? .8 : .45;   // how far the body moves on its springs
+  const double acc = (c.sp - c.lastSp) / dt, yr = std::remainder(c.yaw - c.lastYaw, 2 * PI) / dt;
+  tp += std::clamp(acc * .006 * soft, -.1, .1);                     // pulling away: the nose lifts · braking: it dips
+  tr += std::clamp(-c.sp * yr * .008 * soft, -.09, .09);            // a corner: the body leans out
+  const double dy = c.p.y - c.lastY; if (wasGround && c.ground && dy > .05 && dy < .7) c.so -= dy * .8;   // up a step: the wheels go first
+  if (!wasGround && c.ground && vyBefore < -3) c.sv += vyBefore * .3 * soft;                                // landing
+  c.lastSp = c.sp; c.lastYaw = c.yaw; c.lastY = c.p.y;
+  const double k = c.sk, d = c.sd; const int n = (int)std::ceil(dt / .01); const double h = dt / n;
+  for (int i = 0; i < n; i++) { c.pitV += (k * (tp - c.pit) - d * c.pitV) * h; c.pit += c.pitV * h; c.rolV += (k * (tr - c.rol) - d * c.rolV) * h; c.rol += c.rolV * h; c.sv += (-k * c.so - d * c.sv) * h; c.so += c.sv * h; }
+  c.pit = std::clamp(c.pit, -.5, .5); c.rol = std::clamp(c.rol, -.4, .4); c.so = std::clamp(c.so, -.35 * soft, .3 * soft);
+}
+}  // namespace blocki

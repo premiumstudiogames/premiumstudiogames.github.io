@@ -51,11 +51,15 @@ void charSave();
 void drawCharPreview(ImDrawList* dl, float cx, float top, float h);   // the figure, from the front (the menu)
 
 struct CarPart { glm::vec3 lo; float s, sy; int m; };   // a block of a built vehicle, in the vehicle's own frame (metres)
+struct AudioVol { float master = 1, sfx = 1, music = .7f; }; extern AudioVol g_audioVol;   // settings → sound
+struct MusicState;
 struct Car {                    // a ready-made vehicle (the roadster «سهم», RAPTOR) or one you built on the lift (m = 0: its parts)
   int m = 39; glm::dvec3 p{0}; double yaw = 0, sp = 0, vy = 0, steer = 0, wheel = 0; bool ground = false; float hp = 40, hurtT = 0;
   std::vector<CarPart> parts;   // built: its blocks; the numbers below come from them (size, seat, engines' power)
   float hw = .9f, hl = 2.1f, h = 1.3f, eyeH = 1.12f, sx = -.42f, sz = 0, V = 44, A = 11, wr = .35f;
-  bool boat = false; float jetN = 0, mass = 1000, draft = .3f, hpMax = 40, spool = 0; int props = 0, jets = 0, jetsDead = 0; double bob = 0;   // a boat (built round a helm), jet engines (with a battery), its weight
+  bool boat = false; float jetN = 0, mass = 1000, draft = .3f, hpMax = 40, spool = 0; int props = 0, jets = 0, jetsDead = 0; double bob = 0;
+  double pit = 0, rol = 0, pitV = 0, rolV = 0, so = 0, sv = 0, lastSp = 0, lastYaw = 0, lastY = 0; float sk = 180, sd = 16; int susp = 0;   // the suspension: the body's pitch / roll / bounce on its springs (stiffness, damping), its kind
+  // a boat (built round a helm), jet engines (with a battery), its weight
 };
 void carDims(Car& c);
 // rails: a piece of track is a smooth curve from a to b (ta / tb: its direction at each end, flat); an end may sit on
@@ -317,7 +321,11 @@ class Life {
   void makeSounds();
   void weatherTick(double dt, const LifeIO& io);
   void carTick(Car& c, double dt, bool mine);
-  void boatTick(Car& c, double dt, bool mine); bool boatAssemble(const glm::ivec3& cell); void carBreak(int ci);
+  void boatTick(Car& c, double dt, bool mine); void suspTick(Car& c, double dt, double vyBefore, bool wasGround);
+ public:
+  void musicTick(double dt, const LifeIO& io); void musicPlace(); void musicNow(); std::string musicInfo() const; int musicCtx(const LifeIO& io); void musicHud(ImDrawList* dl, const ImVec2& S, float K); void zVoice(const Mob& m, int kind);
+  std::shared_ptr<MusicState> mus_; double musClock_ = 0; bool boatAssemble(const glm::ivec3& cell); void carBreak(int ci);
+ private:
   void powerTick();
   void stNext(); void stFinish(); void stBuildSite(int i); void stFx(const struct StFx& e, bool skip); void stSpawnRing(const std::string& types, int n, const glm::dvec3& c);
   void stAllySpawn(int cast, const glm::dvec3& at); void stAllyRemove(int cast); void stShotStart(); void stCineEnd(); void stKilled(const Mob& m); void storyDraw(CpuPart& cp); glm::dvec3 stLand(double x, double z) const; int stItem(const std::string& name) const;

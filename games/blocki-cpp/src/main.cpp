@@ -280,6 +280,7 @@ int main(int argc, char** argv) {
   trophiesInit(prefDir + "trophies.txt"); charLoad(prefDir + "character.txt"); storyInit(prefDir + "story.txt");   // the 100 trophies follow the player across worlds
   gLog = std::fopen((prefDir + "log.txt").c_str(), "wb"); logf("BLOCK I C++ starts (data: %s)", dataDir.c_str());
   Settings set; const bool hadSettings = loadSettings(settingsFile, set);
+  g_audioVol = {set.volMaster, set.volSfx, set.volMusic};
   if (!presetArg.empty()) set.preset = presetArg == "low" ? 0 : presetArg == "high" ? 2 : 1; if (viewArg) set.viewR = viewArg;
   // the window: Vulkan (ray tracing) when chosen and the computer has it, otherwise OpenGL
   pge::AppWindow AW; g_vulkan = (backendArg >= 0 ? backendArg : set.backend) == 1;
@@ -335,7 +336,7 @@ int main(int argc, char** argv) {
   auto refreshStory = [&]() { menu.storySaves.clear(); for (auto& w : listWorlds(storyDir)) for (int ch = 0; ch < ST_NCHAPTERS; ch++) if (w.name == "القصة · " + storyChapterName(ch)) menu.storySaves.push_back({ch, w.played}); };
   auto refreshWorlds = [&]() { saveJoin(); menu.worlds = listWorlds(worldsDir); refreshStory(); };
   refreshWorlds();
-  auto applySettings = [&]() { if (!g_vulkan) R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+  auto applySettings = [&]() { g_audioVol = {set.volMaster, set.volSfx, set.volMusic}; if (!g_vulkan) R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
     if (drive.empty() && full != set.fullscreen) SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); };
   // starting a world: its chunks, the player's things from its save, then the loading screen until the ground is there
   auto startWorld = [&](const WorldCfg& c, const std::string& file, bool fromSave) {
@@ -725,7 +726,7 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "fire")) { const LifeIO lio = lifeIO(); g_life->leftDown(lio); g_life->leftUp(); }
           else if (!std::strcmp(w2, "aim")) { const LifeIO lio = lifeIO(); if (v > 0) g_life->rightDown(lio, false, 6); else g_life->rightUp(); }
           else if (!std::strcmp(w2, "hp")) g_life->hurt((float)v, "اختبار");
-          else if (!std::strcmp(w2, "car")) { Car c; c.m = v > 0 ? (int)v : 39; c.p = glm::dvec3(P.x - std::sin(P.yaw) * 6, 0, P.z - std::cos(P.yaw) * 6); c.p.y = gameW->topSolid((int)std::floor(c.p.x / C), (int)std::floor(c.p.z / C)) * C; c.yaw = P.yaw + 0.6; g_life->cars.push_back(c); }
+          else if (!std::strcmp(w2, "car")) { Car c; c.m = v > 0 ? (int)v : 39; blocki::carDims(c); c.p = glm::dvec3(P.x - std::sin(P.yaw) * 6, 0, P.z - std::cos(P.yaw) * 6); c.p.y = gameW->topSolid((int)std::floor(c.p.x / C), (int)std::floor(c.p.z / C)) * C; c.yaw = P.yaw + 0.6; g_life->cars.push_back(c); }
           else if (!std::strcmp(w2, "enter")) { g_life->drivingCar = (int)g_life->cars.size() - 1; }
           else if (!std::strcmp(w2, "rail")) {   // tests: a line ahead (straight, a curve, a fork), a locomotive and two cars on it, the player in the cab
             const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw); auto at = [&](double f, double r) { const double x = P.x + fx * f + -fz * r, z = P.z + fz * f + fx * r; return glm::dvec3(x, (gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) + 0) * C, z); };
@@ -756,7 +757,10 @@ int main(int argc, char** argv) {
             gameW->place(bx, y0 + 3, bz - 10, 5, 695, 5, 0); if (v > 0) { gameW->place(bx, y0 + 3, bz + 10, 5, 705, 5, 0); gameW->place(bx + 5, y0 + 3, bz + 10, 5, 706, 5, 0); } else { gameW->place(bx, y0 + 3, bz + 10, 5, 36, 5, 0); gameW->place(bx, y0 - 5, bz + 15, 5, 702, 5, 0); }
             const LifeIO lio = lifeIO(); g_life->aimCell = glm::ivec3(bx, y0 + 3, bz - 10); g_life->aimOk = true; g_life->rightDown(lio, true, 3); logf("boat: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size());
             if (!g_life->cars.empty()) { auto& c = g_life->cars.back(); logf("boat: boat %d V %.1f A %.1f draft %.2f mass %.0f props %d jets %d", (int)c.boat, c.V, c.A, c.draft, c.mass, c.props, c.jets); } }
-          else if (!std::strcmp(w2, "carinfo")) { for (auto& c : g_life->cars) logf("car: boat %d at %.1f %.2f %.1f sp %.1f hp %.0f", (int)c.boat, c.p.x, c.p.y, c.p.z, c.sp, c.hp); }
+          else if (!std::strcmp(w2, "music")) g_life->musicNow();
+          else if (!std::strcmp(w2, "musinfo")) logf("music: %s", g_life->musicInfo().c_str());   // tests: a piece starts now (for where you are)
+          else if (!std::strcmp(w2, "zv")) { for (auto& m : g_life->mobs) if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { g_life->zVoice(m, v); break; } }
+          else if (!std::strcmp(w2, "carinfo")) { for (auto& c : g_life->cars) logf("car: boat %d at %.1f %.2f %.1f sp %.1f hp %.0f · susp %d pit %.3f rol %.3f so %.3f", (int)c.boat, c.p.x, c.p.y, c.p.z, c.sp, c.hp, c.susp, c.pit, c.rol, c.so); }
           else if (!std::strcmp(w2, "vill")) { const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; g_life->vSpawn(glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z), (int)v); }
           else if (!std::strcmp(w2, "vsay")) { g_life->vPlayer(arg.substr(5)); }
           else if (!std::strcmp(w2, "vtr")) { if (blocki::Mob* vm = g_life->vFind(g_life->vOpenNum_)) g_life->vTrade(*vm, (int)v); }

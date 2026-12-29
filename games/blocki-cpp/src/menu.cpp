@@ -38,17 +38,17 @@ bool loadSettings(const std::string& file, Settings& s) {
   std::ifstream in(file); if (!in) return false; std::string k;
   while (in >> k) { auto& r = s.rpg;
     if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
-    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "volMaster") in >> s.volMaster; else if (k == "volSfx") in >> s.volSfx; else if (k == "volMusic") in >> s.volMusic; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
     else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
-  s.viewR = std::clamp(s.viewR, 2, 100); s.preset = std::clamp(s.preset, 0, 2); s.fov = std::clamp(s.fov, 60, 110); s.sens = std::clamp(s.sens, 0.2f, 3.f);
+  s.viewR = std::clamp(s.viewR, 2, 100); s.preset = std::clamp(s.preset, 0, 2); s.fov = std::clamp(s.fov, 60, 110); s.sens = std::clamp(s.sens, 0.2f, 3.f); s.volMaster = std::clamp(s.volMaster, 0.f, 1.f); s.volSfx = std::clamp(s.volSfx, 0.f, 1.f); s.volMusic = std::clamp(s.volMusic, 0.f, 1.f);
   s.rpg.mode = std::clamp(s.rpg.mode, 0, 5); s.rpg.sharpness = std::clamp(s.rpg.sharpness, 0.f, 1.f); s.rpg.neuralStrength = std::clamp(s.rpg.neuralStrength, 0.f, 1.f); s.rpg.targetFps = std::clamp(s.rpg.targetFps, 30, 240);
   return true;
 }
 void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
-  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
+  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\nvolMaster " << s.volMaster << "\nvolSfx " << s.volSfx << "\nvolMusic " << s.volMusic << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
     << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
 }
@@ -283,8 +283,8 @@ void Menu::newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
 // ---------------------------------------------------------------- settings (#pSet): graphics, RPG, controls
 void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg& rpg, MenuHooks& h) {
   const float u = u_, W = 880 * u, x0 = disp.x / 2 - W / 2, navW = 190 * u; title(dl, disp, 26, "الإعدادات");
-  const char* NAV[3] = {"الرسومات", "RPG", "التحكم"}; float ny = 84 * u;
-  for (int i = 0; i < 3; i++) { if (button(dl, {x0, ny}, {x0 + navW, ny + 42 * u}, NAV[i], CHIP, true, 0, setTab_ == i, 16)) { setTab_ = i; listScroll_ = 0; } ny += 49 * u; }
+  const char* NAV[4] = {"الرسومات", "RPG", "التحكم", "الصوت"}; float ny = 84 * u;
+  for (int i = 0; i < 4; i++) { if (button(dl, {x0, ny}, {x0 + navW, ny + 42 * u}, NAV[i], CHIP, true, 0, setTab_ == i, 16)) { setTab_ = i; listScroll_ = 0; } ny += 49 * u; }
   if (button(dl, {x0, ny + 10 * u}, {x0 + navW, ny + 52 * u}, "رجوع")) { if (h.settingsChanged) h.settingsChanged(); go(setBack_); return; }
   const float bx0 = x0 + navW + 22 * u, bx1 = x0 + W, bw = bx1 - bx0; const ImVec2 ba(bx0 - 8 * u, 80 * u), bb(bx1 + 8 * u, disp.y - 20 * u);
   dl->AddRectFilled(ba, bb, rgb(0, 0, 0, 90));
@@ -325,6 +325,10 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
     row("معلومات RPG على الشاشة"); R.showStats = chipsRow({"تطلع", "مخفية"}, R.showStats ? 0 : 1) == 0;
     y += 6 * u_; if (button(dl, {bx0, y}, {bx1, y + 44 * u_}, "اختبار الأداء (F8): يقيس الفريمات بكل إعداد ويحفظ النتيجة", GREEN) && h.benchmark) h.benchmark(); y += 56 * u_;
     if (rpg.outW) { char b[160]; std::snprintf(b, sizeof b, "الرسم %d×%d ← الشاشة %d×%d · كرت الشاشة %.1f ms", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs); hint(b); }
+  } else if (setTab_ == 3) {
+    auto vol = [&](int id, const char* name, float& v) { float k = v * 100; row(name, std::to_string((int)std::lround(k)) + "%"); if (slider(dl, id, {bx0, y}, bw, k, 0, 100, 5)) { v = k / 100; changed = true; } y += 40 * u; };
+    vol(6, "الصوت العام", S.volMaster); vol(7, "المؤثرات", S.volSfx); vol(8, "الموسيقى", S.volMusic);
+    hint("الموسيقى تتولّد وأنت تلعب: قطعة للكهف والبناء والليل والبحر والطريق والنهار، كل مرة غير");
   } else {
     float s = S.sens * 100; row("حساسية الماوس", std::to_string((int)std::lround(s)) + "%"); if (slider(dl, 5, {bx0, y}, bw, s, 20, 300, 5)) { S.sens = s / 100; changed = true; } y += 40 * u;
     row("عكس الماوس (فوق وتحت)"); S.invertY = chipsRow({"لا", "نعم"}, S.invertY ? 1 : 0) == 1;

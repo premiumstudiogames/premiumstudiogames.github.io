@@ -16,6 +16,7 @@ namespace blocki {
 struct Settings {
   int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false; bool cinematic = true; bool mapAll = true;   // the map shows the whole world from the start (off: only where you have been)
   bool mapMini = true, mapRound = false, mapBeams = true, mapGlobe = true; int mapSize = 2, mapZoom = 4;   // the minimap (the original's JMS)
+  float volMaster = 1, volSfx = 1, volMusic = .7f;   // settings → sound
   int backend = 0;   // 0 OpenGL, 1 Vulkan (ray tracing): used when the game starts
   pge::RpgSettings rpg;
 };
