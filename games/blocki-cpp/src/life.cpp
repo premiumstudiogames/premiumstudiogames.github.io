@@ -33,6 +33,7 @@
 #include "pms.h"
 #include <deque>
 #include <fstream>
+#include <unordered_map>
 
 namespace blocki {
 using json = nlohmann::json;
@@ -858,6 +859,7 @@ void Life::draw(pge::Frame& f) {
       L.intensity = l.m == 668 ? 14.f : warn ? 5.f : 7.f; L.range = l.m == 668 ? 30.f : 14.f; L.radius = .1f; f.lights.push_back(L);
       cbox(cp, relA(l.p) - glm::vec3(0, .02f, 0), glm::vec3(.16f), warn ? 0xff3020 : 0xfff6d0, glm::mat4(1)); } }
   arsenalDraw(cp);
+  heldDraw(f, cp);
   for (const Rocket& r : rockets_) { const glm::vec3 c = relA(r.p), d = glm::normalize(glm::vec3(r.v)); const float yaw = std::atan2(-d.x, -d.z), pit = std::asin(std::clamp(d.y, -1.f, 1.f));
     const glm::mat4 M = glm::translate(glm::mat4(1), c) * glm::rotate(glm::mat4(1), yaw, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), pit, glm::vec3(1, 0, 0));
     cbox(cp, {0, 0, 0}, {.09f, .09f, .5f}, 0x4d5a3c, M); cbox(cp, {0, 0, -.3f}, {.12f, .12f, .14f}, 0x3a3d32, M); cbox(cp, {0, 0, .3f}, {.06f, .06f, .12f}, 0xffb040, M); }
@@ -1109,6 +1111,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "train.inc"
 #include "gunsmith.inc"
 #include "arsenal.inc"
+#include "held.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }

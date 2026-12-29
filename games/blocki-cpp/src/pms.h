@@ -13,6 +13,7 @@ struct PmsProg { std::string id, state, err; double frac = 0; };   // state: dow
 void pmsInit(const std::string& gameDir, const std::string& dataDir);
 const std::vector<PmsPart>& pmsParts();                 // every part the game has (Premium Games' catalog, or the built-in list)
 bool pmsHas(const std::string& id);                     // in (its files are here)
+const std::string& pmsDataDir();   // the game's data folder
 std::string pmsFile(const std::string& id, const std::string& rel);   // a file of a part ("data/story/part-01.json"), "" if it isn't in
 bool pmsCanAsk();                                       // started by Premium Games (it downloads the parts)
 bool pmsAsk(const std::vector<std::string>& ids, bool add);   // download (add) or remove these

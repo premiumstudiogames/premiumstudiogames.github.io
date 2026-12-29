@@ -201,6 +201,10 @@ class Life {
   std::vector<Nest> nests_; double nestScanT_ = 0, nestNewT_ = 0; std::string nestSaid_;
   void nestTick(double dt, const LifeIO& io); int nestLv(const Nest& n) const; bool nearLight(const glm::dvec3& p, double r);
   float hpMax() const { return hpBoostT > 0 ? hpBoostM : 100.f; } void infBite(float add); bool useInjector(); void infTurn();
+  bool vmOn = false; glm::dvec3 vmEye{0}; glm::vec3 vmFwd{0, 0, -1};   // main.cpp: the first-person camera (the held weapon follows it)
+  struct HeldMesh { GpuPart gp; bool built = false, ok = false; float a[16] = {0}; };
+  std::map<std::string, HeldMesh> held_;
+  void heldDraw(pge::Frame& f, CpuPart& cp);
   bool smOpen = false;                                         // the gunsmith (K): fit and take off the weapon's parts
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;  // main.cpp: an item's picture
   bool gunWheel(int dy);                                       // the scope's magnification (mouse wheel while aiming)
@@ -230,6 +234,7 @@ class Life {
   GStat gstat(const WeaponDef* wd, const GunState& g) const;
   int gunCap(const WeaponDef* wd, const GunState& g) const;
   float reloadT0_ = 1;
+  void heldBuild(HeldMesh& hm, const WeaponDef* wd, const GunState* g);
   const struct WeaponDef* weapon() const;
  private:
   std::map<int, GunState> guns_;

@@ -34,6 +34,7 @@ void pmsInit(const std::string& gameDir, const std::string& dataDir) {
   scan(); }
 const std::vector<PmsPart>& pmsParts() { return g_parts; }
 bool pmsHas(const std::string& id) { auto it = g_has.find(id); return it != g_has.end() && it->second; }
+const std::string& pmsDataDir() { return g_data; }
 std::string pmsFile(const std::string& id, const std::string& rel) {
   const std::string a = g_pms + id + "/" + rel; if (exists(a)) return a;
   if (g_dev && rel.rfind("data/", 0) == 0 && exists(g_data + "/" + rel.substr(5))) return g_data + "/" + rel.substr(5);
