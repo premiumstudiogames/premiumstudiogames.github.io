@@ -330,7 +330,8 @@ void Life::trainHud(ImDrawList* dl, const ImVec2& S, float K) {
   double sp = 0, vmax = 0; std::string sub, sub2;
   if (inTrain()) { const Consist& c = trains[drivingTrain]; double ms = 0; sp = std::fabs(c.sp); for (auto& tc : c.cars) { ms += tcMass(tc.m); if (tcPowered(tc.m)) vmax = std::max(vmax, tcVmax(tc.m)); }
     sub = std::to_string(c.cars.size()) + " عربات · " + std::to_string((int)ms) + " طن"; sub2 = drvSteer > .3f ? "التحويلة: يمين ←" : drvSteer < -.3f ? "التحويلة: يسار →" : "التحويلة: مستقيم (A / D)"; }
-  else if (inCar()) { sp = std::fabs(cars[drivingCar].sp); vmax = cars[drivingCar].V; }
+  else if (inCar()) { const Car& cc = cars[drivingCar]; sp = std::fabs(cc.sp); vmax = cc.V; const float mx = cc.m == 0 ? cc.hpMax : 40.f; sub = "الصحة " + std::to_string((int)std::lround(std::max(0.f, cc.hp) / std::max(1.f, mx) * 100)) + "%";
+    if (cc.boat) sub2 = cc.jets ? "قارب نفاث" : cc.props ? "قارب · " + std::to_string(cc.props) + " مروحة" : "قارب بلا دفع"; else if (cc.jets) sub2 = "دفع نفاث"; }
   else return;
   const float R = 74 * K; const ImVec2 c(S.x - R - 30 * K, S.y - R - 96 * K); const float a0 = 2.4f, a1 = 7.0f; const double top = std::ceil(vmax * 3.6 / 20) * 20;
   dl->AddCircleFilled(c, R, IM_COL32(10, 12, 16, 190), 48); dl->PathArcTo(c, R - 6 * K, a0, a1, 40); dl->PathStroke(IM_COL32(255, 255, 255, 90), 0, 3 * K);

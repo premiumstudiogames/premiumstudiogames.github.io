@@ -21,7 +21,8 @@ static constexpr int DG = 20;          // pieces across a block when it is being
 static constexpr double DMG_HOLD = 8;  // a half-broken block heals after this many seconds
 
 // ---------------------------------------------------------------- the bag and the hand row (the original's invRoom / invAdd / invTake)
-int Inventory::stackOf(int m) { if (m <= 0 || m >= NMATS) return 64; const int k = MATS[m].k; return (k == 11 || k == 12 || k == 13) ? 1 : 64; }
+int g_stackMax = 64;   // the shop's «حجم الستاك» (64 … 10,000)
+int Inventory::stackOf(int m) { if (m <= 0 || m >= NMATS) return 64; const int k = MATS[m].k; return (k == 11 || k == 12 || k == 13) ? 1 : g_stackMax; }
 void Inventory::sizeOf(int m, int& w, int& h) {   // squares in the bag: doors and the bed lie across two, armour takes four (sizeOf)
   w = h = 1; if (m <= 0 || m >= NMATS) return; const std::string n = MAT_NAME[m];
   if (n.rfind("باب", 0) == 0 || n.find("باب ") != std::string::npos || (m >= 51 && m <= 54) || n == "سرير") { w = 2; return; }
@@ -62,7 +63,7 @@ bool Inventory::takeHand(Mode mode) {
   return true;
 }
 void Inventory::layout(int cnt[BAGN]) {
-  constexpr int S = 64;   // the original counts the bag's squares in its stack size (stackMax), whatever they hold
+  const int S = g_stackMax;   // the original counts the bag's squares in its stack size (stackMax), whatever they hold
   auto fits = [](const int* occ, int x, int y, int w, int h) { if (x + w > BAGW || y + h > BAGH) return false; for (int j = 0; j < h; j++) for (int k = 0; k < w; k++) if (occ[(y + j) * BAGW + x + k]) return false; return true; };
   auto occOf = [&](int* occ) { std::fill(occ, occ + BAGN, 0); for (int i = 0; i < BAGN; i++) { const int m = bl[i]; if (!m) continue; int w, h; sizeOf(m, w, h); const int x = i % BAGW, y = i / BAGW;
       for (int j = 0; j < h; j++) for (int k = 0; k < w; k++) if (x + k < BAGW && y + j < BAGH) occ[(y + j) * BAGW + x + k] = i + 1; } };
@@ -247,6 +248,7 @@ void Play::breakNow(const Aim& a0, bool drops) {
 }
 void Play::pressBreak(const Aim& a) {
   if (!a.ok) return; swing = 0.25f;
+  if (guard && guard(a.x, a.z)) { say(guardMsg); return; }
   if (mode == Mode::Creative) { breakNow(a, false); return; }
   mining = true;
 }
@@ -255,6 +257,7 @@ void Play::releaseBreak() { mining = false; mineKey_ = -1; }
 // ---------------------------------------------------------------- placing (doPlace0 / placeSpot, the default "center" snap)
 bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& blocked) {
   if (!a.ok) return false; swing = 0.25f; const int m = inv.hot[inv.sel];
+  if (guard && guard(a.x + a.nx, a.z + a.nz)) { say(guardMsg); return false; }
   if (!m) { say("الخانة فارغة، اختر مادة من الحقيبة (E)"); return false; }
   if (mode == Mode::Survival && inv.hn[inv.sel] <= 0) return false;
   const bool model = hasModel(m);
@@ -288,6 +291,7 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
 void Play::tick(double dt, const Aim& a, const glm::dvec3& P) {
   const double now = SDL_GetTicks() / 1000.0; swing = std::max(0.f, swing - (float)dt); toastT = std::max(0.0, toastT - dt); me = P; dtLast_ = dt; jobTickAll(*this, dt);
   // holding the button (survival): the block breaks in the original's time, a lump falls off it every 0.3 s
+  if (mining && guard && a.ok && guard(a.x, a.z)) mining = false;
   if (mining && mode == Mode::Survival && a.ok) {
     const Block* b = W.blockAt(a.x, a.y, a.z); Block bb{}; bool coarse = false;
     if (b) bb = *b; else { const int cm = W.cGet(a.x, a.y, a.z); if (cm > 0) { bb = Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, cm, 0, 0, false}; coarse = true; } else bb.m = 0; }

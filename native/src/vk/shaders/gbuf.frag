@@ -14,7 +14,17 @@ void main(){
   vec3 base = toLin(vCol.rgb * 2.0); vec3 N = Ng; vec4 mat = vec4(0.8, 0.0, 1.0, 0.0);
   int tiles = int(F.horizon.w);
   if(tiles > 0 && vTile != 65535u){
-    uint rt = turnOf(vPos, Ng, vTile); vec2 tuv = turnUv(vUv, rt); vec3 uvw = vec3(tuv.x, 1.0 - tuv.y, float(vTile));
+    uint rt = turnOf(vPos, Ng, vTile); vec2 uv0 = vUv;
+    // Deep Voxel: each pixel of the picture stands out of the face as deep as its height (steps through the height map along the view)
+    if(F.lnum.y > 0.0 && (vFlags & 16u) == 0u && length(vPos - F.camPos.xyz) < 18.0){
+      vec3 q1 = dFdx(vPos), q2 = dFdy(vPos); vec2 w1 = dFdx(vUv), w2 = dFdy(vUv); vec3 a2 = cross(q2, Ng), a1 = cross(Ng, q1);
+      vec3 Tt = a2 * w1.x + a1 * w2.x, Bt = a2 * w1.y + a1 * w2.y;
+      if(dot(Tt, Tt) > 0.0 && dot(Bt, Bt) > 0.0){ vec3 V = normalize(F.camPos.xyz - vPos); vec3 tv = vec3(dot(V, normalize(Tt)), dot(V, normalize(Bt)), dot(V, Ng));
+        const int N = 20; vec2 step = tv.xy / max(tv.z, 0.25) * (0.085 * F.lnum.y) / float(N); vec2 cu = vUv; float ld = 0.0;
+        vec2 t0 = turnUv(cu, rt); float cd = 1.0 - textureLod(uNormA, vec3(t0.x, 1.0 - t0.y, float(vTile)), 0.0).a;
+        for(int i = 0; i < N && ld < cd; i++){ cu -= step; ld += 1.0 / float(N); vec2 tt = turnUv(cu, rt); cd = 1.0 - textureLod(uNormA, vec3(tt.x, 1.0 - tt.y, float(vTile)), 0.0).a; }
+        uv0 = cu; base *= mix(1.0, 0.55, clamp(ld * 1.2, 0.0, 1.0)); } }   // deeper pixels darker: the relief reads
+    vec2 tuv = turnUv(uv0, rt); vec3 uvw = vec3(tuv.x, 1.0 - tuv.y, float(vTile));
     vec2 gdx = dFdx(vUv), gdy = dFdy(vUv); gdx.y = -gdx.y; gdy.y = -gdy.y;   // the unturned slope: no seam where a turned metre starts
     vec4 tx = textureGrad(uAlbA, uvw, gdx, gdy);
     if((vFlags & 16u) != 0u){ float lod = textureQueryLod(uAlbA, uvw.xy).y; if(textureLod(uAlbA, uvw, min(lod, 1.0)).a < 0.5) discard; }   // cut-outs keep their shape far away

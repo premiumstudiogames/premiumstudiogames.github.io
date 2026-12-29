@@ -16,6 +16,8 @@ namespace blocki {
 struct Settings {
   int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false; bool cinematic = true; bool mapAll = true;   // the map shows the whole world from the start (off: only where you have been)
   bool mapMini = true, mapRound = false, mapBeams = true, mapGlobe = true; int mapSize = 2, mapZoom = 4;   // the minimap (the original's JMS)
+  float volMaster = 1, volSfx = 1, volMusic = .7f; bool ash = true;   // ash drifting in the air
+  int diff = 1;   // the difficulty: 0 easy · 1 normal · 2 hard (the hardest: the dead climb on each other)   // settings → sound
   int backend = 0;   // 0 OpenGL, 1 Vulkan (ray tracing): used when the game starts
   pge::RpgSettings rpg;
 };
@@ -49,9 +51,11 @@ struct HomeSpec { std::string kicker, title, sub, desc, info; uint32_t accent = 
 
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT, SHOP, TOP };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
+  std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;
+  uint64_t cartTex = 0; int cartState = 0; double cartProg = -1; bool cartShown = false, cartBigAsk = false;   // the cartoon (main.cpp plays it)   // main.cpp: an item's picture (the marketplace)
   bool inGame = false, inIsland = false; char gameMode = 's';
   // the network (main.cpp fills these): your name, the address typed, what happened, LAN games found, hosting
   std::string netName, netAddr, netStatus, netInfo; bool netBusy = false; int netRole = 0;   // 0 none · 1 hosting · 2 joined
@@ -107,6 +111,9 @@ class Menu {
   void netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void storyPartScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void contentScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void shopScr(ImDrawList* dl, ImVec2 disp);
+  void topScr(ImDrawList* dl, ImVec2 disp);
+  int shopTab_ = 0, modCat_ = 0; std::string shopMsg_; float shopMsgT_ = 0; Scr shopBack_ = MAIN;
   std::string partDelAsk_;
   std::string islDelAsk_;
   float troScroll_ = 0;

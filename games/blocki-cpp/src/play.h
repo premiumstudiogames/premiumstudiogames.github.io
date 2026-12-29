@@ -25,6 +25,7 @@ enum class Mode { Creative, Survival };
 constexpr int HOTN = 11;              // the hand row: 1..9, then 0 (left end) and − (right end), like the original's HOT
 constexpr int BAGW = 9, BAGH = 3, BAGN = 27;
 struct Slot { int m = 0, n = 0; explicit operator bool() const { return m > 0 && n > 0; } };
+extern int g_stackMax;
 struct Inventory {
   int hot[HOTN] = {0}, hn[HOTN] = {0}; // hand row items and (survival) how many in each square
   std::map<int, int> bag;             // the rest of what you carry (not counting the hand row)
@@ -64,6 +65,7 @@ class Play {
   bool mining = false;                // the break button held (survival)
   std::string toast; double toastT = 0;
   float swing = 0;
+  std::function<bool(int, int)> guard; std::string guardMsg = "منطقة البوابة النجمية محمية: ما تقدر تكسر أو تبني فيها";   // a protected place (the Stargate's 64 m): no breaking or building there
 
   // aim: the block under the crosshair and where the ray met it (cells)
   struct Aim { bool ok = false; int x, y, z, nx, ny, nz; glm::dvec3 p; };

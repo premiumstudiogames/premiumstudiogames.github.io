@@ -9,7 +9,9 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -21,6 +23,8 @@ struct ImDrawList; struct ImVec2;
 namespace pge { struct Frame; class Audio; }
 
 namespace blocki {
+struct WeaponDef;
+struct GrlBox;
 class Play;
 
 struct LifeIO {                 // the player, as main.cpp moves it (Life may change vel, pitch and yaw: knockback, recoil)
@@ -40,17 +44,41 @@ void trophiesSave();
 double statValue(const std::string& k);
 void drawTrophyList(ImDrawList* dl, const ImVec2& S, float K, float& scroll);   // the trophy screen (in the game: T; the main menu: التروفيات)
 // the player's look (شخصيتي): chosen in the main menu, worn in the game (third person: F5), kept in character.txt
-struct CharLook { uint32_t skin = 0xc89a72, hair = 0x2b1d14, shirt = 0x2e6fb0, pants = 0x2f3a4a, shoes = 0x1e1e1e, eyes = 0x2a5a8a; };
+struct CharLook { uint32_t skin = 0xc89a72, hair = 0x2b1d14, shirt = 0x2e6fb0, pants = 0x2f3a4a, shoes = 0x1e1e1e, eyes = 0x2a5a8a; int outfit = 0; };   // outfit: the shop's (0 your own clothes)
 CharLook& charLook();
+// the marketplace (ماركت بلايس): cubes, outfits, what you bought (waits for a survival world), the add-ons; kept with the trophies
+struct Outfit { int id; const char* n; const char* d; int p; uint32_t c[4]; uint32_t v, h; bool ngv, pilot; };
+extern const Outfit OUTFITS[7];
+struct ShopItem { int m, p; const char* d; };
+extern const ShopItem SHOP_VEH[7], SHOP_PART[7];
+extern const int STACKS[6], STACK_P[6];
+double shopCubes(); void shopEarn(double n); bool shopPay(int p, std::string& msg);
+int outfitWorn(); bool outfitOwned(int id); void outfitSet(int id); void outfitOwn(int id);
+void shopStash(int m, int n); std::vector<std::pair<int, int>> shopStashList(); void shopStashClear();
+bool shopAddon(const char* id); void shopAddonSet(const char* id); int shopStackLv(); void shopStackSet(int lv);
+long long scoreOf();
+// the marketplace's mods (the original's MODS): bought once, switched on and off; packs give several for less
+struct ModDef { const char* id; const char* cat; const char* n; const char* d; int p; uint32_t c[3]; const char* inc[3]; };
+extern const ModDef MODS[9];
+bool modOn(const char* id); bool modOwned(const ModDef& m); bool modIsOn(const ModDef& m); void modBuy(const ModDef& m); void modToggle(const ModDef& m);
+void drawMenuCar(pge::Frame& f, const glm::dvec3& at, float yaw);   // the main menu's pickup
+extern bool g_ashOn;
+extern int g_diff;   // settings: 0 easy · 1 normal · 2 hard
+float diffHurt(); float diffHp(); float diffSpawn();   // settings: ash drifting in the air   // أفضل اللاعبين: minutes ×2 + broken + placed + trees ×10 + sheep ×5 (the original's scoreOf)
 void charLoad(const std::string& file);
 void charSave();
-void drawCharPreview(ImDrawList* dl, float cx, float top, float h);   // the figure, from the front (the menu)
+void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit = -1);   // the figure, from the front (the menu)
 
 struct CarPart { glm::vec3 lo; float s, sy; int m; };   // a block of a built vehicle, in the vehicle's own frame (metres)
+struct AudioVol { float master = 1, sfx = 1, music = .7f; }; extern AudioVol g_audioVol;   // settings → sound
+struct MusicState;
 struct Car {                    // a ready-made vehicle (the roadster «سهم», RAPTOR) or one you built on the lift (m = 0: its parts)
   int m = 39; glm::dvec3 p{0}; double yaw = 0, sp = 0, vy = 0, steer = 0, wheel = 0; bool ground = false; float hp = 40, hurtT = 0;
   std::vector<CarPart> parts;   // built: its blocks; the numbers below come from them (size, seat, engines' power)
   float hw = .9f, hl = 2.1f, h = 1.3f, eyeH = 1.12f, sx = -.42f, sz = 0, V = 44, A = 11, wr = .35f;
+  bool boat = false; float jetN = 0, mass = 1000, draft = .3f, hpMax = 40, spool = 0; int props = 0, jets = 0, jetsDead = 0; double bob = 0;
+  double pit = 0, rol = 0, pitV = 0, rolV = 0, so = 0, sv = 0, lastSp = 0, lastYaw = 0, lastY = 0; float sk = 180, sd = 16; int susp = 0;   // the suspension: the body's pitch / roll / bounce on its springs (stiffness, damping), its kind
+  // a boat (built round a helm), jet engines (with a battery), its weight
 };
 void carDims(Car& c);
 // rails: a piece of track is a smooth curve from a to b (ta / tb: its direction at each end, flat); an end may sit on
@@ -73,6 +101,13 @@ struct Mob {
   int zl = 1; float zdm = 1, zsp = 1, zinf = 5;   // a zombie's level (1-5: stronger, faster, its bite infects more) · turned: your old character
   int turned = -1; int litT = 0; bool lit = false;
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
+  float burn = 0, stun = 0;     // on fire (seconds left) · dazed by a flashbang
+  float draw = 0;               // the archer: drawing its bow (seconds left)
+  int stk = 0; float stkWant = 0, stkT = 0, look = 0, blT = -999, smT = 0; bool stkAt = false, stkMove = false;   // the jinn: stalking (1) or hunting (-1), its spot, stared at, its blink
+  bool cl = false; float clT = 0; double clX = 0, clZ = 0, clTop = 0, clFx = 0, clFz = 0, clBase = 0, clT0 = 0;   // climbing a wall on the others (the hardest difficulty)
+  int prof = -1, num = 0; float fr = 0, giftT = 0, lastHp = 0; bool follow = false;
+  float rise = 0, zstuck = 0; double riseY = 0, zpx = 0, zpz = 0; bool zrm = false; int zhow = 0;   // ZOMBIE ROUND: climbing out of the ground (seconds left), stuck, one of the round's, how it was last hit (1 gun · 2 head)
+  std::string dg; bool dgBoss = false;   // a dungeon's guard (its site), its boss   // a villager: profession, its number, friendship (0-100), following you
 };
 
 class Life {
@@ -113,6 +148,10 @@ class Life {
   void step(int m, const glm::dvec3& p);    // a footstep on this block
   void land(float vy);                      // the player hit the ground (fall damage, the thump)
   void hurt(float n, const std::string& why);
+  // the archer, the jinn, the climbing piles (creatures.inc)
+  struct ZArrow { glm::dvec3 p, v; float t; bool stuck; }; std::vector<ZArrow> zArrows_; double clClock_ = 0;
+  bool archerAI(Mob& m, double dt, const LifeIO& io, double dist, double dy, bool& walk, double& spd, double& want); void arrowShoot(Mob& m, const LifeIO& io); void arrowTick(double dt, const LifeIO& io);
+  void jinnWhisper(const Mob& m, bool loud); void jinnPuff(const Mob& m); bool jinnAI(Mob& m, double dt, const LifeIO& io, double& want, bool& walk); bool zClimb(Mob& m, double dt, const LifeIO& io);
   // the save (lines "life ...")
   void saveTo(std::string& out) const;
   bool loadLine(const std::string& line);
@@ -155,6 +194,16 @@ class Life {
   // ZOMBIE ROUND (an island, like Black Ops' zombies): rounds that grow, points for each zombie, a new weapon every few rounds
   bool zr = false; int zrRound = 0, zrLeft = 0, zrScore = 0, zrKills = 0; float zrBreak = 0;
   void zrStart(); bool zrPending = false;   // main.cpp: start it once the world is there
+  bool leaveAsk = false;                    // main.cpp: back to the menu (ZOMBIE ROUND's game over)
+  struct ZrStation { int kind = 0, gun = 0, perk = 0, cost = 0, pick = 0; glm::dvec3 p{0}; double yaw = 0; float spin = 0; glm::ivec3 cell{0}; };   // 0 a wall weapon · 1 a kola fridge · 2 the weapons box
+  struct ZrSpawn { glm::dvec3 p; double yaw; bool ground; }; struct ZrPup { int k; glm::dvec3 p; float t; };
+  bool zrOver = false, zrCustom = false, zrPerk[4] = {false, false, false, false}, zrNuke_ = false; int zrHeads = 0, zrRevives = 0, zrPwRound = 0, zrBanNum_ = 0;
+  double zrInsta = 0, zrDbl = 0, zrClock_ = 0, zrLastHurt = -99, zrEdgeT_ = -99; float zrInv = 0, zrBanT_ = 0; std::string zrBan_; glm::dvec3 zrC{0};
+  std::vector<ZrStation> zrSt_; std::vector<ZrSpawn> zrSpawns_; std::vector<ZrPup> zrPups_; std::vector<glm::dvec3> zrLamps_; std::vector<glm::ivec3> zrHide_;
+  void zrGive(int m, bool first); void zrBuild(); void zrEnd(); void zrBannerSay(const std::string& t, int num, float sec); void zrSting(int kind); void zrAdd(int n); void zrSpawnOne(const LifeIO& io);
+  void zrPupDrop(const glm::dvec3& p); void zrPupTake(int k); int zrNear() const; std::string zrPrompt(const ZrStation& s) const; void zrBuy(); bool zrHit(Mob& m); void zrKilled(Mob& m); bool zrDie();
+  void killMob(Mob& m) { kill(m); }
+  void zrDraw(pge::Frame& f, CpuPart& cp); void zrHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   // BLOCK STORY MODE (story.inc): the original's chapters, their places, steps, scenes and cast
   int stPending = -1;                       // main.cpp: start this chapter (0..9) once the world is there
   bool stOn = false, stEnd = false; int stCh = 0, stStep = 0, stCnt = 0; double stAcc = 0, stP0 = 0, stWv = 0, stSk = 0; glm::dvec3 stOrg{0}, stGoal{0}; bool stHasGoal = false;
@@ -199,6 +248,42 @@ class Life {
   std::vector<Nest> nests_; double nestScanT_ = 0, nestNewT_ = 0; std::string nestSaid_;
   void nestTick(double dt, const LifeIO& io); int nestLv(const Nest& n) const; bool nearLight(const glm::dvec3& p, double r);
   float hpMax() const { return hpBoostT > 0 ? hpBoostM : 100.f; } void infBite(float add); bool useInjector(); void infTurn();
+  bool vmOn = false; glm::dvec3 vmEye{0}; glm::vec3 vmFwd{0, 0, -1};   // main.cpp: the first-person camera (the held weapon follows it)
+  struct HeldMesh { GpuPart gp, gp2; bool built = false, ok = false, spin = false; float a[16] = {0}, axisY = 0; };   // gp2: the minigun's barrels (they turn)
+  float barrelA_ = 0; bool figGunReal_ = false;   // third person: the real weapon model is drawn (not the figure's box gun)
+  std::map<std::string, HeldMesh> held_;
+  void heldDraw(pge::Frame& f, CpuPart& cp);
+  // villagers (villagers.inc)
+  struct VLine { bool me; std::string text; }; struct VSub { std::string who, text; float t; };
+  int vNum_ = 0, vOpenNum_ = -1; std::vector<VLine> vLog_; std::vector<VSub> vSubs_; bool vShowTr_ = false; std::string vInput_, vPend_; float vChatT_ = 0, vPendT_ = 0, vCloseT_ = 0, vSpawnT_ = 5; double cubeT_ = 0;
+  std::string vName(const Mob& v) const; Mob* vFind(int num); void vSpawn(const glm::dvec3& at, int prof); void vSay(Mob& v, const std::string& t, int kind = 0); void vFriend(Mob& v, float n);
+  void vOpen(Mob& v); void vClose(); void vGift(Mob& v); void vTrade(Mob& v, int ti); std::string vReply(Mob& v, const std::string& raw); void vPlayer(const std::string& t);
+  void vText(const char* utf8); void vKey(int k); bool villAI(Mob& v, double dt, const LifeIO& io, double& want, bool& walk, double& spd); void vHurt(Mob& v); void villTick(double dt, const LifeIO& io);
+  void villDraw(CpuPart& cp, const Mob& m, const glm::mat4& M, float hurtK, float sw); void villHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
+  // dungeons and the Stargate (dungeons.inc)
+  struct DgSite { int t = 0; std::string key; double x = 0, z = 0; int y = 0; double rad = 0; bool sg = false, ret = false; int ox = 0, oz = 0; };
+  struct DgCacheE { bool ok = false; DgSite s; };
+  struct DgJob { bool on = false; DgSite s; int phase = 0, i = 0; std::vector<glm::ivec4> order; std::vector<glm::ivec3> foot; };
+  std::unordered_map<int64_t, DgCacheE> dgCache_; DgJob dgJob_; std::set<std::string> dgBuilt_, dgDone_, dgSeen_, dgFull_, dgLit_; double dgT_ = 0;
+  bool dgWorldOk() const; bool sgSite(DgSite& s); bool dgSiteAt(int t, int rx, int rz, DgSite& s); std::vector<DgSite> dgSitesNear(double px, double pz, double R);
+  void dgBuildStep(double budgetMs); void dgTick(double dt, const LifeIO& io); void dgKilled(Mob& m); bool sgUse(int x, int y, int z); bool sgProtected(int x, int z); void sgDraw(CpuPart& cp, double t);
+  // the dragon (dragon.inc) and the way through the Stargate
+  struct DrgState { int st = 0; float stT = 0, atkCd = 2.5f, flyCd = 20, ph = 0, walk = 0, rear = 0, wing = 0, flap = 0, alt = 0, tailSw = 0, fireT = 0, fbT = 1.5f, lastHp = 900; double circ = 0; int bh = 0, fh = 0; bool done = false, egg = false;
+    float jaw[3] = {0, 0, 0}, lunge[3] = {0, 0, 0}, pitch[3] = {1, 1, 1}; struct Fb { glm::dvec3 p, v; float t; }; std::vector<Fb> fb; };
+  struct Egg { glm::dvec3 p{0}; float t = 0; int v = 0; };
+  DrgState drg_; bool drgDead_ = false; std::vector<Egg> eggs_; bool travelAsk_ = false, arriveAsk_ = false; float travelCd_ = 3;
+  Mob* drgMob(); void drgSpawn(const glm::dvec3& at, bool awake, bool egg); void drgRoar(const glm::dvec3& p, bool soft); glm::dvec3 drgMouth(const Mob& m, int k, glm::dvec3* dir = nullptr) const;
+  void drgTick(Mob& m, double dt, LifeIO& io); void eggTick(double dt); bool eggUse(const LifeIO& io); void drgKilled(Mob& m); void drgDraw(CpuPart& cp, const Mob& m); void drgHud(ImDrawList* dl, const ImVec2& S, float K); void drgDrawEggs(CpuPart& cp);
+  void sgTravelTick(const LifeIO& io); int sgCells(const DgSite& s, bool fill, double& px, double& py, double& pz);
+  // Grand Real Life: Riyadh's buildings and landmarks (riyadh.inc)
+  struct GrlPart { std::shared_ptr<GpuPart> gp; std::vector<std::pair<glm::dvec3, glm::dvec3>> cols; glm::dvec3 org{0}; int i = 0, j = 0; };
+  std::unordered_map<int64_t, GrlPart> grlP_; GrlPart grlLm_; bool grlLmBuilt_ = false;
+  bool grlOn() const; void grlTick(const LifeIO& io); void grlMake(GrlPart& gp, const std::vector<GrlBox>& boxes); void grlDraw(pge::Frame& f); bool grlHit(double x0, double y0, double z0, double x1, double y1, double z1) const;
+  bool smOpen = false;                                         // the gunsmith (K): fit and take off the weapon's parts
+  std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;  // main.cpp: an item's picture
+  bool gunWheel(int dy);                                       // the scope's magnification (mouse wheel while aiming)
+  void drawSmith(ImDrawList* dl, const ImVec2& S, float K);
+  bool smithFits(int cls, int slot) const;
   bool lvOpen = false;                                         // the level and first-aid screen (L)
   void lvXp(float n); float lvMul(int k) const;
   float speedMul() const { return 1 + .03f * lvMul(2); } float mineMul() const { return 1 + .08f * lvMul(5); }
@@ -216,14 +301,42 @@ class Life {
   LifeIO io_;
   double spawnT_ = 2, stepD_ = 0, rainSnd_ = 0; int rainH_ = 0, windH_ = 0; bool wasWater_ = false;
   // the gun
-  struct GunState { int mag = -1; int loaded = 0; };
+ public:
+  struct GunState { int mag = -1; int loaded = 0; int att[5] = {-1, -1, -1, -1, -1}; int zoom = 0, rc = 0; bool dev = true, init = false; };   // att: the part in each slot (sight, muzzle, under, side, magazine)
+  struct GStat { float rec = 1, hip = 1, adsSpd = 1, rel = 1, snd = 1, flash = 1, zoom = 1; bool magn = false; };
+  GunState& gunOf(const WeaponDef* wd);
+  GStat gstat(const WeaponDef* wd, const GunState& g) const;
+  int gunCap(const WeaponDef* wd, const GunState& g) const;
+  float reloadT0_ = 1;
+  void heldBuild(HeldMesh& hm, const WeaponDef* wd, const GunState* g);
+  const struct WeaponDef* weapon() const;
+ private:
   std::map<int, GunState> guns_;
   int gunM_ = 0; float cd_ = 0, reload_ = 0, ads_ = 0, bloom_ = 0, kick_ = 0, flashT_ = 0, hitT_ = 0; int burst_ = 0; bool trig_ = false, adsHeld_ = false; int fireMode_ = -1;
   struct Tracer { glm::dvec3 a, b; float t; };
   std::vector<Tracer> tracers_;
   struct Impact { glm::dvec3 p; float t; bool blood; };
   std::vector<Impact> impacts_;
-  struct Rocket { glm::dvec3 p, v; int ex; float t; bool enemy; float grav; };
+  struct Rocket { glm::dvec3 p, v; int ex; float t; bool enemy; float grav; int tgt = -1; };
+  // the arsenal (arsenal.inc): things in flight, fire on the ground, bee swarms, sparks and flames, paint and snow stains
+  struct Proj { char kind = 'a'; const WeaponDef* wd = nullptr; glm::dvec3 p{0}, v{0}, dir{0, 0, -1}; int ammo = 0; float pow = 1, v0 = 1, t = 0, stuck = 0, fuse = 0; int ex = -1; bool rest = false, reIgn = false; uint32_t col = 0; };
+  struct FireZ { glm::dvec3 p; float r, t, life; bool small = false; };
+  struct Bees { glm::dvec3 p; float t, life; };
+  struct Part { glm::dvec3 p, v; float t, life; uint32_t col; float size, grow, drag; bool glow; float g = 0; };
+  struct Stain { glm::dvec3 p; float t, life; uint32_t col; float size; };
+ public:
+  std::vector<Proj> projs_; std::vector<FireZ> fires_; std::vector<Bees> bees_; std::vector<Part> parts_; std::vector<Stain> stains_;
+
+ private:
+  float swingT_ = 0, swing0_ = 1, throwT_ = 0, draw_ = 0, spin_ = 0, lockT_ = 0, flashW_ = 0, flameSnd_ = 0; bool swingHit_ = false, throwSoft_ = false; const WeaponDef* throwW_ = nullptr; int lockOn_ = -1;
+  void fireZone(const glm::dvec3& p, float r, float life);
+  void launch(char kind, const WeaponDef* wd, const glm::dvec3& o, const glm::dvec3& v, int ammo, float pow);
+  void detonate(Proj& q, const glm::dvec3& p);
+  void meleeLand(const WeaponDef* wd);
+  bool fireSpecial(const LifeIO& io, const WeaponDef* wd, GunState& g);
+  void arsenalTick(double dt, LifeIO& io);
+  void arsenalDraw(CpuPart& cp);
+  void arsenalHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   std::vector<Rocket> rockets_;
   struct Boom { glm::dvec3 p; float t, life, scale; };
   std::vector<Boom> booms_;
@@ -234,7 +347,6 @@ class Life {
   struct Drop2 { glm::dvec3 p; float v; };
   std::vector<Drop2> rain_;
   // helpers
-  const struct WeaponDef* weapon() const;
   void fire(const LifeIO& io);
   void startReload();
   void explode(const glm::dvec3& p, int ex, bool byPlayer);
@@ -247,6 +359,13 @@ class Life {
   void makeSounds();
   void weatherTick(double dt, const LifeIO& io);
   void carTick(Car& c, double dt, bool mine);
+  void boatTick(Car& c, double dt, bool mine); void suspTick(Car& c, double dt, double vyBefore, bool wasGround);
+ public:
+  void modsTick(double dt); void modsDraw(pge::Frame& f, CpuPart& cp); std::vector<glm::dvec3> ash_; double leafT_ = 0;
+  void shopTick(double dt, bool survival); double shopA_ = -1, shopT_ = 3;
+  void musicTick(double dt, const LifeIO& io); void musicPlace(); void musicNow(); std::string musicInfo() const; int musicCtx(const LifeIO& io); void musicHud(ImDrawList* dl, const ImVec2& S, float K); void zVoice(const Mob& m, int kind);
+  std::shared_ptr<MusicState> mus_; double musClock_ = 0; bool boatAssemble(const glm::ivec3& cell); void carBreak(int ci);
+ private:
   void powerTick();
   void stNext(); void stFinish(); void stBuildSite(int i); void stFx(const struct StFx& e, bool skip); void stSpawnRing(const std::string& types, int n, const glm::dvec3& c);
   void stAllySpawn(int cast, const glm::dvec3& at); void stAllyRemove(int cast); void stShotStart(); void stCineEnd(); void stKilled(const Mob& m); void storyDraw(CpuPart& cp); glm::dvec3 stLand(double x, double z) const; int stItem(const std::string& name) const;
@@ -258,7 +377,7 @@ class Life {
   glm::dvec3 cityPos(double x, double z) const { return {cityOX + x * 4, cityGC * C, cityOZ + z * 4}; }
   void drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitch, const CharLook& L, float ph, bool sneak, bool armed, float hurtK);
   void netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
-  void zrTick(double dt, const LifeIO& io);
+  void zrTick(double dt, LifeIO& io);
   float walkPh_ = 0;
   struct Lamp { glm::dvec3 p; int m; };
   std::vector<Lamp> lit_; double powerT_ = 0; bool wirePend_ = false; glm::ivec3 wireA_{0};
@@ -278,7 +397,8 @@ class Life {
 
 // the original's food values (MATS[m].food) and the creatures' kinds
 int foodOf(int m);
-enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_N };
+enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_VILL, MK_DRAGON, MK_ARCHER, MK_JINN, MK_N };
+inline bool isZombie(int k) { return (k >= MK_WALKER && k <= MK_BOOMER) || k == MK_ARCHER; }   // the real zombies: they bite (infect), have levels, groan — not the jinn
 // BLOCK STORY MODE: which chapters are open (the first of each part always), kept in story.txt beside the settings
 void storyInit(const std::string& file);
 bool storyOpen(int ch);

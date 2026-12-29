@@ -19,7 +19,7 @@ const char* ORD_AR[5] = {"الأول", "الثاني", "الثالث", "الرا
 std::string chName(int ch) { const StChapter& c = ST_CHAPTERS[ch]; return "BLOCK STORY MODE " + std::to_string(c.part) + " · الفصل " + ORD_AR[c.idx - 1]; }
 bool hasTok(const char* list, const std::string& t) { std::string s = list ? list : ""; size_t a = 0; while (a <= s.size()) { size_t b = s.find(',', a); if (b == std::string::npos) b = s.size(); if (s.compare(a, b - a, t) == 0) return true; a = b + 1; } return false; }
 std::vector<std::string> toks(const char* list) { std::vector<std::string> v; std::string s = list ? list : ""; size_t a = 0; while (a < s.size()) { size_t b = s.find(',', a); if (b == std::string::npos) b = s.size(); if (b > a) v.push_back(s.substr(a, b - a)); a = b + 1; } return v; }
-const char* KIND_ZT[MK_N] = {"", "", "", "walker", "runner", "crawler", "brute", "boomer", "raider", "heavy", ""};
+const char* KIND_ZT[MK_N] = {"", "", "", "walker", "runner", "crawler", "brute", "boomer", "raider", "heavy", "", "", "", "archer", "jinn"};
 int ztKind(const std::string& t) { if (t == "warlord") return MK_HEAVY; for (int k = 0; k < MK_N; k++) if (t == KIND_ZT[k]) return k; return MK_WALKER; }
 // the families a «have» step counts (the original's stFam)
 std::vector<int> stFamIds(const std::string& f) {

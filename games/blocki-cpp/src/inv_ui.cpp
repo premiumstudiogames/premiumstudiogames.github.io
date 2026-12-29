@@ -262,9 +262,17 @@ void InvUI::card(Play& p, ImDrawList* dl, ImVec2 disp) {
     y += 214;
   } else if (st == 'x') {
     auto it = p.chests.find(p.chestOpen); const int n = it == p.chests.end() ? 0 : (int)it->second.size(); const float x0 = o.x + 66;
-    for (int i = 0; i < n; i++) { const ImVec2 a(x0 + (i % 9) * (S + G), y + (i / 9) * (S + G)); const bool h = hit(a, {a.x + S, a.y + S}); slot(a, S, h); const Slot& s = it->second[i];
+    static double openAt = 0; static std::string openKey; if (openKey != p.chestOpen) { openKey = p.chestOpen; openAt = ImGui::GetTime(); } const float since = (float)(ImGui::GetTime() - openAt);
+    const ImVec2 from(o.x + W / 2 - S / 2, y + ((n + 8) / 9) * (S + G) + 40);   // Immersive Interfaces: from the chest (under the squares), one after another
+    for (int i = 0; i < n; i++) { ImVec2 a(x0 + (i % 9) * (S + G), y + (i / 9) * (S + G));
+      if (g_modChest) { const float k = std::clamp((since - .1f - i * .012f) / .3f, 0.f, 1.f), e = 1 - (1 - k) * (1 - k) * (1 - k); if (k <= 0) continue; a = ImVec2(from.x + (a.x - from.x) * e, from.y + (a.y - from.y) * e - std::sin(e * 3.1416f) * 30); }
+      const bool h = hit(a, {a.x + S, a.y + S}); slot(a, S, h); const Slot& s = it->second[i];
       if (s) { icon(dl, s.m, a, {a.x + S, a.y + S}); cnt(a, S, s.n); }
       if (h) { if (s) tip = MAT_NAME[s.m]; for (int bt = 0; bt < 2; bt++) if (down[bt]) p.chestClick(i, bt == 1, shift); } }
+    if (g_modChest && since < .8f) { const float al = 1 - std::clamp((since - .5f) / .3f, 0.f, 1.f), lid = std::clamp(since / .25f, 0.f, 1.f); const int A = (int)(255 * al); const ImVec2 c(from.x + S / 2, from.y + S / 2);   // the chest, its lid opening
+      dl->AddRectFilled({c.x - 40, c.y - 8}, {c.x + 40, c.y + 30}, IM_COL32(138, 90, 43, A)); dl->AddRect({c.x - 40, c.y - 8}, {c.x + 40, c.y + 30}, IM_COL32(91, 58, 26, A), 0, 0, 3);
+      dl->AddQuadFilled({c.x - 40, c.y - 8}, {c.x + 40, c.y - 8}, {c.x + 40, c.y - 8 - 22 * (1 - lid) - 6 * lid}, {c.x - 40, c.y - 8 - 22 * (1 - lid) - 30 * lid}, IM_COL32(160, 108, 55, A));
+      dl->AddRectFilled({c.x - 5, c.y - 6}, {c.x + 5, c.y + 6}, IM_COL32(201, 201, 201, A)); }
     y += ((n + 8) / 9) * (S + G) + 12;
   } else {   // the furnaces: the recipes you can make there (the original's list), fuel at the top
     const int k = st == 'f' ? 0 : 1; const Play::Job& j = p.jobs[k];
