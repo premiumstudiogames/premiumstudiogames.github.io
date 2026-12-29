@@ -728,6 +728,7 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "cam")) g_life->camView = (int)v;
           else if (!std::strcmp(w2, "story")) g_life->stPending = (int)v;
           else if (!std::strcmp(w2, "turn")) { g_life->infTurn(); }
+          else if (!std::strcmp(w2, "nest")) { const int gx = (int)std::floor((P.x - 12) / C / 5) * 5, gz = (int)std::floor(P.z / C / 5) * 5; const int t = gameW->topSolid(gx, gz); bool ok = false; for (int y = t; y < t + 8 && !ok; y++) ok = gameW->place(gx, y, gz, 5, 711); logf("nest heart: %d", (int)ok); P.yaw = 1.5708; }
           else if (!std::strcmp(w2, "inf")) { g_life->inf = (float)v; g_life->infE = 0; }
           else if (!std::strcmp(w2, "xp")) { g_life->lvXp((float)v); } else if (!std::strcmp(w2, "lvopen")) { g_life->lvOpen = true; }
           else if (!std::strcmp(w2, "bleed")) { g_life->hurt(20, "test"); g_life->bleed = true; }
