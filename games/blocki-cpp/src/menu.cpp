@@ -180,7 +180,7 @@ void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const char* rightCol[4] = {"السيرفرات", "شخصيتي", "الإعدادات", "أفضل اللاعبين"}, *leftCol[4] = {"اللعب عبر الشبكة", "ماركت بلايس", "التروفيات", "جزر المبدعين"};
   for (int i = 0; i < 4; i++) { const float y = (321 + i * 60) * u;
     const bool isSet = i == 2, isChar = i == 1; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet || isChar, isSet ? 4 : 2)) { if (isSet) go(SET); else if (isChar) go(CHR); }
-    const bool isTro = i == 2, isIsl = i == 3; if (button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, isTro || isIsl, 2)) { if (isTro) { troScroll_ = 0; go(TRO); } else if (isIsl) go(ISL); } }
+    const bool isTro = i == 2, isIsl = i == 3, isNet = i == 0; if (button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, isTro || isIsl || isNet, 2)) { if (isTro) { troScroll_ = 0; go(TRO); } else if (isIsl) go(ISL); else if (isNet) { netStatus.clear(); go(NET); } } }
   if (button(dl, {L, 567 * u}, {R, 615 * u}, "الكريدت")) go(CRED);
   if (button(dl, {L, 625 * u}, {R, 672 * u}, "مغادرة اللعبة", RED, true, 3) && h.quit) h.quit();
   label(dl, {disp.x - 12 * u, disp.y - 26 * u}, "BLOCK I C++ · Premium Engine", 12.5f, 1, rgb(255, 255, 255, 200));
@@ -192,7 +192,12 @@ void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float w = 400 * u_, x0 = disp.x / 2 - w / 2; float y = 220 * u_; const float bh = 48 * u_, g = 10 * u_;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "استئناف", GREEN) && h.resume) h.resume(); y += bh + g;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "الإعدادات")) go(SET); y += bh + g;
-  if (!inIsland) { if (button(dl, {x0, y}, {x0 + w, y + bh}, std::string("وضع اللعب: ") + (gameMode == 's' ? "النجاة" : "الإبداع")) && h.toggleMode) h.toggleMode(); y += bh + g; }
+  if (!inIsland && netRole != 2 && islEditing.empty()) { if (button(dl, {x0, y}, {x0 + w, y + bh}, std::string("وضع اللعب: ") + (gameMode == 's' ? "النجاة" : "الإبداع")) && h.toggleMode) h.toggleMode(); y += bh + g; }
+  if (!islEditing.empty()) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "حط نقطة البداية هنا", YELLOW) && h.isl) h.isl("start", islEditing); y += bh + g;
+    if (button(dl, {x0, y}, {x0 + w, y + bh}, "حفظ والرجوع للجزر", RED) && h.saveExit) h.saveExit(); return; }   // editing an island
+  if (!inIsland && netRole == 0) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "افتح اللعبة للشبكة") && h.netHost) h.netHost(); y += bh + g; }
+  else if (netRole == 1) { label(dl, {disp.x / 2, y + 4 * u_}, netInfo, 14, .5f, rgb(255, 207, 74)); y += 30 * u_; if (button(dl, {x0, y}, {x0 + w, y + bh}, "قفل اللعبة عن الشبكة") && h.netStop) h.netStop(); y += bh + g; }
+  if (netRole == 2) { label(dl, {disp.x / 2, y + 4 * u_}, netInfo, 14, .5f, rgb(255, 207, 74)); y += 30 * u_; if (button(dl, {x0, y}, {x0 + w, y + bh}, "طلوع من اللعبة", RED) && h.saveExit) h.saveExit(); return; }
   if (inIsland) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "مغادرة", RED) && h.saveExit) h.saveExit(); return; }   // an island: one fixed «مغادرة» back to the game
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "حفظ والخروج للقائمة", RED) && h.saveExit) h.saveExit(); y += bh + g;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "مغادرة اللعبة") && h.quit) h.quit();
@@ -361,13 +366,58 @@ void Menu::charScr(ImDrawList* dl, ImVec2 disp) {
   if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
 }
 void Menu::islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
-  title(dl, disp, 26, "جزر المبدعين"); const float u = u_, W = 760 * u, x0 = disp.x / 2 - W / 2, top = 100 * u;
-  const ImVec2 a(x0, top), b(x0 + W, top + 190 * u); dl->AddRectFilled(a, b, rgb(20, 8, 8, 220), 8 * u); dl->AddRect(a, b, rgb(170, 20, 20), 8 * u, 0, 2 * u);
-  label(dl, {b.x - 24 * u, top + 18 * u}, "ZOMBIE ROUND", 30, 1, rgb(220, 30, 30));
-  label(dl, {b.x - 24 * u, top + 66 * u}, "جولات زومبي تكبر كل مرة، نقاط على كل زومبي، وسلاح أقوى كل كم جولة. صمد أطول ما تقدر.", 14, 1, rgb(235, 235, 235));
-  label(dl, {b.x - 24 * u, top + 92 * u}, "تبدأ بمسدس · الليل ثابت · من الجولة 3 يطلع الراكض، 4 المتفجر، 5 الضخم", 12.5f, 1, rgb(190, 190, 190));
-  if (button(dl, {x0 + 24 * u, top + 128 * u}, {x0 + 264 * u, top + 172 * u}, "العب", GREEN, true, 1) && h.island) h.island(0);
-  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
+  title(dl, disp, 26, "جزر المبدعين"); const float u = u_, W = std::min(disp.x - 60 * u, 860 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; float top = 92 * u;
+  { const char* T[3] = {"الرسمية", "جزري", "جزر اللاعبين"}; const float tw = (W - 20 * u) / 3;   // the tabs (right to left)
+    for (int i = 0; i < 3; i++) { const float bx1 = x1 - i * (tw + 10 * u); if (button(dl, {bx1 - tw, top}, {bx1, top + 42 * u}, T[i], islTab == i ? YELLOW : GREY, true, 0, islTab == i) && islTab != i) { islTab = i; listScroll_ = 0; islNewOpen = false; islDelAsk_.clear(); if (i == 2 && h.isl) h.isl("netlist", ""); } } }
+  top += 58 * u; const float bot = disp.y - 96 * u;
+  auto row = [&](float y, float hgt) { const ImVec2 a(x0, y), b(x1, y + hgt); dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 6 * u); return hit(a, b); };
+  auto smallBtn = [&](float& bx, float y, const std::string& t, BtnStyle st, bool en = true) { const float w = std::max(84.f * u, 26 * u + (float)t.size() * 4.2f * u); const bool r = button(dl, {bx, y}, {bx + w, y + 36 * u}, t, st, en && !islBusy, 0, false, 14); bx += w + 8 * u; return r; };
+  if (islTab == 0) {   // the official one
+    const ImVec2 a(x0, top), b(x1, top + 190 * u); dl->AddRectFilled(a, b, rgb(20, 8, 8, 220), 8 * u); dl->AddRect(a, b, rgb(170, 20, 20), 8 * u, 0, 2 * u);
+    label(dl, {b.x - 24 * u, top + 18 * u}, "ZOMBIE ROUND", 30, 1, rgb(220, 30, 30));
+    label(dl, {b.x - 24 * u, top + 66 * u}, "جولات زومبي تكبر كل مرة، نقاط على كل زومبي، وسلاح أقوى كل كم جولة. صمد أطول ما تقدر.", 14, 1, rgb(235, 235, 235));
+    label(dl, {b.x - 24 * u, top + 92 * u}, "تبدأ بمسدس · الليل ثابت · من الجولة 3 يطلع الراكض، 4 المتفجر، 5 الضخم", 12.5f, 1, rgb(190, 190, 190));
+    if (button(dl, {x0 + 24 * u, top + 128 * u}, {x0 + 264 * u, top + 172 * u}, "العب", GREEN, true, 1) && h.island) h.island(0); }
+  else if (islTab == 1 && islNewOpen) {   // a new island: its name, what it says, its ground and how it's played
+    float y = top; label(dl, {x1, y}, "اسم الجزيرة", 15, 1, rgb(220, 220, 220)); field(dl, 31, {x0, y + 24 * u}, {x1, y + 64 * u}, islNewName, "مثلاً: باركور السماء", 48); y += 80 * u;
+    label(dl, {x1, y}, "وصف قصير (اختياري)", 15, 1, rgb(220, 220, 220)); field(dl, 32, {x0, y + 24 * u}, {x1, y + 64 * u}, islNewDesc, "وش يسوي اللاعب في جزيرتك؟", 200); y += 84 * u;
+    const float hw = (W - 10 * u) / 2;
+    if (button(dl, {x1 - hw, y}, {x1, y + 44 * u}, std::string("الأرض: ") + (islNewFlat ? "مسطحة" : "طبيعية"))) islNewFlat = !islNewFlat;
+    if (button(dl, {x0, y}, {x0 + hw, y + 44 * u}, std::string("اللعب فيها: ") + (islNewMode == 's' ? "نجاة" : "إبداع"))) islNewMode = islNewMode == 's' ? 'c' : 's'; y += 60 * u;
+    label(dl, {x1, y}, "تبنيها بوضع الإبداع، ومن قائمة اللعبة تحط نقطة البداية. اللي يلعبها يبدأ منها كل مرة من جديد.", 13, 1, rgb(180, 180, 180)); y += 34 * u;
+    if (button(dl, {x1 - 240 * u, y}, {x1, y + 46 * u}, "سوّ الجزيرة", GREEN, !islNewName.empty(), 1) && h.isl) { islNewOpen = false; h.isl("new", ""); return; }
+    if (button(dl, {x1 - 490 * u, y}, {x1 - 250 * u, y + 46 * u}, "إلغاء")) islNewOpen = false; }
+  else if (islTab == 1) {   // my islands: made here, or downloaded from the players
+    if (button(dl, {x1 - 240 * u, top}, {x1, top + 44 * u}, "جزيرة جديدة", GREEN, islMine.size() < 30, 1)) { islNewOpen = true; islNewName.clear(); islNewDesc.clear(); islNewFlat = true; islNewMode = 's'; focus_ = 31; }
+    const float lt = top + 56 * u, rh = 76 * u; if (islMine.empty()) label(dl, {disp.x / 2, lt + 60 * u}, "ما عندك جزر بعد. سوّ وحدة، أو حمّل من «جزر اللاعبين».", 14, .5f, rgb(170, 170, 170));
+    const int vis = std::max(1, (int)((bot - lt) / (rh + 6 * u))); if (wheel_ != 0) listScroll_ = std::clamp(listScroll_ - wheel_, 0.f, (float)std::max(0, (int)islMine.size() - vis));
+    for (int k = 0; k < vis && k + (int)listScroll_ < (int)islMine.size(); k++) { const IslRow& r = islMine[k + (int)listScroll_]; const float y = lt + k * (rh + 6 * u); row(y, rh);
+      label(dl, {x1 - 16 * u, y + 8 * u}, r.name, 17, 1, rgb(255, 255, 255));
+      std::string sub = std::string(r.mode == 's' ? "نجاة" : "إبداع") + (r.net ? " · من " + (r.author.empty() ? std::string("لاعب") : r.author) : r.pub ? " · منشورة" : "") + (r.desc.empty() ? "" : " · " + r.desc);
+      if (sub.size() > 150) sub = sub.substr(0, 150) + "…"; label(dl, {x1 - 16 * u, y + 36 * u}, sub, 12.5f, 1, rgb(180, 180, 180));
+      float bx = x0 + 12 * u; const float by = y + (rh - 36 * u) / 2;
+      if (smallBtn(bx, by, "العب", GREEN) && h.isl) { h.isl("play", r.id); return; }
+      if (!r.net) { if (smallBtn(bx, by, "عدّل", GREY) && h.isl) { h.isl("edit", r.id); return; }
+        if (smallBtn(bx, by, r.pub ? "حدّث النشر" : "انشر", YELLOW, islOnline) && h.isl) h.isl("publish", r.id);
+        if (r.pub && smallBtn(bx, by, "اسحبها", GREY, islOnline) && h.isl) h.isl("unpublish", r.id);
+        if (smallBtn(bx, by, r.mode == 's' ? "خلّها إبداع" : "خلّها نجاة", GREY) && h.isl) h.isl("mode", r.id); }
+      const bool ask = islDelAsk_ == r.id; if (smallBtn(bx, by, ask ? "متأكد؟ احذف" : r.net ? "احذف التحميل" : "احذف", RED)) { if (ask) { islDelAsk_.clear(); if (h.isl) h.isl("delete", r.id); return; } islDelAsk_ = r.id; } } }
+  else {   // everyone's islands (Premium Games)
+    const float lt = top, rh = 70 * u;
+    if (!islOnline) label(dl, {disp.x / 2, lt + 60 * u}, "جزر اللاعبين تشتغل لما تفتح اللعبة من Premium Games وأنت مسجّل دخولك.", 14, .5f, rgb(170, 170, 170));
+    else if (islBusy && islNet.empty()) label(dl, {disp.x / 2, lt + 60 * u}, "جارٍ تحميل جزر اللاعبين…", 14, .5f, rgb(200, 200, 200));
+    else if (islNet.empty()) label(dl, {disp.x / 2, lt + 60 * u}, "ما نشر أحد جزيرة بعد. كن أول واحد: انشر جزيرتك من «جزري».", 14, .5f, rgb(170, 170, 170));
+    const int vis = std::max(1, (int)((bot - lt) / (rh + 6 * u))); if (wheel_ != 0) listScroll_ = std::clamp(listScroll_ - wheel_, 0.f, (float)std::max(0, (int)islNet.size() - vis));
+    for (int k = 0; k < vis && k + (int)listScroll_ < (int)islNet.size(); k++) { const IslNetRow& r = islNet[k + (int)listScroll_]; const float y = lt + k * (rh + 6 * u); row(y, rh);
+      label(dl, {x1 - 16 * u, y + 8 * u}, r.title + (r.mine ? "  (جزيرتك)" : ""), 17, 1, rgb(255, 255, 255));
+      std::string sub = "صانعها " + (r.author.empty() ? std::string("لاعب") : r.author) + " · " + (r.mode == 's' ? "نجاة" : "إبداع") + " · لعبوها " + std::to_string(r.plays) + (r.desc.empty() ? "" : " · " + r.desc);
+      if (sub.size() > 150) sub = sub.substr(0, 150) + "…"; label(dl, {x1 - 16 * u, y + 36 * u}, sub, 12.5f, 1, rgb(180, 180, 180));
+      float bx = x0 + 12 * u; const float by = y + (rh - 36 * u) / 2;
+      if (r.have) { if (smallBtn(bx, by, "العب", GREEN) && h.isl) { h.isl("play", "net_" + r.id); return; } }
+      else { char sz[48]; std::snprintf(sz, sizeof sz, "تحميل · %.1f MB", std::max(.1, r.size / 1048576.0)); if (smallBtn(bx, by, sz, YELLOW) && h.isl) h.isl("netget", r.id); } }
+    if (islOnline && button(dl, {x0, bot + 6 * u}, {x0 + 160 * u, bot + 40 * u}, "تحديث", GREY, !islBusy) && h.isl) h.isl("netlist", ""); }
+  if (!islStatus.empty()) label(dl, {disp.x / 2, disp.y - 88 * u}, islStatus, 14, .5f, rgb(255, 207, 74));
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) { islNewOpen = false; go(MAIN); }
 }
 
 // BLOCK STORY MODE: the parts side by side (the first on the right), each with its five chapters; a chapter opens when the
@@ -393,6 +443,25 @@ void Menu::storyScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
 }
 
+// اللعب عبر الشبكة: the games open on your network (found by themselves), or an address; your name as the others see it
+void Menu::netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  title(dl, disp, 26, "اللعب عبر الشبكة"); const float u = u_, W = std::min(disp.x - 60 * u, 760 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; float y = 96 * u;
+  label(dl, {x1, y}, "اسمك", 15, 1, rgb(220, 220, 220)); field(dl, 21, {x0, y + 24 * u}, {x1, y + 66 * u}, netName, "اسمك اللي يشوفونه", 24); y += 86 * u;
+  label(dl, {x1, y}, "ألعاب مفتوحة على شبكتك", 15, 1, rgb(220, 220, 220)); y += 28 * u;
+  const float lh = 54 * u, listH = lh * 4 + 18 * u; const ImVec2 la(x0, y), lb(x1, y + listH); dl->AddRectFilled(la, lb, rgb(0, 0, 0, 140), 6 * u);
+  if (lanRows.empty()) label(dl, {disp.x / 2, y + listH / 2 - 10 * u}, "ما فيه ألعاب مفتوحة الحين… صاحب اللعبة يفتحها من قائمة اللعبة: «افتح اللعبة للشبكة»", 13, .5f, rgb(170, 170, 170));
+  for (size_t i = 0; i < lanRows.size() && i < 4; i++) { const auto& r = lanRows[i]; const ImVec2 a(x0 + 8 * u, y + 8 * u + i * lh), b(x1 - 8 * u, y + 8 * u + i * lh + lh - 6 * u); const bool hv = !netBusy && hit(a, b);
+    dl->AddRectFilled(a, b, hv ? rgb(255, 207, 74, 40) : rgb(255, 255, 255, 14), 5 * u); label(dl, {b.x - 12 * u, a.y + 6 * u}, r.world + " · " + r.name, 16, 1, rgb(255, 255, 255));
+    label(dl, {b.x - 12 * u, a.y + 28 * u}, std::to_string(r.players) + " لاعب · " + r.addr, 12, 1, rgb(180, 180, 180)); label(dl, {a.x + 12 * u, a.y + 14 * u}, "ادخل", 15, 0, rgb(255, 207, 74));
+    if (hv && click_ && h.netJoin) { h.netJoin(r.addr); return; } }
+  y += listH + 22 * u;
+  label(dl, {x1, y}, "أو اكتب عنوان اللعبة (مثل 192.168.1.5 أو عنوان الإنترنت وبعده :47777)", 14, 1, rgb(220, 220, 220));
+  field(dl, 22, {x0 + 170 * u, y + 26 * u}, {x1, y + 68 * u}, netAddr, "العنوان", 64);
+  if (button(dl, {x0, y + 26 * u}, {x0 + 160 * u, y + 68 * u}, netBusy ? "جارٍ الاتصال…" : "دخول", GREEN, !netBusy && !netAddr.empty(), 1) && h.netJoin) { h.netJoin(netAddr); return; }
+  y += 86 * u; if (!netStatus.empty()) label(dl, {disp.x / 2, y}, netStatus, 14, .5f, rgb(255, 120, 100));
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
+}
+
 void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h) {
   ImGuiIO& io = ImGui::GetIO(); mouse_ = mouseNow(); click_ = ImGui::IsMouseClicked(0); held_ = ImGui::IsMouseDown(0); wheel_ = io.MouseWheel; t_ += dt;
   u_ = std::max(0.6f, std::min(disp.y / 720.f, disp.x / 1100.f)); fade_ = std::min(1.f, fade_ + dt / 0.18f);
@@ -408,6 +477,7 @@ void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge:
   else if (scr == CHR) charScr(dl, disp);
   else if (scr == ISL) islandsScr(dl, disp, h);
   else if (scr == STO) storyScr(dl, disp, h);
+  else if (scr == NET) netScr(dl, disp, h);
   // a new screen comes in softly
   if (fade_ < 1) { const float a = fade_ * fade_ * (3 - 2 * fade_); for (int i = v0; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; const unsigned al = (unsigned)(((c >> 24) & 0xff) * a); c = (c & 0x00ffffff) | (al << 24); } }
 }

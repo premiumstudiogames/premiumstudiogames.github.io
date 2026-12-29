@@ -156,7 +156,11 @@ void Life::stFx(const StFx& e, bool skip) {
   else if (fn == "explode") { if (!skip) { const glm::dvec3 g = stLand(o.x + e.x, o.z + e.z); explode({g.x, g.y + e.y, g.z}, a == "tandem" ? 3 : 1, false); } }
   else if (fn == "missile") { if (!skip) { const glm::dvec3 to = o + glm::dvec3(e.x, 0, e.z); const glm::dvec3 g = glm::length(to - o) < 150 ? stLand(to.x, to.z) : to; stMis_.push_back({g + glm::dvec3(200, 150, 200), g + glm::dvec3(0, .3, 0), 0, std::max(1.f, e.n), glm::length(to - o) < 150}); } }
   else if (fn == "nuke") { if (!skip) { flash = 1.f; nukeT_ = 1.f; const double d = std::hypot(e.x, e.z); nukeWave_ = (float)std::min(6.0, d / 340); sound("nuke", nullptr, 1.f, 1.f); } }
-  else if (fn == "heliBuild") P.say("الهليكوبتر جاهزة عند المهبط");
+  else if (fn == "heliBuild") {   // the original's heliBuild + heliFly: it comes down on the pad; the second time it takes off and goes
+    glm::dvec3 pad = o; for (int i = 0; i < ST_CHAPTERS[stCh].nSites; i++) if (!std::strcmp(ST_CHAPTERS[stCh].sites[i].type, "pad")) pad = stSites[i];
+    if (pad.y == 0) pad = stLand(pad.x, pad.z);
+    if (!heli_.on) { const glm::dvec3 A(pad.x + 300, o.y + 80, pad.z - 500), B(pad.x, o.y + 30, pad.z), Cc(pad.x, pad.y + 1, pad.z); heli_ = Heli(); heli_.on = true; heli_.path = {A, B, Cc}; heli_.dur = skip ? .01f : 8; heli_.p = A; }
+    else { const glm::dvec3 a = heli_.p; heli_.path = {a, a + glm::dvec3(0, 40, 0), a + glm::dvec3(-200, 120, -900)}; heli_.t = 0; heli_.dur = skip ? .01f : 9; heli_.leave = true; } }
 }
 void Life::stKilled(const Mob& m) {
   if (!stOn || stCine || stCardOn) return; const StChapter& c = ST_CHAPTERS[stCh]; if (stStep >= c.nSteps) return; const StStep& st = c.steps[stStep];
@@ -169,6 +173,11 @@ void Life::storyTick(double dt, LifeIO& io) {
   // the far missiles, the flash and the blast wave of a nuke happen in any step
   for (size_t i = 0; i < stMis_.size();) { StMis& m = stMis_[i]; m.t += (float)dt; if (m.t >= m.d) { if (m.boom) explode(m.b, R01() < .3 ? 3 : 1, false); else sound("boom", nullptr, .35f, .5f); stMis_.erase(stMis_.begin() + i); } else i++; }
   if (nukeWave_ >= 0) { nukeWave_ -= (float)dt; if (nukeWave_ < 0) { shake_ = std::max(shake_, 1.2f); P.say("موجة الانفجار!"); sound("boom", nullptr, 1.f, .4f); } }
+  if (heli_.on) { heli_.rot += (float)dt * 28; if (!heli_.path.empty()) { heli_.t += (float)dt; const int n = (int)heli_.path.size() - 1; const double k = std::min(1.0, (double)heli_.t / heli_.dur) * n; const int i = std::min(n - 1, (int)k); const double f = k - i, e = f * f * (3 - 2 * f);
+      const glm::dvec3 a = heli_.path[i], b = heli_.path[i + 1]; heli_.p = glm::mix(a, b, e); const double dx = b.x - a.x, dz = b.z - a.z;
+      if (std::hypot(dx, dz) > 1) { double want = std::atan2(-dx, -dz), d = std::remainder(want - heli_.yaw, 2 * PI); heli_.yaw += d * std::min(1.0, dt * 2); } heli_.tilt = i < n - 1 && std::hypot(dx, dz) > 1 ? -.15 : 0;
+      if (heli_.t >= heli_.dur) { heli_.path.clear(); heli_.tilt = 0; if (heli_.leave) heli_.on = false; } }
+    heli_.snd -= (float)dt; if (heli_.snd <= 0) { heli_.snd = .07f; const double dd = glm::length(heli_.p - io.pos); if (dd < 400) sound("rotor", &heli_.p, (float)std::max(.05, .8 - dd / 500), 1.f); } }
   nukeT_ = std::max(0.f, nukeT_ - (float)dt / 3.5f); flash = std::max(flash, nukeT_ * .95f);
   if (!stOn) return;
   const StChapter& c = ST_CHAPTERS[stCh];
@@ -209,6 +218,15 @@ void Life::storyDraw(CpuPart& cp) {
   for (const StMis& m : stMis_) { const float k = std::min(1.f, m.t / m.d); glm::dvec3 p = glm::mix(m.a, m.b, (double)k); p.y += std::sin(k * PI) * 120;
     cbox(cp, relA(p), glm::vec3(1.2f), 0xffe0a0, glm::mat4(1));
     for (int i = 1; i <= 10; i++) { const float kk = std::max(0.f, k - i * .02f); glm::dvec3 q = glm::mix(m.a, m.b, (double)kk); q.y += std::sin(kk * PI) * 120; cbox(cp, relA(q), glm::vec3(1.2f + i * .5f), 0xc8c4bc, glm::mat4(1)); } }
+  if (heli_.on) {   // the original's helicopter: body, glass, tail, skids, the two rotors
+    const glm::mat4 M = glm::translate(glm::mat4(1), relA(heli_.p)) * glm::rotate(glm::mat4(1), (float)heli_.yaw, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), (float)heli_.tilt, glm::vec3(1, 0, 0));
+    auto b = [&](float w, float h, float d, uint32_t c, float x, float y, float z) { cbox(cp, {x, y, z}, {w, h, d}, c, M); };
+    const uint32_t G = 0x4a5640, D = 0x1e2228, GL = 0x9ac8e0;
+    b(2.6f, 2.2f, 5.6f, G, 0, 1.9f, 0); b(2.2f, 1.2f, 1.6f, GL, 0, 2.3f, -2.9f); b(.8f, .8f, 6, G, 0, 2.4f, 5.4f); b(.15f, 1.8f, 1.2f, G, 0, 3.2f, 8.2f); b(.2f, .2f, 5, D, -1, .35f, 0); b(.2f, .2f, 5, D, 1, .35f, 0);
+    for (float z : {-1.5f, 1.5f}) for (float x : {-1.f, 1.f}) b(.12f, .9f, .12f, D, x, .75f, z);
+    b(2.8f, .12f, 2.2f, G, 0, 3.1f, 0); b(.3f, .3f, .3f, D, 0, 3.35f, 0);
+    const glm::mat4 R1 = M * glm::translate(glm::mat4(1), glm::vec3(0, 3.45f, 0)) * glm::rotate(glm::mat4(1), heli_.rot, glm::vec3(0, 1, 0)); cbox(cp, {0, 0, 0}, {14, .08f, .5f}, D, R1); cbox(cp, {0, 0, 0}, {.5f, .08f, 14}, D, R1);
+    const glm::mat4 R2 = M * glm::translate(glm::mat4(1), glm::vec3(.2f, 3.2f, 8.2f)) * glm::rotate(glm::mat4(1), heli_.rot * 1.4f, glm::vec3(1, 0, 0)); cbox(cp, {0, 0, 0}, {.06f, 2.4f, .25f}, D, R2); }
   if (stOn && stHasGoal && !stCine) { const glm::vec3 c0 = relA(glm::dvec3(stGoal.x, stGoal.y + 35, stGoal.z)); cbox(cp, c0, {.9f, 70.f, .9f}, 0xffcf4a, glm::mat4(1)); }
 }
 

@@ -129,6 +129,7 @@ void Life::makeSounds() {
   mk("siren", {{"voices", {{{"type", "sawtooth"}, {"freq", {380, 880}}, {"length", 1.4}, {"volume", .16}, {"filter", {{"type", "lowpass"}, {"freq", 2400}}}, {"gain", {{"attack", .05}, {"decay", 1.4}, {"sustain", .8}, {"release", .05}}}},
                            {{"type", "sawtooth"}, {"start", 1.4}, {"freq", {880, 380}}, {"length", 1.4}, {"volume", .16}, {"filter", {{"type", "lowpass"}, {"freq", 2400}}}, {"gain", {{"attack", .05}, {"decay", 1.4}, {"sustain", .8}, {"release", .05}}}}}}});
   mk("nuke", {{"voices", {noise(6.f, {{"type", "lowpass"}, {"freq", 90}, {"q", .5}}, 1.f), noise(3.f, {{"type", "lowpass"}, {"freq", 200}, {"q", .6}}, .6f)}}});
+  mk("rotor", {{"voices", {noise(.07f, {{"type", "lowpass"}, {"freq", 110}, {"q", 1}}, 1.f)}}});
   mk("radio", {{"voices", {noise(.08f, {{"type", "bandpass"}, {"freq", 1800}, {"q", 6}}, .4f), json{{"type", "noise"}, {"start", .08}, {"length", .25}, {"volume", .25}, {"filter", {{"type", "bandpass"}, {"freq", 900}, {"q", 2}}}, {"gain", {{"attack", .002}, {"decay", .25}, {"sustain", 0}}}}}}});
   mk("baa", {{"voices", {{{"type", "sawtooth"}, {"freq", {330, 260}}, {"length", .55}, {"volume", .22}, {"vibrato", {{"rate", 7}, {"depth", 18}}}, {"filter", {{"type", "lowpass"}, {"freq", 1800}}}, {"gain", {{"attack", .04}, {"decay", .5}, {"sustain", 0}}}}}}});
   mk("moo", {{"voices", {{{"type", "sawtooth"}, {"freq", {150, 108}}, {"length", .95}, {"volume", .28}, {"filter", {{"type", "lowpass"}, {"freq", 700}}}, {"gain", {{"attack", .08}, {"decay", .85}, {"sustain", 0}}}}}}});
@@ -288,6 +289,9 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   // the creatures: they come by themselves around the player (animals on grass; at night, or always in survival's dark, the hostile ones)
   spawnT_ -= dt;
   if (stResume_ && io.ground) { stResume_ = false; stBegin(); }   // a story world loaded: its step starts again (a scene plays again)
+  for (auto& r : remotes) { const glm::dvec3 d = r.tp - r.p; if (glm::length(d) > 8) r.p = r.tp; else r.p += d * std::min(1.0, dt * 12); r.ph += (float)(std::hypot(d.x, d.z) * std::min(1.0, dt * 12) * 3.2);
+    r.yaw += std::remainder(r.tyaw - r.yaw, 2 * PI) * std::min(1.0, dt * 14); }
+  for (auto& c : chat) c.t -= (float)dt; while (!chat.empty() && chat.front().t <= 0 && !chatOpen) chat.erase(chat.begin());
   storyTick(dt, io); if (stRestoreLook_) { stRestoreLook_ = false; io.yaw = stSaveYaw; io.pitch = stSavePitch; }
   if (zr) zrTick(dt, io);
   else if (spawnT_ <= 0) { spawnT_ = 1;
@@ -683,16 +687,18 @@ bool Life::scoped() const { const WeaponDef* wd = weapon(); return wd && wd->sco
 
 // ---------------------------------------------------------------- drawing in the world
 // the player's body (seen in third person): knees and elbows bend, the head follows the look, the weapon in both hands
-void Life::drawPlayer(CpuPart& cp) {
-  const CharLook& L = g_look; const glm::vec3 base = relA(io_.pos); const float sw = std::sin(walkPh_) * .55f, hurtK = hurtFlash > .3f ? .6f : 0.f, crouch = io_.sneak ? .14f : 0.f;
-  const glm::mat4 M = glm::translate(glm::mat4(1), base) * glm::rotate(glm::mat4(1), (float)io_.yaw, glm::vec3(0, 1, 0));
+void Life::drawPlayer(CpuPart& cp) { drawFigure(cp, io_.pos, io_.yaw, io_.pitch, g_look, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? .6f : 0.f); }
+// a player's figure (you in third person, the others when playing together): legs with knees, arms with elbows, the gun, the head following the view
+void Life::drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitchD, const CharLook& L, float walkPh_, bool sneak, bool armedNow, float hurtK) {
+  const glm::vec3 base = relA(pos); const float sw = std::sin(walkPh_) * .55f, crouch = sneak ? .14f : 0.f;
+  const glm::mat4 M = glm::translate(glm::mat4(1), base) * glm::rotate(glm::mat4(1), (float)yaw, glm::vec3(0, 1, 0));
   auto B = [&](glm::vec3 c, glm::vec3 sz, uint32_t col, const glm::mat4& Lm = glm::mat4(1)) { cbox(cp, c, sz, col, M * Lm, hurtK); };
   auto rotX = [](glm::vec3 pv, float a) { return glm::translate(glm::mat4(1), pv) * glm::rotate(glm::mat4(1), a, glm::vec3(1, 0, 0)) * glm::translate(glm::mat4(1), -pv); };
   for (int i = 0; i < 2; i++) { const float X = i ? .12f : -.12f, a = (i ? sw : -sw), knee = std::max(0.f, (i ? -1.f : 1.f) * std::sin(walkPh_)) * .9f + crouch * 3;   // legs: hip, then the knee
     const glm::mat4 hip = rotX({X, .84f - crouch, 0}, a - crouch * 2), kn = hip * rotX({X, .46f - crouch, 0}, knee);
     B({X, .66f - crouch, 0}, {.2f, .38f, .22f}, L.pants, hip); B({X, .27f - crouch, 0}, {.19f, .38f, .2f}, L.pants, kn); B({X, .05f - crouch, -.03f}, {.21f, .1f, .28f}, L.shoes, kn); }
   const float ty = .84f - crouch; B({0, ty + .28f, 0}, {.5f, .56f, .26f}, L.shirt);
-  const WeaponDef* wd = weapon(); const float pit = (float)io_.pitch;
+  const bool wd = armedNow; const float pit = (float)pitchD;
   for (int i = 0; i < 2; i++) { const float X = i ? .34f : -.34f; const float a = wd ? -1.35f - pit : (i ? -sw : sw) * .8f, el = wd ? (i ? -.5f : -.2f) : -.25f - std::fabs(sw) * .3f;   // arms: shoulder, then the elbow
     const glm::mat4 sh = rotX({X, ty + .52f, 0}, a), elb = sh * rotX({X, ty + .26f, 0}, el);
     B({X, ty + .39f, 0}, {.16f, .28f, .17f}, L.shirt, sh); B({X, ty + .13f, 0}, {.15f, .28f, .16f}, L.skin, elb); }
@@ -704,6 +710,7 @@ void Life::drawPlayer(CpuPart& cp) {
 void Life::draw(pge::Frame& f) {
   CpuPart cp;
   if (camView != 0 && !driving() && !dead) drawPlayer(cp);
+  for (const Remote& r : remotes) if (r.has) drawFigure(cp, r.p, r.yaw, r.pitch, r.look, r.ph, r.sneak, r.armed, 0);
   for (const Mob& m : mobs) {
     const glm::vec3 base = relA(m.p); const float sw = std::sin(m.ph) * .6f, hurtK = m.hurtT > 0 ? 1.f : 0.f, s = m.kind == MK_BRUTE ? 1.28f : m.kind == MK_HEAVY ? 1.25f : 1.f;
     glm::mat4 M = glm::translate(glm::mat4(1), base) * glm::rotate(glm::mat4(1), (float)m.yaw, glm::vec3(0, 1, 0)) * glm::scale(glm::mat4(1), glm::vec3(s));
@@ -858,6 +865,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     else if (zrBreak > 0) text("الجولة الأولى تبدأ…", 15 * K, {x0, y0 + 86 * K}, IM_COL32(255, 210, 90, 230)); }
   else if (hudOn && !dead) { const int mins = (int)(tod * 24 * 60); char b[64]; std::snprintf(b, sizeof b, "%02d:%02d", mins / 60, mins % 60); text(std::string(b) + " · " + (snowHere && mixRain > .3f ? "ثلج" : WX[wx].n), 14 * K, {22 * K, 10 * K}, IM_COL32(255, 255, 255, 210)); }
   storyHud(dl, S, K, proj);
+  netHud(dl, S, K, proj);
   drawTrophies(dl, S, K);
   // death
   if (dead) { const float a = std::min(1.f, deadT * 1.5f); dl->AddRectFilled({0, 0}, S, rgba(90, 0, 0, (int)(170 * a)));
@@ -949,3 +957,19 @@ bool Life::loadLine(const std::string& line) {
 }
 }  // namespace blocki
 #include "story.inc"
+namespace blocki {
+void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj) {
+  ImFont* bf = bodyFont();
+  for (const Remote& r : remotes) { if (!r.has || stCine) continue; ImVec2 sp; if (glm::length(r.p - io_.pos) > 96 || !proj(r.p + glm::dvec3(0, 2.25, 0), sp)) continue;   // names over the other players
+    const std::string v = pge::visualText(r.name); const ImVec2 ts = bf->CalcTextSizeA(14 * K, FLT_MAX, 0, v.c_str());
+    dl->AddRectFilled({sp.x - ts.x / 2 - 8 * K, sp.y - 2 * K}, {sp.x + ts.x / 2 + 8 * K, sp.y + ts.y + 2 * K}, IM_COL32(0, 0, 0, 140), 4 * K); dl->AddText(bf, 14 * K, {sp.x - ts.x / 2, sp.y}, IM_COL32(255, 255, 255, 255), v.c_str()); }
+  // the chat: bottom-left above the hotbar; the line being typed under it
+  float y = S.y - 150 * K;
+  if (chatOpen) { const std::string v = pge::visualText(chatInput + (std::fmod(SDL_GetTicks() / 500.0, 2.0) < 1 ? "|" : " ")); dl->AddRectFilled({16 * K, y}, {S.x * .45f, y + 30 * K}, IM_COL32(0, 0, 0, 170), 4 * K);
+    const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, v.c_str()); dl->AddText(bf, 16 * K, {S.x * .45f - 10 * K - ts.x, y + 6 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
+  y -= 8 * K;
+  for (int i = (int)chat.size() - 1; i >= 0; i--) { const ChatLine& c = chat[i]; const float a = chatOpen ? 1.f : std::min(1.f, c.t); if (a <= 0) continue; y -= 26 * K;
+    const std::string v = pge::visualText(c.who.empty() ? c.text : c.who + ": " + c.text); const ImVec2 ts = bf->CalcTextSizeA(15 * K, FLT_MAX, 0, v.c_str());
+    dl->AddRectFilled({16 * K, y}, {16 * K + ts.x + 20 * K, y + 24 * K}, IM_COL32(0, 0, 0, (int)(130 * a)), 4 * K); dl->AddText(bf, 15 * K, {26 * K, y + 4 * K}, IM_COL32(255, 255, 255, (int)(255 * a)), v.c_str()); }
+}
+}  // namespace blocki

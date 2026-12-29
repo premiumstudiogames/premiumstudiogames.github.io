@@ -82,6 +82,8 @@ class Chunks {
   struct Edit { int op, x, y, z, s, m, sy, r; };            // op 0: broke the block at this cell · 1: placed a block of s cells
   std::unordered_map<int64_t, std::vector<Edit>>& edits() { return edits_; }
   int editsVersion() const { return editsV_; }
+  std::function<void(const Edit&)> onEdit;                  // the network: a change made here goes to the others
+  void applyRemote(const Edit& e);                          // a change from another player (kept for later if its chunk isn't here yet)
 
  private:
   WorldCfg cfg_; World main_;
@@ -97,7 +99,7 @@ class Chunks {
   void requestCmesh(Chunk& c);
   void applyGen(Chunk& c, GenChunk&& g);
   void buildWater(Chunk& c, CpuPart& out) const;
-  std::unordered_map<int64_t, std::vector<Edit>> edits_; bool replaying_ = false; int editsV_ = 0, modelsV_ = 0;
+  std::unordered_map<int64_t, std::vector<Edit>> edits_; bool replaying_ = false, netRx_ = false; int editsV_ = 0, modelsV_ = 0;
   void logEdit(const Chunk& c, const Edit& e);
   unsigned atlas_ = 0; int tiles_ = 0; std::vector<uint8_t> cutout_;
   glm::dvec3 focus_{0};
