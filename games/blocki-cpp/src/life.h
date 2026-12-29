@@ -75,6 +75,7 @@ struct Mob {
   int turned = -1; int litT = 0; bool lit = false;
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
   float burn = 0, stun = 0;     // on fire (seconds left) · dazed by a flashbang
+  int prof = -1, num = 0; float fr = 0, giftT = 0, lastHp = 0; bool follow = false;   // a villager: profession, its number, friendship (0-100), following you
 };
 
 class Life {
@@ -205,6 +206,13 @@ class Life {
   struct HeldMesh { GpuPart gp; bool built = false, ok = false; float a[16] = {0}; };
   std::map<std::string, HeldMesh> held_;
   void heldDraw(pge::Frame& f, CpuPart& cp);
+  // villagers (villagers.inc)
+  struct VLine { bool me; std::string text; }; struct VSub { std::string who, text; float t; };
+  int vNum_ = 0, vOpenNum_ = -1; std::vector<VLine> vLog_; std::vector<VSub> vSubs_; bool vShowTr_ = false; std::string vInput_, vPend_; float vChatT_ = 0, vPendT_ = 0, vCloseT_ = 0, vSpawnT_ = 5; double cubeT_ = 0;
+  std::string vName(const Mob& v) const; Mob* vFind(int num); void vSpawn(const glm::dvec3& at, int prof); void vSay(Mob& v, const std::string& t, int kind = 0); void vFriend(Mob& v, float n);
+  void vOpen(Mob& v); void vClose(); void vGift(Mob& v); void vTrade(Mob& v, int ti); std::string vReply(Mob& v, const std::string& raw); void vPlayer(const std::string& t);
+  void vText(const char* utf8); void vKey(int k); bool villAI(Mob& v, double dt, const LifeIO& io, double& want, bool& walk, double& spd); void vHurt(Mob& v); void villTick(double dt, const LifeIO& io);
+  void villDraw(CpuPart& cp, const Mob& m, const glm::mat4& M, float hurtK, float sw); void villHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   bool smOpen = false;                                         // the gunsmith (K): fit and take off the weapon's parts
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;  // main.cpp: an item's picture
   bool gunWheel(int dy);                                       // the scope's magnification (mouse wheel while aiming)
@@ -316,7 +324,7 @@ class Life {
 
 // the original's food values (MATS[m].food) and the creatures' kinds
 int foodOf(int m);
-enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_N };
+enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_VILL, MK_N };
 // BLOCK STORY MODE: which chapters are open (the first of each part always), kept in story.txt beside the settings
 void storyInit(const std::string& file);
 bool storyOpen(int ch);

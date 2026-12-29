@@ -573,6 +573,10 @@ int main(int argc, char** argv) {
     SDL_Event e; bool kJumpTap = false;
     while (SDL_PollEvent(&e)) {
       ImGui_ImplSDL2_ProcessEvent(&e);
+      if (state == ST_GAME && g_life && g_life->vOpenNum_ >= 0) {   // talking to a villager: the keys write to it
+        if (e.type == SDL_TEXTINPUT) { g_life->vText(e.text.text); continue; }
+        if (e.type == SDL_KEYDOWN) { if (e.key.keysym.sym != SDLK_F11) g_life->vKey(e.key.keysym.sym); continue; }
+        if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; continue; } }
       if (state == ST_GAME && g_life && g_life->chatOpen) {   // typing in the chat: the keys write, nothing else happens
         if (e.type == SDL_TEXTINPUT) { if (g_life->chatInput.size() < 300) g_life->chatInput += e.text.text; continue; }
         if (e.type == SDL_KEYDOWN) { const SDL_Keycode k = e.key.keysym.sym;
@@ -734,6 +738,10 @@ int main(int argc, char** argv) {
             if (w2[0] == 't') { g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->rightDown(lio, A.ok, aimD); } else g_life->leftDown(lio);
             logf("%s: aim %d · tracks %d · trains %d · %s", w2, (int)A.ok, (int)g_life->tracks.size(), (int)g_life->trains.size(), play->toast.c_str()); }
           else if (!std::strcmp(w2, "ars")) { std::string hp; for (auto& m : g_life->mobs) hp += std::to_string((int)m.hp) + (m.burn > 0 ? "b " : m.stun > 0 ? "s " : " "); logf("ars: projs %d fires %d bees %d parts %d · mobs %s · toast %s", (int)g_life->projs_.size(), (int)g_life->fires_.size(), (int)g_life->bees_.size(), (int)g_life->parts_.size(), hp.c_str(), play->toast.c_str()); }
+          else if (!std::strcmp(w2, "vill")) { const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; g_life->vSpawn(glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z), (int)v); }
+          else if (!std::strcmp(w2, "vsay")) { g_life->vPlayer(arg.substr(5)); }
+          else if (!std::strcmp(w2, "vtr")) { if (blocki::Mob* vm = g_life->vFind(g_life->vOpenNum_)) g_life->vTrade(*vm, (int)v); }
+          else if (!std::strcmp(w2, "vlog")) { for (auto& l : g_life->vLog_) logf("v: %s %s", l.me ? ">" : "<", l.text.c_str()); logf("vopen %d · cubes %.0f · %s", g_life->vOpenNum_, blocki::statValue("cubes"), play->toast.c_str()); }
           else if (!std::strcmp(w2, "smith")) { g_life->smOpen = v > 0; }
           else if (!std::strcmp(w2, "fit")) { if (const blocki::WeaponDef* wd = g_life->weapon()) { auto& g = g_life->gunOf(wd); g.att[(int)v] = (int)v2; logf("fit: cap %d · zoom %.1f", g_life->gunCap(wd, g), g_life->gstat(wd, g).zoom); } }
           else if (!std::strcmp(w2, "trsp")) { if (!g_life->trains.empty()) g_life->trains[0].sp = v; }
@@ -807,6 +815,9 @@ int main(int argc, char** argv) {
           size_t ne = 0; if (gameW) for (auto& [k, v] : gameW->edits()) ne += v.size();
           logf("prof: upd %.1f far %.1f · avg %.1f ms worst %.1f ms · rss %ld MB · chunks %d · edits %zu · mobs %d", g_updMs, g_farMs, acc / n * 1000, worst * 1000, rss, gameW ? (int)gameW->loadedCount() : 0, ne, g_life ? (int)g_life->mobs.size() : 0); acc = worst = 0; n = 0; g_updMs = g_farMs = 0; } } }
     { int a, b; if (g_vulkan) SDL_Vulkan_GetDrawableSize(AW.win, &a, &b); else SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
+    { static bool vWas = false; const bool vNow = g_life && g_life->vOpenNum_ >= 0 && state == ST_GAME;   // the villager's window: the mouse is free while it's open
+      if (vNow && !vWas) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); std::fill(keys.begin(), keys.end(), false); }
+      if (!vNow && vWas && state == ST_GAME && !pauseOpen) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } vWas = vNow; }
     if (!drive.empty()) { static const double ddt = std::getenv("BLOCKI_DT") ? std::atof(std::getenv("BLOCKI_DT")) : 1.0 / 60; dt = ddt; } dt = std::min(dt, 0.05); menuT += (float)dt;
     Chunks* CW = gameW ? gameW.get() : menuW.get();
     // the view: chunks block by block up to 16 (the menu: 6), the far land past them to the chosen distance (up to 100 chunks)
