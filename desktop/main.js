@@ -1408,11 +1408,17 @@ async function stopPgeServer(game) {
   if (alive(r.pid)) { try { process.kill(r.pid); } catch (e) {} }
   flash('🖥 السيرفر اللي على جهازك وقف عشان التحديث، شغّله من جديد من اللعبة'); }
 const PGE_WANT = new Map();   // install key -> {v, noAuto}: the version the game asked to switch to (it then closes with code 75)
+let pmsGameQ = Promise.resolve();
 function pgeEvent(id, g, l) {
   if (l === 'ready') { if (splashKey === id) closeSplash(); blackDone(id, 250); return; }
   if (l === 'quit') { blackIn('exit:' + id, 8000, { inMs: 600 }); return; }   // leaving the game: the screen fades to black, the game closes under it
   let m = /^trophy ([A-Za-z0-9_-]{1,40})$/.exec(l); if (m) { grantTrophy(g.game || id, m[1]); return; }
   m = /^version ([0-9][0-9.\-]{2,19})( noauto)?$/.exec(l); if (m) { PGE_WANT.set(id, { v: m[1], noAuto: !!m[2] }); return; }
+  // PMS from inside a Premium Engine game: «pms add a,b» downloads those parts while it plays, «pms remove a» takes one away (one after another)
+  m = /^pms (add|remove) ([a-z0-9-]{1,32}(?:,[a-z0-9-]{1,32}){0,15})$/.exec(l); if (m) { const ids = m[2].split(','), add = m[1] === 'add';
+    pmsGameQ = pmsGameQ.then(async () => { const r = await pmsPick(id).catch(() => null); if (!r) return; const cur = Object.keys(pmsHave(id)).filter(k => !(pmsLater.get(id) || new Set()).has(k));
+      const want = add ? [...new Set([...cur, ...ids])] : cur.filter(k => !ids.includes(k)); flash('PMS: ' + (add ? 'يتحمّل ' : 'ينحذف ') + ids.map(i => (r.mods.find(x => x.id === i) || {}).name || i).join('، '));
+      try { await pmsApply(id, want); } catch (e) { pmsProgress(id, { id: ids[0], state: 'error', error: String(e && e.message || e).slice(0, 200) }); } }).catch(() => {}); return; }
   m = /^autoupdate ([01])$/.exec(l); if (m) { const reg = readReg(); if (reg[id]) { reg[id].noAuto = m[1] === '0' || undefined; writeReg(reg).catch(() => {}); } }
   m = /^icon (.{1,600})$/.exec(l); if (m) gameIconSet(id, g, m[1].trim()); }
 // the game's own icon (its developers drew it in the game): the desktop shortcut and the library tile use it instead of the built-in one

@@ -3,6 +3,8 @@
 // Included at the end of life.cpp (it uses its helpers). Each chapter starts in its own world «القصة · BLOCK STORY MODE N ·
 // الفصل …»; finishing it opens the next one, which goes on in the same world, and the part's last chapter ends that story.
 #include <climits>
+#include <deque>
+#include "pms.h"
 #include "story_data.h"
 
 namespace blocki {
@@ -28,6 +30,33 @@ std::vector<int> stFamIds(const std::string& f) {
       if (f == "log" ? !std::strncmp(n, "جذع", std::strlen("جذع")) : !std::strncmp(n, "ألواح", std::strlen("ألواح"))) v.push_back(m); }
   return v; }
 }  // namespace
+
+// a part's chapters (places, steps, scenes) come from its file (the PMS part story-NN): read once, kept for the game's life
+namespace {
+struct PartData { std::deque<std::string> S; std::deque<std::vector<StSite>> sites; std::deque<std::vector<StStep>> steps; std::deque<std::vector<StShot>> shots; std::deque<std::vector<StLine>> lines; std::deque<std::vector<StFx>> fx; bool ok = false; };
+PartData g_partData[8];
+}
+bool storyHasPart(int part) { return pmsHas(part == 1 ? "story-01" : "story-02"); }
+bool storyLoadPart(int part) {
+  if (part < 1 || part > ST_NPARTS) return false; PartData& D = g_partData[part - 1]; if (D.ok) return true;
+  const std::string f = pmsFile(part == 1 ? "story-01" : "story-02", std::string("data/story/part-") + (part < 10 ? "0" : "") + std::to_string(part) + ".json"); if (f.empty()) return false;
+  std::ifstream in(f, std::ios::binary); if (!in) return false; json j; try { j = json::parse(in); } catch (...) { return false; }
+  auto str = [&](const json& v) -> const char* { D.S.push_back(v.is_string() ? v.get<std::string>() : std::string()); return D.S.back().c_str(); };
+  auto v3 = [](const json& a, float* o) { for (int i = 0; i < 3; i++) o[i] = a.is_array() && a.size() > (size_t)i ? a[i].get<float>() : 0.f; };
+  for (auto& c : j.value("chapters", json::array())) { const int idx = c.value("idx", 0); int ch = -1; for (int i = 0; i < ST_NCHAPTERS; i++) if (ST_CHAPTERS[i].part == part && ST_CHAPTERS[i].idx == idx) ch = i; if (ch < 0) continue;
+    D.sites.emplace_back(); for (auto& s : c.value("sites", json::array())) D.sites.back().push_back({str(s[0]), str(s[1]), s[2].get<float>(), s[3].get<float>()});
+    D.steps.emplace_back();
+    for (auto& st : c.value("steps", json::array())) {
+      StStep T{}; T.t = str(st["t"]); T.text = str(st["text"]); T.hint = str(st["hint"]); T.n = st.value("n", 1); T.fam = str(st["fam"]); T.ids = str(st["ids"]); T.site = str(st["site"]); T.types = str(st["types"]);
+      T.sec = st.value("sec", 0.f); T.m = st.value("m", 0.f); T.strikes = st.value("strikes", 0); T.siren = st.value("siren", false); T.wvEvery = st.value("wvEvery", 0.f); T.wvN = st.value("wvN", 0); T.wvTypes = str(st["wvTypes"]);
+      D.shots.emplace_back();
+      for (auto& x : st.value("shots", json::array())) { StShot H{}; H.d = x.value("d", 5.f); v3(x["p0"], H.p0); v3(x["p1"], H.p1); v3(x["l0"], H.l0); v3(x["l1"], H.l1); H.hasL1 = x.value("hasL1", false); H.t0 = str(x["t0"]); H.t1 = str(x["t1"]);
+        D.lines.emplace_back(); for (auto& l : x.value("lines", json::array())) D.lines.back().push_back({str(l[0]), str(l[1])});
+        D.fx.emplace_back(); for (auto& e : x.value("fx", json::array())) D.fx.back().push_back({e[0].get<float>(), str(e[1]), str(e[2]), e[3].get<float>(), e[4].get<float>(), e[5].get<float>(), e[6].get<float>()});
+        H.lines = D.lines.back().data(); H.nLines = (int)D.lines.back().size(); H.fx = D.fx.back().data(); H.nFx = (int)D.fx.back().size(); D.shots.back().push_back(H); }
+      T.shots = D.shots.back().empty() ? nullptr : D.shots.back().data(); T.nShots = (int)D.shots.back().size(); D.steps.back().push_back(T); }
+    StChapter& C = ST_CHAPTERS[ch]; C.weather = str(c["weather"]); C.sites = D.sites.back().data(); C.nSites = (int)D.sites.back().size(); C.steps = D.steps.back().data(); C.nSteps = (int)D.steps.back().size(); }
+  D.ok = true; return true; }
 
 void storyInit(const std::string& file) { g_stFile = file; g_stDone.clear(); if (FILE* fp = std::fopen(file.c_str(), "rb")) { int c; while (std::fscanf(fp, "%d", &c) == 1) g_stDone.insert(c); std::fclose(fp); } }
 void storyDone(int ch) { if (!g_stDone.insert(ch).second || g_stFile.empty()) return; if (FILE* fp = std::fopen(g_stFile.c_str(), "wb")) { for (int c : g_stDone) std::fprintf(fp, "%d\n", c); std::fclose(fp); } }
@@ -107,7 +136,7 @@ void Life::stBuildSite(int i) {
 }
 
 void Life::storyStart(int ch) {
-  if (ch < 0 || ch >= ST_NCHAPTERS) return; const StChapter& c = ST_CHAPTERS[ch];
+  if (ch < 0 || ch >= ST_NCHAPTERS || !storyLoadPart(ST_CHAPTERS[ch].part)) { P.say("هذا الجزء من القصة مو محمّل"); return; } const StChapter& c = ST_CHAPTERS[ch];
   for (int k = 0; k < 5; k++) stAllyRemove(k);
   stOn = true; stEnd = false; stCh = ch; stStep = 0; stOrg = io_.pos; stSites.clear(); stBuilt.assign(c.nSites, 0);
   for (int i = 0; i < c.nSites; i++) stSites.push_back(stLand(stOrg.x + c.sites[i].x, stOrg.z + c.sites[i].z));
@@ -116,6 +145,7 @@ void Life::storyStart(int ch) {
   stBegin(); }
 
 void Life::stBegin() {
+  if (!storyLoadPart(ST_CHAPTERS[stCh].part)) { stOn = false; P.say("هذا الجزء من القصة مو محمّل: حمّله من BLOCK STORY MODE"); return; }
   const StChapter& c = ST_CHAPTERS[stCh]; stCnt = 0; stAcc = 0; stWv = 0; stSk = 0; stNightSeen = false; stHasLast = false; stP0 = statOf("plc");
   if (stStep >= c.nSteps) { stFinish(); return; }
   const StStep& st = c.steps[stStep]; stSirenOn = st.siren; stSirenT = 0; stHasGoal = false;
@@ -255,12 +285,15 @@ void Life::storyHud(ImDrawList* dl, const ImVec2& S, float K, const std::functio
     if (sh.t0 && sh.t0[0]) { const float k = std::min({1.f, stShotT / .8f, std::max(0.f, (sh.d - stShotT) / .8f)}); text(sh.t0, 46 * K, {S.x / 2, S.y * .36f}, rgba(255, 255, 255, (int)(255 * k)), .5f);
       if (sh.t1 && sh.t1[0]) text(sh.t1, 18 * K, {S.x / 2, S.y * .36f + 62 * K}, rgba(255, 207, 74, (int)(255 * k)), .5f); }
     if (sh.nLines > 0) { const float per = sh.d / sh.nLines; const int li = std::min(sh.nLines - 1, (int)(stShotT / per)); const StLine& L = sh.lines[li]; const int ci = castIx(L.who);
-      const std::string body = pge::visualText(L.text); const float fs = 17 * K, maxW = std::min(S.x * .7f, 900 * K); const ImVec2 ts = bf->CalcTextSizeA(fs, FLT_MAX, maxW, body.c_str());
-      const float bw = std::max(ts.x, 220 * K) + 96 * K, bh = ts.y + 44 * K, x0 = S.x / 2 - bw / 2, y0 = S.y - bar - bh - 14 * K;
+      const float fs = 17 * K, maxW = std::min(S.x * .7f, 900 * K);   // Arabic wraps by its own words, first line on top (wrapping the reversed text put the lines bottom-up)
+      std::vector<std::string> rows; { std::istringstream ws(L.text); std::string w, cur; while (ws >> w) { const std::string t = cur.empty() ? w : cur + " " + w; const std::string tv = pge::visualText(t);
+          if (!cur.empty() && bf->CalcTextSizeA(fs, FLT_MAX, 0, tv.c_str()).x > maxW) { rows.push_back(cur); cur = w; } else cur = t; } if (!cur.empty()) rows.push_back(cur); }
+      float tw = 0; for (auto& r : rows) tw = std::max(tw, bf->CalcTextSizeA(fs, FLT_MAX, 0, pge::visualText(r).c_str()).x); const float lh = fs * 1.35f;
+      const float bw = std::max(tw, 220 * K) + 96 * K, bh = rows.size() * lh + 44 * K, x0 = S.x / 2 - bw / 2, y0 = S.y - bar - bh - 14 * K;
       dl->AddRectFilled({x0, y0}, {x0 + bw, y0 + bh}, IM_COL32(8, 8, 10, 205), 6 * K); dl->AddRect({x0, y0}, {x0 + bw, y0 + bh}, IM_COL32(255, 207, 74, 90), 6 * K, 0, 1.5f * K);
       face(ci, {x0 + bw - 58 * K, y0 + 12 * K}, 44 * K);
       text(ci < 8 && std::strcmp(L.who, CASTS[ci].id) == 0 ? CASTS[ci].n : L.who, 15 * K, {x0 + bw - 70 * K, y0 + 8 * K}, rgba(255, 207, 74, 255), 1);
-      const ImVec2 bt = bf->CalcTextSizeA(fs, FLT_MAX, maxW, body.c_str()); dl->AddText(bf, fs, {x0 + bw - 70 * K - bt.x, y0 + 30 * K}, IM_COL32(240, 240, 240, 255), body.c_str(), nullptr, maxW); }
+      for (size_t r = 0; r < rows.size(); r++) { const std::string v = pge::visualText(rows[r]); const ImVec2 rt = bf->CalcTextSizeA(fs, FLT_MAX, 0, v.c_str()); dl->AddText(bf, fs, {x0 + bw - 70 * K - rt.x, y0 + 30 * K + r * lh}, IM_COL32(240, 240, 240, 255), v.c_str()); } }
     const std::string sk = pge::visualText("اضغط مطوّل Space للتخطي"); const ImVec2 st2 = bf->CalcTextSizeA(12 * K, FLT_MAX, 0, sk.c_str());
     dl->AddText(bf, 12 * K, {S.x - st2.x - 20 * K, S.y - bar / 2 - st2.y / 2}, IM_COL32(200, 200, 200, 200), sk.c_str());
     if (stHold > 0) dl->AddRectFilled({S.x - st2.x - 20 * K, S.y - bar / 2 + st2.y / 2 + 3 * K}, {S.x - st2.x - 20 * K + st2.x * std::min(1.f, stHold / 1.2f), S.y - bar / 2 + st2.y / 2 + 6 * K}, IM_COL32(255, 207, 74, 255));

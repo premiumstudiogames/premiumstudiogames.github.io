@@ -33,26 +33,31 @@ struct StSite { const char* key; const char* type; float x, z; };
 struct StChapter { int part, idx; const char* title; int y, mo, d; const char* blurb; const char* weather; const StSite* sites; int nSites; const StStep* steps; int nSteps; };
 struct StPart { const char* title; const char* years; const char* blurb; };
 `;
-const body = [];
+// the menus' part (names, dates, stories) stays in the game; what you play (places, steps, scenes) goes in each part's own
+// file, data/story/part-NN.json: the PMS part story-NN (downloaded from inside the game, like a DLC)
+o = o.replace('struct StChapter { int part, idx; const char* title; int y, mo, d; const char* blurb; const char* weather; const StSite* sites; int nSites; const StStep* steps; int nSteps; };',
+  'struct StChapter { int part, idx; const char* title; int y, mo, d; const char* blurb; const char* weather; const StSite* sites; int nSites; const StStep* steps; int nSteps; };   // weather … nSteps: filled when its part is loaded');
 o += `inline const StPart ST_PARTS[] = {${PM.map(p => `{${S(p[0])},${S(p[1])},${S(p[2])}}`).join(',')}};\nconstexpr int ST_NPARTS = ${PM.length};\n`;
-const chs = [];
-CH.forEach((m, i) => { const part = Math.floor(i / 5) + 1, idx = i % 5 + 1, P = parts[part - 1], ch = P && P[idx - 1]; const id = `c${i}`;
-  let sites = [], steps = [];
-  if (ch) { sites = Object.entries(ch.sites || {}).map(([k, s]) => `{${S(k)},${S(s.type)},${F(s.at[0])},${F(s.at[1])}}`);
-    ch.steps.forEach((st, j) => { let shots = 'nullptr', ns = 0;
-      if (st.t === 'cine') { const sh = st.shots.map((x, q) => { const L = (x.lines || []).map(l => `{${S(l[0])},${S(l[1])}}`), FX = (x.fx || []).filter(e => e[1] !== 'wait' && e[1] !== 'MCI').map(e => {
-            const a = e.slice(2); let s = '', p = null, nums = [], bools = [];
-            for (const v of a) { if (typeof v === 'string') s = s ? s + '|' + v : v; else if (Array.isArray(v)) { if (v.length === 3) p = v; } else if (typeof v === 'number') nums.push(v); else if (typeof v === 'boolean') bools.push(v ? 1 : 0); }
-            let nn = 0; if (e[1] === 'siren') nn = bools[0] || 0; else if (e[1] === 'setTime') nn = nums.length ? nums[0] : -1;
-            else if (p) nn = nums.length ? nums[nums.length - 1] : 0; else if (nums.length >= 2) { p = [nums[0], 0, nums[1]]; nn = nums[2] || bools[0] || 0; } else nn = nums[0] || 0;
-            p = p || [0, 0, 0];
-            return `{${F(e[0])},${S(e[1])},${S(s)},${F(p[0])},${F(p[1])},${F(p[2])},${F(nn)}}`; });
-          body.push(`inline const StLine ${id}s${j}h${q}L[] = {${L.join(',') || '{"",""}'}};`); body.push(`inline const StFx ${id}s${j}h${q}F[] = {${FX.join(',') || '{0,"","",0,0,0,0}'}};`);
-          return `{${F(x.d || 5)},${v3(x.p0)},${v3(x.p1 || x.p0)},${v3(x.l0)},${v3(x.l1 || x.l0)},${x.l1 ? 'true' : 'false'},${S(x.title && x.title[0])},${S(x.title && x.title[1])},${id}s${j}h${q}L,${L.length},${id}s${j}h${q}F,${FX.length}}`; });
-        body.push(`inline const StShot ${id}s${j}S[] = {${sh.join(',')}};`); shots = `${id}s${j}S`; ns = sh.length; }
-      const wv = st.waves || {};
-      steps.push(`{${S(st.t)},${S(st.text)},${S(st.hint)},${st.n || 1},${S(st.fam)},${S((st.ids || []).join(','))},${S(st.site)},${S((st.types || st.zt || []).join ? (st.types || st.zt || []).join(',') : st.zt)},${F(st.sec || 0)},${F(st.m || 0)},${st.strikes || 0},${st.siren ? 'true' : 'false'},${F(wv.every || 0)},${wv.n || 0},${S((wv.types || []).join(','))},${shots},${ns}}`); }); }
-  body.push(`inline const StSite ${id}Si[] = {${sites.join(',') || '{"","",0,0}'}};`); body.push(`inline const StStep ${id}St[] = {${steps.join(',') || '{"","","",0,"","","","",0,0,0,false,0,0,"",nullptr,0}'}};`);
-  chs.push(`{${part},${idx},${S(m[0])},${m[1][0]},${m[1][1]},${m[1][2]},${S(m[2])},${S(ch && ch.weather)},${id}Si,${sites.length},${id}St,${steps.length}}`); });
-o += body.join('\n') + `\ninline const StChapter ST_CHAPTERS[] = {\n${chs.join(',\n')}};\nconstexpr int ST_NCHAPTERS = ${CH.length};\n}  // namespace blocki\n`;
-fs.writeFileSync(out, o); console.log('chapters', CH.length, 'parts', PM.length);
+const chs = [], json = PM.map(() => ({ v: 1, chapters: [] }));
+const fx = e => { const a = e.slice(2); let s = '', p = null, nums = [], bools = [];
+  for (const v of a) { if (typeof v === 'string') s = s ? s + '|' + v : v; else if (Array.isArray(v)) { if (v.length === 3) p = v; } else if (typeof v === 'number') nums.push(v); else if (typeof v === 'boolean') bools.push(v ? 1 : 0); }
+  let nn = 0; if (e[1] === 'siren') nn = bools[0] || 0; else if (e[1] === 'setTime') nn = nums.length ? nums[0] : -1;
+  else if (p) nn = nums.length ? nums[nums.length - 1] : 0; else if (nums.length >= 2) { p = [nums[0], 0, nums[1]]; nn = nums[2] || bools[0] || 0; } else nn = nums[0] || 0;
+  p = p || [0, 0, 0]; const cl = t => String(t).replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, '').trim(); return [+e[0] || 0, e[1], cl(s), p[0], p[1], p[2], nn]; };
+const cl = v => v == null ? '' : String(v).replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, '').trim();
+CH.forEach((m, i) => { const part = Math.floor(i / 5) + 1, idx = i % 5 + 1, P = parts[part - 1], ch = P && P[idx - 1];
+  chs.push(`{${part},${idx},${S(m[0])},${m[1][0]},${m[1][1]},${m[1][2]},${S(m[2])},"",nullptr,0,nullptr,0}`);
+  if (!ch) return;
+  const J = { idx, weather: cl(ch.weather), sites: Object.entries(ch.sites || {}).map(([k, s]) => [k, s.type, s.at[0], s.at[1]]), steps: [] };
+  for (const st of ch.steps) { const wv = st.waves || {};
+    const o2 = { t: st.t, text: cl(st.text), hint: cl(st.hint), n: st.n || 1, fam: st.fam || '', ids: (st.ids || []).join(','), site: st.site || '', types: (st.types || st.zt || []).join ? (st.types || st.zt || []).join(',') : String(st.zt || ''),
+      sec: st.sec || 0, m: st.m || 0, strikes: st.strikes || 0, siren: !!st.siren, wvEvery: wv.every || 0, wvN: wv.n || 0, wvTypes: (wv.types || []).join(','), shots: [] };
+    if (st.t === 'cine') for (const x of st.shots) o2.shots.push({ d: x.d || 5, p0: x.p0 || [0, 0, 0], p1: x.p1 || x.p0 || [0, 0, 0], l0: x.l0 || [0, 0, 0], l1: x.l1 || x.l0 || [0, 0, 0], hasL1: !!x.l1,
+      t0: cl(x.title && x.title[0]), t1: cl(x.title && x.title[1]), lines: (x.lines || []).map(l => [l[0], cl(l[1])]), fx: (x.fx || []).filter(e => e[1] !== 'wait' && e[1] !== 'MCI').map(fx) });
+    J.steps.push(o2); }
+  json[part - 1].chapters.push(J); });
+o += `inline StChapter ST_CHAPTERS[] = {\n${chs.join(',\n')}};\nconstexpr int ST_NCHAPTERS = ${CH.length};\n}  // namespace blocki\n`;
+fs.writeFileSync(out, o);
+const dd = path.join(path.dirname(out), '..', 'data', 'story'); fs.mkdirSync(dd, { recursive: true });
+json.forEach((j, i) => fs.writeFileSync(path.join(dd, 'part-' + String(i + 1).padStart(2, '0') + '.json'), JSON.stringify(j)));
+console.log('chapters', CH.length, 'parts', PM.length);

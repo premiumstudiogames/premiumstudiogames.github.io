@@ -38,6 +38,8 @@ struct MenuHooks {
   std::function<void(int)> story;    // BLOCK STORY MODE: a chapter 0..9
   std::function<void(const std::string&)> netJoin;   // اللعب عبر الشبكة: join a game at this address
   std::function<void()> netHost, netStop;            // open this world to the network / close it
+  std::function<void(const std::string&, bool)> pms;   // download (true) or remove a part ("all": every part)
+  std::function<void(int)> storyReset;                 // BLOCK STORY MODE: forget a part's saves (its worlds)
   std::function<void(const std::string&, const std::string&)> isl;   // جزر المبدعين: new, play, edit, publish, unpublish, delete, mode, netlist, netget, start
 };
 
@@ -47,7 +49,7 @@ struct HomeSpec { std::string kicker, title, sub, desc, info; uint32_t accent = 
 
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
   bool inGame = false, inIsland = false; char gameMode = 's';
@@ -66,6 +68,12 @@ class Menu {
   bool wantsDirt() const { return scr != MAIN && scr != PAUSE && scr != STP; }
   int home(ImDrawList* dl, ImVec2 disp, float dt, const HomeSpec& s);   // the button pressed (or -1)
   int stPart = 0;                      // the story part whose own main menu is open (STP)
+  // the game's parts (PMS: main.cpp fills these): in or not, downloading, how far
+  struct PartRow { std::string id, name, desc, state, err; long long size = 0; bool has = false; double frac = 0; };
+  std::vector<PartRow> parts; bool pmsCan = false;
+  const PartRow* part(const std::string& id) const { for (auto& p : parts) if (p.id == id) return &p; return nullptr; }
+  bool partGate(ImDrawList* dl, ImVec2 a, ImVec2 b, const std::string& id, MenuHooks& h);   // the part's download button (or its progress) here; true when it's in
+  struct StorySave { int ch = 0; int64_t played = 0; }; std::vector<StorySave> storySaves;   // BLOCK STORY MODE's own saves (not in اللعب)
 
  private:
   Scr setBack_ = MAIN; float fade_ = 1, t_ = 0; int sel_ = -1, slide_ = 0; float slideT_ = 0;
@@ -98,6 +106,8 @@ class Menu {
   void storyScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void storyPartScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void contentScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  std::string partDelAsk_;
   std::string islDelAsk_;
   float troScroll_ = 0;
 };

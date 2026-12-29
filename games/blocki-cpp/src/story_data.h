@@ -6,186 +6,20 @@ struct StFx { float t; const char* fn; const char* a; float x, y, z, n; };   // 
 struct StShot { float d; float p0[3], p1[3], l0[3], l1[3]; bool hasL1; const char* t0; const char* t1; const StLine* lines; int nLines; const StFx* fx; int nFx; };
 struct StStep { const char* t; const char* text; const char* hint; int n; const char* fam; const char* ids; const char* site; const char* types; float sec, m; int strikes; bool siren; float wvEvery; int wvN; const char* wvTypes; const StShot* shots; int nShots; };
 struct StSite { const char* key; const char* type; float x, z; };
-struct StChapter { int part, idx; const char* title; int y, mo, d; const char* blurb; const char* weather; const StSite* sites; int nSites; const StStep* steps; int nSteps; };
+struct StChapter { int part, idx; const char* title; int y, mo, d; const char* blurb; const char* weather; const StSite* sites; int nSites; const StStep* steps; int nSteps; };   // weather … nSteps: filled when its part is loaded
 struct StPart { const char* title; const char* years; const char* blurb; };
 inline const StPart ST_PARTS[] = {{"BLOCK STORY MODE 1","2998–3001","الصواريخ، الرماد، الموتى، والحصن: ثلاث سنين من ٢٩٩٨ إلى ٣٠٠١."},{"BLOCK STORY MODE 2","3001","السماء سوداء والثلج رمادي. النار هي الحياة، والمرتزقة يبون نارك."}};
 constexpr int ST_NPARTS = 2;
-inline const StLine c0s0h0L[] = {{"news","عاجل: انهيار المفاوضات بين التحالفين… والجيوش على أهبة الاستعداد."},{"news","نؤكد لمشاهدينا الكرام أن الوضع تحت السيطرة، ولا داعي للقلق."}};
-inline const StFx c0s0h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c0s0h1L[] = {{"radio","تحذير! تحذير! رصد إطلاق صواريخ باليستية. على جميع المواطنين التوجه للملاجئ فوراً!"}};
-inline const StFx c0s0h1F[] = {{0.0f,"siren","",0.0f,0.0f,0.0f,1.0f},{0.0f,"missile","",-200.0f,0.0f,-1400.0f,9.0f},{0.0f,"missile","",-110.0f,0.0f,-1400.0f,9.0f},{0.0f,"missile","",-20.0f,0.0f,-1400.0f,9.0f},{0.0f,"missile","",70.0f,0.0f,-1400.0f,9.0f},{0.0f,"missile","",160.0f,0.0f,-1400.0f,9.0f}};
-inline const StLine c0s0h2L[] = {{"you","…يا الله."},{"you","وش هذا؟!"}};
-inline const StFx c0s0h2F[] = {{2.0f,"nuke","",-60.0f,0.0f,-900.0f,1.0f}};
-inline const StLine c0s0h3L[] = {{"nasser","أنت! لا توقف هنا! الصاروخ الثاني جاي!"},{"nasser","أنا الرقيب ناصر. في مخيم إجلاء شمال، اتبعني!"}};
-inline const StFx c0s0h3F[] = {{0.0f,"allySpawn","nasser",0.0f,0.0f,-7.0f,0.0f}};
-inline const StShot c0s0S[] = {{7.0f,{0.0f,40.0f,40.0f},{0.0f,14.0f,18.0f},{0.0f,0.0f,-10.0f},{0.0f,0.0f,-10.0f},false,"الفصل الأول","الشرارة · ١ يناير ٢٩٩٨",c0s0h0L,2,c0s0h0F,0},{7.0f,{1.2f,1.7f,2.0f},{0.6f,1.6f,1.0f},{0.0f,8.0f,-40.0f},{0.0f,30.0f,-80.0f},true,"","",c0s0h1L,1,c0s0h1F,6},{9.0f,{0.0f,4.0f,6.0f},{0.0f,5.0f,8.0f},{0.0f,20.0f,-200.0f},{0.0f,20.0f,-200.0f},false,"","",c0s0h2L,2,c0s0h2F,1},{6.0f,{3.0f,1.8f,-2.0f},{2.0f,1.7f,-3.5f},{0.0f,1.4f,-8.0f},{0.0f,1.4f,-8.0f},false,"","",c0s0h3L,2,c0s0h3F,1}};
-inline const StLine c0s3h0L[] = {{"nasser","هذا آخر مخيم للجيش في المنطقة. عندنا أكل وسلاح… وما عندنا وقت."},{"nasser","خذ هذا المسدس. وابنِ حاجز عند المدخل الشمالي."}};
-inline const StFx c0s3h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c0s3h1L[] = {{"",""}};
-inline const StFx c0s3h1F[] = {{0.0f,"invAdd","M92 Pistol",0.0f,0.0f,0.0f,1.0f},{0.0f,"invAdd","9×19 ملم",0.0f,0.0f,0.0f,90.0f},{0.0f,"invAdd","خبز",0.0f,0.0f,0.0f,6.0f},{0.0f,"toast","M92 Pistol · 9×19 ملم ×90 · خبز ×6",0.0f,0.0f,0.0f,0.0f}};
-inline const StShot c0s3S[] = {{6.0f,{-8.0f,9.0f,14.0f},{6.0f,7.0f,10.0f},{0.0f,1.0f,-4.0f},{0.0f,1.0f,-4.0f},false,"","",c0s3h0L,2,c0s3h0F,0},{5.0f,{2.0f,2.2f,4.0f},{1.0f,1.9f,2.5f},{0.0f,1.5f,-10.0f},{0.0f,1.5f,-10.0f},false,"","",c0s3h1L,0,c0s3h1F,4}};
-inline const StLine c0s5h0L[] = {{"radio","…هنا الذيب. هذي الأرض صارت لي. اللي معه سلاح وأكل… يسلّمه."},{"nasser","الذيب؟! قائد المرتزقة. كانوا يبيعون السلاح للطرفين… والحين يبون كل شي."},{"nasser","جهّز نفسك. جايين الليلة."}};
-inline const StFx c0s5h0F[] = {{0.5f,"setTime","",0.0f,0.0f,0.0f,0.74f}};
-inline const StShot c0s5S[] = {{7.0f,{0.0f,3.0f,6.0f},{0.0f,2.6f,3.0f},{0.0f,1.6f,-30.0f},{0.0f,1.6f,-30.0f},false,"","",c0s5h0L,3,c0s5h0F,1}};
-inline const StLine c0s8h0L[] = {{"nasser","قصف على المخيم! المخيم انتهى!"},{"nasser","في ملجأ تحت الأرض شرق. اركض!"}};
-inline const StFx c0s8h0F[] = {{0.0f,"missile","",-28.367519029211557f,0.0f,-25.482436836752576f,6.0f},{0.0f,"missile","",-16.930216780446127f,0.0f,-28.722802643737936f,6.0f},{0.0f,"missile","",26.424513516639724f,0.0f,-10.149488705223884f,6.0f},{0.0f,"missile","",25.746147311301506f,0.0f,-5.4663218061621555f,6.0f}};
-inline const StShot c0s8S[] = {{6.0f,{0.0f,30.0f,30.0f},{10.0f,34.0f,24.0f},{0.0f,0.0f,-10.0f},{0.0f,0.0f,-10.0f},false,"","",c0s8h0L,2,c0s8h0F,4}};
-inline const StLine c0s10h0L[] = {{"nasser","ادخل! بسرعة!"}};
-inline const StFx c0s10h0F[] = {{0.0f,"siren","",0.0f,0.0f,0.0f,0.0f}};
-inline const StLine c0s10h1L[] = {{"you","العالم فوقنا يحترق…"},{"nasser","وهذا… بس أول يوم."}};
-inline const StFx c0s10h1F[] = {{1.5f,"nuke","",200.0f,0.0f,-1100.0f,1.0f},{4.0f,"nuke","",-500.0f,0.0f,-900.0f,0.0f}};
-inline const StShot c0s10S[] = {{6.0f,{0.0f,2.0f,7.0f},{0.0f,1.7f,4.0f},{0.0f,1.5f,-3.0f},{0.0f,1.5f,-3.0f},false,"","",c0s10h0L,1,c0s10h0F,1},{8.0f,{0.0f,60.0f,80.0f},{0.0f,90.0f,120.0f},{0.0f,0.0f,-200.0f},{0.0f,0.0f,-200.0f},false,"","انتهى الفصل الأول",c0s10h1L,2,c0s10h1F,2}};
-inline const StSite c0Si[] = {{"town","town",0.0f,0.0f},{"camp","camp",40.0f,-520.0f},{"bunker","bunker",360.0f,-560.0f}};
-inline const StStep c0St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c0s0S,4},{"have","اقطع ١٢ جذع للحواجز","اضرب الشجرة لين تنكسر",12,"log","","","",0.0f,0.0f,40,true,0.0f,0,"",nullptr,0},{"go","اتبع ناصر لمخيم الإجلاء","",1,"","","camp","",0.0f,0.0f,30,false,0.0f,0,"",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c0s3S,2},{"place","ابنِ حاجز عند المدخل: ٤٠ بلوكة","",40,"","","","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c0s5S,1},{"night","المرتزقة يهاجمون المخيم! اصمد لين الصبح","",1,"","","","",0.0f,0.0f,0,true,24.0f,2,"raider",nullptr,0},{"kill","اطرد المرتزقة من المخيم: اقتل ٦","",6,"","","","raider,heavy",0.0f,0.0f,0,false,16.0f,2,"raider",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c0s8S,1},{"go","اركض للملجأ مع ناصر","",1,"","","bunker","",0.0f,0.0f,12,true,0.0f,0,"",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c0s10S,2}};
-inline const StLine c1s0h0L[] = {{"you","ثمانية أشهر… الشمس ما شفناها من يوم الانفجار."},{"nasser","الرماد ينزل مثل الثلج. والأكل خلص."}};
-inline const StFx c1s0h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c1s0h1L[] = {{"nasser","لازم نصطاد ونطبخ. وبعدها نروح للأنقاض غرب، سمعت إشارة راديو من هناك."}};
-inline const StFx c1s0h1F[] = {{0.0f,"allySpawn","nasser",2.0f,0.0f,-3.0f,0.0f}};
-inline const StShot c1s0S[] = {{7.0f,{0.0f,25.0f,25.0f},{0.0f,12.0f,12.0f},{0.0f,0.0f,-6.0f},{0.0f,0.0f,-6.0f},false,"الفصل الثاني","سنة الرماد · ١٤ أغسطس ٢٩٩٨",c1s0h0L,2,c1s0h0F,0},{6.0f,{2.5f,1.8f,3.0f},{1.5f,1.7f,2.0f},{-1.0f,1.5f,-4.0f},{-1.0f,1.5f,-4.0f},false,"","",c1s0h1L,1,c1s0h1F,1}};
-inline const StLine c1s3h0L[] = {{"nasser","انزل! المرتزقة ماسكين الأنقاض."},{"nasser","هذولا رجال الذيب. نظّف المكان."}};
-inline const StFx c1s3h0F[] = {{0,"","",0,0,0,0}};
-inline const StShot c1s3S[] = {{6.0f,{-4.0f,6.0f,10.0f},{4.0f,5.0f,8.0f},{0.0f,2.0f,-15.0f},{0.0f,2.0f,-15.0f},false,"","",c1s3h0L,2,c1s3h0F,0}};
-inline const StLine c1s5h0L[] = {{"nasser","شوف! محرك ورافعة. نقدر نبني مركبة!"},{"nasser","برج الراديو بعيد شمال. نوصله بسرعة لو عندنا عجلات."}};
-inline const StFx c1s5h0F[] = {{0.0f,"invAdd","رافعة هيدروليكية",0.0f,0.0f,0.0f,1.0f},{0.0f,"invAdd","جهاز تحكم الرافعة",0.0f,0.0f,0.0f,1.0f},{0.0f,"invAdd","محرك V4 · 260 حصان",0.0f,0.0f,0.0f,1.0f},{0.0f,"invAdd","كرسي",0.0f,0.0f,0.0f,2.0f},{0.0f,"toast","رافعة · محرك V4 · كرسيين",0.0f,0.0f,0.0f,0.0f}};
-inline const StShot c1s5S[] = {{6.0f,{3.0f,2.0f,4.0f},{2.0f,1.8f,3.0f},{0.0f,1.0f,-4.0f},{0.0f,1.0f,-4.0f},false,"","",c1s5h0L,2,c1s5h0F,5}};
-inline const StLine c1s8h0L[] = {{"radio","…هنا القائد فهد… مدينة الحصن الأخيرة… أي ناجي يسمعنا…"},{"nasser","القائد فهد! عرفته! كان قائدي قبل الحرب!"},{"fahd","ناصر؟ اسمعني زين: الذيب هاجم مختبر الأسلحة البيولوجية بالجنوب. لو انكسرت الحاويات… الله يستر."}};
-inline const StFx c1s8h0F[] = {{0,"","",0,0,0,0}};
-inline const StShot c1s8S[] = {{9.0f,{-6.0f,12.0f,10.0f},{-3.0f,20.0f,6.0f},{0.0f,10.0f,0.0f},{0.0f,10.0f,0.0f},false,"","",c1s8h0L,3,c1s8h0F,0}};
-inline const StLine c1s10h0L[] = {{"fahd","…المختبر! المختبر انفجر!"},{"nasser","هذا الضوء الأخضر… هذا مو قنبلة عادية."}};
-inline const StFx c1s10h0F[] = {{0,"","",0,0,0,0}};
-inline const StShot c1s10S[] = {{9.0f,{0.0f,30.0f,20.0f},{0.0f,40.0f,30.0f},{0.0f,10.0f,-300.0f},{0.0f,10.0f,-300.0f},false,"","انتهى الفصل الثاني",c1s10h0L,2,c1s10h0F,0}};
-inline const StSite c1Si[] = {{"ruins","ruins",-420.0f,-60.0f},{"radio","radio",-480.0f,-700.0f}};
-inline const StStep c1St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c1s0S,2},{"have","اصطد واطبخ ٤ قطع لحم","تحتاج فرن طبخ",4,"cookedMeat","","","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"go","روح للأنقاض غرب","",1,"","","ruins","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c1s3S,1},{"kill","نظّف الأنقاض: اقتل ٨ مرتزقة","",8,"","","","raider,heavy",0.0f,0.0f,0,false,15.0f,3,"raider,raider,raider,heavy",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c1s5S,1},{"ride","ابنِ مركبة على الرافعة وسوقها ٥٠٠ متر","حط الرافعة على الأرض وابنِ فوقها المحرك والكراسي",1,"","","","",0.0f,500.0f,0,false,0.0f,0,"",nullptr,0},{"go","روح لبرج الراديو","",1,"","","radio","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c1s8S,1},{"survive","عاصفة رماد ومرتزقة… احمِ البرج","",1,"","","","",240.0f,0.0f,30,false,26.0f,2,"raider",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c1s10S,1}};
-inline const StLine c2s0h0L[] = {{"nasser","من يوم المختبر… الناس اللي تموت ما تبقى ميتة."},{"nasser","في قرية قريبة فيها دكتورة. تقول إنها تعرف وش صار."}};
-inline const StFx c2s0h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c2s0h1L[] = {{"",""}};
-inline const StFx c2s0h1F[] = {{0.0f,"allySpawn","nasser",2.0f,0.0f,-2.0f,0.0f}};
-inline const StShot c2s0S[] = {{7.0f,{0.0f,30.0f,26.0f},{0.0f,14.0f,14.0f},{0.0f,0.0f,-10.0f},{0.0f,0.0f,-10.0f},false,"الفصل الثالث","العدوى · ٣ يونيو ٢٩٩٩",c2s0h0L,2,c2s0h0F,0},{5.0f,{1.0f,1.7f,2.0f},{0.8f,1.6f,1.5f},{0.0f,1.4f,-6.0f},{0.0f,1.4f,-6.0f},false,"","",c2s0h1L,0,c2s0h1F,1}};
-inline const StLine c2s2h0L[] = {{"you","…هذا الرجال تحرّك؟"}};
-inline const StFx c2s2h0F[] = {{0.0f,"spawnZombie","walker",0.0f,0.0f,0.05f,-3.0f}};
-inline const StLine c2s2h1L[] = {{"layla","لا تقرّب منه! اضربه في الراس!"},{"layla","أنا د. ليلى. كنت أشتغل في المختبر… قبل اللي صار."}};
-inline const StFx c2s2h1F[] = {{0.0f,"allySpawn","layla",-3.0f,0.0f,-5.0f,0.0f}};
-inline const StShot c2s2S[] = {{5.0f,{2.0f,1.2f,3.0f},{1.2f,0.9f,2.0f},{0.0f,0.4f,-2.0f},{0.0f,0.4f,-2.0f},false,"","",c2s2h0L,1,c2s2h0F,1},{6.0f,{-3.0f,2.0f,4.0f},{-2.0f,1.8f,3.0f},{0.0f,1.4f,-5.0f},{0.0f,1.4f,-5.0f},false,"","",c2s2h1L,2,c2s2h1F,1}};
-inline const StLine c2s4h0L[] = {{"layla","الذيب ما هاجم المختبر عشان يدمّره… هاجمه عشان يسرق الفيروس ويبيعه."},{"layla","رجاله كسروا الحاويات وهم يهربون. هم السبب في كل هذا."},{"layla","بس في المختبر عينة أصلية. لو جبناها… أقدر أسوي لقاح."}};
-inline const StFx c2s4h0F[] = {{0,"","",0,0,0,0}};
-inline const StShot c2s4S[] = {{9.0f,{3.0f,2.2f,4.0f},{2.0f,1.9f,2.6f},{-1.0f,1.5f,-4.0f},{-1.0f,1.5f,-4.0f},false,"","",c2s4h0L,3,c2s4h0F,0}};
-inline const StLine c2s8h0L[] = {{"layla","لقيتها! العينة الأصلية… سليمة!"},{"nasser","نسمع محركات… المرتزقة جايين للمختبر!"}};
-inline const StFx c2s8h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c2s8h1L[] = {{"layla","فجّروا المدخل! اطلعوا!"}};
-inline const StFx c2s8h1F[] = {{0.0f,"explode","tandem",17.999018767260903f,0.5f,0.18794524678668084f,0.0f},{0.0f,"explode","tandem",-13.395030205711706f,0.5f,12.023858190617144f,0.0f},{0.0f,"explode","tandem",0.6088022038671382f,0.5f,17.98970149492666f,0.0f},{0.0f,"explode","tandem",-15.282392518675868f,0.5f,9.510440521086279f,0.0f},{0.0f,"explode","tandem",-14.435009344895217f,0.5f,10.753162567951243f,0.0f},{0.0f,"explode","tandem",14.48057281405322f,0.5f,10.69172628610099f,0.0f}};
-inline const StShot c2s8S[] = {{7.0f,{0.0f,2.0f,5.0f},{0.0f,1.8f,3.0f},{0.0f,1.2f,-6.0f},{0.0f,1.2f,-6.0f},false,"","",c2s8h0L,2,c2s8h0F,0},{6.0f,{0.0f,14.0f,20.0f},{0.0f,10.0f,14.0f},{0.0f,1.0f,-10.0f},{0.0f,1.0f,-10.0f},false,"","",c2s8h1L,1,c2s8h1F,6}};
-inline const StLine c2s10h0L[] = {{"layla","العينة معنا. أحتاج مختبر ومكان آمن."},{"nasser","مدينة الحصن. القائد فهد ينتظرنا."}};
-inline const StFx c2s10h0F[] = {{0,"","",0,0,0,0}};
-inline const StShot c2s10S[] = {{8.0f,{2.0f,2.0f,4.0f},{1.4f,1.8f,2.8f},{0.0f,1.5f,-6.0f},{0.0f,1.5f,-6.0f},false,"","انتهى الفصل الثالث",c2s10h0L,2,c2s10h0F,0}};
-inline const StSite c2Si[] = {{"village","village",0.0f,-260.0f},{"lab","lab",120.0f,-900.0f}};
-inline const StStep c2St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c2s0S,2},{"go","روح للقرية","",1,"","","village","",0.0f,0.0f,0,false,30.0f,2,"walker",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c2s2S,2},{"kill","احمِ القرية: اقتل ١٠ زومبي","",10,"","","","",0.0f,0.0f,0,false,12.0f,2,"walker,runner",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c2s4S,1},{"night","الليلة الأولى مع الموتى… احمِ القرية","",1,"","","","",0.0f,0.0f,0,false,18.0f,3,"walker,runner,crawler",nullptr,0},{"go","رافق د. ليلى للمختبر","",1,"","","lab","",0.0f,0.0f,0,false,22.0f,2,"walker,runner",nullptr,0},{"kill","نظّف المختبر: اقتل ٨","",8,"","","","crawler,boomer,walker,runner",0.0f,0.0f,0,false,9.0f,2,"crawler,boomer,walker",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c2s8S,2},{"kill","المرتزقة يبون العينة: اقتل ٦","",6,"","","","raider,heavy",0.0f,0.0f,0,false,14.0f,3,"raider,raider,heavy",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c2s10S,1}};
-inline const StLine c3s0h0L[] = {{"fahd","أهلاً بكم في الحصن. آخر مدينة فيها ناس أحياء."},{"fahd","الأسوار فيها فتحات من الشمال… والموتى يتجمعون."}};
-inline const StFx c3s0h0F[] = {{0.0f,"allySpawn","nasser",2.0f,0.0f,-3.0f,0.0f},{0.0f,"allySpawn","layla",-2.0f,0.0f,-3.0f,0.0f}};
-inline const StLine c3s0h1L[] = {{"fahd","خذ من المخزن اللي تبيه. وسكّر الفتحات قبل الليل."}};
-inline const StFx c3s0h1F[] = {{0.0f,"allySpawn","fahd",3.0f,0.0f,-5.0f,0.0f},{0.0f,"invAdd","Assault Rifle",0.0f,0.0f,0.0f,1.0f},{0.0f,"invAdd","5.56×45 ملم",0.0f,0.0f,0.0f,240.0f},{0.0f,"invAdd","Rocket Launcher",0.0f,0.0f,0.0f,1.0f},{0.0f,"invAdd","صاروخ",0.0f,0.0f,0.0f,6.0f},{0.0f,"toast","Assault Rifle · Rocket Launcher",0.0f,0.0f,0.0f,0.0f}};
-inline const StShot c3s0S[] = {{8.0f,{0.0f,50.0f,60.0f},{0.0f,30.0f,30.0f},{0.0f,0.0f,-40.0f},{0.0f,0.0f,-40.0f},false,"الفصل الرابع","الحصار · ٢١ مارس ٣٠٠٠",c3s0h0L,2,c3s0h0F,2},{6.0f,{2.0f,2.2f,4.0f},{1.5f,1.9f,3.0f},{0.0f,1.5f,-6.0f},{0.0f,1.5f,-6.0f},false,"","",c3s0h1L,1,c3s0h1F,6}};
-inline const StLine c3s5h0L[] = {{"fahd","…هذا مو زومبي. هذا \"الدبابة\"، حارس الذيب الشخصي!"},{"fahd","الذيب يستغل الموتى عشان يكسر أسوارنا. اضربه في راسه!"}};
-inline const StFx c3s5h0F[] = {{0.0f,"spawnZombie","heavy",0.0f,0.0f,0.05f,-28.0f}};
-inline const StShot c3s5S[] = {{8.0f,{0.0f,4.0f,8.0f},{0.0f,3.0f,5.0f},{0.0f,2.0f,-30.0f},{0.0f,2.0f,-30.0f},false,"","",c3s5h0L,2,c3s5h0F,1}};
-inline const StLine c3s8h0L[] = {{"fahd","أنا… انعضيت. لا تقربون."},{"layla","اللقاح ما يشتغل على المصابين… آسفة يا قائد."},{"fahd","ناصر… خذهم للشمال. في طيارة إجلاء أخيرة… مع أول شمس في ٣٠٠١."}};
-inline const StFx c3s8h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c3s8h1L[] = {{"nasser","…الله يرحمك يا قائد."}};
-inline const StFx c3s8h1F[] = {{0.0f,"allyRemove","fahd",0.0f,0.0f,0.0f,0.0f}};
-inline const StShot c3s8S[] = {{7.0f,{3.0f,2.0f,4.0f},{2.0f,1.8f,2.6f},{0.0f,1.3f,-5.0f},{0.0f,1.3f,-5.0f},false,"","",c3s8h0L,3,c3s8h0F,0},{6.0f,{0.0f,20.0f,25.0f},{0.0f,40.0f,40.0f},{0.0f,0.0f,-20.0f},{0.0f,0.0f,-20.0f},false,"","انتهى الفصل الرابع",c3s8h1L,1,c3s8h1F,1}};
-inline const StSite c3Si[] = {{"fort","wall",0.0f,-40.0f}};
-inline const StStep c3St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c3s0S,2},{"go","روح لسور الحصن","",1,"","","fort","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"have","اجمع ٦٠ حجر","",60,"stone","","","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"place","سكّر فتحات السور: ٨٠ بلوكة","",80,"","","","",0.0f,0.0f,0,false,30.0f,2,"walker",nullptr,0},{"survive","الموجة الأولى على الحصن!","",1,"","","","",300.0f,0.0f,0,false,13.0f,4,"walker,runner,brute",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c3s5S,1},{"kill","اقتل \"الدبابة\"","",1,"","","","heavy",0.0f,0.0f,0,false,20.0f,2,"raider,walker",nullptr,0},{"night","ليلة الحصار الكبرى","",1,"","","","",0.0f,0.0f,0,false,11.0f,4,"walker,runner,brute,archer,raider",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c3s8S,2}};
-inline const StLine c4s0h0L[] = {{"reem","هنا الطيارة ريم. الهليكوبتر الأخيرة تنزل عند البرج الشمالي فجر ١ يناير ٣٠٠١."},{"reem","بنتظركم خمس دقايق بس. بعدها أطلع."}};
-inline const StFx c4s0h0F[] = {{0.0f,"allySpawn","nasser",2.0f,0.0f,-3.0f,0.0f},{0.0f,"allySpawn","layla",-2.0f,0.0f,-3.0f,0.0f}};
-inline const StLine c4s0h1L[] = {{"layla","العينة لازم توصل. هي الأمل الوحيد للعالم."},{"nasser","يلا. الطريق طويل… والذيب يدري إننا جايين."}};
-inline const StFx c4s0h1F[] = {{0,"","",0,0,0,0}};
-inline const StShot c4s0S[] = {{8.0f,{0.0f,40.0f,40.0f},{0.0f,18.0f,18.0f},{0.0f,0.0f,-20.0f},{0.0f,0.0f,-20.0f},false,"الفصل الخامس","الطريق إلى ٣٠٠١ · ٢٩ ديسمبر ٣٠٠٠",c4s0h0L,2,c4s0h0F,2},{6.0f,{2.0f,1.9f,3.0f},{1.4f,1.8f,2.2f},{0.0f,1.5f,-6.0f},{0.0f,1.5f,-6.0f},false,"","",c4s0h1L,2,c4s0h1F,0}};
-inline const StLine c4s4h0L[] = {{"dheeb","أخيراً… تقابلنا."},{"dheeb","عطوني العينة… وأخليكم تركبون الطيارة."},{"nasser","على جثتي."},{"dheeb","…كما تبي."}};
-inline const StFx c4s4h0F[] = {{0.0f,"spawnZombie","warlord",0.0f,0.0f,0.05f,-30.0f},{0.0f,"spawnZombie","raider",4.0f,0.0f,0.05f,-30.0f},{0.0f,"spawnZombie","raider",0.2829488066708116f,0.0f,0.05f,-26.010020053583784f},{0.0f,"spawnZombie","raider",-3.9599699864017817f,0.0f,0.05f,-29.43551996776053f},{0.0f,"spawnZombie","raider",-0.8431831977231188f,0.0f,0.05f,-33.91012047066039f}};
-inline const StShot c4s4S[] = {{8.0f,{0.0f,3.0f,8.0f},{0.0f,2.6f,5.0f},{0.0f,2.0f,-30.0f},{0.0f,2.0f,-30.0f},false,"","",c4s4h0L,4,c4s4h0F,5}};
-inline const StLine c4s7h0L[] = {{"reem","أشوف ناركم! نازلة!"},{"you","…الشمس طلعت."}};
-inline const StFx c4s7h0F[] = {{0.0f,"setTime","",0.0f,0.0f,0.0f,0.27f}};
-inline const StLine c4s7h1L[] = {{"nasser","ليلى، اركبي. العينة لازم توصل."},{"layla","وأنتم؟!"},{"nasser","الموتى جايين. لو ما أحد مسكهم… الطيارة ما تطلع."}};
-inline const StFx c4s7h1F[] = {{0,"","",0,0,0,0}};
-inline const StLine c4s7h2L[] = {{"reem","ماسكين؟! …الله يحفظكم."},{"nasser","…روحي. وخلّي العالم يرجع."},{"you","وإحنا؟"},{"nasser","إحنا؟ إحنا بنبدأ من جديد."}};
-inline const StFx c4s7h2F[] = {{0.0f,"allyRemove","layla",0.0f,0.0f,0.0f,0.0f},{0.0f,"heliBuild","",0.0f,0.0f,0.0f,0.0f}};
-inline const StShot c4s7S[] = {{8.0f,{0.0f,3.0f,10.0f},{0.0f,6.0f,14.0f},{0.0f,15.0f,-120.0f},{0.0f,15.0f,-120.0f},false,"","",c4s7h0L,2,c4s7h0F,1},{7.0f,{4.0f,2.0f,6.0f},{3.0f,1.8f,4.0f},{0.0f,1.8f,-6.0f},{0.0f,1.8f,-6.0f},false,"١ يناير ٣٠٠١","",c4s7h1L,3,c4s7h1F,0},{9.0f,{0.0f,4.0f,12.0f},{0.0f,10.0f,20.0f},{0.0f,25.0f,-60.0f},{0.0f,25.0f,-60.0f},false,"","النهاية",c4s7h2L,4,c4s7h2F,2}};
-inline const StSite c4Si[] = {{"tower","radio",80.0f,-700.0f},{"pad","pad",100.0f,-680.0f}};
-inline const StStep c4St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c4s0S,2},{"have","جهّز ٨ أكل للطريق","",8,"food","","","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"go","اطلع شمال نحو البرج","",1,"","","tower","",0.0f,0.0f,0,false,28.0f,3,"walker,runner,raider",nullptr,0},{"place","حصّن منطقة الهبوط: ٦٠ بلوكة","",60,"","","","",0.0f,0.0f,0,false,35.0f,2,"walker",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c4s4S,1},{"kill","اقتل الذيب","",1,"","","","warlord",0.0f,0.0f,0,false,18.0f,2,"raider",nullptr,0},{"night","آخر ليلة في ٣٠٠٠… اصمد لين الفجر","",1,"","","","",0.0f,0.0f,0,false,9.0f,5,"walker,runner,brute,boomer,archer,crawler",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c4s7S,3}};
-inline const StLine c5s0h0L[] = {{"radio","…السماء ما زالت سوداء، والثلج الأسود ما وقف من أسابيع."}};
-inline const StFx c5s0h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c5s0h1L[] = {{"nasser","ليلى طارت بالعينة… وإحنا بقينا نصارع البرد."}};
-inline const StFx c5s0h1F[] = {{0.0f,"allySpawn","nasser",0.0f,0.0f,-7.0f,0.0f}};
-inline const StShot c5s0S[] = {{8.0f,{0.0f,30.0f,26.0f},{0.0f,14.0f,14.0f},{0.0f,0.0f,-10.0f},{0.0f,0.0f,-10.0f},false,"BLOCK STORY MODE 2 · الفصل الأول","الثلج الأسود · ١٠ فبراير ٣٠٠١",c5s0h0L,1,c5s0h0F,0},{7.0f,{1.2f,1.8f,3.0f},{0.8f,1.7f,2.0f},{0.0f,1.5f,-6.0f},{0.0f,1.5f,-6.0f},false,"","",c5s0h1L,1,c5s0h1F,1}};
-inline const StLine c5s4h0L[] = {{"nasser","الحطب يكفي ليلة. والليلة طويلة."}};
-inline const StFx c5s4h0F[] = {{0.0f,"setTime","",0.0f,0.0f,0.0f,0.74f}};
-inline const StShot c5s4S[] = {{7.0f,{-3.0f,2.2f,4.0f},{-2.0f,1.9f,3.0f},{0.0f,1.4f,-5.0f},{0.0f,1.4f,-5.0f},false,"","",c5s4h0L,1,c5s4h0F,1}};
-inline const StLine c5s6h0L[] = {{"nasser","صبّحنا. يعني الشتاء ما غلبنا."}};
-inline const StFx c5s6h0F[] = {{0.0f,"setTime","",0.0f,0.0f,0.0f,0.3f}};
-inline const StShot c5s6S[] = {{8.0f,{-8.0f,9.0f,14.0f},{6.0f,7.0f,10.0f},{0.0f,1.0f,-4.0f},{0.0f,1.0f,-4.0f},false,"","انتهى الفصل الأول · BLOCK STORY MODE 2",c5s6h0L,1,c5s6h0F,1}};
-inline const StSite c5Si[] = {{"a","camp",-194.0f,-442.0f}};
-inline const StStep c5St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c5s0S,2},{"have","اجمع ١٤ جذع","",14,"log","","","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"go","ارجع للمخيم","",1,"","","a","",0.0f,0.0f,0,false,29.0f,2,"raider,walker",nullptr,0},{"place","حصّن المكان: ٤٦ بلوكة","",46,"","","","",0.0f,0.0f,0,false,27.0f,2,"raider,walker",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c5s4S,1},{"night","اصمد لين الصبح","",1,"","","","",0.0f,0.0f,0,false,17.0f,3,"raider,walker",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c5s6S,1}};
-inline const StLine c6s0h0L[] = {{"nasser","شوف هناك… دخان من الأنقاض."}};
-inline const StFx c6s0h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c6s0h1L[] = {{"you","ناس؟"},{"nasser","أو مرتزقة يدوّرون نفس اللي ندوّره."}};
-inline const StFx c6s0h1F[] = {{0.0f,"allySpawn","nasser",0.0f,0.0f,-7.0f,0.0f}};
-inline const StShot c6s0S[] = {{8.0f,{0.0f,30.0f,26.0f},{0.0f,14.0f,14.0f},{0.0f,0.0f,-10.0f},{0.0f,0.0f,-10.0f},false,"BLOCK STORY MODE 2 · الفصل الثاني","دخان في الأنقاض · ١٨ فبراير ٣٠٠١",c6s0h0L,1,c6s0h0F,0},{7.0f,{1.2f,1.8f,3.0f},{0.8f,1.7f,2.0f},{0.0f,1.5f,-6.0f},{0.0f,1.5f,-6.0f},false,"","",c6s0h1L,2,c6s0h1F,1}};
-inline const StLine c6s3h0L[] = {{"you","المؤن هنا… وخريطة عليها علامة في الشمال."}};
-inline const StFx c6s3h0F[] = {{0,"","",0,0,0,0}};
-inline const StShot c6s3S[] = {{7.0f,{-3.0f,2.2f,4.0f},{-2.0f,1.9f,3.0f},{0.0f,1.4f,-5.0f},{0.0f,1.4f,-5.0f},false,"","",c6s3h0L,1,c6s3h0F,0}};
-inline const StLine c6s6h0L[] = {{"nasser","الشمال؟ ما فيه شي هناك غير الجليد."}};
-inline const StFx c6s6h0F[] = {{0.0f,"setTime","",0.0f,0.0f,0.0f,0.3f}};
-inline const StShot c6s6S[] = {{8.0f,{-8.0f,9.0f,14.0f},{6.0f,7.0f,10.0f},{0.0f,1.0f,-4.0f},{0.0f,1.0f,-4.0f},false,"","انتهى الفصل الثاني · BLOCK STORY MODE 2",c6s6h0L,1,c6s6h0F,1}};
-inline const StSite c6Si[] = {{"a","ruins",-57.0f,-539.0f},{"b","bunker",-17.0f,-479.0f}};
-inline const StStep c6St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c6s0S,2},{"go","روح للأنقاض","",1,"","","a","",0.0f,0.0f,0,false,21.0f,2,"raider,heavy,archer",nullptr,0},{"kill","نظّف المكان: اقتل ٩","",9,"","","","raider,heavy,archer",0.0f,0.0f,0,false,21.0f,2,"raider,heavy,archer",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c6s3S,1},{"go","انزل للمخزن","",1,"","","b","",0.0f,0.0f,0,false,21.0f,2,"raider,heavy,archer",nullptr,0},{"kill","اقتل القادة","",2,"","","","heavy",0.0f,0.0f,0,false,25.0f,2,"raider,heavy",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c6s6S,1}};
-inline const StLine c7s0h0L[] = {{"radio","…قرية الوادي تطلب نجدة. عصابة «ذئاب الجليد» عند الباب."}};
-inline const StFx c7s0h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c7s0h1L[] = {{"nasser","نروح. هذولا ما عندهم غيرنا."}};
-inline const StFx c7s0h1F[] = {{0.0f,"allySpawn","nasser",0.0f,0.0f,-7.0f,0.0f}};
-inline const StShot c7s0S[] = {{8.0f,{0.0f,30.0f,26.0f},{0.0f,14.0f,14.0f},{0.0f,0.0f,-10.0f},{0.0f,0.0f,-10.0f},false,"BLOCK STORY MODE 2 · الفصل الثالث","ذئاب الجليد · ١ مارس ٣٠٠١",c7s0h0L,1,c7s0h0F,0},{7.0f,{1.2f,1.8f,3.0f},{0.8f,1.7f,2.0f},{0.0f,1.5f,-6.0f},{0.0f,1.5f,-6.0f},false,"","",c7s0h1L,1,c7s0h1F,1}};
-inline const StLine c7s3h0L[] = {{"you","العصابة رجعت بالليل… وبعدد أكبر."}};
-inline const StFx c7s3h0F[] = {{0.0f,"setTime","",0.0f,0.0f,0.0f,0.74f}};
-inline const StShot c7s3S[] = {{7.0f,{-3.0f,2.2f,4.0f},{-2.0f,1.9f,3.0f},{0.0f,1.4f,-5.0f},{0.0f,1.4f,-5.0f},false,"","",c7s3h0L,1,c7s3h0F,1}};
-inline const StLine c7s5h0L[] = {{"nasser","ذئاب الجليد ما راح ترجع لهالوادي."}};
-inline const StFx c7s5h0F[] = {{0.0f,"setTime","",0.0f,0.0f,0.0f,0.3f}};
-inline const StShot c7s5S[] = {{8.0f,{-8.0f,9.0f,14.0f},{6.0f,7.0f,10.0f},{0.0f,1.0f,-4.0f},{0.0f,1.0f,-4.0f},false,"","انتهى الفصل الثالث · BLOCK STORY MODE 2",c7s5h0L,1,c7s5h0F,1}};
-inline const StSite c7Si[] = {{"a","village",80.0f,-636.0f}};
-inline const StStep c7St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c7s0S,2},{"go","الحقهم","",1,"","","a","",0.0f,0.0f,0,false,21.0f,2,"raider,archer",nullptr,0},{"kill","احمِهم: اقتل ٩","",9,"","","","raider,archer",0.0f,0.0f,0,false,21.0f,2,"raider,archer",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c7s3S,1},{"night","احمِهم لين الصبح","",1,"","","","",0.0f,0.0f,0,false,17.0f,3,"raider,archer",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c7s5S,1}};
-inline const StLine c8s0h0L[] = {{"radio","…فيه مولّد في المدرسة القديمة. لو اشتغل، يدفّي عشرين طفل."}};
-inline const StFx c8s0h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c8s0h1L[] = {{"nasser","نحتاج حجر نسكّر النوافذ، وحطب للمولّد."}};
-inline const StFx c8s0h1F[] = {{0.0f,"allySpawn","nasser",0.0f,0.0f,-7.0f,0.0f}};
-inline const StShot c8s0S[] = {{8.0f,{0.0f,30.0f,26.0f},{0.0f,14.0f,14.0f},{0.0f,0.0f,-10.0f},{0.0f,0.0f,-10.0f},false,"BLOCK STORY MODE 2 · الفصل الرابع","مولّد المدرسة · ١٢ مارس ٣٠٠١",c8s0h0L,1,c8s0h0F,0},{7.0f,{1.2f,1.8f,3.0f},{0.8f,1.7f,2.0f},{0.0f,1.5f,-6.0f},{0.0f,1.5f,-6.0f},false,"","",c8s0h1L,1,c8s0h1F,1}};
-inline const StLine c8s4h0L[] = {{"nasser","المولّد شغّال… والصوت جاب كل الموتى!"}};
-inline const StFx c8s4h0F[] = {{0,"","",0,0,0,0}};
-inline const StShot c8s4S[] = {{7.0f,{-3.0f,2.2f,4.0f},{-2.0f,1.9f,3.0f},{0.0f,1.4f,-5.0f},{0.0f,1.4f,-5.0f},false,"","",c8s4h0L,1,c8s4h0F,0}};
-inline const StLine c8s6h0L[] = {{"you","الأطفال بخير. والمدرسة صارت دافية."}};
-inline const StFx c8s6h0F[] = {{0.0f,"setTime","",0.0f,0.0f,0.0f,0.3f}};
-inline const StShot c8s6S[] = {{8.0f,{-8.0f,9.0f,14.0f},{6.0f,7.0f,10.0f},{0.0f,1.0f,-4.0f},{0.0f,1.0f,-4.0f},false,"","انتهى الفصل الرابع · BLOCK STORY MODE 2",c8s6h0L,1,c8s6h0F,1}};
-inline const StSite c8Si[] = {{"a","town",217.0f,-733.0f}};
-inline const StStep c8St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c8s0S,2},{"go","روح للمدرسة","",1,"","","a","",0.0f,0.0f,0,false,31.0f,2,"walker,runner",nullptr,0},{"have","اجمع ١٤ حجر","",14,"stone","","","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"place","ابنِ: ٥٦ بلوكة","",56,"","","","",0.0f,0.0f,0,false,29.0f,2,"walker,runner",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c8s4S,1},{"survive","اصمد ٣ دقايق","",1,"","","","",192.0f,0.0f,0,false,16.0f,3,"walker,runner,crawler",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c8s6S,1}};
-inline const StLine c9s0h0L[] = {{"nasser","الشمس طلعت! أول مرة من شهور."}};
-inline const StFx c9s0h0F[] = {{0,"","",0,0,0,0}};
-inline const StLine c9s0h1L[] = {{"radio","…ﺷـ…ﻤﺎﻝ… فيه أحد يسمع؟ عندنا كهرباء…"}};
-inline const StFx c9s0h1F[] = {{0.0f,"allySpawn","nasser",0.0f,0.0f,-7.0f,0.0f}};
-inline const StShot c9s0S[] = {{8.0f,{0.0f,30.0f,26.0f},{0.0f,14.0f,14.0f},{0.0f,0.0f,-10.0f},{0.0f,0.0f,-10.0f},false,"BLOCK STORY MODE 2 · الفصل الخامس","ذوبان · ٣٠ مارس ٣٠٠١",c9s0h0L,1,c9s0h0F,0},{7.0f,{1.2f,1.8f,3.0f},{0.8f,1.7f,2.0f},{0.0f,1.5f,-6.0f},{0.0f,1.5f,-6.0f},false,"","",c9s0h1L,1,c9s0h1F,1}};
-inline const StLine c9s4h0L[] = {{"you","الإشارة جاية من البرج الشمالي."}};
-inline const StFx c9s4h0F[] = {{0,"","",0,0,0,0}};
-inline const StShot c9s4S[] = {{7.0f,{-3.0f,2.2f,4.0f},{-2.0f,1.9f,3.0f},{0.0f,1.4f,-5.0f},{0.0f,1.4f,-5.0f},false,"","",c9s4h0L,1,c9s4h0F,0}};
-inline const StLine c9s6h0L[] = {{"nasser","الشتاء خلص. والشمال ينادينا."}};
-inline const StFx c9s6h0F[] = {{0.0f,"setTime","",0.0f,0.0f,0.0f,0.3f}};
-inline const StShot c9s6S[] = {{8.0f,{0.0f,60.0f,80.0f},{0.0f,90.0f,120.0f},{0.0f,0.0f,-200.0f},{0.0f,0.0f,-200.0f},false,"","انتهى الفصل الخامس · BLOCK STORY MODE 2",c9s6h0L,1,c9s6h0F,1}};
-inline const StSite c9Si[] = {{"a","radio",-246.0f,-830.0f}};
-inline const StStep c9St[] = {{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c9s0S,2},{"have","جهّز ٦ أكل للطريق","",6,"food","","","",0.0f,0.0f,0,false,0.0f,0,"",nullptr,0},{"ride","سوق ٤٥٠ متر","",1,"","","","",0.0f,450.0f,0,false,0.0f,0,"",nullptr,0},{"go","وصّل للمكان","",1,"","","a","",0.0f,0.0f,0,false,21.0f,2,"raider,walker",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c9s4S,1},{"kill","اقتل ٧","",7,"","","","raider,walker",0.0f,0.0f,0,false,21.0f,2,"raider,walker",nullptr,0},{"cine","","",1,"","","","",0.0f,0.0f,0,false,0.0f,0,"",c9s6S,1}};
-inline const StChapter ST_CHAPTERS[] = {
-{1,1,"الشرارة",2998,1,1,"صبح عادي في مدينتك… لين انطلقت الصواريخ.","",c0Si,3,c0St,11},
-{1,2,"سنة الرماد",2998,8,14,"ثمانية أشهر تحت الرماد. الأكل خلص… والمرتزقة يحكمون الأرض.","fog",c1Si,2,c1St,11},
-{1,3,"العدوى",2999,6,3,"الموتى قاموا. ود. ليلى عندها الأمل الوحيد.","",c2Si,2,c2St,11},
-{1,4,"الحصار",3000,3,21,"مدينة الحصن الأخيرة. الموتى عند الأسوار… والذيب ينتظر الفرصة.","",c3Si,1,c3St,9},
-{1,5,"الطريق إلى ٣٠٠١",3000,12,29,"آخر طيارة تطلع مع أول شمس في ٣٠٠١. والذيب يبي العينة.","",c4Si,2,c4St,8},
-{2,1,"الثلج الأسود",3001,2,10,"البرد يقتل أسرع من الموتى.","fog",c5Si,1,c5St,7},
-{2,2,"دخان في الأنقاض",3001,2,18,"أحد يشعل نار في المدينة الميتة.","fog",c6Si,2,c6St,7},
-{2,3,"ذئاب الجليد",3001,3,1,"عصابة على زلاجات تهاجم المخيمات بالليل.","fog",c7Si,1,c7St,6},
-{2,4,"مولّد المدرسة",3001,3,12,"مدرسة قديمة فيها مولّد… وأطفال.","fog",c8Si,1,c8St,7},
-{2,5,"ذوبان",3001,3,30,"الثلج يذوب أخيراً… ومعه ينكشف اللي كان تحته.","cloudy",c9Si,1,c9St,7}};
+inline StChapter ST_CHAPTERS[] = {
+{1,1,"الشرارة",2998,1,1,"صبح عادي في مدينتك… لين انطلقت الصواريخ.","",nullptr,0,nullptr,0},
+{1,2,"سنة الرماد",2998,8,14,"ثمانية أشهر تحت الرماد. الأكل خلص… والمرتزقة يحكمون الأرض.","",nullptr,0,nullptr,0},
+{1,3,"العدوى",2999,6,3,"الموتى قاموا. ود. ليلى عندها الأمل الوحيد.","",nullptr,0,nullptr,0},
+{1,4,"الحصار",3000,3,21,"مدينة الحصن الأخيرة. الموتى عند الأسوار… والذيب ينتظر الفرصة.","",nullptr,0,nullptr,0},
+{1,5,"الطريق إلى ٣٠٠١",3000,12,29,"آخر طيارة تطلع مع أول شمس في ٣٠٠١. والذيب يبي العينة.","",nullptr,0,nullptr,0},
+{2,1,"الثلج الأسود",3001,2,10,"البرد يقتل أسرع من الموتى.","",nullptr,0,nullptr,0},
+{2,2,"دخان في الأنقاض",3001,2,18,"أحد يشعل نار في المدينة الميتة.","",nullptr,0,nullptr,0},
+{2,3,"ذئاب الجليد",3001,3,1,"عصابة على زلاجات تهاجم المخيمات بالليل.","",nullptr,0,nullptr,0},
+{2,4,"مولّد المدرسة",3001,3,12,"مدرسة قديمة فيها مولّد… وأطفال.","",nullptr,0,nullptr,0},
+{2,5,"ذوبان",3001,3,30,"الثلج يذوب أخيراً… ومعه ينكشف اللي كان تحته.","",nullptr,0,nullptr,0}};
 constexpr int ST_NCHAPTERS = 10;
 }  // namespace blocki

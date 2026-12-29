@@ -30,6 +30,9 @@
 #include "weapons_data.h"
 #include "trophies_data.h"
 #include "story_data.h"
+#include "pms.h"
+#include <deque>
+#include <fstream>
 
 namespace blocki {
 using json = nlohmann::json;
@@ -213,11 +216,17 @@ void Life::weatherTick(double dt, const LifeIO& io) {
     if (rv > .01f && !rainH_) rainH_ = au_->play("rainloop", json{{"loop", true}, {"volume", 0}}); if (rainH_) { if (rv <= .01f) { au_->stop(rainH_, .5f); rainH_ = 0; } else au_->set(rainH_, json{{"volume", rv}}); }
     if (wv > .01f && !windH_) windH_ = au_->play("windloop", json{{"loop", true}, {"volume", 0}}); if (windH_) { if (wv <= .01f) { au_->stop(windH_, .5f); windH_ = 0; } else au_->set(windH_, json{{"volume", wv}}); } }
 }
-float Life::roofAt(double x, double z) {   // the top of what's built or grown over this 1 m column (rain and snow stop there)
-  const int cx = (int)std::floor(x), cz = (int)std::floor(z), R = 14, N = 2 * R + 1;
-  if (std::abs(cx - roofX_) > 4 || std::abs(cz - roofZ_) > 4 || roofT_ > 1.5 || roof_.empty()) { roofX_ = cx; roofZ_ = cz; roofT_ = 0; roof_.assign(N * N, -100000);
-    for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { const int gx = (int)std::floor((roofX_ - R + i + .5) / C), gz = (int)std::floor((roofZ_ - R + j + .5) / C); if (!W.chunkAt(gx, gz)) continue; roof_[j * N + i] = W.topSolid(gx, gz); } }
-  const int i = cx - (roofX_ - R), j = cz - (roofZ_ - R); if (i < 0 || j < 0 || i >= N || j >= N) return -1e9f; const int v = roof_[j * N + i]; return v <= -100000 ? -1e9f : (float)(v * C);
+// the tops of what's built or grown over the 1 m columns around you (rain and snow stop there). Made again only when you
+// move 4 m or every 1.5 s: it used to be made again for nearly every rain drop (each drop far from the last one asked),
+// 841 columns × hundreds of drops a frame — rain made the game stutter.
+void Life::roofUpdate(const glm::dvec3& eye) {
+  const int cx = (int)std::floor(eye.x), cz = (int)std::floor(eye.z), R = 20, N = 2 * R + 1;
+  if (!(std::abs(cx - roofX_) > 4 || std::abs(cz - roofZ_) > 4 || roofT_ > 1.5 || roof_.empty())) return;
+  roofX_ = cx; roofZ_ = cz; roofT_ = 0; roof_.assign(N * N, -100000);
+  for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { const int gx = (int)std::floor((roofX_ - R + i + .5) / C), gz = (int)std::floor((roofZ_ - R + j + .5) / C); if (!W.chunkAt(gx, gz)) continue; roof_[j * N + i] = W.topSolid(gx, gz); } }
+float Life::roofAt(double x, double z) {
+  const int R = 20, N = 2 * R + 1; if (roof_.empty()) return -1e9f; const int i = (int)std::floor(x) - (roofX_ - R), j = (int)std::floor(z) - (roofZ_ - R);
+  if (i < 0 || j < 0 || i >= N || j >= N) return -1e9f; const int v = roof_[j * N + i]; return v <= -100000 ? -1e9f : (float)(v * C);
 }
 
 // ---------------------------------------------------------------- the frame
@@ -225,7 +234,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   const bool wasGround = io_.ground; const double prevVy = io_.vel.y; io_ = io;
   if (zrPending) { zrPending = false; zrStart(); }
   tod += dt / DAY_LEN; if (tod >= 1) { tod -= 1; day++; }
-  roofT_ += dt; weatherTick(dt, io);
+  roofT_ += dt; roofUpdate(io.eye); weatherTick(dt, io);
   if (au_) au_->update(relA(io.eye), io.fwd, nullptr);
   hurtFlash = std::max(0.f, hurtFlash - (float)dt * 1.6f);
   // the body's needs (survival)
@@ -483,25 +492,34 @@ void Life::powerTick() {
   int big = 0; for (auto& [r, c] : grp) big = std::max(big, c); statMax("links", big - 1);
 }
 // ---------------------------------------------------------------- ZOMBIE ROUND
+// ZOMBIE ROUND's numbers come from its part (isl-zombie: data/islands/zombie-round.json)
+namespace { struct ZrCfg { int gun = 477, ammo = 80, base = 6, per = 3; float brk = 10, hpGrow = .12f; std::vector<std::pair<int, int>> rew{{3, 466}, {5, 463}, {8, 468}, {12, 555}, {16, 93}}; struct Mix { int from; float p; int kind; }; std::vector<Mix> mix{{5, .1f, MK_BRUTE}, {4, .2f, MK_BOOMER}, {3, .45f, MK_RUNNER}, {2, .55f, MK_CRAWLER}}; } g_zr; bool g_zrLoaded = false; }
+static bool zrLoadCfg() {
+  if (g_zrLoaded) return true; const std::string f = pmsFile("isl-zombie", "data/islands/zombie-round.json"); if (f.empty()) return false;
+  std::ifstream in(f, std::ios::binary); json j; try { j = json::parse(in); } catch (...) { return false; }
+  g_zr.gun = j.value("startWeapon", 477); g_zr.ammo = j.value("startAmmo", 80); g_zr.base = j.value("base", 6); g_zr.per = j.value("perRound", 3); g_zr.brk = j.value("breakSec", 10.f); g_zr.hpGrow = j.value("hpGrow", .12f);
+  if (j.contains("rewards")) { g_zr.rew.clear(); for (auto& r : j["rewards"]) g_zr.rew.push_back({r[0].get<int>(), r[1].get<int>()}); }
+  if (j.contains("mix")) { g_zr.mix.clear(); for (auto& m : j["mix"]) { const std::string k = m.value("kind", "walker"); g_zr.mix.push_back({m.value("from", 1), m.value("p", 0.f), k == "brute" ? MK_BRUTE : k == "boomer" ? MK_BOOMER : k == "runner" ? MK_RUNNER : k == "crawler" ? MK_CRAWLER : MK_WALKER}); } }
+  g_zrLoaded = true; return true; }
 void Life::zrStart() {
+  if (!zrLoadCfg()) { P.say("ZOMBIE ROUND مو محمّلة"); return; }
   zr = true; zrRound = 0; zrLeft = 0; zrScore = 0; zrKills = 0; zrBreak = 4; mobs.clear(); rockets_.clear(); tod = .93; wx = 4; wxT = 1e9; stat("islands");
   hp = food = water = 100; air = 10; dead = false;
-  const int gun = weaponIndex(477) >= 0 ? 477 : WEAPONS[0].m; const WeaponDef& w = WEAPONS[weaponIndex(gun)];   // a pistol to start with (Glock 17), like Black Ops
-  if (P.inv.count(gun) == 0) P.give(gun, 1); if (w.nAmmo) P.give(w.ammo[0], 80); guns_[gun].mag = w.mag;
+  const int gun = weaponIndex(g_zr.gun) >= 0 ? g_zr.gun : WEAPONS[0].m; const WeaponDef& w = WEAPONS[weaponIndex(gun)];   // a pistol to start with (Glock 17), like Black Ops
+  if (P.inv.count(gun) == 0) P.give(gun, 1); if (w.nAmmo) P.give(w.ammo[0], g_zr.ammo); guns_[gun].mag = w.mag;
   P.say("ZOMBIE ROUND: صمد أطول ما تقدر");
 }
 void Life::zrTick(double dt, const LifeIO& io) {
   tod = .93; int alive = 0; for (auto& m : mobs) if (MD[m.kind].hostile && m.hp > 0) alive++;
   std::uniform_real_distribution<double> R(0, 1);
-  if (zrBreak > 0) { zrBreak -= (float)dt; if (zrBreak <= 0) { zrRound++; zrLeft = 6 + zrRound * 3; hp = std::min(100.f, hp + 40); food = water = 100; sound("thunder", nullptr, .6f, 1.4f);
-      static const int REW[5][2] = {{3, 466}, {5, 463}, {8, 468}, {12, 555}, {16, 93}};   // MP5, Remington 870, AK-47, M249, RPG-7   // every 4 rounds a better weapon (the arsenal's ids), with ammo
-      for (auto& r : REW) if (zrRound == r[0] && weaponIndex(r[1]) >= 0) { const WeaponDef& w = WEAPONS[weaponIndex(r[1])]; P.give(r[1], 1); if (w.nAmmo) P.give(w.ammo[0], w.launcher ? 6 : w.mag * 4); P.say(std::string("سلاح جديد: ") + w.name); } }
+  if (zrBreak > 0) { zrBreak -= (float)dt; if (zrBreak <= 0) { zrRound++; zrLeft = g_zr.base + zrRound * g_zr.per; hp = std::min(100.f, hp + 40); food = water = 100; sound("thunder", nullptr, .6f, 1.4f);
+      for (auto& r : g_zr.rew) if (zrRound == r.first && weaponIndex(r.second) >= 0) { const WeaponDef& w = WEAPONS[weaponIndex(r.second)]; P.give(r.second, 1); if (w.nAmmo) P.give(w.ammo[0], w.launcher ? 6 : w.mag * 4); P.say(std::string("سلاح جديد: ") + w.name); } }   // a better weapon every few rounds (the part's list)
     return; }
   if (zrLeft > 0 && alive < 12 && spawnT_ <= 0) { spawnT_ = std::max(.35, 1.6 - zrRound * .08);
     const double a = R(rng_) * 2 * PI, r = 18 + R(rng_) * 12; const double x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r; const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C);
-    if (W.chunkAt(gx, gz)) { const double q = R(rng_); const int k = zrRound >= 5 && q < .1 ? MK_BRUTE : zrRound >= 4 && q < .2 ? MK_BOOMER : zrRound >= 3 && q < .45 ? MK_RUNNER : zrRound >= 2 && q < .55 ? MK_CRAWLER : MK_WALKER;
-      spawn(k, glm::dvec3(x, W.topSolid(gx, gz) * C, z)); Mob& m = mobs.back(); m.hp = m.maxHp = MD[k].hp * (1 + .12f * (zrRound - 1)); zrLeft--; } }
-  else if (zrLeft == 0 && alive == 0) { zrBreak = 10; statMax("zrBest", zrRound); P.say("خلصت الجولة " + std::to_string(zrRound)); }
+    if (W.chunkAt(gx, gz)) { const double q = R(rng_); int k = MK_WALKER; for (auto& m : g_zr.mix) if (zrRound >= m.from && q < m.p) { k = m.kind; break; }
+      spawn(k, glm::dvec3(x, W.topSolid(gx, gz) * C, z)); Mob& m = mobs.back(); m.hp = m.maxHp = MD[k].hp * (1 + g_zr.hpGrow * (zrRound - 1)); zrLeft--; } }
+  else if (zrLeft == 0 && alive == 0) { zrBreak = g_zr.brk; statMax("zrBest", zrRound); P.say("خلصت الجولة " + std::to_string(zrRound)); }
 }
 void Life::kill(Mob& m) {
   if (m.kind == MK_ALLY) { m.hp = m.maxHp; return; }

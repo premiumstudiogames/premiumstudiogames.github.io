@@ -225,7 +225,7 @@ class Life {
   bool exitAsk_ = false; glm::dvec3 exitTo_{0};   // main.cpp: the player steps out of the car here
  private:
   double troChk_ = 1, troSave_ = 30, statT_ = 0; bool troNight_ = false; double lastTod_ = -1;
-  float roofAt(double x, double z);
+  float roofAt(double x, double z); void roofUpdate(const glm::dvec3& eye);
 };
 
 // the original's food values (MATS[m].food) and the creatures' kinds
@@ -236,5 +236,6 @@ void storyInit(const std::string& file);
 bool storyOpen(int ch);
 void storyDone(int ch);
 bool storyFinished(int ch);
+bool storyHasPart(int part); bool storyLoadPart(int part);
 std::string storyChapterName(int ch);
 }  // namespace blocki
