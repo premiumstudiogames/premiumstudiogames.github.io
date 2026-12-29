@@ -63,6 +63,8 @@ struct Mob {
   bool ground = false, female = false;
   int mag = 0;                  // armed humans: bullets left
   bool boss = false;            // الذيب: the story's warlord
+  int zl = 1; float zdm = 1, zsp = 1, zinf = 5;   // a zombie's level (1-5: stronger, faster, its bite infects more) · turned: your old character
+  int turned = -1;
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
 };
 
@@ -161,7 +163,10 @@ class Life {
   void cityMouse(int button, bool down); void cityMotion(float dx); void cityWheel(float dy); bool cityKey(int sym);
   // survival additions (the original's 00.00.89 / levels): bleeding, the bandage and the blood syringe, the character's level
   bool bleed = false; float bleedT = 0, oh = 0;               // oh: health above 100 (the syringe, up to 30)
-  int lvl = 1, lvPts = 0; float lvXpNow = 0; int lvUpg[6] = {0, 0, 0, 0, 0, 0};   // dmg · food · spd · hp · sta · mine
+  int lvl = 1, lvPts = 0; float lvXpNow = 0; int lvUpg[7] = {0, 0, 0, 0, 0, 0, 0};   // dmg · food · spd · hp · sta · mine · end (the turn comes later)
+  // the infection (the original's 00.01.11): a bite infects, it climbs 1% a minute through five stages to the turn; the injector cures it
+  float inf = 0, infE = 0, infFlash = 0, hpBoostT = 0, hpBoostM = 100, turnT = 0; bool hasAlt = false; CharLook alt; struct Turned { glm::dvec3 p; CharLook look; int lv; }; std::vector<Turned> turned_;
+  float hpMax() const { return hpBoostT > 0 ? hpBoostM : 100.f; } void infBite(float add); bool useInjector(); void infTurn();
   bool lvOpen = false;                                         // the level and first-aid screen (L)
   void lvXp(float n); float lvMul(int k) const;
   float speedMul() const { return 1 + .03f * lvMul(2); } float mineMul() const { return 1 + .08f * lvMul(5); }
