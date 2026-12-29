@@ -303,3 +303,6 @@
 - عالم التنين: سما حمرا ورماد وضباب أحمر، دايم آخر النهار.
 - براميل الميني قن تدور.
 - السلاح الحقيقي يبان بيدك من منظور الشخص الثالث.
+
+## 00.00.45
+- Languages: Arabic (Fusha · Saudi) and English (British · American) from settings → controls; the original I18 table (619) + 1,305 translations of the C++ texts (data/i18_cpp.tsv); a text hook in pge before drawing; English buttons and chips left to right.

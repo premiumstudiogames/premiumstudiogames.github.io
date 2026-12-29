@@ -1,0 +1,1305 @@
+  (جزيرتك)	 (your island)		
+ (2 تريليون شنك · 22,627 كم)	 (2 trillion chunks · 22,627 km)		
+ (جذع=4، ألواح=2، عصا=1)	 (log=4, planks=2, stick=1)		
+ (معك 	 (you have 		
+ · آخر لعب 	 · last played 		
+ · أقصى مستوى	 · max level		
+ · الجولة الجاية بعد ١٠ ثواني	 · next round in 10 seconds		
+ · الفصل 	 · chapter 		
+ · المحرك يحتاج «مروحة قارب» عشان يدفع	 · the engine needs a «boat propeller» to push		
+ · المستوى 	 · level 		
+ · النقاط 	 · points 		
+ · بدأت تفقس… ابتعد	 · it's starting to hatch… get away		
+ · بدون كهرباء	 · no power		
+ · بدون ماء	 · no water		
+ · تحتاج 	 · you need 		
+ · تخصيص السلاح	 · weapon customization		
+ · تعافيت	 · recovered		
+ · تنصنع على طاولة الأسلحة	 · made on the weapons bench		
+ · جاري: 	 · now: 		
+ · ركّب «بطارية محرك» عشان يشتغل المحرك النفاث	 · fit an «engine battery» to run the jet engine		
+ · شنك 	 · chunk 		
+ · ضرر 	 · damage 		
+ · طهّرته من قبل	 · you cleared it before		
+ · عندك 	 · you have 		
+ · لعبوها 	 · played by 		
+ · ما تقدر تدخله حالياً	 · you can't enter it right now		
+ · ما فيه محرك: بيمشي مع الموج بس	 · no engine: it only drifts with the waves		
+ · من 	 · from 		
+ · منشورة	 · published		
+ · يكبر كل يوم	 · grows every day		
+ انحفظت · عدّلها من الخريطة (M)	 saved · edit it from the map (M)		
+ باقي 	 left 		
+ بالشهر	 a month		
+ بانتظار التوصيل	 waiting for delivery		
+ بكسل لكل بلوكة	 pixels per block		
+ بلورات	 crystals		
+ جولات	 rounds		
+ جولة	 round		
+ حاليًا، طوّره لـ 	 now, upgrade it to 		
+ دخل اللعبة	 joined the game		
+ ريال	 SAR		
+ ساكن	 residents		
+ شنك	 chunks		
+ صار 	 now 		
+ صار في يدك	 is in your hand		
+ طلع من اللعبة	 left the game		
+ طن	 t		
+ عجلات (3 على الأقل)	 wheels (at least 3)		
+ عربات · 	 wagons · 		
+ غرض)	 items)		
+ فايبر	 fiber		
+ فايبر (من أوراق الشجر والعشب)	 fiber (from leaves and grass)		
+ قطعة · اترك الزر وتنبني	 pieces · let go of the button and it's built		
+ قطعة · اضغط على الدفة عشان تسوقه	 pieces · click the helm to sail it		
+ كم² (حجمها الحقيقي هنا)	 km² (its real size here)		
+ كم²)	 km²)		
+ كيوب	 cubes		
+ لاعب · 	 players · 		
+ م)	 m)		
+ محرك	 engine		
+ مروحة	 propeller		
+ مشغول	 busy		
+ مقعد	 seat		
+ مكعب	 cube		
+ من 	 of 		
+ من 5 فصول	 of 5 chapters		
+ نقطة	 points		
+ نقطة تطوير (L)	 skill points (L)		
+ هدية	 bonus		
+ وظيفة	 jobs		
+! كنوزه لك	! its treasure is yours		
+% · عالجها بجهاز الحقن والمصل	% · cure it with the injector and serum		
+%.0f م	%.0f m		
+%.1f كم	%.1f km		
+%d من %d · %d%%	%d of %d · %d%%		
+%g كم	%g km		
+%g م	%g m		
+%s بكسل لكل بلوكة	%s pixels per block		
++ الأشجار ×10 + الخرفان ×5	+ trees ×10 + sheep ×5		
++ نقطة في مكاني	+ a point where I stand		
+. همم.	. Hmm.		
+. ورقمي مكتوب فوق راسي!	. And my number is written above my head!		
+2998–3001: الصواريخ، الرماد، الموتى، والحصن. خمسة فصول	2998–3001: the missiles, the ash, the dead and the fort. Five chapters		
+3001: السماء سوداء والثلج رمادي. خمسة فصول	3001: the sky is black and the snow is grey. Five chapters		
+32 سبيكة حديد + 16 جذع + 8 ألماس توصل لعالمك	32 iron ingots + 16 logs + 8 diamonds delivered to your world		
+3D · اسحب للتحريك · العجلة قرّب وبعّد	3D · drag to move · wheel to zoom		
+3D · يتحمّل…	3D · loading…		
+64 جذع للأفران	64 logs for the furnaces		
+: تحتاج قاطرة تسحبها (اربطها بوصلة الربط)	: needs a locomotive to pull it (join them with the coupler)		
+: ما يركب عليه قطع	: nothing can be built on it		
+BLOCK I C++ %s · %.0f FPS · %s\nXYZ: %.2f / %.2f / %.2f\nChunk: %d %d  ·  داخل الشنك: %.1f %.1f\nChunk 16×16 م · محمّل: %d · بانتظار البناء: %d\nمسافة الرؤية: %d شنك\nكائنات: %d · مركبات: %d\nالاتجاه: %.0f° · الميل: %.0f°\nالوقت: %.3f · اليوم %d\nF3+G حدود الشنك	BLOCK I C++ %s · %.0f FPS · %s\nXYZ: %.2f / %.2f / %.2f\nChunk: %d %d  ·  in chunk: %.1f %.1f\nChunk 16×16 m · loaded: %d · waiting to build: %d\nView distance: %d chunks\nCreatures: %d · vehicles: %d\nFacing: %.0f° · pitch: %.0f°\nTime: %.3f · day %d\nF3+G chunk borders		
+Deep Voxel + Dynamic Lights + Cubic Sun & Moon بسعر أقل	Deep Voxel + Dynamic Lights + Cubic Sun & Moon for less		
+Esc للرجوع · العجلة للتمرير	Esc to go back · wheel to scroll		
+L أو Esc للإغلاق	L or Esc to close		
+M الخريطة · E الحقيبة · Q رمي · Z / X حجم البلوك · مسافة مرتين طيران (الإبداع) · F11 ملء الشاشة	M map · E bag · Q drop · Z / X block size · double Space to fly (creative) · F11 fullscreen		
+R تلقيم · N نوع الإطلاق · الزر اليمين تصويب	R reload · N fire mode · right button aim		
+RPG أداء	RPG performance		
+RPG أداء فائق	RPG ultra performance		
+RPG أصلية + تنعيم	RPG native + smoothing		
+RPG جودة	RPG quality		
+RPG جودة + توليد الإطارات	RPG quality + frame generation		
+RPG جودة بدون ذكاء اصطناعي	RPG quality without AI		
+RPG متوازن	RPG balanced		
+THE LAST LAUGH · الحلقة 1	THE LAST LAUGH · episode 1		
+Vulkan · تتبع الأشعة	Vulkan · ray tracing		
+Vulkan تجريبي: ظلال بتتبع الأشعة الحقيقي · يتطبق لما تعيد تشغيل اللعبة	Vulkan experimental: real ray-traced shadows · applies when you restart the game		
+ZOMBIE ROUND · استعد	ZOMBIE ROUND · get ready		
+ZOMBIE ROUND مو محمّلة	ZOMBIE ROUND isn't installed		
+[ و ] تقريبها · B نقطة طريق · اسحب للتحريك	[ and ] zoom · B waypoint · drag to move		
+bye صاحب اللعبة قفلها	bye the host closed the game		
+bye نسختك من اللعبة غير نسخة صاحب اللعبة. حدّث اللعبة	bye your version differs from the host's. Update the game		
+» وشغّلته	» and turned it on		
+»، تقدر تلعبها الحين	», you can play it now		
+»؟	»?		
+، وأشتغل 	, and I work as 		
+آخ! وقف عن هذا يا غريب!	Ow! Stop that, stranger!		
+آكل الغابات	Forest eater		
+آلي	auto		
+أبحر 1 كم	Sail 1 km		
+أبحر 10 كم	Sail 10 km		
+أبعد جولة في ZOMBIE ROUND	Best ZOMBIE ROUND round		
+أبعد جولة وصلتها: 	Best round reached: 		
+أتنقل بين القرى وأبيع أشياء نادرة… حتى علاج العدوى.	I travel between villages selling rare things… even an infection cure.		
+أحب أشوفك تستخدم الباب.	I'd rather you used the door.		
+أحجار	Stones		
+أحمر	Red		
+أخبار عاجلة! مواطن شاف شخص مشهور في القرية!	Breaking news! A villager saw a famous person in the village!		
+أخشاب	Woods		
+أدغال	Jungle		
+أدوات وأسلحة	Tools and weapons		
+أرض التنين	Dragon land		
+أرض جافة	Dry land		
+أرض مستوية ببلوكات متر، مناسبة للبناء	Flat land of 1 m blocks, good for building		
+أرعى الغنم وأبيع الصوف والجلد.	I herd sheep and sell wool and leather.		
+أزرع القمح وأسوي الخبز. عندك قمح؟ أشتريه منك.	I grow wheat and bake bread. Got wheat? I'll buy it.		
+أسرع منه	Faster		
+أسطورة	Legend		
+أسود كامل مع نظارة ليلية وسترة ثقيلة	All black with night vision and a heavy vest		
+أشتغل بالحديد والفحم. جيب لي فحم.	I work iron and coal. Bring me coal.		
+أشجار قطعتها	Trees chopped		
+أشعة نقاط الطريق في العالم	Waypoint beams in the world		
+أصلية: يرسم بحجم الشاشة وينعّم. البقية يرسم أصغر ويكبّر بذكاء: أسرع بكثير وتبقى الصورة حادة	Native: renders at screen size and smooths. The rest render smaller and upscale smartly: much faster and still sharp		
+أعز صديق	Best friend		
+أعلى مستوى	Max level		
+أعماق الكهف	Cave depths		
+أفضل جولة	Best round		
+أقرأ الكتب وأبيع الشعل والسرائر.	I read books and sell torches and beds.		
+أقوى محرك كهربائي: 10,000 حصان	The strongest electric motor: 10,000 hp		
+أكل	Eat		
+أكيد هنا كل الزباين...	Surely all the customers are here...		
+ألعاب مفتوحة على شبكتك	Games open on your network		
+أمين المكتبة	Librarian		
+أنا ما أسوي شي، أنا بس... متاح.	I don't do anything, I'm just... available.		
+أنا مشهور زيادة عشان أموت!	I'm too famous to die!		
+أنت شبعان	You're full		
+أنت واقف في الباب	You're standing in the door		
+أنت: 	You: 		
+أو اكتب عنوان اللعبة (مثل 192.168.1.5 أو عنوان الإنترنت وبعده :47777)	Or type the game's address (like 192.168.1.5 or an internet address followed by :47777)		
+أورانوس	Uranus		
+أول ألف	First thousand		
+أول بلوك	First block		
+أول زومبي	First zombie		
+أول شجرة	First tree		
+أول صفقة	First deal		
+أول صنعة	First craft		
+أول ضربة	First hit		
+أول طلقة	First shot		
+أول كيلو	First kilometre		
+أول ليلة	First night		
+أول مرتزق	First mercenary		
+أول موتة	First death		
+إبداع	Creative		
+إبرة دم: تعبّي دمك وتعطيك حماية 10 (لين 30)	Blood shot: refills your blood and gives 10 protection (up to 30)		
+إذاعة الطوارئ	Emergency radio		
+إعدادات الخريطة	Map settings		
+إنشاء عالم جديد	Create a new world		
+إيه أنت، صاحب الوجه!	Hey you, with the face!		
+ابحث عن عالم…	Search worlds…		
+ابدأ	Start		
+ابدأ · 	Start · 		
+ابدأ البناء	Start building		
+ابدأ الجزء من جديد	Restart the part		
+ابدأ: ارسم طرق، حط محطة كهرباء وبرج ماء، وقسّم الأرض سكني وتجاري وصناعي	Start: draw roads, place a power plant and a water tower, and zone the land residential, commercial and industrial		
+ابعد عني!	Get away from me!		
+ابن الجزر	Islander		
+ابن الليل	Night owl		
+ابن بيتك قبل الليل، وحط له باب وشعل!	Build your house before night, with a door and torches!		
+ابني	Build		
+ابنِ البوابة النجمية بنفسك	Build the Stargate yourself		
+ابنِ القارب على الماي: لازم جزء منه في الماي	Build the boat on the water: part of it must be in the water		
+ابنِ مدينة من الصفر، من فوق: طرق، سكني وتجاري وصناعي، كهرباء وماء، والمدينة تكبر بروحها.	Build a city from scratch, from above: roads, residential, commercial and industrial zones, power and water, and the city grows by itself.		
+ابنِ مدينتك مثل Cities: Skylines · طرق ومناطق وخدمات	Build your city like Cities: Skylines · roads, zones and services		
+ابنِ مدينتك من الصفر	Build your city from scratch		
+اتبعني	Follow me		
+اتركها فاضية لبذرة عشوائية	Leave it empty for a random seed		
+اجلس	Sit		
+اجمع خشب، اصنع أدوات، وابن بيت قبل الليل. وإذا تبي، تاجر معي.	Gather wood, make tools and build a house before night. And if you want, trade with me.		
+احبك	I love you		
+احذف	Delete		
+احذف التحميل	Delete the download		
+احفر تحت الأرض تلقى فحم وحديد، والألماس عميق مرة.	Dig underground and you'll find coal and iron; diamonds are very deep.		
+احفظ القائمة	Save the menu		
+احنا أصحاب أصلاً! همم	We're already friends! Hmm		
+اخبارك	How are you		
+اختبار	Test		
+اختبار الأداء	Benchmark		
+اختبار الأداء %d/8 · %s	Benchmark %d/8 · %s		
+اختبار الأداء (F8): يقيس الفريمات بكل إعداد ويحفظ النتيجة	Benchmark (F8): measures the frame rate at every setting and saves the result		
+ادخل	Enter		
+ادخل البوابة النجمية	Enter the Stargate		
+ادخل بيت وسكر الباب!	Get in a house and shut the door!		
+ارتاحت شخصيتك القديمة	Your old character is at rest		
+ارتداد أقل بـ 18% · ثبات عند الرمي من الورك	18% less recoil · steady when firing from the hip		
+ارتداد رأسي أقل بـ 25%	25% less vertical recoil		
+ارجع للحياة	Back to life		
+اركب مركبة	Ride a vehicle		
+اركب مركبة فيها محرك نفاث شغّال	Ride a vehicle with a running jet engine		
+ازرع البذور فوق التراب، وانتظر لين ينضج القمح، بعدين سو منه خبز.	Plant seeds on dirt and wait until the wheat ripens, then make bread from it.		
+اسبح 10 دقايق	Swim 10 minutes		
+اسبح دقيقة	Swim a minute		
+استعد… الجولة 	Get ready… round 		
+اسحب الوتر أول: اضغط يمين الفأرة واثبت	Draw the string first: hold the right mouse button		
+اسحب جنب الطرق: بيوت وعمارات	Drag beside roads: houses and flats		
+اسحب جنب الطرق: محلات ومكاتب	Drag beside roads: shops and offices		
+اسحب جنب الطرق: مصانع ووظايف	Drag beside roads: factories and jobs		
+اسحب على اللي تبي تشيله	Drag over what you want to remove		
+اسحب لرسم طريق	Drag to draw a road		
+اسحبها	Drag it		
+اسم الجزيرة	Island name		
+اسمك	Your name		
+اسمك اللي يشوفونه	The name others see		
+اسمي 	My name is 		
+اشتري	Buy		
+اشتريت «	You bought «		
+اشترِ 	Buy 		
+اشرب 	Drink 		
+اصطد 10 خرفان	Hunt 10 sheep		
+اصطد 100 خروف	Hunt 100 sheep		
+اصطد 50 حيوان	Hunt 50 animals		
+اصنع 1,000 غرض	Craft 1,000 items		
+اصنع 25 غرض	Craft 25 items		
+اصنع 250 غرض	Craft 250 items		
+اصنع أول غرض	Craft your first item		
+اصنع وابنِ	Craft and build		
+اضغط F  	Press F  		
+اضغط للمتابعة · Enter	Click to continue · Enter		
+اضغط مطوّل Space للتخطي	Hold Space to skip		
+اضغط وشاهد الحلقة الأولى	Click to watch the first episode		
+اطلق 1,000 طلقة	Fire 1,000 shots		
+اطلق من سلاح	Fire a gun		
+افتح الحقيبة (E) عشان تصنع، أو استخدم طاولة الصناعة.	Open the bag (E) to craft, or use a crafting table.		
+افتح اللعبة للشبكة	Open the game to the network		
+افتح اللعبة من Premium Games عشان جزر اللاعبين	Open the game from Premium Games for players' islands		
+افتح صندوق الأسلحة (سلاح عشوائي) — 	Open the weapons box (random weapon) — 		
+اقتل 1,000 زومبي	Kill 1,000 zombies		
+اقتل 10 زومبي الأسهم	Kill 10 archer zombies		
+اقتل 10 زومبي راكض	Kill 10 runner zombies		
+اقتل 10 زومبي زاحف	Kill 10 crawler zombies		
+اقتل 10 زومبي متفجر	Kill 10 boomer zombies		
+اقتل 10 مدرّعين	Kill 10 armoured		
+اقتل 25 زومبي ضخم	Kill 25 brute zombies		
+اقتل 250 زومبي	Kill 250 zombies		
+اقتل 50 زومبي	Kill 50 zombies		
+اقتل 50 مرتزق	Kill 50 mercenaries		
+اقتل المدرّع	Kill the armoured		
+اقتل زومبي	Kill a zombie		
+اقتل زومبي ضخم	Kill a brute zombie		
+اقتل مرتزق	Kill a mercenary		
+اقطع 50 شجرة	Chop 50 trees		
+اقطع 500 شجرة	Chop 500 trees		
+اقطع شجرة	Chop a tree		
+اكتب عنوان اللعبة	Type the game's address		
+اكتب للقروي… (عن عالم اللعبة) · Enter يرسل	Write to the villager… (about the game's world) · Enter sends		
+اكسب 1,000 كيوب	Earn 1,000 cubes		
+اكسب 10,000 كيوب	Earn 10,000 cubes		
+اكسب 100,000 كيوب	Earn 100,000 cubes		
+اكسر 20,000 بلوك	Break 20,000 blocks		
+اكسر 5,000 بلوك	Break 5,000 blocks		
+اكسر 500 بلوك	Break 500 blocks		
+اكسر أول بلوك	Break your first block		
+اكسر جذع الشجرة وتطيح كلها! الخشب أساس كل شي.	Break the trunk and the whole tree falls! Wood is the base of everything.		
+اكل	Eat		
+الأحداث	Events		
+الأرض: 	Earth: 		
+الأزياء	Outfits		
+الأماكن اللي رحتها	Places you've been		
+الأول	1st		
+الأولى	1st		
+الإبداع: بناء حر، كل البلوكات معك، والطيران معك	Creative: free building, every block and flying		
+الإسعاف · عندك 	First aid · you have 		
+الإضافات	Add-ons		
+الإضافات الدائمة تشتغل في كل العوالم	Permanent add-ons work in every world		
+الإند	The End		
+الاختصارات: M أو J الخريطة · \\ إظهار الصغيرة	Shortcuts: M or J map · \\ show the minimap		
+الارتداد 	Recoil 		
+البايومات: 	Biomes: 		
+البداية	The start		
+البذرة (السيد)	Seed		
+البس	Wear		
+البقاء	Survival		
+البلاتيني: اجمع الـ 100	Platinum: collect all 100		
+البلاتيني: معك	Platinum: you have		
+البلورات الأربع	The four crystals		
+البوابة النجمية	The Stargate		
+البوابة النجمية اشتغلت!	The Stargate is working!		
+البيدروك ما ينكسر	Bedrock doesn't break		
+التاجر	Trader		
+التاجر المتجول يبيع علاج العدوى، دوره.	The wandering trader sells an infection cure, find him.		
+التاجرة	Trader		
+التالي: 	Next: 		
+التجارة في وضع البقاء بس، همم.	Trading is in survival mode only, hmm.		
+التحمل	Endurance		
+التحميل…	Loading…		
+التحويلة: مستقيم (A / D)	Switch: straight (A / D)		
+التحويلة: يسار →	Switch: left →		
+التحويلة: يمين ←	Switch: right ←		
+التروفي البلاتيني!	The platinum trophy!		
+التروفيات	Trophies		
+التشويه هنا: المساحة %.1f%% · الزوايا %.1f°	Distortion here: area %.1f%% · angles %.1f°		
+التصويب أسرع بـ 25% · ارتداد أقل قليلًا	25% faster aiming · slightly less recoil		
+التعبئة 	Filling 		
+التعدين	Mining		
+التقط 250 غرض من البحر	Pick up 250 items from the sea		
+التقط 50 غرض من البحر	Pick up 50 items from the sea		
+التقط غرض من البحر	Pick up an item from the sea		
+التنين ذو الرؤوس الثلاثة	The three-headed dragon		
+الثالث	3rd		
+الثالثة	3rd		
+الثاني	2nd		
+الثانية	2nd		
+الجانب	Side		
+الجزمة	Boots		
+الجزيرة كبيرة مرة، صغّرها	The island is too big, make it smaller		
+الجزيرة مو محمّلة	The island isn't installed		
+الجولة	Round		
+الجولة الأولى تبدأ…	The first round is starting…		
+الحجم	Size		
+الحدة	Sharpness		
+الحدود	Borders		
+الحزمة السينمائية	The cinematic pack		
+الحقني	Help me		
+الحقيبة ممتلئة	Your bag is full		
+الحين اضغط على الجهاز الثاني	Now click the second device		
+الحين اضغط وين تبغى تنتهي السكة (لين 40 م)	Now click where the track should end (up to 40 m)		
+الحين ليل، همم. خلك جنب الضوء.	It's night now, hmm. Stay by the light.		
+الحين نهار، وقت الشغل!	It's day now, time to work!		
+الخامس	5th		
+الخامسة	5th		
+الخانة فارغة، اختر مادة من الحقيبة (E)	The slot is empty, pick a material from the bag (E)		
+الخبرة تنجمع في وضع النجاة: تكسير البلوكات، قتل الوحوش، والصناعة	Experience is earned in survival: breaking blocks, killing monsters and crafting		
+الخبز واللحم المطبوخ أحسن شي. كل لا تجوع.	Bread and cooked meat are best. Eat, don't go hungry.		
+الخريطة (M)	Map (M)		
+الخريطة الصغيرة	Minimap		
+الخريطة الصغيرة ظاهرة	Minimap shown		
+الخريطة الصغيرة مخفية	Minimap hidden		
+الخريطة الصغيرة: 	Minimap: 		
+الخريطة تكشف	The map reveals		
+الخريطة ثابتة: ما فيها كسر ولا بناء	The map is fixed: no breaking, no building		
+الخطوط: IBM Plex Sans Arabic · Pixelify Sans · Reem Kufi (رخصة OFL)	Fonts: IBM Plex Sans Arabic · Pixelify Sans · Reem Kufi (OFL licence)		
+الخوذة	Helmet		
+الدرع	Armour		
+الدفع غير مفعّل بعد، يحتاج ربط بوابة دفع	Payment isn't active yet, it needs a payment gateway		
+الدقة الديناميكية	Dynamic resolution		
+الذيب	The wolf		
+الرابع	4th		
+الرابعة	4th		
+الرافعة	The lift		
+الرسم %d×%d ← الشاشة %d×%d · كرت الشاشة %.1f ms	Render %d×%d ← screen %d×%d · GPU %.1f ms		
+الرسمية	Official		
+الرقيب ناصر	Sergeant Nasser		
+الرماد في الهواء	Ash in the air		
+الرياض على خريطتها الحقيقية	Riyadh on its real map		
+الرياض على خريطتها الحقيقية: برج المملكة والفيصلية والمصمك وبرج التلفزيون. الخريطة ثابتة: ما فيها كسر ولا بناء.	Riyadh on its real map: Kingdom Centre, Al Faisaliah, Masmak and the TV Tower. The map is fixed: no breaking, no building.		
+الزهرة	Venus		
+الزومبي جاء الحفلة… وأكل الكيك.	The zombie came to the party… and ate the cake.		
+الزومبي يطلعون بالليل وفي الأماكن المظلمة مثل الكهوف. حط شعل حول بيتك، الوحوش ما تقرب من الضوء.	Zombies come out at night and in dark places like caves. Put torches round your house; monsters don't come near light.		
+الزي العادي	Normal outfit		
+الزي يتلبس على شخصيتك في كل العوالم	The outfit is worn by your character in every world		
+السبب: 	Reason: 		
+السرعة	Speed		
+السكان 	Population 		
+السلك يوصّل الأجهزة: المولد، البطارية، المفتاح، الأضواء، المرسل والمستقبل	Wire connects devices: the generator, battery, switch, lights, transmitter and receiver		
+الشاشة	Display		
+الشاشة السوداء القديمة مع أيقونة الحفظ في الزاوية	The old black screen with the save icon in the corner		
+الشبكة	Network		
+الشعلة بيدك تنوّر اللي حولك وتتحرك معك	The torch in your hand lights what's around you and moves with you		
+الشكل	Look		
+الشمس	Sun		
+الصحة	Health		
+الصحة 	Health 		
+الصعوبة	Difficulty		
+الصندوق الكبير عرضه مترين، ما فيه مكان كافٍ جنبه	The big chest is two metres wide; there isn't room beside it		
+الصندوق يحتاج مكانًا بحجم متر	The chest needs a metre of space		
+الصندوق يدوّر…	The box is spinning…		
+الصندوق ينفتح قدامك بأنيميشن والخانات تطلع منه	The chest opens in front of you with an animation and the slots come out of it		
+الصوت 	Sound 		
+الصوت العام	Master volume		
+الضبط	Tuning		
+الضخم	The brute		
+الضرب	Hit		
+الطيارة ريم	Pilot Reem		
+العالم	World		
+العالم الحين لك: ابنِ، انجُ، عِش.	The world is yours now: build, survive, live.		
+العالم كامل	Whole world		
+العالم وكل اللي فيه ينحذف وما يرجع	The world and everything in it is deleted for good		
+العب	Play		
+العب 10 دقايق	Play 10 minutes		
+العب 10 ساعات	Play 10 hours		
+العب 24 ساعة	Play 24 hours		
+العب 5 ساعات	Play 5 hours		
+العب أونلاين	Play online		
+العب أونلاين ساعة	Play online for an hour		
+العب العالم المحدد	Play the selected world		
+العب جزيرتين مختلفتين	Play two different islands		
+العب ساعة	Play an hour		
+العب من جديد	Play again		
+العبور	Crossing		
+العدوى %.0f%% · المرحلة %s	Infection %.0f%% · stage %s		
+العفو! همم.	You're welcome! Hmm.		
+العنوان	Address		
+العنوان غلط	Wrong address		
+العيون	Eyes		
+الغيوم	Clouds		
+الفريمات المطلوبة	Target frame rate		
+الفصل 	Chapter 		
+الفصل الثاني	Chapter two		
+الفلوس 	Money 		
+الفوهة	Muzzle		
+القائد فهد	Captain Fahad		
+القائمة الرئيسية	Main menu		
+القارب كبير مرة (الحد 1500 قطعة)	The boat is too big (limit 1500 pieces)		
+القارب لازق بالأرض، افصله عن الأرض أول	The boat is stuck to the ground, separate it first		
+القصة · 	Story · 		
+القطع	Parts		
+القنبلة فشلت…	The grenade failed…		
+الكرة الأرضية بحجمها الحقيقي بكل قاراتها وبحارها	The Earth at its real size with all its continents and seas		
+الكريدت	Credits		
+الكشاف 	Flashlight 		
+الكشاف: 	Flashlight: 		
+الكلاسيكية	Classic		
+الكهرباء	Electricity		
+اللحم المتعفن خرّب معدتك… جوعك زاد	The rotten flesh upset your stomach… you're hungrier		
+اللعب · عوالمك	Play · your worlds		
+اللعب عبر الشبكة	Play over the network		
+اللعب فيها: 	Played: 		
+اللعبة	The game		
+اللعبة مفتوحة للشبكة · العنوان 	The game is open to the network · address 		
+اللعبة مقفولة عن الشبكة	The game is closed to the network		
+اللفة حادة	The turn is too sharp		
+الله معك	Goodbye		
+الله معك يا صاحبي!	Goodbye, my friend!		
+اللون: 	Colour: 		
+الليزر 	Laser 		
+الليزر: 	Laser: 		
+الليل مخيف، لا تطفي الشعلة!	The night is scary, don't let the torch go out!		
+المؤثرات	Effects		
+الماء	Water		
+الماس	Diamond		
+المحتوى	Content		
+المحرك: Premium Engine	Engine: Premium Engine		
+المحيط	Ocean		
+المخزن	Magazine		
+المخزن 	Magazine 		
+المخزون	Inventory		
+المخلوقات	Creatures		
+المدرّع	The armoured		
+المركبة تكسّرت	The vehicle broke apart		
+المركبة جاهزة: %d قطعة · %d حصان · اركب بالزر اليمين	Vehicle ready: %d pieces · %d hp · ride it with the right button		
+المركبة ناقصها:	The vehicle is missing:		
+المريخ	Mars		
+المشتري	Jupiter		
+المشتريات توصل حقيبتك في عوالم البقاء، وتقدر تحطها مثل أي غرض	Purchases reach your bag in survival worlds, and you can place them like any item		
+المفتاح: شغّال	Switch: on		
+المفتاح: مطفي	Switch: off		
+المكان مشغول بعربة ثانية	The spot is taken by another wagon		
+المكان مو فاضي	The spot isn't free		
+المكعبات هي العملة هنا. تاجر معي وتكسب منها.	Cubes are the money here. Trade with me and earn them.		
+المنظار	Scope		
+المنفذ 	Port 		
+المودات	Mods		
+الموسيقى	Music		
+الموسيقى تتولّد وأنت تلعب: قطعة للكهف والبناء والليل والبحر والطريق والنهار، كل مرة غير	Music is generated as you play: a piece for caves, building, night, the sea, the road and the day, different every time		
+المولوتوف	Molotov		
+النار	Fire		
+الناس يبون يسكنون… بس ما فيه كهرباء. حط محطة كهرباء	People want to move in… but there's no power. Place a power plant		
+النجاة: تجمع وتكسر وتصنع، والطيران ما فيه	Survival: gather, break and craft, no flying		
+النحل	Bees		
+النذر	The omen		
+النزيف	Bleeding		
+النسخة الأساسية	Main version		
+النظام	System		
+النفس الثاني · قمت!	Second wind · you're up!		
+النهاية	The end		
+الهواء	Air		
+الوقود: 	Fuel: 		
+امسك سلاح عشان تخصصه (K)	Hold a weapon to customize it (K)		
+امش معي	Walk with me		
+امشِ 1 كم	Walk 1 km		
+امشِ 10 كم	Walk 10 km		
+امشِ 100 كم	Walk 100 km		
+امشِ 500 م وأنت شايل جثة	Walk 500 m carrying a body		
+انام	Sleep		
+انتظر	Wait		
+انتقال سريع لهنا	Fast travel here		
+انتقل	Go		
+انتهت الجولة 	Round over 		
+انتهت اللعبة	Game over		
+انتهى 	Done 		
+انتهى BLOCK STORY MODE 	BLOCK STORY MODE finished 		
+انتهى مفعول زيادة الصحة	The health boost wore off		
+انجُ من 10 ليالي	Survive 10 nights		
+انجُ من 50 ليلة	Survive 50 nights		
+انجُ من ليلة كاملة في وضع البقاء	Survive a whole night in survival		
+انحذفت الجزيرة	The island was deleted		
+انحذفت من جهازك	Deleted from your device		
+انحفظت القائمة الرئيسية للجزيرة	The island's main menu was saved		
+انحفظت في التنزيلات · Esc للإغلاق	Saved in downloads · Esc to close		
+انحقنت · العدوى نزلت 	Injected · infection down 		
+انربطت العربات (	Wagons coupled (		
+انزل تحت مستوى −30 م	Go below −30 m		
+انسحبت جزيرتك من جزر اللاعبين	Your island was withdrawn from players' islands		
+انشر	Publish		
+انشرت جزيرتك! الكل يقدر يلعبها من «جزر اللاعبين»	Your island is published! Everyone can play it from «Players' islands»		
+انضافت لمشترياتك	Added to your purchases		
+انضافت لمشترياتك، توصل حقيبتك أول ما تدخل عالم بقاء: 	Added to your purchases; it reaches your bag as soon as you enter a survival world: 		
+انعضّيت! صرت مصاب بالعدوى 	Bitten! You're infected 		
+انفكت العربات	Wagons uncoupled		
+انقطع الاتصال باللعبة	Lost the connection to the game		
+انوصلوا	Connected		
+اهزم التنين 3 مرات	Defeat the dragon 3 times		
+اهزم التنين ذو الرؤوس الثلاثة	Defeat the three-headed dragon		
+اهلا	Hello		
+باب	Door		
+باب 	Door 		
+بالسيارة: W / S تمشي وترجع · A / D تلف · Space فرامل · Shift تنزل	By car: W / S forward and back · A / D steer · Space brake · Shift get out		
+بالقطار: W تسرّع · S تفرمل وترجع · Space فرامل · A / D التحويلة عند التفرعات · Shift تنزل	By train: W speed up · S brake and reverse · Space brake · A / D switch at forks · Shift get out		
+بالنص	Half		
+باندج: يوقف النزيف ويزيد دمك 10	Bandage: stops bleeding and adds 10 blood		
+باي	Bye		
+بحري	Naval		
+بحّار	Sailor		
+بخير، الحقل يبيله شغل.	Fine, the field needs work.		
+بدأ الصهر: 	Smelting started: 		
+بدأ الطبخ: 	Cooking started: 		
+بدلة طيران زيتية مع خوذة ونظارة	Olive flight suit with helmet and goggles		
+بدون RPG	No RPG		
+بذور	Seeds		
+برج ماء	Water tower		
+بس الأماكن اللي رحتها	Only places you've been		
+بستان ثلجي	Snowy grove		
+بسس، هي أنت!	Psst, hey you!		
+بعيد: السلك يوصل لين 24 م	Too far: wire reaches up to 24 m		
+بقرة	Cow		
+بلا حد	Unlimited		
+بلوكات بنيتها	Blocks placed		
+بلوكات كسرتها	Blocks broken		
+بلوكة كل %.3g بكسل	A block every %.3g pixels		
+بناء	Build		
+بندقية قنص	Sniper rifle		
+بندقية معركة / قنص نصف آلي	Battle rifle / semi-auto sniper		
+بندقية هجومية	Assault rifle		
+بنّاء	Builder		
+بنّاء البوابات	Gate builder		
+بووم	Boom		
+بيت	House		
+بيت زجاج	Glasshouse		
+بيضة التنين · 	Dragon egg · 		
+بيع	Sell		
+بيك أب قوي للمشاوير والحمولة	A strong pickup for trips and loads		
+تاجر	Trader		
+تاجر متجول	Wandering trader		
+تاجر مع قروي	Trade with a villager		
+تايغا	Taiga		
+تايغا ثلجية	Snowy taiga		
+تبادل	Trade		
+تبنيها بوضع الإبداع، ومن قائمة اللعبة تحط نقطة البداية. اللي يلعبها يبدأ منها كل مرة من جديد.	You build it in creative mode, and set the start point from the game menu. Whoever plays it starts there fresh every time.		
+تبي تشتري شي غريب؟	Want to buy something strange?		
+تتبعني	Following me		
+تتحمل ضربات أكثر من الضعف	Takes more than twice the hits		
+تجار	Traders		
+تجارة	Trade		
+تجاري	Commercial		
+تجريبي: ظلال وإضاءة سماء بتتبع الأشعة الحقيقي · يتطبق لما تعيد تشغيل اللعبة	Experimental: real ray-traced shadows and sky light · applies when you restart the game		
+تحت السبطانة	Under the barrel		
+تحت رجولك	Under your feet		
+تحتاج 	You need 		
+تحتاج «بلورة البوابة» في يدك: حطها في القاعدة	You need a «gate crystal» in your hand: place it in the socket		
+تحتاج رأس حقن (يتسوى من سبيكة حديد على طاولة الصناعة)	You need an injector tip (made from an iron ingot on the crafting table)		
+تحتاج مصل: أحمر أو أصفر أو أخضر	You need serum: red, yellow or green		
+تحديث	Update		
+تحدّثت جزيرتك عند اللاعبين	Your island was updated for players		
+تحسين التفاصيل بالذكاء الاصطناعي	AI detail enhancement		
+تحسين الصورة: Real Premium Generation (RPG)	Image enhancement: Real Premium Generation (RPG)		
+تحميل · %.1f MB	Downloading · %.1f MB		
+تحمّلت «	Downloaded «		
+تحوّل أبطأ	Slower turning		
+تحوّلت إلى زومبي	You turned into a zombie		
+ترباس	Bolt		
+ترفع قيمة الأرض: المباني حولها تكبر	Raises land value: buildings around it grow		
+تسوي	Make		
+تشتري المود مرة وحدة، وتشغّله أو توقفه متى ما تبي. المود باك يعطيك عدة مودات بسعر أقل	Buy a mod once, and switch it on or off whenever you like. A mod pack gives several mods for less		
+تشتغل	On		
+تشوف شخصيتك في اللعبة بزر F5	See your character in the game with F5		
+تصبح على خير	Good night		
+تصفح	Browse		
+تصويب أسرع وأوضح · ×1	Faster, clearer aim · ×1		
+تصويب حديدي	Iron sights		
+تضاريس	Terrain		
+تضاريس وغابات وبحيرات تتولد من البذرة	Terrain, forests and lakes generated from the seed		
+تطلع	Show		
+تعال	Come		
+تعال معي	Come with me		
+تعبّت ذخيرتك	Ammo refilled		
+تعبّي السلاح بنص الوقت	Reloads in half the time		
+تعديل الاسم	Rename		
+تعدين	Mining		
+تغذي 24 مربع حولها بالكهرباء	Powers 24 squares around it		
+تقدر تلعب أي جزء ثاني من قائمة BLOCK STORY MODE.	You can play any other part from the BLOCK STORY MODE menu.		
+تقدر تنام بالليل بس	You can only sleep at night		
+تقريب الصغيرة (بكسل لكل بلوكة)	Minimap zoom (pixels per block)		
+تكبير ×4 · شيفرون مع خطوط مسافة	×4 zoom · chevron with range lines		
+تكبير متغير (عجلة الماوس وأنت تصوّب)	Variable zoom (mouse wheel while aiming)		
+تكبّر وتصغّر حجم الرسم لحاله عشان الفريمات تبقى ثابتة	Raises and lowers the render size by itself so the frame rate stays steady		
+تكسير أسرع	Faster breaking		
+تكشف العالم كامل	Reveals the whole world		
+تلقيم…	Reloading…		
+تم! تعال مرة ثانية.	Done! Come again.		
+تمام دامك موجود!	Good, as long as you're here!		
+تمام، أنتظرك هنا.	Okay, I'll wait for you here.		
+تمشي وتسوق بين برج المملكة والفيصلية والمصمك وبرج التلفزيون · الخريطة ثابتة: ما فيها كسر ولا بناء	Walk and drive between Kingdom Centre, Al Faisaliah, Masmak and the TV Tower · the map is fixed: no breaking, no building		
+تمويه أخضر للغابات مع خوذة وسترة	Green forest camouflage with helmet and vest		
+تمويه أزرق رقمي للقوات البحرية	Blue digital camouflage for the navy		
+تمويه رمادي للمدن	Grey urban camouflage		
+تمويه صحراوي مع خوذة وسترة تكتيكية	Desert camouflage with helmet and tactical vest		
+تنزف! استخدم باندج	You're bleeding! Use a bandage		
+تنزف! دمك ينقص شوي شوي: استخدم باندج (يتسوى من 10 فايبر بـ L)	You're bleeding! Your blood drops bit by bit: use a bandage (made from 10 fiber with L)		
+توليد الإطارات	Frame generation		
+توهج الأضواء، أشعة الشمس، ألوان أغنى وتغبيش خفيف للأطراف	Light glow, sun rays, richer colours and a soft vignette		
+ثلج	Snow		
+ثلوج	Snowfields		
+جارٍ الاتصال…	Connecting…		
+جارٍ السحب…	Pulling…		
+جارٍ النشر…	Publishing…		
+جارٍ تحميل العالم من صاحب اللعبة…	Loading the world from the host…		
+جارٍ تحميل العالم…	Loading the world…		
+جارٍ تحميل جزر اللاعبين…	Loading players' islands…		
+جاهز للمغامرة؟	Ready for adventure?		
+جبال	Mountains		
+جبت لك شي من الحقل	I brought you something from the field		
+جديد	New		
+جرافيكس أقوى بالذكاء الاصطناعي	Stronger AI graphics		
+جراند الحياة الواقعية	Grand Real Life		
+جزر اللاعبين	Players' islands		
+جزر اللاعبين تشتغل لما تفتح اللعبة من Premium Games وأنت مسجّل دخولك.	Players' islands work when you open the game from Premium Games while signed in.		
+جزر المبدعين	Creators' islands		
+جزري	My islands		
+جزيرة · 	Island · 		
+جزيرة الاختبار	Test island		
+جزيرة الفطر	Mushroom island		
+جزيرة جديدة	New island		
+جزيرة مدينتي مو محمّلة	The My City island isn't installed		
+جزيرة: ابنِ مدينتك مثل Cities: Skylines	Island: build your city like Cities: Skylines		
+جزيرة: جولات زومبي تكبر كل مرة	Island: zombie rounds that grow every time		
+جزيرتي	My island		
+جمعت كل الـ 100 تروفي	You collected all 100 trophies		
+جني	Jinn		
+جهز من 	Ready from 		
+جو	Weather		
+جودة الرسومات	Graphics quality		
+جوع	Hunger		
+جوع أبطأ	Slower hunger		
+جوعان	Hungry		
+جولات تكبر كل مرة · سلاح أقوى كل كم جولة	Rounds that grow every time · a stronger weapon every few rounds		
+حادث	Accident		
+حامل ثنائي	Bipod		
+حجر أسود	Blackstone		
+حجر أملس	Smooth stone		
+حجر متوهج	Glowstone		
+حجم الستاك	Stack size		
+حجم العالم: 	World size: 		
+حجم العالم: حجم الأرض الحقيقي	World size: the real Earth's size		
+حداد	Blacksmith		
+حدود الشنك: ظاهرة	Chunk borders: shown		
+حدود الشنك: مخفية	Chunk borders: hidden		
+حديقة	Park		
+حدّث النشر	Update the published version		
+حذف «	Delete «		
+حرفي	Craftsman		
+حركة أسرع	Faster movement		
+حرّك بـ WASD · لف بـ Q و E أو بالزر اليمين · قرّب بالعجلة	Move with WASD · turn with Q and E or the right button · zoom with the wheel		
+حزم تكسشر	Texture packs		
+حزمة البداية	Starter pack		
+حزمة الواقعية	Realism pack		
+حزمة الوقود	Fuel pack		
+حساسية الماوس	Mouse sensitivity		
+حصلت على تروفي	Trophy unlocked		
+حط 1,000 بلوك	Place 1,000 blocks		
+حط 10 مشاعل	Place 10 torches		
+حط 10,000 بلوك	Place 10,000 blocks		
+حط 100 بلوك زجاج	Place 100 glass blocks		
+حط 4 بلورات في قواعد البوابة النجمية	Place 4 crystals in the Stargate's sockets		
+حط 50,000 بلوك	Place 50,000 blocks		
+حط أول بلوك	Place your first block		
+حط المواد في المربعات بالشكل الصحيح	Put the materials in the squares in the right shape		
+حط نقطة البداية هنا	Set the start point here		
+حطب	Firewood		
+حطها على سكة قطار	Place it on a railway track		
+حطّاب	Lumberjack		
+حفظ والخروج للقائمة	Save and exit to the menu		
+حفظ والرجوع للجزر	Save and back to the islands		
+حفّار	Digger		
+حفّار الأعماق	Deep digger		
+حقن	Injection		
+حقول القمح	Wheat fields		
+حلقة ونقطة · ×1	Ring and dot · ×1		
+حليف	Ally		
+حمّل اللي تبي تلعبه بس: كل جزء يتحمّل ويتحذف لحاله، واللعبة شغالة	Download only what you want to play: each part downloads and deletes by itself while the game runs		
+حمّل كل الأجزاء	Download all parts		
+حمّل كل شي	Download everything		
+حوت	Whale		
+حول العالم	Around the world		
+حياة وحدة · تبدأ بمسدس · مكافآت تطيح من الزومبي · كم جولة تصمد؟	One life · you start with a pistol · power-ups drop from zombies · how many rounds can you last?		
+خارج الأرض	Off the Earth		
+خامات ومعادن	Ores and metals		
+خايف شوي، الليل طويل.	A bit scared, the night is long.		
+خبز	Bread		
+خذ	Take		
+خذ هذي هدية	Take this as a gift		
+خرفان	Sheep		
+خروف	Sheep		
+خريطة الأرض: Natural Earth	Earth map: Natural Earth		
+خريطة الجزيرة ما انحفظت	The island's map wasn't saved		
+خريطة الجزيرة ما انحفظت، عدّلها واحفظها أول	The island's map wasn't saved, edit and save it first		
+خريف كامل: أوراق حمراء وبرتقالية، عشب ذهبي، وأوراق تتساقط من الأشجار	A whole autumn: red and orange leaves, golden grass, and leaves falling from the trees		
+خلاص، صرنا أصحاب!	There, we're friends now!		
+خلص	Done		
+خلصت الفصول الخمسة كلها.	You finished all five chapters.		
+خلصت القطع اللي معك	You're out of pieces		
+خلصت قصة هذا الجزء	You finished this part's story		
+خلصت مرات القومة	No revives left		
+خلك	Stay		
+خلك هنا	Stay here		
+خلّص 3 فصول من القصة	Finish 3 chapters of the story		
+خلّص 4 فصول من القصة	Finish 4 chapters of the story		
+خلّص الفصل الأول من القصة	Finish the story's first chapter		
+خلّص القصة كاملة	Finish the whole story		
+خلّص فصلين من القصة	Finish two chapters of the story		
+خلّها إبداع	Make it creative		
+خلّها نجاة	Make it survival		
+خوي	Buddy		
+د. ليلى	Dr. Layla		
+دائري	Round		
+دجاجة	Chicken		
+دخول	Enter		
+دعسة التنين	Dragon stomp		
+دفع نفاث	Jet thrust		
+دقائق اللعب	Minutes played		
+دقة الورك 	Hip accuracy 		
+دقيقة لعب ×2 + الكسر + البناء	Minutes played ×2 + broken + placed		
+دمك تعبّى 100% · وعندك حماية زيادة	Your blood is full · and you have extra protection		
+دمك زاد 10	Your blood went up 10		
+دمك في أعلى شي يقدر يوصله	Your blood is as high as it can go		
+دمّرت عش الزومبي	You destroyed the zombie nest		
+ذئب البحر	Sea wolf		
+ذخيرة	Ammo		
+ذخيرة 	Ammo 		
+ذخيرة كاملة	Max ammo		
+ذهبي	Golden		
+ذيل التنين	Dragon tail		
+راعي	Herder		
+ربع السهرة	Quarter of the night		
+رجعت لعالمك	Back to your world		
+رجل أعمال	Businessman		
+رحلة طويلة	Long trip		
+رحّالة	Traveller		
+رشاش المدرّع	The armoured's machine gun		
+رشاش ثقيل	Heavy machine gun		
+رشاش خفيف	Submachine gun		
+رشقة	Burst		
+رشّاش	Machine gun		
+رصاص أكثر ×2.5 · أثقل: تصويب وتعبئة أبطأ	×2.5 more rounds · heavier: slower aiming and reloading		
+رصاص أكثر بـ 50% · تعبئة أبطأ قليلًا	50% more rounds · slightly slower reload		
+رصاص مرتزق	Mercenary rounds		
+رفض جهاز صاحب اللعبة الاتصال	The host's device refused the connection		
+رفيق	Companion		
+ركّب 10 مركبات على الرافعة	Build 10 vehicles on the lift		
+ركّب 25 قطعة على المحركات	Fit 25 parts on engines		
+ركّب قارب في الماء	Build a boat on the water		
+ركّب قطعة على محرك	Fit a part on an engine		
+ركّب مركبة على الرافعة	Build a vehicle on the lift		
+ركّب منظار أو ليزر / كشاف عشان تضبطه	Fit a scope or laser / flashlight to adjust it		
+زجاج	Glass		
+زحل	Saturn		
+زراع	Farmers		
+زرع	Farming		
+زعيم 	Boss 		
+زومبي	Zombie		
+زومبي الأسهم	Archer zombie		
+زومبي راكض	Runner zombie		
+زومبي زاحف	Crawler zombie		
+زومبي ضخم	Brute zombie		
+زومبي قتلتهم	Zombies killed		
+زومبي متفجر	Boomer zombie		
+زومبييي! الحقوني!	Zombiiie! Help me!		
+ساحل صخري	Stony shore		
+ساعة كاملة	A whole hour		
+ساعدني	Help me		
+ساعه	Hour		
+سافانا	Savanna		
+سبّاح	Swimmer		
+سجّل دخولك في Premium Games أول	Sign in to Premium Games first		
+سرعة التصويب 	Aim speed 		
+سرير	Bed		
+سطر تحت العنوان	Line under the title		
+سكة 	Track 		
+سكني	Residential		
+سلام	Hi		
+سلام عليكم	Peace be upon you		
+سهل	Easy		
+سهم زومبي	Zombie arrow		
+سهول	Plains		
+سواق	Driver		
+سوق مسافة 1 كم	Drive 1 km		
+سوق مسافة 10 كم	Drive 10 km		
+سوق مسافة 100 كم	Drive 100 km		
+سوِّ 10 عوالم	Make 10 worlds		
+سوِّ 200 صفقة	Make 200 deals		
+سوِّ 50 صفقة	Make 50 deals		
+سوِّ عالم جديد	Make a new world		
+سوّ الجزيرة	Create the island		
+سيار	Motorist		
+سيارة رياضية جاهزة تنحط وتمشي	A ready sports car you place and drive		
+سيد المحيط	Master of the ocean		
+شادرات	Shaders		
+شاشات التحميل	Loading screens		
+شاشة التحميل الأساسية: الأرض والعالم واسمه وشريط التحميل	The main loading screen: the Earth, the world and its name, and the loading bar		
+شاطئ	Beach		
+شبعان	Full		
+شبكة كهرباء	Power grid		
+شجر	Trees		
+شخصيتك السابقة صارت زومبي في العالم · أغراضك طاحت جنبها	Your old character became a zombie in the world · your things dropped beside it		
+شراء كيوب	Buy cubes		
+شربت 	You drank 		
+شعلة	Torch		
+شغل	Work		
+شغّال	On		
+شغّال · إيقاف	On · turn off		
+شغّلت «	You turned on «		
+شكرا	Thanks		
+شكرًا لأنك تلعب	Thanks for playing		
+شكل الخريطة: 	Map shape: 		
+شكل خريطة الأرض	Earth map shape		
+شلونك	How are you		
+شمس وقمر مكعبات تدور بالسما، وشفق قطبي ملوّن بالليل	A cube sun and moon turning in the sky, and a coloured aurora at night		
+شوزن	Shotgun		
+شيل جثة على كتفك	Carry a body on your shoulder		
+صاحب	Friend		
+صار الكيوب يتضاعف	Cubes are doubled now		
+صار قارب · 	It's a boat · 		
+صار كل مربع يشيل 	Each slot now holds 		
+صار معك 	You now have 		
+صارت نقطة البداية هنا	Start point set here		
+صارت نقطة البداية هنا: اللي يلعب جزيرتك يبدأ منها	Start point set here: whoever plays your island starts from it		
+صاروخ ×1	Rocket ×1		
+صانع	Maker		
+صانع العوالم	World maker		
+صانعها 	Made by 		
+صباح البناء	Building morning		
+صباح الخير	Good morning		
+صحراء	Desert		
+صديق	Friend		
+صعب	Hard		
+صغير	Small		
+صفقة حلوة! همم.	Nice deal! Hmm.		
+صمد أطول ما تقدر	Last as long as you can		
+صمدت 	You lasted 		
+صناع	Makers		
+صناعي	Industrial		
+صندوق	Chest		
+صندوق الأسلحة	Weapons box		
+صندوق كبير	Big chest		
+صنعت 	You crafted 		
+صوت أخف بكثير · بدون لهب	Much quieter · no flash		
+صوف ملوّن	Coloured wool		
+صوّب على الهدف لين يقفل · بعدين أطلق	Aim at the target until it locks · then fire		
+صياد	Hunter		
+صير قريب من 10 انفجارات	Be near 10 explosions		
+صيّاد الزومبي	Zombie hunter		
+صيّاد الكنوز	Treasure hunter		
+ضحك	Laugh		
+ضد المرتزقة	Against mercenaries		
+ضرب أقوى	Stronger hits		
+ضرر أسلحتك ×١٫٥	Your weapons' damage ×1.5		
+ضرر أقل	Less damage		
+طافي	Off		
+طافية	Off		
+طاولة الصناعة · الأفران · الصناديق	Crafting table · furnaces · chests		
+طاوله	Table		
+طبيعية	Natural		
+طرق · سكني وتجاري وصناعي · كهرباء وماء · والمدينة تكبر بروحها	Roads · residential, commercial and industrial · power and water · and the city grows by itself		
+طريق	Road		
+طلقات بالراس	Head shots		
+طلقة طلقة	Single shot		
+طلقة واحدة	One shot		
+طلوع من اللعبة	Leaving the game		
+طهّرت 	You cleared 		
+طور اللعب · العالم المفتوح	Game mode · open world		
+طويلة: القطعة لين 40 م	Too long: a piece is up to 40 m		
+طيار مقاتل	Fighter pilot		
+طين وخرسانة	Clay and concrete		
+ظاهرة	Shown		
+عادية	Normal		
+عالم 	World 		
+عالمي الأول	My first world		
+عالي	High		
+عالية	High		
+عامل منجم	Miner		
+عجل	Calf		
+عجلة الماوس وأنت تصوّب: تكبير منظار القنص · زر L: ليزر / كشاف · زر K: إغلاق	Mouse wheel while aiming: sniper scope zoom · L key: laser / flashlight · K key: close		
+عدد العوالم: 	Number of worlds: 		
+عدوى	Infection		
+عدّل	Edit		
+عربة بضائع	Freight wagon		
+عربة بضائع للقطار	A freight wagon for the train		
+عربة حبوب وفحم	Grain and coal wagon		
+عربة صهريج	Tank wagon		
+عسكري حضري	Urban military		
+عسكري صحراوي	Desert military		
+عسكري غابات	Woodland military		
+عش زومبي قريب · المستوى 	A zombie nest nearby · level 		
+عش زومبي قريب منك…	A zombie nest near you…		
+عشر ليالي	Ten nights		
+عشوائي	Random		
+عضة التنين	Dragon bite		
+عطارد	Mercury		
+عطش أبطأ	Slower thirst		
+عطيتك	I gave you		
+عكس الماوس (فوق وتحت)	Invert mouse (up and down)		
+علاج	Cure		
+على الطريق	On the road		
+على الكتف	On the shoulder		
+عمار	Ammar		
+عمله	Its money		
+عندك 	You have 		
+عندك جزء منها	You have part of it		
+عندك هذا المشروب	You already have this drink		
+عندي رؤوس حقن ومصل أحمر وأصفر وأخضر، وجهاز الحقن نفسه. شوف بضاعتي.	I have injector tips, red, yellow and green serum, and the injector itself. Have a look.		
+عنوان القائمة الرئيسية	Main menu title		
+عوالمك: الطبيعي الكبير، الأرض الحقيقية، والمسطح، مع خريطة الدول	Your worlds: the big natural one, the real Earth and the flat one, with a map of the countries		
+عوالمك: الطبيعي الكبير، الأرض الحقيقية، والمسطح، مع خريطة الدول. حمّله عشان تلعب فيه.	Your worlds: the big natural one, the real Earth and the flat one, with a map of the countries. Download it to play in it.		
+غابة	Forest		
+غابة الكرز	Cherry forest		
+غريب	Stranger		
+غني	Rich		
+فانوس	Lantern		
+فحم	Coal		
+فقست البيضة… التنين ذو الرؤوس الثلاثة!	The egg hatched… the three-headed dragon!		
+فلوس	Money		
+فوق الغيوم	Above the clouds		
+فيه بيضة تفقس الحين	An egg is hatching now		
+فيه تنين صاحي	A dragon is awake		
+فيه قطار على السكة	A train is on the track		
+قائمة اللعبة	Game menu		
+قاتل التنين	Dragon slayer		
+قارب · 	Boat · 		
+قارب بلا دفع	Boat without propulsion		
+قارب نفاث	Jet boat		
+قاطرة	Locomotive		
+قاطرة ديزل V20 للبضائع	V20 diesel freight locomotive		
+قاع العالم	The bottom of the world		
+قاهر العمالقة	Giant slayer		
+قبطان	Captain		
+قبل النهاية	Before the end		
+قبل لا ينفجر	Before it blows		
+قتل بضربة	Insta-kill		
+قتل بضربة 	Insta-kill 		
+قتلات	Kills		
+قديمة	Old		
+قروي	Villager		
+قروي فاضي	Idle villager		
+قروية	Villager		
+قصيرة: كمّل أبعد	Too short: go further		
+قطار	Train		
+قطار سريع	High-speed train		
+قطار سريع كهربائي E6	E6 electric high-speed train		
+قطيع كامل	A whole flock		
+قفل اللعبة عن الشبكة	Close the game to the network		
+قفل على الهدف	Target lock		
+قلت للخروف نكتة… قال: مااااء.	I told the sheep a joke… it said: baaaa.		
+قمح	Wheat		
+قنبلة	Bomb		
+قنّاص القنّاصين	Sniper of snipers		
+قوات خاصة	Special forces		
+قوة التحسين	Enhancement strength		
+كاتم صوت	Suppressor		
+كبير	Big		
+كبيرة (أكبر ٤ مرات)	Large (4 times bigger)		
+كتلة كوارتز	Quartz block		
+كرتون	Cartoon		
+كروية	Round		
+كروية من بعيد	Round from afar		
+كسر الدرع	Armour break		
+كشاف تكتيكي	Tactical flashlight		
+كل 10 كيوب بريال. الدفع الحقيقي يحتاج ربط بوابة دفع، وحاليًا غير مفعّل	10 cubes per riyal. Real payment needs a payment gateway, and isn't active yet		
+كل 50 مرة في وضع البقاء	Every 50 times in survival		
+كل الكيوب اللي تجمعه من اللعب يصير ضعف (دائم)	All the cubes you earn from playing are doubled (permanent)		
+كل المواد (إبداع)	All materials (creative)		
+كل بكسل في البلوكة يصير بارز بعمق حقيقي، مع ظلاله (Vulkan)	Every pixel in the block stands out with real depth, with its shadows (Vulkan)		
+كل جولة يجون أكثر وأسرع. اجمع نقاط من كل طلقة وكل قتلة، واشترِ أسلحة من الجدران وصندوق الأسلحة والمشروبات.	Every round they come in greater numbers and faster. Earn points from every shot and every kill, and buy weapons from the walls, the weapons box and the drinks.		
+كل شنك 16 × 16 م. أول 16 شنك بلوكات كاملة، وبعدها الأرض البعيدة لين 100 شنك (1.6 كم)	Each chunk is 16 × 16 m. The first 16 chunks are full blocks, then the far land up to 100 chunks (1.6 km)		
+كل شي موصول	Everything connected		
+كل ما أشوفك أتطمن.	Whenever I see you I feel safe.		
+كل مربع يشيل 	Each slot holds 		
+كلّم قروي	Talk to a villager		
+كم/س	km/h		
+كمّل	Continue		
+كمّل · 	Continue · 		
+كمّل مدينتك	Continue your city		
+كهربائي	Electric		
+كهف	Cave		
+كولا 	Kola 		
+كولا الحديد	Iron Kola		
+كولا السرعة	Speed Kola		
+كولا الضربة المزدوجة	Double Tap Kola		
+كولا النفس الثاني	Second Wind Kola		
+كيف حالك	How are you		
+كيفك	How are you		
+كيوب	Cubes		
+كيوب جمعته	Cubes earned		
+لا	No		
+لا درع يحميهم	No armour protects them		
+لا! أرجوك!	No! Please!		
+لابسه	Wearing		
+لبنة لبنة	Brick by brick		
+لحم	Meat		
+لهب أقل يحجب النظر · ارتداد أقل قليلًا	Less flash in the way · slightly less recoil		
+لو طحت تقوم مرة وحدة	If you fall you get up once		
+لو وقفت خطوتين على جنب كان ما تأذيت!	If you'd stood two steps aside you wouldn't have been hurt!		
+لوحة اللاعبين العالمية تطلع هنا لما يرتبط حسابك في Premium Games	The global players' board shows here once your Premium Games account is linked		
+ليزر تصويب	Aiming laser		
+ليش القروي ما يلعب غميضة؟ لأن خشمه يبين! همم.	Why doesn't the villager play hide and seek? Because his nose shows! Hmm.		
+ليفل 	Level 		
+ليفل %d	Level %d		
+ليل هادئ	Quiet night		
+مؤثرات الصورة السينمائية	Cinematic image effects		
+ما أعرفك زين عشان أمشي معك.	I don't know you well enough to walk with you.		
+ما أقدر أتاجر معك.	I can't trade with you.		
+ما تقدر تنام والأعداء قريبين	You can't sleep with enemies nearby		
+ما تنزف ودمك كامل، خلّ الباندج لوقته	You're not bleeding and your blood is full, keep the bandage for later		
+ما تنفع: 	Not allowed: 		
+ما رد صاحب اللعبة. تأكد من العنوان وإنه فاتح اللعبة للشبكة	The host didn't answer. Check the address and that the game is open to the network		
+ما رماه البحر	What the sea threw up		
+ما عندك 	You don't have 		
+ما عندك جزر بعد. سوّ وحدة، أو حمّل من «جزر اللاعبين».	You have no islands yet. Make one, or download from «Players' islands».		
+ما عندك ذخيرة: 	No ammo: 		
+ما عندك عوالم، أنشئ عالمك الأول	You have no worlds, create your first world		
+ما عندك فلوس كافية	You don't have enough money		
+ما عندك نقاط الحين	You have no points now		
+ما فيك عدوى، خلّ المصل لوقته	You're not infected, keep the serum for later		
+ما فيه ألعاب مفتوحة الحين… صاحب اللعبة يفتحها من قائمة اللعبة: «افتح اللعبة للشبكة»	No games are open now… the host opens one from the game menu: «Open the game to the network»		
+ما فيه رافعة قريبة	No lift nearby		
+ما فيه عربة قريبة تربطها (قرّبها لين 4 م)	No wagon nearby to couple (bring it within 4 m)		
+ما فيه ماء: حط برج ماء قريب من المناطق	No water: place a water tower near the zones		
+ما فيه مكان كافي	Not enough room		
+ما فيه نقاط. اضغط B في اللعب أو كلك يمين على الخريطة	No waypoints. Press B while playing or right-click the map		
+ما قدرت أفتح الاتصال	Couldn't open the connection		
+ما قدرت أوصل لجزر اللاعبين، تأكد من الإنترنت	Couldn't reach players' islands, check the internet		
+ما قدرنا نوصل للعبة	We couldn't reach the game		
+ما لقيت الجزيرة	Island not found		
+ما نشر أحد جزيرة بعد. كن أول واحد: انشر جزيرتك من «جزري».	Nobody has published an island yet. Be the first: publish yours from «My islands».		
+ما يكفي، تحتاج %.0f كيوب زيادة	Not enough, you need %.0f more cubes		
+ماركت بلايس	Marketplace		
+ماغنوم	Magnum		
+مت	Die		
+مت مرة	Die once		
+متأكد؟ احذف	Sure? Delete		
+متأكد؟ يمسح حفظ هذا الجزء	Sure? It wipes this part's save		
+متصل بلعبة 	Connected to the game of 		
+متوسط	Normal		
+مثلاً: باركور السماء	e.g. Sky parkour		
+مثلاً: وصّل للقمة قبل الكل	e.g. Reach the top before everyone		
+محارب قديم	Veteran		
+محرك	Engine		
+محرك V20 بقوة 3,000 حصان	V20 engine with 3,000 hp		
+محرك كهربائي 2,500 حصان	2,500 hp electric motor		
+محطة كهرباء	Power plant		
+محفوظ · كمّل	Saved · continue		
+محمي بنظام فالكون	Protected by the Falcon system		
+محمّل	Installed		
+محمّل · احذف	Installed · delete		
+محيط	Ocean		
+محيط متجمد	Frozen ocean		
+مخزن طبلي	Drum magazine		
+مخزن ممتد	Extended magazine		
+مخفي	Hidden		
+مخفي لهب	Flash hider		
+مخفية	Hidden		
+مد 100 سلك	Lay 100 wires		
+مد أول سلك	Lay your first wire		
+مدمن	Addict		
+مدينة جديدة	New city		
+مدينة كاملة	A whole city		
+مدينتي	My City		
+مدينتي  (من Premium Games)	My City  (from Premium Games)		
+مربع	Square		
+مرتزق	Mercenary		
+مرج	Meadow		
+مرحب	Welcome		
+مركب	Boat		
+مركّب	Fitted		
+مرّر الماوس واضغط 1-9 تبدّل مع الشريط · Q ترمي	Hover and press 1-9 to swap with the hotbar · Q drops		
+مزارع	Farmer		
+مزدوجة	Double		
+مساء	Evening		
+مساعده	Help		
+مسافة بالمركبات (م)	Vehicle distance (m)		
+مسافة مشي (م)	Walking distance (m)		
+مستكشف	Explorer		
+مستنقع	Swamp		
+مسطح	Flat		
+مسطحة	Flat		
+مسطحة دايم	Always flat		
+مشعل	Torch		
+مشكور	Thanks		
+مشّاء	Walker		
+مصل	Serum		
+مصنع مركبات	Vehicle factory		
+مضاعف الكيوب	Cube doubler		
+مضخة	Pump		
+مطر	Rain		
+مطهّر	Cleanser		
+مع الربع	With friends		
+مع السلامه	Goodbye		
+معرفة	Knowledge		
+معك 	You have 		
+معلومات RPG على الشاشة	RPG info on screen		
+معلّم الصنعة	Master craftsman		
+معول ألماس يكسر الصخر بسرعة	A diamond pickaxe that breaks rock quickly		
+معوّض ارتداد	Compensator		
+مغادرة	Leave		
+مغادرة اللعبة	Leave the game		
+مفتوحة للشبكة · العنوان 	Open to the network · address 		
+مفعّل	On		
+مفعّلة	On		
+مقبض عمودي	Vertical grip		
+مقبض مائل	Angled grip		
+مقفل	Locked		
+مكانها: 	Its place: 		
+مكتوم	Muted		
+مكعباتك: 	Your cubes: 		
+ملء الشاشة	Fullscreen		
+ملابسك اللي اخترتها في شخصيتي	The clothes you chose in My character		
+مليونير المكعبات	Cube millionaire		
+مميّزة	Distinguished		
+من الصندوق: 	From the box: 		
+من انت	Who are you		
+منحدرة كثير	Too steep		
+منخفضة	Low		
+منطقة البوابة النجمية محمية: ما تقدر تكسر أو تبني فيها	The Stargate area is protected: you can't break or build in it		
+منظار ACOG ×4	ACOG ×4 scope		
+منظار قنص 4-12×	4-12× sniper scope		
+منظار نقطة حمراء	Red dot sight		
+منظار هولوغرافي	Holographic sight		
+منظور: من عيونك	View: first person		
+منظور: من قدام	View: from the front		
+منظور: من ورا	View: from behind		
+مهندس معماري	Architect		
+مهنه	Job		
+مواد	Materials		
+موج الشاطئ	Shore waves		
+موجة الانفجار!	Blast wave!		
+مود باك	Mod pack		
+مودات	Mods		
+موقّف	Off		
+ميكانيكي	Mechanic		
+مين انت	Who are you		
+نار التنين	Dragon fire		
+نافذة	Window		
+نام 30 مرة	Sleep 30 times		
+نام بالسرير بالليل ويطلع الصبح.	Sleep in a bed at night and the morning comes.		
+نام في سرير	Sleep in a bed		
+نبتون	Neptune		
+نتصاحب	Let's be friends		
+نتصاحب؟	Friends?		
+نتيجة اختبار الأداء	Benchmark result		
+نجاة	Survival		
+نزيف	Bleeding		
+نسخة أسطورية	Legendary version		
+نسخة نادرة	Rare version		
+نشرة الأخبار	News bulletin		
+نص الطريق	Half the road		
+نصيح	Advise		
+نصيحة	Tip		
+نظام RPG	RPG system		
+نعم	Yes		
+نفس عالم الأصلية · أسرع وأجمل	The original's world · faster and prettier		
+نفّاث	Jet		
+نقاط	Points		
+نقاط ×2 	Points ×2 		
+نقاط التطوير: 	Skill points: 		
+نقاط الطريق	Waypoints		
+نقاط مضاعفة	Double points		
+نقاطك	Your points		
+نقاطك ما تكفي	You don't have enough points		
+نقطة 	Point 		
+نقطة البداية هنا	Start point here		
+نقطة طريق هنا	Waypoint here		
+نقطة ليزر · الرمي من الورك أدق بـ 45% · L تشغيل / إطفاء	Laser dot · hip fire 45% more accurate · L on / off		
+نقّال	Mover		
+نكت	Jokes		
+نهار	Day		
+نهاية الوباء	The end of the plague		
+نهر	River		
+نوم	Sleep		
+نومة الهنا	Sweet dreams		
+نوّر المكان	Light up the place		
+هاي	Hi		
+هدم	Demolish		
+هدية	Gift		
+هديه	Gift		
+هذا الجزء من القصة مو محمّل	This part of the story isn't installed		
+هذا الجزء من القصة مو محمّل: حمّله من BLOCK STORY MODE	This part of the story isn't installed: download it from BLOCK STORY MODE		
+هذا الجهاز	This device		
+هذا القروي ما يتاجر.	This villager doesn't trade.		
+هذي الجزيرة انسحبت	This island was withdrawn		
+هذي الجزيرة من نسخة أحدث من لعبتك، حدّث اللعبة	This island is from a newer version of your game, update the game		
+هذي القاعدة فيها بلورة	This socket already has a crystal		
+هذي بضاعتي، همم.	These are my goods, hmm.		
+هذي حدود الساحة	This is the arena's edge		
+هزمت التنين ذو الرؤوس الثلاثة!	You defeated the three-headed dragon!		
+هلا	Hey		
+هلا! أنا 	Hey! I'm 		
+همم! أهلاً يا غريب.	Hmm! Hello, stranger.		
+همم! صديقي رجع!	Hmm! My friend is back!		
+همم! هدية حلوة، شكراً.	Hmm! A nice gift, thanks.		
+همم! هذا مو أسلوب تعامل!	Hmm! That's no way to behave!		
+همم.	Hmm.		
+همم... عطني هدية أو تاجر معي وبنصير أصحاب.	Hmm... give me a gift or trade with me and we'll be friends.		
+همم، أسمع أصوات زومبي.	Hmm, I hear zombie noises.		
+همم، أنا أتاجر بالخبرة بس.	Hmm, I only trade with experience.		
+همم، ارجع بكرة.	Hmm, come back tomorrow.		
+همم، الجو اليوم حلو للزراعة.	Hmm, the weather's good for farming today.		
+همم، شفت ناس يبنون سيارات وقطارات. سريعة مرة!	Hmm, I've seen people building cars and trains. Very fast!		
+همم، يسعدني التعامل معك.	Hmm, a pleasure doing business with you.		
+همم؟	Hmm?		
+همم؟ أنا متاح.	Hmm? I'm available.		
+همم؟ هذا مو من عالمنا يا غريب.	Hmm? That's not from our world, stranger.		
+همم… عطني شي من يدك. امسك الهدية بالشريط.	Hmm… give me something from your hand. Hold the gift in the hotbar.		
+همم… ما أفهم بهذا. أنا قروي، أعرف بس عن عالمنا: الزراعة، البناء، التجارة، والليل.	Hmm… I don't understand that. I'm a villager, I only know about our world: farming, building, trading and the night.		
+همم… ما عندك كفاية.	Hmm… you don't have enough.		
+همم… وأنا أحب أشوفك تستخدم الباب.	Hmm… and I'd like to see you use the door.		
+همم… ولا شي. أنا متاح بس.	Hmm… nothing. I'm just available.		
+وأنت جالس (Shift): ارتداد أقل بـ 65%	While crouching (Shift): 65% less recoil		
+واجهة الرسم	Graphics API		
+واو! أكل! شكراً يا صاحبي	Wow! Food! Thanks, my friend		
+وحش	Monster		
+وحوش	Monsters		
+وداعا	Farewell		
+ورشة كاملة	A whole workshop		
+ورّني	Show me		
+وسط	Middle		
+وش اسم	What's the name		
+وش اسوي	What should I do		
+وش تسوي؟	What are you doing?		
+وش سويت لك؟!	What did I do to you?!		
+وش هذا؟ ما سمعت فيه بالقرية. اسألني عن شي في عالمنا.	What's that? Never heard of it in the village. Ask me about something in our world.		
+وش يسوي اللاعب في جزيرتك؟	What does the player do on your island?		
+وش؟ أنا ما أسوي تجارة!	What? I don't do trade!		
+وصف	Description		
+وصف قصير (اختياري)	Short description (optional)		
+وصلت أرض التنين… انتبه	You reached the dragon's land… careful		
+وصلت أعلى حجم: كل مربع يشيل 10,000	Max size reached: each slot holds 10,000		
+وصلت للجولة 	You reached round 		
+وصلت ليفل 	You reached level 		
+وصلت مشترياتك من الماركت بلايس (	Your marketplace purchases arrived (		
+وصّل 10 أجهزة ببعض	Connect 10 devices together		
+وصّل أرض التنين	Reach the dragon's land		
+وصّل ارتفاع 80 م	Reach a height of 80 m		
+وضع اللعب: 	Game mode: 		
+وظايف 	Jobs 		
+وظيف	Jobs		
+وقت	Time		
+وقت النوم، بس عيوني مفتوحة.	Bedtime, but my eyes are open.		
+وقف	Stop		
+وقف النزيف · دمك زاد 10	Bleeding stopped · your blood went up 10		
+وقّفت «	You turned off «		
+وُضعت العربة. اربطها بقاطرة بوصلة الربط	Wagon placed. Couple it to a locomotive with the coupler		
+وُضعت. اركبها بالزر اليمين: W تمشي · S تفرمل وترجع · A / D تختار التحويلة · Shift تنزل	Placed. Ride it with the right button: W go · S brake and reverse · A / D pick the switch · Shift get out		
+يا هلا بصاحبي!	Welcome, my friend!		
+يتحمّل من Premium Games: افتح اللعبة منه	Downloads from Premium Games: open the game from it		
+يتحمّل… %d%%	Downloading… %d%%		
+يحسّن الصورة على كرت الشاشة: دقة أعلى، حواف ناعمة، تفاصيل بالذكاء الاصطناعي، وفريمات أكثر	Improves the image on the graphics card: higher resolution, smooth edges, AI detail and more frames		
+يسار: تشيل/تحط · يمين: النص أو وحدة · اسحب على المربعات توزّع · دبل كلك يجمع · Shift ينقل بسرعة	Left: take/place · right: half or one · drag across squares to spread · double-click gathers · Shift moves quickly		
+يسار: رمي بعيد · مع يمين: رمية قريبة	Left: long throw · with right: short throw		
+يسار: ضربة	Left: hit		
+يشتغل	On		
+يصنع إطارًا بين كل إطارين من حركة الكاميرا والعمق: فريمات أكثر بنفس كرت الشاشة	Makes a frame between every two frames from camera motion and depth: more frames on the same card		
+يضيء قدامك بالليل والكهوف · L تشغيل / إطفاء	Lights your way at night and in caves · L on / off		
+يطلع	Show		
+يعطيك	Gives you		
+يكون عندك 3 عوالم	Have 3 worlds		
+يلا، أنا وراك!	Let's go, I'm behind you!		
+يمين: شد الوتر · يسار: إطلاق	Right: draw the string · left: release		
+يوصل الماء 14 مربع حوله	Brings water 14 squares around it		
+يوم كامل	A whole day		

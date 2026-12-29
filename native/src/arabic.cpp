@@ -104,9 +104,12 @@ std::vector<std::u32string> visualLines(const std::u32string& logical) {
   for (char32_t c : logical) { if (c == '\n') { r.push_back(reorderLine(cur)); cur.clear(); } else cur += c; }
   r.push_back(reorderLine(cur)); return r;
 }
-std::string visualText(const std::string& utf8) {
-  std::u32string u = toU32(utf8); bool any = false; for (char32_t c : u) if (isArabic(c)) { any = true; break; }
-  if (!any) return utf8;   // nothing to do (fast path for English)
+static TextHook g_hook = nullptr;
+void setTextHook(TextHook h) { g_hook = h; }
+std::string visualText(const std::string& utf8in) {
+  std::u32string u = toU32(utf8in); bool any = false; for (char32_t c : u) if (isArabic(c)) { any = true; break; }
+  if (!any) return utf8in;   // nothing to do (fast path for English)
+  std::string utf8 = utf8in; if (g_hook) { utf8 = g_hook(utf8in); if (utf8 != utf8in) { u = toU32(utf8); any = false; for (char32_t c : u) if (isArabic(c)) { any = true; break; } if (!any) return utf8; } }
   auto lines = visualLines(u); std::u32string out; for (size_t i = 0; i < lines.size(); i++) { if (i) out += U'\n'; out += lines[i]; }
   return toUtf8(out);
 }

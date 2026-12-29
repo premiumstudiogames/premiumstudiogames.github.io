@@ -19,6 +19,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "i18.h"
 #include "app.h"
 #include "chunks.h"
 #include "lod.h"
@@ -304,6 +305,7 @@ int main(int argc, char** argv) {
   trophiesInit(prefDir + "trophies.txt"); charLoad(prefDir + "character.txt"); storyInit(prefDir + "story.txt");   // the 100 trophies follow the player across worlds
   gLog = std::fopen((prefDir + "log.txt").c_str(), "wb"); logf("BLOCK I C++ starts (data: %s)", dataDir.c_str());
   Settings set; const bool hadSettings = loadSettings(settingsFile, set);
+  i18Load(dataDir); if (const char* L = std::getenv("BLOCKI_LANG")) set.lang = std::atoi(L); i18Set(set.lang);   // the languages (the original's I18)
   g_audioVol = {set.volMaster, set.volSfx, set.volMusic};
   if (!presetArg.empty()) set.preset = presetArg == "low" ? 0 : presetArg == "high" ? 2 : 1; if (viewArg) set.viewR = viewArg;
   // the window: Vulkan (ray tracing) when chosen and the computer has it, otherwise OpenGL
@@ -900,7 +902,7 @@ int main(int argc, char** argv) {
       if (vNow && !vWas) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); std::fill(keys.begin(), keys.end(), false); }
       if (!vNow && vWas && state == ST_GAME && !pauseOpen) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } vWas = vNow; }
     if (!drive.empty()) { static const double ddt = std::getenv("BLOCKI_DT") ? std::atof(std::getenv("BLOCKI_DT")) : 1.0 / 60; dt = ddt; } dt = std::min(dt, 0.05); menuT += (float)dt;
-    g_modChest = modOn("chest"); g_ashOn = set.ash && !(g_life && g_life->zr); g_diff = std::clamp(set.diff, 0, 2);   // the marketplace's mods, the settings' ash
+    g_modChest = modOn("chest"); g_ashOn = set.ash && !(g_life && g_life->zr); g_diff = std::clamp(set.diff, 0, 2); i18Set(set.lang);   // the marketplace's mods, the settings' ash
     { const bool want = modOn("nat"); if (want != autumnNow) { autumnNow = want; const unsigned old = atlas; atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, want);   // Nature X switched: the blocks' pictures again
         if (!g_vulkan && old && old != atlas) glDeleteTextures(1, &old); if (gameW) gameW->setAtlas(atlas, 30, cutout); if (menuW) menuW->setAtlas(atlas, 30, cutout); } }
     Chunks* CW = gameW ? gameW.get() : menuW.get();
