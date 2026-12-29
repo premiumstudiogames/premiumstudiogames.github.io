@@ -94,6 +94,7 @@ void Life::arsenalTick(double dt, LifeIO& io) {
   { const bool want = wd && wd->fx == 'a' && !(wd->flags & 2) && adsHeld_ && reload_ <= 0 && guns_[wd->m].mag > 0; const float was = draw_;
     draw_ = std::clamp(draw_ + (want ? (float)dt / .55f : -(float)dt * 4), 0.f, 1.f); if (want && was == 0) sound("creak", nullptr, .3f); }
   spin_ = (wd && (wd->flags & 16) && trig_) ? std::min(1.5f, spin_ + (float)dt / .6f) : std::max(0.f, spin_ - (float)dt);
+  barrelA_ = std::fmod(barrelA_ + std::min(1.f, spin_) * (float)dt * 38.f, 6.2832f);   // the minigun's barrels: up to ~6 turns a second
   if (wd && (wd->flags & 4) && ads_ > .8f) { const glm::dvec3 o = io.eye, f(io.fwd); int best = -1; double bd = .985;
     for (size_t i = 0; i < mobs.size(); i++) { const Mob& m = mobs[i]; if (m.hp <= 0 || m.kind == MK_ALLY) continue; glm::dvec3 to = m.p + glm::dvec3(0, .9, 0) - o; const double dist = glm::length(to); if (dist > 220) continue; const double c = glm::dot(to / dist, f); if (c > bd) { bd = c; best = (int)i; } }
     if (best >= 0 && best == lockOn_) { const float was = lockT_; lockT_ += (float)dt; if (lockT_ < 1 && std::fmod(lockT_, .2f) < std::fmod(was, .2f)) sound("click", nullptr, .3f, 2.4f); if (was < 1 && lockT_ >= 1) { sound("trophy", nullptr, .3f, 1.6f); P.say("قفل على الهدف"); } }

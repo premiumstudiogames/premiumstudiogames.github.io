@@ -62,7 +62,9 @@ struct ModDef { const char* id; const char* cat; const char* n; const char* d; i
 extern const ModDef MODS[9];
 bool modOn(const char* id); bool modOwned(const ModDef& m); bool modIsOn(const ModDef& m); void modBuy(const ModDef& m); void modToggle(const ModDef& m);
 void drawMenuCar(pge::Frame& f, const glm::dvec3& at, float yaw);   // the main menu's pickup
-extern bool g_ashOn;   // settings: ash drifting in the air   // أفضل اللاعبين: minutes ×2 + broken + placed + trees ×10 + sheep ×5 (the original's scoreOf)
+extern bool g_ashOn;
+extern int g_diff;   // settings: 0 easy · 1 normal · 2 hard
+float diffHurt(); float diffHp(); float diffSpawn();   // settings: ash drifting in the air   // أفضل اللاعبين: minutes ×2 + broken + placed + trees ×10 + sheep ×5 (the original's scoreOf)
 void charLoad(const std::string& file);
 void charSave();
 void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit = -1);   // the figure, from the front (the menu)
@@ -100,6 +102,9 @@ struct Mob {
   int turned = -1; int litT = 0; bool lit = false;
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
   float burn = 0, stun = 0;     // on fire (seconds left) · dazed by a flashbang
+  float draw = 0;               // the archer: drawing its bow (seconds left)
+  int stk = 0; float stkWant = 0, stkT = 0, look = 0, blT = -999, smT = 0; bool stkAt = false, stkMove = false;   // the jinn: stalking (1) or hunting (-1), its spot, stared at, its blink
+  bool cl = false; float clT = 0; double clX = 0, clZ = 0, clTop = 0, clFx = 0, clFz = 0, clBase = 0, clT0 = 0;   // climbing a wall on the others (the hardest difficulty)
   int prof = -1, num = 0; float fr = 0, giftT = 0, lastHp = 0; bool follow = false;
   float rise = 0, zstuck = 0; double riseY = 0, zpx = 0, zpz = 0; bool zrm = false; int zhow = 0;   // ZOMBIE ROUND: climbing out of the ground (seconds left), stuck, one of the round's, how it was last hit (1 gun · 2 head)
   std::string dg; bool dgBoss = false;   // a dungeon's guard (its site), its boss   // a villager: profession, its number, friendship (0-100), following you
@@ -143,6 +148,10 @@ class Life {
   void step(int m, const glm::dvec3& p);    // a footstep on this block
   void land(float vy);                      // the player hit the ground (fall damage, the thump)
   void hurt(float n, const std::string& why);
+  // the archer, the jinn, the climbing piles (creatures.inc)
+  struct ZArrow { glm::dvec3 p, v; float t; bool stuck; }; std::vector<ZArrow> zArrows_; double clClock_ = 0;
+  bool archerAI(Mob& m, double dt, const LifeIO& io, double dist, double dy, bool& walk, double& spd, double& want); void arrowShoot(Mob& m, const LifeIO& io); void arrowTick(double dt, const LifeIO& io);
+  void jinnWhisper(const Mob& m, bool loud); void jinnPuff(const Mob& m); bool jinnAI(Mob& m, double dt, const LifeIO& io, double& want, bool& walk); bool zClimb(Mob& m, double dt, const LifeIO& io);
   // the save (lines "life ...")
   void saveTo(std::string& out) const;
   bool loadLine(const std::string& line);
@@ -240,7 +249,8 @@ class Life {
   void nestTick(double dt, const LifeIO& io); int nestLv(const Nest& n) const; bool nearLight(const glm::dvec3& p, double r);
   float hpMax() const { return hpBoostT > 0 ? hpBoostM : 100.f; } void infBite(float add); bool useInjector(); void infTurn();
   bool vmOn = false; glm::dvec3 vmEye{0}; glm::vec3 vmFwd{0, 0, -1};   // main.cpp: the first-person camera (the held weapon follows it)
-  struct HeldMesh { GpuPart gp; bool built = false, ok = false; float a[16] = {0}; };
+  struct HeldMesh { GpuPart gp, gp2; bool built = false, ok = false, spin = false; float a[16] = {0}, axisY = 0; };   // gp2: the minigun's barrels (they turn)
+  float barrelA_ = 0; bool figGunReal_ = false;   // third person: the real weapon model is drawn (not the figure's box gun)
   std::map<std::string, HeldMesh> held_;
   void heldDraw(pge::Frame& f, CpuPart& cp);
   // villagers (villagers.inc)
@@ -387,7 +397,8 @@ class Life {
 
 // the original's food values (MATS[m].food) and the creatures' kinds
 int foodOf(int m);
-enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_VILL, MK_DRAGON, MK_N };
+enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_VILL, MK_DRAGON, MK_ARCHER, MK_JINN, MK_N };
+inline bool isZombie(int k) { return (k >= MK_WALKER && k <= MK_BOOMER) || k == MK_ARCHER; }   // the real zombies: they bite (infect), have levels, groan — not the jinn
 // BLOCK STORY MODE: which chapters are open (the first of each part always), kept in story.txt beside the settings
 void storyInit(const std::string& file);
 bool storyOpen(int ch);

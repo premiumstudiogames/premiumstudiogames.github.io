@@ -100,8 +100,9 @@ void Life::musicHud(ImDrawList* dl, const ImVec2& S, float u) {
 // ---- the zombies' voices (the original's zVoice): a groan while they wander, a scream when they see you, a snarl as they
 // bite, a yelp when hit, a dying moan, the boomer's hiss — each kind with its own pitch (runners high, brutes deep)
 void Life::zVoice(const Mob& m, int kind) {
-  if (!au_ || m.kind < MK_WALKER || m.kind > MK_BOOMER) return; std::uniform_real_distribution<float> U(0, 1); auto r = [&]() { return U(rng_); };
-  const float pit = m.kind == MK_RUNNER ? 1.5f : m.kind == MK_BRUTE ? .62f : m.kind == MK_BOOMER ? .85f : m.kind == MK_CRAWLER ? 1.15f : 1.f;
+  if (!au_ || (!isZombie(m.kind) && m.kind != MK_JINN)) return; if (m.kind == MK_JINN) { jinnWhisper(m, kind == 1 || kind == 2); return; }   // the jinn only whispers
+  std::uniform_real_distribution<float> U(0, 1); auto r = [&]() { return U(rng_); };
+  const float pit = m.kind == MK_RUNNER ? 1.5f : m.kind == MK_BRUTE ? .62f : m.kind == MK_BOOMER ? .85f : m.kind == MK_CRAWLER ? 1.15f : m.kind == MK_ARCHER ? 1.1f : 1.f;
   auto tone = [](float f0, float f1, float dur, float g, const char* w, float lp, float q, float a, float rel, float st = 0) {
     json v = {{"type", w}, {"freq", {f0, f1}}, {"start", st}, {"length", dur}, {"volume", g}, {"gain", {{"attack", a}, {"decay", std::max(.01f, dur - a - rel)}, {"sustain", .6}, {"release", rel}}}}; if (lp > 0) v["filter"] = {{"type", "lowpass"}, {"freq", lp}, {"q", q}}; return v; };
   auto noise = [](float f, float q, float dur, float g, const char* w, float st = 0) { return json{{"type", w}, {"start", st}, {"length", dur}, {"volume", g}, {"filter", {{"type", "bandpass"}, {"freq", f}, {"q", q}}}, {"gain", {{"attack", .02}, {"decay", dur * .8f}, {"sustain", 0}}}}; };

@@ -50,7 +50,8 @@ const MobDef MD[MK_N] = {
   {"خروف", 4, .9f, 2.2f, 0, 0, .62f, 1.0f, 0, false}, {"بقرة", 5, .8f, 2.0f, 0, 0, .7f, 1.4f, 0, false}, {"دجاجة", 2, 1.1f, 2.4f, 0, 0, .34f, .75f, 0, false},
   {"زومبي", 22, .9f, 2.7f, 7, 1.35f, .5f, 1.85f, 24, true}, {"زومبي راكض", 14, 1.4f, 5.2f, 5, 1.25f, .48f, 1.8f, 30, true}, {"زومبي زاحف", 11, .6f, 1.8f, 5, 1.05f, .5f, .62f, 16, true},
   {"زومبي ضخم", 75, .7f, 2.3f, 17, 1.8f, .66f, 2.35f, 22, true}, {"زومبي متفجر", 16, .7f, 2.1f, 0, 2.3f, .55f, 1.9f, 20, true},
-  {"مرتزق", 30, 1.0f, 3.2f, 6, 45, .5f, 1.85f, 45, true}, {"المدرّع", 150, .7f, 1.6f, 5, 40, .66f, 2.3f, 40, true}, {"حليف", 300, 1.1f, 4.6f, 0, 40, .5f, 1.85f, 40, false}, {"قروي", 20, .7f, 2.6f, 0, 0, .5f, 1.95f, 0, false}, {"التنين ذو الرؤوس الثلاثة", 900, 0, 0, 0, 0, 6.f, 5.f, 0, true}};
+  {"مرتزق", 30, 1.0f, 3.2f, 6, 45, .5f, 1.85f, 45, true}, {"المدرّع", 150, .7f, 1.6f, 5, 40, .66f, 2.3f, 40, true}, {"حليف", 300, 1.1f, 4.6f, 0, 40, .5f, 1.85f, 40, false}, {"قروي", 20, .7f, 2.6f, 0, 0, .5f, 1.95f, 0, false}, {"التنين ذو الرؤوس الثلاثة", 900, 0, 0, 0, 0, 6.f, 5.f, 0, true},
+  {"زومبي الأسهم", 16, .9f, 2.5f, 6, 1.3f, .5f, 1.85f, 30, true}, {"جني", 40, 1.1f, 3.4f, 9, 1.6f, .5f, 1.95f, 34, true}};
 int weaponIndex(int m) { static std::vector<int> ix; if (ix.empty()) { ix.assign(NMATS, -1); for (int i = 0; i < NWEAPONS; i++) if (WEAPONS[i].m > 0 && WEAPONS[i].m < NMATS) ix[WEAPONS[i].m] = i; } return m > 0 && m < NMATS ? ix[m] : -1; }
 const RocketDef* rocketOf(int m) { for (int i = 0; i < NROCKETS; i++) if (ROCKETS[i].m == m) return &ROCKETS[i]; return nullptr; }
 bool nameHas(int m, const char* s) { return m > 0 && m < NMATS && std::strstr(MAT_NAME[m], s) != nullptr; }
@@ -198,6 +199,7 @@ void Life::step(int m, const glm::dvec3& p) {
 // ---------------------------------------------------------------- survival
 void Life::hurt(float n, const std::string& w) {
   if (dead || n <= 0 || P.mode != Mode::Survival) return;
+  n *= diffHurt();   // the difficulty
   if (zr) { if (zrOver) return; if (zrPerk[0]) n *= .45f; zrLastHurt = zrClock_; }
   if (P.armorWorn) n *= .75f; n *= 1 - .03f * lvMul(3);
   if (oh > 0) { const float t = std::min(oh, n); oh -= t; n -= t; }   // the syringe's extra health goes first
@@ -226,6 +228,8 @@ Life::Sky Life::sky(bool cloudsOn) const {
   else { s.sunDir = -sun; s.sunCol = glm::vec3(.55f, .66f, .95f); s.sunI = .34f * (1 - .5f * dark); }
   s.daylight = std::max(.06f, day * (1 - .55f * dark)); s.stars = (1 - day) * (1 - mixCl * .9f);
   s.clouds = cloudsOn ? mixCl * .55f + .05f : 0.f; s.fogMul = 1.f / std::max(.2f, mixFog);
+  if (W.world().cfg().genv == G_DRAGON) {   // the dragon's land: a red, ashen sky, always the end of the day, thick red haze
+    const glm::vec3 hor(.42f, .12f, .055f); s.sky = hor; s.fog = hor; s.sunDir = glm::normalize(glm::vec3(.9f, .16f, .35f)); s.sunCol = glm::vec3(1.f, .42f, .22f); s.sunI = 1.3f; s.daylight = .55f; s.stars = 0; s.clouds = cloudsOn ? .3f : 0.f; s.fogMul = 3.2f; }
   return s;
 }
 
@@ -264,7 +268,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   tod += dt / DAY_LEN; if (tod >= 1) { tod -= 1; day++; }
   roofT_ += dt; roofUpdate(io.eye); weatherTick(dt, io);
   if (au_) au_->update(relA(io.eye), io.fwd, nullptr);
-  musicTick(dt, io); shopTick(dt, survival); modsTick(dt);
+  musicTick(dt, io); shopTick(dt, survival); modsTick(dt); arrowTick(dt, io); clClock_ += dt;
   hurtFlash = std::max(0.f, hurtFlash - (float)dt * 1.6f);
   // the body's needs (survival)
   if (survival && !dead) {
@@ -352,8 +356,9 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
     r.yaw += std::remainder(r.tyaw - r.yaw, 2 * PI) * std::min(1.0, dt * 14); }
   for (auto& c : chat) c.t -= (float)dt; while (!chat.empty() && chat.front().t <= 0 && !chatOpen) chat.erase(chat.begin());
   storyTick(dt, io); if (stRestoreLook_) { stRestoreLook_ = false; io.yaw = stSaveYaw; io.pitch = stSavePitch; }
+  if (W.world().cfg().genv == G_DRAGON) tod = .73;   // the dragon's land: always the end of the day
   if (zr) zrTick(dt, io);
-  else if (spawnT_ <= 0 && W.world().cfg().genv != G_DRAGON) { spawnT_ = 1;
+  else if (spawnT_ <= 0 && W.world().cfg().genv != G_DRAGON) { spawnT_ = 1 / diffSpawn();
     int passive = 0, hostile = 0; for (auto& m : mobs) (MD[m.kind].hostile ? hostile : passive)++;
     std::uniform_real_distribution<double> R(0, 1); const double a = R(rng_) * 2 * PI, r = 24 + R(rng_) * 40; const double x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r;
     const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C);
@@ -362,8 +367,8 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
       if (b && !water) {
         if (passive < 12 && (b->m == 1 || b->m == 17) && R(rng_) < .5) { static const int K[5] = {MK_SHEEP, MK_SHEEP, MK_COW, MK_COW, MK_CHICKEN}; const int k = K[(int)(R(rng_) * 5) % 5];
           const int n = 1 + (int)(R(rng_) * 3); for (int q = 0; q < n; q++) spawn(k, glm::dvec3(x + (R(rng_) - .5) * 4, gy, z + (R(rng_) - .5) * 4)); }
-        else if (survival && hostile < 10 && !(stOn && stCh % 5 < 2)) { const double rr = R(rng_);   // the story's first two chapters: no zombies yet
-          if (night && rr < .55) { const double q = R(rng_); spawn(q < .55 ? MK_WALKER : q < .72 ? MK_RUNNER : q < .84 ? MK_CRAWLER : q < .93 ? MK_BOOMER : MK_BRUTE, glm::dvec3(x, gy, z)); }
+        else if (survival && hostile < (int)(10 * diffSpawn()) && !(stOn && stCh % 5 < 2)) { const double rr = R(rng_);   // the story's first two chapters: no zombies yet
+          if (night && rr < .55) { const double q = R(rng_); spawn(q < .48 ? MK_WALKER : q < .62 ? MK_RUNNER : q < .72 ? MK_CRAWLER : q < .80 ? MK_BOOMER : q < .86 ? MK_BRUTE : q < .96 ? MK_ARCHER : MK_JINN, glm::dvec3(x, gy, z)); }
           else if (rr < (night ? .62 : .06)) spawn(R(rng_) < .8 ? MK_MERC : MK_HEAVY, glm::dvec3(x, gy, z)); } } } }
   for (auto& m : mobs) if (m.kind != MK_DRAGON && W.chunkAt((int)std::floor(m.p.x / C), (int)std::floor(m.p.z / C))) mobTick(m, dt, io, survival);
   if (Mob* dm = drgMob()) drgTick(*dm, dt, io);
@@ -380,16 +385,17 @@ void Life::spawn(int kind, const glm::dvec3& at) {
   if (kind < 0 || kind >= MK_N) return; Mob m; m.kind = kind; m.p = at; m.hp = m.maxHp = MD[kind].hp; std::uniform_real_distribution<double> R(0, 1);
   m.yaw = R(rng_) * 2 * PI; m.t = (float)(R(rng_) * 3); m.sayT = (float)(4 + R(rng_) * 12); m.female = R(rng_) < .5; m.tx = at.x; m.tz = at.z;
   m.mag = kind == MK_MERC ? 30 : kind == MK_HEAVY ? 100 : 0;
-  if (kind >= MK_WALKER && kind <= MK_BOOMER) {   // its level: around the player's (60/25/10/4/1 % by distance from it)
+  if (isZombie(kind)) {   // its level: around the player's (60/25/10/4/1 % by distance from it)
     static const int ZW[5] = {60, 25, 10, 4, 1}; const int band = lvl < 20 ? 1 : lvl < 40 ? 2 : lvl < 60 ? 3 : lvl < 80 ? 4 : 5; int tot = 0, w[5]; for (int k = 0; k < 5; k++) { w[k] = ZW[std::abs(k + 1 - band)]; tot += w[k]; }
     int r = (int)(R(rng_) * tot); int L = 1; for (int k = 0; k < 5; k++) { r -= w[k]; if (r < 0) { L = k + 1; break; } }
     m.zl = L; m.hp = m.maxHp = MD[kind].hp * (1 + .45f * (L - 1)); m.zdm = 1 + .25f * (L - 1); m.zsp = 1 + .06f * (L - 1); m.zinf = 5 + 2.5f * (L - 1); }
+  if (MD[kind].hostile && kind != MK_DRAGON) m.hp = m.maxHp = m.maxHp * diffHp();   // the difficulty
   for (int g = 0; g < 60 && mobHits(m.p.x, m.p.y, m.p.z, MD[kind].w * .5, MD[kind].h); g++) m.p.y += C;
   mobs.push_back(m);
 }
 bool Life::useEgg(int m, const glm::dvec3& at) {
   int k = -1;
-  switch (m) { case 625: case 681: k = MK_SHEEP; break; case 626: k = MK_COW; break; case 627: k = MK_CHICKEN; break; case 629: case 634: case 683: case 688: k = MK_WALKER; break;
+  switch (m) { case 625: case 681: k = MK_SHEEP; break; case 626: k = MK_COW; break; case 627: k = MK_CHICKEN; break; case 629: case 683: k = MK_WALKER; break; case 634: case 688: k = MK_ARCHER; break; case 680: case 693: k = MK_JINN; break;
     case 630: case 684: k = MK_RUNNER; break; case 631: case 685: k = MK_CRAWLER; break; case 632: case 686: k = MK_BRUTE; break; case 633: case 687: k = MK_BOOMER; break;
     case 700: return eggUse(io_);
     case 628: case 682: vSpawn(at, -1); if (!mobs.empty()) mobs.back().female = m == 682; return true;
@@ -410,7 +416,8 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
     if (k < .72 && std::fmod(m.ph, .6f) < dt * 6) parts_.push_back({glm::dvec3(m.p.x, m.riseY + .08, m.p.z), glm::dvec3(std::sin(m.ph * 7) * 1.2, 1.5, std::cos(m.ph * 5) * 1.2), 0, .7f, 0x4a3020u, .16f, 2, 1, false, 6});
     if (m.rise <= 0) { m.rise = 0; m.p.y = m.riseY; zVoice(m, 1); } return; }
   if (zrHit(m)) return;
-  if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { if (m.hp < m.lastHp - .01f && m.hp > 0) zVoice(m, 3); m.lastHp = m.hp; }
+  if (m.kind == MK_JINN && std::sin(2 * PI * (tod - 0.25)) > .05) { jinnPuff(m); m.hp = 0; return; }   // the day takes the jinn
+  if (isZombie(m.kind)) { if (m.hp < m.lastHp - .01f && m.hp > 0) zVoice(m, 3); m.lastHp = m.hp; }
   const glm::dvec3 me = io.pos; const double dx = me.x - m.p.x, dz = me.z - m.p.z, dist = std::hypot(dx, dz), dy = me.y - m.p.y;
   double spd = D.spd, want = m.yaw; bool walk = false;
   const bool armed = m.kind == MK_MERC || m.kind == MK_HEAVY;
@@ -425,8 +432,10 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
     if (dist > 60) { m.p = me + glm::dvec3(2, 1, 2); m.vy = 0; }   // left far behind: it catches up
   } else
   if (D.hostile && survival && !dead && m.stun <= 0 && (dist < D.see || zr)) {
-    if (m.st != 3 && R(rng_) < .8) zVoice(m, 1); m.st = 3; want = std::atan2(-dx, -dz);
-    if (armed) {   // keep a fighting distance, shoot in bursts when it sees you
+    if (m.st != 3 && R(rng_) < .8 && m.stk != 1) zVoice(m, 1); m.st = 3; want = std::atan2(-dx, -dz);
+    if (m.kind == MK_JINN && jinnAI(m, dt, io, want, walk)) { if (m.hp <= 0) return; }   // the jinn stalks (or blinks behind you)
+    else if (m.kind == MK_ARCHER) archerAI(m, dt, io, dist, dy, walk, spd, want);
+    else if (armed) {   // keep a fighting distance, shoot in bursts when it sees you
       const glm::dvec3 eye = m.p + glm::dvec3(0, D.h * .85, 0), tgt = io.eye - glm::dvec3(0, .3, 0); const glm::dvec3 dd = tgt - eye; const double L = glm::length(dd);
       const bool sees = rayBlock(eye, dd / L, L) >= L - .3;
       if (dist > 22 || !sees) { walk = true; spd = D.run * .7; } else if (dist < 8) { walk = true; spd = D.spd; want += PI; }
@@ -440,17 +449,17 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
           tracers_.push_back({mz, end, .07f}); sound(m.kind == MK_MERC ? "gun_r" : "gun_R", &mz, .9f, .95f + (float)R(rng_) * .1f);
           if (hitMe) hurt(D.dmg, m.kind == MK_MERC ? "رصاص مرتزق" : "رشاش المدرّع"); } }
     } else {
-      walk = true; spd = D.run * m.zsp; if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { if (--m.litT <= 0) { m.litT = 20; m.lit = nearLight(m.p, 7); } if (m.lit) spd *= .65; }
+      walk = true; spd = D.run * m.zsp; if (isZombie(m.kind)) { if (--m.litT <= 0) { m.litT = 20; m.lit = nearLight(m.p, 7); } if (m.lit) spd *= .65; }
       if (m.kind == MK_BOOMER && dist < D.reach && std::fabs(dy) < 2) { if (m.fuse <= 0) { sound("fuse", &m.p, .8f); zVoice(m, 5); } m.fuse += (float)dt; walk = false; if (m.fuse > 1.2f) { m.hp = 0; explode(m.p + glm::dvec3(0, .8, 0), 4, false); return; } }
-      else if (dist < D.reach && std::fabs(dy) < 1.6 && m.atk <= 0) { m.atk = 1.1f; hurt(D.dmg * m.zdm, MD[m.kind].n); if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER && !dead) infBite(m.zinf); sound("hitmob", &me, .7f, .8f); zVoice(m, 2); }
-      if (m.sayT <= 0) { m.sayT = (float)(2.5 + R(rng_) * 8); if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER) zVoice(m, R(rng_) < .4 ? 1 : 0); else sound("groan", &m.p, .8f, .85f + (float)R(rng_) * .3f); } }
+      else if (dist < D.reach && std::fabs(dy) < 1.6 && m.atk <= 0) { m.atk = 1.1f; hurt(D.dmg * m.zdm, MD[m.kind].n); if (isZombie(m.kind) && !dead) infBite(m.zinf); sound("hitmob", &me, .7f, .8f); zVoice(m, 2); }
+      if (m.sayT <= 0) { m.sayT = (float)(2.5 + R(rng_) * 8); if (isZombie(m.kind) || m.kind == MK_JINN) zVoice(m, R(rng_) < .4 ? 1 : 0); else sound("groan", &m.p, .8f, .85f + (float)R(rng_) * .3f); } }
   } else if (m.kind == MK_VILL && villAI(m, dt, io, want, walk, spd)) {}
   else if (m.st == 2 && m.t > 0) { want = std::atan2(dx, dz); walk = true; spd = D.run; }   // running away (hurt)
   else {
     if (m.st == 3) m.st = 0;
     if (m.t <= 0) { m.t = (float)(2 + R(rng_) * 5); if (R(rng_) < .6) { m.st = 1; m.tx = m.p.x + (R(rng_) - .5) * 12; m.tz = m.p.z + (R(rng_) - .5) * 12; } else m.st = 0; }
     if (m.st == 1) { const double ex = m.tx - m.p.x, ez = m.tz - m.p.z; if (std::hypot(ex, ez) < .4) m.st = 0; else { want = std::atan2(-ex, -ez); walk = true;
-        if (D.hostile && m.kind >= MK_WALKER && m.kind <= MK_BOOMER && m.t > .5f && R(rng_) < .05 && nearLight(m.p + glm::dvec3(-std::sin(want) * .9, 0, -std::cos(want) * .9), 6.5) && !nearLight(m.p, 6.5)) { m.tx = m.p.x - ex; m.tz = m.p.z - ez; m.t = 1.5f; } } }   // a zombie turns away from bright light
+        if (D.hostile && isZombie(m.kind) && m.t > .5f && R(rng_) < .05 && nearLight(m.p + glm::dvec3(-std::sin(want) * .9, 0, -std::cos(want) * .9), 6.5) && !nearLight(m.p, 6.5)) { m.tx = m.p.x - ex; m.tz = m.p.z - ez; m.t = 1.5f; } } }   // a zombie turns away from bright light
     if (!D.hostile && m.kind != MK_VILL && m.sayT <= 0 && dist < 22) { m.sayT = (float)(6 + R(rng_) * 14); sound(m.kind == MK_SHEEP ? "baa" : m.kind == MK_COW ? "moo" : "cluck", &m.p, .9f, .9f + (float)R(rng_) * .2f); }
   }
   // turn toward where it goes, walk, fall, step up, jump when blocked
@@ -462,7 +471,9 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
     if (!mobHits(m.p.x + ddx, m.p.y, m.p.z + ddz, hw, D.h)) { m.p.x += ddx; m.p.z += ddz; return true; }
     for (double h : {.2, .4, .6, .8, 1.0, 1.2}) { if (h > .45 && !m.zrm) break; if (m.ground && !mobHits(m.p.x, m.p.y + h, m.p.z, hw, D.h) && !mobHits(m.p.x + ddx, m.p.y + h, m.p.z + ddz, hw, D.h)) { m.p.x += ddx; m.p.z += ddz; m.p.y += h; return true; } }   // the round's dead climb over anything up to 1.25 m (a window's sill)
     return false; };
+  if (m.cl) { zClimb(m, dt, io); return; }   // up the pile at a wall
   const bool bx = !tryMove(vx * dt, 0), bz = !tryMove(0, vz * dt);
+  if ((bx || bz) && walk && m.st == 3 && g_diff == 2 && zClimb(m, dt, io)) return;
   if ((bx || bz) && walk && m.ground) { m.vy = 7; if (m.st == 1) m.t = 0; }
   const double ny = m.p.y + m.vy * dt; if (!mobHits(m.p.x, ny, m.p.z, hw, D.h)) { m.p.y = ny; m.ground = false; } else { if (m.vy < 0) { m.ground = true; m.p.y = std::floor(m.p.y / C + 1e-6) * C; while (mobHits(m.p.x, m.p.y, m.p.z, hw, D.h) && m.p.y < 4000) m.p.y += C; } m.vy = 0; }
   if (m.p.y < -400) m.hp = 0;
@@ -592,13 +603,13 @@ void Life::kill(Mob& m) {
   zVoice(m, 4);
   lvXp(MD[m.kind].hostile ? 5 + (m.zl - 1) * 3 : 2);
   if (m.turned >= 0 && m.turned < (int)turned_.size()) { turned_.erase(turned_.begin() + m.turned); for (auto& o : mobs) if (o.turned > m.turned) o.turned--; m.turned = -1; P.say("ارتاحت شخصيتك القديمة"); }
-  if (P.mode == Mode::Survival && m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { std::uniform_real_distribution<float> U(0, 1); const glm::dvec3 dp = m.p + glm::dvec3(0, .6, 0); const int L = m.zl;   // the cure's pieces, now and then
+  if (P.mode == Mode::Survival && isZombie(m.kind)) { std::uniform_real_distribution<float> U(0, 1); const glm::dvec3 dp = m.p + glm::dvec3(0, .6, 0); const int L = m.zl;   // the cure's pieces, now and then
     if (U(rng_) < .05f + .01f * L) P.dropAt(143, 1, dp); if (U(rng_) < .04f + .01f * L) P.dropAt(145, 1, dp); if (U(rng_) < .015f + .006f * L) P.dropAt(146, 1, dp); if (U(rng_) < .006f + .004f * L) P.dropAt(147, 1, dp); }
   if (P.mode == Mode::Survival && (m.kind == MK_MERC || m.kind == MK_HEAVY)) { std::uniform_real_distribution<float> U(0, 1); if (U(rng_) < .12f) P.dropAt(611 + (int)(U(rng_) * 13.99f), 1, m.p + glm::dvec3(0, .6, 0)); }   // now and then a weapon part
   dgKilled(m);
   stKilled(m);
   std::uniform_real_distribution<double> R(0, 1); const glm::dvec3 p = m.p + glm::dvec3(0, .4, 0); m.hp = 0;
-  { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy", "k_ally", "k_vill", "k_dragon"}; stat(KS[m.kind]); }
+  { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy", "k_ally", "k_vill", "k_dragon", "k_archer", "k_jinn"}; stat(KS[m.kind]); }
   if (zr && m.zrm) { zrKilled(m); m.hp = 0; return; }   // ZOMBIE ROUND: points and power-ups, nothing else falls
   switch (m.kind) { case MK_SHEEP: P.dropAt(64, 1 + (int)(R(rng_) * 2), p); P.dropAt(69, 1, p); break; case MK_COW: P.dropAt(129, 1 + (int)(R(rng_) * 3), p); P.dropAt(133, (int)(R(rng_) * 3), p); break;
     case MK_CHICKEN: P.dropAt(131, 1, p); P.dropAt(134, (int)(R(rng_) * 3), p); break; case MK_MERC: P.dropAt(468, R(rng_) < .25 ? 1 : 0, p); P.dropAt(473, 10 + (int)(R(rng_) * 30), p); break;
@@ -816,7 +827,7 @@ void Life::drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pit
   for (int i = 0; i < 2; i++) { const float X = i ? .34f : -.34f; const float a = wd ? -1.35f - pit : (i ? -sw : sw) * .8f, el = wd ? (i ? -.5f : -.2f) : -.25f - std::fabs(sw) * .3f;   // arms: shoulder, then the elbow
     const glm::mat4 sh = rotX({X, ty + .52f, 0}, a), elb = sh * rotX({X, ty + .26f, 0}, el);
     B({X, ty + .39f, 0}, {.16f, .28f, .17f}, L.shirt, sh); B({X, ty + .13f, 0}, {.15f, .28f, .16f}, L.skin, elb); }
-  if (wd) { const glm::mat4 g = rotX({0, ty + .5f, 0}, -pit); B({.05f, ty + .48f, -.55f}, {.08f, .12f, .7f}, 0x1c1c1c, g); B({.05f, ty + .38f, -.45f}, {.06f, .18f, .08f}, 0x1c1c1c, g); }
+  if (wd && !figGunReal_) { const glm::mat4 g = rotX({0, ty + .5f, 0}, -pit); B({.05f, ty + .48f, -.55f}, {.08f, .12f, .7f}, 0x1c1c1c, g); B({.05f, ty + .38f, -.45f}, {.06f, .18f, .08f}, 0x1c1c1c, g); }
   const glm::mat4 hd = rotX({0, ty + .58f, 0}, -pit * .8f);
   B({0, ty + .77f, 0}, {.38f, .38f, .38f}, L.skin, hd);
   if (O) { B({0, ty + .99f, .01f}, {.44f, .12f, .44f}, O->h, hd); B({0, ty + .9f, .2f}, {.44f, .2f, .05f}, O->h, hd); B({-.21f, ty + .9f, 0}, {.03f, .18f, .4f}, O->h, hd); B({.21f, ty + .9f, 0}, {.03f, .18f, .4f}, O->h, hd);   // the helmet
@@ -827,7 +838,17 @@ void Life::drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pit
 }
 void Life::draw(pge::Frame& f) {
   CpuPart cp;
-  if (camView != 0 && !driving() && !dead) drawPlayer(cp);
+  if (camView != 0 && !driving() && !dead) {
+    // the weapon in your hands as you see it from outside: its real model (the first person's), held where the arms reach
+    const WeaponDef* wd = weapon(); figGunReal_ = false;
+    if (wd) { GunState& g = gunOf(wd); const std::string sig = std::to_string(wd->m) + ":" + std::to_string(g.att[0]) + "." + std::to_string(g.att[1]) + "." + std::to_string(g.att[2]) + "." + std::to_string(g.att[3]) + "." + std::to_string(g.att[4]);
+      HeldMesh& hm = held_[sig]; if (!hm.built) { hm.built = true; heldBuild(hm, wd, &g); }
+      if (hm.ok) { figGunReal_ = true; const float ty = .84f - (io_.sneak ? .14f : 0.f), pit = (float)io_.pitch;
+        const glm::mat4 M = glm::translate(glm::mat4(1), relA(io_.pos)) * glm::rotate(glm::mat4(1), (float)io_.yaw, glm::vec3(0, 1, 0)) * glm::translate(glm::mat4(1), glm::vec3(0, ty + .5f, 0)) * glm::rotate(glm::mat4(1), -pit, glm::vec3(1, 0, 0))
+                            * glm::translate(glm::mat4(1), glm::vec3(.06f, -.04f, wd->fx == 'm' || wd->fx == 't' ? -.32f : -.36f));
+        pge::VoxelDraw v; v.vao = hm.gp.vao; v.count = hm.gp.count; v.offset = glm::vec3(0); v.model = M; v.castShadow = true; v.visible = true; const glm::vec3 c = relA(io_.pos); v.mn = c - glm::vec3(3); v.mx = c + glm::vec3(3); if (v.vao && v.count) f.voxels.push_back(v);
+        if (hm.spin) { pge::VoxelDraw b2 = v; b2.vao = hm.gp2.vao; b2.count = hm.gp2.count; b2.model = M * glm::translate(glm::mat4(1), glm::vec3(0, hm.axisY, 0)) * glm::rotate(glm::mat4(1), barrelA_, glm::vec3(0, 0, 1)); if (b2.vao && b2.count) f.voxels.push_back(b2); } } }
+    drawPlayer(cp); figGunReal_ = false; }
   trainDraw(cp, f);
   for (const Remote& r : remotes) if (r.has) drawFigure(cp, r.p, r.yaw, r.pitch, r.look, r.ph, r.sneak, r.armed, 0);
   for (const Mob& m : mobs) {
@@ -849,6 +870,12 @@ void Life::draw(pge::Frame& f) {
         for (int i = 0; i < 2; i++) { const float X = i ? .08f : -.08f; const glm::mat4 L = leg({X, .26f, 0}, i ? sw : -sw); B({X, .13f, 0}, {.04f, .26f, .04f}, 0xe0a020, L); B({X, 0.01f, -.03f}, {.12f, .02f, .12f}, 0xe0a020, L); } break;
       case MK_VILL: villDraw(cp, m, M, hurtK, sw); break;
       case MK_DRAGON: drgDraw(cp, m); break;
+      case MK_JINN: {   // black as the dark itself, two glowing white eyes
+        const uint32_t bk = 0x060606; B({0, 1.08f, 0}, {.5f, .62f, .26f}, bk); B({0, 1.6f, 0}, {.4f, .4f, .4f}, 0x080808);
+        { const size_t v0 = cp.v.size(); B({-.085f, 1.62f, -.205f}, {.08f, .036f, .01f}, 0xffffff); B({.085f, 1.62f, -.205f}, {.08f, .036f, .01f}, 0xffffff); for (size_t q = v0; q < cp.v.size(); q++) cp.v[q].flags |= 15; }
+        for (int i = 0; i < 2; i++) { const float X = i ? .13f : -.13f; const glm::mat4 L = leg({X, .78f, 0}, (i ? sw : -sw) * .6f); B({X, .39f, 0}, {.22f, .78f, .22f}, bk, L); }
+        const glm::mat4 arm = glm::translate(glm::mat4(1), glm::vec3(0, 1.32f, 0)) * glm::rotate(glm::mat4(1), m.stk == 1 ? -.05f : -1.2f + std::sin(m.ph * .7f) * .1f, glm::vec3(1, 0, 0)) * glm::translate(glm::mat4(1), glm::vec3(0, -1.32f, 0));
+        B({-.34f, 1.02f, 0}, {.18f, .68f, .18f}, bk, arm); B({.34f, 1.02f, 0}, {.18f, .68f, .18f}, bk, arm); break; }
       case MK_CRAWLER: B({0, .32f, .1f}, {.5f, .26f, .6f}, 0x2e5a7a); B({0, .4f, -.38f}, {.4f, .36f, .36f}, 0x5f9a4a); B({-.09f, .44f, -.565f}, {.09f, .06f, .01f}, 0x111111); B({.09f, .44f, -.565f}, {.09f, .06f, .01f}, 0x111111);
         for (int i = 0; i < 2; i++) { const float X = i ? .3f : -.3f; B({X, .12f, -.35f + (i ? sw : -sw) * .15f}, {.18f, .18f, .6f}, 0x5f9a4a); } B({0, .15f, .55f}, {.42f, .2f, .3f}, 0x3b3a8a); break;
       case MK_MERC: case MK_HEAVY: case MK_ALLY: {   // armed humans: camo or dark armour, a balaclava / helmet, the rifle held forward; the cast in their own clothes
@@ -864,13 +891,18 @@ void Life::draw(pge::Frame& f) {
         B({0, 1.2f, -.55f}, {.08f, .12f, hv ? 1.05f : .85f}, hv ? 0x1c1c1c : 0x5a3a22); B({0, 1.2f, -.95f}, {.04f, .04f, .3f}, 0x1c1c1c); B({0, 1.08f, -.5f}, {.07f, .2f, .1f}, 0x1c1c1c);   // the gun
         if (hv) B({0, 1.06f, -.38f}, {.14f, .14f, .16f}, 0x3a3a2a); break; }
       default: {   // zombies (walker, runner, brute, boomer): the original's zombie, arms out
-        const uint32_t shirt = m.kind == MK_RUNNER ? 0x7a2e2e : m.kind == MK_BRUTE ? 0x4a4a4a : m.kind == MK_BOOMER ? 0x6a8a3a : 0x2e7fb0, skin = m.kind == MK_BOOMER ? 0x8aa04a : 0x5f9a4a;
+        const uint32_t shirt = m.kind == MK_RUNNER ? 0x7a2e2e : m.kind == MK_BRUTE ? 0x4a4a4a : m.kind == MK_BOOMER ? 0x6a8a3a : m.kind == MK_ARCHER ? 0x5a4a32 : 0x2e7fb0, skin = m.kind == MK_BOOMER ? 0x8aa04a : 0x5f9a4a;
         const float fat = m.kind == MK_BOOMER ? 1.35f : 1.f; const float fz = m.fuse > 0 ? std::fabs(std::sin(m.fuse * 18)) : 0;
         B({0, 1.08f, 0}, {.5f * fat, .6f, .26f * fat}, fz > .5f ? 0xffffff : shirt); B({0, 1.58f, 0}, {.4f, .4f, .4f}, skin);
         { static const uint32_t ZE[5] = {0x111111, 0xe89a30, 0xf06a2a, 0xff3a2a, 0xff1040}; const uint32_t ec = ZE[std::clamp(m.zl, 1, 5) - 1]; B({-.09f, 1.6f, -.205f}, {.09f, .06f, .01f}, ec); B({.09f, 1.6f, -.205f}, {.09f, .06f, .01f}, ec); } B({0, 1.46f, -.205f}, {.14f, .04f, .01f}, 0x2a4a20);
         for (int i = 0; i < 2; i++) { const float X = i ? .13f : -.13f; const glm::mat4 L = leg({X, .78f, 0}, i ? sw : -sw); B({X, .39f, 0}, {.24f, .78f, .24f}, 0x3b3a8a, L); }
-        const glm::mat4 arm = glm::translate(glm::mat4(1), glm::vec3(0, 1.32f, 0)) * glm::rotate(glm::mat4(1), -1.45f + std::sin(m.ph * .7f) * .1f, glm::vec3(1, 0, 0)) * glm::translate(glm::mat4(1), glm::vec3(0, -1.32f, 0));
-        B({-.36f, 1.02f, 0}, {.2f, .66f, .2f}, skin, arm); B({.36f, 1.02f, 0}, {.2f, .66f, .2f}, skin, arm); break; }
+        const float up = m.cl ? 2.7f + std::sin(m.ph) * .25f : 0;   // climbing: the arms reach up the wall
+        const glm::mat4 arm = glm::translate(glm::mat4(1), glm::vec3(0, 1.32f, 0)) * glm::rotate(glm::mat4(1), m.cl ? -up : -1.45f + std::sin(m.ph * .7f) * .1f, glm::vec3(1, 0, 0)) * glm::translate(glm::mat4(1), glm::vec3(0, -1.32f, 0));
+        B({-.36f, 1.02f, 0}, {.2f, .66f, .2f}, skin, arm); B({.36f, 1.02f, 0}, {.2f, .66f, .2f}, skin, arm);
+        if (m.kind == MK_ARCHER) {   // the quiver on its back, the bow in its left hand (bent while it draws)
+          B({.12f, 1.2f, .19f}, {.14f, .5f, .12f}, 0x5a3a22); for (int k = 0; k < 3; k++) B({.06f + k * .04f, 1.5f, .19f}, {.02f, .16f, .02f}, 0xd8d0b8);
+          const float bend = m.draw > 0 ? .06f : 0; for (int k = -3; k <= 3; k++) B({-.36f, 1.0f + k * .09f, -.5f - std::fabs((float)k) * (-.012f) - (3 - std::abs(k)) * (.025f + bend)}, {.04f, .1f, .04f}, 0x6a4424, arm);
+          B({-.36f, 1.0f, -.42f + bend * 3}, {.01f, .55f, .01f}, 0xe8e4dc, arm); } break; }
     }
   }
   for (size_t ci = 0; ci < cars.size(); ci++) { const Car& c = cars[ci];   // the roadster «سهم» (low, red) and RAPTOR (a big grey pickup); wheels turn and steer
@@ -922,6 +954,9 @@ void Life::draw(pge::Frame& f) {
   sgDraw(cp, SDL_GetTicks() / 1000.0);
   zrDraw(f, cp);
   modsDraw(f, cp);
+  for (const ZArrow& a : zArrows_) { const glm::dvec3 d = glm::length(a.v) > 1e-6 ? glm::normalize(a.v) : glm::dvec3(0, 0, -1);   // the archers' arrows (stuck ones stay a while)
+    const glm::mat4 M = glm::translate(glm::mat4(1), relA(a.p)) * glm::rotate(glm::mat4(1), (float)std::atan2(-d.x, -d.z), glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), (float)std::asin(std::clamp(d.y, -1.0, 1.0)), glm::vec3(1, 0, 0));
+    cbox(cp, {0, 0, 0}, {.025f, .025f, .6f}, 0xd8d0b8, M); cbox(cp, {0, 0, .26f}, {.06f, .06f, .08f}, 0xe8e4dc, M); }
   heldDraw(f, cp);
   grlDraw(f);
   for (const Rocket& r : rockets_) { const glm::vec3 c = relA(r.p), d = glm::normalize(glm::vec3(r.v)); const float yaw = std::atan2(-d.x, -d.z), pit = std::asin(std::clamp(d.y, -1.f, 1.f));
@@ -1192,6 +1227,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "zround.inc"
 #include "shop.inc"
 #include "mods.inc"
+#include "creatures.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }
@@ -1331,7 +1367,7 @@ void Life::nestTick(double dt, const LifeIO& io) {
     if (d < 28) { n.beat -= (float)dt; if (n.beat <= 0) { n.beat = 1.5f; sound("land", &c, (float)(.6 * (1 - d / 28)), .4f); } }
     // the zombies it sends (more with its level), and the level you're told when you come close
     n.alive.erase(std::remove_if(n.alive.begin(), n.alive.end(), [&](int idx) { (void)idx; return false; }), n.alive.end());
-    int mine = 0; for (auto& m : mobs) if (m.hp > 0 && m.kind >= MK_WALKER && m.kind <= MK_BOOMER && glm::length(m.p - c) < 30) mine++;
+    int mine = 0; for (auto& m : mobs) if (m.hp > 0 && isZombie(m.kind) && glm::length(m.p - c) < 30) mine++;
     if (sv && d < 46 && n.grown) { n.t -= (float)dt; if (n.t <= 0 && mine < 6) { n.t = (float)(6 + R(rng_) * 6) / (1 + .2f * (nestLv(n) - 1)); static const int K5[5] = {MK_WALKER, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE};
         spawn(K5[(int)(R(rng_) * std::min(5, 1 + nestLv(n)))], c + glm::dvec3((R(rng_) - .5) * .4, 0, (R(rng_) - .5) * .4)); Mob& z = mobs.back(); const int L = std::clamp(z.zl + (nestLv(n) - 1) / 2, 1, 5);
         z.zl = L; z.hp = z.maxHp = MD[z.kind].hp * (1 + .45f * (L - 1)) * (1 + .1f * (nestLv(n) - 1)); z.zdm = 1 + .25f * (L - 1); z.zsp = 1 + .06f * (L - 1); z.zinf = 5 + 2.5f * (L - 1); z.st = 3; } }

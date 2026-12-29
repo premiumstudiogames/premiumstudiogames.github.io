@@ -808,7 +808,7 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "invc")) logf("inv: %d of %d", play->inv.count((int)v), (int)v);
           else if (!std::strcmp(w2, "music")) g_life->musicNow();
           else if (!std::strcmp(w2, "musinfo")) logf("music: %s", g_life->musicInfo().c_str());   // tests: a piece starts now (for where you are)
-          else if (!std::strcmp(w2, "zv")) { for (auto& m : g_life->mobs) if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { g_life->zVoice(m, v); break; } }
+          else if (!std::strcmp(w2, "zv")) { for (auto& m : g_life->mobs) if (isZombie(m.kind)) { g_life->zVoice(m, v); break; } }
           else if (!std::strcmp(w2, "carinfo")) { for (auto& c : g_life->cars) logf("car: boat %d at %.1f %.2f %.1f sp %.1f hp %.0f · susp %d pit %.3f rol %.3f so %.3f", (int)c.boat, c.p.x, c.p.y, c.p.z, c.sp, c.hp, c.susp, c.pit, c.rol, c.so); }
           else if (!std::strcmp(w2, "vill")) { const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; g_life->vSpawn(glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z), (int)v); }
           else if (!std::strcmp(w2, "vsay")) { g_life->vPlayer(arg.substr(5)); }
@@ -900,7 +900,7 @@ int main(int argc, char** argv) {
       if (vNow && !vWas) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); std::fill(keys.begin(), keys.end(), false); }
       if (!vNow && vWas && state == ST_GAME && !pauseOpen) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } vWas = vNow; }
     if (!drive.empty()) { static const double ddt = std::getenv("BLOCKI_DT") ? std::atof(std::getenv("BLOCKI_DT")) : 1.0 / 60; dt = ddt; } dt = std::min(dt, 0.05); menuT += (float)dt;
-    g_modChest = modOn("chest"); g_ashOn = set.ash && !(g_life && g_life->zr);   // the marketplace's mods, the settings' ash
+    g_modChest = modOn("chest"); g_ashOn = set.ash && !(g_life && g_life->zr); g_diff = std::clamp(set.diff, 0, 2);   // the marketplace's mods, the settings' ash
     { const bool want = modOn("nat"); if (want != autumnNow) { autumnNow = want; const unsigned old = atlas; atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, want);   // Nature X switched: the blocks' pictures again
         if (!g_vulkan && old && old != atlas) glDeleteTextures(1, &old); if (gameW) gameW->setAtlas(atlas, 30, cutout); if (menuW) menuW->setAtlas(atlas, 30, cutout); } }
     Chunks* CW = gameW ? gameW.get() : menuW.get();

@@ -62,22 +62,26 @@ void Life::heldBuild(HeldMesh& hm, const WeaponDef* wd, const GunState* g) {
   if (mg == 12 || mg == 13) { int y0 = 30000; std::vector<RvVox> low; for (auto& [k, v] : B.C) if (v.f & 2) y0 = std::min(y0, (int)v.y); for (auto& [k, v] : B.C) if ((v.f & 2) && v.y == y0) low.push_back(v);
     if (!low.empty()) { if (mg == 13) { double cx = 0; for (auto& v : low) cx += v.x; B.ball(std::round(cx / low.size()), y0 - 3, 0, 4.5, K_BK); } else for (int i = 1; i <= 5; i++) for (auto& v : low) B.set(v.x, v.y - i, v.z, (v.r << 16) | (v.g << 8) | v.b, 2); } }
   // the faces you can see, in metres: x (butt → muzzle) becomes −z, y up, z across; 0 at the grip
-  CpuPart cp; const float S = .01f, ox = A[0], oy = A[1];
+  // the minigun: its barrel cluster (in front of the left hand, round the muzzle's line) is a part of its own that turns
+  const bool spin = wd && (wd->flags & 16) && (A[4] != 0 || A[5] != 0); const float bx0 = A[2] + (A[4] - A[2]) * .1f, ay = A[5];
+  auto isBarrel = [&](const RvVox& v) { return spin && v.x >= bx0 && std::fabs(v.y + .5f - ay) <= 5.5f && std::fabs((float)v.z) <= 5.5f; };
+  CpuPart cp1, cp2; const float S = .01f, ox = A[0], oy = A[1];
   static const int D[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}; static const float SH[6] = {.92f, .86f, 1.06f, .72f, .95f, .9f};
-  for (auto& [k, v] : B.C) for (int f = 0; f < 6; f++) { if (B.C.count(RvB::key(v.x + D[f][0], v.y + D[f][1], v.z + D[f][2]))) continue;
+  for (auto& [k, v] : B.C) for (int f = 0; f < 6; f++) { if (B.C.count(RvB::key(v.x + D[f][0], v.y + D[f][1], v.z + D[f][2]))) { auto it = B.C.find(RvB::key(v.x + D[f][0], v.y + D[f][1], v.z + D[f][2])); if (isBarrel(it->second) == isBarrel(v)) continue; }
+      const bool bar = isBarrel(v); CpuPart& cp = bar ? cp2 : cp1; const float oyy = bar ? ay : oy;
       // the face's 4 corners in voxel space, then mapped
       glm::vec3 c[4]; const float x = v.x, y = v.y, z = v.z - .5f;   // odd widths sit centred on 0
       switch (f) { case 0: c[0] = {x + 1, y, z}; c[1] = {x + 1, y + 1, z}; c[2] = {x + 1, y + 1, z + 1}; c[3] = {x + 1, y, z + 1}; break; case 1: c[0] = {x, y, z + 1}; c[1] = {x, y + 1, z + 1}; c[2] = {x, y + 1, z}; c[3] = {x, y, z}; break;
         case 2: c[0] = {x, y + 1, z}; c[1] = {x, y + 1, z + 1}; c[2] = {x + 1, y + 1, z + 1}; c[3] = {x + 1, y + 1, z}; break; case 3: c[0] = {x, y, z}; c[1] = {x + 1, y, z}; c[2] = {x + 1, y, z + 1}; c[3] = {x, y, z + 1}; break;
         case 4: c[0] = {x + 1, y, z + 1}; c[1] = {x + 1, y + 1, z + 1}; c[2] = {x, y + 1, z + 1}; c[3] = {x, y, z + 1}; break; default: c[0] = {x, y, z}; c[1] = {x, y + 1, z}; c[2] = {x + 1, y + 1, z}; c[3] = {x + 1, y, z}; break; }
-      auto map = [&](glm::vec3 p) { return glm::vec3(p.z * S, (p.y - oy) * S, -(p.x - ox) * S); };
+      auto map = [&](glm::vec3 p) { return glm::vec3(p.z * S, (p.y - oyy) * S, -(p.x - ox) * S); };
       const glm::vec3 n = glm::vec3(D[f][2], D[f][1], -D[f][0]); const uint32_t b0 = (uint32_t)cp.v.size(); const float sh = SH[f];
       glm::vec3 P4[4]; for (int i = 0; i < 4; i++) P4[i] = map(c[i]);
       const bool flip = glm::dot(glm::cross(P4[1] - P4[0], P4[2] - P4[0]), n) < 0;
       for (int i = 0; i < 4; i++) { VVert w{}; w.x = P4[i].x; w.y = P4[i].y; w.z = P4[i].z; w.r = (uint8_t)std::min(127.f, v.r * sh / 2.008f); w.g = (uint8_t)std::min(127.f, v.g * sh / 2.008f); w.b = (uint8_t)std::min(127.f, v.b * sh / 2.008f); w.ao = 255;
         w.nx = (int8_t)(n.x * 127); w.ny = (int8_t)(n.y * 127); w.nz = (int8_t)(n.z * 127); w.tile = 65535; w.flags = (v.r == 0xff && v.g == 0x3a && v.b == 0x2a) ? 15 : 0; cp.v.push_back(w); cp.mn = glm::min(cp.mn, P4[i]); cp.mx = glm::max(cp.mx, P4[i]); }
       if (!flip) for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u}) cp.i.push_back(b0 + i); else for (uint32_t i : {0u, 2u, 1u, 0u, 3u, 2u}) cp.i.push_back(b0 + i); }
-  uploadPart(hm.gp, cp, false); hm.ok = true; std::memcpy(hm.a, A, sizeof A);
+  uploadPart(hm.gp, cp1, false); hm.spin = spin && !cp2.v.empty(); if (hm.spin) uploadPart(hm.gp2, cp2, false); hm.axisY = (ay - oy) * S; hm.ok = true; std::memcpy(hm.a, A, sizeof A);
 }
 
 void Life::heldDraw(pge::Frame& f, CpuPart& cp) {
@@ -103,10 +107,10 @@ void Life::heldDraw(pge::Frame& f, CpuPart& cp) {
     if (wd->fx == 't' && throwT_ > 0) { const float p = 1 - throwT_ / .45f; if (p < .45f) { pos.y += .08f * p / .45f; pos.z += .12f * p / .45f; rx -= .9f * p / .45f; } else { const float q = (p - .45f) / .55f; pos.z += .12f - .4f * q; rx += -.9f + 1.6f * q; if (q > .2f) return; } }
     if (wd->fx == 't' && P.mode == Mode::Survival && P.inv.count(wd->m) <= 0) return;
     if (wd->fx == 'a') pos.z += draw_ * .05f;
-    if (spin_ > 0) rz += 0;   // the minigun's barrels turn with the model's own parts (not separated)
     const glm::mat4 Mv = Cam * glm::translate(glm::mat4(1), pos) * glm::rotate(glm::mat4(1), rx, glm::vec3(1, 0, 0)) * glm::rotate(glm::mat4(1), ry, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), rz, glm::vec3(0, 0, 1));
     pge::VoxelDraw v; v.vao = hm.gp.vao; v.count = hm.gp.count; v.offset = glm::vec3(0); v.model = Mv; v.castShadow = false; v.visible = true;
     v.mn = relA(eye) - glm::vec3(3); v.mx = relA(eye) + glm::vec3(3); if (v.vao && v.count) f.voxels.push_back(v);
+    if (hm.spin) { pge::VoxelDraw b2 = v; b2.vao = hm.gp2.vao; b2.count = hm.gp2.count; b2.model = Mv * glm::translate(glm::mat4(1), glm::vec3(0, hm.axisY, 0)) * glm::rotate(glm::mat4(1), barrelA_, glm::vec3(0, 0, 1)); if (b2.vao && b2.count) f.voxels.push_back(b2); }   // the barrels turn
     // the hands: right on the grip, left under the handguard (not with a pistol at the hip)
     const glm::mat4 Hm = Mv; auto hand = [&](float gx, float gy) { const glm::vec3 c(0, (gy - A[1]) * .01f - .03f, -(gx - A[0]) * .01f); cbox(cp, c, {.05f, .06f, .08f}, L.skin, Hm); };
     hand(A[0], A[1]); if (wd->fx != 'm' && wd->fx != 't' && (wd->cls != 0 && wd->cls != 1)) hand(A[2], A[3] + 2);
