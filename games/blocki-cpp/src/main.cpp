@@ -142,8 +142,10 @@ std::string savePath; WorldInfo curInfo;
 std::unique_ptr<WorldMap> g_map;   // the world map (M)
 std::unique_ptr<Life> g_life;      // the day and night, the weather, survival, sounds, creatures and weapons
 bool g_hideHud = false;
+// the world's file is written off the main thread (the changes list grows the longer you play: writing it used to freeze the game)
+std::thread g_saveTh; void saveJoin() { if (g_saveTh.joinable()) g_saveTh.join(); }
 bool saveGame(const WorldCfg& cfg, Play& play) {
-  if (savePath.empty()) return false;
+  if (savePath.empty()) return false; saveJoin();
   curInfo.played = (int64_t)std::time(nullptr); if (!curInfo.created) curInfo.created = curInfo.played;
   char b[300];
   std::string o = "BLOCKI-CPP 1\nname " + curInfo.name + "\nseed " + std::to_string(cfg.seed) + " " + std::to_string(cfg.genv) + "\n";
@@ -152,11 +154,15 @@ bool saveGame(const WorldCfg& cfg, Play& play) {
   if (cfg.natSpawn) o += "nsp 1\n"; if (cfg.hasRs) { char rb[96]; std::snprintf(rb, sizeof rb, "rsp %.3f %.3f\n", cfg.rsx, cfg.rsz); o += rb; } if (cfg.earthN) o += "ear " + std::to_string(cfg.earthN) + "\n";
   std::snprintf(b, sizeof b, "player %.4f %.4f %.4f %.5f %.5f %d\n", P.x, P.y, P.z, P.yaw, P.pitch, P.fly ? 1 : 0); o += b;
   play.saveTo(o); if (g_map) g_map->saveTo(o); if (g_life) g_life->saveTo(o);
-  for (auto& [k, v] : W->edits()) for (auto& e : v) { std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; }
-  const std::string tmp = savePath + ".tmp"; { std::ofstream f(tmp, std::ios::binary); if (!f) return false; f << o; if (!f) return false; }
-  std::remove(savePath.c_str()); return std::rename(tmp.c_str(), savePath.c_str()) == 0;
+  std::vector<std::pair<int64_t, Chunks::Edit>> ed; { size_t n = 0; for (auto& [k, v] : W->edits()) n += v.size(); ed.reserve(n); } for (auto& [k, v] : W->edits()) for (auto& e : v) ed.push_back({k, e});
+  const std::string path = savePath;
+  g_saveTh = std::thread([o = std::move(o), ed = std::move(ed), path]() mutable {
+    char b[160]; for (auto& [k, e] : ed) { std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; }
+    const std::string tmp = path + ".tmp"; { std::ofstream f(tmp, std::ios::binary); if (!f) return; f << o; if (!f) return; } std::remove(path.c_str()); std::rename(tmp.c_str(), path.c_str()); });
+  return true;
 }
 // playing together: the network, this player's id (a client), and whether the world here came from a host
+double g_updMs = 0, g_farMs = 0;   // tests (BLOCKI_PROF): the slowest world / far view update in the last 120 frames
 Net g_net; int g_netMe = 0; bool g_netWorld = false;
 // what a joining player gets: the world's settings, where the host is, the time, and every change made to it (not the host's things)
 std::string netWorldText(const WorldCfg& cfg, Play& play) {
@@ -189,10 +195,11 @@ std::string islPlayable(const std::string& sav, char mode) {
     if (l.rfind("meta ", 0) == 0 && l.size() > 5) { l[5] = mode; o += l + "\n"; }
     else if (l.rfind("name ", 0) == 0 || l.rfind("seed ", 0) == 0 || l.rfind("cfg ", 0) == 0 || l.rfind("nsp ", 0) == 0 || l.rfind("rsp ", 0) == 0 || l.rfind("ear ", 0) == 0 || l.rfind("e ", 0) == 0) o += l + "\n"; }
   return o; }
-std::string readAll(const std::string& f) { std::ifstream in(f, std::ios::binary); if (!in) return ""; return std::string((std::istreambuf_iterator<char>(in)), {}); }
+std::string readAll(const std::string& f) { saveJoin(); std::ifstream in(f, std::ios::binary); if (!in) return ""; return std::string((std::istreambuf_iterator<char>(in)), {}); }
 std::string islErr(const std::string& e) { return e == "signin" ? "سجّل دخولك في Premium Games أول" : e == "big" ? "الجزيرة كبيرة مرة، صغّرها" : e == "gone" ? "هذي الجزيرة انسحبت" : e == "nobridge" ? "افتح اللعبة من Premium Games عشان جزر اللاعبين" : "ما قدرت أوصل لجزر اللاعبين، تأكد من الإنترنت"; }
 // the world's settings from a save (before its chunks are made)
 bool readCfg(const std::string& file, WorldCfg& cfg) {
+  saveJoin();
   std::ifstream f(file, std::ios::binary); if (!f) return false; std::string line; std::getline(f, line); if (line.rfind("BLOCKI-CPP", 0) != 0) return false; int n = 0;
   while (std::getline(f, line) && n++ < 12) {
     if (line.rfind("seed ", 0) == 0) std::sscanf(line.c_str() + 5, "%d %d", &cfg.seed, &cfg.genv);
@@ -203,6 +210,7 @@ bool readCfg(const std::string& file, WorldCfg& cfg) {
   return true;
 }
 bool loadGame(Play& play, bool& havePos) {
+  saveJoin();
   havePos = false; std::ifstream f(savePath, std::ios::binary); if (!f) return false; std::string all((std::istreambuf_iterator<char>(f)), {});
   std::istringstream is(all); std::string line, rest; std::getline(is, line); if (line.rfind("BLOCKI-CPP", 0) != 0) return false;
   while (std::getline(is, line)) {
@@ -312,7 +320,7 @@ int main(int argc, char** argv) {
   if (g_map) g_map->loadCountries(dataDir + "/countries.bin");
   if (g_map) g_map->setAlias([](uint64_t id) -> uint64_t { return g_vulkan ? (uint64_t)pge::vkr::uiTextureAlias((ImTextureID)id, true) : id; });
   glm::vec4 ripples[8] = {}; glm::dvec2 ripplesW[8] = {}; int ripN = 0; double rippleT = 0; bool wasInWater = false;
-  auto refreshWorlds = [&]() { menu.worlds = listWorlds(worldsDir); };
+  auto refreshWorlds = [&]() { saveJoin(); menu.worlds = listWorlds(worldsDir); };
   refreshWorlds();
   auto applySettings = [&]() { if (!g_vulkan) R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
     if (drive.empty() && full != set.fullscreen) SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); };
@@ -333,7 +341,7 @@ int main(int argc, char** argv) {
   bool islBack = false; std::function<void()> islRefresh; int storyBack = -1;
   // an island's own main menu over its world (0 ZOMBIE ROUND · 1 مدينتي · 2 a player's island), before you play it
   struct Home { bool on = false; int kind = 0; HomeSpec spec; } home; bool cityWorld = false;
-  auto leaveWorld = [&]() { const bool toIsl = islBack || !menu.islEditing.empty(); islBack = false; const int toPart = storyBack; storyBack = -1; home.on = false; cityWorld = false; menu.islEditing.clear(); netClose(); menu.inIsland = false; if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(); g_map->stop(); g_map->closeMap(); } g_life.reset(); play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
+  auto leaveWorld = [&]() { const bool toIsl = islBack || !menu.islEditing.empty(); islBack = false; const int toPart = storyBack; storyBack = -1; home.on = false; cityWorld = false; menu.islEditing.clear(); netClose(); menu.inIsland = false; if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(true); g_map->stop(); g_map->closeMap(); } g_life.reset(); play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
     if (!menuW) { menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); } W = menuW.get(); menu.inGame = false; menu.go(Menu::MAIN); refreshWorlds(); if (toIsl) { if (islRefresh) islRefresh(); menu.go(Menu::ISL); } else if (toPart >= 0) { menu.stPart = toPart; menu.go(Menu::STP); } };
   bool running = true;
   MenuHooks hooks;
@@ -445,11 +453,11 @@ int main(int argc, char** argv) {
     }
     curInfo = WorldInfo(); curInfo.name = n.name.empty() ? "عالم " + std::to_string(menu.worlds.size() + 1) : n.name; curInfo.mode = n.mode; curInfo.seed = c.seed; curInfo.genv = c.genv; curInfo.size = (int)c.wsz; curInfo.lb = n.large; curInfo.created = (int64_t)std::time(nullptr);
     startWorld(c, createFile.empty() ? worldsDir + slug() + ".sav" : createFile, false); createFile.clear(); };
-  hooks.rename = [&](const WorldInfo& w, const std::string& name) {   // the first lines change, the rest stays
+  hooks.rename = [&](const WorldInfo& w, const std::string& name) { saveJoin();   // the first lines change, the rest stays
     std::ifstream f(w.file, std::ios::binary); std::string all((std::istreambuf_iterator<char>(f)), {}); f.close(); std::istringstream is(all); std::string line, out; bool done = false;
     std::getline(is, line); out = line + "\n"; while (std::getline(is, line)) { if (!done && line.rfind("name ", 0) == 0) { out += "name " + name + "\n"; done = true; } else out += line + "\n"; }
     if (!done) out.insert(out.find('\n') + 1, "name " + name + "\n"); std::ofstream o(w.file, std::ios::binary); o << out; o.close(); refreshWorlds(); };
-  hooks.remove = [&](const WorldInfo& w) { std::error_code ec; std::filesystem::remove(w.file, ec); refreshWorlds(); };
+  hooks.remove = [&](const WorldInfo& w) { saveJoin(); std::error_code ec; std::filesystem::remove(w.file, ec); refreshWorlds(); };
   // the performance test (F8 in the menus, or the RPG settings' button): flies a fixed path in a test world with each RPG setting
   struct Bench { bool on = false; int phase = -1; double t = 0; std::vector<double> ft; double gpu = 0; int gpuN = 0; std::vector<std::string> lines; Settings keep; } bench;
   std::string benchResult;
@@ -646,6 +654,10 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "isl")) { char o2[16] = {0}, id2[64] = {0}; std::sscanf(arg.c_str(), "%15s %63s", o2, id2); if (!std::strcmp(o2, "new")) { menu.islNewName = "جزيرة الاختبار"; menu.islNewDesc = "وصف"; } std::string idS = id2; if (idS == "first" && !menu.islMine.empty()) idS = menu.islMine[0].id; hooks.isl(o2, idS); logf("isl %s %s: %s · mine %d net %d", o2, idS.c_str(), menu.islStatus.c_str(), (int)menu.islMine.size(), (int)menu.islNet.size()); continue; }
         if (!std::strcmp(op, "netjoin")) { menu.netName = "Joiner"; hooks.netJoin(arg); continue; }
         if (!play) continue;
+        if (!std::strcmp(op, "placetest")) {   // tests: build 40 blocks in a row here (the 16-bit id limit used to stop it)
+          int ok = 0, big = 0; for (int i = 0; i < 40; i++) { const int x = (int)std::floor(P.x / C) + i * 5 - 100, z = (int)std::floor(P.z / C); const int t = gameW->topSolid(x - ((x % 5) + 5) % 5, z - ((z % 5) + 5) % 5);
+            if (const Chunk* c = gameW->chunkAt(x, z)) big = std::max(big, (int)c->b.size()); if (t >= 0 && t + 5 <= HC && gameW->place(x - ((x % 5) + 5) % 5, t, z - ((z % 5) + 5) % 5, 5, 7)) ok++; else logf("placetest miss: t %d at %d %d", t, x, z); }
+          logf("placetest: %d/40 placed · biggest chunk list %d", ok, big); continue; }
         if (!std::strcmp(op, "nethost")) { hooks.netHost(); continue; }
         if (!std::strcmp(op, "netsay")) { chatSend(arg); continue; }
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
@@ -714,6 +726,13 @@ int main(int argc, char** argv) {
       }
     }
     Uint64 now = SDL_GetPerformanceCounter(); double dt = (now - last) / (double)SDL_GetPerformanceFrequency(); last = now; const double realDt = dt;
+    { static const bool prof = std::getenv("BLOCKI_PROF") != nullptr; static double acc = 0, worst = 0; static int n = 0;   // tests: frame times and memory over a long session
+      if (prof) { acc += realDt; worst = std::max(worst, realDt); if (++n == 120) { long rss = 0;
+#ifndef _WIN32
+          if (FILE* f = std::fopen("/proc/self/statm", "r")) { long a2 = 0; if (std::fscanf(f, "%ld %ld", &a2, &rss) != 2) rss = 0; std::fclose(f); rss = rss * 4 / 1024; }
+#endif
+          size_t ne = 0; if (gameW) for (auto& [k, v] : gameW->edits()) ne += v.size();
+          logf("prof: upd %.1f far %.1f · avg %.1f ms worst %.1f ms · rss %ld MB · chunks %d · edits %zu · mobs %d", g_updMs, g_farMs, acc / n * 1000, worst * 1000, rss, gameW ? (int)gameW->loadedCount() : 0, ne, g_life ? (int)g_life->mobs.size() : 0); acc = worst = 0; n = 0; g_updMs = g_farMs = 0; } } }
     { int a, b; if (g_vulkan) SDL_Vulkan_GetDrawableSize(AW.win, &a, &b); else SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
     if (!drive.empty()) dt = 1.0 / 60; dt = std::min(dt, 0.05); menuT += (float)dt;
     Chunks* CW = gameW ? gameW.get() : menuW.get();
@@ -729,7 +748,7 @@ int main(int argc, char** argv) {
       if (gys < -1e8 || std::fabs(gy - gys) > 60) gys = gy; gys += (gy - gys) * std::min(1.0, dt * 4); g_map->camera3D(gys, ex, ey, ez, tx, ty, tz); m3eye = {ex, ey, ez}; m3tgt = {tx, ty, tz}; g_map->setReady3D(gameW->ready(m3tgt)); }
     const glm::dvec3 focusW = map3d ? m3tgt : (g_life && g_life->cityOn) ? glm::dvec3(g_life->camTX, P.y, g_life->camTZ) : glm::dvec3(P.x, P.y, P.z);   // مدينتي: the ground loads where the camera looks
     if (gameW) {
-      gameW->update(focusW, detailR);
+      { const Uint64 u0 = SDL_GetPerformanceCounter(); gameW->update(focusW, detailR); g_updMs = std::max(g_updMs, (SDL_GetPerformanceCounter() - u0) * 1000.0 / SDL_GetPerformanceFrequency()); }
       if (!spawned) { if (havePos) { if (gameW->ready(glm::dvec3(P.x, 0, P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
         else { const double sx = cfg.hasRs ? cfg.rsx : cfg.spx + 0.1, sz = cfg.hasRs ? cfg.rsz : cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
@@ -773,7 +792,7 @@ int main(int argc, char** argv) {
           if (g_life->respawnAsked) { placeSpawn(cfg); g_life->respawned(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
       }
     } else if (menuW) menuW->update(glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR);
-    if (farW && CW) farW->update(gameW ? focusW : glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR, set.viewR, *CW);
+    if (farW && CW) { const Uint64 u0 = SDL_GetPerformanceCounter(); farW->update(gameW ? focusW : glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR, set.viewR, *CW); g_farMs = std::max(g_farMs, (SDL_GetPerformanceCounter() - u0) * 1000.0 / SDL_GetPerformanceFrequency()); }
     // the frame
     int dw, dh; SDL_GL_GetDrawableSize(AW.win, &dw, &dh);
     pge::Frame F; pge::Camera Cm; glm::vec3 eye, fwd; glm::dvec3 eyeW;   // eyeW: the eye in world metres (double); eye: relative to the render anchor
@@ -899,7 +918,7 @@ int main(int argc, char** argv) {
           else if (b == 0) { home.on = false; if (home.kind == 0 && g_life) g_life->zrPending = true; if (home.kind == 1 && g_life) g_life->cityStart(glm::dvec3(P.x, P.y, P.z));
             locked = drive.empty() && home.kind != 1; SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (b == 1 && home.kind == 1) {   // مدينة جديدة: the old city goes, a new one starts
-            std::string f; for (auto& w : menu.worlds) if (w.name == "مدينتي") f = w.file; leaveWorld(); if (!f.empty()) { std::error_code ec; std::filesystem::remove(f, ec); std::filesystem::remove(f + ".lod", ec); } refreshWorlds(); hooks.island(1); } }
+            std::string f; for (auto& w : menu.worlds) if (w.name == "مدينتي") f = w.file; leaveWorld(); saveJoin(); if (!f.empty()) { std::error_code ec; std::filesystem::remove(f, ec); std::filesystem::remove(f + ".lod", ec); } refreshWorlds(); hooks.island(1); } }
         if (pauseOpen && !play->station) menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
       }
       else { menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
@@ -931,6 +950,6 @@ int main(int argc, char** argv) {
     const Uint32 t0 = SDL_GetTicks(); while (SDL_GetTicks() - t0 < 650) { SDL_PumpEvents(); SDL_Delay(15); } }
   farW.reset(); play.reset(); gameW.reset(); menuW.reset();
   if (g_vulkan) pge::vkr::closeWindow(AW.win); else { rpg.shutdown(); R.shutdown(); pge::closeWindow(AW); }
-  g_life.reset(); trophiesSave(); g_net.stop();   // before the statics go (the trophies' file name is one of them)
+  if (g_map) g_map->saveExplored(true); saveJoin(); g_life.reset(); trophiesSave(); g_net.stop();   // before the statics go (the trophies' file name is one of them)
   return 0;
 }
