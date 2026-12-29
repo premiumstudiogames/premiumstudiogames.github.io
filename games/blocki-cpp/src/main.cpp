@@ -733,6 +733,7 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "tap") || !std::strcmp(w2, "hit")) { const Play::Aim A = aimNow(); const LifeIO lio = lifeIO(); const double aimD = A.ok ? glm::length(glm::dvec3(A.p.x * C, A.p.y * C, A.p.z * C) - lio.eye) : 6;
             if (w2[0] == 't') { g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->rightDown(lio, A.ok, aimD); } else g_life->leftDown(lio);
             logf("%s: aim %d · tracks %d · trains %d · %s", w2, (int)A.ok, (int)g_life->tracks.size(), (int)g_life->trains.size(), play->toast.c_str()); }
+          else if (!std::strcmp(w2, "ars")) { std::string hp; for (auto& m : g_life->mobs) hp += std::to_string((int)m.hp) + (m.burn > 0 ? "b " : m.stun > 0 ? "s " : " "); logf("ars: projs %d fires %d bees %d parts %d · mobs %s · toast %s", (int)g_life->projs_.size(), (int)g_life->fires_.size(), (int)g_life->bees_.size(), (int)g_life->parts_.size(), hp.c_str(), play->toast.c_str()); }
           else if (!std::strcmp(w2, "smith")) { g_life->smOpen = v > 0; }
           else if (!std::strcmp(w2, "fit")) { if (const blocki::WeaponDef* wd = g_life->weapon()) { auto& g = g_life->gunOf(wd); g.att[(int)v] = (int)v2; logf("fit: cap %d · zoom %.1f", g_life->gunCap(wd, g), g_life->gstat(wd, g).zoom); } }
           else if (!std::strcmp(w2, "trsp")) { if (!g_life->trains.empty()) g_life->trains[0].sp = v; }
@@ -806,7 +807,7 @@ int main(int argc, char** argv) {
           size_t ne = 0; if (gameW) for (auto& [k, v] : gameW->edits()) ne += v.size();
           logf("prof: upd %.1f far %.1f · avg %.1f ms worst %.1f ms · rss %ld MB · chunks %d · edits %zu · mobs %d", g_updMs, g_farMs, acc / n * 1000, worst * 1000, rss, gameW ? (int)gameW->loadedCount() : 0, ne, g_life ? (int)g_life->mobs.size() : 0); acc = worst = 0; n = 0; g_updMs = g_farMs = 0; } } }
     { int a, b; if (g_vulkan) SDL_Vulkan_GetDrawableSize(AW.win, &a, &b); else SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
-    if (!drive.empty()) dt = 1.0 / 60; dt = std::min(dt, 0.05); menuT += (float)dt;
+    if (!drive.empty()) { static const double ddt = std::getenv("BLOCKI_DT") ? std::atof(std::getenv("BLOCKI_DT")) : 1.0 / 60; dt = ddt; } dt = std::min(dt, 0.05); menuT += (float)dt;
     Chunks* CW = gameW ? gameW.get() : menuW.get();
     // the view: chunks block by block up to 16 (the menu: 6), the far land past them to the chosen distance (up to 100 chunks)
     static const int detailCap = std::getenv("BLOCKI_DETAIL") ? std::atoi(std::getenv("BLOCKI_DETAIL")) : 12;   // tests: fewer block chunks

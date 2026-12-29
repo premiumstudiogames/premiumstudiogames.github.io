@@ -74,6 +74,7 @@ struct Mob {
   int zl = 1; float zdm = 1, zsp = 1, zinf = 5;   // a zombie's level (1-5: stronger, faster, its bite infects more) · turned: your old character
   int turned = -1; int litT = 0; bool lit = false;
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
+  float burn = 0, stun = 0;     // on fire (seconds left) · dazed by a flashbang
 };
 
 class Life {
@@ -204,6 +205,7 @@ class Life {
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;  // main.cpp: an item's picture
   bool gunWheel(int dy);                                       // the scope's magnification (mouse wheel while aiming)
   void drawSmith(ImDrawList* dl, const ImVec2& S, float K);
+  bool smithFits(int cls, int slot) const;
   bool lvOpen = false;                                         // the level and first-aid screen (L)
   void lvXp(float n); float lvMul(int k) const;
   float speedMul() const { return 1 + .03f * lvMul(2); } float mineMul() const { return 1 + .08f * lvMul(5); }
@@ -236,7 +238,26 @@ class Life {
   std::vector<Tracer> tracers_;
   struct Impact { glm::dvec3 p; float t; bool blood; };
   std::vector<Impact> impacts_;
-  struct Rocket { glm::dvec3 p, v; int ex; float t; bool enemy; float grav; };
+  struct Rocket { glm::dvec3 p, v; int ex; float t; bool enemy; float grav; int tgt = -1; };
+  // the arsenal (arsenal.inc): things in flight, fire on the ground, bee swarms, sparks and flames, paint and snow stains
+  struct Proj { char kind = 'a'; const WeaponDef* wd = nullptr; glm::dvec3 p{0}, v{0}, dir{0, 0, -1}; int ammo = 0; float pow = 1, v0 = 1, t = 0, stuck = 0, fuse = 0; int ex = -1; bool rest = false, reIgn = false; uint32_t col = 0; };
+  struct FireZ { glm::dvec3 p; float r, t, life; bool small = false; };
+  struct Bees { glm::dvec3 p; float t, life; };
+  struct Part { glm::dvec3 p, v; float t, life; uint32_t col; float size, grow, drag; bool glow; float g = 0; };
+  struct Stain { glm::dvec3 p; float t, life; uint32_t col; float size; };
+ public:
+  std::vector<Proj> projs_; std::vector<FireZ> fires_; std::vector<Bees> bees_; std::vector<Part> parts_; std::vector<Stain> stains_;
+
+ private:
+  float swingT_ = 0, swing0_ = 1, throwT_ = 0, draw_ = 0, spin_ = 0, lockT_ = 0, flashW_ = 0, flameSnd_ = 0; bool swingHit_ = false, throwSoft_ = false; const WeaponDef* throwW_ = nullptr; int lockOn_ = -1;
+  void fireZone(const glm::dvec3& p, float r, float life);
+  void launch(char kind, const WeaponDef* wd, const glm::dvec3& o, const glm::dvec3& v, int ammo, float pow);
+  void detonate(Proj& q, const glm::dvec3& p);
+  void meleeLand(const WeaponDef* wd);
+  bool fireSpecial(const LifeIO& io, const WeaponDef* wd, GunState& g);
+  void arsenalTick(double dt, LifeIO& io);
+  void arsenalDraw(CpuPart& cp);
+  void arsenalHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   std::vector<Rocket> rockets_;
   struct Boom { glm::dvec3 p; float t, life, scale; };
   std::vector<Boom> booms_;

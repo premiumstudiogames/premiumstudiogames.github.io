@@ -20,7 +20,7 @@ static const AttDef ATTS[14] = {
 static const char* SLOT_N[5] = {"المنظار", "الفوهة", "تحت السبطانة", "الجانب", "المخزن"};
 // what each kind of weapon takes (bits over ATTS), by class: pistol, magnum, smg, rifle, dmr, sniper, shotgun, lmg, launcher
 #define AB(i) (1 << (i))
-static const int ATT_FIT[9][5] = {
+static const int ATT_FIT[14][5] = {
   {AB(0), AB(4) | AB(5), 0, AB(10) | AB(11), AB(12)},
   {AB(0), 0, 0, AB(10) | AB(11), 0},
   {AB(0) | AB(1) | AB(2), AB(4) | AB(5) | AB(6), AB(7) | AB(8), AB(10) | AB(11), AB(12) | AB(13)},
@@ -29,15 +29,17 @@ static const int ATT_FIT[9][5] = {
   {AB(0) | AB(2) | AB(3), AB(4) | AB(5), AB(9), 0, AB(12)},
   {AB(0) | AB(1), AB(5), AB(7) | AB(8), AB(10) | AB(11), 0},
   {AB(0) | AB(1) | AB(2) | AB(3), AB(4) | AB(5) | AB(6), AB(7) | AB(9), AB(10) | AB(11), 0},
-  {0, 0, 0, 0, 0}};
+  {0, 0, 0, 0, 0},
+  {AB(0) | AB(1), 0, 0, 0, 0}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};   // bow, flame, toy, melee, thrown
 #undef AB
+bool Life::smithFits(int cls, int slot) const { return ATT_FIT[std::clamp(cls, 0, 13)][std::clamp(slot, 0, 4)] != 0; }
 static int attIndexOf(int m) { for (int i = 0; i < 14; i++) if (ATTS[i].m == m) return i; return -1; }
 static const ImU32 RC_COL[3] = {IM_COL32(232, 52, 42, 255), IM_COL32(56, 224, 90, 255), IM_COL32(17, 17, 17, 255)};
 static const char* RC_N[3] = {"أحمر", "أخضر", "أسود"};
 
 Life::GunState& Life::gunOf(const WeaponDef* wd) {
   GunState& g = guns_[wd->m];
-  if (!g.init) { g.init = true; const int cls = std::clamp(wd->cls, 0, 8);   // from the factory: snipers come with their scope
+  if (!g.init) { g.init = true; const int cls = std::clamp(wd->cls, 0, 13);   // from the factory: snipers come with their scope
     if (wd->scope && (ATT_FIT[cls][0] & (1 << 3))) { g.att[0] = 3; g.zoom = cls == 5 ? 8 : 6; } }
   return g;
 }
@@ -62,7 +64,7 @@ void Life::drawSmith(ImDrawList* dl, const ImVec2& S, float K) {
   K = std::min(K, S.y / 760.f); ImFont* bf = bodyFont(); ImGuiIO& io = ImGui::GetIO(); const bool click = ImGui::IsMouseClicked(0); const ImVec2 mp = io.MousePos;
   auto in = [&](ImVec2 a, ImVec2 b) { return mp.x >= a.x && mp.x < b.x && mp.y >= a.y && mp.y < b.y; };
   auto text = [&](const std::string& s0, float sz, ImVec2 a, ImU32 col, float al = 0) { const std::string s = pge::visualText(s0); const ImVec2 ts = bf->CalcTextSizeA(sz, FLT_MAX, 0, s.c_str()); a.x -= ts.x * al; dl->AddText(bf, sz, a, col, s.c_str()); return ts.x; };
-  GunState& g = gunOf(wd); const int cls = std::clamp(wd->cls, 0, 8); const bool sv = P.mode == Mode::Survival;
+  GunState& g = gunOf(wd); const int cls = std::clamp(wd->cls, 0, 13); const bool sv = P.mode == Mode::Survival;
   const float W = 860 * K, x0 = S.x / 2 - W / 2, x1 = x0 + W; float y = S.y / 2 - 360 * K;
   dl->AddRectFilled({0, 0}, S, IM_COL32(0, 0, 0, 150)); dl->AddRectFilled({x0, y}, {x1, y + 720 * K}, IM_COL32(18, 20, 24, 244), 10 * K);
   text(wd->name, 24 * K, {x1 - 22 * K, y + 14 * K}, IM_COL32(255, 207, 74, 255), 1); text(std::string(wd->clsName) + " · تخصيص السلاح", 14 * K, {x1 - 22 * K, y + 46 * K}, IM_COL32(190, 190, 190, 255), 1);
