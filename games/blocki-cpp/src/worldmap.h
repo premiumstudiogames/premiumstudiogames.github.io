@@ -3,6 +3,7 @@
 // the rest of the world comes straight from the generator, so the whole world is on the map from the start
 // (option: only the places you have been).
 #pragma once
+#include <memory>
 #include "chunks.h"
 #include "world.h"
 #include <imgui.h>
@@ -31,13 +32,13 @@ class WorldMap {
   using UpdTex = std::function<void(uint64_t, const uint8_t*, int, int)>;
   struct Me { double x = 0, y = 0, z = 0, yaw = 0; bool creative = false; };
   WorldMap(MakeTex mk, UpdTex up, std::vector<std::array<float, 3>> tileCol) : mk_(std::move(mk)), up_(std::move(up)), tileCol_(std::move(tileCol)) {}
-  ~WorldMap() { stop(); }
+  ~WorldMap() { stop(); if (saveTh_.joinable()) saveTh_.join(); }
 
   void start(const WorldCfg& cfg, const std::string& savePath);   // a world starts: the whole world's map starts drawing at once
   void stop();
   void saveTo(std::string& o) const;            // waypoints, in the world's save
   bool loadLine(const std::string& line);
-  void saveExplored();                          // the explored pictures, next to the save (<save>.jm)
+  void saveExplored(bool wait = false);   // wait: leaving the world (it's all on disk when this returns)                          // the explored pictures, next to the save (<save>.jm)
   void tick(Chunks& W, float dt, bool all);     // draws newly loaded / changed chunks into the map
   void uploads();                               // pictures to the GPU (before the frame's drawing)
 
@@ -69,7 +70,10 @@ class WorldMap {
     uint64_t tex = 0; int texMode = -1, texVer = -1; int ver = 0; float shown = 0; uint64_t shownFrame = 0;   // ver: the explored data / mask changed
     uint64_t used = 0;
   };
-  struct Explored { std::vector<uint8_t> day, topo, mask; };
+  // an explored region: its pixels while in use, its PNG (what's on disk) always; far ones keep only the PNG (memory stays small)
+  struct Explored { std::vector<uint8_t> day, topo, mask; std::shared_ptr<const std::string> png; bool dirty = false, pend = false; uint64_t used = 0; };
+  Explored* expGet(int64_t k, bool create) const;     // decoded (from its PNG if needed)
+  std::thread saveTh_; std::mutex saveM_; std::vector<std::pair<int64_t, std::shared_ptr<const std::string>>> saved_;   // the map's file is written off the main thread
   static uint64_t tkey(int L, int64_t tx, int64_t tz) { return ((uint64_t)L << 58) | ((uint64_t)(tx & 0x1fffffff) << 29) | (uint64_t)(tz & 0x1fffffff); }
   static int64_t rkey(int64_t rx, int64_t rz) { return (rx << 32) ^ (rz & 0xffffffffLL); }
 
@@ -87,7 +91,7 @@ class WorldMap {
   MakeTex mk_; UpdTex up_; std::vector<std::array<float, 3>> tileCol_;
   WorldCfg cfg_; std::string jmFile_; double wx_ = 1000, wz_ = 1000; int lmax_ = 0;
   std::unordered_map<uint64_t, Tile> tiles_; uint64_t frame_ = 0;
-  std::unordered_map<int64_t, Explored> exp_; std::unordered_map<int64_t, int> built_;   // explored regions; chunk -> version drawn
+  mutable std::unordered_map<int64_t, Explored> exp_; std::unordered_map<int64_t, int> built_;   // explored regions; chunk -> version drawn
   std::set<int64_t> seenR_; int seenVer_ = 0; bool expChanged_ = false;
   std::vector<std::thread> th_; std::mutex m_; std::condition_variable cv_; bool quit_ = false;
   std::vector<uint64_t> queue_;   // tiles to draw (the newest first)

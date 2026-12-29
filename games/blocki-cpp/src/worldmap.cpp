@@ -97,6 +97,7 @@ std::string WorldMap::bioAr(int b) {
 void WorldMap::start(const WorldCfg& cfg, const std::string& savePath) {
   stop();
   for (auto& [k, t] : tiles_) dropTile(t);   // the textures stay for the new world's tiles
+  if (saveTh_.joinable()) saveTh_.join(); { std::lock_guard<std::mutex> l(saveM_); saved_.clear(); }
   cfg_ = cfg; quit_ = false; open = false; tiles_.clear(); exp_.clear(); built_.clear(); seenR_.clear(); wps.clear(); follow_ = true; panel_ = 0; ctx_ = false; v3d_ = false; cmpC_ = -1; cmpTool_ = cmpHeld_ = false; countriesPlaced_ = false;
   if (cfg.earthN == 2) { wx_ = eqe::width(); wz_ = eqe::height(); } else if (cfg.earthN) { wx_ = cfg.wsz; wz_ = EARTH_H * EM_Y; } else { wx_ = cfg.wsz; wz_ = cfg.wsz; }
   lmax_ = 0; while ((double)(TS << lmax_) * 4 < std::max(wx_, wz_) && lmax_ < 28) lmax_++;
@@ -105,10 +106,7 @@ void WorldMap::start(const WorldCfg& cfg, const std::string& savePath) {
   if (!jmFile_.empty()) { std::ifstream f(jmFile_, std::ios::binary); std::string head;
     if (f && std::getline(f, head) && head == "BJM2") { std::string line;
       while (std::getline(f, line)) { long long rx, rz; size_t n; if (std::sscanf(line.c_str(), "%lld %lld %zu", &rx, &rz, &n) != 3) break; std::string png(n, '\0'); f.read(&png[0], (std::streamsize)n); if (!f) break;
-        int w = 0, h = 0, ch = 0; unsigned char* px = stbi_load_from_memory((const unsigned char*)png.data(), (int)n, &w, &h, &ch, 4); if (!px) continue;
-        if (w == TS && h == TS * 2) { Explored& e = exp_[rkey(rx, rz)]; e.day.assign(px, px + TS * TS * 4); e.topo.assign(px + TS * TS * 4, px + TS * TS * 8); e.mask.assign(TS * TS, 0);
-          for (int i = 0; i < TS * TS; i++) { e.mask[i] = e.day[i * 4 + 3] > 127; e.day[i * 4 + 3] = 255; e.topo[i * 4 + 3] = 255; } seenR_.insert(rkey(rx, rz)); }
-        stbi_image_free(px); } } }
+        Explored& e = exp_[rkey(rx, rz)]; e.png = std::make_shared<const std::string>(std::move(png)); seenR_.insert(rkey(rx, rz)); } } }   // decoded when the map needs it
   const int nT = std::max(1, (int)std::thread::hardware_concurrency() / 2);
   for (int i = 0; i < nT; i++) th_.emplace_back([this, i] { worker(i); });
   // the whole world at once
@@ -128,16 +126,37 @@ bool WorldMap::loadLine(const std::string& line) {
   Waypoint w; unsigned col = 0; int on = 1, n = 0; if (std::sscanf(line.c_str() + 3, "%lf %lf %lf %u %d %n", &w.x, &w.z, &w.y, &col, &on, &n) >= 5) { w.col = col; w.on = on != 0; w.name = line.substr(3 + n); wps.push_back(w); }
   return true;
 }
-void WorldMap::saveExplored() {
-  if (jmFile_.empty() || !expChanged_) return; expChanged_ = false;
-  std::string out = "BJM2\n"; std::vector<uint8_t> img((size_t)TS * TS * 8);
-  for (auto& [k, e] : exp_) {
-    std::memcpy(img.data(), e.day.data(), (size_t)TS * TS * 4); std::memcpy(img.data() + TS * TS * 4, e.topo.data(), (size_t)TS * TS * 4);
-    for (int i = 0; i < TS * TS; i++) img[i * 4 + 3] = e.mask[i] ? 255 : 0;
-    int len = 0; unsigned char* png = stbi_write_png_to_mem(img.data(), TS * 4, TS, TS * 2, 4, &len); if (!png) continue;
-    char h[80]; std::snprintf(h, sizeof h, "%lld %lld %d\n", (long long)(k >> 32), (long long)(int32_t)(k & 0xffffffff), len); out += h; out.append((const char*)png, (size_t)len); STBIW_FREE(png);
-  }
-  const std::string tmp = jmFile_ + ".tmp"; { std::ofstream f(tmp, std::ios::binary); f << out; } std::remove(jmFile_.c_str()); std::rename(tmp.c_str(), jmFile_.c_str());
+WorldMap::Explored* WorldMap::expGet(int64_t k, bool create) const {
+  auto it = exp_.find(k); if (it == exp_.end()) { if (!create) return nullptr; it = exp_.emplace(k, Explored()).first; }
+  Explored& e = it->second; e.used = frame_;
+  if (e.day.empty()) { e.day.assign((size_t)TS * TS * 4, 0); e.topo.assign((size_t)TS * TS * 4, 0); e.mask.assign((size_t)TS * TS, 0);
+    if (e.png) { int w = 0, h = 0, ch = 0; unsigned char* px = stbi_load_from_memory((const unsigned char*)e.png->data(), (int)e.png->size(), &w, &h, &ch, 4);
+      if (px && w == TS && h == TS * 2) { std::memcpy(e.day.data(), px, (size_t)TS * TS * 4); std::memcpy(e.topo.data(), px + TS * TS * 4, (size_t)TS * TS * 4);
+        for (int i = 0; i < TS * TS; i++) { e.mask[i] = e.day[i * 4 + 3] > 127; e.day[i * 4 + 3] = 255; e.topo[i * 4 + 3] = 255; } }
+      if (px) stbi_image_free(px); } }
+  return &e; }
+// the explored map on disk: only the regions that changed are made into PNG again, and that and the writing happen off the
+// main thread (it used to re-encode every region every minute on the main thread: the longer you played, the longer the freeze)
+void WorldMap::saveExplored(bool wait) {
+  { std::lock_guard<std::mutex> l(saveM_); for (auto& [k, p] : saved_) { auto it = exp_.find(k); if (it != exp_.end()) { it->second.png = p; it->second.pend = false; } } saved_.clear(); }
+  if (jmFile_.empty() || !expChanged_) { if (wait && saveTh_.joinable()) saveTh_.join(); return; }
+  if (saveTh_.joinable()) { if (!wait) return; saveTh_.join(); { std::lock_guard<std::mutex> l(saveM_); for (auto& [k, p] : saved_) { auto it = exp_.find(k); if (it != exp_.end()) { it->second.png = p; it->second.pend = false; } } saved_.clear(); } }
+  expChanged_ = false;
+  struct Job { int64_t k; std::vector<uint8_t> img; std::shared_ptr<const std::string> png; };
+  auto jobs = std::make_shared<std::vector<Job>>(); jobs->reserve(exp_.size());
+  for (auto& [k, e] : exp_) { Job j; j.k = k;
+    if (e.dirty && !e.day.empty()) { j.img.resize((size_t)TS * TS * 8); std::memcpy(j.img.data(), e.day.data(), (size_t)TS * TS * 4); std::memcpy(j.img.data() + TS * TS * 4, e.topo.data(), (size_t)TS * TS * 4);
+      for (int i = 0; i < TS * TS; i++) j.img[i * 4 + 3] = e.mask[i] ? 255 : 0; e.dirty = false; e.pend = true; }
+    else if (e.png) j.png = e.png; else continue;
+    jobs->push_back(std::move(j)); }
+  const std::string file = jmFile_;
+  auto work = [this, jobs, file]() {
+    std::string out = "BJM2\n"; std::vector<std::pair<int64_t, std::shared_ptr<const std::string>>> made;
+    for (auto& j : *jobs) { if (!j.png) { int len = 0; unsigned char* png = stbi_write_png_to_mem(j.img.data(), TS * 4, TS, TS * 2, 4, &len); if (!png) continue; j.png = std::make_shared<const std::string>((const char*)png, (size_t)len); STBIW_FREE(png); made.push_back({j.k, j.png}); }
+      char h[80]; std::snprintf(h, sizeof h, "%lld %lld %d\n", (long long)(j.k >> 32), (long long)(int32_t)(j.k & 0xffffffff), (int)j.png->size()); out += h; out += *j.png; }
+    const std::string tmp = file + ".tmp"; { std::ofstream f(tmp, std::ios::binary); f << out; } std::remove(file.c_str()); std::rename(tmp.c_str(), file.c_str());
+    std::lock_guard<std::mutex> l(saveM_); for (auto& m : made) saved_.push_back(m); };
+  if (wait) work(); else saveTh_ = std::thread(work);
 }
 Waypoint& WorldMap::addWaypoint(double x, double z, double y, const std::string& name) {
   Waypoint w; w.x = std::floor(x) + .5; w.z = std::floor(z) + .5; w.y = y; w.col = WPCOL[wps.size() % 8]; w.name = name.empty() ? "نقطة " + std::to_string(wps.size() + 1) : name; wps.push_back(w); return wps.back();
@@ -237,7 +256,7 @@ void WorldMap::buildChunk(Chunks& W, const Chunk& c) {
     if (y != NONE && y < WLc - 1 && !c.w.empty()) for (int yy = WLc - 1; yy > std::max(y, -1); yy--) if (c.w[(X * 5 + 2) + CS * ((Z * 5 + 2) + CS * yy)]) { ws[i] = yy; break; }
   }
   const int64_t rx = (int64_t)std::floor(c.cx / 16.0), rz = (int64_t)std::floor(c.cz / 16.0); const int64_t rk = rkey(rx, rz);
-  Explored& e = exp_[rk]; if (e.day.empty()) { e.day.assign((size_t)TS * TS * 4, 0); e.topo.assign((size_t)TS * TS * 4, 0); e.mask.assign((size_t)TS * TS, 0); }
+  Explored& e = *expGet(rk, true); e.dirty = true;
   const int px0 = (int)(c.cx - rx * 16) * 16, pz0 = (int)(c.cz - rz * 16) * 16; World& w = W.world();
   for (int Z = 0; Z < N; Z++) for (int X = 0; X < N; X++) {
     const int i = X + N * Z, y = hs[i], m = ms[i], wv = ws[i]; const size_t o = (size_t)(pz0 + Z) * TS + (px0 + X);
@@ -275,6 +294,8 @@ void WorldMap::uploads() {
     queue_.erase(std::remove_if(queue_.begin(), queue_.end(), [&](uint64_t k) { auto it = tiles_.find(k); if (it == tiles_.end()) return true;
       if (it->second.level != lmax_ && frame_ - it->second.used > 90) { it->second.asked = false; return true; } return false; }), queue_.end()); }
   for (auto& d : got) { auto it = tiles_.find(d.k); if (it == tiles_.end()) continue; Tile& t = it->second; t.day = std::move(d.day); t.topo = std::move(d.topo); t.ready = true; t.asked = false; t.ver++; }
+  // explored regions nobody looked at for a while keep only their PNG
+  if (frame_ % 600 == 0) for (auto& [k, e] : exp_) if (!e.day.empty() && !e.dirty && !e.pend && e.png && frame_ - e.used > 3600) { std::vector<uint8_t>().swap(e.day); std::vector<uint8_t>().swap(e.topo); std::vector<uint8_t>().swap(e.mask); }
   // memory stays bounded: old tiles nobody looks at go (their texture is kept for others)
   if (tiles_.size() > 700) { std::vector<uint64_t> drop; for (auto& [k, t] : tiles_) if (t.level != lmax_ && frame_ - t.used > 600 && !t.asked) drop.push_back(k);
     std::sort(drop.begin(), drop.end(), [&](uint64_t a, uint64_t b) { return tiles_[a].used < tiles_[b].used; });
@@ -290,7 +311,7 @@ void WorldMap::compose(const Tile& t, int mode, std::vector<uint8_t>& out) const
   const std::vector<uint8_t>* g = t.ready ? (topo ? &t.topo : &t.day) : nullptr;
   auto dark = [&](size_t i) { out[i * 4] = 26; out[i * 4 + 1] = 28; out[i * 4 + 2] = 34; out[i * 4 + 3] = 255; };
   if (t.level == 0) {
-    auto it = exp_.find(rkey(t.tx, t.tz)); const Explored* e = it != exp_.end() ? &it->second : nullptr;
+    const Explored* e = expGet(rkey(t.tx, t.tz), false);
     for (size_t i = 0; i < (size_t)TS * TS; i++) {
       if (e && e->mask[i]) { const uint8_t* s = &(topo ? e->topo : e->day)[i * 4]; std::memcpy(&out[i * 4], s, 4); }
       else if (all_ && g) std::memcpy(&out[i * 4], &(*g)[i * 4], 4); else dark(i);
