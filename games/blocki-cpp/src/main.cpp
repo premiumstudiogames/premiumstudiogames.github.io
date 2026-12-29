@@ -339,7 +339,7 @@ int main(int argc, char** argv) {
     g_life.reset(); play.reset(); gameW.reset(); cfg = withOres(c); savePath = file; spawned = false; havePos = false; P = Player(); if (g_map) g_map->start(cfg, file);
     gameW = std::make_unique<Chunks>(cfg); gameW->setAtlas(atlas, 30, cutout); W = gameW.get();
     gameW->onEdit = [](const Chunks::Edit& e) { if (g_net.role == Net::NONE || (g_net.role == Net::CLIENT && !g_netWorld)) return; char b[120]; std::snprintf(b, sizeof b, "e %d %d %d %d %d %d %d %d", e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); g_net.sendAll(b); };
-    play = std::make_unique<Play>(*gameW); g_life = std::make_unique<Life>(*gameW, *play); hotp = &play->inv.sel; g_life->iconFn = [&ui](ImDrawList* dl, int m, ImVec2 a, ImVec2 b) { ui.icon(dl, m, a, b); };
+    play = std::make_unique<Play>(*gameW); g_life = std::make_unique<Life>(*gameW, *play); hotp = &play->inv.sel; g_life->iconFn = [&ui](ImDrawList* dl, int m, ImVec2 a, ImVec2 b) { ui.icon(dl, m, a, b); }; { blocki::Life* lp = g_life.get(); play->guard = [lp](int x, int z) { return lp->sgProtected(x, z); }; }
     bool loaded = false; if (fromSave && !fresh) { loaded = loadGame(*play, havePos); WorldInfo wi; if (readWorldInfo(file, wi)) curInfo = wi; }
     if (!modeArg.empty()) play->mode = modeArg == "survival" ? Mode::Survival : Mode::Creative; else if (!loaded) play->mode = curInfo.mode == 'c' ? Mode::Creative : Mode::Survival;
     if (!loaded && play->mode == Mode::Creative) for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
@@ -738,6 +738,9 @@ int main(int argc, char** argv) {
             if (w2[0] == 't') { g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->rightDown(lio, A.ok, aimD); } else g_life->leftDown(lio);
             logf("%s: aim %d · tracks %d · trains %d · %s", w2, (int)A.ok, (int)g_life->tracks.size(), (int)g_life->trains.size(), play->toast.c_str()); }
           else if (!std::strcmp(w2, "ars")) { std::string hp; for (auto& m : g_life->mobs) hp += std::to_string((int)m.hp) + (m.burn > 0 ? "b " : m.stun > 0 ? "s " : " "); logf("ars: projs %d fires %d bees %d parts %d · mobs %s · toast %s", (int)g_life->projs_.size(), (int)g_life->fires_.size(), (int)g_life->bees_.size(), (int)g_life->parts_.size(), hp.c_str(), play->toast.c_str()); }
+          else if (!std::strcmp(w2, "dg") || !std::strcmp(w2, "dggo")) { auto L = g_life->dgSitesNear(P.x, P.z, 1500); std::sort(L.begin(), L.end(), [&](const blocki::Life::DgSite& a, const blocki::Life::DgSite& b) { return std::hypot(a.x - P.x, a.z - P.z) < std::hypot(b.x - P.x, b.z - P.z); });
+            for (size_t i = 0; i < L.size() && i < 8; i++) logf("dg %d: %s at %.0f %.0f y %d · %.0f m · built %d", (int)i, L[i].key.c_str(), L[i].x, L[i].z, L[i].y, std::hypot(L[i].x - P.x, L[i].z - P.z), (int)g_life->dgBuilt_.count(L[i].key));
+            if (w2[2] == 'g') { size_t i = (size_t)v; if (v < 0) { for (size_t q = 0; q < L.size(); q++) if (L[q].sg) i = q; } if (i < L.size()) { P.x = L[i].x + v2; P.z = L[i].z + v2; P.y = L[i].y * C + 30; P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.fly = true; } } }
           else if (!std::strcmp(w2, "vill")) { const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; g_life->vSpawn(glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z), (int)v); }
           else if (!std::strcmp(w2, "vsay")) { g_life->vPlayer(arg.substr(5)); }
           else if (!std::strcmp(w2, "vtr")) { if (blocki::Mob* vm = g_life->vFind(g_life->vOpenNum_)) g_life->vTrade(*vm, (int)v); }

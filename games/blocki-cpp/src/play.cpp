@@ -247,6 +247,7 @@ void Play::breakNow(const Aim& a0, bool drops) {
 }
 void Play::pressBreak(const Aim& a) {
   if (!a.ok) return; swing = 0.25f;
+  if (guard && guard(a.x, a.z)) { say("منطقة البوابة النجمية محمية: ما تقدر تكسر أو تبني فيها"); return; }
   if (mode == Mode::Creative) { breakNow(a, false); return; }
   mining = true;
 }
@@ -255,6 +256,7 @@ void Play::releaseBreak() { mining = false; mineKey_ = -1; }
 // ---------------------------------------------------------------- placing (doPlace0 / placeSpot, the default "center" snap)
 bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& blocked) {
   if (!a.ok) return false; swing = 0.25f; const int m = inv.hot[inv.sel];
+  if (guard && guard(a.x + a.nx, a.z + a.nz)) { say("منطقة البوابة النجمية محمية: ما تقدر تكسر أو تبني فيها"); return false; }
   if (!m) { say("الخانة فارغة، اختر مادة من الحقيبة (E)"); return false; }
   if (mode == Mode::Survival && inv.hn[inv.sel] <= 0) return false;
   const bool model = hasModel(m);
@@ -288,6 +290,7 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
 void Play::tick(double dt, const Aim& a, const glm::dvec3& P) {
   const double now = SDL_GetTicks() / 1000.0; swing = std::max(0.f, swing - (float)dt); toastT = std::max(0.0, toastT - dt); me = P; dtLast_ = dt; jobTickAll(*this, dt);
   // holding the button (survival): the block breaks in the original's time, a lump falls off it every 0.3 s
+  if (mining && guard && a.ok && guard(a.x, a.z)) mining = false;
   if (mining && mode == Mode::Survival && a.ok) {
     const Block* b = W.blockAt(a.x, a.y, a.z); Block bb{}; bool coarse = false;
     if (b) bb = *b; else { const int cm = W.cGet(a.x, a.y, a.z); if (cm > 0) { bb = Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, cm, 0, 0, false}; coarse = true; } else bb.m = 0; }

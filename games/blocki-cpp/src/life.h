@@ -9,7 +9,9 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -75,7 +77,8 @@ struct Mob {
   int turned = -1; int litT = 0; bool lit = false;
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
   float burn = 0, stun = 0;     // on fire (seconds left) · dazed by a flashbang
-  int prof = -1, num = 0; float fr = 0, giftT = 0, lastHp = 0; bool follow = false;   // a villager: profession, its number, friendship (0-100), following you
+  int prof = -1, num = 0; float fr = 0, giftT = 0, lastHp = 0; bool follow = false;
+  std::string dg; bool dgBoss = false;   // a dungeon's guard (its site), its boss   // a villager: profession, its number, friendship (0-100), following you
 };
 
 class Life {
@@ -213,6 +216,13 @@ class Life {
   void vOpen(Mob& v); void vClose(); void vGift(Mob& v); void vTrade(Mob& v, int ti); std::string vReply(Mob& v, const std::string& raw); void vPlayer(const std::string& t);
   void vText(const char* utf8); void vKey(int k); bool villAI(Mob& v, double dt, const LifeIO& io, double& want, bool& walk, double& spd); void vHurt(Mob& v); void villTick(double dt, const LifeIO& io);
   void villDraw(CpuPart& cp, const Mob& m, const glm::mat4& M, float hurtK, float sw); void villHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
+  // dungeons and the Stargate (dungeons.inc)
+  struct DgSite { int t = 0; std::string key; double x = 0, z = 0; int y = 0; double rad = 0; bool sg = false; int ox = 0, oz = 0; };
+  struct DgCacheE { bool ok = false; DgSite s; };
+  struct DgJob { bool on = false; DgSite s; int phase = 0, i = 0; std::vector<glm::ivec4> order; std::vector<glm::ivec3> foot; };
+  std::unordered_map<int64_t, DgCacheE> dgCache_; DgJob dgJob_; std::set<std::string> dgBuilt_, dgDone_, dgSeen_, dgFull_, dgLit_; double dgT_ = 0;
+  bool dgWorldOk() const; bool sgSite(DgSite& s); bool dgSiteAt(int t, int rx, int rz, DgSite& s); std::vector<DgSite> dgSitesNear(double px, double pz, double R);
+  void dgBuildStep(double budgetMs); void dgTick(double dt, const LifeIO& io); void dgKilled(Mob& m); bool sgUse(int x, int y, int z); bool sgProtected(int x, int z); void sgDraw(CpuPart& cp, double t);
   bool smOpen = false;                                         // the gunsmith (K): fit and take off the weapon's parts
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;  // main.cpp: an item's picture
   bool gunWheel(int dy);                                       // the scope's magnification (mouse wheel while aiming)
