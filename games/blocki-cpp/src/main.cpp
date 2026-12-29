@@ -37,6 +37,7 @@
 #include "stb_image.h"
 #include "arabic.h"
 #include "net.h"
+#include "story_data.h"
 #include <mutex>
 #include <thread>
 #include <nlohmann/json.hpp>
@@ -172,15 +173,15 @@ std::string lookHex() { const CharLook& L = charLook(); char b[80]; std::snprint
 CharLook lookOf(const std::string& h) { CharLook L; unsigned v[6]; if (std::sscanf(h.c_str(), "%x,%x,%x,%x,%x,%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) { L.skin = v[0]; L.hair = v[1]; L.shirt = v[2]; L.pants = v[3]; L.shoes = v[4]; L.eyes = v[5]; } return L; }
 // جزر المبدعين: an island is a world file (its map, built in creative) and a small card beside it (name, description, how it's
 // played, published as, downloaded from). Playing one runs a fresh copy that isn't kept.
-struct IslMeta { std::string id, name, desc, author, pub, net; char mode = 's'; };
+struct IslMeta { std::string id, name, desc, author, pub, net, mtitle, msub; char mode = 's'; int mcol = 0, mpos = 0; };   // mtitle…mpos: the island's own main menu
 bool islRead(const std::string& dir, const std::string& id, IslMeta& m) {
   std::ifstream f(dir + id + ".txt", std::ios::binary); if (!f) return false; m = IslMeta(); m.id = id; std::string l;
   while (std::getline(f, l)) { if (!l.empty() && l.back() == '\r') l.pop_back(); const size_t sp = l.find(' '); const std::string k = l.substr(0, sp), v = sp == std::string::npos ? "" : l.substr(sp + 1);
-    if (k == "name") m.name = v; else if (k == "desc") m.desc = v; else if (k == "author") m.author = v; else if (k == "pub") m.pub = v; else if (k == "net") m.net = v; else if (k == "mode") m.mode = v == "c" ? 'c' : 's'; }
+    if (k == "name") m.name = v; else if (k == "desc") m.desc = v; else if (k == "author") m.author = v; else if (k == "pub") m.pub = v; else if (k == "net") m.net = v; else if (k == "mode") m.mode = v == "c" ? 'c' : 's'; else if (k == "mtitle") m.mtitle = v; else if (k == "msub") m.msub = v; else if (k == "mcol") m.mcol = std::atoi(v.c_str()) % 6; else if (k == "mpos") m.mpos = std::atoi(v.c_str()) % 3; }
   return true; }
 void islWrite(const std::string& dir, const IslMeta& m) {
   auto one = [](std::string v) { for (char& c : v) if (c == '\n' || c == '\r') c = ' '; return v; };
-  std::ofstream f(dir + m.id + ".txt", std::ios::binary); f << "name " << one(m.name) << "\ndesc " << one(m.desc) << "\nmode " << m.mode << "\n"; if (!m.author.empty()) f << "author " << one(m.author) << "\n"; if (!m.pub.empty()) f << "pub " << m.pub << "\n"; if (!m.net.empty()) f << "net " << m.net << "\n"; }
+  std::ofstream f(dir + m.id + ".txt", std::ios::binary); f << "name " << one(m.name) << "\ndesc " << one(m.desc) << "\nmode " << m.mode << "\n"; if (!m.author.empty()) f << "author " << one(m.author) << "\n"; if (!m.pub.empty()) f << "pub " << m.pub << "\n"; if (!m.net.empty()) f << "net " << m.net << "\n"; if (!m.mtitle.empty()) f << "mtitle " << one(m.mtitle) << "\n"; if (!m.msub.empty()) f << "msub " << one(m.msub) << "\n"; f << "mcol " << m.mcol << "\nmpos " << m.mpos << "\n"; }
 // what a player of the island gets: its ground, its start point, every block placed (not the maker's things, place, or time)
 std::string islPlayable(const std::string& sav, char mode) {
   std::istringstream is(sav); std::string l, o; bool first = true;
@@ -329,24 +330,33 @@ int main(int argc, char** argv) {
   auto netClose = [&]() {   // leaving a world: a host tells the others, a player lets go of the host
     if (g_net.role == Net::HOST) { g_net.sendAll("bye صاحب اللعبة قفلها"); std::vector<NetMsg> m; std::vector<NetEvent> ev; g_net.poll(m, ev); }
     g_net.stop(); g_netWorld = false; menu.netRole = 0; menu.netBusy = false; if (g_life) g_life->remotes.clear(); };
-  bool islBack = false; std::function<void()> islRefresh;
-  auto leaveWorld = [&]() { const bool toIsl = islBack || !menu.islEditing.empty(); islBack = false; menu.islEditing.clear(); netClose(); menu.inIsland = false; if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(); g_map->stop(); g_map->closeMap(); } g_life.reset(); play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
-    if (!menuW) { menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); } W = menuW.get(); menu.inGame = false; menu.go(Menu::MAIN); refreshWorlds(); if (toIsl) { if (islRefresh) islRefresh(); menu.islTab = 1; menu.go(Menu::ISL); } };
+  bool islBack = false; std::function<void()> islRefresh; int storyBack = -1;
+  // an island's own main menu over its world (0 ZOMBIE ROUND · 1 مدينتي · 2 a player's island), before you play it
+  struct Home { bool on = false; int kind = 0; HomeSpec spec; } home; bool cityWorld = false;
+  auto leaveWorld = [&]() { const bool toIsl = islBack || !menu.islEditing.empty(); islBack = false; const int toPart = storyBack; storyBack = -1; home.on = false; cityWorld = false; menu.islEditing.clear(); netClose(); menu.inIsland = false; if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(); g_map->stop(); g_map->closeMap(); } g_life.reset(); play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
+    if (!menuW) { menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); } W = menuW.get(); menu.inGame = false; menu.go(Menu::MAIN); refreshWorlds(); if (toIsl) { if (islRefresh) islRefresh(); menu.go(Menu::ISL); } else if (toPart >= 0) { menu.stPart = toPart; menu.go(Menu::STP); } };
   bool running = true;
   MenuHooks hooks;
   hooks.quit = [&]() { running = false; };
-  hooks.resume = [&]() { pauseOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
+  hooks.resume = [&]() { pauseOpen = false; locked = drive.empty() && !(g_life && g_life->cityOn); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   hooks.saveExit = [&]() { leaveWorld(); };
   hooks.settingsChanged = [&]() { applySettings(); };
   hooks.toggleMode = [&]() { if (!play) return; play->mode = play->mode == Mode::Survival ? Mode::Creative : Mode::Survival; play->releaseBreak();
     if (play->mode == Mode::Survival) { for (int i = 0; i < HOTN; i++) { play->inv.hot[i] = 0; play->inv.hn[i] = 0; } play->inv.bag.clear(); } else for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
     menu.gameMode = play->mode == Mode::Survival ? 's' : 'c'; };
-  hooks.island = [&](int id) {   // جزر المبدعين: ZOMBIE ROUND (its own flat world; every visit starts at round 1)
-    if (id != 0) return; for (auto& w : menu.worlds) if (w.name == "ZOMBIE ROUND") { hooks.play(w); if (g_life) g_life->zrPending = true; menu.inIsland = true; return; }
-    NewWorld n; n.name = "ZOMBIE ROUND"; n.seedText = "zombie-round"; n.mode = 's'; n.shape = 1; n.size = 0; hooks.create(n); if (g_life) g_life->zrPending = true; menu.inIsland = true; };
+  hooks.island = [&](int id) {   // جزر المبدعين: ZOMBIE ROUND (its own flat world; every visit starts at round 1) · مدينتي (your city, kept)
+    const std::string nm = id == 0 ? "ZOMBIE ROUND" : "مدينتي"; bool found = false;
+    for (auto& w : menu.worlds) if (w.name == nm) { hooks.play(w); found = true; break; }
+    if (!found) { NewWorld n; n.name = nm; n.seedText = id == 0 ? "zombie-round" : "my-city"; n.mode = id == 0 ? 's' : 'c'; n.shape = 1; n.size = 0; hooks.create(n); }
+    if (g_life) g_life->zrPending = false; menu.inIsland = true; islBack = true; menu.islTab = 0; home = Home(); home.on = true; home.kind = id;
+    if (id == 0) { home.spec.kicker = "جزر المبدعين"; home.spec.title = "ZOMBIE ROUND"; home.spec.sub = "صمد أطول ما تقدر"; home.spec.desc = "جولات تكبر كل مرة · سلاح أقوى كل كم جولة";
+      const int best = (int)statValue("zrBest"); if (best > 0) home.spec.info = "أبعد جولة وصلتها: " + std::to_string(best); home.spec.accent = 0xe02020; home.spec.pos = 2; home.spec.btns = {"العب", "مغادرة"}; }
+    else { cityWorld = true; home.spec.kicker = "جزر المبدعين"; home.spec.title = "مدينتي"; home.spec.sub = "ابنِ مدينتك من الصفر"; home.spec.desc = "طرق · سكني وتجاري وصناعي · كهرباء وماء · والمدينة تكبر بروحها";
+      home.spec.accent = 0x78beff; home.spec.pos = 1; home.spec.btns = {found ? "كمّل مدينتك" : "ابدأ البناء", "مدينة جديدة", "مغادرة"}; if (!found) home.spec.btns.erase(home.spec.btns.begin() + 1); } };
   hooks.story = [&](int ch) {   // BLOCK STORY MODE: each chapter opens its own world (the original's «القصة · …»); the next chapters go on in it
-    const std::string nm = "القصة · " + storyChapterName(ch); for (auto& w : menu.worlds) if (w.name == nm) { hooks.play(w); return; }
-    NewWorld n; n.name = nm; n.seedText = "story-" + std::to_string(2999 + ch); n.mode = 's'; n.shape = 0; n.size = 3; hooks.create(n); if (g_life) g_life->stPending = ch; };
+    storyBack = ch >= 0 && ch < ST_NCHAPTERS ? ST_CHAPTERS[ch].part - 1 : -1;
+    const std::string nm = "القصة · " + storyChapterName(ch); for (auto& w : menu.worlds) if (w.name == nm) { hooks.play(w); storyBack = ch >= 0 && ch < ST_NCHAPTERS ? ST_CHAPTERS[ch].part - 1 : -1; return; }
+    NewWorld n; n.name = nm; n.seedText = "story-" + std::to_string(2999 + ch); n.mode = 's'; n.shape = 0; n.size = 3; hooks.create(n); if (g_life) g_life->stPending = ch; storyBack = ch >= 0 && ch < ST_NCHAPTERS ? ST_CHAPTERS[ch].part - 1 : -1; };
   { if (FILE* f = std::fopen((prefDir + "name.txt").c_str(), "rb")) { char b[128] = {0}; if (std::fgets(b, sizeof b, f)) menu.netName = b; std::fclose(f); while (!menu.netName.empty() && (menu.netName.back() == '\n' || menu.netName.back() == '\r')) menu.netName.pop_back(); }
     if (menu.netName.empty()) { const char* u = std::getenv("USERNAME"); if (!u) u = std::getenv("USER"); menu.netName = u && *u ? u : "لاعب"; } }
   auto netNameNow = [&]() { std::string n = menu.netName; for (char& ch : n) if (ch == '\n' || ch == '\r') ch = ' '; if (n.empty()) n = "لاعب"; return n; };
@@ -368,7 +378,7 @@ int main(int argc, char** argv) {
     std::vector<std::pair<std::filesystem::file_time_type, IslMeta>> L; std::error_code ec;
     for (auto& e2 : std::filesystem::directory_iterator(islDir, ec)) if (e2.path().extension() == ".txt") { IslMeta m; const std::string id = e2.path().stem().string(); if (islRead(islDir, id, m)) { std::error_code e3; const auto sv = islDir + id + ".sav"; L.push_back({std::filesystem::exists(sv, e3) ? std::filesystem::last_write_time(sv, e3) : e2.last_write_time(e3), m}); } }
     std::sort(L.begin(), L.end(), [](auto& a, auto& b) { return a.first > b.first; });
-    menu.islMine.clear(); for (auto& [t, m] : L) { Menu::IslRow r; r.id = m.id; r.name = m.name; r.desc = m.desc; r.author = m.author; r.mode = m.mode; r.pub = !m.pub.empty(); r.net = !m.net.empty(); menu.islMine.push_back(r); }
+    menu.islMine.clear(); for (auto& [t, m] : L) { Menu::IslRow r; r.id = m.id; r.name = m.name; r.desc = m.desc; r.author = m.author; r.mode = m.mode; r.pub = !m.pub.empty(); r.net = !m.net.empty(); r.mtitle = m.mtitle; r.msub = m.msub; r.mcol = m.mcol; r.mpos = m.mpos; menu.islMine.push_back(r); }
     for (auto& n : menu.islNet) { n.have = false; for (auto& r : menu.islMine) if (r.id == "net_" + n.id) n.have = true; } };
   islRefresh();
   hooks.isl = [&](const std::string& op, const std::string& id) {
@@ -381,7 +391,10 @@ int main(int argc, char** argv) {
     if (op == "edit") { WorldCfg c = argCfg; if (!readCfg(sav, c)) { menu.islStatus = "خريطة الجزيرة ما انحفظت"; return; } startWorld(c, sav, true); if (play) play->mode = Mode::Creative; menu.islEditing = id; menu.gameMode = 'c'; }
     else if (op == "play") { const std::string txt = islPlayable(readAll(sav), m.mode); if (txt.empty()) { menu.islStatus = "خريطة الجزيرة ما انحفظت"; return; }
       const std::string pf = islDir + id + "~play.tmp"; { std::ofstream f(pf, std::ios::binary); f << txt; } WorldCfg c = argCfg; readCfg(pf, c); startWorld(c, pf, true); savePath.clear();   // a fresh copy each time, not kept
-      curInfo.name = m.name; if (play) play->mode = m.mode == 'c' ? Mode::Creative : Mode::Survival; menu.inIsland = true; islBack = true; stat("islands"); }
+      curInfo.name = m.name; if (play) play->mode = m.mode == 'c' ? Mode::Creative : Mode::Survival; menu.inIsland = true; islBack = true; stat("islands");
+      home = Home(); home.on = true; home.kind = 2; home.spec.kicker = "جزر المبدعين"; home.spec.title = m.mtitle.empty() ? m.name : m.mtitle; home.spec.sub = m.msub; home.spec.desc = m.desc;
+      if (!m.author.empty()) home.spec.info = "صانعها " + m.author; home.spec.accent = ISL_COLS[m.mcol % 6]; home.spec.pos = m.mpos % 3; home.spec.btns = {"ابدأ", "مغادرة"}; }
+    else if (op == "menu") { m.mtitle = menu.islMenuTitle; m.msub = menu.islMenuSub; m.mcol = menu.islMenuCol; m.mpos = menu.islMenuPos; islWrite(islDir, m); islRefresh(); menu.islStatus = "انحفظت القائمة الرئيسية للجزيرة"; }
     else if (op == "start") { if (!play) return; cfg.hasRs = true; cfg.rsx = P.x; cfg.rsz = P.z; saveGame(cfg, *play); play->toast = "صارت نقطة البداية هنا: اللي يلعب جزيرتك يبدأ منها"; play->toastT = 3; }
     else if (op == "mode") { m.mode = m.mode == 's' ? 'c' : 's'; islWrite(islDir, m); islRefresh(); }
     else if (op == "delete") { const std::string pub = m.pub; std::error_code ec; for (const char* x : {".txt", ".sav", "~play.tmp"}) std::filesystem::remove(islDir + id + x, ec); islRefresh(); menu.islStatus = m.net.empty() ? "انحذفت الجزيرة" : "انحذفت من جهازك";
@@ -391,7 +404,7 @@ int main(int argc, char** argv) {
       if (op == "unpublish") { const std::string pub = m.pub; menu.islStatus = "جارٍ السحب…"; runAsync([bridge, pub, id, &menu, &islDir, &islRefresh]() -> std::function<void()> { std::string out, err; const bool ok = bridgeCall(bridge, "POST", "isl/remove?id=" + pub, "", out, err);
           return [ok, err, id, &menu, &islDir, &islRefresh]() { menu.islBusy = false; IslMeta q; if (ok && islRead(islDir, id, q)) { q.pub.clear(); islWrite(islDir, q); islRefresh(); } menu.islStatus = ok ? "انسحبت جزيرتك من جزر اللاعبين" : islErr(err); }; }); return; }
       const std::string txt = islPlayable(readAll(sav), m.mode); if (txt.empty()) { menu.islStatus = "خريطة الجزيرة ما انحفظت، عدّلها واحفظها أول"; return; }
-      const std::string body = nlohmann::json({{"title", m.name}, {"desc", m.desc}, {"mode", std::string(1, m.mode)}}).dump() + "\nBLOCKI-ISL 1\nname " + m.name + "\ndesc " + m.desc + "\nmode " + m.mode + "\n" + txt;
+      const std::string body = nlohmann::json({{"title", m.name}, {"desc", m.desc}, {"mode", std::string(1, m.mode)}}).dump() + "\nBLOCKI-ISL 1\nname " + m.name + "\ndesc " + m.desc + "\nmode " + m.mode + "\nmtitle " + m.mtitle + "\nmsub " + m.msub + "\nmcol " + std::to_string(m.mcol) + "\nmpos " + std::to_string(m.mpos) + "\n" + txt;
       menu.islStatus = "جارٍ النشر…"; const std::string old = m.pub;
       runAsync([bridge, body, old, id, &menu, &islDir, &islRefresh]() -> std::function<void()> { std::string out, err; const bool ok = bridgeCall(bridge, "POST", "isl/publish" + (old.empty() ? std::string() : "?old=" + old), body, out, err);
         std::string nid; if (ok) { try { nid = nlohmann::json::parse(out).value("id", ""); } catch (...) {} }
@@ -408,7 +421,8 @@ int main(int argc, char** argv) {
       return [ok, err, out, id, author, &menu, &islDir, &islRefresh]() { menu.islBusy = false; if (!ok) { menu.islStatus = islErr(err); return; }
         std::istringstream is(out); std::string l; std::getline(is, l); if (l.rfind("BLOCKI-ISL 1", 0) != 0) { menu.islStatus = "هذي الجزيرة من نسخة أحدث من لعبتك، حدّث اللعبة"; return; }
         IslMeta m; m.id = "net_" + id; m.net = id; m.author = author; std::string rest; bool body = false;
-        while (std::getline(is, l)) { if (!body && l.rfind("name ", 0) == 0) m.name = l.substr(5); else if (!body && l.rfind("desc ", 0) == 0) m.desc = l.substr(5); else if (!body && l.rfind("mode ", 0) == 0) m.mode = l.size() > 5 && l[5] == 'c' ? 'c' : 's'; else { body = true; rest += l + "\n"; } }
+        while (std::getline(is, l)) { if (!body && l.rfind("name ", 0) == 0) m.name = l.substr(5); else if (!body && l.rfind("desc ", 0) == 0) m.desc = l.substr(5); else if (!body && l.rfind("mode ", 0) == 0) m.mode = l.size() > 5 && l[5] == 'c' ? 'c' : 's'; else if (!body && l.rfind("mtitle ", 0) == 0) m.mtitle = l.substr(7); else if (!body && l.rfind("msub ", 0) == 0) m.msub = l.substr(5);
+          else if (!body && l.rfind("mcol ", 0) == 0) m.mcol = std::atoi(l.c_str() + 5) % 6; else if (!body && l.rfind("mpos ", 0) == 0) m.mpos = std::atoi(l.c_str() + 5) % 3; else { body = true; rest += l + "\n"; } }
         { std::ofstream f(islDir + m.id + ".sav", std::ios::binary); f << rest; } islWrite(islDir, m); islRefresh(); menu.islStatus = "تحمّلت «" + m.name + "»، تقدر تلعبها الحين"; }; }); };
   hooks.play = [&](const WorldInfo& w) { menu.inIsland = w.name == "ZOMBIE ROUND"; WorldCfg c = argCfg; c.seed = w.seed; c.genv = w.genv; readCfg(w.file, c); curInfo = w; startWorld(c, w.file, true); };
   hooks.create = [&](const NewWorld& n) {
@@ -533,6 +547,14 @@ int main(int argc, char** argv) {
           continue; }
         if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; continue; }
         if (e.type == SDL_MOUSEBUTTONDOWN) continue; }
+      if (state == ST_GAME && home.on) {   // an island's main menu: only its buttons (and the window's keys)
+        if (e.type == SDL_KEYDOWN && e.key.keysym.sym != SDLK_F11) continue; if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEWHEEL) continue; }
+      if (state == ST_GAME && g_life && g_life->cityOn && !pauseOpen && !g_life->chatOpen) {   // مدينتي: the mouse and keys build the city
+        if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) { g_life->cityMouse(e.button.button == SDL_BUTTON_LEFT ? 1 : e.button.button == SDL_BUTTON_RIGHT ? 3 : 2, e.type == SDL_MOUSEBUTTONDOWN); continue; }
+        if (e.type == SDL_MOUSEMOTION) { g_life->cityMotion((float)e.motion.xrel); continue; }
+        if (e.type == SDL_MOUSEWHEEL) { g_life->cityWheel((float)e.wheel.y); continue; }
+        if (e.type == SDL_KEYDOWN) { const SDL_Keycode k = e.key.keysym.sym; if (g_life->cityKey(k)) continue; if (k != SDLK_ESCAPE && k != SDLK_F11 && k != SDLK_RETURN && k != SDLK_KP_ENTER && k != SDLK_F2) continue; }
+        if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; continue; } }
       if (state == ST_GAME && g_life && e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER) && locked && play && !play->station && !g_life->stFrozen() && !g_life->dead && (g_net.role == Net::HOST || g_netWorld)) {
         g_life->chatOpen = true; g_life->chatInput.clear(); SDL_StartTextInput(); std::fill(keys.begin(), keys.end(), false); continue; }   // Enter: write to the others
       if (e.type == SDL_QUIT) { running = false; trophiesSave(); }
@@ -615,6 +637,12 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "dump")) { char file[256], what[16] = "final"; std::sscanf(arg.c_str(), "%255s %15s", file, what); std::vector<uint8_t> px; int w, h;
           if (g_vulkan) continue; rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
         if (!std::strcmp(op, "stats")) { std::printf("rpg %dx%d -> %dx%d gpu %.2f ms dyn %.2f trained %d\n", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.dynScale, rpg.neuralTrained()); std::fflush(stdout); continue; }
+        if (!std::strcmp(op, "scr")) { const int v = std::atoi(arg.c_str()); menu.stPart = v / 100; menu.go((Menu::Scr)(v % 100)); continue; }   // tests: a menu screen (part*100 + screen)
+        if (!std::strcmp(op, "island")) { hooks.island(std::atoi(arg.c_str())); continue; }
+        if (!std::strcmp(op, "home")) { const int b = std::atoi(arg.c_str()); if (home.on) { home.on = false; if (b == 0 && home.kind == 0 && g_life) g_life->zrPending = true; if (b == 0 && home.kind == 1 && g_life) g_life->cityStart(glm::dvec3(P.x, P.y, P.z)); } continue; }
+        if (!std::strcmp(op, "city") && g_life) { char w2[16] = {0}; int a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0; std::sscanf(arg.c_str(), "%15s %d %d %d %d %d", w2, &a1, &a2, &a3, &a4, &a5);   // tests: city tool T x0 z0 x1 z1 · city sim N · city cam dist yaw
+          if (!std::strcmp(w2, "tool")) { g_life->cityTool = a1; g_life->cityApply(a2, a3, a4, a5); } else if (!std::strcmp(w2, "sim")) { for (int i = 0; i < a1; i++) g_life->citySim(); }
+          else if (!std::strcmp(w2, "cam")) { g_life->camDistW = a1; g_life->camYawW = a2 / 100.0; } logf("city: money %.0f pop %d jobs %d/%d", g_life->cityMoney, g_life->cityPop, g_life->cityJobsC, g_life->cityJobsI); continue; }
         if (!std::strcmp(op, "isl")) { char o2[16] = {0}, id2[64] = {0}; std::sscanf(arg.c_str(), "%15s %63s", o2, id2); if (!std::strcmp(o2, "new")) { menu.islNewName = "جزيرة الاختبار"; menu.islNewDesc = "وصف"; } std::string idS = id2; if (idS == "first" && !menu.islMine.empty()) idS = menu.islMine[0].id; hooks.isl(o2, idS); logf("isl %s %s: %s · mine %d net %d", o2, idS.c_str(), menu.islStatus.c_str(), (int)menu.islMine.size(), (int)menu.islNet.size()); continue; }
         if (!std::strcmp(op, "netjoin")) { menu.netName = "Joiner"; hooks.netJoin(arg); continue; }
         if (!play) continue;
@@ -699,14 +727,14 @@ int main(int argc, char** argv) {
     if (map3d) { static double gys = -1e9; double ex, ey, ez, tx, ty, tz; g_map->camera3D(0, ex, ey, ez, tx, ty, tz); const int fx = (int)std::floor(tx / C), fz = (int)std::floor(tz / C);
       double gy = cfg.genv == 5 ? gameW->world().terrainH(fx, fz) : gameW->world().terrainCells(fx, fz) * C; if (gameW->chunkAt(fx, fz)) gy = std::max(gy, gameW->topSolid(fx, fz) * C);
       if (gys < -1e8 || std::fabs(gy - gys) > 60) gys = gy; gys += (gy - gys) * std::min(1.0, dt * 4); g_map->camera3D(gys, ex, ey, ez, tx, ty, tz); m3eye = {ex, ey, ez}; m3tgt = {tx, ty, tz}; g_map->setReady3D(gameW->ready(m3tgt)); }
-    const glm::dvec3 focusW = map3d ? m3tgt : glm::dvec3(P.x, P.y, P.z);
+    const glm::dvec3 focusW = map3d ? m3tgt : (g_life && g_life->cityOn) ? glm::dvec3(g_life->camTX, P.y, g_life->camTZ) : glm::dvec3(P.x, P.y, P.z);   // مدينتي: the ground loads where the camera looks
     if (gameW) {
       gameW->update(focusW, detailR);
       if (!spawned) { if (havePos) { if (gameW->ready(glm::dvec3(P.x, 0, P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
         else { const double sx = cfg.hasRs ? cfg.rsx : cfg.spx + 0.1, sz = cfg.hasRs ? cfg.rsz : cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
       else if (state == ST_GAME) {
-        const bool canMove = locked && !play->station && !(g_life && (g_life->dead || g_life->stFrozen() || g_life->chatOpen));   // a story scene or card: no walking
+        const bool canMove = locked && !play->station && !home.on && !(g_life && (g_life->dead || g_life->stFrozen() || g_life->chatOpen || g_life->cityOn));   // a story scene or card: no walking
         // the original's update(): Minecraft-like walking, sprinting (Ctrl), sneaking (Shift), jumping, flying (double Space), swimming
         double mx = canMove ? (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0) : 0, mz = canMove ? (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0) : 0;
         if (!drive.empty()) { mx = (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0); mz = (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0); }
@@ -777,7 +805,11 @@ int main(int argc, char** argv) {
       static double smoothGy = -1; if (smoothGy < 0) smoothGy = gy; smoothGy += (gy - smoothGy) * std::min(1.0, dt * 0.8);
       eyeW = glm::dvec3(mx, smoothGy + 3.2, mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw))); }
     if (state == ST_GAME && g_life && !map3d && !(g_map && g_map->open)) { glm::dvec3 ce; glm::vec3 cf; if (g_life->cineCam(ce, cf)) { eyeW = ce; fwd = cf; } }   // BLOCK STORY MODE: the scene's camera
-    if (state == ST_GAME && g_life && g_life->camView != 0 && !g_life->stCine && !map3d && !(g_map && g_map->open)) {   // third person: the camera steps back (or in front) until a wall
+    if (state == ST_GAME && g_life && !map3d) { g_life->cityFov = (float)set.fov; glm::dvec3 ce; glm::vec3 cf; if (g_life->cityCam(ce, cf)) { eyeW = ce; fwd = cf; } }   // مدينتي: from above
+    if (state == ST_GAME && home.on && !map3d) {   // an island's main menu: the camera turns slowly around the island
+      const double a = SDL_GetTicks() / 1000.0 * .05, R = home.kind == 1 ? 110 : 34, Hh = home.kind == 1 ? 70 : 16; const glm::dvec3 c(P.x, P.y + 2, P.z);
+      eyeW = c + glm::dvec3(std::sin(a) * R, Hh, std::cos(a) * R); fwd = glm::vec3(glm::normalize(c - eyeW)); }   // BLOCK STORY MODE: the scene's camera
+    if (state == ST_GAME && g_life && g_life->camView != 0 && !g_life->stCine && !g_life->cityOn && !home.on && !map3d && !(g_map && g_map->open)) {   // third person: the camera steps back (or in front) until a wall
       const glm::dvec3 dir = glm::dvec3(g_life->camView == 1 ? -fwd : fwd); const double want = g_life->driving() ? 7.0 : 4.0; double d = 0;
       while (d < want) { const glm::dvec3 q = eyeW + dir * (d + .25); if (gameW && gameW->solidCell((int)std::floor(q.x / C), (int)std::floor(q.y / C), (int)std::floor(q.z / C))) break; d += .1; }
       eyeW += dir * std::max(0.0, d - .15); if (g_life->camView == 2) fwd = -fwd; }
@@ -789,6 +821,7 @@ int main(int argc, char** argv) {
       g_map->setProject([vp, W2, H2, sx, sy](double x, double y, double z, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(x - g_anchor.x), (float)(y - g_anchor.y), (float)(z - g_anchor.z), 1); if (q.w < .05f) return false;
         o = {(q.x / q.w * .5f + .5f) * W2 * sx, (1 - (q.y / q.w * .5f + .5f)) * H2 * sy}; return true; }); }
     F.eye = eye; F.time = drive.empty() ? SDL_GetTicks() / 1000.f : frame / 60.f; F.shadowCenter = eye;
+    if (state == ST_GAME && (home.on || (g_life && g_life->cityOn))) { const glm::dvec3 g = home.on ? glm::dvec3(P.x, P.y, P.z) : glm::dvec3(g_life->camTX, g_life->cityGC * C, g_life->camTZ); F.shadowCenter = glm::vec3(g - g_anchor); }   // seen from above: the shadows are where you look
     F.world.atmosphere = true; F.world.sky = glm::vec3(0xc4, 0xe4, 0xf1) / 255.f; F.world.fog = true; F.world.fogColor = F.world.sky; F.world.fogDensity = 0.004f * std::sqrt(10.f / (float)std::max(10, set.viewR));   // thinner with a far view: the land far away still shows through the air
     F.world.gi = set.preset >= 1; F.world.giDynamic = true; F.world.ssgi = set.preset >= 1 ? 1.f : 0.f; F.world.clouds = set.clouds ? 0.3f : 0.f;
     glm::vec3 sunDirNow = SUN, sunColNow(1.0f, 0.96f, 0.88f); float sunINow = 2.4f, daylightNow = 1, starsNow = 0;
@@ -796,12 +829,12 @@ int main(int argc, char** argv) {
       sunDirNow = ls.sunDir; sunColNow = ls.sunCol; sunINow = ls.sunI; daylightNow = ls.daylight; starsNow = ls.stars; }
     if (set.cinematic) { auto& pp = F.world.post; pp.bloom = 1.3f; pp.vignette = 0.22f; pp.sunShafts = set.preset >= 1 ? 0.8f : 0.f; pp.saturation = 1.08f; pp.contrast = 1.05f; pp.tonemapper = 0; }
     // the view's end hides in the fog (it moves out with the view distance): the last blocks never show the empty space past them
-    { const float edge = (float)set.viewR * 16.f, far3 = map3d ? (float)glm::length(m3eye - m3tgt) : 0.f; F.world.fogEdgeStart = edge * 0.55f + far3; F.world.fogEdgeEnd = edge * 0.93f + far3;   // the map's 3D view: the fog starts past what it looks at
-      if (map3d) F.world.fogDensity *= 0.25f; }
+    { const float edge = (float)set.viewR * 16.f, far3 = map3d ? (float)glm::length(m3eye - m3tgt) : (state == ST_GAME && g_life && g_life->cityOn) ? (float)g_life->camDist : (state == ST_GAME && home.on) ? (home.kind == 1 ? 130.f : 40.f) : 0.f;   // seen from above (مدينتي, an island's menu): the fog starts past what the camera looks at F.world.fogEdgeStart = edge * 0.55f + far3; F.world.fogEdgeEnd = edge * 0.93f + far3;   // the map's 3D view: the fog starts past what it looks at
+      if (map3d || far3 > 0) F.world.fogDensity *= 0.25f; }
     // the near blocks hand over to the far view within one ring of chunks, by a fine dither (TAA blends it): no line where the detail changes
     { const int dR = std::min(set.viewR, gameW ? detailCap : 6); F.world.lodFadeStart = (dR - 1) * 16.f + 2.f; F.world.lodFadeEnd = dR * 16.f - 2.f;
       F.world.worldOffX = (float)std::fmod(g_anchor.x, 8192.0); F.world.worldOffZ = (float)std::fmod(g_anchor.z, 8192.0);
-      F.world.lodAtCenter = map3d; F.world.lodCX = (float)(focusW.x - g_anchor.x); F.world.lodCZ = (float)(focusW.z - g_anchor.z); }
+      F.world.lodAtCenter = map3d || (state == ST_GAME && ((g_life && g_life->cityOn) || home.on)); F.world.lodCX = (float)(focusW.x - g_anchor.x); F.world.lodCZ = (float)(focusW.z - g_anchor.z); }
     // the water: under it (its murk), and rings where the player moves at its surface (a big splash when jumping in)
     const bool underwaterNow = W && isWaterW(eyeW.x, eyeW.y, eyeW.z);
     if (underwaterNow && !g_vulkan) { F.world.sky = F.world.fogColor = glm::vec3(0.08f, 0.32f, 0.40f); F.world.fogDensity = 0.12f; }
@@ -835,15 +868,15 @@ int main(int argc, char** argv) {
         dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(40, 40, 40, 255)); dl->AddRectFilled({cx - pw / 2, cyy + 20 * u}, {cx - pw / 2 + pw * pr, cyy + 30 * u}, IM_COL32(110, 200, 80, 255));
         dl->AddRect({cx - pw / 2, cyy + 20 * u}, {cx + pw / 2, cyy + 30 * u}, IM_COL32(0, 0, 0, 255), 0, 0, 2); }
       else if (state == ST_GAME && play) {
-        { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked && !(g_life && (g_life->scoped() || g_life->stFrozen()))) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
+        { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked && !home.on && !(g_life && (g_life->scoped() || g_life->stFrozen() || g_life->cityOn))) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
         const float K = std::max(1.f, std::min(io.DisplaySize.y / 900.f, io.DisplaySize.x / 1600.f)), y0 = io.DisplaySize.y - 72 * K;
-        if (!play->station && !(g_map && g_map->open) && !(g_hideHud || (g_life && g_life->stFrozen()))) ui.hud(*play, dl, io.DisplaySize);
+        if (!play->station && !(g_map && g_map->open) && !(g_hideHud || home.on || (g_life && (g_life->stFrozen() || g_life->cityOn)))) ui.hud(*play, dl, io.DisplaySize);
         static const char* SZ[5] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play->sizeI], play->mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
         if (!play->station && locked) dl->AddText(bodyFont(), 15 * K, {cx - 230 * K, y0 - 24 * K}, IM_COL32(255, 255, 255, 220), sb);
         const float pr = play->mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16 * K, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3 * K); }
         if (play->toastT > 0) { const std::string v = pge::visualText(play->toast); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 12 * K, y0 - 66 * K}, {cx + ts.x / 2 + 12 * K, y0 - 34 * K}, IM_COL32(0, 0, 0, 160), 6 * K); dl->AddText(bf, 16 * K, {cx - ts.x / 2, y0 - 62 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
         if (play->station) { ui.screen(*play, dl, io.DisplaySize); if (ui.closeAsked) { ui.closeAsked = false; play->closeStation(); openUI(false); } }
-        if (g_map && !g_map->open && !play->station && gameW && !(g_hideHud || (g_life && g_life->stFrozen()))) {
+        if (g_map && !g_map->open && !play->station && gameW && !(g_hideHud || home.on || (g_life && (g_life->stFrozen() || g_life->cityOn)))) {
           if (set.mapBeams) for (auto& w : g_map->wps) if (w.on) {   // waypoints' beams in the world, with their name and how far
             const glm::mat4 vp = Cm.proj * Cm.view; auto proj = [&](double y, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(w.x - g_anchor.x), (float)(y - g_anchor.y), (float)(w.z - g_anchor.z), 1); if (q.w < .05f) return false; o = {(q.x / q.w * .5f + .5f) * io.DisplaySize.x, (1 - (q.y / q.w * .5f + .5f)) * io.DisplaySize.y}; return true; };
             ImVec2 a, b; const double base = std::max(w.y - 2, 0.0); if (!proj(base, a) || !proj(base + 160, b)) continue; const ImU32 c = (w.col & 0x00ffffff) | 0x99000000u;
@@ -858,7 +891,15 @@ int main(int argc, char** argv) {
         { static bool wasOpen = false; if (g_map && wasOpen && !g_map->open && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasOpen = g_map && g_map->open; }   // closed from its own button
         if (g_life && !(g_map && g_map->open) && !play->station) { const glm::mat4 vp = Cm.proj * Cm.view; const ImVec2 ds = io.DisplaySize;   // rain, the bars, the weapon, the death screen
           g_life->drawHud(dl, ds, [&](const glm::dvec3& p, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(p.x - g_anchor.x), (float)(p.y - g_anchor.y), (float)(p.z - g_anchor.z), 1); if (q.w < .05f) return false;
-            o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; }, !(g_hideHud || (g_life && g_life->stFrozen()))); }
+            o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; }, !(g_hideHud || home.on || (g_life && (g_life->stFrozen() || g_life->cityOn)))); }
+        if (home.on && !pauseOpen) {   // an island's own main menu
+          if (locked) { locked = false; SDL_SetRelativeMouseMode(SDL_FALSE); }
+          const int b = menu.home(dl, io.DisplaySize, (float)dt, home.spec); const int last = (int)home.spec.btns.size() - 1;
+          if (b == last) leaveWorld();
+          else if (b == 0) { home.on = false; if (home.kind == 0 && g_life) g_life->zrPending = true; if (home.kind == 1 && g_life) g_life->cityStart(glm::dvec3(P.x, P.y, P.z));
+            locked = drive.empty() && home.kind != 1; SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
+          else if (b == 1 && home.kind == 1) {   // مدينة جديدة: the old city goes, a new one starts
+            std::string f; for (auto& w : menu.worlds) if (w.name == "مدينتي") f = w.file; leaveWorld(); if (!f.empty()) { std::error_code ec; std::filesystem::remove(f, ec); std::filesystem::remove(f + ".lod", ec); } refreshWorlds(); hooks.island(1); } }
         if (pauseOpen && !play->station) menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
       }
       else { menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);

@@ -41,24 +41,31 @@ struct MenuHooks {
   std::function<void(const std::string&, const std::string&)> isl;   // جزر المبدعين: new, play, edit, publish, unpublish, delete, mode, netlist, netget, start
 };
 
+// an island's own main menu (and ZOMBIE ROUND's, مدينتي's): shown over its world when you come in
+inline const uint32_t ISL_COLS[6] = {0xffcf4a, 0x4ac06a, 0x4a9aff, 0xe0484a, 0xb06aff, 0xffffff};   // the colours an island's menu can have
+struct HomeSpec { std::string kicker, title, sub, desc, info; uint32_t accent = 0xffcf4a; int pos = 0; std::vector<std::string> btns; };   // pos: 0 middle · 1 right · 2 left
+
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
   bool inGame = false, inIsland = false; char gameMode = 's';
   // the network (main.cpp fills these): your name, the address typed, what happened, LAN games found, hosting
   std::string netName, netAddr, netStatus, netInfo; bool netBusy = false; int netRole = 0;   // 0 none · 1 hosting · 2 joined
   // جزر المبدعين (main.cpp fills these): your islands (made here or downloaded), everyone's online, what happened
-  struct IslRow { std::string id, name, desc, author; char mode = 'c'; bool pub = false, net = false; };
+  struct IslRow { std::string id, name, desc, author, mtitle, msub; char mode = 'c'; bool pub = false, net = false; int mcol = 0, mpos = 0; };
   struct IslNetRow { std::string id, title, desc, author; char mode = 'c'; int plays = 0, size = 0; bool have = false, mine = false; };
   std::vector<IslRow> islMine; std::vector<IslNetRow> islNet; std::string islStatus, islEditing; bool islBusy = false, islOnline = false; int islTab = 0;
+  std::string islMenuId, islMenuTitle, islMenuSub; int islMenuCol = 0, islMenuPos = 0;   // the island's main menu being set
   std::string islNewName, islNewDesc; bool islNewFlat = true, islNewOpen = false; char islNewMode = 's';
   struct LanRow { std::string addr, name, world; int players; }; std::vector<LanRow> lanRows;
   std::vector<WorldInfo> worlds;
   void go(Scr s);
   void draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
-  bool wantsDirt() const { return scr != MAIN && scr != PAUSE; }
+  bool wantsDirt() const { return scr != MAIN && scr != PAUSE && scr != STP; }
+  int home(ImDrawList* dl, ImVec2 disp, float dt, const HomeSpec& s);   // the button pressed (or -1)
+  int stPart = 0;                      // the story part whose own main menu is open (STP)
 
  private:
   Scr setBack_ = MAIN; float fade_ = 1, t_ = 0; int sel_ = -1, slide_ = 0; float slideT_ = 0;
@@ -90,6 +97,7 @@ class Menu {
   void islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void storyScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void storyPartScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   std::string islDelAsk_;
   float troScroll_ = 0;
 };
