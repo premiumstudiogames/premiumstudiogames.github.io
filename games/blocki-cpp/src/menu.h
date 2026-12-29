@@ -17,6 +17,7 @@ struct Settings {
   int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false; bool cinematic = true; bool mapAll = true;   // the map shows the whole world from the start (off: only where you have been)
   bool mapMini = true, mapRound = false, mapBeams = true, mapGlobe = true; int mapSize = 2, mapZoom = 4;   // the minimap (the original's JMS)
   float volMaster = 1, volSfx = 1, volMusic = .7f; bool ash = true;   // ash drifting in the air
+  bool dev = false;   // وضع المطور: the developer's tools (the main menu's background, the ZOMBIE ROUND map)
   int lang = 0;   // the language (the original's LANG): 0 Arabic Fusha · 1 Arabic Saudi · 2 English British · 3 English American
   int diff = 1;   // the difficulty: 0 easy · 1 normal · 2 hard (the hardest: the dead climb on each other)   // settings → sound
   int backend = 0;   // 0 OpenGL, 1 Vulkan (ray tracing): used when the game starts
@@ -43,6 +44,7 @@ struct MenuHooks {
   std::function<void()> netHost, netStop;            // open this world to the network / close it
   std::function<void(const std::string&, bool)> pms;   // download (true) or remove a part ("all": every part)
   std::function<void(int)> storyReset;                 // BLOCK STORY MODE: forget a part's saves (its worlds)
+  std::function<void(const std::string&)> dev;   // وضع المطور: menu, zr, reset, pin, preview, save, exit
   std::function<void(const std::string&, const std::string&)> isl;   // جزر المبدعين: new, play, edit, publish, unpublish, delete, mode, netlist, netget, start
 };
 
@@ -52,12 +54,13 @@ struct HomeSpec { std::string kicker, title, sub, desc, info; uint32_t accent = 
 
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT, SHOP, TOP };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT, SHOP, TOP, DEV };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;
   uint64_t cartTex = 0; int cartState = 0; double cartProg = -1; bool cartShown = false, cartBigAsk = false;   // the cartoon (main.cpp plays it)   // main.cpp: an item's picture (the marketplace)
   bool inGame = false, inIsland = false; char gameMode = 's';
+  bool devOn = false, devHasLayout = false; std::string devEditing, devStatus;   // وضع المطور (main.cpp fills these): on, a saved menu background, the dev world open (menu · zr)
   // the network (main.cpp fills these): your name, the address typed, what happened, LAN games found, hosting
   std::string netName, netAddr, netStatus, netInfo; bool netBusy = false; int netRole = 0;   // 0 none · 1 hosting · 2 joined
   // جزر المبدعين (main.cpp fills these): your islands (made here or downloaded), everyone's online, what happened
@@ -114,6 +117,7 @@ class Menu {
   void contentScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void shopScr(ImDrawList* dl, ImVec2 disp);
   void topScr(ImDrawList* dl, ImVec2 disp);
+  void devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h); float devResetT_ = -9;
   int shopTab_ = 0, modCat_ = 0; std::string shopMsg_; float shopMsgT_ = 0; Scr shopBack_ = MAIN;
   std::string partDelAsk_;
   std::string islDelAsk_;
