@@ -132,12 +132,20 @@ class Life {
   bool stCine = false; int stShot = 0; float stShotT = 0, stHold = 0; glm::dvec3 stCamO{0}; double stCamYaw = 0, stSaveYaw = 0, stSavePitch = 0; std::vector<char> stFxDone; bool stNightSeen = false;
   bool stSirenOn = false; double stSirenT = 0; bool stHasLast = false; glm::dvec3 stLast{0};
   bool stCardOn = false; std::string stCardK, stCardTitle; std::vector<std::string> stCardLines; int stCardNext = -1; float stCardT = 0;
+  struct Heli { bool on = false; std::vector<glm::dvec3> path; float t = 0, dur = 1, rot = 0, snd = 0; glm::dvec3 p{0}; double yaw = 0, tilt = 0; bool leave = false; } heli_;
   struct StMis { glm::dvec3 a, b; float t, d; bool boom; }; std::vector<StMis> stMis_; float nukeT_ = 0, nukeWave_ = -1;
   bool stResume_ = false, stRestoreLook_ = false; int stLine_ = -1;
   bool stFrozen() const { return stCine || stCardOn; }      // main.cpp: no walking in a scene or on a card
   bool cineCam(glm::dvec3& eye, glm::vec3& fwd) const;      // main.cpp: the scene's camera
   void storyStart(int ch); void storyTick(double dt, LifeIO& io); void stBegin();
   void storyHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
+  // playing together (main.cpp runs the network): the other players as main.cpp hears of them, and the chat
+  struct Remote { int id = 0; std::string name; CharLook look; glm::dvec3 p{0}, tp{0}; double yaw = 0, tyaw = 0, pitch = 0; float ph = 0; bool armed = false, sneak = false, has = false; };
+  std::vector<Remote> remotes;
+  Remote* remote(int id) { for (auto& r : remotes) if (r.id == id) return &r; return nullptr; }
+  struct ChatLine { std::string who, text; float t; }; std::vector<ChatLine> chat; bool chatOpen = false; std::string chatInput;
+  void chatAdd(const std::string& who, const std::string& text) { chat.push_back({who, text, 10}); if (chat.size() > 8) chat.erase(chat.begin()); }
+  bool armed() const { return weapon() != nullptr; }
   bool troOpen = false; float troScroll = 0;   // the trophy screen (T)
   std::string held;                         // the weapon in hand (its name), for the hud
 
@@ -183,6 +191,8 @@ class Life {
   void stNext(); void stFinish(); void stBuildSite(int i); void stFx(const struct StFx& e, bool skip); void stSpawnRing(const std::string& types, int n, const glm::dvec3& c);
   void stAllySpawn(int cast, const glm::dvec3& at); void stAllyRemove(int cast); void stShotStart(); void stCineEnd(); void stKilled(const Mob& m); void storyDraw(CpuPart& cp); glm::dvec3 stLand(double x, double z) const; int stItem(const std::string& name) const;
   void drawPlayer(CpuPart& cp);
+  void drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitch, const CharLook& L, float ph, bool sneak, bool armed, float hurtK);
+  void netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   void zrTick(double dt, const LifeIO& io);
   float walkPh_ = 0;
   struct Lamp { glm::dvec3 p; int m; };

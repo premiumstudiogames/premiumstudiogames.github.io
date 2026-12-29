@@ -36,14 +36,25 @@ struct MenuHooks {
   std::function<void()> quit, resume, saveExit, settingsChanged, toggleMode, benchmark;
   std::function<void(int)> island;   // جزر المبدعين: 0 ZOMBIE ROUND
   std::function<void(int)> story;    // BLOCK STORY MODE: a chapter 0..9
+  std::function<void(const std::string&)> netJoin;   // اللعب عبر الشبكة: join a game at this address
+  std::function<void()> netHost, netStop;            // open this world to the network / close it
+  std::function<void(const std::string&, const std::string&)> isl;   // جزر المبدعين: new, play, edit, publish, unpublish, delete, mode, netlist, netget, start
 };
 
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
   bool inGame = false, inIsland = false; char gameMode = 's';
+  // the network (main.cpp fills these): your name, the address typed, what happened, LAN games found, hosting
+  std::string netName, netAddr, netStatus, netInfo; bool netBusy = false; int netRole = 0;   // 0 none · 1 hosting · 2 joined
+  // جزر المبدعين (main.cpp fills these): your islands (made here or downloaded), everyone's online, what happened
+  struct IslRow { std::string id, name, desc, author; char mode = 'c'; bool pub = false, net = false; };
+  struct IslNetRow { std::string id, title, desc, author; char mode = 'c'; int plays = 0, size = 0; bool have = false, mine = false; };
+  std::vector<IslRow> islMine; std::vector<IslNetRow> islNet; std::string islStatus, islEditing; bool islBusy = false, islOnline = false; int islTab = 0;
+  std::string islNewName, islNewDesc; bool islNewFlat = true, islNewOpen = false; char islNewMode = 's';
+  struct LanRow { std::string addr, name, world; int players; }; std::vector<LanRow> lanRows;
   std::vector<WorldInfo> worlds;
   void go(Scr s);
   void draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
@@ -78,6 +89,8 @@ class Menu {
   void charScr(ImDrawList* dl, ImVec2 disp);
   void islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void storyScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  std::string islDelAsk_;
   float troScroll_ = 0;
 };
 ImFont* bodyFont();

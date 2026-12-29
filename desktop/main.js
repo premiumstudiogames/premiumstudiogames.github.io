@@ -1432,6 +1432,52 @@ function gameIconSet(id, g, file) {
   const reg = readReg(); for (const [k, v] of Object.entries(reg)) if (iconGid(k, v) === gid && !isCon(k)) { removeShortcuts(v); makeShortcuts(k, v); }
   send('ps:icons-changed', {}); }
 const gameIconFile = (id, g) => { const gid = iconGid(id, g); try { const f = fs.readdirSync(ICONS).find(f => f.startsWith(gid + '-') && f.endsWith('.ico')); return f ? path.join(ICONS, f) : null; } catch (e) { return null; } };
+// the games' bridge: a Premium Engine game (BLOCK I C++) asks Premium Games for what needs the account (جزر المبدعين أونلاين).
+// Only on this computer (127.0.0.1), with a secret given to the game when it starts; the account's token never leaves this app.
+const BR = { port: 0, secret: crypto.randomBytes(18).toString('hex') };
+const BR_KIND = 'blocki-cpp-isl', BR_PART = 700000;
+const brDoc = p => `${FB_DB}/${p}`;
+async function brApi(method, p, body) {
+  const t = await fbToken(); if (!t) throw new Error('signin');
+  const r = await net.fetch(p.startsWith('http') ? p : `https://firestore.googleapis.com/v1/${FB_DB}/${p}`, { method, headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 404) return null; const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || String(r.status)); return j; }
+const brS = f => f && (f.stringValue ?? (f.integerValue !== undefined ? +f.integerValue : f.timestampValue));
+const brCard = d => { const f = d.fields || {}; return { id: d.name.split('/').pop(), title: brS(f.title) || '', desc: brS(f.desc) || '', mode: brS(f.mode) || 'c', author: brS(f.author) || '', authorName: brS(f.authorName) || '', plays: +brS(f.subs) || 0, size: +brS(f.size) || 0, at: Date.parse(brS(f.at) || '') || 0 }; };
+const BRIDGE = {
+  async me() { return { uid: (currentUser && currentUser.uid) || '', name: (currentUser && (currentUser.username || currentUser.name)) || '' }; },
+  async list() { const j = await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'workshop' }], where: { fieldFilter: { field: { fieldPath: 'game' }, op: 'EQUAL', value: { stringValue: BR_KIND } } }, limit: 300 } });
+    const out = (j || []).filter(r => r.document).map(r => brCard(r.document)); out.sort((a, b) => b.plays - a.plays || b.at - a.at); return out; },
+  async get(id) { if (!/^[A-Za-z0-9_-]{4,60}$/.test(id)) throw new Error('gone'); const d = await brApi('GET', `workshop/${id}`); if (!d) throw new Error('gone'); const n = +brS(d.fields.parts) || 0; let b64 = '';
+    for (let i = 0; i < n; i++) { const q = await brApi('GET', `workshop/${id}/parts/${i}`); if (!q) throw new Error('incomplete'); b64 += brS(q.fields.d); }
+    brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes: [{ transform: { document: brDoc(`workshop/${id}`), fieldTransforms: [{ fieldPath: 'subs', increment: { integerValue: '1' } }] } }] }).catch(() => {});
+    return zlib.gunzipSync(Buffer.from(b64, 'base64')).toString('utf8'); },
+  async remove(id) { if (!/^[A-Za-z0-9_-]{4,60}$/.test(id)) return true; const d = await brApi('GET', `workshop/${id}`); if (!d) return true; const n = +brS(d.fields.parts) || 0;
+    const writes = []; for (let i = 0; i < n; i++) writes.push({ delete: brDoc(`workshop/${id}/parts/${i}`) });
+    if (writes.length) await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes }); await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes: [{ delete: brDoc(`workshop/${id}`) }] }); return true; },
+  async publish(meta, text, old) { const me = await BRIDGE.me(); if (!me.uid) throw new Error('signin');
+    const b64 = zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 }).toString('base64'); const parts = []; for (let i = 0; i < b64.length; i += BR_PART) parts.push(b64.slice(i, i + BR_PART)); if (parts.length > 12) throw new Error('big');
+    const id = 'bci' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+    const writes = [{ update: { name: brDoc(`workshop/${id}`), fields: { game: { stringValue: BR_KIND }, author: { stringValue: me.uid }, authorName: { stringValue: String(me.name || 'لاعب').slice(0, 20) },
+      title: { stringValue: String(meta.title || '').slice(0, 60) }, desc: { stringValue: String(meta.desc || '').slice(0, 600) }, mode: { stringValue: meta.mode === 's' ? 's' : 'c' },
+      parts: { integerValue: String(parts.length) }, size: { integerValue: String(text.length) }, subs: { integerValue: '0' } } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }];
+    parts.forEach((d, i) => writes.push({ update: { name: brDoc(`workshop/${id}/parts/${i}`), fields: { d: { stringValue: d } } } }));
+    await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes }); if (old) await BRIDGE.remove(old).catch(() => {}); return id; } };
+app.whenReady().then(() => {
+  const srv = require('http').createServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1'); const seg = u.pathname.split('/').filter(Boolean);
+    const send = (code, body, type) => { res.writeHead(code, { 'content-type': type || 'application/json; charset=utf-8' }); res.end(body); };
+    if (seg[0] !== BR.secret || req.socket.remoteAddress && !/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(req.socket.remoteAddress)) return send(403, '{"err":"no"}');
+    let body = ''; req.setEncoding('utf8'); req.on('data', c => { body += c; if (body.length > 12e6) req.destroy(); });
+    req.on('end', async () => {
+      try { const op = seg.slice(1).join('/'), id = u.searchParams.get('id') || '';
+        if (op === 'me') return send(200, JSON.stringify(await BRIDGE.me()));
+        if (op === 'isl/list') return send(200, JSON.stringify(await BRIDGE.list()));
+        if (op === 'isl/get') return send(200, await BRIDGE.get(id), 'text/plain; charset=utf-8');
+        if (op === 'isl/remove') { await BRIDGE.remove(id); return send(200, '{"ok":true}'); }
+        if (op === 'isl/publish') { const nl = body.indexOf('\n'); const meta = JSON.parse(body.slice(0, nl)); return send(200, JSON.stringify({ id: await BRIDGE.publish(meta, body.slice(nl + 1), u.searchParams.get('old') || '') })); }
+        send(404, '{"err":"op"}');
+      } catch (e) { send(500, JSON.stringify({ err: String(e && e.message || e) })); } }); });
+  srv.listen(0, '127.0.0.1', () => { BR.port = srv.address().port; }); srv.on('error', () => {}); });
 const PGE_EVENTS = id => path.join(app.getPath('userData'), 'events', id + '.txt');
 function launchPge(id, g) {
   const old = pgeProcs.get(id); if (old && old.exitCode === null || pgeAdopted.has(id)) { focusGame(id); if (splashKey === id) closeSplash(); return; }
@@ -1441,7 +1487,7 @@ function launchPge(id, g) {
   const cm = isCon(id);   // the console's install is the game's console version (controller menus, lighter graphics)
   const exe = path.join(dir, g.entry);
   const child = require('child_process').spawn(exe, [], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false, detached: true,   // its own program: it stays open while Premium Games restarts for its update
-    env: { ...process.env, ...(PGE_ACCOUNT[g.game || plainKey(id)] ? { PW_DATA: SAVES_OF(PGE_ACCOUNT[g.game || plainKey(id)]) } : {}), PREMIUM_GAMES: '1', PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '', PREMIUM_GAMES_VERSION: g.version || '', PREMIUM_GAMES_AUTOUPDATE: g.noAuto ? '0' : '1' } });
+    env: { ...process.env, ...(PGE_ACCOUNT[g.game || plainKey(id)] ? { PW_DATA: SAVES_OF(PGE_ACCOUNT[g.game || plainKey(id)]) } : {}), PREMIUM_GAMES: '1', PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '', PREMIUM_GAMES_BRIDGE: BR.port ? `127.0.0.1:${BR.port}/${BR.secret}` : '', PREMIUM_GAMES_VERSION: g.version || '', PREMIUM_GAMES_AUTOUPDATE: g.noAuto ? '0' : '1' } });
   pgeProcs.set(id, child);
   let read = 0;
   const poll = setInterval(() => {   // trophies the game wrote
