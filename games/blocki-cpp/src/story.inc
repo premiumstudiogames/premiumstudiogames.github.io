@@ -237,7 +237,7 @@ void Life::storyTick(double dt, LifeIO& io) {
   else if (t == "kill") done = stCnt >= n;
   else if (t == "place") done = statOf("plc") - stP0 >= n;
   else if (t == "survive") { if (!dead) stAcc += dt; done = stAcc >= st.sec; }
-  else if (t == "ride") { if (driving()) { const glm::dvec3 p = cars[drivingCar].p; if (stHasLast) stAcc += std::min(30 * dt, std::hypot(p.x - stLast.x, p.z - stLast.z)); stLast = p; stHasLast = true; } else stHasLast = false; done = stAcc >= st.m; }
+  else if (t == "ride") { if (driving()) { const glm::dvec3 p = inCar() ? cars[drivingCar].p : trains[drivingTrain].cars[drivingTCar].p; if (stHasLast) stAcc += std::min(30 * dt, std::hypot(p.x - stLast.x, p.z - stLast.z)); stLast = p; stHasLast = true; } else stHasLast = false; done = stAcc >= st.m; }
   else if (t == "night") { if (tod > .78 || tod < .2) stNightSeen = true; done = stNightSeen && tod > .27 && tod < .5; }
   else if (t == "go") done = std::hypot(io.pos.x - stGoal.x, io.pos.z - stGoal.z) < 14;
   else done = true;

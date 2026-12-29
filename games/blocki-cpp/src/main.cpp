@@ -716,6 +716,25 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "hp")) g_life->hurt((float)v, "اختبار");
           else if (!std::strcmp(w2, "car")) { Car c; c.m = v > 0 ? (int)v : 39; c.p = glm::dvec3(P.x - std::sin(P.yaw) * 6, 0, P.z - std::cos(P.yaw) * 6); c.p.y = gameW->topSolid((int)std::floor(c.p.x / C), (int)std::floor(c.p.z / C)) * C; c.yaw = P.yaw + 0.6; g_life->cars.push_back(c); }
           else if (!std::strcmp(w2, "enter")) { g_life->drivingCar = (int)g_life->cars.size() - 1; }
+          else if (!std::strcmp(w2, "rail")) {   // tests: a line ahead (straight, a curve, a fork), a locomotive and two cars on it, the player in the cab
+            const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw); auto at = [&](double f, double r) { const double x = P.x + fx * f + -fz * r, z = P.z + fz * f + fx * r; return glm::dvec3(x, (gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) + 0) * C, z); };
+            glm::dvec3 a = at(4, 0); const double y0 = a.y; auto fl = [&](glm::dvec3 p) { p.y = y0 + std::clamp(p.y - y0, -2.0, 2.0); return p; };
+            const bool sv = play->mode == Mode::Survival; int ok = 0;
+            ok += g_life->trkPlace(a, fl(at(40, 0)), 89, sv); ok += g_life->trkPlace(fl(at(40, 0)), fl(at(76, 0)), 89, sv); ok += g_life->trkPlace(fl(at(76, 0)), fl(at(108, 10)), 89, sv);
+            ok += g_life->trkPlace(fl(at(50, 0)), fl(at(80, -12)), 89, sv);   // a fork off the middle of the second piece
+            const LifeIO lio0 = lifeIO(); (void)lio0; logf("rail: %d pieces of %d · total %.1f m", ok, 4, [&] { double L = 0; for (auto& t : g_life->tracks) L += t.L; return L; }());
+            for (int q = 2; q >= 0; q--) { blocki::Consist c; blocki::TCar tc; tc.m = q == 0 ? 92 : q == 1 ? 95 : 97; c.cars.push_back(tc); c.head = {0, std::min(g_life->tracks[0].L - .5, q == 0 ? 35.0 : q == 1 ? 20.0 : 6.0), 1}; g_life->consPose(c); g_life->trains.push_back(c); (void)q; }
+            logf("rail: trains %d", (int)g_life->trains.size()); }
+          else if (!std::strcmp(w2, "couple")) {   // tests: couple all trains into one, front to back (as the coupler item would)
+            auto& T = g_life->trains; std::sort(T.begin(), T.end(), [](const blocki::Consist& x, const blocki::Consist& y) { return x.head.s > y.head.s; });
+            for (size_t q = 1; q < T.size(); q++) T[0].cars.insert(T[0].cars.end(), T[q].cars.begin(), T[q].cars.end()); T.resize(1);
+            g_life->consPose(T[0]); logf("couple: %d cars", (int)g_life->trains[0].cars.size()); }
+          else if (!std::strcmp(w2, "tap") || !std::strcmp(w2, "hit")) { const Play::Aim A = aimNow(); const LifeIO lio = lifeIO(); const double aimD = A.ok ? glm::length(glm::dvec3(A.p.x * C, A.p.y * C, A.p.z * C) - lio.eye) : 6;
+            if (w2[0] == 't') { g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->rightDown(lio, A.ok, aimD); } else g_life->leftDown(lio);
+            logf("%s: aim %d · tracks %d · trains %d · %s", w2, (int)A.ok, (int)g_life->tracks.size(), (int)g_life->trains.size(), play->toast.c_str()); }
+          else if (!std::strcmp(w2, "trsp")) { if (!g_life->trains.empty()) g_life->trains[0].sp = v; }
+          else if (!std::strcmp(w2, "board")) { g_life->drivingTrain = 0; g_life->drivingTCar = 0; }
+          else if (!std::strcmp(w2, "trinfo")) { for (auto& c : g_life->trains) { logf("train: cars %d tr %d s %.2f dir %d sp %.2f · front %.1f %.1f %.1f", (int)c.cars.size(), c.head.tr, c.head.s, c.head.dir, c.sp, c.cars[0].p.x, c.cars[0].p.y, c.cars[0].p.z); } logf("toast: %s", play->toast.c_str()); }
           else if (!std::strcmp(w2, "tro")) { g_life->troOpen = !g_life->troOpen; }
           else if (!std::strcmp(w2, "zr")) g_life->zrStart();
           else if (!std::strcmp(w2, "veh")) {   // tests: a lift 6 m ahead, a small vehicle on it (frame, 4 wheels, seat, V8), then the lift's right click
@@ -879,7 +898,7 @@ int main(int argc, char** argv) {
       const double a = SDL_GetTicks() / 1000.0 * .05, R = home.kind == 1 ? 110 : 34, Hh = home.kind == 1 ? 70 : 16; const glm::dvec3 c(P.x, P.y + 2, P.z);
       eyeW = c + glm::dvec3(std::sin(a) * R, Hh, std::cos(a) * R); fwd = glm::vec3(glm::normalize(c - eyeW)); }   // BLOCK STORY MODE: the scene's camera
     if (state == ST_GAME && g_life && g_life->camView != 0 && !g_life->stCine && !g_life->cityOn && !home.on && !map3d && !(g_map && g_map->open)) {   // third person: the camera steps back (or in front) until a wall
-      const glm::dvec3 dir = glm::dvec3(g_life->camView == 1 ? -fwd : fwd); const double want = g_life->driving() ? 7.0 : 4.0; double d = 0;
+      const glm::dvec3 dir = glm::dvec3(g_life->camView == 1 ? -fwd : fwd); const double want = g_life->inTrain() ? 18.0 : g_life->driving() ? 7.0 : 4.0; double d = 0;
       while (d < want) { const glm::dvec3 q = eyeW + dir * (d + .25); if (gameW && gameW->solidCell((int)std::floor(q.x / C), (int)std::floor(q.y / C), (int)std::floor(q.z / C))) break; d += .1; }
       eyeW += dir * std::max(0.0, d - .15); if (g_life->camView == 2) fwd = -fwd; }
     // the render anchor follows the eye in 256 m steps (moved once it is 1 km away): what is drawn stays near 0, exact in floats anywhere in the world

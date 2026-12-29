@@ -272,12 +272,13 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   for (auto& tc : troCards_) tc.t += (float)dt; while (!troCards_.empty() && troCards_.front().t > 4.5f) { troCards_.erase(troCards_.begin()); if (!troCards_.empty()) troCards_.front().t = std::min(troCards_.front().t, 0.f); }
   // the cars: the one you drive follows W/S/A/D, the others roll to a stop
   for (int i = 0; i < (int)cars.size(); i++) if (W.chunkAt((int)std::floor(cars[i].p.x / C), (int)std::floor(cars[i].p.z / C))) carTick(cars[i], dt, i == drivingCar && !dead);
-  if (driving()) { Car& c = cars[drivingCar]; const double eyeH = c.eyeH, sx = c.sx, sz = c.sz, cy = std::cos(c.yaw), sy = std::sin(c.yaw);
+  if (inCar()) { Car& c = cars[drivingCar]; const double eyeH = c.eyeH, sx = c.sx, sz = c.sz, cy = std::cos(c.yaw), sy = std::sin(c.yaw);
     io.pos = glm::dvec3(c.p.x + cy * sx + sy * sz, c.p.y + eyeH - 1.62, c.p.z - sy * sx + cy * sz); io.vel = glm::dvec3(0); io.ground = true; stat("dVeh", std::fabs(c.sp) * dt);
     if (enterYaw_) { io.yaw = c.yaw; enterYaw_ = false; }
     if (au_) { if (!engH_) engH_ = au_->play("engine", json{{"loop", true}, {"volume", .0}}); if (engH_) au_->set(engH_, json{{"volume", .22 + std::min(.3, std::fabs(c.sp) / 120)}, {"pitch", .6 + std::fabs(c.sp) / 30}}); } }
-  else if (engH_ && au_) { au_->stop(engH_, .3f); engH_ = 0; }
-  if (dead) { deadT += (float)dt; if (driving()) drivingCar = -1; return; }
+  else if (engH_ && au_ && !inTrain()) { au_->stop(engH_, .3f); engH_ = 0; }
+  trainTick(dt, io);
+  if (dead) { deadT += (float)dt; if (driving()) { drivingCar = -1; drivingTrain = -1; } return; }
   // the gun
   const WeaponDef* wd = weapon(); held = wd ? wd->name : "";
   if (wd && wd->m != gunM_) { gunM_ = wd->m; reload_ = 0; burst_ = 0; fireMode_ = wd->mode; auto& g = guns_[wd->m]; if (g.mag < 0) g.mag = P.mode == Mode::Creative ? wd->mag : 0; }
@@ -632,6 +633,7 @@ bool Life::leftDown(const LifeIO& io) {
   if (dead) return true; const WeaponDef* wd = weapon();
   if (wd) { trig_ = true; if (fireMode_ == 2) { if (burst_ <= 0 && cd_ <= 0) { burst_ = 3; fire(io); burst_--; } } else fire(io); return true; }
   if (driving()) return true;
+  if (trainLeft(io)) return true;
   // a hit on a car (it breaks after a few: back to its item)
   { double tc = 0; const int ci = hitCar(io.eye, glm::dvec3(io.fwd), 4, tc); if (ci >= 0 && rayBlock(io.eye, glm::dvec3(io.fwd), tc) >= tc - .05) { Car& c = cars[ci]; c.hp -= 8; c.hurtT = .25f; sound("bump", &c.p, .5f, 1.3f); P.swing = 1;
       if (c.hp <= 0) { if (c.m) P.dropAt(c.m, 1, c.p + glm::dvec3(0, .8, 0)); else for (auto& q : c.parts) P.dropAt(q.m, 1, c.p + glm::dvec3(0, .8, 0)); cars.erase(cars.begin() + ci); if (drivingCar > ci) drivingCar--; } return true; } }
@@ -647,6 +649,7 @@ void Life::leftUp() { trig_ = false; }
 bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
   if (dead) return true; const int h = P.inv.hot[P.inv.sel];
   if (driving()) return true;
+  if (trainRight(io, aimBlock, blockDist)) return true;
   if ((h == 708 || h == 709) && useMed(h)) return true;   // the bandage, the blood syringe
   if (h == 142 && useInjector()) return true;   // the injector (a needle head and the serums you carry)
   // the lift (or its controller): what you built on it becomes a vehicle (a seat, wheels and an engine needed)
@@ -717,7 +720,8 @@ bool Life::key(int k, const LifeIO& io) {
   if (dead) { if (k == SDLK_RETURN || k == SDLK_SPACE) { respawnAsked = true; return true; } return true; }
   if (k == SDLK_t) { troOpen = !troOpen; troScroll = 0; return true; }
   if (k == SDLK_l) { lvOpen = !lvOpen; return true; }
-  if (driving() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) {   // out of the car, beside the driver's door
+  if (inTrain() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) { trainExit(); return true; }
+  if (inCar() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) {   // out of the car, beside the driver's door
     Car& c = cars[drivingCar]; const double cy = std::cos(c.yaw), sy = std::sin(c.yaw), side = c.m == 39 ? -1.7 : -1.9; glm::dvec3 p(c.p.x + cy * side, c.p.y + 1, c.p.z - sy * side);
     const double g = floorBelow(p.x, p.y + 1, p.z, 6); exitTo_ = glm::dvec3(p.x, g > -1e8 ? g : c.p.y, p.z); exitAsk_ = true; drivingCar = -1; return true; }
   const WeaponDef* wd = weapon();
@@ -754,6 +758,7 @@ void Life::drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pit
 void Life::draw(pge::Frame& f) {
   CpuPart cp;
   if (camView != 0 && !driving() && !dead) drawPlayer(cp);
+  trainDraw(cp, f);
   for (const Remote& r : remotes) if (r.has) drawFigure(cp, r.p, r.yaw, r.pitch, r.look, r.ph, r.sneak, r.armed, 0);
   for (const Mob& m : mobs) {
     if (m.turned >= 0 && m.turned < (int)turned_.size()) { CharLook L = turned_[m.turned].look; L.skin = 0x7d8a6a; L.eyes = 0xd01818; drawFigure(cp, m.p, m.yaw, 0, L, m.ph, false, false, m.hurtT > 0 ? 1.f : 0.f); continue; }   // your old character, a zombie now
@@ -932,6 +937,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     if (k > .01f) { const ImU32 c0 = IM_COL32(90, 10, 10, (int)(255 * std::min(.6f, k))), c1 = IM_COL32(90, 10, 10, 0); dl->AddRectFilledMultiColor({0, S.y * .5f}, S, c1, c1, c0, c0); }   // a nest's danger: a red haze
     (void)lv; }
   storyHud(dl, S, K, proj);
+  if (hudOn && !dead) trainHud(dl, S, K);
   if (lvOpen) drawLevel(dl, S, K);
   cityHud(dl, S, K, proj);
   netHud(dl, S, K, proj);
@@ -1010,6 +1016,9 @@ void Life::saveTo(std::string& out) const {
   for (auto& k : switchesOff) { std::snprintf(b, sizeof b, "life swoff %d %d %d\n", k.x, k.y, k.z); out += b; }
   for (auto& c : cars) { std::snprintf(b, sizeof b, "life car %d %.3f %.3f %.3f %.4f\n", c.m, c.p.x, c.p.y, c.p.z, c.yaw); out += b;
     for (auto& q : c.parts) { std::snprintf(b, sizeof b, "life cp %.3f %.3f %.3f %.3f %.3f %d\n", q.lo.x, q.lo.y, q.lo.z, q.s, q.sy, q.m); out += b; } }
+  for (auto& t : tracks) { std::snprintf(b, sizeof b, "life trk %d %.3f %.3f %.3f %.3f %.3f %.3f %.5f %.5f %.5f %.5f %d %.3f %d %.3f\n", t.m, t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.ta.x, t.ta.y, t.tb.x, t.tb.y, t.attJ[0], t.attS[0], t.attJ[1], t.attS[1]); out += b; }
+  for (auto& c : trains) { std::snprintf(b, sizeof b, "life tcs %d %.3f %d %.3f %d", c.head.tr, c.head.s, c.head.dir, c.sp, (int)c.cars.size()); out += b;
+    for (auto& tc : c.cars) { std::snprintf(b, sizeof b, " %d %d %.1f", tc.m, tc.rev ? 1 : 0, tc.hp); out += b; } out += "\n"; }
   for (auto& m : mobs) if (!MD[m.kind].hostile && m.kind != MK_ALLY) { std::snprintf(b, sizeof b, "life mob %d %.3f %.3f %.3f %.2f\n", m.kind, m.p.x, m.p.y, m.p.z, m.hp); out += b; }
 }
 bool Life::loadLine(const std::string& line) {
@@ -1029,6 +1038,9 @@ bool Life::loadLine(const std::string& line) {
       for (int i = 0; i < n; i++) { double a, b2, c2; int bt; if (!(l >> a >> b2 >> c2 >> bt)) break; stSites.push_back(glm::dvec3(a, b2, c2)); stBuilt.push_back((char)bt); }
       while ((int)stSites.size() < ST_CHAPTERS[ch].nSites) { const auto& s2 = ST_CHAPTERS[ch].sites[stSites.size()]; stSites.push_back(glm::dvec3(x + s2.x, 0, z + s2.z)); stBuilt.push_back(0); }
       stResume_ = true; } }
+  else if (w == "trk") { Track t; if (l >> t.m >> t.a.x >> t.a.y >> t.a.z >> t.b.x >> t.b.y >> t.b.z >> t.ta.x >> t.ta.y >> t.tb.x >> t.tb.y >> t.attJ[0] >> t.attS[0] >> t.attJ[1] >> t.attS[1]) { trkBuild(t); tracks.push_back(std::move(t)); } }
+  else if (w == "tcs") { Consist c; int n = 0; if (l >> c.head.tr >> c.head.s >> c.head.dir >> c.sp >> n && c.head.tr >= 0 && c.head.tr < (int)tracks.size()) { for (int i = 0; i < n; i++) { TCar tc; int rv = 0; if (!(l >> tc.m >> rv >> tc.hp)) break; tc.rev = rv != 0; c.cars.push_back(tc); }
+      if (!c.cars.empty()) { c.head.dir = c.head.dir < 0 ? -1 : 1; consPose(c); trains.push_back(std::move(c)); } } }
   else if (w == "door") { Block b{}; if (l >> b.x >> b.y >> b.z >> b.s >> b.sy >> b.m >> b.r) doors.push_back({b}); }
   else if (w == "link") { Link k; if (l >> k.a.x >> k.a.y >> k.a.z >> k.b.x >> k.b.y >> k.b.z) links.push_back(k); }
   else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) switchesOff.push_back(k); }
@@ -1057,6 +1069,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 }
 }  // namespace blocki
 #include "city.inc"
+#include "train.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }
