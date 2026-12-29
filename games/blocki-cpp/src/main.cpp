@@ -329,7 +329,18 @@ int main(int argc, char** argv) {
   std::unique_ptr<Chunks> menuW, gameW; std::unique_ptr<Play> play; WorldCfg cfg = argCfg;
   enum State { ST_MENU, ST_LOADING, ST_GAME } state = ST_MENU;
   const bool autoStart = !drive.empty() && !menuTest;
-  if (!autoStart) { menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); }
+  // وضع المطور: the menu's background the developer built (its blocks, as changes to the menu world) and its camera
+  const std::string devBgFile = prefDir + "menu-bg.sav", devLayFile = prefDir + "menu-layout.txt";
+  struct MenuCam { bool on = false; double x = 0, y = 0, z = 0, yaw = 0, pitch = 0; } menuCam, devCam;
+  bool devPreview = false, devBack = false;
+  auto menuMake = [&]() {
+    menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); menuCam = MenuCam(); menu.devHasLayout = false;
+    std::ifstream f(devLayFile, std::ios::binary); std::string l;
+    while (std::getline(f, l)) {
+      if (l.rfind("cam ", 0) == 0) menuCam.on = std::sscanf(l.c_str() + 4, "%lf %lf %lf %lf %lf", &menuCam.x, &menuCam.y, &menuCam.z, &menuCam.yaw, &menuCam.pitch) == 5;
+      else if (l.rfind("e ", 0) == 0) { long long k; Chunks::Edit e{}; if (std::sscanf(l.c_str() + 2, "%lld %d %d %d %d %d %d %d %d", &k, &e.op, &e.x, &e.y, &e.z, &e.s, &e.m, &e.sy, &e.r) >= 7) menuW->edits()[(int64_t)k].push_back(e); } }
+    menu.devHasLayout = menuCam.on || !menuW->edits().empty(); };
+  if (!autoStart) menuMake();
   bool locked = false, spawned = false, havePos = false, pauseOpen = false; static int dummySel = 0; int* hotp = &dummySel;
   const int HOTBAR[9] = {1, 2, 3, 4, 5, 8, 9, 6, 13};
   double saveT = 0; std::string lastSave;
@@ -388,12 +399,34 @@ int main(int argc, char** argv) {
   // an island's own main menu over its world (0 ZOMBIE ROUND · 1 مدينتي · 2 a player's island), before you play it
   struct Home { bool on = false; int kind = 0; HomeSpec spec; std::string islId; } home; bool cityWorld = false;
   auto leaveWorld = [&]() { const bool toIsl = islBack || !menu.islEditing.empty(); islBack = false; const int toPart = storyBack; storyBack = -1; home.on = false; cityWorld = false; menu.islEditing.clear(); netClose(); menu.inIsland = false; if (play && spawned) { play->closeStation(); saveGame(cfg, *play); } if (g_map) { g_map->saveExplored(true); g_map->stop(); g_map->closeMap(); } g_extraHit = nullptr; g_life.reset(); play.reset(); gameW.reset(); hotp = &dummySel; W = menuW.get(); state = ST_MENU; locked = false; pauseOpen = false; SDL_SetRelativeMouseMode(SDL_FALSE);
-    if (!menuW) { menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); } W = menuW.get(); menu.inGame = false; menu.go(Menu::MAIN); refreshWorlds(); if (toIsl) { if (islRefresh) islRefresh(); menu.go(Menu::ISL); } else if (toPart >= 0) { menu.stPart = toPart; menu.go(Menu::STP); } };
+    if (!menuW) menuMake(); W = menuW.get(); menu.devEditing.clear(); devPreview = false; g_hideHud = false; if (devBack) { devBack = false; menu.go(Menu::DEV); return; } menu.inGame = false; menu.go(Menu::MAIN); refreshWorlds(); if (toIsl) { if (islRefresh) islRefresh(); menu.go(Menu::ISL); } else if (toPart >= 0) { menu.stPart = toPart; menu.go(Menu::STP); } };
   bool running = true;
   MenuHooks hooks;
   hooks.quit = [&]() { running = false; };
   hooks.resume = [&]() { pauseOpen = false; locked = drive.empty() && !(g_life && g_life->cityOn); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   hooks.saveExit = [&]() { leaveWorld(); };
+  hooks.dev = [&](const std::string& op) {   // وضع المطور
+    if (op == "menu" || op == "zr") {
+      menu.devStatus.clear(); std::string file; WorldCfg c = menuCfg; bool exists = false;
+      if (op == "menu") { file = devBgFile; exists = readCfg(file, c); curInfo = WorldInfo(); curInfo.name = "خلفية القائمة"; curInfo.mode = 'c'; startWorld(c, file, exists); devCam = menuCam; }
+      else { if (!pmsHas("isl-zombie")) { menu.devStatus = "ZOMBIE ROUND مو محمّلة: حمّلها من المحتوى"; return; }
+        bool found = false; for (auto& w : listWorlds(offDir)) if (w.name == "ZOMBIE ROUND") { WorldCfg c2 = argCfg; c2.seed = w.seed; c2.genv = w.genv; readCfg(w.file, c2); curInfo = w; curInfo.mode = 'c'; startWorld(c2, w.file, true); found = true; break; }
+        if (!found) { NewWorld n; n.name = "ZOMBIE ROUND"; n.seedText = "zombie-round"; n.mode = 'c'; n.shape = 1; n.size = 0; createFile = offDir + slug() + ".sav"; hooks.create(n); } }
+      if (play) play->mode = Mode::Creative; if (g_life) g_life->zrPending = false; menu.inIsland = false; menu.devEditing = op; devPreview = false; return; }
+    if (op == "reset") { saveJoin(); std::error_code ec; for (const std::string& f : {devLayFile, devBgFile, devBgFile + ".jm", devBgFile + ".lod"}) std::filesystem::remove(f, ec);
+      if (state == ST_MENU) { W = nullptr; menuW.reset(); menuMake(); W = menuW.get(); } else menuW.reset(); menu.devStatus = "رجعت الخلفية الافتراضية"; return; }
+    if (!play) return;
+    if (op == "pin") { devCam.on = true; devCam.x = P.x; devCam.y = P.smoothY + EYE; devCam.z = P.z; devCam.yaw = P.yaw; devCam.pitch = P.pitch; menu.devStatus = "ثبّتنا الكاميرا هنا، اضغط «احفظ الخلفية» عشان تنحفظ"; }
+    else if (op == "preview") { devPreview = true; g_hideHud = true; hooks.resume(); }
+    else if (op == "save") {
+      saveGame(cfg, *play); saveJoin(); std::string o = "BLOCKI-MENU 1\n"; char b[200];
+      const MenuCam& mc = devCam.on ? devCam : menuCam; if (mc.on) { std::snprintf(b, sizeof b, "cam %.4f %.4f %.4f %.5f %.5f\n", mc.x, mc.y, mc.z, mc.yaw, mc.pitch); o += b; }
+      int n = 0; for (auto& [k, v] : W->edits()) for (auto& e : v) { if (std::hypot((e.x + e.s * .5) * C - menuCfg.spx, (e.z + e.s * .5) * C - menuCfg.spz) > 90) continue;
+        std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; n++; }
+      { std::ofstream f(devLayFile + ".tmp", std::ios::binary); f << o; } std::error_code ec; std::filesystem::remove(devLayFile, ec); std::filesystem::rename(devLayFile + ".tmp", devLayFile, ec);
+      menuW.reset(); menu.devHasLayout = true; menu.devStatus = "انحفظت خلفية القائمة · " + std::to_string(n) + " تعديل" + (mc.on ? " والكاميرا" : ""); }
+    else if (op == "exit") { devBack = true; leaveWorld(); } };
+
   hooks.settingsChanged = [&]() { applySettings(); };
   hooks.toggleMode = [&]() { if (!play) return; play->mode = play->mode == Mode::Survival ? Mode::Creative : Mode::Survival; play->releaseBreak();
     if (play->mode == Mode::Survival) { for (int i = 0; i < HOTN; i++) { play->inv.hot[i] = 0; play->inv.hn[i] = 0; } play->inv.bag.clear(); } else for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
@@ -663,6 +696,7 @@ int main(int argc, char** argv) {
           else if (inGame && g_map && locked && !play->station && (e.key.keysym.sym == SDLK_LEFTBRACKET || e.key.keysym.sym == SDLK_RIGHTBRACKET)) { static const int Z[6] = {1, 2, 3, 4, 6, 8}; int i = 3; for (int q = 0; q < 6; q++) if (Z[q] == set.mapZoom) i = q;
             i = std::clamp(i + (e.key.keysym.sym == SDLK_RIGHTBRACKET ? 1 : -1), 0, 5); set.mapZoom = Z[i]; saveSettings(settingsFile, set); play->toast = "الخريطة الصغيرة: " + std::to_string(set.mapZoom) + " بكسل لكل بلوكة"; play->toastT = 2; }
           else if (inGame && g_map && locked && !play->station && e.key.keysym.sym == SDLK_b) { Waypoint& w = g_map->addWaypoint(P.x, P.z, P.y); play->toast = w.name + " انحفظت · عدّلها من الخريطة (M)"; play->toastT = 3; }
+          else if (e.key.keysym.sym == SDLK_ESCAPE && inGame && devPreview) { devPreview = false; g_hideHud = false; locked = false; pauseOpen = true; menu.go(Menu::PAUSE); SDL_SetRelativeMouseMode(SDL_FALSE); }
           else if (e.key.keysym.sym == SDLK_ESCAPE) {
             if (inGame) { if (play->station) { play->closeStation(); openUI(false); }
               else if (!pauseOpen) { locked = false; pauseOpen = true; menu.inGame = true; menu.gameMode = play->mode == Mode::Survival ? 's' : 'c'; menu.go(Menu::PAUSE); SDL_SetRelativeMouseMode(SDL_FALSE); }
@@ -732,6 +766,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "dump")) { char file[256], what[16] = "final"; std::sscanf(arg.c_str(), "%255s %15s", file, what); std::vector<uint8_t> px; int w, h;
           if (g_vulkan) continue; rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
         if (!std::strcmp(op, "stats")) { std::printf("rpg %dx%d -> %dx%d gpu %.2f ms dyn %.2f trained %d\n", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.dynScale, rpg.neuralTrained()); std::fflush(stdout); continue; }
+        if (!std::strcmp(op, "dev")) { if (arg == "pause") { locked = false; pauseOpen = true; menu.inGame = true; menu.go(Menu::PAUSE); } else if (hooks.dev) hooks.dev(arg); logf("dev %s: %s", arg.c_str(), menu.devStatus.c_str()); continue; }   // tests: وضع المطور
         if (!std::strcmp(op, "scr")) { const int v = std::atoi(arg.c_str()); menu.stPart = v / 100; menu.go((Menu::Scr)(v % 100)); continue; }   // tests: a menu screen (part*100 + screen)
         if (!std::strcmp(op, "mod")) { char id[32] = {0}; int v = 2; std::sscanf(arg.c_str(), "%31s %d", id, &v); stat(std::string("mod_") + id, v - statValue(std::string("mod_") + id)); logf("mod %s = %.0f on %d", id, statValue(std::string("mod_") + id), (int)modOn(id)); continue; }   // tests: a mod (0 not bought · 1 off · 2 on)
         if (!std::strcmp(op, "hold")) { play->inv.hot[play->inv.sel] = std::atoi(arg.c_str()); play->inv.hn[play->inv.sel] = 1; continue; }
@@ -902,7 +937,7 @@ int main(int argc, char** argv) {
       if (vNow && !vWas) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); std::fill(keys.begin(), keys.end(), false); }
       if (!vNow && vWas && state == ST_GAME && !pauseOpen) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } vWas = vNow; }
     if (!drive.empty()) { static const double ddt = std::getenv("BLOCKI_DT") ? std::atof(std::getenv("BLOCKI_DT")) : 1.0 / 60; dt = ddt; } dt = std::min(dt, 0.05); menuT += (float)dt;
-    g_modChest = modOn("chest"); g_ashOn = set.ash && !(g_life && g_life->zr); g_diff = std::clamp(set.diff, 0, 2); i18Set(set.lang);   // the marketplace's mods, the settings' ash
+    menu.devOn = set.dev; g_modChest = modOn("chest"); g_ashOn = set.ash && !(g_life && g_life->zr); g_diff = std::clamp(set.diff, 0, 2); i18Set(set.lang);   // the marketplace's mods, the settings' ash
     { const bool want = modOn("nat"); if (want != autumnNow) { autumnNow = want; const unsigned old = atlas; atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, want);   // Nature X switched: the blocks' pictures again
         if (!g_vulkan && old && old != atlas) glDeleteTextures(1, &old); if (gameW) gameW->setAtlas(atlas, 30, cutout); if (menuW) menuW->setAtlas(atlas, 30, cutout); } }
     Chunks* CW = gameW ? gameW.get() : menuW.get();
@@ -993,10 +1028,17 @@ int main(int argc, char** argv) {
       double gy = 20; if (menuW && menuW->chunkAt((int)std::floor(mx / C), (int)std::floor(mz / C))) gy = menuW->topSolid((int)std::floor(mx / C), (int)std::floor(mz / C)) * C;
       static double smoothGy = -1; if (smoothGy < 0) smoothGy = gy; smoothGy += (gy - smoothGy) * std::min(1.0, dt * 0.8);
       eyeW = glm::dvec3(mx, smoothGy + 3.2, mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw)));
-      { double cx = mx - std::sin(yaw) * 10.5 + std::cos(yaw) * 3.6, cz = mz - std::cos(yaw) * 10.5 - std::sin(yaw) * 3.6, cy = smoothGy;   // the menu's pickup: in front, to the right, on the ground
+      if (menuCam.on) {   // the developer's camera: still, breathing a little (the original's MS.cam)
+        const double sy = menuCam.yaw + std::sin(menuT * .21) * .018, sp = menuCam.pitch + std::sin(menuT * .17 + 1) * .008, cp = std::cos(sp);
+        eyeW = glm::dvec3(menuCam.x, menuCam.y + std::sin(menuT * .3) * .03, menuCam.z); fwd = glm::vec3((float)(-std::sin(sy) * cp), (float)std::sin(sp), (float)(-std::cos(sy) * cp));
+        const double cx = menuCam.x - std::sin(menuCam.yaw) * 10.5 + std::cos(menuCam.yaw) * 3.6, cz = menuCam.z - std::cos(menuCam.yaw) * 10.5 - std::sin(menuCam.yaw) * 3.6; double cy = menuCam.y - 3;   // the pickup: in front of the camera, to the right, on the ground
+        if (menuW && menuW->chunkAt((int)std::floor(cx / C), (int)std::floor(cz / C))) cy = menuW->topSolid((int)std::floor(cx / C), (int)std::floor(cz / C)) * C;
+        g_menuCar = glm::dvec3(cx, cy, cz); g_menuCarYaw = (float)menuCam.yaw + 2.35f; }
+      if (!menuCam.on) { double cx = mx - std::sin(yaw) * 10.5 + std::cos(yaw) * 3.6, cz = mz - std::cos(yaw) * 10.5 - std::sin(yaw) * 3.6, cy = smoothGy;   // the menu's pickup: in front, to the right, on the ground
         if (menuW && menuW->chunkAt((int)std::floor(cx / C), (int)std::floor(cz / C))) cy = menuW->topSolid((int)std::floor(cx / C), (int)std::floor(cz / C)) * C;
         static double carGy = -1; if (carGy < 0) carGy = cy; carGy += (cy - carGy) * std::min(1.0, dt * 1.5); g_menuCar = glm::dvec3(cx, carGy, cz); g_menuCarYaw = yaw + 2.35f; } }
-    if (state == ST_GAME && g_life && !map3d && !(g_map && g_map->open)) { glm::dvec3 ce; glm::vec3 cf; if (g_life->cineCam(ce, cf)) { eyeW = ce; fwd = cf; } }   // BLOCK STORY MODE: the scene's camera
+    if (state == ST_GAME && g_life && !map3d && !(g_map && g_map->open)) { glm::dvec3 ce; glm::vec3 cf; if (g_life->cineCam(ce, cf)) { eyeW = ce; fwd = cf; } }
+    if (state == ST_GAME && devPreview) { const MenuCam& mc = devCam.on ? devCam : menuCam; if (mc.on) { const double cp = std::cos(mc.pitch); eyeW = glm::dvec3(mc.x, mc.y, mc.z); fwd = glm::vec3((float)(-std::sin(mc.yaw) * cp), (float)std::sin(mc.pitch), (float)(-std::cos(mc.yaw) * cp)); } }   // وضع المطور: what the menu will show   // BLOCK STORY MODE: the scene's camera
     if (state == ST_GAME && g_life && !map3d) { g_life->cityFov = (float)set.fov; glm::dvec3 ce; glm::vec3 cf; if (g_life->cityCam(ce, cf)) { eyeW = ce; fwd = cf; } }   // مدينتي: from above
     if (state == ST_GAME && home.on && !map3d) {   // an island's main menu: the camera turns slowly around the island
       const double a = SDL_GetTicks() / 1000.0 * .05, R = home.kind == 1 ? 110 : home.kind == 3 ? 220 : 34, Hh = home.kind == 1 ? 70 : home.kind == 3 ? 120 : 16; const glm::dvec3 c(P.x, P.y + 2, P.z);
@@ -1008,7 +1050,7 @@ int main(int argc, char** argv) {
     // the render anchor follows the eye in 256 m steps (moved once it is 1 km away): what is drawn stays near 0, exact in floats anywhere in the world
     if (std::fabs(eyeW.x - g_anchor.x) > 1024 || std::fabs(eyeW.z - g_anchor.z) > 1024) g_anchor = glm::dvec3(std::round(eyeW.x / 256) * 256, 0, std::round(eyeW.z / 256) * 256);
     eye = glm::vec3(eyeW - g_anchor);
-    if (g_life) { g_life->vmEye = eyeW; g_life->vmFwd = fwd; g_life->vmOn = state == ST_GAME && !map3d && !(g_map && g_map->open) && !home.on && !g_life->cityOn; }
+    if (g_life) { g_life->vmEye = eyeW; g_life->vmFwd = fwd; g_life->vmOn = state == ST_GAME && !map3d && !(g_map && g_map->open) && !home.on && !g_life->cityOn && !devPreview; }
     Cm.pos = eye; Cm.view = glm::lookAt(eye, eye + fwd, glm::vec3(0, 1, 0)); Cm.proj = glm::perspective(glm::radians((float)set.fov * (g_life && state == ST_GAME && !map3d ? g_life->fovMul() : 1.f)), dh ? (float)dw / dh : 1.f, 0.05f, 3000.f);   // aiming a weapon narrows the view
     if (g_map) { const glm::mat4 vp = Cm.proj * Cm.view; const float W2 = (float)dw, H2 = (float)dh; ImVec2 dsz = ImGui::GetIO().DisplaySize; const float sx = dsz.x > 0 ? dsz.x / std::max(1.f, W2) : 1, sy = dsz.y > 0 ? dsz.y / std::max(1.f, H2) : 1;
       g_map->setProject([vp, W2, H2, sx, sy](double x, double y, double z, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(x - g_anchor.x), (float)(y - g_anchor.y), (float)(z - g_anchor.z), 1); if (q.w < .05f) return false;
@@ -1132,6 +1174,18 @@ int main(int argc, char** argv) {
           else if (b == 1 && home.kind == 1) {   // مدينة جديدة: the old city goes, a new one starts
             std::string f; for (auto& w : listWorlds(offDir)) if (w.name == "مدينتي") f = w.file; leaveWorld(); saveJoin(); if (!f.empty()) { std::error_code ec; std::filesystem::remove(f, ec); std::filesystem::remove(f + ".lod", ec); } refreshWorlds(); hooks.island(1); } }
         if (g_life && g_life->leaveAsk) { g_life->leaveAsk = false; leaveWorld(); }   // ZOMBIE ROUND's game over: القائمة الرئيسية
+        if (!menu.devEditing.empty() && !pauseOpen) {   // وضع المطور: the bar on top, and where the menu's camera stands
+          const float K = std::max(1.f, io.DisplaySize.y / 900.f); ImFont* bf = bodyFont();
+          const std::string bt = pge::visualText(devPreview ? "هذا اللي يطلع بالقائمة · Esc للرجوع" : menu.devEditing == "zr" ? "وضع المطور · خريطة ZOMBIE ROUND · Esc للخيارات" : "وضع المطور · خلفية القائمة · Esc للخيارات"); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, bt.c_str());
+          dl->AddRectFilled({cx - ts.x / 2 - 16 * K, 10 * K}, {cx + ts.x / 2 + 16 * K, 18 * K + ts.y + 8 * K}, IM_COL32(232, 182, 40, 235)); dl->AddRect({cx - ts.x / 2 - 16 * K, 10 * K}, {cx + ts.x / 2 + 16 * K, 18 * K + ts.y + 8 * K}, IM_COL32(0, 0, 0, 255), 0, 0, 2 * K);
+          dl->AddText(bf, 16 * K, {cx - ts.x / 2, 14 * K + 4 * K}, IM_COL32(25, 25, 25, 255), bt.c_str());
+          const MenuCam& mc = devCam.on ? devCam : menuCam;
+          if (menu.devEditing == "menu" && mc.on && !devPreview) { const glm::mat4 vp = Cm.proj * Cm.view; const glm::vec4 q = vp * glm::vec4((float)(mc.x - g_anchor.x), (float)(mc.y - g_anchor.y), (float)(mc.z - g_anchor.z), 1.f);
+            if (q.w > .1f) { const ImVec2 o((q.x / q.w * .5f + .5f) * io.DisplaySize.x, (1 - (q.y / q.w * .5f + .5f)) * io.DisplaySize.y); const float s = std::clamp(220.f / q.w, 6.f, 26.f) * K;
+              dl->AddRectFilled({o.x - s, o.y - s * .65f}, {o.x + s * .55f, o.y + s * .65f}, IM_COL32(42, 45, 51, 240)); dl->AddRect({o.x - s, o.y - s * .65f}, {o.x + s * .55f, o.y + s * .65f}, IM_COL32(255, 200, 61, 255), 0, 0, 1.5f * K);
+              dl->AddTriangleFilled({o.x + s * .55f, o.y}, {o.x + s * 1.15f, o.y - s * .5f}, {o.x + s * 1.15f, o.y + s * .5f}, IM_COL32(255, 200, 61, 255)); dl->AddCircleFilled({o.x - s * .5f, o.y - s * .95f}, s * .35f, IM_COL32(255, 200, 61, 255)); dl->AddCircleFilled({o.x, o.y - s * .95f}, s * .35f, IM_COL32(255, 200, 61, 255));
+              const std::string ct = pge::visualText("كاميرا القائمة"); const ImVec2 cs = bf->CalcTextSizeA(13 * K, FLT_MAX, 0, ct.c_str()); dl->AddText(bf, 13 * K, {o.x - cs.x / 2, o.y + s * .8f}, IM_COL32(255, 222, 120, 255), ct.c_str()); } } }
+        if (menu.devEditing == "zr" && g_life) { g_life->zrPending = false; if (g_life->zr) g_life->zrEnd(); }   // the map is edited, the game doesn't start
         if (pauseOpen && !play->station) menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
       }
       else { cartFrame(menu, realDt, menu.scr == Menu::MAIN && !introCovers(), prefDir);

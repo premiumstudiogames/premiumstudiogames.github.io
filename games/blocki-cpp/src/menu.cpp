@@ -40,7 +40,7 @@ bool loadSettings(const std::string& file, Settings& s) {
   std::ifstream in(file); if (!in) return false; std::string k;
   while (in >> k) { auto& r = s.rpg;
     if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
-    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "volMaster") in >> s.volMaster; else if (k == "volSfx") in >> s.volSfx; else if (k == "volMusic") in >> s.volMusic; else if (k == "ash") in >> s.ash; else if (k == "diff") in >> s.diff; else if (k == "lang") in >> s.lang; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "volMaster") in >> s.volMaster; else if (k == "volSfx") in >> s.volSfx; else if (k == "volMusic") in >> s.volMusic; else if (k == "ash") in >> s.ash; else if (k == "diff") in >> s.diff; else if (k == "lang") in >> s.lang; else if (k == "dev") in >> s.dev; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
     else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
@@ -50,7 +50,7 @@ bool loadSettings(const std::string& file, Settings& s) {
 }
 void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
-  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\nvolMaster " << s.volMaster << "\nvolSfx " << s.volSfx << "\nvolMusic " << s.volMusic << "\nash " << s.ash << "\ndiff " << s.diff << "\nlang " << s.lang << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
+  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\nvolMaster " << s.volMaster << "\nvolSfx " << s.volSfx << "\nvolMusic " << s.volMusic << "\nash " << s.ash << "\ndiff " << s.diff << "\nlang " << s.lang << "\ndev " << s.dev << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
     << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
 }
@@ -197,7 +197,8 @@ void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     const bool isSet = i == 2, isChar = i == 1, isTop = i == 3; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet || isChar || isTop, isSet ? 4 : 2)) { if (isSet) go(SET); else if (isChar) go(CHR); else if (isTop) go(TOP); }
     const bool isTro = i == 2, isIsl = i == 3, isNet = i == 0, isShop = i == 1; if (button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, isTro || isIsl || isNet || isShop, 2)) { if (isShop) { shopBack_ = MAIN; go(SHOP); } else if (isTro) { troScroll_ = 0; go(TRO); } else if (isIsl) go(ISL); else if (isNet) { netStatus.clear(); go(NET); } } }
   if (button(dl, {M2, 567 * u}, {R, 615 * u}, "المحتوى", GREY, true, 2)) go(CONT);   // the parts to download (طور اللعب, the story's parts, the islands)
-  if (button(dl, {L, 567 * u}, {M1, 615 * u}, "الكريدت")) go(CRED);
+  if (devOn) { const float mid = (L + M1) / 2; if (button(dl, {mid + 3 * u, 567 * u}, {M1, 615 * u}, "الكريدت")) go(CRED); if (button(dl, {L, 567 * u}, {mid - 3 * u, 615 * u}, "المطور", YELLOW)) { devStatus.clear(); go(DEV); } }
+  else if (button(dl, {L, 567 * u}, {M1, 615 * u}, "الكريدت")) go(CRED);
   if (button(dl, {L, 625 * u}, {R, 672 * u}, "مغادرة اللعبة", RED, true, 3) && h.quit) h.quit();
   label(dl, {disp.x - 12 * u, disp.y - 26 * u}, "BLOCK I C++ · Premium Engine", 12.5f, 1, rgb(255, 255, 255, 200));
 }
@@ -208,6 +209,14 @@ void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float w = 400 * u_, x0 = disp.x / 2 - w / 2; float y = 220 * u_; const float bh = 48 * u_, g = 10 * u_;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "استئناف", GREEN) && h.resume) h.resume(); y += bh + g;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "الإعدادات")) go(SET); y += bh + g;
+  if (!devEditing.empty()) {   // وضع المطور: the menu's background / the ZOMBIE ROUND map
+    if (devEditing == "menu") {
+      if (button(dl, {x0, y}, {x0 + w, y + bh}, "ثبّت الكاميرا هنا", YELLOW) && h.dev) h.dev("pin"); y += bh + g;
+      if (button(dl, {x0, y}, {x0 + w, y + bh}, "شوف القائمة") && h.dev) h.dev("preview"); y += bh + g;
+      if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ الخلفية", GREEN) && h.dev) h.dev("save"); y += bh + g; }
+    if (button(dl, {x0, y}, {x0 + w, y + bh}, "حفظ والرجوع للمطور", RED) && h.dev) h.dev("exit");
+    if (!devStatus.empty()) label(dl, {disp.x / 2, y + bh + 14 * u_}, devStatus, 14, .5f, rgb(255, 207, 74));
+    return; }
   if (islEditing.empty()) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "ماركت بلايس")) { shopBack_ = PAUSE; go(SHOP); } y += bh + g; }
   if (!inIsland && netRole != 2 && islEditing.empty()) { if (button(dl, {x0, y}, {x0 + w, y + bh}, std::string("وضع اللعب: ") + (gameMode == 's' ? "النجاة" : "الإبداع")) && h.toggleMode) h.toggleMode(); y += bh + g; }
   if (!islEditing.empty()) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "حط نقطة البداية هنا", YELLOW) && h.isl) h.isl("start", islEditing); y += bh + g;
@@ -349,6 +358,8 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
   } else {
     row("اللغة · Language"); { const bool en = S.lang >= 2; const int l = chipsRow({"العربية", "English"}, en ? 1 : 0); if ((l == 1) != en) { S.lang = l == 1 ? 2 : 0; changed = true; } }
     row(S.lang >= 2 ? "Dialect" : "اللهجة"); { const int sub = S.lang & 1; const int d = S.lang >= 2 ? chipsRow({"British", "American"}, sub) : chipsRow({"الفصحى", "السعودية"}, sub); if (d != sub) { S.lang = (S.lang & 2) | d; changed = true; } }
+    row("وضع المطور"); { const int d = chipsRow({"طافي", "يشتغل"}, S.dev ? 1 : 0); if ((d == 1) != S.dev) { S.dev = d == 1; devOn = S.dev; changed = true; } }
+    hint("أدوات المطور: تعدّل خلفية القائمة الرئيسية وكاميرتها، وخريطة ZOMBIE ROUND. يطلع زر «المطور» جنب الكريدت");
     row("الصعوبة"); { const int d = chipsRow({"سهل", "متوسط", "صعب"}, std::clamp(S.diff, 0, 2)); if (d != S.diff) { S.diff = d; changed = true; } }
     float s = S.sens * 100; row("حساسية الماوس", std::to_string((int)std::lround(s)) + "%"); if (slider(dl, 5, {bx0, y}, bw, s, 20, 300, 5)) { S.sens = s / 100; changed = true; } y += 40 * u;
     row("عكس الماوس (فوق وتحت)"); S.invertY = chipsRow({"لا", "نعم"}, S.invertY ? 1 : 0) == 1;
@@ -358,6 +369,22 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
   dl->PopClipRect();
   listScroll_ = std::min(listScroll_, std::max(0.f, (y + listScroll_) - (bb.y - 20 * u)));
   if (changed && h.settingsChanged) h.settingsChanged();
+}
+
+// ---------------------------------------------------------------- وضع المطور (the original's «المطور» board)
+void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w, bh = 50 * u, g = 10 * u; float y = 130 * u;
+  title(dl, disp, 40, "المطور");
+  label(dl, {disp.x / 2, 92 * u}, "أدوات تصميم اللعبة: اللي تحفظه هنا يطلع للاعب", 14, .5f, rgb(220, 220, 220));
+  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 4 * (bh + g) + 70 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
+  if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خلفية القائمة", YELLOW, true, 3) && h.dev) h.dev("menu"); y += bh + 4 * u;
+  label(dl, {x1, y}, devHasLayout ? "فيه خلفية محفوظة: القائمة تطلع منها ومن كاميرتها" : "ابنِ حول نقطة البداية، ثبّت الكاميرا، واحفظ: تصير خلفية القائمة الرئيسية", 13, 1, rgb(200, 200, 200)); y += 30 * u;
+  if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خريطة ZOMBIE ROUND", GREY, true, 2) && h.dev) h.dev("zr"); y += bh + 4 * u;
+  label(dl, {x1, y}, "حط الثلاجات والصندوق وأسلحة الجدار والسبونات (فئة ZOMBIE ROUND بالإبداع)", 13, 1, rgb(200, 200, 200)); y += 30 * u;
+  const bool ask = t_ - devResetT_ < 3;
+  if (button(dl, {x0, y}, {x1, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "رجّع الافتراضي", RED, devHasLayout)) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("reset"); } else devResetT_ = t_; } y += bh + g;
+  if (!devStatus.empty()) label(dl, {disp.x / 2, y}, devStatus, 15, .5f, rgb(255, 207, 74));
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 64 * u}, {disp.x / 2 + 150 * u, disp.y - 18 * u}, "رجوع")) go(MAIN);
 }
 
 void Menu::creditsScr(ImDrawList* dl, ImVec2 disp) {
@@ -617,6 +644,7 @@ void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge:
   else if (scr == CONT) contentScr(dl, disp, h);
   else if (scr == SHOP) shopScr(dl, disp);
   else if (scr == TOP) topScr(dl, disp);
+  else if (scr == DEV) devScr(dl, disp, h);
   // a new screen comes in softly
   if (fade_ < 1) { const float a = fade_ * fade_ * (3 - 2 * fade_); for (int i = v0; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; const unsigned al = (unsigned)(((c >> 24) & 0xff) * a); c = (c & 0x00ffffff) | (al << 24); } }
 }
