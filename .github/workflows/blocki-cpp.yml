@@ -73,7 +73,26 @@ jobs:
           gh release download v2.0.0 -R electron/rcedit -p rcedit-x64.exe -D . --clobber
           ./rcedit-x64.exe "$D/BlockI.exe" --set-icon docs/icons/blockfall.ico --set-version-string ProductName "BLOCK I C++" --set-version-string FileDescription "BLOCK I C++" \
             --set-version-string CompanyName "Premium Studio" --set-file-version "$(echo "$VER" | awk -F. '{printf "%d.%d.%d.0",$1,$2,$3}')" --set-product-version "$VER"
-          mkdir -p dist && (cd out && 7z a -tzip ../dist/BLOCKI-CPP-Windows.zip "BLOCK I C++" > /dev/null) && echo "$VER" > dist/ver.txt && ls -la dist "$D"
+          # PMS (PREMIUM Modular System): طور اللعب, each BLOCK STORY MODE part and each official island come out of the game into
+          # parts of their own (downloaded from inside the game, like DLC); the game keeps only what every mode needs
+          mkdir -p dist pms-out
+          part() { id=$1; shift; for f in "$@"; do mkdir -p "pms-out/$id/$(dirname "$f")"; mv "$D/$f" "pms-out/$id/$f"; done; }
+          part world data/earth.rle data/countries.bin
+          part story-01 data/story/part-01.json
+          part story-02 data/story/part-02.json
+          part isl-zombie data/islands/zombie-round.json
+          part isl-city data/islands/city.json
+          node -e '
+            const fs = require("fs"), c = require("crypto"), cp = require("child_process"), path = require("path"); const ver = process.argv[1];
+            const M = { "world": ["طور اللعب · العالم المفتوح", "عوالمك: الطبيعي الكبير، الأرض الحقيقية، والمسطح، مع خريطة الدول"], "story-01": ["BLOCK STORY MODE 1", "2998–3001: الصواريخ، الرماد، الموتى، والحصن. خمسة فصول"],
+              "story-02": ["BLOCK STORY MODE 2", "3001: السماء سوداء والثلج رمادي. خمسة فصول"], "isl-zombie": ["ZOMBIE ROUND", "جزيرة: جولات زومبي تكبر كل مرة"], "isl-city": ["مدينتي", "جزيرة: ابنِ مدينتك مثل Cities: Skylines"] };
+            const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+            const out = Object.keys(M).map(id => { const dir = "pms-out/" + id; const unpacked = walk(dir).reduce((a, f) => a + fs.statSync(f).size, 0);
+              fs.writeFileSync(dir + "/pms.json", JSON.stringify({ id, name: M[id][0], desc: M[id][1], version: ver }, null, 1));
+              const file = "BLOCKI-CPP-PMS-" + id + ".zip"; cp.execSync("7z a -tzip ../../dist/" + file + " . > /dev/null", { cwd: dir });
+              const b = fs.readFileSync("dist/" + file); return { id, name: M[id][0], desc: M[id][1], default: false, required: false, file, sha256: c.createHash("sha256").update(b).digest("hex"), size: b.length, unpacked }; });
+            fs.writeFileSync("dist/pms.json", JSON.stringify(out, null, 1)); console.log(out);' "$VER"
+          (cd out && 7z a -tzip ../dist/BLOCKI-CPP-Windows.zip "BLOCK I C++" > /dev/null) && echo "$VER" > dist/ver.txt && ls -la dist "$D"
       - name: "Plays on software OpenGL (loads the world and draws it)"
         shell: bash
         run: |
@@ -105,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(cat dist/ver.txt); Z=dist/BLOCKI-CPP-Windows.zip; SHA=$(sha256sum "$Z" | cut -d' ' -f1); SIZE=$(stat -c %s "$Z")
-          REPO="${{ github.repository }}"; cp "$Z" /tmp/BLOCKI-CPP-Windows.zip
+          REPO="${{ github.repository }}"; cp "$Z" /tmp/BLOCKI-CPP-Windows.zip; mkdir -p /tmp/pms; cp dist/BLOCKI-CPP-PMS-*.zip dist/pms.json /tmp/pms/ 2>/dev/null || true
           # a new build of the same version: base-1, base-2 ... so the store sees an update
           git config user.name "Premium Games bot"; git config user.email "actions@users.noreply.github.com"
           for i in 1 2 3 4 5; do
@@ -114,10 +133,11 @@ jobs:
               const fs = require("fs"); const [base, sha] = process.argv.slice(1); let old = {}; try { old = JSON.parse(fs.readFileSync("games/blocki-cpp/dist/version.json", "utf8")); } catch (e) {}
               let v = base; const m = String(old.version || "").match(/^(.*?)(?:-(\d+))?$/); if (m && m[1] === base) v = old.sha256 === sha ? old.version : base + "-" + ((+m[2] || 0) + 1);
               process.stdout.write(v);' "$VER" "$SHA")
-            mkdir -p games/blocki-cpp/dist; cp /tmp/BLOCKI-CPP-Windows.zip games/blocki-cpp/dist/
+            mkdir -p games/blocki-cpp/dist; cp /tmp/BLOCKI-CPP-Windows.zip games/blocki-cpp/dist/; cp /tmp/pms/BLOCKI-CPP-PMS-*.zip games/blocki-cpp/dist/ 2>/dev/null || true; cp /tmp/pms/pms.json /tmp/pms-list.json 2>/dev/null || true
             node -e '
               const fs = require("fs"); const [v, sha, size] = process.argv.slice(1);
               const cur = { name: "BLOCK I C++ (تجريبي)", version: v, file: "BLOCKI-CPP-Windows.zip", zipRoot: "BLOCK I C++/", exe: "BlockI.exe", sha256: sha, size: +size };
+              try { cur.pms = JSON.parse(fs.readFileSync("/tmp/pms-list.json", "utf8")); } catch (e) {}   // its parts (PMS), downloaded from inside the game
               fs.writeFileSync("games/blocki-cpp/dist/version.json", JSON.stringify(cur, null, 2) + "\n");
               let L = { versions: [] }; try { L = JSON.parse(fs.readFileSync("games/blocki-cpp/dist/versions.json", "utf8")); } catch (e) {}
               L.versions = [Object.assign({}, cur, { date: new Date().toISOString().slice(0, 10) })].concat((L.versions || []).filter(x => x.version !== v)).slice(0, 1);

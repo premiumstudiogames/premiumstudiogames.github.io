@@ -181,7 +181,8 @@ void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   for (int i = 0; i < 4; i++) { const float y = (321 + i * 60) * u;
     const bool isSet = i == 2, isChar = i == 1; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet || isChar, isSet ? 4 : 2)) { if (isSet) go(SET); else if (isChar) go(CHR); }
     const bool isTro = i == 2, isIsl = i == 3, isNet = i == 0; if (button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, isTro || isIsl || isNet, 2)) { if (isTro) { troScroll_ = 0; go(TRO); } else if (isIsl) go(ISL); else if (isNet) { netStatus.clear(); go(NET); } } }
-  if (button(dl, {L, 567 * u}, {R, 615 * u}, "الكريدت")) go(CRED);
+  if (button(dl, {M2, 567 * u}, {R, 615 * u}, "المحتوى", GREY, true, 2)) go(CONT);   // the parts to download (طور اللعب, the story's parts, the islands)
+  if (button(dl, {L, 567 * u}, {M1, 615 * u}, "الكريدت")) go(CRED);
   if (button(dl, {L, 625 * u}, {R, 672 * u}, "مغادرة اللعبة", RED, true, 3) && h.quit) h.quit();
   label(dl, {disp.x - 12 * u, disp.y - 26 * u}, "BLOCK I C++ · Premium Engine", 12.5f, 1, rgb(255, 255, 255, 200));
 }
@@ -208,9 +209,13 @@ static std::string dateOf(int64_t t) { if (!t) return ""; std::time_t tt = (std:
 // ---------------------------------------------------------------- choose a world (#pWorlds)
 void Menu::worldsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float u = u_, w = 620 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w;
-  title(dl, disp, 34, "اختر العالم");
-  { const float tw = 150 * u, g = 6 * u, tx = disp.x / 2 - (tw * 3 + g * 2) / 2, ty = 86 * u; const char* T[3] = {"الجزر", "القصة", "عوالمي"};
-    for (int i = 0; i < 3; i++) button(dl, {tx + i * (tw + g), ty}, {tx + i * (tw + g) + tw, ty + 34 * u}, T[i], CHIP, i == 2, 0, i == 2, 15); }
+  title(dl, disp, 34, "اللعب · عوالمك");
+  if (!part("world") || !part("world")->has) {   // طور اللعب is a part of its own: downloaded from here
+    const ImVec2 a(x0, 130 * u), b(x1, 330 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 8 * u); dl->AddRect(a, b, rgb(232, 182, 40, 160), 8 * u, 0, 2 * u);
+    label(dl, {x1 - 20 * u, 146 * u}, "طور اللعب · العالم المفتوح", 22, 1, rgb(255, 207, 74));
+    label(dl, {x1 - 20 * u, 186 * u}, "عوالمك: الطبيعي الكبير، الأرض الحقيقية، والمسطح، مع خريطة الدول. حمّله عشان تلعب فيه.", 14, 1, rgb(225, 225, 225));
+    partGate(dl, {x0 + 20 * u, 250 * u}, {x1 - 20 * u, 300 * u}, "world", h);
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN); return; }
   field(dl, 1, {x0, 130 * u}, {x1, 166 * u}, search_, "ابحث عن عالم…", 32);
   const ImVec2 la(x0, 176 * u), lb(x1, 520 * u); dl->AddRectFilled(la, lb, rgb(0, 0, 0, 115));
   std::vector<int> shown; for (int i = 0; i < (int)worlds.size(); i++) if (search_.empty() || worlds[i].name.find(search_) != std::string::npos) shown.push_back(i);
@@ -377,11 +382,13 @@ void Menu::islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     label(dl, {b.x - 24 * u, top + 18 * u}, "ZOMBIE ROUND", 30, 1, rgb(220, 30, 30));
     label(dl, {b.x - 24 * u, top + 66 * u}, "جولات زومبي تكبر كل مرة، نقاط على كل زومبي، وسلاح أقوى كل كم جولة. صمد أطول ما تقدر.", 14, 1, rgb(235, 235, 235));
     label(dl, {b.x - 24 * u, top + 92 * u}, "تبدأ بمسدس · الليل ثابت · من الجولة 3 يطلع الراكض، 4 المتفجر، 5 الضخم", 12.5f, 1, rgb(190, 190, 190));
-    if (button(dl, {x0 + 24 * u, top + 128 * u}, {x0 + 264 * u, top + 172 * u}, "العب", GREEN, true, 1) && h.island) h.island(0);
+    if (part("isl-zombie") && part("isl-zombie")->has) { if (button(dl, {x0 + 24 * u, top + 128 * u}, {x0 + 264 * u, top + 172 * u}, "العب", GREEN, true, 1) && h.island) h.island(0); }
+    else partGate(dl, {x0 + 24 * u, top + 128 * u}, {x0 + 324 * u, top + 172 * u}, "isl-zombie", h);
     const float t2 = top + 206 * u; const ImVec2 c(x0, t2), d(x1, t2 + 170 * u); dl->AddRectFilledMultiColor(c, d, rgb(20, 40, 70, 230), rgb(20, 40, 70, 230), rgb(10, 18, 30, 230), rgb(10, 18, 30, 230)); dl->AddRect(c, d, rgb(90, 160, 232), 8 * u, 0, 2 * u);
     label(dl, {d.x - 24 * u, t2 + 16 * u}, "مدينتي", 30, 1, rgb(120, 190, 255));
     label(dl, {d.x - 24 * u, t2 + 62 * u}, "ابنِ مدينة من الصفر، من فوق: طرق، سكني وتجاري وصناعي، كهرباء وماء، والمدينة تكبر بروحها.", 14, 1, rgb(235, 235, 235));
-    if (button(dl, {x0 + 24 * u, t2 + 108 * u}, {x0 + 264 * u, t2 + 152 * u}, "العب", GREEN, true, 1) && h.island) h.island(1); }
+    if (part("isl-city") && part("isl-city")->has) { if (button(dl, {x0 + 24 * u, t2 + 108 * u}, {x0 + 264 * u, t2 + 152 * u}, "العب", GREEN, true, 1) && h.island) h.island(1); }
+    else partGate(dl, {x0 + 24 * u, t2 + 108 * u}, {x0 + 324 * u, t2 + 152 * u}, "isl-city", h); }
   else if (islTab == 1 && islNewOpen) {   // a new island: its name, what it says, its ground and how it's played
     float y = top; label(dl, {x1, y}, "اسم الجزيرة", 15, 1, rgb(220, 220, 220)); field(dl, 31, {x0, y + 24 * u}, {x1, y + 64 * u}, islNewName, "مثلاً: باركور السماء", 48); y += 80 * u;
     label(dl, {x1, y}, "وصف قصير (اختياري)", 15, 1, rgb(220, 220, 220)); field(dl, 32, {x0, y + 24 * u}, {x1, y + 64 * u}, islNewDesc, "وش يسوي اللاعب في جزيرتك؟", 200); y += 84 * u;
@@ -421,7 +428,8 @@ void Menu::islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   else {   // everyone's islands (Premium Games)
     float lt = top; const float rh = 70 * u;
     { row(lt, rh); label(dl, {x1 - 16 * u, lt + 8 * u}, "مدينتي  (من Premium Games)", 17, 1, rgb(120, 190, 255)); label(dl, {x1 - 16 * u, lt + 36 * u}, "ابنِ مدينتك مثل Cities: Skylines · طرق ومناطق وخدمات", 12.5f, 1, rgb(180, 180, 180));
-      if (button(dl, {x0 + 12 * u, lt + 17 * u}, {x0 + 112 * u, lt + 53 * u}, "العب", GREEN, true, 0, false, 14) && h.island) { h.island(1); return; } lt += rh + 6 * u; }
+      if (part("isl-city") && part("isl-city")->has) { if (button(dl, {x0 + 12 * u, lt + 17 * u}, {x0 + 112 * u, lt + 53 * u}, "العب", GREEN, true, 0, false, 14) && h.island) { h.island(1); return; } }
+      else partGate(dl, {x0 + 12 * u, lt + 17 * u}, {x0 + 252 * u, lt + 53 * u}, "isl-city", h); lt += rh + 6 * u; }
     if (!islOnline) label(dl, {disp.x / 2, lt + 60 * u}, "جزر اللاعبين تشتغل لما تفتح اللعبة من Premium Games وأنت مسجّل دخولك.", 14, .5f, rgb(170, 170, 170));
     else if (islBusy && islNet.empty()) label(dl, {disp.x / 2, lt + 60 * u}, "جارٍ تحميل جزر اللاعبين…", 14, .5f, rgb(200, 200, 200));
     else if (islNet.empty()) label(dl, {disp.x / 2, lt + 60 * u}, "ما نشر أحد جزيرة بعد. كن أول واحد: انشر جزيرتك من «جزري».", 14, .5f, rgb(170, 170, 170));
@@ -462,26 +470,34 @@ void Menu::storyScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     const StPart& P = ST_PARTS[p]; label(dl, {bx1 - 18 * u, top + ah + 14 * u}, P.title, 22, 1, rgb(255, 207, 74)); label(dl, {bx0 + 18 * u, top + ah + 20 * u}, P.years, 13, 0, rgb(200, 200, 200));
     label(dl, {bx1 - 18 * u, top + ah + 50 * u}, P.blurb, 13, 1, rgb(225, 225, 225)); int done = 0; for (int i = 0; i < 5; i++) if (storyFinished(p * 5 + i)) done++;
     label(dl, {bx1 - 18 * u, top + ah + 78 * u}, std::to_string(done) + " من 5 فصول", 13, 1, rgb(170, 210, 140));
-    if (button(dl, {bx0 + 18 * u, by1 - 58 * u}, {bx1 - 18 * u, by1 - 14 * u}, "ادخل", YELLOW, true, 1) || (hv && click_ && mouse_.y < by1 - 62 * u)) { stPart = p; go(STP); return; } }
+    const std::string pid = p == 0 ? "story-01" : "story-02"; const PartRow* pr = part(pid);
+    if (pr && pr->has) { if (button(dl, {bx0 + 18 * u, by1 - 58 * u}, {bx1 - 18 * u, by1 - 14 * u}, "العب", YELLOW, true, 1) || (hv && click_ && mouse_.y < by1 - 62 * u)) { stPart = p; go(STP); return; } }
+    else partGate(dl, {bx0 + 18 * u, by1 - 58 * u}, {bx1 - 18 * u, by1 - 14 * u}, pid, h); }
+  bool missing = false; for (int p = 0; p < ST_NPARTS && p < 2; p++) { const PartRow* pr = part(p == 0 ? "story-01" : "story-02"); if (!pr || !pr->has) missing = true; }
+  if (missing && pmsCan && button(dl, {disp.x - 300 * u, disp.y - 60 * u}, {disp.x - 30 * u, disp.y - 16 * u}, "حمّل كل الأجزاء", YELLOW, true, 1) && h.pms) { h.pms("story-01", true); h.pms("story-02", true); }
   if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
 }
 // a part's own main menu: its picture across the screen, its name and story, its five chapters, and «كمّل»
 void Menu::storyPartScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
-  const int p = std::clamp(stPart, 0, ST_NPARTS - 1); const float u = u_; partArt(dl, {0, 0}, disp, p, t_);
+  const int p = std::clamp(stPart, 0, ST_NPARTS - 1); const float u = u_; { const PartRow* pr = part(p == 0 ? "story-01" : "story-02"); if (!pr || !pr->has) { go(STO); return; } } partArt(dl, {0, 0}, disp, p, t_);
   dl->AddRectFilledMultiColor({disp.x * .38f, 0}, disp, IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 215), IM_COL32(0, 0, 0, 215), IM_COL32(0, 0, 0, 0));
   const StPart& P = ST_PARTS[p]; const float x1 = disp.x - 50 * u, w = std::min(560 * u, disp.x * .5f), x0 = x1 - w; float y = 70 * u;
   { const std::string v = pge::visualText(P.title); const float fs = 46 * u; const ImVec2 sz = tsz(displayFont(), fs, v); outlined(dl, displayFont(), fs, {x1 - sz.x, y}, rgb(255, 207, 74), v, 2.5f * u); y += sz.y + 8 * u; }
   label(dl, {x1, y}, P.years, 16, 1, rgb(230, 230, 230)); y += 30 * u; label(dl, {x1, y}, P.blurb, 15, 1, rgb(225, 225, 225)); y += 44 * u;
   static const char* ORD[5] = {"الأول", "الثاني", "الثالث", "الرابع", "الخامس"}; int next = -1;
   for (int i = 0; i < 5; i++) { const int ch = p * 5 + i; if (next < 0 && storyOpen(ch) && !storyFinished(ch)) next = ch; }
+  int last = -1; int64_t lastT = -1; for (auto& sv : storySaves) if (sv.ch / 5 == p && sv.played > lastT) { lastT = sv.played; last = sv.ch; }   // the part's own save: where you were
+  auto saved = [&](int ch) { for (auto& sv : storySaves) if (sv.ch == ch) return true; return false; };
   for (int i = 0; i < 5; i++) { const int ch = p * 5 + i; const StChapter& c = ST_CHAPTERS[ch]; const bool open = storyOpen(ch), fin = storyFinished(ch); const float rh = 54 * u;
     const ImVec2 a(x0, y), b(x1, y + rh); const bool hv = open && hit(a, b); dl->AddRectFilled(a, b, hv ? rgb(255, 207, 74, 50) : rgb(0, 0, 0, 120), 6 * u); if (ch == next) dl->AddRect(a, b, rgb(255, 207, 74, 200), 6 * u, 0, 1.5f * u);
     label(dl, {b.x - 14 * u, y + 6 * u}, std::string("الفصل ") + ORD[i] + " · " + c.title, 16, 1, open ? rgb(255, 255, 255) : rgb(130, 130, 130));
     char d[24]; std::snprintf(d, sizeof d, "%d/%02d/%02d", c.y, c.mo, c.d); label(dl, {b.x - 14 * u, y + 30 * u}, std::string(d) + " · " + c.blurb, 12, 1, open ? rgb(190, 190, 190) : rgb(110, 110, 110));
-    label(dl, {a.x + 14 * u, y + rh / 2 - 9 * u}, fin ? "خلص" : open ? "العب" : "مقفل", 14, 0, fin ? rgb(140, 220, 120) : open ? rgb(255, 207, 74) : rgb(120, 120, 120));
+    label(dl, {a.x + 14 * u, y + rh / 2 - 9 * u}, saved(ch) && !fin ? "محفوظ · كمّل" : fin ? "خلص" : open ? "العب" : "مقفل", 14, 0, fin ? rgb(140, 220, 120) : open ? rgb(255, 207, 74) : rgb(120, 120, 120));
     if (hv && click_ && h.story) { h.story(ch); return; } y += rh + 6 * u; }
-  y += 10 * u; if (next >= 0 && button(dl, {x0, y}, {x1, y + 52 * u}, next == p * 5 ? "ابدأ" : "كمّل · " + std::string(ST_CHAPTERS[next].title), YELLOW, true, 1) && h.story) { h.story(next); return; }
+  y += 10 * u; const int go2 = last >= 0 ? last : next;
+  if (go2 >= 0 && button(dl, {x0, y}, {x1, y + 52 * u}, last >= 0 ? "كمّل · " + std::string(ST_CHAPTERS[go2].title) : go2 == p * 5 ? "ابدأ" : "ابدأ · " + std::string(ST_CHAPTERS[go2].title), YELLOW, true, 1) && h.story) { h.story(go2); return; }
   if (button(dl, {x0, disp.y - 64 * u}, {x0 + 220 * u, disp.y - 18 * u}, "رجوع")) go(STO);
+  if (last >= 0) { const bool ask = partDelAsk_ == "st" + std::to_string(p); if (button(dl, {x0 + 230 * u, disp.y - 64 * u}, {x1, disp.y - 18 * u}, ask ? "متأكد؟ يمسح حفظ هذا الجزء" : "ابدأ الجزء من جديد", RED)) { if (ask) { partDelAsk_.clear(); if (h.storyReset) h.storyReset(p); } else partDelAsk_ = "st" + std::to_string(p); } }
 }
 
 // اللعب عبر الشبكة: the games open on your network (found by themselves), or an address; your name as the others see it
@@ -500,6 +516,33 @@ void Menu::netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   field(dl, 22, {x0 + 170 * u, y + 26 * u}, {x1, y + 68 * u}, netAddr, "العنوان", 64);
   if (button(dl, {x0, y + 26 * u}, {x0 + 160 * u, y + 68 * u}, netBusy ? "جارٍ الاتصال…" : "دخول", GREEN, !netBusy && !netAddr.empty(), 1) && h.netJoin) { h.netJoin(netAddr); return; }
   y += 86 * u; if (!netStatus.empty()) label(dl, {disp.x / 2, y}, netStatus, 14, .5f, rgb(255, 120, 100));
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
+}
+
+// a part's download: its size on the button, then how far it has got; removing is in المحتوى
+static std::string mbText(long long b) { char s[32]; if (b <= 0) return ""; std::snprintf(s, sizeof s, b >= 1048576 ? "%.1f MB" : "%.0f KB", b >= 1048576 ? b / 1048576.0 : std::max(1.0, b / 1024.0)); return s; }
+bool Menu::partGate(ImDrawList* dl, ImVec2 a, ImVec2 b, const std::string& id, MenuHooks& h) {
+  const PartRow* p = part(id); if (!p) return false; if (p->has) return true; const float u = u_;
+  if (p->state == "download") { dl->AddRectFilled(a, b, rgb(20, 22, 26, 230), 6 * u); dl->AddRectFilled(a, {a.x + (b.x - a.x) * (float)std::clamp(p->frac, 0.0, 1.0), b.y}, rgb(232, 182, 40, 200), 6 * u);
+    char t[64]; std::snprintf(t, sizeof t, "يتحمّل… %d%%", (int)(std::clamp(p->frac, 0.0, 1.0) * 100)); const std::string v = pge::visualText(t); const ImVec2 ts = tsz(bodyFont(), 15 * u, v);
+    dl->AddText(bodyFont(), 15 * u, {(a.x + b.x - ts.x) / 2, (a.y + b.y - ts.y) / 2}, IM_COL32(255, 255, 255, 255), v.c_str()); return false; }
+  if (!pmsCan) { label(dl, {(a.x + b.x) / 2, (a.y + b.y) / 2 - 9 * u}, "يتحمّل من Premium Games: افتح اللعبة منه", 13, .5f, rgb(200, 200, 200)); return false; }
+  const std::string sz = mbText(p->size); if (button(dl, a, b, std::string("تحميل") + (sz.empty() ? "" : " · " + sz), YELLOW, true, 1) && h.pms) h.pms(id, true);
+  if (p->state == "error" && !p->err.empty()) label(dl, {(a.x + b.x) / 2, b.y + 4 * u}, p->err, 12, .5f, rgb(255, 120, 100));
+  return false; }
+// المحتوى: every part of the game — what's in, what to download, what to remove (like Halo MCC's)
+void Menu::contentScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  title(dl, disp, 26, "المحتوى"); const float u = u_, W = std::min(disp.x - 60 * u, 820 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; float y = 84 * u;
+  label(dl, {disp.x / 2, y}, "حمّل اللي تبي تلعبه بس: كل جزء يتحمّل ويتحذف لحاله، واللعبة شغالة", 14, .5f, rgb(210, 210, 210)); y += 34 * u;
+  bool any = false; for (auto& p : parts) if (!p.has) any = true;
+  for (auto& p : parts) { const float rh = 70 * u; const ImVec2 a(x0, y), b(x1, y + rh); dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 6 * u); if (p.has) dl->AddRectFilled({b.x - 5 * u, a.y}, b, rgb(120, 210, 110), 3 * u);
+    label(dl, {b.x - 16 * u, y + 8 * u}, p.name, 18, 1, rgb(255, 255, 255)); label(dl, {b.x - 16 * u, y + 38 * u}, p.desc + (p.size > 0 ? " · " + mbText(p.size) : ""), 12.5f, 1, rgb(180, 180, 180));
+    const ImVec2 ba(x0 + 14 * u, y + 14 * u), bb(x0 + 214 * u, y + rh - 14 * u);
+    if (p.has) { const bool ask = partDelAsk_ == p.id; if (pmsCan && button(dl, ba, bb, ask ? "متأكد؟ احذف" : "محمّل · احذف", ask ? RED : GREY)) { if (ask) { partDelAsk_.clear(); if (h.pms) h.pms(p.id, false); } else partDelAsk_ = p.id; }
+      if (!pmsCan) label(dl, {(ba.x + bb.x) / 2, ba.y + 10 * u}, "محمّل", 15, .5f, rgb(140, 220, 120)); }
+    else partGate(dl, ba, bb, p.id, h);
+    y += rh + 8 * u; }
+  if (any && pmsCan && button(dl, {x1 - 300 * u, y + 6 * u}, {x1, y + 52 * u}, "حمّل كل شي", YELLOW, true, 1) && h.pms) h.pms("all", true);
   if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
 }
 
@@ -542,6 +585,7 @@ void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge:
   else if (scr == STO) storyScr(dl, disp, h);
   else if (scr == NET) netScr(dl, disp, h);
   else if (scr == STP) storyPartScr(dl, disp, h);
+  else if (scr == CONT) contentScr(dl, disp, h);
   // a new screen comes in softly
   if (fade_ < 1) { const float a = fade_ * fade_ * (3 - 2 * fade_); for (int i = v0; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; const unsigned al = (unsigned)(((c >> 24) & 0xff) * a); c = (c & 0x00ffffff) | (al << 24); } }
 }

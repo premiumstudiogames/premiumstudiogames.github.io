@@ -1,0 +1,3 @@
+{"v":1,"name":"ZOMBIE ROUND","startWeapon":477,"startAmmo":80,"base":6,"perRound":3,"breakSec":10,"hpGrow":0.12,
+ "rewards":[[3,466],[5,463],[8,468],[12,555],[16,93]],
+ "mix":[{"from":5,"p":0.1,"kind":"brute"},{"from":4,"p":0.2,"kind":"boomer"},{"from":3,"p":0.45,"kind":"runner"},{"from":2,"p":0.55,"kind":"crawler"}]}

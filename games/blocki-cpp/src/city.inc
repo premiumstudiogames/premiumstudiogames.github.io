@@ -6,18 +6,27 @@ namespace blocki {
 namespace {
 // the tools on the bar at the bottom: name, cost (per tile for roads), what it is
 struct CityToolDef { const char* n; int cost; const char* hint; };
-const CityToolDef CTOOL[9] = {{"تصفح", 0, ""}, {"طريق", 20, "اسحب لرسم طريق"}, {"سكني", 0, "اسحب جنب الطرق: بيوت وعمارات"}, {"تجاري", 0, "اسحب جنب الطرق: محلات ومكاتب"},
+CityToolDef CTOOL[9] = {{"تصفح", 0, ""}, {"طريق", 20, "اسحب لرسم طريق"}, {"سكني", 0, "اسحب جنب الطرق: بيوت وعمارات"}, {"تجاري", 0, "اسحب جنب الطرق: محلات ومكاتب"},
                               {"صناعي", 0, "اسحب جنب الطرق: مصانع ووظايف"}, {"هدم", 0, "اسحب على اللي تبي تشيله"}, {"محطة كهرباء", 6000, "تغذي 24 مربع حولها بالكهرباء"},
                               {"برج ماء", 1500, "يوصل الماء 14 مربع حوله"}, {"حديقة", 300, "ترفع قيمة الأرض: المباني حولها تكبر"}};
 const uint32_t ZCOL[4] = {0, 0x7ccf6a, 0x5aa0e8, 0xe8c04a};
-const int POP[4] = {0, 4, 14, 40}, JOB[4] = {0, 8, 20, 45};
+int POP[4] = {0, 4, 14, 40}, JOB[4] = {0, 8, 20, 45}; double CITY_MONEY = 30000;
+// the island's numbers come from its part (isl-city: data/islands/city.json): the tools, their costs, people and jobs per level
+bool cityLoadCfg() {
+  static bool done = false; static std::deque<std::string> S; if (done) return true; const std::string f = pmsFile("isl-city", "data/islands/city.json"); if (f.empty()) return false;
+  std::ifstream in(f, std::ios::binary); json j; try { j = json::parse(in); } catch (...) { return false; }
+  CITY_MONEY = j.value("money", 30000.0); const auto& t = j.value("tools", json::array());
+  for (size_t i = 0; i < t.size() && i < 9; i++) { S.push_back(t[i][0].get<std::string>()); CTOOL[i].n = S.back().c_str(); CTOOL[i].cost = t[i][1].get<int>(); S.push_back(t[i][2].get<std::string>()); CTOOL[i].hint = S.back().c_str(); }
+  const auto& p = j.value("pop", json::array()), &q = j.value("jobs", json::array()); for (size_t i = 0; i < 4 && i < p.size(); i++) POP[i] = p[i].get<int>(); for (size_t i = 0; i < 4 && i < q.size(); i++) JOB[i] = q[i].get<int>();
+  done = true; return true; }
 }  // namespace
 
 void Life::cityStart(const glm::dvec3& at) {
+  if (!cityLoadCfg()) { P.say("جزيرة مدينتي مو محمّلة"); return; }
   cityOn = true; if (!cityT.empty()) return;   // a city that came from the save
   cityT.assign((size_t)cityN * cityN, CityTile()); const double half = cityN * 2.0;
   cityOX = std::floor((at.x - half) / 4) * 4; cityOZ = std::floor((at.z - half) / 4) * 4; cityGC = W.topSolid((int)std::floor(at.x / C), (int)std::floor(at.z / C));
-  camTX = camTXW = cityOX + half; camTZ = camTZW = cityOZ + half; cityMoney = 30000; cityDay = 0;
+  camTX = camTXW = cityOX + half; camTZ = camTZW = cityOZ + half; cityMoney = CITY_MONEY; cityDay = 0;
   // a road to start from, like the highway exit in Cities: Skylines
   for (int x = 0; x < cityN; x++) { cityT[(size_t)(cityN / 2) * cityN + x].t = 1; citySlab(x, cityN / 2, 164); }
   cityMsg = "ابدأ: ارسم طرق، حط محطة كهرباء وبرج ماء، وقسّم الأرض سكني وتجاري وصناعي"; cityMsgT = 9;
