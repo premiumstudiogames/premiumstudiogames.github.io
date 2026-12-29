@@ -2,12 +2,69 @@
  "versions": [
   {
    "name": "BLOCK I C++ (تجريبي)",
-   "version": "00.00.26",
+   "version": "00.00.28",
    "file": "BLOCKI-CPP-Windows.zip",
    "zipRoot": "BLOCK I C++/",
    "exe": "BlockI.exe",
-   "sha256": "d97d57d7030ba589ed59e88e998f781766b8481ca23703f7b1810659b682af64",
-   "size": 22575028,
+   "sha256": "3a264a5cce6d8a64f38feae7c58c2620f330e5a77d400bb06a42a3563c52377c",
+   "size": 21865571,
+   "pms": [
+    {
+     "id": "world",
+     "name": "طور اللعب · العالم المفتوح",
+     "desc": "عوالمك: الطبيعي الكبير، الأرض الحقيقية، والمسطح، مع خريطة الدول",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-CPP-PMS-world.zip",
+     "sha256": "9810d002adb74006243cfee86eb09349cc8c4e4ccf92e5bfb564767f1dedf4c3",
+     "size": 763292,
+     "unpacked": 940778
+    },
+    {
+     "id": "story-01",
+     "name": "BLOCK STORY MODE 1",
+     "desc": "2998–3001: الصواريخ، الرماد، الموتى، والحصن. خمسة فصول",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-CPP-PMS-story-01.zip",
+     "sha256": "54111412d5705eb1a71483cea22006980056433d48992f62f3835e334fd4edeb",
+     "size": 5957,
+     "unpacked": 22901
+    },
+    {
+     "id": "story-02",
+     "name": "BLOCK STORY MODE 2",
+     "desc": "3001: السماء سوداء والثلج رمادي. خمسة فصول",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-CPP-PMS-story-02.zip",
+     "sha256": "aaf041e5e6036fac4f46a3b4b11ee619f645d5ddd1c5279d50885957a8849dbb",
+     "size": 2704,
+     "unpacked": 11701
+    },
+    {
+     "id": "isl-zombie",
+     "name": "ZOMBIE ROUND",
+     "desc": "جزيرة: جولات زومبي تكبر كل مرة",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-CPP-PMS-isl-zombie.zip",
+     "sha256": "d10b99b7f2bc04170e3dfad9ba04d1875f4f3f0ea7b95c15323c81f61396c6f8",
+     "size": 930,
+     "unpacked": 323
+    },
+    {
+     "id": "isl-city",
+     "name": "مدينتي",
+     "desc": "جزيرة: ابنِ مدينتك مثل Cities: Skylines",
+     "default": false,
+     "required": false,
+     "file": "BLOCKI-CPP-PMS-isl-city.zip",
+     "sha256": "968970dc157afe1ac00f4e176fbe7e62c4d95949f1d162892ee6ddd4de00bf93",
+     "size": 1058,
+     "unpacked": 676
+    }
+   ],
    "date": "2026-12-29"
   }
  ]
