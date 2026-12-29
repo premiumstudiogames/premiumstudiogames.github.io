@@ -29,16 +29,13 @@ static void dgLoad() {
 struct Mulb { uint32_t a; double operator()() { a += 0x6D2B79F5u; uint32_t t = (a ^ (a >> 15)) * (1u | a); t = (t + ((t ^ (t >> 7)) * (61u | t))) ^ t; return (double)(t ^ (t >> 14)) / 4294967296.0; } };
 static const int DG_RATE[10][3] = {{36, 12, 70}, {44, 14, 70}, {40, 12, 70}, {32, 10, 75}, {36, 12, 70}, {32, 10, 75}, {48, 16, 65}, {44, 14, 65}, {40, 12, 70}, {56, 18, 60}};
 static int dgRateIx(const std::string& id) { static const char* I[10] = {"tower", "keep", "temple", "crypt", "camp", "mine", "spire", "ice", "ruin", "lab"}; for (int i = 0; i < 10; i++) if (id == I[i]) return i; return 0; }
-bool Life::dgWorldOk() const { const WorldCfg& c = W.world().cfg(); return (c.genv == 5 || c.genv == G_FLAT1) && c.earthN == 0 && !zr && !cityOn; }
+bool Life::dgWorldOk() const { const WorldCfg& c = W.world().cfg(); return (c.genv == 5 || c.genv == G_FLAT1 || c.genv == G_DRAGON) && c.earthN == 0 && !zr && !cityOn; }
 // the Stargate's spot: one per world, from the seed (the original's portalSite)
 bool Life::sgSite(DgSite& s) {
-  if (!dgWorldOk()) return false; dgLoad(); if (g_sg.a.empty()) return false; const WorldCfg& c = W.world().cfg();
-  Mulb r{(uint32_t)c.seed ^ 0x7f4a7c15u}; const double a = r() * 6.283, maxD = std::max(70.0, c.wsz / 2 - 56), d = std::min(260.0, maxD) * (.62 + r() * .38);
-  const double x = std::clamp(std::round((c.spx + std::cos(a) * d) / 16) * 16, 48.0, c.wsz - 48), z = std::clamp(std::round((c.spz + std::sin(a) * d) / 16) * 16, 48.0, c.wsz - 48);
-  int y = 125; if (c.genv != G_FLAT1) { double t = 0; for (auto o : {glm::dvec2(0, 0), glm::dvec2(-8, -8), glm::dvec2(8, -8), glm::dvec2(-8, 8), glm::dvec2(8, 8)}) t += W.world().terrainH((int)std::floor((x + o.x) / C), (int)std::floor((z + o.y) / C));
-    y = (int)std::lround(t / 5 / C); y = std::max((int)std::ceil((WATER + 1.2) / C), std::min(y, 60)); }
-  s.t = -1; s.key = "stargate"; s.x = x; s.z = z; s.y = y; s.rad = std::max(g_sg.W, g_sg.D) / 2.0 + 4; s.sg = true;
-  s.ox = (int)std::lround(x / C) - 40 - g_sg.x0 * 5; s.oz = (int)std::lround(z / C) - 40 - g_sg.z0 * 5; return true;
+  const WorldCfg& c = W.world().cfg(); if (!(c.genv == 5 || c.genv == G_FLAT1 || c.genv == G_DRAGON) || c.earthN != 0 || zr || cityOn) return false; dgLoad(); if (g_sg.a.empty()) return false;
+  const World::Portal& ps = W.world().portalSite(); if (!ps.ok) return false;
+  s.t = -1; s.key = "stargate"; s.x = ps.x; s.z = ps.z; s.y = (int)std::lround(ps.y); s.rad = std::max(g_sg.W, g_sg.D) / 2.0 + 4; s.sg = true; s.ret = ps.ret;
+  s.ox = (int)std::lround(ps.x / C) - 40 - g_sg.x0 * 5; s.oz = (int)std::lround(ps.z / C) - 40 - g_sg.z0 * 5; return true;
 }
 bool Life::dgSiteAt(int t, int rx, int rz, DgSite& s) {
   const int64_t key = ((int64_t)t << 40) ^ ((int64_t)(rx + 100000) << 20) ^ (int64_t)(rz + 100000); auto it = dgCache_.find(key); if (it != dgCache_.end()) { if (!it->second.ok) return false; s = it->second.s; return true; }
@@ -60,7 +57,7 @@ bool Life::dgSiteAt(int t, int rx, int rz, DgSite& s) {
 }
 std::vector<Life::DgSite> Life::dgSitesNear(double px, double pz, double R) {
   std::vector<DgSite> out; if (!dgWorldOk()) return out; dgLoad();
-  for (int t = 0; t < (int)g_dg.size(); t++) { const int S = DG_RATE[dgRateIx(g_dg[t].id)][0] * 16;
+  if (W.world().cfg().genv != G_DRAGON) for (int t = 0; t < (int)g_dg.size(); t++) { const int S = DG_RATE[dgRateIx(g_dg[t].id)][0] * 16;
     for (int rx = (int)std::floor((px - R - 64) / S); rx <= (int)std::floor((px + R + 64) / S); rx++) for (int rz = (int)std::floor((pz - R - 64) / S); rz <= (int)std::floor((pz + R + 64) / S); rz++) { DgSite s; if (dgSiteAt(t, rx, rz, s) && std::hypot(s.x - px, s.z - pz) < R + s.rad) out.push_back(s); } }
   DgSite g; if (sgSite(g) && std::hypot(g.x - px, g.z - pz) < R + g.rad) out.push_back(g);
   return out;
@@ -106,7 +103,8 @@ void Life::dgTick(double dt, const LifeIO& io) {
     // built the first time you come near (its ground loaded)
     if (!dgBuilt_.count(s.key) && !dgJob_.on && dd < s.rad + 90) { bool loaded = true;
       for (double ax : {0.0, 1.0}) for (double az : {0.0, 1.0}) { const int X = s.ox + (int)((ax ? P.x1 + 1 : P.x0) * 5), Z = s.oz + (int)((az ? P.z1 + 1 : P.z0) * 5); if (!W.chunkAt(X, Z)) loaded = false; }
-      if (loaded) { dgJob_ = DgJob(); dgJob_.on = true; dgJob_.s = s; for (auto& [k, m] : P.a) if (m > 0) dgJob_.order.push_back({(int)(k >> 40) - 512, (int)((k >> 20) & 0xfffff) - 512, (int)(k & 0xfffff) - 512, s.sg && m == 697 && dgLit_.count(s.key) ? 698 : m});
+      if (loaded) { dgJob_ = DgJob(); dgJob_.on = true; dgJob_.s = s; for (auto& [k, m] : P.a) if (m > 0) dgJob_.order.push_back({(int)(k >> 40) - 512, (int)((k >> 20) & 0xfffff) - 512, (int)(k & 0xfffff) - 512, s.sg && m == 697 && (dgLit_.count(s.key) || s.ret) ? 698 : m});
+        if (s.sg && (s.ret || dgLit_.count(s.key))) dgJob_.order.erase(std::remove_if(dgJob_.order.begin(), dgJob_.order.end(), [](const glm::ivec4& q) { return q.w == 261; }), dgJob_.order.end());
         std::sort(dgJob_.order.begin(), dgJob_.order.end(), [](const glm::ivec4& a, const glm::ivec4& b) { return a.y < b.y; });
         for (auto& [k, v] : P.cols) { const int i = (int)(k >> 20) - 512, kk = (int)(k & 0xfffff) - 512; if (v.first >= 0) dgJob_.foot.push_back({i, v.first, kk}); } } }
     if (s.sg) continue;
@@ -149,8 +147,28 @@ bool Life::sgUse(int x, int y, int z) {
 bool Life::sgProtected(int x, int z) { DgSite s; if (!sgSite(s)) return false; const double xm = (x + .5) * C, zm = (z + .5) * C; return std::fabs(xm - s.x) < 32 && std::fabs(zm - s.z) < 32; }
 // the portal's surface: a purple glowing sheet over the opening once it's lit
 void Life::sgDraw(CpuPart& cp, double t) {
-  DgSite s; if (!sgSite(s) || !dgLit_.count(s.key) || std::hypot(s.x - io_.pos.x, s.z - io_.pos.z) > 160) return; int SL = 0; for (auto& [k, m] : g_sg.a) if (m == 697) SL = (int)((k >> 20) & 0xfffff) - 512;
+  DgSite s; if (!sgSite(s) || !(dgLit_.count(s.key) || s.ret) || std::hypot(s.x - io_.pos.x, s.z - io_.pos.z) > 160) return; int SL = 0; for (auto& [k, m] : g_sg.a) if (m == 697) SL = (int)((k >> 20) & 0xfffff) - 512;
   for (auto& [k, m] : g_sg.a) if (m == 261) { const int i = (int)(k >> 40) - 512, kk = (int)(k & 0xfffff) - 512; const glm::dvec3 p((s.ox + i * 5 + 2.5) * C, (s.y + SL * 5 + 4.6) * C, (s.oz + kk * 5 + 2.5) * C);
     const float f = .5f + .5f * (float)std::sin(t * 2 + i * .7 + kk * .5); const size_t v0 = cp.v.size(); cbox(cp, relA(p), {1.f, .06f, 1.f}, f > .5f ? 0x9a40ff : 0x6a20d0, glm::mat4(1)); for (size_t q = v0; q < cp.v.size(); q++) cp.v[q].flags |= 15; }
+}
+// through the gate: drop into the lit opening and you cross (main.cpp switches worlds); arriving, you stand beside it
+void Life::sgTravelTick(const LifeIO& io) {
+  travelCd_ = std::max(0.f, travelCd_ - (float)(1.0 / 60)); DgSite s; if (!sgSite(s) || !dgBuilt_.count(s.key)) return;
+  int SL = 0, jmax = -999, isum = 0, n = 0; for (auto& [k, m] : g_sg.a) { const int i = (int)(k >> 40) - 512, j = (int)((k >> 20) & 0xfffff) - 512, kk = (int)(k & 0xfffff) - 512; if (m == 697) SL = j; if (m == 261) { jmax = std::max(jmax, kk); isum += i; n++; } }
+  if (!n) return; const double top = (s.y + (SL + 1) * 5) * C;
+  if (arriveAsk_) { arriveAsk_ = false; travelCd_ = 3; const int ai = (int)std::lround((double)isum / n); exitTo_ = glm::dvec3((s.ox + ai * 5 + 2.5) * C, top + .02, (s.oz + (jmax + 1) * 5 + 2.5) * C); exitAsk_ = true;
+    P.say(W.world().cfg().genv == G_DRAGON ? "وصلت أرض التنين… انتبه" : "رجعت لعالمك"); sound("boom", nullptr, .5f, .4f); return; }
+  if (!(dgLit_.count(s.key) || s.ret) || travelCd_ > 0 || dead || driving()) return;
+  const int i = (int)std::floor((io.pos.x / C - s.ox) / 5), j = (int)std::floor((io.pos.z / C - s.oz) / 5);
+  auto it = g_sg.a.find(dk(i, SL, j)); if (it == g_sg.a.end() || it->second != 261) return;
+  if (io.pos.y < top - .3 && io.pos.y > top - 7) { travelAsk_ = true; travelCd_ = 5; }
+}
+// tests: fill every base with a crystal (f), or put the player in the opening just under its top
+int Life::sgCells(const DgSite& s, bool fill, double& px, double& py, double& pz) {
+  int SL = 0, n = 0; for (auto& [k, m] : g_sg.a) if (m == 697) SL = (int)((k >> 20) & 0xfffff) - 512;
+  for (auto& [k, m] : g_sg.a) { const int i = (int)(k >> 40) - 512, j = (int)((k >> 20) & 0xfffff) - 512, kk = (int)(k & 0xfffff) - 512; const int x = s.ox + i * 5 + 2, y = s.y + j * 5 + 2, z = s.oz + kk * 5 + 2;
+    if (fill && m == 697) { P.inv.hot[P.inv.sel] = 696; P.inv.hn[P.inv.sel] = 64; if (sgUse(x, y, z)) n++; }
+    if (!fill && m == 261) { px = x * C; pz = z * C; py = (s.y + SL * 5 + 3) * C; n++; } }
+  return n;
 }
 }  // namespace blocki

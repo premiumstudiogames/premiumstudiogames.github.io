@@ -741,6 +741,8 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "dg") || !std::strcmp(w2, "dggo")) { auto L = g_life->dgSitesNear(P.x, P.z, 1500); std::sort(L.begin(), L.end(), [&](const blocki::Life::DgSite& a, const blocki::Life::DgSite& b) { return std::hypot(a.x - P.x, a.z - P.z) < std::hypot(b.x - P.x, b.z - P.z); });
             for (size_t i = 0; i < L.size() && i < 8; i++) logf("dg %d: %s at %.0f %.0f y %d · %.0f m · built %d", (int)i, L[i].key.c_str(), L[i].x, L[i].z, L[i].y, std::hypot(L[i].x - P.x, L[i].z - P.z), (int)g_life->dgBuilt_.count(L[i].key));
             if (w2[2] == 'g') { size_t i = (size_t)v; if (v < 0) { for (size_t q = 0; q < L.size(); q++) if (L[q].sg) i = q; } if (i < L.size()) { P.x = L[i].x + v2; P.z = L[i].z + v2; P.y = L[i].y * C + 30; P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.fly = true; } } }
+          else if (!std::strcmp(w2, "sgfill") || !std::strcmp(w2, "sgin")) { blocki::Life::DgSite s; if (g_life->sgSite(s)) { int n = g_life->sgCells(s, w2[2] == 'f', P.x, P.y, P.z); logf("%s: %d · built %d · %s", w2, n, (int)g_life->dgBuilt_.count("stargate"), play->toast.c_str()); if (w2[2] == 'i') { P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.fly = false; } } }
+          else if (!std::strcmp(w2, "drg")) { if (blocki::Mob* d = g_life->drgMob()) logf("dragon: hp %.0f st %d at %.1f %.1f · me %.1f m", d->hp, g_life->drg_.st, d->p.x, d->p.z, std::hypot(d->p.x - P.x, d->p.z - P.z)); else logf("dragon: none · dead %d · genv %d", (int)g_life->drgDead_, cfg.genv); }
           else if (!std::strcmp(w2, "vill")) { const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; g_life->vSpawn(glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z), (int)v); }
           else if (!std::strcmp(w2, "vsay")) { g_life->vPlayer(arg.substr(5)); }
           else if (!std::strcmp(w2, "vtr")) { if (blocki::Mob* vm = g_life->vFind(g_life->vOpenNum_)) g_life->vTrade(*vm, (int)v); }
@@ -818,6 +820,15 @@ int main(int argc, char** argv) {
           size_t ne = 0; if (gameW) for (auto& [k, v] : gameW->edits()) ne += v.size();
           logf("prof: upd %.1f far %.1f · avg %.1f ms worst %.1f ms · rss %ld MB · chunks %d · edits %zu · mobs %d", g_updMs, g_farMs, acc / n * 1000, worst * 1000, rss, gameW ? (int)gameW->loadedCount() : 0, ne, g_life ? (int)g_life->mobs.size() : 0); acc = worst = 0; n = 0; g_updMs = g_farMs = 0; } } }
     { int a, b; if (g_vulkan) SDL_Vulkan_GetDrawableSize(AW.win, &a, &b); else SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
+    if (g_life && g_life->travelAsk_ && state == ST_GAME && !savePath.empty() && play) {   // through the Stargate: this world is kept, the other side opens (made the first time), you carry what you have
+      g_life->travelAsk_ = false; const bool toDragon = cfg.genv != G_DRAGON; const std::string suf = "~dragon"; std::string target; WorldCfg c;
+      if (toDragon) { target = savePath + suf; c = cfg; c.seed = (int32_t)((uint32_t)cfg.seed ^ 0x2d9f1u); c.genv = G_DRAGON; c.wsz = 1200; c.spx = c.spz = 600; c.hasRs = false; c.natSpawn = true; c.earthN = 0; c.ebits.clear(); }
+      else { target = savePath.size() > suf.size() && savePath.compare(savePath.size() - suf.size(), suf.size(), suf) == 0 ? savePath.substr(0, savePath.size() - suf.size()) : savePath; c = argCfg; readCfg(target, c); }
+      const Inventory inv = play->inv; const int armor = play->armorWorn; const Mode mode = play->mode; const float hp = g_life->hp, food = g_life->food, water = g_life->water; const WorldInfo home = curInfo;
+      saveGame(cfg, *play); saveJoin(); std::ifstream probe(target); const bool exists = (bool)probe; probe.close();
+      if (toDragon) { curInfo.name = home.name; }
+      startWorld(c, target, exists); if (play && g_life) { play->inv = inv; play->armorWorn = armor; play->mode = mode; g_life->hp = hp; g_life->food = food; g_life->water = water; g_life->arriveAsk_ = true; }
+      logf("stargate: to %s (%s)", target.c_str(), exists ? "kept" : "new"); }
     { static bool vWas = false; const bool vNow = g_life && g_life->vOpenNum_ >= 0 && state == ST_GAME;   // the villager's window: the mouse is free while it's open
       if (vNow && !vWas) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); std::fill(keys.begin(), keys.end(), false); }
       if (!vNow && vWas && state == ST_GAME && !pauseOpen) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } vWas = vNow; }

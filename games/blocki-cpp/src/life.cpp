@@ -50,7 +50,7 @@ const MobDef MD[MK_N] = {
   {"خروف", 4, .9f, 2.2f, 0, 0, .62f, 1.0f, 0, false}, {"بقرة", 5, .8f, 2.0f, 0, 0, .7f, 1.4f, 0, false}, {"دجاجة", 2, 1.1f, 2.4f, 0, 0, .34f, .75f, 0, false},
   {"زومبي", 22, .9f, 2.7f, 7, 1.35f, .5f, 1.85f, 24, true}, {"زومبي راكض", 14, 1.4f, 5.2f, 5, 1.25f, .48f, 1.8f, 30, true}, {"زومبي زاحف", 11, .6f, 1.8f, 5, 1.05f, .5f, .62f, 16, true},
   {"زومبي ضخم", 75, .7f, 2.3f, 17, 1.8f, .66f, 2.35f, 22, true}, {"زومبي متفجر", 16, .7f, 2.1f, 0, 2.3f, .55f, 1.9f, 20, true},
-  {"مرتزق", 30, 1.0f, 3.2f, 6, 45, .5f, 1.85f, 45, true}, {"المدرّع", 150, .7f, 1.6f, 5, 40, .66f, 2.3f, 40, true}, {"حليف", 300, 1.1f, 4.6f, 0, 40, .5f, 1.85f, 40, false}, {"قروي", 20, .7f, 2.6f, 0, 0, .5f, 1.95f, 0, false}};
+  {"مرتزق", 30, 1.0f, 3.2f, 6, 45, .5f, 1.85f, 45, true}, {"المدرّع", 150, .7f, 1.6f, 5, 40, .66f, 2.3f, 40, true}, {"حليف", 300, 1.1f, 4.6f, 0, 40, .5f, 1.85f, 40, false}, {"قروي", 20, .7f, 2.6f, 0, 0, .5f, 1.95f, 0, false}, {"التنين ذو الرؤوس الثلاثة", 900, 0, 0, 0, 0, 6.f, 5.f, 0, true}};
 int weaponIndex(int m) { static std::vector<int> ix; if (ix.empty()) { ix.assign(NMATS, -1); for (int i = 0; i < NWEAPONS; i++) if (WEAPONS[i].m > 0 && WEAPONS[i].m < NMATS) ix[WEAPONS[i].m] = i; } return m > 0 && m < NMATS ? ix[m] : -1; }
 const RocketDef* rocketOf(int m) { for (int i = 0; i < NROCKETS; i++) if (ROCKETS[i].m == m) return &ROCKETS[i]; return nullptr; }
 bool nameHas(int m, const char* s) { return m > 0 && m < NMATS && std::strstr(MAT_NAME[m], s) != nullptr; }
@@ -165,6 +165,9 @@ void Life::makeSounds() {
   mk("vhmm", {{"voices", {{{"type", "sawtooth"}, {"freq", {200, 172}}, {"length", .3}, {"volume", .22}, {"vibrato", {{"rate", 5}, {"depth", 6}}}, {"filter", {{"type", "lowpass"}, {"freq", 900}}}, {"gain", {{"attack", .03}, {"decay", .26}, {"sustain", 0}}}}}}});
   mk("vyes", {{"voices", {{{"type", "sawtooth"}, {"freq", {180, 235}}, {"length", .3}, {"volume", .22}, {"filter", {{"type", "lowpass"}, {"freq", 1000}}}, {"gain", {{"attack", .03}, {"decay", .26}, {"sustain", 0}}}}}}});
   mk("vno", {{"voices", {{{"type", "sawtooth"}, {"freq", {160, 115}}, {"length", .32}, {"volume", .22}, {"filter", {{"type", "lowpass"}, {"freq", 800}}}, {"gain", {{"attack", .03}, {"decay", .28}, {"sustain", 0}}}}}}});
+  mk("roar", {{"voices", {{{"type", "sawtooth"}, {"freq", {75, 40}}, {"length", 2.0}, {"volume", .5}, {"vibrato", {{"rate", 6}, {"depth", 8}}}, {"filter", {{"type", "lowpass"}, {"freq", 700}}}, {"gain", {{"attack", .08}, {"decay", 1.9}, {"sustain", 0}}}},
+    {{"type", "sawtooth"}, {"freq", {98, 48}}, {"length", 2.0}, {"volume", .4}, {"vibrato", {{"rate", 7}, {"depth", 8}}}, {"filter", {{"type", "lowpass"}, {"freq", 900}}}, {"gain", {{"attack", .1}, {"decay", 1.8}, {"sustain", 0}}}},
+    {{"type", "brown"}, {"length", 2.0}, {"volume", .5}, {"filter", {{"type", "lowpass"}, {"freq", {700, 160}}}}, {"gain", {{"attack", .1}, {"decay", 1.9}, {"sustain", 0}}}}}}});
   mk("click", {{"voices", {{{"type", "square"}, {"freq", 2200}, {"length", .012}, {"volume", .25}}}}});
   mk("reload", {{"voices", {{{"type", "square"}, {"freq", {700, 1100}}, {"length", .035}, {"volume", .18}}, json{{"type", "noise"}, {"start", .22}, {"length", .05}, {"volume", .5}, {"filter", {{"type", "bandpass"}, {"freq", 2500}, {"q", 3}}}, {"gain", {{"attack", .001}, {"decay", .05}, {"sustain", 0}}}}, {{"type", "square"}, {"start", .4}, {"freq", {1400, 900}}, {"length", .03}, {"volume", .2}}}}});
   mk("boom", {{"voices", {noise(1.7f, {{"type", "lowpass"}, {"freq", {1900, 110}}}, 1.f, json{{"attack", .002}, {"decay", 1.6}, {"sustain", 0}}), {{"type", "sine"}, {"freq", {70, 30}}, {"length", 1.3}, {"volume", 1.}, {"gain", {{"attack", .002}, {"decay", 1.2}, {"sustain", 0}}}}}}, {"echo", {{"time", .25}, {"feedback", .35}, {"mix", .35}}}});
@@ -292,6 +295,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   trainTick(dt, io);
   villTick(dt, io);
   dgTick(dt, io);
+  sgTravelTick(io);
   if (dead) { deadT += (float)dt; if (driving()) { drivingCar = -1; drivingTrain = -1; } return; }
   // the gun
   const WeaponDef* wd = weapon(); held = wd ? wd->name : "";
@@ -335,7 +339,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   for (auto& c : chat) c.t -= (float)dt; while (!chat.empty() && chat.front().t <= 0 && !chatOpen) chat.erase(chat.begin());
   storyTick(dt, io); if (stRestoreLook_) { stRestoreLook_ = false; io.yaw = stSaveYaw; io.pitch = stSavePitch; }
   if (zr) zrTick(dt, io);
-  else if (spawnT_ <= 0) { spawnT_ = 1;
+  else if (spawnT_ <= 0 && W.world().cfg().genv != G_DRAGON) { spawnT_ = 1;
     int passive = 0, hostile = 0; for (auto& m : mobs) (MD[m.kind].hostile ? hostile : passive)++;
     std::uniform_real_distribution<double> R(0, 1); const double a = R(rng_) * 2 * PI, r = 24 + R(rng_) * 40; const double x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r;
     const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C);
@@ -347,9 +351,12 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
         else if (survival && hostile < 10 && !(stOn && stCh % 5 < 2)) { const double rr = R(rng_);   // the story's first two chapters: no zombies yet
           if (night && rr < .55) { const double q = R(rng_); spawn(q < .55 ? MK_WALKER : q < .72 ? MK_RUNNER : q < .84 ? MK_CRAWLER : q < .93 ? MK_BOOMER : MK_BRUTE, glm::dvec3(x, gy, z)); }
           else if (rr < (night ? .62 : .06)) spawn(R(rng_) < .8 ? MK_MERC : MK_HEAVY, glm::dvec3(x, gy, z)); } } } }
-  for (auto& m : mobs) if (W.chunkAt((int)std::floor(m.p.x / C), (int)std::floor(m.p.z / C))) mobTick(m, dt, io, survival);   // a creature whose ground isn't loaded waits
+  for (auto& m : mobs) if (m.kind != MK_DRAGON && W.chunkAt((int)std::floor(m.p.x / C), (int)std::floor(m.p.z / C))) mobTick(m, dt, io, survival);
+  if (Mob* dm = drgMob()) drgTick(*dm, dt, io);
+  eggTick(dt);
+  if (W.world().cfg().genv == G_DRAGON && !drgDead_ && !drgMob()) { const double x = W.world().cfg().spx, z = W.world().cfg().spz - 45; if (W.chunkAt((int)std::floor(x / C), (int)std::floor(z / C))) drgSpawn(glm::dvec3(x, 20, z), false, false); }   // it waits in the arena   // a creature whose ground isn't loaded waits
   for (size_t i = 0; i < mobs.size();) { Mob& m = mobs[i]; const double d = std::hypot(m.p.x - io.pos.x, m.p.z - io.pos.z);
-    if (m.hp <= 0 || (!zr && (d > 140 || (MD[m.kind].hostile && !survival && d > 60)))) mobs.erase(mobs.begin() + i); else i++; }
+    if (m.hp <= 0 || (!zr && m.kind != MK_DRAGON && (d > 140 || (MD[m.kind].hostile && !survival && d > 60)))) mobs.erase(mobs.begin() + i); else i++; }
   // drops, if the gun or a hit moved the player
   io_ = io;
 }
@@ -370,6 +377,7 @@ bool Life::useEgg(int m, const glm::dvec3& at) {
   int k = -1;
   switch (m) { case 625: case 681: k = MK_SHEEP; break; case 626: k = MK_COW; break; case 627: k = MK_CHICKEN; break; case 629: case 634: case 683: case 688: k = MK_WALKER; break;
     case 630: case 684: k = MK_RUNNER; break; case 631: case 685: k = MK_CRAWLER; break; case 632: case 686: k = MK_BRUTE; break; case 633: case 687: k = MK_BOOMER; break;
+    case 700: return eggUse(io_);
     case 628: case 682: vSpawn(at, -1); if (!mobs.empty()) mobs.back().female = m == 682; return true;
     case 676: case 689: k = MK_MERC; break; case 677: case 690: k = MK_HEAVY; break; default: break; }
   if (k < 0) return false; spawn(k, at); if (!mobs.empty()) mobs.back().female = m >= 681; return true;
@@ -560,6 +568,7 @@ void Life::zrTick(double dt, const LifeIO& io) {
 }
 void Life::kill(Mob& m) {
   if (m.kind == MK_ALLY) { m.hp = m.maxHp; return; }
+  if (m.kind == MK_DRAGON) drgKilled(m);
   lvXp(MD[m.kind].hostile ? 5 + (m.zl - 1) * 3 : 2);
   if (m.turned >= 0 && m.turned < (int)turned_.size()) { turned_.erase(turned_.begin() + m.turned); for (auto& o : mobs) if (o.turned > m.turned) o.turned--; m.turned = -1; P.say("ارتاحت شخصيتك القديمة"); }
   if (P.mode == Mode::Survival && m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { std::uniform_real_distribution<float> U(0, 1); const glm::dvec3 dp = m.p + glm::dvec3(0, .6, 0); const int L = m.zl;   // the cure's pieces, now and then
@@ -568,7 +577,7 @@ void Life::kill(Mob& m) {
   dgKilled(m);
   stKilled(m);
   std::uniform_real_distribution<double> R(0, 1); const glm::dvec3 p = m.p + glm::dvec3(0, .4, 0); m.hp = 0;
-  { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy", "k_ally", "k_vill"}; stat(KS[m.kind]); }
+  { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy", "k_ally", "k_vill", "k_dragon"}; stat(KS[m.kind]); }
   if (zr && MD[m.kind].hostile) { zrScore += m.kind == MK_BRUTE ? 300 : 100; zrKills++; }
   switch (m.kind) { case MK_SHEEP: P.dropAt(64, 1 + (int)(R(rng_) * 2), p); P.dropAt(69, 1, p); break; case MK_COW: P.dropAt(129, 1 + (int)(R(rng_) * 3), p); P.dropAt(133, (int)(R(rng_) * 3), p); break;
     case MK_CHICKEN: P.dropAt(131, 1, p); P.dropAt(134, (int)(R(rng_) * 3), p); break; case MK_MERC: P.dropAt(468, R(rng_) < .25 ? 1 : 0, p); P.dropAt(473, 10 + (int)(R(rng_) * 30), p); break;
@@ -804,6 +813,7 @@ void Life::draw(pge::Frame& f) {
         B({0, .64f, -.2f}, {.2f, .24f, .18f}, 0xf4f4f0); B({0, .62f, -.32f}, {.16f, .06f, .1f}, 0xe0a020); B({0, .54f, -.3f}, {.08f, .08f, .04f}, 0xd02020); B({-.07f, .69f, -.295f}, {.04f, .04f, .02f}, 0x111111); B({.07f, .69f, -.295f}, {.04f, .04f, .02f}, 0x111111);
         for (int i = 0; i < 2; i++) { const float X = i ? .08f : -.08f; const glm::mat4 L = leg({X, .26f, 0}, i ? sw : -sw); B({X, .13f, 0}, {.04f, .26f, .04f}, 0xe0a020, L); B({X, 0.01f, -.03f}, {.12f, .02f, .12f}, 0xe0a020, L); } break;
       case MK_VILL: villDraw(cp, m, M, hurtK, sw); break;
+      case MK_DRAGON: drgDraw(cp, m); break;
       case MK_CRAWLER: B({0, .32f, .1f}, {.5f, .26f, .6f}, 0x2e5a7a); B({0, .4f, -.38f}, {.4f, .36f, .36f}, 0x5f9a4a); B({-.09f, .44f, -.565f}, {.09f, .06f, .01f}, 0x111111); B({.09f, .44f, -.565f}, {.09f, .06f, .01f}, 0x111111);
         for (int i = 0; i < 2; i++) { const float X = i ? .3f : -.3f; B({X, .12f, -.35f + (i ? sw : -sw) * .15f}, {.18f, .18f, .6f}, 0x5f9a4a); } B({0, .15f, .55f}, {.42f, .2f, .3f}, 0x3b3a8a); break;
       case MK_MERC: case MK_HEAVY: case MK_ALLY: {   // armed humans: camo or dark armour, a balaclava / helmet, the rifle held forward; the cast in their own clothes
@@ -871,6 +881,7 @@ void Life::draw(pge::Frame& f) {
       L.intensity = l.m == 668 ? 14.f : warn ? 5.f : 7.f; L.range = l.m == 668 ? 30.f : 14.f; L.radius = .1f; f.lights.push_back(L);
       cbox(cp, relA(l.p) - glm::vec3(0, .02f, 0), glm::vec3(.16f), warn ? 0xff3020 : 0xfff6d0, glm::mat4(1)); } }
   arsenalDraw(cp);
+  drgDrawEggs(cp);
   sgDraw(cp, SDL_GetTicks() / 1000.0);
   heldDraw(f, cp);
   for (const Rocket& r : rockets_) { const glm::vec3 c = relA(r.p), d = glm::normalize(glm::vec3(r.v)); const float yaw = std::atan2(-d.x, -d.z), pit = std::asin(std::clamp(d.y, -1.f, 1.f));
@@ -988,6 +999,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   if (hudOn && !dead) trainHud(dl, S, K);
   arsenalHud(dl, S, K, proj);
   villHud(dl, S, K, proj);
+  if (hudOn && !dead) drgHud(dl, S, K);
   if (smOpen) drawSmith(dl, S, K);
   if (lvOpen) drawLevel(dl, S, K);
   cityHud(dl, S, K, proj);
@@ -1068,6 +1080,7 @@ void Life::saveTo(std::string& out) const {
   for (auto& k : switchesOff) { std::snprintf(b, sizeof b, "life swoff %d %d %d\n", k.x, k.y, k.z); out += b; }
   for (auto& c : cars) { std::snprintf(b, sizeof b, "life car %d %.3f %.3f %.3f %.4f\n", c.m, c.p.x, c.p.y, c.p.z, c.yaw); out += b;
     for (auto& q : c.parts) { std::snprintf(b, sizeof b, "life cp %.3f %.3f %.3f %.3f %.3f %d\n", q.lo.x, q.lo.y, q.lo.z, q.s, q.sy, q.m); out += b; } }
+  if (drgDead_) out += "life drgdead\n";
   for (auto& k : dgBuilt_) out += "life dgb " + k + "\n"; for (auto& k : dgDone_) out += "life dgd " + k + "\n"; for (auto& k : dgLit_) out += "life dgl " + k + "\n";
   for (auto& t : tracks) { std::snprintf(b, sizeof b, "life trk %d %.3f %.3f %.3f %.3f %.3f %.3f %.5f %.5f %.5f %.5f %d %.3f %d %.3f\n", t.m, t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.ta.x, t.ta.y, t.tb.x, t.tb.y, t.attJ[0], t.attS[0], t.attJ[1], t.attS[1]); out += b; }
   for (auto& c : trains) { std::snprintf(b, sizeof b, "life tcs %d %.3f %d %.3f %d", c.head.tr, c.head.s, c.head.dir, c.sp, (int)c.cars.size()); out += b;
@@ -1091,6 +1104,7 @@ bool Life::loadLine(const std::string& line) {
       for (int i = 0; i < n; i++) { double a, b2, c2; int bt; if (!(l >> a >> b2 >> c2 >> bt)) break; stSites.push_back(glm::dvec3(a, b2, c2)); stBuilt.push_back((char)bt); }
       while ((int)stSites.size() < ST_CHAPTERS[ch].nSites) { const auto& s2 = ST_CHAPTERS[ch].sites[stSites.size()]; stSites.push_back(glm::dvec3(x + s2.x, 0, z + s2.z)); stBuilt.push_back(0); }
       stResume_ = true; } }
+  else if (w == "drgdead") drgDead_ = true;
   else if (w == "dgb") { std::string k; l >> k; dgBuilt_.insert(k); } else if (w == "dgd") { std::string k; l >> k; dgDone_.insert(k); } else if (w == "dgl") { std::string k; l >> k; dgLit_.insert(k); }
   else if (w == "trk") { Track t; if (l >> t.m >> t.a.x >> t.a.y >> t.a.z >> t.b.x >> t.b.y >> t.b.z >> t.ta.x >> t.ta.y >> t.tb.x >> t.tb.y >> t.attJ[0] >> t.attS[0] >> t.attJ[1] >> t.attS[1]) { trkBuild(t); tracks.push_back(std::move(t)); } }
   else if (w == "tcs") { Consist c; int n = 0; if (l >> c.head.tr >> c.head.s >> c.head.dir >> c.sp >> n && c.head.tr >= 0 && c.head.tr < (int)tracks.size()) { for (int i = 0; i < n; i++) { TCar tc; int rv = 0; if (!(l >> tc.m >> rv >> tc.hp)) break; tc.rev = rv != 0; c.cars.push_back(tc); }
@@ -1130,6 +1144,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "held.inc"
 #include "villagers.inc"
 #include "dungeons.inc"
+#include "dragon.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }

@@ -135,7 +135,7 @@ void Life::villTick(double dt, const LifeIO& io) {
   // villagers come by in the day (groups of 1–3, now and then the wandering trader), up to 4 near you
   vSpawnT_ -= (float)dt; if (vSpawnT_ <= 0) { vSpawnT_ = 10; std::uniform_real_distribution<double> R(0, 1); int vc = 0; for (auto& m : mobs) if (m.kind == MK_VILL) vc++;
     const bool day = std::sin(2 * PI * (tod - 0.25)) > -.02;
-    if (vc < 4 && day && !zr && !cityOn && R(rng_) < .15) { const double a = R(rng_) * 2 * PI, r = 24 + R(rng_) * 30, x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r; const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C);
+    if (vc < 4 && day && !zr && !cityOn && W.world().cfg().genv != G_DRAGON && R(rng_) < .15) { const double a = R(rng_) * 2 * PI, r = 24 + R(rng_) * 30, x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r; const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C);
       if (W.chunkAt(gx, gz)) { const int top = W.topSolid(gx, gz); if (!W.waterAt(gx, top, gz)) { const int n = 1 + (int)(R(rng_) * 3); const int pf = R(rng_) < .15 ? 5 : -1;
           for (int i = 0; i < n; i++) vSpawn(glm::dvec3(x + (R(rng_) - .5) * 4, top * C, z + (R(rng_) - .5) * 4), i == 0 ? pf : -1); } } } }
 }

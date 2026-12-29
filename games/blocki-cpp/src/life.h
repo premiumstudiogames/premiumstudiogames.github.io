@@ -217,12 +217,20 @@ class Life {
   void vText(const char* utf8); void vKey(int k); bool villAI(Mob& v, double dt, const LifeIO& io, double& want, bool& walk, double& spd); void vHurt(Mob& v); void villTick(double dt, const LifeIO& io);
   void villDraw(CpuPart& cp, const Mob& m, const glm::mat4& M, float hurtK, float sw); void villHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   // dungeons and the Stargate (dungeons.inc)
-  struct DgSite { int t = 0; std::string key; double x = 0, z = 0; int y = 0; double rad = 0; bool sg = false; int ox = 0, oz = 0; };
+  struct DgSite { int t = 0; std::string key; double x = 0, z = 0; int y = 0; double rad = 0; bool sg = false, ret = false; int ox = 0, oz = 0; };
   struct DgCacheE { bool ok = false; DgSite s; };
   struct DgJob { bool on = false; DgSite s; int phase = 0, i = 0; std::vector<glm::ivec4> order; std::vector<glm::ivec3> foot; };
   std::unordered_map<int64_t, DgCacheE> dgCache_; DgJob dgJob_; std::set<std::string> dgBuilt_, dgDone_, dgSeen_, dgFull_, dgLit_; double dgT_ = 0;
   bool dgWorldOk() const; bool sgSite(DgSite& s); bool dgSiteAt(int t, int rx, int rz, DgSite& s); std::vector<DgSite> dgSitesNear(double px, double pz, double R);
   void dgBuildStep(double budgetMs); void dgTick(double dt, const LifeIO& io); void dgKilled(Mob& m); bool sgUse(int x, int y, int z); bool sgProtected(int x, int z); void sgDraw(CpuPart& cp, double t);
+  // the dragon (dragon.inc) and the way through the Stargate
+  struct DrgState { int st = 0; float stT = 0, atkCd = 2.5f, flyCd = 20, ph = 0, walk = 0, rear = 0, wing = 0, flap = 0, alt = 0, tailSw = 0, fireT = 0, fbT = 1.5f, lastHp = 900; double circ = 0; int bh = 0, fh = 0; bool done = false, egg = false;
+    float jaw[3] = {0, 0, 0}, lunge[3] = {0, 0, 0}, pitch[3] = {1, 1, 1}; struct Fb { glm::dvec3 p, v; float t; }; std::vector<Fb> fb; };
+  struct Egg { glm::dvec3 p{0}; float t = 0; int v = 0; };
+  DrgState drg_; bool drgDead_ = false; std::vector<Egg> eggs_; bool travelAsk_ = false, arriveAsk_ = false; float travelCd_ = 3;
+  Mob* drgMob(); void drgSpawn(const glm::dvec3& at, bool awake, bool egg); void drgRoar(const glm::dvec3& p, bool soft); glm::dvec3 drgMouth(const Mob& m, int k, glm::dvec3* dir = nullptr) const;
+  void drgTick(Mob& m, double dt, LifeIO& io); void eggTick(double dt); bool eggUse(const LifeIO& io); void drgKilled(Mob& m); void drgDraw(CpuPart& cp, const Mob& m); void drgHud(ImDrawList* dl, const ImVec2& S, float K); void drgDrawEggs(CpuPart& cp);
+  void sgTravelTick(const LifeIO& io); int sgCells(const DgSite& s, bool fill, double& px, double& py, double& pz);
   bool smOpen = false;                                         // the gunsmith (K): fit and take off the weapon's parts
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;  // main.cpp: an item's picture
   bool gunWheel(int dy);                                       // the scope's magnification (mouse wheel while aiming)
@@ -334,7 +342,7 @@ class Life {
 
 // the original's food values (MATS[m].food) and the creatures' kinds
 int foodOf(int m);
-enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_VILL, MK_N };
+enum MobKind { MK_SHEEP, MK_COW, MK_CHICKEN, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE, MK_BOOMER, MK_MERC, MK_HEAVY, MK_ALLY, MK_VILL, MK_DRAGON, MK_N };
 // BLOCK STORY MODE: which chapters are open (the first of each part always), kept in story.txt beside the settings
 void storyInit(const std::string& file);
 bool storyOpen(int ch);
