@@ -11,6 +11,7 @@
 #include "play.h"
 
 namespace blocki {
+inline bool g_modChest = false;   // Immersive Interfaces (a marketplace mod): the chest's squares come out of it
 
 class InvUI {
  public:

@@ -56,7 +56,13 @@ double shopCubes(); void shopEarn(double n); bool shopPay(int p, std::string& ms
 int outfitWorn(); bool outfitOwned(int id); void outfitSet(int id); void outfitOwn(int id);
 void shopStash(int m, int n); std::vector<std::pair<int, int>> shopStashList(); void shopStashClear();
 bool shopAddon(const char* id); void shopAddonSet(const char* id); int shopStackLv(); void shopStackSet(int lv);
-long long scoreOf();   // أفضل اللاعبين: minutes ×2 + broken + placed + trees ×10 + sheep ×5 (the original's scoreOf)
+long long scoreOf();
+// the marketplace's mods (the original's MODS): bought once, switched on and off; packs give several for less
+struct ModDef { const char* id; const char* cat; const char* n; const char* d; int p; uint32_t c[3]; const char* inc[3]; };
+extern const ModDef MODS[9];
+bool modOn(const char* id); bool modOwned(const ModDef& m); bool modIsOn(const ModDef& m); void modBuy(const ModDef& m); void modToggle(const ModDef& m);
+void drawMenuCar(pge::Frame& f, const glm::dvec3& at, float yaw);   // the main menu's pickup
+extern bool g_ashOn;   // settings: ash drifting in the air   // أفضل اللاعبين: minutes ×2 + broken + placed + trees ×10 + sheep ×5 (the original's scoreOf)
 void charLoad(const std::string& file);
 void charSave();
 void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit = -1);   // the figure, from the front (the menu)
@@ -345,6 +351,7 @@ class Life {
   void carTick(Car& c, double dt, bool mine);
   void boatTick(Car& c, double dt, bool mine); void suspTick(Car& c, double dt, double vyBefore, bool wasGround);
  public:
+  void modsTick(double dt); void modsDraw(pge::Frame& f, CpuPart& cp); std::vector<glm::dvec3> ash_; double leafT_ = 0;
   void shopTick(double dt, bool survival); double shopA_ = -1, shopT_ = 3;
   void musicTick(double dt, const LifeIO& io); void musicPlace(); void musicNow(); std::string musicInfo() const; int musicCtx(const LifeIO& io); void musicHud(ImDrawList* dl, const ImVec2& S, float K); void zVoice(const Mob& m, int kind);
   std::shared_ptr<MusicState> mus_; double musClock_ = 0; bool boatAssemble(const glm::ivec3& cell); void carBreak(int ci);

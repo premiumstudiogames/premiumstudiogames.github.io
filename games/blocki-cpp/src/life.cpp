@@ -264,7 +264,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   tod += dt / DAY_LEN; if (tod >= 1) { tod -= 1; day++; }
   roofT_ += dt; roofUpdate(io.eye); weatherTick(dt, io);
   if (au_) au_->update(relA(io.eye), io.fwd, nullptr);
-  musicTick(dt, io); shopTick(dt, survival);
+  musicTick(dt, io); shopTick(dt, survival); modsTick(dt);
   hurtFlash = std::max(0.f, hurtFlash - (float)dt * 1.6f);
   // the body's needs (survival)
   if (survival && !dead) {
@@ -921,6 +921,7 @@ void Life::draw(pge::Frame& f) {
   drgDrawEggs(cp);
   sgDraw(cp, SDL_GetTicks() / 1000.0);
   zrDraw(f, cp);
+  modsDraw(f, cp);
   heldDraw(f, cp);
   grlDraw(f);
   for (const Rocket& r : rockets_) { const glm::vec3 c = relA(r.p), d = glm::normalize(glm::vec3(r.v)); const float yaw = std::atan2(-d.x, -d.z), pit = std::asin(std::clamp(d.y, -1.f, 1.f));
@@ -1190,6 +1191,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "music.inc"
 #include "zround.inc"
 #include "shop.inc"
+#include "mods.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }

@@ -16,7 +16,7 @@ namespace blocki {
 struct Settings {
   int viewR = 6, preset = 1, fov = 80; bool fullscreen = true, shadows = true, clouds = true; float sens = 1.0f; bool invertY = false; bool cinematic = true; bool mapAll = true;   // the map shows the whole world from the start (off: only where you have been)
   bool mapMini = true, mapRound = false, mapBeams = true, mapGlobe = true; int mapSize = 2, mapZoom = 4;   // the minimap (the original's JMS)
-  float volMaster = 1, volSfx = 1, volMusic = .7f;   // settings → sound
+  float volMaster = 1, volSfx = 1, volMusic = .7f; bool ash = true;   // ash drifting in the air   // settings → sound
   int backend = 0;   // 0 OpenGL, 1 Vulkan (ray tracing): used when the game starts
   pge::RpgSettings rpg;
 };
@@ -112,7 +112,7 @@ class Menu {
   void contentScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void shopScr(ImDrawList* dl, ImVec2 disp);
   void topScr(ImDrawList* dl, ImVec2 disp);
-  int shopTab_ = 0; std::string shopMsg_; float shopMsgT_ = 0; Scr shopBack_ = MAIN;
+  int shopTab_ = 0, modCat_ = 0; std::string shopMsg_; float shopMsgT_ = 0; Scr shopBack_ = MAIN;
   std::string partDelAsk_;
   std::string islDelAsk_;
   float troScroll_ = 0;

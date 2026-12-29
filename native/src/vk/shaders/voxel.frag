@@ -14,12 +14,22 @@ vec3 atlasColor(vec3 base){
   int tiles = int(F.horizon.w); if(tiles <= 0 || vTile == 65535u) return base;
   vec2 ts = vec2(textureSize(uAtlas, 0)); float tw = ts.x / float(tiles); vec2 cell = vec2(tw) / ts;
   vec2 t = vec2(float(int(vTile) % tiles), float(int(vTile) / tiles)); vec2 f = fract(vUv); f.y = 1.0 - f.y;
+  float shade = 1.0;
+  // Deep Voxel (a marketplace mod): each pixel stands out of the face as high as it is bright (steps along the view through the picture)
+  if(F.lnum.y > 0.0 && (vFlags & 16u) == 0u && length(vPos - F.camPos.xyz) < 18.0){
+    vec3 Ng = normalize(vNor), q1 = dFdx(vPos), q2 = dFdy(vPos); vec2 w1 = dFdx(vUv), w2 = dFdy(vUv); vec3 a2 = cross(q2, Ng), a1 = cross(Ng, q1);
+    vec3 Tt = a2 * w1.x + a1 * w2.x, Bt = a2 * w1.y + a1 * w2.y;
+    if(dot(Tt, Tt) > 0.0 && dot(Bt, Bt) > 0.0){ vec3 V = normalize(F.camPos.xyz - vPos); vec3 tv = vec3(dot(V, normalize(Tt)), -dot(V, normalize(Bt)), max(dot(V, Ng), 0.25));
+      const int N = 20; vec2 st = tv.xy / tv.z * (0.085 * F.lnum.y) / float(N); vec2 cu = f; float ld = 0.0;
+      float cd = 1.0 - dot(textureLod(uAtlas, (t + clamp(cu, 0.001, 0.999)) * cell, 0.0).rgb, vec3(0.3, 0.55, 0.15)) * 1.4;
+      for(int i = 0; i < N && ld < cd; i++){ cu -= st; ld += 1.0 / float(N); cd = 1.0 - dot(textureLod(uAtlas, (t + clamp(cu, 0.001, 0.999)) * cell, 0.0).rgb, vec3(0.3, 0.55, 0.15)) * 1.4; }
+      f = clamp(cu, 0.001, 0.999); shade = mix(1.0, 0.5, clamp(ld * 1.4, 0.0, 1.0)); } }
   float ms = F.misc.y > 0.0 ? F.misc.y : 1.0; vec2 gx = dFdx(vUv) * cell * ms, gy = dFdy(vUv) * cell * ms; gx.y = -gx.y; gy.y = -gy.y;
   float lod = clamp(log2(max(max(length(gx), length(gy)) * ts.x, 1.0)), 0.0, 6.0); float hp = min(0.5 * exp2(ceil(lod)) / tw, 0.25); f = clamp(f, vec2(hp), vec2(1.0 - hp));
   vec4 tx = textureGrad(uAtlas, (t + f) * cell, gx, gy);
   if((vFlags & 16u) != 0u && tx.a < 0.5) discard;
   if((vFlags & 32u) != 0u){ vec3 tint = vCol.rgb * 2.5; float gm = smoothstep(0.02, 0.1, tx.g - max(tx.r, tx.b)); tx.rgb = mix(tx.rgb, clamp(tx.rgb * tint, 0.0, 1.0), gm); base = vec3(1.0); }
-  return base * toLin(tx.rgb); }
+  return base * toLin(tx.rgb) * shade; }
 float sunShadow(vec3 p, vec3 n){
 #ifdef RT
   if(F.skyColor.w < 0.5 || F.sunDir.w < 0.5) return 1.0;

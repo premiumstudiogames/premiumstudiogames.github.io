@@ -117,8 +117,21 @@ Hit ray(double ox, double oy, double oz, double dx, double dy, double dz, double
   return h;
 }
 
-unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int tiles) {
+// Nature X (a marketplace mod): autumn in the blocks' pictures — the leaves red, orange and gold, the grass golden
+void autumnize(unsigned char* px, int w, int tiles) {
+  const int tw = w / tiles; std::vector<char> leaf(tiles * tiles, 0); auto mark = [&](int t, char k) { if (t >= 0 && t < tiles * tiles) leaf[t] = std::max(leaf[t], k); };
+  for (int m = 1; m < NMATS; m++) if (std::strncmp(MAT_NAME[m], "أوراق", std::strlen("أوراق")) == 0) { mark(MATS[m].t0, 1); mark(MATS[m].t1, 1); mark(MATS[m].t2, 1); }
+  mark(MATS[1].t1, 2); mark(MATS[1].t0, 3);   // grass: its top, its side (only the green part)
+  static const float PAL[4][3] = {{.78f, .25f, .12f}, {.91f, .54f, .12f}, {.95f, .76f, .23f}, {.66f, .2f, .09f}};
+  for (int t = 0; t < tiles * tiles; t++) { if (!leaf[t]) continue; const int x0 = (t % tiles) * tw, y0 = (t / tiles) * tw;
+    for (int y = y0; y < y0 + tw; y++) for (int x = x0; x < x0 + tw; x++) { unsigned char* q = &px[((size_t)y * w + x) * 4]; if (q[3] < 10) continue; const float r = q[0] / 255.f, g = q[1] / 255.f, b = q[2] / 255.f;
+      if (leaf[t] == 3 && !(g > r + .03f && g > b)) continue; const float L = std::clamp((r + g + b) / 3 * 1.9f, .25f, 1.3f);
+      const float* c = leaf[t] == 1 ? PAL[(unsigned)(((x / 2) * 73856093) ^ ((y / 2) * 19349663) ^ (t * 83492791)) % 4] : PAL[2];
+      const float k = leaf[t] == 1 ? 1.f : .9f; q[0] = (unsigned char)std::min(255.f, c[0] * L * 255 * k); q[1] = (unsigned char)std::min(255.f, c[1] * L * 255 * k); q[2] = (unsigned char)std::min(255.f, c[2] * L * 255 * k); } }
+}
+unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int tiles, bool autumn = false) {
   int w = 0, h = 0, n = 0; unsigned char* px = stbi_load(file.c_str(), &w, &h, &n, 4); if (!px) return 0;
+  if (autumn) autumnize(px, w, tiles);
   const int tw = w / tiles; cutout.assign(tiles * tiles, 0);
   for (int t = 0; t < tiles * tiles; t++) { const int x0 = (t % tiles) * tw, y0 = (t / tiles) * tw; bool any = false;
     for (int y = y0; y < y0 + tw && !any; y++) for (int x = x0; x < x0 + tw; x++) if (px[(y * w + x) * 4 + 3] < 128) { any = true; break; } cutout[t] = any; }
@@ -252,6 +265,11 @@ std::string slug() { char b[40]; std::snprintf(b, sizeof b, "w%llx", (unsigned l
 }  // namespace
 
 #include "intro.inc"
+#ifndef BLOCKI_VERSION
+#define BLOCKI_VERSION "dev"
+#endif
+static glm::dvec3 g_menuCar(0); static float g_menuCarYaw = 0;
+static const std::string g_version = BLOCKI_VERSION; static bool f3Info = false, f3Borders = false, f3Down = false, f3Used = false; constexpr double PI_D = 3.14159265358979;
 int main(int argc, char** argv) {
   // where the data is: next to the program (data/) or the source tree
   { std::string exe = argv[0]; size_t s = exe.find_last_of("/\\"); std::string dir = s == std::string::npos ? "." : exe.substr(0, s);
@@ -299,7 +317,7 @@ int main(int argc, char** argv) {
   pge::Renderer R; if (!g_vulkan) { R.init(); R.applyPreset(set.preset); }
   auto setVsync = [&](bool on) { if (g_vulkan) pge::vkr::setVsync(on); else SDL_GL_SetSwapInterval(on ? 1 : 0); };
   pge::Rpg rpg; auto gpuNow = [&]() { return g_vulkan ? pge::vkr::gpuMs() : rpg.gpuMs; }; rpg.s = set.rpg; if (!hadSettings && !g_vulkan && R.softwareGL()) rpg.s.mode = 4;
-  std::vector<uint8_t> cutout; const unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30);
+  std::vector<uint8_t> cutout; bool autumnNow = modOn("nat"); unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow);
   InvUI ui; ui.icons = loadIcons(dataDir + "/atlas.png");
   Menu menu; menu.icons = ui.icons; menu.iconFn = [&ui](ImDrawList* dl, int m, ImVec2 a, ImVec2 b) { ui.icon(dl, m, a, b); };
   { std::string lp; for (std::string d : {dataDir + "/../assets/rpg/rpg-logo.jpg", dataDir + "/../../../native/assets/rpg/rpg-logo.jpg", std::string("assets/rpg/rpg-logo.jpg")}) if (std::filesystem::exists(d)) { lp = d; break; }
@@ -626,6 +644,9 @@ int main(int argc, char** argv) {
           default: break; } }
       else if (e.type == SDL_KEYDOWN && introCovers()) { if (!e.key.repeat) introSkip(); }   // the boot / splash: any key skips
       else if (e.type == SDL_KEYDOWN && g_cartBig) { if (e.key.keysym.sym == SDLK_ESCAPE) cartClose(); else if (e.key.keysym.sym == SDLK_SPACE && !e.key.repeat) cartToggle(); }   // the cartoon big: Esc closes, Space pauses
+      else if (e.type == SDL_KEYUP && e.key.keysym.sym == SDLK_F3) { if (inGame && !f3Used) f3Info = !f3Info; f3Down = false; }   // F3 alone: the info; F3+G: the borders
+      else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F3) { if (!e.key.repeat) { f3Down = true; f3Used = false; } }
+      else if (e.type == SDL_KEYDOWN && f3Down && e.key.keysym.sym == SDLK_g) { if (!e.key.repeat) { f3Used = true; f3Borders = !f3Borders; if (play) { play->toast = f3Borders ? "حدود الشنك: ظاهرة" : "حدود الشنك: مخفية"; play->toastT = 2; } } }
       else if (e.type == SDL_KEYDOWN) { keys[e.key.keysym.scancode] = true;
         if (!e.key.repeat) {
           if (e.key.keysym.sym == SDLK_F5 && inGame && g_life) { g_life->camView = (g_life->camView + 1) % 3; play->toast = g_life->camView == 0 ? "منظور: من عيونك" : g_life->camView == 1 ? "منظور: من ورا" : "منظور: من قدام"; play->toastT = 1.5; }
@@ -710,6 +731,9 @@ int main(int argc, char** argv) {
           if (g_vulkan) continue; rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
         if (!std::strcmp(op, "stats")) { std::printf("rpg %dx%d -> %dx%d gpu %.2f ms dyn %.2f trained %d\n", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.dynScale, rpg.neuralTrained()); std::fflush(stdout); continue; }
         if (!std::strcmp(op, "scr")) { const int v = std::atoi(arg.c_str()); menu.stPart = v / 100; menu.go((Menu::Scr)(v % 100)); continue; }   // tests: a menu screen (part*100 + screen)
+        if (!std::strcmp(op, "mod")) { char id[32] = {0}; int v = 2; std::sscanf(arg.c_str(), "%31s %d", id, &v); stat(std::string("mod_") + id, v - statValue(std::string("mod_") + id)); logf("mod %s = %.0f on %d", id, statValue(std::string("mod_") + id), (int)modOn(id)); continue; }   // tests: a mod (0 not bought · 1 off · 2 on)
+        if (!std::strcmp(op, "hold")) { play->inv.hot[play->inv.sel] = std::atoi(arg.c_str()); play->inv.hn[play->inv.sel] = 1; continue; }
+        if (!std::strcmp(op, "f3")) { f3Info = arg.find("i") != std::string::npos; f3Borders = arg.find("b") != std::string::npos; continue; }
         if (!std::strcmp(op, "cart")) { if (arg == "big") menu.cartBigAsk = true; else if (arg == "close") cartClose(); else if (arg == "info") logf("cart: state %d %dx%d t %.1f / %.1f playing %d sound %d big %d tex %d", g_cart.state(), g_cart.w, g_cart.h, g_cart.time(), g_cart.length(), (int)g_cart.playing(), (int)g_cart.withSound(), (int)g_cartBig, (int)(g_cartTex != 0)); continue; }
         if (!std::strcmp(op, "island")) { hooks.island(std::atoi(arg.c_str())); continue; }
         if (!std::strcmp(op, "home")) { const int b = std::atoi(arg.c_str()); if (home.on) { home.on = false; if (b == 0 && home.kind == 0 && g_life) g_life->zrPending = true; if (b == 0 && home.kind == 1 && g_life) g_life->cityStart(glm::dvec3(P.x, P.y, P.z)); } continue; }
@@ -876,6 +900,9 @@ int main(int argc, char** argv) {
       if (vNow && !vWas) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); std::fill(keys.begin(), keys.end(), false); }
       if (!vNow && vWas && state == ST_GAME && !pauseOpen) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } vWas = vNow; }
     if (!drive.empty()) { static const double ddt = std::getenv("BLOCKI_DT") ? std::atof(std::getenv("BLOCKI_DT")) : 1.0 / 60; dt = ddt; } dt = std::min(dt, 0.05); menuT += (float)dt;
+    g_modChest = modOn("chest"); g_ashOn = set.ash && !(g_life && g_life->zr);   // the marketplace's mods, the settings' ash
+    { const bool want = modOn("nat"); if (want != autumnNow) { autumnNow = want; const unsigned old = atlas; atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, want);   // Nature X switched: the blocks' pictures again
+        if (!g_vulkan && old && old != atlas) glDeleteTextures(1, &old); if (gameW) gameW->setAtlas(atlas, 30, cutout); if (menuW) menuW->setAtlas(atlas, 30, cutout); } }
     Chunks* CW = gameW ? gameW.get() : menuW.get();
     // the view: chunks block by block up to 16 (the menu: 6), the far land past them to the chosen distance (up to 100 chunks)
     static const int detailCap = std::getenv("BLOCKI_DETAIL") ? std::atoi(std::getenv("BLOCKI_DETAIL")) : 12;   // tests: fewer block chunks
@@ -963,7 +990,10 @@ int main(int argc, char** argv) {
       const float yaw = menuT * 0.035f + 0.6f; const double mx = menuCfg.spx + std::sin(menuT * 0.02f) * 6, mz = menuCfg.spz + std::cos(menuT * 0.02f) * 6;
       double gy = 20; if (menuW && menuW->chunkAt((int)std::floor(mx / C), (int)std::floor(mz / C))) gy = menuW->topSolid((int)std::floor(mx / C), (int)std::floor(mz / C)) * C;
       static double smoothGy = -1; if (smoothGy < 0) smoothGy = gy; smoothGy += (gy - smoothGy) * std::min(1.0, dt * 0.8);
-      eyeW = glm::dvec3(mx, smoothGy + 3.2, mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw))); }
+      eyeW = glm::dvec3(mx, smoothGy + 3.2, mz); fwd = glm::normalize(glm::vec3(-std::sin(yaw), -0.12f, -std::cos(yaw)));
+      { double cx = mx - std::sin(yaw) * 10.5 + std::cos(yaw) * 3.6, cz = mz - std::cos(yaw) * 10.5 - std::sin(yaw) * 3.6, cy = smoothGy;   // the menu's pickup: in front, to the right, on the ground
+        if (menuW && menuW->chunkAt((int)std::floor(cx / C), (int)std::floor(cz / C))) cy = menuW->topSolid((int)std::floor(cx / C), (int)std::floor(cz / C)) * C;
+        static double carGy = -1; if (carGy < 0) carGy = cy; carGy += (cy - carGy) * std::min(1.0, dt * 1.5); g_menuCar = glm::dvec3(cx, carGy, cz); g_menuCarYaw = yaw + 2.35f; } }
     if (state == ST_GAME && g_life && !map3d && !(g_map && g_map->open)) { glm::dvec3 ce; glm::vec3 cf; if (g_life->cineCam(ce, cf)) { eyeW = ce; fwd = cf; } }   // BLOCK STORY MODE: the scene's camera
     if (state == ST_GAME && g_life && !map3d) { g_life->cityFov = (float)set.fov; glm::dvec3 ce; glm::vec3 cf; if (g_life->cityCam(ce, cf)) { eyeW = ce; fwd = cf; } }   // مدينتي: from above
     if (state == ST_GAME && home.on && !map3d) {   // an island's main menu: the camera turns slowly around the island
@@ -1009,18 +1039,21 @@ int main(int argc, char** argv) {
     const bool loading = state == ST_LOADING;
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
-      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); pge::vkr::Options vo; vo.daylight = daylightNow; vo.stars = starsNow; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
+      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); if (state == ST_MENU && menu.scr == Menu::MAIN && !g_cartBig) drawMenuCar(F, g_menuCar, g_menuCarYaw); pge::vkr::Options vo; vo.deep = modOn("deep") ? 1.f : 0.f; vo.daylight = daylightNow; vo.stars = starsNow; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
         vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) { vo.ripples[i] = ripples[i]; vo.ripples[i].x = (float)(ripplesW[i].x - g_anchor.x); vo.ripples[i].y = (float)(ripplesW[i].y - g_anchor.z); }   /* relative to the anchor */ vo.worldOffset = glm::vec2(F.world.worldOffX, F.world.worldOffZ); vo.lodFadeStart = F.world.lodFadeStart; vo.lodFadeEnd = F.world.lodFadeEnd; vo.lodAtCenter = F.world.lodAtCenter; vo.lodCenter = glm::vec2(F.world.lodCX, F.world.lodCZ); pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
-    else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); rpg.render(R, F, Cm, dw, dh); genNext = true; }
+    else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); if (state == ST_MENU && menu.scr == Menu::MAIN && !g_cartBig) drawMenuCar(F, g_menuCar, g_menuCarYaw); rpg.render(R, F, Cm, dw, dh); genNext = true; }
     // kept every 20 seconds when something changed (and when the game closes)
     if (play && spawned && state == ST_GAME) { saveT += dt; if (saveT > 20 && !savePath.empty()) { saveT = 0; std::string nowS; play->saveTo(nowS); nowS += std::to_string(gameW->editsVersion()) + std::to_string((int)(P.x * 2)) + std::to_string((int)(P.z * 2));
         if (nowS != lastSave) { saveGame(cfg, *play); lastSave = nowS; } } }
     if (g_map) { g_map->uploads(); if (play && spawned && gameW && state == ST_GAME) { g_map->tick(*gameW, (float)dt, set.mapAll); static double jmT = 0; jmT += dt; if (jmT > 60) { jmT = 0; g_map->saveExplored(); } } }
     if (g_vulkan) pge::vkr::uiNewFrame(); else pge::beginFrame();
     { ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetForegroundDrawList(); const float cx = io.DisplaySize.x / 2, cyy = io.DisplaySize.y / 2;
-      if (loading) {   // the loading screen: dirt, the world's name, how far it has got
+      if (loading && modOn("classicLS")) {   // the classic loading screen (a marketplace choice): black, and the save icon turning in the corner
+        dl->AddRectFilled({0, 0}, io.DisplaySize, IM_COL32(0, 0, 0, 255)); const float u = std::max(0.6f, io.DisplaySize.y / 720.f), t = (float)SDL_GetTicks() / 1000.f; const ImVec2 c(io.DisplaySize.x - 48 * u, io.DisplaySize.y - 48 * u);
+        for (int i = 0; i < 8; i++) { const float a = t * 4 + i * .785f; const int al = 60 + (int)(195 * ((i + (int)(t * 8)) % 8) / 7.f); dl->AddRectFilled({c.x + std::cos(a) * 14 * u - 3 * u, c.y + std::sin(a) * 14 * u - 3 * u}, {c.x + std::cos(a) * 14 * u + 3 * u, c.y + std::sin(a) * 14 * u + 3 * u}, IM_COL32(255, 255, 255, al)); } }
+      else if (loading) {   // the loading screen: dirt, the world's name, how far it has got
         const float u = std::max(0.6f, io.DisplaySize.y / 720.f), ts = 216 * u, AC = 30.f; for (float y = 0; y < io.DisplaySize.y; y += ts) for (float x = 0; x < io.DisplaySize.x; x += ts) dl->AddImage((ImTextureID)(intptr_t)ui.icons, {x, y}, {x + ts, y + ts}, {2 / AC, 0}, {3 / AC, 1 / AC}, IM_COL32(120, 120, 120, 255));
         const std::string t1 = pge::visualText(curInfo.name), t2 = pge::visualText("جارٍ تحميل العالم…"); ImFont* df = displayFont(); ImFont* bf = bodyFont();
         const ImVec2 s1 = df->CalcTextSizeA(30 * u, FLT_MAX, 0, t1.c_str()), s2 = bf->CalcTextSizeA(17 * u, FLT_MAX, 0, t2.c_str());
@@ -1070,6 +1103,22 @@ int main(int argc, char** argv) {
         if (g_life && !(g_map && g_map->open) && !play->station) { const glm::mat4 vp = Cm.proj * Cm.view; const ImVec2 ds = io.DisplaySize;   // rain, the bars, the weapon, the death screen
           g_life->drawHud(dl, ds, [&](const glm::dvec3& p, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(p.x - g_anchor.x), (float)(p.y - g_anchor.y), (float)(p.z - g_anchor.z), 1); if (q.w < .05f) return false;
             o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; }, !(g_hideHud || home.on || (g_life && (g_life->stFrozen() || g_life->cityOn)))); }
+        if (g_life && (f3Info || f3Borders) && !(g_map && g_map->open)) {   // F3 (like Minecraft): where you are and how the world is doing · F3+G: the chunk's borders
+          const glm::mat4 vp = Cm.proj * Cm.view; const ImVec2 ds = io.DisplaySize; const float K = std::max(1.f, ds.y / 900.f);
+          auto pj = [&](glm::dvec3 p, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(p.x - g_anchor.x), (float)(p.y - g_anchor.y), (float)(p.z - g_anchor.z), 1); if (q.w < .05f) return false; o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; };
+          const double CM = CS * C; const int ccx = (int)std::floor(P.x / CM), ccz = (int)std::floor(P.z / CM);
+          if (f3Borders) { ImDrawList* bl = ImGui::GetBackgroundDrawList(); (void)bl;
+            auto seg = [&](glm::dvec3 a, glm::dvec3 b, ImU32 col) { const int n = std::max(1, (int)(glm::length(b - a) / 1.0)); ImVec2 p0; bool h0 = pj(a, p0); for (int i = 1; i <= n; i++) { ImVec2 p1; const bool h1 = pj(a + (b - a) * ((double)i / n), p1); if (h0 && h1) dl->AddLine(p0, p1, col, 1.5f); p0 = p1; h0 = h1; } };
+            const double x0 = ccx * CM, z0 = ccz * CM, y0 = std::floor(P.y) - 16, y1 = std::floor(P.y) + 24;
+            for (double k = 0; k <= CM + 1e-6; k += 2) { seg({x0 + k, y0, z0}, {x0 + k, y1, z0}, IM_COL32(255, 210, 61, 190)); seg({x0 + k, y0, z0 + CM}, {x0 + k, y1, z0 + CM}, IM_COL32(255, 210, 61, 190)); seg({x0, y0, z0 + k}, {x0, y1, z0 + k}, IM_COL32(255, 210, 61, 190)); seg({x0 + CM, y0, z0 + k}, {x0 + CM, y1, z0 + k}, IM_COL32(255, 210, 61, 190)); }
+            for (double y = y0; y <= y1; y += 2) { seg({x0, y, z0}, {x0 + CM, y, z0}, IM_COL32(255, 210, 61, 190)); seg({x0 + CM, y, z0}, {x0 + CM, y, z0 + CM}, IM_COL32(255, 210, 61, 190)); seg({x0 + CM, y, z0 + CM}, {x0, y, z0 + CM}, IM_COL32(255, 210, 61, 190)); seg({x0, y, z0 + CM}, {x0, y, z0}, IM_COL32(255, 210, 61, 190)); }
+            for (int a = -1; a <= 2; a++) for (int b = -1; b <= 2; b++) if (a == -1 || a == 2 || b == -1 || b == 2) seg({(ccx + a) * CM, y0, (ccz + b) * CM}, {(ccx + a) * CM, y1, (ccz + b) * CM}, IM_COL32(255, 59, 48, 220)); }
+          if (f3Info) { static double fpsS = 60; fpsS += (1.0 / std::max(1e-4, realDt) - fpsS) * .05; const double inX = std::fmod(std::fmod(P.x, CM) + CM, CM), inZ = std::fmod(std::fmod(P.z, CM) + CM, CM);
+            char b[900]; std::snprintf(b, sizeof b, "BLOCK I C++ %s · %.0f FPS · %s\nXYZ: %.2f / %.2f / %.2f\nChunk: %d %d  ·  داخل الشنك: %.1f %.1f\nChunk 16×16 م · محمّل: %d · بانتظار البناء: %d\nمسافة الرؤية: %d شنك\nكائنات: %d · مركبات: %d\nالاتجاه: %.0f° · الميل: %.0f°\nالوقت: %.3f · اليوم %d\nF3+G حدود الشنك",
+              g_version.c_str(), fpsS, g_vulkan ? "Vulkan" : "OpenGL", P.x - cfg.spx, P.y - WATER, P.z - cfg.spz, ccx, ccz, inX, inZ, (int)W->loadedCount(), W->pendingJobs(), set.viewR, (int)g_life->mobs.size(), (int)g_life->cars.size(),
+              std::fmod(std::fmod(-P.yaw * 180 / PI_D, 360) + 360, 360), P.pitch * 180 / PI_D, g_life->tod, g_life->day + 1);
+            std::istringstream is(b); std::string line; float y = 54 * K; ImFont* bf = bodyFont();
+            while (std::getline(is, line)) { const std::string v = pge::visualText(line); const ImVec2 ts = bf->CalcTextSizeA(15 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({8 * K, y - 2 * K}, {16 * K + ts.x, y + ts.y + 2 * K}, IM_COL32(0, 0, 0, 140)); dl->AddText(bf, 15 * K, {12 * K, y}, IM_COL32(235, 235, 235, 255), v.c_str()); y += ts.y + 5 * K; } } }
         if (home.on && !pauseOpen) {   // an island's own main menu
           if (locked) { locked = false; SDL_SetRelativeMouseMode(SDL_FALSE); }
           const int b = menu.home(dl, io.DisplaySize, (float)dt, home.spec); const int last = (int)home.spec.btns.size() - 1;

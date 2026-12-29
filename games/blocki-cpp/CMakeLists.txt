@@ -8,6 +8,10 @@ else()
   target_compile_options(blocki_core PRIVATE -ffp-contract=off)
 endif()
 add_executable(BlockI WIN32 src/main.cpp src/play.cpp src/chunks.cpp src/lod.cpp src/craft.cpp src/inv_ui.cpp src/save.cpp src/models.cpp src/menu.cpp src/worldmap.cpp src/life.cpp src/net.cpp src/pms.cpp src/cartoon.cpp)
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/VERSION BLOCKI_VER)
+string(STRIP "${BLOCKI_VER}" BLOCKI_VER)
+target_compile_definitions(BlockI PRIVATE BLOCKI_VERSION="${BLOCKI_VER}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/VERSION)
 target_link_libraries(BlockI PRIVATE blocki_core pgcore pgvk SDL2::SDL2main)
 add_custom_command(TARGET BlockI POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/data $<TARGET_FILE_DIR:BlockI>/data

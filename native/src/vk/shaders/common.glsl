@@ -17,7 +17,7 @@ layout(set = 0, binding = 0) uniform Frame {
   vec4 origin;        // xz: where the render anchor is in the world (wrapped): clouds and waves stay put when it moves; y, w: the near blocks and the far view trade places between these distances (m)
   vec4 lodc;          // xy: where the near blocks are centred (the camera, or what the map's 3D view looks at)
   vec4 lp[8], ld[8], lc[8];   // point / spot lights: position + range, direction + cos of the cone (-2: a point light), linear colour × intensity
-  vec4 lnum;          // x: how many
+  vec4 lnum;          // x: how many · y: deep voxel relief (0 off)
 } F;
 // the point and spot lights' light reaching a surface (no shadows)
 vec3 localLights(vec3 p, vec3 n){ vec3 s = vec3(0.0); int k = int(F.lnum.x);

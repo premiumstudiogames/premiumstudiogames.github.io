@@ -39,7 +39,7 @@ bool loadSettings(const std::string& file, Settings& s) {
   std::ifstream in(file); if (!in) return false; std::string k;
   while (in >> k) { auto& r = s.rpg;
     if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
-    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "volMaster") in >> s.volMaster; else if (k == "volSfx") in >> s.volSfx; else if (k == "volMusic") in >> s.volMusic; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "volMaster") in >> s.volMaster; else if (k == "volSfx") in >> s.volSfx; else if (k == "volMusic") in >> s.volMusic; else if (k == "ash") in >> s.ash; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
     else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
@@ -49,7 +49,7 @@ bool loadSettings(const std::string& file, Settings& s) {
 }
 void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
-  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\nvolMaster " << s.volMaster << "\nvolSfx " << s.volSfx << "\nvolMusic " << s.volMusic << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
+  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\nvolMaster " << s.volMaster << "\nvolSfx " << s.volSfx << "\nvolMusic " << s.volMusic << "\nash " << s.ash << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
     << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
 }
@@ -317,6 +317,7 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
     row("مؤثرات الصورة السينمائية"); S.cinematic = chipsRow({"تشتغل", "طافية"}, S.cinematic ? 0 : 1) == 0;
     hint("توهج الأضواء، أشعة الشمس، ألوان أغنى وتغبيش خفيف للأطراف");
     row("الغيوم"); S.clouds = chipsRow({"تطلع", "مخفية"}, S.clouds ? 0 : 1) == 0;
+    row("الرماد في الهواء"); S.ash = chipsRow({"يطلع", "مخفي"}, S.ash ? 0 : 1) == 0;
     row("الشاشة"); S.fullscreen = chipsRow({"ملء الشاشة", "نافذة"}, S.fullscreen ? 0 : 1) == 0;
     row("واجهة الرسم"); S.backend = chipsRow({"OpenGL", "Vulkan · تتبع الأشعة"}, S.backend == 1 ? 1 : 0);
     hint(S.backend == 1 ? "تجريبي: ظلال وإضاءة سماء بتتبع الأشعة الحقيقي · يتطبق لما تعيد تشغيل اللعبة" : "Vulkan تجريبي: ظلال بتتبع الأشعة الحقيقي · يتطبق لما تعيد تشغيل اللعبة");
@@ -628,11 +629,11 @@ void Menu::shopScr(ImDrawList* dl, ImVec2 disp) {
   // your cubes (top left)
   { const std::string v = fmtN(shopCubes()); const ImVec2 ts = tsz(displayFont(), 24 * u, v); const ImVec2 a(x0, 26 * u), b(x0 + ts.x + 58 * u, 66 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 160), 8 * u); dl->AddRect(a, b, rgb(120, 200, 255, 200), 8 * u, 0, 2 * u);
     cubeIcon(dl, {a.x + 22 * u, (a.y + b.y) / 2}, 11 * u); dl->AddText(displayFont(), 24 * u, {a.x + 42 * u, a.y + 7 * u}, rgb(255, 255, 255), v.c_str()); }
-  const char* T[5] = {"الأزياء", "المركبات", "القطع", "الإضافات", "شراء كيوب"}; const float tw = (W - 40 * u) / 5;
-  for (int i = 0; i < 5; i++) { const float bx1 = x1 - i * (tw + 10 * u); if (button(dl, {bx1 - tw, top}, {bx1, top + 40 * u}, T[i], shopTab_ == i ? YELLOW : GREY, true, 0, shopTab_ == i, 15) && shopTab_ != i) { shopTab_ = i; listScroll_ = 0; } }
+  const char* T[6] = {"الأزياء", "المركبات", "القطع", "الإضافات", "المودات", "شراء كيوب"}; const float tw = (W - 50 * u) / 6;
+  for (int i = 0; i < 6; i++) { const float bx1 = x1 - i * (tw + 10 * u); if (button(dl, {bx1 - tw, top}, {bx1, top + 40 * u}, T[i], shopTab_ == i ? YELLOW : GREY, true, 0, shopTab_ == i, 15) && shopTab_ != i) { shopTab_ = i; listScroll_ = 0; } }
   top += 50 * u;
-  static const char* NOTE[5] = {"الزي يتلبس على شخصيتك في كل العوالم", "المشتريات توصل حقيبتك في عوالم البقاء، وتقدر تحطها مثل أي غرض", "المشتريات توصل حقيبتك في عوالم البقاء، وتقدر تحطها مثل أي غرض",
-                                "الإضافات الدائمة تشتغل في كل العوالم", "كل 10 كيوب بريال. الدفع الحقيقي يحتاج ربط بوابة دفع، وحاليًا غير مفعّل"};
+  static const char* NOTE[6] = {"الزي يتلبس على شخصيتك في كل العوالم", "المشتريات توصل حقيبتك في عوالم البقاء، وتقدر تحطها مثل أي غرض", "المشتريات توصل حقيبتك في عوالم البقاء، وتقدر تحطها مثل أي غرض",
+                                "الإضافات الدائمة تشتغل في كل العوالم", "تشتري المود مرة وحدة، وتشغّله أو توقفه متى ما تبي. المود باك يعطيك عدة مودات بسعر أقل", "كل 10 كيوب بريال. الدفع الحقيقي يحتاج ربط بوابة دفع، وحاليًا غير مفعّل"};
   label(dl, {x1, top}, NOTE[shopTab_], 13, 1, rgb(210, 210, 210)); top += 28 * u;
   const ImVec2 ba(x0 - 6 * u, top), bb(x1 + 6 * u, disp.y - 80 * u); dl->AddRectFilled(ba, bb, rgb(0, 0, 0, 90), 6 * u);
   if (wheel_ != 0 && hit(ba, bb)) listScroll_ = std::max(0.f, listScroll_ - wheel_ * 60 * u);
@@ -669,6 +670,18 @@ void Menu::shopScr(ImDrawList* dl, ImVec2 disp) {
       if (card(textPic("x2", rgb(120, 220, 255), 34), "مضاعف الكيوب", "كل الكيوب اللي تجمعه من اللعب يصير ضعف (دائم)", own ? "مفعّلة" : fmtN(2000), own ? GREY : YELLOW, !own, "", !own)) { if (shopPay(2000, why)) { shopAddonSet("x2"); msg("صار الكيوب يتضاعف"); } else msg(why); } }
     if (card(iconPic(67), "حزمة البداية", "32 سبيكة حديد + 16 جذع + 8 ألماس توصل لعالمك", fmtN(500), YELLOW, true, "", true)) { if (shopPay(500, why)) { shopStash(67, 32); shopStash(5, 16); shopStash(88, 8); msg("انضافت لمشترياتك"); } else msg(why); }
     if (card(iconPic(5), "حزمة الوقود", "64 جذع للأفران", fmtN(150), YELLOW, true, "", true)) { if (shopPay(150, why)) { shopStash(5, 64); msg("انضافت لمشترياتك"); } else msg(why); } }
+  else if (shopTab_ == 4) {   // the mods: packs, mods, shaders, texture packs, loading screens
+    static const char* CK[5] = {"pack", "mod", "shader", "rp", "load"}; static const char* CN[5] = {"مود باك", "مودات", "شادرات", "حزم تكسشر", "شاشات التحميل"};
+    { const float cw2 = (W - 40 * u) / 5; for (int i = 0; i < 5; i++) { const float bx1 = x1 - i * (cw2 + 10 * u); if (button(dl, {bx1 - cw2, top + 8 * u - listScroll_}, {bx1, top + 42 * u - listScroll_}, CN[i], modCat_ == i ? YELLOW : CHIP, true, 0, modCat_ == i, 13) && hit(ba, bb)) modCat_ = i; } }
+    n = 2;   // the cards start under the chips
+    for (const ModDef& m : MODS) { if (std::strcmp(m.cat, CK[modCat_])) continue; const bool own = modOwned(m), on = modIsOn(m);
+      std::string tag = own ? (on ? "مفعّل" : "موقّف") : CN[modCat_]; if (m.inc[0] && !own) for (auto* i : m.inc) if (i && statValue(std::string("mod_") + i) >= 1) { tag = "عندك جزء منها"; break; }
+      if (card([&](ImVec2 a, ImVec2 b) { const float s3 = std::min(b.x - a.x, b.y - a.y) * .8f; const ImVec2 c((a.x + b.x) / 2, (a.y + b.y) / 2); const ImVec2 q0(c.x - s3 / 2, c.y - s3 / 2);
+                 dl->AddRectFilled(q0, {q0.x + s3, q0.y + s3}, rgb(32, 38, 46), 6 * u); for (int k = 0; k < 3; k++) { const uint32_t cc = m.c[k]; const float qx = q0.x + s3 * (k == 2 ? .3f : k * .5f + .06f), qy = q0.y + s3 * (k == 2 ? .52f : .08f);
+                   dl->AddRectFilled({qx, qy}, {qx + s3 * .4f, qy + s3 * .4f}, rgb((cc >> 16) & 255, (cc >> 8) & 255, cc & 255), 4 * u); } },
+               m.n, m.d, !own ? fmtN(m.p) : on ? "شغّال · إيقاف" : "تشغيل", !own ? YELLOW : on ? GREY : GREEN, true, tag, !own)) {
+        if (!own) { if (shopPay(m.p, why)) { modBuy(m); msg(std::string("اشتريت «") + m.n + "» وشغّلته"); } else msg(why); }
+        else { modToggle(m); msg(std::string(modIsOn(m) ? "شغّلت «" : "وقّفت «") + m.n + "»"); } } } }
   else { static const int B[4][3] = {{100, 10, 0}, {550, 50, 50}, {1200, 100, 200}, {3200, 250, 700}};
     for (auto& r : B) if (card([&](ImVec2 a, ImVec2 b) { cubeIcon(dl, {(a.x + b.x) / 2, (a.y + b.y) / 2}, 26 * u); }, fmtN(r[0]) + " كيوب", r[2] ? "+" + fmtN(r[2]) + " هدية" : "", std::to_string(r[1]) + " ريال", GREY, true, "", false))
       msg("الدفع غير مفعّل بعد، يحتاج ربط بوابة دفع"); }

@@ -29,6 +29,26 @@ void shopAddonSet(const char* id) { if (!shopAddon(id)) stat(std::string("addon_
 int shopStackLv() { return std::clamp((int)statValue("stackLv"), 0, 5); }
 void shopStackSet(int lv) { stat("stackLv", lv - statValue("stackLv")); g_stackMax = STACKS[std::clamp(lv, 0, 5)]; trophiesSave(); }
 long long scoreOf() { return (long long)(statValue("t") / 60) * 2 + (long long)statValue("brk") + (long long)statValue("plc") + (long long)statValue("tree") * 10 + (long long)statValue("k_sheep") * 5; }
+const ModDef MODS[9] = {
+  {"p_real", "pack", "حزمة الواقعية", "Deep Voxel + Dynamic Lights + Cubic Sun & Moon بسعر أقل", 2600, {0xc86a6a, 0xffb347, 0x3cf0a0}, {"deep", "light", "cube"}},
+  {"p_cine", "pack", "الحزمة السينمائية", "Immersive Interfaces + Nature X + Cubic Sun & Moon", 2200, {0x8a5a2b, 0x5aa0e8, 0xe88a1f}, {"chest", "nat", "cube"}},
+  {"chest", "mod", "Immersive Interfaces", "الصندوق ينفتح قدامك بأنيميشن والخانات تطلع منه", 800, {0x8a5a2b, 0x5b3a1a, 0xc9c9c9}, {nullptr, nullptr, nullptr}},
+  {"cube", "mod", "Cubic Sun & Moon", "شمس وقمر مكعبات تدور بالسما، وشفق قطبي ملوّن بالليل", 1000, {0xffd23d, 0xd9dde6, 0x3cf0a0}, {nullptr, nullptr, nullptr}},
+  {"light", "mod", "Dynamic Lights", "الشعلة بيدك تنوّر اللي حولك وتتحرك معك", 900, {0xffb347, 0x2a2018, 0xffe08a}, {nullptr, nullptr, nullptr}},
+  {"deep", "shader", "Deep Voxel", "كل بكسل في البلوكة يصير بارز بعمق حقيقي، مع ظلاله (Vulkan)", 1500, {0xc86a6a, 0xe6e1e8, 0xffd27a}, {nullptr, nullptr, nullptr}},
+  {"nat", "rp", "Nature X", "خريف كامل: أوراق حمراء وبرتقالية، عشب ذهبي، وأوراق تتساقط من الأشجار", 1200, {0xc8401e, 0xe88a1f, 0xf2c23a}, {nullptr, nullptr, nullptr}},
+  {"story", "load", "Story Loading", "شاشة التحميل الأساسية: الأرض والعالم واسمه وشريط التحميل", 0, {0x5aa0e8, 0xf3eee4, 0xe8a83a}, {nullptr, nullptr, nullptr}},
+  {"classicLS", "load", "الكلاسيكية", "الشاشة السوداء القديمة مع أيقونة الحفظ في الزاوية", 0, {0x000000, 0xffffff, 0x888888}, {nullptr, nullptr, nullptr}}};
+static std::string modK(const char* id) { return std::string("mod_") + id; }
+bool modOn(const char* id) { if (!std::strcmp(id, "story")) return !modOn("classicLS"); return statValue(modK(id)) >= 2; }   // 0 not owned · 1 owned, off · 2 on
+static bool ownOne(const char* id) { return !std::strcmp(id, "story") || !std::strcmp(id, "classicLS") || statValue(modK(id)) >= 1; }
+bool modOwned(const ModDef& m) { if (m.inc[0]) { for (auto* i : m.inc) if (i && !ownOne(i)) return false; return true; } return ownOne(m.id); }
+bool modIsOn(const ModDef& m) { if (m.inc[0]) { for (auto* i : m.inc) if (i && !modOn(i)) return false; return true; } return modOn(m.id); }
+static void setOne(const char* id, int v) { if (!std::strcmp(id, "story")) return; stat(modK(id), v - statValue(modK(id))); }
+void modBuy(const ModDef& m) { if (m.inc[0]) { for (auto* i : m.inc) if (i) setOne(i, 2); } else setOne(m.id, 2); trophiesSave(); }
+void modToggle(const ModDef& m) {
+  if (!std::strcmp(m.cat, "load")) { setOne("classicLS", !std::strcmp(m.id, "classicLS") ? 2 : 1); trophiesSave(); return; }   // the loading screens: one of them
+  const bool on = modIsOn(m); if (m.inc[0]) { for (auto* i : m.inc) if (i) setOne(i, on ? 1 : 2); } else setOne(m.id, on ? 1 : 2); trophiesSave(); }
 // in a survival world: what you bought reaches your bag; the stacks the shop sold; a cube for every 10 blocks broken or placed
 void Life::shopTick(double dt, bool survival) {
   g_stackMax = STACKS[shopStackLv()];

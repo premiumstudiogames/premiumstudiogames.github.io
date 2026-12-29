@@ -487,7 +487,7 @@ void drawWorld(const Frame& fr, const Camera& cam, const Options& o) {
   { std::vector<std::pair<float, const LightItem*>> pl; for (auto& l : fr.lights) if ((l.type == 1 || l.type == 2) && l.intensity > 0 && l.range > 0) { const float dd = glm::length(l.pos - cam.pos) - l.range; if (dd < 60) pl.push_back({dd, &l}); }
     std::sort(pl.begin(), pl.end(), [](auto& a, auto& b) { return a.first < b.first; }); int n = 0;   // the nearest point and spot lights (lamps, a weapon's light): no shadows
     for (auto& [dd, l] : pl) { if (n >= 8) break; u.lp[n] = glm::vec4(l->pos, l->range); u.ld[n] = glm::vec4(l->type == 2 ? glm::normalize(l->dir) : glm::vec3(0, -1, 0), l->type == 2 ? l->cosOuter : -2.f); u.lc[n] = glm::vec4(lin(l->color) * l->intensity, 0); n++; (void)dd; }
-    u.lnum = glm::vec4((float)n, 0, 0, 0); }
+    u.lnum = glm::vec4((float)n, o.deep, 0, 0); }
   u.sunDir = glm::vec4(sunD, o.shadows ? 1.f : 0.f); u.sunColor = glm::vec4(lin(sunC), sunI * 0.75f);
   const glm::vec3 sky = lin(fr.world.sky); u.skyColor = glm::vec4((glm::vec3(0.22f, 0.36f, 0.62f) * 0.9f + sky * 0.1f) * std::clamp(o.daylight, 0.02f, 1.f), (o.rt && S.rt) ? 1.f : 0.f);   // the sky's light: dims at night u.fogColor = glm::vec4(lin(fr.world.fogColor), fr.world.fog ? fr.world.fogDensity * 1.4f : 0.f);
   u.horizon = glm::vec4(lin(glm::mix(fr.world.sky, glm::vec3(1), 0.25f)), (float)(S.atlas.w > 1 ? S.tiles : 0)); u.misc = glm::vec4(o.exposure, 1, fr.world.clouds, (float)(S.frameNo % 1024));
