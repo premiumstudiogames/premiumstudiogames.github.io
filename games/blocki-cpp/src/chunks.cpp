@@ -369,7 +369,7 @@ bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
   logEdit(*c, {1, x, y, z, s, m, sy, r}); modelsV_++; return true;
 }
 std::vector<const Chunk*> Chunks::loaded() const { std::vector<const Chunk*> v; for (auto& [k, c] : map_) if (c->gen) v.push_back(c.get()); return v; }
-void Chunks::logEdit(const Chunk& c, const Edit& e) { if (replaying_) return; edits_[key(c.cx, c.cz)].push_back(e); editsV_++; if (onEdit && !netRx_) onEdit(e); }
+void Chunks::logEdit(const Chunk& c, const Edit& e) { if (replaying_) return; edits_[key(c.cx, c.cz)].push_back(e); editsV_++; if (e.op == 1 && !netRx_) { lastPlaced = e; placeSeq++; } if (onEdit && !netRx_) onEdit(e); }
 void Chunks::applyRemote(const Edit& e) {
   netRx_ = true; Chunk* c = chunkAt(e.x, e.z);
   if (c && c->gen) { if (e.op == 0) breakAt(e.x, e.y, e.z); else place(e.x, e.y, e.z, e.s, e.m, e.sy, e.r); }

@@ -159,6 +159,16 @@ class Life {
   void cityStart(const glm::dvec3& at); void cityTick(double dt); bool cityCam(glm::dvec3& eye, glm::vec3& fwd) const; void cityHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   void cityApply(int x0, int z0, int x1, int z1); void citySim();
   void cityMouse(int button, bool down); void cityMotion(float dx); void cityWheel(float dy); bool cityKey(int sym);
+  // survival additions (the original's 00.00.89 / levels): bleeding, the bandage and the blood syringe, the character's level
+  bool bleed = false; float bleedT = 0, oh = 0;               // oh: health above 100 (the syringe, up to 30)
+  int lvl = 1, lvPts = 0; float lvXpNow = 0; int lvUpg[6] = {0, 0, 0, 0, 0, 0};   // dmg · food · spd · hp · sta · mine
+  bool lvOpen = false;                                         // the level and first-aid screen (L)
+  void lvXp(float n); float lvMul(int k) const;
+  float speedMul() const { return 1 + .03f * lvMul(2); } float mineMul() const { return 1 + .08f * lvMul(5); }
+  bool useMed(int m);
+  // trees fall when their trunk is cut (the original's falling trees)
+  struct FallBlk { glm::vec3 o; float s; uint32_t col; }; struct Fall { glm::dvec3 pivot; std::vector<FallBlk> b; float t = 0; glm::vec3 axis{1, 0, 0}; };
+  public: std::vector<Fall> falls_; void treeCut(int m, const glm::dvec3& at, const LifeIO& io);
   bool troOpen = false; float troScroll = 0;   // the trophy screen (T)
   std::string held;                         // the weapon in hand (its name), for the hud
 
@@ -219,6 +229,7 @@ class Life {
   int hitCar(const glm::dvec3& o, const glm::dvec3& d, double maxD, double& t) const;
   double floorBelow(double x, double y, double z, double down) const;
   void drawTrophies(ImDrawList* dl, const ImVec2& S, float K);
+  void drawLevel(ImDrawList* dl, const ImVec2& S, float K);
   struct TroCard { int i; float t; };
   std::vector<TroCard> troCards_; bool enterYaw_ = false; int engH_ = 0;
  public:

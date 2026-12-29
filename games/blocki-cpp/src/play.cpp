@@ -293,7 +293,7 @@ void Play::tick(double dt, const Aim& a, const glm::dvec3& P) {
     if (b) bb = *b; else { const int cm = W.cGet(a.x, a.y, a.z); if (cm > 0) { bb = Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, cm, 0, 0, false}; coarse = true; } else bb.m = 0; }
     if (bb.m) {
       const long long key = ((long long)(bb.x & 0xfffff) << 40) ^ ((long long)(bb.y & 0xfff) << 28) ^ ((long long)(bb.z & 0xfffff) << 8) ^ (bb.m & 0xff);
-      if (mineKey_ != key) { mineKey_ = key; mineNeed_ = breakTime(bb, inv.hot[inv.sel]); mineT_ = 0; mineTap_ = 0;
+      if (mineKey_ != key) { mineKey_ = key; mineNeed_ = breakTime(bb, inv.hot[inv.sel]) / std::max(.1f, mineMul); mineT_ = 0; mineTap_ = 0;
         for (auto& d : dmg_) if (d.x == bb.x && d.y == bb.y && d.z == bb.z && d.m == bb.m) mineT_ = d.prog * mineNeed_; }   // damage left on it: go on from there
       mineT_ += dt; mineTap_ -= dt; bool tapped = false; if (mineTap_ <= 0) { mineTap_ = 0.3; swing = 0.25f; tapped = true; if (sfx) sfx(2, bb.m, glm::dvec3(a.p * C)); }
       const float f = (float)std::min(1.0, mineT_ / mineNeed_);
