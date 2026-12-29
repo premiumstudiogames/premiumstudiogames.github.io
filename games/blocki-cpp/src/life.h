@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <imgui.h>
 
 #include "chunks.h"
 
@@ -36,6 +37,7 @@ void trophiesInit(const std::string& file);
 void stat(const std::string& k, double add = 1);
 void statMax(const std::string& k, double v);
 void trophiesSave();
+double statValue(const std::string& k);
 void drawTrophyList(ImDrawList* dl, const ImVec2& S, float K, float& scroll);   // the trophy screen (in the game: T; the main menu: التروفيات)
 // the player's look (شخصيتي): chosen in the main menu, worn in the game (third person: F5), kept in character.txt
 struct CharLook { uint32_t skin = 0xc89a72, hair = 0x2b1d14, shirt = 0x2e6fb0, pants = 0x2f3a4a, shoes = 0x1e1e1e, eyes = 0x2a5a8a; };
@@ -146,6 +148,17 @@ class Life {
   struct ChatLine { std::string who, text; float t; }; std::vector<ChatLine> chat; bool chatOpen = false; std::string chatInput;
   void chatAdd(const std::string& who, const std::string& text) { chat.push_back({who, text, 10}); if (chat.size() > 8) chat.erase(chat.begin()); }
   bool armed() const { return weapon() != nullptr; }
+  // مدينتي (city.inc): the island where you build a city like Cities: Skylines, seen from above
+  struct CityTile { uint8_t t = 0, z = 0, lv = 0, var = 0; uint16_t age = 0; bool pw = false, wt = false; };   // t: 0 empty · 1 road · 2 building · 3 power · 4 water · 5 park · 6 power (its other tiles) ; z: zone 0 none · 1 R · 2 C · 3 I
+  struct CityCar { int a = 0, b = 0; float t = 0; uint32_t col = 0; };
+  struct CityBtn { ImVec2 a, b; int act; };
+  bool cityOn = false; int cityN = 96; double cityOX = 0, cityOZ = 0; int cityGC = 0; std::vector<CityTile> cityT; double cityMoney = 30000, cityDay = 0, citySimT = 0, cityMonthIn = 0, cityMonthOut = 0;
+  int cityTool = 0, citySpeed = 1, cityPop = 0, cityJobsC = 0, cityJobsI = 0, cityHoverX = -1, cityHoverZ = -1, cityDragX = -1, cityDragZ = -1; float cityDR = 0, cityDC = 0, cityDI = 0; bool cityDrag = false;
+  double camTX = 0, camTZ = 0, camYaw = .6, camDist = 90, camYawW = .6, camDistW = 90, camTXW = 0, camTZW = 0; float cityFov = 80; ImVec2 cityScreen{1, 1};
+  std::vector<CityCar> cityCars; std::vector<CityBtn> cityBtns; std::string cityMsg; float cityMsgT = 0; bool cityRot = false; float cityRotX = 0;
+  void cityStart(const glm::dvec3& at); void cityTick(double dt); bool cityCam(glm::dvec3& eye, glm::vec3& fwd) const; void cityHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
+  void cityApply(int x0, int z0, int x1, int z1); void citySim();
+  void cityMouse(int button, bool down); void cityMotion(float dx); void cityWheel(float dy); bool cityKey(int sym);
   bool troOpen = false; float troScroll = 0;   // the trophy screen (T)
   std::string held;                         // the weapon in hand (its name), for the hud
 
@@ -191,6 +204,11 @@ class Life {
   void stNext(); void stFinish(); void stBuildSite(int i); void stFx(const struct StFx& e, bool skip); void stSpawnRing(const std::string& types, int n, const glm::dvec3& c);
   void stAllySpawn(int cast, const glm::dvec3& at); void stAllyRemove(int cast); void stShotStart(); void stCineEnd(); void stKilled(const Mob& m); void storyDraw(CpuPart& cp); glm::dvec3 stLand(double x, double z) const; int stItem(const std::string& name) const;
   void drawPlayer(CpuPart& cp);
+  void cityDraw(CpuPart& cp); bool cityPick(glm::ivec2& t) const; void cityBuild(int x, int z); void cityClear(int x, int z, bool keepZone); void citySlab(int x, int z, int m);
+  CityTile* ct(int x, int z) { return x >= 0 && z >= 0 && x < cityN && z < cityN ? &cityT[(size_t)z * cityN + x] : nullptr; }
+  const CityTile* ct(int x, int z) const { return x >= 0 && z >= 0 && x < cityN && z < cityN ? &cityT[(size_t)z * cityN + x] : nullptr; }
+  bool cityRoad(int x, int z) const { const CityTile* q = ct(x, z); return q && q->t == 1; }
+  glm::dvec3 cityPos(double x, double z) const { return {cityOX + x * 4, cityGC * C, cityOZ + z * 4}; }
   void drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitch, const CharLook& L, float ph, bool sneak, bool armed, float hurtK);
   void netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   void zrTick(double dt, const LifeIO& io);

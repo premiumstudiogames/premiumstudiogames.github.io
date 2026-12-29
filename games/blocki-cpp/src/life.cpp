@@ -76,6 +76,7 @@ void trophiesSave() { if (g_troFile.empty() || !g_troDirty) return; g_troDirty =
     for (auto& [k, v] : g_stats) std::fprintf(fp, "%s %.3f\n", k.c_str(), v); for (auto& [k, v] : g_have) std::fprintf(fp, "have:%s %lld\n", k.c_str(), v); std::fclose(fp); std::remove(g_troFile.c_str()); std::rename(tmp.c_str(), g_troFile.c_str()); } }
 void stat(const std::string& k, double add) { g_stats[k] += add; g_troDirty = true; }
 void statMax(const std::string& k, double v) { double& x = g_stats[k]; if (v > x) { x = v; g_troDirty = true; } }
+double statValue(const std::string& k) { const auto it = g_stats.find(k); return it == g_stats.end() ? 0 : it->second; }
 static double statOf(const char* k) { const auto it = g_stats.find(k); return it == g_stats.end() ? 0 : it->second; }
 static double troValue(const TrophyDef& t) {
   const std::string k = t.stat;
@@ -288,6 +289,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   shake_ = std::max(0.f, shake_ - (float)dt);
   // the creatures: they come by themselves around the player (animals on grass; at night, or always in survival's dark, the hostile ones)
   spawnT_ -= dt;
+  cityTick(dt);
   if (stResume_ && io.ground) { stResume_ = false; stBegin(); }   // a story world loaded: its step starts again (a scene plays again)
   for (auto& r : remotes) { const glm::dvec3 d = r.tp - r.p; if (glm::length(d) > 8) r.p = r.tp; else r.p += d * std::min(1.0, dt * 12); r.ph += (float)(std::hypot(d.x, d.z) * std::min(1.0, dt * 12) * 3.2);
     r.yaw += std::remainder(r.tyaw - r.yaw, 2 * PI) * std::min(1.0, dt * 14); }
@@ -804,6 +806,7 @@ void Life::draw(pge::Frame& f) {
       const float hot = fire * fire; const int r = (int)(60 + 195 * hot), gg = (int)(55 + 150 * hot * hot), bb = (int)(50 + 60 * hot * hot * hot);   // white-hot, orange, then grey smoke
       cbox(cp, c, glm::vec3(sz), (uint32_t)((r << 16) | (gg << 8) | bb), glm::mat4(1)); } }
   storyDraw(cp);
+  cityDraw(cp);
   if (!cp.v.empty()) { uploadPart(gpu_, cp, true, g_anchor); drawPart(f, gpu_, true); }
 }
 
@@ -865,6 +868,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     else if (zrBreak > 0) text("الجولة الأولى تبدأ…", 15 * K, {x0, y0 + 86 * K}, IM_COL32(255, 210, 90, 230)); }
   else if (hudOn && !dead) { const int mins = (int)(tod * 24 * 60); char b[64]; std::snprintf(b, sizeof b, "%02d:%02d", mins / 60, mins % 60); text(std::string(b) + " · " + (snowHere && mixRain > .3f ? "ثلج" : WX[wx].n), 14 * K, {22 * K, 10 * K}, IM_COL32(255, 255, 255, 210)); }
   storyHud(dl, S, K, proj);
+  cityHud(dl, S, K, proj);
   netHud(dl, S, K, proj);
   drawTrophies(dl, S, K);
   // death
@@ -926,6 +930,8 @@ void Life::saveTo(std::string& out) const {
   char b[200]; std::snprintf(b, sizeof b, "life t %.5f %d %d %.1f\nlife sv %.2f %.2f %.2f %.2f %d\n", tod, day, wx, wxT, hp, food, water, air, dead ? 1 : 0); out += b;
   for (auto& [m, g] : guns_) { std::snprintf(b, sizeof b, "life gun %d %d %d\n", m, g.mag, g.loaded); out += b; }
   if (zr) out += "life zr\n";   // an island world: each visit starts from round 1
+  if (cityOn && !cityT.empty()) { std::snprintf(b, sizeof b, "life city %.2f %.2f %d %d %.2f %.2f %.3f %.3f %.2f\n", cityOX, cityOZ, cityGC, cityN, cityMoney, cityDay, camTXW, camTZW, camDistW); out += b;
+    for (size_t i = 0; i < cityT.size(); i++) { const CityTile& q = cityT[i]; if (!q.t && !q.z) continue; std::snprintf(b, sizeof b, "life ct %d %d %d %d %d %d\n", (int)i, q.t, q.z, q.lv, q.var, q.age); out += b; } }
   if (stOn) { std::snprintf(b, sizeof b, "life st %d %d %d %.2f %.2f %.2f %d", stCh, stStep, stAllies, stOrg.x, stOrg.y, stOrg.z, (int)stSites.size()); out += b;
     for (size_t i = 0; i < stSites.size(); i++) { std::snprintf(b, sizeof b, " %.2f %.2f %.2f %d", stSites[i].x, stSites[i].y, stSites[i].z, i < stBuilt.size() ? (int)stBuilt[i] : 0); out += b; } out += "\n"; }
   else if (stPending >= 0) { std::snprintf(b, sizeof b, "life stp %d\n", stPending); out += b; }
@@ -942,6 +948,8 @@ bool Life::loadLine(const std::string& line) {
   else if (w == "sv") { int d = 0; l >> hp >> food >> water >> air >> d; dead = d != 0; if (dead) why = "—"; }
   else if (w == "zr") zrPending = true;
   else if (w == "stp") { l >> stPending; }
+  else if (w == "city") { int n = 96; l >> cityOX >> cityOZ >> cityGC >> n >> cityMoney >> cityDay >> camTXW >> camTZW >> camDistW; cityN = std::clamp(n, 8, 256); cityT.assign((size_t)cityN * cityN, CityTile()); camTX = camTXW; camTZ = camTZW; camDist = camDistW; }
+  else if (w == "ct") { int i, t, z, lv, var, age; if (l >> i >> t >> z >> lv >> var >> age && i >= 0 && i < (int)cityT.size()) { CityTile& q = cityT[(size_t)i]; q.t = (uint8_t)t; q.z = (uint8_t)z; q.lv = (uint8_t)lv; q.var = (uint8_t)var; q.age = (uint16_t)age; } }
   else if (w == "st") { int ch, stp, al, n; double x, y, z; if (l >> ch >> stp >> al >> x >> y >> z >> n && ch >= 0 && ch < ST_NCHAPTERS) { stOn = true; stCh = ch; stStep = stp; stAllies = al; stOrg = {x, y, z}; stSites.clear(); stBuilt.clear();
       for (int i = 0; i < n; i++) { double a, b2, c2; int bt; if (!(l >> a >> b2 >> c2 >> bt)) break; stSites.push_back(glm::dvec3(a, b2, c2)); stBuilt.push_back((char)bt); }
       while ((int)stSites.size() < ST_CHAPTERS[ch].nSites) { const auto& s2 = ST_CHAPTERS[ch].sites[stSites.size()]; stSites.push_back(glm::dvec3(x + s2.x, 0, z + s2.z)); stBuilt.push_back(0); }
@@ -973,3 +981,4 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
     dl->AddRectFilled({16 * K, y}, {16 * K + ts.x + 20 * K, y + 24 * K}, IM_COL32(0, 0, 0, (int)(130 * a)), 4 * K); dl->AddText(bf, 15 * K, {26 * K, y + 4 * K}, IM_COL32(255, 255, 255, (int)(255 * a)), v.c_str()); }
 }
 }  // namespace blocki
+#include "city.inc"
