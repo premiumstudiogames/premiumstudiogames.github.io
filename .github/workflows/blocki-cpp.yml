@@ -89,7 +89,7 @@ jobs:
             const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
             const out = Object.keys(M).map(id => { const dir = "pms-out/" + id; const unpacked = walk(dir).reduce((a, f) => a + fs.statSync(f).size, 0);
               fs.writeFileSync(dir + "/pms.json", JSON.stringify({ id, name: M[id][0], desc: M[id][1], version: ver }, null, 1));
-              const file = "BLOCKI-CPP-PMS-" + id + ".zip"; cp.execSync("7z a -tzip ../../dist/" + file + " . > /dev/null", { cwd: dir });
+              const file = "BLOCKI-CPP-PMS-" + id + ".zip"; cp.execFileSync("7z", ["a", "-tzip", "../../dist/" + file, "."], { cwd: dir, stdio: "ignore" });
               const b = fs.readFileSync("dist/" + file); return { id, name: M[id][0], desc: M[id][1], default: false, required: false, file, sha256: c.createHash("sha256").update(b).digest("hex"), size: b.length, unpacked }; });
             fs.writeFileSync("dist/pms.json", JSON.stringify(out, null, 1)); console.log(out);' "$VER"
           (cd out && 7z a -tzip ../dist/BLOCKI-CPP-Windows.zip "BLOCK I C++" > /dev/null) && echo "$VER" > dist/ver.txt && ls -la dist "$D"
