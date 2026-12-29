@@ -55,5 +55,6 @@ void main(){
   vec3 amb = mix(F.horizon.rgb * 0.5, F.skyColor.rgb, 0.5 + 0.5 * N.y) * skyOpen(vPos, N);
   vec3 col = base * ao * (amb * 0.8 + F.sunColor.rgb * F.sunColor.w * ndl * sh);
   col += base * float(vFlags & 15u) / 15.0 * 2.0;
+  col += base * ao * localLights(vPos, N);
   float d = length(vPos - F.camPos.xyz); float fog = 1.0 - exp(-pow(d * F.fogColor.w, 1.6)); vec3 V = normalize(vPos - F.camPos.xyz); vec3 fc = F.fogColor.rgb + F.sunColor.rgb * pow(max(dot(V, L), 0.0), 8.0) * 0.25; col = mix(col, fc, clamp(fog, 0.0, 1.0));
   frag = vec4(col, 1.0); }

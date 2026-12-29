@@ -281,14 +281,14 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   if (dead) { deadT += (float)dt; if (driving()) { drivingCar = -1; drivingTrain = -1; } return; }
   // the gun
   const WeaponDef* wd = weapon(); held = wd ? wd->name : "";
-  if (wd && wd->m != gunM_) { gunM_ = wd->m; reload_ = 0; burst_ = 0; fireMode_ = wd->mode; auto& g = guns_[wd->m]; if (g.mag < 0) g.mag = P.mode == Mode::Creative ? wd->mag : 0; }
+  if (wd && wd->m != gunM_) { gunM_ = wd->m; reload_ = 0; burst_ = 0; fireMode_ = wd->mode; auto& g = gunOf(wd); if (g.mag < 0) g.mag = P.mode == Mode::Creative ? gunCap(wd, g) : 0; }
   if (!wd) { gunM_ = 0; reload_ = 0; adsHeld_ = false; }
   cd_ = std::max(0.f, cd_ - (float)dt); bloom_ = std::max(0.f, bloom_ - (float)dt * 1.8f); flashT_ = std::max(0.f, flashT_ - (float)dt); hitT_ = std::max(0.f, hitT_ - (float)dt);
-  ads_ += ((adsHeld_ && wd && reload_ <= 0 ? 1.f : 0.f) - ads_) * std::min(1.f, (float)dt * 12);
+  ads_ += ((adsHeld_ && wd && reload_ <= 0 && !smOpen ? 1.f : 0.f) - ads_) * std::min(1.f, (float)dt * 12 * (wd ? gstat(wd, gunOf(wd)).adsSpd : 1.f));
   if (wd && reload_ > 0) { reload_ -= (float)dt; if (reload_ <= 0) { auto& g = guns_[wd->m]; const int ammo = wd->ammo[std::clamp(g.loaded, 0, std::max(0, wd->nAmmo - 1))];
-      const int need = wd->shell ? 1 : wd->mag - g.mag, have = P.mode == Mode::Creative ? need : std::min(need, P.inv.count(ammo));
+      const int need = wd->shell ? 1 : gunCap(wd, g) - g.mag, have = P.mode == Mode::Creative ? need : std::min(need, P.inv.count(ammo));
       if (have > 0) { if (P.mode == Mode::Survival) P.inv.take(ammo, have); g.mag += have; }
-      if (wd->shell && g.mag < wd->mag && (P.mode == Mode::Creative || P.inv.count(ammo) > 0)) { reload_ = wd->reload; sound("reload", nullptr, .4f, 1.4f); } else reload_ = 0; } }
+      if (wd->shell && g.mag < gunCap(wd, g) && (P.mode == Mode::Creative || P.inv.count(ammo) > 0)) { reload_ = reloadT0_ = wd->reload * gstat(wd, g).rel; sound("reload", nullptr, .4f, 1.4f); } else reload_ = 0; } }
   if (wd && trig_ && io.locked) { if (fireMode_ == 1) fire(io); else if (fireMode_ == 2 && burst_ > 0 && cd_ <= 0) { fire(io); burst_--; } }
   if (kick_ > 0) { const float k = std::min(kick_, (float)dt * 12 * std::max(.02f, kick_ * 6)); io.pitch = std::min(1.55, io.pitch + k); kick_ -= k; }
   // rockets, booms, tracers
@@ -545,6 +545,7 @@ void Life::kill(Mob& m) {
   if (m.turned >= 0 && m.turned < (int)turned_.size()) { turned_.erase(turned_.begin() + m.turned); for (auto& o : mobs) if (o.turned > m.turned) o.turned--; m.turned = -1; P.say("ارتاحت شخصيتك القديمة"); }
   if (P.mode == Mode::Survival && m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { std::uniform_real_distribution<float> U(0, 1); const glm::dvec3 dp = m.p + glm::dvec3(0, .6, 0); const int L = m.zl;   // the cure's pieces, now and then
     if (U(rng_) < .05f + .01f * L) P.dropAt(143, 1, dp); if (U(rng_) < .04f + .01f * L) P.dropAt(145, 1, dp); if (U(rng_) < .015f + .006f * L) P.dropAt(146, 1, dp); if (U(rng_) < .006f + .004f * L) P.dropAt(147, 1, dp); }
+  if (P.mode == Mode::Survival && (m.kind == MK_MERC || m.kind == MK_HEAVY)) { std::uniform_real_distribution<float> U(0, 1); if (U(rng_) < .12f) P.dropAt(611 + (int)(U(rng_) * 13.99f), 1, m.p + glm::dvec3(0, .6, 0)); }   // now and then a weapon part
   stKilled(m);
   std::uniform_real_distribution<double> R(0, 1); const glm::dvec3 p = m.p + glm::dvec3(0, .4, 0); m.hp = 0;
   { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy", "k_ally"}; stat(KS[m.kind]); }
@@ -579,24 +580,24 @@ double Life::groundAt(double x, double z) const { const int gx = (int)std::floor
 // ---------------------------------------------------------------- weapons
 const WeaponDef* Life::weapon() const { const int m = P.inv.hot[P.inv.sel]; const int i = weaponIndex(m); return i >= 0 ? &WEAPONS[i] : nullptr; }
 void Life::startReload() {
-  const WeaponDef* wd = weapon(); if (!wd || reload_ > 0) return; auto& g = guns_[wd->m]; if (g.mag >= wd->mag) return;
+  const WeaponDef* wd = weapon(); if (!wd || reload_ > 0) return; auto& g = gunOf(wd); if (g.mag >= gunCap(wd, g)) return;
   if (P.mode == Mode::Survival) { int have = -1; for (int k = 0; k < wd->nAmmo; k++) if (P.inv.count(wd->ammo[k]) > 0) { have = k; break; }
     if (have < 0) { P.say(std::string("ما عندك ذخيرة: ") + (wd->nAmmo ? MAT_NAME[wd->ammo[0]] : "")); sound("click"); return; }
     if (g.mag > 0 && have != g.loaded) { P.give(wd->ammo[g.loaded], g.mag); g.mag = 0; } g.loaded = have; }
-  reload_ = wd->reload; sound("reload", nullptr, .55f);
+  reload_ = reloadT0_ = wd->reload * gstat(wd, g).rel; sound("reload", nullptr, .55f);
 }
 void Life::fire(const LifeIO& io) {
-  const WeaponDef* wd = weapon(); if (!wd || reload_ > 0 || cd_ > 0) return; auto& g = guns_[wd->m];
+  const WeaponDef* wd = weapon(); if (!wd || reload_ > 0 || cd_ > 0 || smOpen) return; auto& g = gunOf(wd); const GStat st = gstat(wd, g);
   if (g.mag <= 0) { sound("click"); cd_ = .25f; trig_ = false; startReload(); return; }
-  g.mag--; stat("shots"); cd_ = 60.f / std::max(1.f, wd->rpm); flashT_ = .05f; std::uniform_real_distribution<double> R(0, 1), N(-1, 1);
-  { char s[8] = "gun_p"; s[4] = wd->snd; sound(s, nullptr, .8f, .96f + (float)R(rng_) * .08f); }
-  kick_ += wd->recoil * (ads_ > .6f ? .6f : 1.f) * (io.sneak ? .75f : 1.f); bloom_ = std::min(2.f, bloom_ + .18f); shake_ = std::max(shake_, .04f + wd->recoil * .5f);
+  g.mag--; stat("shots"); cd_ = 60.f / std::max(1.f, wd->rpm); flashT_ = .05f * std::min(1.f, st.flash); std::uniform_real_distribution<double> R(0, 1), N(-1, 1);
+  { char s[8] = "gun_p"; s[4] = wd->snd; sound(s, nullptr, .8f * st.snd, (st.snd < .5f ? .78f : .96f) + (float)R(rng_) * .08f); }
+  kick_ += wd->recoil * st.rec * (ads_ > .6f ? .6f : 1.f) * (io.sneak ? .75f : 1.f); bloom_ = std::min(2.f, bloom_ + .18f); shake_ = std::max(shake_, .04f + wd->recoil * .5f);
   const glm::dvec3 o = io.eye; glm::dvec3 f(io.fwd); const glm::dvec3 up(0, 1, 0), rt = glm::normalize(glm::cross(f, up)), u2 = glm::cross(rt, f);
   if (wd->launcher) {   // a rocket (or a 40 mm grenade): it flies, then explodes where it hits
     const int am = wd->ammo[std::clamp(g.loaded, 0, std::max(0, wd->nAmmo - 1))]; const RocketDef* rd = rocketOf(am); const int ex = rd ? rd->ex : 0; const double v = rd ? rd->v : 60;
     rockets_.push_back({o + f * .7 - u2 * .1, f * v, ex, 0, false, rd ? rd->grav : 0.f}); if (g.mag <= 0) startReload(); return; }
   const bool air = !(io.ground || io.fly);
-  const double sp = (ads_ > .6f ? wd->ads : wd->spread) * (io.moving ? 1.45 : 1) * (1 + bloom_) * (air ? 1.8 : 1) * (io.sneak ? .8 : 1);
+  const double sp = (ads_ > .6f ? wd->ads : wd->spread * st.hip) * (io.moving ? 1.45 : 1) * (1 + bloom_) * (air ? 1.8 : 1) * (io.sneak ? .8 : 1);
   for (int k = 0; k < std::max(1, wd->pellets); k++) {
     const double a = R(rng_) * 2 * PI, r = std::sqrt(R(rng_)) * sp; const glm::dvec3 d = glm::normalize(f + rt * (std::cos(a) * r) + u2 * (std::sin(a) * r));
     glm::ivec3 cell; double tb = rayBlock(o, d, wd->range, &cell); int pierce = wd->pierce; glm::dvec3 start = o; double gone = 0; glm::dvec3 end = o + d * std::min(tb, (double)wd->range);
@@ -719,7 +720,8 @@ void Life::sleepAsk(const LifeIO&) {
 bool Life::key(int k, const LifeIO& io) {
   if (dead) { if (k == SDLK_RETURN || k == SDLK_SPACE) { respawnAsked = true; return true; } return true; }
   if (k == SDLK_t) { troOpen = !troOpen; troScroll = 0; return true; }
-  if (k == SDLK_l) { lvOpen = !lvOpen; return true; }
+  if (k == SDLK_k) { const WeaponDef* w = weapon(); if (!w) { P.say("امسك سلاح عشان تخصصه (K)"); return true; } if (w->launcher) { P.say("القاذف ما يركب عليه قطع"); return true; } smOpen = !smOpen; adsHeld_ = false; trig_ = false; sound("click", nullptr, .6f, smOpen ? 1.5f : .9f); return true; }
+  if (k == SDLK_l) { if (const WeaponDef* w = weapon()) { GunState& g = gunOf(w); if (g.att[3] >= 0) { g.dev = !g.dev; sound("click", nullptr, .6f, 2.f); P.say(std::string(g.att[3] == 10 ? "الليزر " : "الكشاف ") + (g.dev ? "شغّال" : "طافي")); return true; } } lvOpen = !lvOpen; return true; }
   if (inTrain() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) { trainExit(); return true; }
   if (inCar() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) {   // out of the car, beside the driver's door
     Car& c = cars[drivingCar]; const double cy = std::cos(c.yaw), sy = std::sin(c.yaw), side = c.m == 39 ? -1.7 : -1.9; glm::dvec3 p(c.p.x + cy * side, c.p.y + 1, c.p.z - sy * side);
@@ -730,8 +732,8 @@ bool Life::key(int k, const LifeIO& io) {
     if (m0 == 1 || m0 == 2) { fireMode_ = fireMode_ == 1 ? 0 : fireMode_ == 0 && m0 == 2 ? 2 : fireMode_ == 2 ? 1 : 1; P.say(fireMode_ == 1 ? "آلي" : fireMode_ == 2 ? "رشقة" : "طلقة طلقة"); } return true; }
   (void)io; return false;
 }
-float Life::fovMul() const { const WeaponDef* wd = weapon(); if (!wd) return 1; return 1.f / (1.f + (wd->zoom - 1.f) * ads_); }
-bool Life::scoped() const { const WeaponDef* wd = weapon(); return wd && wd->scope && ads_ > .85f; }
+float Life::fovMul() const { const WeaponDef* wd = weapon(); if (!wd) return 1; auto it = guns_.find(wd->m); const float z = it != guns_.end() ? gstat(wd, it->second).zoom : wd->zoom; return 1.f / (1.f + (z - 1.f) * ads_); }
+bool Life::scoped() const { const WeaponDef* wd = weapon(); if (!wd || ads_ <= .85f) return false; auto it = guns_.find(wd->m); return it != guns_.end() ? it->second.att[0] == 3 : wd->scope != 0; }
 
 // ---------------------------------------------------------------- drawing in the world
 // the player's body (seen in third person): knees and elbows bend, the head follows the look, the weapon in both hands
@@ -858,6 +860,10 @@ void Life::draw(pge::Frame& f) {
     const glm::mat4 M = glm::translate(glm::mat4(1), relA(f.pivot)) * glm::rotate(glm::mat4(1), ang, f.axis);
     for (const FallBlk& b : f.b) cbox(cp, b.o, glm::vec3(b.s * sh), b.col, M); }
   cityDraw(cp);
+  // the gun's side part: the laser's dot where it points, the light's beam
+  if (const WeaponDef* wd = weapon()) { auto it = guns_.find(wd->m); if (it != guns_.end() && it->second.dev && it->second.att[3] >= 0 && !dead && !smOpen) { const glm::dvec3 fw(io_.fwd);
+      if (it->second.att[3] == 10) { const double t = std::min(rayBlock(io_.eye, fw, 80), 80.0); if (t < 80) { const float sz = .03f + (float)t * .004f; const size_t v0 = cp.v.size(); cbox(cp, relA(io_.eye + fw * (t - .03)), glm::vec3(sz), 0xff2018, glm::mat4(1)); for (size_t q = v0; q < cp.v.size(); q++) cp.v[q].flags |= 15; } }
+      else { pge::LightItem L; L.type = 2; L.pos = relA(io_.eye) + glm::vec3(fw) * .4f; L.dir = glm::vec3(fw); L.color = glm::vec3(1, .97f, .88f); L.intensity = 22; L.range = 34; L.cosOuter = std::cos(.38f); L.radius = .05f; f.lights.push_back(L); } } }
   if (!cp.v.empty()) { uploadPart(gpu_, cp, true, g_anchor); drawPart(f, gpu_, true); }
 }
 
@@ -882,10 +888,19 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   if (flashT_ > 0 && !scoped()) { const ImVec2 mp(c.x + 150 * K, c.y + 170 * K); dl->AddCircleFilled(mp, 34 * K, rgba(255, 220, 140, 160)); dl->AddCircleFilled(mp, 16 * K, rgba(255, 250, 220, 230)); }
   if (scoped()) {   // the scope: black around a round window, its cross
     const float rr = std::min(S.x, S.y) * .42f; const int N = 64;
-    for (int i = 0; i < N; i++) { const float a0 = i * 6.2832f / N, a1 = (i + 1) * 6.2832f / N; const ImVec2 p0(c.x + std::cos(a0) * rr, c.y + std::sin(a0) * rr), p1(c.x + std::cos(a1) * rr, c.y + std::sin(a1) * rr);
+    for (int i = 0; i < N; i++) { const float a0 = i * 6.2832f / N, a1 = (i + 1) * 6.2832f / N + .02f; const ImVec2 p0(c.x + std::cos(a0) * rr, c.y + std::sin(a0) * rr), p1(c.x + std::cos(a1) * rr, c.y + std::sin(a1) * rr);
       const ImVec2 q0(c.x + std::cos(a0) * S.x * 2, c.y + std::sin(a0) * S.x * 2), q1(c.x + std::cos(a1) * S.x * 2, c.y + std::sin(a1) * S.x * 2); dl->AddQuadFilled(p0, q0, q1, p1, IM_COL32(0, 0, 0, 255)); }
     dl->AddCircle(c, rr, IM_COL32(0, 0, 0, 255), 64, 6 * K); dl->AddLine({c.x - rr, c.y}, {c.x + rr, c.y}, IM_COL32(0, 0, 0, 230), 1.5f * K); dl->AddLine({c.x, c.y - rr}, {c.x, c.y + rr}, IM_COL32(0, 0, 0, 230), 1.5f * K);
     dl->AddCircleFilled(c, 2 * K, IM_COL32(220, 30, 30, 255)); }
+  else if (const WeaponDef* wd0 = weapon()) { auto it = guns_.find(wd0->m); const int op = it != guns_.end() ? it->second.att[0] : -1;   // a red dot, a holographic ring, the ACOG's chevron
+    if (op >= 0 && op <= 2 && ads_ > .7f) { static const ImU32 RCC[3] = {IM_COL32(232, 52, 42, 255), IM_COL32(56, 224, 90, 255), IM_COL32(17, 17, 17, 255)}; const ImU32 rc = RCC[std::clamp(it->second.rc, 0, 2)]; const int a = (int)((ads_ - .7f) / .3f * 255); const ImU32 rcA = (rc & 0x00ffffff) | ((ImU32)std::clamp(a, 0, 255) << 24);
+      if (op == 0) dl->AddCircleFilled(c, 2.6f * K, rcA);
+      else if (op == 1) { dl->AddCircle(c, 15 * K, rcA, 40, 1.6f * K); dl->AddCircleFilled(c, 1.8f * K, rcA); }
+      else { const float rr = std::min(S.x, S.y) * .47f; for (int i = 0; i < 48; i++) { const float a0 = i * 6.2832f / 48, a1 = (i + 1) * 6.2832f / 48 + .02f;
+          dl->AddQuadFilled({c.x + std::cos(a0) * rr, c.y + std::sin(a0) * rr}, {c.x + std::cos(a0) * S.x * 2, c.y + std::sin(a0) * S.x * 2}, {c.x + std::cos(a1) * S.x * 2, c.y + std::sin(a1) * S.x * 2}, {c.x + std::cos(a1) * rr, c.y + std::sin(a1) * rr}, IM_COL32(0, 0, 0, std::clamp(a, 0, 255))); }
+        dl->AddCircle(c, rr, IM_COL32(0, 0, 0, 255), 48, 10 * K); dl->AddTriangleFilled({c.x, c.y}, {c.x - 9 * K, c.y + 12 * K}, {c.x + 9 * K, c.y + 12 * K}, rcA);
+        for (int i = 1; i <= 4; i++) dl->AddLine({c.x - (14 - i * 2) * K, c.y + (12 + i * 14) * K}, {c.x + (14 - i * 2) * K, c.y + (12 + i * 14) * K}, IM_COL32(0, 0, 0, 220), 1.2f * K);
+        dl->AddLine({c.x, c.y + 12 * K}, {c.x, c.y + rr}, IM_COL32(0, 0, 0, 200), 1.2f * K); } } }
   if (hitT_ > 0) { const float a = 6 * K, b = 13 * K; const ImU32 hc = rgba(255, 255, 255, (int)(hitT_ / .15f * 255)); dl->AddLine({c.x - b, c.y - b}, {c.x - a, c.y - a}, hc, 2 * K); dl->AddLine({c.x + b, c.y - b}, {c.x + a, c.y - a}, hc, 2 * K); dl->AddLine({c.x - b, c.y + b}, {c.x - a, c.y + a}, hc, 2 * K); dl->AddLine({c.x + b, c.y + b}, {c.x + a, c.y + a}, hc, 2 * K); }
   if (hurtFlash > 0) { const int a = (int)(hurtFlash * 140); dl->AddRectFilledMultiColor({0, 0}, S, rgba(160, 0, 0, a), rgba(160, 0, 0, a), rgba(160, 0, 0, a), rgba(160, 0, 0, a)); }
   if (flash > .05f) dl->AddRectFilled({0, 0}, S, rgba(235, 240, 255, (int)(std::min(1.f, flash) * 90)));
@@ -907,14 +922,14 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
       char t2[96]; std::snprintf(t2, sizeof t2, "العدوى %.0f%% · المرحلة %s", inf < 1 ? std::ceil(inf * 10) / 10 : std::floor(inf), ST[stg]); text(t2, 13 * K, {bp.x + 8 * K, bp.y + 3 * K}, IM_COL32(230, 255, 200, 255)); }
     { char lv[32]; std::snprintf(lv, sizeof lv, "ليفل %d", lvl); text(std::string(lv) + (lvPts ? " · +" + std::to_string(lvPts) + " (L)" : ""), 12 * K, {x0 + (bleed ? 80 : 0) * K, y + 3 * K}, lvPts ? IM_COL32(255, 220, 90, 255) : IM_COL32(220, 220, 220, 200)); } }
   // the weapon (bottom right): name, rounds, reserve, fire mode, reloading
-  if (hudOn && !dead) if (const WeaponDef* wd = weapon()) { auto& g = guns_[wd->m]; const int am = wd->nAmmo ? wd->ammo[std::clamp(g.loaded, 0, wd->nAmmo - 1)] : 0;
+  if (hudOn && !dead && !smOpen) if (const WeaponDef* wd = weapon()) { auto& g = guns_[wd->m]; const int am = wd->nAmmo ? wd->ammo[std::clamp(g.loaded, 0, wd->nAmmo - 1)] : 0;
     const float x1 = S.x - 26 * K; float y = S.y - 205 * K;   // over the hand row
     text(wd->name, 22 * K, {x1, y}, IM_COL32(255, 255, 255, 240), 1); y += 26 * K;
     char b[96]; if (P.mode == Mode::Creative) std::snprintf(b, sizeof b, "%d", std::max(0, g.mag)); else std::snprintf(b, sizeof b, "%d / %d", std::max(0, g.mag), am ? P.inv.count(am) : 0);
     text(b, 30 * K, {x1, y}, g.mag == 0 ? IM_COL32(255, 90, 80, 255) : IM_COL32(255, 255, 255, 255), 1); y += 34 * K;
     const char* md = fireMode_ == 1 ? "آلي" : fireMode_ == 2 ? "رشقة" : fireMode_ == 3 ? "ترباس" : fireMode_ == 4 ? "مضخة" : fireMode_ == 5 ? "طلقة واحدة" : "طلقة طلقة";
     text(std::string(wd->clsName) + " · " + md + (am ? std::string(" · ") + MAT_NAME[am] : ""), 14 * K, {x1, y}, IM_COL32(220, 225, 230, 220), 1); y += 20 * K;
-    if (reload_ > 0) { const float w = 160 * K, p = 1 - reload_ / std::max(.01f, wd->reload); dl->AddRectFilled({x1 - w, y}, {x1, y + 6 * K}, IM_COL32(0, 0, 0, 150)); dl->AddRectFilled({x1 - w, y}, {x1 - w + w * p, y + 6 * K}, IM_COL32(255, 210, 80, 255)); text("تلقيم…", 13 * K, {x1, y + 9 * K}, IM_COL32(255, 220, 120, 230), 1); }
+    if (reload_ > 0) { const float w = 160 * K, p = 1 - reload_ / std::max(.01f, reloadT0_); dl->AddRectFilled({x1 - w, y}, {x1, y + 6 * K}, IM_COL32(0, 0, 0, 150)); dl->AddRectFilled({x1 - w, y}, {x1 - w + w * p, y + 6 * K}, IM_COL32(255, 210, 80, 255)); text("تلقيم…", 13 * K, {x1, y + 9 * K}, IM_COL32(255, 220, 120, 230), 1); }
     else text("R تلقيم · N نوع الإطلاق · الزر اليمين تصويب", 12 * K, {x1, y}, IM_COL32(200, 205, 210, 170), 1); }
   // the time and the weather (top right, small)
   if (hudOn && zr) {   // the round: tally marks for 1-5, then red brush numerals (the approved style); points and what's left
@@ -938,6 +953,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     (void)lv; }
   storyHud(dl, S, K, proj);
   if (hudOn && !dead) trainHud(dl, S, K);
+  if (smOpen) drawSmith(dl, S, K);
   if (lvOpen) drawLevel(dl, S, K);
   cityHud(dl, S, K, proj);
   netHud(dl, S, K, proj);
@@ -999,7 +1015,8 @@ void drawTrophyList(ImDrawList* dl, const ImVec2& S, float K, float& troScroll) 
 // ---------------------------------------------------------------- the save
 void Life::saveTo(std::string& out) const {
   char b[200]; std::snprintf(b, sizeof b, "life t %.5f %d %d %.1f\nlife sv %.2f %.2f %.2f %.2f %d\n", tod, day, wx, wxT, hp, food, water, air, dead ? 1 : 0); out += b;
-  for (auto& [m, g] : guns_) { std::snprintf(b, sizeof b, "life gun %d %d %d\n", m, g.mag, g.loaded); out += b; }
+  for (auto& [m, g] : guns_) { std::snprintf(b, sizeof b, "life gun %d %d %d\n", m, g.mag, g.loaded); out += b;
+    if (g.init) { std::snprintf(b, sizeof b, "life gatt %d %d %d %d %d %d %d %d %d\n", m, g.att[0], g.att[1], g.att[2], g.att[3], g.att[4], g.zoom, g.rc, g.dev ? 1 : 0); out += b; } }
   if (zr) out += "life zr\n";   // an island world: each visit starts from round 1
   { std::snprintf(b, sizeof b, "life lv %d %d %.1f %d %d %d %d %d %d %d %.2f %.1f %d\n", lvl, lvPts, lvXpNow, lvUpg[0], lvUpg[1], lvUpg[2], lvUpg[3], lvUpg[4], lvUpg[5], bleed ? 1 : 0, bleedT, oh, lvUpg[6]); out += b; }
   { std::snprintf(b, sizeof b, "life inf %.3f %.2f %.1f %.1f\n", inf, infE, hpBoostT, hpBoostM); out += b; }
@@ -1046,7 +1063,8 @@ bool Life::loadLine(const std::string& line) {
   else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) switchesOff.push_back(k); }
   else if (w == "car") { Car c; if (l >> c.m >> c.p.x >> c.p.y >> c.p.z >> c.yaw) { carDims(c); cars.push_back(c); } }
   else if (w == "cp" && !cars.empty()) { CarPart q; if (l >> q.lo.x >> q.lo.y >> q.lo.z >> q.s >> q.sy >> q.m) { cars.back().parts.push_back(q); carDims(cars.back()); } }
-  else if (w == "gun") { int m, mg, ld; if (l >> m >> mg >> ld) guns_[m] = {mg, ld}; }
+  else if (w == "gun") { int m, mg, ld; if (l >> m >> mg >> ld) { guns_[m].mag = mg; guns_[m].loaded = ld; } }
+  else if (w == "gatt") { int m, a[5], z, rc, dv; if (l >> m >> a[0] >> a[1] >> a[2] >> a[3] >> a[4] >> z >> rc >> dv) { GunState& g = guns_[m]; for (int i = 0; i < 5; i++) g.att[i] = a[i] >= -1 && a[i] < 14 ? a[i] : -1; g.zoom = z; g.rc = std::clamp(rc, 0, 2); g.dev = dv != 0; g.init = true; } }
   else if (w == "mob") { int k; double x, y, z; float h; if (l >> k >> x >> y >> z >> h && k >= 0 && k < MK_N) { Mob m; m.kind = k; m.p = {x, y, z}; m.maxHp = MD[k].hp; m.hp = h; m.tx = x; m.tz = z; m.sayT = 8; mobs.push_back(m); } }
   return true;
 }
@@ -1070,6 +1088,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 }  // namespace blocki
 #include "city.inc"
 #include "train.inc"
+#include "gunsmith.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }

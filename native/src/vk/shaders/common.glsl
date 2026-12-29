@@ -16,7 +16,16 @@ layout(set = 0, binding = 0) uniform Frame {
   vec4 rip[8];        // rings on the water: x, z, when (s), how strong
   vec4 origin;        // xz: where the render anchor is in the world (wrapped): clouds and waves stay put when it moves; y, w: the near blocks and the far view trade places between these distances (m)
   vec4 lodc;          // xy: where the near blocks are centred (the camera, or what the map's 3D view looks at)
+  vec4 lp[8], ld[8], lc[8];   // point / spot lights: position + range, direction + cos of the cone (-2: a point light), linear colour × intensity
+  vec4 lnum;          // x: how many
 } F;
+// the point and spot lights' light reaching a surface (no shadows)
+vec3 localLights(vec3 p, vec3 n){ vec3 s = vec3(0.0); int k = int(F.lnum.x);
+  for(int i = 0; i < 8; i++){ if(i >= k) break; vec3 d = F.lp[i].xyz - p; float dl = length(d); float r = F.lp[i].w; if(dl >= r) continue; vec3 L = d / max(dl, 1e-4);
+    float ndl = max(dot(n, L), 0.0); if(ndl <= 0.0) continue; float w = 1.0 - (dl * dl) / (r * r); float att = w * w / max(dl * dl, 0.6);
+    float cone = 1.0; if(F.ld[i].w > -1.5){ float c = dot(-L, F.ld[i].xyz); cone = smoothstep(F.ld[i].w, mix(F.ld[i].w, 1.0, 0.35), c); }
+    s += F.lc[i].rgb * ndl * att * cone; }
+  return s; }
 vec3 toLin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 // the sky's light in a direction (the sky pass, misses of rays, reflections); disc = include the sun's disc
 vec3 skyRadiance(vec3 d, bool disc){

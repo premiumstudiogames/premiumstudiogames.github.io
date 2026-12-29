@@ -21,6 +21,7 @@ struct ImDrawList; struct ImVec2;
 namespace pge { struct Frame; class Audio; }
 
 namespace blocki {
+struct WeaponDef;
 class Play;
 
 struct LifeIO {                 // the player, as main.cpp moves it (Life may change vel, pitch and yaw: knockback, recoil)
@@ -199,6 +200,10 @@ class Life {
   std::vector<Nest> nests_; double nestScanT_ = 0, nestNewT_ = 0; std::string nestSaid_;
   void nestTick(double dt, const LifeIO& io); int nestLv(const Nest& n) const; bool nearLight(const glm::dvec3& p, double r);
   float hpMax() const { return hpBoostT > 0 ? hpBoostM : 100.f; } void infBite(float add); bool useInjector(); void infTurn();
+  bool smOpen = false;                                         // the gunsmith (K): fit and take off the weapon's parts
+  std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;  // main.cpp: an item's picture
+  bool gunWheel(int dy);                                       // the scope's magnification (mouse wheel while aiming)
+  void drawSmith(ImDrawList* dl, const ImVec2& S, float K);
   bool lvOpen = false;                                         // the level and first-aid screen (L)
   void lvXp(float n); float lvMul(int k) const;
   float speedMul() const { return 1 + .03f * lvMul(2); } float mineMul() const { return 1 + .08f * lvMul(5); }
@@ -216,7 +221,15 @@ class Life {
   LifeIO io_;
   double spawnT_ = 2, stepD_ = 0, rainSnd_ = 0; int rainH_ = 0, windH_ = 0; bool wasWater_ = false;
   // the gun
-  struct GunState { int mag = -1; int loaded = 0; };
+ public:
+  struct GunState { int mag = -1; int loaded = 0; int att[5] = {-1, -1, -1, -1, -1}; int zoom = 0, rc = 0; bool dev = true, init = false; };   // att: the part in each slot (sight, muzzle, under, side, magazine)
+  struct GStat { float rec = 1, hip = 1, adsSpd = 1, rel = 1, snd = 1, flash = 1, zoom = 1; bool magn = false; };
+  GunState& gunOf(const WeaponDef* wd);
+  GStat gstat(const WeaponDef* wd, const GunState& g) const;
+  int gunCap(const WeaponDef* wd, const GunState& g) const;
+  float reloadT0_ = 1;
+  const struct WeaponDef* weapon() const;
+ private:
   std::map<int, GunState> guns_;
   int gunM_ = 0; float cd_ = 0, reload_ = 0, ads_ = 0, bloom_ = 0, kick_ = 0, flashT_ = 0, hitT_ = 0; int burst_ = 0; bool trig_ = false, adsHeld_ = false; int fireMode_ = -1;
   struct Tracer { glm::dvec3 a, b; float t; };
@@ -234,7 +247,6 @@ class Life {
   struct Drop2 { glm::dvec3 p; float v; };
   std::vector<Drop2> rain_;
   // helpers
-  const struct WeaponDef* weapon() const;
   void fire(const LifeIO& io);
   void startReload();
   void explode(const glm::dvec3& p, int ex, bool byPlayer);

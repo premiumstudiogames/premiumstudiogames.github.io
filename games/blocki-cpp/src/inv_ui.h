@@ -18,6 +18,7 @@ class InvUI {
   void hud(Play& p, ImDrawList* dl, ImVec2 disp);        // the hand row (always)
   void screen(Play& p, ImDrawList* dl, ImVec2 disp);     // the open station's screen (p.station != 0)
   bool closeAsked = false;
+  void icon(ImDrawList* dl, int m, ImVec2 a, ImVec2 b, bool shadow = true) const;
   float k_ = 1;                        // the card screens' scale (big screens)             // the screen's own close button was pressed
 
  private:
@@ -34,7 +35,6 @@ class InvUI {
   float listScroll = 0;
   std::string tip;                     // a name under the pointer (card screens)
 
-  void icon(ImDrawList* dl, int m, ImVec2 a, ImVec2 b, bool shadow = true) const;
   bool hit(ImVec2 a, ImVec2 b) const { return mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y; }
   void bag(Play& p, ImDrawList* dl, ImVec2 disp);
   void card(Play& p, ImDrawList* dl, ImVec2 disp);

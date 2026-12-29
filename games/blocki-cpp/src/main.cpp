@@ -339,7 +339,7 @@ int main(int argc, char** argv) {
     g_life.reset(); play.reset(); gameW.reset(); cfg = withOres(c); savePath = file; spawned = false; havePos = false; P = Player(); if (g_map) g_map->start(cfg, file);
     gameW = std::make_unique<Chunks>(cfg); gameW->setAtlas(atlas, 30, cutout); W = gameW.get();
     gameW->onEdit = [](const Chunks::Edit& e) { if (g_net.role == Net::NONE || (g_net.role == Net::CLIENT && !g_netWorld)) return; char b[120]; std::snprintf(b, sizeof b, "e %d %d %d %d %d %d %d %d", e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); g_net.sendAll(b); };
-    play = std::make_unique<Play>(*gameW); g_life = std::make_unique<Life>(*gameW, *play); hotp = &play->inv.sel;
+    play = std::make_unique<Play>(*gameW); g_life = std::make_unique<Life>(*gameW, *play); hotp = &play->inv.sel; g_life->iconFn = [&ui](ImDrawList* dl, int m, ImVec2 a, ImVec2 b) { ui.icon(dl, m, a, b); };
     bool loaded = false; if (fromSave && !fresh) { loaded = loadGame(*play, havePos); WorldInfo wi; if (readWorldInfo(file, wi)) curInfo = wi; }
     if (!modeArg.empty()) play->mode = modeArg == "survival" ? Mode::Survival : Mode::Creative; else if (!loaded) play->mode = curInfo.mode == 'c' ? Mode::Creative : Mode::Survival;
     if (!loaded && play->mode == Mode::Creative) for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
@@ -607,6 +607,7 @@ int main(int argc, char** argv) {
           if (e.key.keysym.sym == SDLK_F11) { set.fullscreen = !(SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP); SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); }
           if (inGame && g_map && (e.key.keysym.sym == SDLK_m || e.key.keysym.sym == SDLK_j) && !pauseOpen && !play->station) {   // the map (JourneyMap): the mouse is free while it is open
             if (!g_map->open) { g_map->openMap(mapMe()); locked = false; SDL_SetRelativeMouseMode(SDL_FALSE); } else { g_map->closeMap(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
+          else if (inGame && g_life && g_life->smOpen && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_k)) { g_life->smOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (inGame && g_life && g_life->lvOpen && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_l)) { g_life->lvOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (inGame && g_life && g_life->troOpen && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_t)) { g_life->troOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (e.key.keysym.sym == SDLK_ESCAPE && inGame && g_map && g_map->open) { g_map->closeMap(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
@@ -624,7 +625,7 @@ int main(int argc, char** argv) {
           if (inGame && e.key.keysym.sym == SDLK_e && (locked || play->station)) { if (play->station) play->closeStation(); else play->openStation('i'); openUI(play->station != 0); }
           if (inGame && e.key.keysym.sym == SDLK_q && locked && !play->station) play->throwHeld((SDL_GetModState() & KMOD_CTRL) != 0);
           if (inGame && g_life && !play->station && (locked || g_life->dead) && e.key.keysym.sym != SDLK_ESCAPE) { g_life->key(e.key.keysym.sym, lifeIO());
-            if ((g_life->troOpen || g_life->lvOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }   // R reload · N fire mode · Enter / Space on the death screen
+            if ((g_life->troOpen || g_life->lvOpen || g_life->smOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }   // R reload · N fire mode · Enter / Space on the death screen
           if (inGame && locked && !play->station) {
             if (e.key.keysym.scancode == SDL_SCANCODE_0) hot = 9; if (e.key.keysym.scancode == SDL_SCANCODE_MINUS) hot = 10;
             if (e.key.keysym.scancode >= SDL_SCANCODE_1 && e.key.keysym.scancode <= SDL_SCANCODE_9) hot = e.key.keysym.scancode - SDL_SCANCODE_1;
@@ -642,7 +643,7 @@ int main(int argc, char** argv) {
           if (built) { stat("plc", built); if (g_life) g_life->sound("place", nullptr, .7f, .9f); } if (shortOf) { play->toast = "خلصت القطع اللي معك"; play->toastT = 2.5; } }
         drag = Drag(); }
       else if (inGame && e.type == SDL_MOUSEMOTION && locked && !play->station) { const double k = 0.0025 * set.sens; P.yaw -= e.motion.xrel * k; P.pitch = std::max(-1.55, std::min(1.55, P.pitch - e.motion.yrel * k * (set.invertY ? -1 : 1))); }
-      else if (inGame && e.type == SDL_MOUSEWHEEL && locked && !play->station) hot = ((hot - e.wheel.y) % 9 + 9) % 9;
+      else if (inGame && e.type == SDL_MOUSEWHEEL && locked && !play->station) { if (!(g_life && e.wheel.y && g_life->gunWheel(e.wheel.y))) hot = ((hot - e.wheel.y) % 9 + 9) % 9; }
       else if (inGame && e.type == SDL_MOUSEBUTTONDOWN && locked && !play->station && !(g_life && g_life->stFrozen())) {
         const Play::Aim A = aimNow();
         const LifeIO lio = lifeIO(); const double aimD = A.ok ? glm::length(glm::dvec3(A.p.x * C, A.p.y * C, A.p.z * C) - lio.eye) : 6;
@@ -732,6 +733,8 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "tap") || !std::strcmp(w2, "hit")) { const Play::Aim A = aimNow(); const LifeIO lio = lifeIO(); const double aimD = A.ok ? glm::length(glm::dvec3(A.p.x * C, A.p.y * C, A.p.z * C) - lio.eye) : 6;
             if (w2[0] == 't') { g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->rightDown(lio, A.ok, aimD); } else g_life->leftDown(lio);
             logf("%s: aim %d · tracks %d · trains %d · %s", w2, (int)A.ok, (int)g_life->tracks.size(), (int)g_life->trains.size(), play->toast.c_str()); }
+          else if (!std::strcmp(w2, "smith")) { g_life->smOpen = v > 0; }
+          else if (!std::strcmp(w2, "fit")) { if (const blocki::WeaponDef* wd = g_life->weapon()) { auto& g = g_life->gunOf(wd); g.att[(int)v] = (int)v2; logf("fit: cap %d · zoom %.1f", g_life->gunCap(wd, g), g_life->gstat(wd, g).zoom); } }
           else if (!std::strcmp(w2, "trsp")) { if (!g_life->trains.empty()) g_life->trains[0].sp = v; }
           else if (!std::strcmp(w2, "board")) { g_life->drivingTrain = 0; g_life->drivingTCar = 0; }
           else if (!std::strcmp(w2, "trinfo")) { for (auto& c : g_life->trains) { logf("train: cars %d tr %d s %.2f dir %d sp %.2f · front %.1f %.1f %.1f", (int)c.cars.size(), c.head.tr, c.head.s, c.head.dir, c.sp, c.cars[0].p.x, c.cars[0].p.y, c.cars[0].p.z); } logf("toast: %s", play->toast.c_str()); }
