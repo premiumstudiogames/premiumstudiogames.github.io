@@ -190,10 +190,13 @@ void Life::step(int m, const glm::dvec3& p) {
 // ---------------------------------------------------------------- survival
 void Life::hurt(float n, const std::string& w) {
   if (dead || n <= 0 || P.mode != Mode::Survival) return;
+  if (zr) { if (zrOver) return; if (zrPerk[0]) n *= .45f; zrLastHurt = zrClock_; }
   if (P.armorWorn) n *= .75f; n *= 1 - .03f * lvMul(3);
   if (oh > 0) { const float t = std::min(oh, n); oh -= t; n -= t; }   // the syringe's extra health goes first
-  if (w != "النزيف" && n >= 12 && !bleed && std::uniform_real_distribution<float>(0, 1)(rng_) < std::min(.75f, (n - 8) / 22)) { bleed = true; bleedT = 20; P.say("تنزف! دمك ينقص شوي شوي: استخدم باندج (يتسوى من 10 فايبر بـ L)"); sound("hurt", nullptr, .5f, .6f); }
+  if (!zr && w != "النزيف" && n >= 12 && !bleed && std::uniform_real_distribution<float>(0, 1)(rng_) < std::min(.75f, (n - 8) / 22)) { bleed = true; bleedT = 20; P.say("تنزف! دمك ينقص شوي شوي: استخدم باندج (يتسوى من 10 فايبر بـ L)"); sound("hurt", nullptr, .5f, .6f); }
   hp -= n; hurtFlash = std::min(1.f, hurtFlash + .35f + n / 40); sound("hurt", nullptr, .7f);
+  if (hp <= 0 && zr && zrDie()) return;
+  if (zr) bleed = false;
   if (hp <= 0) { hp = 0; dead = true; why = w; stat("deaths"); deadT = 0; bleed = false; oh = 0; inf = 0; infE = 0; adsHeld_ = false; trig_ = false; }
 }
 void Life::land(float vy) {
@@ -310,7 +313,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
       if (wd->flags & 8) { if (P.mode == Mode::Survival) { if (P.inv.count(ammo) > 0) { P.inv.take(ammo, 1); P.give(400, 1); g.mag = gunCap(wd, g); } } else g.mag = gunCap(wd, g); reload_ = 0; }
       else { const int need = wd->shell ? 1 : gunCap(wd, g) - g.mag, have = P.mode == Mode::Creative ? need : std::min(need, P.inv.count(ammo));
       if (have > 0) { if (P.mode == Mode::Survival) P.inv.take(ammo, have); g.mag += have; }
-      if (wd->shell && g.mag < gunCap(wd, g) && (P.mode == Mode::Creative || P.inv.count(ammo) > 0)) { reload_ = reloadT0_ = wd->reload * gstat(wd, g).rel; sound("reload", nullptr, .4f, 1.4f); } else reload_ = 0; } } }
+      if (wd->shell && g.mag < gunCap(wd, g) && (P.mode == Mode::Creative || P.inv.count(ammo) > 0)) { reload_ = reloadT0_ = wd->reload * gstat(wd, g).rel * (zr && zrPerk[1] ? .5f : 1.f); sound("reload", nullptr, .4f, 1.4f); } else reload_ = 0; } } }
   arsenalTick(dt, io);
   if (wd && trig_ && io.locked) { if (fireMode_ == 1) fire(io); else if (fireMode_ == 2 && burst_ > 0 && cd_ <= 0) { fire(io); burst_--; } }
   if (kick_ > 0) { const float k = std::min(kick_, (float)dt * 12 * std::max(.02f, kick_ * 6)); io.pitch = std::min(1.55, io.pitch + k); kick_ -= k; }
@@ -393,6 +396,12 @@ bool Life::mobHits(double x, double y, double z, double hw, double h) const {
 void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
   const MobDef& D = MD[m.kind]; std::uniform_real_distribution<double> R(0, 1);
   m.t -= (float)dt; m.hurtT = std::max(0.f, m.hurtT - (float)dt); m.atk = std::max(0.f, m.atk - (float)dt); m.fireCd = std::max(0.f, m.fireCd - (float)dt); m.sayT -= (float)dt;
+  if (m.rise > 0) {   // ZOMBIE ROUND: climbing out of the ground, turned toward you; then a scream
+    m.rise -= (float)dt; const double k = std::clamp(1 - m.rise / 2.1, 0.0, 1.0), q = std::min(1.0, k / .72), up = q < .5 ? 2 * q * q : 1 - std::pow(-2 * q + 2, 2) / 2;
+    m.p.y = m.riseY - 1.9 * (1 - up); m.vy = 0; m.yaw = std::atan2(-(io.pos.x - m.p.x), -(io.pos.z - m.p.z)); m.ph += (float)dt * 6; m.lastHp = m.hp;
+    if (k < .72 && std::fmod(m.ph, .6f) < dt * 6) parts_.push_back({glm::dvec3(m.p.x, m.riseY + .08, m.p.z), glm::dvec3(std::sin(m.ph * 7) * 1.2, 1.5, std::cos(m.ph * 5) * 1.2), 0, .7f, 0x4a3020u, .16f, 2, 1, false, 6});
+    if (m.rise <= 0) { m.rise = 0; m.p.y = m.riseY; zVoice(m, 1); } return; }
+  if (zrHit(m)) return;
   if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { if (m.hp < m.lastHp - .01f && m.hp > 0) zVoice(m, 3); m.lastHp = m.hp; }
   const glm::dvec3 me = io.pos; const double dx = me.x - m.p.x, dz = me.z - m.p.z, dist = std::hypot(dx, dz), dy = me.y - m.p.y;
   double spd = D.spd, want = m.yaw; bool walk = false;
@@ -443,7 +452,7 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
   m.vy -= 24 * dt; if (W.waterAt((int)std::floor(m.p.x / C), (int)std::floor((m.p.y + .4) / C), (int)std::floor(m.p.z / C))) { m.vy = std::max(m.vy, -1.0); if (walk) m.vy = std::min(m.vy + 30 * dt, 2.0); }
   auto tryMove = [&](double ddx, double ddz) {
     if (!mobHits(m.p.x + ddx, m.p.y, m.p.z + ddz, hw, D.h)) { m.p.x += ddx; m.p.z += ddz; return true; }
-    for (double h : {.2, .4}) if (m.ground && !mobHits(m.p.x, m.p.y + h, m.p.z, hw, D.h) && !mobHits(m.p.x + ddx, m.p.y + h, m.p.z + ddz, hw, D.h)) { m.p.x += ddx; m.p.z += ddz; m.p.y += h; return true; }
+    for (double h : {.2, .4, .6, .8, 1.0, 1.2}) { if (h > .45 && !m.zrm) break; if (m.ground && !mobHits(m.p.x, m.p.y + h, m.p.z, hw, D.h) && !mobHits(m.p.x + ddx, m.p.y + h, m.p.z + ddz, hw, D.h)) { m.p.x += ddx; m.p.z += ddz; m.p.y += h; return true; } }   // the round's dead climb over anything up to 1.25 m (a window's sill)
     return false; };
   const bool bx = !tryMove(vx * dt, 0), bz = !tryMove(0, vz * dt);
   if ((bx || bz) && walk && m.ground) { m.vy = 7; if (m.st == 1) m.t = 0; }
@@ -569,26 +578,6 @@ static bool zrLoadCfg() {
   if (j.contains("rewards")) { g_zr.rew.clear(); for (auto& r : j["rewards"]) g_zr.rew.push_back({r[0].get<int>(), r[1].get<int>()}); }
   if (j.contains("mix")) { g_zr.mix.clear(); for (auto& m : j["mix"]) { const std::string k = m.value("kind", "walker"); g_zr.mix.push_back({m.value("from", 1), m.value("p", 0.f), k == "brute" ? MK_BRUTE : k == "boomer" ? MK_BOOMER : k == "runner" ? MK_RUNNER : k == "crawler" ? MK_CRAWLER : MK_WALKER}); } }
   g_zrLoaded = true; return true; }
-void Life::zrStart() {
-  if (!zrLoadCfg()) { P.say("ZOMBIE ROUND مو محمّلة"); return; }
-  zr = true; zrRound = 0; zrLeft = 0; zrScore = 0; zrKills = 0; zrBreak = 4; mobs.clear(); rockets_.clear(); tod = .93; wx = 4; wxT = 1e9; stat("islands");
-  hp = food = water = 100; air = 10; dead = false;
-  const int gun = weaponIndex(g_zr.gun) >= 0 ? g_zr.gun : WEAPONS[0].m; const WeaponDef& w = WEAPONS[weaponIndex(gun)];   // a pistol to start with (Glock 17), like Black Ops
-  if (P.inv.count(gun) == 0) P.give(gun, 1); if (w.nAmmo) P.give(w.ammo[0], g_zr.ammo); guns_[gun].mag = w.mag;
-  P.say("ZOMBIE ROUND: صمد أطول ما تقدر");
-}
-void Life::zrTick(double dt, const LifeIO& io) {
-  tod = .93; int alive = 0; for (auto& m : mobs) if (MD[m.kind].hostile && m.hp > 0) alive++;
-  std::uniform_real_distribution<double> R(0, 1);
-  if (zrBreak > 0) { zrBreak -= (float)dt; if (zrBreak <= 0) { zrRound++; zrLeft = g_zr.base + zrRound * g_zr.per; hp = std::min(100.f, hp + 40); food = water = 100; sound("thunder", nullptr, .6f, 1.4f);
-      for (auto& r : g_zr.rew) if (zrRound == r.first && weaponIndex(r.second) >= 0) { const WeaponDef& w = WEAPONS[weaponIndex(r.second)]; P.give(r.second, 1); if (w.nAmmo) P.give(w.ammo[0], w.launcher ? 6 : w.mag * 4); P.say(std::string("سلاح جديد: ") + w.name); } }   // a better weapon every few rounds (the part's list)
-    return; }
-  if (zrLeft > 0 && alive < 12 && spawnT_ <= 0) { spawnT_ = std::max(.35, 1.6 - zrRound * .08);
-    const double a = R(rng_) * 2 * PI, r = 18 + R(rng_) * 12; const double x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r; const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C);
-    if (W.chunkAt(gx, gz)) { const double q = R(rng_); int k = MK_WALKER; for (auto& m : g_zr.mix) if (zrRound >= m.from && q < m.p) { k = m.kind; break; }
-      spawn(k, glm::dvec3(x, W.topSolid(gx, gz) * C, z)); Mob& m = mobs.back(); m.hp = m.maxHp = MD[k].hp * (1 + g_zr.hpGrow * (zrRound - 1)); zrLeft--; } }
-  else if (zrLeft == 0 && alive == 0) { zrBreak = g_zr.brk; statMax("zrBest", zrRound); P.say("خلصت الجولة " + std::to_string(zrRound)); }
-}
 void Life::kill(Mob& m) {
   if (m.kind == MK_ALLY) { m.hp = m.maxHp; return; }
   if (m.kind == MK_DRAGON) drgKilled(m);
@@ -602,7 +591,7 @@ void Life::kill(Mob& m) {
   stKilled(m);
   std::uniform_real_distribution<double> R(0, 1); const glm::dvec3 p = m.p + glm::dvec3(0, .4, 0); m.hp = 0;
   { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy", "k_ally", "k_vill", "k_dragon"}; stat(KS[m.kind]); }
-  if (zr && MD[m.kind].hostile) { zrScore += m.kind == MK_BRUTE ? 300 : 100; zrKills++; }
+  if (zr && m.zrm) { zrKilled(m); m.hp = 0; return; }   // ZOMBIE ROUND: points and power-ups, nothing else falls
   switch (m.kind) { case MK_SHEEP: P.dropAt(64, 1 + (int)(R(rng_) * 2), p); P.dropAt(69, 1, p); break; case MK_COW: P.dropAt(129, 1 + (int)(R(rng_) * 3), p); P.dropAt(133, (int)(R(rng_) * 3), p); break;
     case MK_CHICKEN: P.dropAt(131, 1, p); P.dropAt(134, (int)(R(rng_) * 3), p); break; case MK_MERC: P.dropAt(468, R(rng_) < .25 ? 1 : 0, p); P.dropAt(473, 10 + (int)(R(rng_) * 30), p); break;
     case MK_HEAVY: P.dropAt(555, R(rng_) < .3 ? 1 : 0, p); P.dropAt(469, 30 + (int)(R(rng_) * 60), p); P.dropAt(138, 1, p); break;
@@ -637,7 +626,7 @@ void Life::startReload() {
   if (P.mode == Mode::Survival) { int have = -1; for (int k = 0; k < wd->nAmmo; k++) if (P.inv.count(wd->ammo[k]) > 0) { have = k; break; }
     if (have < 0) { P.say(std::string("ما عندك ذخيرة: ") + (wd->nAmmo ? MAT_NAME[wd->ammo[0]] : "")); sound("click"); return; }
     if (g.mag > 0 && have != g.loaded) { P.give(wd->ammo[g.loaded], g.mag); g.mag = 0; } g.loaded = have; }
-  reload_ = reloadT0_ = wd->reload * gstat(wd, g).rel; sound("reload", nullptr, .55f);
+  reload_ = reloadT0_ = wd->reload * gstat(wd, g).rel * (zr && zrPerk[1] ? .5f : 1.f); sound("reload", nullptr, .55f);
 }
 void Life::fire(const LifeIO& io) {
   const WeaponDef* wd = weapon(); if (!wd || reload_ > 0 || cd_ > 0 || smOpen) return; auto& g = gunOf(wd); const GStat st = gstat(wd, g);
@@ -657,7 +646,9 @@ void Life::fire(const LifeIO& io) {
     glm::ivec3 cell; double tb = rayBlock(o, d, wd->range, &cell); int pierce = wd->pierce; glm::dvec3 start = o; double gone = 0; glm::dvec3 end = o + d * std::min(tb, (double)wd->range);
     while (true) { double tm = 0; const int mi = hitMob(start, d, std::min(tb - gone, (double)wd->range - gone), tm);
       if (mi < 0) break; Mob& m = mobs[mi]; const glm::dvec3 hp = start + d * tm; impacts_.push_back({hp, .25f, true});
-      m.hp -= wd->dmg / 4 * (1 + .1f * lvMul(0)); m.hurtT = .25f; m.kx += d.x * 2; m.kz += d.z * 2; if (!MD[m.kind].hostile) { m.st = 2; m.t = 5; } hitT_ = .15f; sound("hitmob", &hp, .6f);
+      if (m.zrm) { const float hs = m.kind == MK_BRUTE ? 1.28f : 1.f; m.zhow = hp.y > m.p.y + MD[m.kind].h * hs * .8 ? 2 : 1; }
+      m.hp -= wd->dmg / 4 * (1 + .1f * lvMul(0)) * (m.zrm && m.zhow == 2 ? 1.5f : 1.f) * (m.zrm && zrPerk[2] ? 1.5f : 1.f); m.hurtT = .25f; m.kx += d.x * 2; m.kz += d.z * 2; if (!MD[m.kind].hostile) { m.st = 2; m.t = 5; } hitT_ = .15f; sound("hitmob", &hp, .6f);
+      if (m.zrm && zrInsta > 0) m.hp = 0; if (m.zrm && m.hp > 0) zrAdd(10); m.lastHp = m.hp;
       if (m.hp <= 0) kill(m);
       if (pierce-- <= 0) { end = hp; tb = -1; break; } gone += tm + .3; start = hp + d * .3; }
     if (tb >= 0 && tb < wd->range) { impacts_.push_back({end, .3f, false});
@@ -777,6 +768,7 @@ void Life::sleepAsk(const LifeIO&) {
 }
 bool Life::key(int k, const LifeIO& io) {
   if (dead) { if (k == SDLK_RETURN || k == SDLK_SPACE) { respawnAsked = true; return true; } return true; }
+  if (zr && k == SDLK_f) { zrBuy(); return true; }
   if (k == SDLK_t) { troOpen = !troOpen; troScroll = 0; return true; }
   if (k == SDLK_k) { const WeaponDef* w = weapon(); if (!w) { P.say("امسك سلاح عشان تخصصه (K)"); return true; } { const int cl = std::clamp(w->cls, 0, 13); bool any = false; for (int q = 0; q < 5; q++) if (smithFits(cl, q)) any = true; if (w->launcher || !any) { P.say(std::string(w->clsName) + ": ما يركب عليه قطع"); return true; } } smOpen = !smOpen; adsHeld_ = false; trig_ = false; sound("click", nullptr, .6f, smOpen ? 1.5f : .9f); return true; }
   if (k == SDLK_l) { if (const WeaponDef* w = weapon()) { GunState& g = gunOf(w); if (g.att[3] >= 0) { g.dev = !g.dev; sound("click", nullptr, .6f, 2.f); P.say(std::string(g.att[3] == 10 ? "الليزر " : "الكشاف ") + (g.dev ? "شغّال" : "طافي")); return true; } } lvOpen = !lvOpen; return true; }
@@ -910,6 +902,7 @@ void Life::draw(pge::Frame& f) {
   arsenalDraw(cp);
   drgDrawEggs(cp);
   sgDraw(cp, SDL_GetTicks() / 1000.0);
+  zrDraw(f, cp);
   heldDraw(f, cp);
   grlDraw(f);
   for (const Rocket& r : rockets_) { const glm::vec3 c = relA(r.p), d = glm::normalize(glm::vec3(r.v)); const float yaw = std::atan2(-d.x, -d.z), pit = std::asin(std::clamp(d.y, -1.f, 1.f));
@@ -1009,7 +1002,6 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     if (zrRound <= 5) { for (int i = 0; i < std::min(zrRound, 4); i++) dl->AddLine({x0 + i * 16 * K, y0}, {x0 + i * 16 * K + 3 * K, y0 + 52 * K}, IM_COL32(200, 20, 20, 255), 7 * K);
       if (zrRound == 5) dl->AddLine({x0 - 8 * K, y0 + 40 * K}, {x0 + 58 * K, y0 + 10 * K}, IM_COL32(200, 20, 20, 255), 7 * K); }
     else { ImFont* df = displayFont(); const std::string t = std::to_string(zrRound); dl->AddText(df, 66 * K, {x0 + 3 * K, y0 - 6 * K}, IM_COL32(0, 0, 0, 200), t.c_str()); dl->AddText(df, 66 * K, {x0, y0 - 9 * K}, IM_COL32(200, 20, 20, 255), t.c_str()); }
-    char b[96]; std::snprintf(b, sizeof b, "النقاط %d · القتلى %d", zrScore, zrKills); text(b, 16 * K, {x0, y0 + 64 * K}, IM_COL32(255, 255, 255, 230));
     if (zrBreak > 0 && zrRound > 0) text("استعد… الجولة " + std::to_string(zrRound + 1), 15 * K, {x0, y0 + 86 * K}, IM_COL32(255, 210, 90, 230));
     else if (zrBreak > 0) text("الجولة الأولى تبدأ…", 15 * K, {x0, y0 + 86 * K}, IM_COL32(255, 210, 90, 230)); }
   else if (hudOn && !dead) { const int mins = (int)(tod * 24 * 60); char b[64]; std::snprintf(b, sizeof b, "%02d:%02d", mins / 60, mins % 60); text(std::string(b) + " · " + (snowHere && mixRain > .3f ? "ثلج" : WX[wx].n), 14 * K, {22 * K, 10 * K}, IM_COL32(255, 255, 255, 210)); }
@@ -1026,6 +1018,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   storyHud(dl, S, K, proj);
   if (hudOn && !dead) trainHud(dl, S, K);
   if (hudOn) musicHud(dl, S, K);
+  if (hudOn || zrOver) zrHud(dl, S, K, proj);
   arsenalHud(dl, S, K, proj);
   villHud(dl, S, K, proj);
   if (hudOn && !dead) drgHud(dl, S, K);
@@ -1035,7 +1028,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   netHud(dl, S, K, proj);
   drawTrophies(dl, S, K);
   // death
-  if (dead) { const float a = std::min(1.f, deadT * 1.5f); dl->AddRectFilled({0, 0}, S, rgba(90, 0, 0, (int)(170 * a)));
+  if (dead && !zrOver) { const float a = std::min(1.f, deadT * 1.5f); dl->AddRectFilled({0, 0}, S, rgba(90, 0, 0, (int)(170 * a)));
     ImFont* df = displayFont(); const std::string t = pge::visualText("مت"); const ImVec2 ts = df->CalcTextSizeA(64 * K, FLT_MAX, 0, t.c_str()); dl->AddText(df, 64 * K, {c.x - ts.x / 2, c.y - 130 * K}, rgba(255, 255, 255, (int)(255 * a)), t.c_str());
     text("السبب: " + why, 20 * K, {c.x, c.y - 40 * K}, rgba(255, 220, 220, (int)(255 * a)), .5f);
     if (zr) text("وصلت للجولة " + std::to_string(zrRound) + " · النقاط " + std::to_string(zrScore), 18 * K, {c.x, c.y - 14 * K}, rgba(255, 210, 90, (int)(255 * a)), .5f);
@@ -1177,6 +1170,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "riyadh.inc"
 #include "boats.inc"
 #include "music.inc"
+#include "zround.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }

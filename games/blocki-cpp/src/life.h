@@ -84,6 +84,7 @@ struct Mob {
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
   float burn = 0, stun = 0;     // on fire (seconds left) · dazed by a flashbang
   int prof = -1, num = 0; float fr = 0, giftT = 0, lastHp = 0; bool follow = false;
+  float rise = 0, zstuck = 0; double riseY = 0, zpx = 0, zpz = 0; bool zrm = false; int zhow = 0;   // ZOMBIE ROUND: climbing out of the ground (seconds left), stuck, one of the round's, how it was last hit (1 gun · 2 head)
   std::string dg; bool dgBoss = false;   // a dungeon's guard (its site), its boss   // a villager: profession, its number, friendship (0-100), following you
 };
 
@@ -167,6 +168,16 @@ class Life {
   // ZOMBIE ROUND (an island, like Black Ops' zombies): rounds that grow, points for each zombie, a new weapon every few rounds
   bool zr = false; int zrRound = 0, zrLeft = 0, zrScore = 0, zrKills = 0; float zrBreak = 0;
   void zrStart(); bool zrPending = false;   // main.cpp: start it once the world is there
+  bool leaveAsk = false;                    // main.cpp: back to the menu (ZOMBIE ROUND's game over)
+  struct ZrStation { int kind = 0, gun = 0, perk = 0, cost = 0, pick = 0; glm::dvec3 p{0}; double yaw = 0; float spin = 0; glm::ivec3 cell{0}; };   // 0 a wall weapon · 1 a kola fridge · 2 the weapons box
+  struct ZrSpawn { glm::dvec3 p; double yaw; bool ground; }; struct ZrPup { int k; glm::dvec3 p; float t; };
+  bool zrOver = false, zrCustom = false, zrPerk[4] = {false, false, false, false}, zrNuke_ = false; int zrHeads = 0, zrRevives = 0, zrPwRound = 0, zrBanNum_ = 0;
+  double zrInsta = 0, zrDbl = 0, zrClock_ = 0, zrLastHurt = -99, zrEdgeT_ = -99; float zrInv = 0, zrBanT_ = 0; std::string zrBan_; glm::dvec3 zrC{0};
+  std::vector<ZrStation> zrSt_; std::vector<ZrSpawn> zrSpawns_; std::vector<ZrPup> zrPups_; std::vector<glm::dvec3> zrLamps_; std::vector<glm::ivec3> zrHide_;
+  void zrGive(int m, bool first); void zrBuild(); void zrEnd(); void zrBannerSay(const std::string& t, int num, float sec); void zrSting(int kind); void zrAdd(int n); void zrSpawnOne(const LifeIO& io);
+  void zrPupDrop(const glm::dvec3& p); void zrPupTake(int k); int zrNear() const; std::string zrPrompt(const ZrStation& s) const; void zrBuy(); bool zrHit(Mob& m); void zrKilled(Mob& m); bool zrDie();
+  void killMob(Mob& m) { kill(m); }
+  void zrDraw(pge::Frame& f, CpuPart& cp); void zrHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   // BLOCK STORY MODE (story.inc): the original's chapters, their places, steps, scenes and cast
   int stPending = -1;                       // main.cpp: start this chapter (0..9) once the world is there
   bool stOn = false, stEnd = false; int stCh = 0, stStep = 0, stCnt = 0; double stAcc = 0, stP0 = 0, stWv = 0, stSk = 0; glm::dvec3 stOrg{0}, stGoal{0}; bool stHasGoal = false;
@@ -337,7 +348,7 @@ class Life {
   glm::dvec3 cityPos(double x, double z) const { return {cityOX + x * 4, cityGC * C, cityOZ + z * 4}; }
   void drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitch, const CharLook& L, float ph, bool sneak, bool armed, float hurtK);
   void netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
-  void zrTick(double dt, const LifeIO& io);
+  void zrTick(double dt, LifeIO& io);
   float walkPh_ = 0;
   struct Lamp { glm::dvec3 p; int m; };
   std::vector<Lamp> lit_; double powerT_ = 0; bool wirePend_ = false; glm::ivec3 wireA_{0};

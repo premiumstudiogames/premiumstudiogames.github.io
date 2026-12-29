@@ -757,6 +757,13 @@ int main(int argc, char** argv) {
             gameW->place(bx, y0 + 3, bz - 10, 5, 695, 5, 0); if (v > 0) { gameW->place(bx, y0 + 3, bz + 10, 5, 705, 5, 0); gameW->place(bx + 5, y0 + 3, bz + 10, 5, 706, 5, 0); } else { gameW->place(bx, y0 + 3, bz + 10, 5, 36, 5, 0); gameW->place(bx, y0 - 5, bz + 15, 5, 702, 5, 0); }
             const LifeIO lio = lifeIO(); g_life->aimCell = glm::ivec3(bx, y0 + 3, bz - 10); g_life->aimOk = true; g_life->rightDown(lio, true, 3); logf("boat: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size());
             if (!g_life->cars.empty()) { auto& c = g_life->cars.back(); logf("boat: boat %d V %.1f A %.1f draft %.2f mass %.0f props %d jets %d", (int)c.boat, c.V, c.A, c.draft, c.mass, c.props, c.jets); } }
+          else if (!std::strcmp(w2, "zrinfo")) { auto& L = *g_life; int alive = 0; for (auto& m : L.mobs) if (m.hp > 0) alive++; logf("zr: on %d over %d round %d left %d alive %d pts %d kills %d heads %d stations %d custom %d perks %d%d%d%d pups %d hp %.0f dead %d brk %.2f clk %.1f toast %s", (int)L.zr, (int)L.zrOver, L.zrRound, L.zrLeft, alive, L.zrScore, L.zrKills, L.zrHeads, (int)L.zrSt_.size(), (int)L.zrCustom, L.zrPerk[0], L.zrPerk[1], L.zrPerk[2], L.zrPerk[3], (int)L.zrPups_.size(), L.hp, (int)L.dead, L.zrBreak, L.zrClock_, play->toast.c_str()); }
+          else if (!std::strcmp(w2, "zrpts")) g_life->zrScore = (int)v;
+          else if (!std::strcmp(w2, "zrgo")) { const int i = (int)v; if (i >= 0 && i < (int)g_life->zrSt_.size()) { auto& s = g_life->zrSt_[i]; P.x = s.p.x + std::sin(s.yaw) * v2; P.z = s.p.z + std::cos(s.yaw) * v2; P.y = s.p.y + 1; P.yaw = s.yaw; P.pitch = -.12; logf("zr: at station %d kind %d", i, s.kind); } }
+          else if (!std::strcmp(w2, "zrbuy")) g_life->zrBuy();
+          else if (!std::strcmp(w2, "zrpup")) { g_life->zrPups_.push_back({(int)v, glm::dvec3(P.x + 3, P.y, P.z), 25.f}); }
+          else if (!std::strcmp(w2, "zrhurt")) g_life->hurt((float)v, "test");
+          else if (!std::strcmp(w2, "zrkillall")) { for (auto& m : g_life->mobs) if (m.hp > 0 && m.rise <= 0) { m.hp -= 3; m.zhow = 2; g_life->killMob(m); } }
           else if (!std::strcmp(w2, "music")) g_life->musicNow();
           else if (!std::strcmp(w2, "musinfo")) logf("music: %s", g_life->musicInfo().c_str());   // tests: a piece starts now (for where you are)
           else if (!std::strcmp(w2, "zv")) { for (auto& m : g_life->mobs) if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { g_life->zVoice(m, v); break; } }
@@ -1055,6 +1062,7 @@ int main(int argc, char** argv) {
             const std::string id = home.islId; leaveWorld(); saveJoin(); std::error_code ec; for (const char* x : {"~play.sav", "~play.sav.jm", "~play.sav.lod"}) std::filesystem::remove(islDir + id + x, ec); hooks.isl("play", id); }
           else if (b == 1 && home.kind == 1) {   // مدينة جديدة: the old city goes, a new one starts
             std::string f; for (auto& w : listWorlds(offDir)) if (w.name == "مدينتي") f = w.file; leaveWorld(); saveJoin(); if (!f.empty()) { std::error_code ec; std::filesystem::remove(f, ec); std::filesystem::remove(f + ".lod", ec); } refreshWorlds(); hooks.island(1); } }
+        if (g_life && g_life->leaveAsk) { g_life->leaveAsk = false; leaveWorld(); }   // ZOMBIE ROUND's game over: القائمة الرئيسية
         if (pauseOpen && !play->station) menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
       }
       else { menu.draw(dl, io.DisplaySize, (float)dt, set, rpg, hooks);
