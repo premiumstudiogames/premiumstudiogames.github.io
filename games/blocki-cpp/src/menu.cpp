@@ -357,7 +357,7 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
 void Menu::creditsScr(ImDrawList* dl, ImVec2 disp) {
   title(dl, disp, 40, "الكريدت"); float y = 120 * u_;
   const char* L[] = {"BLOCK I C++", "Premium Studio", "", "المحرك: Premium Engine", "تحسين الصورة: Real Premium Generation (RPG)", "", "الخطوط: IBM Plex Sans Arabic · Pixelify Sans · Reem Kufi (رخصة OFL)",
-                     "خريطة الأرض: Natural Earth", "Dear ImGui · SDL2 · GLM · stb", "", "شكرًا لأنك تلعب"};
+                     "خريطة الأرض: Natural Earth", "Dear ImGui · SDL2 · GLM · stb · pl_mpeg", "", "شكرًا لأنك تلعب"};
   for (const char* l : L) { if (*l) label(dl, {disp.x / 2, y}, l, l == L[0] ? 26 : 16, .5f, l == L[0] ? rgb(255, 222, 40) : rgb(255, 255, 255)); y += (l == L[0] ? 40 : 30) * u_; }
   if (button(dl, {disp.x / 2 - 150 * u_, 620 * u_}, {disp.x / 2 + 150 * u_, 666 * u_}, "رجوع")) go(MAIN);
 }
