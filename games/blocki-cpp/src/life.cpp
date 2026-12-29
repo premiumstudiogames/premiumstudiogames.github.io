@@ -112,7 +112,7 @@ int foodOf(int m) {
 
 Life::Life(Chunks& w, Play& p) : W(w), P(p) {
   au_ = std::make_unique<pge::Audio>(false); if (!au_->ok()) au_.reset(); else makeSounds();
-  P.sfx = [this](int what, int m, glm::dvec3 at) { if (what == 0) { stat("brk"); if (nameHas(m, "جذع")) stat("tree"); sound("break", &at, .8f, .9f + (float)std::uniform_real_distribution<double>(0, .2)(rng_)); } else if (what == 3) stat("craft"); else step(m, at); };
+  P.sfx = [this](int what, int m, glm::dvec3 at) { if (what == 0) { stat("brk"); lvXp(1); if (nameHas(m, "جذع")) { stat("tree"); treeCut(m, at, io_); } sound("break", &at, .8f, .9f + (float)std::uniform_real_distribution<double>(0, .2)(rng_)); } else if (what == 3) { stat("craft"); lvXp(1); } else step(m, at); };
   rain_.resize(900);
 }
 Life::~Life() { gpu_.free(); trophiesSave(); }
@@ -175,15 +175,17 @@ void Life::step(int m, const glm::dvec3& p) {
 // ---------------------------------------------------------------- survival
 void Life::hurt(float n, const std::string& w) {
   if (dead || n <= 0 || P.mode != Mode::Survival) return;
-  if (P.armorWorn) n *= .75f;
+  if (P.armorWorn) n *= .75f; n *= 1 - .03f * lvMul(3);
+  if (oh > 0) { const float t = std::min(oh, n); oh -= t; n -= t; }   // the syringe's extra health goes first
+  if (w != "النزيف" && n >= 12 && !bleed && std::uniform_real_distribution<float>(0, 1)(rng_) < std::min(.75f, (n - 8) / 22)) { bleed = true; bleedT = 20; P.say("تنزف! دمك ينقص شوي شوي: استخدم باندج (يتسوى من 10 فايبر بـ L)"); sound("hurt", nullptr, .5f, .6f); }
   hp -= n; hurtFlash = std::min(1.f, hurtFlash + .35f + n / 40); sound("hurt", nullptr, .7f);
-  if (hp <= 0) { hp = 0; dead = true; why = w; stat("deaths"); deadT = 0; adsHeld_ = false; trig_ = false; }
+  if (hp <= 0) { hp = 0; dead = true; why = w; stat("deaths"); deadT = 0; bleed = false; oh = 0; adsHeld_ = false; trig_ = false; }
 }
 void Life::land(float vy) {
   if (vy < -7) sound("land", &io_.pos, std::min(1.f, -vy / 20));
   if (vy < -14.5f && !io_.inWater) hurt((-vy - 14.5f) * 6.5f, "السقوط");
 }
-void Life::respawned() { hp = 100; food = water = 100; air = 10; dead = false; why.clear(); hurtFlash = 0; respawnAsked = false; reload_ = 0; if (zr) zrStart(); }
+void Life::respawned() { bleed = false; oh = 0; hp = 100; food = water = 100; air = 10; dead = false; why.clear(); hurtFlash = 0; respawnAsked = false; reload_ = 0; if (zr) zrStart(); }
 
 // ---------------------------------------------------------------- the sky for this moment
 Life::Sky Life::sky(bool cloudsOn) const {
@@ -240,7 +242,8 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   // the body's needs (survival)
   if (survival && !dead) {
     const float k = io.sprint ? 2.2f : io.moving ? 1.3f : 1.f;
-    food = std::max(0.f, food - (float)dt * .09f * k); water = std::max(0.f, water - (float)dt * .14f * k);   // the original's rates
+    food = std::max(0.f, food - (float)dt * .09f * k * (1 - .05f * lvMul(1))); water = std::max(0.f, water - (float)dt * .14f * k * (1 - .05f * lvMul(4)));
+    if (bleed) { hurt((float)dt * .55f, "النزيف"); bleedT -= (float)dt; if (bleedT <= 0) { bleedT = 20; P.say("تنزف! استخدم باندج"); } }   // the original's rates
     if (food <= 0 || water <= 0) hurt((float)dt * 1.2f, water <= 0 ? "العطش" : "الجوع");
     else if (food > 60 && water > 60 && hp < 100) hp = std::min(100.f, hp + (float)dt * .6f);
     if (io.headWater) { air -= (float)dt; if (air < 0) hurt((float)dt * 8, "الغرق"); } else air = std::min(10.f, air + (float)dt * 4);
@@ -299,6 +302,8 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   // the creatures: they come by themselves around the player (animals on grass; at night, or always in survival's dark, the hostile ones)
   spawnT_ -= dt;
   cityTick(dt);
+  for (auto& f : falls_) f.t += (float)dt; falls_.erase(std::remove_if(falls_.begin(), falls_.end(), [](const Fall& f) { return f.t > 2.2f; }), falls_.end());
+  P.mineMul = mineMul();
   if (stResume_ && io.ground) { stResume_ = false; stBegin(); }   // a story world loaded: its step starts again (a scene plays again)
   for (auto& r : remotes) { const glm::dvec3 d = r.tp - r.p; if (glm::length(d) > 8) r.p = r.tp; else r.p += d * std::min(1.0, dt * 12); r.ph += (float)(std::hypot(d.x, d.z) * std::min(1.0, dt * 12) * 3.2);
     r.yaw += std::remainder(r.tyaw - r.yaw, 2 * PI) * std::min(1.0, dt * 14); }
@@ -523,6 +528,7 @@ void Life::zrTick(double dt, const LifeIO& io) {
 }
 void Life::kill(Mob& m) {
   if (m.kind == MK_ALLY) { m.hp = m.maxHp; return; }
+  lvXp(MD[m.kind].hostile ? 5 : 2);
   stKilled(m);
   std::uniform_real_distribution<double> R(0, 1); const glm::dvec3 p = m.p + glm::dvec3(0, .4, 0); m.hp = 0;
   { static const char* KS[MK_N] = {"k_sheep", "k_cow", "k_chicken", "k_walker", "k_runner", "k_crawler", "k_brute", "k_boomer", "k_raider", "k_heavy", "k_ally"}; stat(KS[m.kind]); }
@@ -580,7 +586,7 @@ void Life::fire(const LifeIO& io) {
     glm::ivec3 cell; double tb = rayBlock(o, d, wd->range, &cell); int pierce = wd->pierce; glm::dvec3 start = o; double gone = 0; glm::dvec3 end = o + d * std::min(tb, (double)wd->range);
     while (true) { double tm = 0; const int mi = hitMob(start, d, std::min(tb - gone, (double)wd->range - gone), tm);
       if (mi < 0) break; Mob& m = mobs[mi]; const glm::dvec3 hp = start + d * tm; impacts_.push_back({hp, .25f, true});
-      m.hp -= wd->dmg / 4; m.hurtT = .25f; m.kx += d.x * 2; m.kz += d.z * 2; if (!MD[m.kind].hostile) { m.st = 2; m.t = 5; } hitT_ = .15f; sound("hitmob", &hp, .6f);
+      m.hp -= wd->dmg / 4 * (1 + .1f * lvMul(0)); m.hurtT = .25f; m.kx += d.x * 2; m.kz += d.z * 2; if (!MD[m.kind].hostile) { m.st = 2; m.t = 5; } hitT_ = .15f; sound("hitmob", &hp, .6f);
       if (m.hp <= 0) kill(m);
       if (pierce-- <= 0) { end = hp; tb = -1; break; } gone += tm + .3; start = hp + d * .3; }
     if (tb >= 0 && tb < wd->range) { impacts_.push_back({end, .3f, false});
@@ -619,13 +625,14 @@ bool Life::leftDown(const LifeIO& io) {
   if (rayBlock(io.eye, d, tm) < tm - .05) return false;
   Mob& m = mobs[mi]; const int h = P.inv.hot[P.inv.sel]; float dmg = 1;
   switch (h) { case 372: case 378: dmg = 4; break; case 114: dmg = 5; break; case 106: dmg = 6; break; case 107: dmg = 7; break; case 385: dmg = 8; break; case 110: case 111: case 116: dmg = 4.5f; break; default: break; }
-  m.hp -= dmg; m.hurtT = .3f; m.kx += d.x * 5; m.kz += d.z * 5; m.vy = std::max(m.vy, 4.0); if (!MD[m.kind].hostile) { m.st = 2; m.t = 5; }
+  m.hp -= dmg * (1 + .1f * lvMul(0)); m.hurtT = .3f; m.kx += d.x * 5; m.kz += d.z * 5; m.vy = std::max(m.vy, 4.0); if (!MD[m.kind].hostile) { m.st = 2; m.t = 5; }
   sound(dmg > 1 ? "hitmob" : "punch", &m.p, .7f); P.swing = 1; if (m.hp <= 0) kill(m); return true;
 }
 void Life::leftUp() { trig_ = false; }
 bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
   if (dead) return true; const int h = P.inv.hot[P.inv.sel];
   if (driving()) return true;
+  if ((h == 708 || h == 709) && useMed(h)) return true;   // the bandage, the blood syringe
   // the lift (or its controller): what you built on it becomes a vehicle (a seat, wheels and an engine needed)
   if (aimOk && aimBlock && h != 635) { const Block* b0 = W.blockAt(aimCell.x, aimCell.y, aimCell.z);
     if (b0 && (b0->m == LIFT || b0->m == 38)) { Block lift = *b0; bool ok = b0->m == LIFT;
@@ -693,6 +700,7 @@ void Life::sleepAsk(const LifeIO&) {
 bool Life::key(int k, const LifeIO& io) {
   if (dead) { if (k == SDLK_RETURN || k == SDLK_SPACE) { respawnAsked = true; return true; } return true; }
   if (k == SDLK_t) { troOpen = !troOpen; troScroll = 0; return true; }
+  if (k == SDLK_l) { lvOpen = !lvOpen; return true; }
   if (driving() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) {   // out of the car, beside the driver's door
     Car& c = cars[drivingCar]; const double cy = std::cos(c.yaw), sy = std::sin(c.yaw), side = c.m == 39 ? -1.7 : -1.9; glm::dvec3 p(c.p.x + cy * side, c.p.y + 1, c.p.z - sy * side);
     const double g = floorBelow(p.x, p.y + 1, p.z, 6); exitTo_ = glm::dvec3(p.x, g > -1e8 ? g : c.p.y, p.z); exitAsk_ = true; drivingCar = -1; return true; }
@@ -824,6 +832,9 @@ void Life::draw(pge::Frame& f) {
       const float hot = fire * fire; const int r = (int)(60 + 195 * hot), gg = (int)(55 + 150 * hot * hot), bb = (int)(50 + 60 * hot * hot * hot);   // white-hot, orange, then grey smoke
       cbox(cp, c, glm::vec3(sz), (uint32_t)((r << 16) | (gg << 8) | bb), glm::mat4(1)); } }
   storyDraw(cp);
+  for (const Fall& f : falls_) { const float k = std::min(1.f, f.t / 1.3f), ang = k * k * 1.5708f, sh = f.t > 1.6f ? std::max(0.f, 1 - (f.t - 1.6f) / .6f) : 1.f;   // a felled tree: it tips over, then breaks up
+    const glm::mat4 M = glm::translate(glm::mat4(1), relA(f.pivot)) * glm::rotate(glm::mat4(1), ang, f.axis);
+    for (const FallBlk& b : f.b) cbox(cp, b.o, glm::vec3(b.s * sh), b.col, M); }
   cityDraw(cp);
   if (!cp.v.empty()) { uploadPart(gpu_, cp, true, g_anchor); drawPart(f, gpu_, true); }
 }
@@ -864,7 +875,12 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     auto bar = [&](float v, ImU32 col, const char* label) { dl->AddRectFilled({x0, y - h}, {x0 + w, y}, IM_COL32(0, 0, 0, 150), 4 * K); dl->AddRectFilled({x0, y - h}, {x0 + w * std::clamp(v / 100, 0.f, 1.f), y}, col, 4 * K);
       dl->AddRect({x0, y - h}, {x0 + w, y}, IM_COL32(0, 0, 0, 220), 4 * K, 0, 1.5f * K); text(label, 13 * K, {x0 + w + 8 * K, y - h - 2 * K}, IM_COL32(255, 255, 255, 230)); y -= h + 8 * K; };
     if (air < 10) bar(air * 10, IM_COL32(120, 200, 255, 255), "الهواء");
-    bar(water, IM_COL32(60, 140, 235, 255), "الماء"); bar(food, IM_COL32(230, 150, 50, 255), "الأكل"); bar(hp, hp < 25 ? IM_COL32(255, 60, 60, 255) : IM_COL32(220, 40, 40, 255), "الصحة"); }
+    bar(water, IM_COL32(60, 140, 235, 255), "الماء"); bar(food, IM_COL32(230, 150, 50, 255), "الأكل"); bar(hp, hp < 25 ? IM_COL32(255, 60, 60, 255) : IM_COL32(220, 40, 40, 255), "الصحة");
+    if (oh > 0) { const float yy = y + h + 8 * K; dl->AddRectFilled({x0, yy - h}, {x0 + w * std::min(1.f, oh / 100), yy - h + 3 * K}, IM_COL32(255, 220, 60, 255)); }   // the syringe's extra, over the health bar
+    y = 30 * K + (air < 10 ? 4 : 3) * (h + 8 * K) + 6 * K;   // under the bars: bleeding, the level
+    if (bleed) { const float a = .6f + .4f * std::sin((float)SDL_GetTicks() / 180.f); const ImVec2 bp(x0, y); dl->AddRectFilled(bp, {bp.x + 70 * K, bp.y + 22 * K}, IM_COL32(150, 0, 0, (int)(220 * a)), 5 * K);
+      text("نزيف", 14 * K, {bp.x + 35 * K, bp.y + 2 * K}, IM_COL32(255, 255, 255, 255), .5f); }
+    { char lv[32]; std::snprintf(lv, sizeof lv, "ليفل %d", lvl); text(std::string(lv) + (lvPts ? " · +" + std::to_string(lvPts) + " (L)" : ""), 12 * K, {x0 + (bleed ? 80 : 0) * K, y + 3 * K}, lvPts ? IM_COL32(255, 220, 90, 255) : IM_COL32(220, 220, 220, 200)); } }
   // the weapon (bottom right): name, rounds, reserve, fire mode, reloading
   if (hudOn && !dead) if (const WeaponDef* wd = weapon()) { auto& g = guns_[wd->m]; const int am = wd->nAmmo ? wd->ammo[std::clamp(g.loaded, 0, wd->nAmmo - 1)] : 0;
     const float x1 = S.x - 26 * K; float y = S.y - 205 * K;   // over the hand row
@@ -886,6 +902,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
     else if (zrBreak > 0) text("الجولة الأولى تبدأ…", 15 * K, {x0, y0 + 86 * K}, IM_COL32(255, 210, 90, 230)); }
   else if (hudOn && !dead) { const int mins = (int)(tod * 24 * 60); char b[64]; std::snprintf(b, sizeof b, "%02d:%02d", mins / 60, mins % 60); text(std::string(b) + " · " + (snowHere && mixRain > .3f ? "ثلج" : WX[wx].n), 14 * K, {22 * K, 10 * K}, IM_COL32(255, 255, 255, 210)); }
   storyHud(dl, S, K, proj);
+  if (lvOpen) drawLevel(dl, S, K);
   cityHud(dl, S, K, proj);
   netHud(dl, S, K, proj);
   drawTrophies(dl, S, K);
@@ -948,6 +965,7 @@ void Life::saveTo(std::string& out) const {
   char b[200]; std::snprintf(b, sizeof b, "life t %.5f %d %d %.1f\nlife sv %.2f %.2f %.2f %.2f %d\n", tod, day, wx, wxT, hp, food, water, air, dead ? 1 : 0); out += b;
   for (auto& [m, g] : guns_) { std::snprintf(b, sizeof b, "life gun %d %d %d\n", m, g.mag, g.loaded); out += b; }
   if (zr) out += "life zr\n";   // an island world: each visit starts from round 1
+  { std::snprintf(b, sizeof b, "life lv %d %d %.1f %d %d %d %d %d %d %d %.2f %.1f\n", lvl, lvPts, lvXpNow, lvUpg[0], lvUpg[1], lvUpg[2], lvUpg[3], lvUpg[4], lvUpg[5], bleed ? 1 : 0, bleedT, oh); out += b; }
   if (cityOn && !cityT.empty()) { std::snprintf(b, sizeof b, "life city %.2f %.2f %d %d %.2f %.2f %.3f %.3f %.2f\n", cityOX, cityOZ, cityGC, cityN, cityMoney, cityDay, camTXW, camTZW, camDistW); out += b;
     for (size_t i = 0; i < cityT.size(); i++) { const CityTile& q = cityT[i]; if (!q.t && !q.z) continue; std::snprintf(b, sizeof b, "life ct %d %d %d %d %d %d\n", (int)i, q.t, q.z, q.lv, q.var, q.age); out += b; } }
   if (stOn) { std::snprintf(b, sizeof b, "life st %d %d %d %.2f %.2f %.2f %d", stCh, stStep, stAllies, stOrg.x, stOrg.y, stOrg.z, (int)stSites.size()); out += b;
@@ -966,6 +984,7 @@ bool Life::loadLine(const std::string& line) {
   else if (w == "sv") { int d = 0; l >> hp >> food >> water >> air >> d; dead = d != 0; if (dead) why = "—"; }
   else if (w == "zr") zrPending = true;
   else if (w == "stp") { l >> stPending; }
+  else if (w == "lv") { int bl = 0; l >> lvl >> lvPts >> lvXpNow; for (int& u : lvUpg) l >> u; l >> bl >> bleedT >> oh; bleed = bl != 0; lvl = std::max(1, lvl); for (int& u : lvUpg) u = std::clamp(u, 0, 10); }
   else if (w == "city") { int n = 96; l >> cityOX >> cityOZ >> cityGC >> n >> cityMoney >> cityDay >> camTXW >> camTZW >> camDistW; cityN = std::clamp(n, 8, 256); cityT.assign((size_t)cityN * cityN, CityTile()); camTX = camTXW; camTZ = camTZW; camDist = camDistW; }
   else if (w == "ct") { int i, t, z, lv, var, age; if (l >> i >> t >> z >> lv >> var >> age && i >= 0 && i < (int)cityT.size()) { CityTile& q = cityT[(size_t)i]; q.t = (uint8_t)t; q.z = (uint8_t)z; q.lv = (uint8_t)lv; q.var = (uint8_t)var; q.age = (uint16_t)age; } }
   else if (w == "st") { int ch, stp, al, n; double x, y, z; if (l >> ch >> stp >> al >> x >> y >> z >> n && ch >= 0 && ch < ST_NCHAPTERS) { stOn = true; stCh = ch; stStep = stp; stAllies = al; stOrg = {x, y, z}; stSites.clear(); stBuilt.clear();
@@ -1000,3 +1019,67 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 }
 }  // namespace blocki
 #include "city.inc"
+namespace blocki {
+// ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
+float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }
+void Life::lvXp(float n) {
+  if (P.mode != Mode::Survival || dead || n <= 0) return; lvXpNow += n; int up = 0;
+  while (lvXpNow >= 20 + (lvl - 1) * 15) { lvXpNow -= 20 + (lvl - 1) * 15; lvl++; lvPts++; up++; }
+  if (up) { P.say("وصلت ليفل " + std::to_string(lvl) + " · عندك " + std::to_string(lvPts) + " نقطة تطوير (L)"); sound("radio", nullptr, .5f, 2.f); statMax("level", lvl); } }
+// the bandage stops bleeding (+10); the blood syringe fills health and gives up to 30 more
+bool Life::useMed(int m) {
+  if (P.mode != Mode::Survival || dead || P.inv.count(m) <= 0) return false;
+  if (m == 708) { if (!bleed && hp >= 100) { P.say("ما تنزف ودمك كامل، خلّ الباندج لوقته"); return true; } P.inv.takeHand(P.mode); const bool was = bleed; bleed = false; hp = std::min(100.f, hp + 10); P.say(was ? "وقف النزيف · دمك زاد 10" : "دمك زاد 10"); }
+  else { if (hp >= 100 && oh >= 30) { P.say("دمك في أعلى شي يقدر يوصله"); return true; } P.inv.takeHand(P.mode); bleed = false; hp = 100; oh = std::min(30.f, oh + 10); P.say("دمك تعبّى 100% · وعندك حماية زيادة"); }
+  sound("eat", nullptr, .6f, 1.6f); return true; }
+// the level and first-aid screen (L): the bar, the six abilities with their «+», and making the bandage / syringe from fiber
+void Life::drawLevel(ImDrawList* dl, const ImVec2& S, float K) {
+  K = std::min(K, S.y / 640.f);   // it fits the window
+  ImFont* bf = bodyFont(); ImGuiIO& io = ImGui::GetIO(); const bool click = ImGui::IsMouseClicked(0); const ImVec2 mp = io.MousePos;
+  auto text = [&](const std::string& s0, float sz, ImVec2 a, ImU32 col, float al = 0) { const std::string s = pge::visualText(s0); const ImVec2 ts = bf->CalcTextSizeA(sz, FLT_MAX, 0, s.c_str()); a.x -= ts.x * al; dl->AddText(bf, sz, a, col, s.c_str()); };
+  auto btn = [&](ImVec2 a, ImVec2 b, const std::string& t, bool en) { const bool h = en && mp.x >= a.x && mp.x < b.x && mp.y >= a.y && mp.y < b.y; dl->AddRectFilled(a, b, !en ? IM_COL32(50, 50, 50, 230) : h ? IM_COL32(255, 207, 74, 255) : IM_COL32(70, 76, 84, 255), 5 * K);
+    text(t, 14 * K, {(a.x + b.x) / 2, a.y + (b.y - a.y) / 2 - 9 * K}, h ? IM_COL32(20, 20, 20, 255) : IM_COL32(240, 240, 240, en ? 255 : 120), .5f); return h && click; };
+  dl->AddRectFilled({0, 0}, S, IM_COL32(0, 0, 0, 150)); const float W = 620 * K, x0 = S.x / 2 - W / 2, x1 = x0 + W; float y = S.y * .12f;
+  dl->AddRectFilled({x0, y}, {x1, y + 560 * K}, IM_COL32(18, 20, 24, 240), 10 * K); y += 18 * K;
+  const bool sv = P.mode == Mode::Survival; const float need = 20 + (lvl - 1) * 15.f;
+  text("ليفل " + std::to_string(lvl), 26 * K, {x1 - 22 * K, y}, IM_COL32(255, 207, 74, 255), 1); text(lvPts ? "نقاط التطوير: " + std::to_string(lvPts) : "ما عندك نقاط الحين", 15 * K, {x0 + 22 * K, y + 8 * K}, IM_COL32(220, 220, 220, 255)); y += 42 * K;
+  dl->AddRectFilled({x0 + 22 * K, y}, {x1 - 22 * K, y + 8 * K}, IM_COL32(40, 40, 40, 255), 4 * K); dl->AddRectFilled({x1 - 22 * K - (W - 44 * K) * std::min(1.f, lvXpNow / need), y}, {x1 - 22 * K, y + 8 * K}, IM_COL32(255, 207, 74, 255), 4 * K); y += 20 * K;
+  if (!sv) { text("الخبرة تنجمع في وضع النجاة: تكسير البلوكات، قتل الوحوش، والصناعة", 13 * K, {S.x / 2, y}, IM_COL32(180, 180, 180, 255), .5f); } y += 26 * K;
+  static const char* NM[6][2] = {{"الضرب", "ضرب أقوى"}, {"الجوع", "جوع أبطأ"}, {"السرعة", "حركة أسرع"}, {"الصحة", "ضرر أقل"}, {"العطش", "عطش أبطأ"}, {"التعدين", "تكسير أسرع"}};
+  for (int i = 0; i < 6; i++) { const float ry = y + i * 46 * K; text(NM[i][0], 17 * K, {x1 - 22 * K, ry + 4 * K}, IM_COL32(255, 255, 255, 255), 1); text(NM[i][1], 12.5f * K, {x1 - 110 * K, ry + 8 * K}, IM_COL32(170, 170, 170, 255), 1);
+    for (int q = 0; q < 10; q++) dl->AddRectFilled({x0 + 80 * K + q * 18 * K, ry + 8 * K}, {x0 + 94 * K + q * 18 * K, ry + 22 * K}, q < lvUpg[i] ? IM_COL32(255, 207, 74, 255) : IM_COL32(60, 60, 60, 255), 2 * K);
+    if (btn({x0 + 22 * K, ry + 2 * K}, {x0 + 66 * K, ry + 30 * K}, "+", sv && lvPts > 0 && lvUpg[i] < 10)) { lvUpg[i]++; lvPts--; sound("radio", nullptr, .3f, 1.8f); } }
+  y += 6 * 46 * K + 10 * K; dl->AddLine({x0 + 22 * K, y}, {x1 - 22 * K, y}, IM_COL32(255, 255, 255, 40)); y += 12 * K;
+  const int fib = P.inv.count(707); text("الإسعاف · عندك " + std::to_string(fib) + " فايبر (من أوراق الشجر والعشب)", 16 * K, {x1 - 22 * K, y}, IM_COL32(255, 255, 255, 255), 1); y += 34 * K;
+  struct Rec { int o, need; const char* d; } R2[2] = {{708, 10, "باندج: يوقف النزيف ويزيد دمك 10"}, {709, 1000, "إبرة دم: تعبّي دمك وتعطيك حماية 10 (لين 30)"}};
+  for (auto& r : R2) { text(std::string(r.d) + " · " + std::to_string(r.need) + " فايبر", 14 * K, {x1 - 22 * K, y + 6 * K}, IM_COL32(220, 220, 220, 255), 1);
+    for (int t : {1, 5}) { const float bx = x0 + 22 * K + (t == 5 ? 90 * K : 0); const bool can = !sv || fib >= r.need * t;
+      if (btn({bx, y}, {bx + 80 * K, y + 30 * K}, t == 1 ? "اصنع" : "×5", can)) { if (sv) { P.inv.take(707, r.need * t); P.give(r.o, t); lvXp((float)t); } else P.give(r.o, t); P.say("صنعت " + std::string(MAT_NAME[r.o]) + " ×" + std::to_string(t)); sound("craft", nullptr, .5f); } }
+    y += 40 * K; }
+  text("L أو Esc للإغلاق", 12 * K, {S.x / 2, S.y * .12f + 560 * K - 24 * K}, IM_COL32(160, 160, 160, 255), .5f);
+}
+// ---- a trunk cut: the tree above it (its logs and leaves, not what players built) comes down, tipping away from you
+void Life::treeCut(int m, const glm::dvec3& at, const LifeIO& io) {
+  (void)m; const int cx = (int)std::floor(at.x / C), cy = (int)std::floor(at.y / C), cz = (int)std::floor(at.z / C);
+  auto isTree = [&](const Block* b) { return b && !b->p && b->m > 0 && b->m < NMATS && (nameHas(b->m, "جذع") || nameHas(b->m, "أوراق")); };
+  std::vector<Block> got; std::set<std::tuple<int, int, int>> seen; std::vector<glm::ivec3> q;
+  for (int d = 1; d <= 6; d++) if (const Block* b = W.blockAt(cx, cy + d, cz)) { if (isTree(b) && nameHas(b->m, "جذع")) { q.push_back({b->x, b->y, b->z}); break; } else if (!isTree(b)) return; }
+  if (q.empty()) return;
+  // what holds the tree up besides this trunk? a log resting on the ground elsewhere keeps it standing
+  while (!q.empty() && got.size() < 900) { const glm::ivec3 c = q.back(); q.pop_back(); const Block* b = W.blockAt(c.x, c.y, c.z); if (!isTree(b)) continue;
+    if (!seen.insert({b->x, b->y, b->z}).second) continue; got.push_back(*b); const int s = b->s, sy = b->sy ? b->sy : b->s;
+    if (std::hypot((b->x - cx) * C, (b->z - cz) * C) > 9) continue;
+    const int nb[6][3] = {{-1, 0, 0}, {s, 0, 0}, {0, -1, 0}, {0, sy, 0}, {0, 0, -1}, {0, 0, s}};
+    for (auto& d : nb) for (int o = 0; o < s; o += std::max(1, s / 2)) { const int x = b->x + (d[0] ? d[0] : o), y = b->y + (d[1] ? d[1] : 0), z = b->z + (d[2] ? d[2] : o); if (y < cy) continue; if (const Block* n = W.blockAt(x, y, z)) if (isTree(n)) q.push_back({x, y, z}); } }
+  if (got.size() < 3) return;
+  Fall f; f.pivot = glm::dvec3((cx + .5) * C, (cy + 1) * C, (cz + .5) * C); const glm::dvec3 away(io.fwd.x, 0, io.fwd.z); const double L = glm::length(away);
+  const glm::dvec3 dir = L > .01 ? away / L : glm::dvec3(1, 0, 0); f.axis = glm::vec3((float)dir.z, 0, (float)-dir.x);   // it tips the way you face
+  int logs = 0;
+  for (const Block& b : got) { const bool log = nameHas(b.m, "جذع"); if (log) logs += std::max(1, b.s / 5); const int t0 = MATS[b.m].t0;
+    (void)t0; f.b.push_back({glm::vec3((float)((b.x + b.s * .5) * C - f.pivot.x), (float)((b.y + (b.sy ? b.sy : b.s) * .5) * C - f.pivot.y), (float)((b.z + b.s * .5) * C - f.pivot.z)), (float)(b.s * C), log ? 0x6b4a2bu : 0x3f7a2au});
+    W.breakAt(b.x, b.y, b.z); }
+  falls_.push_back(f); sound("land", &at, 1.f, .5f); stat("treesDown");
+  if (P.mode == Mode::Survival) { const int logM = [&] { for (const Block& b : got) if (nameHas(b.m, "جذع")) return b.m; return 5; }(); const glm::dvec3 drop = f.pivot + dir * 3.0;
+    P.dropAt(logM, logs, drop); P.dropAt(707, std::max(1, (int)(got.size() - logs) / 4), drop + glm::dvec3(0, .5, 0)); }
+}
+}  // namespace blocki

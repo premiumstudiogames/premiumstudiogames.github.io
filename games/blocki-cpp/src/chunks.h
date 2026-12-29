@@ -83,7 +83,8 @@ class Chunks {
   std::unordered_map<int64_t, std::vector<Edit>>& edits() { return edits_; }
   int editsVersion() const { return editsV_; }
   std::function<void(const Edit&)> onEdit;                  // the network: a change made here goes to the others
-  void applyRemote(const Edit& e);                          // a change from another player (kept for later if its chunk isn't here yet)
+  void applyRemote(const Edit& e);
+  Edit lastPlaced{}; int placeSeq = 0;                       // the last block put in the world (drag building starts from it)                          // a change from another player (kept for later if its chunk isn't here yet)
 
  private:
   WorldCfg cfg_; World main_;
