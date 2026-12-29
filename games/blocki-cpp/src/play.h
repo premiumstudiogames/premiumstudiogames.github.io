@@ -64,7 +64,7 @@ class Play {
   bool mining = false;                // the break button held (survival)
   std::string toast; double toastT = 0;
   float swing = 0;
-  std::function<bool(int, int)> guard;   // a protected place (the Stargate's 64 m): no breaking or building there
+  std::function<bool(int, int)> guard; std::string guardMsg = "منطقة البوابة النجمية محمية: ما تقدر تكسر أو تبني فيها";   // a protected place (the Stargate's 64 m): no breaking or building there
 
   // aim: the block under the crosshair and where the ray met it (cells)
   struct Aim { bool ok = false; int x, y, z, nx, ny, nz; glm::dvec3 p; };

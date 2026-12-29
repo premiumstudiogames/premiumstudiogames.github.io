@@ -378,17 +378,22 @@ void Menu::islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   auto row = [&](float y, float hgt) { const ImVec2 a(x0, y), b(x1, y + hgt); dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 6 * u); return hit(a, b); };
   auto smallBtn = [&](float& bx, float y, const std::string& t, BtnStyle st, bool en = true) { const float w = std::max(84.f * u, 26 * u + (float)t.size() * 4.2f * u); const bool r = button(dl, {bx, y}, {bx + w, y + 36 * u}, t, st, en && !islBusy, 0, false, 14); bx += w + 8 * u; return r; };
   if (islTab == 0) {   // the official one
-    const ImVec2 a(x0, top), b(x1, top + 190 * u); dl->AddRectFilled(a, b, rgb(20, 8, 8, 220), 8 * u); dl->AddRect(a, b, rgb(170, 20, 20), 8 * u, 0, 2 * u);
-    label(dl, {b.x - 24 * u, top + 18 * u}, "ZOMBIE ROUND", 30, 1, rgb(220, 30, 30));
-    label(dl, {b.x - 24 * u, top + 66 * u}, "جولات زومبي تكبر كل مرة، نقاط على كل زومبي، وسلاح أقوى كل كم جولة. صمد أطول ما تقدر.", 14, 1, rgb(235, 235, 235));
-    label(dl, {b.x - 24 * u, top + 92 * u}, "تبدأ بمسدس · الليل ثابت · من الجولة 3 يطلع الراكض، 4 المتفجر، 5 الضخم", 12.5f, 1, rgb(190, 190, 190));
-    if (part("isl-zombie") && part("isl-zombie")->has) { if (button(dl, {x0 + 24 * u, top + 128 * u}, {x0 + 264 * u, top + 172 * u}, "العب", GREEN, true, 1) && h.island) h.island(0); }
-    else partGate(dl, {x0 + 24 * u, top + 128 * u}, {x0 + 324 * u, top + 172 * u}, "isl-zombie", h);
-    const float t2 = top + 206 * u; const ImVec2 c(x0, t2), d(x1, t2 + 170 * u); dl->AddRectFilledMultiColor(c, d, rgb(20, 40, 70, 230), rgb(20, 40, 70, 230), rgb(10, 18, 30, 230), rgb(10, 18, 30, 230)); dl->AddRect(c, d, rgb(90, 160, 232), 8 * u, 0, 2 * u);
-    label(dl, {d.x - 24 * u, t2 + 16 * u}, "مدينتي", 30, 1, rgb(120, 190, 255));
-    label(dl, {d.x - 24 * u, t2 + 62 * u}, "ابنِ مدينة من الصفر، من فوق: طرق، سكني وتجاري وصناعي، كهرباء وماء، والمدينة تكبر بروحها.", 14, 1, rgb(235, 235, 235));
-    if (part("isl-city") && part("isl-city")->has) { if (button(dl, {x0 + 24 * u, t2 + 108 * u}, {x0 + 264 * u, t2 + 152 * u}, "العب", GREEN, true, 1) && h.island) h.island(1); }
-    else partGate(dl, {x0 + 24 * u, t2 + 108 * u}, {x0 + 324 * u, t2 + 152 * u}, "isl-city", h); }
+    const ImVec2 a(x0, top), b(x1, top + 150 * u); dl->AddRectFilled(a, b, rgb(20, 8, 8, 220), 8 * u); dl->AddRect(a, b, rgb(170, 20, 20), 8 * u, 0, 2 * u);
+    label(dl, {b.x - 24 * u, top + 12 * u}, "ZOMBIE ROUND", 28, 1, rgb(220, 30, 30));
+    label(dl, {b.x - 24 * u, top + 54 * u}, "جولات زومبي تكبر كل مرة، نقاط على كل زومبي، وسلاح أقوى كل كم جولة. صمد أطول ما تقدر.", 14, 1, rgb(235, 235, 235));
+    label(dl, {b.x - 24 * u, top + 78 * u}, "تبدأ بمسدس · الليل ثابت · من الجولة 3 يطلع الراكض، 4 المتفجر، 5 الضخم", 12.5f, 1, rgb(190, 190, 190));
+    if (part("isl-zombie") && part("isl-zombie")->has) { if (button(dl, {x0 + 24 * u, top + 98 * u}, {x0 + 264 * u, top + 138 * u}, "العب", GREEN, true, 1) && h.island) h.island(0); }
+    else partGate(dl, {x0 + 24 * u, top + 98 * u}, {x0 + 324 * u, top + 138 * u}, "isl-zombie", h);
+    const float t2 = top + 162 * u; const ImVec2 c(x0, t2), d(x1, t2 + 138 * u); dl->AddRectFilledMultiColor(c, d, rgb(20, 40, 70, 230), rgb(20, 40, 70, 230), rgb(10, 18, 30, 230), rgb(10, 18, 30, 230)); dl->AddRect(c, d, rgb(90, 160, 232), 8 * u, 0, 2 * u);
+    label(dl, {d.x - 24 * u, t2 + 12 * u}, "مدينتي", 28, 1, rgb(120, 190, 255));
+    label(dl, {d.x - 24 * u, t2 + 52 * u}, "ابنِ مدينة من الصفر، من فوق: طرق، سكني وتجاري وصناعي، كهرباء وماء، والمدينة تكبر بروحها.", 14, 1, rgb(235, 235, 235));
+    if (part("isl-city") && part("isl-city")->has) { if (button(dl, {x0 + 24 * u, t2 + 86 * u}, {x0 + 264 * u, t2 + 126 * u}, "العب", GREEN, true, 1) && h.island) h.island(1); }
+    else partGate(dl, {x0 + 24 * u, t2 + 86 * u}, {x0 + 324 * u, t2 + 126 * u}, "isl-city", h);
+    const float t3 = t2 + 150 * u; const ImVec2 e(x0, t3), f(x1, t3 + 138 * u); dl->AddRectFilledMultiColor(e, f, rgb(70, 46, 20, 230), rgb(70, 46, 20, 230), rgb(30, 20, 10, 230), rgb(30, 20, 10, 230)); dl->AddRect(e, f, rgb(240, 176, 64), 8 * u, 0, 2 * u);   // the event: Riyadh
+    label(dl, {f.x - 24 * u, t3 + 12 * u}, "جراند الحياة الواقعية", 28, 1, rgb(240, 176, 64));
+    label(dl, {f.x - 24 * u, t3 + 52 * u}, "الرياض على خريطتها الحقيقية: برج المملكة والفيصلية والمصمك وبرج التلفزيون. الخريطة ثابتة: ما فيها كسر ولا بناء.", 14, 1, rgb(235, 235, 235));
+    if (part("world") && part("world")->has) { if (button(dl, {x0 + 24 * u, t3 + 86 * u}, {x0 + 264 * u, t3 + 126 * u}, "العب", GREEN, true, 1) && h.island) h.island(2); }
+    else partGate(dl, {x0 + 24 * u, t3 + 86 * u}, {x0 + 324 * u, t3 + 126 * u}, "world", h); }
   else if (islTab == 1 && islNewOpen) {   // a new island: its name, what it says, its ground and how it's played
     float y = top; label(dl, {x1, y}, "اسم الجزيرة", 15, 1, rgb(220, 220, 220)); field(dl, 31, {x0, y + 24 * u}, {x1, y + 64 * u}, islNewName, "مثلاً: باركور السماء", 48); y += 80 * u;
     label(dl, {x1, y}, "وصف قصير (اختياري)", 15, 1, rgb(220, 220, 220)); field(dl, 32, {x0, y + 24 * u}, {x1, y + 64 * u}, islNewDesc, "وش يسوي اللاعب في جزيرتك؟", 200); y += 84 * u;

@@ -295,6 +295,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   trainTick(dt, io);
   villTick(dt, io);
   dgTick(dt, io);
+  grlTick(io);
   sgTravelTick(io);
   if (dead) { deadT += (float)dt; if (driving()) { drivingCar = -1; drivingTrain = -1; } return; }
   // the gun
@@ -884,6 +885,7 @@ void Life::draw(pge::Frame& f) {
   drgDrawEggs(cp);
   sgDraw(cp, SDL_GetTicks() / 1000.0);
   heldDraw(f, cp);
+  grlDraw(f);
   for (const Rocket& r : rockets_) { const glm::vec3 c = relA(r.p), d = glm::normalize(glm::vec3(r.v)); const float yaw = std::atan2(-d.x, -d.z), pit = std::asin(std::clamp(d.y, -1.f, 1.f));
     const glm::mat4 M = glm::translate(glm::mat4(1), c) * glm::rotate(glm::mat4(1), yaw, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), pit, glm::vec3(1, 0, 0));
     cbox(cp, {0, 0, 0}, {.09f, .09f, .5f}, 0x4d5a3c, M); cbox(cp, {0, 0, -.3f}, {.12f, .12f, .14f}, 0x3a3d32, M); cbox(cp, {0, 0, .3f}, {.06f, .06f, .12f}, 0xffb040, M); }
@@ -1145,6 +1147,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "villagers.inc"
 #include "dungeons.inc"
 #include "dragon.inc"
+#include "riyadh.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }

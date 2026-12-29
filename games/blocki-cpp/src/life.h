@@ -24,6 +24,7 @@ namespace pge { struct Frame; class Audio; }
 
 namespace blocki {
 struct WeaponDef;
+struct GrlBox;
 class Play;
 
 struct LifeIO {                 // the player, as main.cpp moves it (Life may change vel, pitch and yaw: knockback, recoil)
@@ -231,6 +232,10 @@ class Life {
   Mob* drgMob(); void drgSpawn(const glm::dvec3& at, bool awake, bool egg); void drgRoar(const glm::dvec3& p, bool soft); glm::dvec3 drgMouth(const Mob& m, int k, glm::dvec3* dir = nullptr) const;
   void drgTick(Mob& m, double dt, LifeIO& io); void eggTick(double dt); bool eggUse(const LifeIO& io); void drgKilled(Mob& m); void drgDraw(CpuPart& cp, const Mob& m); void drgHud(ImDrawList* dl, const ImVec2& S, float K); void drgDrawEggs(CpuPart& cp);
   void sgTravelTick(const LifeIO& io); int sgCells(const DgSite& s, bool fill, double& px, double& py, double& pz);
+  // Grand Real Life: Riyadh's buildings and landmarks (riyadh.inc)
+  struct GrlPart { std::shared_ptr<GpuPart> gp; std::vector<std::pair<glm::dvec3, glm::dvec3>> cols; glm::dvec3 org{0}; int i = 0, j = 0; };
+  std::unordered_map<int64_t, GrlPart> grlP_; GrlPart grlLm_; bool grlLmBuilt_ = false;
+  bool grlOn() const; void grlTick(const LifeIO& io); void grlMake(GrlPart& gp, const std::vector<GrlBox>& boxes); void grlDraw(pge::Frame& f); bool grlHit(double x0, double y0, double z0, double x1, double y1, double z1) const;
   bool smOpen = false;                                         // the gunsmith (K): fit and take off the weapon's parts
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;  // main.cpp: an item's picture
   bool gunWheel(int dy);                                       // the scope's magnification (mouse wheel while aiming)
