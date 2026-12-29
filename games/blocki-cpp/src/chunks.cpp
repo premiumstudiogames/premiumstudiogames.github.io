@@ -1,6 +1,7 @@
 // BLOCK I (C++): chunk streaming. Same jobs as the original's workers: 'gen' (world.cpp), 'mesh' and 'cmesh' (mesher.cpp),
 // with the same inputs (the chunk's cells plus a border from its neighbours), then the engine draws the result.
 #include "chunks.h"
+#include <chrono>
 #include "vkr.h"
 
 #include <algorithm>
@@ -125,7 +126,8 @@ bool Chunks::waterAt(int x, int y, int z) const {
   return c->w[(x - c->x0) + CS * ((z - c->z0) + CS * y)] != 0;
 }
 
-void Chunks::applyGen(Chunk& c, GenChunk&& g) {
+// a chunk's blocks, its loose pieces and its water, made from what the generator gave (on a worker: it touches only this chunk)
+static void prepGen(Chunk& c, GenChunk& g) {
   c.g = std::move(g.g); c.sol = std::move(g.sol); c.gc = std::move(g.gc); c.ctop = std::move(g.ctop); c.cav = std::move(g.cav);
   c.b.assign(1, Block{}); c.lz.clear();
   for (size_t i = 0; i + 8 <= g.rec.size(); i += 8) {
@@ -142,6 +144,10 @@ void Chunks::applyGen(Chunk& c, GenChunk&& g) {
     if (!c.cav.empty() && !v) { const int lx = i % CS, lz = (i / CS) % CS, y = i / (CS * CS); if (c.cav[(size_t)(lx / 5 + CBW * (lz / 5 + CBW * (y / 5)))] == 1) continue; }
     c.w[i] = 1;
   }
+}
+// the prepared chunk comes in (the main thread: its edits come back, its neighbours mesh again)
+void Chunks::applyGen(Chunk& c, Chunk&& p) {
+  c.g = std::move(p.g); c.sol = std::move(p.sol); c.gc = std::move(p.gc); c.ctop = std::move(p.ctop); c.cav = std::move(p.cav); c.b = std::move(p.b); c.lz = std::move(p.lz); c.w = std::move(p.w);
   c.gen = true; c.meshV++; c.cmeshV++; modelsV_++;
   // what the player changed here comes back (the chunk may have been unloaded, or the game saved and opened again)
   { auto it = edits_.find(key(c.cx, c.cz)); if (it != edits_.end()) { replaying_ = true; for (const Edit& e : it->second) { if (e.op == 0) breakAt(e.x, e.y, e.z); else place(e.x, e.y, e.z, e.s, e.m, e.sy, e.r); } replaying_ = false; } }
@@ -250,7 +256,12 @@ void Chunks::requestCmesh(Chunk& c) {
 void Chunks::update(const glm::dvec3& focus, int viewR) {
   focus_ = focus;
   // finished work (a few ms a frame at most, like wkApplyReady)
-  { std::deque<std::function<void()>> d; { std::lock_guard<std::mutex> l(dm_); d.swap(done_); } for (auto& f : d) f(); }
+  // a time budget: moving fast used to finish dozens of chunks in one frame (their data, their meshes going to the GPU) — a
+  // hitch every few steps, worse the faster you went. Now a frame takes what fits in ~4 ms and the rest waits for the next.
+  using clk = std::chrono::steady_clock; const auto t0 = clk::now(); auto ms = [&] { return std::chrono::duration<double, std::milli>(clk::now() - t0).count(); };
+  { std::deque<std::function<void()>> d; { std::lock_guard<std::mutex> l(dm_); d.swap(done_); }
+    size_t i = 0; for (; i < d.size(); i++) { if (i > 0 && ms() > 4.0) break; d[i](); }
+    if (i < d.size()) { std::lock_guard<std::mutex> l(dm_); done_.insert(done_.begin(), std::make_move_iterator(d.begin() + (long)i), std::make_move_iterator(d.end())); } }
   const int pcx = (int)std::floor(focus.x / (CS * C)), pcz = (int)std::floor(focus.z / (CS * C));
   // unload far chunks
   for (auto it = map_.begin(); it != map_.end();) { Chunk& c = *it->second; const int d = std::max(std::abs(c.cx - pcx), std::abs(c.cz - pcz));
@@ -265,8 +276,8 @@ void Chunks::update(const glm::dvec3& focus, int viewR) {
     auto [cx, cz] = p; Chunk* c = get(cx, cz);
     if (!c) {
       auto nc = std::make_unique<Chunk>(); nc->cx = cx; nc->cz = cz; nc->x0 = cx * CS; nc->z0 = cz * CS; map_[key(cx, cz)] = std::move(nc);
-      post([this, cx, cz](World& w) { auto g = std::make_shared<GenChunk>(w.gen(cx, cz)); makeSkin(w, *g); std::lock_guard<std::mutex> l(dm_);
-        done_.push_back([this, g, cx, cz] { pending_--; if (Chunk* c = get(cx, cz)) applyGen(*c, std::move(*g)); }); });
+      post([this, cx, cz](World& w) { GenChunk g = w.gen(cx, cz); makeSkin(w, g); auto p = std::make_shared<Chunk>(); p->cx = cx; p->cz = cz; p->x0 = cx * CS; p->z0 = cz * CS; prepGen(*p, g);
+        std::lock_guard<std::mutex> l(dm_); done_.push_back([this, p, cx, cz] { pending_--; if (Chunk* c = get(cx, cz)) applyGen(*c, std::move(*p)); }); });
       asked++; continue;
     }
   }
@@ -276,6 +287,7 @@ void Chunks::update(const glm::dvec3& focus, int viewR) {
     Chunk* c = get(cx, cz); if (!c || !c->gen) continue;
     bool all = true; for (int dz = -1; dz <= 1 && all; dz++) for (int dx = -1; dx <= 1; dx++) { Chunk* n = get(cx + dx, cz + dz); if (!n || !n->gen) { all = false; break; } }
     if (!all) continue;
+    if (ms() > 7.0 && d2 > 2) break;   // getting meshes ready costs main-thread time too: the nearest first, the rest next frame
     if (!c->meshBusy && c->meshAsked != c->meshV && pending_ < (int)th_.size() * 4) requestMesh(*c);
     if (!c->cmeshBusy && c->cmeshAsked != c->cmeshV && pending_ < (int)th_.size() * 4) requestCmesh(*c);
   }
@@ -341,7 +353,14 @@ bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
   for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k != 1) return false; }
   // grass and flowers in the way give way
   for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k == 1) { const bool rp = replaying_; replaying_ = true; breakAt(xx, yy, zz); replaying_ = rp; } }
-  int lid = (int)c->b.size(); if (lid > 65535) { lid = 0; for (int i = 1; i < 65536; i++) if (!c->b[i].m) { lid = i; break; } if (!lid) return false; }   // the band's grid holds 16-bit ids: reuse a freed one
+  int lid = (int)c->b.size(); if (lid > 65535) { lid = 0; for (int i = 1; i < 65536; i++) if (!c->b[i].m) { lid = i; break; }
+    // the band's grid holds 16-bit ids. A chunk with many loose pieces (mountains' and caves' skin, the sea floor) had used all
+    // of them: nothing could be built there until something was broken (one break, one block). A loose piece doesn't need a
+    // low id: one moves up past 65535 and its id is free for the new block.
+    for (int i = 65535; i >= 1 && !lid; i--) { const Block o = c->b[i]; if (!o.m) continue;
+      const bool band = o.y >= 0 && o.y < HC && o.x >= c->x0 && o.z >= c->z0 && o.x < c->x0 + CS && o.z < c->z0 + CS && c->g[(o.x - c->x0) + CS * ((o.z - c->z0) + CS * o.y)] == (uint16_t)i;
+      if (band) continue; c->lzFill(o, 0); c->b.push_back(o); c->lzFill(o, (uint32_t)(c->b.size() - 1)); c->b[i] = Block{}; lid = i; }
+    if (!lid) return false; }
   const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0;
   if (lid == (int)c->b.size()) c->b.push_back(Block{x, y, z, s, sy, m, k, r, true}); else c->b[lid] = Block{x, y, z, s, sy, m, k, r, true};
   const uint8_t sv = (k == 0 && m != 6 && m != 27 && !MATS[m].tr) ? 1 : 0;

@@ -184,10 +184,12 @@ void FarLand::mesh(const MeshJob& j, MeshOut& o) {
 }
 
 void FarLand::update(const glm::dvec3& focus, int detailR, int viewR, const Chunks& near) {
-  { std::deque<MeshOut> d; { std::lock_guard<std::mutex> l(doneM_); d.swap(done_); }
-    for (auto& o : d) { auto it = regions_.find({o.rx, o.rz}); if (it == regions_.end()) continue; Region& r = it->second; r.busy = false; r.built = o.sig;
+  { std::deque<MeshOut> d; { std::lock_guard<std::mutex> l(doneM_); d.swap(done_); }   // the far view's meshes go to the GPU a few ms a frame (moving fast made many at once: hitches)
+    const auto t0 = std::chrono::steady_clock::now(); size_t n = 0;
+    for (; n < d.size(); n++) { if (n > 0 && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() > 3.0) break; auto& o = d[n]; auto it = regions_.find({o.rx, o.rz}); if (it == regions_.end()) continue; Region& r = it->second; r.busy = false; r.built = o.sig;
       const glm::dvec3 at(o.rx * (double)REG, 0, o.rz * (double)REG);   // the region's vertices are local to its corner
-      if (o.land->i.empty()) r.land.free(); else uploadPart(r.land, *o.land, false, at); if (o.sea->i.empty()) r.sea.free(); else uploadPart(r.sea, *o.sea, false, at); } }
+      if (o.land->i.empty()) r.land.free(); else uploadPart(r.land, *o.land, false, at); if (o.sea->i.empty()) r.sea.free(); else uploadPart(r.sea, *o.sea, false, at); }
+    if (n < d.size()) { std::lock_guard<std::mutex> l(doneM_); done_.insert(done_.begin(), std::make_move_iterator(d.begin() + (long)n), std::make_move_iterator(d.end())); } }
   const int pcx = (int)std::floor(focus.x / 16.0), pcz = (int)std::floor(focus.z / 16.0);
   // the chunks to make: out to the view's end, nearest first (those drawn as blocks near you are left out)
   if (pcx != lastPcx_ || pcz != lastPcz_ || viewR != lastViewR_) {

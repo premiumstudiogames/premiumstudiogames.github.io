@@ -162,6 +162,7 @@ bool saveGame(const WorldCfg& cfg, Play& play) {
   return true;
 }
 // playing together: the network, this player's id (a client), and whether the world here came from a host
+double g_updMs = 0, g_farMs = 0;   // tests (BLOCKI_PROF): the slowest world / far view update in the last 120 frames
 Net g_net; int g_netMe = 0; bool g_netWorld = false;
 // what a joining player gets: the world's settings, where the host is, the time, and every change made to it (not the host's things)
 std::string netWorldText(const WorldCfg& cfg, Play& play) {
@@ -653,6 +654,10 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "isl")) { char o2[16] = {0}, id2[64] = {0}; std::sscanf(arg.c_str(), "%15s %63s", o2, id2); if (!std::strcmp(o2, "new")) { menu.islNewName = "جزيرة الاختبار"; menu.islNewDesc = "وصف"; } std::string idS = id2; if (idS == "first" && !menu.islMine.empty()) idS = menu.islMine[0].id; hooks.isl(o2, idS); logf("isl %s %s: %s · mine %d net %d", o2, idS.c_str(), menu.islStatus.c_str(), (int)menu.islMine.size(), (int)menu.islNet.size()); continue; }
         if (!std::strcmp(op, "netjoin")) { menu.netName = "Joiner"; hooks.netJoin(arg); continue; }
         if (!play) continue;
+        if (!std::strcmp(op, "placetest")) {   // tests: build 40 blocks in a row here (the 16-bit id limit used to stop it)
+          int ok = 0, big = 0; for (int i = 0; i < 40; i++) { const int x = (int)std::floor(P.x / C) + i * 5 - 100, z = (int)std::floor(P.z / C); const int t = gameW->topSolid(x - ((x % 5) + 5) % 5, z - ((z % 5) + 5) % 5);
+            if (const Chunk* c = gameW->chunkAt(x, z)) big = std::max(big, (int)c->b.size()); if (t >= 0 && t + 5 <= HC && gameW->place(x - ((x % 5) + 5) % 5, t, z - ((z % 5) + 5) % 5, 5, 7)) ok++; else logf("placetest miss: t %d at %d %d", t, x, z); }
+          logf("placetest: %d/40 placed · biggest chunk list %d", ok, big); continue; }
         if (!std::strcmp(op, "nethost")) { hooks.netHost(); continue; }
         if (!std::strcmp(op, "netsay")) { chatSend(arg); continue; }
         if (!std::strcmp(op, "look")) { std::sscanf(arg.c_str(), "%lf %lf", &P.yaw, &P.pitch); continue; }
@@ -727,7 +732,7 @@ int main(int argc, char** argv) {
           if (FILE* f = std::fopen("/proc/self/statm", "r")) { long a2 = 0; if (std::fscanf(f, "%ld %ld", &a2, &rss) != 2) rss = 0; std::fclose(f); rss = rss * 4 / 1024; }
 #endif
           size_t ne = 0; if (gameW) for (auto& [k, v] : gameW->edits()) ne += v.size();
-          logf("prof: avg %.1f ms worst %.1f ms · rss %ld MB · chunks %d · edits %zu · mobs %d", acc / n * 1000, worst * 1000, rss, gameW ? (int)gameW->loadedCount() : 0, ne, g_life ? (int)g_life->mobs.size() : 0); acc = worst = 0; n = 0; } } }
+          logf("prof: upd %.1f far %.1f · avg %.1f ms worst %.1f ms · rss %ld MB · chunks %d · edits %zu · mobs %d", g_updMs, g_farMs, acc / n * 1000, worst * 1000, rss, gameW ? (int)gameW->loadedCount() : 0, ne, g_life ? (int)g_life->mobs.size() : 0); acc = worst = 0; n = 0; g_updMs = g_farMs = 0; } } }
     { int a, b; if (g_vulkan) SDL_Vulkan_GetDrawableSize(AW.win, &a, &b); else SDL_GL_GetDrawableSize(AW.win, &a, &b); dw0 = a; dh0 = b; }
     if (!drive.empty()) dt = 1.0 / 60; dt = std::min(dt, 0.05); menuT += (float)dt;
     Chunks* CW = gameW ? gameW.get() : menuW.get();
@@ -743,7 +748,7 @@ int main(int argc, char** argv) {
       if (gys < -1e8 || std::fabs(gy - gys) > 60) gys = gy; gys += (gy - gys) * std::min(1.0, dt * 4); g_map->camera3D(gys, ex, ey, ez, tx, ty, tz); m3eye = {ex, ey, ez}; m3tgt = {tx, ty, tz}; g_map->setReady3D(gameW->ready(m3tgt)); }
     const glm::dvec3 focusW = map3d ? m3tgt : (g_life && g_life->cityOn) ? glm::dvec3(g_life->camTX, P.y, g_life->camTZ) : glm::dvec3(P.x, P.y, P.z);   // مدينتي: the ground loads where the camera looks
     if (gameW) {
-      gameW->update(focusW, detailR);
+      { const Uint64 u0 = SDL_GetPerformanceCounter(); gameW->update(focusW, detailR); g_updMs = std::max(g_updMs, (SDL_GetPerformanceCounter() - u0) * 1000.0 / SDL_GetPerformanceFrequency()); }
       if (!spawned) { if (havePos) { if (gameW->ready(glm::dvec3(P.x, 0, P.z))) { int g = 0; while (pHits(P.x, P.y, P.z) && g++ < 80) P.y += C; P.smoothY = P.y; spawned = true; } }
         else { const double sx = cfg.hasRs ? cfg.rsx : cfg.spx + 0.1, sz = cfg.hasRs ? cfg.rsz : cfg.spz + 1.1; P.x = sx; P.z = sz; if (gameW->ready(glm::dvec3(sx, 0, sz))) { placeSpawn(cfg); spawned = true; } }
         if (spawned) { logf("in the world at %.1f %.1f %.1f", P.x, P.y, P.z); state = ST_GAME; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); if (!savePath.empty()) saveGame(cfg, *play); } }
@@ -787,7 +792,7 @@ int main(int argc, char** argv) {
           if (g_life->respawnAsked) { placeSpawn(cfg); g_life->respawned(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
       }
     } else if (menuW) menuW->update(glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR);
-    if (farW && CW) farW->update(gameW ? focusW : glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR, set.viewR, *CW);
+    if (farW && CW) { const Uint64 u0 = SDL_GetPerformanceCounter(); farW->update(gameW ? focusW : glm::dvec3(menuCfg.spx, 30.0, menuCfg.spz), detailR, set.viewR, *CW); g_farMs = std::max(g_farMs, (SDL_GetPerformanceCounter() - u0) * 1000.0 / SDL_GetPerformanceFrequency()); }
     // the frame
     int dw, dh; SDL_GL_GetDrawableSize(AW.win, &dw, &dh);
     pge::Frame F; pge::Camera Cm; glm::vec3 eye, fwd; glm::dvec3 eyeW;   // eyeW: the eye in world metres (double); eye: relative to the render anchor

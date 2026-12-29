@@ -97,7 +97,7 @@ class Chunks {
   void post(std::function<void(World&)> job);
   void requestMesh(Chunk& c);
   void requestCmesh(Chunk& c);
-  void applyGen(Chunk& c, GenChunk&& g);
+  void applyGen(Chunk& c, Chunk&& prepared);
   void buildWater(Chunk& c, CpuPart& out) const;
   std::unordered_map<int64_t, std::vector<Edit>> edits_; bool replaying_ = false, netRx_ = false; int editsV_ = 0, modelsV_ = 0;
   void logEdit(const Chunk& c, const Edit& e);
