@@ -64,7 +64,7 @@ struct Mob {
   int mag = 0;                  // armed humans: bullets left
   bool boss = false;            // الذيب: the story's warlord
   int zl = 1; float zdm = 1, zsp = 1, zinf = 5;   // a zombie's level (1-5: stronger, faster, its bite infects more) · turned: your old character
-  int turned = -1;
+  int turned = -1; int litT = 0; bool lit = false;
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
 };
 
@@ -166,6 +166,12 @@ class Life {
   int lvl = 1, lvPts = 0; float lvXpNow = 0; int lvUpg[7] = {0, 0, 0, 0, 0, 0, 0};   // dmg · food · spd · hp · sta · mine · end (the turn comes later)
   // the infection (the original's 00.01.11): a bite infects, it climbs 1% a minute through five stages to the turn; the injector cures it
   float inf = 0, infE = 0, infFlash = 0, hpBoostT = 0, hpBoostM = 100, turnT = 0; bool hasAlt = false; CharLook alt; struct Turned { glm::dvec3 p; CharLook look; int lv; }; std::vector<Turned> turned_;
+  // zombie nests (the original's): a heart (قلب عش الزومبي) grows a ring of flesh round it, gains a level each in-game day (to 5),
+  // and while you're near zombies come up out of it (6 at most); breaking the heart brings the nest down. Survival worlds
+  // grow one now and then, far from you. Zombies keep out of bright light (torches, lamps, glowstone).
+  struct Nest { glm::ivec3 h; int born = 0; std::vector<glm::ivec3> q; bool grown = false, dead = false; float t = 4, beat = 0; std::vector<int> alive; };
+  std::vector<Nest> nests_; double nestScanT_ = 0, nestNewT_ = 0; std::string nestSaid_;
+  void nestTick(double dt, const LifeIO& io); int nestLv(const Nest& n) const; bool nearLight(const glm::dvec3& p, double r);
   float hpMax() const { return hpBoostT > 0 ? hpBoostM : 100.f; } void infBite(float add); bool useInjector(); void infTurn();
   bool lvOpen = false;                                         // the level and first-aid screen (L)
   void lvXp(float n); float lvMul(int k) const;

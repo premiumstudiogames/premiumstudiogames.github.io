@@ -304,6 +304,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   // the creatures: they come by themselves around the player (animals on grass; at night, or always in survival's dark, the hostile ones)
   spawnT_ -= dt;
   cityTick(dt);
+  nestTick(dt, io);
   { static double tt = 0; tt += dt; if (tt > 2) { tt = 0;   // your old characters walk the world: they come back when you're near
       for (int i = 0; i < (int)turned_.size(); i++) { bool here = false; for (auto& m : mobs) if (m.turned == i) { turned_[i].p = m.p; here = true; }
         if (!here && glm::length(turned_[i].p - io.pos) < 48 && W.chunkAt((int)std::floor(turned_[i].p.x / C), (int)std::floor(turned_[i].p.z / C))) { spawn(MK_WALKER, turned_[i].p); Mob& z = mobs.back(); z.turned = i; z.zl = turned_[i].lv; z.hp = z.maxHp = MD[MK_WALKER].hp * (1 + .45f * (z.zl - 1)); } } } }
@@ -391,7 +392,7 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
           tracers_.push_back({mz, end, .07f}); sound(m.kind == MK_MERC ? "gun_r" : "gun_R", &mz, .9f, .95f + (float)R(rng_) * .1f);
           if (hitMe) hurt(D.dmg, m.kind == MK_MERC ? "رصاص مرتزق" : "رشاش المدرّع"); } }
     } else {
-      walk = true; spd = D.run * m.zsp;
+      walk = true; spd = D.run * m.zsp; if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER) { if (--m.litT <= 0) { m.litT = 20; m.lit = nearLight(m.p, 7); } if (m.lit) spd *= .65; }
       if (m.kind == MK_BOOMER && dist < D.reach && std::fabs(dy) < 2) { if (m.fuse <= 0) sound("fuse", &m.p, .8f); m.fuse += (float)dt; walk = false; if (m.fuse > 1.2f) { m.hp = 0; explode(m.p + glm::dvec3(0, .8, 0), 4, false); return; } }
       else if (dist < D.reach && std::fabs(dy) < 1.6 && m.atk <= 0) { m.atk = 1.1f; hurt(D.dmg * m.zdm, MD[m.kind].n); if (m.kind >= MK_WALKER && m.kind <= MK_BOOMER && !dead) infBite(m.zinf); sound("hitmob", &me, .7f, .8f); }
       if (m.sayT <= 0) { m.sayT = (float)(3 + R(rng_) * 6); sound("groan", &m.p, .8f, .85f + (float)R(rng_) * .3f); } }
@@ -399,7 +400,8 @@ void Life::mobTick(Mob& m, double dt, const LifeIO& io, bool survival) {
   else {
     if (m.st == 3) m.st = 0;
     if (m.t <= 0) { m.t = (float)(2 + R(rng_) * 5); if (R(rng_) < .6) { m.st = 1; m.tx = m.p.x + (R(rng_) - .5) * 12; m.tz = m.p.z + (R(rng_) - .5) * 12; } else m.st = 0; }
-    if (m.st == 1) { const double ex = m.tx - m.p.x, ez = m.tz - m.p.z; if (std::hypot(ex, ez) < .4) m.st = 0; else { want = std::atan2(-ex, -ez); walk = true; } }
+    if (m.st == 1) { const double ex = m.tx - m.p.x, ez = m.tz - m.p.z; if (std::hypot(ex, ez) < .4) m.st = 0; else { want = std::atan2(-ex, -ez); walk = true;
+        if (D.hostile && m.kind >= MK_WALKER && m.kind <= MK_BOOMER && m.t > .5f && R(rng_) < .05 && nearLight(m.p + glm::dvec3(-std::sin(want) * .9, 0, -std::cos(want) * .9), 6.5) && !nearLight(m.p, 6.5)) { m.tx = m.p.x - ex; m.tz = m.p.z - ez; m.t = 1.5f; } } }   // a zombie turns away from bright light
     if (!D.hostile && m.sayT <= 0 && dist < 22) { m.sayT = (float)(6 + R(rng_) * 14); sound(m.kind == MK_SHEEP ? "baa" : m.kind == MK_COW ? "moo" : "cluck", &m.p, .9f, .9f + (float)R(rng_) * .2f); }
   }
   // turn toward where it goes, walk, fall, step up, jump when blocked
@@ -925,6 +927,10 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   if (turnT > 0) { const float a = std::min(1.f, turnT > 2.5f ? (4 - turnT) / 1.5f : turnT / 2.5f); dl->AddRectFilled({0, 0}, S, IM_COL32(60, 0, 0, (int)(240 * a)));
     ImFont* df = displayFont(); const std::string t1 = pge::visualText("تحوّلت إلى زومبي"); const ImVec2 ts = df->CalcTextSizeA(48 * K, FLT_MAX, 0, t1.c_str()); dl->AddText(df, 48 * K, {S.x / 2 - ts.x / 2, S.y * .4f}, IM_COL32(255, 255, 255, (int)(255 * a)), t1.c_str());
     const std::string t2 = pge::visualText("شخصيتك السابقة صارت زومبي في العالم · أغراضك طاحت جنبها"); const ImVec2 t2s = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, t2.c_str()); dl->AddText(bf, 16 * K, {S.x / 2 - t2s.x / 2, S.y * .4f + 64 * K}, IM_COL32(230, 230, 230, (int)(255 * a)), t2.c_str()); }
+  { const glm::dvec3 me = io_.pos; float k = 0; int lv = 0; for (auto& n : nests_) { if (n.dead) continue; const int L = nestLv(n); const double R = (10 + 2 * (L - 1)) * 16.0, d = std::hypot((n.h.x + 2.5) * C - me.x, (n.h.z + 2.5) * C - me.z);
+      if (d < R) { const float kk = (float)(1 - d / R) * (.35f + .13f * L); if (kk > k) { k = kk; lv = L; } } }
+    if (k > .01f) { const ImU32 c0 = IM_COL32(90, 10, 10, (int)(255 * std::min(.6f, k))), c1 = IM_COL32(90, 10, 10, 0); dl->AddRectFilledMultiColor({0, S.y * .5f}, S, c1, c1, c0, c0); }   // a nest's danger: a red haze
+    (void)lv; }
   storyHud(dl, S, K, proj);
   if (lvOpen) drawLevel(dl, S, K);
   cityHud(dl, S, K, proj);
@@ -991,6 +997,7 @@ void Life::saveTo(std::string& out) const {
   if (zr) out += "life zr\n";   // an island world: each visit starts from round 1
   { std::snprintf(b, sizeof b, "life lv %d %d %.1f %d %d %d %d %d %d %d %.2f %.1f %d\n", lvl, lvPts, lvXpNow, lvUpg[0], lvUpg[1], lvUpg[2], lvUpg[3], lvUpg[4], lvUpg[5], bleed ? 1 : 0, bleedT, oh, lvUpg[6]); out += b; }
   { std::snprintf(b, sizeof b, "life inf %.3f %.2f %.1f %.1f\n", inf, infE, hpBoostT, hpBoostM); out += b; }
+  for (auto& n : nests_) if (!n.dead) { std::snprintf(b, sizeof b, "life nest %d %d %d %d %d\n", n.h.x, n.h.y, n.h.z, n.born, n.grown ? 1 : 0); out += b; }
   if (hasAlt) { std::snprintf(b, sizeof b, "life alt %06x %06x %06x %06x %06x %06x\n", alt.skin, alt.hair, alt.shirt, alt.pants, alt.shoes, alt.eyes); out += b; }
   for (auto& t : turned_) { std::snprintf(b, sizeof b, "life turned %.2f %.2f %.2f %d %06x %06x %06x %06x %06x\n", t.p.x, t.p.y, t.p.z, t.lv, t.look.skin, t.look.hair, t.look.shirt, t.look.pants, t.look.shoes); out += b; }
   if (cityOn && !cityT.empty()) { std::snprintf(b, sizeof b, "life city %.2f %.2f %d %d %.2f %.2f %.3f %.3f %.2f\n", cityOX, cityOZ, cityGC, cityN, cityMoney, cityDay, camTXW, camTZW, camDistW); out += b;
@@ -1013,6 +1020,7 @@ bool Life::loadLine(const std::string& line) {
   else if (w == "stp") { l >> stPending; }
   else if (w == "lv") { int bl = 0; l >> lvl >> lvPts >> lvXpNow; for (int i = 0; i < 6; i++) l >> lvUpg[i]; l >> bl >> bleedT >> oh; if (!(l >> lvUpg[6])) lvUpg[6] = 0; bleed = bl != 0; lvl = std::max(1, lvl); for (int& u : lvUpg) u = std::clamp(u, 0, 10); }
   else if (w == "inf") { l >> inf >> infE >> hpBoostT >> hpBoostM; }
+  else if (w == "nest") { Nest n; int g = 0; l >> n.h.x >> n.h.y >> n.h.z >> n.born >> g; n.grown = g != 0; nests_.push_back(n); }
   else if (w == "alt") { l >> std::hex >> alt.skin >> alt.hair >> alt.shirt >> alt.pants >> alt.shoes >> alt.eyes; hasAlt = true; }
   else if (w == "turned") { Turned t; l >> t.p.x >> t.p.y >> t.p.z >> t.lv >> std::hex >> t.look.skin >> t.look.hair >> t.look.shirt >> t.look.pants >> t.look.shoes; turned_.push_back(t); }
   else if (w == "city") { int n = 96; l >> cityOX >> cityOZ >> cityGC >> n >> cityMoney >> cityDay >> camTXW >> camTZW >> camDistW; cityN = std::clamp(n, 8, 256); cityT.assign((size_t)cityN * cityN, CityTile()); camTX = camTXW; camTZ = camTZW; camDist = camDistW; }
@@ -1145,4 +1153,54 @@ void Life::infTurn() {
   alt = old; alt.skin = SK[R6(rng_)]; alt.hair = HR[R6(rng_)]; alt.shirt = SH[R6(rng_)]; alt.pants = PA[R6(rng_)]; alt.eyes = 0x2a5a8a; hasAlt = true;
   inf = 0; infE = 0; hpBoostT = 0; hpBoostM = 100; bleed = false; oh = 0; hp = 100; food = water = 100; respawnAsked = true; stat("turns");
   sound("thunder", nullptr, .8f, .5f); }
+}  // namespace blocki
+namespace blocki {
+int Life::nestLv(const Nest& n) const { return std::clamp(1 + std::max(0, day - n.born), 1, 5); }
+bool Life::nearLight(const glm::dvec3& p, double r) {
+  for (auto& l : lit_) if (glm::length(l.p - p) < r) return true;
+  const int R = (int)r; for (int dz = -R; dz <= R; dz++) for (int dx = -R; dx <= R; dx++) { if (dx * dx + dz * dz > R * R) continue; for (int dy = -2; dy <= 3; dy++) {
+        const Block* b = W.blockAt((int)std::floor((p.x + dx) / C), (int)std::floor((p.y + dy) / C), (int)std::floor((p.z + dz) / C)); if (b && (b->m == 120 || b->m == 140 || b->m == 332 || b->m == 344 || b->m == 361 || b->m == 666)) return true; } }
+  return false; }
+void Life::nestTick(double dt, const LifeIO& io) {
+  const bool sv = P.mode == Mode::Survival; std::uniform_real_distribution<double> R(0, 1);
+  // the hearts near you (placed by a player in creative, or grown by the world)
+  nestScanT_ -= dt; if (nestScanT_ <= 0) { nestScanT_ = .15; static int rot = 0; rot = (rot + 1) % 25; const int px = (int)std::floor(io.pos.x / C), pz = (int)std::floor(io.pos.z / C);   // one chunk of the 5 × 5 round you each time (a chunk's list is long)
+    { const int cx = rot % 5 - 2, cz = rot / 5 - 2; const Chunk* ch = W.chunkAt(px + cx * CS, pz + cz * CS); if (ch && ch->gen)
+        for (size_t i = 1; i < ch->b.size() && i < 65536; i++) { const Block& b = ch->b[i]; if (b.m != 711) continue; bool known = false; for (auto& n : nests_) if (n.h == glm::ivec3(b.x, b.y, b.z)) known = true;
+          if (!known) { Nest n; n.h = {b.x, b.y, b.z}; n.born = day; nests_.push_back(n); } } } }
+  // a survival world grows a nest now and then: one an in-game day at most, 60–120 m from you, on open ground
+  if (sv && !zr && !cityOn && !(stOn && stCh % 5 < 2)) { nestNewT_ -= dt; if (nestNewT_ <= 0) { nestNewT_ = 300 + R(rng_) * 300; int live = 0; for (auto& n : nests_) if (!n.dead) live++;
+      if (live < 4 && R(rng_) < .5) { const double a = R(rng_) * 6.283, r = 60 + R(rng_) * 60; const double x = io.pos.x + std::cos(a) * r, z = io.pos.z + std::sin(a) * r; const int gx = (int)std::floor(x / C / 5) * 5, gz = (int)std::floor(z / C / 5) * 5;
+        if (W.chunkAt(gx, gz)) { const int t = W.topSolid(gx, gz); int py = -1; if (t > 0 && t + 12 <= HC && !W.waterAt(gx, t, gz)) for (int y = t; y < t + 8 && py < 0; y++) if (W.place(gx, y, gz, 5, 711)) py = y; if (py >= 0) { Nest n; n.h = {gx, py, gz}; n.born = day; nests_.push_back(n); } } } } }
+  for (size_t ni = 0; ni < nests_.size();) { Nest& n = nests_[ni]; const glm::dvec3 c((n.h.x + 2.5) * C, (n.h.y + 5) * C, (n.h.z + 2.5) * C); const double d = std::hypot(c.x - io.pos.x, c.z - io.pos.z);
+    const Block* hb = W.chunkAt(n.h.x, n.h.z) ? W.blockAt(n.h.x + 2, n.h.y + 2, n.h.z + 2) : nullptr;
+    if (W.chunkAt(n.h.x, n.h.z) && (!hb || hb->m != 711)) {   // the heart is gone: the nest falls apart
+      if (!n.dead) { n.dead = true; n.q.clear(); for (int x = n.h.x - 70; x <= n.h.x + 75; x += 2) for (int z = n.h.z - 70; z <= n.h.z + 75; z += 2) for (int y = n.h.y - 25; y <= n.h.y + 40; y += 2) { const Block* b = W.blockAt(x, y, z); if (b && b->m == 710) n.q.push_back({b->x, b->y, b->z}); }
+        if (d < 40) { P.say("دمّرت عش الزومبي"); lvXp(25); stat("nests"); } }
+      for (int i = 0; i < 12 && !n.q.empty(); i++) { const glm::ivec3 a = n.q.back(); n.q.pop_back(); W.breakAt(a.x, a.y, a.z); }
+      if (n.q.empty()) { nests_.erase(nests_.begin() + ni); continue; } ni++; continue; }
+    if (!hb) { ni++; continue; }
+    // growing: a ring of flesh round the heart, 40 cm pieces, a few a frame (the original's nestPlan)
+    if (!n.grown && n.q.empty() && d < 60) { std::mt19937 r((unsigned)(n.h.x * 73856093 ^ n.h.y * 19349663 ^ n.h.z * 83492791)); std::uniform_real_distribution<double> U(0, 1);
+      const double cx = n.h.x + 2.5, cz = n.h.z + 2.5, Rr = 7 + 5 * .6 + U(r) * 2; const double ph[3] = {U(r) * 6, U(r) * 6, U(r) * 6}, gaps[2] = {U(r) * 6.28, U(r) * 6.28 + 2.4};
+      for (int x = (int)std::floor((cx - Rr - 6) / 2) * 2; x <= cx + Rr + 6; x += 2) for (int z = (int)std::floor((cz - Rr - 6) / 2) * 2; z <= cz + Rr + 6; z += 2) {
+        const double dx = x + 1 - cx, dz = z + 1 - cz, dd = std::hypot(dx, dz), a = std::atan2(dz, dx); if (std::max(std::fabs(dx), std::fabs(dz)) < 2.5 + 1.2) continue;
+        const double rr = Rr + std::sin(a * 3 + ph[0]) * 1.2 + std::sin(a * 5 + ph[1]) * .7; bool gap = false; for (double g : gaps) if (std::fabs(std::fmod(a - g + 9.42, 6.283) - 3.14) < .32) gap = true;
+        int g = -1; for (int y = n.h.y + 5; y >= n.h.y - 6; y--) if (W.blockAt(x, y - 1, z) && W.blockAt(x + 1, y - 1, z + 1)) { g = y; break; } if (g < 0) continue;
+        int h = 0; if (std::fabs(dd - rr) < 1.9) h = gap ? 1 : std::max(2, (int)std::round((5 + std::sin(a * 4 + ph[2]) * 2.5 + U(r) * 1.5) / 2)); else if (dd < rr - 1.9) h = 1; else if (dd >= rr + 1.9 && dd < rr + 6 && std::fabs(std::sin(a * 7 + ph[0])) > .9) h = 1;
+        for (int k = 0; k < h; k++) n.q.push_back({x, g + k * 2, z}); }
+      std::sort(n.q.begin(), n.q.end(), [&](const glm::ivec3& p, const glm::ivec3& q) { return std::hypot(p.x - cx, p.z - cz) > std::hypot(q.x - cx, q.z - cz); });   // the far ones last out of the back
+      if (n.q.empty()) n.grown = true; else if (d < 30) P.say("عش زومبي قريب منك…"); }
+    for (int i = 0; i < 8 && !n.q.empty(); i++) { const glm::ivec3 a = n.q.back(); n.q.pop_back(); if (a.y >= 0 && a.y + 2 <= HC) W.place(a.x, a.y, a.z, 2, 710); if (n.q.empty()) n.grown = true; }
+    // its beat, close by
+    if (d < 28) { n.beat -= (float)dt; if (n.beat <= 0) { n.beat = 1.5f; sound("land", &c, (float)(.6 * (1 - d / 28)), .4f); } }
+    // the zombies it sends (more with its level), and the level you're told when you come close
+    n.alive.erase(std::remove_if(n.alive.begin(), n.alive.end(), [&](int idx) { (void)idx; return false; }), n.alive.end());
+    int mine = 0; for (auto& m : mobs) if (m.hp > 0 && m.kind >= MK_WALKER && m.kind <= MK_BOOMER && glm::length(m.p - c) < 30) mine++;
+    if (sv && d < 46 && n.grown) { n.t -= (float)dt; if (n.t <= 0 && mine < 6) { n.t = (float)(6 + R(rng_) * 6) / (1 + .2f * (nestLv(n) - 1)); static const int K5[5] = {MK_WALKER, MK_WALKER, MK_RUNNER, MK_CRAWLER, MK_BRUTE};
+        spawn(K5[(int)(R(rng_) * std::min(5, 1 + nestLv(n)))], c + glm::dvec3((R(rng_) - .5) * .4, 0, (R(rng_) - .5) * .4)); Mob& z = mobs.back(); const int L = std::clamp(z.zl + (nestLv(n) - 1) / 2, 1, 5);
+        z.zl = L; z.hp = z.maxHp = MD[z.kind].hp * (1 + .45f * (L - 1)) * (1 + .1f * (nestLv(n) - 1)); z.zdm = 1 + .25f * (L - 1); z.zsp = 1 + .06f * (L - 1); z.zinf = 5 + 2.5f * (L - 1); z.st = 3; } }
+    if (d < 45) { const std::string key = std::to_string(n.h.x) + "," + std::to_string(n.h.z) + "," + std::to_string(nestLv(n)); if (nestSaid_ != key) { nestSaid_ = key; P.say("عش زومبي قريب · المستوى " + std::to_string(nestLv(n)) + (nestLv(n) < 5 ? " · يكبر كل يوم" : " · أقصى مستوى")); } }
+    ni++; }
+}
 }  // namespace blocki
