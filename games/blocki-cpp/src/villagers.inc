@@ -126,7 +126,7 @@ bool Life::villAI(Mob& v, double dt, const LifeIO& io, double& want, bool& walk,
 void Life::vHurt(Mob& v) { vFriend(v, -30); v.follow = false; if (vOpenNum_ == v.num) vClose(); vSay(v, vpick(VL_HURT, rng_), 2); }
 void Life::villTick(double dt, const LifeIO& io) {
   vChatT_ = std::max(0.f, vChatT_ - (float)dt);
-  cubeT_ += dt; if (cubeT_ >= 120) { cubeT_ = 0; addCubes(1); }   // a cube every two minutes of play
+  cubeT_ += dt; if (cubeT_ >= 120) { cubeT_ = 0; shopEarn(1); }   // a cube every two minutes of play (two with the doubler)
   for (auto& m : mobs) if (m.kind == MK_VILL) { if (m.hp < m.lastHp - .01f && m.hp > 0) vHurt(m); m.lastHp = m.hp; }
   for (auto& s : vSubs_) s.t -= (float)dt; vSubs_.erase(std::remove_if(vSubs_.begin(), vSubs_.end(), [](const VSub& s) { return s.t <= 0; }), vSubs_.end());
   if (vPendT_ > 0) { vPendT_ -= (float)dt; if (vPendT_ <= 0) { if (Mob* v = vFind(vOpenNum_)) { const std::string r = vReply(*v, vPend_); if (!r.empty()) vSay(*v, r); } } }

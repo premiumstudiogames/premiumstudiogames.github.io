@@ -96,14 +96,22 @@ namespace { CharLook g_look; std::string g_lookFile; }
 CharLook& charLook() { return g_look; }
 void charLoad(const std::string& f) { g_lookFile = f; if (FILE* fp = std::fopen(f.c_str(), "rb")) { unsigned a[6]; if (std::fscanf(fp, "%x %x %x %x %x %x", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6) g_look = {a[0], a[1], a[2], a[3], a[4], a[5]}; std::fclose(fp); } }
 void charSave() { if (g_lookFile.empty()) return; if (FILE* fp = std::fopen(g_lookFile.c_str(), "wb")) { std::fprintf(fp, "%06x %06x %06x %06x %06x %06x\n", g_look.skin, g_look.hair, g_look.shirt, g_look.pants, g_look.shoes, g_look.eyes); std::fclose(fp); } }
-void drawCharPreview(ImDrawList* dl, float cx, float top, float h) {   // front view, in proportion to the 1.8 m body
+void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit) {   // front view, in proportion to the 1.8 m body (outfit -1: the one you wear)
   const float k = h / 1.8f; auto col = [](uint32_t c) { return IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255); };
   auto R = [&](float x0, float y0, float x1, float y1, uint32_t c) { dl->AddRectFilled({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, col(c)); dl->AddRect({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, IM_COL32(0, 0, 0, 90)); };
-  const CharLook& L = g_look;
+  auto F = [&](float x0, float y0, float x1, float y1, uint32_t c) { dl->AddRectFilled({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, col(c)); };
+  if (outfit < 0) outfit = outfitWorn(); const Outfit* O = outfit > 0 && outfit < 7 ? &OUTFITS[outfit] : nullptr;
+  CharLook L = g_look; if (O) { L.shirt = O->c[0]; L.pants = O->c[1]; L.shoes = 0x1b1b1b; }
   R(-.25f, .0f, -.02f, .08f, L.shoes); R(.02f, .0f, .25f, .08f, L.shoes); R(-.24f, .08f, -.02f, .84f, L.pants); R(.02f, .08f, .24f, .84f, L.pants);
   R(-.26f, .84f, .26f, 1.4f, L.shirt); R(-.42f, .86f, -.27f, 1.38f, L.shirt); R(.27f, .86f, .42f, 1.38f, L.shirt); R(-.42f, .74f, -.27f, .9f, L.skin); R(.27f, .74f, .42f, .9f, L.skin);
   R(-.19f, 1.42f, .19f, 1.8f, L.skin); R(-.2f, 1.7f, .2f, 1.82f, L.hair); R(-.2f, 1.5f, -.17f, 1.72f, L.hair); R(.17f, 1.5f, .2f, 1.72f, L.hair);
   R(-.12f, 1.6f, -.05f, 1.65f, L.eyes); R(.05f, 1.6f, .12f, 1.65f, L.eyes); R(-.06f, 1.5f, .06f, 1.52f, 0x7a4a3a);
+  if (O) {   // camouflage patches, the vest with pouches, the helmet (night vision · pilot's goggles)
+    F(-.2f, 1.22f, -.08f, 1.3f, O->c[2]); F(.08f, .95f, .2f, 1.05f, O->c[3]); F(-.38f, 1.2f, -.3f, 1.28f, O->c[2]); F(.3f, 1.0f, .4f, 1.1f, O->c[3]);
+    F(-.2f, .6f, -.08f, .7f, O->c[2]); F(.06f, .3f, .2f, .4f, O->c[3]); F(-.22f, .2f, -.1f, .28f, O->c[3]); F(.08f, .66f, .22f, .74f, O->c[2]);
+    R(-.27f, 1.0f, .27f, 1.34f, O->v); for (float x : {-.2f, -.05f, .1f}) R(x, 1.02f, x + .1f, 1.14f, O->c[3]);
+    R(-.22f, 1.68f, .22f, 1.86f, O->h); R(-.22f, 1.55f, -.18f, 1.72f, O->h); R(.18f, 1.55f, .22f, 1.72f, O->h);
+    if (O->ngv) F(-.08f, 1.64f, .08f, 1.69f, 0x3cff5a); if (O->pilot) F(-.15f, 1.58f, .15f, 1.66f, 0x222233); }
 }
 
 int foodOf(int m) {
@@ -256,7 +264,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   tod += dt / DAY_LEN; if (tod >= 1) { tod -= 1; day++; }
   roofT_ += dt; roofUpdate(io.eye); weatherTick(dt, io);
   if (au_) au_->update(relA(io.eye), io.fwd, nullptr);
-  musicTick(dt, io);
+  musicTick(dt, io); shopTick(dt, survival);
   hurtFlash = std::max(0.f, hurtFlash - (float)dt * 1.6f);
   // the body's needs (survival)
   if (survival && !dead) {
@@ -787,24 +795,34 @@ bool Life::scoped() const { const WeaponDef* wd = weapon(); if (!wd || ads_ <= .
 
 // ---------------------------------------------------------------- drawing in the world
 // the player's body (seen in third person): knees and elbows bend, the head follows the look, the weapon in both hands
-void Life::drawPlayer(CpuPart& cp) { CharLook L = hasAlt ? alt : g_look; if (inf > 60) L.eyes = 0xd01818; drawFigure(cp, io_.pos, io_.yaw, io_.pitch, L, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? .6f : 0.f); }
+void Life::drawPlayer(CpuPart& cp) { CharLook L = hasAlt ? alt : g_look; if (!hasAlt) L.outfit = outfitWorn(); if (inf > 60) L.eyes = 0xd01818; drawFigure(cp, io_.pos, io_.yaw, io_.pitch, L, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? .6f : 0.f); }
 // a player's figure (you in third person, the others when playing together): legs with knees, arms with elbows, the gun, the head following the view
-void Life::drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitchD, const CharLook& L, float walkPh_, bool sneak, bool armedNow, float hurtK) {
+void Life::drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitchD, const CharLook& L0, float walkPh_, bool sneak, bool armedNow, float hurtK) {
+  CharLook L = L0; const Outfit* O = L.outfit > 0 && L.outfit < 7 ? &OUTFITS[L.outfit] : nullptr;   // a shop outfit: camouflage, a vest and a helmet
+  if (O) { L.shirt = O->c[0]; L.pants = O->c[1]; L.shoes = 0x1b1b1b; }
   const glm::vec3 base = relA(pos); const float sw = std::sin(walkPh_) * .55f, crouch = sneak ? .14f : 0.f;
   const glm::mat4 M = glm::translate(glm::mat4(1), base) * glm::rotate(glm::mat4(1), (float)yaw, glm::vec3(0, 1, 0));
   auto B = [&](glm::vec3 c, glm::vec3 sz, uint32_t col, const glm::mat4& Lm = glm::mat4(1)) { cbox(cp, c, sz, col, M * Lm, hurtK); };
   auto rotX = [](glm::vec3 pv, float a) { return glm::translate(glm::mat4(1), pv) * glm::rotate(glm::mat4(1), a, glm::vec3(1, 0, 0)) * glm::translate(glm::mat4(1), -pv); };
   for (int i = 0; i < 2; i++) { const float X = i ? .12f : -.12f, a = (i ? sw : -sw), knee = std::max(0.f, (i ? -1.f : 1.f) * std::sin(walkPh_)) * .9f + crouch * 3;   // legs: hip, then the knee
     const glm::mat4 hip = rotX({X, .84f - crouch, 0}, a - crouch * 2), kn = hip * rotX({X, .46f - crouch, 0}, knee);
-    B({X, .66f - crouch, 0}, {.2f, .38f, .22f}, L.pants, hip); B({X, .27f - crouch, 0}, {.19f, .38f, .2f}, L.pants, kn); B({X, .05f - crouch, -.03f}, {.21f, .1f, .28f}, L.shoes, kn); }
+    B({X, .66f - crouch, 0}, {.2f, .38f, .22f}, L.pants, hip); B({X, .27f - crouch, 0}, {.19f, .38f, .2f}, L.pants, kn); B({X, .05f - crouch, -.03f}, {.21f, .1f, .28f}, L.shoes, kn);
+    if (O) { B({X + .03f, .72f - crouch, -.112f}, {.1f, .1f, .01f}, O->c[2], hip); B({X - .04f, .56f - crouch, .112f}, {.08f, .12f, .01f}, O->c[3], hip); B({X, .3f - crouch, -.102f}, {.12f, .08f, .01f}, O->c[3], kn); } }
   const float ty = .84f - crouch; B({0, ty + .28f, 0}, {.5f, .56f, .26f}, L.shirt);
+  if (O) {   // the camouflage's patches, the tactical vest with its pouches
+    B({-.13f, ty + .44f, -.132f}, {.12f, .08f, .01f}, O->c[2]); B({.15f, ty + .12f, -.132f}, {.1f, .1f, .01f}, O->c[3]); B({.1f, ty + .4f, .132f}, {.14f, .08f, .01f}, O->c[2]); B({-.12f, ty + .14f, .132f}, {.1f, .1f, .01f}, O->c[3]);
+    B({0, ty + .3f, 0}, {.52f, .4f, .3f}, O->v); for (float x : {-.15f, 0.f, .15f}) B({x, ty + .2f, -.16f}, {.11f, .12f, .04f}, O->c[3]); }
   const bool wd = armedNow; const float pit = (float)pitchD;
   for (int i = 0; i < 2; i++) { const float X = i ? .34f : -.34f; const float a = wd ? -1.35f - pit : (i ? -sw : sw) * .8f, el = wd ? (i ? -.5f : -.2f) : -.25f - std::fabs(sw) * .3f;   // arms: shoulder, then the elbow
     const glm::mat4 sh = rotX({X, ty + .52f, 0}, a), elb = sh * rotX({X, ty + .26f, 0}, el);
     B({X, ty + .39f, 0}, {.16f, .28f, .17f}, L.shirt, sh); B({X, ty + .13f, 0}, {.15f, .28f, .16f}, L.skin, elb); }
   if (wd) { const glm::mat4 g = rotX({0, ty + .5f, 0}, -pit); B({.05f, ty + .48f, -.55f}, {.08f, .12f, .7f}, 0x1c1c1c, g); B({.05f, ty + .38f, -.45f}, {.06f, .18f, .08f}, 0x1c1c1c, g); }
   const glm::mat4 hd = rotX({0, ty + .58f, 0}, -pit * .8f);
-  B({0, ty + .77f, 0}, {.38f, .38f, .38f}, L.skin, hd); B({0, ty + .97f, .02f}, {.4f, .06f, .4f}, L.hair, hd); B({0, ty + .82f, .19f}, {.4f, .3f, .04f}, L.hair, hd);
+  B({0, ty + .77f, 0}, {.38f, .38f, .38f}, L.skin, hd);
+  if (O) { B({0, ty + .99f, .01f}, {.44f, .12f, .44f}, O->h, hd); B({0, ty + .9f, .2f}, {.44f, .2f, .05f}, O->h, hd); B({-.21f, ty + .9f, 0}, {.03f, .18f, .4f}, O->h, hd); B({.21f, ty + .9f, 0}, {.03f, .18f, .4f}, O->h, hd);   // the helmet
+    if (O->ngv) { const size_t v0 = cp.v.size(); B({0, ty + .95f, -.23f}, {.16f, .06f, .06f}, 0x3cff5a, hd); for (size_t q = v0; q < cp.v.size(); q++) cp.v[q].flags |= 15; }   // night vision
+    if (O->pilot) B({0, ty + .82f, -.2f}, {.3f, .08f, .02f}, 0x222233, hd); }   // the pilot's goggles
+  else { B({0, ty + .97f, .02f}, {.4f, .06f, .4f}, L.hair, hd); B({0, ty + .82f, .19f}, {.4f, .3f, .04f}, L.hair, hd); }
   B({-.085f, ty + .8f, -.192f}, {.07f, .05f, .01f}, L.eyes, hd); B({.085f, ty + .8f, -.192f}, {.07f, .05f, .01f}, L.eyes, hd); B({0, ty + .68f, -.192f}, {.1f, .025f, .01f}, 0x7a4a3a, hd);
 }
 void Life::draw(pge::Frame& f) {
@@ -1171,6 +1189,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "boats.inc"
 #include "music.inc"
 #include "zround.inc"
+#include "shop.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }

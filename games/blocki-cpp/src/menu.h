@@ -50,9 +50,11 @@ struct HomeSpec { std::string kicker, title, sub, desc, info; uint32_t accent = 
 
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT, SHOP, TOP };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
+  std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;
+  uint64_t cartTex = 0; int cartState = 0; double cartProg = -1; bool cartShown = false, cartBigAsk = false;   // the cartoon (main.cpp plays it)   // main.cpp: an item's picture (the marketplace)
   bool inGame = false, inIsland = false; char gameMode = 's';
   // the network (main.cpp fills these): your name, the address typed, what happened, LAN games found, hosting
   std::string netName, netAddr, netStatus, netInfo; bool netBusy = false; int netRole = 0;   // 0 none · 1 hosting · 2 joined
@@ -108,6 +110,9 @@ class Menu {
   void netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void storyPartScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void contentScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
+  void shopScr(ImDrawList* dl, ImVec2 disp);
+  void topScr(ImDrawList* dl, ImVec2 disp);
+  int shopTab_ = 0; std::string shopMsg_; float shopMsgT_ = 0; Scr shopBack_ = MAIN;
   std::string partDelAsk_;
   std::string islDelAsk_;
   float troScroll_ = 0;

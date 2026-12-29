@@ -78,7 +78,8 @@ jobs:
           mkdir -p dist pms-out
           part() { id=$1; shift; for f in "$@"; do mkdir -p "pms-out/$id/$(dirname "$f")"; mv "$D/$f" "pms-out/$id/$f"; done; }
           part world data/earth.rle data/countries.bin
-          part story-01 data/story/part-01.json
+          cp docs/media/blockfall/ep01.ts "$D/data/story/ep01.ts"   # the cartoon «THE LAST LAUGH» (episode 1) goes with the story's first part
+          part story-01 data/story/part-01.json data/story/ep01.ts
           part story-02 data/story/part-02.json
           part isl-zombie data/islands/zombie-round.json
           part isl-city data/islands/city.json

@@ -44,11 +44,22 @@ void trophiesSave();
 double statValue(const std::string& k);
 void drawTrophyList(ImDrawList* dl, const ImVec2& S, float K, float& scroll);   // the trophy screen (in the game: T; the main menu: التروفيات)
 // the player's look (شخصيتي): chosen in the main menu, worn in the game (third person: F5), kept in character.txt
-struct CharLook { uint32_t skin = 0xc89a72, hair = 0x2b1d14, shirt = 0x2e6fb0, pants = 0x2f3a4a, shoes = 0x1e1e1e, eyes = 0x2a5a8a; };
+struct CharLook { uint32_t skin = 0xc89a72, hair = 0x2b1d14, shirt = 0x2e6fb0, pants = 0x2f3a4a, shoes = 0x1e1e1e, eyes = 0x2a5a8a; int outfit = 0; };   // outfit: the shop's (0 your own clothes)
 CharLook& charLook();
+// the marketplace (ماركت بلايس): cubes, outfits, what you bought (waits for a survival world), the add-ons; kept with the trophies
+struct Outfit { int id; const char* n; const char* d; int p; uint32_t c[4]; uint32_t v, h; bool ngv, pilot; };
+extern const Outfit OUTFITS[7];
+struct ShopItem { int m, p; const char* d; };
+extern const ShopItem SHOP_VEH[7], SHOP_PART[7];
+extern const int STACKS[6], STACK_P[6];
+double shopCubes(); void shopEarn(double n); bool shopPay(int p, std::string& msg);
+int outfitWorn(); bool outfitOwned(int id); void outfitSet(int id); void outfitOwn(int id);
+void shopStash(int m, int n); std::vector<std::pair<int, int>> shopStashList(); void shopStashClear();
+bool shopAddon(const char* id); void shopAddonSet(const char* id); int shopStackLv(); void shopStackSet(int lv);
+long long scoreOf();   // أفضل اللاعبين: minutes ×2 + broken + placed + trees ×10 + sheep ×5 (the original's scoreOf)
 void charLoad(const std::string& file);
 void charSave();
-void drawCharPreview(ImDrawList* dl, float cx, float top, float h);   // the figure, from the front (the menu)
+void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit = -1);   // the figure, from the front (the menu)
 
 struct CarPart { glm::vec3 lo; float s, sy; int m; };   // a block of a built vehicle, in the vehicle's own frame (metres)
 struct AudioVol { float master = 1, sfx = 1, music = .7f; }; extern AudioVol g_audioVol;   // settings → sound
@@ -334,6 +345,7 @@ class Life {
   void carTick(Car& c, double dt, bool mine);
   void boatTick(Car& c, double dt, bool mine); void suspTick(Car& c, double dt, double vyBefore, bool wasGround);
  public:
+  void shopTick(double dt, bool survival); double shopA_ = -1, shopT_ = 3;
   void musicTick(double dt, const LifeIO& io); void musicPlace(); void musicNow(); std::string musicInfo() const; int musicCtx(const LifeIO& io); void musicHud(ImDrawList* dl, const ImVec2& S, float K); void zVoice(const Mob& m, int kind);
   std::shared_ptr<MusicState> mus_; double musClock_ = 0; bool boatAssemble(const glm::ivec3& cell); void carBreak(int ci);
  private:

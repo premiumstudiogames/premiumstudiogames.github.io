@@ -21,7 +21,8 @@ static constexpr int DG = 20;          // pieces across a block when it is being
 static constexpr double DMG_HOLD = 8;  // a half-broken block heals after this many seconds
 
 // ---------------------------------------------------------------- the bag and the hand row (the original's invRoom / invAdd / invTake)
-int Inventory::stackOf(int m) { if (m <= 0 || m >= NMATS) return 64; const int k = MATS[m].k; return (k == 11 || k == 12 || k == 13) ? 1 : 64; }
+int g_stackMax = 64;   // the shop's «حجم الستاك» (64 … 10,000)
+int Inventory::stackOf(int m) { if (m <= 0 || m >= NMATS) return 64; const int k = MATS[m].k; return (k == 11 || k == 12 || k == 13) ? 1 : g_stackMax; }
 void Inventory::sizeOf(int m, int& w, int& h) {   // squares in the bag: doors and the bed lie across two, armour takes four (sizeOf)
   w = h = 1; if (m <= 0 || m >= NMATS) return; const std::string n = MAT_NAME[m];
   if (n.rfind("باب", 0) == 0 || n.find("باب ") != std::string::npos || (m >= 51 && m <= 54) || n == "سرير") { w = 2; return; }
@@ -62,7 +63,7 @@ bool Inventory::takeHand(Mode mode) {
   return true;
 }
 void Inventory::layout(int cnt[BAGN]) {
-  constexpr int S = 64;   // the original counts the bag's squares in its stack size (stackMax), whatever they hold
+  const int S = g_stackMax;   // the original counts the bag's squares in its stack size (stackMax), whatever they hold
   auto fits = [](const int* occ, int x, int y, int w, int h) { if (x + w > BAGW || y + h > BAGH) return false; for (int j = 0; j < h; j++) for (int k = 0; k < w; k++) if (occ[(y + j) * BAGW + x + k]) return false; return true; };
   auto occOf = [&](int* occ) { std::fill(occ, occ + BAGN, 0); for (int i = 0; i < BAGN; i++) { const int m = bl[i]; if (!m) continue; int w, h; sizeOf(m, w, h); const int x = i % BAGW, y = i / BAGW;
       for (int j = 0; j < h; j++) for (int k = 0; k < w; k++) if (x + k < BAGW && y + j < BAGH) occ[(y + j) * BAGW + x + k] = i + 1; } };

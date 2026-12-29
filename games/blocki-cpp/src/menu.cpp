@@ -16,6 +16,7 @@
 #include "arabic.h"
 #include "ui_style.h"
 #include "story_data.h"
+#include "mat_names.h"
 
 namespace blocki {
 // where the pointer is, from SDL's own window-relative position (Dear ImGui's "global mouse" fallback can be off on
@@ -161,8 +162,20 @@ void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   { const ImVec2 a(18 * u, 24 * u), b(336 * u, 160 * u); dl->AddRectFilled(a, b, rgb(16, 18, 22, 235)); dl->AddRect(a, b, rgb(0, 0, 0), 0, 0, 3 * u);
     struct Slide { const char* badge; const char* title; const char* sub; bool logo; };
     static const Slide S[3] = {{"جديد", "نظام RPG", "جرافيكس أقوى بالذكاء الاصطناعي", true}, {"BLOCK I C++", "Premium Engine", "نفس عالم الأصلية · أسرع وأجمل", false}, {"النجاة", "اصنع وابنِ", "طاولة الصناعة · الأفران · الصناديق", false}};
-    slideT_ += 1.f / 60; if (slideT_ > 6) { slideT_ = 0; slide_ = (slide_ + 1) % 3; }
-    const float al = std::min(1.f, slideT_ / 0.5f); const Slide& sl = S[slide_]; const int A = (int)(255 * al);
+    const bool hasCart = cartState == 2 && cartTex; const int NS = hasCart ? 4 : 3; slide_ %= NS;   // the cartoon is the first slide once it's in (it stays longer)
+    slideT_ += 1.f / 60; if (slideT_ > ((hasCart && slide_ == 0) ? 18 : 6)) { slideT_ = 0; slide_ = (slide_ + 1) % NS; }
+    cartShown = hasCart && slide_ == 0;
+    if (cartShown) { const float al = std::min(1.f, slideT_ / 0.5f); const int A = (int)(255 * al); dl->PushClipRect(a, b, true);
+      dl->AddImage((ImTextureID)(intptr_t)cartTex, a, b, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, A));
+      dl->AddRectFilledMultiColor({a.x, b.y - 46 * u}, b, rgb(0, 0, 0, 0), rgb(0, 0, 0, 0), rgb(0, 0, 0, 200), rgb(0, 0, 0, 200));
+      { const std::string bv = pge::visualText("كرتون"); const ImVec2 bs = tsz(bodyFont(), 13 * u, bv); const ImVec2 p(b.x - 12 * u - bs.x - 12 * u, a.y + 12 * u);
+        dl->AddRectFilled(p, {p.x + bs.x + 12 * u, p.y + bs.y + 6 * u}, rgb(234, 74, 67, A)); dl->AddText(bodyFont(), 13 * u, {p.x + 6 * u, p.y + 3 * u}, rgb(255, 255, 255, A), bv.c_str()); }
+      outlined(dl, bodyFont(), 14 * u, {b.x - 14 * u - tsz(bodyFont(), 14 * u, pge::visualText("اضغط وشاهد الحلقة الأولى")).x, b.y - 26 * u}, IM_COL32(255, 255, 255, A), pge::visualText("اضغط وشاهد الحلقة الأولى"), 1 * u);
+      const ImVec2 c(a.x + 34 * u, b.y - 22 * u); dl->AddCircleFilled(c, 13 * u, rgb(234, 74, 67, A)); dl->AddTriangleFilled({c.x - 4 * u, c.y - 7 * u}, {c.x - 4 * u, c.y + 7 * u}, {c.x + 7 * u, c.y}, rgb(255, 255, 255, A));
+      for (int i = 0; i < NS; i++) dl->AddRectFilled({a.x + 60 * u + i * 16 * u, b.y - 26 * u}, {a.x + 68 * u + i * 16 * u, b.y - 18 * u}, i == slide_ ? rgb(232, 182, 40) : rgb(90, 90, 90));
+      dl->PopClipRect(); if (hit(a, b) && click_) cartBigAsk = true; }
+    else { const int si = hasCart ? slide_ - 1 : slide_;
+    const float al = std::min(1.f, slideT_ / 0.5f); const Slide& sl = S[si]; const int A = (int)(255 * al);
     dl->PushClipRect(a, b, true);
     const float textL = sl.logo && logoRpg ? a.x + 118 * u : a.x + 14 * u;
     if (sl.logo && logoRpg) { const float lh = b.y - a.y - 28 * u; dl->AddImage((ImTextureID)(intptr_t)logoRpg, {a.x + 6 * u, a.y + 4 * u}, {a.x + 6 * u + lh, a.y + 4 * u + lh}, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, A)); }
@@ -173,14 +186,14 @@ void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       outlined(dl, displayFont(), f1, {b.x - 14 * u - s.x, a.y + 52 * u}, IM_COL32(255, 255, 255, A), tv, 1.5f * u);
       const std::string sv = pge::visualText(sl.sub); float f2 = 12.5f * u; ImVec2 ss = tsz(bodyFont(), f2, sv); if (ss.x > room) { f2 *= room / ss.x; ss = tsz(bodyFont(), f2, sv); }
       outlined(dl, bodyFont(), f2, {b.x - 14 * u - ss.x, a.y + 94 * u}, IM_COL32(255, 255, 255, A), sv, 1 * u); }
-    for (int i = 0; i < 3; i++) dl->AddRectFilled({a.x + 16 * u + i * 16 * u, b.y - 20 * u}, {a.x + 24 * u + i * 16 * u, b.y - 12 * u}, i == slide_ ? rgb(232, 182, 40) : rgb(90, 90, 90));
-    dl->PopClipRect(); if (hit(a, b) && click_) { slide_ = (slide_ + 1) % 3; slideT_ = 0; } }
+    for (int i = 0; i < NS; i++) dl->AddRectFilled({a.x + 16 * u + i * 16 * u, b.y - 20 * u}, {a.x + 24 * u + i * 16 * u, b.y - 12 * u}, i == slide_ ? rgb(232, 182, 40) : rgb(90, 90, 90));
+    dl->PopClipRect(); if (hit(a, b) && click_) { slide_ = (slide_ + 1) % NS; slideT_ = 0; } } }
   if (button(dl, {L, 180 * u}, {R, 228 * u}, "BLOCK STORY MODE", YELLOW, true, 5)) go(STO);
   if (button(dl, {L, 263 * u}, {R, 311 * u}, "اللعب", GREEN, true, 1)) go(WORLDS);
   const char* rightCol[4] = {"السيرفرات", "شخصيتي", "الإعدادات", "أفضل اللاعبين"}, *leftCol[4] = {"اللعب عبر الشبكة", "ماركت بلايس", "التروفيات", "جزر المبدعين"};
   for (int i = 0; i < 4; i++) { const float y = (321 + i * 60) * u;
-    const bool isSet = i == 2, isChar = i == 1; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet || isChar, isSet ? 4 : 2)) { if (isSet) go(SET); else if (isChar) go(CHR); }
-    const bool isTro = i == 2, isIsl = i == 3, isNet = i == 0; if (button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, isTro || isIsl || isNet, 2)) { if (isTro) { troScroll_ = 0; go(TRO); } else if (isIsl) go(ISL); else if (isNet) { netStatus.clear(); go(NET); } } }
+    const bool isSet = i == 2, isChar = i == 1, isTop = i == 3; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet || isChar || isTop, isSet ? 4 : 2)) { if (isSet) go(SET); else if (isChar) go(CHR); else if (isTop) go(TOP); }
+    const bool isTro = i == 2, isIsl = i == 3, isNet = i == 0, isShop = i == 1; if (button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, isTro || isIsl || isNet || isShop, 2)) { if (isShop) { shopBack_ = MAIN; go(SHOP); } else if (isTro) { troScroll_ = 0; go(TRO); } else if (isIsl) go(ISL); else if (isNet) { netStatus.clear(); go(NET); } } }
   if (button(dl, {M2, 567 * u}, {R, 615 * u}, "المحتوى", GREY, true, 2)) go(CONT);   // the parts to download (طور اللعب, the story's parts, the islands)
   if (button(dl, {L, 567 * u}, {M1, 615 * u}, "الكريدت")) go(CRED);
   if (button(dl, {L, 625 * u}, {R, 672 * u}, "مغادرة اللعبة", RED, true, 3) && h.quit) h.quit();
@@ -193,6 +206,7 @@ void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float w = 400 * u_, x0 = disp.x / 2 - w / 2; float y = 220 * u_; const float bh = 48 * u_, g = 10 * u_;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "استئناف", GREEN) && h.resume) h.resume(); y += bh + g;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "الإعدادات")) go(SET); y += bh + g;
+  if (islEditing.empty()) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "ماركت بلايس")) { shopBack_ = PAUSE; go(SHOP); } y += bh + g; }
   if (!inIsland && netRole != 2 && islEditing.empty()) { if (button(dl, {x0, y}, {x0 + w, y + bh}, std::string("وضع اللعب: ") + (gameMode == 's' ? "النجاة" : "الإبداع")) && h.toggleMode) h.toggleMode(); y += bh + g; }
   if (!islEditing.empty()) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "حط نقطة البداية هنا", YELLOW) && h.isl) h.isl("start", islEditing); y += bh + g;
     if (button(dl, {x0, y}, {x0 + w, y + bh}, "حفظ والرجوع للجزر", RED) && h.saveExit) h.saveExit(); return; }   // editing an island
@@ -384,8 +398,8 @@ void Menu::islandsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (islTab == 0) {   // the official one
     const ImVec2 a(x0, top), b(x1, top + 150 * u); dl->AddRectFilled(a, b, rgb(20, 8, 8, 220), 8 * u); dl->AddRect(a, b, rgb(170, 20, 20), 8 * u, 0, 2 * u);
     label(dl, {b.x - 24 * u, top + 12 * u}, "ZOMBIE ROUND", 28, 1, rgb(220, 30, 30));
-    label(dl, {b.x - 24 * u, top + 54 * u}, "جولات زومبي تكبر كل مرة، نقاط على كل زومبي، وسلاح أقوى كل كم جولة. صمد أطول ما تقدر.", 14, 1, rgb(235, 235, 235));
-    label(dl, {b.x - 24 * u, top + 78 * u}, "تبدأ بمسدس · الليل ثابت · من الجولة 3 يطلع الراكض، 4 المتفجر، 5 الضخم", 12.5f, 1, rgb(190, 190, 190));
+    label(dl, {b.x - 24 * u, top + 54 * u}, "كل جولة يجون أكثر وأسرع. اجمع نقاط من كل طلقة وكل قتلة، واشترِ أسلحة من الجدران وصندوق الأسلحة والمشروبات.", 14, 1, rgb(235, 235, 235));
+    label(dl, {b.x - 24 * u, top + 78 * u}, "حياة وحدة · تبدأ بمسدس · مكافآت تطيح من الزومبي · كم جولة تصمد؟", 12.5f, 1, rgb(190, 190, 190));
     if (part("isl-zombie") && part("isl-zombie")->has) { if (button(dl, {x0 + 24 * u, top + 98 * u}, {x0 + 264 * u, top + 138 * u}, "العب", GREEN, true, 1) && h.island) h.island(0); }
     else partGate(dl, {x0 + 24 * u, top + 98 * u}, {x0 + 324 * u, top + 138 * u}, "isl-zombie", h);
     const float t2 = top + 162 * u; const ImVec2 c(x0, t2), d(x1, t2 + 138 * u); dl->AddRectFilledMultiColor(c, d, rgb(20, 40, 70, 230), rgb(20, 40, 70, 230), rgb(10, 18, 30, 230), rgb(10, 18, 30, 230)); dl->AddRect(c, d, rgb(90, 160, 232), 8 * u, 0, 2 * u);
@@ -595,7 +609,90 @@ void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge:
   else if (scr == NET) netScr(dl, disp, h);
   else if (scr == STP) storyPartScr(dl, disp, h);
   else if (scr == CONT) contentScr(dl, disp, h);
+  else if (scr == SHOP) shopScr(dl, disp);
+  else if (scr == TOP) topScr(dl, disp);
   // a new screen comes in softly
   if (fade_ < 1) { const float a = fade_ * fade_ * (3 - 2 * fade_); for (int i = v0; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; const unsigned al = (unsigned)(((c >> 24) & 0xff) * a); c = (c & 0x00ffffff) | (al << 24); } }
+}
+}  // namespace blocki
+
+namespace blocki {
+// ---------------------------------------------------------------- ماركت بلايس (the original's shop): outfits, vehicles, parts, add-ons, buying cubes
+static std::string fmtN(double v) { std::string s = std::to_string((long long)std::llround(v)); for (int i = (int)s.size() - 3; i > 0 && s[i - 1] != '-'; i -= 3) s.insert((size_t)i, ","); return s; }
+static void cubeIcon(ImDrawList* dl, ImVec2 c, float r) {   // a little isometric cube (the cubes' mark)
+  const ImVec2 t(c.x, c.y - r), l(c.x - r * .87f, c.y - r * .5f), rr(c.x + r * .87f, c.y - r * .5f), m(c.x, c.y), bl(c.x - r * .87f, c.y + r * .5f), br(c.x + r * .87f, c.y + r * .5f), b(c.x, c.y + r);
+  dl->AddQuadFilled(t, rr, m, l, IM_COL32(150, 230, 255, 255)); dl->AddQuadFilled(l, m, b, bl, IM_COL32(60, 150, 210, 255)); dl->AddQuadFilled(m, rr, br, b, IM_COL32(30, 100, 160, 255));
+}
+void Menu::shopScr(ImDrawList* dl, ImVec2 disp) {
+  title(dl, disp, 26, "ماركت بلايس"); const float u = u_, W = std::min(disp.x - 60 * u, 920 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; float top = 84 * u;
+  // your cubes (top left)
+  { const std::string v = fmtN(shopCubes()); const ImVec2 ts = tsz(displayFont(), 24 * u, v); const ImVec2 a(x0, 26 * u), b(x0 + ts.x + 58 * u, 66 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 160), 8 * u); dl->AddRect(a, b, rgb(120, 200, 255, 200), 8 * u, 0, 2 * u);
+    cubeIcon(dl, {a.x + 22 * u, (a.y + b.y) / 2}, 11 * u); dl->AddText(displayFont(), 24 * u, {a.x + 42 * u, a.y + 7 * u}, rgb(255, 255, 255), v.c_str()); }
+  const char* T[5] = {"الأزياء", "المركبات", "القطع", "الإضافات", "شراء كيوب"}; const float tw = (W - 40 * u) / 5;
+  for (int i = 0; i < 5; i++) { const float bx1 = x1 - i * (tw + 10 * u); if (button(dl, {bx1 - tw, top}, {bx1, top + 40 * u}, T[i], shopTab_ == i ? YELLOW : GREY, true, 0, shopTab_ == i, 15) && shopTab_ != i) { shopTab_ = i; listScroll_ = 0; } }
+  top += 50 * u;
+  static const char* NOTE[5] = {"الزي يتلبس على شخصيتك في كل العوالم", "المشتريات توصل حقيبتك في عوالم البقاء، وتقدر تحطها مثل أي غرض", "المشتريات توصل حقيبتك في عوالم البقاء، وتقدر تحطها مثل أي غرض",
+                                "الإضافات الدائمة تشتغل في كل العوالم", "كل 10 كيوب بريال. الدفع الحقيقي يحتاج ربط بوابة دفع، وحاليًا غير مفعّل"};
+  label(dl, {x1, top}, NOTE[shopTab_], 13, 1, rgb(210, 210, 210)); top += 28 * u;
+  const ImVec2 ba(x0 - 6 * u, top), bb(x1 + 6 * u, disp.y - 80 * u); dl->AddRectFilled(ba, bb, rgb(0, 0, 0, 90), 6 * u);
+  if (wheel_ != 0 && hit(ba, bb)) listScroll_ = std::max(0.f, listScroll_ - wheel_ * 60 * u);
+  dl->PushClipRect(ba, bb, true);
+  const float cw = (W - 12 * u) / 2, ch = 112 * u; int n = 0;
+  auto msg = [&](const std::string& m) { shopMsg_ = m; shopMsgT_ = 2.6f; };
+  // a card: its picture on the left (drawn by pic), the name and what it is, a button (right to left like the original)
+  auto card = [&](const std::function<void(ImVec2, ImVec2)>& pic, const std::string& name, const std::string& desc, const std::string& btn, BtnStyle st, bool en, const std::string& tag, bool cubeBtn) {
+    const int col = n % 2, row = n / 2; n++; const float cx1 = x1 - col * (cw + 12 * u), cx0 = cx1 - cw, cy = top + 8 * u + row * (ch + 10 * u) - listScroll_;
+    const ImVec2 a(cx0, cy), b(cx1, cy + ch); dl->AddRectFilled(a, b, rgb(24, 26, 30, 235), 8 * u); dl->AddRect(a, b, en ? rgb(80, 80, 80) : rgb(232, 182, 40), 8 * u, 0, 2 * u);
+    pic({cx0 + 10 * u, cy + 10 * u}, {cx0 + 102 * u, cy + ch - 10 * u});
+    label(dl, {cx1 - 14 * u, cy + 10 * u}, name, 17, 1); label(dl, {cx1 - 14 * u, cy + 38 * u}, desc, 12.5f, 1, rgb(200, 200, 200));
+    if (!tag.empty()) label(dl, {cx1 - 14 * u, cy + 60 * u}, tag, 12, 1, rgb(120, 220, 255));
+    const ImVec2 p0(cx0 + 112 * u, cy + ch - 44 * u), p1(cx0 + 262 * u, cy + ch - 10 * u); bool r = false;
+    if (p1.y > ba.y && p0.y < bb.y) r = button(dl, p0, p1, cubeBtn ? std::string("     ") + btn : btn, st, en, 0, false, 15);
+    if (cubeBtn) { const std::string v = pge::visualText(btn); const ImVec2 ts = tsz(bodyFont(), 15 * u, v); cubeIcon(dl, {(p0.x + p1.x) / 2 - ts.x / 2 - 4 * u, (p0.y + p1.y) / 2}, 8 * u); }
+    return r && hit(ba, bb); };
+  auto iconPic = [&](int m) { return [this, dl, m, u](ImVec2 a, ImVec2 b) { const float s = std::min(b.x - a.x, b.y - a.y) * .8f; const ImVec2 c((a.x + b.x) / 2, (a.y + b.y) / 2); if (iconFn) iconFn(dl, m, {c.x - s / 2, c.y - s / 2}, {c.x + s / 2, c.y + s / 2}); (void)u; }; };
+  auto textPic = [&](const std::string& t, ImU32 c, float fs) { return [this, dl, t, c, fs, u](ImVec2 a, ImVec2 b) { const ImVec2 ts = tsz(displayFont(), fs * u, t); dl->AddText(displayFont(), fs * u, {(a.x + b.x - ts.x) / 2, (a.y + b.y - ts.y) / 2}, c, t.c_str()); }; };
+  std::string why;
+  if (shopTab_ == 0) { const int cur = outfitWorn();
+    for (const Outfit& o : OUTFITS) { const bool own = outfitOwned(o.id), on = cur == o.id;
+      if (card([&](ImVec2 a, ImVec2 b) { dl->AddRectFilled(a, b, rgb(40, 44, 50), 6 * u); drawCharPreview(dl, (a.x + b.x) / 2, a.y + 4 * u, b.y - a.y - 8 * u, o.id); },
+               o.n, o.d, on ? "لابسه" : own ? "البس" : fmtN(o.p), on ? GREY : own ? GREEN : YELLOW, !on, "", !own)) {
+        if (!own) { if (!shopPay(o.p, why)) { msg(why); continue; } outfitOwn(o.id); msg(std::string("اشتريت «") + o.n + "»"); } outfitSet(o.id); } } }
+  else if (shopTab_ == 1 || shopTab_ == 2) { const ShopItem* L = shopTab_ == 1 ? SHOP_VEH : SHOP_PART; std::map<int, int> st; for (auto& [m, k] : shopStashList()) st[m] = k;
+    for (int i = 0; i < 7; i++) { const ShopItem& it = L[i]; const std::string tag = st.count(it.m) ? "عندك " + fmtN(st[it.m]) + " بانتظار التوصيل" : "";
+      if (card(iconPic(it.m), MAT_NAME[it.m], it.d, fmtN(it.p), YELLOW, true, tag, true)) { if (shopPay(it.p, why)) { shopStash(it.m, 1); msg(std::string("انضافت لمشترياتك، توصل حقيبتك أول ما تدخل عالم بقاء: ") + MAT_NAME[it.m]); } else msg(why); } } }
+  else if (shopTab_ == 3) {
+    { const int lv = shopStackLv(), nx = lv + 1; const bool max = nx >= 6; std::string lvls; for (int i = 0; i < 6; i++) { if (i) lvls += " · "; lvls += fmtN(STACKS[i]); }
+      if (card(textPic(fmtN(STACKS[lv]), rgb(255, 201, 74), 26), "حجم الستاك", max ? "وصلت أعلى حجم: كل مربع يشيل 10,000" : "كل مربع يشيل " + fmtN(STACKS[lv]) + " حاليًا، طوّره لـ " + fmtN(STACKS[nx]),
+               max ? "أعلى مستوى" : fmtN(STACK_P[nx]), max ? GREY : YELLOW, !max, lvls, !max)) { if (shopPay(STACK_P[nx], why)) { shopStackSet(nx); msg("صار كل مربع يشيل " + fmtN(STACKS[nx]) + ""); } else msg(why); } }
+    { const bool own = shopAddon("x2");
+      if (card(textPic("x2", rgb(120, 220, 255), 34), "مضاعف الكيوب", "كل الكيوب اللي تجمعه من اللعب يصير ضعف (دائم)", own ? "مفعّلة" : fmtN(2000), own ? GREY : YELLOW, !own, "", !own)) { if (shopPay(2000, why)) { shopAddonSet("x2"); msg("صار الكيوب يتضاعف"); } else msg(why); } }
+    if (card(iconPic(67), "حزمة البداية", "32 سبيكة حديد + 16 جذع + 8 ألماس توصل لعالمك", fmtN(500), YELLOW, true, "", true)) { if (shopPay(500, why)) { shopStash(67, 32); shopStash(5, 16); shopStash(88, 8); msg("انضافت لمشترياتك"); } else msg(why); }
+    if (card(iconPic(5), "حزمة الوقود", "64 جذع للأفران", fmtN(150), YELLOW, true, "", true)) { if (shopPay(150, why)) { shopStash(5, 64); msg("انضافت لمشترياتك"); } else msg(why); } }
+  else { static const int B[4][3] = {{100, 10, 0}, {550, 50, 50}, {1200, 100, 200}, {3200, 250, 700}};
+    for (auto& r : B) if (card([&](ImVec2 a, ImVec2 b) { cubeIcon(dl, {(a.x + b.x) / 2, (a.y + b.y) / 2}, 26 * u); }, fmtN(r[0]) + " كيوب", r[2] ? "+" + fmtN(r[2]) + " هدية" : "", std::to_string(r[1]) + " ريال", GREY, true, "", false))
+      msg("الدفع غير مفعّل بعد، يحتاج ربط بوابة دفع"); }
+  dl->PopClipRect();
+  const float content = 8 * u + ((n + 1) / 2) * (ch + 10 * u); listScroll_ = std::min(listScroll_, std::max(0.f, content - (bb.y - ba.y)));
+  if (shopMsgT_ > 0) { shopMsgT_ -= 1.f / 60; const std::string v = pge::visualText(shopMsg_); const ImVec2 ts = tsz(bodyFont(), 16 * u, v); const ImVec2 a(disp.x / 2 - ts.x / 2 - 16 * u, disp.y - 128 * u);
+    dl->AddRectFilled(a, {a.x + ts.x + 32 * u, a.y + ts.y + 14 * u}, rgb(0, 0, 0, 210), 8 * u); dl->AddText(bodyFont(), 16 * u, {a.x + 16 * u, a.y + 7 * u}, rgb(255, 255, 255), v.c_str()); }
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 64 * u}, {disp.x / 2 + 150 * u, disp.y - 18 * u}, "رجوع")) go(shopBack_);
+}
+// ---------------------------------------------------------------- أفضل اللاعبين: your points and your records
+void Menu::topScr(ImDrawList* dl, ImVec2 disp) {
+  title(dl, disp, 26, "أفضل اللاعبين"); const float u = u_, W = std::min(disp.x - 60 * u, 720 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; float y = 92 * u;
+  { const ImVec2 a(x0, y), b(x1, y + 120 * u); dl->AddRectFilledMultiColor(a, b, rgb(60, 46, 10, 235), rgb(60, 46, 10, 235), rgb(20, 16, 6, 235), rgb(20, 16, 6, 235)); dl->AddRect(a, b, rgb(232, 182, 40), 8 * u, 0, 2 * u);
+    label(dl, {x1 - 20 * u, y + 12 * u}, "نقاطك", 18, 1, rgb(255, 222, 120)); const std::string v = fmtN((double)scoreOf()); const ImVec2 ts = tsz(displayFont(), 48 * u, v);
+    dl->AddText(displayFont(), 48 * u, {x1 - 20 * u - ts.x, y + 40 * u}, rgb(255, 255, 255), v.c_str());
+    label(dl, {x0 + 20 * u, y + 18 * u}, "دقيقة لعب ×2 + الكسر + البناء", 12.5f, 0, rgb(210, 210, 210)); label(dl, {x0 + 20 * u, y + 40 * u}, "+ الأشجار ×10 + الخرفان ×5", 12.5f, 0, rgb(210, 210, 210)); }
+  y += 136 * u;
+  struct Row { const char* n; double v; };
+  const Row R[] = {{"دقائق اللعب", std::floor(statValue("t") / 60)}, {"بلوكات كسرتها", statValue("brk")}, {"بلوكات بنيتها", statValue("plc")}, {"أشجار قطعتها", statValue("tree")}, {"خرفان", statValue("k_sheep")},
+                   {"أبعد جولة في ZOMBIE ROUND", statValue("zrBest")}, {"زومبي قتلتهم", statValue("k_walker") + statValue("k_runner") + statValue("k_crawler") + statValue("k_brute") + statValue("k_boomer")},
+                   {"كيوب جمعته", statValue("cubesE")}, {"مسافة مشي (م)", statValue("dWalk")}, {"مسافة بالمركبات (م)", statValue("dVeh")}};
+  int i = 0; for (const Row& r : R) { const float ry = y + i * 38 * u; const ImVec2 a(x0, ry), b(x1, ry + 32 * u); dl->AddRectFilled(a, b, i % 2 ? rgb(0, 0, 0, 120) : rgb(0, 0, 0, 160), 4 * u);
+    label(dl, {x1 - 16 * u, ry + 5 * u}, r.n, 15, 1); label(dl, {x0 + 16 * u, ry + 5 * u}, fmtN(r.v), 15, 0, rgb(255, 216, 74)); i++; }
+  label(dl, {disp.x / 2, y + i * 38 * u + 10 * u}, "لوحة اللاعبين العالمية تطلع هنا لما يرتبط حسابك في Premium Games", 13, .5f, rgb(190, 190, 190));
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 64 * u}, {disp.x / 2 + 150 * u, disp.y - 18 * u}, "رجوع")) go(MAIN);
 }
 }  // namespace blocki
