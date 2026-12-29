@@ -1,4 +1,5 @@
 // BLOCK I (C++): the menus. See menu.h.
+#include "i18.h"
 #include "menu.h"
 #include "life.h"
 
@@ -39,7 +40,7 @@ bool loadSettings(const std::string& file, Settings& s) {
   std::ifstream in(file); if (!in) return false; std::string k;
   while (in >> k) { auto& r = s.rpg;
     if (k == "viewR") in >> s.viewR; else if (k == "preset") in >> s.preset; else if (k == "fov") in >> s.fov; else if (k == "fullscreen") in >> s.fullscreen;
-    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "volMaster") in >> s.volMaster; else if (k == "volSfx") in >> s.volSfx; else if (k == "volMusic") in >> s.volMusic; else if (k == "ash") in >> s.ash; else if (k == "diff") in >> s.diff; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
+    else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "volMaster") in >> s.volMaster; else if (k == "volSfx") in >> s.volSfx; else if (k == "volMusic") in >> s.volMusic; else if (k == "ash") in >> s.ash; else if (k == "diff") in >> s.diff; else if (k == "lang") in >> s.lang; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
     else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
@@ -49,7 +50,7 @@ bool loadSettings(const std::string& file, Settings& s) {
 }
 void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
-  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\nvolMaster " << s.volMaster << "\nvolSfx " << s.volSfx << "\nvolMusic " << s.volMusic << "\nash " << s.ash << "\ndiff " << s.diff << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
+  o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\nvolMaster " << s.volMaster << "\nvolSfx " << s.volSfx << "\nvolMusic " << s.volMusic << "\nash " << s.ash << "\ndiff " << s.diff << "\nlang " << s.lang << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
     << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
 }
@@ -98,14 +99,15 @@ bool Menu::button(ImDrawList* dl, ImVec2 a, ImVec2 b, const std::string& lbl, Bt
     else if (icon == 3) { dl->AddTriangleFilled({ix - isz * .45f, iy + isz * .05f}, {ix + isz * .45f, iy + isz * .05f}, {ix, iy - isz * .45f}, tc); dl->AddRectFilled({ix - isz * .45f, iy + isz * .2f}, {ix + isz * .45f, iy + isz * .4f}, tc); }
     else if (icon == 4) { dl->AddCircle({ix, iy}, isz * .32f, tc, 12, 2 * u_); for (int k = 0; k < 8; k++) { const float an = k * 0.785f; dl->AddLine({ix + std::cos(an) * isz * .32f, iy + std::sin(an) * isz * .32f}, {ix + std::cos(an) * isz * .5f, iy + std::sin(an) * isz * .5f}, tc, 2 * u_); } }
     else if (icon == 5) { dl->AddText(bodyFont(), 16 * u_, {ix - 7 * u_, iy - 10 * u_}, tc, "*"); }
-    const float tx = b.x - 18 * u_ - s.x; if (st == YELLOW) dl->AddText(displayFont(), size, {(a.x + b.x) / 2 - tsz(displayFont(), size, v).x / 2, cy}, tc, v.c_str());
-    else dl->AddText(bodyFont(), size, {std::max(tx, ix + isz), cy}, tc, v.c_str());
+    float tsz2 = size; { const float room = b.x - (ix + isz) - 10 * u_; if (s.x > room && room > 0) tsz2 = size * room / s.x; }   // a long label shrinks to fit its button (English is longer)
+    const float tx = b.x - 18 * u_ - s.x * tsz2 / size; if (st == YELLOW) dl->AddText(displayFont(), size, {(a.x + b.x) / 2 - tsz(displayFont(), size, v).x / 2, cy}, tc, v.c_str());
+    else dl->AddText(bodyFont(), tsz2, {i18En() ? ix + isz : std::max(tx, ix + isz), (a.y + b.y) / 2 - s.y * tsz2 / size / 2}, tc, v.c_str());   // English: the label beside its icon (left to right)
   } else dl->AddText(bodyFont(), size, {(a.x + b.x) / 2 - s.x / 2, cy}, tc, v.c_str());
   return h && click_;
 }
 int Menu::chips(ImDrawList* dl, ImVec2 a, float w, const std::vector<std::string>& opts, int cur) {
   const float gap = 6 * u_, h = 34 * u_; const int n = (int)opts.size(); const int per = n > 4 ? 3 : n; const float bw = (w - gap * (per - 1)) / per; int out = cur;
-  for (int i = 0; i < n; i++) { const int r = i / per, c = i % per; const float x = a.x + w - (c + 1) * bw - c * gap, y = a.y + r * (h + gap);   // right to left
+  for (int i = 0; i < n; i++) { const int r = i / per, c = i % per; const float x = i18En() ? a.x + c * (bw + gap) : a.x + w - (c + 1) * bw - c * gap, y = a.y + r * (h + gap);   // right to left (English: left to right)
     if (button(dl, {x, y}, {x + bw, y + h}, opts[i], CHIP, true, 0, i == cur, 15)) out = i; }
   return out;
 }
@@ -345,6 +347,8 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
     vol(6, "الصوت العام", S.volMaster); vol(7, "المؤثرات", S.volSfx); vol(8, "الموسيقى", S.volMusic);
     hint("الموسيقى تتولّد وأنت تلعب: قطعة للكهف والبناء والليل والبحر والطريق والنهار، كل مرة غير");
   } else {
+    row("اللغة · Language"); { const bool en = S.lang >= 2; const int l = chipsRow({"العربية", "English"}, en ? 1 : 0); if ((l == 1) != en) { S.lang = l == 1 ? 2 : 0; changed = true; } }
+    row(S.lang >= 2 ? "Dialect" : "اللهجة"); { const int sub = S.lang & 1; const int d = S.lang >= 2 ? chipsRow({"British", "American"}, sub) : chipsRow({"الفصحى", "السعودية"}, sub); if (d != sub) { S.lang = (S.lang & 2) | d; changed = true; } }
     row("الصعوبة"); { const int d = chipsRow({"سهل", "متوسط", "صعب"}, std::clamp(S.diff, 0, 2)); if (d != S.diff) { S.diff = d; changed = true; } }
     float s = S.sens * 100; row("حساسية الماوس", std::to_string((int)std::lround(s)) + "%"); if (slider(dl, 5, {bx0, y}, bw, s, 20, 300, 5)) { S.sens = s / 100; changed = true; } y += 40 * u;
     row("عكس الماوس (فوق وتحت)"); S.invertY = chipsRow({"لا", "نعم"}, S.invertY ? 1 : 0) == 1;
