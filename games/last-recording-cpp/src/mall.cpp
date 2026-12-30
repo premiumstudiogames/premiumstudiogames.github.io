@@ -421,6 +421,11 @@ void Mall::place() {
   for (Pickup& p : pickups) { const float ax = std::fabs(p.pos.x); if (ax <= VX + .5f || ax >= SD - .5f || openShops_.empty()) continue; const int f = floorAt(p.pos.y + .2f), sd = p.pos.x > 0 ? 1 : -1;
     int best = -1; float bd = 1e9f; for (int k = 0; k < (int)openShops_.size(); k++) { const glm::vec3& o = openShops_[k]; const float d = std::fabs(o.z - p.pos.z) + ((int)o.x != f ? 1000.f : 0) + ((int)o.y != sd ? 30.f : 0) + used[k] * 6.f; if (d < bd) { bd = d; best = k; } }
     if (best >= 0) { const glm::vec3& o = openShops_[best]; const int n = used[best]++; p.pos.x = o.y * (21.4f + (n % 2) * .7f); p.pos.z = o.z + 3.f - (n / 2) * .7f; p.pos.y = o.x * FH; } }
+  // the tapes where their stories say they were filmed: the bookshop, the security room, beside escalator B
+  for (Pickup& p : pickups) { if (p.type != 0) continue;
+    if (p.idx == 1) { for (const Region& g : regions) if (g.kind == 1 && g.name == "مكتبة الصدى" && std::fabs(g.z0 + 5 - pickups[0].pos.z) + std::fabs(g.f * FH - pickups[0].pos.y) > 1) { const float sd = g.x0 > 0 ? 1.f : -1.f; p.pos = {sd * 21.4f, g.f * FH, (g.z0 + g.z1) / 2 + 3}; break; } }
+    else if (p.idx == 2) p.pos = {-36.2f, 0, -31.6f};
+    else if (p.idx == 3) p.pos = {12.6f, 3 * FH, -49.5f}; }
   Rng r(4321); for (int f = 0; f < FL; f++) for (int i = 0; i < 3; i++) { glm::vec3 p; do { const int s = r() < .5f ? -1 : 1; p = {s * (12 + r() * 6), f * FH, -70 + r() * 140}; } while (f == 0 && glm::distance(p, spawn) < 30); enemySpots.push_back(p); }   // never right at the start
 }
 
