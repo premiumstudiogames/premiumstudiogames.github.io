@@ -84,7 +84,7 @@ struct CamRig {
 };
 struct Player {
   glm::vec3 pos{0, 0, 74}, vel{0}; float yaw = 0, pitch = 0, stam = 1, hp = 100, batt = 1; bool flash = true, crouch = false; float crouchK = 0;
-  const Surf* on = nullptr; int tapes = 0; bool tapeHave[5] = {}; int med = 0, batteries = 0; float healT = 0, hurtT = 0, shake = 0, deadT = 0, exert = 0;
+  const Surf* on = nullptr; bool ir = false; int tapes = 0; bool tapeHave[5] = {}; int med = 0, batteries = 0; float healT = 0, hurtT = 0, shake = 0, deadT = 0, exert = 0;
   glm::vec3 lightDir{0, 0, -1}; bool grounded = true; float airVel = 0; CamRig rig;
 };
 }  // namespace
@@ -115,25 +115,25 @@ int main(int argc, char** argv) {
   State state = drive.empty() ? ST_BOOT : ST_MENU; float stT = 0, t = 0; Player P; bool locked = false, running = true;
   int menuSel = 0, setOpen = 0, pauseSel = 0, invSel = 0, mapFloor = 0; int tapeShown = -1; float clockSec = 3 * 3600 + 33 * 60;
   std::string toast; float toastT = 0; float scareT = 25 + 20 * (std::rand() % 100) / 100.f; bool ended = false; float red = 0, redT = 0, hurtFlash = 0;
-  float nearShadow = 99; std::vector<char> seen(mall.regions.size(), 0); std::string inspect; float inspectT = 0;
+  struct Splat { float x, y, r, a; int n; }; std::vector<Splat> splats; float nearShadow = 99; std::vector<char> seen(mall.regions.size(), 0); std::string inspect; float inspectT = 0;
   int tapeGoal = demo ? 2 : 5;
   auto lockMouse = [&](bool on) { locked = on && drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   auto say = [&](const std::string& s, float sec = 2.5f) { toast = s; toastT = sec; };
   auto resetWorld = [&]() { for (auto& p : mall.pickups) p.taken = false; for (auto& d : mall.doors) { d.target = 0; d.open = 0; } mall.setExitOpen(false); EN.spawn(mall); W.reset(); seen.assign(mall.regions.size(), 0); red = redT = 0; snd.siren(false); };
-  auto newGame = [&](bool intro) { P = Player(); P.pos = mall.spawn; P.yaw = mall.spawnYaw; resetWorld(); clockSec = 3 * 3600 + 33 * 60; ended = false; state = intro ? ST_INTRO : ST_PLAY; stT = 0; snd.menu(false);
+  auto newGame = [&](bool intro) { splats.clear(); P = Player(); P.pos = mall.spawn; P.yaw = mall.spawnYaw; resetWorld(); clockSec = 3 * 3600 + 33 * 60; ended = false; state = intro ? ST_INTRO : ST_PLAY; stT = 0; snd.menu(false);
     tapeGoal = devLevel ? std::max(1, mall.tapeCount) : demo ? 2 : 5; };
   auto backToMall = [&]() { if (devLevel) { devLevel = false; mall.build(set.quality); EN.spawn(mall); seen.assign(mall.regions.size(), 0); } };
   // the drive file (tests): one command a line, run in order (wait N: frames)
   std::vector<std::string> dcmd; size_t dpc = 0; int dwait = 0; std::string dshot;
   if (!drive.empty()) { std::ifstream f(drive); std::string l; while (std::getline(f, l)) if (!l.empty()) dcmd.push_back(l); }
   bool keys[SDL_NUM_SCANCODES] = {}; float mdx = 0, mdy = 0; bool click = false, ePress = false, escPress = false, fPress = false, upPress = false, downPress = false, leftPress = false, rightPress = false, enterPress = false;
-  bool lmb = false, rmb = false, lmbPress = false, rPress = false, hPress = false, tabPress = false, mPress = false; int numPress = 0;
+  bool lmb = false, rmb = false, lmbPress = false, rPress = false, hPress = false, tabPress = false, mPress = false, nPress = false; int numPress = 0;
   Uint64 last = SDL_GetPerformanceCounter(); float fps = 60; glm::vec3 eye_dbg(0), fwd_dbg(0); bool dAim = false, dFire = false;
 
   while (running) {
     const Uint64 now = SDL_GetPerformanceCounter(); float dt = (float)((now - last) / (double)SDL_GetPerformanceFrequency()); last = now; dt = std::min(dt, .1f);
     if (!drive.empty()) dt = 1.f / 30; fps += (1 / std::max(dt, 1e-4f) - fps) * .05f; t += dt; stT += dt;
-    mdx = mdy = 0; click = ePress = escPress = fPress = upPress = downPress = leftPress = rightPress = enterPress = lmbPress = rPress = hPress = tabPress = mPress = false; numPress = 0;
+    mdx = mdy = 0; click = ePress = escPress = fPress = upPress = downPress = leftPress = rightPress = enterPress = lmbPress = rPress = hPress = tabPress = mPress = nPress = false; numPress = 0;
     SDL_Event e;
     while (SDL_PollEvent(&e)) { ImGui_ImplSDL2_ProcessEvent(&e);
       if (e.type == SDL_QUIT) running = false;
@@ -143,7 +143,7 @@ int main(int argc, char** argv) {
       else if (e.type == SDL_KEYDOWN && !e.key.repeat) { const SDL_Scancode sc = e.key.keysym.scancode; keys[sc] = true;
         if (sc == SDL_SCANCODE_ESCAPE) escPress = true; if (sc == SDL_SCANCODE_E || sc == SDL_SCANCODE_SPACE) ePress = true; if (sc == SDL_SCANCODE_F) fPress = true;
         if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) upPress = true; if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) downPress = true; if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_A) leftPress = true; if (sc == SDL_SCANCODE_RIGHT || sc == SDL_SCANCODE_D) rightPress = true;
-        if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) enterPress = true; if (sc == SDL_SCANCODE_R) rPress = true; if (sc == SDL_SCANCODE_H) hPress = true; if (sc == SDL_SCANCODE_TAB || sc == SDL_SCANCODE_I) tabPress = true; if (sc == SDL_SCANCODE_M) mPress = true;
+        if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) enterPress = true; if (sc == SDL_SCANCODE_R) rPress = true; if (sc == SDL_SCANCODE_H) hPress = true; if (sc == SDL_SCANCODE_TAB || sc == SDL_SCANCODE_I) tabPress = true; if (sc == SDL_SCANCODE_M) mPress = true; if (sc == SDL_SCANCODE_N) nPress = true;
         if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5) numPress = sc - SDL_SCANCODE_1 + 1; if (sc == SDL_SCANCODE_PAGEUP) numPress = 10; if (sc == SDL_SCANCODE_PAGEDOWN) numPress = 11; }
       else if (e.type == SDL_KEYUP) keys[e.key.keysym.scancode] = false; }
     // the drive file
@@ -153,7 +153,7 @@ int main(int argc, char** argv) {
         if (op == "pos") { std::sscanf(arg.c_str(), "%f %f %f", &P.pos.x, &P.pos.y, &P.pos.z); P.vel = glm::vec3(0); continue; }
         if (op == "look") { std::sscanf(arg.c_str(), "%f %f", &P.yaw, &P.pitch); continue; }
         if (op == "key") { char k[32], how[8]; std::sscanf(arg.c_str(), "%31s %7s", k, how); keys[SDL_GetScancodeFromName(k)] = !std::strcmp(how, "down"); continue; }
-        if (op == "press") { if (arg == "e") ePress = true; if (arg == "esc") escPress = true; if (arg == "f") fPress = true; if (arg == "enter") enterPress = true; if (arg == "r") rPress = true; if (arg == "h") hPress = true; if (arg == "tab") tabPress = true; if (arg == "m") mPress = true; if (arg == "down") downPress = true; if (arg == "right") rightPress = true; if (arg.size() == 1 && arg[0] >= '1' && arg[0] <= '5') numPress = arg[0] - '0'; continue; }
+        if (op == "press") { if (arg == "e") ePress = true; if (arg == "esc") escPress = true; if (arg == "f") fPress = true; if (arg == "enter") enterPress = true; if (arg == "r") rPress = true; if (arg == "h") hPress = true; if (arg == "tab") tabPress = true; if (arg == "m") mPress = true; if (arg == "n") nPress = true; if (arg == "down") downPress = true; if (arg == "right") rightPress = true; if (arg.size() == 1 && arg[0] >= '1' && arg[0] <= '5') numPress = arg[0] - '0'; continue; }
         if (op == "aim") { dAim = arg == "on"; continue; } if (op == "fire") { dFire = true; continue; }
         if (op == "tape") { const int i = std::atoi(arg.c_str()); for (auto& p : mall.pickups) if (p.type == 0 && p.idx == i) { P.pos = p.pos + glm::vec3(0, 0, 1.2f); P.yaw = 0; P.pitch = -.5f; } continue; }
         if (op == "give") { if (arg == "shotgun") { W.have[2] = true; W.mag[2] = 6; W.reserve[2] = 12; } if (arg == "med") P.med += 2; if (arg == "batt") P.batteries += 2; continue; }
@@ -201,6 +201,8 @@ int main(int argc, char** argv) {
       P.pos = np;
       // the flashlight: F; its battery runs down (and stutters when low); a spare goes in by itself when it dies
       if (fPress) { P.flash = !P.flash; snd.click(); }
+      if (nPress) { P.ir = !P.ir; snd.click(); say(P.ir ? "الرؤية الليلية (IR) تشتغل" : "الرؤية الليلية طافية", 1.5f); }   // the body camera's infrared: sees in the dark, in grey, eats the battery
+      if (P.ir) { P.batt = std::max(0.f, P.batt - dt / 300.f); if (P.batt <= 0) { P.ir = false; } }
       if (P.flash) P.batt = std::max(0.f, P.batt - dt / 480.f);
       if (P.batt <= 0 && P.flash) { if (P.batteries > 0) { P.batteries--; P.batt = 1; say("بدّلت البطارية"); snd.play("magin", .4f); } else { P.flash = false; say("البطارية خلصت"); } }
       // healing: H uses a med kit (bandaging takes a moment)
@@ -283,7 +285,7 @@ int main(int argc, char** argv) {
       WeaponInput wi; wi.fire = lmbPress && locked || (lmbPress && !drive.empty()); wi.aim = rmb; wi.reload = rPress; wi.sprint = (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]) && glm::length(glm::vec2(P.vel.x, P.vel.z)) > 3; wi.busy = busy; wi.speed = glm::length(glm::vec2(P.vel.x, P.vel.z)); wi.look = {mdx, mdy}; wi.select = numPress >= 1 && numPress <= 2 ? numPress : 0;
       W.tick(dt, wi, camWorld, mall, EN, snd); P.pitch = glm::clamp(P.pitch + W.recoilCam.x * .65f, -1.3f, 1.25f); P.yaw += W.recoilCam.y; P.rig.angV.x += W.recoilCam.x * 9; P.rig.angV.z += W.recoilCam.y * 20;
       EN.tick(dt, P.pos, eye, fwd, P.tapes, red, W.noise, mall, snd, W, hurt);
-      if (hurt > 0) { P.hp -= hurt; P.hurtT = .6f; hurtFlash = .7f; P.shake = std::min(1.2f, P.shake + .7f); P.rig.angV += glm::vec3(.6f, (std::rand() % 2 ? 1 : -1) * .5f, .6f); snd.play("hurt", .8f, nullptr, 1.25f);
+      if (hurt > 0) { P.hp -= hurt; P.hurtT = .6f; hurtFlash = .7f; P.shake = std::min(1.2f, P.shake + .7f); P.rig.angV += glm::vec3(.6f, (std::rand() % 2 ? 1 : -1) * .5f, .6f); snd.play("hurt", .8f, nullptr, 1.25f); for (int i = 0; i < 2 + (int)(hurt / 10); i++) { const float side = std::rand() % 2 ? 1.f : -1.f; splats.push_back({.5f + side * (.32f + std::rand() % 100 * .0016f), .15f + std::rand() % 100 * .007f, .03f + std::rand() % 100 * .0006f, .85f, std::rand() % 5 + 3}); } if (splats.size() > 24) splats.erase(splats.begin(), splats.begin() + (splats.size() - 24));
         if (P.hp <= 0) { P.hp = 0; state = ST_DEAD; stT = 0; P.deadT = 0; lockMouse(false); snd.sting(); snd.siren(false); } }
       float nd; const int ni = EN.nearest(P.pos, nd); (void)ni; nearShadow = nd; snd.heart(nd < 14 ? (1 - nd / 14) : (P.hp < 30 ? .4f : 0)); snd.breath(std::max(0.f, (1 - P.stam) * 1.3f - .3f));
     } else { snd.heart(0); snd.breath(0); }
@@ -304,6 +306,7 @@ int main(int argc, char** argv) {
     if (mall.flickerAll > 0 && state == ST_PLAY) { pp.vhs = .5f * mall.flickerAll; pp.chromatic = .14f + mall.flickerAll * .5f; }
     if (state == ST_PLAY && nearShadow < 7) { const float k = 1 - nearShadow / 7; pp.vhs = std::max(pp.vhs, k * .35f); pp.chromatic += k * .3f; pp.grain += k * .12f; }   // a shadow near: the tape goes bad
     if (inGame) { const float lowHp = std::clamp((40 - P.hp) / 40, 0.f, 1.f); pp.saturation = glm::mix(pp.saturation, .4f, lowHp); pp.vignette += lowHp * .25f + hurtFlash * .3f; pp.chromatic += hurtFlash * .6f; }
+    if (inGame && P.ir) { pp.saturation = 0; pp.exposureComp += .7f; pp.exposureMax = 2; pp.grain += .3f; pp.contrast = 1.18f; pp.vignette += .15f; pp.bloom += .2f; }
     if (red > 0) { pp.saturation = glm::mix(pp.saturation, 1.15f, red); pp.temperature += red * .25f; pp.grain += red * .1f; }
     if (std::getenv("TLR_NOCONTACT")) R.quality.contactShadows = false; if (std::getenv("TLR_NOSSAO")) R.quality.ssao = false; if (std::getenv("TLR_NOSOFT")) R.quality.softShadows = false; if (std::getenv("TLR_NOFOG")) F.fog = false; if (std::getenv("TLR_NOAA")) R.quality.aa = pge::Renderer::AA_OFF; if (std::getenv("TLR_UNLIT")) F.viewMode = pge::VM_Unlit;
     if (std::getenv("TLR_NOBLOOM")) pp.bloom = 0; if (std::getenv("TLR_NOAE")) pp.autoExposure = 0; if (std::getenv("TLR_NOPOST")) WS.post = pge::PostProcess();
@@ -312,7 +315,7 @@ int main(int argc, char** argv) {
     // the flashlight: mounted on the body camera's side, follows where you look a touch late
     const bool flashOn = P.flash && inGame && state != ST_DEAD;
     if (flashOn) { P.lightDir += (fwd - P.lightDir) * std::min(1.f, dt * 16); P.lightDir = glm::normalize(P.lightDir);
-      float k = 1; if (P.batt < .15f) k = (std::sin(t * 37) * std::sin(t * 11.3f) > .3f) ? .25f : .9f; if (mall.flickerAll > 0 && std::fmod(t * 19, 1.f) < .3f) k *= .1f;
+      float k = 1; if (P.batt < .15f) k = (std::sin(t * 37) * std::sin(t * 11.3f) > .3f) ? .25f : .9f; if (mall.flickerAll > 0 && std::fmod(t * 19, 1.f) < .3f) k *= .1f; if (nearShadow < 9 && state == ST_PLAY) { const float n = std::sin(t * 23.f) * std::sin(t * 7.3f + 1.f); if (n > .55f - (9 - nearShadow) * .06f) k *= .15f; }   // the torch stutters when one of them is near
       const glm::vec3 r(std::cos(P.yaw), 0, -std::sin(P.yaw));
       // the light starts just past the hands (the gun in them stays a dark shape, like real body camera footage), never inside a wall
       float ahead = .5f; { float tw; if (mall.rayHit(eye, fwd, .6f, tw)) ahead = std::max(0.f, tw - .08f); }
@@ -329,6 +332,7 @@ int main(int argc, char** argv) {
         moteM->push_back(glm::scale(glm::translate(glm::mat4(1), m), glm::vec3(sz))); }
       if (!moteM->empty()) { pge::DrawItem dm; dm.mesh = &pge::primitive("Sphere"); dm.inst = moteM.get(); dm.instMin = eye - glm::vec3(7); dm.instMax = eye + glm::vec3(7); dm.color = glm::vec3(0); dm.emissive = glm::vec3(.3f, .29f, .27f) * (.5f + .5f * P.batt);
         dm.unlit = true; dm.additive = true; dm.castShadow = false; F.bones.push_back(moteM); F.draws.push_back(dm); } }
+    if (inGame && P.ir && state != ST_DEAD) { pge::LightItem irl; irl.type = 2; irl.pos = eye; irl.dir = fwd; irl.cosOuter = std::cos(glm::radians(70.f)); irl.color = glm::vec3(1); irl.intensity = .9f; irl.range = 16; F.lights.push_back(irl); }   // the infrared lamp: wide, even
     W.lights(F);
     // a faint fill just round the body (the torch's light coming back off the room): the gun and the hands read as shapes, the room doesn't change
     if (inGame && state != ST_DEAD) { pge::LightItem fill; fill.type = 1; fill.pos = eye + glm::vec3(0, .12f, 0) - fwd * .05f; fill.color = glm::vec3(1, .96f, .9f); fill.intensity = flashOn ? .7f : .15f; fill.range = 1.f; F.lights.push_back(fill); }
@@ -374,7 +378,7 @@ int main(int argc, char** argv) {
           std::string where = std::string(FN[std::clamp(mall.floorAt(P.pos.y + .2f), 0, 4)]) + "  ·  " + (rg ? rg->name : std::string("—")); text(dl, fontBody(), 18 * K, {S.x - m, m + 56 * K}, rgba(200, 200, 200, 200), where, 1); }
         const ImVec2 bp(m, S.y - m - 26 * K); dl->AddRect(bp, {bp.x + 56 * K, bp.y + 24 * K}, rgba(230, 230, 230), 2, 0, 2 * K); dl->AddRectFilled({bp.x + 56 * K, bp.y + 7 * K}, {bp.x + 61 * K, bp.y + 17 * K}, rgba(230, 230, 230));
         for (int i = 0; i < 4; i++) if (P.batt > i * .25f + .02f) dl->AddRectFilled({bp.x + 4 * K + i * 13 * K, bp.y + 4 * K}, {bp.x + 15 * K + i * 13 * K, bp.y + 20 * K}, P.batt < .25f ? rgba(235, 60, 40) : rgba(230, 230, 230));
-        text(dl, mono, 24 * K, {bp.x + 72 * K, bp.y - 2 * K}, rgba(230, 230, 230), P.flash ? "LIGHT ON" : "LIGHT OFF");
+        text(dl, mono, 24 * K, {bp.x + 72 * K, bp.y - 2 * K}, rgba(230, 230, 230), std::string(P.flash ? "LIGHT ON" : "LIGHT OFF") + (P.ir ? "   IR" : ""));
         std::snprintf(b, sizeof b, devLevel ? "TAPES %d/%d  DEV" : demo ? "TAPES %d/%d  DEMO" : "TAPES %d/%d", P.tapes, tapeGoal); text(dl, mono, fs, {S.x - m, S.y - m - 30 * K}, rgba(240, 240, 240), b, 1);
         const char* hs = P.hp > 66 ? "FINE" : P.hp > 33 ? "CAUTION" : "DANGER"; text(dl, mono, 24 * K, {S.x - m, S.y - m - 60 * K}, P.hp > 66 ? rgba(120, 230, 140) : P.hp > 33 ? rgba(240, 200, 60) : rgba(240, 60, 50), hs, 1);
         if (W.have[W.cur]) { std::snprintf(b, sizeof b, "%s  %02d | %02d", W.cur == 1 ? "9MM" : "12GA", W.mag[W.cur], W.reserve[W.cur]); text(dl, mono, 28 * K, {S.x - m, S.y - m - 92 * K}, W.mag[W.cur] == 0 ? rgba(240, 70, 60) : rgba(235, 235, 235), b, 1);
@@ -383,6 +387,11 @@ int main(int argc, char** argv) {
         if (red > .05f) { const int a = (int)(160 * red * (.6f + .4f * std::sin(t * 6))); text(dl, mono, 26 * K, {S.x / 2, m}, rgba(255, 50, 40, a), "!! ALARM !!", .5f); }
         if (P.stam < .98f) { const float w = 120 * K; dl->AddRectFilled({S.x / 2 - w / 2, S.y - m - 6 * K}, {S.x / 2 + w / 2, S.y - m}, rgba(255, 255, 255, 40)); dl->AddRectFilled({S.x / 2 - w / 2, S.y - m - 6 * K}, {S.x / 2 - w / 2 + w * P.stam, S.y - m}, rgba(240, 240, 240, 160)); }
         if (P.healT > 0) { const float w = 220 * K, k = 1 - P.healT / 2.4f; dl->AddRectFilled({S.x / 2 - w / 2, S.y * .7f}, {S.x / 2 + w / 2, S.y * .7f + 8 * K}, rgba(255, 255, 255, 40)); dl->AddRectFilled({S.x / 2 - w / 2, S.y * .7f}, {S.x / 2 - w / 2 + w * k, S.y * .7f + 8 * K}, rgba(120, 230, 140, 200)); text(dl, fontBody(), 20 * K, {S.x / 2, S.y * .7f - 32 * K}, rgba(230, 230, 230), "تعالج نفسك…", .5f); }
+        // blood on the camera's lens: drops at the edges that dry and fade (it heals off with the health)
+        for (auto& sp : splats) { sp.a = std::max(0.f, sp.a - dt * (P.hp > 60 ? .08f : .02f)); if (sp.a <= 0) continue; const ImVec2 c(sp.x * S.x, sp.y * S.y); const float r = sp.r * S.y;
+          dl->AddCircleFilled(c, r, rgba(70, 0, 0, (int)(170 * sp.a)), 20); for (int k = 0; k < sp.n; k++) { const float an = k * 2.399f + sp.x * 9, rr = r * (.8f + (k % 3) * .35f); dl->AddCircleFilled({c.x + std::cos(an) * rr, c.y + std::sin(an) * rr}, r * (.18f + (k % 2) * .14f), rgba(80, 0, 0, (int)(150 * sp.a)), 10); }
+          dl->AddCircleFilled({c.x - r * .3f, c.y - r * .3f}, r * .18f, rgba(160, 60, 60, (int)(50 * sp.a)), 10); }
+        if (!splats.empty() && splats.front().a <= 0) splats.erase(std::remove_if(splats.begin(), splats.end(), [](const Splat& q) { return q.a <= 0; }), splats.end());
         if (hurtFlash > 0) { const int a = (int)(120 * hurtFlash); dl->AddRectFilledMultiColor({0, 0}, {S.x, S.y * .25f}, rgba(160, 0, 0, a), rgba(160, 0, 0, a), rgba(160, 0, 0, 0), rgba(160, 0, 0, 0)); dl->AddRectFilledMultiColor({0, S.y * .75f}, {S.x, S.y}, rgba(160, 0, 0, 0), rgba(160, 0, 0, 0), rgba(160, 0, 0, a), rgba(160, 0, 0, a)); } };
       if (state == ST_BOOT) {
         const float a = glm::clamp(std::min(stT / .8f, (4.2f - stT) / .8f), 0.f, 1.f);
@@ -412,7 +421,7 @@ int main(int argc, char** argv) {
           if (best >= 0) { static const char* N[6] = {"خذ الشريط", "خذ البطارية", "خذ الذخيرة", "خذ الإسعافات", "خذ الخرطوش", "خذ الشوزن"}; prompt = std::string("[E]  ") + N[std::clamp(mall.pickups[best].type, 0, 5)]; }
           else { const int di = mall.doorAhead(eyeNow, lookNow); if (di >= 0) { const Door& d = mall.doors[di]; prompt = std::string("[E]  ") + (d.target > .5f ? "سكّر الباب" : "افتح: ") + (d.target > .5f ? "" : d.name); } }
           if (!prompt.empty()) text(dl, fontBody(), 24 * K, {S.x / 2, S.y * .62f}, rgba(240, 240, 240), prompt, .5f);
-          if (stT < 8 && !devLevel) text(dl, fontBody(), 18 * K, {S.x / 2, S.y * .13f}, rgba(220, 220, 220, (int)(255 * std::clamp(6 - stT, 0.f, 1.f))), "يمين الماوس: صوّب · يسار: اطلق · R: لقّم · H: علاج · Tab: الحقيبة · M: الخريطة · F: الكشاف", .5f); }
+          if (stT < 8 && !devLevel && !std::getenv("TLR_NOHINT")) text(dl, fontBody(), 18 * K, {S.x / 2, S.y * .13f}, rgba(220, 220, 220, (int)(255 * std::clamp(6 - stT, 0.f, 1.f))), "يمين الماوس: صوّب · يسار: اطلق · R: لقّم · H: علاج · Tab: الحقيبة · M: الخريطة · F: الكشاف · N: رؤية ليلية", .5f); }
         if (toastT > 0) { toastT -= dt; text(dl, fontBody(), 24 * K, {S.x / 2, S.y * .74f}, rgba(240, 240, 240, (int)(255 * std::min(1.f, toastT))), toast, .5f); }
         if (state == ST_PAUSE) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, 150));
           if (!setOpen) { text(dl, fontTitle(), 60 * K, {S.x / 2, S.y * .24f}, rgba(240, 240, 240), "إيقاف التسجيل مؤقتاً", .5f);

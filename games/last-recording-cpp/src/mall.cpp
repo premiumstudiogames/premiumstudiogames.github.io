@@ -365,7 +365,7 @@ void Mall::ground0() {
   box(L_wood, {-3.4f, .25f, 67.6f}, {.45f, .05f, .45f}, .7f, 1.3f);
   box(L_marbleDark, {0, .55f, -30}, {3, 1.1f, 3}); box(L_wood, {0, 1.13f, -30}, {3.1f, .06f, 3.1f}); cyl(L_steel, {0, 2.2f, -30}, .06f, 2.2f, 8); box(L_dark, {0, 3.2f, -30}, {1.6f, .8f, .08f}); col(-1.5f, 1.5f, -1, 1.4f, -31.5f, -28.5f);
   box(L_dark, {0, 4.9f, -83.8f}, {12, .6f, .3f}); for (int s : {-1, 1}) box(L_dark, {s * 6.2f, 2.3f, -83.8f}, {.4f, 4.6f, .3f});
-  for (int i = 0; i < 4; i++) { box(L_glass, {-4.5f + i * 3, 2.1f, -83.6f}, {2.6f, 4, .03f}); box(L_steel, {-6 + i * 3, 2.1f, -83.6f}, {.08f, 4, .1f}); box(L_steel, {-4.5f + i * 3, 1.1f, -83.55f}, {.6f, .04f, .04f}); }
+  // the gate's four glass doors are drawn each frame (they slide apart when it opens)
   quad(L_exit, {0, 5.1f, -83.45f}, 3, .75f, 0); quad(L_exitOn, {0, 5.1f, -83.46f}, 3, .75f, 0);
   { Look l; l.color = glm::vec3(.02f); l.emissive = glm::vec3(1); l.emK = .6f; l.tex = texSign("MEGA MALL", 0xf4e9d0, 0x1b1c1f, 1024, 192); const int lk = look(l); quad(lk, {0, 22, 83.95f}, 18, 3.4f, 3.14159f); }
   { Lamp L; L.pos = {0, 4.5f, -82.8f}; L.color = glm::vec3(1, .1f, .1f); L.intensity = 4; L.range = 8; L.fixture = -2; lamp(L); }
@@ -418,6 +418,7 @@ void Mall::tick(float t, float dt, const glm::vec3& eye, float red) {
     l.color = l.fixture == -2 ? (exitOpen ? glm::vec3(.1f, 1, .3f) : glm::vec3(1, .1f, .1f)) : glm::mix(l.base, glm::vec3(1, .08f, .05f), red * .85f);   // the siren: every light bleeds red
     l.now = k * (1 + red * .3f); if (l.fixture >= 0) looks_[l.fixture].emK = 5 * k; }
   for (Door& d : doors) { d.open += (d.target - d.open) * std::min(1.f, dt * 3.5f); if (d.col >= 0) cols_[d.col].door = d.open > .25f ? -2 : (int)(&d - doors.data()); }
+  gate_ += ((exitOpen ? 1.f : 0.f) - gate_) * std::min(1.f, dt * .9f);
   for (Lift& L : lifts) { const float sp = 1.6f * dt; L.y += glm::clamp(L.target - L.y, -sp, sp); if (L.surf >= 0) { surfs_[L.surf].y0 = surfs_[L.surf].y1 = L.y; } }
 }
 void Mall::draw(pge::Frame& f, const glm::vec3& eye, const glm::vec3& fwd) const {
@@ -437,6 +438,11 @@ void Mall::draw(pge::Frame& f, const glm::vec3& eye, const glm::vec3& fwd) const
     const glm::vec3 c = d.axis == 0 ? glm::vec3(0, d.height / 2, d.width / 2) : glm::vec3(d.width / 2, d.height / 2, 0), sz = d.axis == 0 ? glm::vec3(.045f, d.height, d.width - .02f) : glm::vec3(d.width - .02f, d.height, .045f);
     pge::DrawItem it; it.mesh = &pge::primitive("Cube"); it.model = glm::scale(glm::translate(M, c), sz); const Mat& m = mat(M_WOOD); it.tex[0] = m.base; it.tex[1] = it.tex[2] = it.tex[4] = m.orm; it.tex[3] = m.normal; it.color = glm::vec3(.65f, .55f, .45f); it.rough = 1; it.metal = 0; it.tiling = glm::vec2(1); f.draws.push_back(it);
     pge::DrawItem h; h.mesh = &pge::primitive("Cube"); const glm::vec3 hc = d.axis == 0 ? glm::vec3(0, 1.0f, d.width - .12f) : glm::vec3(d.width - .12f, 1.0f, 0); h.model = glm::scale(glm::translate(M, hc), glm::vec3(.12f, .03f, .12f)); h.color = glm::vec3(.8f); h.metal = 1; h.rough = .25f; f.draws.push_back(h); }
+  if (!custom && glm::distance(eye, glm::vec3(0, 2, -83.6f)) < 70) for (int i = 0; i < 4; i++) {   // the south gate: glass doors in steel frames, sliding apart
+    const float slide = (i < 2 ? -1.f : 1.f) * gate_ * (i == 0 || i == 3 ? 1.4f : 2.9f); const float x = -4.5f + i * 3 + slide; const Look& G = looks_[L_glass];
+    pge::DrawItem g; g.mesh = &pge::primitive("Cube"); g.model = glm::scale(glm::translate(glm::mat4(1), glm::vec3(x, 2.1f, -83.6f)), glm::vec3(2.6f, 4, .03f)); g.color = G.color; g.opacity = G.opacity; g.blend = true; g.rough = G.rough; g.castShadow = false; f.draws.push_back(g);
+    for (float fx : {-1.34f, 1.34f}) { pge::DrawItem st; st.mesh = &pge::primitive("Cube"); st.model = glm::scale(glm::translate(glm::mat4(1), glm::vec3(x + fx, 2.1f, -83.6f)), glm::vec3(.08f, 4, .1f)); st.color = glm::vec3(.55f); st.metal = .9f; st.rough = .3f; f.draws.push_back(st); }
+    pge::DrawItem h; h.mesh = &pge::primitive("Cube"); h.model = glm::scale(glm::translate(glm::mat4(1), glm::vec3(x, 1.1f, -83.55f)), glm::vec3(.6f, .04f, .04f)); h.color = glm::vec3(.7f); h.metal = 1; h.rough = .25f; f.draws.push_back(h); }
   for (const Lift& L : lifts) { pge::DrawItem it; it.mesh = &pge::primitive("Cube"); it.model = glm::scale(glm::translate(glm::mat4(1), glm::vec3((L.x0 + L.x1) / 2, L.y - .05f, (L.z0 + L.z1) / 2)), glm::vec3(L.x1 - L.x0, .1f, L.z1 - L.z0)); it.color = glm::vec3(.5f); it.metal = .8f; it.rough = .3f; f.draws.push_back(it); }
   for (const Pickup& p : pickups) { if (p.taken) continue; const glm::vec3 c = p.pos + glm::vec3(0, .02f, 0); if (glm::distance(c, eye) > 60) continue;
     auto put = [&](const glm::vec3& at, const glm::vec3& sz, int lk, float ry) { const Look& L = looks_[lk]; pge::DrawItem d; d.mesh = &pge::primitive("Cube");

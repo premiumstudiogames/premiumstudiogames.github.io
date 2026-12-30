@@ -33,7 +33,7 @@ bool Enemies::init(const std::string& file) {
 
 void Enemies::setKind(E& e, int k) { e.kind = k; e.size = k == 1 ? .94f : k == 2 ? 1.24f : 1.f; e.pace = k == 1 ? 1.45f : k == 2 ? .72f : 1.f; e.hp = k == 1 ? 60.f : k == 2 ? 260.f : 100.f; }
 void Enemies::spawn(const Mall& m) {
-  e_.clear(); spots_ = m.enemySpots;
+  e_.clear(); spots_ = m.enemySpots; if (!model_ || !model_->ok()) return;   // no body to show: no shadows at all (never an invisible one that hits)
   for (const glm::vec3& s : spots_) { E e; e.p = s; e.home = s; e.yaw = rr(0, 2 * PI); e.groan = rr(3, 12);
     if (model_ && aIdle >= 0) { e.anim.setSpace({{aIdle, 0.f}, {aWalk, 1.5f}, {aRun, 5.f}}, 0, 0); e.anim.phase = rr(0, 1); e.anim.playing = true; e.anim.scaled = stretch_; }
     setKind(e, (int)e_.size() % 6 == 5 ? 2 : (int)e_.size() % 4 == 3 ? 1 : 0); e_.push_back(e); } }
@@ -110,7 +110,9 @@ void Enemies::draw(pge::Frame& f) const {
     auto pose = std::make_shared<std::vector<glm::mat4>>(); pge::ModelPose mp; pge::poseModel(*model_, &e.anim, mp); *pose = mp.joints; f.bones.push_back(pose);
     for (const pge::ModelPrim& pr : model_->prims) { if (pr.node < 0) continue; pge::DrawItem d; d.mesh = &pr.gpu;
       if (pr.skin >= 0 && !model_->skins[pr.skin].joints.empty()) { d.model = W; d.bones = pose->data() + mp.skinAt[pr.skin]; d.boneCount = (int)model_->skins[pr.skin].joints.size(); } else d.model = W * mp.world[pr.node];
-      d.color = glm::vec3(0); d.emissive = glm::vec3(.0012f, .001f, .0012f); d.unlit = true; d.linear = true; f.draws.push_back(d); }   // a shadow: it takes the light and gives nothing back, a hole in the shape of a person
+      d.color = glm::vec3(0); d.emissive = glm::vec3(.0012f, .001f, .0012f); d.unlit = true; d.linear = true; if (std::getenv("TLR_ENLIT")) { d.unlit = false; d.emissive = glm::vec3(0); d.rough = .9f; if (std::getenv("TLR_ENNOSKIN")) { d.bones = nullptr; d.boneCount = 0; d.model = W * mp.world[pr.node]; } } f.draws.push_back(d); }   // a shadow: it takes the light and gives nothing back, a hole in the shape of a person
+    if (std::getenv("TLR_ENCUBE")) { pge::DrawItem c; c.mesh = &pge::primitive("Cube"); c.model = glm::scale(glm::translate(glm::mat4(1), e.p + glm::vec3(1.2f, .8f, 0)), glm::vec3(.6f, 1.6f, .6f)); c.color = glm::vec3(0); c.rough = .9f; f.draws.push_back(c);
+      pge::DrawItem c2 = c; c2.mesh = &pge::primitive("Sphere"); c2.model = glm::scale(glm::translate(glm::mat4(1), e.p + glm::vec3(-1.2f, 1.f, 0)), glm::vec3(.8f)); f.draws.push_back(c2); }
     // the eyes: two pale points
     if (!e.dead && head_ >= 0) { const glm::vec3 hp(mp.world[head_][3]);
       for (float s : {-1.f, 1.f}) { pge::DrawItem d; d.mesh = &pge::primitive("Sphere"); d.model = glm::scale(glm::translate(W, hp + glm::vec3(s * .036f, .055f, .1f)), glm::vec3(.024f, .016f, .014f));

@@ -77,7 +77,7 @@ class Mall {
   void slant(int look, glm::vec3 a, glm::vec3 b, float z, float w, float h, float dz, float yoff = 0);
   void floorsAndRoof(); void stores(); void escalators(); void ground0(); void service(); void topFloor(); void details(); void place();
   int signLook_[16] = {}; int shelfLook_[3] = {}; std::vector<glm::vec3> openShops_;   // (floor, side, z) of shops you can walk into
-  float t_ = 0, red_ = 0;
+  float t_ = 0, red_ = 0, gate_ = 0;
   friend struct DevBuild;
 };
 }
