@@ -9,7 +9,9 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <deque>
 #include <map>
+#include <memory>
 #include <sstream>
 
 namespace tlr {
@@ -219,7 +221,9 @@ void devBuild(Mall& m, const DevMap& d) { DevBuild::run(m, d); }
 
 // ---------------------------------------------------------------- the editor
 int devEditor(DevMap& d, const std::string& file, float dt) {
-  static int tool = C_CORRIDOR, mk = K_NONE, floorSel = 0, dirSel = 0; static bool naming = false; static glm::ivec3 nameCell; static char nameBuf[96] = ""; static std::string msg; static float msgT = 0; static float zoom = 1; static ImVec2 pan(0, 0); static int shopNo = 0, brush = 1, etool = 0;
+  static int tool = C_CORRIDOR, mk = K_NONE, floorSel = 0, dirSel = 0; static bool naming = false; static glm::ivec3 nameCell; static char nameBuf[96] = ""; static std::string msg; static float msgT = 0; static float zoom = 1; static ImVec2 pan(0, 0); static int shopNo = 0, brush = 1, etool = 0; static bool rectMode = true, dragging = false; static int dragBtn = 0; static glm::ivec2 dragA(0);
+  static std::deque<std::unique_ptr<DevMap>> undo, redo;   // every change can be taken back (Ctrl+Z) and put back (Ctrl+Y)
+  auto pushUndo = [&]() { undo.push_back(std::make_unique<DevMap>(d)); if (undo.size() > 40) undo.pop_front(); redo.clear(); };
   (void)dt; ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetForegroundDrawList(); const ImVec2 S = io.DisplaySize; const float K = std::max(.6f, S.y / 900.f); const ImVec2 M = ImGui::GetMousePos();
   ImFont* fb = pge::gameFont("body") ? pge::gameFont("body") : io.Fonts->Fonts[0];
   auto txt = [&](ImVec2 p, float sz, ImU32 c, const std::string& s, float align = 0) { const std::string v = pge::visualText(s); const ImVec2 ts = fb->CalcTextSizeA(sz, FLT_MAX, 0, v.c_str()); p.x -= ts.x * align; dl->AddText(fb, sz, p, c, v.c_str()); return ts; };
@@ -243,17 +247,21 @@ int devEditor(DevMap& d, const std::string& file, float dt) {
   if (pbtn("تسمية مكان", mk == 5)) { mk = 5; etool = 0; }
   { static const char* DN[4] = {"يمين", "يسار", "تحت", "فوق"}; if (pbtn(std::string("الطلوع: ") + DN[dirSel], false)) dirSel = (dirSel + 1) % 4; }
   if (pbtn(std::string("رقم المحل: ") + std::to_string(shopNo + 1), false)) shopNo = (shopNo + 1) % 4;
-  if (pbtn(std::string("الفرشاة: ") + std::to_string(brush) + "×" + std::to_string(brush) + " م", false)) brush = brush == 1 ? 2 : brush == 2 ? 5 : brush == 5 ? 10 : 1;
+  if (pbtn(rectMode ? "سحب مربع" : "فرشاة", rectMode)) rectMode = !rectMode;
+  if (pbtn(std::string("الفرشاة ") + std::to_string(brush) + " م", false)) brush = brush == 1 ? 2 : brush == 2 ? 5 : brush == 5 ? 10 : 1;
   y += ((slot + 1) / 2) * (bh + 4 * K) + 8 * K;
-  txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "محلين جنب بعض: غيّر رقم المحل", 1); y += 20 * K; txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "الجدار والباب سمكهم 20 سم", 1); y += 20 * K; txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "الباب متر · الدبل مترين · حطه على خط الجدار", 1); y += 22 * K;
+  txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "سحب مربع: من زاوية لزاوية", 1); y += 20 * K; txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "المحلات اللي جنب بعض تنفصل لحالها", 1); y += 20 * K; txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "الجدار والباب سمكهم 20 سم", 1); y += 20 * K; txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "الباب متر · الدبل مترين · حطه على خط الجدار", 1); y += 22 * K;
   // floors, file (a thin bar on top)
   float bx = 10 * K; static const char* FN[5] = {"الأرضي", "الأول", "الثاني", "الثالث", "الرابع"}; const float tb = 34 * K;
   for (int f = 4; f >= 0; f--) { if (btn({bx, 8 * K}, {bx + 84 * K, 8 * K + tb}, FN[f], floorSel == f)) floorSel = f; bx += 88 * K; }
   int result = 0; bx += 14 * K;
   if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "حفظ", false)) { msg = d.save(file) ? "انحفظت الخريطة" : "ما قدرت أحفظ"; msgT = 2.5f; } bx += 84 * K;
-  if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "العب", false)) { d.save(file); result = 1; } bx += 84 * K;
-  if (btn({bx, 8 * K}, {bx + 100 * K, 8 * K + tb}, "مسح الدور", false)) { std::memset(d.cell[floorSel], 0, sizeof d.cell[floorSel]); std::memset(d.mark[floorSel], 0, sizeof d.mark[floorSel]); std::memset(d.edgeV[floorSel], 0, sizeof d.edgeV[floorSel]); std::memset(d.edgeH[floorSel], 0, sizeof d.edgeH[floorSel]); } bx += 104 * K;
-  if (btn({bx, 8 * K}, {bx + 110 * K, 8 * K + tb}, "خريطة المول", false)) { d.sample(); msg = "رجعت خريطة المول"; msgT = 2.5f; } bx += 114 * K;
+  if (btn({bx, 8 * K}, {bx + 120 * K, 8 * K + tb}, "جرّب الخريطة", false)) { d.save(file); result = 1; } bx += 124 * K;
+  const bool ctrl = io.KeyCtrl && !naming;
+  if ((btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "تراجع", false) || (ctrl && ImGui::IsKeyPressed(ImGuiKey_Z, false))) && !undo.empty()) { redo.push_back(std::make_unique<DevMap>(d)); d = *undo.back(); undo.pop_back(); } bx += 84 * K;
+  if ((btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "إعادة", false) || (ctrl && ImGui::IsKeyPressed(ImGuiKey_Y, false))) && !redo.empty()) { undo.push_back(std::make_unique<DevMap>(d)); d = *redo.back(); redo.pop_back(); } bx += 84 * K + 14 * K;
+  if (btn({bx, 8 * K}, {bx + 100 * K, 8 * K + tb}, "مسح الدور", false)) { pushUndo(); std::memset(d.cell[floorSel], 0, sizeof d.cell[floorSel]); std::memset(d.mark[floorSel], 0, sizeof d.mark[floorSel]); std::memset(d.edgeV[floorSel], 0, sizeof d.edgeV[floorSel]); std::memset(d.edgeH[floorSel], 0, sizeof d.edgeH[floorSel]); } bx += 104 * K;
+  if (btn({bx, 8 * K}, {bx + 110 * K, 8 * K + tb}, "خريطة المول", false)) { pushUndo(); d.sample(); msg = "رجعت خريطة المول"; msgT = 2.5f; } bx += 114 * K;
   if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "رجوع", false) || (ImGui::IsKeyPressed(ImGuiKey_Escape) && !naming)) { d.save(file); result = 2; }
   // the grid (2 m squares), the floor below faint; the wheel zooms where the mouse is, the middle button (or the arrows) moves the map
   const float gx0 = 10 * K, gy0 = 8 * K + tb + 8 * K, gx1 = px0 - 10 * K, gy1 = S.y - 28 * K, aw = gx1 - gx0, ah = gy1 - gy0;
@@ -276,11 +284,12 @@ int devEditor(DevMap& d, const std::string& file, float dt) {
     const int k = d.mark[floorSel][yy][xx]; if (k) { static const ImU32 KC[5] = {0, IM_COL32(60, 255, 120, 255), IM_COL32(255, 60, 60, 255), IM_COL32(10, 10, 10, 255), IM_COL32(255, 220, 60, 255)}; dl->AddCircleFilled({(a.x + b.x) / 2, (a.y + b.y) / 2}, cs * .3f, KC[k]); dl->AddCircle({(a.x + b.x) / 2, (a.y + b.y) / 2}, cs * .3f, IM_COL32(255, 255, 255, 200), 0, 1.5f); }
     const bool hv = inGrid && !etool && M.x >= a.x && M.x <= b.x + 1 && M.y >= a.y && M.y <= b.y + 1;
     if (hv) { dl->AddRect(a, b, IM_COL32(255, 255, 255, 255), 0, 0, 2);
+      if ((click || ImGui::IsMouseClicked(1)) && mk != 5 && (mk || !rectMode)) pushUndo();
       if (held) { if (mk == 5) { if (click && c) { naming = true; nameCell = {floorSel, xx, yy}; std::snprintf(nameBuf, sizeof nameBuf, "%s", d.nameAt(floorSel, xx, yy).c_str()); } }
         else if (mk) d.mark[floorSel][yy][xx] = (unsigned char)mk;
-        else for (int by = yy; by < std::min(DevMap::H, yy + brush); by++) for (int bx2 = xx; bx2 < std::min(DevMap::W, xx + brush); bx2++) { d.cell[floorSel][by][bx2] = (unsigned char)tool; d.dir[floorSel][by][bx2] = (unsigned char)(tool == C_SHOP || tool == C_SHOPSTORE ? shopNo : dirSel); } }
-      if (rheld) { if (mk && mk != 5) d.mark[floorSel][yy][xx] = 0; else for (int by = yy; by < std::min(DevMap::H, yy + brush); by++) for (int bx2 = xx; bx2 < std::min(DevMap::W, xx + brush); bx2++) d.cell[floorSel][by][bx2] = 0; }
-      if (brush > 1) dl->AddRect(a, {a.x + cs * brush, a.y + cs * brush}, IM_COL32(255, 255, 255, 160), 0, 0, 1.5f); } }
+        else if (!rectMode) for (int by = yy; by < std::min(DevMap::H, yy + brush); by++) for (int bx2 = xx; bx2 < std::min(DevMap::W, xx + brush); bx2++) { d.cell[floorSel][by][bx2] = (unsigned char)tool; d.dir[floorSel][by][bx2] = (unsigned char)(tool == C_SHOP || tool == C_SHOPSTORE ? shopNo : dirSel); } }
+      if (rheld) { if (mk && mk != 5) d.mark[floorSel][yy][xx] = 0; else if (!mk && !rectMode) for (int by = yy; by < std::min(DevMap::H, yy + brush); by++) for (int bx2 = xx; bx2 < std::min(DevMap::W, xx + brush); bx2++) d.cell[floorSel][by][bx2] = 0; }
+      if (brush > 1 && !rectMode && !mk) dl->AddRect(a, {a.x + cs * brush, a.y + cs * brush}, IM_COL32(255, 255, 255, 160), 0, 0, 1.5f); } }
   // the walls, to scale (20 cm), and the doors in them
   { const float th = std::max(3.f, cs * .2f); const int gx0i = std::max(0, (int)((gx0 - ox) / cs) - 1), gx1i = std::min(DevMap::W, (int)((gx1 - ox) / cs) + 1), gy0i = std::max(0, (int)((gy0 - oy) / cs) - 1), gy1i = std::min(DevMap::H, (int)((gy1 - oy) / cs) + 1);
     for (int yy = gy0i; yy <= gy1i; yy++) for (int xx = gx0i; xx <= gx1i; xx++) for (int dn = 0; dn < 2; dn++) { if (dn == 0 && yy >= DevMap::H) continue; if (dn == 1 && xx >= DevMap::W) continue;
@@ -296,16 +305,44 @@ int devEditor(DevMap& d, const std::string& file, float dt) {
         if (std::fabs((dn == 0 ? yy : xx) - (lo + hi) / 2.f) <= 1.6f) continue; }
       const ImU32 col = k == WK_GLASS ? IM_COL32(140, 210, 255, 255) : k == WK_OUTER ? IM_COL32(250, 250, 252, 255) : IM_COL32(215, 215, 222, 255);
       dl->AddRectFilled(r0, r1, col); } }
+  // drag from corner to corner: the squares between fill (left) or empty (right) · the wall tool draws a straight wall from point to point
+  { const float fx = (M.x - ox) / cs, fy = (M.y - oy) / cs; const glm::ivec2 hc(std::clamp((int)std::floor(fx), 0, DevMap::W - 1), std::clamp((int)std::floor(fy), 0, DevMap::H - 1)), hv(std::clamp((int)std::lround(fx), 0, DevMap::W), std::clamp((int)std::lround(fy), 0, DevMap::H));
+    const bool rectTool = rectMode && !mk && !etool, lineTool = etool == E_WALL;
+    if (!dragging && inGrid && (rectTool || lineTool)) for (int bt = 0; bt < 2; bt++) if (ImGui::IsMouseClicked(bt)) { pushUndo(); dragging = true; dragBtn = bt; dragA = lineTool ? hv : hc; }
+    if (dragging && !(rectTool || lineTool)) dragging = false;
+    if (dragging) { const bool done = !ImGui::IsMouseDown(dragBtn);
+      if (rectTool) { const int x0 = std::min(dragA.x, hc.x), x1 = std::max(dragA.x, hc.x), y0 = std::min(dragA.y, hc.y), y1 = std::max(dragA.y, hc.y);
+        const ImVec2 a(ox + x0 * cs, oy + y0 * cs), b(ox + (x1 + 1) * cs, oy + (y1 + 1) * cs); const uint32_t v = CELL_COL[dragBtn ? 0 : tool];
+        dl->AddRectFilled(a, b, dragBtn ? IM_COL32(0, 0, 0, 120) : IM_COL32(v >> 16 & 255, v >> 8 & 255, v & 255, 110)); dl->AddRect(a, b, dragBtn ? IM_COL32(255, 80, 80, 255) : IM_COL32(255, 255, 255, 255), 0, 0, 2);
+        txt({M.x + 16 * K, M.y + 14 * K}, 18 * K, IM_COL32(255, 255, 255, 255), std::to_string(x1 - x0 + 1) + "×" + std::to_string(y1 - y0 + 1) + " م", 0);
+        if (done) { int sn = dirSel; const int put = dragBtn ? 0 : tool;
+          if (put == C_SHOP || put == C_SHOPSTORE) { bool used[4] = {}; auto look = [&](int x, int y) { if (x >= 0 && y >= 0 && x < DevMap::W && y < DevMap::H && d.cell[floorSel][y][x] == put) used[d.dir[floorSel][y][x] & 3] = true; };   // a number its neighbours don't have
+            for (int x = x0; x <= x1; x++) { look(x, y0 - 1); look(x, y1 + 1); } for (int y = y0; y <= y1; y++) { look(x0 - 1, y); look(x1 + 1, y); } sn = 0; while (sn < 3 && used[sn]) sn++; }
+          for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { d.cell[floorSel][y][x] = (unsigned char)put; d.dir[floorSel][y][x] = (unsigned char)(put ? sn : 0); }
+          dragging = false; } }
+      else { const bool horiz = std::abs(hv.x - dragA.x) >= std::abs(hv.y - dragA.y); const int a0 = horiz ? std::min(dragA.x, hv.x) : std::min(dragA.y, hv.y), a1 = horiz ? std::max(dragA.x, hv.x) : std::max(dragA.y, hv.y);
+        const float th = std::max(3.f, cs * .2f); const ImVec2 p0 = horiz ? ImVec2(ox + a0 * cs, oy + dragA.y * cs) : ImVec2(ox + dragA.x * cs, oy + a0 * cs), p1 = horiz ? ImVec2(ox + a1 * cs, oy + dragA.y * cs) : ImVec2(ox + dragA.x * cs, oy + a1 * cs);
+        dl->AddRectFilled({p0.x - th / 2, p0.y - th / 2}, {p1.x + th / 2, p1.y + th / 2}, dragBtn ? IM_COL32(255, 80, 80, 220) : IM_COL32(255, 255, 255, 220));
+        txt({M.x + 16 * K, M.y + 14 * K}, 18 * K, IM_COL32(255, 255, 255, 255), std::to_string(a1 - a0) + " م", 0);
+        if (done) { for (int i = a0; i < a1; i++) { if (horiz) { if (dragA.y <= DevMap::H && i < DevMap::W) d.edgeH[floorSel][dragA.y][i] = dragBtn ? 0 : E_WALL; } else if (dragA.x <= DevMap::W && i < DevMap::H) d.edgeV[floorSel][i][dragA.x] = dragBtn ? 0 : E_WALL; }
+          dragging = false; } } }
+    // what is under the mouse
+    if (inGrid) { const int c = d.cell[floorSel][hc.y][hc.x]; std::string info = "(" + std::to_string(hc.x) + ", " + std::to_string(hc.y) + ")";
+      if (c) { int x0 = hc.x, x1 = hc.x, y0 = hc.y, y1 = hc.y; std::vector<char> seenC(DevMap::W * DevMap::H, 0); std::vector<glm::ivec2> st{hc}; seenC[hc.y * DevMap::W + hc.x] = 1;
+        while (!st.empty()) { auto q = st.back(); st.pop_back(); x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); y0 = std::min(y0, q.y); y1 = std::max(y1, q.y);
+          const int ddx[4] = {1, -1, 0, 0}, ddy[4] = {0, 0, 1, -1}; for (int k = 0; k < 4; k++) { const int nx = q.x + ddx[k], ny = q.y + ddy[k]; if (nx < 0 || ny < 0 || nx >= DevMap::W || ny >= DevMap::H || seenC[ny * DevMap::W + nx] || !d.sameUnit(floorSel, q.x, q.y, nx, ny)) continue; seenC[ny * DevMap::W + nx] = 1; st.push_back({nx, ny}); } }
+        std::string nm = d.nameAt(floorSel, hc.x, hc.y); info = std::string(cellName(c)) + (nm.empty() ? "" : " · " + nm) + " · " + std::to_string(x1 - x0 + 1) + "×" + std::to_string(y1 - y0 + 1) + " م  " + info; }
+      dl->AddRectFilled({gx1 - 420 * K, gy1 - 30 * K}, {gx1, gy1}, IM_COL32(0, 0, 0, 170)); txt({gx1 - 10 * K, gy1 - 26 * K}, 17 * K, IM_COL32(240, 240, 240, 255), info, 1); } }
   // the line under the mouse, for the door / wall tools: right click takes it away
-  if (etool && inGrid) { const float fx = (M.x - ox) / cs, fy = (M.y - oy) / cs; const int rx = (int)std::lround(fx), ry = (int)std::lround(fy);
+  if (etool && etool != E_WALL && inGrid) { const float fx = (M.x - ox) / cs, fy = (M.y - oy) / cs; const int rx = (int)std::lround(fx), ry = (int)std::lround(fy);
     const bool vert = std::fabs(fx - rx) < std::fabs(fy - ry); int ex = vert ? rx : (int)std::floor(fx), ey = vert ? (int)std::floor(fy) : ry;
     const int len = etool == E_DOUBLE ? 2 : 1; if (len == 2) { if (vert && fy - ey < .5f) ey--; if (!vert && fx - ex < .5f) ex--; }   // a double door: the two lines nearest the mouse
     const bool ok = vert ? (ex >= 0 && ex <= DevMap::W && ey >= 0 && ey + len <= DevMap::H) : (ey >= 0 && ey <= DevMap::H && ex >= 0 && ex + len <= DevMap::W);
     if (ok) { const float th = std::max(3.f, cs * .2f); const ImVec2 p0(ox + ex * cs, oy + ey * cs), p1 = vert ? ImVec2(p0.x, p0.y + cs * len) : ImVec2(p0.x + cs * len, p0.y);
       dl->AddRect({p0.x - th, p0.y - th}, {p1.x + th, p1.y + th}, IM_COL32(255, 255, 255, 255), 0, 0, 2);
       auto E_ = [&](int i) -> unsigned char& { return vert ? d.edgeV[floorSel][ey + i][ex] : d.edgeH[floorSel][ey][ex + i]; };
-      if (held && (click || etool == E_WALL)) for (int i = 0; i < len; i++) E_(i) = (unsigned char)etool;
-      if (rheld) { const unsigned char was = E_(0); E_(0) = 0; if (was == E_DOUBLE) for (int dd : {-1, 1}) { const int nx = vert ? ex : ex + dd, ny = vert ? ey + dd : ey; if (nx < 0 || ny < 0) continue;   // a double door goes as a whole
+      if (click) { pushUndo(); for (int i = 0; i < len; i++) E_(i) = (unsigned char)etool; }
+      if (ImGui::IsMouseClicked(1)) { pushUndo(); const unsigned char was = E_(0); E_(0) = 0; if (was == E_DOUBLE) for (int dd : {-1, 1}) { const int nx = vert ? ex : ex + dd, ny = vert ? ey + dd : ey; if (nx < 0 || ny < 0) continue;   // a double door goes as a whole
             unsigned char& o = vert ? (ny < DevMap::H ? d.edgeV[floorSel][ny][nx] : E_(0)) : (nx < DevMap::W ? d.edgeH[floorSel][ny][nx] : E_(0)); if (o == E_DOUBLE) { o = 0; break; } } } } }
   // the places' names on the grid (where they fit)
   for (auto& [p, n] : d.names) if (p.x == floorSel) { const float fs = std::clamp(cs * 1.1f, 9 * K, 18 * K); txt({ox + (p.y + .5f) * cs, oy + (p.z + .5f) * cs - fs * .6f}, fs, IM_COL32(255, 255, 255, 235), n, .5f); }
