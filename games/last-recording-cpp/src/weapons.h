@@ -37,6 +37,10 @@ class Weapons {
   struct Part { pge::GpuMesh mesh; glm::vec3 color; float metal, rough; glm::vec3 emissive{0}; int move = 0; int mat = -1; };   // move: 1 slide / pump · 2 magazine · 3 hammer · 4 trigger
   pge::ModelRef gunM_[3]; glm::mat4 gunA_[3]{glm::mat4(1), glm::mat4(1), glm::mat4(1)}; int movePrim_[3] = {-1, -1, -1};   // the models, how each sits in the gun's space, the part that rides (the pump)
   void putModel(pge::Frame& f, int w, const glm::mat4& W, float pump, bool shadows) const;
+  // the arms (a real skinned pair, gloved): each hand put on the gun by two-bone IK, the fingers curled round the grip
+  pge::ModelRef arms_; int U_[2] = {-1, -1}, L_[2] = {-1, -1}, H_[2] = {-1, -1}, F_[2][5][3]; glm::mat4 camW_{1};
+  pge::GpuMesh slideMesh_, frameMesh_; bool split_ = false;   // the pistol cut in two: the slide rides back on each shot
+  void drawArms(pge::Frame& f) const;
   std::vector<Part> pistol_, shotgun_, hands_, items_[9]; glm::vec3 itemC_[9]{}, itemHalf_[9]{}; float itemSize_[9]{};
   struct Decal { glm::vec3 p, n; float t, size; int kind; };
   struct Spark { glm::vec3 p, v; float life, max; int kind; };   // 0 spark · 1 dust · 2 blood

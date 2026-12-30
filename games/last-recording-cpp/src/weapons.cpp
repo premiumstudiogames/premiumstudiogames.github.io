@@ -11,6 +11,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <glm/gtc/quaternion.hpp>
+#include "mesh.h"
 
 namespace tlr {
 namespace {
@@ -265,7 +267,7 @@ void Weapons::fire(const glm::mat4& C, Mall& mall, Enemies& en, Sound& snd) {
   else pumpT = .55f; cool = sg ? .9f : .12f; if (mag[cur] <= 0 && !sg) slide = .85f; }
 
 void Weapons::tick(float dt, const WeaponInput& in, const glm::mat4& C, Mall& mall, Enemies& en, Sound& snd) {
-  noise = std::max(0.f, noise - dt * 2); recoilCam = glm::vec2(0); bloodFlash = std::max(0.f, bloodFlash - dt);
+  camW_ = C; noise = std::max(0.f, noise - dt * 2); recoilCam = glm::vec2(0); bloodFlash = std::max(0.f, bloodFlash - dt);
   const glm::vec3 eye(C[3]), fwd = -glm::normalize(glm::vec3(C[2]));
   // switching: 1 pistol, 2 shotgun (the gun goes down, the other comes up)
   if (in.select && in.select != cur && owns(in.select) && !reloadT && !pendingSwitch) { pendingSwitch = in.select; switchT = .3f; snd.play("magout", .3f); }
@@ -294,7 +296,7 @@ void Weapons::tick(float dt, const WeaponInput& in, const glm::mat4& C, Mall& ma
       else if (reloadT <= 0 && emptyReload) { pumpT = .45f; emptyReload = false; } } }
   // where the gun sits: at the hip low and to the right, at the sights in the middle; the springs (recoil, sway, steps)
   const bool sg = cur == 2;
-  const glm::vec3 hip = sg ? glm::vec3(.085f, -.15f, -.5f) : glm::vec3(.065f, -.135f, -.47f), ads = sg ? glm::vec3(0, -.05f, -.42f) : glm::vec3(0, -.055f, -.46f);
+  const glm::vec3 hip = sg ? glm::vec3(.085f, -.15f, -.48f) : (arms_ ? glm::vec3(.06f, -.125f, -.39f) : glm::vec3(.065f, -.135f, -.47f)), ads = sg ? glm::vec3(0, -.05f, -.42f) : (arms_ ? glm::vec3(0, -.05f, -.37f) : glm::vec3(0, -.055f, -.46f));
   glm::vec3 tp = glm::mix(hip, ads, aimK), tr = glm::mix(sg ? glm::vec3(.0f, .02f, -.02f) : glm::vec3(.02f, .05f, -.03f), glm::vec3(.004f, 0, 0), aimK);   // at the sights the barrel tips up a hair: it meets the middle of the picture ~12 m out
   tp += glm::vec3(.03f, -.09f, .06f) * lowered_; tr += glm::vec3(-.55f, .55f, .25f) * lowered_;
   tp += glm::vec3(-.01f, .03f, .14f) * tuck_; tr += glm::vec3(.7f, -.35f, .1f) * tuck_;
@@ -339,16 +341,17 @@ void Weapons::draw(pge::Frame& f, bool hands) const {
   if (!hands || !have[cur]) return;
   // the gun and the hands (no shadows: the light is the chest's)
   const std::vector<Part>& G = cur == 1 ? pistol_ : shotgun_;
-  const float sl = cur == 1 ? slide * .03f : 0; float pump = 0; if (cur == 2 && pumpT > 0) { const float p = 1 - pumpT / .55f; pump = std::sin(std::min(1.f, p * 1.2f) * PI) * .085f; }
+  const float sl = cur == 1 ? slide * .034f : 0; float pump = 0; if (cur == 2 && pumpT > 0) { const float p = 1 - pumpT / .55f; pump = std::sin(std::min(1.f, p * 1.2f) * PI) * .085f; }
   float magOff = 0; if (cur == 1 && reloadT > 0) { const float p = 1 - reloadT / reloadLen; magOff = p < .2f ? p / .2f * -.25f : p < .35f ? -.25f : p < .55f ? -.25f + (p - .35f) / .2f * .25f : 0; }
   auto put = [&](const Part& p) { pge::DrawItem d; d.mesh = &p.mesh; glm::mat4 M = gunW_;
     if (p.move == 1) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, cur == 1 ? sl : pump)); else if (p.move == 2) M = M * glm::translate(glm::mat4(1), glm::vec3(0, magOff, magOff * -.28f)); else if (p.move == 4 && triggerT > 0) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, .004f));
     d.model = M; d.color = p.color; d.metal = p.metal; d.rough = p.rough; d.emissive = p.emissive; d.castShadow = false;
     if (p.mat >= 0) { const Mat& mt = mat(p.mat); if (mt.ok()) { d.tex[0] = mt.base; d.tex[1] = d.tex[2] = d.tex[4] = mt.orm; d.tex[3] = mt.normal; d.tiling = glm::vec2(1.f / std::max(.05f, mt.meters * 4.f)); d.color = p.mat == M_FABRIC ? glm::vec3(.35f, .4f, .6f) : glm::vec3(.09f); d.rough = 1; d.metal = 1; } }
     f.draws.push_back(d); };
-  if (gunM_[cur]) { putModel(f, cur, gunW_, cur == 2 ? pump : 0, false); for (const Part& p : G) if (p.mat == M_RUBBER || p.mat == M_FABRIC) put(p); }   // the real gun, the hands round it
-  else for (const Part& p : G) put(p);
-  if (cur == 1) for (const Part& p : hands_) put(p);
+  if (gunM_[cur]) { putModel(f, cur, gunW_, cur == 2 ? pump : sl, false);   // the real gun; its magazine (a steel one) drops out of the grip and a new one goes in
+    if (cur == 1 && magOff != 0) for (const Part& p : G) if (p.move == 2) { pge::DrawItem d; d.mesh = &p.mesh; d.model = gunW_ * glm::translate(glm::mat4(1), glm::vec3(0, magOff - .01f, magOff * -.28f - .035f)) * glm::scale(glm::mat4(1), glm::vec3(.95f, .85f, .85f)); d.color = glm::vec3(.08f); d.metal = .8f; d.rough = .35f; d.castShadow = false; f.draws.push_back(d); }
+    if (arms_) drawArms(f); else { for (const Part& p : G) if (p.mat == M_RUBBER || p.mat == M_FABRIC) put(p); if (cur == 1) for (const Part& p : hands_) put(p); } }
+  else { for (const Part& p : G) put(p); if (cur == 1) for (const Part& p : hands_) put(p); }
   if (flashT > 0) {   // the muzzle flash: a star of fire at the muzzle, turned at random each shot
     const glm::vec3 mz = gunM_[cur] ? (cur == 1 ? glm::vec3(0, .004f, -.226f) : glm::vec3(0, .012f, -.632f)) : cur == 1 ? glm::vec3(0, .004f, -.205f) : glm::vec3(0, .012f, -.735f); const float k = flashT / .055f;
     for (int i = 0; i < 2; i++) { pge::DrawItem d; d.mesh = &pge::primitive("Plane"); glm::mat4 M = gunW_ * glm::translate(glm::mat4(1), mz + glm::vec3(0, 0, -.03f * i)) * glm::rotate(glm::mat4(1), PI / 2, {1, 0, 0}) * glm::rotate(glm::mat4(1), flashRot_ + i, {0, 1, 0});
@@ -364,11 +367,77 @@ void Weapons::loadModels(const std::string& dir) {
     gunM_[w] = m; gunA_[w] = glm::translate(glm::mat4(1), off[w]);
     for (int i = 0; i < (int)m->prims.size(); i++) { const int mi = m->prims[i].material; if (mi >= 0 && mi < (int)m->mats.size() && m->mats[mi].name == "Forend") movePrim_[w] = i; }
     glm::vec3 mn(1e9f), mx(-1e9f); for (auto& v : m->shape.v) { const glm::vec3 p = glm::vec3(gunA_[w] * glm::vec4(v.p, 1)); mn = glm::min(mn, p); mx = glm::max(mx, p); }
-    if (mn.x < mx.x) { itemC_[w] = (mn + mx) * .5f; itemSize_[w] = glm::length(mx - mn); itemHalf_[w] = (mx - mn) * .5f; } } }
+    if (mn.x < mx.x) { itemC_[w] = (mn + mx) * .5f; itemSize_[w] = glm::length(mx - mn); itemHalf_[w] = (mx - mn) * .5f; } }
+  if (gunM_[1] && gunM_[1]->prims.size() == 1) {   // the pistol: its slide (everything above the frame, in front of the hammer) cut off as its own mesh
+    const pge::MeshData& S = gunM_[1]->shape; pge::MeshData a, b; std::vector<int> ma(S.v.size(), -1), mb(S.v.size(), -1);
+    for (size_t t = 0; t + 2 < S.i.size(); t += 3) { const glm::vec3 c = (S.v[S.i[t]].p + S.v[S.i[t + 1]].p + S.v[S.i[t + 2]].p) / 3.f; const bool sl = c.y > .056f && c.z < .036f;
+      pge::MeshData& D = sl ? a : b; std::vector<int>& mp = sl ? ma : mb; for (int k = 0; k < 3; k++) { const uint32_t vi = S.i[t + k]; if (mp[vi] < 0) { mp[vi] = (int)D.v.size(); D.v.push_back(S.v[vi]); } D.i.push_back((uint32_t)mp[vi]); } }
+    if (!a.i.empty() && !b.i.empty() && !std::getenv("TLR_NOSPLIT")) { slideMesh_ = pge::upload(a); frameMesh_ = pge::upload(b); split_ = true; } }
+  arms_ = std::getenv("TLR_NOARMS") ? nullptr : pge::model(dir + "/Weapons/Arms.glb"); if (arms_ && !arms_->ok()) arms_ = nullptr;
+  if (arms_) { auto find = [&](const std::string& n) { for (int i = 0; i < (int)arms_->nodes.size(); i++) if (arms_->nodes[i].name == n) return i; return -1; };
+    static const char* FN[5] = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
+    for (int s2 = 0; s2 < 2; s2++) { const std::string sd = s2 == 0 ? ".R" : ".L"; U_[s2] = find("UpperArm" + sd); L_[s2] = find("LowerArm" + sd); H_[s2] = find("Wrist" + sd);
+      for (int f2 = 0; f2 < 5; f2++) for (int j = 0; j < 3; j++) F_[s2][f2][j] = find(std::string(FN[f2]) + std::to_string(j + 1) + sd); }
+    if (U_[0] < 0 || L_[0] < 0 || H_[0] < 0 || U_[1] < 0 || H_[1] < 0) arms_ = nullptr; } }
+// ---- the arms: shoulders under the camera, each wrist where the gun wants it (gun space), the elbow down and out
+void Weapons::drawArms(pge::Frame& f) const {
+  const pge::Model& m = *arms_; f.keep.push_back(arms_);
+  const bool sg = cur == 2; const float PIh = PI / 2;
+  // the hand on the gun: wrist place, finger direction, palm direction (gun space), how much each finger curls
+  struct Hand { glm::vec3 w, fd, pd; float curl[5]; };
+  float pump = 0; if (sg && pumpT > 0) { const float p = 1 - pumpT / .55f; pump = std::sin(std::min(1.f, p * 1.2f) * PI) * .085f; }
+  const float rp = reloadT > 0 ? 1 - reloadT / reloadLen : -1;
+  Hand R, Lh;
+  if (!sg) { R = {{.016f, -.098f, .04f}, {-.06f, .22f, -1}, {-1, .05f, .1f}, {.55f, triggerT > 0 ? 1.05f : .7f, 1.45f, 1.5f, 1.55f}};
+             Lh = {{-.036f, -.128f, .024f}, {.34f, .2f, -1}, {1, .45f, .15f}, {.4f, 1.3f, 1.4f, 1.45f, 1.5f}};
+    if (rp >= 0) {   // the left hand goes to the belt for a magazine, pushes it in, (empty) racks the slide
+      const glm::vec3 belt(-.12f, -.32f, .14f), magIn(0, -.17f, -.03f), slideB(-.005f, .025f, .02f);
+      const float a = rp < .22f ? rp / .22f : rp < .38f ? 1 : rp < .55f ? 1 - (rp - .38f) / .17f : 0;   // away to the belt and back with the new magazine
+      glm::vec3 w = glm::mix(Lh.w, belt, std::sin(a * PIh)); if (rp > .38f && rp < .6f) w = glm::mix(w, magIn + glm::vec3(-.02f, -.02f, .04f), std::sin(std::clamp((rp - .38f) / .1f, 0.f, 1.f) * PI) * .6f);
+      if (emptyReload && rp > .62f && rp < .9f) { const float k = std::sin((rp - .62f) / .28f * PI); w = glm::mix(w, slideB + glm::vec3(-.03f, .02f, .05f), k); Lh.pd = glm::mix(Lh.pd, glm::vec3(1, -.6f, 0), k); }
+      Lh.w = w; } }
+  else { R = {{.018f, -.06f, .2f}, {-.03f, -.35f, -1}, {-1, .1f, 0}, {.5f, triggerT > 0 ? .95f : .6f, 1.45f, 1.5f, 1.55f}};
+         Lh = {{-.045f, -.062f, -.25f + pump}, {.45f, .35f, -1}, {.55f, 1, .1f}, {.5f, 1.2f, 1.3f, 1.35f, 1.4f}};
+    if (rp >= 0) { const float k = std::sin(std::min(1.f, rp / .6f) * PI); Lh.w = glm::mix(Lh.w, glm::vec3(-.02f, -.08f, -.02f), k); Lh.pd = glm::mix(Lh.pd, glm::vec3(.2f, 1, 0), k); Lh.fd = glm::mix(Lh.fd, glm::vec3(.6f, .5f, -1), k); } }
+  // where the shoulders are (camera space): the left comes forward for the shotgun's pump
+  const glm::mat4 root = camW_ * glm::translate(glm::mat4(1), sg ? glm::vec3(.03f, -.24f, -.02f) : glm::vec3(0, -.25f, .02f)) * glm::rotate(glm::mat4(1), PI, {0, 1, 0}) * glm::scale(glm::mat4(1), glm::vec3(sg ? 1.04f : .97f));
+  const glm::mat4 toModel = glm::inverse(root) * gunW_;
+  std::vector<glm::mat4> loc(m.nodes.size()), mw(m.nodes.size());
+  for (size_t i = 0; i < m.nodes.size(); i++) { const pge::ModelNode& n = m.nodes[i]; loc[i] = glm::translate(glm::mat4(1), n.t) * glm::mat4_cast(n.r) * glm::scale(glm::mat4(1), n.s); }
+  auto worldOf = [&](int i) { glm::mat4 W(1); std::vector<int> ch; for (int k = i; k >= 0; k = m.nodes[k].parent) ch.push_back(k); for (int k = (int)ch.size() - 1; k >= 0; k--) W = W * loc[ch[k]]; return W; };
+  auto setWorldRot = [&](int i, const glm::mat3& Rw) { const glm::mat4 P = m.nodes[i].parent >= 0 ? worldOf(m.nodes[i].parent) : glm::mat4(1); const glm::mat3 Pr = glm::mat3(P);
+    glm::mat3 Pn(glm::normalize(Pr[0]), glm::normalize(Pr[1]), glm::normalize(Pr[2])); const glm::mat3 lr = glm::transpose(Pn) * Rw;
+    loc[i] = glm::translate(glm::mat4(1), m.nodes[i].t) * glm::mat4(lr) * glm::scale(glm::mat4(1), m.nodes[i].s); };
+  auto basis = [](glm::vec3 x, glm::vec3 yHint) { x = glm::normalize(x); glm::vec3 y = yHint - x * glm::dot(yHint, x); if (glm::length(y) < 1e-5f) y = std::fabs(x.y) < .9f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0); y = glm::normalize(y - x * glm::dot(y, x)); return glm::mat3(x, y, glm::cross(x, y)); };
+  for (int s = 0; s < 2; s++) { const Hand& h = s == 0 ? R : Lh; if (U_[s] < 0 || L_[s] < 0 || H_[s] < 0) continue;
+    const glm::vec3 T = glm::vec3(toModel * glm::vec4(h.w, 1)); const glm::mat3 G3 = glm::mat3(toModel);
+    const glm::vec3 fd = glm::normalize(G3 * glm::normalize(h.fd)), pd = glm::normalize(G3 * glm::normalize(h.pd));
+    const glm::vec3 S = glm::vec3(worldOf(U_[s])[3]); const float a = glm::length(m.nodes[L_[s]].t), b = glm::length(m.nodes[H_[s]].t);
+    // the elbow: down and out (model space: the arms face +z, the right arm is −x)
+    const glm::vec3 pole = glm::normalize(glm::vec3(s == 0 ? -.6f : .6f, -1, -.2f)); glm::vec3 dv = T - S; float d = glm::length(dv); const glm::vec3 dir = dv / std::max(d, 1e-4f);
+    d = std::clamp(d, std::fabs(a - b) + .01f, a + b - .002f); const float ca = std::clamp((a * a + d * d - b * b) / (2 * a * d), -1.f, 1.f), sa = std::sqrt(1 - ca * ca);
+    glm::vec3 perp = pole - dir * glm::dot(pole, dir); perp = glm::length(perp) > 1e-4f ? glm::normalize(perp) : glm::vec3(0, -1, 0);
+    const glm::vec3 E = S + dir * (a * ca) + perp * (a * sa), Tr = S + dir * d;
+    const glm::mat3 Ru = basis(E - S, -(Tr - E)); setWorldRot(U_[s], Ru);
+    const glm::vec3 hy = glm::cross(fd, glm::cross(pd, fd)); const glm::mat3 Rh = basis(fd, pd);
+    const glm::mat3 Rl = basis(Tr - E, glm::normalize(Ru[1] * .5f + Rh[1] * .5f)); setWorldRot(L_[s], Rl); (void)hy;
+    setWorldRot(H_[s], Rh);
+    for (int fi = 0; fi < 5; fi++) for (int j = 0; j < 3; j++) { const int n = F_[s][fi][j]; if (n < 0) continue; const float c = h.curl[fi] * (j == 0 ? (fi == 0 ? .3f : .75f) : j == 1 ? 1.f : .7f);
+      loc[n] = glm::translate(glm::mat4(1), m.nodes[n].t) * glm::mat4_cast(m.nodes[n].r * glm::angleAxis(c, glm::vec3(0, 0, 1))) * glm::scale(glm::mat4(1), m.nodes[n].s); } }
+  for (size_t i = 0; i < m.nodes.size(); i++) mw[i] = m.nodes[i].parent >= 0 ? mw[m.nodes[i].parent] * loc[i] : loc[i];   // parents come first in the file
+  auto pose = std::make_shared<std::vector<glm::mat4>>(); f.bones.push_back(pose);
+  for (const pge::ModelPrim& pr : m.prims) { if (pr.node < 0) continue; pge::DrawItem d; d.mesh = &pr.gpu; d.castShadow = false; d.linear = true;
+    if (pr.skin >= 0 && pr.skin < (int)m.skins.size()) { const pge::ModelSkin& sk = m.skins[pr.skin]; const size_t at = pose->size(); for (size_t k = 0; k < sk.joints.size(); k++) pose->push_back(mw[sk.joints[k]] * sk.inverseBind[k]);
+      d.model = root; d.bones = pose->data() + at; d.boneCount = (int)sk.joints.size(); } else d.model = root * mw[pr.node];
+    if (pr.material >= 0 && pr.material < (int)m.mats.size()) { const pge::ModelMaterial& mm = m.mats[pr.material]; auto tid = [](const pge::Texture* t) { return t && t->ok ? t->id : 0u; };
+      d.color = glm::vec3(mm.base) * .6f; d.metal = mm.metal; d.rough = mm.rough; d.normalScale = mm.normalScale; d.tex[0] = tid(mm.baseTex); d.tex[1] = d.tex[2] = tid(mm.mrTex); d.tex[3] = tid(mm.normalTex); d.tex[4] = tid(mm.occTex); }
+    f.draws.push_back(d); }
+}
 void Weapons::putModel(pge::Frame& f, int w, const glm::mat4& W, float pump, bool shadows) const {
   const pge::Model& m = *gunM_[w]; f.keep.push_back(gunM_[w]); pge::ModelPose mp; pge::poseModel(m, nullptr, mp);
-  for (int i = 0; i < (int)m.prims.size(); i++) { const pge::ModelPrim& pr = m.prims[i]; if (pr.node < 0) continue; pge::DrawItem d; d.mesh = &pr.gpu;
-    glm::mat4 M = W; if (i == movePrim_[w] && pump != 0) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, pump)); d.model = M * gunA_[w] * mp.world[pr.node];
+  const int parts = (w == 1 && split_) ? 2 : 1;
+  for (int i = 0; i < (int)m.prims.size(); i++) for (int part = 0; part < parts; part++) { const pge::ModelPrim& pr = m.prims[i]; if (pr.node < 0) continue; pge::DrawItem d; d.mesh = parts == 2 ? (part == 0 ? &slideMesh_ : &frameMesh_) : &pr.gpu;
+    glm::mat4 M = W; if ((i == movePrim_[w] || (parts == 2 && part == 0)) && pump != 0) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, pump)); d.model = M * gunA_[w] * (parts == 2 ? glm::mat4(1) : mp.world[pr.node]);
     if (pr.material >= 0 && pr.material < (int)m.mats.size()) { const pge::ModelMaterial& mm = m.mats[pr.material]; auto tid = [](const pge::Texture* t) { return t && t->ok ? t->id : 0u; };
       d.color = glm::vec3(mm.base); d.metal = mm.metal; d.rough = mm.rough; d.emissive = mm.emissive; d.normalScale = mm.normalScale; d.aoStrength = mm.occlusion;
       d.tex[0] = tid(mm.baseTex); d.tex[1] = d.tex[2] = tid(mm.mrTex); d.tex[3] = tid(mm.normalTex); d.tex[4] = tid(mm.occTex); d.tex[5] = tid(mm.emissiveTex); }
