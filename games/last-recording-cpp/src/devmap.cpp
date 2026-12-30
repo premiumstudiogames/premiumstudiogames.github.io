@@ -21,20 +21,20 @@ static bool passType(int c) { return c == C_DOOR || c == C_ESCALATOR || c == C_S
 
 std::string DevMap::nameAt(int f, int x, int y) const {
   // a place's name: the one given to any of its cells (found through the place)
-  for (auto& [p, n] : names) if (p.x == f && cell[f][p.z][p.y] == cell[f][y][x]) {
+  for (auto& [p, n] : names) if (p.x == f && sameUnit(f, p.y, p.z, x, y)) {
       // same connected place?
       std::vector<char> seen(W * H, 0); std::vector<glm::ivec2> st{{x, y}}; seen[y * W + x] = 1; const int t = cell[f][y][x];
       while (!st.empty()) { auto q = st.back(); st.pop_back(); if (q.x == p.y && q.y == p.z) return n;
-        const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1}; for (int k = 0; k < 4; k++) { const int nx = q.x + dx[k], ny = q.y + dy[k]; if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[ny * W + nx] || cell[f][ny][nx] != t) continue; seen[ny * W + nx] = 1; st.push_back({nx, ny}); } } }
+        const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1}; for (int k = 0; k < 4; k++) { const int nx = q.x + dx[k], ny = q.y + dy[k]; if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[ny * W + nx] || !sameUnit(f, q.x, q.y, nx, ny)) continue; seen[ny * W + nx] = 1; st.push_back({nx, ny}); } } }
   return ""; }
 bool DevMap::empty() const { for (int f = 0; f < F; f++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (cell[f][y][x]) return false; return true; }
 bool DevMap::save(const std::string& file) const {
-  std::ofstream o(file, std::ios::binary); if (!o) return false; o << "TLR-DEVMAP 1\n";
+  std::ofstream o(file, std::ios::binary); if (!o) return false; o << "TLR-DEVMAP 2\n";
   for (int f = 0; f < F; f++) for (int y = 0; y < H; y++) { o << "r " << f << " " << y << " "; for (int x = 0; x < W; x++) { o << (char)('a' + cell[f][y][x]) << (char)('a' + mark[f][y][x]) << (char)('a' + dir[f][y][x]); } o << "\n"; }
   for (auto& [p, n] : names) { std::string v = n; for (char& c : v) if (c == '\n') c = ' '; o << "n " << p.x << " " << p.y << " " << p.z << " " << v << "\n"; }
   return (bool)o; }
 bool DevMap::load(const std::string& file) {
-  std::ifstream in(file, std::ios::binary); std::string l; if (!std::getline(in, l) || l.rfind("TLR-DEVMAP", 0) != 0) return false;
+  std::ifstream in(file, std::ios::binary); std::string l; if (!std::getline(in, l) || l.rfind("TLR-DEVMAP 2", 0) != 0) { in.close(); if (l.rfind("TLR-DEVMAP", 0) == 0) std::rename(file.c_str(), (file + ".old").c_str()); return false; }   // the old small example: kept aside, the mall takes its place
   std::memset(cell, 0, sizeof cell); std::memset(mark, 0, sizeof mark); std::memset(dir, 0, sizeof dir); names.clear();
   while (std::getline(in, l)) { std::istringstream ls(l); std::string k; ls >> k;
     if (k == "r") { int f, y; std::string row; ls >> f >> y >> row; if (f < 0 || f >= F || y < 0 || y >= H) continue; for (int x = 0; x < W && x * 3 + 2 < (int)row.size(); x++) { cell[f][y][x] = (unsigned char)std::clamp(row[x * 3] - 'a', 0, C_COUNT - 1); mark[f][y][x] = (unsigned char)std::clamp(row[x * 3 + 1] - 'a', 0, 4); dir[f][y][x] = (unsigned char)std::clamp(row[x * 3 + 2] - 'a', 0, 3); } }
@@ -42,16 +42,37 @@ bool DevMap::load(const std::string& file) {
   return true; }
 void DevMap::sample() {
   std::memset(cell, 0, sizeof cell); std::memset(mark, 0, sizeof mark); std::memset(dir, 0, sizeof dir); names.clear();
-  auto rect = [&](int f, int x0, int y0, int x1, int y1, int c) { for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) cell[f][y][x] = (unsigned char)c; };
-  rect(0, 10, 16, 49, 23, C_CORRIDOR); rect(0, 22, 10, 37, 15, C_LOBBY); rect(0, 10, 10, 15, 15, C_SHOP); rect(0, 16, 10, 21, 15, C_SHOP); rect(0, 38, 10, 43, 15, C_SHOP); rect(0, 44, 10, 49, 15, C_GUARD);
-  rect(0, 10, 24, 17, 31, C_GARAGE); rect(0, 18, 24, 25, 31, C_WAREHOUSE); rect(0, 26, 24, 33, 29, C_HOUSE); rect(0, 34, 24, 41, 29, C_APARTMENT); rect(0, 42, 24, 49, 29, C_ROOM);
-  cell[0][15][12] = C_DOOR; cell[0][15][18] = C_DOOR; cell[0][15][40] = C_DOOR; cell[0][15][46] = C_DOOR; cell[0][24][13] = C_DOOR; cell[0][24][21] = C_DOOR; cell[0][24][29] = C_DOOR; cell[0][24][37] = C_DOOR; cell[0][24][45] = C_DOOR;
-  rect(0, 50, 18, 52, 21, C_EXIT); rect(0, 26, 18, 31, 19, C_ESCALATOR); for (int y = 18; y <= 19; y++) for (int x = 26; x <= 31; x++) dir[0][y][x] = 0;
-  rect(1, 10, 16, 49, 23, C_CORRIDOR); rect(1, 10, 10, 21, 15, C_SHOP); rect(1, 38, 10, 49, 15, C_SHOP); cell[1][15][15] = C_DOOR; cell[1][15][44] = C_DOOR;
-  for (int y = 18; y <= 19; y++) for (int x = 26; x <= 31; x++) cell[1][y][x] = C_EMPTY;   // the hole the escalator comes up through
-  rect(0, 50, 16, 51, 17, C_LIFT); rect(1, 50, 16, 51, 17, C_LIFT);   // a lift at the corridor's end, ground to first
-  names.push_back({{0, 12, 12}, "متجر محمد"}); names.push_back({{0, 18, 12}, "محل قهوة"}); names.push_back({{0, 40, 12}, "صيدلية"}); names.push_back({{1, 12, 12}, "مطعم"});
-  mark[0][20][12] = K_START; mark[0][12][30] = K_TAPE; mark[0][27][14] = K_TAPE; mark[1][12][45] = K_TAPE; mark[0][20][40] = K_ENEMY; mark[1][20][20] = K_ENEMY; mark[0][27][22] = K_ITEM; }
+  auto rect = [&](int f, int x0, int y0, int x1, int y1, int c, int dd = 0) { for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { cell[f][y][x] = (unsigned char)c; dir[f][y][x] = (unsigned char)dd; } };
+  auto name = [&](int f, int x, int y, const char* n) { names.push_back({{f, x, y}, n}); };
+  // the mall along the grid: the south gate on the left, the food court on the right. Across: rooms · shops · walkway · atrium · walkway · shops · rooms
+  static const char* SH[16] = {"ميغا مارت", "غلوبال فاشن", "تك سيتي", "مكتبة الصدى", "أوربان وير", "كافيه يونيفرس", "متجر محمد", "برجر هاوس", "توي بلانيت", "عطور الليل", "شو زون", "فون سنتر", "قهوة المساء", "ساعات الذهب", "مكتبة الصدى", "ستايل"};
+  static const char* FD[10] = {"مطعم البيت الشامي", "سوشي قو", "بيتزا روما", "مندي الريف", "ستيك هاوس", "نودلز بار", "مطعم البحر", "برجر هاوس", "حلويات الشرق", "كافيه يونيفرس"};
+  static const char* RM[5][2] = {{"غرفة الحارس", "دورات المياه"}, {"غرفة الكهرباء", "دورات المياه"}, {"غرفة المراقبة", "دورات المياه"}, {"غرفة التكييف", "دورات المياه"}, {"مخزن السينما", "دورات المياه"}};
+  static const char* RE[5][2] = {{"المستودع", "الجراج"}, {"غرفة الموظفين", "مستودع المحلات"}, {"مكتب الإدارة", "غرفة الموظفين"}, {"مستودع", "غرفة الصيانة"}, {"مطبخ المطاعم", "مخزن الملاهي"}};
+  const int X0 = 8, rowsW[2] = {13, 38}, roomsW[2] = {8, 43};
+  for (int f = 0; f < F; f++) {
+    // the walkways and the atrium (open on the ground floor, a void above with two bridges)
+    rect(f, X0, 18, X0 + 80, 22, C_CORRIDOR); rect(f, X0, 33, X0 + 80, 37, C_CORRIDOR); name(f, X0 + 40, 20, "الممشى الغربي"); name(f, X0 + 40, 35, "الممشى الشرقي");
+    if (f == 0) { rect(0, X0, 23, X0 + 80, 32, C_LOBBY); name(0, X0 + 40, 28, "اللوبي"); rect(0, X0 - 2, 25, X0 - 1, 30, C_EXIT); name(0, X0 - 2, 27, "المخرج"); rect(0, X0 + 81, 23, X0 + 83, 32, C_LOBBY); }
+    for (int g = 0; g < 2; g++) { const int cx = X0 + 25 + g * 28; if (f > 0) { rect(f, cx, 23, cx + 2, 32, C_CORRIDOR); name(f, cx + 1, 27, "الجسر"); } }
+    for (int sd = 0; sd < 2; sd++) {
+      const int r0 = rowsW[sd], q0 = roomsW[sd];
+      for (int g = 0; g < 3; g++) for (int k = 0; k < 5; k++) { const int x = X0 + g * 28 + k * 5, i = g * 5 + k; rect(f, x, r0, x + 4, r0 + 4, C_SHOP, i % 2);
+        const char* n = f == F - 1 ? FD[(i + sd * 5) % 10] : SH[(i * 3 + f * 5 + sd * 7) % 16];
+        if (f == F - 1 && g == 0) n = sd == 0 ? "السينما" : "الملاهي"; name(f, x + 2, r0 + 2, n); }
+      if (f == F - 1) { rect(f, X0, r0, X0 + 24, r0 + 4, C_SHOP, 3); }   // the cinema and the amusement hall: one big hall each
+      for (int c = 0; c < 2; c++) { const int cx = X0 + 25 + c * 28; rect(f, cx, r0, cx + 2, r0 + 4, C_CORRIDOR); name(f, cx + 1, r0 + 2, "ممر");
+        const int rt = sd == 0 ? C_ROOM : C_WAREHOUSE; const char* rn = sd == 0 ? RM[f][c] : RE[f][c];
+        const int type = (sd == 0 && f == 0 && c == 0) ? C_GUARD : (sd == 1 && f == 0 && c == 1) ? C_GARAGE : rt;
+        rect(f, cx - 4, q0, cx + 6, q0 + 4, type); rect(f, cx + 1, sd == 0 ? q0 + 4 : q0, cx + 1, sd == 0 ? q0 + 4 : q0, C_DOOR); name(f, cx + 1, sd == 0 ? q0 + 1 : q0 + 3, rn); } }
+    // escalators: two banks across the atrium; up and down side by side, the next floor's pair right beside the landing
+    if (f < F - 1) for (int b = 0; b < 2; b++) { const int bx = X0 + (b ? 36 : 12) + (f % 2) * 3; const int dd = f % 2 ? 3 : 2; rect(f, bx, 23, bx + 1, 32, C_ESCALATOR, dd); }
+  }
+  // the start (the food court end), the five tapes in their places, the shadows, things to find
+  mark[0][28][X0 + 80] = K_START;
+  mark[2][rowsW[0] + 2][X0 + 33 + 2] = K_TAPE; mark[0][rowsW[1] + 2][X0 + 3 * 5 + 2] = K_TAPE; mark[0][roomsW[0] + 2][X0 + 25 - 2] = K_TAPE; mark[3][35][X0 + 20] = K_TAPE; mark[0][24][X0 + 6] = K_TAPE;
+  for (int f = 0; f < F; f++) { mark[f][20][X0 + 10 + f * 13] = K_ENEMY; mark[f][35][X0 + 60 - f * 9] = K_ENEMY; mark[f][rowsW[f % 2] + 2][X0 + 47 + f * 3] = K_ITEM; mark[f][rowsW[1 - f % 2] + 1][X0 + 7 + f * 5] = K_ITEM; }
+}
 
 // ---------------------------------------------------------------- the level from the squares
 struct DevBuild {
@@ -66,7 +87,7 @@ struct DevBuild {
     for (int f = 0; f <= topF; f++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { const int t = d.cell[f][y][x]; if (!t || reg[(f * H + y) * W + x] >= 0) continue;
       P p{f, t, x, y, x, y, 0, "", 0, 0}; std::vector<glm::ivec2> st{{x, y}}; const int id = (int)places.size(); reg[(f * H + y) * W + x] = id;
       while (!st.empty()) { auto q = st.back(); st.pop_back(); p.x0 = std::min(p.x0, q.x); p.y0 = std::min(p.y0, q.y); p.x1 = std::max(p.x1, q.x); p.y1 = std::max(p.y1, q.y); p.n++; p.sx += q.x; p.sy += q.y;
-        const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1}; for (int k = 0; k < 4; k++) { const int nx = q.x + dx[k], ny = q.y + dy[k]; if (C(f, nx, ny) != t || reg[(f * H + ny) * W + nx] >= 0) continue; reg[(f * H + ny) * W + nx] = id; st.push_back({nx, ny}); } }
+        const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1}; for (int k = 0; k < 4; k++) { const int nx = q.x + dx[k], ny = q.y + dy[k]; if (C(f, nx, ny) != t || !d.sameUnit(f, q.x, q.y, nx, ny) || reg[(f * H + ny) * W + nx] >= 0) continue; reg[(f * H + ny) * W + nx] = id; st.push_back({nx, ny}); } }
       p.name = d.nameAt(f, x, y); if (p.name.empty()) p.name = cellName(t); places.push_back(p); }
     auto R = [&](int f, int x, int y) { return (f < 0 || f >= DevMap::F || x < 0 || y < 0 || x >= W || y >= H) ? -1 : reg[(f * H + y) * W + x]; };
     // above a ramp: a hole in the floor (the escalator / stair comes up through it)
@@ -91,7 +112,9 @@ struct DevBuild {
         if (underRamp(f, ax, ay) || underRamp(f, bx, by)) continue;
         const bool outer = !a || !b; const int in = a ? a : b, other = a ? b : a;
         if (!outer && (openType(a) && openType(b))) continue;
-        if (!outer && (passType(a) || passType(b)) && !(a == C_LIFT || b == C_LIFT)) continue;
+        if (!outer && (a == C_DOOR || b == C_DOOR)) { const int dx_ = a == C_DOOR ? ax : bx, dy_ = a == C_DOOR ? ay : by; const bool passY = C(f, dx_, dy_ - 1) && C(f, dx_, dy_ + 1);
+          if ((passY && dirn == 1) || (!passY && dirn == 0)) continue; }   // through a door only the way it opens; its sides are wall
+        else if (!outer && (passType(a) || passType(b)) && !(a == C_LIFT || b == C_LIFT)) continue;
         if (!outer && (a == C_LIFT || b == C_LIFT) && (openType(a == C_LIFT ? b : a))) continue;
         float wx, wz, sx, sz; if (dirn == 0) { wx = WX_(x); wz = WZ_(y) + CS / 2; sx = .2f; sz = CS; } else { wx = WX_(x) + CS / 2; wz = WZ_(y); sx = CS; sz = .2f; }
         const bool shopFront = !outer && ((in == C_SHOP && openType(other)) || (other == C_SHOP && openType(in)));
@@ -120,7 +143,7 @@ struct DevBuild {
         for (int ff = p.f; ff <= top; ff++) { Lamp lp; lp.pos = {xm, ff * FH + 3.2f, zm}; lp.color = glm::vec3(1, .95f, .85f); lp.intensity = 2; lp.range = 5; m.lamp(lp); }
         continue; }
       if (p.type == C_DOOR) { for (int y = p.y0; y <= p.y1; y++) for (int x = p.x0; x <= p.x1; x++) {
-          const bool alongZ = C(p.f, x - 1, y) && C(p.f, x + 1, y);   // walls left and right → the way through runs along x → the leaf spans z
+          const bool alongZ = !(C(p.f, x, y - 1) && C(p.f, x, y + 1));   // places in front and behind (along the grid's y) → the way through runs that way, the leaf spans x; otherwise it spans z
           const float cx = WX_(x) + CS / 2, cz = WZ_(y) + CS / 2;
           if (alongZ) { for (float sd : {-1.f, 1.f}) { m.box(m.L_wall, {cx, base + CEIL / 2, cz + sd * .8f}, {.2f, CEIL, .4f}); m.col(cx - .1f, cx + .1f, base - .5f, base + CEIL, cz + sd * .8f - .2f, cz + sd * .8f + .2f); }
             m.box(m.L_wall, {cx, base + (CEIL + 2.2f) / 2, cz}, {.2f, CEIL - 2.2f, 1.2f}); m.door({cx, base, cz - .6f}, 1.2f, 2.15f, 0, 1, p.name, m.L_doorWood); }
@@ -158,7 +181,7 @@ void devBuild(Mall& m, const DevMap& d) { DevBuild::run(m, d); }
 
 // ---------------------------------------------------------------- the editor
 int devEditor(DevMap& d, const std::string& file, float dt) {
-  static int tool = C_CORRIDOR, mk = K_NONE, floorSel = 0, dirSel = 0; static bool naming = false; static glm::ivec3 nameCell; static char nameBuf[96] = ""; static std::string msg; static float msgT = 0; static float zoom = 1;
+  static int tool = C_CORRIDOR, mk = K_NONE, floorSel = 0, dirSel = 0; static bool naming = false; static glm::ivec3 nameCell; static char nameBuf[96] = ""; static std::string msg; static float msgT = 0; static float zoom = 1; static ImVec2 pan(0, 0); static int shopNo = 0;
   (void)dt; ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetForegroundDrawList(); const ImVec2 S = io.DisplaySize; const float K = std::max(.6f, S.y / 900.f); const ImVec2 M = ImGui::GetMousePos();
   ImFont* fb = pge::gameFont("body") ? pge::gameFont("body") : io.Fonts->Fonts[0];
   auto txt = [&](ImVec2 p, float sz, ImU32 c, const std::string& s, float align = 0) { const std::string v = pge::visualText(s); const ImVec2 ts = fb->CalcTextSizeA(sz, FLT_MAX, 0, v.c_str()); p.x -= ts.x * align; dl->AddText(fb, sz, p, c, v.c_str()); return ts; };
@@ -168,42 +191,55 @@ int devEditor(DevMap& d, const std::string& file, float dt) {
     dl->AddRectFilled(a, b, on ? IM_COL32(200, 40, 50, 230) : hv ? IM_COL32(60, 64, 72, 255) : IM_COL32(36, 38, 44, 255), 4 * K);
     if (sw) dl->AddRectFilled({b.x - 22 * K, a.y + 7 * K}, {b.x - 8 * K, b.y - 7 * K}, IM_COL32(sw >> 16 & 255, sw >> 8 & 255, sw & 255, 255), 2 * K);
     txt({b.x - (sw ? 30 : 10) * K, (a.y + b.y) / 2 - 11 * K}, 18 * K, IM_COL32(235, 235, 235, 255), l, 1); return hv && click; };
-  // the palette on the right
-  const float pw = 230 * K, px1 = S.x - 14 * K, px0 = px1 - pw; float y = 14 * K;
-  txt({px1, y}, 24 * K, IM_COL32(255, 255, 255, 255), "وضع المبرمج · رسم الخريطة", 1); y += 40 * K;
-  for (int c = 1; c < C_COUNT; c++) { if (btn({px0, y}, {px1, y + 30 * K}, cellName(c), tool == c && !mk, CELL_COL[c])) { tool = c; mk = K_NONE; } y += 34 * K; }
-  if (btn({px0, y}, {px1, y + 30 * K}, "ممحاة", tool == 0 && !mk)) { tool = 0; mk = K_NONE; } y += 40 * K;
-  static const char* MK[5] = {"", "البداية", "شريط", "ظل (عدو)", "غرض"}; for (int k = 1; k < 5; k++) { if (btn({px0, y}, {px1, y + 30 * K}, MK[k], mk == k)) mk = k; y += 34 * K; }
-  if (btn({px0, y}, {px1, y + 30 * K}, "تسمية مكان", mk == 5)) mk = 5; y += 40 * K;
-  { static const char* DN[4] = {"↑ يمين", "↑ يسار", "↑ تحت", "↑ فوق"}; if (btn({px0, y}, {px1, y + 30 * K}, std::string("اتجاه الطلوع: ") + DN[dirSel], false)) dirSel = (dirSel + 1) % 4; y += 40 * K; }
-  // floors, file
-  float bx = 14 * K; static const char* FN[5] = {"الأرضي", "الأول", "الثاني", "الثالث", "الرابع"};
-  for (int f = 4; f >= 0; f--) { if (btn({bx, 14 * K}, {bx + 96 * K, 48 * K}, FN[f], floorSel == f)) floorSel = f; bx += 102 * K; }
-  int result = 0; bx += 20 * K;
-  if (btn({bx, 14 * K}, {bx + 96 * K, 48 * K}, "حفظ", false)) { msg = d.save(file) ? "انحفظت الخريطة" : "ما قدرت أحفظ"; msgT = 2.5f; } bx += 102 * K;
-  if (btn({bx, 14 * K}, {bx + 96 * K, 48 * K}, "العب", false)) { d.save(file); result = 1; } bx += 102 * K;
-  if (btn({bx, 14 * K}, {bx + 110 * K, 48 * K}, "مسح الدور", false)) { std::memset(d.cell[floorSel], 0, sizeof d.cell[floorSel]); std::memset(d.mark[floorSel], 0, sizeof d.mark[floorSel]); } bx += 116 * K;
-  if (btn({bx, 14 * K}, {bx + 96 * K, 48 * K}, "مثال", false)) d.sample(); bx += 102 * K;
-  if (btn({bx, 14 * K}, {bx + 96 * K, 48 * K}, "رجوع", false) || (ImGui::IsKeyPressed(ImGuiKey_Escape) && !naming)) { d.save(file); result = 2; }
-  // the grid (2 m squares), the floor below faint
-  if (io.MouseWheel != 0 && M.x < px0) zoom = std::clamp(zoom * (io.MouseWheel > 0 ? 1.12f : .89f), .5f, 2.5f);
-  const float gx0 = 14 * K, gy0 = 64 * K, aw = px0 - 28 * K, ah = S.y - gy0 - 40 * K; const float cs = std::min(aw / DevMap::W, ah / DevMap::H) * zoom;
-  for (int yy = 0; yy < DevMap::H; yy++) for (int xx = 0; xx < DevMap::W; xx++) { const ImVec2 a(gx0 + xx * cs, gy0 + yy * cs), b(a.x + cs - 1, a.y + cs - 1); if (b.x > px0 - 8 || b.y > S.y - 30 * K) continue;
+  // the palette on the right: two columns, so the map gets the rest of the screen
+  const float pw = 250 * K, px1 = S.x - 10 * K, px0 = px1 - pw, cw = (pw - 6 * K) / 2, bh = 26 * K; float y = 10 * K;
+  txt({px1, y}, 20 * K, IM_COL32(255, 255, 255, 255), "وضع المبرمج · رسم الخريطة", 1); y += 32 * K;
+  int slot = 0; auto pbtn = [&](const std::string& l, bool on, uint32_t sw = 0) { const int c = slot % 2; const float x1 = px1 - c * (cw + 6 * K); const float yy = y + (slot / 2) * (bh + 4 * K); slot++; return btn({x1 - cw, yy}, {x1, yy + bh}, l, on, sw); };
+  for (int c = 1; c < C_COUNT; c++) if (pbtn(cellName(c), tool == c && !mk, CELL_COL[c])) { tool = c; mk = K_NONE; }
+  if (pbtn("ممحاة", tool == 0 && !mk)) { tool = 0; mk = K_NONE; }
+  static const char* MK[5] = {"", "البداية", "شريط", "ظل (عدو)", "غرض"}; for (int k = 1; k < 5; k++) if (pbtn(MK[k], mk == k)) mk = k;
+  if (pbtn("تسمية مكان", mk == 5)) mk = 5;
+  { static const char* DN[4] = {"يمين", "يسار", "تحت", "فوق"}; if (pbtn(std::string("الطلوع: ") + DN[dirSel], false)) dirSel = (dirSel + 1) % 4; }
+  if (pbtn(std::string("رقم المحل: ") + std::to_string(shopNo + 1), false)) shopNo = (shopNo + 1) % 4;
+  y += ((slot + 1) / 2) * (bh + 4 * K) + 8 * K;
+  txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "محلين جنب بعض: غيّر رقم المحل", 1); y += 22 * K;
+  // floors, file (a thin bar on top)
+  float bx = 10 * K; static const char* FN[5] = {"الأرضي", "الأول", "الثاني", "الثالث", "الرابع"}; const float tb = 34 * K;
+  for (int f = 4; f >= 0; f--) { if (btn({bx, 8 * K}, {bx + 84 * K, 8 * K + tb}, FN[f], floorSel == f)) floorSel = f; bx += 88 * K; }
+  int result = 0; bx += 14 * K;
+  if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "حفظ", false)) { msg = d.save(file) ? "انحفظت الخريطة" : "ما قدرت أحفظ"; msgT = 2.5f; } bx += 84 * K;
+  if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "العب", false)) { d.save(file); result = 1; } bx += 84 * K;
+  if (btn({bx, 8 * K}, {bx + 100 * K, 8 * K + tb}, "مسح الدور", false)) { std::memset(d.cell[floorSel], 0, sizeof d.cell[floorSel]); std::memset(d.mark[floorSel], 0, sizeof d.mark[floorSel]); } bx += 104 * K;
+  if (btn({bx, 8 * K}, {bx + 110 * K, 8 * K + tb}, "خريطة المول", false)) { d.sample(); msg = "رجعت خريطة المول"; msgT = 2.5f; } bx += 114 * K;
+  if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "رجوع", false) || (ImGui::IsKeyPressed(ImGuiKey_Escape) && !naming)) { d.save(file); result = 2; }
+  // the grid (2 m squares), the floor below faint; the wheel zooms where the mouse is, the middle button (or the arrows) moves the map
+  const float gx0 = 10 * K, gy0 = 8 * K + tb + 8 * K, gx1 = px0 - 10 * K, gy1 = S.y - 28 * K, aw = gx1 - gx0, ah = gy1 - gy0;
+  const float fit = std::min(aw / DevMap::W, ah / DevMap::H); const bool inGrid = M.x >= gx0 && M.x < gx1 && M.y >= gy0 && M.y < gy1 && !naming;
+  if (io.MouseWheel != 0 && inGrid) { const float old = fit * zoom; const float nz = std::clamp(zoom * (io.MouseWheel > 0 ? 1.15f : .87f), 1.f, 6.f); const float now = fit * nz;
+    pan.x = (M.x - gx0) - ((M.x - gx0) - pan.x) * now / old; pan.y = (M.y - gy0) - ((M.y - gy0) - pan.y) * now / old; zoom = nz; }
+  if (ImGui::IsMouseDragging(2) && inGrid) { pan.x += io.MouseDelta.x; pan.y += io.MouseDelta.y; }
+  if (!naming) { const float st = 600 * dt; if (ImGui::IsKeyDown(ImGuiKey_LeftArrow)) pan.x += st; if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) pan.x -= st; if (ImGui::IsKeyDown(ImGuiKey_UpArrow)) pan.y += st; if (ImGui::IsKeyDown(ImGuiKey_DownArrow)) pan.y -= st; }
+  const float cs = fit * zoom; { const float mw = DevMap::W * cs, mh = DevMap::H * cs;
+    pan.x = mw <= aw ? (aw - mw) / 2 : std::clamp(pan.x, aw - mw, 0.f); pan.y = mh <= ah ? (ah - mh) / 2 : std::clamp(pan.y, ah - mh, 0.f); }
+  const float ox = gx0 + pan.x, oy = gy0 + pan.y;
+  dl->PushClipRect({gx0, gy0}, {gx1, gy1}, true);
+  for (int yy = 0; yy < DevMap::H; yy++) for (int xx = 0; xx < DevMap::W; xx++) { const ImVec2 a(ox + xx * cs, oy + yy * cs), b(a.x + cs - 1, a.y + cs - 1); if (b.x < gx0 || a.x > gx1 || b.y < gy0 || a.y > gy1) continue;
     const int c = d.cell[floorSel][yy][xx]; ImU32 col = IM_COL32(26, 28, 33, 255);
     if (!c && floorSel > 0 && d.cell[floorSel - 1][yy][xx]) col = IM_COL32(38, 40, 46, 255);
-    if (c) { const uint32_t v = CELL_COL[c]; col = IM_COL32(v >> 16 & 255, v >> 8 & 255, v & 255, 255); }
+    if (c) { const uint32_t v = CELL_COL[c]; int r = v >> 16 & 255, g = v >> 8 & 255, bl = v & 255; if (c == C_SHOP && d.dir[floorSel][yy][xx] % 2) { r = r * 3 / 4; g = g * 3 / 4; bl = bl * 3 / 4; } col = IM_COL32(r, g, bl, 255); }
     dl->AddRectFilled(a, b, col);
     if (c == C_ESCALATOR || c == C_STAIRS) { const int dd = d.dir[floorSel][yy][xx]; const ImVec2 m((a.x + b.x) / 2, (a.y + b.y) / 2); const float r = cs * .3f; ImVec2 t = m; if (dd == 0) t.x += r; else if (dd == 1) t.x -= r; else if (dd == 2) t.y += r; else t.y -= r;
       dl->AddLine({2 * m.x - t.x, 2 * m.y - t.y}, t, IM_COL32(20, 20, 20, 255), 2); dl->AddCircleFilled(t, cs * .1f, IM_COL32(20, 20, 20, 255)); }
     const int k = d.mark[floorSel][yy][xx]; if (k) { static const ImU32 KC[5] = {0, IM_COL32(60, 255, 120, 255), IM_COL32(255, 60, 60, 255), IM_COL32(10, 10, 10, 255), IM_COL32(255, 220, 60, 255)}; dl->AddCircleFilled({(a.x + b.x) / 2, (a.y + b.y) / 2}, cs * .3f, KC[k]); dl->AddCircle({(a.x + b.x) / 2, (a.y + b.y) / 2}, cs * .3f, IM_COL32(255, 255, 255, 200), 0, 1.5f); }
-    const bool hv = M.x >= a.x && M.x <= b.x + 1 && M.y >= a.y && M.y <= b.y + 1 && !naming;
+    const bool hv = inGrid && M.x >= a.x && M.x <= b.x + 1 && M.y >= a.y && M.y <= b.y + 1;
     if (hv) { dl->AddRect(a, b, IM_COL32(255, 255, 255, 255), 0, 0, 2);
       if (held) { if (mk == 5) { if (click && c) { naming = true; nameCell = {floorSel, xx, yy}; std::snprintf(nameBuf, sizeof nameBuf, "%s", d.nameAt(floorSel, xx, yy).c_str()); } }
-        else if (mk) d.mark[floorSel][yy][xx] = (unsigned char)mk; else { d.cell[floorSel][yy][xx] = (unsigned char)tool; d.dir[floorSel][yy][xx] = (unsigned char)dirSel; } }
+        else if (mk) d.mark[floorSel][yy][xx] = (unsigned char)mk; else { d.cell[floorSel][yy][xx] = (unsigned char)tool; d.dir[floorSel][yy][xx] = (unsigned char)(tool == C_SHOP ? shopNo : dirSel); } }
       if (rheld) { if (mk && mk != 5) d.mark[floorSel][yy][xx] = 0; else d.cell[floorSel][yy][xx] = 0; } } }
-  // the places' names on the grid
-  for (auto& [p, n] : d.names) if (p.x == floorSel) txt({gx0 + p.y * cs, gy0 + p.z * cs - 2}, 14 * K, IM_COL32(255, 255, 255, 230), n);
-  txt({gx0, S.y - 30 * K}, 15 * K, IM_COL32(170, 170, 170, 255), "يسار: ارسم · يمين: امسح · العجلة: تكبير · كل مربع 2 م · الدرج الكهربائي يطلعك للدور اللي فوقه باتجاه السهم", 0);
+  // the places' names on the grid (where they fit)
+  for (auto& [p, n] : d.names) if (p.x == floorSel) { const float fs = std::clamp(cs * 1.1f, 9 * K, 18 * K); txt({ox + (p.y + .5f) * cs, oy + (p.z + .5f) * cs - fs * .6f}, fs, IM_COL32(255, 255, 255, 235), n, .5f); }
+  dl->PopClipRect();
+  txt({gx0, S.y - 24 * K}, 14 * K, IM_COL32(170, 170, 170, 255), "يسار: ارسم · يمين: امسح · العجلة: تكبير · الزر الأوسط أو الأسهم: تحريك · كل مربع 2 م · الدرج الكهربائي يطلع للدور اللي فوقه باتجاه السهم", 0);
   if (msgT > 0) { msgT -= dt; txt({S.x / 2, S.y - 60 * K}, 20 * K, IM_COL32(255, 220, 120, 255), msg, .5f); }
   if (naming) { ImGui::SetNextWindowPos({S.x / 2, S.y / 2}, ImGuiCond_Always, {.5f, .5f}); ImGui::SetNextWindowSize({420 * K, 0});
     ImGui::PushFont(fb); ImGui::Begin("##name", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);

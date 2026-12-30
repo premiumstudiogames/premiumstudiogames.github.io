@@ -13,12 +13,13 @@ enum Cell : unsigned char { C_EMPTY, C_CORRIDOR, C_SHOP, C_LOBBY, C_LIFT, C_ESCA
 enum Mark : unsigned char { K_NONE, K_START, K_TAPE, K_ENEMY, K_ITEM };
 const char* cellName(int c);
 struct DevMap {
-  static constexpr int W = 60, H = 40, F = 5;   // 120 × 80 m, five floors
+  static constexpr int W = 96, H = 56, F = 5;   // 192 × 112 m, five floors
   unsigned char cell[F][H][W] = {}, mark[F][H][W] = {}; unsigned char dir[F][H][W] = {};   // dir: an escalator's / stair's way up (0 +x · 1 −x · 2 +z · 3 −z)
   std::vector<std::pair<glm::ivec3, std::string>> names;   // a cell of a place → its name (the whole place takes it)
   std::string nameAt(int f, int x, int y) const;
   bool load(const std::string& file); bool save(const std::string& file) const;
-  void sample();   // a small example to start from
+  void sample();   // the mall as agreed (15 shops a side a floor: 5 · corridor · 5 · corridor · 5), to start from
+  bool sameUnit(int f, int x0, int y0, int x1, int y1) const { return cell[f][y0][x0] == cell[f][y1][x1] && (cell[f][y0][x0] != 2 || dir[f][y0][x0] == dir[f][y1][x1]); }   // two shops side by side are two shops (told apart by their number)
   bool empty() const;
 };
 void devBuild(Mall& m, const DevMap& d);   // the level from the squares
