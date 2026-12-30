@@ -171,6 +171,7 @@ int main(int argc, char** argv) {
         if (op == "aimat") { float nd; const int ni = EN.nearest(P.pos, nd); if (ni >= 0) { const glm::vec3 h = EN.posOf(ni) + glm::vec3(0, (float)std::atof(arg.c_str()), 0) - (P.pos + glm::vec3(0, 1.45f, 0)); P.yaw = std::atan2(-h.x, -h.z); P.pitch = std::atan2(h.y, glm::length(glm::vec2(h.x, h.z))); } continue; }
         if (op == "mouse") { int mx = 0, my = 0; char how[8] = "move"; std::sscanf(arg.c_str(), "%d %d %7s", &mx, &my, how); SDL_WarpMouseInWindow(AW.win, mx, my);
           if (std::strcmp(how, "move")) { SDL_Event ev{}; ev.type = !std::strcmp(how, "down") ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP; ev.button.button = SDL_BUTTON_LEFT; ev.button.x = mx; ev.button.y = my; ev.button.state = ev.type == SDL_MOUSEBUTTONDOWN ? SDL_PRESSED : SDL_RELEASED; ev.button.windowID = SDL_GetWindowID(AW.win); SDL_PushEvent(&ev); } continue; }
+        if (op == "wheel") { SDL_Event ev{}; ev.type = SDL_MOUSEWHEEL; ev.wheel.y = std::atoi(arg.c_str()); ev.wheel.preciseY = (float)ev.wheel.y; ev.wheel.windowID = SDL_GetWindowID(AW.win); SDL_PushEvent(&ev); continue; }
         if (op == "exitopen") { mall.setExitOpen(true); continue; }
         if (op == "noenemies") { mall.enemySpots.clear(); EN.spawn(mall); continue; }
         if (op == "red") { redT = (float)std::atof(arg.c_str()); continue; } if (op == "seeall") { seen.assign(mall.regions.size(), 1); continue; }

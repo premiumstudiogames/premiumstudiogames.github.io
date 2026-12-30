@@ -13,11 +13,29 @@
 #include <sstream>
 
 namespace tlr {
-static const char* CELL_NAMES[C_COUNT] = {"ممحاة", "ممر", "محل", "لوبي", "مصعد", "درج كهربائي", "درج", "باب", "منزل", "شقة", "جراج", "غرفة", "مستودع", "غرفة الحارس", "مخرج"};
-static const uint32_t CELL_COL[C_COUNT] = {0x1a1c20, 0x8a8f98, 0x3a7ad8, 0xd8c070, 0xb050d0, 0x40c0c0, 0x60a060, 0xe08030, 0xc07850, 0xa060b0, 0x707070, 0x5a9a7a, 0x8a6a40, 0x2a50a0, 0xe03030};
+static const char* CELL_NAMES[C_COUNT] = {"ممحاة", "ممر", "محل", "لوبي", "مصعد", "درج كهربائي", "درج", "باب", "منزل", "شقة", "جراج", "غرفة", "مستودع", "غرفة الحارس", "مخرج", "باب دبل", "مستودع محل", "حمام"};
+static const uint32_t CELL_COL[C_COUNT] = {0x1a1c20, 0x8a8f98, 0x3a7ad8, 0xd8c070, 0xb050d0, 0x40c0c0, 0x60a060, 0xe08030, 0xc07850, 0xa060b0, 0x707070, 0x5a9a7a, 0x8a6a40, 0x2a50a0, 0xe03030, 0xffb050, 0x4a6a9a, 0x9ad0e0};
 const char* cellName(int c) { return CELL_NAMES[std::clamp(c, 0, C_COUNT - 1)]; }
 static bool openType(int c) { return c == C_CORRIDOR || c == C_LOBBY || c == C_EXIT; }
-static bool passType(int c) { return c == C_DOOR || c == C_ESCALATOR || c == C_STAIRS || c == C_LIFT; }
+static bool isDoor(int c) { return c == C_DOOR || c == C_DOUBLEDOOR; }
+static bool passType(int c) { return c == C_ESCALATOR || c == C_STAIRS || c == C_LIFT; }
+
+// what stands on a line between two squares (the builder and the editor agree through this)
+enum WallKind { WK_NONE, WK_WALL, WK_OUTER, WK_GLASS, WK_DOOR, WK_DOUBLE };
+static int wallAt(const DevMap& d, int f, int dirn, int x, int y) {   // dirn 0: the line on the left of (x, y) · 1: the line above it
+  auto C = [&](int ff, int xx, int yy) -> int { return (ff < 0 || ff >= DevMap::F || xx < 0 || yy < 0 || xx >= DevMap::W || yy >= DevMap::H) ? 0 : d.cell[ff][yy][xx]; };
+  const int ax = x - (dirn == 0 ? 1 : 0), ay = y - (dirn == 1 ? 1 : 0); const int a = C(f, ax, ay), b = C(f, x, y); if (!a && !b) return WK_NONE;
+  const int e = dirn == 0 ? (y < DevMap::H ? d.edgeV[f][y][x] : 0) : (x < DevMap::W ? d.edgeH[f][y][x] : 0);
+  if (e == E_DOOR) return WK_DOOR; if (e == E_DOUBLE) return WK_DOUBLE; if (e == E_WALL) return WK_WALL;
+  auto ramp = [&](int xx, int yy) { const int c = C(f - 1, xx, yy); return c == C_ESCALATOR || c == C_STAIRS; };
+  if (ramp(ax, ay) || ramp(x, y)) return WK_NONE;
+  if (!a || !b) return WK_OUTER;
+  if (d.sameUnit(f, ax, ay, x, y)) return WK_NONE;
+  if (openType(a) && openType(b)) return WK_NONE;
+  if ((a == C_LIFT || b == C_LIFT) && openType(a == C_LIFT ? b : a)) return WK_NONE;
+  if (passType(a) || passType(b)) return (a == C_LIFT || b == C_LIFT) ? WK_WALL : WK_NONE;
+  if ((a == C_SHOP && openType(b)) || (b == C_SHOP && openType(a))) return WK_GLASS;
+  return WK_WALL; }
 
 std::string DevMap::nameAt(int f, int x, int y) const {
   // a place's name: the one given to any of its cells (found through the place)
@@ -29,55 +47,62 @@ std::string DevMap::nameAt(int f, int x, int y) const {
   return ""; }
 bool DevMap::empty() const { for (int f = 0; f < F; f++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (cell[f][y][x]) return false; return true; }
 bool DevMap::save(const std::string& file) const {
-  std::ofstream o(file, std::ios::binary); if (!o) return false; o << "TLR-DEVMAP 2\n";
+  std::ofstream o(file, std::ios::binary); if (!o) return false; o << "TLR-DEVMAP 4\n";
   for (int f = 0; f < F; f++) for (int y = 0; y < H; y++) { o << "r " << f << " " << y << " "; for (int x = 0; x < W; x++) { o << (char)('a' + cell[f][y][x]) << (char)('a' + mark[f][y][x]) << (char)('a' + dir[f][y][x]); } o << "\n"; }
+  for (int f = 0; f < F; f++) { for (int y = 0; y < H; y++) { bool any = false; for (int x = 0; x <= W; x++) any |= edgeV[f][y][x] != 0; if (!any) continue; o << "v " << f << " " << y << " "; for (int x = 0; x <= W; x++) o << (char)('a' + edgeV[f][y][x]); o << "\n"; }
+    for (int y = 0; y <= H; y++) { bool any = false; for (int x = 0; x < W; x++) any |= edgeH[f][y][x] != 0; if (!any) continue; o << "h " << f << " " << y << " "; for (int x = 0; x < W; x++) o << (char)('a' + edgeH[f][y][x]); o << "\n"; } }
   for (auto& [p, n] : names) { std::string v = n; for (char& c : v) if (c == '\n') c = ' '; o << "n " << p.x << " " << p.y << " " << p.z << " " << v << "\n"; }
   return (bool)o; }
 bool DevMap::load(const std::string& file) {
-  std::ifstream in(file, std::ios::binary); std::string l; if (!std::getline(in, l) || l.rfind("TLR-DEVMAP 2", 0) != 0) { in.close(); if (l.rfind("TLR-DEVMAP", 0) == 0) std::rename(file.c_str(), (file + ".old").c_str()); return false; }   // the old small example: kept aside, the mall takes its place
-  std::memset(cell, 0, sizeof cell); std::memset(mark, 0, sizeof mark); std::memset(dir, 0, sizeof dir); names.clear();
+  std::ifstream in(file, std::ios::binary); std::string l; if (!std::getline(in, l) || l.rfind("TLR-DEVMAP 4", 0) != 0) { in.close(); if (l.rfind("TLR-DEVMAP", 0) == 0) std::rename(file.c_str(), (file + ".old").c_str()); return false; }   // the old small example: kept aside, the mall takes its place
+  std::memset(cell, 0, sizeof cell); std::memset(mark, 0, sizeof mark); std::memset(dir, 0, sizeof dir); std::memset(edgeV, 0, sizeof edgeV); std::memset(edgeH, 0, sizeof edgeH); names.clear();
   while (std::getline(in, l)) { std::istringstream ls(l); std::string k; ls >> k;
     if (k == "r") { int f, y; std::string row; ls >> f >> y >> row; if (f < 0 || f >= F || y < 0 || y >= H) continue; for (int x = 0; x < W && x * 3 + 2 < (int)row.size(); x++) { cell[f][y][x] = (unsigned char)std::clamp(row[x * 3] - 'a', 0, C_COUNT - 1); mark[f][y][x] = (unsigned char)std::clamp(row[x * 3 + 1] - 'a', 0, 4); dir[f][y][x] = (unsigned char)std::clamp(row[x * 3 + 2] - 'a', 0, 3); } }
+    else if (k == "v" || k == "h") { int f, y; std::string row; ls >> f >> y >> row; if (f < 0 || f >= F || y < 0 || y > H || (k == "v" && y >= H)) continue;
+      if (k == "v") { for (int x = 0; x <= W && x < (int)row.size(); x++) edgeV[f][y][x] = (unsigned char)std::clamp(row[x] - 'a', 0, 3); } else for (int x = 0; x < W && x < (int)row.size(); x++) edgeH[f][y][x] = (unsigned char)std::clamp(row[x] - 'a', 0, 3); }
     else if (k == "n") { int f, x, y; ls >> f >> x >> y; std::string n; std::getline(ls, n); if (!n.empty() && n[0] == ' ') n.erase(0, 1); if (!n.empty()) names.push_back({{f, x, y}, n}); } }
   return true; }
 void DevMap::sample() {
-  std::memset(cell, 0, sizeof cell); std::memset(mark, 0, sizeof mark); std::memset(dir, 0, sizeof dir); names.clear();
+  std::memset(cell, 0, sizeof cell); std::memset(mark, 0, sizeof mark); std::memset(dir, 0, sizeof dir); std::memset(edgeV, 0, sizeof edgeV); std::memset(edgeH, 0, sizeof edgeH); names.clear();
   auto rect = [&](int f, int x0, int y0, int x1, int y1, int c, int dd = 0) { for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { cell[f][y][x] = (unsigned char)c; dir[f][y][x] = (unsigned char)dd; } };
   auto name = [&](int f, int x, int y, const char* n) { names.push_back({{f, x, y}, n}); };
-  // the mall along the grid: the south gate on the left, the food court on the right. Across: rooms · shops · walkway · atrium · walkway · shops · rooms
-  static const char* SH[16] = {"ميغا مارت", "غلوبال فاشن", "تك سيتي", "مكتبة الصدى", "أوربان وير", "كافيه يونيفرس", "متجر محمد", "برجر هاوس", "توي بلانيت", "عطور الليل", "شو زون", "فون سنتر", "قهوة المساء", "ساعات الذهب", "مكتبة الصدى", "ستايل"};
+  // the mall, one square a metre: the south gate on the left, the food court on the right; across (top to bottom): rooms · shops (their storerooms behind) · walkway · atrium · walkway · shops · rooms
+  static const char* SH[16] = {"ميغا مارت", "غلوبال فاشن", "تك سيتي", "مكتبة الصدى", "أوربان وير", "كافيه يونيفرس", "متجر محمد", "برجر هاوس", "توي بلانيت", "عطور الليل", "شو زون", "فون سنتر", "قهوة المساء", "ساعات الذهب", "غلوبال بوكس", "ستايل"};
   static const char* FD[10] = {"مطعم البيت الشامي", "سوشي قو", "بيتزا روما", "مندي الريف", "ستيك هاوس", "نودلز بار", "مطعم البحر", "برجر هاوس", "حلويات الشرق", "كافيه يونيفرس"};
-  static const char* RM[5][2] = {{"غرفة الحارس", "دورات المياه"}, {"غرفة الكهرباء", "دورات المياه"}, {"غرفة المراقبة", "دورات المياه"}, {"غرفة التكييف", "دورات المياه"}, {"مخزن السينما", "دورات المياه"}};
+  static const char* RM[5][2] = {{"غرفة الحارس", "الحمامات"}, {"غرفة الكهرباء", "الحمامات"}, {"غرفة المراقبة", "الحمامات"}, {"غرفة التكييف", "الحمامات"}, {"مخزن السينما", "الحمامات"}};
   static const char* RE[5][2] = {{"المستودع", "الجراج"}, {"غرفة الموظفين", "مستودع المحلات"}, {"مكتب الإدارة", "غرفة الموظفين"}, {"مستودع", "غرفة الصيانة"}, {"مطبخ المطاعم", "مخزن الملاهي"}};
-  const int X0 = 8, rowsW[2] = {13, 38}, roomsW[2] = {8, 43};
+  const int X0 = 14;                                   // the gate's wall; the mall runs 162 m to the right
+  const int roomY[2] = {14, 86}, shopY[2] = {24, 76}; // each 10 m deep
   for (int f = 0; f < F; f++) {
-    // the walkways and the atrium (open on the ground floor, a void above with two bridges)
-    rect(f, X0, 18, X0 + 80, 22, C_CORRIDOR); rect(f, X0, 33, X0 + 80, 37, C_CORRIDOR); name(f, X0 + 40, 20, "الممشى الغربي"); name(f, X0 + 40, 35, "الممشى الشرقي");
-    if (f == 0) { rect(0, X0, 23, X0 + 80, 32, C_LOBBY); name(0, X0 + 40, 28, "اللوبي"); rect(0, X0 - 2, 25, X0 - 1, 30, C_EXIT); name(0, X0 - 2, 27, "المخرج"); rect(0, X0 + 81, 23, X0 + 83, 32, C_LOBBY); }
-    for (int g = 0; g < 2; g++) { const int cx = X0 + 25 + g * 28; if (f > 0) { rect(f, cx, 23, cx + 2, 32, C_CORRIDOR); name(f, cx + 1, 27, "الجسر"); } }
+    rect(f, X0, 34, X0 + 161, 43, C_CORRIDOR); rect(f, X0, 66, X0 + 161, 75, C_CORRIDOR); name(f, X0 + 80, 38, "الممشى الغربي"); name(f, X0 + 80, 70, "الممشى الشرقي");
+    if (f == 0) { rect(0, X0, 44, X0 + 161, 65, C_LOBBY); name(0, X0 + 80, 54, "اللوبي"); rect(0, X0 - 3, 50, X0 - 1, 59, C_EXIT); name(0, X0 - 2, 54, "المخرج"); rect(0, X0 + 162, 44, X0 + 167, 65, C_LOBBY); }
+    for (int c = 0; c < 2; c++) { const int cx = X0 + 50 + c * 56; if (f > 0) { rect(f, cx, 44, cx + 5, 65, C_CORRIDOR); name(f, cx + 2, 54, "الجسر"); } }
     for (int sd = 0; sd < 2; sd++) {
-      const int r0 = rowsW[sd], q0 = roomsW[sd];
-      for (int g = 0; g < 3; g++) for (int k = 0; k < 5; k++) { const int x = X0 + g * 28 + k * 5, i = g * 5 + k; rect(f, x, r0, x + 4, r0 + 4, C_SHOP, i % 2);
-        const char* n = f == F - 1 ? FD[(i + sd * 5) % 10] : SH[(i * 3 + f * 5 + sd * 7) % 16];
-        if (f == F - 1 && g == 0) n = sd == 0 ? "السينما" : "الملاهي"; name(f, x + 2, r0 + 2, n); }
-      if (f == F - 1) { rect(f, X0, r0, X0 + 24, r0 + 4, C_SHOP, 3); }   // the cinema and the amusement hall: one big hall each
-      for (int c = 0; c < 2; c++) { const int cx = X0 + 25 + c * 28; rect(f, cx, r0, cx + 2, r0 + 4, C_CORRIDOR); name(f, cx + 1, r0 + 2, "ممر");
-        const int rt = sd == 0 ? C_ROOM : C_WAREHOUSE; const char* rn = sd == 0 ? RM[f][c] : RE[f][c];
-        const int type = (sd == 0 && f == 0 && c == 0) ? C_GUARD : (sd == 1 && f == 0 && c == 1) ? C_GARAGE : rt;
-        rect(f, cx - 4, q0, cx + 6, q0 + 4, type); rect(f, cx + 1, sd == 0 ? q0 + 4 : q0, cx + 1, sd == 0 ? q0 + 4 : q0, C_DOOR); name(f, cx + 1, sd == 0 ? q0 + 1 : q0 + 3, rn); } }
-    // escalators: two banks across the atrium; up and down side by side, the next floor's pair right beside the landing
-    if (f < F - 1) for (int b = 0; b < 2; b++) { const int bx = X0 + (b ? 36 : 12) + (f % 2) * 3; const int dd = f % 2 ? 3 : 2; rect(f, bx, 23, bx + 1, 32, C_ESCALATOR, dd); }
+      const int y0 = shopY[sd], ry = roomY[sd];
+      const int sy0 = sd == 0 ? y0 : y0 + 7, sy1 = sy0 + 2;          // the storeroom: the 3 m at the back of the shop
+      const int fy0 = sd == 0 ? y0 + 3 : y0, fy1 = fy0 + 6;          // the shop floor: 7 m deep, open to the walkway
+      for (int g = 0; g < 3; g++) for (int k = 0; k < 5; k++) { const int x = X0 + g * 56 + k * 10, i = g * 5 + k;
+        const bool hall = f == F - 1 && g == 0;   // top floor: the cinema / the amusement hall fill the first five
+        rect(f, x, fy0, x + 9, fy1, C_SHOP, hall ? 2 : i % 2); if (!hall) { rect(f, x, sy0, x + 9, sy1, C_SHOPSTORE, i % 2); edgeH[f][sd == 0 ? sy1 + 1 : sy0][x + 7] = E_DOOR; }   // the storeroom's door: in the 20 cm wall between it and the shop
+        else rect(f, x, sy0, x + 9, sy1, C_SHOP, 2);
+        const char* n = f == F - 1 ? FD[(i + sd * 5) % 10] : SH[(i * 3 + f * 5 + sd * 7) % 16]; if (hall) n = sd == 0 ? "السينما" : "الملاهي";
+        if (!hall || k == 2) name(f, x + 4, (fy0 + fy1) / 2, n); if (!hall) name(f, x + 3, (sy0 + sy1) / 2, "مستودع المحل"); }
+      for (int c = 0; c < 2; c++) { const int cx = X0 + 50 + c * 56; rect(f, cx, y0, cx + 5, y0 + 9, C_CORRIDOR); name(f, cx + 2, y0 + 4, "ممر");
+        const int type = (sd == 0 && f == 0 && c == 0) ? C_GUARD : (sd == 1 && f == 0 && c == 1) ? C_GARAGE : (sd == 0 && c == 1) ? C_BATH : sd == 0 ? C_ROOM : C_WAREHOUSE;
+        rect(f, cx - 8, ry, cx + 13, ry + 9, type); const int ey = sd == 0 ? ry + 10 : ry; edgeH[f][ey][cx + 2] = edgeH[f][ey][cx + 3] = E_DOUBLE;   // the corridor's end: a double door in the wall
+        name(f, cx + 2, sd == 0 ? ry + 3 : ry + 5, sd == 0 ? RM[f][c] : RE[f][c]); } }
+    // escalators: two banks across the atrium, 2 m wide; the next floor's pair right beside the landing
+    if (f < F - 1) for (int b = 0; b < 2; b++) { const int bx = X0 + (b ? 72 : 24) + (f % 2) * 6; const int dd = f % 2 ? 3 : 2; rect(f, bx, 44, bx + 1, 65, C_ESCALATOR, dd); rect(f, bx + 3, 44, bx + 4, 65, C_ESCALATOR, dd); }
   }
-  // the start (the food court end), the five tapes in their places, the shadows, things to find
-  mark[0][28][X0 + 80] = K_START;
-  mark[2][rowsW[0] + 2][X0 + 33 + 2] = K_TAPE; mark[0][rowsW[1] + 2][X0 + 3 * 5 + 2] = K_TAPE; mark[0][roomsW[0] + 2][X0 + 25 - 2] = K_TAPE; mark[3][35][X0 + 20] = K_TAPE; mark[0][24][X0 + 6] = K_TAPE;
-  for (int f = 0; f < F; f++) { mark[f][20][X0 + 10 + f * 13] = K_ENEMY; mark[f][35][X0 + 60 - f * 9] = K_ENEMY; mark[f][rowsW[f % 2] + 2][X0 + 47 + f * 3] = K_ITEM; mark[f][rowsW[1 - f % 2] + 1][X0 + 7 + f * 5] = K_ITEM; }
+  mark[0][54][X0 + 160] = K_START;
+  mark[2][27][X0 + 66 + 3] = K_TAPE; mark[0][79][X0 + 30 + 4] = K_TAPE; mark[0][roomY[0] + 4][X0 + 46] = K_TAPE; mark[3][70][X0 + 40] = K_TAPE; mark[0][48][X0 + 12] = K_TAPE;
+  for (int f = 0; f < F; f++) { mark[f][38][X0 + 20 + f * 26] = K_ENEMY; mark[f][70][X0 + 120 - f * 18] = K_ENEMY; mark[f][shopY[f % 2] + 4][X0 + 94 + f * 6] = K_ITEM; mark[f][shopY[1 - f % 2] + 5][X0 + 14 + f * 10] = K_ITEM; }
 }
 
 // ---------------------------------------------------------------- the level from the squares
 struct DevBuild {
   static void run(Mall& m, const DevMap& d) {
-    const int W = DevMap::W, H = DevMap::H; const float CS = 2;
+    const int W = DevMap::W, H = DevMap::H; const float CS = 1;
     m.custom = true; m.beginLooks(); m.exitZone = {1e6f, 1e6f + 1, 1e6f, 1e6f + 1}; m.exitFloor = 0; m.spawnYaw = 0; m.exitOpen = false; int topF = 0; for (int f = 0; f < DevMap::F; f++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (d.cell[f][y][x]) topF = std::max(topF, f);
     m.floors = topF + 1; m.bounds = {-W * CS / 2 - 1, W * CS / 2 + 1, -H * CS / 2 - 1, H * CS / 2 + 1};
     auto WX_ = [&](int x) { return (x - W / 2) * CS; }; auto WZ_ = [&](int y) { return (y - H / 2) * CS; };   // a cell's corner
@@ -99,27 +124,32 @@ struct DevBuild {
         const int t = C(f, x, y); if (!t || t == C_LIFT || t == C_ESCALATOR || t == C_STAIRS || underRamp(f, x, y)) { x++; continue; }
         int e = x; while (e + 1 < W && C(f, e + 1, y) == t && !underRamp(f, e + 1, y)) e++;
         const float x0 = WX_(x), x1 = WX_(e + 1), z0 = WZ_(y), z1 = WZ_(y + 1), xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, L = x1 - x0;
-        const int flk = t == C_SHOP || t == C_ROOM || t == C_GUARD || t == C_DOOR ? m.L_shop : t == C_HOUSE ? m.L_wood : t == C_APARTMENT ? m.L_carpet : t == C_GARAGE || t == C_WAREHOUSE ? m.L_concrete : m.L_marble;
+        const int flk = t == C_SHOP || t == C_ROOM || t == C_GUARD || t == C_BATH ? m.L_shop : t == C_SHOPSTORE ? m.L_concrete : t == C_HOUSE ? m.L_wood : t == C_APARTMENT ? m.L_carpet : t == C_GARAGE || t == C_WAREHOUSE ? m.L_concrete : m.L_marble;
         m.box(flk, {xm, base - .05f, zm}, {L, .1f, CS}); if (f > 0) m.box(m.L_slab, {xm, base - .4f, zm}, {L, .6f, CS});
         m.surf({x0, x1, z0, z1, base, base});
         m.box(t == C_GARAGE || t == C_WAREHOUSE ? m.L_slab : m.L_ceil, {xm, base + CEIL, zm}, {L, .06f, CS});
         x = e + 1; }
       // walls: where two places meet (or a place meets nothing); shop fronts are glass with openings; open places run into each other
+      std::vector<char> used((H + 1) * (W + 1) * 2, 0);
       for (int y = 0; y <= H; y++) for (int x = 0; x <= W; x++) for (int dirn = 0; dirn < 2; dirn++) {
-        const int ax = x - (dirn == 0 ? 1 : 0), ay = y - (dirn == 1 ? 1 : 0), bx = x, by = y;   // dirn 0: the edge between (x-1,y) and (x,y) · 1: between (x,y-1) and (x,y)
-        if (dirn == 0 && y >= H) continue; if (dirn == 1 && x >= W) continue;
-        const int a = C(f, ax, ay), b = C(f, bx, by); if (!a && !b) continue; if (R(f, ax, ay) == R(f, bx, by) && a) continue;
-        if (underRamp(f, ax, ay) || underRamp(f, bx, by)) continue;
-        const bool outer = !a || !b; const int in = a ? a : b, other = a ? b : a;
-        if (!outer && (openType(a) && openType(b))) continue;
-        if (!outer && (a == C_DOOR || b == C_DOOR)) { const int dx_ = a == C_DOOR ? ax : bx, dy_ = a == C_DOOR ? ay : by; const bool passY = C(f, dx_, dy_ - 1) && C(f, dx_, dy_ + 1);
-          if ((passY && dirn == 1) || (!passY && dirn == 0)) continue; }   // through a door only the way it opens; its sides are wall
-        else if (!outer && (passType(a) || passType(b)) && !(a == C_LIFT || b == C_LIFT)) continue;
-        if (!outer && (a == C_LIFT || b == C_LIFT) && (openType(a == C_LIFT ? b : a))) continue;
+        const int ax = x - (dirn == 0 ? 1 : 0), ay = y - (dirn == 1 ? 1 : 0), bx = x, by = y;   // dirn 0: the line between (x-1,y) and (x,y) · 1: between (x,y-1) and (x,y)
+        if (dirn == 0 && y >= H) continue; if (dirn == 1 && x >= W) continue; if (used[(y * (W + 1) + x) * 2 + dirn]) continue;
+        const int k = wallAt(d, f, dirn, x, y); if (k == WK_NONE) continue;
+        const int a = C(f, ax, ay), b = C(f, bx, by); const bool outer = !a || !b;
         float wx, wz, sx, sz; if (dirn == 0) { wx = WX_(x); wz = WZ_(y) + CS / 2; sx = .2f; sz = CS; } else { wx = WX_(x) + CS / 2; wz = WZ_(y); sx = CS; sz = .2f; }
-        const bool shopFront = !outer && ((in == C_SHOP && openType(other)) || (other == C_SHOP && openType(in)));
+        if (k == WK_DOOR || k == WK_DOUBLE) {   // a door in the 20 cm wall: one leaf a metre wide, or two leaves over two metres that open together
+          bool dbl = false; if (k == WK_DOUBLE) { const int nx = x + (dirn == 1 ? 1 : 0), ny = y + (dirn == 0 ? 1 : 0); if (nx <= W && ny <= H && wallAt(d, f, dirn, nx, ny) == WK_DOUBLE && !used[(ny * (W + 1) + nx) * 2 + dirn]) { dbl = true; used[(ny * (W + 1) + nx) * 2 + dirn] = 1; } }
+          const float w = dbl ? 2 * CS : CS; const char* nm = dbl ? cellName(C_DOUBLEDOOR) : cellName(C_DOOR);
+          if (dirn == 1) { const float zc = WZ_(y), xa = WX_(x), xb = xa + w; m.box(m.L_wall, {(xa + xb) / 2, base + (CEIL + 2.15f) / 2, zc}, {w, CEIL - 2.15f, .2f});
+            if (dbl) { const int i0 = (int)m.doors.size(); m.door({xa + .02f, base, zc}, w / 2 - .03f, 2.1f, 1, 1, nm, m.L_doorWood); m.door({xb - .02f, base, zc}, -(w / 2 - .03f), 2.1f, 1, 1, nm, m.L_doorWood); m.doors[i0].pair = i0 + 1; m.doors[i0 + 1].pair = i0; }
+            else m.door({xa + .04f, base, zc}, w - .08f, 2.1f, 1, 1, nm, m.L_doorWood); }
+          else { const float xc = WX_(x), za = WZ_(y), zb = za + w; m.box(m.L_wall, {xc, base + (CEIL + 2.15f) / 2, (za + zb) / 2}, {.2f, CEIL - 2.15f, w});
+            if (dbl) { const int i0 = (int)m.doors.size(); m.door({xc, base, za + .02f}, w / 2 - .03f, 2.1f, 0, 1, nm, m.L_doorWood); m.door({xc, base, zb - .02f}, -(w / 2 - .03f), 2.1f, 0, 1, nm, m.L_doorWood); m.doors[i0].pair = i0 + 1; m.doors[i0 + 1].pair = i0; }
+            else m.door({xc, base, za + .04f}, w - .08f, 2.1f, 0, 1, nm, m.L_doorWood); }
+          continue; }
         const int along = dirn == 0 ? y : x;
-        if (shopFront) { if (along % 3 == 1) { m.box(m.L_fascia, {wx, base + CEIL - .4f, wz}, {sx + .02f, .8f, sz}); continue; }
+        if (k == WK_GLASS) { const P& sp = places[R(f, a == C_SHOP ? ax : bx, a == C_SHOP ? ay : by)]; const float mid = dirn == 0 ? (sp.y0 + sp.y1) / 2.f : (sp.x0 + sp.x1) / 2.f;
+          if (std::fabs(along - mid) <= 1.6f) { m.box(m.L_fascia, {wx, base + CEIL - .4f, wz}, {sx + .02f, .8f, sz}); continue; }   // the way in: three metres in the middle of the front
           m.box(m.L_glass, {wx, base + (CEIL - .8f) / 2, wz}, {dirn == 0 ? .03f : CS, CEIL - .8f, dirn == 0 ? CS : .03f}); m.box(m.L_alu, {wx, base + CEIL - .4f, wz}, {sx + .02f, .8f, sz});
           m.col(wx - sx / 2 - .05f, wx + sx / 2 + .05f, base - .5f, base + CEIL, wz - sz / 2 - .05f, wz + sz / 2 + .05f); continue; }
         const float h = outer ? FH : CEIL; m.box(outer ? m.L_wallDark : m.L_wall, {wx, base + h / 2, wz}, {sx, h, sz}); m.col(wx - sx / 2, wx + sx / 2, base - .5f, base + h, wz - sz / 2, wz + sz / 2); }
@@ -142,16 +172,9 @@ struct DevBuild {
         Surf s{L.x0, L.x1, L.z0, L.z1, base, base}; s.lift = (int)m.lifts.size(); L.surf = (int)m.surfCount(); m.surf(s); m.lifts.push_back(L);
         for (int ff = p.f; ff <= top; ff++) { Lamp lp; lp.pos = {xm, ff * FH + 3.2f, zm}; lp.color = glm::vec3(1, .95f, .85f); lp.intensity = 2; lp.range = 5; m.lamp(lp); }
         continue; }
-      if (p.type == C_DOOR) { for (int y = p.y0; y <= p.y1; y++) for (int x = p.x0; x <= p.x1; x++) {
-          const bool alongZ = !(C(p.f, x, y - 1) && C(p.f, x, y + 1));   // places in front and behind (along the grid's y) → the way through runs that way, the leaf spans x; otherwise it spans z
-          const float cx = WX_(x) + CS / 2, cz = WZ_(y) + CS / 2;
-          if (alongZ) { for (float sd : {-1.f, 1.f}) { m.box(m.L_wall, {cx, base + CEIL / 2, cz + sd * .8f}, {.2f, CEIL, .4f}); m.col(cx - .1f, cx + .1f, base - .5f, base + CEIL, cz + sd * .8f - .2f, cz + sd * .8f + .2f); }
-            m.box(m.L_wall, {cx, base + (CEIL + 2.2f) / 2, cz}, {.2f, CEIL - 2.2f, 1.2f}); m.door({cx, base, cz - .6f}, 1.2f, 2.15f, 0, 1, p.name, m.L_doorWood); }
-          else { for (float sd : {-1.f, 1.f}) { m.box(m.L_wall, {cx + sd * .8f, base + CEIL / 2, cz}, {.4f, CEIL, .2f}); m.col(cx + sd * .8f - .2f, cx + sd * .8f + .2f, base - .5f, base + CEIL, cz - .1f, cz + .1f); }
-            m.box(m.L_wall, {cx, base + (CEIL + 2.2f) / 2, cz}, {1.2f, CEIL - 2.2f, .2f}); m.door({cx - .6f, base, cz}, 1.2f, 2.15f, 1, 1, p.name, m.L_doorWood); } }
-        continue; }
+      if (isDoor(p.type)) continue;   // (old maps: doors now stand on the lines)
       // a light or two (some dead), a sign for shops, a few things inside
-      const bool lit = p.type == C_GUARD || p.type == C_EXIT || rnd() < .55f; const int nl = std::max(1, p.n / 24);
+      const bool lit = p.type == C_GUARD || p.type == C_EXIT || rnd() < .55f; const int nl = std::max(1, p.n / 90);
       for (int i = 0; i < nl; i++) { const float lx = x0 + (x1 - x0) * (i + .5f) / nl; m.box(lit ? m.L_panel : m.L_lampOff, {lx, base + CEIL - .04f, zm}, {1.2f, .03f, .6f});
         if (lit) { Lamp L; L.pos = {lx, base + CEIL - .3f, zm}; L.color = p.type == C_GARAGE ? glm::vec3(.8f, .95f, 1) : glm::vec3(1, .92f, .78f); L.intensity = 4; L.range = 9; L.flicker = rnd() < .3f ? .5f : 0; L.phase = rnd() * 30; m.lamp(L); } }
       if (p.type == C_SHOP) { Mall::Look l; l.color = glm::vec3(.02f); l.emissive = glm::vec3(1); l.emK = 2; l.tex = texSign(p.name, 0xf0e0c0, 0x141414, 512, 96); const int lk = m.look(l);
@@ -165,6 +188,21 @@ struct DevBuild {
       else if (p.type == C_GARAGE) { Mall::Look l; l.color = glm::vec3(.12f, .14f, .16f); l.rough = .25f; l.metal = .6f; const int ck = m.look(l); const glm::vec3 cb(xm, base, zm);
         m.box(ck, cb + glm::vec3(0, .65f, 0), {4.4f, .7f, 1.8f}); m.box(ck, cb + glm::vec3(-.2f, 1.25f, 0), {2.4f, .55f, 1.7f}); m.box(m.L_glass, cb + glm::vec3(-.2f, 1.25f, 0), {2.42f, .45f, 1.72f}); m.col(xm - 2.2f, xm + 2.2f, base - .5f, base + 1.6f, zm - .9f, zm + .9f); }
       else if (p.type == C_WAREHOUSE) { for (float zz = z0 + 1; zz < z1 - .5f; zz += 3) { m.box(m.L_steel, {xm, base + 1.2f, zz}, {std::max(1.f, x1 - x0 - 2), 2.4f, .8f}); m.col(x0 + 1, x1 - 1, base - .5f, base + 2.5f, zz - .45f, zz + .45f); } }
+      else if (p.type == C_BATH) {   // a washroom: toilet stalls along the wall away from the door, sinks under mirrors along the door's wall (kept clear of the doorway)
+        const bool longX = (x1 - x0) >= (z1 - z0); const float L = longX ? x1 - x0 : z1 - z0, D = longX ? z1 - z0 : x1 - x0;
+        bool doorHi = false; std::vector<float> dU;   // which long wall has the door, and where along it
+        if (longX) { for (int x = p.x0; x <= p.x1; x++) { if (d.edgeH[p.f][p.y1 + 1][x]) { doorHi = true; dU.push_back(WX_(x)); } if (d.edgeH[p.f][p.y0][x]) dU.push_back(WX_(x)); } }
+        else { for (int y = p.y0; y <= p.y1; y++) { if (d.edgeV[p.f][y][p.x1 + 1]) { doorHi = true; dU.push_back(WZ_(y)); } if (d.edgeV[p.f][y][p.x0]) dU.push_back(WZ_(y)); } }
+        auto clear = [&](float u) { for (float d : dU) if (std::fabs(u - d - .5f) < 1.8f) return false; return true; };
+        const float lo = longX ? z0 : x0, hi = longX ? z1 : x1, kW = doorHi ? hi - .35f : lo + .35f, kM = doorHi ? hi - .03f : lo + .03f, sW = doorHi ? lo + .75f : hi - .75f, sB = doorHi ? lo : hi, sgn = doorHi ? 1.f : -1.f;
+        auto P = [&](float u, float v, float y) { return longX ? glm::vec3(u, y, v) : glm::vec3(v, y, u); };
+        auto S = [&](float a, float b) { return longX ? glm::vec3(a, 0, b) : glm::vec3(b, 0, a); };
+        const int nS = std::max(1, (int)((L - .6f) / 1.1f));
+        for (int i = 0; i < nS; i++) { const float u = (longX ? x0 : z0) + .6f + i * 1.1f + .5f; if (u > (longX ? x1 : z1) - .5f) break;
+          if (clear(u)) { m.box(m.L_white, P(u, kW, base + .85f), S(.55f, .45f) + glm::vec3(0, .12f, 0)); m.box(m.L_glass, P(u, kM, base + 1.6f), S(.9f, .02f) + glm::vec3(0, .8f, 0));
+            const glm::vec3 a = P(u - .3f, kW - .3f, 0), b = P(u + .3f, kW + .3f, 0); m.col(std::min(a.x, b.x), std::max(a.x, b.x), base - .5f, base + .9f, std::min(a.z, b.z), std::max(a.z, b.z)); }
+          if (D > 2.8f) { const glm::vec3 t = P(u, sB + sgn * .4f, base + .2f); m.box(m.L_white, t, {.38f, .4f, .38f}); m.col(t.x - .2f, t.x + .2f, base - .5f, base + .45f, t.z - .2f, t.z + .2f);   // the toilet, and the partition between stalls
+            const glm::vec3 w = P(u + .55f, sW, base + 1.05f); m.box(m.L_steel, w, S(.03f, 1.45f) + glm::vec3(0, 1.8f, 0)); const glm::vec3 a = P(u + .53f, sB, 0), b = P(u + .57f, sB + sgn * 1.5f, 0); m.col(std::min(a.x, b.x), std::max(a.x, b.x), base - .5f, base + 2, std::min(a.z, b.z), std::max(a.z, b.z)); } } }
       else if (p.type == C_GUARD) { m.box(m.L_wood, {xm, base + .75f, zm}, {2.4f, .05f, 1}); for (int i = 0; i < 3; i++) m.quad(m.L_screen, {xm - .8f + i * .8f, base + 1.2f, zm - .45f}, .7f, .45f, 0); m.col(xm - 1.2f, xm + 1.2f, base - .5f, base + .9f, zm - .5f, zm + .5f); }
       else if (p.type == C_EXIT) { m.quad(m.L_exit, {xm, base + CEIL - .5f, zm}, 2, .5f, 0); m.quad(m.L_exitOn, {xm, base + CEIL - .51f, zm}, 2, .5f, 0); m.exitZone = {x0, x1, z0, z1}; m.exitFloor = p.f; }
     }
@@ -181,7 +219,7 @@ void devBuild(Mall& m, const DevMap& d) { DevBuild::run(m, d); }
 
 // ---------------------------------------------------------------- the editor
 int devEditor(DevMap& d, const std::string& file, float dt) {
-  static int tool = C_CORRIDOR, mk = K_NONE, floorSel = 0, dirSel = 0; static bool naming = false; static glm::ivec3 nameCell; static char nameBuf[96] = ""; static std::string msg; static float msgT = 0; static float zoom = 1; static ImVec2 pan(0, 0); static int shopNo = 0;
+  static int tool = C_CORRIDOR, mk = K_NONE, floorSel = 0, dirSel = 0; static bool naming = false; static glm::ivec3 nameCell; static char nameBuf[96] = ""; static std::string msg; static float msgT = 0; static float zoom = 1; static ImVec2 pan(0, 0); static int shopNo = 0, brush = 1, etool = 0;
   (void)dt; ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetForegroundDrawList(); const ImVec2 S = io.DisplaySize; const float K = std::max(.6f, S.y / 900.f); const ImVec2 M = ImGui::GetMousePos();
   ImFont* fb = pge::gameFont("body") ? pge::gameFont("body") : io.Fonts->Fonts[0];
   auto txt = [&](ImVec2 p, float sz, ImU32 c, const std::string& s, float align = 0) { const std::string v = pge::visualText(s); const ImVec2 ts = fb->CalcTextSizeA(sz, FLT_MAX, 0, v.c_str()); p.x -= ts.x * align; dl->AddText(fb, sz, p, c, v.c_str()); return ts; };
@@ -195,21 +233,26 @@ int devEditor(DevMap& d, const std::string& file, float dt) {
   const float pw = 250 * K, px1 = S.x - 10 * K, px0 = px1 - pw, cw = (pw - 6 * K) / 2, bh = 26 * K; float y = 10 * K;
   txt({px1, y}, 20 * K, IM_COL32(255, 255, 255, 255), "وضع المبرمج · رسم الخريطة", 1); y += 32 * K;
   int slot = 0; auto pbtn = [&](const std::string& l, bool on, uint32_t sw = 0) { const int c = slot % 2; const float x1 = px1 - c * (cw + 6 * K); const float yy = y + (slot / 2) * (bh + 4 * K); slot++; return btn({x1 - cw, yy}, {x1, yy + bh}, l, on, sw); };
-  for (int c = 1; c < C_COUNT; c++) if (pbtn(cellName(c), tool == c && !mk, CELL_COL[c])) { tool = c; mk = K_NONE; }
-  if (pbtn("ممحاة", tool == 0 && !mk)) { tool = 0; mk = K_NONE; }
-  static const char* MK[5] = {"", "البداية", "شريط", "ظل (عدو)", "غرض"}; for (int k = 1; k < 5; k++) if (pbtn(MK[k], mk == k)) mk = k;
-  if (pbtn("تسمية مكان", mk == 5)) mk = 5;
+  for (int c = 1; c < C_COUNT; c++) { if (c == C_DOOR || c == C_DOUBLEDOOR) continue; if (pbtn(cellName(c), tool == c && !mk && !etool, CELL_COL[c])) { tool = c; mk = K_NONE; etool = 0; } }
+  if (pbtn("ممحاة", tool == 0 && !mk && !etool)) { tool = 0; mk = K_NONE; etool = 0; }
+  // on the lines between squares (20 cm, like the walls): a door (1 m), a double door (2 m), a wall
+  if (pbtn("باب", etool == E_DOOR, CELL_COL[C_DOOR])) { etool = E_DOOR; mk = K_NONE; }
+  if (pbtn("باب دبل", etool == E_DOUBLE, CELL_COL[C_DOUBLEDOOR])) { etool = E_DOUBLE; mk = K_NONE; }
+  if (pbtn("جدار", etool == E_WALL, 0xe8e8ec)) { etool = E_WALL; mk = K_NONE; }
+  static const char* MK[5] = {"", "البداية", "شريط", "ظل (عدو)", "غرض"}; for (int k = 1; k < 5; k++) if (pbtn(MK[k], mk == k)) { mk = k; etool = 0; }
+  if (pbtn("تسمية مكان", mk == 5)) { mk = 5; etool = 0; }
   { static const char* DN[4] = {"يمين", "يسار", "تحت", "فوق"}; if (pbtn(std::string("الطلوع: ") + DN[dirSel], false)) dirSel = (dirSel + 1) % 4; }
   if (pbtn(std::string("رقم المحل: ") + std::to_string(shopNo + 1), false)) shopNo = (shopNo + 1) % 4;
+  if (pbtn(std::string("الفرشاة: ") + std::to_string(brush) + "×" + std::to_string(brush) + " م", false)) brush = brush == 1 ? 2 : brush == 2 ? 5 : brush == 5 ? 10 : 1;
   y += ((slot + 1) / 2) * (bh + 4 * K) + 8 * K;
-  txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "محلين جنب بعض: غيّر رقم المحل", 1); y += 22 * K;
+  txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "محلين جنب بعض: غيّر رقم المحل", 1); y += 20 * K; txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "الجدار والباب سمكهم 20 سم", 1); y += 20 * K; txt({px1, y}, 14 * K, IM_COL32(160, 160, 160, 255), "الباب متر · الدبل مترين · حطه على خط الجدار", 1); y += 22 * K;
   // floors, file (a thin bar on top)
   float bx = 10 * K; static const char* FN[5] = {"الأرضي", "الأول", "الثاني", "الثالث", "الرابع"}; const float tb = 34 * K;
   for (int f = 4; f >= 0; f--) { if (btn({bx, 8 * K}, {bx + 84 * K, 8 * K + tb}, FN[f], floorSel == f)) floorSel = f; bx += 88 * K; }
   int result = 0; bx += 14 * K;
   if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "حفظ", false)) { msg = d.save(file) ? "انحفظت الخريطة" : "ما قدرت أحفظ"; msgT = 2.5f; } bx += 84 * K;
   if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "العب", false)) { d.save(file); result = 1; } bx += 84 * K;
-  if (btn({bx, 8 * K}, {bx + 100 * K, 8 * K + tb}, "مسح الدور", false)) { std::memset(d.cell[floorSel], 0, sizeof d.cell[floorSel]); std::memset(d.mark[floorSel], 0, sizeof d.mark[floorSel]); } bx += 104 * K;
+  if (btn({bx, 8 * K}, {bx + 100 * K, 8 * K + tb}, "مسح الدور", false)) { std::memset(d.cell[floorSel], 0, sizeof d.cell[floorSel]); std::memset(d.mark[floorSel], 0, sizeof d.mark[floorSel]); std::memset(d.edgeV[floorSel], 0, sizeof d.edgeV[floorSel]); std::memset(d.edgeH[floorSel], 0, sizeof d.edgeH[floorSel]); } bx += 104 * K;
   if (btn({bx, 8 * K}, {bx + 110 * K, 8 * K + tb}, "خريطة المول", false)) { d.sample(); msg = "رجعت خريطة المول"; msgT = 2.5f; } bx += 114 * K;
   if (btn({bx, 8 * K}, {bx + 80 * K, 8 * K + tb}, "رجوع", false) || (ImGui::IsKeyPressed(ImGuiKey_Escape) && !naming)) { d.save(file); result = 2; }
   // the grid (2 m squares), the floor below faint; the wheel zooms where the mouse is, the middle button (or the arrows) moves the map
@@ -226,20 +269,48 @@ int devEditor(DevMap& d, const std::string& file, float dt) {
   for (int yy = 0; yy < DevMap::H; yy++) for (int xx = 0; xx < DevMap::W; xx++) { const ImVec2 a(ox + xx * cs, oy + yy * cs), b(a.x + cs - 1, a.y + cs - 1); if (b.x < gx0 || a.x > gx1 || b.y < gy0 || a.y > gy1) continue;
     const int c = d.cell[floorSel][yy][xx]; ImU32 col = IM_COL32(26, 28, 33, 255);
     if (!c && floorSel > 0 && d.cell[floorSel - 1][yy][xx]) col = IM_COL32(38, 40, 46, 255);
-    if (c) { const uint32_t v = CELL_COL[c]; int r = v >> 16 & 255, g = v >> 8 & 255, bl = v & 255; if (c == C_SHOP && d.dir[floorSel][yy][xx] % 2) { r = r * 3 / 4; g = g * 3 / 4; bl = bl * 3 / 4; } col = IM_COL32(r, g, bl, 255); }
+    if (c) { const uint32_t v = CELL_COL[c]; int r = v >> 16 & 255, g = v >> 8 & 255, bl = v & 255; if ((c == C_SHOP || c == C_SHOPSTORE) && d.dir[floorSel][yy][xx] % 2) { r = r * 3 / 4; g = g * 3 / 4; bl = bl * 3 / 4; } col = IM_COL32(r, g, bl, 255); }
     dl->AddRectFilled(a, b, col);
     if (c == C_ESCALATOR || c == C_STAIRS) { const int dd = d.dir[floorSel][yy][xx]; const ImVec2 m((a.x + b.x) / 2, (a.y + b.y) / 2); const float r = cs * .3f; ImVec2 t = m; if (dd == 0) t.x += r; else if (dd == 1) t.x -= r; else if (dd == 2) t.y += r; else t.y -= r;
       dl->AddLine({2 * m.x - t.x, 2 * m.y - t.y}, t, IM_COL32(20, 20, 20, 255), 2); dl->AddCircleFilled(t, cs * .1f, IM_COL32(20, 20, 20, 255)); }
     const int k = d.mark[floorSel][yy][xx]; if (k) { static const ImU32 KC[5] = {0, IM_COL32(60, 255, 120, 255), IM_COL32(255, 60, 60, 255), IM_COL32(10, 10, 10, 255), IM_COL32(255, 220, 60, 255)}; dl->AddCircleFilled({(a.x + b.x) / 2, (a.y + b.y) / 2}, cs * .3f, KC[k]); dl->AddCircle({(a.x + b.x) / 2, (a.y + b.y) / 2}, cs * .3f, IM_COL32(255, 255, 255, 200), 0, 1.5f); }
-    const bool hv = inGrid && M.x >= a.x && M.x <= b.x + 1 && M.y >= a.y && M.y <= b.y + 1;
+    const bool hv = inGrid && !etool && M.x >= a.x && M.x <= b.x + 1 && M.y >= a.y && M.y <= b.y + 1;
     if (hv) { dl->AddRect(a, b, IM_COL32(255, 255, 255, 255), 0, 0, 2);
       if (held) { if (mk == 5) { if (click && c) { naming = true; nameCell = {floorSel, xx, yy}; std::snprintf(nameBuf, sizeof nameBuf, "%s", d.nameAt(floorSel, xx, yy).c_str()); } }
-        else if (mk) d.mark[floorSel][yy][xx] = (unsigned char)mk; else { d.cell[floorSel][yy][xx] = (unsigned char)tool; d.dir[floorSel][yy][xx] = (unsigned char)(tool == C_SHOP ? shopNo : dirSel); } }
-      if (rheld) { if (mk && mk != 5) d.mark[floorSel][yy][xx] = 0; else d.cell[floorSel][yy][xx] = 0; } } }
+        else if (mk) d.mark[floorSel][yy][xx] = (unsigned char)mk;
+        else for (int by = yy; by < std::min(DevMap::H, yy + brush); by++) for (int bx2 = xx; bx2 < std::min(DevMap::W, xx + brush); bx2++) { d.cell[floorSel][by][bx2] = (unsigned char)tool; d.dir[floorSel][by][bx2] = (unsigned char)(tool == C_SHOP || tool == C_SHOPSTORE ? shopNo : dirSel); } }
+      if (rheld) { if (mk && mk != 5) d.mark[floorSel][yy][xx] = 0; else for (int by = yy; by < std::min(DevMap::H, yy + brush); by++) for (int bx2 = xx; bx2 < std::min(DevMap::W, xx + brush); bx2++) d.cell[floorSel][by][bx2] = 0; }
+      if (brush > 1) dl->AddRect(a, {a.x + cs * brush, a.y + cs * brush}, IM_COL32(255, 255, 255, 160), 0, 0, 1.5f); } }
+  // the walls, to scale (20 cm), and the doors in them
+  { const float th = std::max(3.f, cs * .2f); const int gx0i = std::max(0, (int)((gx0 - ox) / cs) - 1), gx1i = std::min(DevMap::W, (int)((gx1 - ox) / cs) + 1), gy0i = std::max(0, (int)((gy0 - oy) / cs) - 1), gy1i = std::min(DevMap::H, (int)((gy1 - oy) / cs) + 1);
+    for (int yy = gy0i; yy <= gy1i; yy++) for (int xx = gx0i; xx <= gx1i; xx++) for (int dn = 0; dn < 2; dn++) { if (dn == 0 && yy >= DevMap::H) continue; if (dn == 1 && xx >= DevMap::W) continue;
+      const int k = wallAt(d, floorSel, dn, xx, yy); if (k == WK_NONE) continue;
+      const ImVec2 p0(ox + xx * cs, oy + yy * cs), p1 = dn == 0 ? ImVec2(p0.x, p0.y + cs) : ImVec2(p0.x + cs, p0.y);
+      const ImVec2 r0 = dn == 0 ? ImVec2(p0.x - th / 2, p0.y - th / 2) : ImVec2(p0.x - th / 2, p0.y - th / 2), r1 = dn == 0 ? ImVec2(p1.x + th / 2, p1.y + th / 2) : ImVec2(p1.x + th / 2, p1.y + th / 2);
+      if (k == WK_DOOR || k == WK_DOUBLE) { const uint32_t v = CELL_COL[k == WK_DOOR ? C_DOOR : C_DOUBLEDOOR]; const float g = std::max(0.f, 4 - th) / 2; dl->AddRectFilled({r0.x - g, r0.y - g}, {r1.x + g, r1.y + g}, IM_COL32(v >> 16 & 255, v >> 8 & 255, v & 255, 255));
+        continue; }
+      if (k == WK_GLASS) {   // the shop's way in (3 m in the middle of its front) shows as a gap
+        const int sx = dn == 0 ? (d.cell[floorSel][yy][xx] == C_SHOP ? xx : xx - 1) : xx, sy = dn == 1 ? (yy < DevMap::H && d.cell[floorSel][yy][xx] == C_SHOP ? yy : yy - 1) : yy;
+        int lo = dn == 0 ? sy : sx, hi = lo; if (dn == 0) { while (lo > 0 && d.sameUnit(floorSel, sx, sy, sx, lo - 1)) lo--; while (hi + 1 < DevMap::H && d.sameUnit(floorSel, sx, sy, sx, hi + 1)) hi++; }
+        else { while (lo > 0 && d.sameUnit(floorSel, sx, sy, lo - 1, sy)) lo--; while (hi + 1 < DevMap::W && d.sameUnit(floorSel, sx, sy, hi + 1, sy)) hi++; }
+        if (std::fabs((dn == 0 ? yy : xx) - (lo + hi) / 2.f) <= 1.6f) continue; }
+      const ImU32 col = k == WK_GLASS ? IM_COL32(140, 210, 255, 255) : k == WK_OUTER ? IM_COL32(250, 250, 252, 255) : IM_COL32(215, 215, 222, 255);
+      dl->AddRectFilled(r0, r1, col); } }
+  // the line under the mouse, for the door / wall tools: right click takes it away
+  if (etool && inGrid) { const float fx = (M.x - ox) / cs, fy = (M.y - oy) / cs; const int rx = (int)std::lround(fx), ry = (int)std::lround(fy);
+    const bool vert = std::fabs(fx - rx) < std::fabs(fy - ry); int ex = vert ? rx : (int)std::floor(fx), ey = vert ? (int)std::floor(fy) : ry;
+    const int len = etool == E_DOUBLE ? 2 : 1; if (len == 2) { if (vert && fy - ey < .5f) ey--; if (!vert && fx - ex < .5f) ex--; }   // a double door: the two lines nearest the mouse
+    const bool ok = vert ? (ex >= 0 && ex <= DevMap::W && ey >= 0 && ey + len <= DevMap::H) : (ey >= 0 && ey <= DevMap::H && ex >= 0 && ex + len <= DevMap::W);
+    if (ok) { const float th = std::max(3.f, cs * .2f); const ImVec2 p0(ox + ex * cs, oy + ey * cs), p1 = vert ? ImVec2(p0.x, p0.y + cs * len) : ImVec2(p0.x + cs * len, p0.y);
+      dl->AddRect({p0.x - th, p0.y - th}, {p1.x + th, p1.y + th}, IM_COL32(255, 255, 255, 255), 0, 0, 2);
+      auto E_ = [&](int i) -> unsigned char& { return vert ? d.edgeV[floorSel][ey + i][ex] : d.edgeH[floorSel][ey][ex + i]; };
+      if (held && (click || etool == E_WALL)) for (int i = 0; i < len; i++) E_(i) = (unsigned char)etool;
+      if (rheld) { const unsigned char was = E_(0); E_(0) = 0; if (was == E_DOUBLE) for (int dd : {-1, 1}) { const int nx = vert ? ex : ex + dd, ny = vert ? ey + dd : ey; if (nx < 0 || ny < 0) continue;   // a double door goes as a whole
+            unsigned char& o = vert ? (ny < DevMap::H ? d.edgeV[floorSel][ny][nx] : E_(0)) : (nx < DevMap::W ? d.edgeH[floorSel][ny][nx] : E_(0)); if (o == E_DOUBLE) { o = 0; break; } } } } }
   // the places' names on the grid (where they fit)
   for (auto& [p, n] : d.names) if (p.x == floorSel) { const float fs = std::clamp(cs * 1.1f, 9 * K, 18 * K); txt({ox + (p.y + .5f) * cs, oy + (p.z + .5f) * cs - fs * .6f}, fs, IM_COL32(255, 255, 255, 235), n, .5f); }
   dl->PopClipRect();
-  txt({gx0, S.y - 24 * K}, 14 * K, IM_COL32(170, 170, 170, 255), "يسار: ارسم · يمين: امسح · العجلة: تكبير · الزر الأوسط أو الأسهم: تحريك · كل مربع 2 م · الدرج الكهربائي يطلع للدور اللي فوقه باتجاه السهم", 0);
+  txt({gx0, S.y - 24 * K}, 14 * K, IM_COL32(170, 170, 170, 255), "يسار: ارسم · يمين: امسح · العجلة: تكبير · الزر الأوسط أو الأسهم: تحريك · كل مربع متر واحد · الجدار والباب 20 سم على خط المربع · الدرج الكهربائي يطلع للدور اللي فوقه باتجاه السهم", 0);
   if (msgT > 0) { msgT -= dt; txt({S.x / 2, S.y - 60 * K}, 20 * K, IM_COL32(255, 220, 120, 255), msg, .5f); }
   if (naming) { ImGui::SetNextWindowPos({S.x / 2, S.y / 2}, ImGuiCond_Always, {.5f, .5f}); ImGui::SetNextWindowSize({420 * K, 0});
     ImGui::PushFont(fb); ImGui::Begin("##name", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);

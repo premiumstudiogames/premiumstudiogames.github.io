@@ -23,7 +23,7 @@ struct Lamp {
 struct Pickup { int type; glm::vec3 pos; bool taken = false; int idx = 0; };   // 0 tape · 1 battery · 2 9 mm ammo · 3 med kit · 4 shotgun shells · 5 the shotgun
 // a place on the map: a shop, a corridor, a room… (its name shows once you have been near it)
 struct Region { int f; float x0, x1, z0, z1; std::string name; int kind; };   // kind: 0 walkway · 1 shop · 2 corridor · 3 room · 4 special
-struct Door { glm::vec3 hinge; float width, height; int axis; float open = 0, target = 0, sign = 1; int col = -1; std::string name; bool locked = false; };
+struct Door { glm::vec3 hinge; float width, height; int axis; float open = 0, target = 0, sign = 1; int col = -1; std::string name; bool locked = false; int pair = -1; };   // width < 0: the leaf runs the other way from its hinge · pair: the other leaf of a double door
 struct Lift { float x0, x1, z0, z1; int f0, f1; float y = 0, target = 0; int surf = -1; };   // an elevator car (the developer's maps)
 struct Tape { int f; float x, z; const char* head; const char* title; const char* body; };
 extern const Tape TAPES[5];
