@@ -115,11 +115,11 @@ int main(int argc, char** argv) {
   State state = drive.empty() ? ST_BOOT : ST_MENU; float stT = 0, t = 0; Player P; bool locked = false, running = true;
   int menuSel = 0, setOpen = 0, pauseSel = 0, invSel = 0, mapFloor = 0; int tapeShown = -1; float clockSec = 3 * 3600 + 33 * 60;
   std::string toast; float toastT = 0; float scareT = 25 + 20 * (std::rand() % 100) / 100.f; bool ended = false; float red = 0, redT = 0, hurtFlash = 0;
-  struct Splat { float x, y, r, a; int n; }; std::vector<Splat> splats; float nearShadow = 99; std::vector<char> seen(mall.regions.size(), 0); std::string inspect; float inspectT = 0;
+  struct Splat { float x, y, r, a; int n; }; std::vector<Splat> splats; float nearShadow = 99; std::vector<char> seen(mall.regions.size(), 0), pickSeen(mall.pickups.size(), 0); std::string inspect; float inspectT = 0;
   int tapeGoal = demo ? 2 : 5;
   auto lockMouse = [&](bool on) { locked = on && drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   auto say = [&](const std::string& s, float sec = 2.5f) { toast = s; toastT = sec; };
-  auto resetWorld = [&]() { for (auto& p : mall.pickups) p.taken = false; for (auto& d : mall.doors) { d.target = 0; d.open = 0; } mall.setExitOpen(false); EN.spawn(mall); W.reset(); seen.assign(mall.regions.size(), 0); red = redT = 0; snd.siren(false); };
+  auto resetWorld = [&]() { for (auto& p : mall.pickups) p.taken = false; for (auto& d : mall.doors) { d.target = 0; d.open = 0; } mall.setExitOpen(false); EN.spawn(mall); W.reset(); seen.assign(mall.regions.size(), 0); pickSeen.assign(mall.pickups.size(), 0); red = redT = 0; snd.siren(false); };
   auto newGame = [&](bool intro) { splats.clear(); P = Player(); P.pos = mall.spawn; P.yaw = mall.spawnYaw; resetWorld(); clockSec = 3 * 3600 + 33 * 60; ended = false; state = intro ? ST_INTRO : ST_PLAY; stT = 0; snd.menu(false);
     tapeGoal = devLevel ? std::max(1, mall.tapeCount) : demo ? 2 : 5; };
   auto backToMall = [&]() { if (devLevel) { devLevel = false; mall.build(set.quality); EN.spawn(mall); seen.assign(mall.regions.size(), 0); } };
@@ -229,6 +229,9 @@ int main(int argc, char** argv) {
       // the places you have seen (the map names them)
       { const int f = mall.floorAt(P.pos.y + .2f); for (size_t i = 0; i < mall.regions.size(); i++) { const Region& r = mall.regions[i]; if (r.f != f || seen[i]) continue;
           const float dx = std::max({r.x0 - P.pos.x, 0.f, P.pos.x - r.x1}), dz = std::max({r.z0 - P.pos.z, 0.f, P.pos.z - r.z1}); if (dx * dx + dz * dz < (r.kind == 1 || r.kind == 3 ? 1.5f : 16.f)) seen[i] = 1; } }
+      // things you have seen (the map marks them, like the old games)
+      if (pickSeen.size() != mall.pickups.size()) pickSeen.assign(mall.pickups.size(), 0);
+      for (size_t i = 0; i < mall.pickups.size(); i++) if (!pickSeen[i] && !mall.pickups[i].taken && std::fabs(mall.pickups[i].pos.y - P.pos.y) < 2 && glm::distance(mall.pickups[i].pos, P.pos) < 6) pickSeen[i] = 1;
       // the siren's world
       if (redT > 0) { redT -= dt; if (redT <= 0) { snd.siren(false); say("الصفّارة وقفت"); } }
       hurtFlash = std::max(0.f, hurtFlash - dt);
@@ -497,11 +500,13 @@ int main(int argc, char** argv) {
           if (ts.x > w - 4) { fsz *= (w - 4) / ts.x; ts = textSize(fontBody(), fsz, r.name); } if (fsz < 7 * K) continue;
           text(dl, fontBody(), fsz, {(a.x + b.x) / 2, (a.y + b.y) / 2 - ts.y / 2}, rgba(245, 245, 245), r.name, .5f, false); }
         for (const Door& d : mall.doors) { if (mall.floorAt(d.hinge.y + .2f) != mapFloor) continue; const glm::vec3 c = d.hinge + (d.axis == 0 ? glm::vec3(0, 0, d.width / 2) : glm::vec3(d.width / 2, 0, 0)); const ImVec2 p = toS(c.x, c.z); dl->AddRectFilled({p.x - 3 * K, p.y - 3 * K}, {p.x + 3 * K, p.y + 3 * K}, d.locked ? rgba(220, 60, 50) : rgba(230, 170, 60)); }
+        for (size_t i = 0; i < mall.pickups.size() && i < pickSeen.size(); i++) { const Pickup& pk = mall.pickups[i]; if (!pickSeen[i] || pk.taken || mall.floorAt(pk.pos.y + .2f) != mapFloor) continue; const ImVec2 p = toS(pk.pos.x, pk.pos.z);
+          dl->AddCircleFilled(p, (pk.type == 0 ? 6 : 4) * K, pk.type == 0 ? rgba(255, 60, 50) : pk.type == 3 ? rgba(120, 230, 140) : rgba(240, 210, 80)); dl->AddCircle(p, (pk.type == 0 ? 6 : 4) * K, rgba(0, 0, 0, 200), 0, 1.5f); }
         if (mapFloor == mall.exitFloor) { const glm::vec4& z = mall.exitZone; const ImVec2 p = toS((z.x + z.y) / 2, (z.z + z.w) / 2); text(dl, fontMono(), 22 * K, {p.x, p.y - 11 * K}, mall.exitOpen ? rgba(80, 255, 120) : rgba(255, 70, 60), "EXIT", .5f, false); }
         if (mall.floorAt(P.pos.y + .2f) == mapFloor) { const ImVec2 p = toS(P.pos.x, P.pos.z); const glm::vec2 d(-std::cos(P.yaw), -std::sin(P.yaw));   // screen: across = z, down = x
           const ImVec2 tip(p.x + d.x * 14 * K, p.y + d.y * 14 * K), l(p.x - d.x * 7 * K - d.y * 7 * K, p.y - d.y * 7 * K + d.x * 7 * K), r2(p.x - d.x * 7 * K + d.y * 7 * K, p.y - d.y * 7 * K - d.x * 7 * K);
           dl->AddTriangleFilled(tip, l, r2, rgba(255, 60, 50)); dl->AddCircle(p, 18 * K * (1 + .2f * std::sin(t * 4)), rgba(255, 60, 50, 120), 0, 2 * K); }
-        text(dl, fontBody(), 18 * K, {S.x / 2, S.y - 50 * K}, rgba(170, 170, 170), "↑ ↓ أو 1-5: الأدوار · M: رجوع · الأماكن تنكتب لما تزورها", .5f); }
+        text(dl, fontBody(), 18 * K, {S.x / 2, S.y - 50 * K}, rgba(170, 170, 170), "↑ ↓ أو 1-5: الأدوار · M: رجوع · الأماكن تنكتب لما تزورها · النقاط: أغراض شفتها (الأحمر شريط)", .5f); }
       if (state == ST_TAPE && tapeShown >= 0) {
         const Tape& tp = TAPES[tapeShown]; dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, 225));
         for (int i = 0; i < 3; i++) { const float y = std::fmod(t * 90 + i * 260, S.y); dl->AddRectFilled({0, y}, {S.x, y + 3 * K}, rgba(255, 255, 255, 10)); }

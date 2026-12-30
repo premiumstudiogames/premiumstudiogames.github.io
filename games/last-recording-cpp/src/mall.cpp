@@ -399,7 +399,7 @@ void Mall::place() {
   for (Pickup& p : pickups) { const float ax = std::fabs(p.pos.x); if (ax <= VX + .5f || ax >= SD - .5f || openShops_.empty()) continue; const int f = floorAt(p.pos.y + .2f), sd = p.pos.x > 0 ? 1 : -1;
     int best = -1; float bd = 1e9f; for (int k = 0; k < (int)openShops_.size(); k++) { const glm::vec3& o = openShops_[k]; const float d = std::fabs(o.z - p.pos.z) + ((int)o.x != f ? 1000.f : 0) + ((int)o.y != sd ? 30.f : 0) + used[k] * 6.f; if (d < bd) { bd = d; best = k; } }
     if (best >= 0) { const glm::vec3& o = openShops_[best]; const int n = used[best]++; p.pos.x = o.y * (21.4f + (n % 2) * .7f); p.pos.z = o.z + 3.f - (n / 2) * .7f; p.pos.y = o.x * FH; } }
-  Rng r(4321); for (int f = 0; f < FL; f++) for (int i = 0; i < 3; i++) { const int s = r() < .5f ? -1 : 1; enemySpots.push_back({s * (12 + r() * 6), f * FH, -70 + r() * 140}); }
+  Rng r(4321); for (int f = 0; f < FL; f++) for (int i = 0; i < 3; i++) { glm::vec3 p; do { const int s = r() < .5f ? -1 : 1; p = {s * (12 + r() * 6), f * FH, -70 + r() * 140}; } while (f == 0 && glm::distance(p, spawn) < 30); enemySpots.push_back(p); }   // never right at the start
 }
 
 const Region* Mall::regionAt(int f, float x, float z) const {
