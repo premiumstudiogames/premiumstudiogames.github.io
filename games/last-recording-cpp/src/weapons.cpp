@@ -200,6 +200,7 @@ void Weapons::fire(const glm::mat4& C, Mall& mall, Enemies& en, Sound& snd) {
   // the gun kicks: back into the hands, the muzzle up; the camera with it a little; the slide flies back, brass out to the right
   kickV_ += glm::vec3(rnd(-.15f, .15f), .25f, sg ? 2.6f : 1.5f) * (1 - aimK * .35f); rotV_ += glm::vec3(sg ? 30.f : 17.f, rnd(-3, 3), rnd(-5, 5)) * (1 - aimK * .4f);
   recoilCam += glm::vec2(sg ? .045f : .016f, rnd(-.006f, .006f)) * (1 - aimK * .3f);
+  { const glm::vec3 mz = glm::vec3(gunW_ * glm::vec4(0, .006f, sg ? -.74f : -.21f, 1)); for (int i = 0; i < (sg ? 7 : 4); i++) sparks_.push_back({mz, fwd * rnd(.2f, .8f) + glm::vec3(rnd(-.1f, .1f), rnd(.1f, .35f), rnd(-.1f, .1f)), 0, rnd(.9f, 1.8f), 3}); }   // smoke from the muzzle
   slide = 1; flashT = .055f; flashRot_ = rnd(0, 2 * PI); triggerT = .08f;
   if (!sg) { const glm::vec3 port = glm::vec3(gunW_ * glm::vec4(.015f, .012f, -.065f, 1)); const glm::mat3 G(gunW_);
     shells_.push_back({port, G * glm::vec3(rnd(1.8f, 2.6f), rnd(1.6f, 2.4f), rnd(.2f, .6f)), glm::normalize(G * glm::vec3(rnd(-1, 1), 1, rnd(-1, 1))), 0, rnd(15, 30), 0, 0, false}); }
@@ -255,7 +256,7 @@ void Weapons::tick(float dt, const WeaponInput& in, const glm::mat4& C, Mall& ma
   for (Shell& s : shells_) { s.life += dt; if (s.bounces > 3) continue; s.v.y -= 9.8f * dt; s.p += s.v * dt; s.ang += s.angV * dt;
     float gh; if (mall.ground(s.p.x, s.p.y + .3f, s.p.z, gh, .3f) && s.p.y < gh + .005f) { s.p.y = gh + .005f; if (s.v.y < -.6f) { s.v.y *= -.35f; s.v.x *= .5f; s.v.z *= .5f; s.angV *= .6f; s.bounces++; snd.play("clink", std::min(.4f, -s.v.y * .6f + .1f), &s.p, s.shotgun ? .55f : rnd(.9f, 1.2f)); } else { s.v = glm::vec3(0); s.angV = 0; s.bounces = 9; } } }
   if (shells_.size() > 40) shells_.erase(shells_.begin());
-  for (Spark& s : sparks_) { s.life += dt; s.v.y -= (s.kind == 1 ? .4f : 9.8f) * dt; s.v *= (s.kind == 1 ? std::pow(.15f, dt) : 1.f); s.p += s.v * dt; }
+  for (Spark& s : sparks_) { s.life += dt; s.v.y -= (s.kind == 1 ? .4f : s.kind == 3 ? -.15f : 9.8f) * dt; s.v *= (s.kind == 1 || s.kind == 3 ? std::pow(.15f, dt) : 1.f); s.p += s.v * dt; }
   sparks_.erase(std::remove_if(sparks_.begin(), sparks_.end(), [](const Spark& s) { return s.life > s.max; }), sparks_.end());
   for (Decal& d : decals_) d.t += dt;
 }
@@ -269,12 +270,12 @@ void Weapons::draw(pge::Frame& f, bool hands) const {
     it.color = glm::vec3(1); it.rough = d.kind == 0 ? .9f : .18f; it.metal = 0; f.draws.push_back(it); }
   for (const Shell& s : shells_) { pge::DrawItem it; it.mesh = &pge::primitive("Cylinder"); glm::mat4 M = glm::translate(glm::mat4(1), s.p) * glm::rotate(glm::mat4(1), s.ang, s.axis);
     it.model = glm::scale(M, s.shotgun ? glm::vec3(.021f, .06f, .021f) : glm::vec3(.0095f, .019f, .0095f)); it.color = s.shotgun ? glm::vec3(.5f, .05f, .04f) : glm::vec3(.85f, .62f, .28f); it.metal = s.shotgun ? .1f : 1; it.rough = s.shotgun ? .5f : .28f; it.castShadow = false; f.draws.push_back(it); }
-  for (const Spark& s : sparks_) { pge::DrawItem it; it.mesh = &pge::primitive("Cube"); const float k = 1 - s.life / s.max; const glm::vec3 v = s.v + glm::vec3(1e-4f);
+  for (const Spark& s : sparks_) { pge::DrawItem it; it.mesh = &pge::primitive(s.kind == 1 || s.kind == 3 ? "Sphere" : "Cube"); const float k = 1 - s.life / s.max; const glm::vec3 v = s.v + glm::vec3(1e-4f);
     const glm::vec3 z = glm::normalize(v), x = glm::normalize(glm::cross(std::fabs(z.y) > .9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0), z)), y = glm::cross(z, x);
-    const float len = s.kind == 0 ? std::min(.12f, glm::length(v) * .018f) : s.kind == 1 ? .05f + s.life * .1f : .025f, w = s.kind == 0 ? .004f : s.kind == 1 ? .04f + s.life * .08f : .02f;
+    const float len = s.kind == 0 ? std::min(.12f, glm::length(v) * .018f) : s.kind == 1 ? .05f + s.life * .1f : s.kind == 3 ? .012f + s.life * .05f : .025f, w = s.kind == 0 ? .004f : s.kind == 1 ? .04f + s.life * .08f : s.kind == 3 ? .01f + s.life * .045f : .02f;
     it.model = glm::mat4(glm::vec4(x * w, 0), glm::vec4(y * w, 0), glm::vec4(z * len, 0), glm::vec4(s.p, 1)); it.castShadow = false;
     if (s.kind == 0) { it.color = glm::vec3(0); it.emissive = glm::vec3(6, 3.2f, 1.2f) * k; it.unlit = true; it.additive = true; }
-    else if (s.kind == 1) { it.color = glm::vec3(.5f, .48f, .45f); it.opacity = .22f * k; it.blend = true; it.rough = 1; }
+    else if (s.kind == 1 || s.kind == 3) { it.color = glm::vec3(.5f, .48f, .45f); it.opacity = (s.kind == 3 ? .07f : .14f) * k; it.blend = true; it.rough = 1; }
     else { it.color = glm::vec3(.14f, .005f, .004f); it.rough = .3f; }
     f.draws.push_back(it); }
   if (!hands || !have[cur]) return;
