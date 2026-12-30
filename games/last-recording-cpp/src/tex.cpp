@@ -158,7 +158,8 @@ const Mat& mat(int id) { return g_mats[std::clamp(id, 0, M_COUNT - 1)]; }
 
 unsigned texSign(const std::string& text, uint32_t col, uint32_t bg, int W, int H) {
   std::vector<float> a(W * H, 0.f);   // the letters' coverage
-  const std::u32string vis = u32(pge::visualText(text)); bool ar = false; for (char32_t c : vis) if (c >= 0x600) ar = true;
+  std::u32string vis0 = u32(pge::visualText(text)), vis; for (char32_t c : vis0) if (!((c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069) || c == 0xFEFF || c == 0x061C)) vis += c;   // direction marks are not letters (they drew as boxes)
+  bool ar = false; for (char32_t c : vis) if (c >= 0x600) ar = true;
   Font& F = font(ar ? 1 : 0); Font& F2 = font(ar ? 0 : 1);
   if (F.ok) {
     const float px = H * .62f; const float sc = stbtt_ScaleForPixelHeight(&F.info, px);
@@ -167,7 +168,7 @@ unsigned texSign(const std::string& text, uint32_t col, uint32_t bg, int W, int 
     float tw = 0; for (char32_t c : vis) { if (c == ' ') { tw += H * .22f; continue; } Font* fu; tw += adv(c, fu) + H * .03f; }
     const float fit = std::min(1.f, W * .9f / std::max(tw, 1.f)); const float px2 = px * fit; float x = (W - tw * fit) * .5f;
     int asc, desc, gap; stbtt_GetFontVMetrics(&F.info, &asc, &desc, &gap); const float base = H * .5f + (asc + desc) * .5f * sc * fit;
-    for (char32_t c : vis) { if (c == ' ') { x += H * .22f * fit; continue; } Font* fu = stbtt_FindGlyphIndex(&F.info, c) ? &F : &F2; if (!fu->ok) continue; const float s2 = stbtt_ScaleForPixelHeight(&fu->info, px2);
+    for (char32_t c : vis) { if (c == ' ') { x += H * .22f * fit; continue; } Font* fu = stbtt_FindGlyphIndex(&F.info, c) ? &F : &F2; if (!fu->ok || !stbtt_FindGlyphIndex(&fu->info, c)) continue; const float s2 = stbtt_ScaleForPixelHeight(&fu->info, px2);
       int gw, gh, xo, yo; unsigned char* bm = stbtt_GetCodepointBitmap(&fu->info, s2, s2, c, &gw, &gh, &xo, &yo);
       if (bm) { for (int yy = 0; yy < gh; yy++) for (int xx = 0; xx < gw; xx++) { const int X = (int)x + xo + xx, Y = (int)base + yo + yy; if (X >= 0 && X < W && Y >= 0 && Y < H) a[Y * W + X] = std::max(a[Y * W + X], bm[yy * gw + xx] / 255.f); }
         stbtt_FreeBitmap(bm, nullptr); }

@@ -205,10 +205,12 @@ int devEditor(DevMap& d, const std::string& file, float dt) {
   txt({gx0, S.y - 30 * K}, 15 * K, IM_COL32(170, 170, 170, 255), "يسار: ارسم · يمين: امسح · العجلة: تكبير · كل مربع 2 م · الدرج الكهربائي يطلعك للدور اللي فوقه باتجاه السهم", 0);
   if (msgT > 0) { msgT -= dt; txt({S.x / 2, S.y - 60 * K}, 20 * K, IM_COL32(255, 220, 120, 255), msg, .5f); }
   if (naming) { ImGui::SetNextWindowPos({S.x / 2, S.y / 2}, ImGuiCond_Always, {.5f, .5f}); ImGui::SetNextWindowSize({420 * K, 0});
-    ImGui::Begin("##name", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+    ImGui::PushFont(fb); ImGui::Begin("##name", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
     ImGui::TextUnformatted(pge::visualText("اسم المكان (مثلاً: متجر محمد)").c_str()); ImGui::SetKeyboardFocusHere(); const bool ok = ImGui::InputText("##n", nameBuf, sizeof nameBuf, ImGuiInputTextFlags_EnterReturnsTrue);
     if (ok || ImGui::Button(pge::visualText("حفظ").c_str())) { std::string n = nameBuf; auto& v = d.names; v.erase(std::remove_if(v.begin(), v.end(), [&](auto& q) { return q.first.x == nameCell.x && d.nameAt(nameCell.x, nameCell.y, nameCell.z) == q.second && d.cell[q.first.x][q.first.z][q.first.y] == d.cell[nameCell.x][nameCell.z][nameCell.y]; }), v.end());
       if (!n.empty()) v.push_back({nameCell, n}); naming = false; }
-    ImGui::SameLine(); if (ImGui::Button(pge::visualText("إلغاء").c_str())) naming = false; ImGui::End(); }
+    ImGui::SameLine(); if (ImGui::Button(pge::visualText("إلغاء").c_str())) naming = false;
+    if (nameBuf[0]) ImGui::TextUnformatted(pge::visualText(nameBuf).c_str());   // how it will read (joined, right to left)
+    ImGui::End(); ImGui::PopFont(); }
   return result; }
 }  // namespace tlr
