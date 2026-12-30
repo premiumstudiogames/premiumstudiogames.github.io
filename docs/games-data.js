@@ -31,24 +31,24 @@ export const GAMES = [
    feat:["مكتوبة بـ C++ على Premium Engine","تتبع أشعة وPBR وغيوم وماء واقعي","عالم طبيعي بحجم 22,627 كم وعالم الأرض الحقيقي","جبال وكهوف بقطع 20 سم وبلوكات كاملة","خريطة كروية ومسطحة و3D ونقاط طريق","رؤية لين 100 شنك بأرض بعيدة ناعمة"],
    tags:["بناء","عالم مفتوح","تجريبي"],
    editions:[{id:"std",name:"BLOCK I C++ (تجريبي)",price:0,d:"مجانية · تجريبية"}]},
-  {id:"last-recording", title:"التسجيل الأخير", en:"THE LAST RECORDING", ar:true, sub:"رعب نفسي · قصة · أونلاين",
+  {id:"last-recording-cpp", title:"التسجيل الأخير", en:"THE LAST RECORDING", ar:true, pcOnly:true, sub:"رعب نفسي · قصة · كاميرا جسم",
    tagline:"شريط واحد. ليلة واحدة. مول ما يطلع منه أحد.",
-   about:["ليلة 3 نوفمبر 1999، الساعة 3:33 الفجر. مول متعدد الطوابق بإضاءة نيون، وكاميرا فيديو قديمة في يدك ما زالت تسجّل.",
-          "دوّر على أشرطة المراقبة الخمسة واكشف وش صار هنا. رعب نفسي بمنظور أول شخص مستوحى من Resident Evil و Silent Hill."],
-   feat:["منظور كاميرا REC بالكامل","مول بإضاءة LED وانعكاسات على الأرضيات","مسدس وذخيرة ودم","العب أونلاين مع أصحابك"],
-   tags:["رعب نفسي","قصة","أونلاين"],
-   editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول جزء مجانًا"},{id:"std",name:"التسجيل الأخير",price:69.99,d:"اللعبة كاملة"},{id:"gold",name:"التسجيل الأخير · الذهبي",price:999999.99,d:"الإصدار الذهبي مع البيضة الذهبية",gold:true,egg:true}]}
+   about:["ليلة 3 نوفمبر 1999، الساعة 3:33 الفجر. ميغا مول مقفّل من سبع سنين، الكهرباء شبه طافية، وكاميرا الجسم على صدرك ما زالت تسجّل.",
+          "دوّر على أشرطة المراقبة الخمسة بين خمس أدوار و140 محل، واكشف وش صار لـ 214 شخص اختفوا. رعب نفسي واقعي على محرك Premium Engine، مستوحى من Resident Evil و Silent Hill."],
+   feat:["منظور كاميرا جسم (Body Cam) واقعي","مول كامل بخمس أدوار و140 محل تدخلها","إضاءة واقعية وانعكاسات وظلال","كشاف ببطارية، وأصوات مبنى مهجور"],
+   tags:["رعب نفسي","قصة","Premium Engine 1"],
+   editions:[{id:"std",name:"التسجيل الأخير",price:0,d:"مجانية حالياً"}]}
 ];
 // what you need to run each game
 export const REQ = {
   blockfall:{min:[["النظام","Windows 10 64-bit"],["المعالج","Intel Core i3 / AMD Ryzen 3"],["الذاكرة","4 GB RAM"],["كرت الشاشة","Intel UHD 620 أو أفضل (WebGL 2)"],["المساحة","500 MB"]],
              rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i5 / AMD Ryzen 5"],["الذاكرة","8 GB RAM"],["كرت الشاشة","NVIDIA GTX 1050 / AMD RX 560"],["المساحة","1 GB SSD"]]},
-  "last-recording":{min:[["النظام","Windows 10 64-bit"],["المعالج","Intel Core i3 / AMD Ryzen 3"],["الذاكرة","4 GB RAM"],["كرت الشاشة","Intel UHD 620 أو أفضل (WebGL 2)"],["المساحة","100 MB"]],
-             rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i5 / AMD Ryzen 5"],["الذاكرة","8 GB RAM"],["كرت الشاشة","NVIDIA GTX 1050 / AMD RX 560"],["المساحة","200 MB"]]}
+  "last-recording-cpp":{min:[["النظام","Windows 10 64-bit"],["المعالج","Intel Core i3 / AMD Ryzen 3"],["الذاكرة","4 GB RAM"],["كرت الشاشة","NVIDIA GTX 1050 / AMD RX 560 (OpenGL 3.3)"],["المساحة","200 MB"]],
+             rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i7 / AMD Ryzen 7"],["الذاكرة","16 GB RAM"],["كرت الشاشة","NVIDIA RTX 3060 / AMD RX 6700"],["المساحة","500 MB SSD"]]}
 };
 // our games' pictures (the coming games' art is img/soon/<id>.jpg and img/soon/g/<id>-1..3.jpg)
 export const PICS = {
   'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg', 'img/shots/blocki-cpp-4.jpg', 'img/shots/blocki-cpp-5.jpg'],
-  'last-recording': ['img/covers/last-recording.jpg'] };
+  'last-recording-cpp': ['img/covers/last-recording.jpg', 'img/shots/last-recording-cpp-1.jpg', 'img/shots/last-recording-cpp-2.jpg', 'img/shots/last-recording-cpp-3.jpg'] };
