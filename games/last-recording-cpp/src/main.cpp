@@ -381,7 +381,9 @@ int main(int argc, char** argv) {
       if (k == 7) { O = glm::rotate(glm::mat4(1), -1.5707963f, {1, 0, 0}); up = W.itemHalf(k).z; }          // the tape lies flat
       else if (k == 2) { O = glm::rotate(glm::mat4(1), 1.5707963f, {0, 0, 1}); up = W.itemHalf(k).x; }      // the shotgun on its side
       W.drawItem(F, k, glm::translate(glm::mat4(1), p.pos + glm::vec3(0, up + .003f, 0)) * glm::rotate(glm::mat4(1), ry, {0, 1, 0}) * O); }
-    pge::Camera cam; cam.pos = eye; cam.view = view; const float fovNow = set.fov * .78f * glm::mix(1.f, .84f, W.aimK); static const float zNear = std::getenv("TLR_NEAR") ? (float)std::atof(std::getenv("TLR_NEAR")) : .03f; cam.proj = glm::perspective(glm::radians(fovNow), aspect, zNear, 400.f);
+    pge::Camera cam; cam.pos = eye; cam.view = view;
+    if (const char* sc = std::getenv("TLR_SIDECAM")) { float ox = 0, oy = 0, oz = 0; std::sscanf(sc, "%f %f %f", &ox, &oy, &oz);   // a look at the arms and the gun from outside (testing)
+      const glm::vec3 at = glm::vec3(camWorld * glm::vec4(.03f, -.17f, -.3f, 1)), from = glm::vec3(camWorld * glm::vec4(ox, oy, oz, 1)); cam.pos = from; cam.view = glm::lookAt(from, at, glm::vec3(0, 1, 0)); } const float fovNow = set.fov * .78f * glm::mix(1.f, .84f, W.aimK); static const float zNear = std::getenv("TLR_NEAR") ? (float)std::atof(std::getenv("TLR_NEAR")) : .03f; cam.proj = glm::perspective(glm::radians(fovNow), aspect, zNear, 400.f);
     static State lastState = ST_BOOT; cam.cut = lastState != state && (state == ST_PLAY && (lastState == ST_MENU || lastState == ST_INTRO || lastState == ST_DEV)); lastState = state;
     const bool black = (state == ST_BOOT && stT < 4.2f) || state == ST_INTRO || ((state == ST_END || state == ST_DEMOEND) && stT > 1.5f) || state == ST_DEV || (state == ST_DEAD && stT > 2.5f);
     if (black) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
