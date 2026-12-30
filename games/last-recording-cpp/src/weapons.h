@@ -26,10 +26,14 @@ class Weapons {
   float noise = 0;                // how loud the last shot was (the shadows hear it)
   bool reloading() const { return reloadT > 0; }
   float bloodFlash = 0;
-  void addDecal(const glm::vec3& p, const glm::vec3& n, int kind, float size);   // 0 bullet hole · 1 blood splash · 2 blood pool
+  void addDecal(const glm::vec3& p, const glm::vec3& n, int kind, float size);
+  // a thing on its own (the case's pictures, things lying about): 1 pistol 2 shotgun 3 9 mm box 4 shells 5 first aid 6 battery 7 tape 8 torch; M puts its middle
+  void drawItem(pge::Frame& f, int kind, const glm::mat4& M) const;
+  float itemSize(int kind) const { return kind >= 1 && kind <= 8 ? itemSize_[kind] : .2f; }
+  glm::vec3 itemHalf(int kind) const { return kind >= 1 && kind <= 8 ? itemHalf_[kind] : glm::vec3(.1f); }   // 0 bullet hole · 1 blood splash · 2 blood pool
  private:
   struct Part { pge::GpuMesh mesh; glm::vec3 color; float metal, rough; glm::vec3 emissive{0}; int move = 0; int mat = -1; };   // move: 1 slide / pump · 2 magazine · 3 hammer · 4 trigger
-  std::vector<Part> pistol_, shotgun_, hands_;
+  std::vector<Part> pistol_, shotgun_, hands_, items_[9]; glm::vec3 itemC_[9]{}, itemHalf_[9]{}; float itemSize_[9]{};
   struct Decal { glm::vec3 p, n; float t, size; int kind; };
   struct Spark { glm::vec3 p, v; float life, max; int kind; };   // 0 spark · 1 dust · 2 blood
   struct Shell { glm::vec3 p, v, axis; float ang, angV, life; int bounces; bool shotgun; };
