@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 #include <vector>
 #include "renderer.h"
+#include "assets.h"
 
 namespace tlr {
 class Mall; class Enemies; class Sound;
@@ -14,6 +15,7 @@ struct WeaponInput { bool fire = false, fireHeld = false, aim = false, reload = 
 class Weapons {
  public:
   void init();
+  void loadModels(const std::string& assetsDir);   // the real guns (glTF): when found they replace the built ones
   void reset();   // a new game: the pistol with a full magazine and a spare one
   void tick(float dt, const WeaponInput& in, const glm::mat4& camWorld, Mall& mall, Enemies& en, Sound& snd);   // camWorld: the camera's place (its −z looks ahead)
   void draw(pge::Frame& f, bool hands) const;   // the gun in the hands (camera space → world), the holes, the brass, the sparks
@@ -33,6 +35,8 @@ class Weapons {
   glm::vec3 itemHalf(int kind) const { return kind >= 1 && kind <= 8 ? itemHalf_[kind] : glm::vec3(.1f); }   // 0 bullet hole · 1 blood splash · 2 blood pool
  private:
   struct Part { pge::GpuMesh mesh; glm::vec3 color; float metal, rough; glm::vec3 emissive{0}; int move = 0; int mat = -1; };   // move: 1 slide / pump · 2 magazine · 3 hammer · 4 trigger
+  pge::ModelRef gunM_[3]; glm::mat4 gunA_[3]{glm::mat4(1), glm::mat4(1), glm::mat4(1)}; int movePrim_[3] = {-1, -1, -1};   // the models, how each sits in the gun's space, the part that rides (the pump)
+  void putModel(pge::Frame& f, int w, const glm::mat4& W, float pump, bool shadows) const;
   std::vector<Part> pistol_, shotgun_, hands_, items_[9]; glm::vec3 itemC_[9]{}, itemHalf_[9]{}; float itemSize_[9]{};
   struct Decal { glm::vec3 p, n; float t, size; int kind; };
   struct Spark { glm::vec3 p, v; float life, max; int kind; };   // 0 spark · 1 dust · 2 blood

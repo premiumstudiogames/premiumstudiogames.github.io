@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
   texInit(set.quality == 0 ? 256 : set.quality == 1 ? 512 : 1024);
   Mall mall; mall.build(set.quality); bool devLevel = false;
   Sound snd; snd.init(); snd.volume(set.volume);
-  Weapons W; W.init(); Enemies EN; EN.init(assets + "/Characters/Mannequin.glb"); EN.spawn(mall);
+  Weapons W; W.init(); W.loadModels(assets); Enemies EN; EN.init(assets + "/Characters/Mannequin.glb"); EN.spawn(mall);
   static DevMap devmap; const std::string devFile = g_pref + "devmap.txt"; if (!devmap.load(devFile)) devmap.sample();
 
   State state = drive.empty() ? ST_BOOT : ST_MENU; float stT = 0, t = 0; Player P; bool locked = false, running = true;
