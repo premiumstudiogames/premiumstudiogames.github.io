@@ -749,25 +749,22 @@ function buyButtons(gv, id, name) {
     btn.dataset.pgb = '1';
     btn.addEventListener('click', e => {
       if (!signedIn()) { e.preventDefault(); e.stopImmediatePropagation(); const si = $('#signIn'); if (si) si.click(); return; }
-      if (!free) return;
-      const edn = btn.dataset.ed, edName = ((ed.querySelector('.n') || {}).textContent || name).trim(), art = bannerArt(gv), t0 = Date.now();
-      const watch = setInterval(() => {   // bought: the store redraws the edition without its "buy"
-        const nb = $(`#gameView .ed .btn[data-ed="${edn}"]`), txt = nb ? (nb.dataset.orig || nb.textContent) : '';
-        const done = !nb || (!ADD_RX.test(txt) && txt.trim() !== 'شراء') || nb.disabled;
-        if (done && Date.now() - t0 > 250) { clearInterval(watch); receipt({ id, name, edName, art }); }
-        else if (Date.now() - t0 > 20000 || viewOf() !== id) clearInterval(watch);
-      }, 300);
+      // the receipt comes from the store itself once the purchase is really saved (the pg-bought event below), never by guessing from the page
     }, true);
   });
 }
 function bannerArt(gv) { if (coverOf(viewOf())) return coverOf(viewOf()); const cv = gv.querySelector('.banner canvas'); if (cv) { try { return cv.toDataURL('image/jpeg', .9); } catch (e) {} } const im = gv.querySelector('.banner img:not([src*="brand/"])'); return im ? im.src : ''; }
+// a purchase the store saved (app.js): its receipt, with what it really cost and whether it waits for the payment
+addEventListener('pg-bought', ev => { const d = ev.detail || {}; if (d.quiet) return; const gv = $('#gameView');
+  const name = ((gv && gv.querySelector('.banner h1, h1')) || {}).textContent || (typeof gameName === 'function' ? gameName(d.game) : d.game);
+  receipt({ id: d.game, name: String(name || d.game).trim(), edName: d.edName || d.edition, art: gv ? bannerArt(gv) : coverOf(d.game), price: +d.price || 0, pending: d.status === 'pending' }); });
 function receipt(o) {
   const old = $('#pgRcpt'); if (old) old.remove();
   const d = new Date(), w = document.createElement('div'); w.id = 'pgRcpt';
-  w.innerHTML = `<div class="pg-rc"><div class="pg-rch">${svg('check')}<span><b>THANK YOU FOR YOUR PURCHASE</b><small>شكراً على الشراء</small></span></div>
+  w.innerHTML = `<div class="pg-rc"><div class="pg-rch">${svg('check')}<span><b>${o.pending ? 'ORDER RECEIVED' : 'THANK YOU FOR YOUR PURCHASE'}</b><small>${o.pending ? 'وصل طلبك' : 'شكراً على الشراء'}</small></span></div>
     <div class="pg-rcart">${o.art ? `<img src="${o.art}" alt="">` : ''}<b>${esc(o.name.toUpperCase())}</b></div>
-    <div class="pg-rcl"><span>${esc(o.edName)}</span><b>$0.00</b></div><div class="pg-rcl t"><span>TOTAL / المبلغ</span><b>$0.00</b></div>
-    <div class="pg-rcm">${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} • ${esc(($('#meName') || {}).textContent || '')} • ADDED TO YOUR LIBRARY</div>
+    <div class="pg-rcl"><span>${esc(o.edName)}</span><b>$${(o.price || 0).toFixed(2)}</b></div><div class="pg-rcl t"><span>TOTAL / المبلغ</span><b>$${(o.price || 0).toFixed(2)}</b></div>
+    <div class="pg-rcm">${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()} • ${esc(($('#meName') || {}).textContent || '')} • ${o.pending ? 'بانتظار تأكيد الدفع: تقدر تلعب أول ما يتأكد' : 'ADDED TO YOUR LIBRARY'}</div>
     <div class="pg-rcb"><button type="button" class="pg-btnd" data-x>CLOSE</button><button type="button" class="pg-btnw" data-lib>${svg('library')}GO TO LIBRARY</button></div></div>`;
   document.body.appendChild(w); setTimeout(langApply, 0);
   const close = () => w.remove(); w.querySelector('[data-x]').onclick = close; w.onclick = e => { if (e.target === w) close(); };

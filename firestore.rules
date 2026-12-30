@@ -15,7 +15,8 @@ service cloud.firestore {
       return {
         'blockfall__demo': 0, 'blockfall__std': 39.99, 'blockfall__gold': 99.99,
         'blockfall-pge__std': 0, 'blocki-cpp__std': 0,
-        'last-recording__demo': 0, 'last-recording__std': 69.99, 'last-recording__gold': 999999.99
+        'last-recording__demo': 0, 'last-recording__std': 69.99, 'last-recording__gold': 999999.99,
+        'last-recording-cpp__demo': 0, 'last-recording-cpp__std': 69.99, 'last-recording-cpp__gold': 999999.99
       };
     }
     // games made with Premium Engine and published from it (pc_games): their own editions and prices, set by their team

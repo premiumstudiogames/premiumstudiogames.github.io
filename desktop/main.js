@@ -1493,7 +1493,7 @@ function launchPge(id, g) {
   const cm = isCon(id);   // the console's install is the game's console version (controller menus, lighter graphics)
   const exe = path.join(dir, g.entry);
   const child = require('child_process').spawn(exe, [], { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: false, detached: true,   // its own program: it stays open while Premium Games restarts for its update
-    env: { ...process.env, ...(PGE_ACCOUNT[g.game || plainKey(id)] ? { PW_DATA: SAVES_OF(PGE_ACCOUNT[g.game || plainKey(id)]) } : {}), PREMIUM_GAMES: '1', PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '', PREMIUM_GAMES_BRIDGE: BR.port ? `127.0.0.1:${BR.port}/${BR.secret}` : '', PREMIUM_GAMES_VERSION: g.version || '', PREMIUM_GAMES_AUTOUPDATE: g.noAuto ? '0' : '1' } });
+    env: { ...process.env, ...(PGE_ACCOUNT[g.game || plainKey(id)] ? { PW_DATA: SAVES_OF(PGE_ACCOUNT[g.game || plainKey(id)]) } : {}), PREMIUM_GAMES: '1', PREMIUM_EDITION: g.edition || (String(id).split('--')[1] || ''), PREMIUM_CONSOLE: cm ? '1' : '0', PREMIUM_GAMES_EVENTS: ev, PREMIUM_GAMES_USER: playerName() || '', PREMIUM_GAMES_BRIDGE: BR.port ? `127.0.0.1:${BR.port}/${BR.secret}` : '', PREMIUM_GAMES_VERSION: g.version || '', PREMIUM_GAMES_AUTOUPDATE: g.noAuto ? '0' : '1' } });
   pgeProcs.set(id, child);
   let read = 0;
   const poll = setInterval(() => {   // trophies the game wrote

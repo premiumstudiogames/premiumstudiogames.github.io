@@ -64,7 +64,7 @@ float paragraph(ImDrawList* dl, ImFont* f, float size, ImVec2 p, float width, Im
   return y; }
 size_t letters(const std::string& s) { size_t n = 0; for (size_t i = 0; i < s.size();) { unsigned char c = s[i]; i += c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : 4; if (c != '\n') n++; } return n; }
 
-enum State { ST_BOOT, ST_MENU, ST_INTRO, ST_PLAY, ST_TAPE, ST_PAUSE, ST_END };
+enum State { ST_BOOT, ST_MENU, ST_INTRO, ST_PLAY, ST_TAPE, ST_PAUSE, ST_END, ST_DEMOEND };
 struct Player {
   glm::vec3 pos{0, 0, 74}, vel{0}; float yaw = 0, pitch = 0, stam = 1, hp = 100, batt = 1; bool flash = true, crouch = false; float crouchK = 0;
   const Surf* on = nullptr; float bob = 0, stepAcc = 0; int tapes = 0; bool tapeHave[5] = {};
@@ -80,6 +80,8 @@ int main(int argc, char** argv) {
   { char* bp = SDL_GetBasePath(); const std::string base = bp ? bp : "./"; if (bp) SDL_free(bp);
     for (std::string d : {base + "data", base + "../data", base + "../../games/last-recording-cpp/data", std::string("games/last-recording-cpp/data"), std::string("data")}) if (std::filesystem::exists(d + "/fonts/VT323.ttf")) { g_data = d; break; } }
   if (char* pp = SDL_GetPrefPath("Premium Studio", "THE LAST RECORDING")) { g_pref = pp; SDL_free(pp); }
+  bool demo = (std::getenv("PREMIUM_EDITION") && std::string(std::getenv("PREMIUM_EDITION")) == "demo"); for (int i = 1; i < argc; i++) if (std::string(argv[i]) == "--demo") demo = true;
+  const int TAPE_GOAL = demo ? 2 : 5;
   Settings set; loadSettings(set); if (qualityArg >= 0) set.quality = std::clamp(qualityArg, 0, 2);
   pge::AppWindow AW; if (!pge::openWindow(AW, "التسجيل الأخير · THE LAST RECORDING", winW, winH, false, false, !windowed && drive.empty())) return 1;
   pge::requestGameFont("body", {g_data + "/fonts/IBMPlexSansArabic-600.ttf"});
@@ -123,7 +125,7 @@ int main(int argc, char** argv) {
         if (op == "look") { std::sscanf(arg.c_str(), "%f %f", &P.yaw, &P.pitch); P.camYaw = P.yaw; P.camPitch = P.pitch; continue; }
         if (op == "key") { char k[32], how[8]; std::sscanf(arg.c_str(), "%31s %7s", k, how); keys[SDL_GetScancodeFromName(k)] = !std::strcmp(how, "down"); continue; }
         if (op == "press") { if (arg == "e") ePress = true; if (arg == "esc") escPress = true; if (arg == "f") fPress = true; if (arg == "enter") enterPress = true; continue; }
-        if (op == "tape") { const int i = std::atoi(arg.c_str()); P.pos = glm::vec3(TAPES[i].x + .8f, TAPES[i].f * FH, TAPES[i].z); P.yaw = 1.5707963f * (TAPES[i].x > 0 ? -1 : 1); P.camYaw = P.yaw; continue; }
+        if (op == "tape") { const int i = std::atoi(arg.c_str()); P.pos = glm::vec3(TAPES[i].x + .8f, TAPES[i].f * FH, TAPES[i].z); P.yaw = 1.5707963f; P.camYaw = P.yaw; continue; }
         if (op == "flash") { P.flash = arg == "on"; continue; } if (op == "hp") { P.hp = (float)std::atof(arg.c_str()); continue; } if (op == "batt") { P.batt = (float)std::atof(arg.c_str()); continue; }
         if (op == "time") { t = (float)std::atof(arg.c_str()); continue; } }
       if (dpc >= dcmd.size() && dwait == 0 && dshot.empty()) running = false; }
@@ -175,9 +177,11 @@ int main(int argc, char** argv) {
     }
     else if (state == ST_TAPE) { if ((ePress || enterPress || click) && stT > .6f) { const size_t n = letters(TAPES[tapeShown].body);
         if (stT * 38 < n) stT = n / 38.f + .01f; else { snd.tapeStop(); state = ST_PLAY; lockMouse(true);
-          if (P.tapes >= 5) { mall.setExitOpen(true); say("البوابة الجنوبية انفتحت", 4); } else { mall.flickerAll = 1.2f; snd.sting(); } } } }
+          if (demo && P.tapes >= TAPE_GOAL) { state = ST_DEMOEND; stT = 0; lockMouse(false); snd.sting(); }
+          else if (P.tapes >= 5) { mall.setExitOpen(true); say("البوابة الجنوبية انفتحت", 4); } else { mall.flickerAll = 1.2f; snd.sting(); } } } }
     else if (state == ST_PAUSE) { if (escPress && !setOpen) { state = ST_PLAY; lockMouse(true); } }
     else if (state == ST_INTRO) { if ((ePress || enterPress || click || escPress) && stT > .5f) { const size_t n = letters(INTRO); if (stT * 30 < n && !escPress) stT = n / 30.f + .01f; else { state = ST_PLAY; stT = 0; lockMouse(true); } } }
+    else if (state == ST_DEMOEND) { if ((ePress || enterPress || click) && stT > 3) { state = ST_MENU; stT = 0; } }
     else if (state == ST_END) { if ((ePress || enterPress || click) && stT > 3) { state = ST_MENU; stT = 0; } }
     else if (state == ST_BOOT) { if (stT > 6.5f || ((click || enterPress || escPress) && stT > .8f)) { state = ST_MENU; stT = 0; } }
     snd.menu(state == ST_MENU || state == ST_BOOT);
@@ -232,7 +236,7 @@ int main(int argc, char** argv) {
     mall.draw(F, eye, fwd);
     pge::Camera cam; cam.pos = eye; cam.view = glm::lookAt(eye, eye + fwd, glm::vec3(std::sin(P.roll) * (state == ST_PLAY ? 1.f : 0.f), 1, 0)); cam.proj = glm::perspective(glm::radians(set.fov * .78f), aspect, .05f, 400.f);
     static State lastState = ST_BOOT; cam.cut = lastState != state && (state == ST_PLAY || lastState == ST_MENU || state == ST_MENU); lastState = state;
-    if ((state == ST_BOOT && stT < 4.2f) || state == ST_INTRO || (state == ST_END && stT > 1.5f)) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
+    if ((state == ST_BOOT && stT < 4.2f) || state == ST_INTRO || ((state == ST_END || state == ST_DEMOEND) && stT > 1.5f)) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else R.render(F, cam, dw, dh);
 
     // ---------------------------------------------------------------- the screen
@@ -268,7 +272,7 @@ int main(int argc, char** argv) {
         const ImVec2 bp(m, S.y - m - 26 * K); dl->AddRect(bp, {bp.x + 56 * K, bp.y + 24 * K}, rgba(230, 230, 230), 2, 0, 2 * K); dl->AddRectFilled({bp.x + 56 * K, bp.y + 7 * K}, {bp.x + 61 * K, bp.y + 17 * K}, rgba(230, 230, 230));
         for (int i = 0; i < 4; i++) if (P.batt > i * .25f + .02f) dl->AddRectFilled({bp.x + 4 * K + i * 13 * K, bp.y + 4 * K}, {bp.x + 15 * K + i * 13 * K, bp.y + 20 * K}, P.batt < .25f ? rgba(235, 60, 40) : rgba(230, 230, 230));
         text(dl, mono, 24 * K, {bp.x + 72 * K, bp.y - 2 * K}, rgba(230, 230, 230), P.flash ? "LIGHT ON" : "LIGHT OFF");
-        std::snprintf(b, sizeof b, "TAPES %d/5", P.tapes); text(dl, mono, fs, {S.x - m, S.y - m - 30 * K}, rgba(240, 240, 240), b, 1);
+        std::snprintf(b, sizeof b, demo ? "TAPES %d/2  DEMO" : "TAPES %d/5", P.tapes); text(dl, mono, fs, {S.x - m, S.y - m - 30 * K}, rgba(240, 240, 240), b, 1);
         const char* hs = P.hp > 66 ? "FINE" : P.hp > 33 ? "CAUTION" : "DANGER"; text(dl, mono, 24 * K, {S.x - m, S.y - m - 60 * K}, P.hp > 66 ? rgba(120, 230, 140) : P.hp > 33 ? rgba(240, 200, 60) : rgba(240, 60, 50), hs, 1);
         if (P.stam < .98f) { const float w = 120 * K; dl->AddRectFilled({S.x / 2 - w / 2, S.y - m - 6 * K}, {S.x / 2 + w / 2, S.y - m}, rgba(255, 255, 255, 40)); dl->AddRectFilled({S.x / 2 - w / 2, S.y - m - 6 * K}, {S.x / 2 - w / 2 + w * P.stam, S.y - m}, rgba(240, 240, 240, 160)); } };
       if (state == ST_BOOT) {   // black: FALCON, PREMIUM GAMES, PREMIUM ENGINE, then the game's name
@@ -283,7 +287,7 @@ int main(int argc, char** argv) {
           const char* items[3] = {"ابدأ التسجيل", "الإعدادات", "الخروج"}; if (upPress) { menuSel = (menuSel + 2) % 3; snd.uiMove(); } if (downPress) { menuSel = (menuSel + 1) % 3; snd.uiMove(); }
           for (int i = 0; i < 3; i++) { const float y = S.y * .5f + i * 62 * K; const bool hit = button({x1 - 380 * K, y}, {x1, y + 52 * K}, items[i], menuSel == i);
             if (hit || (enterPress && menuSel == i)) { snd.uiMove(); if (i == 0) newGame(); else if (i == 1) setOpen = 1; else running = false; } }
-          text(dl, fontMono(), 22 * K, {34 * K, S.y - 52 * K}, rgba(170, 170, 170), std::string("v") + TLR_VERSION + "  ·  PREMIUM ENGINE", 0); }
+          text(dl, fontMono(), 22 * K, {34 * K, S.y - 52 * K}, rgba(170, 170, 170), std::string("v") + TLR_VERSION + (demo ? "  ·  DEMO" : "") + "  ·  PREMIUM ENGINE", 0); }
         else settingsPanel(); }
       if (state == ST_INTRO) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0));
         const size_t n = (size_t)(stT * 30); paragraph(dl, fontBody(), 26 * K, {S.x / 2 + 420 * K, S.y * .2f}, 840 * K, rgba(225, 225, 225), INTRO, n);
@@ -306,10 +310,14 @@ int main(int argc, char** argv) {
         text(dl, fontMono(), 34 * K, {S.x / 2 + 420 * K, S.y * .16f}, rgba(235, 30, 35), std::string("PLAY  ·  ") + tp.head, 1);
         text(dl, fontTitle(), 50 * K, {S.x / 2 + 420 * K, S.y * .16f + 52 * K}, rgba(240, 240, 240), tp.title, 1);
         paragraph(dl, fontBody(), 27 * K, {S.x / 2 + 420 * K, S.y * .16f + 140 * K}, 840 * K, rgba(225, 225, 225), tp.body, (size_t)(stT * 38));
-        if (stT * 38 >= letters(tp.body)) text(dl, fontMono(), 24 * K, {S.x / 2, S.y * .86f}, rgba(220, 220, 220, (int)(150 + 100 * std::sin(t * 3))), "[ E ]  ■ STOP", .5f); }
+        if (stT * 38 >= letters(tp.body)) text(dl, fontMono(), 24 * K, {S.x / 2, S.y * .86f}, rgba(220, 220, 220, (int)(150 + 100 * std::sin(t * 3))), "[ E ]  STOP", .5f); }
       if (state == ST_END) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, (int)(255 * std::min(1.f, stT / 1.5f))));
-        if (stT > 1.2f) { text(dl, fontMono(), 34 * K, {S.x / 2 + 420 * K, S.y * .18f}, rgba(235, 30, 35), "■ STOP · 05:58:12 AM", 1); text(dl, fontTitle(), 52 * K, {S.x / 2 + 420 * K, S.y * .18f + 52 * K}, rgba(240, 240, 240), "نهاية الشريط", 1);
+        if (stT > 1.2f) { text(dl, fontMono(), 34 * K, {S.x / 2 + 420 * K, S.y * .18f}, rgba(235, 30, 35), "STOP · 05:58:12 AM", 1); text(dl, fontTitle(), 52 * K, {S.x / 2 + 420 * K, S.y * .18f + 52 * K}, rgba(240, 240, 240), "نهاية الشريط", 1);
           paragraph(dl, fontBody(), 27 * K, {S.x / 2 + 420 * K, S.y * .18f + 140 * K}, 840 * K, rgba(225, 225, 225), "طلعت. الشمس كانت طالعة، والمول ساكت.\nفرّغت الشريط على الكمبيوتر عشان أشوف اللي صوّرته.\nآخر ثلاث دقايق… الكاميرا ما كانت بإيدي.\nكانت تصوّرني من فوق.\n\n— انتهى التسجيل —", (size_t)((stT - 1.2f) * 30)); } }
+      if (state == ST_DEMOEND) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, (int)(255 * std::min(1.f, stT / 1.5f))));
+        if (stT > 1.2f) { text(dl, fontMono(), 34 * K, {S.x / 2 + 420 * K, S.y * .2f}, rgba(235, 30, 35), "STOP · DEMO", 1); text(dl, fontTitle(), 52 * K, {S.x / 2 + 420 * K, S.y * .2f + 52 * K}, rgba(240, 240, 240), "نهاية الديمو", 1);
+          paragraph(dl, fontBody(), 27 * K, {S.x / 2 + 420 * K, S.y * .2f + 140 * K}, 840 * K, rgba(225, 225, 225), "لقيت شريطين من خمسة.\nالثلاثة الباقية، والصفّارة، والبوابة الجنوبية… في اللعبة كاملة.\n\nاشترِ «التسجيل الأخير» من Premium Games وكمّل التسجيل.", (size_t)((stT - 1.2f) * 30));
+          if (stT > 3) text(dl, fontMono(), 24 * K, {S.x / 2, S.y * .86f}, rgba(220, 220, 220, (int)(150 + 100 * std::sin(t * 3))), "[ E ]  القائمة الرئيسية", .5f); } }
       if (!drive.empty() && std::getenv("TLR_FPS")) { char b[64]; std::snprintf(b, sizeof b, "%.0f fps", fps); text(dl, fontMono(), 20 * K, {10, 10}, rgba(255, 255, 0), b); } }
     pge::endFrame(AW, dshot); dshot.clear();
   }
