@@ -83,7 +83,7 @@ struct Actor {
   X(exposureMin, "exposureMin", -4, -16, 16) X(exposureMax, "exposureMax", 4, -16, 16) \
   X(dof, "depthOfField", 0, 0, 1) X(focusDistance, "focusDistance", 10, 0.05f, 100000) X(focusRange, "focusRange", 2, 0, 10000) \
   X(motionBlur, "motionBlur", 0, 0, 1) X(sunShafts, "sunShafts", 0, 0, 4) X(lensFlare, "lensFlare", 0, 0, 4) X(sharpen, "sharpen", 0, 0, 1) \
-  X(tonemapper, "tonemapper", 0, 0, 3) X(lutAmount, "lutAmount", 1, 0, 1)
+  X(tonemapper, "tonemapper", 0, 0, 3) X(lutAmount, "lutAmount", 1, 0, 1) X(lensDistortion, "lensDistortion", 0, -1, 1)
 // vectors: X(member, name, default)
 #define PGE_POST_VECS(X) X(tint, "tint", glm::vec3(1)) X(lift, "lift", glm::vec3(0)) X(gammaC, "gamma", glm::vec3(1)) X(gain, "gain", glm::vec3(1))
 struct PostProcess {

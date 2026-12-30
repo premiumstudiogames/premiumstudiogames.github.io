@@ -130,7 +130,7 @@ vec3 brdfW(vec3 N, vec3 V, vec3 L, vec3 base, float metal, float rough, float wi
   vec3 H = normalize(V+L); float NoLr = dot(N,L), NoL=max(NoLr,0.0), NoV=max(dot(N,V),1e-3), NoH=max(dot(N,H),0.0), VoH=max(dot(V,H),0.0);
   float a = max(rough*rough, 0.002), aw = clamp(a + widen, 0.002, 1.0), norm = (a / aw) * (a / aw); vec3 f0 = mix(vec3(0.04), base, metal); vec3 F = F_Schlick(f0, VoH);
   vec2 AB = envAB(NoV, rough); vec3 ms = 1.0 + f0 * (1.0 / max(AB.x + AB.y, 0.05) - 1.0);   // the light rough metals lose between their micro bumps, given back (multiple scattering)
-  vec3 spec = D_GGX(NoH,aw)*V_Smith(NoV,NoL,aw)*F*norm*ms; vec3 diff = (1.0-F)*(1.0-metal)*base/PI;
+  vec3 spec = D_GGX(NoH,aw)*V_Smith(NoV,NoL,aw)*F*norm*ms * smoothstep(-0.02, 0.06, dot(N,V)); vec3 diff = (1.0-F)*(1.0-metal)*base/PI;   // a face seen from behind (or edge on) has no shine: V_Smith's 1/NoV would blow up there
   vec3 res = (diff+spec)*NoL;
   if(gShade == 3){ float sa = max(rough, 0.07); vec3 sheen = gFuzz * D_Charlie(NoH, sa) / (4.0 * (NoL + NoV - NoL * NoV) + 1e-3) * (1.0 - metal);   // cloth: the sheen, a little of the usual shine
     res = (sheen + spec * 0.25) * NoL + (1.0-metal) * base / PI * clamp((NoLr + 0.5) / 2.25, 0.0, 1.0); }   // wrapped: soft cloth has no hard terminator
@@ -395,7 +395,7 @@ void main(){
   vec3 col; float alpha = uCutoff >= 0.0 ? 1.0 : base.a;
   if(uUnlit==1 || uMode==1){ col = base.rgb + emis; if(uUnlit==1){ frag = vec4(col, alpha); return; } }
   else col = lighting(N, vPos, base.rgb, clamp(metal, 0.0, 1.0), clamp(rough, 0.03, 1.0), shadowAt(vPos, Ng)) + emis;
-  frag = vec4(finish(col, vPos), alpha); })";
+  vec3 fo = min(finish(col, vPos), vec3(32000.0)); if(any(isnan(fo))) fo = vec3(0.0); frag = vec4(fo, alpha); })";   // a pin-point highlight on a mirror-like floor can pass the half-float limit (inf, then NaN that TAA would keep)
 // the block world: chunk meshes with per-vertex colour, corner shadow (AO) and an optional texture atlas
 static const char* VOX_VS = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; layout(location=2) in vec4 aCol; layout(location=3) in vec4 aNrm; layout(location=4) in uvec2 aInfo;
@@ -742,14 +742,18 @@ vec3 srgb(vec3 c){ return mix(c*12.92, 1.055*pow(c, vec3(1.0/2.4))-0.055, step(v
 static const char* COMPOSE_HEAD = R"(#version 330 core
 in vec2 vUv; out vec4 frag; uniform sampler2D uHdr, uDepth, uAo, uBloom, uAE, uShaft, uLut; uniform int uOut, uHasAo, uHasBloom, uPost, uHasAE, uHasShaft, uHasLut, uTonemap, uWriteDepth;
 uniform float uExposure, uAoAmount, uBloomAmount, uShaftAmt, uLens, uSharpen, uLutSize, uLutAmt; uniform vec2 uSunUV; uniform float uSunOn; uniform vec3 uSunCol;
-uniform float uTime, uVignette, uGrain, uChroma, uScan, uVhs, uSat, uContrast, uTemp; uniform vec3 uTint, uLift, uGammaC, uGain; uniform vec2 uRes;
+uniform float uTime, uVignette, uGrain, uChroma, uScan, uVhs, uSat, uContrast, uTemp, uDistort; uniform vec3 uTint, uLift, uGammaC, uGain; uniform vec2 uRes;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 )";
 static const char* COMPOSE_MAIN = R"(
 vec3 lut(vec3 c){ float N = uLutSize; c = clamp(c, 0.0, 1.0) * (N - 1.0); float b = floor(c.b), f = c.b - b, b1 = min(b + 1.0, N - 1.0);
   vec2 px = vec2(1.0 / (N * N), 1.0 / N); vec2 u0 = vec2((b * N + c.r + 0.5) * px.x, (c.g + 0.5) * px.y), u1 = vec2((b1 * N + c.r + 0.5) * px.x, u0.y);
   return mix(textureLod(uLut, u0, 0.0).rgb, textureLod(uLut, u1, 0.0).rgb, f); }
-void main(){ float d = texture(uDepth, vUv).r; vec2 uv = vUv;
+void main(){ vec2 uv = vUv;
+  if(uPost == 1 && uDistort != 0.0){   // lens distortion (like Unreal's): barrel (> 0, a wide body camera / action camera) or pincushion (< 0), the edges zoomed in so no border shows
+    vec2 q = (uv - 0.5) * vec2(uRes.x / uRes.y, 1.0); float r2 = dot(q, q), k = uDistort * 0.55, edge = 0.25 * (uRes.x * uRes.x / (uRes.y * uRes.y) + 1.0);
+    q *= (1.0 + k * r2) / (1.0 + k * edge); uv = q / vec2(uRes.x / uRes.y, 1.0) + 0.5; }
+  float d = texture(uDepth, uv).r;
   if(uPost == 1 && uVhs > 0.0){   // a worn tape: lines wobble, a few jump, a tracking band rolls down
     float row = floor(uv.y * uRes.y / 2.0), fr = floor(uTime * 24.0), n = hash(vec2(row, fr));
     uv.x += (sin(uv.y * 38.0 + uTime * 2.7) * 0.0012 + sin(uv.y * 410.0 + uTime * 31.0) * 0.0004 + (n > 0.992 ? (n - 0.992) * 3.0 : 0.0)) * uVhs;
@@ -1930,7 +1934,7 @@ void Renderer::render(const Frame& f, const Camera& cam, int w, int h, const Ren
     { const PostProcess& q = pp; bool on = f.viewMode == VM_Lit && !q.isDefault(); glUniform1i(U(compose_, "uPost"), on ? 1 : 0);
       glUniform1f(U(compose_, "uTime"), f.time); glUniform2f(U(compose_, "uRes"), (float)w, (float)h); glUniform1f(U(compose_, "uVignette"), q.vignette); glUniform1f(U(compose_, "uGrain"), q.grain);
       glUniform1f(U(compose_, "uChroma"), q.chromatic); glUniform1f(U(compose_, "uScan"), q.scanlines); glUniform1f(U(compose_, "uVhs"), q.vhs); glUniform1f(U(compose_, "uSat"), q.saturation);
-      glUniform1f(U(compose_, "uContrast"), q.contrast); glUniform1f(U(compose_, "uTemp"), q.temperature); V3(compose_, "uTint", q.tint); glUniform1f(U(compose_, "uSharpen"), q.sharpen);
+      glUniform1f(U(compose_, "uContrast"), q.contrast); glUniform1f(U(compose_, "uTemp"), q.temperature); V3(compose_, "uTint", q.tint); glUniform1f(U(compose_, "uSharpen"), q.sharpen); glUniform1f(U(compose_, "uDistort"), q.lensDistortion);
       V3(compose_, "uLift", q.lift); V3(compose_, "uGammaC", q.gammaC); V3(compose_, "uGain", q.gain); }
     glDrawArrays(GL_TRIANGLES, 0, 3); drawCalls++;
     if (fxaa) { glBindFramebuffer(GL_FRAMEBUFFER, target); glUseProgram(fxaa_); bindT(fxaa_, "uSrc", 0, P.ldrTex); bindT(fxaa_, "uDepth", 1, P.depthTex); glUniform2f(U(fxaa_, "uTexel"), 1.f / w, 1.f / h);
