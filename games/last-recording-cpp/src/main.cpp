@@ -444,9 +444,16 @@ int main(int argc, char** argv) {
         if (toastT > 0) { toastT -= dt; text(dl, fontBody(), 24 * K, {S.x / 2, S.y * .74f}, rgba(240, 240, 240, (int)(255 * std::min(1.f, toastT))), toast, .5f); }
         if (state == ST_PAUSE) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, 150));
           if (!setOpen) { text(dl, fontTitle(), 60 * K, {S.x / 2, S.y * .24f}, rgba(240, 240, 240), "إيقاف التسجيل مؤقتاً", .5f);
-            const char* items[3] = {"كمّل", "الإعدادات", "القائمة الرئيسية"}; if (upPress) pauseSel = (pauseSel + 2) % 3; if (downPress) pauseSel = (pauseSel + 1) % 3;
-            for (int i = 0; i < 3; i++) { const float y = S.y * .42f + i * 62 * K; if (button({S.x / 2 - 200 * K, y}, {S.x / 2 + 200 * K, y + 52 * K}, items[i], pauseSel == i) || (enterPress && pauseSel == i)) {
-                snd.uiMove(); if (i == 0) { state = ST_PLAY; lockMouse(true); } else if (i == 1) setOpen = 1; else { state = ST_MENU; stT = 0; snd.tapeStop(); snd.siren(false); backToMall(); } } } }
+            const char* items[4] = {"كمّل", "التحكم", "الإعدادات", "القائمة الرئيسية"}; if (upPress) pauseSel = (pauseSel + 3) % 4; if (downPress) pauseSel = (pauseSel + 1) % 4;
+            for (int i = 0; i < 4; i++) { const float y = S.y * .38f + i * 62 * K; if (button({S.x / 2 - 200 * K, y}, {S.x / 2 + 200 * K, y + 52 * K}, items[i], pauseSel == i) || (enterPress && pauseSel == i)) {
+                snd.uiMove(); if (i == 0) { state = ST_PLAY; lockMouse(true); } else if (i == 1) setOpen = 2; else if (i == 2) setOpen = 1; else { state = ST_MENU; stT = 0; snd.tapeStop(); snd.siren(false); backToMall(); } } } }
+          else if (setOpen == 2) {   // the controls
+            const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .18f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 560 * K}, rgba(0, 0, 0, 210));
+            text(dl, fontTitle(), 44 * K, {S.x / 2, y - 62 * K}, rgba(240, 240, 240), "التحكم", .5f);
+            static const char* C[][2] = {{"W A S D", "المشي"}, {"Shift", "الركض"}, {"Ctrl / C", "القرفصة"}, {"E", "أخذ · فتح الأبواب · المصعد"}, {"الماوس يمين", "التصويب"}, {"الماوس يسار", "الإطلاق"}, {"R", "التلقيم"},
+              {"1 / 2", "المسدس / الشوزن"}, {"H", "العلاج"}, {"F", "الكشاف"}, {"N", "الرؤية الليلية"}, {"Tab / I", "الحقيبة"}, {"M", "الخريطة"}, {"Esc", "إيقاف"}};
+            for (auto& c : C) { text(dl, fontBody(), 21 * K, {x1, y}, rgba(225, 225, 225), c[1], 1); text(dl, fontMono(), 24 * K, {x0, y - 2 * K}, rgba(235, 60, 60), c[0], 0); y += 36 * K; }
+            if (button({x0, y + 6 * K}, {x1, y + 52 * K}, "رجوع", false) || escPress) { setOpen = 0; snd.uiMove(); } }
           else settingsPanel(); } }
       // ---- the inventory: a grid of what you carry (Resident Evil's case), what each is, use / equip
       if (state == ST_INV) { dl->AddRectFilled({0, 0}, S, rgba(4, 5, 7, 225));
