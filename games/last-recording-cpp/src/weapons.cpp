@@ -346,16 +346,36 @@ void Weapons::draw(pge::Frame& f, bool hands) const {
     d.model = M; d.color = p.color; d.metal = p.metal; d.rough = p.rough; d.emissive = p.emissive; d.castShadow = false;
     if (p.mat >= 0) { const Mat& mt = mat(p.mat); if (mt.ok()) { d.tex[0] = mt.base; d.tex[1] = d.tex[2] = d.tex[4] = mt.orm; d.tex[3] = mt.normal; d.tiling = glm::vec2(1.f / std::max(.05f, mt.meters * 4.f)); d.color = p.mat == M_FABRIC ? glm::vec3(.35f, .4f, .6f) : glm::vec3(.09f); d.rough = 1; d.metal = 1; } }
     f.draws.push_back(d); };
-  for (const Part& p : G) put(p); if (cur == 1) for (const Part& p : hands_) put(p);
+  if (gunM_[cur]) { putModel(f, cur, gunW_, cur == 2 ? pump : 0, false); for (const Part& p : G) if (p.mat == M_RUBBER || p.mat == M_FABRIC) put(p); }   // the real gun, the hands round it
+  else for (const Part& p : G) put(p);
+  if (cur == 1) for (const Part& p : hands_) put(p);
   if (flashT > 0) {   // the muzzle flash: a star of fire at the muzzle, turned at random each shot
-    const glm::vec3 mz = cur == 1 ? glm::vec3(0, .004f, -.205f) : glm::vec3(0, .012f, -.735f); const float k = flashT / .055f;
+    const glm::vec3 mz = gunM_[cur] ? (cur == 1 ? glm::vec3(0, .004f, -.226f) : glm::vec3(0, .012f, -.632f)) : cur == 1 ? glm::vec3(0, .004f, -.205f) : glm::vec3(0, .012f, -.735f); const float k = flashT / .055f;
     for (int i = 0; i < 2; i++) { pge::DrawItem d; d.mesh = &pge::primitive("Plane"); glm::mat4 M = gunW_ * glm::translate(glm::mat4(1), mz + glm::vec3(0, 0, -.03f * i)) * glm::rotate(glm::mat4(1), PI / 2, {1, 0, 0}) * glm::rotate(glm::mat4(1), flashRot_ + i, {0, 1, 0});
       const float s = (cur == 2 ? .22f : .12f) * (1.2f - i * .4f); d.model = glm::scale(M, glm::vec3(s, 1, s)); d.tex[0] = flashTex_; d.tex[5] = flashTex_; d.emissive = glm::vec3(9) * k; d.color = glm::vec3(0); d.unlit = true; d.additive = true; d.castShadow = false; d.blend = true; f.draws.push_back(d); }
     for (int i = 0; i < 2; i++) { pge::DrawItem d; d.mesh = &pge::primitive("Plane"); glm::mat4 M = gunW_ * glm::translate(glm::mat4(1), mz + glm::vec3(0, 0, -(cur == 2 ? .09f : .05f))) * glm::rotate(glm::mat4(1), i * PI / 2, {0, 0, 1});
       d.model = glm::scale(M, glm::vec3(cur == 2 ? .07f : .04f, 1, cur == 2 ? .2f : .11f)); d.tex[0] = flashTex_; d.tex[5] = flashTex_; d.emissive = glm::vec3(7) * k; d.color = glm::vec3(0); d.unlit = true; d.additive = true; d.castShadow = false; d.blend = true; f.draws.push_back(d); } }
 }
+void Weapons::loadModels(const std::string& dir) {
+  // glTF guns: the grip at the origin, the barrel along −z; moved so the bore and the back line up with the built gun (the hands fit)
+  const char* F[3] = {"", "/Weapons/ServicePistol.glb", "/Weapons/Mossberg500.glb"};
+  const glm::vec3 off[3] = {{0, 0, 0}, {0, .004f - .07f, -.048f}, {0, .012f - .101f, .013f}};
+  for (int w = 1; w <= 2; w++) { pge::ModelRef m = pge::model(dir + F[w]); if (!m || !m->ok()) { std::fprintf(stderr, "weapons: no model %s\n", F[w]); continue; }
+    gunM_[w] = m; gunA_[w] = glm::translate(glm::mat4(1), off[w]);
+    for (int i = 0; i < (int)m->prims.size(); i++) { const int mi = m->prims[i].material; if (mi >= 0 && mi < (int)m->mats.size() && m->mats[mi].name == "Forend") movePrim_[w] = i; }
+    glm::vec3 mn(1e9f), mx(-1e9f); for (auto& v : m->shape.v) { const glm::vec3 p = glm::vec3(gunA_[w] * glm::vec4(v.p, 1)); mn = glm::min(mn, p); mx = glm::max(mx, p); }
+    if (mn.x < mx.x) { itemC_[w] = (mn + mx) * .5f; itemSize_[w] = glm::length(mx - mn); itemHalf_[w] = (mx - mn) * .5f; } } }
+void Weapons::putModel(pge::Frame& f, int w, const glm::mat4& W, float pump, bool shadows) const {
+  const pge::Model& m = *gunM_[w]; f.keep.push_back(gunM_[w]); pge::ModelPose mp; pge::poseModel(m, nullptr, mp);
+  for (int i = 0; i < (int)m.prims.size(); i++) { const pge::ModelPrim& pr = m.prims[i]; if (pr.node < 0) continue; pge::DrawItem d; d.mesh = &pr.gpu;
+    glm::mat4 M = W; if (i == movePrim_[w] && pump != 0) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, pump)); d.model = M * gunA_[w] * mp.world[pr.node];
+    if (pr.material >= 0 && pr.material < (int)m.mats.size()) { const pge::ModelMaterial& mm = m.mats[pr.material]; auto tid = [](const pge::Texture* t) { return t && t->ok ? t->id : 0u; };
+      d.color = glm::vec3(mm.base); d.metal = mm.metal; d.rough = mm.rough; d.emissive = mm.emissive; d.normalScale = mm.normalScale; d.aoStrength = mm.occlusion;
+      d.tex[0] = tid(mm.baseTex); d.tex[1] = d.tex[2] = tid(mm.mrTex); d.tex[3] = tid(mm.normalTex); d.tex[4] = tid(mm.occTex); d.tex[5] = tid(mm.emissiveTex); }
+    d.linear = true; d.castShadow = shadows; f.draws.push_back(d); } }
 void Weapons::drawItem(pge::Frame& f, int kind, const glm::mat4& M) const {
   if (kind < 1 || kind > 8) return; const glm::mat4 At = M * glm::translate(glm::mat4(1), -itemC_[kind]);
+  if ((kind == 1 || kind == 2) && gunM_[kind]) { putModel(f, kind, At, 0, true); return; }
   for (const Part& p : items_[kind]) { pge::DrawItem d; d.mesh = &p.mesh; d.model = At; d.color = p.color; d.metal = p.metal; d.rough = p.rough; d.emissive = p.emissive; f.draws.push_back(d); } }
 void Weapons::lights(pge::Frame& f) const {
   if (flashT <= 0 || !have[cur]) return; pge::LightItem l; l.type = 1; l.pos = glm::vec3(gunW_ * glm::vec4(0, .01f, cur == 2 ? -.78f : -.25f, 1)); l.color = glm::vec3(1, .68f, .35f); l.intensity = (cur == 2 ? 70 : 40) * flashT / .055f; l.range = 14; l.radius = .05f; f.lights.push_back(l); }
