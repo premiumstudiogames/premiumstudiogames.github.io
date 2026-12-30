@@ -382,7 +382,7 @@ int main(int argc, char** argv) {
         dl->AddRectFilled(a, {a.x + w * k, b.y}, rgba(220, 30, 40)); dl->AddCircleFilled({a.x + w * k, a.y + 4 * K}, 9 * K, rgba(240, 240, 240));
         if (ImGui::IsMouseDown(0) && M.y > a.y - 14 * K && M.y < b.y + 14 * K && M.x >= a.x - 10 && M.x <= b.x + 10) { v = lo + glm::clamp((M.x - a.x) / w, 0.f, 1.f) * (hi - lo); return true; } return false; };
       auto settingsPanel = [&]() {
-        const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .2f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 570 * K}, rgba(0, 0, 0, 200));
+        const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .14f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 660 * K}, rgba(0, 0, 0, 200));
         text(dl, fontTitle(), 44 * K, {S.x / 2, y - 62 * K}, rgba(240, 240, 240), "الإعدادات", .5f);
         auto row = [&](const std::string& n) { text(dl, fontBody(), 21 * K, {x1, y}, rgba(220, 220, 220), n, 1); y += 34 * K; };
         row("الرسومات"); { const int q = chips({x0, y}, w, {"منخفضة", "متوسطة", "عالية"}, set.quality); if (q != set.quality) { set.quality = q; applyQuality(R, q); saveSettings(set); } y += 56 * K; }
@@ -390,6 +390,7 @@ int main(int argc, char** argv) {
         row("زاوية الكاميرا"); if (slider({x0, y + 10 * K}, w, set.fov, 70, 110)) saveSettings(set); y += 44 * K;
         row("الصوت"); if (slider({x0, y + 10 * K}, w, set.volume, 0, 1)) { snd.volume(set.volume); saveSettings(set); } y += 44 * K;
         row("السطوع"); if (slider({x0, y + 10 * K}, w, set.bright, -1, 1.5f)) saveSettings(set); y += 44 * K;
+        row("عكس الماوس (فوق / تحت)"); { const int q = chips({x0, y}, w, {"لا", "نعم"}, set.invertY ? 1 : 0); if ((q == 1) != set.invertY) { set.invertY = q == 1; saveSettings(set); } y += 56 * K; }
         row("ضبابية الحركة"); { const int q = chips({x0, y}, w, {"تشتغل", "طافية"}, set.motionBlur ? 0 : 1); if ((q == 0) != set.motionBlur) { set.motionBlur = q == 0; saveSettings(set); } y += 56 * K; }
         if (button({x0, y}, {x1, y + 48 * K}, "رجوع", false) || escPress) { setOpen = 0; snd.uiMove(); } };
       // the body camera's overlay: REC, the unit, the clock, the battery, the tapes, the gun's rounds
