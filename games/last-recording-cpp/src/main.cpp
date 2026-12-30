@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
   State state = drive.empty() ? ST_BOOT : ST_MENU; float stT = 0, t = 0; Player P; bool locked = false, running = true;
   int menuSel = 0, setOpen = 0, pauseSel = 0, invSel = 0, mapFloor = 0; int tapeShown = -1; float clockSec = 3 * 3600 + 33 * 60;
   std::string toast; float toastT = 0; float scareT = 25 + 20 * (std::rand() % 100) / 100.f; bool ended = false; float red = 0, redT = 0, hurtFlash = 0;
-  std::vector<char> seen(mall.regions.size(), 0); std::string inspect; float inspectT = 0;
+  float nearShadow = 99; std::vector<char> seen(mall.regions.size(), 0); std::string inspect; float inspectT = 0;
   int tapeGoal = demo ? 2 : 5;
   auto lockMouse = [&](bool on) { locked = on && drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   auto say = [&](const std::string& s, float sec = 2.5f) { toast = s; toastT = sec; };
@@ -159,6 +159,8 @@ int main(int argc, char** argv) {
         if (op == "give") { if (arg == "shotgun") { W.have[2] = true; W.mag[2] = 6; W.reserve[2] = 12; } if (arg == "med") P.med += 2; if (arg == "batt") P.batteries += 2; continue; }
         if (op == "enemy") { glm::vec3 p; std::sscanf(arg.c_str(), "%f %f %f", &p.x, &p.y, &p.z); mall.enemySpots.clear(); mall.enemySpots.push_back(p); EN.spawn(mall); continue; }
         if (op == "aimat") { float nd; const int ni = EN.nearest(P.pos, nd); if (ni >= 0) { const glm::vec3 h = EN.posOf(ni) + glm::vec3(0, (float)std::atof(arg.c_str()), 0) - (P.pos + glm::vec3(0, 1.45f, 0)); P.yaw = std::atan2(-h.x, -h.z); P.pitch = std::atan2(h.y, glm::length(glm::vec2(h.x, h.z))); } continue; }
+        if (op == "mouse") { int mx = 0, my = 0; char how[8] = "move"; std::sscanf(arg.c_str(), "%d %d %7s", &mx, &my, how); SDL_WarpMouseInWindow(AW.win, mx, my);
+          if (std::strcmp(how, "move")) { SDL_Event ev{}; ev.type = !std::strcmp(how, "down") ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP; ev.button.button = SDL_BUTTON_LEFT; ev.button.x = mx; ev.button.y = my; ev.button.state = ev.type == SDL_MOUSEBUTTONDOWN ? SDL_PRESSED : SDL_RELEASED; ev.button.windowID = SDL_GetWindowID(AW.win); SDL_PushEvent(&ev); } continue; }
         if (op == "noenemies") { mall.enemySpots.clear(); EN.spawn(mall); continue; }
         if (op == "red") { redT = (float)std::atof(arg.c_str()); continue; } if (op == "seeall") { seen.assign(mall.regions.size(), 1); continue; }
         if (op == "dev") { state = ST_DEV; continue; } if (op == "devplay") { devmap.sample(); devLevel = true; devBuild(mall, devmap); newGame(false); continue; }
@@ -283,7 +285,7 @@ int main(int argc, char** argv) {
       EN.tick(dt, P.pos, eye, fwd, P.tapes, red, W.noise, mall, snd, W, hurt);
       if (hurt > 0) { P.hp -= hurt; P.hurtT = .6f; hurtFlash = .7f; P.shake = std::min(1.2f, P.shake + .7f); P.rig.angV += glm::vec3(.6f, (std::rand() % 2 ? 1 : -1) * .5f, .6f); snd.play("hurt", .8f, nullptr, 1.25f);
         if (P.hp <= 0) { P.hp = 0; state = ST_DEAD; stT = 0; P.deadT = 0; lockMouse(false); snd.sting(); snd.siren(false); } }
-      float nd; const int ni = EN.nearest(P.pos, nd); (void)ni; snd.heart(nd < 14 ? (1 - nd / 14) : (P.hp < 30 ? .4f : 0)); snd.breath(std::max(0.f, (1 - P.stam) * 1.3f - .3f));
+      float nd; const int ni = EN.nearest(P.pos, nd); (void)ni; nearShadow = nd; snd.heart(nd < 14 ? (1 - nd / 14) : (P.hp < 30 ? .4f : 0)); snd.breath(std::max(0.f, (1 - P.stam) * 1.3f - .3f));
     } else { snd.heart(0); snd.breath(0); }
     snd.tick(dt, eye, fwd, escD, inGame);
     mall.tick(t, dt, eye, red);
@@ -291,21 +293,22 @@ int main(int argc, char** argv) {
     // ---------------------------------------------------------------- the frame
     pge::Frame F; F.time = t; F.eye = eye;
     pge::WorldSettings& WS = F.world;
-    WS.sky = glm::vec3(.004f, .005f, .008f); WS.skyLight = glm::mix(glm::vec3(.04f, .042f, .05f), glm::vec3(.08f, .01f, .01f), red); WS.groundLight = glm::vec3(.012f, .011f, .01f); WS.ambient = .055f; WS.exposure = 1;
+    WS.sky = glm::vec3(.005f, .005f, .006f); WS.skyLight = glm::mix(glm::vec3(.042f, .042f, .044f), glm::vec3(.08f, .01f, .01f), red); WS.groundLight = glm::vec3(.012f, .011f, .01f); WS.ambient = .055f; WS.exposure = 1;
     F.fog = true; WS.fog = true; WS.fogColor = glm::mix(glm::vec3(.006f, .006f, .008f), glm::vec3(.05f, .004f, .003f), red); WS.fogDensity = .024f + red * .02f; WS.fov = set.fov;
     WS.ssr = set.quality > 0; WS.ssrIntensity = 1; WS.ssrMaxRoughness = .45f; WS.ssgi = set.quality == 2 ? .6f : set.quality == 1 ? .3f : 0; WS.volFog = set.quality > 0 ? .03f + red * .03f : 0; WS.volFogHeight = 40; WS.volFogScatter = .55f; WS.volFogDistance = 60;
     WS.shadowSoftness = 1.4f;
     if (std::getenv("TLR_NOVOL")) WS.volFog = 0; if (std::getenv("TLR_NOSSR")) WS.ssr = false; if (std::getenv("TLR_NOSSGI")) WS.ssgi = 0;
     // the picture: a real body camera (a little wide, its lens bent at the edges, a fine grain) but clean enough to see by
     auto& pp = WS.post; pp.vignette = .45f; pp.grain = .16f; pp.chromatic = .14f; pp.lensDistortion = .22f; pp.sharpen = .3f; pp.autoExposure = 1; pp.exposureComp = .4f; pp.exposureMin = -2.f; pp.exposureMax = 1.2f; pp.adaptSpeed = 1.3f;
-    pp.motionBlur = set.motionBlur ? .2f : 0; pp.tonemapper = 1; pp.saturation = .9f; pp.contrast = 1.08f; pp.temperature = -.04f; pp.bloom = .32f;
+    pp.motionBlur = set.motionBlur ? .2f : 0; pp.tonemapper = 1; pp.saturation = .9f; pp.contrast = 1.08f; pp.temperature = 0.f; pp.bloom = .32f;
     if (mall.flickerAll > 0 && state == ST_PLAY) { pp.vhs = .5f * mall.flickerAll; pp.chromatic = .14f + mall.flickerAll * .5f; }
+    if (state == ST_PLAY && nearShadow < 7) { const float k = 1 - nearShadow / 7; pp.vhs = std::max(pp.vhs, k * .35f); pp.chromatic += k * .3f; pp.grain += k * .12f; }   // a shadow near: the tape goes bad
     if (inGame) { const float lowHp = std::clamp((40 - P.hp) / 40, 0.f, 1.f); pp.saturation = glm::mix(pp.saturation, .4f, lowHp); pp.vignette += lowHp * .25f + hurtFlash * .3f; pp.chromatic += hurtFlash * .6f; }
     if (red > 0) { pp.saturation = glm::mix(pp.saturation, 1.15f, red); pp.temperature += red * .25f; pp.grain += red * .1f; }
     if (std::getenv("TLR_NOCONTACT")) R.quality.contactShadows = false; if (std::getenv("TLR_NOSSAO")) R.quality.ssao = false; if (std::getenv("TLR_NOSOFT")) R.quality.softShadows = false; if (std::getenv("TLR_NOFOG")) F.fog = false; if (std::getenv("TLR_NOAA")) R.quality.aa = pge::Renderer::AA_OFF; if (std::getenv("TLR_UNLIT")) F.viewMode = pge::VM_Unlit;
     if (std::getenv("TLR_NOBLOOM")) pp.bloom = 0; if (std::getenv("TLR_NOAE")) pp.autoExposure = 0; if (std::getenv("TLR_NOPOST")) WS.post = pge::PostProcess();
     // the moon through the skylight (soft, its shadows on the atrium floor)
-    { pge::LightItem moon; moon.type = 0; moon.dir = glm::normalize(glm::vec3(-.35f, -1, .25f)); moon.color = glm::mix(glm::vec3(.74f, .78f, .9f), glm::vec3(1, .2f, .15f), red); moon.intensity = .13f; moon.shadows = !devLevel; if (!std::getenv("TLR_NOMOON") && !devLevel) F.lights.push_back(moon); }
+    { pge::LightItem moon; moon.type = 0; moon.dir = glm::normalize(glm::vec3(-.35f, -1, .25f)); moon.color = glm::mix(glm::vec3(.86f, .86f, .88f), glm::vec3(1, .2f, .15f), red); moon.intensity = .11f; moon.shadows = !devLevel; if (!std::getenv("TLR_NOMOON") && !devLevel) F.lights.push_back(moon); }
     // the flashlight: mounted on the body camera's side, follows where you look a touch late
     const bool flashOn = P.flash && inGame && state != ST_DEAD;
     if (flashOn) { P.lightDir += (fwd - P.lightDir) * std::min(1.f, dt * 16); P.lightDir = glm::normalize(P.lightDir);
@@ -313,7 +316,7 @@ int main(int argc, char** argv) {
       const glm::vec3 r(std::cos(P.yaw), 0, -std::sin(P.yaw));
       // the light starts just past the hands (the gun in them stays a dark shape, like real body camera footage), never inside a wall
       float ahead = .5f; { float tw; if (mall.rayHit(eye, fwd, .6f, tw)) ahead = std::max(0.f, tw - .08f); }
-      pge::LightItem fl; fl.type = 2; fl.pos = eye + fwd * ahead + r * .03f - glm::vec3(0, .04f, 0); fl.dir = P.lightDir; fl.color = glm::vec3(1, .95f, .87f); fl.intensity = 12 * k * (.55f + .45f * P.batt); fl.range = 32;
+      pge::LightItem fl; fl.type = 2; fl.pos = eye + fwd * ahead + r * .03f - glm::vec3(0, .04f, 0); fl.dir = P.lightDir; fl.color = glm::vec3(1, .95f, .87f); fl.intensity = 10 * k * (.55f + .45f * P.batt); fl.range = 32;
       fl.cosOuter = std::cos(glm::radians(18.f)); fl.radius = .04f; if (const char* v = std::getenv("TLR_FLTYPE")) fl.type = std::atoi(v); if (const char* v = std::getenv("TLR_FLRANGE")) fl.range = (float)std::atof(v); if (const char* v = std::getenv("TLR_FLINT")) fl.intensity = (float)std::atof(v); if (const char* v = std::getenv("TLR_FLUP")) fl.pos.y += (float)std::atof(v); fl.shadows = !std::getenv("TLR_NOFLSH"); if (!std::getenv("TLR_NOBEAM")) F.lights.push_back(fl);
       pge::LightItem sp = fl; sp.intensity = 2.4f * k * (.55f + .45f * P.batt); sp.cosOuter = std::cos(glm::radians(50.f)); sp.range = 16; sp.shadows = false; if (!std::getenv("TLR_NOSPILL")) F.lights.push_back(sp); }
     W.lights(F);

@@ -44,8 +44,8 @@ struct MB {
     // rings: a hemisphere at a, the body, a hemisphere at b
     std::vector<std::pair<float, float>> R;   // (along, radius scale) with the normal's z part
     for (int i = 0; i <= rings; i++) { const float t = (float)i / rings; R.push_back({t, 0}); }
-    auto ring = [&](glm::vec3 c, float r, float nz) { for (int i = 0; i <= seg; i++) { const float an = 2 * PI * i / seg; const glm::vec3 rd = x * std::cos(an) + y * std::sin(an); const float nr = std::sqrt(std::max(0.f, 1 - nz * nz));
-        m.v.push_back({c + rd * r * nr, glm::normalize(rd * nr + z * nz), {i / (float)seg, 0}}); } };
+    auto ring = [&](glm::vec3 c, float r, float nz) { const float vv = glm::dot(c - a, z) * 12.f; for (int i = 0; i <= seg; i++) { const float an = 2 * PI * i / seg; const glm::vec3 rd = x * std::cos(an) + y * std::sin(an); const float nr = std::sqrt(std::max(0.f, 1 - nz * nz));
+        m.v.push_back({c + rd * r * nr, glm::normalize(rd * nr + z * nz), {i / (float)seg * (r * 2 * PI * 12.f), vv}}); } };
     const int cap = 3; int count = 0;
     for (int i = cap; i >= 1; i--) { const float k = (float)i / cap * 1.5707963f; ring(a - z * r0 * std::sin(k) * .6f, r0, -std::sin(k) * .999f); count++; }
     ring(a, r0, 0); count++; ring(b, r1, 0); count++;
@@ -133,7 +133,7 @@ void Weapons::init() {
   part(pistol_, poly, .3f, .5f, 2, [](MB& b) { b.extrudeX({{-.021f, -.133f}, {.029f, -.133f}, {.031f, -.141f}, {-.023f, -.141f}}, -.0142f, .0142f, .0015f); b.box({0, -.09f, .003f}, {.021f, .07f, .034f}, -.26f); });   // magazine
   part(pistol_, steel, .8f, .35f, 0, [](MB& b) { b.box({-.0128f, -.008f, -.06f}, {.002f, .006f, .012f}); b.box({-.0128f, -.006f, -.03f}, {.002f, .004f, .016f}); });   // slide stop, takedown
   // the hands on it: the right round the grip, the left wrapped over it (thumbs forward), the sleeves going back out of view
-  part(hands_, glove, 0, .78f, 0, [](MB& b) {
+  part(hands_, glove, 0, .78f, 0, [](MB& b) {   // (gloves: leather-like rubber; sleeves: the uniform's fabric)
       auto frontZ = [](float y) { return -.046f + (-.036f - y) / .092f * .024f; };
       // the right hand: palm round the back strap, three fingers round the front under the guard, the index finger straight along the frame
       b.tube({.004f, -.05f, .03f}, {.006f, -.122f, .046f}, .021f, .023f, 14); b.tube({.017f, -.055f, .008f}, {.019f, -.12f, .026f}, .017f, .018f, 12);
@@ -145,8 +145,8 @@ void Weapons::init() {
         b.tube({-.026f, y, zf + .018f}, {-.014f, y, zf - .006f}, r, r); b.tube({-.014f, y, zf - .006f}, {.02f, y + .001f, zf - .008f}, r, r * .95f); }
       b.tube({-.026f, -.06f, .004f}, {-.027f, -.118f, .018f}, .02f, .021f, 14); b.tube({-.017f, -.03f, -.035f}, {-.0165f, -.025f, -.098f}, .0092f, .0082f);
       b.tube({-.008f, -.02f, -.006f}, {-.011f, -.018f, -.062f}, .0092f, .0082f);                                                    // the right thumb over the left
-      b.tube({.008f, -.105f, .045f}, {.04f, -.16f, .14f}, .025f, .029f, 14); b.tube({-.028f, -.1f, .03f}, {-.078f, -.16f, .13f}, .025f, .029f, 14); });   // wrists
-  part(hands_, sleeve, 0, .9f, 0, [](MB& b) { b.tube({.04f, -.16f, .14f}, {.1f, -.27f, .44f}, .041f, .045f, 16); b.tube({-.078f, -.16f, .13f}, {-.18f, -.28f, .42f}, .041f, .045f, 16);
+      b.tube({.007f, -.105f, .043f}, {.014f, -.118f, .065f}, .024f, .025f, 14); b.tube({-.028f, -.1f, .028f}, {-.036f, -.112f, .05f}, .024f, .025f, 14); });   // the glove cuffs
+  part(hands_, sleeve, 0, .9f, 0, [](MB& b) { b.tube({.014f, -.118f, .065f}, {.04f, -.16f, .14f}, .03f, .036f, 14); b.tube({-.036f, -.112f, .05f}, {-.078f, -.16f, .13f}, .03f, .036f, 14); b.tube({.04f, -.16f, .14f}, {.1f, -.27f, .44f}, .041f, .045f, 16); b.tube({-.078f, -.16f, .13f}, {-.18f, -.28f, .42f}, .041f, .045f, 16);
       b.tube({.038f, -.157f, .133f}, {.042f, -.163f, .15f}, .046f, .046f, 16); b.tube({-.076f, -.157f, .123f}, {-.08f, -.163f, .14f}, .046f, .046f, 16); });   // the cuffs
   // ---- the shotgun (pump action, 12 gauge)
   part(shotgun_, black, .7f, .38f, 0, [](MB& b) {   // the receiver (its side outline, the loading port under it), barrel and its rib, the magazine tube
@@ -164,14 +164,15 @@ void Weapons::init() {
       b.tube({.004f, -.06f, .135f}, {.006f, -.125f, .16f}, .022f, .024f, 14); b.tube({.018f, -.06f, .12f}, {.02f, -.12f, .14f}, .017f, .018f, 12);
       for (int i = 0; i < 3; i++) { const float y = -.07f - i * .019f, zf = .085f + (-.07f - y) * .35f; b.tube({.019f, y, zf + .018f}, {.016f, y, zf - .004f}, .0088f, .0088f); b.tube({.016f, y, zf - .004f}, {-.016f, y - .002f, zf - .006f}, .0088f, .0084f); }
       b.tube({.019f, -.03f, .06f}, {.0185f, -.024f, .01f}, .0085f, .0078f); b.tube({-.016f, -.03f, .11f}, {-.018f, -.012f, .07f}, .0092f, .0085f);
-      b.tube({.01f, -.12f, .17f}, {.045f, -.16f, .24f}, .026f, .029f, 14); });
-  part(shotgun_, sleeve, 0, .9f, 0, [](MB& b) { b.tube({.045f, -.16f, .24f}, {.11f, -.26f, .5f}, .041f, .045f, 16); b.tube({.043f, -.157f, .233f}, {.047f, -.163f, .25f}, .046f, .046f, 16); });
+      b.tube({.008f, -.122f, .168f}, {.016f, -.132f, .185f}, .025f, .026f, 14); });
+  part(shotgun_, sleeve, 0, .9f, 0, [](MB& b) { b.tube({.016f, -.132f, .185f}, {.045f, -.16f, .24f}, .031f, .037f, 14); b.tube({.045f, -.16f, .24f}, {.11f, -.26f, .5f}, .041f, .045f, 16); b.tube({.043f, -.157f, .233f}, {.047f, -.163f, .25f}, .046f, .046f, 16); });
   part(shotgun_, glove, 0, .78f, 1, [](MB& b) {   // the left hand under the pump, fingers curled up its right side, thumb on the left
       b.tube({-.012f, -.05f, -.27f}, {.012f, -.05f, -.33f}, .022f, .022f, 14);
       for (int i = 0; i < 4; i++) { const float z = -.27f - i * .018f; b.tube({.014f, -.05f, z}, {.03f, -.03f, z}, .0085f, .0085f); b.tube({.03f, -.03f, z}, {.03f, -.005f, z - .002f}, .0085f, .008f); }
       b.tube({-.026f, -.04f, -.27f}, {-.03f, -.012f, -.33f}, .0095f, .0088f);
-      b.tube({-.006f, -.065f, -.26f}, {-.06f, -.14f, -.16f}, .026f, .029f, 14); });
-  part(shotgun_, sleeve, 0, .9f, 1, [](MB& b) { b.tube({-.06f, -.14f, -.16f}, {-.2f, -.28f, .15f}, .041f, .045f, 16); b.tube({-.058f, -.137f, -.165f}, {-.062f, -.143f, -.15f}, .046f, .046f, 16); });
+      b.tube({-.006f, -.068f, -.255f}, {-.016f, -.083f, -.235f}, .025f, .026f, 14); });
+  part(shotgun_, sleeve, 0, .9f, 1, [](MB& b) { b.tube({-.016f, -.083f, -.235f}, {-.06f, -.14f, -.16f}, .031f, .037f, 14); b.tube({-.06f, -.14f, -.16f}, {-.2f, -.28f, .15f}, .041f, .045f, 16); b.tube({-.058f, -.137f, -.165f}, {-.062f, -.143f, -.15f}, .046f, .046f, 16); });
+  for (std::vector<Part>* v : {&pistol_, &shotgun_, &hands_}) for (Part& p : *v) { if (p.color == glove) p.mat = M_RUBBER; else if (p.color == sleeve) p.mat = M_FABRIC; }
   holeTex_ = makeTex(0); bloodTex_ = makeTex(1); poolTex_ = makeTex(2); flashTex_ = makeTex(3);
   reset(); }
 
@@ -191,7 +192,7 @@ void Weapons::fire(const glm::mat4& C, Mall& mall, Enemies& en, Sound& snd) {
       for (int i = 0; i < 14; i++) sparks_.push_back({p, d * rnd(.5f, 2.5f) + glm::vec3(rnd(-1.4f, 1.4f), rnd(-.3f, 1.6f), rnd(-1.4f, 1.4f)), 0, rnd(.35f, .8f), 2});
       float tb; glm::vec3 nb; if (mall.rayHit(p, d, 3.f, tb, &nb)) addDecal(p + d * tb + nb * .004f, nb, 1, rnd(.35f, .7f));   // the wall behind gets the blood
       snd.play("flesh", .8f, &p); }
-    else if (hw) { const glm::vec3 p = eye + d * tw; addDecal(p + n * .003f, n, 0, sg ? rnd(.03f, .05f) : rnd(.045f, .06f));
+    else if (hw) { const glm::vec3 p = eye + d * tw; addDecal(p + n * .003f, n, 0, sg ? rnd(.045f, .065f) : rnd(.065f, .085f));
       const glm::vec3 refl = glm::reflect(d, n);
       for (int i = 0; i < (sg ? 4 : 9); i++) sparks_.push_back({p + n * .01f, (refl * rnd(1.5f, 5) + glm::vec3(rnd(-1.5f, 1.5f), rnd(-.5f, 2), rnd(-1.5f, 1.5f))), 0, rnd(.12f, .35f), 0});
       for (int i = 0; i < (sg ? 2 : 6); i++) sparks_.push_back({p + n * .02f, n * rnd(.3f, .9f) + glm::vec3(rnd(-.3f, .3f), rnd(0, .4f), rnd(-.3f, .3f)), 0, rnd(.7f, 1.4f), 1});
@@ -235,7 +236,7 @@ void Weapons::tick(float dt, const WeaponInput& in, const glm::mat4& C, Mall& ma
   // where the gun sits: at the hip low and to the right, at the sights in the middle; the springs (recoil, sway, steps)
   const bool sg = cur == 2;
   const glm::vec3 hip = sg ? glm::vec3(.085f, -.15f, -.5f) : glm::vec3(.065f, -.135f, -.47f), ads = sg ? glm::vec3(0, -.05f, -.42f) : glm::vec3(0, -.055f, -.46f);
-  glm::vec3 tp = glm::mix(hip, ads, aimK), tr = glm::mix(glm::vec3(.02f, .05f, -.03f), glm::vec3(.004f, 0, 0), aimK);   // at the sights the barrel tips up a hair: it meets the middle of the picture ~12 m out
+  glm::vec3 tp = glm::mix(hip, ads, aimK), tr = glm::mix(sg ? glm::vec3(.0f, .02f, -.02f) : glm::vec3(.02f, .05f, -.03f), glm::vec3(.004f, 0, 0), aimK);   // at the sights the barrel tips up a hair: it meets the middle of the picture ~12 m out
   tp += glm::vec3(.03f, -.09f, .06f) * lowered_; tr += glm::vec3(-.55f, .55f, .25f) * lowered_;
   tp += glm::vec3(-.01f, .03f, .14f) * tuck_; tr += glm::vec3(.7f, -.35f, .1f) * tuck_;
   tp += glm::vec3(0, -.22f, .05f) * switchK; tr += glm::vec3(-.9f, 0, 0) * switchK;
@@ -283,7 +284,9 @@ void Weapons::draw(pge::Frame& f, bool hands) const {
   float magOff = 0; if (cur == 1 && reloadT > 0) { const float p = 1 - reloadT / reloadLen; magOff = p < .2f ? p / .2f * -.25f : p < .35f ? -.25f : p < .55f ? -.25f + (p - .35f) / .2f * .25f : 0; }
   auto put = [&](const Part& p) { pge::DrawItem d; d.mesh = &p.mesh; glm::mat4 M = gunW_;
     if (p.move == 1) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, cur == 1 ? sl : pump)); else if (p.move == 2) M = M * glm::translate(glm::mat4(1), glm::vec3(0, magOff, magOff * -.28f)); else if (p.move == 4 && triggerT > 0) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, .004f));
-    d.model = M; d.color = p.color; d.metal = p.metal; d.rough = p.rough; d.emissive = p.emissive; d.castShadow = false; f.draws.push_back(d); };
+    d.model = M; d.color = p.color; d.metal = p.metal; d.rough = p.rough; d.emissive = p.emissive; d.castShadow = false;
+    if (p.mat >= 0) { const Mat& mt = mat(p.mat); if (mt.ok()) { d.tex[0] = mt.base; d.tex[1] = d.tex[2] = d.tex[4] = mt.orm; d.tex[3] = mt.normal; d.tiling = glm::vec2(1.f / std::max(.05f, mt.meters * 4.f)); d.color = p.mat == M_FABRIC ? glm::vec3(.35f, .4f, .6f) : glm::vec3(.09f); d.rough = 1; d.metal = 1; } }
+    f.draws.push_back(d); };
   for (const Part& p : G) put(p); if (cur == 1) for (const Part& p : hands_) put(p);
   if (flashT > 0) {   // the muzzle flash: a star of fire at the muzzle, turned at random each shot
     const glm::vec3 mz = cur == 1 ? glm::vec3(0, .004f, -.205f) : glm::vec3(0, .012f, -.735f); const float k = flashT / .055f;

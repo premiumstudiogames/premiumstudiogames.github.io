@@ -26,13 +26,15 @@ bool rayCapsule(const glm::vec3& o, const glm::vec3& d, const glm::vec3& p, floa
 bool Enemies::init(const std::string& file) {
   model_ = pge::model(file); if (!model_ || !model_->ok()) return false;
   aIdle = model_->anim("Idle"); aWalk = model_->anim("Walk"); aRun = model_->anim("Run");
-  for (int i = 0; i < (int)model_->nodes.size(); i++) if (model_->nodes[i].name == "Head") head_ = i;
+  for (int i = 0; i < (int)model_->nodes.size(); i++) { const std::string& n = model_->nodes[i].name; if (n == "Head") head_ = i;
+    // not quite human: the forearms a little too long, the head a little too small, the neck stretched
+    if (n == "LowerArm_L" || n == "LowerArm_R") stretch_.push_back({i, glm::vec3(.92f, 1.22f, .92f)}); if (n == "Head") stretch_.push_back({i, glm::vec3(.88f)}); if (n == "Neck") stretch_.push_back({i, glm::vec3(.95f, 1.35f, .95f)}); }
   return true; }
 
 void Enemies::spawn(const Mall& m) {
   e_.clear(); spots_ = m.enemySpots;
   for (const glm::vec3& s : spots_) { E e; e.p = s; e.home = s; e.yaw = rr(0, 2 * PI); e.groan = rr(3, 12);
-    if (model_ && aIdle >= 0) { e.anim.setSpace({{aIdle, 0.f}, {aWalk, 1.5f}, {aRun, 5.f}}, 0, 0); e.anim.phase = rr(0, 1); e.anim.playing = true; }
+    if (model_ && aIdle >= 0) { e.anim.setSpace({{aIdle, 0.f}, {aWalk, 1.5f}, {aRun, 5.f}}, 0, 0); e.anim.phase = rr(0, 1); e.anim.playing = true; e.anim.scaled = stretch_; }
     e_.push_back(e); } }
 
 int Enemies::alive() const { if (std::getenv("TLR_DBGHIT")) for (auto& e : e_) std::fprintf(stderr, "enemy %.2f %.2f %.2f hp %.0f dead %d aggro %d\n", e.p.x, e.p.y, e.p.z, e.hp, (int)e.dead, (int)e.aggro); int n = 0; for (auto& e : e_) if (!e.dead) n++; return n; }
@@ -45,7 +47,7 @@ void Enemies::tick(float dt, const glm::vec3& pl, const glm::vec3& eye, const gl
       if (e.deadT > 0.7f && e.deadT - dt <= 0.7f) { w.addDecal(e.p + glm::vec3(0, .012f, 0), glm::vec3(0, 1, 0), 2, 1.3f); snd.play("fall", .8f, &e.p); }
       // the dead get up again later, somewhere you aren't
       if (e.deadT > 38 && !spots_.empty()) { const glm::vec3 s = spots_[(size_t)rr(0, (float)spots_.size() - .01f)]; const glm::vec3 to = s - eye;
-        if (glm::length(to) > 22 && (glm::dot(glm::normalize(to), fwd) < .3f || std::fabs(s.y - pl.y) > 3)) { e = E(); e.p = s; e.home = s; e.yaw = rr(0, 2 * PI); if (aIdle >= 0) { e.anim.setSpace({{aIdle, 0.f}, {aWalk, 1.5f}, {aRun, 5.f}}, 0, 0); e.anim.playing = true; } } }
+        if (glm::length(to) > 22 && (glm::dot(glm::normalize(to), fwd) < .3f || std::fabs(s.y - pl.y) > 3)) { e = E(); e.p = s; e.home = s; e.yaw = rr(0, 2 * PI); if (aIdle >= 0) { e.anim.setSpace({{aIdle, 0.f}, {aWalk, 1.5f}, {aRun, 5.f}}, 0, 0); e.anim.playing = true; e.anim.scaled = stretch_; } } }
       continue; }
     const glm::vec3 to = pl - e.p; const float dist = glm::length(glm::vec2(to.x, to.z)); const bool sameFloor = std::fabs(to.y) < 2.6f;
     const glm::vec3 toE = e.p + glm::vec3(0, 1.4f, 0) - eye; const float dE = glm::length(toE); const bool seen = dE < 40 && glm::dot(toE / dE, fwd) > .72f;
@@ -55,15 +57,23 @@ void Enemies::tick(float dt, const glm::vec3& pl, const glm::vec3& eye, const gl
     if (e.aggro && (!sameFloor || dist > 34)) { e.cd += dt; if (e.cd > 6) { e.aggro = false; e.cd = 0; } } else if (e.aggro) e.cd = std::max(0.f, e.cd - dt);
     e.flinch = std::max(0.f, e.flinch - dt); e.lunge = std::max(0.f, e.lunge - dt);
     float speed = 0; glm::vec3 goal = e.home;
-    if (e.aggro && sameFloor) { goal = pl; speed = red > .3f ? 4.7f : 2.3f; if (dist < 1.25f) speed = 0; }
+    if (e.aggro && sameFloor) { goal = pl; speed = red > .3f ? 4.2f : 2.3f; if (dist < 1.25f) speed = 0; }
     else if (!e.aggro && sameFloor && dist < 26 && !(seen && clear)) { goal = pl; speed = .75f; }   // creeping closer while you look away
     else if (glm::distance(glm::vec2(e.p.x, e.p.z), glm::vec2(e.home.x, e.home.z)) > 1.5f) speed = .9f;
     if (e.flinch > 0) speed = 0;
     // moving: straight for it, sliding along the walls
     glm::vec3 dir = goal - e.p; dir.y = 0; const float dl = glm::length(dir);
-    if (dl > .05f) { dir /= dl; const float wantYaw = std::atan2(dir.x, dir.z); float dy = std::remainder(wantYaw - e.yaw, 2 * PI); e.yaw += glm::clamp(dy, -dt * 5, dt * 5); }
+    if (dl > .05f) { dir /= dl; float wantYaw = std::atan2(dir.x, dir.z); if (e.side != 0) wantYaw += e.side * 1.2f;   // stuck on a wall or a counter: go round it for a moment
+      float dy = std::remainder(wantYaw - e.yaw, 2 * PI); e.yaw += glm::clamp(dy, -dt * 5, dt * 5); }
     e.speed += (speed - e.speed) * std::min(1.f, dt * 5);
-    if (e.speed > .02f && dl > .3f) { glm::vec3 np = e.p + glm::vec3(std::sin(e.yaw), 0, std::cos(e.yaw)) * e.speed * dt; m.collide(np, .32f, 1.8f, false); float gh; if (m.ground(np.x, e.p.y, np.z, gh, .6f) && std::fabs(gh - e.p.y) < .7f) { np.y = gh; e.p = np; } }
+    if (e.speed > .02f && dl > .3f) { const glm::vec3 want = e.p + glm::vec3(std::sin(e.yaw), 0, std::cos(e.yaw)) * e.speed * dt; glm::vec3 np = want; m.collide(np, .32f, 1.8f, false); float gh; const glm::vec3 before = e.p;
+      if (m.ground(np.x, e.p.y, np.z, gh, .6f) && std::fabs(gh - e.p.y) < .7f) { np.y = gh; e.p = np; }
+      const float moved = glm::length(glm::vec2(e.p.x - before.x, e.p.z - before.z)), meant = e.speed * dt;
+      if (e.side == 0) { e.stuck = moved < meant * .35f ? e.stuck + dt : std::max(0.f, e.stuck - dt); if (e.stuck > .45f) { e.side = rr(0, 1) < .5f ? -1.f : 1.f; e.stuck = 1.2f; } }
+      else { e.stuck -= dt; if (e.stuck <= 0) { e.side = 0; e.stuck = 0; } } }
+    // lit by the torch while hunting: it glitches like a bad tape (a twitch, sometimes a jump)
+    e.glitch -= dt; if (e.lit > .2f && e.aggro && e.glitch <= 0) { e.glitch = rr(.05f, .35f); e.gOff = rr(0, 1) < .15f ? glm::vec3(rr(-.25f, .25f), 0, rr(-.25f, .25f)) : glm::vec3(rr(-.04f, .04f), rr(-.02f, .02f), rr(-.04f, .04f)); }
+    if (e.lit <= .2f) e.gOff *= std::pow(.01f, dt);
     // steps, groans
     if (e.speed > .5f) { e.step += e.speed * dt; if (e.step > (e.speed > 3 ? 1.2f : .8f)) { e.step = 0; snd.play(rr(0, 1) < .5f ? "estep0" : "estep1", std::min(.8f, .25f + e.speed * .12f), &e.p, rr(.85f, 1.05f)); } }
     e.groan -= dt; if (e.groan <= 0) { e.groan = e.aggro ? rr(2.5f, 5) : rr(7, 16); if (dist < 22) snd.play("groan", e.aggro ? .7f : .45f, &e.p, rr(.75f, 1.05f)); }
@@ -91,7 +101,7 @@ bool Enemies::rayHit(const glm::vec3& o, const glm::vec3& d, float maxT, float& 
 void Enemies::draw(pge::Frame& f) const {
   if (!model_ || !model_->ok()) return; f.keep.push_back(model_);
   for (const E& e : e_) { if (glm::distance(e.p, f.eye) > 45 || std::fabs(e.p.y - f.eye.y) > 10) continue;
-    glm::mat4 W = glm::translate(glm::mat4(1), e.p);
+    glm::mat4 W = glm::translate(glm::mat4(1), e.p + (e.dead ? glm::vec3(0) : e.gOff));
     if (e.dead) { const float k = e.fall * e.fall * (3 - 2 * e.fall); W = W * glm::rotate(glm::mat4(1), k * 1.5f, e.fallAxis); }
     if (e.lunge > 0) W = glm::translate(W, glm::vec3(std::sin(e.yaw), 0, std::cos(e.yaw)) * (e.lunge * .8f));
     W = W * glm::rotate(glm::mat4(1), e.yaw, {0, 1, 0}) * glm::scale(glm::mat4(1), glm::vec3(.93f, 1.06f, .93f));
@@ -99,7 +109,7 @@ void Enemies::draw(pge::Frame& f) const {
     auto pose = std::make_shared<std::vector<glm::mat4>>(); pge::ModelPose mp; pge::poseModel(*model_, &e.anim, mp); *pose = mp.joints; f.bones.push_back(pose);
     for (const pge::ModelPrim& pr : model_->prims) { if (pr.node < 0) continue; pge::DrawItem d; d.mesh = &pr.gpu;
       if (pr.skin >= 0 && !model_->skins[pr.skin].joints.empty()) { d.model = W; d.bones = pose->data() + mp.skinAt[pr.skin]; d.boneCount = (int)model_->skins[pr.skin].joints.size(); } else d.model = W * mp.world[pr.node];
-      d.color = glm::vec3(.008f, .0075f, .008f); d.rough = .32f; d.metal = 0; d.linear = true; f.draws.push_back(d); }   // black and a little wet, like tar
+      d.color = glm::vec3(0); d.emissive = glm::vec3(.0012f, .001f, .0012f); d.unlit = true; d.linear = true; f.draws.push_back(d); }   // a shadow: it takes the light and gives nothing back, a hole in the shape of a person
     // the eyes: two pale points
     if (!e.dead && head_ >= 0) { const glm::vec3 hp(mp.world[head_][3]);
       for (float s : {-1.f, 1.f}) { pge::DrawItem d; d.mesh = &pge::primitive("Sphere"); d.model = glm::scale(glm::translate(W, hp + glm::vec3(s * .036f, .055f, .1f)), glm::vec3(.024f, .016f, .014f));

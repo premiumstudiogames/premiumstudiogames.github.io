@@ -193,7 +193,7 @@ void Mall::floorsAndRoof() {
 
 // ---------------------------------------------------------------- the shops: 15 a side a floor (5 · corridor · 5 · corridor · 5), walk-in
 void Mall::stores() {
-  Rng sr(33);
+  Rng sr(33); openShops_.clear();
   for (int f = 0; f < FL; f++) for (int s : {-1, 1}) {
     const float base = f * FH, fh = f == FL - 1 ? 1.3f : FH - 5.9f;
     box(L_fascia, {s * (WX + .15f), base + 5 + fh / 2, 0}, {.3f, fh, 2 * ZM});
@@ -211,6 +211,7 @@ void Mall::stores() {
       quad(signLk, {s * (WX - .02f), base + 5.62f, z}, 7.8f, 1.0f, ry);
       if (dark) { quad(L_shutter, {s * (WX + .05f), base + 2.5f, z}, 9.6f, 5, ry, 0, false); box(L_alu, {s * (WX + .05f), base + 5.05f, z}, {.25f, .25f, 9.8f});
         col(s > 0 ? WX - .1f : -WX - .2f, s > 0 ? WX + .2f : -WX + .1f, base - .5f, base + 5.2f, z - 5, z + 5); box(L_wallDark, {s * (WX + SD) / 2, base + 5, z}, {SD - WX, .06f, 9.6f}); continue; }
+      openShops_.push_back({(float)f, (float)s, z});
       const bool lit = sr() < .45f; const int ledI = t < 12 ? t : t % 12;
       box(L_wall, {s * (SD - .05f), base + 2.5f, z}, {.1f, 5, 9.6f});
       box(L_shop, {s * (WX + SD) / 2, base + .005f, z}, {SD - WX, .01f, 9.6f}); surf({s > 0 ? WX : -SD, s > 0 ? SD : -WX, z - 5, z + 5, base, base});
@@ -393,8 +394,11 @@ void Mall::place() {
   pickups.push_back({5, {-37.8f, .78f, -26.6f}, false, 0}); pickups.push_back({4, {-37.8f, .78f, -28.6f}, false, 0});
   const float S4[7][3] = {{1, 15, -45}, {2, -15, 25}, {3, 15, 75}, {4, -15, 65}, {0, 15, 45}, {2, 15, -15}, {3, -15, -5}};
   for (auto& a : S4) pickups.push_back({4, {a[1], a[0] * FH, a[2]}, false, 0});
-  // inside a shop: in the middle of its floor (never on a wall between two shops)
-  for (Pickup& p : pickups) { const float ax = std::fabs(p.pos.x); if (ax > VX + .5f && ax < WX - .5f) { float bz = p.pos.z, bd = 1e9f; for (int i = 0; i < 15; i++) { const float d = std::fabs(shopZ(i) - p.pos.z); if (d < bd) { bd = d; bz = shopZ(i); } } p.pos.z = bz + (p.idx % 2 ? 1.5f : -1.5f) * (p.type == 0 ? 0 : 1); p.pos.x = (p.pos.x > 0 ? 1 : -1) * 15.f; } }
+  // things in the walkways' shop rows go inside the nearest shop you can walk into (just past its glass front, clear of its shelves)
+  std::vector<int> used(openShops_.size(), 0);
+  for (Pickup& p : pickups) { const float ax = std::fabs(p.pos.x); if (ax <= VX + .5f || ax >= SD - .5f || openShops_.empty()) continue; const int f = floorAt(p.pos.y + .2f), sd = p.pos.x > 0 ? 1 : -1;
+    int best = -1; float bd = 1e9f; for (int k = 0; k < (int)openShops_.size(); k++) { const glm::vec3& o = openShops_[k]; const float d = std::fabs(o.z - p.pos.z) + ((int)o.x != f ? 1000.f : 0) + ((int)o.y != sd ? 30.f : 0) + used[k] * 6.f; if (d < bd) { bd = d; best = k; } }
+    if (best >= 0) { const glm::vec3& o = openShops_[best]; const int n = used[best]++; p.pos.x = o.y * (21.4f + (n % 2) * .7f); p.pos.z = o.z + 3.f - (n / 2) * .7f; p.pos.y = o.x * FH; } }
   Rng r(4321); for (int f = 0; f < FL; f++) for (int i = 0; i < 3; i++) { const int s = r() < .5f ? -1 : 1; enemySpots.push_back({s * (12 + r() * 6), f * FH, -70 + r() * 140}); }
 }
 
@@ -438,6 +442,9 @@ void Mall::draw(pge::Frame& f, const glm::vec3& eye, const glm::vec3& fwd) const
     auto put = [&](const glm::vec3& at, const glm::vec3& sz, int lk, float ry) { const Look& L = looks_[lk]; pge::DrawItem d; d.mesh = &pge::primitive("Cube");
       d.model = glm::scale(glm::rotate(glm::translate(glm::mat4(1), at), ry, {0, 1, 0}), sz); d.color = L.color; d.rough = L.rough; d.metal = L.metal; d.emissive = L.emissive * L.emK; f.draws.push_back(d); };
     const float ry = p.idx * 1.3f + p.pos.x;
+    { const float ph = std::fmod(t_ * .55f + p.pos.x * .37f + p.pos.z * .21f, 1.f); const float d = glm::distance(c, eye);   // a glint now and then, so things can be found in the dark
+      if (ph < .12f && d < 14) { const float k = std::sin(ph / .12f * 3.14159f); for (int i = 0; i < 2; i++) { pge::DrawItem g; g.mesh = &pge::primitive("Cube"); const glm::vec3 at = c + glm::vec3(0, p.type == 5 ? .08f : .12f, 0);
+          g.model = glm::scale(glm::translate(glm::mat4(1), at), i ? glm::vec3(.006f, .07f * k, .006f) : glm::vec3(.07f * k, .006f, .006f)); g.color = glm::vec3(0); g.emissive = glm::vec3(3.5f, 3.3f, 2.8f) * k; g.unlit = true; g.additive = true; g.castShadow = false; f.draws.push_back(g); } } }
     if (p.type == 0) { put(c + glm::vec3(0, .045f, 0), {.19f, .025f, .105f}, L_tape, ry); put(c + glm::vec3(0, .059f, 0), {.12f, .002f, .05f}, L_tapeLabel, ry); }
     else if (p.type == 1) { pge::DrawItem d; d.mesh = &pge::primitive("Cylinder"); d.model = glm::scale(glm::rotate(glm::translate(glm::mat4(1), c + glm::vec3(0, .025f, 0)), 1.5707963f, {0, 0, 1}), {.05f, .025f, .05f}); d.color = looks_[L_batt].color; d.metal = .6f; d.rough = .3f; f.draws.push_back(d); }
     else if (p.type == 2) { put(c + glm::vec3(0, .04f, 0), {.16f, .08f, .1f}, L_ammo, ry); put(c + glm::vec3(0, .081f, 0), {.161f, .01f, .101f}, L_ammoLabel, ry); }
