@@ -378,6 +378,28 @@ void Mall::details() {
   for (int f = 0; f < FL; f++) { const int s = (f % 2) ? 1 : -1; const float z = -40 + f * 17;
     Look l; l.color = glm::vec3(.85f, .7f, .05f); l.rough = .4f; const int lk = look(l); const glm::vec3 p(s * 14.2f, f * FH, z);
     box(lk, p + glm::vec3(0, .32f, .12f), {.32f, .64f, .02f}); box(lk, p + glm::vec3(0, .32f, -.12f), {.32f, .64f, .02f}); col(p.x - .25f, p.x + .25f, p.y - .5f, p.y + .7f, p.z - .2f, p.z + .2f); }
+  // seven years of nobody: shopping carts left where they stood, boxes, a knocked-over bin, water from the roof standing in puddles
+  auto offDoor = [](float z) { for (int i = 0; i < 15; i++) if (std::fabs(z - shopZ(i)) < 2.2f) return false; return true; };   // never in front of a shop's opening
+  auto clearOfStairs = [](float z) { return std::fabs(z + 8) > 7 && std::fabs(z + 56) > 7 && std::fabs(std::fabs(z) - 27.5f) > 3; };
+  { Look l; l.color = glm::vec3(.5f); l.metal = .9f; l.rough = .35f; const int wire = look(l); Look l2; l2.color = glm::vec3(.6f, .08f, .06f); l2.rough = .5f; const int red = look(l2);
+    for (int i = 0; i < 16; i++) { const int f = i % FL; const int s = r() < .5f ? -1 : 1; const float z = -76 + r() * 152; if (!clearOfStairs(z)) continue; const float x = s * (13 + r() * 5), ry = r() * 6.28f; const glm::vec3 p(x, f * FH, z);
+      const glm::vec3 fw(std::sin(ry), 0, std::cos(ry)), rt(std::cos(ry), 0, -std::sin(ry));
+      for (float sd : {-1.f, 1.f}) box(wire, p + rt * (sd * .27f) + glm::vec3(0, .72f, 0), {.02f, .42f, .85f}, ry);
+      box(wire, p + fw * .42f + glm::vec3(0, .72f, 0), {.56f, .42f, .02f}, ry); box(wire, p - fw * .42f + glm::vec3(0, .72f, 0), {.56f, .42f, .02f}, ry); box(wire, p + glm::vec3(0, .52f, 0), {.56f, .02f, .85f}, ry);
+      box(red, p - fw * .5f + glm::vec3(0, .98f, 0), {.56f, .04f, .04f}, ry); for (float a : {-1.f, 1.f}) for (float b2 : {-1.f, 1.f}) cyl(L_rubber, p + rt * (a * .23f) + fw * (b2 * .35f) + glm::vec3(0, .06f, 0), .06f, .04f, 8);
+      for (float a : {-1.f, 1.f}) for (float b2 : {-1.f, 1.f}) box(wire, p + rt * (a * .23f) + fw * (b2 * .35f) + glm::vec3(0, .3f, 0), {.02f, .45f, .02f}, ry);
+      col(x - .5f, x + .5f, p.y - .5f, p.y + 1, z - .5f, z + .5f); } }
+  { Look l; l.color = glm::vec3(.42f, .3f, .18f); l.rough = .9f; const int card = look(l);
+    for (int i = 0; i < 26; i++) { const int f = (int)(r() * FL); const int s = r() < .5f ? -1 : 1; const float z = -78 + r() * 156; if (!clearOfStairs(z) || !offDoor(z)) continue; const float x = s * (18.2f + r() * 1.4f); const float h = .3f + r() * .3f;
+      box(card, {x, f * FH + h / 2, z}, {.5f + r() * .2f, h, .4f + r() * .2f}, r() * .5f); if (r() < .4f) box(card, {x + .05f, f * FH + h + .18f, z + .05f}, {.4f, .36f, .35f}, r() * .8f);
+      col(x - .4f, x + .4f, f * FH - .5f, f * FH + h + .1f, z - .35f, z + .35f); } }
+  { Look l; l.color = glm::vec3(.06f, .07f, .06f); l.rough = .6f; l.metal = .3f; const int bin = look(l);
+    for (int i = 0; i < 10; i++) { const int f = i % FL; const int s = i % 2 ? 1 : -1; const float z = -70 + i * 14.3f; if (!clearOfStairs(z) || !offDoor(z)) continue; const glm::vec3 p(s * 19.2f, f * FH, z);
+      if (i % 3 == 0) { box(bin, p + glm::vec3(-s * .45f, .25f, 0), {.9f, .5f, .5f}, 0, 1.5707963f); for (int k = 0; k < 6; k++) quad(L_white, p + glm::vec3(-s * (1 + r() * 1.5f), .004f, r() - .5f), .18f, .22f, r() * 6.28f, -1.5707963f); }
+      else { cyl(bin, p + glm::vec3(0, .45f, 0), .25f, .9f, 14); col(p.x - .3f, p.x + .3f, p.y - .5f, p.y + 1, z - .3f, z + .3f); } } }
+  { Look l; l.color = glm::vec3(.01f); l.rough = .03f; l.opacity = .55f; l.blend = true; l.cast = false; const int water = look(l);
+    for (int i = 0; i < 22; i++) { const int f = (int)(r() * FL); const int s = r() < .5f ? -1 : 1; const float x = s * (11 + r() * 8), z = -80 + r() * 160; const float w = .8f + r() * 2.2f;
+      quad(water, {x, f * FH + .006f, z}, w, w * (.4f + r() * .5f), r() * 6.28f, -1.5707963f); quad(water, {x + .3f, f * FH + .007f, z + .2f}, w * .6f, w * .35f, r() * 6.28f, -1.5707963f); } }
 }
 
 void Mall::place() {
