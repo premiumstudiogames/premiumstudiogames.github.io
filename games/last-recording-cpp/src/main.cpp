@@ -256,10 +256,10 @@ int main(int argc, char** argv) {
       const float stride = hs > 3.2f ? 1.15f : P.crouch ? .6f : .78f;
       if (P.grounded && hs > .25f) C.phase += hs * dt / stride; const int step = (int)std::floor(C.phase);
       if (step != C.lastStep) { C.lastStep = step; C.side = -C.side; const float k = std::min(1.f, hs / 4.6f);
-        C.offV.y -= .1f + k * .22f; C.angV.z += C.side * (.05f + k * .1f); C.angV.x += .03f + k * .09f; C.angV.y += C.side * (.01f + k * .03f);
-        snd.step(hs, std::fabs(P.pos.x) > VX + .3f && std::fabs(P.pos.x) < WX && !devLevel); }
+        C.offV.y -= .22f + k * .5f; C.angV.z += C.side * (.05f + k * .1f); C.angV.x += .03f + k * .09f; C.angV.y += C.side * (.01f + k * .03f);
+        snd.step(hs, (std::fabs(P.pos.x) > WX - .1f && !devLevel) || (devLevel && mall.regionAt(mall.floorAt(P.pos.y + .2f), P.pos.x, P.pos.z) && mall.regionAt(mall.floorAt(P.pos.y + .2f), P.pos.x, P.pos.z)->kind != 2)); }
       const float sway = std::sin(C.phase * PI) * std::min(1.f, hs / 2.f);   // the body's weight going from foot to foot
-      glm::vec3 offT(sway * .012f, 0, 0), angT(0, 0, 0);
+      const float kk = std::min(1.f, hs / 4.6f); glm::vec3 offT(sway * (.012f + kk * .01f), (std::cos(C.phase * 2 * PI) - 1) * .5f * (.008f + kk * .018f) * std::min(1.f, hs / 1.2f), 0), angT(0, 0, 0);   // the chest rises and falls once a step, lowest as the heel lands
       // leaning into a strafe, the turn's inertia, breathing (faster and deeper when out of breath), the hands' tiny tremor
       const float strafe = glm::dot(glm::vec3(P.vel.x, 0, P.vel.z), rt); angT.z += -strafe * .011f;
       const float yawRate = std::remainder(P.yaw - C.yawPrev, 2 * PI) / std::max(dt, 1e-4f); C.yawPrev = P.yaw; angT.z += glm::clamp(yawRate * .006f, -.04f, .04f);
@@ -319,6 +319,16 @@ int main(int argc, char** argv) {
       pge::LightItem fl; fl.type = 2; fl.pos = eye + fwd * ahead + r * .03f - glm::vec3(0, .04f, 0); fl.dir = P.lightDir; fl.color = glm::vec3(1, .95f, .87f); fl.intensity = 10 * k * (.55f + .45f * P.batt); fl.range = 32;
       fl.cosOuter = std::cos(glm::radians(18.f)); fl.radius = .04f; if (const char* v = std::getenv("TLR_FLTYPE")) fl.type = std::atoi(v); if (const char* v = std::getenv("TLR_FLRANGE")) fl.range = (float)std::atof(v); if (const char* v = std::getenv("TLR_FLINT")) fl.intensity = (float)std::atof(v); if (const char* v = std::getenv("TLR_FLUP")) fl.pos.y += (float)std::atof(v); fl.shadows = !std::getenv("TLR_NOFLSH"); if (!std::getenv("TLR_NOBEAM")) F.lights.push_back(fl);
       pge::LightItem sp = fl; sp.intensity = 2.4f * k * (.55f + .45f * P.batt); sp.cosOuter = std::cos(glm::radians(50.f)); sp.range = 16; sp.shadows = false; if (!std::getenv("TLR_NOSPILL")) F.lights.push_back(sp); }
+    // dust hanging in the air, seen only where the torch's beam passes through it (one instanced draw)
+    static std::vector<glm::vec3> motes; static std::shared_ptr<std::vector<glm::mat4>> moteM = std::make_shared<std::vector<glm::mat4>>();
+    if (motes.empty()) { std::srand(7); for (int i = 0; i < 1400; i++) motes.push_back(glm::vec3(std::rand() % 1000 / 1000.f * 7 - 3.5f, std::rand() % 1000 / 1000.f * 7 - 3.5f, std::rand() % 1000 / 1000.f * 7 - 3.5f)); }
+    if (flashOn && set.quality > 0) { moteM->clear(); const float cb = std::cos(glm::radians(17.f));
+      for (size_t i = 0; i < motes.size(); i++) { glm::vec3& m = motes[i]; m += glm::vec3(std::sin(t * .21f + i) * .04f, std::sin(t * .13f + i * 1.7f) * .025f - .006f, std::cos(t * .17f + i * .7f) * .04f) * dt;
+        glm::vec3 w = m - eye - P.lightDir * 3.f; for (int a = 0; a < 3; a++) { if (w[a] > 3.5f) m[a] -= 7; if (w[a] < -3.5f) m[a] += 7; } w = m - eye; const float d = glm::length(w);
+        if (d < .9f || d > 6.5f || glm::dot(w / d, P.lightDir) < cb) continue; const float sz = .008f + (i % 5) * .0025f;
+        moteM->push_back(glm::scale(glm::translate(glm::mat4(1), m), glm::vec3(sz))); }
+      if (!moteM->empty()) { pge::DrawItem dm; dm.mesh = &pge::primitive("Sphere"); dm.inst = moteM.get(); dm.instMin = eye - glm::vec3(7); dm.instMax = eye + glm::vec3(7); dm.color = glm::vec3(0); dm.emissive = glm::vec3(.3f, .29f, .27f) * (.5f + .5f * P.batt);
+        dm.unlit = true; dm.additive = true; dm.castShadow = false; F.bones.push_back(moteM); F.draws.push_back(dm); } }
     W.lights(F);
     // a faint fill just round the body (the torch's light coming back off the room): the gun and the hands read as shapes, the room doesn't change
     if (inGame && state != ST_DEAD) { pge::LightItem fill; fill.type = 1; fill.pos = eye + glm::vec3(0, .12f, 0) - fwd * .05f; fill.color = glm::vec3(1, .96f, .9f); fill.intensity = flashOn ? .7f : .15f; fill.range = 1.f; F.lights.push_back(fill); }
