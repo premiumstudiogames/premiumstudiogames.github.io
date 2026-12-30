@@ -1,7 +1,7 @@
 name: التسجيل الأخير (C++) on Premium Engine
 
 # Builds THE LAST RECORDING (C++) with the engine for Linux and Windows, checks that it starts and draws the mall (software
-# OpenGL), and on main publishes the Windows build to Premium Games (store entry last-recording, games/last-recording-cpp/dist).
+# OpenGL), and on main publishes the Windows build to Premium Games (store entry last-recording-cpp, games/last-recording-cpp/dist).
 on:
   push:
     paths: ['games/last-recording-cpp/**', 'native/src/renderer.cpp', 'native/src/project.h', '.github/workflows/last-recording-cpp.yml']
