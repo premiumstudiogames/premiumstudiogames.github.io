@@ -1,7 +1,7 @@
 name: التسجيل الأخير (C++) on Premium Engine
 
 # Builds THE LAST RECORDING (C++) with the engine for Linux and Windows, checks that it starts and draws the mall (software
-# OpenGL), and on main publishes the Windows build to Premium Games (store entry last-recording-pe, games/last-recording-cpp/dist).
+# OpenGL), and on main publishes the Windows build to Premium Games (store entry last-recording, games/last-recording-cpp/dist).
 on:
   push:
     paths: ['games/last-recording-cpp/**', 'native/src/renderer.cpp', 'native/src/project.h', '.github/workflows/last-recording-cpp.yml']
@@ -55,7 +55,7 @@ jobs:
           gh release download v2.0.0 -R electron/rcedit -p rcedit-x64.exe -D . --clobber
           ./rcedit-x64.exe "$D/LastRecording.exe" --set-icon docs/icons/last-recording.ico --set-version-string ProductName "THE LAST RECORDING" --set-version-string FileDescription "THE LAST RECORDING" \
             --set-version-string CompanyName "Premium Studio" --set-file-version "$(echo "$VER" | awk -F. '{printf "%d.%d.%d.0",$1,$2,$3}')" --set-product-version "$VER"
-          (cd out && 7z a -tzip ../dist/LASTREC-PE-Windows.zip "THE LAST RECORDING" > /dev/null) && echo "$VER" > dist/ver.txt && ls -la dist "$D"
+          (cd out && 7z a -tzip ../dist/LASTREC-Windows.zip "THE LAST RECORDING" > /dev/null) && echo "$VER" > dist/ver.txt && ls -la dist "$D"
       - name: "Plays on software OpenGL (draws the mall)"
         shell: bash
         run: |
@@ -68,7 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
-        with: { name: LastRecording-PE-Windows, path: dist }
+        with: { name: LastRecording-Windows, path: dist }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: lastrec-windows-shot, path: win-shot.bmp }
@@ -80,11 +80,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: LastRecording-PE-Windows, path: dist }
+        with: { name: LastRecording-Windows, path: dist }
       - name: Publish to games/last-recording-cpp/dist (Premium Games installs and updates it from there)
         shell: bash
         run: |
-          VER=$(cat dist/ver.txt); Z=dist/LASTREC-PE-Windows.zip; SHA=$(sha256sum "$Z" | cut -d' ' -f1); SIZE=$(stat -c %s "$Z"); cp "$Z" /tmp/LASTREC-PE-Windows.zip
+          VER=$(cat dist/ver.txt); Z=dist/LASTREC-Windows.zip; SHA=$(sha256sum "$Z" | cut -d' ' -f1); SIZE=$(stat -c %s "$Z"); cp "$Z" /tmp/LASTREC-Windows.zip
           git config user.name "Premium Games bot"; git config user.email "actions@users.noreply.github.com"
           for i in 1 2 3 4 5; do
             git fetch -q origin main && git reset -q --hard origin/main
@@ -92,16 +92,16 @@ jobs:
               const fs = require("fs"); const [base, sha] = process.argv.slice(1); let old = {}; try { old = JSON.parse(fs.readFileSync("games/last-recording-cpp/dist/version.json", "utf8")); } catch (e) {}
               let v = base; const m = String(old.version || "").match(/^(.*?)(?:-(\d+))?$/); if (m && m[1] === base) v = old.sha256 === sha ? old.version : base + "-" + ((+m[2] || 0) + 1);
               process.stdout.write(v);' "$VER" "$SHA")
-            mkdir -p games/last-recording-cpp/dist; cp /tmp/LASTREC-PE-Windows.zip games/last-recording-cpp/dist/
+            mkdir -p games/last-recording-cpp/dist; cp /tmp/LASTREC-Windows.zip games/last-recording-cpp/dist/
             node -e '
               const fs = require("fs"); const [v, sha, size] = process.argv.slice(1);
-              const cur = { name: "التسجيل الأخير PE", version: v, file: "LASTREC-PE-Windows.zip", zipRoot: "THE LAST RECORDING/", exe: "LastRecording.exe", sha256: sha, size: +size };
+              const cur = { name: "التسجيل الأخير", version: v, file: "LASTREC-Windows.zip", zipRoot: "THE LAST RECORDING/", exe: "LastRecording.exe", sha256: sha, size: +size };
               fs.writeFileSync("games/last-recording-cpp/dist/version.json", JSON.stringify(cur, null, 2) + "\n");
               let L = { versions: [] }; try { L = JSON.parse(fs.readFileSync("games/last-recording-cpp/dist/versions.json", "utf8")); } catch (e) {}
               L.versions = [Object.assign({}, cur, { date: new Date().toISOString().slice(0, 10) })].concat((L.versions || []).filter(x => x.version !== v)).slice(0, 1);
               fs.writeFileSync("games/last-recording-cpp/dist/versions.json", JSON.stringify(L, null, 1) + "\n");' "$V" "$SHA" "$SIZE"
             git add games/last-recording-cpp/dist
             git diff --cached --quiet && break
-            git commit -q -m "THE LAST RECORDING PE $V: Windows build [skip ci]" && git push -q origin HEAD:main && break
+            git commit -q -m "THE LAST RECORDING $V: Windows build [skip ci]" && git push -q origin HEAD:main && break
             sleep 5
           done
