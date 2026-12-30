@@ -481,6 +481,7 @@ void Mall::draw(pge::Frame& f, const glm::vec3& eye, const glm::vec3& fwd) const
     { const float ph = std::fmod(t_ * .55f + p.pos.x * .37f + p.pos.z * .21f, 1.f); const float d = glm::distance(c, eye);   // a glint now and then, so things can be found in the dark
       if (ph < .12f && d < 14) { const float k = std::sin(ph / .12f * 3.14159f); for (int i = 0; i < 2; i++) { pge::DrawItem g; g.mesh = &pge::primitive("Cube"); const glm::vec3 at = c + glm::vec3(0, p.type == 5 ? .08f : .12f, 0);
           g.model = glm::scale(glm::translate(glm::mat4(1), at), i ? glm::vec3(.006f, .07f * k, .006f) : glm::vec3(.07f * k, .006f, .006f)); g.color = glm::vec3(0); g.emissive = glm::vec3(3.5f, 3.3f, 2.8f) * k; g.unlit = true; g.additive = true; g.castShadow = false; f.draws.push_back(g); } } }
+    if (itemsOutside) continue;
     if (p.type == 0) { put(c + glm::vec3(0, .045f, 0), {.19f, .025f, .105f}, L_tape, ry); put(c + glm::vec3(0, .059f, 0), {.12f, .002f, .05f}, L_tapeLabel, ry); }
     else if (p.type == 1) { pge::DrawItem d; d.mesh = &pge::primitive("Cylinder"); d.model = glm::scale(glm::rotate(glm::translate(glm::mat4(1), c + glm::vec3(0, .025f, 0)), 1.5707963f, {0, 0, 1}), {.05f, .025f, .05f}); d.color = looks_[L_batt].color; d.metal = .6f; d.rough = .3f; f.draws.push_back(d); }
     else if (p.type == 2) { put(c + glm::vec3(0, .04f, 0), {.16f, .08f, .1f}, L_ammo, ry); put(c + glm::vec3(0, .081f, 0), {.161f, .01f, .101f}, L_ammoLabel, ry); }

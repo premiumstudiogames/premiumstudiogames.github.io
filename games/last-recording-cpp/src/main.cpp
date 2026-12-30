@@ -372,9 +372,15 @@ int main(int argc, char** argv) {
     if (inGame && P.ir && state != ST_DEAD) { pge::LightItem irl; irl.type = 2; irl.pos = eye; irl.dir = fwd; irl.cosOuter = std::cos(glm::radians(70.f)); irl.color = glm::vec3(1); irl.intensity = .9f; irl.range = 16; F.lights.push_back(irl); }   // the infrared lamp: wide, even
     W.lights(F);
     // a faint fill just round the body (the torch's light coming back off the room): the gun and the hands read as shapes, the room doesn't change
-    if (inGame && state != ST_DEAD) { pge::LightItem fill; fill.type = 1; fill.pos = eye + glm::vec3(0, .12f, 0) - fwd * .05f; fill.color = glm::vec3(1, .96f, .9f); fill.intensity = flashOn ? .7f : .15f; fill.range = 1.f; F.lights.push_back(fill); }
+    if (inGame && state != ST_DEAD) { pge::LightItem fill; fill.type = 1; fill.pos = eye + glm::vec3(0, .12f, 0) - fwd * .05f; fill.color = glm::vec3(1, .96f, .9f); fill.intensity = flashOn ? 1.1f : .2f; fill.range = 1.f; F.lights.push_back(fill); }
     if (!std::getenv("TLR_NOLAMPS")) mall.lights(F, eye, 8 - (int)F.lights.size() + 1);
-    mall.draw(F, eye, fwd); if (inGame) { EN.draw(F); W.draw(F, state != ST_DEAD && state != ST_TAPE); }
+    mall.itemsOutside = true; mall.draw(F, eye, fwd); if (inGame) { EN.draw(F); W.draw(F, state != ST_DEAD && state != ST_TAPE); }
+    for (const Pickup& p : mall.pickups) { if (p.taken || glm::distance(p.pos, eye) > 40) continue;   // the things lying about: their real models
+      static const int KIND[6] = {7, 6, 3, 5, 4, 2}; const int k = p.type >= 0 && p.type < 6 ? KIND[p.type] : 0; if (!k) continue; const float ry = p.type == 5 ? .2f : p.idx * 1.3f + p.pos.x;
+      glm::mat4 O(1); float up = W.itemHalf(k).y;
+      if (k == 7) { O = glm::rotate(glm::mat4(1), -1.5707963f, {1, 0, 0}); up = W.itemHalf(k).z; }          // the tape lies flat
+      else if (k == 2) { O = glm::rotate(glm::mat4(1), 1.5707963f, {0, 0, 1}); up = W.itemHalf(k).x; }      // the shotgun on its side
+      W.drawItem(F, k, glm::translate(glm::mat4(1), p.pos + glm::vec3(0, up + .003f, 0)) * glm::rotate(glm::mat4(1), ry, {0, 1, 0}) * O); }
     pge::Camera cam; cam.pos = eye; cam.view = view; const float fovNow = set.fov * .78f * glm::mix(1.f, .84f, W.aimK); static const float zNear = std::getenv("TLR_NEAR") ? (float)std::atof(std::getenv("TLR_NEAR")) : .03f; cam.proj = glm::perspective(glm::radians(fovNow), aspect, zNear, 400.f);
     static State lastState = ST_BOOT; cam.cut = lastState != state && (state == ST_PLAY && (lastState == ST_MENU || lastState == ST_INTRO || lastState == ST_DEV)); lastState = state;
     const bool black = (state == ST_BOOT && stT < 4.2f) || state == ST_INTRO || ((state == ST_END || state == ST_DEMOEND) && stT > 1.5f) || state == ST_DEV || (state == ST_DEAD && stT > 2.5f);
@@ -481,52 +487,76 @@ int main(int argc, char** argv) {
             if (button({x0, y + 6 * K}, {x1, y + 52 * K}, "رجوع", false) || escPress) { setOpen = 0; snd.uiMove(); } }
           else settingsPanel(); } }
       // ---- the inventory: a grid of what you carry (Resident Evil's case), what each is, use / equip
-      if (state == ST_INV) { dl->AddRectFilled({0, 0}, S, rgba(4, 5, 7, 225));
-        struct It { std::string name, desc; int kind, count; bool use; };   // kind: 1 pistol 2 shotgun 3 9mm 4 shells 5 med 6 battery 7 tapes 8 flashlight
+      if (state == ST_INV) { dl->AddRectFilled({0, 0}, S, rgba(4, 5, 7, 236));
+        struct It { std::string name, desc; int kind, count; bool use; int stat[3]; };   // kind: 1 pistol 2 shotgun 3 9mm 4 shells 5 med 6 battery 7 tapes 8 torch · stat: power, reach, speed (0-10)
         std::vector<It> items;
-        items.push_back({"مسدس 9mm", "مسدسي القديم من أيام الخدمة. مخزن 15 طلقة. ثابت، دقيق، وصوته يملأ المول.", 1, W.mag[1], W.cur != 1});
-        if (W.have[2]) items.push_back({"شوزن 12", "من درج غرفة الحارس. ست طلقات، تلقيم واحدة واحدة. من قريب ما يرحم.", 2, W.mag[2], W.cur != 2});
-        items.push_back({"ذخيرة 9mm", "طلقات احتياط للمسدس. R للتلقيم.", 3, W.reserve[1], false});
-        if (W.have[2] || W.reserve[2]) items.push_back({"خرطوش 12", "خرطوش أحمر للشوزن.", 4, W.reserve[2], false});
-        items.push_back({"إسعافات أولية", "ضماد ومطهّر. يرجّع نص صحتك تقريباً. (H)", 5, P.med, P.med > 0 && P.hp < 100});
-        items.push_back({"بطارية", "بطارية للكشّاف. تتبدّل لحالها لما تخلص.", 6, P.batteries, P.batteries > 0 && P.batt < .95f});
-        items.push_back({"الكشّاف", "كشّاف على كاميرا الجسم. F للتشغيل.", 8, (int)std::round(P.batt * 100), false});
-        items.push_back({"أشرطة المراقبة", "", 7, P.tapes, false}); { std::string d; for (int i = 0; i < 5; i++) if (P.tapeHave[i]) d += std::string(TAPES[i].title) + "\n"; items.back().desc = d.empty() ? "ما لقيت شي بعد." : d; }
-        const int cols = 4, rows = 2; invSel = std::clamp(invSel, 0, (int)items.size() - 1);
+        items.push_back({"مسدس 9mm", "مسدسي من أيام الخدمة. مخزن 15 طلقة. ثابت ودقيق، وصوته يملأ المول.", 1, W.mag[1], W.cur != 1, {4, 7, 8}});
+        if (W.have[2]) items.push_back({"شوزن 12", "من درج غرفة الحارس. ست طلقات تنحط وحدة وحدة. من قريب ما يرحم، ومن بعيد يتفرّق.", 2, W.mag[2], W.cur != 2, {10, 3, 3}});
+        items.push_back({"ذخيرة 9mm", "طلقات احتياط للمسدس. R للتلقيم.", 3, W.reserve[1], false, {}});
+        if (W.have[2] || W.reserve[2]) items.push_back({"خرطوش 12", "خرطوش أحمر للشوزن.", 4, W.reserve[2], false, {}});
+        if (P.med > 0) items.push_back({"إسعافات أولية", "ضماد ومطهّر. يرجّع نص صحتك تقريباً. (H)", 5, P.med, P.hp < 100, {}});
+        if (P.batteries > 0) items.push_back({"بطارية", "بطارية للكشّاف. تتبدّل لحالها لما تخلص.", 6, P.batteries, P.batt < .95f, {}});
+        items.push_back({"الكشّاف", "كشّاف على كاميرا الجسم. F للتشغيل.", 8, (int)std::round(P.batt * 100), false, {}});
+        if (P.tapes > 0) { items.push_back({"أشرطة المراقبة", "", 7, P.tapes, false, {}}); std::string d; for (int i = 0; i < 5; i++) if (P.tapeHave[i]) d += std::string(TAPES[i].title) + "\n"; items.back().desc = d; }
+        const int cols = 4, rows = 3; invSel = std::clamp(invSel, 0, (int)items.size() - 1);
         if (rightPress) invSel = std::max(0, invSel - 1); if (leftPress) invSel = std::min((int)items.size() - 1, invSel + 1); if (downPress) invSel = std::min((int)items.size() - 1, invSel + cols); if (upPress) invSel = std::max(0, invSel - cols);
-        const float cs = 128 * K, gap = 12 * K, gw = cols * cs + (cols - 1) * gap, gx1 = S.x / 2 + gw / 2 + 120 * K, gy0 = S.y * .2f;
-        text(dl, fontTitle(), 48 * K, {gx1, gy0 - 84 * K}, rgba(235, 235, 235), "الحقيبة", 1);
+        // pictures of the things: each one turning in the light, rendered (the case's slots once a visit, the chosen one every frame, turned with the mouse)
+        static pge::RenderTarget slotRT[9], bigRT; static int slotDone[9] = {}; static int invVisit = 0; static State invLast = ST_BOOT; if (invLast != ST_INV) invVisit++; invLast = state;
+        auto shoot = [&](pge::RenderTarget& rt, int kind, int w, int h, float yaw, float pitch, glm::vec3 bg, bool big) {
+          R.resizeTarget(rt, w, h); pge::Frame Fi; Fi.time = t; pge::WorldSettings& ws = Fi.world; ws.sky = bg; ws.skyLight = glm::vec3(.55f, .58f, .64f); ws.groundLight = glm::vec3(.12f, .11f, .1f); ws.ambient = .5f; ws.exposure = 2.2f;
+          ws.ssr = false; ws.ssgi = 0; ws.volFog = 0; ws.fog = false; Fi.fog = false; auto& q = ws.post; q.vignette = big ? .25f : 0; q.grain = 0; q.chromatic = 0; q.lensDistortion = 0; q.autoExposure = 0; q.exposureComp = 0; q.motionBlur = 0; q.tonemapper = 1; q.bloom = .08f; q.sharpen = .25f; q.saturation = 1; q.contrast = 1.05f;
+          const float sz = std::max(.05f, W.itemSize(kind)); glm::mat4 O(1); if (kind == 1 || kind == 2) O = glm::rotate(glm::mat4(1), -1.5707963f, {0, 1, 0});   // guns side on
+          W.drawItem(Fi, kind, glm::rotate(glm::mat4(1), pitch, {1, 0, 0}) * glm::rotate(glm::mat4(1), yaw, {0, 1, 0}) * O);
+          pge::LightItem k; k.type = 0; k.dir = glm::normalize(glm::vec3(-.5f, -.7f, -.6f)); k.color = glm::vec3(1, .98f, .96f); k.intensity = 3.f; Fi.lights.push_back(k);
+          pge::LightItem r; r.type = 1; r.pos = glm::vec3(sz * .9f, sz * .6f, -sz * .9f); r.color = glm::vec3(.6f, .75f, 1); r.intensity = 3.f * sz; r.range = sz * 4; Fi.lights.push_back(r);
+          pge::LightItem l; l.type = 1; l.pos = glm::vec3(-sz, -sz * .2f, sz); l.color = glm::vec3(1, .85f, .7f); l.intensity = 1.5f * sz; l.range = sz * 4; Fi.lights.push_back(l);
+          pge::Camera c; const glm::vec3 hh = W.itemHalf(kind); const float vf = glm::radians(36.f) / 2, hf = std::atan(std::tan(vf) * w / h), rh = (kind == 1 || kind == 2) ? std::max(hh.x, hh.z) : std::sqrt(hh.x * hh.x + hh.z * hh.z);   // guns sway side on; the rest turn round   // fit it as it turns: its turning width across, its height up
+          const float dist = std::max(rh / std::tan(hf) + ((kind == 1 || kind == 2) ? std::min(hh.x, hh.z) * 2 : rh), (std::max(hh.y, rh * std::sin(std::fabs(pitch))) + hh.y * .3f) / std::tan(vf) + rh) * (big ? 1.08f : 1.f); c.pos = glm::vec3(0, 0, dist); c.view = glm::lookAt(c.pos, glm::vec3(0), glm::vec3(0, 1, 0)); c.proj = glm::perspective(glm::radians(36.f), (float)w / h, dist * .05f, dist * 6); c.cut = true;
+          R.render(Fi, c, w, h, &rt); };
+        static float spinYaw = .5f, spinPitch = .15f; static bool dragging = false; static int lastSel = -1;
+        const float cs = 150 * K, gap = 12 * K, gw = cols * cs + (cols - 1) * gap, gx1 = S.x - 90 * K, gy0 = S.y * .17f, gx0 = gx1 - gw;
+        const ImVec2 pa(90 * K, gy0), pb(gx0 - 60 * K, gy0 + (S.y * .4f)); const float pw = pb.x - pa.x, ph = pb.y - pa.y;
+        if (invSel != lastSel) { lastSel = invSel; spinYaw = 0; spinPitch = .15f; }
+        if (hover(pa, pb) && ImGui::IsMouseDown(0)) dragging = true; if (!ImGui::IsMouseDown(0)) dragging = false;
+        if (dragging) { spinYaw += io.MouseDelta.x * .01f; spinPitch = std::clamp(spinPitch + io.MouseDelta.y * .01f, -1.2f, 1.2f); } else if (items[invSel].kind <= 2) spinYaw += (std::sin(t * .5f) * .45f - spinYaw) * std::min(1.f, dt * 1.5f); else spinYaw += dt * .45f;   // turning by itself (guns: swaying side on), or with the mouse
+        const It& cur = items[invSel];
+        shoot(bigRT, cur.kind, std::max(64, (int)pw), std::max(64, (int)ph), spinYaw, spinPitch, glm::vec3(.006f, .007f, .009f), true);
+        for (int i = 0; i < (int)items.size() && i < cols * rows; i++) { const int k = items[i].kind; if (slotDone[k] != invVisit) { slotDone[k] = invVisit; shoot(slotRT[k], k, (int)cs, (int)cs, .55f, .22f, glm::vec3(.009f, .01f, .012f), false); } }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh);
+        text(dl, fontTitle(), 52 * K, {gx1, gy0 - 96 * K}, rgba(235, 235, 235), "الحقيبة", 1);
+        // the chosen thing, big, turning
+        dl->AddImage((ImTextureID)(intptr_t)bigRT.color, pa, pb, {0, 1}, {1, 0}); dl->AddRect(pa, pb, rgba(60, 64, 72), 0, 0, 1.5f * K);
+        text(dl, fontBody(), 15 * K, {pb.x - 12 * K, pb.y - 30 * K}, rgba(140, 140, 140), "اسحب بالماوس عشان تقلّبه", 1, false);
         // health: the heart line (green, amber, red) like the old games
-        { const ImVec2 a(gx1 - gw - 330 * K, gy0), b(a.x + 280 * K, a.y + 120 * K); dl->AddRectFilled(a, b, rgba(10, 14, 12, 255)); dl->AddRect(a, b, rgba(80, 90, 85, 255));
+        { const ImVec2 a(pa.x, gy0 - 100 * K), b(a.x + 260 * K, a.y + 74 * K); dl->AddRectFilled(a, b, rgba(10, 14, 12, 255)); dl->AddRect(a, b, rgba(80, 90, 85, 255));
           const ImU32 c = P.hp > 66 ? rgba(90, 230, 120) : P.hp > 33 ? rgba(240, 190, 60) : rgba(240, 60, 50); ImVec2 prev(a.x, (a.y + b.y) / 2);
-          for (int i = 1; i <= 70; i++) { const float x = a.x + (b.x - a.x) * i / 70, ph0 = i / 70.f * 3 - t * (P.hp > 33 ? 1.f : 1.8f), ph = ph0 - std::floor(ph0); float y = (a.y + b.y) / 2;
-            if (ph > .45f && ph < .5f) y -= 40 * K; else if (ph > .5f && ph < .55f) y += 24 * K; const ImVec2 q(x, y); dl->AddLine(prev, q, c, 2 * K); prev = q; }
-          text(dl, fontMono(), 30 * K, {a.x + 10 * K, b.y + 8 * K}, c, P.hp > 66 ? "FINE" : P.hp > 33 ? "CAUTION" : "DANGER"); }
-        for (int i = 0; i < (int)items.size() && i < cols * rows; i++) { const int cx = i % cols, cy = i / cols; const ImVec2 a(gx1 - (cx + 1) * cs - cx * gap, gy0 + cy * (cs + gap)), b(a.x + cs, a.y + cs);
-          const bool hv = hover(a, b); if (hv && click) invSel = i; const bool sel = i == invSel;
-          dl->AddRectFilled(a, b, sel ? rgba(40, 44, 52, 255) : rgba(20, 22, 26, 255)); dl->AddRect(a, b, sel ? rgba(220, 40, 45) : rgba(70, 74, 82), 0, 0, sel ? 3 * K : 1.5f * K);
-          const It& it = items[i]; const ImVec2 c((a.x + b.x) / 2, a.y + cs * .42f); const float u = cs * .28f;
-          // the icons, drawn
-          switch (it.kind) {
-            case 1: dl->AddRectFilled({c.x - u, c.y - u * .35f}, {c.x + u, c.y - u * .05f}, rgba(60, 62, 66)); dl->AddQuadFilled({c.x + u * .35f, c.y - u * .05f}, {c.x + u * .9f, c.y - u * .05f}, {c.x + u * .75f, c.y + u * .75f}, {c.x + u * .3f, c.y + u * .7f}, rgba(45, 46, 50)); break;
-            case 2: dl->AddRectFilled({c.x - u * 1.4f, c.y - u * .2f}, {c.x + u * .6f, c.y}, rgba(60, 62, 66)); dl->AddRectFilled({c.x - u * .6f, c.y}, {c.x - u * .1f, c.y + u * .18f}, rgba(90, 70, 50)); dl->AddQuadFilled({c.x + u * .5f, c.y - u * .2f}, {c.x + u * 1.3f, c.y}, {c.x + u * 1.3f, c.y + u * .4f}, {c.x + u * .5f, c.y + u * .2f}, rgba(90, 70, 50)); break;
-            case 3: for (int k = 0; k < 4; k++) { const float x = c.x - u * .6f + k * u * .4f; dl->AddRectFilled({x, c.y - u * .2f}, {x + u * .25f, c.y + u * .6f}, rgba(200, 160, 70)); dl->AddRectFilled({x, c.y - u * .5f}, {x + u * .25f, c.y - u * .2f}, rgba(170, 120, 60)); } break;
-            case 4: for (int k = 0; k < 3; k++) { const float x = c.x - u * .55f + k * u * .4f; dl->AddRectFilled({x, c.y - u * .5f}, {x + u * .3f, c.y + u * .3f}, rgba(170, 30, 25)); dl->AddRectFilled({x, c.y + u * .3f}, {x + u * .3f, c.y + u * .55f}, rgba(200, 160, 70)); } break;
-            case 5: dl->AddRectFilled({c.x - u * .8f, c.y - u * .55f}, {c.x + u * .8f, c.y + u * .55f}, rgba(230, 230, 225), 4 * K); dl->AddRectFilled({c.x - u * .12f, c.y - u * .4f}, {c.x + u * .12f, c.y + u * .4f}, rgba(200, 30, 30)); dl->AddRectFilled({c.x - u * .4f, c.y - u * .12f}, {c.x + u * .4f, c.y + u * .12f}, rgba(200, 30, 30)); break;
-            case 6: dl->AddRectFilled({c.x - u * .3f, c.y - u * .6f}, {c.x + u * .3f, c.y + u * .6f}, rgba(40, 120, 60), 3 * K); dl->AddRectFilled({c.x - u * .12f, c.y - u * .75f}, {c.x + u * .12f, c.y - u * .6f}, rgba(200, 200, 200)); break;
-            case 7: dl->AddRectFilled({c.x - u * .9f, c.y - u * .5f}, {c.x + u * .9f, c.y + u * .5f}, rgba(30, 30, 32), 3 * K); dl->AddCircle({c.x - u * .4f, c.y}, u * .22f, rgba(200, 200, 200), 0, 2 * K); dl->AddCircle({c.x + u * .4f, c.y}, u * .22f, rgba(200, 200, 200), 0, 2 * K); dl->AddRectFilled({c.x - u * .6f, c.y - u * .45f}, {c.x + u * .6f, c.y - u * .3f}, rgba(220, 210, 180)); break;
-            default: dl->AddRectFilled({c.x - u * .9f, c.y - u * .22f}, {c.x + u * .4f, c.y + u * .22f}, rgba(70, 72, 78), 3 * K); dl->AddQuadFilled({c.x + u * .4f, c.y - u * .22f}, {c.x + u * .9f, c.y - u * .45f}, {c.x + u * .9f, c.y + u * .45f}, {c.x + u * .4f, c.y + u * .22f}, rgba(90, 92, 98)); break; }
-          text(dl, fontBody(), 17 * K, {(a.x + b.x) / 2, b.y - 46 * K}, rgba(225, 225, 225), it.name, .5f, false);
-          char cb[32]; std::snprintf(cb, sizeof cb, it.kind == 8 ? "%d%%" : (it.kind <= 2 ? "%d" : "x%d"), it.count); text(dl, fontMono(), 24 * K, {b.x - 8 * K, a.y + 4 * K}, rgba(240, 240, 240), cb, 1, false);
-          if ((it.kind == 1 && W.cur == 1) || (it.kind == 2 && W.cur == 2)) text(dl, fontMono(), 20 * K, {a.x + 8 * K, a.y + 4 * K}, rgba(220, 40, 45), "E", 0, false); }
-        // the chosen thing: what it is, what you can do with it
-        { const It& it = items[invSel]; const float y = gy0 + rows * (cs + gap) + 20 * K; text(dl, fontTitle(), 34 * K, {gx1, y}, rgba(240, 240, 240), it.name, 1); paragraph(dl, fontBody(), 21 * K, {gx1, y + 50 * K}, gw, rgba(200, 200, 200), it.desc);
-          if (it.use) { const std::string l = it.kind <= 2 ? "جهّز" : "استخدم"; const ImVec2 a(gx1 - 200 * K, y + 150 * K), b(gx1, y + 196 * K);
+          for (int i = 1; i <= 70; i++) { const float x = a.x + (b.x - a.x) * i / 70, ph0 = i / 70.f * 3 - t * (P.hp > 33 ? 1.f : 1.8f), phs = ph0 - std::floor(ph0); float y = (a.y + b.y) / 2;
+            if (phs > .45f && phs < .5f) y -= 26 * K; else if (phs > .5f && phs < .55f) y += 16 * K; const ImVec2 q(x, y); dl->AddLine(prev, q, c, 2 * K); prev = q; }
+          text(dl, fontMono(), 26 * K, {b.x + 14 * K, a.y + 22 * K}, c, P.hp > 66 ? "FINE" : P.hp > 33 ? "CAUTION" : "DANGER"); }
+        // the case: its slots (empty ones too: there is room for more)
+        for (int i = 0; i < cols * rows; i++) { const int cx = i % cols, cy = i / cols; const ImVec2 a(gx1 - (cx + 1) * cs - cx * gap, gy0 + cy * (cs + gap)), b(a.x + cs, a.y + cs);
+          if (i >= (int)items.size()) { dl->AddRectFilled(a, b, rgba(12, 13, 16, 255)); dl->AddRect(a, b, rgba(38, 40, 46), 0, 0, 1 * K); continue; }
+          const bool hv = hover(a, b); if (hv && click) invSel = i; const bool sel = i == invSel; const It& it = items[i];
+          dl->AddImage((ImTextureID)(intptr_t)slotRT[it.kind].color, a, b, {0, 1}, {1, 0});
+          dl->AddRectFilledMultiColor({a.x, b.y - 44 * K}, b, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0), rgba(0, 0, 0, 200), rgba(0, 0, 0, 200));
+          dl->AddRect(a, b, sel ? rgba(230, 45, 50) : hv ? rgba(140, 144, 152) : rgba(70, 74, 82), 0, 0, sel ? 3 * K : 1.5f * K);
+          text(dl, fontBody(), 17 * K, {b.x - 8 * K, b.y - 34 * K}, rgba(230, 230, 230), it.name, 1, false);
+          char cb[32]; std::snprintf(cb, sizeof cb, it.kind == 8 ? "%d%%" : (it.kind <= 2 ? "%d" : "x%d"), it.count); text(dl, fontMono(), 24 * K, {a.x + 8 * K, a.y + 4 * K}, it.count > 0 || it.kind == 8 ? rgba(240, 240, 240) : rgba(230, 70, 60), cb, 0, false);
+          if ((it.kind == 1 && W.cur == 1) || (it.kind == 2 && W.cur == 2)) { const ImVec2 e0(b.x - 64 * K, a.y + 6 * K), e1(b.x - 6 * K, a.y + 30 * K); dl->AddRectFilled(e0, e1, rgba(30, 120, 60, 230)); text(dl, fontBody(), 15 * K, {e1.x - 6 * K, e0.y + 2 * K}, rgba(235, 255, 240), "مجهّز", 1, false); } }
+        // what it is, what you can do with it
+        { const It& it = cur; float y = pb.y + 20 * K; text(dl, fontTitle(), 36 * K, {pb.x, y}, rgba(240, 240, 240), it.name, 1); y += 54 * K;
+          if (it.kind <= 2) { char ab[64]; std::snprintf(ab, sizeof ab, "%d / %d   +%d", W.mag[it.kind], Weapons::MAG[it.kind], W.reserve[it.kind]); text(dl, fontMono(), 26 * K, {pa.x, y - 50 * K}, rgba(235, 200, 120), ab, 0);
+            static const char* SN[3] = {"القوة", "المدى", "السرعة"};
+            for (int k = 0; k < 3; k++) { const float yy = y + k * 30 * K; text(dl, fontBody(), 18 * K, {pb.x, yy}, rgba(190, 190, 190), SN[k], 1); const ImVec2 b0(pb.x - 330 * K, yy + 8 * K), b1(pb.x - 90 * K, yy + 18 * K);
+              dl->AddRectFilled(b0, b1, rgba(40, 42, 48)); dl->AddRectFilled(b0, {b0.x + (b1.x - b0.x) * it.stat[k] / 10.f, b1.y}, rgba(220, 45, 50)); }
+            y += 100 * K; }
+          y = gy0 + rows * (cs + gap) + 10 * K; paragraph(dl, fontBody(), 20 * K, {gx1, y}, gw, rgba(200, 200, 200), it.desc); y += (it.kind == 7 ? 34.f * P.tapes : 66.f) * K + 14 * K;
+          if (it.use) { const std::string l = it.kind <= 2 ? "جهّز" : "استخدم"; const ImVec2 a(gx1 - 220 * K, y), b(gx1, y + 46 * K);
             if (button(a, b, l + "  [Enter]", true) || enterPress || ePress) { snd.uiMove();
               if (it.kind == 1 || it.kind == 2) { WeaponInput wi; wi.select = it.kind; W.tick(0, wi, camWorld, mall, EN, snd); state = ST_PLAY; lockMouse(true); }
               else if (it.kind == 5) { P.med--; P.healT = 2.4f; snd.play("bandage", .7f); state = ST_PLAY; lockMouse(true); }
               else if (it.kind == 6) { P.batteries--; P.batt = 1; snd.play("magin", .4f); } } } }
-        text(dl, fontBody(), 18 * K, {S.x / 2, S.y - 50 * K}, rgba(170, 170, 170), "الأسهم: اختر · Enter: استخدم / جهّز · Tab: رجوع", .5f); }
+        text(dl, fontBody(), 18 * K, {S.x / 2, S.y - 50 * K}, rgba(170, 170, 170), "الأسهم: اختر · Enter: استخدم / جهّز · اسحب الصورة: قلّب الشي · Tab: رجوع", .5f, false); }
       // ---- the map: the floor's places from above; the ones you have been to are drawn and named; you, the doors, the escalators
       if (state == ST_MAP) { dl->AddRectFilled({0, 0}, S, rgba(6, 8, 10, 238));
         static const char* FN[5] = {"الأرضي", "الأول", "الثاني", "الثالث", "الرابع"};

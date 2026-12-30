@@ -1,3 +1,4 @@
+#include <map>
 #include "weapons.h"
 #include "enemies.h"
 #include "mall.h"
@@ -110,28 +111,39 @@ unsigned makeTex(int kind) {   // 0 bullet hole · 1 blood splash · 2 blood poo
 constexpr int Weapons::MAG[3];
 
 void Weapons::init() {
-  auto part = [](std::vector<Part>& to, glm::vec3 col, float metal, float rough, int move, const std::function<void(MB&)>& fn, glm::vec3 em = glm::vec3(0)) { MB b; fn(b); Part p; p.mesh = pge::upload(b.m, false, false); p.color = col; p.metal = metal; p.rough = rough; p.move = move; p.emissive = em; to.push_back(std::move(p)); };
-  const glm::vec3 black(.035f, .035f, .038f), poly(.05f, .05f, .052f), steel(.16f, .16f, .17f), glove(.03f, .03f, .032f), sleeve(.05f, .06f, .09f), skin(.5f, .36f, .3f);
-  // ---- the pistol (a 9 mm duty pistol): bore along −z, origin at the slide's back on the bore
-  part(pistol_, black, .75f, .32f, 1, [](MB& b) { b.extrudeZ({{-.0125f, -.0085f}, {.0125f, -.0085f}, {.0125f, .0145f}, {.0092f, .0212f}, {-.0092f, .0212f}, {-.0125f, .0145f}}, -.19f, 0.f);   // the slide, its top edges cut
-      for (int i = 0; i < 6; i++) for (float s : {-1.f, 1.f}) b.box({s * .0128f, .006f, -.012f - i * .0045f}, {.0012f, .022f, .002f}); });                 // rear serrations
-  part(pistol_, glm::vec3(.01f), .2f, .8f, 1, [](MB& b) { b.box({.0127f, .012f, -.065f}, {.0012f, .011f, .035f}); });                                    // ejection port
-  part(pistol_, steel, .9f, .25f, 0, [](MB& b) { b.cyl({0, .004f, -.192f}, .0068f, .01f, 18); });                                                         // the barrel's muzzle
-  part(pistol_, glm::vec3(.002f), 0, 1, 0, [](MB& b) { b.cyl({0, .004f, -.1975f}, .0046f, .002f, 14); });                                                 // its hole
-  part(pistol_, black, .7f, .4f, 1, [](MB& b) { b.box({0, .0275f, -.181f}, {.0035f, .006f, .006f}); b.box({-.0052f, .0285f, -.009f}, {.0045f, .008f, .007f}); b.box({.0052f, .0285f, -.009f}, {.0045f, .008f, .007f}); b.box({0, .0255f, -.009f}, {.015f, .004f, .007f}); });
+  std::map<const void*, std::pair<glm::vec3, glm::vec3>> bnd;   // each thing's box (not the hands), to put it in the middle of a picture
+  const glm::vec3 glove(.03f, .03f, .032f), sleeve(.05f, .06f, .09f);
+  auto part = [&](std::vector<Part>& to, glm::vec3 col, float metal, float rough, int move, const std::function<void(MB&)>& fn, glm::vec3 em = glm::vec3(0)) { MB b; fn(b); Part p;
+    if (col != glove && col != sleeve) { auto it = bnd.find(&to); if (it == bnd.end()) it = bnd.insert({&to, {glm::vec3(1e9f), glm::vec3(-1e9f)}}).first; for (auto& v : b.m.v) { it->second.first = glm::min(it->second.first, v.p); it->second.second = glm::max(it->second.second, v.p); } } p.mesh = pge::upload(b.m, false, false); p.color = col; p.metal = metal; p.rough = rough; p.move = move; p.emissive = em; to.push_back(std::move(p)); };
+  const glm::vec3 black(.035f, .035f, .038f), poly(.058f, .058f, .06f), steel(.16f, .16f, .17f), skin(.5f, .36f, .3f); (void)steel; (void)skin;
+  // ---- the pistol (a 9 mm duty pistol, polymer frame, steel slide): bore along −z, origin at the slide's back on the bore
+  const glm::vec3 slideC(.06f, .06f, .064f), brightSteel(.42f, .4f, .37f), darkSteel(.1f, .1f, .105f);
+  part(pistol_, slideC, .55f, .33f, 1, [](MB& b) { b.extrudeZ({{-.0125f, -.0085f}, {.0125f, -.0085f}, {.0125f, .0145f}, {.0092f, .0212f}, {-.0092f, .0212f}, {-.0125f, .0145f}}, -.19f, 0.f);   // the slide, its top edges cut
+      for (int i = 0; i < 7; i++) for (float s : {-1.f, 1.f}) b.box({s * .0128f, .0065f, -.011f - i * .0042f}, {.0013f, .021f, .0019f});   // rear serrations
+      for (int i = 0; i < 5; i++) for (float s : {-1.f, 1.f}) b.box({s * .0128f, .0075f, -.15f - i * .0042f}, {.0013f, .018f, .0019f});  // front serrations
+      b.box({0, .006f, .0009f}, {.019f, .021f, .0018f});                                                                                    // the back plate
+      b.box({.0127f, .0125f, -.045f}, {.0016f, .004f, .016f}); });                                                                          // extractor
+  part(pistol_, glm::vec3(.006f), .2f, .8f, 1, [](MB& b) { b.box({.0072f, .0168f, -.066f}, {.0118f, .0094f, .036f}); });                   // ejection port
+  part(pistol_, brightSteel, .95f, .22f, 1, [](MB& b) { b.box({.0042f, .0204f, -.064f}, {.0086f, .0022f, .031f}); b.box({.0042f, .0196f, -.0465f}, {.0086f, .003f, .004f}); });   // the barrel's hood in the port
+  part(pistol_, brightSteel, .9f, .25f, 0, [](MB& b) { b.cyl({0, .004f, -.192f}, .0068f, .01f, 20); b.cyl({0, -.0045f, -.1835f}, .0034f, .007f, 14); });   // the barrel's muzzle, the guide rod
+  part(pistol_, glm::vec3(.002f), 0, 1, 0, [](MB& b) { b.cyl({0, .004f, -.1975f}, .0046f, .002f, 16); });                                 // its hole
+  part(pistol_, darkSteel, .8f, .35f, 1, [](MB& b) { b.box({0, .0275f, -.181f}, {.0035f, .006f, .006f}); b.box({-.0052f, .0285f, -.009f}, {.0045f, .008f, .007f}); b.box({.0052f, .0285f, -.009f}, {.0045f, .008f, .007f}); b.box({0, .0255f, -.009f}, {.015f, .004f, .007f}); });
   part(pistol_, glm::vec3(.05f, .2f, .06f), 0, .5f, 1, [](MB& b) { b.cyl({0, .028f, -.1845f}, .0013f, .001f, 8); b.cyl({-.0052f, .029f, -.0127f}, .0013f, .001f, 8); b.cyl({.0052f, .029f, -.0127f}, .0013f, .001f, 8); }, glm::vec3(.25f, 1.6f, .35f));   // tritium dots
-  part(pistol_, poly, .05f, .72f, 0, [](MB& b) {   // the frame and grip as one moulded piece: its side outline (finger grooves, beavertail), bevelled edges
+  part(pistol_, poly, .05f, .7f, 0, [](MB& b) {   // the frame and grip as one moulded piece: its side outline (finger grooves, beavertail), bevelled edges
       std::vector<glm::vec2> P = {{.004f, -.0085f}, {-.178f, -.0085f}, {-.181f, -.013f}, {-.181f, -.03f}, {-.112f, -.032f}, {-.106f, -.028f}, {-.05f, -.028f}};
       const glm::vec2 g0(-.046f, -.036f), g1(-.022f, -.128f); const float gt[] = {0, .18f, .26f, .34f, .46f, .54f, .62f, .74f, .82f, .9f, 1}; const float gi[] = {0, 0, .004f, 0, 0, .004f, 0, 0, .004f, 0, 0};
       for (int i = 0; i < 11; i++) { const glm::vec2 q = glm::mix(g0, g1, gt[i]); P.push_back({q.x + gi[i], q.y}); }
       P.insert(P.end(), {{-.02f, -.134f}, {.028f, -.134f}, {.03f, -.128f}, {.013f, -.04f}, {.015f, -.027f}, {.023f, -.02f}, {.017f, -.011f}});
       b.extrudeX(P, -.0118f, .0118f, .0018f);
-      b.extrudeX({{-.048f, -.03f}, {-.05f, -.061f}, {-.072f, -.066f}, {-.098f, -.062f}, {-.11f, -.045f}, {-.11f, -.031f}, {-.105f, -.031f}, {-.105f, -.044f}, {-.096f, -.057f}, {-.072f, -.061f}, {-.055f, -.057f}, {-.053f, -.03f}}, -.0045f, .0045f, .001f);   // trigger guard
+      b.extrudeX({{-.048f, -.03f}, {-.05f, -.061f}, {-.072f, -.066f}, {-.098f, -.064f}, {-.104f, -.058f}, {-.11f, -.045f}, {-.11f, -.031f}, {-.105f, -.031f}, {-.105f, -.044f}, {-.099f, -.058f}, {-.072f, -.061f}, {-.055f, -.057f}, {-.053f, -.03f}}, -.0045f, .0045f, .001f);   // trigger guard
       for (int i = 0; i < 3; i++) b.box({0, -.0335f, -.13f - i * .014f}, {.021f, .003f, .005f});                                                            // the rail's slots
-      for (int i = 0; i < 6; i++) for (float sd : {-1.f, 1.f}) b.box({sd * .0122f, -.05f - i * .012f, -.01f - i * .0028f}, {.0012f, .007f, .03f}, -.26f); });   // grip texture
-  part(pistol_, black, .6f, .45f, 4, [](MB& b) { b.box({0, -.04f, -.068f}, {.006f, .022f, .007f}, .25f); });                                              // trigger
+      for (int i = 0; i < 7; i++) for (float sd : {-1.f, 1.f}) b.box({sd * .0122f, -.048f - i * .0105f, -.012f - i * .0025f}, {.0012f, .0055f, .03f}, -.26f);   // grip texture
+      for (float sd : {-1.f, 1.f}) b.box({sd * .0121f, -.019f, -.098f}, {.0008f, .006f, .05f}); });                                          // the frame's moulded line
+  part(pistol_, darkSteel, .7f, .4f, 0, [](MB& b) { b.cyl({0, -.021f, -.076f}, .0019f, .0244f, 10, -1, 0); b.cyl({0, -.016f, -.038f}, .0019f, .0244f, 10, -1, 0); b.cyl({0, -.06f, -.02f}, .0017f, .0244f, 10, -1, 0); });   // the frame's pins
+  part(pistol_, black, .6f, .45f, 4, [](MB& b) { b.box({0, -.0395f, -.068f}, {.006f, .021f, .0065f}, .28f); b.box({0, -.04f, -.0712f}, {.0022f, .012f, .0025f}, .28f); });   // trigger, its safety blade
   part(pistol_, poly, .3f, .5f, 2, [](MB& b) { b.extrudeX({{-.021f, -.133f}, {.029f, -.133f}, {.031f, -.141f}, {-.023f, -.141f}}, -.0142f, .0142f, .0015f); b.box({0, -.09f, .003f}, {.021f, .07f, .034f}, -.26f); });   // magazine
-  part(pistol_, steel, .8f, .35f, 0, [](MB& b) { b.box({-.0128f, -.008f, -.06f}, {.002f, .006f, .012f}); b.box({-.0128f, -.006f, -.03f}, {.002f, .004f, .016f}); });   // slide stop, takedown
+  part(pistol_, darkSteel, .8f, .35f, 0, [](MB& b) { b.box({-.0128f, -.008f, -.06f}, {.002f, .006f, .014f}); b.box({-.0128f, -.006f, -.03f}, {.002f, .004f, .016f}); b.box({-.0124f, -.035f, -.044f}, {.0016f, .006f, .007f}); });   // slide stop, takedown, magazine button
+
   // the hands on it: the right round the grip, the left wrapped over it (thumbs forward), the sleeves going back out of view
   part(hands_, glove, 0, .78f, 0, [](MB& b) {   // (gloves: leather-like rubber; sleeves: the uniform's fabric)
       auto frontZ = [](float y) { return -.046f + (-.036f - y) / .092f * .024f; };
@@ -148,18 +160,32 @@ void Weapons::init() {
       b.tube({.007f, -.105f, .043f}, {.014f, -.118f, .065f}, .024f, .025f, 14); b.tube({-.028f, -.1f, .028f}, {-.036f, -.112f, .05f}, .024f, .025f, 14); });   // the glove cuffs
   part(hands_, sleeve, 0, .9f, 0, [](MB& b) { b.tube({.014f, -.118f, .065f}, {.04f, -.16f, .14f}, .03f, .036f, 14); b.tube({-.036f, -.112f, .05f}, {-.078f, -.16f, .13f}, .03f, .036f, 14); b.tube({.04f, -.16f, .14f}, {.1f, -.27f, .44f}, .041f, .045f, 16); b.tube({-.078f, -.16f, .13f}, {-.18f, -.28f, .42f}, .041f, .045f, 16);
       b.tube({.038f, -.157f, .133f}, {.042f, -.163f, .15f}, .046f, .046f, 16); b.tube({-.076f, -.157f, .123f}, {-.08f, -.163f, .14f}, .046f, .046f, 16); });   // the cuffs
-  // ---- the shotgun (pump action, 12 gauge)
-  part(shotgun_, black, .7f, .38f, 0, [](MB& b) {   // the receiver (its side outline, the loading port under it), barrel and its rib, the magazine tube
+  // ---- the shotgun (pump action, 12 gauge): a steel receiver, walnut pump and stock, a shell carrier on its left side
+  const glm::vec3 walnut(.085f, .042f, .02f), redShell(.42f, .03f, .025f), brass(.75f, .55f, .25f);
+  part(shotgun_, glm::vec3(.05f, .05f, .054f), .55f, .34f, 0, [](MB& b) {   // the receiver (its side outline), barrel and its ventilated rib, the magazine tube and its cap
       b.extrudeX({{.07f, -.034f}, {.07f, .012f}, {.06f, .026f}, {-.115f, .026f}, {-.12f, .02f}, {-.12f, -.03f}, {-.11f, -.036f}, {.04f, -.036f}}, -.017f, .017f, .003f);
-      b.extrudeX({{-.06f, -.028f}, {.03f, -.028f}, {.03f, -.0365f}, {-.06f, -.0365f}}, -.0172f, .0172f, .0008f);   // the ejection / loading port's dark edge
-      b.cyl({0, .012f, -.42f}, .0105f, .6f, 20); b.box({0, .0235f, -.42f}, {.006f, .003f, .6f}); for (int i = 0; i < 12; i++) b.box({0, .0255f, -.15f - i * .05f}, {.0062f, .0012f, .01f});
-      b.cyl({0, -.016f, -.38f}, .0115f, .52f, 18); b.cyl({0, -.016f, -.645f}, .0128f, .022f, 18);
-      b.box({0, -.003f, -.71f}, {.009f, .032f, .014f}); b.extrudeX({{.03f, -.036f}, {.075f, -.036f}, {.075f, -.062f}, {.06f, -.066f}, {.035f, -.06f}, {.04f, -.042f}, {.068f, -.042f}, {.068f, -.056f}, {.044f, -.056f}, {.036f, -.044f}}, -.005f, .005f, .001f); });
-  part(shotgun_, glm::vec3(.6f, .55f, .45f), .9f, .25f, 0, [](MB& b) { b.cyl({0, .028f, -.715f}, .0022f, .004f, 10); });                              // bead sight
+      b.cyl({0, .012f, -.42f}, .0105f, .6f, 24); b.cyl({0, .012f, -.125f}, .0125f, .02f, 24);   // barrel, its root
+      for (int i = 0; i < 12; i++) b.box({0, .0255f, -.15f - i * .05f}, {.0045f, .004f, .008f}); b.box({0, .0285f, -.43f}, {.0068f, .0018f, .59f});   // rib posts, the rib
+      b.cyl({0, -.016f, -.38f}, .0115f, .52f, 20); b.cyl({0, -.016f, -.648f}, .0128f, .026f, 20); b.cyl({0, -.016f, -.662f}, .0095f, .004f, 20);   // magazine tube and its cap
+      b.box({0, -.002f, -.615f}, {.022f, .032f, .016f});                                                                                          // the barrel clamp
+      b.extrudeX({{.03f, -.036f}, {.075f, -.036f}, {.075f, -.062f}, {.06f, -.066f}, {.035f, -.06f}, {.04f, -.042f}, {.068f, -.042f}, {.068f, -.056f}, {.044f, -.056f}, {.036f, -.044f}}, -.005f, .005f, .001f); });   // trigger guard
+  part(shotgun_, glm::vec3(.06f, .06f, .065f), .6f, .55f, 0, [](MB& b) { for (float s : {-1.f, 1.f}) b.box({s * .0172f, -.004f, -.03f}, {.0008f, .024f, .13f}); });   // milled side panels
+  part(shotgun_, glm::vec3(.004f), .2f, .9f, 0, [](MB& b) { b.box({.0171f, .0035f, -.02f}, {.0012f, .016f, .062f}); b.extrudeX({{-.06f, -.028f}, {.03f, -.028f}, {.03f, -.0365f}, {-.06f, -.0365f}}, -.0125f, .0125f, .0008f); });   // ejection port, loading port
+  part(shotgun_, brightSteel, .95f, .22f, 1, [](MB& b) { b.box({.016f, .0035f, -.018f}, {.0016f, .012f, .05f}); });                          // the bolt in the port (rides with the pump)
+  part(shotgun_, brightSteel, .9f, .3f, 0, [](MB& b) { b.cyl({0, -.033f, .062f}, .003f, .042f, 10, -1, 0); b.cyl({0, -.022f, .05f}, .0022f, .0352f, 10, -1, 0); b.cyl({0, -.022f, -.085f}, .0022f, .0352f, 10, -1, 0);   // safety, pins
+      b.cyl({.012f, -.002f, -.615f}, .0028f, .004f, 10, -1, 0); });
+  part(shotgun_, glm::vec3(.6f, .55f, .45f), .9f, .25f, 0, [](MB& b) { b.cyl({0, .0315f, -.715f}, .0022f, .004f, 10); });                     // bead sight
   part(shotgun_, glm::vec3(.002f), 0, 1, 0, [](MB& b) { b.cyl({0, .012f, -.7215f}, .0088f, .002f, 16); });
-  part(shotgun_, glm::vec3(.06f, .055f, .05f), .05f, .6f, 0, [](MB& b) { b.extrudeX({{.07f, -.012f}, {.07f, -.036f}, {.11f, -.13f}, {.15f, -.145f}, {.18f, -.12f}, {.15f, -.06f}, {.48f, -.08f}, {.5f, -.17f}, {.46f, -.19f}, {.2f, -.16f}, {.16f, -.17f}, {.12f, -.155f}, {.08f, -.07f}}, -.017f, .017f, .004f); });   // pistol grip and stock
-  part(shotgun_, glm::vec3(.06f, .055f, .05f), .05f, .55f, 1, [](MB& b) { b.extrudeZ({{-.019f, -.042f}, {.019f, -.042f}, {.024f, -.03f}, {.024f, -.008f}, {.016f, .002f}, {-.016f, .002f}, {-.024f, -.008f}, {-.024f, -.03f}}, -.4f, -.2f); for (int i = 0; i < 9; i++) for (float sd : {-1.f, 1.f}) b.box({sd * .0243f, -.019f, -.225f - i * .019f}, {.002f, .03f, .007f}); });   // the pump, its grooves
+  part(shotgun_, walnut, 0, .42f, 0, [](MB& b) { b.extrudeX({{.07f, -.012f}, {.07f, -.036f}, {.105f, -.12f}, {.14f, -.142f}, {.175f, -.132f}, {.16f, -.085f}, {.2f, -.068f}, {.465f, -.084f}, {.47f, -.178f}, {.44f, -.19f}, {.2f, -.158f}, {.165f, -.168f}, {.125f, -.152f}, {.085f, -.07f}, {.08f, -.026f}}, -.018f, .018f, .005f);
+      for (int i = 0; i < 6; i++) for (float sd : {-1.f, 1.f}) b.box({sd * .0182f, -.075f - i * .009f, .118f + i * .003f}, {.0012f, .004f, .03f}, -.35f); });   // the stock and its pistol grip, chequering
+  part(shotgun_, glm::vec3(.025f), 0, .85f, 0, [](MB& b) { b.extrudeX({{.468f, -.083f}, {.49f, -.085f}, {.494f, -.18f}, {.472f, -.181f}}, -.0185f, .0185f, .003f); b.extrudeX({{.14f, -.142f}, {.176f, -.133f}, {.178f, -.139f}, {.142f, -.149f}}, -.015f, .015f, .002f); });   // recoil pad, grip cap
+  part(shotgun_, brightSteel, .9f, .3f, 0, [](MB& b) { b.box({0, -.181f, .41f}, {.004f, .006f, .02f}); b.box({0, -.03f, -.6f}, {.004f, .008f, .014f}); });   // sling swivels
+  part(shotgun_, walnut, 0, .4f, 1, [](MB& b) { b.extrudeZ({{-.016f, -.044f}, {.016f, -.044f}, {.022f, -.04f}, {.026f, -.03f}, {.027f, -.017f}, {.024f, -.006f}, {.016f, .002f}, {-.016f, .002f}, {-.024f, -.006f}, {-.027f, -.017f}, {-.026f, -.03f}, {-.022f, -.04f}}, -.4f, -.2f); });   // the pump
+  part(shotgun_, glm::vec3(.03f, .014f, .007f), 0, .7f, 1, [](MB& b) { for (int i = 0; i < 9; i++) { const float z = -.225f - i * .019f; for (float sd : {-1.f, 1.f}) b.box({sd * .0268f, -.018f, z}, {.0016f, .022f, .006f}); b.box({0, -.0442f, z}, {.026f, .0016f, .006f}); } });   // its grooves
   part(shotgun_, black, .6f, .45f, 4, [](MB& b) { b.box({0, -.03f, .04f}, {.006f, .02f, .007f}, .2f); });
+  part(shotgun_, glm::vec3(.03f), .5f, .5f, 0, [](MB& b) { b.box({-.0182f, -.004f, -.03f}, {.002f, .034f, .11f}); });                       // the shell carrier
+  part(shotgun_, redShell, .1f, .45f, 0, [](MB& b) { for (int i = 0; i < 4; i++) b.tube({-.0232f, -.004f, -.068f + i * .025f}, {-.0232f, -.016f, -.068f + i * .025f}, .0105f, .0105f, 14); });
+  part(shotgun_, brass, 1, .3f, 0, [](MB& b) { for (int i = 0; i < 4; i++) b.tube({-.0232f, -.019f, -.068f + i * .025f}, {-.0232f, -.025f, -.068f + i * .025f}, .0112f, .0112f, 14); });
   part(shotgun_, glove, 0, .78f, 0, [](MB& b) {   // the right hand round the pistol grip, the index finger along the receiver
       b.tube({.004f, -.06f, .135f}, {.006f, -.125f, .16f}, .022f, .024f, 14); b.tube({.018f, -.06f, .12f}, {.02f, -.12f, .14f}, .017f, .018f, 12);
       for (int i = 0; i < 3; i++) { const float y = -.07f - i * .019f, zf = .085f + (-.07f - y) * .35f; b.tube({.019f, y, zf + .018f}, {.016f, y, zf - .004f}, .0088f, .0088f); b.tube({.016f, y, zf - .004f}, {-.016f, y - .002f, zf - .006f}, .0088f, .0084f); }
@@ -172,6 +198,38 @@ void Weapons::init() {
       b.tube({-.026f, -.04f, -.27f}, {-.03f, -.012f, -.33f}, .0095f, .0088f);
       b.tube({-.006f, -.068f, -.255f}, {-.016f, -.083f, -.235f}, .025f, .026f, 14); });
   part(shotgun_, sleeve, 0, .9f, 1, [](MB& b) { b.tube({-.016f, -.083f, -.235f}, {-.06f, -.14f, -.16f}, .031f, .037f, 14); b.tube({-.06f, -.14f, -.16f}, {-.2f, -.28f, .15f}, .041f, .045f, 16); b.tube({-.058f, -.137f, -.165f}, {-.062f, -.143f, -.15f}, .046f, .046f, 16); });
+  // ---- the things you carry, each on its own (the case shows them turning; they lie about the mall)
+  { std::vector<Part>& I = items_[3];   // a box of 9 mm: printed card, its lid, a few rounds beside it
+    part(I, glm::vec3(.42f, .3f, .14f), 0, .8f, 0, [](MB& b) { b.box({0, 0, 0}, {.1f, .05f, .068f}); });
+    part(I, glm::vec3(.75f, .7f, .58f), 0, .7f, 0, [](MB& b) { b.box({0, .0005f, .0342f}, {.07f, .03f, .001f}); b.box({0, .0251f, 0}, {.06f, .001f, .03f}); });
+    part(I, glm::vec3(.55f, .08f, .05f), 0, .6f, 0, [](MB& b) { b.box({0, .009f, .0345f}, {.072f, .008f, .001f}); });
+    part(I, brass, 1, .28f, 0, [](MB& b) { for (int i = 0; i < 3; i++) b.cyl({.064f + i * .011f, -.02f, -.01f + i * .006f}, .0048f, .019f, 14); });
+    part(I, glm::vec3(.6f, .35f, .2f), 1, .3f, 0, [](MB& b) { for (int i = 0; i < 3; i++) b.tube({.064f + i * .011f, -.02f, -.0195f + i * .006f}, {.064f + i * .011f, -.02f, -.024f + i * .006f}, .0045f, .002f, 12); }); }
+  { std::vector<Part>& I = items_[4];   // shells: an open card box, red hulls standing in it, two lying in front
+    part(I, glm::vec3(.5f, .05f, .04f), 0, .75f, 0, [](MB& b) { b.box({0, -.01f, 0}, {.09f, .04f, .07f}); });
+    part(I, glm::vec3(.8f, .78f, .72f), 0, .7f, 0, [](MB& b) { b.box({0, -.008f, .0352f}, {.07f, .016f, .001f}); });
+    part(I, redShell, .1f, .45f, 0, [](MB& b) { for (int i = 0; i < 3; i++) for (int j = 0; j < 2; j++) b.tube({-.028f + i * .028f, .0f, -.016f + j * .03f}, {-.028f + i * .028f, .03f, -.016f + j * .03f}, .0105f, .0105f, 14);
+      for (int i = 0; i < 2; i++) b.tube({-.03f + i * .05f, -.02f, .06f + i * .02f}, {.02f + i * .05f, -.02f, .066f + i * .02f}, .0105f, .0105f, 14); });
+    part(I, brass, 1, .3f, 0, [](MB& b) { for (int i = 0; i < 2; i++) b.tube({-.04f + i * .05f, -.02f, .0588f + i * .02f}, {-.032f + i * .05f, -.02f, .0597f + i * .02f}, .0112f, .0112f, 14); }); }
+  { std::vector<Part>& I = items_[5];   // first aid: a white case, the red cross, its handle and clasps
+    part(I, glm::vec3(.8f, .8f, .78f), 0, .45f, 0, [](MB& b) { b.box({0, 0, 0}, {.2f, .12f, .065f}); b.box({0, 0, 0}, {.204f, .006f, .068f}); });
+    part(I, glm::vec3(.6f, .03f, .03f), 0, .5f, 0, [](MB& b) { b.box({0, 0, .033f}, {.022f, .07f, .002f}); b.box({0, 0, .033f}, {.07f, .022f, .002f}); });
+    part(I, glm::vec3(.08f), .2f, .6f, 0, [](MB& b) { b.tube({-.04f, .072f, 0}, {.04f, .072f, 0}, .006f, .006f, 10); b.box({-.045f, .064f, 0}, {.008f, .012f, .01f}); b.box({.045f, .064f, 0}, {.008f, .012f, .01f}); });
+    part(I, brightSteel, .9f, .3f, 0, [](MB& b) { for (float sx : {-1.f, 1.f}) b.box({sx * .07f, .03f, .033f}, {.016f, .01f, .004f}); }); }
+  { std::vector<Part>& I = items_[6];   // a battery (D cell)
+    part(I, glm::vec3(.05f, .25f, .1f), .3f, .4f, 0, [](MB& b) { b.cyl({0, 0, 0}, .0165f, .056f, 24, -1, 0); });
+    part(I, glm::vec3(.6f, .6f, .58f), .9f, .3f, 0, [](MB& b) { b.cyl({.029f, 0, 0}, .016f, .003f, 24, -1, 0); b.cyl({.032f, 0, 0}, .005f, .004f, 14, -1, 0); b.cyl({-.029f, 0, 0}, .016f, .003f, 24, -1, 0); });
+    part(I, glm::vec3(.85f, .8f, .2f), 0, .5f, 0, [](MB& b) { b.cyl({.016f, 0, 0}, .0167f, .006f, 24, -1, 0); }); }
+  { std::vector<Part>& I = items_[7];   // a surveillance tape
+    part(I, glm::vec3(.025f), .1f, .5f, 0, [](MB& b) { b.box({0, 0, 0}, {.188f, .104f, .025f}); });
+    part(I, glm::vec3(.85f, .82f, .7f), 0, .8f, 0, [](MB& b) { b.box({0, .028f, .0127f}, {.14f, .03f, .001f}); });
+    part(I, glm::vec3(.12f, .11f, .1f), .2f, .2f, 0, [](MB& b) { b.box({0, -.012f, .0127f}, {.11f, .036f, .001f}); });
+    part(I, glm::vec3(.7f), .2f, .5f, 0, [](MB& b) { for (float sx : {-1.f, 1.f}) b.cyl({sx * .032f, -.012f, .0127f}, .011f, .0015f, 16); }); }
+  { std::vector<Part>& I = items_[8];   // the torch: its body, the head, the lens
+    part(I, glm::vec3(.12f, .12f, .13f), .6f, .35f, 0, [](MB& b) { b.cyl({0, 0, .03f}, .014f, .14f, 20); b.cyl({0, 0, -.06f}, .022f, .04f, 24, .014f); for (int i = 0; i < 8; i++) b.cyl({0, 0, .03f + i * .012f}, .0148f, .004f, 20); });
+    part(I, glm::vec3(.9f, .88f, .8f), 0, .1f, 0, [](MB& b) { b.cyl({0, 0, -.0805f}, .02f, .001f, 24); }, glm::vec3(4.f, 3.7f, 3.f)); }
+  items_[1] = pistol_; items_[2].clear(); for (const Part& p : shotgun_) if (p.color != glove && p.color != sleeve) items_[2].push_back(p);
+  for (int k = 1; k <= 8; k++) { auto it = bnd.find(k == 1 ? (const void*)&pistol_ : k == 2 ? (const void*)&shotgun_ : (const void*)&items_[k]); if (it == bnd.end()) continue; itemC_[k] = (it->second.first + it->second.second) * .5f; itemSize_[k] = glm::length(it->second.second - it->second.first); itemHalf_[k] = (it->second.second - it->second.first) * .5f; }
   for (std::vector<Part>* v : {&pistol_, &shotgun_, &hands_}) for (Part& p : *v) { if (p.color == glove) p.mat = M_RUBBER; else if (p.color == sleeve) p.mat = M_FABRIC; }
   holeTex_ = makeTex(0); bloodTex_ = makeTex(1); poolTex_ = makeTex(2); flashTex_ = makeTex(3);
   reset(); }
@@ -296,6 +354,9 @@ void Weapons::draw(pge::Frame& f, bool hands) const {
     for (int i = 0; i < 2; i++) { pge::DrawItem d; d.mesh = &pge::primitive("Plane"); glm::mat4 M = gunW_ * glm::translate(glm::mat4(1), mz + glm::vec3(0, 0, -(cur == 2 ? .09f : .05f))) * glm::rotate(glm::mat4(1), i * PI / 2, {0, 0, 1});
       d.model = glm::scale(M, glm::vec3(cur == 2 ? .07f : .04f, 1, cur == 2 ? .2f : .11f)); d.tex[0] = flashTex_; d.tex[5] = flashTex_; d.emissive = glm::vec3(7) * k; d.color = glm::vec3(0); d.unlit = true; d.additive = true; d.castShadow = false; d.blend = true; f.draws.push_back(d); } }
 }
+void Weapons::drawItem(pge::Frame& f, int kind, const glm::mat4& M) const {
+  if (kind < 1 || kind > 8) return; const glm::mat4 At = M * glm::translate(glm::mat4(1), -itemC_[kind]);
+  for (const Part& p : items_[kind]) { pge::DrawItem d; d.mesh = &p.mesh; d.model = At; d.color = p.color; d.metal = p.metal; d.rough = p.rough; d.emissive = p.emissive; f.draws.push_back(d); } }
 void Weapons::lights(pge::Frame& f) const {
   if (flashT <= 0 || !have[cur]) return; pge::LightItem l; l.type = 1; l.pos = glm::vec3(gunW_ * glm::vec4(0, .01f, cur == 2 ? -.78f : -.25f, 1)); l.color = glm::vec3(1, .68f, .35f); l.intensity = (cur == 2 ? 70 : 40) * flashT / .055f; l.range = 14; l.radius = .05f; f.lights.push_back(l); }
 }  // namespace tlr

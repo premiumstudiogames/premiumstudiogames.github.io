@@ -49,7 +49,7 @@ class Mall {
   bool exitOpen = false; void setExitOpen(bool on) { exitOpen = on; }
   int floorAt(float y) const { return glm::clamp((int)std::floor((y + .5f) / FH), 0, floors - 1); }
   const Region* regionAt(int f, float x, float z) const;
-  float flickerAll = 0; bool custom = false;
+  float flickerAll = 0; bool custom = false; bool itemsOutside = false;   // the things lying about are drawn by the game (their real models), the mall only makes them glint
   // building blocks (also used by the developer's maps)
   struct Look { int mat = -1; glm::vec3 color{1}, emissive{0}; float rough = .6f, metal = 0, opacity = 1; bool blend = false, unlit = false, cast = true; unsigned tex = 0; float emK = 0; };
   int look(const Look& l);
