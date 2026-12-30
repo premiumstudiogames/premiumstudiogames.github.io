@@ -39,7 +39,7 @@ void Enemies::spawn(const Mall& m) {
     if (model_ && aIdle >= 0) { e.anim.setSpace({{aIdle, 0.f}, {aWalk, 1.5f}, {aRun, 5.f}}, 0, 0); e.anim.phase = rr(0, 1); e.anim.playing = true; e.anim.scaled = stretch_; }
     setKind(e, (int)e_.size() % 6 == 5 ? 2 : (int)e_.size() % 4 == 3 ? 1 : 0); e_.push_back(e); } }
 
-int Enemies::alive() const { if (std::getenv("TLR_DBGHIT")) for (auto& e : e_) std::fprintf(stderr, "enemy %.2f %.2f %.2f hp %.0f dead %d aggro %d\n", e.p.x, e.p.y, e.p.z, e.hp, (int)e.dead, (int)e.aggro); int n = 0; for (auto& e : e_) if (!e.dead) n++; return n; }
+int Enemies::alive() const { if (std::getenv("TLR_DBGHIT")) for (auto& e : e_) std::fprintf(stderr, "enemy %.2f %.2f %.2f hp %.0f dead %d aggro %d side %.0f speed %.2f stage %d climb %d\n", e.p.x, e.p.y, e.p.z, e.hp, (int)e.dead, (int)e.aggro, e.side, e.speed, e.stage, e.climb); int n = 0; for (auto& e : e_) if (!e.dead) n++; return n; }
 int Enemies::nearest(const glm::vec3& p, float& d) const { int bi = -1; d = 1e9f; for (int i = 0; i < (int)e_.size(); i++) { if (e_[i].dead) continue; const float dd = glm::distance(e_[i].p, p) + std::fabs(e_[i].p.y - p.y) * 3; if (dd < d) { d = dd; bi = i; } } return bi; }
 
 void Enemies::tick(float dt, const glm::vec3& pl, const glm::vec3& eye, const glm::vec3& fwd, int tapes, float red, float heard, Mall& m, Sound& snd, Weapons& w, float& hurt) {
@@ -71,7 +71,7 @@ void Enemies::tick(float dt, const glm::vec3& pl, const glm::vec3& eye, const gl
     else { e.climb = -1; e.stage = 0; }
     if (e.aggro && sameFloor) { goal = pl; speed = std::min(5.f, (red > .3f ? 4.2f : 2.3f) * e.pace); if (dist < 1.25f * e.size) speed = 0; }
     else if (!e.aggro && sameFloor && dist < 26 && !(seen && clear)) { goal = pl; speed = .75f; }   // creeping closer while you look away
-    else if (glm::distance(glm::vec2(e.p.x, e.p.z), glm::vec2(e.home.x, e.home.z)) > 1.5f) speed = .9f;
+    else if (!(e.aggro && oneFloor && e.climb >= 0) && glm::distance(glm::vec2(e.p.x, e.p.z), glm::vec2(e.home.x, e.home.z)) > 1.5f) speed = .9f;
     if (e.flinch > 0) speed = 0;
     // moving: straight for it, sliding along the walls
     glm::vec3 dir = goal - e.p; dir.y = 0; const float dl = glm::length(dir);
