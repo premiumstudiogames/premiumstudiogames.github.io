@@ -142,7 +142,7 @@ void Mall::ramp(int lk, float xa, float ya, float xb, float yb, float z, float h
 void Mall::door(glm::vec3 hinge, float w, float h, int axis, float sign, const std::string& name, int lk, bool locked) {
   Door d; d.hinge = hinge; d.width = w; d.height = h; d.axis = axis; d.sign = sign; d.name = name; d.locked = locked; (void)lk;
   // the leaf's collider (closed): axis 0 = the leaf runs along z, 1 = along x
-  if (axis == 0) col(hinge.x - .05f, hinge.x + .05f, hinge.y, hinge.y + h, hinge.z, hinge.z + w); else col(hinge.x, hinge.x + w, hinge.y, hinge.y + h, hinge.z - .05f, hinge.z + .05f);
+  if (axis == 0) col(hinge.x - .05f, hinge.x + .05f, hinge.y, hinge.y + h, std::min(hinge.z, hinge.z + w), std::max(hinge.z, hinge.z + w)); else col(std::min(hinge.x, hinge.x + w), std::max(hinge.x, hinge.x + w), hinge.y, hinge.y + h, hinge.z - .05f, hinge.z + .05f);
   cols_.back().door = (int)doors.size(); d.col = (int)cols_.size() - 1; doors.push_back(d); }
 
 // ---------------------------------------------------------------- floors, ceilings, columns, railings, the roof
@@ -463,9 +463,9 @@ void Mall::draw(pge::Frame& f, const glm::vec3& eye, const glm::vec3& fwd) const
   // doors: frame-less leaves turning on their hinges
   for (const Door& d : doors) { if (glm::distance(d.hinge, eye) > 60) continue;
     const float ang = d.open * 1.5707963f * d.sign; glm::mat4 M = glm::translate(glm::mat4(1), d.hinge) * glm::rotate(glm::mat4(1), d.axis == 0 ? -ang : ang, {0, 1, 0});
-    const glm::vec3 c = d.axis == 0 ? glm::vec3(0, d.height / 2, d.width / 2) : glm::vec3(d.width / 2, d.height / 2, 0), sz = d.axis == 0 ? glm::vec3(.045f, d.height, d.width - .02f) : glm::vec3(d.width - .02f, d.height, .045f);
+    const glm::vec3 c = d.axis == 0 ? glm::vec3(0, d.height / 2, d.width / 2) : glm::vec3(d.width / 2, d.height / 2, 0), sz = d.axis == 0 ? glm::vec3(.045f, d.height, std::fabs(d.width) - .02f) : glm::vec3(std::fabs(d.width) - .02f, d.height, .045f);
     pge::DrawItem it; it.mesh = &pge::primitive("Cube"); it.model = glm::scale(glm::translate(M, c), sz); const Mat& m = mat(M_WOOD); it.tex[0] = m.base; it.tex[1] = it.tex[2] = it.tex[4] = m.orm; it.tex[3] = m.normal; it.color = glm::vec3(.65f, .55f, .45f); it.rough = 1; it.metal = 0; it.tiling = glm::vec2(1); f.draws.push_back(it);
-    pge::DrawItem h; h.mesh = &pge::primitive("Cube"); const glm::vec3 hc = d.axis == 0 ? glm::vec3(0, 1.0f, d.width - .12f) : glm::vec3(d.width - .12f, 1.0f, 0); h.model = glm::scale(glm::translate(M, hc), glm::vec3(.12f, .03f, .12f)); h.color = glm::vec3(.8f); h.metal = 1; h.rough = .25f; f.draws.push_back(h); }
+    pge::DrawItem h; h.mesh = &pge::primitive("Cube"); const float hw = d.width - (d.width > 0 ? .12f : -.12f); const glm::vec3 hc = d.axis == 0 ? glm::vec3(0, 1.0f, hw) : glm::vec3(hw, 1.0f, 0); h.model = glm::scale(glm::translate(M, hc), glm::vec3(.12f, .03f, .12f)); h.color = glm::vec3(.8f); h.metal = 1; h.rough = .25f; f.draws.push_back(h); }
   if (!custom && gate_ > .01f) { pge::DrawItem o; o.mesh = &pge::primitive("Cube"); o.model = glm::scale(glm::translate(glm::mat4(1), glm::vec3(0, 2.3f, -83.98f)), glm::vec3(12, 4.6f, .02f));   // outside: the first light of the morning
     o.color = glm::vec3(0); o.emissive = glm::vec3(.1f, .14f, .24f) * gate_; o.unlit = true; o.castShadow = false; f.draws.push_back(o); }
   if (!custom && glm::distance(eye, glm::vec3(0, 2, -83.6f)) < 70) for (int i = 0; i < 4; i++) {   // the south gate: glass doors in steel frames, sliding apart
@@ -535,8 +535,9 @@ bool Mall::useDoor(const glm::vec3& eye, const glm::vec3& fwd, std::string* msg)
   if (d.locked) { if (msg) *msg = "الباب مقفل"; return true; }
   // it opens away from you
   if (d.target < .5f) { const glm::vec3 c = d.hinge + (d.axis == 0 ? glm::vec3(0, 0, d.width / 2) : glm::vec3(d.width / 2, 0, 0)); const float side = d.axis == 0 ? (eye.x - c.x) : (eye.z - c.z);
-    d.sign = side > 0 ? 1.f : -1.f; d.target = 1; }
+    d.sign = (side > 0 ? 1.f : -1.f) * (d.width < 0 ? -1.f : 1.f); d.target = 1; }
   else d.target = 0;
+  if (d.pair >= 0 && d.pair < (int)doors.size()) { Door& o = doors[d.pair]; o.target = d.target; if (d.target > .5f) o.sign = -d.sign; }   // a double door: both leaves together
   return true; }
 bool Mall::useLift(const glm::vec3& p) {
   for (Lift& L : lifts) if (p.x > L.x0 - .3f && p.x < L.x1 + .3f && p.z > L.z0 - .3f && p.z < L.z1 + .3f && std::fabs(p.y - L.y) < 1.2f) { L.target = L.target > (L.f0 + L.f1) * FH / 2 ? L.f0 * FH : L.f1 * FH; return true; }
