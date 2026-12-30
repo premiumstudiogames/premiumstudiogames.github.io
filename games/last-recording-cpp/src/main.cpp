@@ -115,24 +115,26 @@ int main(int argc, char** argv) {
   State state = drive.empty() ? ST_BOOT : ST_MENU; float stT = 0, t = 0; Player P; bool locked = false, running = true;
   int menuSel = 0, setOpen = 0, pauseSel = 0, invSel = 0, mapFloor = 0; int tapeShown = -1; float clockSec = 3 * 3600 + 33 * 60;
   std::string toast; float toastT = 0; float scareT = 25 + 20 * (std::rand() % 100) / 100.f; bool ended = false; float red = 0, redT = 0, hurtFlash = 0;
-  struct Splat { float x, y, r, a; int n; }; std::vector<Splat> splats; float nearShadow = 99; std::vector<char> seen(mall.regions.size(), 0), pickSeen(mall.pickups.size(), 0); std::string inspect; float inspectT = 0;
+  struct Splat { float x, y, r, a; int n; }; std::vector<Splat> splats; float nearShadow = 99; std::vector<char> seen(mall.regions.size(), 0), pickSeen(mall.pickups.size(), 0); std::vector<std::vector<char>> cover(mall.regions.size()); /* seen: 0 not been in · 1 been in (red on the map) · 2 all of it walked, nothing left in it (blue) */ std::string inspect; float inspectT = 0;
   int tapeGoal = demo ? 2 : 5;
   auto lockMouse = [&](bool on) { locked = on && drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   auto say = [&](const std::string& s, float sec = 2.5f) { toast = s; toastT = sec; };
-  auto resetWorld = [&]() { for (auto& p : mall.pickups) p.taken = false; for (auto& d : mall.doors) { d.target = 0; d.open = 0; } mall.setExitOpen(false); EN.spawn(mall); W.reset(); seen.assign(mall.regions.size(), 0); pickSeen.assign(mall.pickups.size(), 0); red = redT = 0; snd.siren(false); };
+  auto resetWorld = [&]() { for (auto& p : mall.pickups) p.taken = false; for (auto& d : mall.doors) { d.target = 0; d.open = 0; } mall.setExitOpen(false); EN.spawn(mall); W.reset(); seen.assign(mall.regions.size(), 0); cover.assign(mall.regions.size(), {}); pickSeen.assign(mall.pickups.size(), 0); red = redT = 0; snd.siren(false); };
   auto newGame = [&](bool intro) { splats.clear(); P = Player(); P.pos = mall.spawn; P.yaw = mall.spawnYaw; resetWorld(); clockSec = 3 * 3600 + 33 * 60; ended = false; state = intro ? ST_INTRO : ST_PLAY; stT = 0; snd.menu(false);
     tapeGoal = devLevel ? std::max(1, mall.tapeCount) : demo ? 2 : 5; };
   // the save: written when a tape is put away (the old games' typewriter), read by «كمّل التسجيل»
   const std::string saveFile = g_pref + (demo ? "save-demo.txt" : "save.txt");
   auto saveGame = [&]() { if (devLevel) return; std::ofstream o(saveFile); o << "TLRSAVE 1\n" << P.pos.x << " " << P.pos.y << " " << P.pos.z << " " << P.yaw << " " << P.hp << " " << P.batt << " " << P.med << " " << P.batteries << " " << P.tapes << " " << clockSec << "\n";
     for (int i = 0; i < 5; i++) o << (int)P.tapeHave[i] << " "; o << "\n" << (int)W.have[2] << " " << W.mag[1] << " " << W.reserve[1] << " " << W.mag[2] << " " << W.reserve[2] << " " << (int)mall.exitOpen << "\n";
-    for (auto& p : mall.pickups) o << (int)p.taken; o << "\n"; };
+    for (auto& p : mall.pickups) o << (int)p.taken; o << "\n"; o << "M "; for (char v : seen) o << (int)v; o << "\n"; };
   auto hasSave = [&]() { std::ifstream f(saveFile); std::string h; return (bool)(f >> h) && h == "TLRSAVE"; };
   auto loadGame = [&]() -> bool { std::ifstream f(saveFile); std::string h; int ver; if (!(f >> h >> ver) || h != "TLRSAVE") return false;
     Player Q; f >> Q.pos.x >> Q.pos.y >> Q.pos.z >> Q.yaw >> Q.hp >> Q.batt >> Q.med >> Q.batteries >> Q.tapes >> clockSec; for (int i = 0; i < 5; i++) { int v; f >> v; Q.tapeHave[i] = v; }
     int h2, ex; f >> h2 >> W.mag[1] >> W.reserve[1] >> W.mag[2] >> W.reserve[2] >> ex; std::string taken; f >> taken; if (!f) return false;
-    P = Q; W.have[2] = h2; for (size_t i = 0; i < mall.pickups.size() && i < taken.size(); i++) mall.pickups[i].taken = taken[i] == '1'; mall.setExitOpen(ex); return true; };
-  auto backToMall = [&]() { if (devLevel) { devLevel = false; mall.build(set.quality); EN.spawn(mall); seen.assign(mall.regions.size(), 0); } };
+    P = Q; W.have[2] = h2; for (size_t i = 0; i < mall.pickups.size() && i < taken.size(); i++) mall.pickups[i].taken = taken[i] == '1'; mall.setExitOpen(ex);
+    std::string mk, mv; if (f >> mk >> mv && mk == "M" && mv.size() == mall.regions.size()) { seen.assign(mv.size(), 0); cover.assign(mv.size(), {}); for (size_t i = 0; i < mv.size(); i++) seen[i] = (char)std::clamp(mv[i] - '0', 0, 2); }
+    return true; };
+  auto backToMall = [&]() { if (devLevel) { devLevel = false; mall.build(set.quality); EN.spawn(mall); seen.assign(mall.regions.size(), 0); cover.assign(mall.regions.size(), {}); } };
   // the drive file (tests): one command a line, run in order (wait N: frames)
   std::vector<std::string> dcmd; size_t dpc = 0; int dwait = 0; std::string dshot;
   if (!drive.empty()) { std::ifstream f(drive); std::string l; while (std::getline(f, l)) if (!l.empty()) dcmd.push_back(l); }
@@ -174,7 +176,8 @@ int main(int argc, char** argv) {
         if (op == "wheel") { SDL_Event ev{}; ev.type = SDL_MOUSEWHEEL; ev.wheel.y = std::atoi(arg.c_str()); ev.wheel.preciseY = (float)ev.wheel.y; ev.wheel.windowID = SDL_GetWindowID(AW.win); SDL_PushEvent(&ev); continue; }
         if (op == "exitopen") { mall.setExitOpen(true); continue; }
         if (op == "noenemies") { mall.enemySpots.clear(); EN.spawn(mall); continue; }
-        if (op == "red") { redT = (float)std::atof(arg.c_str()); continue; } if (op == "seeall") { seen.assign(mall.regions.size(), 1); continue; }
+        if (op == "red") { redT = (float)std::atof(arg.c_str()); continue; } if (op == "seeall") { seen.assign(mall.regions.size(), 1); continue; } if (op == "exploreall") { seen.assign(mall.regions.size(), 2); continue; }
+        if (op == "explorehalf") { for (size_t i = 0; i < seen.size(); i++) seen[i] = (char)(i % 3); continue; }
         if (op == "dev") { state = ST_DEV; continue; } if (op == "devplay") { devmap.sample(); devLevel = true; devBuild(mall, devmap); newGame(false); continue; }
         if (op == "flash") { P.flash = arg == "on"; continue; } if (op == "hp") { P.hp = (float)std::atof(arg.c_str()); continue; } if (op == "batt") { P.batt = (float)std::atof(arg.c_str()); continue; }
         if (op == "time") { t = (float)std::atof(arg.c_str()); continue; } }
@@ -236,7 +239,7 @@ int main(int argc, char** argv) {
         else if (p.type == 5) { W.have[2] = true; W.mag[2] = 6; W.reserve[2] += 6; say("أخذت الشوزن  ·  [2]", 3.5f); } }
       else if (ePress) { std::string m; if (mall.useDoor(eyeNow, lookNow, &m)) { if (!m.empty()) say(m); else snd.play("door", .7f); } else if (mall.useLift(P.pos)) { say("المصعد يتحرك"); snd.play("door", .4f, nullptr, .7f); } }
       // the south gate: out, when it's open
-      { const glm::vec4& z = mall.exitZone; if (mall.exitOpen && mall.floorAt(P.pos.y + .2f) == mall.exitFloor && P.pos.x > z.x && P.pos.x < z.y && P.pos.z > z.z && P.pos.z < z.w && !ended) { ended = true; std::remove(saveFile.c_str()); state = ST_END; stT = 0; lockMouse(false); snd.sting(); snd.siren(false); } }
+      { const glm::vec4& z = mall.exitZone; if (mall.exitOpen && mall.floorAt(P.pos.y + .2f) == mall.exitFloor && P.pos.x > z.x && P.pos.x < z.y && P.pos.z > z.z && P.pos.z < z.w && !ended) { ended = true; if (!devLevel) std::remove(saveFile.c_str()); /* a map of your own leaves the story's save alone */ state = ST_END; stT = 0; lockMouse(false); snd.sting(); snd.siren(false); } }
       // now and then the mall reminds you it's awake: every light stutters, a hit of static
       scareT -= dt; if (scareT <= 0) { scareT = 35 + (std::rand() % 100) * .4f; const int kind = std::rand() % 4;   // the mall reminds you it's awake: never the same way twice in a row
         static int lastKind = -1; const int k = kind == lastKind ? (kind + 1) % 4 : kind; lastKind = k;
@@ -245,9 +248,19 @@ int main(int argc, char** argv) {
         else if (k == 1) { snd.play("knock", .9f, &farPt, .9f); }                                                    // something knocks, farPt off
         else if (k == 2) { snd.play("estep0", .5f, &behind, .9f); snd.play("estep1", .4f, &behind, .85f); }      // a step, right behind you
         else { snd.play("door", .7f, &farPt, .6f); mall.flickerAll = .5f; } }                                         // a door swings somewhere
-      // the places you have seen (the map names them)
-      { const int f = mall.floorAt(P.pos.y + .2f); for (size_t i = 0; i < mall.regions.size(); i++) { const Region& r = mall.regions[i]; if (r.f != f || seen[i]) continue;
-          const float dx = std::max({r.x0 - P.pos.x, 0.f, P.pos.x - r.x1}), dz = std::max({r.z0 - P.pos.z, 0.f, P.pos.z - r.z1}); if (dx * dx + dz * dz < (r.kind == 1 || r.kind == 3 ? 1.5f : 16.f)) seen[i] = 1; } }
+      // the map, as in the old games: a place you step into turns red; once you have walked all of it and left nothing in it, blue
+      { const int f = mall.floorAt(P.pos.y + .2f); if (seen.size() != mall.regions.size()) { seen.assign(mall.regions.size(), 0); cover.assign(mall.regions.size(), {}); }
+        for (size_t i = 0; i < mall.regions.size(); i++) { const Region& r = mall.regions[i]; if (r.f != f) continue;
+          const bool in = P.pos.x >= r.x0 - .1f && P.pos.x <= r.x1 + .1f && P.pos.z >= r.z0 - .1f && P.pos.z <= r.z1 + .1f;
+          if (in && !seen[i]) seen[i] = 1;
+          if (seen[i] != 1) continue;
+          const float C2 = 2; const int nx = std::max(1, (int)std::ceil((r.x1 - r.x0) / C2)), nz = std::max(1, (int)std::ceil((r.z1 - r.z0) / C2)); auto& cv = cover[i]; if ((int)cv.size() != nx * nz) cv.assign(nx * nz, 0);
+          if (in) { const float rad = r.kind == 0 || r.kind == 2 ? 6.f : 4.5f;   // what you pass close to counts as walked
+            for (int a = 0; a < nx; a++) for (int b = 0; b < nz; b++) { char& c = cv[a * nz + b]; if (c) continue; const float cx = std::min(r.x0 + (a + .5f) * C2, r.x1), cz = std::min(r.z0 + (b + .5f) * C2, r.z1);
+              if ((cx - P.pos.x) * (cx - P.pos.x) + (cz - P.pos.z) * (cz - P.pos.z) < rad * rad) c = 1; } }
+          int n = 0; for (char c : cv) n += c; if (n < (int)cv.size() * 9 / 10) continue;
+          bool left = false; for (auto& pk : mall.pickups) if (!pk.taken && mall.floorAt(pk.pos.y + .2f) == r.f && pk.pos.x >= r.x0 && pk.pos.x <= r.x1 && pk.pos.z >= r.z0 && pk.pos.z <= r.z1) { left = true; break; }
+          if (!left) seen[i] = 2; } }
       // things you have seen (the map marks them, like the old games)
       if (pickSeen.size() != mall.pickups.size()) pickSeen.assign(mall.pickups.size(), 0);
       for (size_t i = 0; i < mall.pickups.size(); i++) if (!pickSeen[i] && !mall.pickups[i].taken && std::fabs(mall.pickups[i].pos.y - P.pos.y) < 2 && glm::distance(mall.pickups[i].pos, P.pos) < 6) pickSeen[i] = 1;
@@ -265,7 +278,7 @@ int main(int argc, char** argv) {
     else if (state == ST_INV) { if (tabPress || escPress) { state = ST_PLAY; lockMouse(true); inspect.clear(); } }
     else if (state == ST_MAP) { if (mPress || escPress || tabPress) { state = ST_PLAY; lockMouse(true); } if (upPress || numPress == 10) mapFloor = std::min(mall.floors - 1, mapFloor + 1); if (downPress || numPress == 11) mapFloor = std::max(0, mapFloor - 1); if (numPress >= 1 && numPress <= mall.floors) mapFloor = numPress - 1; }
     else if (state == ST_INTRO) { if ((ePress || enterPress || click || escPress) && stT > .5f) { const size_t n = letters(INTRO); if (stT * 30 < n && !escPress) stT = n / 30.f + .01f; else { state = ST_PLAY; stT = 0; lockMouse(true); } } }
-    else if (state == ST_DEMOEND || state == ST_END) { if ((ePress || enterPress || click) && stT > 3) { state = ST_MENU; stT = 0; backToMall(); } }
+    else if (state == ST_DEMOEND || state == ST_END) { if ((ePress || enterPress || click) && stT > 3) { if (devLevel) state = ST_DEV; else { state = ST_MENU; backToMall(); } stT = 0; } }
     else if (state == ST_DEAD) { P.deadT += dt; }
     else if (state == ST_BOOT) { if (stT > 6.5f || ((click || enterPress || escPress) && stT > .8f)) { state = ST_MENU; stT = 0; } }
     snd.menu(state == ST_MENU || state == ST_BOOT || state == ST_DEV);
@@ -456,9 +469,9 @@ int main(int argc, char** argv) {
         if (toastT > 0) { toastT -= dt; text(dl, fontBody(), 24 * K, {S.x / 2, S.y * .74f}, rgba(240, 240, 240, (int)(255 * std::min(1.f, toastT))), toast, .5f); }
         if (state == ST_PAUSE) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, 150));
           if (!setOpen) { text(dl, fontTitle(), 60 * K, {S.x / 2, S.y * .24f}, rgba(240, 240, 240), "إيقاف التسجيل مؤقتاً", .5f);
-            const char* items[4] = {"كمّل", "التحكم", "الإعدادات", "القائمة الرئيسية"}; if (upPress) pauseSel = (pauseSel + 3) % 4; if (downPress) pauseSel = (pauseSel + 1) % 4;
+            const char* items[4] = {"كمّل", "التحكم", "الإعدادات", devLevel ? "رجوع للمحرر" : "القائمة الرئيسية"}; if (upPress) pauseSel = (pauseSel + 3) % 4; if (downPress) pauseSel = (pauseSel + 1) % 4;
             for (int i = 0; i < 4; i++) { const float y = S.y * .38f + i * 62 * K; if (button({S.x / 2 - 200 * K, y}, {S.x / 2 + 200 * K, y + 52 * K}, items[i], pauseSel == i) || (enterPress && pauseSel == i)) {
-                snd.uiMove(); if (i == 0) { state = ST_PLAY; lockMouse(true); } else if (i == 1) setOpen = 2; else if (i == 2) setOpen = 1; else { state = ST_MENU; stT = 0; snd.tapeStop(); snd.siren(false); backToMall(); } } } }
+                snd.uiMove(); if (i == 0) { state = ST_PLAY; lockMouse(true); } else if (i == 1) setOpen = 2; else if (i == 2) setOpen = 1; else if (devLevel) { state = ST_DEV; stT = 0; snd.tapeStop(); snd.siren(false); } else { state = ST_MENU; stT = 0; snd.tapeStop(); snd.siren(false); backToMall(); } } } }
           else if (setOpen == 2) {   // the controls
             const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .18f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 600 * K}, rgba(0, 0, 0, 210));
             text(dl, fontTitle(), 44 * K, {S.x / 2, y - 62 * K}, rgba(240, 240, 240), "التحكم", .5f);
@@ -520,27 +533,35 @@ int main(int argc, char** argv) {
         text(dl, fontTitle(), 46 * K, {S.x - 60 * K, 30 * K}, rgba(235, 235, 235), std::string("الخريطة — الدور ") + FN[std::clamp(mapFloor, 0, 4)], 1);
         for (int f = 0; f < mall.floors; f++) { const ImVec2 a(60 * K + (mall.floors - 1 - f) * 0 + f * 0, 0); (void)a; const float bx = S.x - 60 * K - (f + 1) * 118 * K - f * 8 * K; const ImVec2 p(bx, 96 * K), q(bx + 118 * K, 136 * K);
           if (button(p, q, FN[f], f == mapFloor)) mapFloor = f; }
-        const glm::vec4 B = mall.bounds; const float mx0 = 60 * K, my0 = 160 * K, mw = S.x - 120 * K, mh = S.y - 240 * K;
-        const float sc = std::min(mw / (B.w - B.z), mh / (B.y - B.x)); const float ox = mx0 + (mw - (B.w - B.z) * sc) / 2, oy = my0 + (mh - (B.y - B.x) * sc) / 2;
-        auto toS = [&](float x, float z) { return ImVec2(ox + (z - B.z) * sc, oy + (x - B.x) * sc); };   // the long side across the screen; the south gate on the left
+        glm::vec4 B(1e9f, -1e9f, 1e9f, -1e9f); for (const Region& r : mall.regions) { B.x = std::min(B.x, r.x0); B.y = std::max(B.y, r.x1); B.z = std::min(B.z, r.z0); B.w = std::max(B.w, r.z1); }   // what the places cover, all floors
+        if (B.x > B.y) B = mall.bounds; B += glm::vec4(-2, 2, -2, 2);
+        const bool zAcross = (B.w - B.z) >= (B.y - B.x);   // the long side across the screen (the story's mall: the south gate on the left; a map of your own: as drawn)
+        const float mx0 = 60 * K, my0 = 160 * K, mw = S.x - 120 * K, mh = S.y - 240 * K; const float ew = zAcross ? B.w - B.z : B.y - B.x, eh = zAcross ? B.y - B.x : B.w - B.z;
+        const float sc = std::min(mw / ew, mh / eh); const float ox = mx0 + (mw - ew * sc) / 2, oy = my0 + (mh - eh * sc) / 2;
+        auto toS = [&](float x, float z) { return zAcross ? ImVec2(ox + (z - B.z) * sc, oy + (x - B.x) * sc) : ImVec2(ox + (x - B.x) * sc, oy + (z - B.z) * sc); };
         std::vector<int> order; for (int i = 0; i < (int)mall.regions.size(); i++) if (mall.regions[i].f == mapFloor) order.push_back(i);
         std::sort(order.begin(), order.end(), [&](int a, int b) { const Region &A = mall.regions[a], &Bb = mall.regions[b]; return (A.x1 - A.x0) * (A.z1 - A.z0) > (Bb.x1 - Bb.x0) * (Bb.z1 - Bb.z0); });
-        static const ImU32 KC[5] = {IM_COL32(70, 76, 84, 255), IM_COL32(40, 84, 140, 255), IM_COL32(96, 100, 108, 255), IM_COL32(52, 110, 80, 255), IM_COL32(150, 110, 40, 255)};
-        for (int i : order) { const Region& r = mall.regions[i]; ImVec2 a = toS(r.x0, r.z0), b = toS(r.x1, r.z1); if (a.x > b.x) std::swap(a.x, b.x); if (a.y > b.y) std::swap(a.y, b.y);
-          if (seen[i]) { dl->AddRectFilled(a, b, KC[std::clamp(r.kind, 0, 4)]); dl->AddRect(a, b, rgba(200, 205, 210, 200), 0, 0, 1.2f * K); }
-          else dl->AddRect(a, b, rgba(60, 64, 70, 120), 0, 0, 1); }
+        // places you have not been in stay empty; red: been in, not all of it yet (or something left in it); blue: done
+        for (int i : order) { const Region& r = mall.regions[i]; if (!seen[i]) continue; ImVec2 a = toS(r.x0, r.z0), b = toS(r.x1, r.z1); if (a.x > b.x) std::swap(a.x, b.x); if (a.y > b.y) std::swap(a.y, b.y);
+          dl->AddRectFilled(a, b, seen[i] == 2 ? rgba(38, 86, 168) : rgba(150, 34, 34)); }
+        for (int i : order) { const Region& r = mall.regions[i]; if (!seen[i]) continue; ImVec2 a = toS(r.x0, r.z0), b = toS(r.x1, r.z1); if (a.x > b.x) std::swap(a.x, b.x); if (a.y > b.y) std::swap(a.y, b.y);
+          dl->AddRect(a, b, rgba(225, 228, 232, 230), 0, 0, 1.6f * K); }
         for (int i : order) { const Region& r = mall.regions[i]; if (!seen[i]) continue; ImVec2 a = toS(r.x0, r.z0), b = toS(r.x1, r.z1); if (a.x > b.x) std::swap(a.x, b.x); if (a.y > b.y) std::swap(a.y, b.y);
           const float w = b.x - a.x, h = b.y - a.y; if (r.kind == 0 && w * h > mw * mh * .15f) continue; float fsz = std::min(18 * K, h * .5f); ImVec2 ts = textSize(fontBody(), fsz, r.name);
           if (ts.x > w - 4) { fsz *= (w - 4) / ts.x; ts = textSize(fontBody(), fsz, r.name); } if (fsz < 7 * K) continue;
           text(dl, fontBody(), fsz, {(a.x + b.x) / 2, (a.y + b.y) / 2 - ts.y / 2}, rgba(245, 245, 245), r.name, .5f, false); }
-        for (const Door& d : mall.doors) { if (mall.floorAt(d.hinge.y + .2f) != mapFloor) continue; const glm::vec3 c = d.hinge + (d.axis == 0 ? glm::vec3(0, 0, d.width / 2) : glm::vec3(d.width / 2, 0, 0)); const ImVec2 p = toS(c.x, c.z); dl->AddRectFilled({p.x - 3 * K, p.y - 3 * K}, {p.x + 3 * K, p.y + 3 * K}, d.locked ? rgba(220, 60, 50) : rgba(230, 170, 60)); }
+        for (const Door& d : mall.doors) { if (mall.floorAt(d.hinge.y + .2f) != mapFloor) continue;   // doors of the places you know: blue open, red shut
+          const glm::vec3 e = d.hinge + (d.axis == 0 ? glm::vec3(0, 0, d.width) : glm::vec3(d.width, 0, 0)), c = (d.hinge + e) * .5f; bool known = false;
+          for (int i : order) { const Region& r = mall.regions[i]; if (seen[i] && c.x >= r.x0 - .8f && c.x <= r.x1 + .8f && c.z >= r.z0 - .8f && c.z <= r.z1 + .8f) { known = true; break; } }
+          if (!known) continue; const ImVec2 p0 = toS(d.hinge.x, d.hinge.z), p1 = toS(e.x, e.z); const bool open = d.open > .3f || d.target > .5f;
+          const float th = std::max(3.f, 4 * K); dl->AddRectFilled({std::min(p0.x, p1.x) - th / 2, std::min(p0.y, p1.y) - th / 2}, {std::max(p0.x, p1.x) + th / 2, std::max(p0.y, p1.y) + th / 2}, open ? rgba(70, 150, 255) : rgba(235, 50, 45)); }
         for (size_t i = 0; i < mall.pickups.size() && i < pickSeen.size(); i++) { const Pickup& pk = mall.pickups[i]; if (!pickSeen[i] || pk.taken || mall.floorAt(pk.pos.y + .2f) != mapFloor) continue; const ImVec2 p = toS(pk.pos.x, pk.pos.z);
           dl->AddCircleFilled(p, (pk.type == 0 ? 6 : 4) * K, pk.type == 0 ? rgba(255, 60, 50) : pk.type == 3 ? rgba(120, 230, 140) : rgba(240, 210, 80)); dl->AddCircle(p, (pk.type == 0 ? 6 : 4) * K, rgba(0, 0, 0, 200), 0, 1.5f); }
         if (mapFloor == mall.exitFloor) { const glm::vec4& z = mall.exitZone; const ImVec2 p = toS((z.x + z.y) / 2, (z.z + z.w) / 2); text(dl, fontMono(), 22 * K, {p.x, p.y - 11 * K}, mall.exitOpen ? rgba(80, 255, 120) : rgba(255, 70, 60), "EXIT", .5f, false); }
-        if (mall.floorAt(P.pos.y + .2f) == mapFloor) { const ImVec2 p = toS(P.pos.x, P.pos.z); const glm::vec2 d(-std::cos(P.yaw), -std::sin(P.yaw));   // screen: across = z, down = x
+        if (mall.floorAt(P.pos.y + .2f) == mapFloor) { const ImVec2 p = toS(P.pos.x, P.pos.z); const ImVec2 pf = toS(P.pos.x - std::sin(P.yaw), P.pos.z - std::cos(P.yaw)); glm::vec2 d(pf.x - p.x, pf.y - p.y); d = glm::length(d) > 1e-4f ? glm::normalize(d) : glm::vec2(0, -1);   // where you face, on the screen
           const ImVec2 tip(p.x + d.x * 14 * K, p.y + d.y * 14 * K), l(p.x - d.x * 7 * K - d.y * 7 * K, p.y - d.y * 7 * K + d.x * 7 * K), r2(p.x - d.x * 7 * K + d.y * 7 * K, p.y - d.y * 7 * K - d.x * 7 * K);
           dl->AddTriangleFilled(tip, l, r2, rgba(255, 60, 50)); dl->AddCircle(p, 18 * K * (1 + .2f * std::sin(t * 4)), rgba(255, 60, 50, 120), 0, 2 * K); }
-        text(dl, fontBody(), 18 * K, {S.x / 2, S.y - 50 * K}, rgba(170, 170, 170), "↑ ↓ أو 1-5: الأدوار · M: رجوع · الأماكن تنكتب لما تزورها · النقاط: أغراض شفتها (الأحمر شريط)", .5f); }
+        text(dl, fontBody(), 18 * K, {S.x / 2, S.y - 50 * K}, rgba(170, 170, 170), "↑ ↓ أو 1-5: الأدوار · M: رجوع · أحمر: دخلته وباقي فيه شي · أزرق: استكشفته كامل · الباب: أزرق مفتوح، أحمر مسكّر", .5f); }
       if (state == ST_TAPE && tapeShown >= 0) {
         const Tape& tp = TAPES[tapeShown]; dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, 225));
         for (int i = 0; i < 3; i++) { const float y = std::fmod(t * 90 + i * 260, S.y); dl->AddRectFilled({0, y}, {S.x, y + 3 * K}, rgba(255, 255, 255, 10)); }
@@ -551,12 +572,12 @@ int main(int argc, char** argv) {
       if (state == ST_DEAD) { const float a = std::min(1.f, stT / 2.5f); dl->AddRectFilled({0, 0}, S, rgba(40, 0, 0, (int)(200 * a)));
         for (int i = 0; i < 40; i++) { const float y = std::fmod(i * 97.f + t * 400, S.y); dl->AddRectFilled({0, y}, {S.x, y + 2 * K}, rgba(255, 255, 255, (int)(30 * a))); }
         if (stT > 1) { text(dl, fontMono(), 64 * K, {S.x / 2, S.y * .3f}, rgba(255, 60, 50), "SIGNAL LOST", .5f); text(dl, fontTitle(), 42 * K, {S.x / 2, S.y * .3f + 80 * K}, rgba(235, 235, 235), "انقطع التسجيل", .5f);
-          if (stT > 2.5f) { const char* items[2] = {"حاول مرة ثانية", "القائمة الرئيسية"}; if (upPress || downPress) pauseSel = 1 - pauseSel;
+          if (stT > 2.5f) { const char* items[2] = {"حاول مرة ثانية", devLevel ? "رجوع للمحرر" : "القائمة الرئيسية"}; if (upPress || downPress) pauseSel = 1 - pauseSel;
             for (int i = 0; i < 2; i++) { const float y = S.y * .55f + i * 62 * K; if (button({S.x / 2 - 200 * K, y}, {S.x / 2 + 200 * K, y + 52 * K}, items[i], pauseSel == i) || ((enterPress || ePress) && pauseSel == i)) { snd.uiMove();
                 if (i == 0) { const int tapes = P.tapes; bool have[5]; std::memcpy(have, P.tapeHave, sizeof have); const int med = P.med, bat = P.batteries; const auto keepTaken = mall.pickups;
                   P = Player(); P.pos = mall.spawn; P.yaw = mall.spawnYaw; P.tapes = tapes; std::memcpy(P.tapeHave, have, sizeof have); P.med = std::max(1, med); P.batteries = bat; mall.pickups = keepTaken; EN.spawn(mall); red = redT = 0;
                   if (W.reserve[1] + W.mag[1] < 15) W.reserve[1] = 15 - W.mag[1]; state = ST_PLAY; stT = 0; lockMouse(true); }
-                else { state = ST_MENU; stT = 0; backToMall(); } } } } } }
+                else if (devLevel) { state = ST_DEV; stT = 0; } else { state = ST_MENU; stT = 0; backToMall(); } } } } } }
       if (state == ST_END) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, (int)(255 * std::min(1.f, stT / 1.5f))));
         if (stT > 1.2f) { text(dl, fontMono(), 34 * K, {S.x / 2 + 420 * K, S.y * .18f}, rgba(235, 30, 35), "STOP · 05:58:12 AM", 1); text(dl, fontTitle(), 52 * K, {S.x / 2 + 420 * K, S.y * .18f + 52 * K}, rgba(240, 240, 240), "نهاية الشريط", 1);
           paragraph(dl, fontBody(), 27 * K, {S.x / 2 + 420 * K, S.y * .18f + 140 * K}, 840 * K, rgba(225, 225, 225), devLevel ? "طلعت من خريطتك.\n\n— انتهى التسجيل —" : "طلعت. الشمس كانت طالعة، والمول ساكت.\nفرّغت الشريط على الكمبيوتر عشان أشوف اللي صوّرته.\nآخر ثلاث دقايق… الكاميرا ما كانت بإيدي.\nكانت تصوّرني من فوق.\n\n— انتهى التسجيل —", (size_t)((stT - 1.2f) * 30)); } }
