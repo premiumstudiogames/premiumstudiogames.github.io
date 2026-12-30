@@ -239,11 +239,11 @@ int main(int argc, char** argv) {
       // now and then the mall reminds you it's awake: every light stutters, a hit of static
       scareT -= dt; if (scareT <= 0) { scareT = 35 + (std::rand() % 100) * .4f; const int kind = std::rand() % 4;   // the mall reminds you it's awake: never the same way twice in a row
         static int lastKind = -1; const int k = kind == lastKind ? (kind + 1) % 4 : kind; lastKind = k;
-        const float a = (std::rand() % 628) / 100.f; const glm::vec3 far = P.pos + glm::vec3(std::cos(a) * 16, 1, std::sin(a) * 16), behind = P.pos - fw * 4.f + glm::vec3(0, .1f, 0);
+        const float a = (std::rand() % 628) / 100.f; const glm::vec3 farPt = P.pos + glm::vec3(std::cos(a) * 16, 1, std::sin(a) * 16), behind = P.pos - fw * 4.f + glm::vec3(0, .1f, 0);
         if (k == 0) { mall.flickerAll = 1.4f; snd.sting(); P.shake = .6f; }                                        // every light stutters
-        else if (k == 1) { snd.play("knock", .9f, &far, .9f); }                                                    // something knocks, far off
+        else if (k == 1) { snd.play("knock", .9f, &farPt, .9f); }                                                    // something knocks, farPt off
         else if (k == 2) { snd.play("estep0", .5f, &behind, .9f); snd.play("estep1", .4f, &behind, .85f); }      // a step, right behind you
-        else { snd.play("door", .7f, &far, .6f); mall.flickerAll = .5f; } }                                         // a door swings somewhere
+        else { snd.play("door", .7f, &farPt, .6f); mall.flickerAll = .5f; } }                                         // a door swings somewhere
       // the places you have seen (the map names them)
       { const int f = mall.floorAt(P.pos.y + .2f); for (size_t i = 0; i < mall.regions.size(); i++) { const Region& r = mall.regions[i]; if (r.f != f || seen[i]) continue;
           const float dx = std::max({r.x0 - P.pos.x, 0.f, P.pos.x - r.x1}), dz = std::max({r.z0 - P.pos.z, 0.f, P.pos.z - r.z1}); if (dx * dx + dz * dz < (r.kind == 1 || r.kind == 3 ? 1.5f : 16.f)) seen[i] = 1; } }
