@@ -122,6 +122,16 @@ int main(int argc, char** argv) {
   auto resetWorld = [&]() { for (auto& p : mall.pickups) p.taken = false; for (auto& d : mall.doors) { d.target = 0; d.open = 0; } mall.setExitOpen(false); EN.spawn(mall); W.reset(); seen.assign(mall.regions.size(), 0); pickSeen.assign(mall.pickups.size(), 0); red = redT = 0; snd.siren(false); };
   auto newGame = [&](bool intro) { splats.clear(); P = Player(); P.pos = mall.spawn; P.yaw = mall.spawnYaw; resetWorld(); clockSec = 3 * 3600 + 33 * 60; ended = false; state = intro ? ST_INTRO : ST_PLAY; stT = 0; snd.menu(false);
     tapeGoal = devLevel ? std::max(1, mall.tapeCount) : demo ? 2 : 5; };
+  // the save: written when a tape is put away (the old games' typewriter), read by «كمّل التسجيل»
+  const std::string saveFile = g_pref + (demo ? "save-demo.txt" : "save.txt");
+  auto saveGame = [&]() { if (devLevel) return; std::ofstream o(saveFile); o << "TLRSAVE 1\n" << P.pos.x << " " << P.pos.y << " " << P.pos.z << " " << P.yaw << " " << P.hp << " " << P.batt << " " << P.med << " " << P.batteries << " " << P.tapes << " " << clockSec << "\n";
+    for (int i = 0; i < 5; i++) o << (int)P.tapeHave[i] << " "; o << "\n" << (int)W.have[2] << " " << W.mag[1] << " " << W.reserve[1] << " " << W.mag[2] << " " << W.reserve[2] << " " << (int)mall.exitOpen << "\n";
+    for (auto& p : mall.pickups) o << (int)p.taken; o << "\n"; };
+  auto hasSave = [&]() { std::ifstream f(saveFile); std::string h; return (bool)(f >> h) && h == "TLRSAVE"; };
+  auto loadGame = [&]() -> bool { std::ifstream f(saveFile); std::string h; int ver; if (!(f >> h >> ver) || h != "TLRSAVE") return false;
+    Player Q; f >> Q.pos.x >> Q.pos.y >> Q.pos.z >> Q.yaw >> Q.hp >> Q.batt >> Q.med >> Q.batteries >> Q.tapes >> clockSec; for (int i = 0; i < 5; i++) { int v; f >> v; Q.tapeHave[i] = v; }
+    int h2, ex; f >> h2 >> W.mag[1] >> W.reserve[1] >> W.mag[2] >> W.reserve[2] >> ex; std::string taken; f >> taken; if (!f) return false;
+    P = Q; W.have[2] = h2; for (size_t i = 0; i < mall.pickups.size() && i < taken.size(); i++) mall.pickups[i].taken = taken[i] == '1'; mall.setExitOpen(ex); return true; };
   auto backToMall = [&]() { if (devLevel) { devLevel = false; mall.build(set.quality); EN.spawn(mall); seen.assign(mall.regions.size(), 0); } };
   // the drive file (tests): one command a line, run in order (wait N: frames)
   std::vector<std::string> dcmd; size_t dpc = 0; int dwait = 0; std::string dshot;
@@ -223,7 +233,7 @@ int main(int argc, char** argv) {
         else if (p.type == 5) { W.have[2] = true; W.mag[2] = 6; W.reserve[2] += 6; say("أخذت الشوزن  ·  [2]", 3.5f); } }
       else if (ePress) { std::string m; if (mall.useDoor(eyeNow, lookNow, &m)) { if (!m.empty()) say(m); else snd.play("door", .7f); } else if (mall.useLift(P.pos)) { say("المصعد يتحرك"); snd.play("door", .4f, nullptr, .7f); } }
       // the south gate: out, when it's open
-      { const glm::vec4& z = mall.exitZone; if (mall.exitOpen && mall.floorAt(P.pos.y + .2f) == mall.exitFloor && P.pos.x > z.x && P.pos.x < z.y && P.pos.z > z.z && P.pos.z < z.w && !ended) { ended = true; state = ST_END; stT = 0; lockMouse(false); snd.sting(); snd.siren(false); } }
+      { const glm::vec4& z = mall.exitZone; if (mall.exitOpen && mall.floorAt(P.pos.y + .2f) == mall.exitFloor && P.pos.x > z.x && P.pos.x < z.y && P.pos.z > z.z && P.pos.z < z.w && !ended) { ended = true; std::remove(saveFile.c_str()); state = ST_END; stT = 0; lockMouse(false); snd.sting(); snd.siren(false); } }
       // now and then the mall reminds you it's awake: every light stutters, a hit of static
       scareT -= dt; if (scareT <= 0) { scareT = 40 + (std::rand() % 100) * .5f; mall.flickerAll = 1.4f; snd.sting(); P.shake = .6f; }
       // the places you have seen (the map names them)
@@ -240,7 +250,8 @@ int main(int argc, char** argv) {
         if (stT * 38 < n) stT = n / 38.f + .01f; else { snd.tapeStop(); state = ST_PLAY; lockMouse(true);
           if (demo && !devLevel && P.tapes >= tapeGoal) { state = ST_DEMOEND; stT = 0; lockMouse(false); snd.sting(); }
           else if (P.tapes >= tapeGoal) { mall.setExitOpen(true); say(devLevel ? "المخرج انفتح" : "البوابة الجنوبية انفتحت", 4); redT = 0; snd.siren(false); }
-          else { mall.flickerAll = 1.2f; snd.sting(); redT = 50; snd.siren(true); say("الصفّارة! المول يتغيّر…", 3.5f); } } } }
+          else { mall.flickerAll = 1.2f; snd.sting(); redT = 50; snd.siren(true); say("الصفّارة! المول يتغيّر…", 3.5f); }
+          if (state == ST_PLAY) saveGame(); } } }
     else if (state == ST_PAUSE) { if (escPress && !setOpen) { state = ST_PLAY; lockMouse(true); } }
     else if (state == ST_INV) { if (tabPress || escPress) { state = ST_PLAY; lockMouse(true); inspect.clear(); } }
     else if (state == ST_MAP) { if (mPress || escPress || tabPress) { state = ST_PLAY; lockMouse(true); } if (upPress || numPress == 10) mapFloor = std::min(mall.floors - 1, mapFloor + 1); if (downPress || numPress == 11) mapFloor = std::max(0, mapFloor - 1); if (numPress >= 1 && numPress <= mall.floors) mapFloor = numPress - 1; }
@@ -406,9 +417,13 @@ int main(int argc, char** argv) {
         if (!setOpen) {
           const float x1 = S.x - 90 * K; text(dl, fontTitle(), 110 * K, {x1, S.y * .16f}, rgba(240, 240, 240), "التسجيل الأخير", 1);
           text(dl, fontMono(), 40 * K, {x1, S.y * .16f + 130 * K}, rgba(220, 40, 45), "THE LAST RECORDING", 1);
-          const char* items[4] = {"ابدأ التسجيل", "الإعدادات", "وضع المبرمج", "الخروج"}; const int n = 4; if (upPress) { menuSel = (menuSel + n - 1) % n; snd.uiMove(); } if (downPress) { menuSel = (menuSel + 1) % n; snd.uiMove(); }
-          for (int i = 0; i < n; i++) { const float y = S.y * .48f + i * 62 * K; const bool hit = button({x1 - 380 * K, y}, {x1, y + 52 * K}, items[i], menuSel == i);
-            if (hit || (enterPress && menuSel == i)) { snd.uiMove(); if (i == 0) { backToMall(); newGame(true); } else if (i == 1) setOpen = 1; else if (i == 2) { state = ST_DEV; stT = 0; } else running = false; } }
+          static int saveKnown = -1; if (saveKnown < 0 || stT < .05f) saveKnown = hasSave() ? 1 : 0;
+          std::vector<std::pair<int, const char*>> items; if (saveKnown) items.push_back({4, "كمّل التسجيل"}); items.push_back({0, "ابدأ التسجيل"}); items.push_back({1, "الإعدادات"}); items.push_back({2, "وضع المبرمج"}); items.push_back({3, "الخروج"});
+          const int n = (int)items.size(); menuSel = std::min(menuSel, n - 1); if (upPress) { menuSel = (menuSel + n - 1) % n; snd.uiMove(); } if (downPress) { menuSel = (menuSel + 1) % n; snd.uiMove(); }
+          for (int i = 0; i < n; i++) { const float y = S.y * .46f + i * 62 * K; const bool hit = button({x1 - 380 * K, y}, {x1, y + 52 * K}, items[i].second, menuSel == i);
+            if (hit || (enterPress && menuSel == i)) { snd.uiMove(); const int a = items[i].first;
+              if (a == 4) { backToMall(); newGame(false); if (loadGame()) { state = ST_PLAY; lockMouse(true); say("كمّلت من آخر شريط", 2.5f); } else { saveKnown = 0; state = ST_MENU; } }
+              else if (a == 0) { backToMall(); newGame(true); } else if (a == 1) setOpen = 1; else if (a == 2) { state = ST_DEV; stT = 0; } else running = false; } }
           text(dl, fontMono(), 22 * K, {34 * K, S.y - 52 * K}, rgba(170, 170, 170), std::string("v") + TLR_VERSION + (demo ? "  ·  DEMO" : "") + "  ·  PREMIUM ENGINE", 0); }
         else settingsPanel(); }
       if (state == ST_DEV) { const int r = devEditor(devmap, devFile, dt);
