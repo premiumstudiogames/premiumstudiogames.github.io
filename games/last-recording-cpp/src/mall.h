@@ -43,6 +43,7 @@ class Mall {
   bool useLift(const glm::vec3& p);
   std::vector<Pickup> pickups; std::vector<Region> regions; std::vector<Door> doors; std::vector<Lift> lifts;
   std::vector<glm::vec3> enemySpots;   // where the shadows wait
+  struct Stair { int f; glm::vec3 bottom, top; }; std::vector<Stair> stairs;   // the ways between floors (the shadows follow you up and down them)
   glm::vec3 spawn{0, 0, 74}; float spawnYaw = 0; int floors = FL; glm::vec4 bounds{-RX, RX, -ZM, ZM};   // the map's extent (x0, x1, z0, z1)
   glm::vec4 exitZone{-5.8f, 5.8f, -84, -82.4f}; int exitFloor = 0;   // reach it with the five tapes
   bool exitOpen = false; void setExitOpen(bool on) { exitOpen = on; }

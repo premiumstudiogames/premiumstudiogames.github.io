@@ -90,7 +90,7 @@ void Mall::slant(int lk, glm::vec3 a, glm::vec3 b, float z, float w, float h, fl
   box(lk, glm::vec3((a.x + b.x) / 2, (a.y + b.y) / 2 + yoff, z + dz), {L, h, w}, 0, ang); }
 
 void Mall::beginLooks() {
-  looks_.clear(); batches_.clear(); batchOf_.clear(); cols_.clear(); surfs_.clear(); lamps_.clear(); pickups.clear(); regions.clear(); doors.clear(); lifts.clear(); enemySpots.clear();
+  looks_.clear(); batches_.clear(); batchOf_.clear(); cols_.clear(); surfs_.clear(); lamps_.clear(); pickups.clear(); regions.clear(); doors.clear(); lifts.clear(); enemySpots.clear(); stairs.clear();
   auto T = [&](int m, glm::vec3 col = glm::vec3(1)) { Look l; l.mat = m; l.color = col; return look(l); };
   auto C = [&](glm::vec3 col, float rough, float metal = 0) { Look l; l.color = col; l.rough = rough; l.metal = metal; return look(l); };
   auto E = [&](glm::vec3 col, float k) { Look l; l.color = glm::vec3(.02f); l.emissive = col; l.emK = k; l.rough = .4f; return look(l); };
@@ -336,6 +336,7 @@ void Mall::escalators() {
   for (const Esc& e : escList()) {
     const float x0 = -e.dir * VX, x1 = e.dir * VX, y0 = e.f * FH, y1 = y0 + FH, z = e.z, hw = 1.1f;
     ramp(L_step, x0, y0, x1, y1, z, hw, (e.up ? 1.f : -1.f) * e.dir * .7f);
+    stairs.push_back({e.f, {x0 - e.dir * 1.3f, y0, z}, {x1 + e.dir * 1.5f, y1, z}});
     slant(L_fascia, {x0, y0, 0}, {x1, y1, 0}, z, 2.5f, 1.1f, 0, -.62f);
     for (int sz : {-1, 1}) { slant(L_glass, {x0, y0 + .55f, 0}, {x1, y1 + .55f, 0}, z, .02f, 1, sz * 1.2f); slant(L_rubber, {x0, y0 + 1.08f, 0}, {x1, y1 + 1.08f, 0}, z, .08f, .12f, sz * 1.2f);
       slant(L_steel, {x0, y0 + .04f, 0}, {x1, y1 + .04f, 0}, z, .1f, .16f, sz * 1.2f); }

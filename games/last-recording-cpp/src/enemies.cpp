@@ -1,5 +1,6 @@
 #include "enemies.h"
 #include "mall.h"
+using tlr::FH;
 #include "sound.h"
 #include "weapons.h"
 #include <glm/gtc/matrix_transform.hpp>
@@ -55,9 +56,19 @@ void Enemies::tick(float dt, const glm::vec3& pl, const glm::vec3& eye, const gl
     float occl; const bool clear = !m.rayHit(eye, toE / dE, dE - .3f, occl);
     e.lit = (seen && clear && dE < 13) ? e.lit + dt : std::max(0.f, e.lit - dt);
     if (!e.aggro && sameFloor && clear && (dist < notice || (heard > .5f && dist < 32) || e.lit > .8f)) { e.aggro = true; if (dist < 20) snd.play("scream", .7f, &e.p, rr(.85f, 1.1f)); }
-    if (e.aggro && (!sameFloor || dist > 34)) { e.cd += dt; if (e.cd > 6) { e.aggro = false; e.cd = 0; } } else if (e.aggro) e.cd = std::max(0.f, e.cd - dt);
+    const bool oneFloor = !sameFloor && std::fabs(to.y) < FH * 1.4f && !m.stairs.empty();   // you went up or down one floor: it follows by the escalators
+    if (e.aggro && ((!sameFloor && !oneFloor) || dist > 34)) { e.cd += dt; if (e.cd > 6) { e.aggro = false; e.cd = 0; } } else if (e.aggro) e.cd = std::max(0.f, e.cd - dt);
     e.flinch = std::max(0.f, e.flinch - dt); e.lunge = std::max(0.f, e.lunge - dt);
     float speed = 0; glm::vec3 goal = e.home;
+    if (e.aggro && oneFloor && e.flinch <= 0) {
+      const int ef = m.floorAt(e.p.y + .3f); const int dirUp = to.y > 0 ? 1 : -1;
+      if (e.climb < 0 || e.climbDir != dirUp) { float best = 1e9f; e.climb = -1; e.climbDir = dirUp; e.stage = 0;
+        for (int k = 0; k < (int)m.stairs.size(); k++) { const Mall::Stair& st = m.stairs[k]; if (st.f != (dirUp > 0 ? ef : ef - 1)) continue; const glm::vec3 in = dirUp > 0 ? st.bottom : st.top, out = dirUp > 0 ? st.top : st.bottom;
+          const float c = glm::distance(glm::vec2(e.p.x, e.p.z), glm::vec2(in.x, in.z)) + glm::distance(glm::vec2(out.x, out.z), glm::vec2(pl.x, pl.z)); if (c < best) { best = c; e.climb = k; } } }
+      if (e.climb >= 0) { const Mall::Stair& st = m.stairs[e.climb]; const glm::vec3 in = dirUp > 0 ? st.bottom : st.top, out = dirUp > 0 ? st.top : st.bottom;
+        if (e.stage == 0 && glm::distance(glm::vec2(e.p.x, e.p.z), glm::vec2(in.x, in.z)) < 1.f) e.stage = 1;   // at the foot (or the head): now along it
+        goal = e.stage ? glm::vec3(out.x, out.y, in.z) : in; speed = std::min(5.f, (red > .3f ? 4.2f : 2.3f) * e.pace); } }
+    else { e.climb = -1; e.stage = 0; }
     if (e.aggro && sameFloor) { goal = pl; speed = std::min(5.f, (red > .3f ? 4.2f : 2.3f) * e.pace); if (dist < 1.25f * e.size) speed = 0; }
     else if (!e.aggro && sameFloor && dist < 26 && !(seen && clear)) { goal = pl; speed = .75f; }   // creeping closer while you look away
     else if (glm::distance(glm::vec2(e.p.x, e.p.z), glm::vec2(e.home.x, e.home.z)) > 1.5f) speed = .9f;
@@ -67,7 +78,7 @@ void Enemies::tick(float dt, const glm::vec3& pl, const glm::vec3& eye, const gl
     if (dl > .05f) { dir /= dl; float wantYaw = std::atan2(dir.x, dir.z); if (e.side != 0) wantYaw += e.side * 1.2f;   // stuck on a wall or a counter: go round it for a moment
       float dy = std::remainder(wantYaw - e.yaw, 2 * PI); e.yaw += glm::clamp(dy, -dt * 5, dt * 5); }
     e.speed += (speed - e.speed) * std::min(1.f, dt * 5);
-    if (e.speed > .02f && dl > .3f) { const glm::vec3 want = e.p + glm::vec3(std::sin(e.yaw), 0, std::cos(e.yaw)) * e.speed * dt; glm::vec3 np = want; m.collide(np, .32f, 1.8f, false); float gh; const glm::vec3 before = e.p;
+    if (e.speed > .02f && dl > .3f) { const glm::vec3 want = e.p + glm::vec3(std::sin(e.yaw), 0, std::cos(e.yaw)) * e.speed * dt; glm::vec3 np = want; float g0; const Surf* under = m.ground(e.p.x, e.p.y, e.p.z, g0, .6f); m.collide(np, .32f, 1.8f, under && under->ramp); float gh; const glm::vec3 before = e.p;
       if (m.ground(np.x, e.p.y, np.z, gh, .6f) && std::fabs(gh - e.p.y) < .7f) { np.y = gh; e.p = np; }
       const float moved = glm::length(glm::vec2(e.p.x - before.x, e.p.z - before.z)), meant = e.speed * dt;
       if (e.side == 0) { e.stuck = moved < meant * .35f ? e.stuck + dt : std::max(0.f, e.stuck - dt); if (e.stuck > .45f) { e.side = rr(0, 1) < .5f ? -1.f : 1.f; e.stuck = 1.2f; } }
