@@ -84,7 +84,7 @@ struct CamRig {
 };
 struct Player {
   glm::vec3 pos{0, 0, 74}, vel{0}; float yaw = 0, pitch = 0, stam = 1, hp = 100, batt = 1; bool flash = true, crouch = false; float crouchK = 0;
-  const Surf* on = nullptr; bool ir = false; int tapes = 0; bool tapeHave[5] = {}; int med = 0, batteries = 0; float healT = 0, hurtT = 0, shake = 0, deadT = 0, exert = 0;
+  const Surf* on = nullptr; bool ir = false; float turnLeft = 0; int tapes = 0; bool tapeHave[5] = {}; int med = 0, batteries = 0; float healT = 0, hurtT = 0, shake = 0, deadT = 0, exert = 0;
   glm::vec3 lightDir{0, 0, -1}; bool grounded = true; float airVel = 0; CamRig rig;
 };
 }  // namespace
@@ -137,13 +137,13 @@ int main(int argc, char** argv) {
   std::vector<std::string> dcmd; size_t dpc = 0; int dwait = 0; std::string dshot;
   if (!drive.empty()) { std::ifstream f(drive); std::string l; while (std::getline(f, l)) if (!l.empty()) dcmd.push_back(l); }
   bool keys[SDL_NUM_SCANCODES] = {}; float mdx = 0, mdy = 0; bool click = false, ePress = false, escPress = false, fPress = false, upPress = false, downPress = false, leftPress = false, rightPress = false, enterPress = false;
-  bool lmb = false, rmb = false, lmbPress = false, rPress = false, hPress = false, tabPress = false, mPress = false, nPress = false; int numPress = 0;
+  bool lmb = false, rmb = false, lmbPress = false, rPress = false, hPress = false, tabPress = false, mPress = false, nPress = false, vPress = false; int numPress = 0;
   Uint64 last = SDL_GetPerformanceCounter(); float fps = 60; glm::vec3 eye_dbg(0), fwd_dbg(0); bool dAim = false, dFire = false;
 
   while (running) {
     const Uint64 now = SDL_GetPerformanceCounter(); float dt = (float)((now - last) / (double)SDL_GetPerformanceFrequency()); last = now; dt = std::min(dt, .1f);
     if (!drive.empty()) dt = 1.f / 30; fps += (1 / std::max(dt, 1e-4f) - fps) * .05f; t += dt; stT += dt;
-    mdx = mdy = 0; click = ePress = escPress = fPress = upPress = downPress = leftPress = rightPress = enterPress = lmbPress = rPress = hPress = tabPress = mPress = nPress = false; numPress = 0;
+    mdx = mdy = 0; click = ePress = escPress = fPress = upPress = downPress = leftPress = rightPress = enterPress = lmbPress = rPress = hPress = tabPress = mPress = nPress = vPress = false; numPress = 0;
     SDL_Event e;
     while (SDL_PollEvent(&e)) { ImGui_ImplSDL2_ProcessEvent(&e);
       if (e.type == SDL_QUIT) running = false;
@@ -153,7 +153,7 @@ int main(int argc, char** argv) {
       else if (e.type == SDL_KEYDOWN && !e.key.repeat) { const SDL_Scancode sc = e.key.keysym.scancode; keys[sc] = true;
         if (sc == SDL_SCANCODE_ESCAPE) escPress = true; if (sc == SDL_SCANCODE_E || sc == SDL_SCANCODE_SPACE) ePress = true; if (sc == SDL_SCANCODE_F) fPress = true;
         if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_W) upPress = true; if (sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_S) downPress = true; if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_A) leftPress = true; if (sc == SDL_SCANCODE_RIGHT || sc == SDL_SCANCODE_D) rightPress = true;
-        if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) enterPress = true; if (sc == SDL_SCANCODE_R) rPress = true; if (sc == SDL_SCANCODE_H) hPress = true; if (sc == SDL_SCANCODE_TAB || sc == SDL_SCANCODE_I) tabPress = true; if (sc == SDL_SCANCODE_M) mPress = true; if (sc == SDL_SCANCODE_N) nPress = true;
+        if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) enterPress = true; if (sc == SDL_SCANCODE_R) rPress = true; if (sc == SDL_SCANCODE_H) hPress = true; if (sc == SDL_SCANCODE_TAB || sc == SDL_SCANCODE_I) tabPress = true; if (sc == SDL_SCANCODE_M) mPress = true; if (sc == SDL_SCANCODE_N) nPress = true; if (sc == SDL_SCANCODE_V) vPress = true;
         if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_5) numPress = sc - SDL_SCANCODE_1 + 1; if (sc == SDL_SCANCODE_PAGEUP) numPress = 10; if (sc == SDL_SCANCODE_PAGEDOWN) numPress = 11; }
       else if (e.type == SDL_KEYUP) keys[e.key.keysym.scancode] = false; }
     // the drive file
@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
         if (op == "pos") { std::sscanf(arg.c_str(), "%f %f %f", &P.pos.x, &P.pos.y, &P.pos.z); P.vel = glm::vec3(0); continue; }
         if (op == "look") { std::sscanf(arg.c_str(), "%f %f", &P.yaw, &P.pitch); continue; }
         if (op == "key") { char k[32], how[8]; std::sscanf(arg.c_str(), "%31s %7s", k, how); keys[SDL_GetScancodeFromName(k)] = !std::strcmp(how, "down"); continue; }
-        if (op == "press") { if (arg == "e") ePress = true; if (arg == "esc") escPress = true; if (arg == "f") fPress = true; if (arg == "enter") enterPress = true; if (arg == "r") rPress = true; if (arg == "h") hPress = true; if (arg == "tab") tabPress = true; if (arg == "m") mPress = true; if (arg == "n") nPress = true; if (arg == "down") downPress = true; if (arg == "right") rightPress = true; if (arg.size() == 1 && arg[0] >= '1' && arg[0] <= '5') numPress = arg[0] - '0'; continue; }
+        if (op == "press") { if (arg == "e") ePress = true; if (arg == "esc") escPress = true; if (arg == "f") fPress = true; if (arg == "enter") enterPress = true; if (arg == "r") rPress = true; if (arg == "h") hPress = true; if (arg == "tab") tabPress = true; if (arg == "m") mPress = true; if (arg == "n") nPress = true; if (arg == "v") vPress = true; if (arg == "down") downPress = true; if (arg == "right") rightPress = true; if (arg.size() == 1 && arg[0] >= '1' && arg[0] <= '5') numPress = arg[0] - '0'; continue; }
         if (op == "aim") { dAim = arg == "on"; continue; } if (op == "fire") { dFire = true; continue; }
         if (op == "tape") { const int i = std::atoi(arg.c_str()); for (auto& p : mall.pickups) if (p.type == 0 && p.idx == i) { P.pos = p.pos + glm::vec3(0, 0, 1.2f); P.yaw = 0; P.pitch = -.5f; } continue; }
         if (op == "give") { if (arg == "shotgun") { W.have[2] = true; W.mag[2] = 6; W.reserve[2] = 12; } if (arg == "med") P.med += 2; if (arg == "batt") P.batteries += 2; continue; }
@@ -190,6 +190,8 @@ int main(int argc, char** argv) {
       if (tabPress) { state = ST_INV; stT = 0; lockMouse(false); snd.play("pick", .3f); }
       if (mPress) { state = ST_MAP; stT = 0; mapFloor = mall.floorAt(P.pos.y); lockMouse(false); snd.play("pick", .3f); }
       // looking
+      if (vPress && P.turnLeft == 0) P.turnLeft = PI;   // the quick turn (like the old Resident Evil games): V
+      if (P.turnLeft > 0) { const float st = std::min(P.turnLeft, dt * PI / .32f); P.yaw += st; P.turnLeft -= st; if (P.turnLeft < 1e-4f) P.turnLeft = 0; }
       const float sens = .0022f * set.sens * (1 - W.aimK * .35f); P.yaw -= mdx * sens; P.pitch = glm::clamp(P.pitch - mdy * sens * (set.invertY ? -1 : 1), -1.3f, 1.25f);
       // moving: walk, run (stamina), crouch, slower while aiming or bandaging; the escalators carry you
       glm::vec3 wish(0);
@@ -450,10 +452,10 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 4; i++) { const float y = S.y * .38f + i * 62 * K; if (button({S.x / 2 - 200 * K, y}, {S.x / 2 + 200 * K, y + 52 * K}, items[i], pauseSel == i) || (enterPress && pauseSel == i)) {
                 snd.uiMove(); if (i == 0) { state = ST_PLAY; lockMouse(true); } else if (i == 1) setOpen = 2; else if (i == 2) setOpen = 1; else { state = ST_MENU; stT = 0; snd.tapeStop(); snd.siren(false); backToMall(); } } } }
           else if (setOpen == 2) {   // the controls
-            const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .18f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 560 * K}, rgba(0, 0, 0, 210));
+            const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .18f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 600 * K}, rgba(0, 0, 0, 210));
             text(dl, fontTitle(), 44 * K, {S.x / 2, y - 62 * K}, rgba(240, 240, 240), "التحكم", .5f);
             static const char* C[][2] = {{"W A S D", "المشي"}, {"Shift", "الركض"}, {"Ctrl / C", "القرفصة"}, {"E", "أخذ · فتح الأبواب · المصعد"}, {"الماوس يمين", "التصويب"}, {"الماوس يسار", "الإطلاق"}, {"R", "التلقيم"},
-              {"1 / 2", "المسدس / الشوزن"}, {"H", "العلاج"}, {"F", "الكشاف"}, {"N", "الرؤية الليلية"}, {"Tab / I", "الحقيبة"}, {"M", "الخريطة"}, {"Esc", "إيقاف"}};
+              {"1 / 2", "المسدس / الشوزن"}, {"H", "العلاج"}, {"F", "الكشاف"}, {"N", "الرؤية الليلية"}, {"Tab / I", "الحقيبة"}, {"M", "الخريطة"}, {"V", "التفاتة سريعة"}, {"Esc", "إيقاف"}};
             for (auto& c : C) { text(dl, fontBody(), 21 * K, {x1, y}, rgba(225, 225, 225), c[1], 1); text(dl, fontMono(), 24 * K, {x0, y - 2 * K}, rgba(235, 60, 60), c[0], 0); y += 36 * K; }
             if (button({x0, y + 6 * K}, {x1, y + 52 * K}, "رجوع", false) || escPress) { setOpen = 0; snd.uiMove(); } }
           else settingsPanel(); } }
