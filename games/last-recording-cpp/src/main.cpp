@@ -40,11 +40,11 @@ using namespace tlr;
 namespace {
 constexpr float PI = 3.14159265f;
 // ---------------------------------------------------------------- settings
-struct Settings { int quality = 1; float sens = 1, volume = .9f, fov = 92; bool motionBlur = true, invertY = false; };
+struct Settings { int quality = 1; float sens = 1, volume = .9f, fov = 92, bright = 0; bool motionBlur = true, invertY = false; };
 std::string g_pref;
-void loadSettings(Settings& s) { std::ifstream f(g_pref + "settings.txt"); std::string k; while (f >> k) { if (k == "quality") f >> s.quality; else if (k == "sens") f >> s.sens; else if (k == "volume") f >> s.volume; else if (k == "fov") f >> s.fov; else if (k == "mblur") f >> s.motionBlur; else if (k == "invertY") f >> s.invertY; }
-  s.quality = std::clamp(s.quality, 0, 2); s.sens = std::clamp(s.sens, .2f, 3.f); s.volume = std::clamp(s.volume, 0.f, 1.f); s.fov = std::clamp(s.fov, 70.f, 110.f); }
-void saveSettings(const Settings& s) { std::ofstream f(g_pref + "settings.txt"); f << "quality " << s.quality << "\nsens " << s.sens << "\nvolume " << s.volume << "\nfov " << s.fov << "\nmblur " << s.motionBlur << "\ninvertY " << s.invertY << "\n"; }
+void loadSettings(Settings& s) { std::ifstream f(g_pref + "settings.txt"); std::string k; while (f >> k) { if (k == "quality") f >> s.quality; else if (k == "sens") f >> s.sens; else if (k == "volume") f >> s.volume; else if (k == "fov") f >> s.fov; else if (k == "mblur") f >> s.motionBlur; else if (k == "invertY") f >> s.invertY; else if (k == "bright") f >> s.bright; }
+  s.quality = std::clamp(s.quality, 0, 2); s.sens = std::clamp(s.sens, .2f, 3.f); s.volume = std::clamp(s.volume, 0.f, 1.f); s.fov = std::clamp(s.fov, 70.f, 110.f); s.bright = std::clamp(s.bright, -1.f, 1.5f); }
+void saveSettings(const Settings& s) { std::ofstream f(g_pref + "settings.txt"); f << "quality " << s.quality << "\nsens " << s.sens << "\nvolume " << s.volume << "\nfov " << s.fov << "\nmblur " << s.motionBlur << "\ninvertY " << s.invertY << "\nbright " << s.bright << "\n"; }
 // the graphics levels, tuned for this game: indoors, at night, lit by a torch — the light that matters is local, the sky is a skylight
 void applyQuality(pge::Renderer& R, int q) {
   R.applyPreset(q); auto& Q = R.quality;
@@ -316,7 +316,7 @@ int main(int argc, char** argv) {
     WS.shadowSoftness = 1.4f;
     if (std::getenv("TLR_NOVOL")) WS.volFog = 0; if (std::getenv("TLR_NOSSR")) WS.ssr = false; if (std::getenv("TLR_NOSSGI")) WS.ssgi = 0;
     // the picture: a real body camera (a little wide, its lens bent at the edges, a fine grain) but clean enough to see by
-    auto& pp = WS.post; pp.vignette = .45f; pp.grain = .16f; pp.chromatic = .14f; pp.lensDistortion = .22f; pp.sharpen = .3f; pp.autoExposure = 1; pp.exposureComp = .4f; pp.exposureMin = -2.f; pp.exposureMax = 1.2f; pp.adaptSpeed = 1.3f;
+    auto& pp = WS.post; pp.vignette = .45f; pp.grain = .16f; pp.chromatic = .14f; pp.lensDistortion = .22f; pp.sharpen = .3f; pp.autoExposure = 1; pp.exposureComp = .4f + set.bright; pp.exposureMin = -2.f; pp.exposureMax = 1.2f; pp.adaptSpeed = 1.3f;
     pp.motionBlur = set.motionBlur ? .2f : 0; pp.tonemapper = 1; pp.saturation = .9f; pp.contrast = 1.08f; pp.temperature = 0.f; pp.bloom = .32f;
     if (mall.flickerAll > 0 && state == ST_PLAY) { pp.vhs = .5f * mall.flickerAll; pp.chromatic = .14f + mall.flickerAll * .5f; }
     if (state == ST_PLAY && nearShadow < 7) { const float k = 1 - nearShadow / 7; pp.vhs = std::max(pp.vhs, k * .35f); pp.chromatic += k * .3f; pp.grain += k * .12f; }   // a shadow near: the tape goes bad
@@ -374,13 +374,14 @@ int main(int argc, char** argv) {
         dl->AddRectFilled(a, {a.x + w * k, b.y}, rgba(220, 30, 40)); dl->AddCircleFilled({a.x + w * k, a.y + 4 * K}, 9 * K, rgba(240, 240, 240));
         if (ImGui::IsMouseDown(0) && M.y > a.y - 14 * K && M.y < b.y + 14 * K && M.x >= a.x - 10 && M.x <= b.x + 10) { v = lo + glm::clamp((M.x - a.x) / w, 0.f, 1.f) * (hi - lo); return true; } return false; };
       auto settingsPanel = [&]() {
-        const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .2f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 520 * K}, rgba(0, 0, 0, 200));
+        const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .2f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 570 * K}, rgba(0, 0, 0, 200));
         text(dl, fontTitle(), 44 * K, {S.x / 2, y - 62 * K}, rgba(240, 240, 240), "الإعدادات", .5f);
         auto row = [&](const std::string& n) { text(dl, fontBody(), 21 * K, {x1, y}, rgba(220, 220, 220), n, 1); y += 34 * K; };
         row("الرسومات"); { const int q = chips({x0, y}, w, {"منخفضة", "متوسطة", "عالية"}, set.quality); if (q != set.quality) { set.quality = q; applyQuality(R, q); saveSettings(set); } y += 56 * K; }
         row("حساسية الماوس"); if (slider({x0, y + 10 * K}, w, set.sens, .2f, 3.f)) saveSettings(set); y += 44 * K;
         row("زاوية الكاميرا"); if (slider({x0, y + 10 * K}, w, set.fov, 70, 110)) saveSettings(set); y += 44 * K;
         row("الصوت"); if (slider({x0, y + 10 * K}, w, set.volume, 0, 1)) { snd.volume(set.volume); saveSettings(set); } y += 44 * K;
+        row("السطوع"); if (slider({x0, y + 10 * K}, w, set.bright, -1, 1.5f)) saveSettings(set); y += 44 * K;
         row("ضبابية الحركة"); { const int q = chips({x0, y}, w, {"تشتغل", "طافية"}, set.motionBlur ? 0 : 1); if ((q == 0) != set.motionBlur) { set.motionBlur = q == 0; saveSettings(set); } y += 56 * K; }
         if (button({x0, y}, {x1, y + 48 * K}, "رجوع", false) || escPress) { setOpen = 0; snd.uiMove(); } };
       // the body camera's overlay: REC, the unit, the clock, the battery, the tapes, the gun's rounds
