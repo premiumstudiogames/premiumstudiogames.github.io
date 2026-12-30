@@ -15,6 +15,7 @@
 #include <cstring>
 #include <ctime>
 #include <set>
+#include <fstream>
 #include <sstream>
 #include <tuple>
 
@@ -97,8 +98,22 @@ namespace { CharLook g_look; std::string g_lookFile; }
 CharLook& charLook() { return g_look; }
 void charLoad(const std::string& f) { g_lookFile = f; if (FILE* fp = std::fopen(f.c_str(), "rb")) { unsigned a[6]; if (std::fscanf(fp, "%x %x %x %x %x %x", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6) g_look = {a[0], a[1], a[2], a[3], a[4], a[5]}; std::fclose(fp); } }
 void charSave() { if (g_lookFile.empty()) return; if (FILE* fp = std::fopen(g_lookFile.c_str(), "wb")) { std::fprintf(fp, "%06x %06x %06x %06x %06x %06x\n", g_look.skin, g_look.hair, g_look.shirt, g_look.pants, g_look.shoes, g_look.eyes); std::fclose(fp); } }
+namespace { std::vector<CharVox> g_vox; bool g_voxOn = false; std::string g_voxFile; }
+std::vector<CharVox>& charVox() { return g_vox; }
+bool& charVoxOn() { return g_voxOn; }
+void charVoxLoad(const std::string& f) { g_voxFile = f; g_vox.clear(); g_voxOn = false; std::ifstream in(f, std::ios::binary); std::string l;
+  while (std::getline(in, l)) { if (l.rfind("on ", 0) == 0) g_voxOn = std::atoi(l.c_str() + 3) != 0;
+    else if (l.rfind("v ", 0) == 0) { CharVox v{}; unsigned c = 0; if (std::sscanf(l.c_str() + 2, "%d %d %d %d %d %x", &v.part, &v.x, &v.y, &v.z, &v.s, &c) == 6) { v.c = c; v.part = std::clamp(v.part, 0, 5); v.s = std::clamp(v.s, 1, 20); g_vox.push_back(v); } } }
+  if (g_vox.empty()) g_voxOn = false; }
+void charVoxSave() { if (g_voxFile.empty()) return; std::ofstream o(g_voxFile, std::ios::binary); o << "on " << (g_voxOn ? 1 : 0) << "\n"; char b[96];
+  for (auto& v : g_vox) { std::snprintf(b, sizeof b, "v %d %d %d %d %d %06x\n", v.part, v.x, v.y, v.z, v.s, v.c); o << b; } }
 void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit) {   // front view, in proportion to the 1.8 m body (outfit -1: the one you wear)
-  const float k = h / 1.8f; auto col = [](uint32_t c) { return IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255); };
+  const float k = h / 1.8f;
+  if (outfit < 0 && g_voxOn && !g_vox.empty()) {   // the built character: its blocks from the front, the back ones first
+    std::vector<const CharVox*> o; for (auto& v : g_vox) o.push_back(&v); std::sort(o.begin(), o.end(), [](const CharVox* a, const CharVox* b) { return a->z + a->s > b->z + b->s; });
+    for (const CharVox* v : o) { const float x0 = v->x * .05f, x1 = (v->x + v->s) * .05f, y0 = v->y * .05f, y1 = (v->y + v->s) * .05f; const uint32_t c = v->c;
+      dl->AddRectFilled({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255)); }
+    return; } auto col = [](uint32_t c) { return IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255); };
   auto R = [&](float x0, float y0, float x1, float y1, uint32_t c) { dl->AddRectFilled({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, col(c)); dl->AddRect({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, IM_COL32(0, 0, 0, 90)); };
   auto F = [&](float x0, float y0, float x1, float y1, uint32_t c) { dl->AddRectFilled({cx + x0 * k, top + (1.8f - y1) * k}, {cx + x1 * k, top + (1.8f - y0) * k}, col(c)); };
   if (outfit < 0) outfit = outfitWorn(); const Outfit* O = outfit > 0 && outfit < 7 ? &OUTFITS[outfit] : nullptr;
@@ -806,8 +821,18 @@ bool Life::scoped() const { const WeaponDef* wd = weapon(); if (!wd || ads_ <= .
 
 // ---------------------------------------------------------------- drawing in the world
 // the player's body (seen in third person): knees and elbows bend, the head follows the look, the weapon in both hands
-void Life::drawPlayer(CpuPart& cp) { CharLook L = hasAlt ? alt : g_look; if (!hasAlt) L.outfit = outfitWorn(); if (inf > 60) L.eyes = 0xd01818; drawFigure(cp, io_.pos, io_.yaw, io_.pitch, L, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? .6f : 0.f); }
+void Life::drawPlayer(CpuPart& cp) { if (!hasAlt && g_voxOn && !g_vox.empty()) { drawVoxFigure(cp, io_.pos, io_.yaw, io_.pitch, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? 1.f : 0.f); return; }
+  CharLook L = hasAlt ? alt : g_look; if (!hasAlt) L.outfit = outfitWorn(); if (inf > 60) L.eyes = 0xd01818; drawFigure(cp, io_.pos, io_.yaw, io_.pitch, L, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? .6f : 0.f); }
 // a player's figure (you in third person, the others when playing together): legs with knees, arms with elbows, the gun, the head following the view
+// the built character: every block goes with its part (the legs swing from the hips, the arms from the shoulders, the head turns with the look)
+void Life::drawVoxFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitchD, float walkPh_, bool sneak, bool armedNow, float hurtK) {
+  const float sw = std::sin(walkPh_) * .55f, crouch = sneak ? .14f : 0.f, pit = (float)pitchD;
+  const glm::mat4 M = glm::translate(glm::mat4(1), relA(pos)) * glm::rotate(glm::mat4(1), (float)yaw, glm::vec3(0, 1, 0)) * glm::translate(glm::mat4(1), glm::vec3(0, -crouch, 0));
+  auto rotX = [](glm::vec3 pv, float a) { return glm::translate(glm::mat4(1), pv) * glm::rotate(glm::mat4(1), a, glm::vec3(1, 0, 0)) * glm::translate(glm::mat4(1), -pv); };
+  glm::mat4 PM[6]; PM[0] = rotX({0, .75f, 0}, -sw - crouch * 2); PM[1] = rotX({0, .75f, 0}, sw - crouch * 2); PM[2] = glm::mat4(1);
+  PM[3] = rotX({0, 1.35f, 0}, armedNow ? -1.35f - pit : sw * .8f); PM[4] = rotX({0, 1.35f, 0}, armedNow ? -1.35f - pit : -sw * .8f); PM[5] = rotX({0, 1.4f, 0}, -pit * .8f);
+  for (const CharVox& v : g_vox) { const float h = v.s * .05f; cbox(cp, {(v.x + v.s * .5f) * .05f, (v.y + v.s * .5f) * .05f, (v.z + v.s * .5f) * .05f}, {h, h, h}, v.c, M * PM[v.part], hurtK); }
+}
 void Life::drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitchD, const CharLook& L0, float walkPh_, bool sneak, bool armedNow, float hurtK) {
   CharLook L = L0; const Outfit* O = L.outfit > 0 && L.outfit < 7 ? &OUTFITS[L.outfit] : nullptr;   // a shop outfit: camouflage, a vest and a helmet
   if (O) { L.shirt = O->c[0]; L.pants = O->c[1]; L.shoes = 0x1b1b1b; }
