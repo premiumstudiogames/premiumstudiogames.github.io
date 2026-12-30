@@ -1441,19 +1441,19 @@ async function createAccount(o){
 function buy(g, e){
   if (!user) return showAuth("login", "سجّل دخولك عشان تضيف ألعاب لمكتبتك.");
   let applied = null;   // {id, pct}
-  openModal(`<div class="eyebrow">${e.price ? "CHECKOUT" : "FREE DEMO"}</div><h1 class="mbox-t">${esc(e.name)}</h1>
+  openModal(`<div class="eyebrow">CHECKOUT</div><h1 class="mbox-t">${esc(e.name)}</h1>
     <div class="row" style="justify-content:space-between"><span class="muted">${esc(g.en || g.title)}</span><span class="price" id="bPrice">${money(e.price)}</span></div>
     ${e.price ? `<label class="fld">كود الخصم<div class="coderow"><input id="bCode" dir="ltr" maxlength="20" placeholder="اكتب الكود" autocomplete="off"><button class="btn" id="bApply" type="button">تطبيق</button></div></label><div class="okmsg" id="bCodeMsg"></div>` : ""}
-    <p class="mbox-t" id="bNote">${e.price ? "الدفع الإلكتروني ما تفعّل للحين. لما تأكد الطلب يوصل للاستوديو بحالة «بانتظار الدفع»، وتقدر تلعب أول ما يتأكد الدفع." : "الديمو مجاني ويتضاف لمكتبتك على طول."}</p>
+    <p class="mbox-t" id="bNote">${e.price ? "الدفع الإلكتروني ما تفعّل للحين. لما تأكد الطلب يوصل للاستوديو بحالة «بانتظار الدفع»، وتقدر تلعب أول ما يتأكد الدفع." : "مجانية: المبلغ $0.00، وتصير لك على طول بعد الشراء."}</p>
     <div class="err" id="bErr"></div>
-    <div class="row"><button class="btn buy" id="bOk" type="button">${e.price ? "تأكيد الطلب" : "أضف للمكتبة"}</button><button class="btn ghost" data-close type="button">إلغاء</button></div>`);
+    <div class="row"><button class="btn buy" id="bOk" type="button">${e.price ? "تأكيد الطلب" : "إتمام الشراء"}</button><button class="btn ghost" data-close type="button">إلغاء</button></div>`);
   const onSale = () => !applied && e.price > 0 && !!saleOf(g.id);
   // Premium Plus members get the studio's member discount (or the sale, whichever is bigger)
   const plusPct = () => !applied && e.price > 0 && plusTier() ? (PLUSCFG.discount || 0) : 0;
   const usePlus = () => plusPct() > 0 && plusPct() >= (onSale() ? saleOf(g.id).pct : 0);
   const showPrice = () => { const fp = applied ? finalPrice(e.price, applied.pct) : usePlus() ? finalPrice(e.price, plusPct()) : salePrice(g.id, e.price);
     $("#bPrice").innerHTML = applied || onSale() || usePlus() ? `<span class="strike">${money(e.price)}</span>${money(Math.round(fp * 100) / 100)}${usePlus() ? ` <span class="salepct plus">-${plusPct()}% بلس</span>` : onSale() ? ` <span class="salepct">-${saleOf(g.id).pct}%</span>` : ""}` : money(e.price);
-    if (applied && fp === 0) { $("#bNote").textContent = "الكود يخلي اللعبة مجانية. تنضاف لمكتبتك وتقدر تلعبها على طول."; $("#bOk").textContent = "أضف للمكتبة"; } };
+    if (applied && fp === 0) { $("#bNote").textContent = "الكود يخلي اللعبة مجانية: المبلغ $0.00، وتصير لك على طول بعد الشراء."; $("#bOk").textContent = "إتمام الشراء"; } };
   const ap = $("#bApply"); if (ap) ap.onclick = async () => {
     const id = normCode($("#bCode").value), msg = $("#bCodeMsg"); msg.className = "okmsg"; msg.textContent = ""; applied = null; showPrice();
     if (!id) return;
@@ -1471,7 +1471,7 @@ function buy(g, e){
     const status = e.price === 0 ? "free" : price === 0 ? "granted" : "pending";
     const data = {game:g.id, edition:e.id, price, status, at:serverTimestamp()}; if (applied) data.code = applied.id; else if (plus) data.plus = true; else if (sale) data.sale = true;
     try { await setDoc(doc(fs, "users", user.uid, "library", g.id + "__" + e.id), data);
-      closeModal(); toast(status === "pending" ? "وصل طلبك ✓ تلقاه في مكتبتك" : "انضافت لمكتبتك ✓");
+      closeModal();
       dispatchEvent(new CustomEvent("pg-bought", {detail:{game:g.id, edition:e.id, edName:e.name, price, status}})); }   // the receipt shows only once it's really saved
     catch(err) { btn.disabled = false; $("#bErr").textContent = "ما انحفظ الطلب (" + (err.code || "خطأ") + "). جرّب مرة ثانية."; } };
 }

@@ -92,14 +92,15 @@ jobs:
               const fs = require("fs"); const [base, sha] = process.argv.slice(1); let old = {}; try { old = JSON.parse(fs.readFileSync("games/last-recording-cpp/dist/version.json", "utf8")); } catch (e) {}
               let v = base; const m = String(old.version || "").match(/^(.*?)(?:-(\d+))?$/); if (m && m[1] === base) v = old.sha256 === sha ? old.version : base + "-" + ((+m[2] || 0) + 1);
               process.stdout.write(v);' "$VER" "$SHA")
-            mkdir -p games/last-recording-cpp/dist; cp /tmp/LASTREC-Windows.zip games/last-recording-cpp/dist/
+            # each build has its own file name (its version and sha), so a download can never get an older zip the CDN still keeps under the same name
+            F="LASTREC-Windows-$V-${SHA:0:12}.zip"; mkdir -p games/last-recording-cpp/dist; git rm -q --ignore-unmatch games/last-recording-cpp/dist/LASTREC-Windows*.zip; cp /tmp/LASTREC-Windows.zip "games/last-recording-cpp/dist/$F"
             node -e '
               const fs = require("fs"); const [v, sha, size] = process.argv.slice(1);
-              const cur = { name: "التسجيل الأخير", version: v, file: "LASTREC-Windows.zip", zipRoot: "THE LAST RECORDING/", exe: "LastRecording.exe", sha256: sha, size: +size };
+              const cur = { name: "التسجيل الأخير", version: v, file: process.argv[4], zipRoot: "THE LAST RECORDING/", exe: "LastRecording.exe", sha256: sha, size: +size };
               fs.writeFileSync("games/last-recording-cpp/dist/version.json", JSON.stringify(cur, null, 2) + "\n");
               let L = { versions: [] }; try { L = JSON.parse(fs.readFileSync("games/last-recording-cpp/dist/versions.json", "utf8")); } catch (e) {}
               L.versions = [Object.assign({}, cur, { date: new Date().toISOString().slice(0, 10) })].concat((L.versions || []).filter(x => x.version !== v)).slice(0, 1);
-              fs.writeFileSync("games/last-recording-cpp/dist/versions.json", JSON.stringify(L, null, 1) + "\n");' "$V" "$SHA" "$SIZE"
+              fs.writeFileSync("games/last-recording-cpp/dist/versions.json", JSON.stringify(L, null, 1) + "\n");' "$V" "$SHA" "$SIZE" "$F"
             git add games/last-recording-cpp/dist
             git diff --cached --quiet && break
             git commit -q -m "THE LAST RECORDING $V: Windows build [skip ci]" && git push -q origin HEAD:main && break
