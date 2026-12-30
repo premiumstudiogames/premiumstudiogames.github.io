@@ -1,0 +1,44 @@
+#pragma once
+// The guns, as a body camera sees them: a 9 mm pistol and a pump shotgun, modelled part by part (slide, frame, barrel, sights with
+// glowing dots, hammer, trigger, magazine; receiver, pump, tube, stock), held by gloved hands. Aiming down the sights, recoil that
+// kicks the gun and the camera and settles on springs, the slide / pump moving, brass that flies out and bounces with a clink, a
+// muzzle flash that lights the room for a moment, bullet holes, sparks and dust where it hits, blood where it hits a shadow.
+// Reloads: the magazine drops, a new one goes in, the slide is released; shells are pushed in one by one.
+#include <glm/glm.hpp>
+#include <vector>
+#include "renderer.h"
+
+namespace tlr {
+class Mall; class Enemies; class Sound;
+struct WeaponInput { bool fire = false, fireHeld = false, aim = false, reload = false, sprint = false, busy = false; float speed = 0; glm::vec2 look{0}; int select = 0; };
+class Weapons {
+ public:
+  void init();
+  void reset();   // a new game: the pistol with a full magazine and a spare one
+  void tick(float dt, const WeaponInput& in, const glm::mat4& camWorld, Mall& mall, Enemies& en, Sound& snd);   // camWorld: the camera's place (its −z looks ahead)
+  void draw(pge::Frame& f, bool hands) const;   // the gun in the hands (camera space → world), the holes, the brass, the sparks
+  void lights(pge::Frame& f) const;
+  bool owns(int w) const { return w >= 1 && w <= 2 && have[w]; }
+  int cur = 1; bool have[3] = {false, true, false}; int mag[3] = {0, 15, 0}, reserve[3] = {0, 15, 0};
+  static constexpr int MAG[3] = {0, 15, 6};
+  float aimK = 0;                 // 0 hip … 1 down the sights (the camera narrows its view)
+  glm::vec2 recoilCam{0};         // this frame's kick for the camera (pitch, yaw), springs back
+  float noise = 0;                // how loud the last shot was (the shadows hear it)
+  bool reloading() const { return reloadT > 0; }
+  float bloodFlash = 0;
+  void addDecal(const glm::vec3& p, const glm::vec3& n, int kind, float size);   // 0 bullet hole · 1 blood splash · 2 blood pool
+ private:
+  struct Part { pge::GpuMesh mesh; glm::vec3 color; float metal, rough; glm::vec3 emissive{0}; int move = 0; int mat = -1; };   // move: 1 slide / pump · 2 magazine · 3 hammer · 4 trigger
+  std::vector<Part> pistol_, shotgun_, hands_;
+  struct Decal { glm::vec3 p, n; float t, size; int kind; };
+  struct Spark { glm::vec3 p, v; float life, max; int kind; };   // 0 spark · 1 dust · 2 blood
+  struct Shell { glm::vec3 p, v, axis; float ang, angV, life; int bounces; bool shotgun; };
+  std::vector<Decal> decals_; std::vector<Spark> sparks_; std::vector<Shell> shells_;
+  // springs: the gun's place and turn in camera space
+  glm::vec3 pos_{.11f, -.17f, -.34f}, posV_{0}, rot_{0}, rotV_{0}; glm::vec3 kick_{0}, kickV_{0};
+  float cool = 0, slide = 0, reloadT = 0, reloadLen = 0, flashT = 0, pumpT = 0, switchT = 0, swayX = 0, swayY = 0, bobT = 0, triggerT = 0; bool emptyReload = false; int pendingSwitch = 0;
+  glm::vec3 muzzleW_{0}; float flashRot_ = 0;
+  void fire(const glm::mat4& C, Mall& mall, Enemies& en, Sound& snd);
+  glm::mat4 gunW_{1}; float tuck_ = 0, lowered_ = 0; unsigned holeTex_ = 0, bloodTex_ = 0, poolTex_ = 0, flashTex_ = 0;
+};
+}

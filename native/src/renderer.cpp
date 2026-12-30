@@ -127,7 +127,7 @@ float D_Charlie(float NoH, float a){ float ia = 1.0 / max(a, 1e-3); float s2 = m
 float V_Kelemen(float VoH){ return 0.25 / max(VoH * VoH, 1e-3); }
 // light from one direction. widen: how much bigger the highlight gets from the light's size (Source Radius, Karis' sphere lights)
 vec3 brdfW(vec3 N, vec3 V, vec3 L, vec3 base, float metal, float rough, float widen){
-  vec3 H = normalize(V+L); float NoLr = dot(N,L), NoL=max(NoLr,0.0), NoV=max(dot(N,V),1e-3), NoH=max(dot(N,H),0.0), VoH=max(dot(V,H),0.0);
+  vec3 H = V + L; H = dot(H, H) > 1e-12 ? normalize(H) : N; float NoLr = dot(N,L), NoL=max(NoLr,0.0), NoV=max(dot(N,V),1e-3), NoH=max(dot(N,H),0.0), VoH=max(dot(V,H),0.0);
   float a = max(rough*rough, 0.002), aw = clamp(a + widen, 0.002, 1.0), norm = (a / aw) * (a / aw); vec3 f0 = mix(vec3(0.04), base, metal); vec3 F = F_Schlick(f0, VoH);
   vec2 AB = envAB(NoV, rough); vec3 ms = 1.0 + f0 * (1.0 / max(AB.x + AB.y, 0.05) - 1.0);   // the light rough metals lose between their micro bumps, given back (multiple scattering)
   vec3 spec = D_GGX(NoH,aw)*V_Smith(NoV,NoL,aw)*F*norm*ms * smoothstep(-0.02, 0.06, dot(N,V)); vec3 diff = (1.0-F)*(1.0-metal)*base/PI;   // a face seen from behind (or edge on) has no shine: V_Smith's 1/NoV would blow up there
@@ -265,7 +265,7 @@ vec3 lighting(vec3 N, vec3 P, vec3 base, float metal, float rough, float sh){
     if(uLType[i]==3) att *= smoothstep(0.0, 0.2, dot(-L, normalize(uLDir[i])));   // only its front shines
     if(uLType[i]==2){ float c = dot(-L, normalize(uLDir[i])); att *= smoothstep(uLCos[i], mix(uLCos[i],1.0,0.3), c); }
     if(uLSh[i] >= 0 && att > 0.0) att *= localShadow(i, P, N, L, d);
-    col += brdfW(N,V,L,base,metal,rough, widen) * uLColor[i] * uLInt[i] * att; }
+    if(att > 0.0 && uLInt[i] > 0.0){ vec3 c = brdfW(N,V,L,base,metal,rough, widen) * uLColor[i] * uLInt[i] * att; if(!any(isnan(c)) && !any(isinf(c))) col += c; } }   // a light that can't add anything adds nothing (0 x inf would be NaN)
   vec3 hemi = mix(uGround, uSky, 0.5*N.y+0.5) * uAmbient * gAo;
   float giW = 0.0; if(uGI == 1){ vec3 g = giLight(P, N, giW) * uGIInt; hemi = mix(hemi, g * gAo, giW); }
   if(uHasSSGI == 1 && gWater == 0.0){ vec4 s = texture(uSSGI, gl_FragCoord.xy / uScreen); hemi = mix(hemi, hemi * (1.0 - s.a) + s.rgb * gAo, uSSGIInt); }   // rays that hit something take its light, the rest the probes' / sky's
@@ -376,6 +376,8 @@ void main(){
   if((uMaps & 4) != 0) metal *= texture(uMetalTex, uv).b;
   if((uMaps & 8) != 0){ vec3 m = texture(uNormTex, uv).xyz * 2.0 - 1.0; if(uFlipG == 1) m.y = -m.y; m.xy *= uNormalScale; N = perturb(Ng, vPos, uv, normalize(m)); }
   if((uMaps & 16) != 0) gAo = mix(1.0, texture(uAoTex, uv).r, uAoStr);
+  { vec3 du = dFdx(N), dv = dFdy(N); float var = 0.5 * (dot(du, du) + dot(dv, dv)); float a2 = rough * rough * rough * rough;   // specular anti-aliasing (Kaplanyan / Tokuyoshi): where the normal changes within a pixel (a fine bump far away, a polished floor at a grazing angle), the shine widens instead of flickering into sparkles
+    rough = max(rough, sqrt(sqrt(clamp(a2 + min(2.0 * var, 0.18), 0.0, 1.0)))); }
   vec3 emis = uEmissive; if((uMaps & 32) != 0) emis *= texture(uEmisTex, uv).rgb;
 #ifdef MATG
   { MgIn I; I.P = vPos; I.N = Ng; I.uv = vUv; I.col = vCol; I.scr = gl_FragCoord.xy / max(uScreen, vec2(1.0));   // a material graph decides the surface
@@ -395,7 +397,7 @@ void main(){
   vec3 col; float alpha = uCutoff >= 0.0 ? 1.0 : base.a;
   if(uUnlit==1 || uMode==1){ col = base.rgb + emis; if(uUnlit==1){ frag = vec4(col, alpha); return; } }
   else col = lighting(N, vPos, base.rgb, clamp(metal, 0.0, 1.0), clamp(rough, 0.03, 1.0), shadowAt(vPos, Ng)) + emis;
-  vec3 fo = min(finish(col, vPos), vec3(32000.0)); if(any(isnan(fo))) fo = vec3(0.0); frag = vec4(fo, alpha); })";   // a pin-point highlight on a mirror-like floor can pass the half-float limit (inf, then NaN that TAA would keep)
+  vec3 fo = finish(col, vPos); if(any(isnan(fo)) || any(isinf(fo))) fo = vec3(0.0); fo = clamp(fo, vec3(0.0), vec3(32000.0)); frag = vec4(fo, alpha); })";   // NaN tested first: min(NaN, x) gives x on some drivers (a white dot);   // a pin-point highlight on a mirror-like floor can pass the half-float limit (inf, then NaN that TAA would keep)
 // the block world: chunk meshes with per-vertex colour, corner shadow (AO) and an optional texture atlas
 static const char* VOX_VS = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; layout(location=2) in vec4 aCol; layout(location=3) in vec4 aNrm; layout(location=4) in uvec2 aInfo;
