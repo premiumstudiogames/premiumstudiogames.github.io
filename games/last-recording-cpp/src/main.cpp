@@ -425,7 +425,7 @@ int main(int argc, char** argv) {
           if (best >= 0) { static const char* N[6] = {"خذ الشريط", "خذ البطارية", "خذ الذخيرة", "خذ الإسعافات", "خذ الخرطوش", "خذ الشوزن"}; prompt = std::string("[E]  ") + N[std::clamp(mall.pickups[best].type, 0, 5)]; }
           else { const int di = mall.doorAhead(eyeNow, lookNow); if (di >= 0) { const Door& d = mall.doors[di]; prompt = std::string("[E]  ") + (d.target > .5f ? "سكّر الباب" : "افتح: ") + (d.target > .5f ? "" : d.name); } }
           if (!prompt.empty()) text(dl, fontBody(), 24 * K, {S.x / 2, S.y * .62f}, rgba(240, 240, 240), prompt, .5f);
-          if (stT < 8 && !devLevel && !std::getenv("TLR_NOHINT")) text(dl, fontBody(), 18 * K, {S.x / 2, S.y * .13f}, rgba(220, 220, 220, (int)(255 * std::clamp(6 - stT, 0.f, 1.f))), "يمين الماوس: صوّب · يسار: اطلق · R: لقّم · H: علاج · Tab: الحقيبة · M: الخريطة · F: الكشاف · N: رؤية ليلية", .5f); }
+          if (stT < 8 && !devLevel && !std::getenv("TLR_NOHINT")) text(dl, fontBody(), 15 * K, {S.x / 2, S.y * .86f}, rgba(220, 220, 220, (int)(255 * std::clamp(6 - stT, 0.f, 1.f))), "يمين الماوس: صوّب · يسار: اطلق · R: لقّم · H: علاج · Tab: الحقيبة · M: الخريطة · F: الكشاف · N: رؤية ليلية", .5f); }
         if (toastT > 0) { toastT -= dt; text(dl, fontBody(), 24 * K, {S.x / 2, S.y * .74f}, rgba(240, 240, 240, (int)(255 * std::min(1.f, toastT))), toast, .5f); }
         if (state == ST_PAUSE) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, 150));
           if (!setOpen) { text(dl, fontTitle(), 60 * K, {S.x / 2, S.y * .24f}, rgba(240, 240, 240), "إيقاف التسجيل مؤقتاً", .5f);
