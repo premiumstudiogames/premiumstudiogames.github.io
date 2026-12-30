@@ -5,7 +5,7 @@
 // profile, and the engine (your projects, and installing the engine). The sign-in screen: pick an account, or sign in.
 // Real data only: the games, prices, states, sizes, play time, projects and settings are the store's, this computer's and yours.
 import { SOON } from './soon.js?v=2';
-import { GAMES as GDATA } from './games-data.js?v=3';
+import { GAMES as GDATA } from './games-data.js?v=4';
 import { startAvatars, onAvatar, pickPicture, setAvatar, avatarOf, myAvatar } from './avatar.js?v=1';
 import { startLicenses, onLicenses, hasLicense, licensesSection, licenseCard, myLicenses } from './licenses.js?v=1';
 // a game's name: its engine goes in its details, not its name (a Premium Engine copy is told apart with "PE")
@@ -21,7 +21,7 @@ const soonArt = (sid, cls) => PIC(SOON_BY[sid] && SOON_BY[sid].plain ? '' : `img
 const SHOTS = { 'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg', 'img/shots/blocki-cpp-4.jpg', 'img/shots/blocki-cpp-5.jpg'],
-  'last-recording-cpp': ['img/covers/last-recording.jpg', 'img/shots/last-recording-cpp-1.jpg', 'img/shots/last-recording-cpp-2.jpg', 'img/shots/last-recording-cpp-3.jpg'] };
+  'last-recording-cpp': ['img/covers/last-recording.jpg', 'img/shots/last-recording-cpp-1.jpg?v=2', 'img/shots/last-recording-cpp-2.jpg?v=2', 'img/shots/last-recording-cpp-3.jpg?v=2'] };
 const picsOf = id => SHOTS[id] || (window.PG_PICS && window.PG_PICS[id] ? [window.PG_PICS[id].cover, ...(window.PG_PICS[id].shots || [])].filter(Boolean) : null) || (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : []);
 const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : (window.PG_PICS && window.PG_PICS[id] && window.PG_PICS[id].cover) || '';   // engine games: their own cover (Premium Cloud)
 const SOON_BY = Object.fromEntries(SOON.map(g => [g.id, g]));

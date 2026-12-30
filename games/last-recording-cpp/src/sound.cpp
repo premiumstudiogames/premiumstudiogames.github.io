@@ -4,6 +4,8 @@
 #include <cmath>
 #include <random>
 #include <vector>
+#include <algorithm>
+#include <functional>
 
 namespace tlr {
 namespace {
@@ -64,7 +66,40 @@ bool Sound::init() {
   { Lp lp; std::vector<float> s = render(20, [&](float t, int) { return (std::sin(PI2 * 41.2f * t) * .3f + std::sin(PI2 * 61.7f * t + std::sin(PI2 * .05f * t) * 2) * .2f + lp(frand(), .004f) * 2) * (.6f + .4f * std::sin(PI2 * t / 20)); });
     au_->makeSamples("menu", s, 1, SR); }
   { std::vector<float> s = render(.05f, [&](float t, int) { return std::sin(PI2 * 900 * t) * std::exp(-t * 90) * .25f; }); au_->makeSamples("ui", s, 1, SR); }
+  // guns: a sharp crack with a thump and the hall's long echo (the pistol), a deeper boom (the shotgun); the mechanisms
+  for (int g = 0; g < 2; g++) { Lp lp, lp2, hp; const float k = g ? .6f : 1;
+    std::vector<float> s = render(g ? .5f : .35f, [&](float t, int) { const float crack = frand() * std::exp(-t * (g ? 45 : 90)), boom = std::sin(PI2 * (g ? 52 : 78) * t * (1 - t * .8f)) * std::exp(-t * (g ? 9 : 16));
+        const float n = frand(); const float hi = n - hp(n, .4f); return std::clamp((hi * std::exp(-t * 140) * 1.3f + lp(crack, .35f * k) * 1.6f + boom * 1.1f) * 1.2f, -1.f, 1.f); });
+    hall(s, 1.f, g ? 2.f : 1.7f); au_->makeSamples(g ? "shotgun" : "pistol", s, 1, SR); }
+  { std::vector<float> s = render(.06f, [&](float t, int) { return (frand() * std::exp(-t * 300) + std::sin(PI2 * 3200 * t) * std::exp(-t * 200) * .4f) * .6f; }); hall(s, .2f, .5f); au_->makeSamples("dry", s, 1, SR); }
+  auto mech = [&](const char* n, std::vector<std::pair<float, float>> hits) { std::vector<float> s = render(hits.back().first + .15f, [&](float t, int) { float v = 0; for (auto& [at, f0] : hits) if (t > at) { const float u = t - at; v += (frand() * .7f + std::sin(PI2 * f0 * u) * .5f) * std::exp(-u * 70); } return v * .5f; }); hall(s, .25f, .5f); au_->makeSamples(n, s, 1, SR); };
+  mech("magout", {{0, 900}, {.05f, 600}}); mech("magin", {{0, 700}, {.07f, 1400}}); mech("slide", {{0, 1100}, {.12f, 1500}}); mech("pump", {{0, 500}, {.18f, 800}}); mech("shellin", {{0, 1200}});
+  { std::vector<float> s = render(.25f, [&](float t, int) { return (std::sin(PI2 * 4200 * t) * .5f + std::sin(PI2 * 6100 * t) * .3f) * std::exp(-t * 30) * .35f; }); hall(s, .3f, .6f); au_->makeSamples("clink", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(.18f, [&](float t, int) { return lp(frand(), .15f) * std::exp(-t * 25) * 1.2f + std::sin(PI2 * 90 * t) * std::exp(-t * 30) * .5f; }); au_->makeSamples("flesh", s, 1, SR); }
+  // the shadows: a wet groan, a scream when they find you, a hit, falling
+  { Lp lp, lp2; std::vector<float> s = render(1.6f, [&](float t, int) { const float f0 = 95 + 25 * std::sin(PI2 * 1.3f * t); const float v = std::sin(PI2 * f0 * t) * (.6f + .4f * std::sin(PI2 * 7 * t)) + lp(frand(), .08f) * 1.5f;
+        return lp2(v, .2f) * std::sin(3.14159f * t / 1.6f) * .6f; }); hall(s, .7f, 1.2f); au_->makeSamples("groan", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(1.1f, [&](float t, int) { const float f0 = 420 + 300 * std::sin(PI2 * .9f * t) + 60 * frand(); return lp(std::sin(PI2 * f0 * t) * .7f + frand() * .5f, .3f) * std::min(1.f, t * 8) * std::exp(-t * 1.6f) * .7f; });
+    hall(s, .9f, 1.5f); au_->makeSamples("scream", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(.35f, [&](float t, int) { return (lp(frand(), .2f) * 1.4f + std::sin(PI2 * 70 * t)) * std::exp(-t * 14) * .8f; }); hall(s, .4f, .8f); au_->makeSamples("swing", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(.7f, [&](float t, int) { return (lp(frand(), .1f) * 1.5f + std::sin(PI2 * 55 * t) * .8f) * std::exp(-t * 6) * .8f; }); hall(s, .8f, 1.2f); au_->makeSamples("fall", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(.45f, [&](float t, int) { const float f0 = 180 - 60 * t; return lp(std::sin(PI2 * f0 * t) + frand() * .4f, .3f) * std::exp(-t * 6) * .6f; }); au_->makeSamples("hurt", s, 1, SR); }
+  for (int v = 0; v < 2; v++) { Lp lp; std::vector<float> s = render(.2f, [&](float t, int) { return (lp(frand(), .25f) * 1.2f + std::sin(PI2 * 60 * t) * .6f) * std::exp(-t * 30); }); hall(s, .7f, 1.2f); au_->makeSamples(v ? "estep1" : "estep0", s, 1, SR); }
+  // the siren (the mall changes), the heartbeat, breathing, the bandage, doors
+  { std::vector<float> s = render(6, [&](float t, int) { const float f0 = 480 + 260 * (.5f - .5f * std::cos(PI2 * t / 6 * 2)); return (std::sin(PI2 * f0 * t) * .6f + std::sin(PI2 * f0 * 2.01f * t) * .2f) * .5f; });
+    hall(s, .8f, 2.f); s.resize(6 * SR); au_->makeSamples("siren", s, 1, SR); }
+  { std::vector<float> s = render(1, [&](float t, int) { auto beat = [&](float a) { const float u = t - a; return u > 0 ? std::sin(PI2 * 48 * u) * std::exp(-u * 18) : 0.f; }; return (beat(0) + beat(.28f) * .7f) * .9f; }); au_->makeSamples("heart", s, 1, SR); }
+  { Lp lp, lp2; std::vector<float> s = render(2.4f, [&](float t, int) { const float ph = std::fmod(t, 1.2f) / 1.2f; const float env = ph < .45f ? std::sin(3.14159f * ph / .45f) : std::sin(3.14159f * (ph - .45f) / .55f) * .7f; return lp2(lp(frand(), .12f), .3f) * env * .5f; });
+    au_->makeSamples("breath", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(1.8f, [&](float t, int) { return lp(frand(), .4f) * (std::fmod(t * 6, 1.f) < .4f ? 1 : .2f) * .3f * std::sin(3.14159f * t / 1.8f); }); au_->makeSamples("bandage", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(1.2f, [&](float t, int) { const float f0 = 160 + 90 * std::sin(PI2 * .8f * t); return (lp(std::sin(PI2 * f0 * t), .2f) * .5f + (t < .08f ? frand() * .6f : 0)) * std::exp(-t * 2.2f); }); hall(s, .5f, 1); au_->makeSamples("door", s, 1, SR); }
   return true; }
+
+void Sound::play(const std::string& n, float vol, const glm::vec3* at, float pitch) { if (!au_) return; nlohmann::json o = {{"volume", vol}, {"bus", "sfx"}, {"pitch", pitch}};
+  if (at) { o["position"] = {at->x, at->y, at->z}; o["minDistance"] = 2; o["maxDistance"] = 70; } au_->play(n, o); }
+void Sound::siren(bool on) { if (!au_) return; if (on && !siren_) siren_ = au_->play("siren", {{"loop", true}, {"volume", .55f}, {"bus", "amb"}, {"fadeIn", 1.5f}}); if (!on && siren_) { au_->stop(siren_, 3); siren_ = 0; } }
+void Sound::heart(float k) { if (!au_) return; if (k > .02f && !heart_) heart_ = au_->play("heart", {{"loop", true}, {"volume", 0}, {"bus", "sfx"}}); if (heart_) { au_->set(heart_, {{"volume", std::clamp(k, 0.f, 1.f) * .8f}, {"pitch", 1 + k * .5f}}); if (k <= .02f) { au_->stop(heart_, .5f); heart_ = 0; } } }
+void Sound::breath(float k) { if (!au_) return; if (k > .02f && !breath_) breath_ = au_->play("breath", {{"loop", true}, {"volume", 0}, {"bus", "sfx"}}); if (breath_) { au_->set(breath_, {{"volume", std::clamp(k, 0.f, 1.f) * .5f}}); if (k <= .02f) { au_->stop(breath_, .5f); breath_ = 0; } } }
 
 void Sound::volume(float m) { if (au_) au_->setVolume("master", m); }
 void Sound::tick(float dt, const glm::vec3& ear, const glm::vec3& fwd, float escDist, bool inGame) {

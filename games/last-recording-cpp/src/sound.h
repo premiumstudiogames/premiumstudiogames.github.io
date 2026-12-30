@@ -20,8 +20,10 @@ class Sound {
   void sting();                           // a sudden scare (lights stutter)
   void menu(bool on);                     // the menu's low drone
   void uiMove();
+  void play(const std::string& name, float vol, const glm::vec3* at = nullptr, float pitch = 1);   // a made sound, in 3D when at is given
+  void siren(bool on); void heart(float k); void breath(float k);   // loops: the siren, the heartbeat (k: how strong), heavy breathing
  private:
   std::unique_ptr<pge::Audio> au_;
-  int amb_ = 0, esc_ = 0, muzak_ = 0, tape_ = 0, menu_ = 0; float nextCreak_ = 6, t_ = 0; int stepN_ = 0;
+  int amb_ = 0, esc_ = 0, muzak_ = 0, tape_ = 0, menu_ = 0, siren_ = 0, heart_ = 0, breath_ = 0; float nextCreak_ = 6, t_ = 0; int stepN_ = 0;
 };
 }

@@ -1,5 +1,5 @@
 # التسجيل الأخير · THE LAST RECORDING (C++) on Premium Engine: built with the engine (native/CMakeLists.txt adds this folder)
-add_executable(LastRecording WIN32 src/main.cpp src/mall.cpp src/tex.cpp src/sound.cpp)
+add_executable(LastRecording WIN32 src/main.cpp src/mall.cpp src/tex.cpp src/sound.cpp src/devmap.cpp src/weapons.cpp src/enemies.cpp)
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/VERSION TLR_VER)
 string(STRIP "${TLR_VER}" TLR_VER)
 target_compile_definitions(LastRecording PRIVATE TLR_VERSION="${TLR_VER}")

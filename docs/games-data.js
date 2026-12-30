@@ -34,8 +34,8 @@ export const GAMES = [
   {id:"last-recording-cpp", title:"التسجيل الأخير", en:"THE LAST RECORDING", ar:true, pcOnly:true, sub:"رعب نفسي · قصة · كاميرا جسم",
    tagline:"شريط واحد. ليلة واحدة. مول ما يطلع منه أحد.",
    about:["ليلة 3 نوفمبر 1999، الساعة 3:33 الفجر. ميغا مول مقفّل من سبع سنين، الكهرباء شبه طافية، وكاميرا الجسم على صدرك ما زالت تسجّل.",
-          "دوّر على أشرطة المراقبة الخمسة بين خمس أدوار و140 محل، واكشف وش صار لـ 214 شخص اختفوا. رعب نفسي واقعي على محرك Premium Engine، مستوحى من Resident Evil و Silent Hill."],
-   feat:["منظور كاميرا جسم (Body Cam) واقعي","مول كامل بخمس أدوار و140 محل تدخلها","إضاءة واقعية وانعكاسات وظلال","كشاف ببطارية، وأصوات مبنى مهجور"],
+          "دوّر على أشرطة المراقبة الخمسة بين خمس أدوار و150 محل، بمسدس وشوزن وحقيبة وخريطة، والظلال تلاحقك. وكل ما لقيت شريط تصفر الصفّارة ويتحوّل المول أحمر. رعب نفسي واقعي على محرك Premium Engine، مستوحى من Resident Evil و Silent Hill."],
+   feat:["منظور كاميرا جسم (Body Cam) واقعي بحركة كاميرا بالكود","مول كامل بخمس أدوار و150 محل، سينما وملاهي ومطاعم","مسدس وشوزن واقعيين، حقيبة، خريطة بالأدوار، وعلاج","وضع المبرمج: ارسم خريطتك بالمربعات والعبها"],
    tags:["رعب نفسي","قصة","Premium Engine 1"],
    editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول شريطين مجانًا"},{id:"std",name:"التسجيل الأخير",price:69.99,d:"اللعبة كاملة"},{id:"gold",name:"التسجيل الأخير · الذهبي",price:999999.99,d:"الإصدار الذهبي مع البيضة الذهبية",gold:true,egg:true}]}
 ];
@@ -51,4 +51,4 @@ export const PICS = {
   'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg', 'img/shots/blocki-cpp-4.jpg', 'img/shots/blocki-cpp-5.jpg'],
-  'last-recording-cpp': ['img/covers/last-recording.jpg', 'img/shots/last-recording-cpp-1.jpg', 'img/shots/last-recording-cpp-2.jpg', 'img/shots/last-recording-cpp-3.jpg'] };
+  'last-recording-cpp': ['img/covers/last-recording.jpg', 'img/shots/last-recording-cpp-1.jpg?v=2', 'img/shots/last-recording-cpp-2.jpg?v=2', 'img/shots/last-recording-cpp-3.jpg?v=2'] };
