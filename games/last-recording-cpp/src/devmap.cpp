@@ -49,6 +49,7 @@ void DevMap::sample() {
   rect(0, 50, 18, 52, 21, C_EXIT); rect(0, 26, 18, 31, 19, C_ESCALATOR); for (int y = 18; y <= 19; y++) for (int x = 26; x <= 31; x++) dir[0][y][x] = 0;
   rect(1, 10, 16, 49, 23, C_CORRIDOR); rect(1, 10, 10, 21, 15, C_SHOP); rect(1, 38, 10, 49, 15, C_SHOP); cell[1][15][15] = C_DOOR; cell[1][15][44] = C_DOOR;
   for (int y = 18; y <= 19; y++) for (int x = 26; x <= 31; x++) cell[1][y][x] = C_EMPTY;   // the hole the escalator comes up through
+  rect(0, 50, 16, 51, 17, C_LIFT); rect(1, 50, 16, 51, 17, C_LIFT);   // a lift at the corridor's end, ground to first
   names.push_back({{0, 12, 12}, "متجر محمد"}); names.push_back({{0, 18, 12}, "محل قهوة"}); names.push_back({{0, 40, 12}, "صيدلية"}); names.push_back({{1, 12, 12}, "مطعم"});
   mark[0][20][12] = K_START; mark[0][12][30] = K_TAPE; mark[0][27][14] = K_TAPE; mark[1][12][45] = K_TAPE; mark[0][20][40] = K_ENEMY; mark[1][20][20] = K_ENEMY; mark[0][27][22] = K_ITEM; }
 
