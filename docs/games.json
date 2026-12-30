@@ -553,7 +553,6 @@
     "last-recording-cpp": {
       "type": "pge",
       "name": "التسجيل الأخير",
-      "free": true,
       "dist": "https://raw.githubusercontent.com/premiumstudiogames/premiumstudiogames.github.io/main/games/last-recording-cpp/dist/",
       "icon": "icons/last-recording.ico",
       "installSize": 60000000,

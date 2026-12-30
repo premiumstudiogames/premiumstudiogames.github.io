@@ -37,7 +37,7 @@ export const GAMES = [
           "دوّر على أشرطة المراقبة الخمسة بين خمس أدوار و140 محل، واكشف وش صار لـ 214 شخص اختفوا. رعب نفسي واقعي على محرك Premium Engine، مستوحى من Resident Evil و Silent Hill."],
    feat:["منظور كاميرا جسم (Body Cam) واقعي","مول كامل بخمس أدوار و140 محل تدخلها","إضاءة واقعية وانعكاسات وظلال","كشاف ببطارية، وأصوات مبنى مهجور"],
    tags:["رعب نفسي","قصة","Premium Engine 1"],
-   editions:[{id:"std",name:"التسجيل الأخير",price:0,d:"مجانية حالياً"}]}
+   editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول شريطين مجانًا"},{id:"std",name:"التسجيل الأخير",price:69.99,d:"اللعبة كاملة"},{id:"gold",name:"التسجيل الأخير · الذهبي",price:999999.99,d:"الإصدار الذهبي مع البيضة الذهبية",gold:true,egg:true}]}
 ];
 // what you need to run each game
 export const REQ = {

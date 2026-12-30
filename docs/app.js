@@ -1422,6 +1422,7 @@ async function placeOrder(g, e, applied){
   const q = buyQuote(g, e, applied), status = e.price === 0 ? "free" : q.price === 0 ? "granted" : "pending";
   const data = {game:g.id, edition:e.id, price:q.price, status, at:serverTimestamp()}; if (applied) data.code = applied.id; else if (q.plus) data.plus = true; else if (q.sale) data.sale = true;
   await setDoc(doc(fs, "users", user.uid, "library", g.id + "__" + e.id), data);
+  dispatchEvent(new CustomEvent("pg-bought", {detail:{game:g.id, edition:e.id, edName:e.name, price:q.price, status, quiet:true}}));
   return status;
 }
 // a new account (the PC's sign-up form and the console's use the same checks)
@@ -1470,7 +1471,8 @@ function buy(g, e){
     const status = e.price === 0 ? "free" : price === 0 ? "granted" : "pending";
     const data = {game:g.id, edition:e.id, price, status, at:serverTimestamp()}; if (applied) data.code = applied.id; else if (plus) data.plus = true; else if (sale) data.sale = true;
     try { await setDoc(doc(fs, "users", user.uid, "library", g.id + "__" + e.id), data);
-      closeModal(); toast(status === "pending" ? "وصل طلبك ✓ تلقاه في مكتبتك" : "انضافت لمكتبتك ✓"); }
+      closeModal(); toast(status === "pending" ? "وصل طلبك ✓ تلقاه في مكتبتك" : "انضافت لمكتبتك ✓");
+      dispatchEvent(new CustomEvent("pg-bought", {detail:{game:g.id, edition:e.id, edName:e.name, price, status}})); }   // the receipt shows only once it's really saved
     catch(err) { btn.disabled = false; $("#bErr").textContent = "ما انحفظ الطلب (" + (err.code || "خطأ") + "). جرّب مرة ثانية."; } };
 }
 
