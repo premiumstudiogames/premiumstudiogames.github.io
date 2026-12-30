@@ -46,6 +46,11 @@ void drawTrophyList(ImDrawList* dl, const ImVec2& S, float K, float& scroll);   
 // the player's look (شخصيتي): chosen in the main menu, worn in the game (third person: F5), kept in character.txt
 struct CharLook { uint32_t skin = 0xc89a72, hair = 0x2b1d14, shirt = 0x2e6fb0, pants = 0x2f3a4a, shoes = 0x1e1e1e, eyes = 0x2a5a8a; int outfit = 0; };   // outfit: the shop's (0 your own clothes)
 CharLook& charLook();
+// a character built block by block (وضع المطور · «ابنِ شخصيتك»): each block of the studio is a quarter of its size here (5 cm the smallest);
+// x, y, z, s in 5 cm cells from the feet (the face looks to -z). part: 0 left leg · 1 right leg · 2 body · 3 left arm · 4 right arm · 5 head
+struct CharVox { int part; int x, y, z, s; uint32_t c; };
+std::vector<CharVox>& charVox(); bool& charVoxOn(); void charVoxLoad(const std::string& f); void charVoxSave();
+inline int charVoxPart(double x, double y) { if (y < 15) return x < 0 ? 0 : 1; if (y >= 28) return 5; if (x < -6) return 3; if (x > 6) return 4; return 2; }
 // the marketplace (ماركت بلايس): cubes, outfits, what you bought (waits for a survival world), the add-ons; kept with the trophies
 struct Outfit { int id; const char* n; const char* d; int p; uint32_t c[4]; uint32_t v, h; bool ngv, pilot; };
 extern const Outfit OUTFITS[7];
@@ -375,6 +380,7 @@ class Life {
   const CityTile* ct(int x, int z) const { return x >= 0 && z >= 0 && x < cityN && z < cityN ? &cityT[(size_t)z * cityN + x] : nullptr; }
   bool cityRoad(int x, int z) const { const CityTile* q = ct(x, z); return q && q->t == 1; }
   glm::dvec3 cityPos(double x, double z) const { return {cityOX + x * 4, cityGC * C, cityOZ + z * 4}; }
+  void drawVoxFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitch, float ph, bool sneak, bool armed, float hurtK);
   void drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitch, const CharLook& L, float ph, bool sneak, bool armed, float hurtK);
   void netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   void zrTick(double dt, LifeIO& io);

@@ -302,7 +302,7 @@ int main(int argc, char** argv) {
   const std::string worldsDir = prefDir + "worlds/", settingsFile = prefDir + "settings.txt"; { std::error_code ec; std::filesystem::create_directories(worldsDir, ec); }
   // a world saved by 00.00.03 (one world, "world-<seed>.sav") joins the list
   { std::error_code ec; for (auto& e : std::filesystem::directory_iterator(prefDir, ec)) { const std::string n = e.path().filename().string(); if (n.rfind("world-", 0) == 0 && e.path().extension() == ".sav") std::filesystem::rename(e.path(), worldsDir + n, ec); } }
-  trophiesInit(prefDir + "trophies.txt"); charLoad(prefDir + "character.txt"); storyInit(prefDir + "story.txt");   // the 100 trophies follow the player across worlds
+  trophiesInit(prefDir + "trophies.txt"); charLoad(prefDir + "character.txt"); charVoxLoad(prefDir + "character-vox.txt"); storyInit(prefDir + "story.txt");   // the 100 trophies follow the player across worlds
   gLog = std::fopen((prefDir + "log.txt").c_str(), "wb"); logf("BLOCK I C++ starts (data: %s)", dataDir.c_str());
   Settings set; const bool hadSettings = loadSettings(settingsFile, set);
   i18Load(dataDir); if (const char* L = std::getenv("BLOCKI_LANG")) set.lang = std::atoi(L); i18Set(set.lang);   // the languages (the original's I18)
@@ -332,7 +332,7 @@ int main(int argc, char** argv) {
   // وضع المطور: the menu's background the developer built (its blocks, as changes to the menu world) and its camera
   const std::string devBgFile = prefDir + "menu-bg.sav", devLayFile = prefDir + "menu-layout.txt";
   struct MenuCam { bool on = false; double x = 0, y = 0, z = 0, yaw = 0, pitch = 0; } menuCam, devCam;
-  bool devPreview = false, devBack = false;
+  bool devPreview = false, devBack = false; int charSeedPend = 0; glm::ivec3 charO(0);   // the character studio: build the default figure once the ground is there · its origin (cells)
   auto menuMake = [&]() {
     menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); menuCam = MenuCam(); menu.devHasLayout = false;
     std::ifstream f(devLayFile, std::ios::binary); std::string l;
@@ -413,6 +413,11 @@ int main(int argc, char** argv) {
         bool found = false; for (auto& w : listWorlds(offDir)) if (w.name == "ZOMBIE ROUND") { WorldCfg c2 = argCfg; c2.seed = w.seed; c2.genv = w.genv; readCfg(w.file, c2); curInfo = w; curInfo.mode = 'c'; startWorld(c2, w.file, true); found = true; break; }
         if (!found) { NewWorld n; n.name = "ZOMBIE ROUND"; n.seedText = "zombie-round"; n.mode = 'c'; n.shape = 1; n.size = 0; createFile = offDir + slug() + ".sav"; hooks.create(n); } }
       if (play) play->mode = Mode::Creative; if (g_life) g_life->zrPending = false; menu.inIsland = false; menu.devEditing = op; devPreview = false; return; }
+    if (op == "char") {   // «ابنِ شخصيتك»: a flat studio; the default figure stands there the first time, in its coloured bounds
+      menu.devStatus.clear(); const std::string file = prefDir + "char-build.sav"; WorldCfg c = argCfg; c.seed = 4242; c.genv = genvFromName("flat1"); c.wsz = 1000; c.spx = c.spz = 500.5;
+      const bool exists = readCfg(file, c); curInfo = WorldInfo(); curInfo.name = "مصمم الشخصية"; curInfo.mode = 'c'; startWorld(c, file, exists);
+      if (play) play->mode = Mode::Creative; if (g_life) g_life->zrPending = false; menu.inIsland = false; menu.devEditing = "char"; devPreview = false;
+      charO = glm::ivec3((int)std::floor(c.spx / C), 0, (int)std::floor(c.spz / C) + 40); charSeedPend = exists ? 1 : 2; return; }
     if (op == "reset") { saveJoin(); std::error_code ec; for (const std::string& f : {devLayFile, devBgFile, devBgFile + ".jm", devBgFile + ".lod"}) std::filesystem::remove(f, ec);
       if (state == ST_MENU) { W = nullptr; menuW.reset(); menuMake(); W = menuW.get(); } else menuW.reset(); menu.devStatus = "رجعت الخلفية الافتراضية"; return; }
     if (!play) return;
@@ -425,6 +430,15 @@ int main(int argc, char** argv) {
         std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; n++; }
       { std::ofstream f(devLayFile + ".tmp", std::ios::binary); f << o; } std::error_code ec; std::filesystem::remove(devLayFile, ec); std::filesystem::rename(devLayFile + ".tmp", devLayFile, ec);
       menuW.reset(); menu.devHasLayout = true; menu.devStatus = "انحفظت خلفية القائمة · " + std::to_string(n) + " تعديل" + (mc.on ? " والكاميرا" : ""); }
+    else if (op == "charsave") {   // the blocks inside the bounds become your character (a quarter of their size)
+      saveGame(cfg, *play); std::vector<CharVox> out;
+      for (const Chunk* ch : W->loaded()) for (size_t i = 1; i < ch->b.size(); i++) { const Block& b = ch->b[i]; if (b.s <= 0 || b.m <= 0 || b.m >= NMATS || MATS[b.m].k != 0) continue;
+        const int x = b.x - charO.x, y = b.y - charO.y, z = b.z - charO.z; if (x < -24 || x > 24 || z < -24 || z > 24 || y < 0 || y > 60) continue;
+        const auto& tc = tileCol[std::clamp((int)MATS[b.m].t1, 0, 899)]; const uint32_t col = ((uint32_t)tc[0] << 16) | ((uint32_t)tc[1] << 8) | (uint32_t)tc[2];
+        out.push_back({charVoxPart(x + b.s * .5, y + b.s * .5), x, y, z, b.s, col}); }
+      if (out.empty()) { menu.devStatus = "ما فيه قطع، ابنِ شخصيتك داخل الحدود الملونة"; return; }
+      charVox() = out; charVoxOn() = true; charVoxSave(); menu.devStatus = "انحفظت شخصيتك · " + std::to_string(out.size()) + " قطعة"; }
+    else if (op == "charnew") { charSeedPend = 3; menu.devStatus = "رجعت الشخصية الأولى"; }
     else if (op == "exit") { devBack = true; leaveWorld(); } };
 
   hooks.settingsChanged = [&]() { applySettings(); };
@@ -1174,9 +1188,32 @@ int main(int argc, char** argv) {
           else if (b == 1 && home.kind == 1) {   // مدينة جديدة: the old city goes, a new one starts
             std::string f; for (auto& w : listWorlds(offDir)) if (w.name == "مدينتي") f = w.file; leaveWorld(); saveJoin(); if (!f.empty()) { std::error_code ec; std::filesystem::remove(f, ec); std::filesystem::remove(f + ".lod", ec); } refreshWorlds(); hooks.island(1); } }
         if (g_life && g_life->leaveAsk) { g_life->leaveAsk = false; leaveWorld(); }   // ZOMBIE ROUND's game over: القائمة الرئيسية
+        if (menu.devEditing == "char" && charSeedPend && spawned && gameW->chunkAt(charO.x + 30, charO.z) && gameW->chunkAt(charO.x, charO.z - 34)) {   // the character studio: its ground, then the default figure
+          charO.y = gameW->topSolid(charO.x + 30, charO.z);
+          if (charSeedPend >= 2) {
+            if (charSeedPend == 3) { std::vector<glm::ivec3> rm; for (const Chunk* ch : gameW->loaded()) for (size_t i = 1; i < ch->b.size(); i++) { const Block& b = ch->b[i]; if (b.s <= 0) continue;
+                const int x = b.x - charO.x, y = b.y - charO.y, z = b.z - charO.z; if (x >= -24 && x <= 24 && z >= -24 && z <= 24 && y >= 0 && y <= 60) rm.push_back({b.x, b.y, b.z}); }
+              for (auto& r : rm) gameW->breakAt(r.x, r.y, r.z); }
+            std::set<int64_t> used; auto K = [](int x, int y, int z) { return ((int64_t)(x + 64) << 32) | ((int64_t)(y + 64) << 16) | (int64_t)(z + 64); };
+            auto fill = [&](int x0, int x1, int y0, int y1, int z0, int z1, int m) { for (int y = y0; y < y1; y++) for (int z = z0; z < z1; z++) for (int x = x0; x < x1; x++) { if (used.count(K(x, y, z))) continue;
+                int s = 1; for (int t = 5; t > 1; t--) { if (x + t > x1 || y + t > y1 || z + t > z1) continue; bool ok = true; for (int a = 0; a < t && ok; a++) for (int b = 0; b < t && ok; b++) for (int c = 0; c < t; c++) if (used.count(K(x + a, y + b, z + c))) { ok = false; break; } if (ok) { s = t; break; } }
+                for (int a = 0; a < s; a++) for (int b = 0; b < s; b++) for (int c = 0; c < s; c++) used.insert(K(x + a, y + b, z + c));
+                gameW->place(charO.x + x, charO.y + y, charO.z + z, s, m); } };
+            fill(-5, 5, 0, 3, -3, 3, 73); fill(-5, 5, 3, 15, -3, 3, 72); fill(-6, 6, 15, 28, -3, 3, 81); fill(-10, -6, 21, 28, -3, 3, 81); fill(6, 10, 21, 28, -3, 3, 81); fill(-10, -6, 15, 21, -3, 3, 4); fill(6, 10, 15, 21, -3, 3, 4);
+            fill(-2, -1, 32, 33, -4, -3, 73); fill(1, 2, 32, 33, -4, -3, 73); fill(-4, 4, 34, 36, -4, 4, 85); fill(-4, 4, 28, 34, -4, 4, 4);
+            if (charSeedPend == 2) { P.x = (charO.x + .5) * C; P.z = (charO.z - 34) * C; P.y = charO.y * C + .01; P.smoothY = P.y; P.yaw = 3.14159265; P.pitch = -.05; P.vx = P.vy = P.vz = 0; } }
+          charSeedPend = 0; }
+        if (menu.devEditing == "char" && !pauseOpen && !charSeedPend) {   // the bounds: legs red, body blue, arms green, head yellow (each studio block = a quarter on the character)
+          const glm::mat4 vp = Cm.proj * Cm.view; auto pj = [&](double x, double y, double z, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)((charO.x + x) * C - g_anchor.x), (float)((charO.y + y) * C - g_anchor.y), (float)((charO.z + z) * C - g_anchor.z), 1.f);
+            if (q.w < .05f) return false; o = {(q.x / q.w * .5f + .5f) * io.DisplaySize.x, (1 - (q.y / q.w * .5f + .5f)) * io.DisplaySize.y}; return true; };
+          auto box = [&](int x0, int x1, int y0, int y1, int z0, int z1, ImU32 col) { ImVec2 p[8]; for (int i = 0; i < 8; i++) if (!pj(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0, p[i])) return;
+            static const int E[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e : E) dl->AddLine(p[e[0]], p[e[1]], col, 2); };
+          box(-5, 0, 0, 15, -3, 3, IM_COL32(255, 106, 90, 220)); box(0, 5, 0, 15, -3, 3, IM_COL32(255, 106, 90, 220)); box(-6, 6, 15, 28, -3, 3, IM_COL32(90, 168, 255, 220));
+          box(-10, -6, 15, 28, -3, 3, IM_COL32(106, 214, 106, 220)); box(6, 10, 15, 28, -3, 3, IM_COL32(106, 214, 106, 220)); box(-4, 4, 28, 36, -4, 4, IM_COL32(255, 210, 61, 220));
+          ImVec2 a, b, c2; if (pj(0, 0, -12, a) && pj(-1.5, 0, -9, b) && pj(1.5, 0, -9, c2)) dl->AddTriangleFilled(a, c2, b, IM_COL32(255, 210, 61, 230)); }   // the arrow: where the face looks
         if (!menu.devEditing.empty() && !pauseOpen) {   // وضع المطور: the bar on top, and where the menu's camera stands
           const float K = std::max(1.f, io.DisplaySize.y / 900.f); ImFont* bf = bodyFont();
-          const std::string bt = pge::visualText(devPreview ? "هذا اللي يطلع بالقائمة · Esc للرجوع" : menu.devEditing == "zr" ? "وضع المطور · خريطة ZOMBIE ROUND · Esc للخيارات" : "وضع المطور · خلفية القائمة · Esc للخيارات"); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, bt.c_str());
+          const std::string bt = pge::visualText(devPreview ? "هذا اللي يطلع بالقائمة · Esc للرجوع" : menu.devEditing == "char" ? "مصمم الشخصية · القطعة هنا = ربع حجمها · Esc للحفظ" : menu.devEditing == "zr" ? "وضع المطور · خريطة ZOMBIE ROUND · Esc للخيارات" : "وضع المطور · خلفية القائمة · Esc للخيارات"); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, bt.c_str());
           dl->AddRectFilled({cx - ts.x / 2 - 16 * K, 10 * K}, {cx + ts.x / 2 + 16 * K, 18 * K + ts.y + 8 * K}, IM_COL32(232, 182, 40, 235)); dl->AddRect({cx - ts.x / 2 - 16 * K, 10 * K}, {cx + ts.x / 2 + 16 * K, 18 * K + ts.y + 8 * K}, IM_COL32(0, 0, 0, 255), 0, 0, 2 * K);
           dl->AddText(bf, 16 * K, {cx - ts.x / 2, 14 * K + 4 * K}, IM_COL32(25, 25, 25, 255), bt.c_str());
           const MenuCam& mc = devCam.on ? devCam : menuCam;
