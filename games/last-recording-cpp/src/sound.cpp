@@ -1,0 +1,89 @@
+#include "sound.h"
+#include "audio.h"
+#include <nlohmann/json.hpp>
+#include <cmath>
+#include <random>
+#include <vector>
+
+namespace tlr {
+namespace {
+constexpr int SR = 44100; constexpr float PI2 = 6.2831853f;
+std::mt19937 rng(1999);
+float frand() { return std::uniform_real_distribution<float>(-1, 1)(rng); }
+// a big hall's echo: a few delays feeding back, darker each time (the mall is mostly stone and glass)
+void hall(std::vector<float>& s, float wet, float size) {
+  const int taps[6] = {(int)(SR * .031f * size), (int)(SR * .047f * size), (int)(SR * .071f * size), (int)(SR * .113f * size), (int)(SR * .167f * size), (int)(SR * .241f * size)};
+  std::vector<float> o(s.size() + SR * 3 * size, 0.f); for (size_t i = 0; i < s.size(); i++) o[i] = s[i];
+  for (int k = 0; k < 6; k++) { float lp = 0; const float g = .52f - k * .04f; for (size_t i = taps[k]; i < o.size(); i++) { lp += (o[i - taps[k]] - lp) * .35f; o[i] += lp * g * wet * .55f; } }
+  float peak = 1e-6f; for (float v : o) peak = std::max(peak, std::fabs(v)); if (peak > 1) for (float& v : o) v /= peak;
+  size_t n = o.size(); while (n > s.size() && std::fabs(o[n - 1]) < 1e-4f) n--; o.resize(n); s.swap(o); }
+std::vector<float> render(float sec, const std::function<float(float, int)>& f) { std::vector<float> s((size_t)(sec * SR)); for (size_t i = 0; i < s.size(); i++) s[i] = f(i / (float)SR, (int)i); return s; }
+struct Lp { float y = 0; float operator()(float x, float k) { y += (x - y) * k; return y; } };
+}  // namespace
+
+Sound::Sound() = default;
+Sound::~Sound() = default;
+bool Sound::init() {
+  au_ = std::make_unique<pge::Audio>(false); if (!au_->ok()) { au_.reset(); return false; }
+  // the building at night: mains hum with its harmonics, slowly swelling air in the ducts, a deep rumble (a 24 s loop)
+  { Lp a, b, c; std::vector<float> s = render(24, [&](float t, int) { const float hum = std::sin(PI2 * 50 * t) * .05f + std::sin(PI2 * 100 * t) * .03f + std::sin(PI2 * 150 * t) * .012f;
+        const float air = b(a(frand(), .02f), .05f) * (1.2f + .6f * std::sin(PI2 * t / 24 * 3)); const float rum = c(frand(), .003f) * 3.f;
+        return (hum * (.7f + .3f * std::sin(PI2 * t / 8)) + air * .9f + rum) * .55f; });
+    const int fade = SR / 2; for (int i = 0; i < fade; i++) { const float k = i / (float)fade; s[i] = s[i] * k + s[s.size() - fade + i] * (1 - k); } s.resize(s.size() - fade);
+    au_->makeSamples("amb", s, 1, SR); }
+  // the escalators' motor and chain
+  { Lp a; std::vector<float> s = render(4, [&](float t, int) { return (std::sin(PI2 * 92 * t) * .25f + std::sin(PI2 * 184 * t) * .1f + a(frand(), .08f) * .6f + (std::fmod(t * 9.5f, 1.f) < .05f ? frand() * .3f : 0)) * .5f; });
+    au_->makeSamples("esc", s, 1, SR); }
+  // the lift music (the call in the intro): a music box tune, slow, a little out of tune, warped like an old cassette (16 s)
+  { const int notes[16] = {0, 4, 7, 11, 9, 7, 4, 2, 0, 2, 4, 7, 5, 4, 2, -1}; Lp lp;
+    std::vector<float> s = render(16, [&](float t, int) { const int n = (int)(t / 1.f) % 16; const float lt = std::fmod(t, 1.f); if (notes[n] < 0) return lp(0, .2f) * .3f;
+        const float wow = 1 + .006f * std::sin(PI2 * .7f * t) + .003f * std::sin(PI2 * 5.3f * t); const float fq = 523.25f * std::pow(2.f, notes[n] / 12.f) * wow * .995f;
+        const float env = std::exp(-lt * 3.2f); const float v = (std::sin(PI2 * fq * t) + .35f * std::sin(PI2 * fq * 2.01f * t) + .12f * std::sin(PI2 * fq * 3.98f * t)) * env;
+        return lp(v, .25f) * .32f; });
+    hall(s, .9f, 1.4f); s.resize(16 * SR); au_->makeSamples("muzak", s, 1, SR); }
+  // footsteps: a hard heel on polished stone (and on ceramic in the shops), each with the hall's echo
+  for (int v = 0; v < 4; v++) for (int shop = 0; shop < 2; shop++) { Lp hp, lp2; const float pitch = 1 + v * .07f + shop * .25f;
+    std::vector<float> s = render(.14f, [&](float t, int) { const float e = std::exp(-t * 60 * pitch), thump = std::sin(PI2 * 95 * pitch * t) * std::exp(-t * 35);
+        const float n = frand(); const float hi = n - hp(n, .3f); return (hi * e * .9f + lp2(n, .2f) * e * .5f + thump * .5f) * .8f; });
+    hall(s, shop ? .35f : .8f, shop ? .6f : 1.2f); au_->makeSamples("step" + std::to_string(v) + (shop ? "s" : ""), s, 1, SR); }
+  { std::vector<float> s = render(.06f, [&](float t, int) { return (frand() * std::exp(-t * 200) + std::sin(PI2 * 2400 * t) * std::exp(-t * 120) * .5f) * .5f; }); au_->makeSamples("click", s, 1, SR); }
+  { std::vector<float> s = render(.35f, [&](float t, int) { const float a = t < .05f ? 1 : 0, b = (t > .18f && t < .22f) ? 1 : 0; return (frand() * (a + b) * .5f + std::sin(PI2 * 180 * t) * std::exp(-t * 18) * .3f) * std::exp(-t * 5); });
+    hall(s, .4f, .8f); au_->makeSamples("pickTape", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(.4f, [&](float t, int) { return lp(frand(), .25f) * (std::sin(PI2 * t / .4f * .5f)) * .6f; }); au_->makeSamples("pick", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(3, [&](float t, int) { return (frand() * .25f + lp(frand(), .05f) * .6f) * (.8f + .2f * std::sin(PI2 * 60 * t)); }); au_->makeSamples("hiss", s, 1, SR); }
+  // a scare: a low hit and a screech of static
+  { Lp lp; std::vector<float> s = render(1.6f, [&](float t, int) { const float hit = std::sin(PI2 * (55 - t * 20) * t) * std::exp(-t * 2.5f), st = frand() * std::exp(-t * 3) * (std::fmod(t * 30, 1.f) < .6f ? 1 : .2f);
+        return (hit * .9f + lp(st, .5f) * .5f) * .8f; });
+    hall(s, .7f, 1.3f); au_->makeSamples("sting", s, 1, SR); }
+  // far-off things: a metal creak, a knock, a door, a voice-like moan in the ducts
+  { Lp lp; std::vector<float> s = render(2.4f, [&](float t, int) { const float f0 = 240 + 120 * std::sin(PI2 * .6f * t) + 40 * std::sin(PI2 * 7 * t); return lp(std::sin(PI2 * f0 * t) * (frand() * .3f + .7f), .15f) * std::sin(3.14159f * t / 2.4f) * .45f; });
+    hall(s, .9f, 1.6f); au_->makeSamples("creak", s, 1, SR); }
+  { std::vector<float> s = render(.5f, [&](float t, int) { return (std::sin(PI2 * 70 * t) * std::exp(-t * 14) + frand() * std::exp(-t * 40) * .4f) * .9f; }); hall(s, 1, 1.8f); au_->makeSamples("knock", s, 1, SR); }
+  { Lp lp, lp2; std::vector<float> s = render(4, [&](float t, int) { const float f0 = 140 + 30 * std::sin(PI2 * .3f * t); return lp2(lp(frand(), .02f) * 6 * (.5f + .5f * std::sin(PI2 * f0 * t)), .3f) * std::sin(3.14159f * t / 4) * .35f; });
+    hall(s, 1, 1.8f); au_->makeSamples("moan", s, 1, SR); }
+  { Lp lp; std::vector<float> s = render(20, [&](float t, int) { return (std::sin(PI2 * 41.2f * t) * .3f + std::sin(PI2 * 61.7f * t + std::sin(PI2 * .05f * t) * 2) * .2f + lp(frand(), .004f) * 2) * (.6f + .4f * std::sin(PI2 * t / 20)); });
+    au_->makeSamples("menu", s, 1, SR); }
+  { std::vector<float> s = render(.05f, [&](float t, int) { return std::sin(PI2 * 900 * t) * std::exp(-t * 90) * .25f; }); au_->makeSamples("ui", s, 1, SR); }
+  return true; }
+
+void Sound::volume(float m) { if (au_) au_->setVolume("master", m); }
+void Sound::tick(float dt, const glm::vec3& ear, const glm::vec3& fwd, float escDist, bool inGame) {
+  if (!au_) return; t_ += dt;
+  if (inGame) {
+    if (!amb_) amb_ = au_->play("amb", {{"loop", true}, {"volume", .55f}, {"bus", "amb"}, {"fadeIn", 2}});
+    if (!muzak_) muzak_ = au_->play("muzak", {{"loop", true}, {"volume", .5f}, {"bus", "amb"}, {"position", {0.f, 2.5f, 68.f}}, {"minDistance", 4}, {"maxDistance", 120}, {"rolloff", 1.2f}});
+    if (!esc_) esc_ = au_->play("esc", {{"loop", true}, {"volume", 0}, {"bus", "amb"}});
+    au_->set(esc_, {{"volume", .35f * std::clamp(1 - escDist / 14.f, 0.f, 1.f)}});
+    nextCreak_ -= dt; if (nextCreak_ <= 0) { nextCreak_ = 7 + (frand() + 1) * 9; static const char* W[3] = {"creak", "knock", "moan"}; const int w = (int)((frand() + 1) * 1.5f) % 3;
+      const float a = frand() * 3.14159f, d = 18 + (frand() + 1) * 20; au_->play(W[w], {{"volume", .7f}, {"bus", "amb"}, {"position", {ear.x + std::cos(a) * d, ear.y + frand() * 6, ear.z + std::sin(a) * d}}, {"minDistance", 6}, {"maxDistance", 90}}); } }
+  else { if (amb_) { au_->stop(amb_, 1); amb_ = 0; } if (muzak_) { au_->stop(muzak_, 1); muzak_ = 0; } if (esc_) { au_->stop(esc_, .3f); esc_ = 0; } }
+  au_->update(ear, fwd, nullptr); }
+void Sound::step(float speed, bool shop) { if (!au_) return; const std::string n = "step" + std::to_string(stepN_++ % 4) + (shop ? "s" : ""); au_->play(n, {{"volume", std::clamp(.25f + speed * .09f, .2f, .85f)}, {"pitch", 1 + frand() * .05f}, {"bus", "sfx"}}); }
+void Sound::click() { if (au_) au_->play("click", {{"volume", .5f}, {"bus", "sfx"}}); }
+void Sound::pickup(int type) { if (au_) au_->play(type == 0 ? "pickTape" : "pick", {{"volume", .7f}, {"bus", "sfx"}}); }
+void Sound::tapeStart() { if (au_ && !tape_) tape_ = au_->play("hiss", {{"loop", true}, {"volume", .22f}, {"bus", "sfx"}, {"fadeIn", .3f}}); }
+void Sound::tapeStop() { if (au_ && tape_) { au_->stop(tape_, .3f); tape_ = 0; } }
+void Sound::sting() { if (au_) au_->play("sting", {{"volume", .8f}, {"bus", "sfx"}}); }
+void Sound::menu(bool on) { if (!au_) return; if (on && !menu_) menu_ = au_->play("menu", {{"loop", true}, {"volume", .5f}, {"bus", "amb"}, {"fadeIn", 2}}); if (!on && menu_) { au_->stop(menu_, 1.5f); menu_ = 0; } }
+void Sound::uiMove() { if (au_) au_->play("ui", {{"volume", .4f}, {"bus", "sfx"}}); }
+}  // namespace tlr

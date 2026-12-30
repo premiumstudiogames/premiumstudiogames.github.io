@@ -146,6 +146,10 @@ target_include_directories(pgvk PUBLIC src/vk ${vulkanheaders_SOURCE_DIR}/includ
 target_compile_definitions(pgvk PUBLIC VK_NO_PROTOTYPES IMGUI_IMPL_VULKAN_USE_VOLK)
 target_link_libraries(pgvk PUBLIC pgcore)
 
+# التسجيل الأخير in C++ (games/last-recording-cpp)
+if(EXISTS ${CMAKE_SOURCE_DIR}/../games/last-recording-cpp/CMakeLists.txt)
+  add_subdirectory(${CMAKE_SOURCE_DIR}/../games/last-recording-cpp ${CMAKE_BINARY_DIR}/lastrec)
+endif()
 # BLOCK I in C++ (games/blocki-cpp)
 if(EXISTS ${CMAKE_SOURCE_DIR}/../games/blocki-cpp/CMakeLists.txt)
   add_subdirectory(${CMAKE_SOURCE_DIR}/../games/blocki-cpp ${CMAKE_BINARY_DIR}/blocki)
