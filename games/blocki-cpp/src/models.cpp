@@ -201,12 +201,13 @@ void suspension(B& g, int m) {
   for (int s : {-1, 1}) g.cy(.03f, .1f, mount, 0, s > 0 ? h - .08f : .08f, 0, HP, 0, 0, 10);
 }
 // a door, shut (an open one is drawn swung by life.cpp): its frame, the leaf in the door's own look, the handle
-void door(B& g, int m) {
+void door(B& g, int m, float openA) {
   const uint32_t lc = m == 51 ? 0x8a5a32 : m == 52 ? 0xe8e8ea : m == 53 ? 0x7c8288 : 0x4a4f55, fc = m == 51 ? 0x5a3a20 : m == 52 ? 0xcfd2d6 : 0x3b3e43;
   const Mat leaf = PHM(lc), frame = PHM(fc), trim = PHM(m == 51 ? 0x6e4628 : m == 52 ? 0xbfc3c8 : 0x5a6066), glass = BASIC(0x9fd4ff), knob = PHM(0xd6c27a);
   const float th = m == 54 ? .12f : m == 53 ? .08f : .06f, H = 1.96f;
   g.bx(.07f, 2, .2f, frame, -.465f, 1, 0); g.bx(.07f, 2, .2f, frame, .465f, 1, 0); g.bx(1, .06f, .2f, frame, 0, 1.97f, 0); g.bx(1, .02f, .22f, trim, 0, .01f, 0);
   const float x0 = -.43f, x1 = .43f, w = x1 - x0, cx = (x0 + x1) / 2;
+  const glm::mat4 keepM = g.M; if (openA > 0) g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(x0, 0, 0)) * glm::rotate(glm::mat4(1), openA * 1.5707963f, glm::vec3(0, 1, 0)) * glm::translate(glm::mat4(1), glm::vec3(-x0, 0, 0));   // swung open about its hinge
   g.bx(w - .01f, H - .04f, th, leaf, cx, (H - .04f) / 2 + .02f, 0);
   if (m == 51) for (float y : {.55f, 1.4f}) for (int s : {-1, 1}) g.bx(w * .7f, .6f, .02f, trim, cx, y, s * (th / 2 + .008f));
   if (m == 52) { for (int s : {-1, 1}) g.bx(w * .55f, .55f, .012f, glass, cx, 1.45f, s * (th / 2 + .004f)); for (int s : {-1, 1}) g.bx(w * .7f, .02f, .012f, trim, cx, .9f, s * (th / 2 + .004f)); }
@@ -214,6 +215,7 @@ void door(B& g, int m) {
   if (m == 54) { for (int i = 0; i < 5; i++) for (int j = 0; j < 3; j++) for (int s : {-1, 1}) g.cy(.022f, .02f, knob, x0 + .12f + j * (w - .24f) / 2, .25f + i * .37f, s * (th / 2 + .01f), HP, 0, 0, 8);
     for (int s : {-1, 1}) { g.bx(w - .1f, .08f, .02f, trim, cx, .98f, s * (th / 2 + .01f)); g.bx(.08f, H - .2f, .02f, trim, x1 - .08f, H / 2, s * (th / 2 + .01f)); } }
   for (int s : {-1, 1}) { g.bx(.03f, .03f, .05f, knob, x1 - .09f, 1, s * (th / 2 + .025f)); g.bx(.12f, .025f, .025f, knob, x1 - .13f, 1, s * (th / 2 + .05f)); }
+  g.M = keepM;
 }
 void bed(B& g) {
   const Mat wood = PHM(0x7a5230), woodDk = PHM(0x5a3a20), sheet = PHM(0xf2efe6), mat = PHM(0xe4e0d4), bl = PHM(0xb3302c), blDk = PHM(0x812220), pil = PHM(0xfbfaf6);
@@ -278,7 +280,7 @@ void buildModelAt(CpuPart& out, int m, const glm::mat4& M0, float e, float lidA)
   else if (b.m == 12) seat(g); else if (b.m == 13) tire(g, 0); else if (b.m == 136) tire(g, 1); else if (b.m == 137) tire(g, 2);
   else if (b.m == 14 || b.m == 31 || b.m == 32) propeller(g, b.m == 14 ? 0 : b.m == 31 ? 1 : 2);
   else if ((b.m >= 33 && b.m <= 37) || b.m == 49) engine(g, b.m); else if (b.m >= 99 && b.m <= 104) emotor(g, b.m);
-  else if (b.m >= 46 && b.m <= 48) suspension(g, b.m); else if (b.m >= 51 && b.m <= 54) door(g, b.m);
+  else if (b.m >= 46 && b.m <= 48) suspension(g, b.m); else if (b.m >= 51 && b.m <= 54) door(g, b.m, lidA);
   else if (b.m == ids::BED) bed(g); else if (b.m == 715) gunBench(g); else if (b.m == 718) hub(g); else if (b.m == 91) trainWheel(g); else if (b.m == ids::LIFT) lift(g);
   else if (MATS[b.m].has & 2) textured(g, b.m);
   else g.bx(.8f, .8f, .8f, PHM(0x7c8288), 0, .4f, 0);   // an engine part ...: a plain grey block

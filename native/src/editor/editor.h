@@ -127,6 +127,7 @@ public:
   bool matField(MgNode& n, const MgFieldDef& f, float w, int lang); bool matPinValue(MgNode& n, const MgPinDef& p, float w);
   // visual effects (vfx_editor.cpp): the VFX Editor (emitters of a system, its own preview), Particle System actors playing in the viewport
   // the director (director_ui.cpp): Sequencer (cinematics), Behavior Tree Editor (AI), State Machine Editor (animation), Data Tables
+  bool wQuest = false; std::string questOpen; void drawQuestEditor();
   bool wDlg = false; std::string dlgOpen, dlgPrevNode; int dlgSel = 0; nlohmann::json dlgPrevVars = nlohmann::json::object(); void drawDialogueEditor();
   bool wSeq = false, wBt = false, wSm = false, wTables = false; std::string seqOpen, btOpen, smOpen, tableOpen, renameBuf_, btNewKey, smSel;
   float seqTime = 0, seqZoom = 80, seqScroll = 0, seqDragFrom = 0; bool seqPlaying = false, seqPreview = true; int seqTrack = -1, seqKey = -1, seqDrag = 0, btSel = 0; size_t seqAppliedKey_ = 0;

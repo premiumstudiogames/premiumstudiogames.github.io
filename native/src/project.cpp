@@ -372,7 +372,7 @@ std::string toJson(const Project& p, int indent) {
   json j = {{"id", p.id}, {"name", p.name}, {"template", p.templ}, {"engine", PGE_VERSION}, {"created", p.created}, {"updated", p.updated}, {"description", p.description},
             {"startLevel", p.startLevel}, {"antiAliasing", p.antiAliasing}, {"levelOrder", json::array()}, {"levels", levels}, {"assets", {{"materials", mats}, {"scripts", scr}}}};
   if (!p.vfx.empty()) { json v = json::object(); for (auto& [id, s] : p.vfx) v[id] = s.toJson(); j["assets"]["vfx"] = v; }
-  for (auto [k, m] : {std::make_pair("sequences", &p.sequences), std::make_pair("behaviors", &p.behaviors), std::make_pair("animGraphs", &p.animGraphs), std::make_pair("tables", &p.tables), std::make_pair("dialogues", &p.dialogues)})
+  for (auto [k, m] : {std::make_pair("sequences", &p.sequences), std::make_pair("behaviors", &p.behaviors), std::make_pair("animGraphs", &p.animGraphs), std::make_pair("tables", &p.tables), std::make_pair("dialogues", &p.dialogues), std::make_pair("quests", &p.quests)})
     if (!m->empty()) { json v = json::object(); for (auto& [id, x] : *m) v[id] = x; j["assets"][k] = v; }
   for (auto& l : p.levels) j["levelOrder"].push_back(l.first);
   return j.dump(indent);
@@ -400,7 +400,7 @@ bool fromJson(const std::string& text, Project& P, std::string* err) {
         if (m.contains("graph") && m["graph"].is_object()) { x.graph = MatGraph::fromJson(m["graph"]).toJson(); x.blend = get<std::string>(m, "blend", "Opaque"); x.unlit = get<bool>(m, "unlit", false); }
         p.materials[id] = x; }
       if (as.contains("vfx") && as["vfx"].is_object()) for (auto& [id, s] : as["vfx"].items()) p.vfx[id] = VfxSystem::fromJson(s, id);
-      for (auto [k, m] : {std::make_pair("sequences", &p.sequences), std::make_pair("behaviors", &p.behaviors), std::make_pair("animGraphs", &p.animGraphs), std::make_pair("tables", &p.tables), std::make_pair("dialogues", &p.dialogues)})
+      for (auto [k, m] : {std::make_pair("sequences", &p.sequences), std::make_pair("behaviors", &p.behaviors), std::make_pair("animGraphs", &p.animGraphs), std::make_pair("tables", &p.tables), std::make_pair("dialogues", &p.dialogues), std::make_pair("quests", &p.quests)})
         if (as.contains(k) && as[k].is_object()) for (auto& [id, x] : as[k].items()) if (x.is_object()) (*m)[id] = x;
       if (as.contains("scripts")) for (auto& [id, s] : as["scripts"].items()) { p.scripts[id] = {get<std::string>(s, "name", id), get<std::string>(s, "code", "")}; if (s.contains("blueprint") && s["blueprint"].is_object()) p.scripts[id].graph = s["blueprint"]; }
     }
@@ -439,7 +439,7 @@ bool saveProjectSplit(Project& p, const std::string& file, std::string* err) {
       for (auto& a : lv["actors"]) { const std::string id = a.value("id", ""); int o = oldO.count(id) && oldO[id] > prev ? oldO[id] : std::max(prev, maxO) + 1; if (!oldO.count(id)) maxO = std::max(maxO, o); prev = o;
         json x = a; x["o"] = o; put(L / "Actors" / fs::u8path(fileKey(id) + ".json"), x); }
     }
-    for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}, {"sequences", "Sequences"}, {"behaviors", "Behaviors"}, {"animGraphs", "AnimGraphs"}, {"tables", "DataTables"}, {"dialogues", "Dialogues"}})
+    for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}, {"sequences", "Sequences"}, {"behaviors", "Behaviors"}, {"animGraphs", "AnimGraphs"}, {"tables", "DataTables"}, {"dialogues", "Dialogues"}, {"quests", "Quests"}})
       if (all["assets"].contains(kind)) for (auto& [id, a] : all["assets"][kind].items()) put(C / dir / fs::u8path(fileKey(id) + ".json"), a);
     // what is gone: its file goes too
     std::error_code ec;
@@ -450,14 +450,14 @@ bool saveProjectSplit(Project& p, const std::string& file, std::string* err) {
   } catch (std::exception& e) { if (err) *err = e.what(); return false; }
 }
 static bool readSplit(const std::string& file, json head, std::string& text) {
-  const fs::path C = fs::u8path(file).parent_path() / "Content"; json levels = json::object(), assets = {{"materials", json::object()}, {"scripts", json::object()}, {"vfx", json::object()}, {"sequences", json::object()}, {"behaviors", json::object()}, {"animGraphs", json::object()}, {"tables", json::object()}, {"dialogues", json::object()}};
+  const fs::path C = fs::u8path(file).parent_path() / "Content"; json levels = json::object(), assets = {{"materials", json::object()}, {"scripts", json::object()}, {"vfx", json::object()}, {"sequences", json::object()}, {"behaviors", json::object()}, {"animGraphs", json::object()}, {"tables", json::object()}, {"dialogues", json::object()}, {"quests", json::object()}};
   std::error_code ec;
   for (auto& d : fs::directory_iterator(C / "Levels", ec)) { if (!d.is_directory()) continue; const std::string ln = unKey(d.path().filename().u8string());
     json lv = {{"world", json::object()}, {"actors", json::array()}}; try { lv["world"] = json::parse(slurp(d.path() / "World.json")); } catch (...) {}
     std::vector<json> acts; for (auto& a : fs::directory_iterator(d.path() / "Actors", ec)) if (a.path().extension() == ".json") { try { acts.push_back(json::parse(slurp(a.path()))); } catch (...) {} }
     std::sort(acts.begin(), acts.end(), [](const json& a, const json& b) { int x = a.value("o", 0), y = b.value("o", 0); return x != y ? x < y : a.value("id", "") < b.value("id", ""); });
     for (auto& a : acts) { a.erase("o"); lv["actors"].push_back(a); } levels[ln] = lv; }
-  for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}, {"sequences", "Sequences"}, {"behaviors", "Behaviors"}, {"animGraphs", "AnimGraphs"}, {"tables", "DataTables"}, {"dialogues", "Dialogues"}})
+  for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}, {"sequences", "Sequences"}, {"behaviors", "Behaviors"}, {"animGraphs", "AnimGraphs"}, {"tables", "DataTables"}, {"dialogues", "Dialogues"}, {"quests", "Quests"}})
     for (auto& a : fs::directory_iterator(C / dir, ec)) if (a.path().extension() == ".json") { try { assets[kind][unKey(a.path().stem().u8string())] = json::parse(slurp(a.path())); } catch (...) {} }
   head["levels"] = levels; head["assets"] = assets; head.erase("split"); text = head.dump(); return true;
 }

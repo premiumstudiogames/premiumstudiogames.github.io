@@ -175,6 +175,20 @@ json Dialogue::toJson() const {
   return {{"start", start}, {"lockPlayer", lockPlayer}, {"speakers", sp}, {"nodes", ns}};
 }
 
+// ================================================================= Quests: data
+Quest Quest::fromJson(const json& j) {
+  Quest q; if (!j.is_object()) return q; q.title = j.value("title", std::string()); q.description = j.value("description", std::string()); q.nextQuest = j.value("next", std::string());
+  q.autoStart = j.value("autoStart", false); q.ordered = j.value("ordered", true);
+  if (j.contains("objectives") && j["objectives"].is_array()) for (auto& o : j["objectives"]) { if (!o.is_object()) continue; QuestObj b;
+    b.id = o.value("id", std::string()); b.text = o.value("text", std::string()); b.done = o.value("done", std::string()); b.count = o.value("count", 0); b.countOf = o.value("countOf", std::string()); b.optional = o.value("optional", false);
+    q.objectives.push_back(b); }
+  return q;
+}
+json Quest::toJson() const {
+  json os = json::array(); for (auto& o : objectives) { json b = {{"id", o.id}, {"text", o.text}, {"done", o.done}}; if (o.count > 0) { b["count"] = o.count; b["countOf"] = o.countOf; } if (o.optional) b["optional"] = true; os.push_back(b); }
+  json j = {{"title", title}, {"description", description}, {"autoStart", autoStart}, {"ordered", ordered}, {"objectives", os}}; if (!nextQuest.empty()) j["next"] = nextQuest; return j;
+}
+
 // ================================================================= Splines
 static glm::vec3 catmull(const glm::vec3& p0, const glm::vec3& p1, const glm::vec3& p2, const glm::vec3& p3, float t) {
   float t2 = t * t, t3 = t2 * t; return 0.5f * ((2.f * p1) + (-p0 + p2) * t + (2.f * p0 - 5.f * p1 + 4.f * p2 - p3) * t2 + (-p0 + 3.f * p1 - 3.f * p2 + p3) * t3);
@@ -269,8 +283,9 @@ static std::mt19937& rng() { static std::mt19937 r(12345); return r; }
 static float frand() { return std::uniform_real_distribution<float>(0.f, 1.f)(rng()); }
 
 void Game::directorStart() {
-  seqRuns_.clear(); seqCam_.clear(); seqSub_.clear(); seqFade_ = 0; seqFov_ = 0; seqLetterbox_ = seqLock_ = false; btRuns_.clear(); agRuns_.clear(); dlg_.reset(); dlgVars_ = json::object(); follows_.clear();
+  seqRuns_.clear(); seqCam_.clear(); seqSub_.clear(); seqFade_ = 0; seqFov_ = 0; seqLetterbox_ = seqLock_ = false; btRuns_.clear(); agRuns_.clear(); dlg_.reset(); dlgVars_ = json::object(); follows_.clear(); quests_.clear(); questToast_.clear();
   for (auto& [name, j] : project_.sequences) if (j.value("autoPlay", false)) seqPlay(name, json::object());
+  for (auto& [name, j] : project_.quests) if (j.value("autoStart", false)) questStart(name);
   waters_.clear(); for (auto& op : objs_) if (op->a.type == "WaterBody") waters_.push_back(op.get());
   for (auto& op : objs_) { Obj& o = *op;
     if (!o.a.behavior.empty()) btRun(o, o.a.behavior);
@@ -333,6 +348,7 @@ void Game::directorFrame(float dt) {
   agFrame(dt);
   followFrame(dt);
   dlgFrame(dt);
+  questFrame();
   if (dlg_ && dlg_->d->lockPlayer) seqLock_ = true;   // talking: the player stands (the camera stays theirs)
 }
 bool Game::seqCamera(glm::vec3& pos, glm::mat4& view) const {
@@ -347,6 +363,7 @@ void Game::drawDirectorHud(ImDrawList* dl, float x, float y, float w, float h) c
     ImVec2 p(x + (w - s.x) / 2, y + h * (seqLetterbox_ ? 0.89f : 0.86f) - s.y - 8);
     dl->AddText(f, sz, {p.x + 2, p.y + 2}, IM_COL32(0, 0, 0, 200), t.c_str(), nullptr, w * 0.85f); dl->AddText(f, sz, p, IM_COL32(255, 255, 255, 255), t.c_str(), nullptr, w * 0.85f); }
   if (seqFade_ > 0.001f) dl->AddRectFilled({x, y}, {x + w, y + h}, IM_COL32(0, 0, 0, (int)(255 * seqFade_)));
+  drawQuests(dl, x, y, w, h);
   drawDialogue(dl, x, y, w, h);
   bool canSkip = false; for (auto& r : seqRuns_) if (r.seq.skippable && r.seq.lockPlayer && !r.loop) canSkip = true;
   if (canSkip) { const char* t = "Space: skip"; ImFont* f = ImGui::GetIO().Fonts->Fonts[0]; ImVec2 s = f->CalcTextSizeA(16, 1e9f, 0, t); dl->AddText(f, 16, {x + w - s.x - 18, y + h - s.y - 14}, IM_COL32(255, 255, 255, 120), t); }
@@ -525,6 +542,51 @@ void Game::followFrame(float dt) {
     glm::vec3 t; o.p = path.at(r.d, &t); if (f.orient && glm::length(glm::vec2(t.x, t.z)) > 1e-4f) { glm::vec3 tt = t * (float)r.dir; o.r.y = std::atan2(tt.x, tt.z); o.r.x = -std::asin(std::clamp(tt.y, -1.f, 1.f)); } }
 }
 
+// ---------------------------------------------------------------- Quests
+bool Game::questStart(const std::string& name) {
+  auto it = project_.quests.find(name); if (it == project_.quests.end()) { logMsg("warning: no Quest \"" + name + "\"", LogKind::Warn); return false; }
+  for (auto& r : quests_) if (r.name == name) return true;
+  QuestRun r; r.name = name; r.q = std::make_shared<Quest>(Quest::fromJson(it->second)); r.done.assign(r.q->objectives.size(), false); r.since = time_;
+  quests_.push_back(r); questToast_ = "New quest: " + r.q->title; questToastAt_ = time_; fire(scripts_.get(), "qstart", name, ""); return true;
+}
+void Game::questMark(QuestRun& r, int i) {
+  if (i < 0 || i >= (int)r.done.size() || r.done[i]) return; r.done[i] = true; fire(scripts_.get(), "qobj", r.name, r.q->objectives[i].id);
+  bool all = true; for (size_t k = 0; k < r.done.size(); k++) if (!r.done[k] && !r.q->objectives[k].optional) all = false;
+  if (all && !r.complete) { r.complete = true; r.doneAt = time_; questToast_ = "Quest complete: " + r.q->title; questToastAt_ = time_; fire(scripts_.get(), "qdone", r.name, "");
+    if (!r.q->nextQuest.empty()) { std::string nx = r.q->nextQuest; questStart(nx); } }
+}
+void Game::questFrame() {
+  auto val = [&](const std::string& q) { return dlgValue(q); };
+  for (size_t qi = 0; qi < quests_.size(); qi++) { if (quests_[qi].complete) continue; std::shared_ptr<Quest> q = quests_[qi].q;   // (a quest that ends can start the next: the list grows)
+    for (size_t i = 0; i < q->objectives.size(); i++) { if (quests_[qi].done[i]) continue; const QuestObj& o = q->objectives[i];
+      bool ok = o.count > 0 && !o.countOf.empty() ? dlgValue(o.countOf) >= o.count : (!o.done.empty() && evalCond(o.done, val));
+      if (ok) questMark(quests_[qi], (int)i);
+      if (q->ordered && !quests_[qi].done[i] && !o.optional) break; } }   // in order: the next one waits for this one
+}
+std::string Game::questState() const {
+  json a = json::array(); for (auto& r : quests_) { json os = json::array(); for (size_t i = 0; i < r.done.size(); i++) os.push_back({{"id", r.q->objectives[i].id}, {"done", (bool)r.done[i]}});
+    a.push_back({{"name", r.name}, {"title", r.q->title}, {"complete", r.complete}, {"objectives", os}}); }
+  return a.dump();
+}
+// the tracker (top right): the quests going on, their objectives (done ones ticked), a line when one starts or ends
+void Game::drawQuests(ImDrawList* dl, float x, float y, float w, float h) const {
+  ImGuiIO& io = ImGui::GetIO(); ImFont* f = io.Fonts->Fonts.Size > 1 ? io.Fonts->Fonts[1] : io.Fonts->Fonts[0]; ImFont* ui = io.Fonts->Fonts[0];
+  float yy = y + h * 0.18f; const float sz = std::clamp(h * 0.022f, 14.f, 20.f), right = x + w - 18;
+  for (auto& r : quests_) { if (r.complete && time_ - r.doneAt > 4) continue; const Quest& q = *r.q;
+    auto line = [&](const std::string& t0, float s, ImU32 c, ImFont* fo) { std::string t = visualText(t0); ImVec2 ts = fo->CalcTextSizeA(s, 1e9f, 0, t.c_str());
+      dl->AddText(fo, s, {right - ts.x + 1, yy + 1}, IM_COL32(0, 0, 0, 160), t.c_str()); dl->AddText(fo, s, {right - ts.x, yy}, c, t.c_str()); yy += ts.y + 3; };
+    line(q.title, sz * 1.15f, r.complete ? IM_COL32(140, 230, 140, 255) : IM_COL32(255, 214, 110, 255), f);
+    bool waiting = false;
+    for (size_t i = 0; i < q.objectives.size(); i++) { const QuestObj& o = q.objectives[i]; if (q.ordered && waiting && !r.done[i]) continue;
+      std::string t = o.text; if (o.count > 0 && !o.countOf.empty()) { int have = (int)std::min((float)o.count, dlgValue(o.countOf)); t += "  " + std::to_string(have) + " / " + std::to_string(o.count); }
+      t = (r.done[i] ? "[x] " : o.optional ? "( ) " : "[ ] ") + t; line(t, sz, r.done[i] ? IM_COL32(150, 150, 150, 220) : IM_COL32(240, 240, 240, 255), ui);
+      if (!r.done[i] && !o.optional) waiting = true; }
+    yy += sz * 0.6f; }
+  if (!questToast_.empty() && time_ - questToastAt_ < 3) { float a = (float)std::min(1.0, (3 - (time_ - questToastAt_)) / 0.5); std::string t = visualText(questToast_); ImVec2 ts = f->CalcTextSizeA(sz * 1.5f, 1e9f, 0, t.c_str());
+    ImVec2 p(x + (w - ts.x) / 2, y + h * 0.08f); dl->AddRectFilled({p.x - 18, p.y - 8}, {p.x + ts.x + 18, p.y + ts.y + 8}, IM_COL32(0, 0, 0, (int)(150 * a)), 8);
+    dl->AddText(f, sz * 1.5f, p, IM_COL32(255, 214, 110, (int)(255 * a)), t.c_str()); }
+}
+
 // ---------------------------------------------------------------- Dialogues
 float Game::dlgValue(const std::string& n) const {
   if (dlgVars_.contains(n)) { const json& v = dlgVars_[n]; if (v.is_number()) return v.get<float>(); if (v.is_boolean()) return v.get<bool>() ? 1.f : 0.f; if (v.is_string()) return v.get<std::string>().empty() ? 0.f : 1.f; }
@@ -547,7 +609,7 @@ void Game::dlgEnter(const std::string& id0) {
     const DlgNode* n = id.empty() ? nullptr : dlg_->d->node(id); if (!n) { dlgEnd(); return; }
     if (!evalCond(n->cond, [&](const std::string& q) { return dlgValue(q); })) { id = n->next; continue; }
     dlg_->node = id; dlg_->since = time_; dlg_->shown = 0; dlg_->sel = 0; dlg_->vis.clear();
-    dlgApply(n->set); if (!n->event.empty()) fire(scripts_.get(), "dlg", n->event, dlg_ ? dlg_->name : "");
+    dlgApply(n->set); if (n->event.rfind("quest:", 0) == 0) questStart(n->event.substr(6)); else if (!n->event.empty()) fire(scripts_.get(), "dlg", n->event, dlg_ ? dlg_->name : "");
     if (!dlg_) return;
     for (size_t i = 0; i < n->choices.size(); i++) if (evalCond(n->choices[i].cond, [&](const std::string& q) { return dlgValue(q); })) dlg_->vis.push_back((int)i);
     if (n->text.empty() && dlg_->vis.empty() && n->wait <= 0) { id = n->next; continue; }   // a node that only sets values / sends an event
@@ -567,7 +629,7 @@ void Game::dialogueInput(const std::string& k) {
   if (dlg_->vis.empty()) { if (go && time_ - dlg_->since > 0.15) dlgEnter(n->next); return; }
   if (go) pick = dlg_->sel; if (pick < 0 || pick >= (int)dlg_->vis.size() || time_ - dlg_->since < 0.15) return;
   const DlgChoice& c = n->choices[dlg_->vis[pick]]; std::string next = c.next, name = dlg_->name;
-  dlgApply(c.set); fire(scripts_.get(), "dchoice", c.text, name); if (!c.event.empty()) fire(scripts_.get(), "dlg", c.event, name);
+  dlgApply(c.set); fire(scripts_.get(), "dchoice", c.text, name); if (c.event.rfind("quest:", 0) == 0) questStart(c.event.substr(6)); else if (!c.event.empty()) fire(scripts_.get(), "dlg", c.event, name);
   if (dlg_ && dlg_->name == name) dlgEnter(next);
 }
 void Game::dlgFrame(float dt) {
@@ -644,6 +706,10 @@ std::string Game::director(const std::string& op, const std::string& a, const st
     if (op == "splineNearest") { json p = json::parse(b, nullptr, false); if (!p.is_array() || p.size() != 3) return "0"; return std::to_string(P.nearest({p[0].get<float>(), p[1].get<float>(), p[2].get<float>()}) / std::max(1e-6f, P.len)); }
     float t = (float)std::atof(b.c_str()); glm::vec3 tan; glm::vec3 q = P.at(t * P.len, &tan); return json{{"p", {q.x, q.y, q.z}}, {"t", {tan.x, tan.y, tan.z}}}.dump(); }
   if (op == "follow") { if (j.is_object()) { auto& fr = follows_[resolveId(*this, a)]; if (j.contains("on")) fr.on = j.value("on", true); if (j.contains("at")) { Obj* o2 = get(resolveId(*this, a)); if (o2) { Obj* sp = get(resolveId(*this, o2->a.follow.spline)); if (sp) fr.d = j.value("at", 0.f) * splineOf(*sp).len; } } } return "1"; }
+  if (op == "questStart") return questStart(a) ? "1" : "0";
+  if (op == "questState") return questState();
+  if (op == "questDone") { for (auto& r : quests_) if (r.name == a) { if (b.empty()) { for (size_t i = 0; i < r.done.size(); i++) questMark(r, (int)i); } else for (size_t i = 0; i < r.q->objectives.size(); i++) if (r.q->objectives[i].id == b) questMark(r, (int)i); return "1"; } return "0"; }
+  if (op == "questDrop") { quests_.erase(std::remove_if(quests_.begin(), quests_.end(), [&](const QuestRun& r) { return r.name == a; }), quests_.end()); return "1"; }
   if (op == "dlgPlay") return dlgPlay(a, b) ? "1" : "0";
   if (op == "dlgStop") { dlgEnd(); return "1"; }
   if (op == "dlgPlaying") return dlg_ && (a.empty() || dlg_->name == a) ? "1" : "0";

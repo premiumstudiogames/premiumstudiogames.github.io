@@ -191,6 +191,10 @@ DIALOGUES (dialogue) - conversations made in Window > Dialogue Editor: lines, ch
   dialogue.play('DLG_Guard')   dialogue.play('DLG_Guard', 'n3') (from a line)   dialogue.stop()   dialogue.isPlaying()   dialogue.current
   dialogue.set('gold', 10)   dialogue.get('met')   dialogue.on('GiveKey', (dlg, event) => { ... })   dialogue.onEnd('DLG_Guard', fn)   dialogue.onChoice((text, dlg) => { })
   the player: Space / E / click goes on, W / S or the arrows pick, 1-9 pick at once
+QUESTS (quest) - made in Window > Quest Editor: objectives done when a condition on the story's values holds (coins >= 5, talked_guard), shown at the top right
+  quest.start('Q_Main')   quest.complete('Q_Main', 'find_key')   quest.complete('Q_Main')   quest.drop(name)   quest.list   quest.isActive(name)   quest.isComplete(name)
+  quest.onStart(name, fn)   quest.onComplete(name, fn)   quest.onObjective(name, (objective, quest) => { })      a dialogue's event "quest:Q_Main" starts one
+  story.set('talked_guard', 1)   story.add('coins')   story.get('coins')      (the same values the dialogues use)
 LOCALIZATION (i18n) - a Data Table ST_Strings: rows = the keys, columns = the languages (Key, ar, en ...)
   i18n.t('Start')   i18n.t('Score', 120) ({0} in the text)   i18n.set('ar')   i18n.lang   i18n.languages()   i18n.table = 'ST_Other'
 SPLINES (spline) - Spline actors (Place Actors > World): smooth paths. Any actor can ride one (Details > Follow Spline); Patrol walks its points
@@ -625,7 +629,7 @@ const char* edTr(const char* en) {
     {"Undo", "تراجع"}, {"Redo", "إعادة"}, {"Cut", "قص"}, {"Copy", "نسخ"}, {"Paste", "لصق"}, {"Duplicate", "تكرار"}, {"Delete", "حذف"}, {"Rename", "إعادة تسمية"},
     {"Editor Preferences...", "إعدادات المحرر..."}, {"Project Settings...", "إعدادات المشروع..."},
     {"Place Actors", "إضافة ممثلين"}, {"Outliner", "قائمة المشهد"}, {"Details", "التفاصيل"}, {"World Settings", "إعدادات العالم"}, {"Content Browser", "متصفح المحتوى"},
-    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Sequencer", "المشاهد السينمائية (Sequencer)"}, {"Behavior Tree Editor", "محرر شجرة السلوك (الذكاء)"}, {"State Machine Editor", "محرر آلة الحالات (الحركات)"}, {"Data Tables", "جداول البيانات"}, {"Dialogue Editor", "محرر المحادثات"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
+    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Sequencer", "المشاهد السينمائية (Sequencer)"}, {"Behavior Tree Editor", "محرر شجرة السلوك (الذكاء)"}, {"State Machine Editor", "محرر آلة الحالات (الحركات)"}, {"Data Tables", "جداول البيانات"}, {"Dialogue Editor", "محرر المحادثات"}, {"Quest Editor", "محرر المهام"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
     {"Profiler", "قياس الأداء"}, {"Debugger", "المصحح"}, {"Load Layout: Default", "ترتيب النوافذ الافتراضي"},
     {"New Blueprint...", "بلوبرنت جديد..."}, {"New Script...", "سكربت جديد..."}, {"New Material...", "مادة جديدة..."}, {"Script API Reference", "مرجع السكربت"},
     {"Statistics", "إحصائيات"}, {"Toggle FPS Counter", "عداد الإطارات"}, {"Stat Overlays", "طبقات الأرقام"},

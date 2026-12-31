@@ -40,6 +40,10 @@ std::string Editor::newDirectorAsset(const std::string& kind, const std::string&
       {"id":"n1","speaker":"Guard","text":"Stop! Nobody goes past this gate.","choices":[{"text":"I have a pass.","next":"n2","if":"pass"},{"text":"Here, take 10 gold.","next":"n3","if":"gold >= 10","set":{"gold":"gold - 10"}},{"text":"Fine, I'll go.","next":""}]},
       {"id":"n2","speaker":"Guard","text":"Alright, go on.","event":"OpenGate"},
       {"id":"n3","speaker":"Guard","text":"I didn't see anything...","event":"OpenGate","set":{"bribed":1}}]})"); touch(); logMsg("Dialogue " + id); return id; }
+  if (kind == "quest") { std::string id = uniqueIn(P.quests, base.empty() ? "Q_Main" : base);
+    P.quests[id] = json::parse(R"({"title":"Through the gate","description":"The guard won't let anyone pass.","autoStart":false,"ordered":true,"objectives":[
+      {"id":"talk","text":"Talk to the guard","done":"talked_guard"},{"id":"coins","text":"Collect coins","count":5,"countOf":"coins"},{"id":"gate","text":"Go through the gate","done":"gate_open"}]})");
+    touch(); logMsg("Quest " + id); return id; }
   if (kind == "table") { std::string id = uniqueIn(P.tables, base.empty() ? "DT_Items" : base);
     P.tables[id] = json::parse(R"({"columns":["Name","Damage","Price"],"rows":{"Pistol":{"Damage":25,"Price":300},"Shotgun":{"Damage":80,"Price":900}}})"); touch(); logMsg("Data Table " + id); return id; }
   return "";
@@ -527,6 +531,43 @@ void Editor::drawDialogueEditor() {
   { static std::string nk; ImGui::SetNextItemWidth(90); ImGui::InputTextWithHint("##pk", "gold", &nk); ImGui::SameLine(); static float nv = 10; ImGui::SetNextItemWidth(60); ImGui::DragFloat("##pv", &nv); ImGui::SameLine(); if (ImGui::SmallButton(tr("Set", "عيّن")) && !nk.empty()) dlgPrevVars[nk] = nv; }
   ImGui::EndChild(); ImGui::Columns(1);
   if (ch) { it->second = D.toJson(); if (!ImGui::IsAnyItemActive()) touch(); else dirty = true; }
+  ImGui::End();
+}
+
+// ================================================================= Quest Editor
+void Editor::drawQuestEditor() {
+  ImGui::SetNextWindowSize({720, 460}, ImGuiCond_FirstUseEver);
+  if (!ImGui::Begin("Quest Editor", &wQuest)) { ImGui::End(); return; }
+  assetBar(*this, P.quests, questOpen, "quest", "Q_Main", renameBuf_);
+  auto it = P.quests.find(questOpen);
+  if (it == P.quests.end()) { ImGui::TextDisabled("%s", tr("A Quest is a list of objectives shown to the player; each is done when a condition on the story's values holds (story.set / dialogue values), or a script completes it. Press + New.", "المهمة قائمة أهداف تطلع للاعب؛ كل هدف ينتهي لما يتحقق شرط على قيم القصة، أو سكربت ينهيه. اضغط + جديد."));
+    ImGui::End(); return; }
+  Quest Q = Quest::fromJson(it->second); bool ch = false;
+  ImGui::SetNextItemWidth(320); ch |= ImGui::InputText(tr("Title", "العنوان"), &Q.title);
+  ImGui::SetNextItemWidth(-1); ch |= ImGui::InputTextWithHint("##desc", tr("description", "الوصف"), &Q.description);
+  ch |= ImGui::Checkbox(tr("Starts with the game", "تبدأ مع اللعبة"), &Q.autoStart); ImGui::SameLine(); ch |= ImGui::Checkbox(tr("In order", "بالترتيب"), &Q.ordered);
+  ImGui::SameLine(); ImGui::SetNextItemWidth(160);
+  if (ImGui::BeginCombo(tr("Then", "بعدها"), Q.nextQuest.empty() ? tr("(nothing)", "(ولا شيء)") : Q.nextQuest.c_str())) { if (ImGui::Selectable(tr("(nothing)", "(ولا شيء)"), Q.nextQuest.empty())) { Q.nextQuest.clear(); ch = true; }
+    for (auto& [n, _] : P.quests) if (n != questOpen && ImGui::Selectable(n.c_str(), Q.nextQuest == n)) { Q.nextQuest = n; ch = true; } ImGui::EndCombo(); }
+  ImGui::Separator(); ImGui::TextUnformatted(tr("Objectives", "الأهداف")); ImGui::SameLine(); if (ImGui::SmallButton("+")) { QuestObj o; o.id = "o" + std::to_string(Q.objectives.size() + 1); o.text = "..."; Q.objectives.push_back(o); ch = true; }
+  int del = -1, up = -1;
+  if (ImGui::BeginTable("qo", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    ImGui::TableSetupColumn("ID"); ImGui::TableSetupColumn(tr("Text", "النص"), ImGuiTableColumnFlags_WidthStretch); ImGui::TableSetupColumn(tr("Done when", "ينتهي إذا"), ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn(tr("Count", "العدد")); ImGui::TableSetupColumn(tr("Optional", "اختياري")); ImGui::TableSetupColumn(""); ImGui::TableHeadersRow();
+    for (size_t i = 0; i < Q.objectives.size(); i++) { QuestObj& o = Q.objectives[i]; ImGui::PushID((int)i); ImGui::TableNextRow();
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(80); ch |= ImGui::InputText("##id", &o.id);
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ch |= ImGui::InputText("##t", &o.text);
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1);
+      if (o.count > 0) ch |= ImGui::InputTextWithHint("##c", tr("the value counted: coins", "القيمة المعدودة: coins"), &o.countOf); else ch |= ImGui::InputTextWithHint("##d", "talked_guard && gate_open", &o.done);
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(60); ch |= ImGui::DragInt("##n", &o.count, 0.1f, 0, 9999, o.count > 0 ? "%d" : "-");
+      ImGui::TableNextColumn(); ch |= ImGui::Checkbox("##o", &o.optional);
+      ImGui::TableNextColumn(); if (i > 0 && ImGui::ArrowButton("u", ImGuiDir_Up)) up = (int)i; ImGui::SameLine(); if (ImGui::SmallButton("x")) del = (int)i;
+      ImGui::PopID(); }
+    ImGui::EndTable(); }
+  if (del >= 0) { Q.objectives.erase(Q.objectives.begin() + del); ch = true; }
+  if (up > 0) { std::swap(Q.objectives[up], Q.objectives[up - 1]); ch = true; }
+  ImGui::TextDisabled("%s", tr("Scripts: quest.start('Name'), story.set('talked_guard', 1), story.add('coins'). A dialogue line's event quest:Name starts a quest.", "السكربت: quest.start('Name')، story.set('talked_guard', 1)، story.add('coins'). حدث quest:Name في جملة محادثة يبدأ المهمة."));
+  if (ch) { it->second = Q.toJson(); if (!ImGui::IsAnyItemActive()) touch(); else dirty = true; }
   ImGui::End();
 }
 

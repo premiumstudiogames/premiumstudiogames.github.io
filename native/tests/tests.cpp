@@ -1500,6 +1500,8 @@ function onStart() {
     q.dialogues["DLG_T"] = json::parse(R"({"start":"a","speakers":{"Guard":"#ffcc66"},"nodes":[
       {"id":"a","speaker":"Guard","text":"Stop.","choices":[{"text":"Pass","next":"b","if":"pass"},{"text":"Pay","next":"c","if":"gold >= 10","set":{"gold":"gold - 10"}},{"text":"Bye","next":""}]},
       {"id":"b","text":"Go on.","event":"Open"},{"id":"c","speaker":"Guard","text":"Fine.","event":"Open","set":{"bribed":1},"next":"d"},{"id":"d","if":"bribed","text":"Don't tell anyone."}]})");
+    q.quests["Q_T"] = json::parse(R"({"title":"Gate","ordered":true,"next":"Q_2","objectives":[{"id":"talk","text":"Talk","done":"talked"},{"id":"coins","text":"Coins","count":3,"countOf":"coins"}]})");
+    q.quests["Q_2"] = json::parse(R"({"title":"Next","objectives":[{"id":"a","text":"A","done":"never"}]})");
     q.tables["ST_Strings"] = tableFromCsv("Key,en,ar\nStart,Start,ابدأ\nScore,Score: {0},النقاط: {0}\n");
     { std::string pf = "/tmp/pge-director-test.pge.json"; Project qq = q; Project back; CHECK(saveProjectFile(qq, pf) && loadProjectFile(pf, back), "save / load"); Project sb; std::string sf = "/tmp/pge-director-split/D.pge.json"; CHECK(saveProjectSplit(qq, sf) && loadProjectFile(sf, sb) && sb.sequences.count("LS_Test") && sb.tables.count("DT_W"), "a team (split) project keeps them too"); CHECK(back.sequences.count("LS_Test") && back.behaviors.count("BT_Test") && back.animGraphs.count("SM_Test") && back.tables.count("DT_W"), "the project saves and loads its sequences, behavior trees, state machines and tables");
       bool keep = false; for (auto& lv : back.levels) for (auto& a : lv.second.actors) if (a.name == "Enemy" && a.behavior == "BT_Test") keep = true; CHECK(keep, "…and an actor's Behavior Tree"); }
@@ -1540,6 +1542,14 @@ function onStart() {
     CHECK(ds.value("text", std::string()) == "Don't tell anyone.", ("a line shown because a value set before holds (" + ds.dump() + ")").c_str());
     run(g, 0.5f); g.dialogueInput("Space"); run(g, 0.2f);
     CHECK(g.dialogueState().empty() && g.evalScript("world.vars.dEnd") == "1", "the end: dialogue.onEnd");
+    // a quest: objectives in order from the story's values, the next quest
+    g.evalScript("world.vars.qd = ''; quest.onComplete('Q_T', () => { world.vars.qd += 'done'; }); quest.onObjective('Q_T', (o) => { world.vars.qd += o + ','; }); quest.start('Q_T')");
+    g.evalScript("story.add('coins'); story.add('coins'); story.add('coins')"); run(g, 0.1f);
+    CHECK(json::parse(g.questState())[0]["objectives"][1]["done"] == false, "in order: the coins wait for the talk");
+    g.evalScript("story.set('talked', 1)"); run(g, 0.1f); json qs = json::parse(g.questState());
+    CHECK(qs[0]["complete"] == true && g.evalScript("world.vars.qd") == "talk,coins,done", ("…then both, the quest is complete (" + g.evalScript("world.vars.qd") + ")").c_str());
+    CHECK(qs.size() == 2 && qs[1]["name"] == "Q_2" && g.evalScript("quest.isActive('Q_2')") == "true", "…and the next quest starts");
+    CHECK(g.evalScript("quest.complete('Q_2'); quest.isComplete('Q_2')") == "true", "quest.complete finishes one from a script");
     // the state machine
     CHECK(g.agState(g.find("Man")) == "Idle", "a State Machine starts in its entry state");
     g.nav(g.find("Man"), "move", json{{"x", -10}, {"y", 0}, {"z", 8}, {"speed", 2}}.dump()); run(g, 0.6f);

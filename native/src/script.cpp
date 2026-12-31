@@ -446,7 +446,7 @@ globalThis.vfx = vfx; globalThis.VfxHandle = VfxHandle;
 // the director: Level Sequences (cinematics), Behavior Trees (AI), State Machines (animation), Data Tables
 const __dirH = {};
 globalThis.__dirFire = (kind, name, extra) => { for (const key of [kind + ':' + name, kind + ':*']) { const l = __dirH[key]; if (l) for (const f of l.slice()) {
-  try { if (kind === 'ai') f(__api(extra), name); else if (kind === 'seq' || kind === 'dlg') f(extra, name); else if (kind === 'dchoice') f(name, extra); else f(name); } catch (e) { __n.log('error: ' + kind + ' "' + name + '": ' + (e && e.message || e)); } } } return ''; };
+  try { if (kind === 'ai') f(__api(extra), name); else if (kind === 'seq' || kind === 'dlg') f(extra, name); else if (kind === 'dchoice') f(name, extra); else if (kind === 'qobj') f(extra, name); else f(name); } catch (e) { __n.log('error: ' + kind + ' "' + name + '": ' + (e && e.message || e)); } } } return ''; };
 const __dirOn = (k, n, f) => { (__dirH[k + ':' + n] = __dirH[k + ':' + n] || []).push(f); return () => { const l = __dirH[k + ':' + n]; const i = l ? l.indexOf(f) : -1; if (i >= 0) l.splice(i, 1); }; };
 const __aid = a => a == null ? '' : typeof a === 'object' ? String(a.id) : String(a);
 // localization: a Data Table whose rows are the keys and whose columns are the languages (ar, en ...): i18n.t('Start') → the text in the chosen language
@@ -476,6 +476,16 @@ const dialogue = {
   get(key) { const r = __n.gp('dir.dlgGet', key == null ? '' : String(key), ''); return r ? JSON.parse(r) : null; },
   press(key) { __n.gp('dir.dlgInput', String(key), ''); },
   on(event, fn) { return __dirOn('dlg', String(event), fn); }, onEnd(name, fn) { return __dirOn('dend', String(name), fn); }, onChoice(fn) { return __dirOn('dchoice', '*', fn); },
+};
+// the story's values (what dialogues and quests read: met_guard, coins ...)
+const story = { set(k, v) { dialogue.set(k, v); }, get(k) { return dialogue.get(k); }, add(k, n = 1) { const v = +dialogue.get(k) || 0; dialogue.set(k, v + n); return v + n; } };
+const quest = {
+  start(name) { return __n.gp('dir.questStart', String(name), '') === '1'; },
+  complete(name, objective) { return __n.gp('dir.questDone', String(name), objective == null ? '' : String(objective)) === '1'; },   // an objective (or all of it)
+  drop(name) { __n.gp('dir.questDrop', String(name), ''); },
+  get list() { return JSON.parse(__n.gp('dir.questState', '', '') || '[]'); },
+  isActive(name) { return quest.list.some(q => q.name === name && !q.complete); }, isComplete(name) { return quest.list.some(q => q.name === name && q.complete); },
+  onStart(name, fn) { return __dirOn('qstart', String(name), fn); }, onComplete(name, fn) { return __dirOn('qdone', String(name), fn); }, onObjective(name, fn) { return __dirOn('qobj', String(name), fn); },
 };
 const sequence = {
   play(name, o) { return __n.gp('dir.seqPlay', String(name), JSON.stringify(o || {})) === '1'; },

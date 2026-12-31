@@ -143,6 +143,7 @@ public:
   double sequenceTime(const std::string& name) const;
   std::string btStatus(const std::string& actor) const;   // tests / the editor: the running task, the blackboard
   std::string agState(const std::string& actor) const;    // the state its State Machine is in
+  std::string questState() const;                        // tests: the quests going on (JSON)
   std::string dialogueState() const;                     // tests: {name, node, text, choices} or ""
   void dialogueInput(const std::string& key);            // tests: a key for the dialogue (Space, Digit2, ArrowDown ...)
   void netPump();   // the network keeps going while the game is paused (the player calls it every frame)   // world.setSky: sky and fog colours, light, the sun's direction and colour (time of day, weather)
@@ -183,6 +184,9 @@ private:
   std::map<std::string, AgRun> agRuns_;
   struct DlgRun { std::string name; std::shared_ptr<Dialogue> d; std::string node; double since = 0; float shown = 0; int sel = 0; std::vector<int> vis; int guard = 0; };
   std::unique_ptr<DlgRun> dlg_; nlohmann::json dlgVars_ = nlohmann::json::object();
+  struct QuestRun { std::string name; std::shared_ptr<Quest> q; std::vector<bool> done; bool complete = false; double since = 0, doneAt = -1; };
+  std::vector<QuestRun> quests_; std::string questToast_; double questToastAt_ = -1;
+  bool questStart(const std::string& name); void questFrame(); void questMark(QuestRun& r, int i); void drawQuests(ImDrawList* dl, float x, float y, float w, float h) const;
   bool dlgPlay(const std::string& name, const std::string& from); void dlgEnter(const std::string& id); void dlgEnd(); void dlgFrame(float dt);
   void dlgApply(const nlohmann::json& set); float dlgValue(const std::string& n) const; void drawDialogue(ImDrawList* dl, float x, float y, float w, float h) const;
   std::vector<Obj*> waters_;   // the Water Body actors (water.cpp)

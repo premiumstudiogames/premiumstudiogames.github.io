@@ -70,6 +70,11 @@ struct Dialogue { std::string start; bool lockPlayer = true; std::map<std::strin
   static Dialogue fromJson(const nlohmann::json& j); nlohmann::json toJson() const;
   const DlgNode* node(const std::string& id) const { for (auto& n : nodes) if (n.id == id) return &n; return nullptr; } };
 
+// ---------------------------------------------------------------- Quests: objectives done when a condition on the story's values holds (or a script says so)
+struct QuestObj { std::string id, text, done; int count = 0; std::string countOf; bool optional = false; };   // count: "Collect 5 coins" (countOf: the value counted)
+struct Quest { std::string title, description, nextQuest; bool autoStart = false, ordered = true; std::vector<QuestObj> objectives;
+  static Quest fromJson(const nlohmann::json& j); nlohmann::json toJson() const; };
+
 // ---------------------------------------------------------------- Splines: a smooth path (Catmull-Rom) through points, measured along its length
 struct SplinePath { std::vector<glm::vec3> s; std::vector<float> d; float len = 0; bool closed = false;
   glm::vec3 at(float dist, glm::vec3* tangent = nullptr) const;   // the place this far along it (wraps when closed)
