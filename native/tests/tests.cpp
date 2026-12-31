@@ -1629,6 +1629,7 @@ function onStart() {
     g.dialogueInput("Digit1"); run(g, 3.2f);
     g.evalScript("quest.start('Q_Gate'); story.save('test')"); g.evalScript("story.set('gate_open', 0); quest.drop('Q_Gate')");
     CHECK(g.evalScript("story.load('test') && story.get('gate_open') === 1 && quest.isActive('Q_Gate') === true && quest.list.length === 1") == "true", ("story.save / load: the values and the quests come back (" + g.evalScript("JSON.stringify(story.state)") + ")").c_str());
+    { const std::string hud = g.evalScript("[ui.get('GoldText').text, ui.get('GateOpen').info.visible].join()"); CHECK(hud == "5 / 5,true", ("the HUD widget follows the coins and the gate (" + hud + ")").c_str()); }
     CHECK(g.evalScript("story.get('gate_open')") == "1" && g.getVec(g.find("Gate"), 'p').y < 0, ("paying opens the gate (" + std::to_string(g.getVec(g.find("Gate"), 'p').y) + ")").c_str());
   }
 
