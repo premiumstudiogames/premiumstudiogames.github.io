@@ -81,6 +81,7 @@ struct Car {                    // a ready-made vehicle (the roadster «سهم»
   int m = 39; glm::dvec3 p{0}; double yaw = 0, sp = 0, vy = 0, steer = 0, wheel = 0; bool ground = false; float hp = 40, hurtT = 0;
   std::vector<CarPart> parts;   // built: its blocks; the numbers below come from them (size, seat, engines' power)
   float hw = .9f, hl = 2.1f, h = 1.3f, eyeH = 1.12f, sx = -.42f, sz = 0, V = 44, A = 11, wr = .35f;
+  int bEngs = 0, bNoGear = 0, bNoProp = 0, bNoBat = 0; float bHp = 0, bTot = 0; bool sinks = false, sinkTold = false, partTold = false;   // a boat's drive chain (see carDims)
   bool boat = false; float jetN = 0, mass = 1000, draft = .3f, hpMax = 40, spool = 0; int props = 0, jets = 0, jetsDead = 0; double bob = 0;
   double pit = 0, rol = 0, pitV = 0, rolV = 0, so = 0, sv = 0, lastSp = 0, lastYaw = 0, lastY = 0; float sk = 180, sd = 16; int susp = 0;   // the suspension: the body's pitch / roll / bounce on its springs (stiffness, damping), its kind
   // a boat (built round a helm), jet engines (with a battery), its weight
@@ -186,6 +187,11 @@ class Life {
   bool trkMove(TrkS& st, double d, int steer, std::vector<std::pair<int, int>>* rec, const std::vector<std::pair<int, int>>* pref) const;
   bool consPose(Consist& c) const;
   void trainTick(double dt, LifeIO& io);
+  // the ocean event (sea.inc): drifting barrels / crates / planks / leaves with loot, the raft start
+  struct SeaItem { int kind; double x, z, ph, yaw; };
+  std::vector<SeaItem> seaItems_; double seaT_ = 0, seaClock_ = 0; bool seaStartPend = false;
+  double wheelTipT_ = -100; std::string boatNeed(const Car& c) const; std::string boatHello(const Car& c) const;
+  bool seaOn() const; void seaTick(double dt, const LifeIO& io); void seaTake(int i); bool seaRight(const LifeIO& io, bool aimBlock, double blockDist); void seaStart(const LifeIO& io); void seaDraw(CpuPart& cp);
   bool trainRight(const LifeIO& io, bool aimBlock, double blockDist);
   bool trainLeft(const LifeIO& io);
   void trainDraw(CpuPart& cp, pge::Frame& f);

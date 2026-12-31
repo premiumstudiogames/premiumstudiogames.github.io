@@ -259,7 +259,7 @@ void Menu::worldsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     { const float s = rh - 14 * u; const ImVec2 ia(b.x - 8 * u - s, a.y + 7 * u); if (icons) { const int t = (W.genv == 3 || W.earth) ? 0 : W.genv == 5 ? 1 : 3; const float AC = 30.f; dl->AddImage((ImTextureID)(intptr_t)icons, ia, {ia.x + s, ia.y + s}, {(t % 30) / AC, (t / 30) / AC}, {(t % 30 + 1) / AC, (t / 30 + 1) / AC}); }
       dl->AddRect(ia, {ia.x + s, ia.y + s}, rgb(0, 0, 0), 0, 0, 1.5f * u); }
     label(dl, {b.x - rh - 6 * u, a.y + 6 * u}, W.name, 18);
-    const std::string sub = std::string(W.mode == 's' ? "النجاة" : "الإبداع") + " · " + ((W.genv == 3 || W.earth) ? "الأرض" : W.genv == 5 ? "عشوائي" : "مسطح") + " · آخر لعب " + dateOf(W.played);
+    const std::string sub = std::string(W.mode == 's' ? "النجاة" : "الإبداع") + " · " + ((W.genv == 3 || W.earth) ? "الأرض" : W.genv == 5 ? "عشوائي" : W.genv == -5 ? "بحر بلا نهاية" : W.genv == -4 ? "مدينة الزومبي" : "مسطح") + " · آخر لعب " + dateOf(W.played);
     label(dl, {b.x - rh - 6 * u, a.y + 34 * u}, sub, 13, 1, rgb(200, 200, 200));
     if (hv && click_) { if (on && ImGui::IsMouseDoubleClicked(0) && h.play) h.play(W); sel_ = shown[k]; }
     if (hv && ImGui::IsMouseDoubleClicked(0) && h.play) h.play(W); }
@@ -286,7 +286,7 @@ void Menu::worldsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
 
 // ---------------------------------------------------------------- make a world (#pNewW)
 void Menu::newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
-  const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w; static const char* SH[3][2] = {{"عشوائي", "تضاريس وغابات وبحيرات تتولد من البذرة"}, {"مسطح", "أرض مستوية ببلوكات متر، مناسبة للبناء"}, {"الأرض", "الكرة الأرضية بحجمها الحقيقي بكل قاراتها وبحارها"}};
+  const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w; static const char* SH[6][2] = {{"عشوائي", "تضاريس وغابات وبحيرات تتولد من البذرة"}, {"مسطح", "أرض مستوية ببلوكات متر، مناسبة للبناء"}, {"الأرض", "الكرة الأرضية بحجمها الحقيقي بكل قاراتها وبحارها"}, {"", ""}, {"بحر بلا نهاية", "نجاة في وسط البحر: طوف صغير تحتك، والبراميل والصناديق والخشب تجي مع الموج"}, {"مدينة الزومبي", "جزيرة مرج خضراء 20 × 20 كم يحيطها البحر، نجاة والزومبي يطلعون بالليل"}};
   static const int SZ[4] = {1000, 4000, 64000, 22627417}; static const char* SZN[4] = {"صغير", "متوسط", "كبير", "طبيعي"};   // طبيعي: 1.41 مليون شنك في كل اتجاه = 2 تريليون شنك
   title(dl, disp, 34, "إنشاء عالم جديد");
   { const float tw = 170 * u, g = 6 * u, tx = disp.x / 2 - (tw * 2 + g) / 2, ty = 90 * u;
@@ -298,10 +298,10 @@ void Menu::newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     if (button(dl, {x0, y}, {x1, y + bh}, std::string("وضع اللعب: ") + (nw_.mode == 's' ? "النجاة" : "الإبداع"))) nw_.mode = nw_.mode == 's' ? 'c' : 's'; y += bh + 10 * u;
     label(dl, {disp.x / 2, y}, nw_.mode == 's' ? "النجاة: تجمع وتكسر وتصنع، والطيران ما فيه" : "الإبداع: بناء حر، كل البلوكات معك، والطيران معك", 13.5f, .5f);
   } else {
-    if (button(dl, {x0, y}, {x1, y + bh}, std::string("شكل الخريطة: ") + SH[nw_.shape][0])) nw_.shape = (nw_.shape + 1) % 3; y += bh + 6 * u;
+    if (button(dl, {x0, y}, {x1, y + bh}, std::string("شكل الخريطة: ") + SH[nw_.shape][0])) nw_.shape = nw_.shape == 2 ? 4 : nw_.shape == 5 ? 0 : nw_.shape + 1; y += bh + 6 * u;
     label(dl, {disp.x / 2, y}, SH[nw_.shape][1], 13, .5f); y += 30 * u;
-    const bool earth = nw_.shape == 2;
-    if (button(dl, {x0, y}, {x1, y + bh}, earth ? std::string("حجم العالم: حجم الأرض الحقيقي") : std::string("حجم العالم: ") + SZN[nw_.size] + (nw_.size == 3 ? std::string(" (2 تريليون شنك · 22,627 كم)") : " (" + std::to_string(SZ[nw_.size]) + " × " + std::to_string(SZ[nw_.size]) + " م)"), GREY, !earth)) nw_.size = (nw_.size + 1) % 4; y += bh + 10 * u;
+    const bool earth = nw_.shape == 2 || nw_.shape >= 4;
+    if (button(dl, {x0, y}, {x1, y + bh}, earth ? std::string(nw_.shape == 4 ? "حجم العالم: 4 × 4 كم" : nw_.shape == 5 ? "حجم العالم: 21.6 × 21.6 كم" : "حجم العالم: حجم الأرض الحقيقي") : std::string("حجم العالم: ") + SZN[nw_.size] + (nw_.size == 3 ? std::string(" (2 تريليون شنك · 22,627 كم)") : " (" + std::to_string(SZ[nw_.size]) + " × " + std::to_string(SZ[nw_.size]) + " م)"), GREY, !earth)) nw_.size = (nw_.size + 1) % 4; y += bh + 10 * u;
     if (button(dl, {x0, y}, {x1, y + bh}, std::string("البايومات: ") + (nw_.large && nw_.shape == 0 ? "كبيرة (أكبر ٤ مرات)" : "عادية"), GREY, nw_.shape == 0)) nw_.large = !nw_.large; y += bh + 16 * u;
     label(dl, {x1, y}, "البذرة (السيد)", 15); y += 26 * u; field(dl, 3, {x0, y}, {x1, y + 40 * u}, nw_.seedText, "اتركها فاضية لبذرة عشوائية", 32);
   }

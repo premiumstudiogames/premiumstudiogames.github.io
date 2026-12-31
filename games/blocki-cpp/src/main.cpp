@@ -552,6 +552,8 @@ int main(int argc, char** argv) {
     static const int SZ[4] = {1000, 4000, 64000, 22627417}; WorldCfg c = argCfg; c.seed = seedOf(n.seedText); c.biov = 3; c.bscale = 1; c.gox = c.goz = 0;
     if (n.shape == 0) { c.genv = 5; c.wsz = SZ[n.size]; c.bscale = n.large ? 4 : 1; }
     else if (n.shape == 1) { c.genv = genvFromName("flat1"); c.wsz = SZ[n.size]; }
+    else if (n.shape == 4) { c.genv = G_OCEAN; c.seed = 77031; c.wsz = 4000; }   // بحر بلا نهاية
+    else if (n.shape == 5) { c.genv = G_ZC; c.seed = 61407; c.wsz = 21600; }    // مدينة الزومبي: the 20 km island and its sea round it
     else if (n.shape == 3) { c.genv = 4; c.seed = 24680; c.wsz = EARTH_W * EM_X; c.spx = (46.6800 + 180) / 360 * EARTH_W * EM_X; c.spz = (90 - 24.7090) / 180 * EARTH_H * EM_Y; c.natSpawn = true; }   // Grand Real Life: Riyadh on the real map
     else { c.genv = 5; c.earthN = 2; c.wsz = eqe::width();   // the natural world shaped like the real Earth, at its real size; the start is near a famous place (the original's EARTH_SPOTS)
       static const double SP[12][2] = {{46.5, 10.6}, {-1.4, 36.9}, {-3.2, -60.1}, {36.6, -119.4}, {35.5, 138.6}, {57.1, -4.6}, {-43.9, -70.2}, {-24.8, 133.2}, {54.2, -104.8}, {26.1, 32.6}, {61.2, 99.8}, {64.1, -19.5}};
@@ -567,7 +569,7 @@ int main(int argc, char** argv) {
         if (h > WATER + 0.8 && h < HC * C - 2 && std::fabs(probe.terrainH(fx + 10, fz) - h) < 1.5 && std::fabs(probe.terrainH(fx, fz + 10) - h) < 1.5) { c.spx = std::floor(x) + .5; c.spz = std::floor(z) + .5; found = true; } }
     }
     curInfo = WorldInfo(); curInfo.name = n.name.empty() ? "عالم " + std::to_string(menu.worlds.size() + 1) : n.name; curInfo.mode = n.mode; curInfo.seed = c.seed; curInfo.genv = c.genv; curInfo.size = (int)c.wsz; curInfo.lb = n.large; curInfo.created = (int64_t)std::time(nullptr);
-    startWorld(c, createFile.empty() ? worldsDir + slug() + ".sav" : createFile, false); createFile.clear(); };
+    startWorld(c, createFile.empty() ? worldsDir + slug() + ".sav" : createFile, false); createFile.clear(); if (n.shape == 4 && g_life) g_life->seaStartPend = true; };
   hooks.rename = [&](const WorldInfo& w, const std::string& name) { saveJoin();   // the first lines change, the rest stays
     std::ifstream f(w.file, std::ios::binary); std::string all((std::istreambuf_iterator<char>(f)), {}); f.close(); std::istringstream is(all); std::string line, out; bool done = false;
     std::getline(is, line); out = line + "\n"; while (std::getline(is, line)) { if (!done && line.rfind("name ", 0) == 0) { out += "name " + name + "\n"; done = true; } else out += line + "\n"; }
@@ -865,9 +867,9 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "boat")) {   // tests: a small boat on the nearest sea in front: a hull, a helm, an engine with a boat propeller (or a jet with a battery: v = 1)
             const int bx = (int)std::floor(P.x / C), bz = (int)std::floor(P.z / C) - 30; const int y0 = (int)std::floor((WATER - .4) / C);
             for (int x = -10; x < 15; x += 5) for (int z = -15; z < 20; z += 5) gameW->place(bx + x, y0, bz + z, 5, 5, 3, 0);
-            gameW->place(bx, y0 + 3, bz - 10, 5, 695, 5, 0); if (v > 0) { gameW->place(bx, y0 + 3, bz + 10, 5, 705, 5, 0); gameW->place(bx + 5, y0 + 3, bz + 10, 5, 706, 5, 0); } else { gameW->place(bx, y0 + 3, bz + 10, 5, 36, 5, 0); gameW->place(bx, y0 - 5, bz + 15, 5, 702, 5, 0); }
+            gameW->place(bx, y0 + 3, bz - 10, 5, 695, 5, 0); if (v == 1) { gameW->place(bx, y0 + 3, bz + 10, 5, 705, 5, 0); gameW->place(bx + 5, y0 + 3, bz + 10, 5, 706, 5, 0); } else { gameW->place(bx, y0 + 3, bz + 10, 5, 36, 5, 0); gameW->place(bx, y0 - 5, bz + 15, 5, 702, 5, 0); if (v >= 2) { gameW->place(bx + 5, y0 + 3, bz + 10, 5, 704, 5, 0); gameW->place(bx - 5, y0 + 3, bz + 10, 5, 706, 5, 0); } }
             const LifeIO lio = lifeIO(); g_life->aimCell = glm::ivec3(bx, y0 + 3, bz - 10); g_life->aimOk = true; g_life->rightDown(lio, true, 3); logf("boat: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size());
-            if (!g_life->cars.empty()) { auto& c = g_life->cars.back(); logf("boat: boat %d V %.1f A %.1f draft %.2f mass %.0f props %d jets %d", (int)c.boat, c.V, c.A, c.draft, c.mass, c.props, c.jets); } }
+            if (!g_life->cars.empty()) { auto& c = g_life->cars.back(); logf("boat: boat %d V %.1f A %.1f draft %.2f mass %.0f props %d jets %d · hp %.0f/%.0f engs %d noGear %d noProp %d noBat %d sinks %d · %s", (int)c.boat, c.V, c.A, c.draft, c.mass, c.props, c.jets, c.bHp, c.bTot, c.bEngs, c.bNoGear, c.bNoProp, c.bNoBat, (int)c.sinks, g_life->boatHello(c).c_str()); } }
           else if (!std::strcmp(w2, "zrinfo")) { auto& L = *g_life; int alive = 0; for (auto& m : L.mobs) if (m.hp > 0) alive++; logf("zr: on %d over %d round %d left %d alive %d pts %d kills %d heads %d stations %d custom %d perks %d%d%d%d pups %d hp %.0f dead %d brk %.2f clk %.1f toast %s", (int)L.zr, (int)L.zrOver, L.zrRound, L.zrLeft, alive, L.zrScore, L.zrKills, L.zrHeads, (int)L.zrSt_.size(), (int)L.zrCustom, L.zrPerk[0], L.zrPerk[1], L.zrPerk[2], L.zrPerk[3], (int)L.zrPups_.size(), L.hp, (int)L.dead, L.zrBreak, L.zrClock_, play->toast.c_str()); }
           else if (!std::strcmp(w2, "zrpts")) g_life->zrScore = (int)v;
           else if (!std::strcmp(w2, "zrgo")) { const int i = (int)v; if (i >= 0 && i < (int)g_life->zrSt_.size()) { auto& s = g_life->zrSt_[i]; P.x = s.p.x + std::sin(s.yaw) * v2; P.z = s.p.z + std::cos(s.yaw) * v2; P.y = s.p.y + 1; P.yaw = s.yaw; P.pitch = -.12; logf("zr: at station %d kind %d", i, s.kind); } }
@@ -920,6 +922,9 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "carso")) { if (!g_life->cars.empty()) { g_life->cars.back().so = v; g_life->cars.back().sv = 0; } }
           else if (!std::strcmp(w2, "cam")) g_life->camView = (int)v;
           else if (!std::strcmp(w2, "story")) g_life->stPending = (int)v;
+          else if (!std::strcmp(w2, "seap")) g_life->seaStartPend = true;
+          else if (!std::strcmp(w2, "seaput")) { const LifeIO li = lifeIO(); for (int k = 0; k < 4; k++) g_life->seaItems_.push_back({k, li.pos.x - std::sin(li.yaw) * (3 + k * 1.5) + (k - 1.5) * 1.2, li.pos.z - std::cos(li.yaw) * (3 + k * 1.5), k * 1.3, k * .7}); }
+          else if (!std::strcmp(w2, "seainfo")) logf("sea: items %d · on %d", (int)g_life->seaItems_.size(), (int)g_life->seaOn());
           else if (!std::strcmp(w2, "turn")) { g_life->infTurn(); }
           else if (!std::strcmp(w2, "nest")) { const int gx = (int)std::floor((P.x - 12) / C / 5) * 5, gz = (int)std::floor(P.z / C / 5) * 5; const int t = gameW->topSolid(gx, gz); bool ok = false; for (int y = t; y < t + 8 && !ok; y++) ok = gameW->place(gx, y, gz, 5, 711); logf("nest heart: %d", (int)ok); P.yaw = 1.5708; }
           else if (!std::strcmp(w2, "inf")) { g_life->inf = (float)v; g_life->infE = 0; }
