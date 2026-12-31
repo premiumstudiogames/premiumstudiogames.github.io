@@ -210,6 +210,7 @@ void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float w = 400 * u_, x0 = disp.x / 2 - w / 2; float y = 220 * u_; const float bh = 48 * u_, g = 10 * u_;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "استئناف", GREEN) && h.resume) h.resume(); y += bh + g;
   if (button(dl, {x0, y}, {x0 + w, y + bh}, "الإعدادات")) go(SET); y += bh + g;
+  if (devEditing.empty() && islEditing.empty() && h.trophies) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "التروفيات")) h.trophies(); y += bh + g; }
   if (!devEditing.empty()) {   // وضع المطور: the menu's background / the ZOMBIE ROUND map
     if (devEditing == "menu") {
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "ثبّت الكاميرا هنا", YELLOW) && h.dev) h.dev("pin"); y += bh + g;

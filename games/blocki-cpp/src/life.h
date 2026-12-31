@@ -84,8 +84,14 @@ struct Car {                    // a ready-made vehicle (the roadster «سهم»
   bool boat = false; float jetN = 0, mass = 1000, draft = .3f, hpMax = 40, spool = 0; int props = 0, jets = 0, jetsDead = 0; double bob = 0;
   double pit = 0, rol = 0, pitV = 0, rolV = 0, so = 0, sv = 0, lastSp = 0, lastYaw = 0, lastY = 0; float sk = 180, sd = 16; int susp = 0;   // the suspension: the body's pitch / roll / bounce on its springs (stiffness, damping), its kind
   // a boat (built round a helm), jet engines (with a battery), its weight
+  // driving (drive.inc, the original's toggleEngine / gearArrow / driveMode / brakePress / hornOn / the dashboard): the engine (E: it cranks
+  // and starts), the gearbox (automatic P R N D with ↑ ↓, or manual R N 1..6 with R / Q), the drive mode (← →: eco, normal, sport), the hand
+  // brake (a tap on Space), the horn (H), the revs, the engine's temperature, its health (crashes hurt it, an iron ingot mends it), flying on propellers
+  bool on = false; float starting = 0, rpm = 0, temp = 20, eh = 100; int ag = 0, mg = 1, gbt = 0, dm = 1, gear = 1; bool pb = false, hotWarn = false, gTip = false, offTip = false;
+  float thrust = 0; int pr = 0;
 };
 void carDims(Car& c);
+inline std::string shapeName(float w, float mu) { return w > .55f ? "سمين" : w > .2f ? "ممتلئ" : w < -.55f ? "نحيف جدًا" : w < -.2f ? "نحيف" : mu > .5f ? "رياضي" : "طبيعي"; }
 Car designCar(bool roadster, double yaw);   // the roadster «سهم» or the RAPTOR, block by block as the original builds them
 // rails: a piece of track is a smooth curve from a to b (ta / tb: its direction at each end, flat); an end may sit on
 // another piece (att: that piece and where along it), which makes the joins, the forks and the merges
@@ -190,11 +196,12 @@ class Life {
   bool trkPlace(const glm::dvec3& a, const glm::dvec3& b, int m, bool survival);   // tests and the second tap
   bool trkPend_ = false; glm::dvec3 trkA_{0}; int trkAJ_ = -1; double trkAS_ = 0; glm::dvec2 trkAT_{0}; bool trkAFix_ = false, trkAMid_ = false; int trkM_ = 89;
   glm::dvec3 trkAim_{0}; bool trkAimOk_ = false; std::string trkTip_; bool trkTipOk_ = false; float trainHitT_ = 0; double trkLastD_ = 0;
-  float drvThrottle = 0, drvSteer = 0; bool drvBrake = false;   // main.cpp: W/S, A/D, Space while driving
-  glm::ivec3 aimCell{0}; bool aimOk = false;   // main.cpp: the block the cross points at (doors, switches, wires)
+  float drvThrottle = 0, drvSteer = 0; bool drvBrake = false, drvUp = false, drvDown = false, horn_ = false; uint64_t hornH_ = 0; double spaceT_ = -1;
+  void driveKey(int k, bool down); void driveTick(Car& c, double dt); void dashDraw(ImDrawList* dl, const ImVec2& S, float K); bool carRepair(int ci);   // main.cpp: W/S, A/D, Space while driving
+  glm::ivec3 aimCell{0}; bool aimOk = false; int aimNy = 0;   // main.cpp: the block the cross points at (doors, switches, wires)
   // the hydraulic lift (lift.inc, the original's lift / remote): putting one down gives you its remote in that hand square. Holding the
   // remote: the right button or ↑ raises it, the left button or ↓ lowers it (20 cm steps, 1 m .. 10 m), whatever you built on it goes
-  // with it, smoothly; V detaches what you built into a vehicle. Breaking the lift turns its remote back into a lift.
+  // with it, smoothly; G detaches what you built into a vehicle. Breaking the lift turns its remote back into a lift.
   std::map<int, glm::ivec3> remLink;        // hand square → the lift it works (its corner cell)
   int liftDir = 0;                          // main.cpp: the remote's buttons / arrows held: +1 up, -1 down
   struct LiftMove { bool on = false; Block L{}; std::vector<Block> list; double off = 0, v = 0, settle = 0, stepAcc = 0; int dir = 0, lo = 0, hi = 0; bool holding = false, warned = false; glm::dvec3 box0{0}, box1{0}; };
@@ -207,7 +214,7 @@ class Life {
   void liftTick(double dt, LifeIO& io);
   void liftDraw(CpuPart& cp);
   void liftHud(ImDrawList* dl, const ImVec2& S, float K);
-  bool liftDetach(const LifeIO& io);        // V (or the right button on the lift): what is on it becomes a vehicle
+  bool liftDetach(const LifeIO& io);        // G (or the right button on the lift): what is on it becomes a vehicle
   bool liftToVehicle(const Block& lift, const LifeIO& io);
   bool liftFloor(double x, double z, double y, double& top) const;   // main.cpp: standing on the moving lift or its load
   // doors (open = the block steps aside, drawn swung open) and electricity: generators / batteries feed lamps through
@@ -313,7 +320,23 @@ class Life {
   bool smithFits(int cls, int slot) const;
   bool lvOpen = false;                                         // the level and first-aid screen (L)
   void lvXp(float n); float lvMul(int k) const;
-  float speedMul() const { return 1 + .03f * lvMul(2); } float mineMul() const { return 1 + .08f * lvMul(5); }
+  // the body (body.inc, the original's survivalTick / shapeTick / relieve / useBed / graveOnDeath / farming): stamina (sprinting tires you,
+  // tired = slower and no sprint), the bladder and the bowels (U: the toilet), weight and muscle (eating, sprinting), the bed (lie down,
+  // sleep through the night, your way back), the grave (dying leaves what you carry there), crops that grow
+  float sta = 100, pee = 0, poo = 0, wgt = 0, mus = 0, needT = 0; bool tired = false; std::string shapeN;
+  bool hasBed = false; glm::ivec3 bed{0};
+  struct Lie { bool on = false; glm::dvec3 p{0}; double yaw = 0; float t = 0; bool slept = false; glm::ivec3 b{0}; float fx = 0; } lie_;
+  float relieveT_ = 0; bool relieveNear_ = false; double cropT_ = 0; float sleepFx_ = 0;
+  void bodyTick(double dt, const LifeIO& io);
+  void relieve();
+  bool useBed(const Block& b);
+  void bedStand();
+  void graveOnDeath();
+  bool plantSeed(const Block& b, int ny);
+  void cropTick(double dt, const LifeIO& io);
+  bool wearArmor(int m);
+  void eatAuto();   // T: what is in your hand, else the best food you carry
+  bool canJump() const; float jumpMul() const; void onJump(); float speedMul() const; float mineMul() const { return 1 + .08f * lvMul(5); }
   bool useMed(int m);
   // trees fall when their trunk is cut (the original's falling trees)
   struct FallBlk { glm::vec3 o; float s; uint32_t col; }; struct Fall { glm::dvec3 pivot; std::vector<FallBlk> b; float t = 0; glm::vec3 axis{1, 0, 0}; };

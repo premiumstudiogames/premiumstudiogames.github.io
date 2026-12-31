@@ -12,7 +12,7 @@ bool Life::remoteHeld() const {
 void Life::liftPlaced(int x, int y, int z) {
   const int sel = P.inv.sel; P.inv.hot[sel] = REMOTE_M; P.inv.hn[sel] = 1; remLink[sel] = glm::ivec3(x, y, z);
   W.setHidden(x, y, z, true); lasm_.push_back({glm::ivec3(x, y, z), 0.f, 0});   // it unfolds (drawn here meanwhile)
-  sound("place", nullptr, .7f, .7f); P.say("صار جهاز التحكم في يدك: الزر الأيمن أو سهم فوق للرفع، والأيسر أو سهم تحت للتنزيل · V يفصل المركبة"); }
+  sound("place", nullptr, .7f, .7f); P.say("صار جهاز التحكم في يدك: الزر الأيمن أو سهم فوق للرفع، والأيسر أو سهم تحت للتنزيل · G يفصل المركبة"); }
 
 // everything placed by hand that touches, going up from the lift's deck (face neighbours), as far as 10 m
 std::vector<Block> Life::liftLoad(const Block& L) const {
@@ -121,6 +121,6 @@ void Life::liftHud(ImDrawList* dl, const ImVec2& S, float K) {
   char b[64]; std::snprintf(b, sizeof b, "%.1f m", h); { ImFont* f = ImGui::GetFont(); dl->AddText(f, 26 * K, {x0 + 16 * K, y0 + 8 * K}, IM_COL32(255, 255, 255, 255), b); }
   T(y0 + 42 * K, 15 * K, IM_COL32(225, 230, 235, 255), (liftDir > 0 ? std::string("• ") : "") + "ارفع: الزر الأيمن أو سهم فوق");
   T(y0 + 64 * K, 15 * K, IM_COL32(225, 230, 235, 255), (liftDir < 0 ? std::string("• ") : "") + "نزّل: الزر الأيسر أو سهم تحت");
-  T(y0 + 88 * K, 15 * K, IM_COL32(52, 195, 255, 255), "فصل المركبة: V");
+  T(y0 + 88 * K, 15 * K, IM_COL32(52, 195, 255, 255), "فصل المركبة: G");
 }
 }  // namespace blocki

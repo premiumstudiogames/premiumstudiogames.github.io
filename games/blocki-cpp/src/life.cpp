@@ -4,6 +4,7 @@
 // ZT (the zombies), the food values, and the arsenal (WCLS / WLIST / RAM / EXCFG → weapons_data.h by tools/gen_weapons.py).
 #include "life.h"
 #include "vehicle_designs.h"
+#include "craft_data.h"
 #include "models.h"
 
 #define _USE_MATH_DEFINES
@@ -198,6 +199,9 @@ void Life::makeSounds() {
   mk("reload", {{"voices", {{{"type", "square"}, {"freq", {700, 1100}}, {"length", .035}, {"volume", .18}}, json{{"type", "noise"}, {"start", .22}, {"length", .05}, {"volume", .5}, {"filter", {{"type", "bandpass"}, {"freq", 2500}, {"q", 3}}}, {"gain", {{"attack", .001}, {"decay", .05}, {"sustain", 0}}}}, {{"type", "square"}, {"start", .4}, {"freq", {1400, 900}}, {"length", .03}, {"volume", .2}}}}});
   mk("boom", {{"voices", {noise(1.7f, {{"type", "lowpass"}, {"freq", {1900, 110}}}, 1.f, json{{"attack", .002}, {"decay", 1.6}, {"sustain", 0}}), {{"type", "sine"}, {"freq", {70, 30}}, {"length", 1.3}, {"volume", 1.}, {"gain", {{"attack", .002}, {"decay", 1.2}, {"sustain", 0}}}}}}, {"echo", {{"time", .25}, {"feedback", .35}, {"mix", .35}}}});
   mk("thunder", {{"voices", {{{"type", "brown"}, {"length", 3.2}, {"volume", 1.}, {"filter", {{"type", "lowpass"}, {"freq", {1000, 90}}}}, {"gain", {{"attack", .05}, {"decay", 3.0}, {"sustain", 0}}}}}}});
+  mk("horn", {{"voices", {{{"type", "sawtooth"}, {"freq", 392}, {"length", 1.0}, {"volume", .5}, {"filter", {{"type", "lowpass"}, {"freq", 2400}}}}, {{"type", "sawtooth"}, {"freq", 494}, {"length", 1.0}, {"volume", .5}, {"filter", {{"type", "lowpass"}, {"freq", 2400}}}}}}});
+  mk("crank", {{"voices", {{{"type", "square"}, {"freq", 38}, {"length", .9}, {"volume", .5}, {"filter", {{"type", "lowpass"}, {"freq", 500}}}}, {{"type", "noise"}, {"length", .9}, {"volume", .25}, {"filter", {{"type", "bandpass"}, {"freq", 900}}}}}}});
+  mk("estart", {{"voices", {{{"type", "sawtooth"}, {"freq", json::array({json::array({0, 70}), json::array({.45, 130})})}, {"length", .45}, {"volume", .6}, {"filter", {{"type", "lowpass"}, {"freq", 700}}}}}}});
   mk("rainloop", {{"voices", {{{"type", "pink"}, {"length", 3.0}, {"volume", .55}, {"filter", {{"type", "bandpass"}, {"freq", 1600}, {"q", .5}}}}}}});
   mk("windloop", {{"voices", {{{"type", "brown"}, {"length", 4.0}, {"volume", .5}, {"filter", {{"type", "lowpass"}, {"freq", 420}}}}}}});
   mk("fuse", {{"voices", {noise(.8f, {{"type", "highpass"}, {"freq", 3000}}, .35f, json{{"attack", .05}, {"decay", .7}, {"sustain", 0}})}}});
@@ -218,19 +222,21 @@ void Life::hurt(float n, const std::string& w) {
   if (dead || n <= 0 || P.mode != Mode::Survival) return;
   n *= diffHurt();   // the difficulty
   if (zr) { if (zrOver) return; if (zrPerk[0]) n *= .45f; zrLastHurt = zrClock_; }
-  if (P.armorWorn) n *= .75f; n *= 1 - .03f * lvMul(3);
+  if (P.armorWorn) { float red = .25f; for (auto& a : craft::ARMOR) if (a.m == P.armorWorn) red = a.red; n *= 1 - red; } n *= 1 - .03f * lvMul(3);
   if (oh > 0) { const float t = std::min(oh, n); oh -= t; n -= t; }   // the syringe's extra health goes first
   if (!zr && w != "النزيف" && n >= 12 && !bleed && std::uniform_real_distribution<float>(0, 1)(rng_) < std::min(.75f, (n - 8) / 22)) { bleed = true; bleedT = 20; P.say("تنزف! دمك ينقص شوي شوي: استخدم باندج (يتسوى من 10 فايبر بـ L)"); sound("hurt", nullptr, .5f, .6f); }
   hp -= n; hurtFlash = std::min(1.f, hurtFlash + .35f + n / 40); sound("hurt", nullptr, .7f);
   if (hp <= 0 && zr && zrDie()) return;
   if (zr) bleed = false;
-  if (hp <= 0) { hp = 0; dead = true; why = w; stat("deaths"); deadT = 0; bleed = false; oh = 0; inf = 0; infE = 0; adsHeld_ = false; trig_ = false; }
+  if (hp <= 0) { hp = 0; dead = true; why = w; stat("deaths"); graveOnDeath(); lie_.on = false; deadT = 0; bleed = false; oh = 0; inf = 0; infE = 0; adsHeld_ = false; trig_ = false; }
 }
 void Life::land(float vy) {
   if (vy < -7) sound("land", &io_.pos, std::min(1.f, -vy / 20));
   if (vy < -14.5f && !io_.inWater) hurt((-vy - 14.5f) * 6.5f, "السقوط");
 }
-void Life::respawned() { bleed = false; oh = 0; hp = 100; food = water = 100; air = 10; dead = false; why.clear(); hurtFlash = 0; respawnAsked = false; reload_ = 0; if (zr) zrStart(); }
+void Life::respawned() { sta = 100; pee = poo = 0; tired = false; lie_.on = false;
+  if (hasBed) { const Block* b = W.blockAt(bed.x, bed.y, bed.z); if (b && (b->m == ids::BED || b->m == 712)) { exitTo_ = glm::dvec3((b->x + b->s / 2.0) * C, (b->y + (b->sy ? b->sy : b->s)) * C + .02, (b->z + b->s / 2.0) * C); exitAsk_ = true; } else { hasBed = false; P.say("سريرك انكسر، رجعت لنقطة البداية"); } }
+  bleed = false; oh = 0; hp = 100; food = water = 100; air = 10; dead = false; why.clear(); hurtFlash = 0; respawnAsked = false; reload_ = 0; if (zr) zrStart(); }
 
 // ---------------------------------------------------------------- the sky for this moment
 Life::Sky Life::sky(bool cloudsOn) const {
@@ -282,7 +288,7 @@ float Life::roofAt(double x, double z) {
 void Life::tick(double dt, LifeIO& io, bool survival) {
   const bool wasGround = io_.ground; const double prevVy = io_.vel.y; io_ = io;
   if (zrPending) { zrPending = false; zrStart(); }
-  liftTick(dt, io);
+  liftTick(dt, io); cropTick(dt, io);
   tod += dt / DAY_LEN; if (tod >= 1) { tod -= 1; day++; }
   roofT_ += dt; roofUpdate(io.eye); weatherTick(dt, io);
   if (au_) au_->update(relA(io.eye), io.fwd, nullptr);
@@ -297,6 +303,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
     if (bleed) { hurt((float)dt * .55f, "النزيف"); bleedT -= (float)dt; if (bleedT <= 0) { bleedT = 20; P.say("تنزف! استخدم باندج"); } }   // the original's rates
     if (food <= 0 || water <= 0) hurt((float)dt * 1.2f, water <= 0 ? "العطش" : "الجوع");
     else if (food > 60 && water > 60 && hp < hpMax()) hp = std::min(hpMax(), hp + (float)dt * .6f);
+    bodyTick(dt, io);
     if (io.headWater) { air -= (float)dt; if (air < 0) hurt((float)dt * 8, "الغرق"); } else air = std::min(10.f, air + (float)dt * 4);
     if (!wasGround && io.ground && !io.fly) land((float)prevVy);
   } else if (!survival) { hp = 100; food = water = 100; air = 10; dead = false; }
@@ -512,6 +519,10 @@ static bool onHinge(const Car& c, const CarPart& t) {
     if (t.lo.x <= h.lo.x + h.W() + e && h.lo.x <= t.lo.x + t.W() + e && t.lo.z <= h.lo.z + h.D() + e && h.lo.z <= t.lo.z + t.D() + e && t.lo.y <= h.lo.y + h.sy + e && h.lo.y <= t.lo.y + t.sy + e) return true; }
   return false;
 }
+// the gearbox's automatic positions and the drive modes (the original's AG, DMODE)
+static const char* AGN[4] = {"P", "R", "N", "D"};
+struct DMode { const char* n; float p, r, v; };
+static const DMode DMODE[3] = {{"إيكو", .68f, .86f, .72f}, {"عادي", 1.f, 1.f, 1.f}, {"سبورت", 1.18f, 1.14f, 1.32f}};
 // the ready-made vehicles as the original builds them (vehicle_designs.h: the roadster «سهم», the RAPTOR), block by block; front is -z
 Car designCar(bool roadster, double yaw) {
   const VehBlk* d = roadster ? VEH_ROADSTER : VEH_RAPTOR; const int n = roadster ? (int)(sizeof(VEH_ROADSTER) / sizeof(VehBlk)) : (int)(sizeof(VEH_RAPTOR) / sizeof(VehBlk));
@@ -534,6 +545,7 @@ void carDims(Car& c) {
   { int s46 = 0, s47 = 0; for (auto& q : c.parts) { s46 += q.m == 46; s47 += q.m == 47 || q.m == 48; }   // its suspension: the kind it has most of: straight (stiff, short travel) or the spring arm (soft, long travel); none: hard
     c.susp = s46 + s47 == 0 ? 0 : s46 > s47 ? 46 : 47;
     c.sk = c.susp == 46 ? 200.f : c.susp == 47 ? 85.f : 420.f; c.sd = c.susp == 46 ? 18.f : c.susp == 47 ? 9.f : 36.f; }
+  { c.pr = 0; c.thrust = 0; for (auto& q : c.parts) if (q.m == 14 || q.m == 31 || q.m == 32) { c.pr++; c.thrust += (q.m == 14 ? 6 : q.m == 31 ? 14 : 30) * 1000.f * std::max(.25f, std::pow(q.s / 1.f, 1.5f)); } }   // propellers: it flies (the original's PROPS)
   c.jets = std::min(jets, bats); c.jetsDead = jets - c.jets; c.jetN = c.jets * 60000.f; c.props = props;
   if (c.jetN > 0) c.V = std::max(c.V, 95.f);
   if (c.boat) {   // a boat: the driver at the helm; power through its propellers; it floats as deep as its weight needs
@@ -547,15 +559,35 @@ void Life::carTick(Car& c, double dt, bool mine) {
   const bool rs = c.m == 39; const double V = c.V, A = c.A, hw = c.hw, hl = c.hl, wb = std::max(1.2, c.hl * 1.2); (void)rs;
   c.hurtT = std::max(0.f, c.hurtT - (float)dt);
   const double sg = c.sp > 0 ? 1 : c.sp < 0 ? -1 : 0;
-  if (mine && c.ground) {
-    if (drvThrottle > .05f) c.sp += A * drvThrottle * dt * (c.sp < 0 ? 2.5 : 1) * (1 - std::max(0.0, c.sp) / V * .7);
-    else if (drvThrottle < -.05f) c.sp -= (c.sp > .5 ? 18 : 6) * -drvThrottle * dt;
-    else c.sp -= sg * std::min(std::fabs(c.sp), 2.5 * dt);
-    if (drvBrake) c.sp -= sg * std::min(std::fabs(c.sp), 24 * dt);
-  } else c.sp -= sg * std::min(std::fabs(c.sp), (c.ground ? 6 : .5) * dt);
-  if (mine && c.jetN > 0 && drvThrottle > .05f) c.sp = std::min(95.0, c.sp + drvThrottle * c.jetN / std::max(200.f, c.mass) * dt);   // jets push in the air too
+  if (mine) driveTick(c, dt);
+  // W drives in the selected gear (S only brakes); P holds it, N lets it roll; the engine must run; the drive mode pulls harder or softer
+  float thr = 0; bool brk = c.pb; const float dmP = DMODE[c.dm].p, dmV = DMODE[c.dm].v;
+  if (mine) { const float w = std::max(0.f, drvThrottle), bk = std::max(0.f, -drvThrottle); brk = brk || drvBrake || bk > .05f;
+    if (c.gbt == 1) thr = c.mg >= 1 ? w : c.mg == -1 ? -w : 0; else { thr = c.ag == 3 ? w : c.ag == 1 ? -w : 0; if (c.ag == 0) brk = true;
+      if (w > .2f && (c.ag == 0 || c.ag == 2) && !c.gTip && c.on) { c.gTip = true; P.say(std::string("القير على ") + AGN[c.ag] + ": اضغط السهم تحت لين D (أو R للخلف)"); } }
+    if (!c.on) { if (w > .2f && !c.offTip) { c.offTip = true; P.say("شغّل المحرك (E)"); } thr = 0; } }
+  else if (c.pb || c.ag == 0) brk = true;
+  if (c.pr > 0 && c.thrust > 0) {   // a flying vehicle (propellers): Space climbs, Shift comes down, W / S forwards and back (the original's fly branch)
+    const double m = std::max(80.f, c.mass), G = 9.8, Wt = m * G, T = c.on ? c.thrust : 0, exc = std::max(0.0, T - Wt); const float f = mine ? drvThrottle : 0;
+    c.sp += ((mine ? f * exc / m * .6 : 0) - .35 * c.sp * std::fabs(c.sp) * 3 / m * 3 - (mine && f ? 0 : c.sp * .8)) * dt;
+    double frac; if (T <= 0) frac = 0; else if (mine && drvUp) frac = 1; else if (mine && drvDown) frac = std::min(1.0, Wt / T) * .55; else if (mine) frac = std::min(1.0, Wt / T); else frac = c.ground ? 0 : std::min(1.0, Wt / T) * .8;
+    c.vy += ((frac * T - Wt) / m - c.vy * 1.4) * dt;
+    if (mine && drvUp && T < Wt && c.hurtT <= 0) { P.say("المراوح ضعيفة لهذا الوزن، أضف مراوح أكبر أو خفّف المركبة"); c.hurtT = 4; }
+    c.steer += ((mine ? drvSteer : 0) * .5 - c.steer) * std::min(1.0, dt * 4); c.yaw -= c.steer * 1.4 * dt;
+    const double fx = -std::sin(c.yaw), fz = -std::cos(c.yaw), nx = c.p.x + fx * c.sp * dt, nz = c.p.z + fz * c.sp * dt, ny = c.p.y + c.vy * dt;
+    if (!W.solidCell((int)std::floor(nx / C), (int)std::floor((ny + .3) / C), (int)std::floor(nz / C))) { c.p.x = nx; c.p.z = nz; } else c.sp = 0;
+    const double g = floorBelow(c.p.x, c.p.y + .5, c.p.z, 2); if (g > -1e8 && ny <= g) { c.p.y = g; c.vy = std::max(0.0, c.vy); c.ground = true; } else { c.p.y = ny; c.ground = false; }
+    c.pit += ((mine ? -f * .12 : 0) - c.pit) * std::min(1.0, dt * 4); c.rol += ((mine ? -drvSteer * .14 : 0) - c.rol) * std::min(1.0, dt * 4); return; }
+  if (c.gbt == 1 && c.mg >= 1) { const double gs = std::max(4.0, V / 5); if (std::fabs(c.sp) > c.mg * gs * 1.08 && thr > 0) thr = 0; }   // a gear has its top speed
+  if (c.ground) {
+    if (thr > .05f) c.sp += A * dmP * thr * dt * (c.sp < 0 ? 2.5 : 1) * (1 - std::max(0.0, c.sp) / (V * dmV) * .7);
+    else if (thr < -.05f) c.sp -= A * dmP * -thr * dt * (c.sp > 0 ? 2.5 : 1) * (1 - std::max(0.0, -c.sp) / 10 * .7);
+    else c.sp -= sg * std::min(std::fabs(c.sp), (mine ? 2.5 : 6) * dt);
+    if (brk) c.sp -= sg * std::min(std::fabs(c.sp), (mine && drvThrottle < -.05f ? 18 : 24) * dt);
+  } else c.sp -= sg * std::min(std::fabs(c.sp), .5 * dt);
+  if (mine && c.jetN > 0 && drvThrottle > .05f && c.on) c.sp = std::min(95.0, c.sp + drvThrottle * c.jetN / std::max(200.f, c.mass) * dt);   // jets push in the air too
   c.spool += ((mine && drvThrottle > .05f && c.jetN > 0 ? 1.f : 0.f) - c.spool) * (float)std::min(1.0, dt * 2.5);
-  c.sp = std::clamp(c.sp, -10.0, V);
+  c.sp = std::clamp(c.sp, -10.0, V * dmV);
   const double maxSt = .55 / (1 + std::fabs(c.sp) / 14); c.steer += ((mine ? drvSteer : 0) * maxSt - c.steer) * std::min(1.0, dt * 6);
   if (c.ground) c.yaw -= c.sp * std::tan(c.steer) / wb * dt;
   const double fx = -std::sin(c.yaw), fz = -std::cos(c.yaw), rx = std::cos(c.yaw), rz = -std::sin(c.yaw);
@@ -564,7 +596,7 @@ void Life::carTick(Car& c, double dt, bool mine) {
   bool blocked = false; if (std::fabs(c.sp) > .01) { const double dir = c.sp > 0 ? 1 : -1;
     for (double q : {-hw * .85, 0.0, hw * .85}) { const double px = nx + fx * hl * dir + rx * q, pz = nz + fz * hl * dir + rz * q; const double g = floorBelow(px, c.p.y + 1.6, pz, 1.6);
       if (g > c.p.y + .62) { blocked = true; break; } } }
-  if (blocked) { if (std::fabs(c.sp) > 4) sound("bump", &c.p, std::min(1.f, (float)std::fabs(c.sp) / 20)); if (std::fabs(c.sp) > 9) { c.hp -= (float)(std::fabs(c.sp) - 9) * 2.2f; c.hurtT = .3f; if (mine) hurt((float)(std::fabs(c.sp) - 9) * .8f, "حادث"); } c.sp = -c.sp * .25; }
+  if (blocked) { if (std::fabs(c.sp) > 4) sound("bump", &c.p, std::min(1.f, (float)std::fabs(c.sp) / 20)); if (std::fabs(c.sp) > 9) { c.hp -= (float)(std::fabs(c.sp) - 9) * 2.2f; c.hurtT = .3f; { const float was = c.eh; c.eh = std::max(0.f, c.eh - (float)(std::fabs(c.sp) - 9) * 3); if (mine && c.eh <= 0 && was > 0) { c.on = false; P.say("المحرك خرب · صلّحه بسبيكة حديد (يمين على المركبة)"); } else if (mine && (int)(was / 25) != (int)(c.eh / 25)) P.say("المحرك تضرر: " + std::to_string((int)std::lround(c.eh)) + "% · صلّحه بسبيكة حديد (يمين على المركبة)"); } if (mine) hurt((float)(std::fabs(c.sp) - 9) * .8f, "حادث"); } c.sp = -c.sp * .25; }
   else { c.p.x = nx; c.p.z = nz; }
   // the ground under the four wheels: it climbs steps, falls off edges
   const double vy0 = c.vy; const bool g0 = c.ground;
@@ -777,7 +809,10 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
   { double tm = 0; const int mi = hitMob(io.eye, glm::dvec3(io.fwd), 4, tm); if (mi >= 0 && mobs[mi].kind == MK_VILL && (!aimBlock || tm < blockDist)) { vOpen(mobs[mi]); return true; } }   // talk to a villager
   if (trainRight(io, aimBlock, blockDist)) return true;
   if ((h == 708 || h == 709) && useMed(h)) return true;   // the bandage, the blood syringe
-  if (h == 142 && useInjector()) return true;   // the injector (a needle head and the serums you carry)
+  if (h == 142 && useInjector()) return true;
+  if (wearArmor(h)) return true;
+  if (h == 67) { double tc = 0; const int ci = hitCar(io.eye, glm::dvec3(io.fwd), 4, tc); if (ci >= 0 && (!aimBlock || tc < blockDist)) return carRepair(ci); }   // an iron ingot mends a car's engine
+  if (h == ids::SEEDS && aimOk && aimBlock) { if (const Block* b = W.blockAt(aimCell.x, aimCell.y, aimCell.z)) return plantSeed(*b, aimNy); }   // the injector (a needle head and the serums you carry)
   if (aimOk && aimBlock && boatAssemble(aimCell)) return true;   // a helm: what you built round it on the water becomes a boat
   // the lift (or its controller): what you built on it becomes a vehicle (a seat, wheels and an engine needed)
   if (aimOk && aimBlock && h != 635) { const Block* b0 = W.blockAt(aimCell.x, aimCell.y, aimCell.z);
@@ -809,12 +844,12 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
   if (h >= 625 && h <= 693 && aimBlock) { const glm::dvec3 at = io.eye + glm::dvec3(io.fwd) * std::max(0.0, blockDist - .1); if (useEgg(h, glm::dvec3(at.x, at.y, at.z))) { if (P.mode == Mode::Survival) P.inv.take(h, 1); return true; } }
   if (P.mode == Mode::Survival) {
     const int fv = foodOf(h);
-    if (fv > 0) { if (food >= 98) { P.say("أنت شبعان"); return true; } P.inv.take(h, 1); stat("eat"); food = std::min(100.f, food + fv); hp = std::min(100.f, hp + (h == 65 ? 10.f : 3.f)); sound("eat", nullptr, .8f);
+    if (fv > 0) { if (food >= 98) { P.inv.take(h, 1); wgt = std::min(1.f, wgt + .06f); P.say("أكلت وأنت شبعان · وزنك يزيد (" + shapeName(wgt, mus) + ")"); return true; } P.inv.take(h, 1); stat("eat"); food = std::min(100.f, food + fv); poo = std::min(100.f, poo + fv * .25f); hp = std::min(100.f, hp + (h == 65 ? 10.f : 3.f)); sound("eat", nullptr, .8f);
       if (h == 135 && std::uniform_real_distribution<double>(0, 1)(rng_) < .6) { food = std::max(0.f, food - 8); P.say("اللحم المتعفن خرّب معدتك… جوعك زاد"); }
       else if (h == 64 || h == 129 || h == 131 || h == 448) P.say("أكلت لحمًا نيئًا… الأفضل تطبخه"); return true; }
     if (!h || h == 413) {   // drink: water within reach (or standing in it)
       bool near = io.inWater; for (double t = .3; t <= 3 && !near; t += .15) { const glm::dvec3 q = io.eye + glm::dvec3(io.fwd) * t; if (W.waterAt((int)std::floor(q.x / C), (int)std::floor(q.y / C), (int)std::floor(q.z / C))) near = true; if (aimBlock && t > blockDist) break; }
-      if (near) { if (water >= 98) P.say("أنت مرتوي"); else { water = std::min(100.f, water + 25); sound("splash", nullptr, .6f); P.say("شربت ماء"); } return true; } }
+      if (near) { if (water >= 98) P.say("أنت مرتوي"); else { water = std::min(100.f, water + 25); pee = std::min(100.f, pee + 12); sound("splash", nullptr, .6f); P.say("شربت ماء"); } return true; } }
   }
   return false;
 }
@@ -828,14 +863,17 @@ bool Life::key(int k, const LifeIO& io) {
   if (dead) { if (k == SDLK_RETURN || k == SDLK_SPACE) { respawnAsked = true; return true; } return true; }
   if (zr && k == SDLK_f) { zrBuy(); return true; }
   if (remoteHeld() && (k == SDLK_UP || k == SDLK_DOWN)) { liftDir = k == SDLK_UP ? 1 : -1; return true; }   // the lift's remote: ↑ raise, ↓ lower (held)
-  if (k == SDLK_v && remoteHeld()) { liftDetach(io); return true; }
-  if (k == SDLK_t) { troOpen = !troOpen; troScroll = 0; return true; }
+  if (k == SDLK_g && remoteHeld()) { liftDetach(io); return true; }
+  if (k == SDLK_t && !driving()) { eatAuto(); return true; }   // T eats (the trophies: the game's menu)
+  if (k == SDLK_v && !driving()) { camView = camView == 0 ? 1 : 0; return true; }   // V: from your eyes / from behind
+  if (k == SDLK_u && !driving()) { relieve(); return true; }
+  if (inCar() && (k == SDLK_e || k == SDLK_h || k == SDLK_r || k == SDLK_q || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_g)) { driveKey(k, true); return true; }
   if (k == SDLK_k) { const WeaponDef* w = weapon(); if (!w) { P.say("امسك سلاح عشان تخصصه (K)"); return true; } { const int cl = std::clamp(w->cls, 0, 13); bool any = false; for (int q = 0; q < 5; q++) if (smithFits(cl, q)) any = true; if (w->launcher || !any) { P.say(std::string(w->clsName) + ": ما يركب عليه قطع"); return true; } } smOpen = !smOpen; adsHeld_ = false; trig_ = false; sound("click", nullptr, .6f, smOpen ? 1.5f : .9f); return true; }
   if (k == SDLK_l) { if (const WeaponDef* w = weapon()) { GunState& g = gunOf(w); if (g.att[3] >= 0) { g.dev = !g.dev; sound("click", nullptr, .6f, 2.f); P.say(std::string(g.att[3] == 10 ? "الليزر " : "الكشاف ") + (g.dev ? "شغّال" : "طافي")); return true; } } lvOpen = !lvOpen; return true; }
   if (inTrain() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) { trainExit(); return true; }
   // F: into the car you look at (within 4 m), and F again out of it
   if (k == SDLK_f && !inCar() && !inTrain()) { double tc = 0; const int ci = hitCar(io.eye, glm::dvec3(io.fwd), 4, tc);
-    const double bd = aimOk ? glm::length((glm::dvec3(aimCell) + .5) * C - io.eye) : 1e9; if (ci >= 0 && tc < bd + .3) { drivingCar = ci; enterYaw_ = true; stat("drives"); P.say(cars[ci].boat ? "بالقارب: W / S تمشي وترجع · A / D تلف · F تنزل" : "بالسيارة: W / S تمشي وترجع · A / D تلف · Space فرامل · F تنزل"); sound("click", nullptr, .5f, .8f); return true; } }
+    const double bd = aimOk ? glm::length((glm::dvec3(aimCell) + .5) * C - io.eye) : 1e9; if (ci >= 0 && tc < bd + .3) { drivingCar = ci; enterYaw_ = true; stat("drives"); P.say(cars[ci].boat ? "بالقارب: W / S تمشي وترجع · A / D تلف · F تنزل" : "بالسيارة: E تشغّل المحرك · السهم تحت لين D · W تمشي · S تفرمل · Space فرامل (ضغطة: فرامل اليد) · H البوري · ← → الوضع · F تنزل"); sound("click", nullptr, .5f, .8f); return true; } }
   if (inCar() && k == SDLK_f) {   // out of the car, beside the driver's door
     Car& c = cars[drivingCar]; const double cy = std::cos(c.yaw), sy = std::sin(c.yaw), side = c.m == 39 ? -1.7 : -1.9; glm::dvec3 p(c.p.x + cy * side, c.p.y + 1, c.p.z - sy * side);
     const double g = floorBelow(p.x, p.y + 1, p.z, 6); exitTo_ = glm::dvec3(p.x, g > -1e8 ? g : c.p.y, p.z); exitAsk_ = true; drivingCar = -1; return true; }
@@ -1085,15 +1123,21 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   if (flash > .05f) dl->AddRectFilled({0, 0}, S, rgba(235, 240, 255, (int)(std::min(1.f, flash) * 90)));
   ImFont* bf = bodyFont();
   auto text = [&](const std::string& s0, float sz, ImVec2 at, ImU32 col, float align = 0) { const std::string s = pge::visualText(s0); const ImVec2 ts = bf->CalcTextSizeA(sz, FLT_MAX, 0, s.c_str()); at.x -= ts.x * align; dl->AddText(bf, sz, at, col, s.c_str()); return ts; };
+  // sleeping / the toilet: the screen fades to black and back (the original's #sleepFx)
+  { float a = 0; std::string t; if (sleepFx_ > 0) { a = sleepFx_ < 1.2f ? sleepFx_ / 1.2f : sleepFx_ < 2.4f ? 1.f : std::max(0.f, 1 - (sleepFx_ - 2.4f) / 1.f); t = "نوم…"; }
+    else if (relieveT_ > 0) { a = std::min(1.f, (1.3f - relieveT_) / .4f) * std::min(1.f, relieveT_ / .3f) * .9f; t = "…"; }
+    if (a > 0) { dl->AddRectFilled({0, 0}, S, IM_COL32(0, 0, 0, (int)(235 * a))); text(t, 34 * K, {S.x / 2, S.y / 2 - 20 * K}, IM_COL32(255, 255, 255, (int)(255 * a)), .5f); } }
   // survival's bars (bottom left): health, food, water, and air under water
   if (hudOn && P.mode == Mode::Survival && !dead) {
-    const float x0 = 22 * K, w = 200 * K, h = 11 * K; float y = 30 * K + (air < 10 ? 4 : 3) * (h + 8 * K);   // top left: nothing else is there
+    const float x0 = 22 * K, w = 200 * K, h = 11 * K; const int nb = 4 + (air < 10) + (pee >= 50) + (poo >= 50); float y = 30 * K + nb * (h + 8 * K);   // top left: nothing else is there
     auto bar = [&](float v, ImU32 col, const char* label) { dl->AddRectFilled({x0, y - h}, {x0 + w, y}, IM_COL32(0, 0, 0, 150), 4 * K); dl->AddRectFilled({x0, y - h}, {x0 + w * std::clamp(v / 100, 0.f, 1.f), y}, col, 4 * K);
       dl->AddRect({x0, y - h}, {x0 + w, y}, IM_COL32(0, 0, 0, 220), 4 * K, 0, 1.5f * K); text(label, 13 * K, {x0 + w + 8 * K, y - h - 2 * K}, IM_COL32(255, 255, 255, 230)); y -= h + 8 * K; };
     if (air < 10) bar(air * 10, IM_COL32(120, 200, 255, 255), "الهواء");
+    if (poo >= 50) bar(poo, poo >= 85 ? IM_COL32(200, 120, 40, 255) : IM_COL32(150, 100, 60, 255), "البطن"); if (pee >= 50) bar(pee, pee >= 85 ? IM_COL32(240, 210, 40, 255) : IM_COL32(200, 180, 60, 255), "المثانة");
+    bar(sta, tired ? IM_COL32(160, 160, 160, 255) : IM_COL32(120, 220, 110, 255), "التحمل");
     bar(water, IM_COL32(60, 140, 235, 255), "الماء"); bar(food, IM_COL32(230, 150, 50, 255), "الأكل"); bar(hp, hp < 25 ? IM_COL32(255, 60, 60, 255) : IM_COL32(220, 40, 40, 255), "الصحة");
     if (oh > 0) { const float yy = y + h + 8 * K; dl->AddRectFilled({x0, yy - h}, {x0 + w * std::min(1.f, oh / 100), yy - h + 3 * K}, IM_COL32(255, 220, 60, 255)); }   // the syringe's extra, over the health bar
-    y = 30 * K + (air < 10 ? 4 : 3) * (h + 8 * K) + 6 * K;   // under the bars: bleeding, the level
+    y = 30 * K + nb * (h + 8 * K) + 6 * K;   // under the bars: bleeding, the level
     if (bleed) { const float a = .6f + .4f * std::sin((float)SDL_GetTicks() / 180.f); const ImVec2 bp(x0, y); dl->AddRectFilled(bp, {bp.x + 70 * K, bp.y + 22 * K}, IM_COL32(150, 0, 0, (int)(220 * a)), 5 * K);
       text("نزيف", 14 * K, {bp.x + 35 * K, bp.y + 2 * K}, IM_COL32(255, 255, 255, 255), .5f); }
     if (inf > 0) { static const char* ST[6] = {"", "الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة"}; const int stg = std::min(5, (int)std::ceil(inf / 20)); const ImVec2 bp(x0, y + 26 * K);   // the infection: its percent and stage
@@ -1137,6 +1181,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   storyHud(dl, S, K, proj);
   if (hudOn && !dead) trainHud(dl, S, K);
   if (hudOn && !dead) liftHud(dl, S, K);
+  if (hudOn && !dead) dashDraw(dl, S, K);
   if (hudOn) musicHud(dl, S, K);
   if (hudOn || zrOver) zrHud(dl, S, K, proj);
   arsenalHud(dl, S, K, proj);
@@ -1206,6 +1251,7 @@ void Life::saveTo(std::string& out) const {
   char b[200]; std::snprintf(b, sizeof b, "life t %.5f %d %d %.1f\nlife sv %.2f %.2f %.2f %.2f %d\n", tod, day, wx, wxT, hp, food, water, air, dead ? 1 : 0); out += b;
   for (auto& [m, g] : guns_) { std::snprintf(b, sizeof b, "life gun %d %d %d\n", m, g.mag, g.loaded); out += b;
     if (g.init) { std::snprintf(b, sizeof b, "life gatt %d %d %d %d %d %d %d %d %d\n", m, g.att[0], g.att[1], g.att[2], g.att[3], g.att[4], g.zoom, g.rc, g.dev ? 1 : 0); out += b; } }
+  { std::snprintf(b, sizeof b, "life body %.2f %.2f %.2f %.4f %.4f %d %d %d %d\n", sta, pee, poo, wgt, mus, hasBed ? 1 : 0, bed.x, bed.y, bed.z); out += b; }
   if (zr) out += "life zr\n";   // an island world: each visit starts from round 1
   { std::snprintf(b, sizeof b, "life lv %d %d %.1f %d %d %d %d %d %d %d %.2f %.1f %d\n", lvl, lvPts, lvXpNow, lvUpg[0], lvUpg[1], lvUpg[2], lvUpg[3], lvUpg[4], lvUpg[5], bleed ? 1 : 0, bleedT, oh, lvUpg[6]); out += b; }
   { std::snprintf(b, sizeof b, "life inf %.3f %.2f %.1f %.1f\n", inf, infE, hpBoostT, hpBoostM); out += b; }
@@ -1233,6 +1279,7 @@ void Life::saveTo(std::string& out) const {
 bool Life::loadLine(const std::string& line) {
   if (line.rfind("life ", 0) != 0) return false; std::istringstream l(line.substr(5)); std::string w; l >> w;
   if (w == "t") { l >> tod >> day >> wx >> wxT; tod = std::fmod(std::max(0.0, tod), 1.0); wx = std::clamp(wx, 0, 4); mixCl = WX[wx].cl; mixDark = WX[wx].dark; mixRain = WX[wx].rain; mixFog = WX[wx].fog; }
+  else if (w == "body") { int hb = 0; l >> sta >> pee >> poo >> wgt >> mus >> hb >> bed.x >> bed.y >> bed.z; hasBed = hb != 0; }
   else if (w == "sv") { int d = 0; l >> hp >> food >> water >> air >> d; dead = d != 0; if (dead) why = "—"; }
   else if (w == "zr") zrPending = true;
   else if (w == "stp") { l >> stPending; }
@@ -1297,6 +1344,8 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "mods.inc"
 #include "creatures.inc"
 #include "lift.inc"
+#include "body.inc"
+#include "drive.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }

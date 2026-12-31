@@ -38,7 +38,7 @@ struct MenuHooks {
   std::function<void(const NewWorld&)> create;
   std::function<void(const WorldInfo&, const std::string&)> rename;
   std::function<void(const WorldInfo&)> remove;
-  std::function<void()> quit, resume, saveExit, settingsChanged, toggleMode, benchmark;
+  std::function<void()> quit, resume, saveExit, settingsChanged, toggleMode, benchmark, trophies;
   std::function<void(int)> island;   // جزر المبدعين: 0 ZOMBIE ROUND
   std::function<void(int)> story;    // BLOCK STORY MODE: a chapter 0..9
   std::function<void(const std::string&)> netJoin;   // اللعب عبر الشبكة: join a game at this address

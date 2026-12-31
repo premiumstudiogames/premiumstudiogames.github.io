@@ -129,7 +129,7 @@ std::vector<std::pair<int, int>> dropsOf(const Block& b, std::mt19937& rng) {
   else if (m == ids::ORE) out.push_back({ids::IRONORE, 1});
   else if (m == ids::DIAORE) out.push_back({ids::DIAM, 1});
   else if (m == ids::COALORE) out.push_back({ids::COAL, 1});
-  else if (m == ids::BEDROCK_M || m == BEDROCK || m == ids::LIFT) {}   // the lift: its remote turns back into it
+  else if (m == ids::BEDROCK_M || m == BEDROCK || m == ids::LIFT || m == 353) {}   // the lift: its remote turns back into it
   else if (m == ids::GOLDORE || m == ids::DGOLDORE) out.push_back({ids::GOLDRAW, 1});
   else if (m == ids::CROP0 || m == ids::CROP1) out.push_back({ids::SEEDS, 1});
   else if (m == ids::CROP2) { out.push_back({ids::WHEAT, 1}); out.push_back({ids::SEEDS, 1 + (R(rng) < 0.5 ? 1 : 0)}); }
@@ -254,7 +254,7 @@ void Play::breakNow(const Aim& a0, bool drops) {
   std::uniform_real_distribution<float> R(0, 1); const float s = copy.s * (float)C; const int n = std::min(9, 3 + (int)std::lround(copy.s * 1.4));
   if (copy.k == 0) for (int i = 0; i < n; i++) debrisSpawn(copy.m, c + glm::dvec3((R(rng_) - .5f) * s * .6f, (R(rng_) - .5f) * s * .6f, (R(rng_) - .5f) * s * .6f), s * (0.22f + R(rng_) * 0.18f), glm::vec3((R(rng_) - .5f) * 1.2f, 0.4f, (R(rng_) - .5f) * 1.2f));
   if (drops && mode == Mode::Survival) for (auto& [m, k] : dropsOf(copy, rng_)) spawnDrop(m, k, c);
-  if (copy.m == ids::CHEST || copy.m == ids::CHESTB) {   // a chest gives back what was in it
+  if (copy.m == ids::CHEST || copy.m == ids::CHESTB || copy.m == 353) {   // a chest (or a grave) gives back what was in it
     const std::string key = std::to_string(copy.x) + "," + std::to_string(copy.y) + "," + std::to_string(copy.z); auto it = chests.find(key);
     if (it != chests.end()) { if (mode == Mode::Survival) for (auto& s2 : it->second) if (s2) spawnDrop(s2.m, s2.n, c); chests.erase(it); } }
   (void)coarse;
@@ -268,6 +268,28 @@ void Play::pressBreak(const Aim& a) {
 void Play::releaseBreak() { mining = false; mineKey_ = -1; }
 
 // ---------------------------------------------------------------- placing (doPlace0 / placeSpot, the default "center" snap)
+// where a piece of s cells goes on the face you point at (the original's placeSpot, with its build settings)
+void Play::placeSpot(const Aim& a, int s, int o[3]) const {
+  const Block* hb = W.blockAt(a.x, a.y, a.z); const Block H = hb ? *hb : Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, 3, 0, 0, false};
+  const int n[3] = {a.nx, a.ny, a.nz}, ad[3] = {a.x + a.nx, a.y + a.ny, a.z + a.nz}, ho[3] = {H.x, H.y, H.z}; const double hp[3] = {a.p.x, a.p.y, a.p.z};
+  for (int k = 0; k < 3; k++) { const int ext = k == 1 ? (H.sy ? H.sy : H.s) : H.s;
+    if (n[k]) o[k] = n[k] > 0 ? ((k == 1 && H.k == 1) ? ho[1] : ad[k]) : ad[k] - (s - 1);   // on grass / flowers: in their place
+    else if (align == 'm' || align == 'e') {   // centred on the block you point at, or on the line between it and the next (the side you point nearer to)
+      if (align == 'm') o[k] = ho[k] + (int)std::lround((ext - s) / 2.0); else { const int B = (hp[k] - ho[k]) < ext / 2.0 ? ho[k] : ho[k] + ext; o[k] = B - (int)std::lround(s / 2.0); } }
+    else if (snap == 'g') o[k] = (int)std::floor(hp[k] / s) * s;
+    else if (snap != 'f') { if (hb && hb->p && ext >= s && ext % s == 0) { const double pp = std::min(std::max(hp[k], (double)ho[k]), ho[k] + ext - 1e-3); o[k] = ho[k] + (int)std::floor((pp - ho[k]) / s) * s; } else o[k] = (int)std::lround(hp[k] - s / 2.0); }
+    else { const double pp = std::min(std::max(hp[k], (double)ho[k]), ho[k] + ext - 1e-3); o[k] = ho[k] + (int)std::floor((pp - ho[k]) / s) * s; } }
+}
+bool Play::ghostOf(const Aim& a, int& x, int& y, int& z, int& s, int& sy, int& fx, int& fz, int& r) const {
+  if (!a.ok) return false; const int m = inv.hot[inv.sel]; if (!m || m >= NMATS) return false; if (mode == Mode::Survival && inv.hn[inv.sel] <= 0) return false;
+  const bool model = hasModel(m); if (!model && (MATS[m].k == 11 || MATS[m].k == 12 || MATS[m].k == 13 || !(MATS[m].has & 2))) return false;
+  int msy = 5; const int ms = model ? modelSize(m, &msy) : 5; s = model ? ms : curSize(); sy = model ? ((m == ids::CHEST || m == ids::CHESTB) ? 4 : (m >= 51 && m <= 54) ? 10 : msy) : s;
+  int o[3]; placeSpot(a, s, o); r = ((int)std::lround(meYaw / 1.5707963267948966) % 4 + 4) % 4; footprint(m, s, r, fx, fz);
+  if (fx != s || fz != s) { const int ax = o[0], az = o[2], cx0 = (int)std::floor(ax / (double)CS) * CS, cz0 = (int)std::floor(az / (double)CS) * CS;
+    const int nx0 = a.nx > 0 ? ax : a.nx < 0 ? ax - (fx - s) : ax - (fx - s) / 2, nz0 = a.nz > 0 ? az : a.nz < 0 ? az - (fz - s) : az - (fz - s) / 2;
+    o[0] = std::clamp(nx0, cx0, cx0 + CS - fx); o[2] = std::clamp(nz0, cz0, cz0 + CS - fz); }
+  x = o[0]; y = o[1]; z = o[2]; return true;
+}
 bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& blocked) {
   if (!a.ok) return false; swing = 0.25f; const int m = inv.hot[inv.sel];
   if (guard && guard(a.x + a.nx, a.z + a.nz)) { say(guardMsg); return false; }
@@ -276,13 +298,7 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
   const bool model = hasModel(m);
   if (!model && (MATS[m].k == 11 || MATS[m].k == 12 || MATS[m].k == 13 || !(MATS[m].has & 2))) return false;   // tools, guns, things that aren't blocks
   int msy = 5; const int ms = model ? modelSize(m, &msy) : 5; const int s = model ? ms : curSize(); const Block* hb = W.blockAt(a.x, a.y, a.z); Block H = hb ? *hb : Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, 3, 0, 0, false};
-  const int n[3] = {a.nx, a.ny, a.nz}, ad[3] = {a.x + a.nx, a.y + a.ny, a.z + a.nz}, ho[3] = {H.x, H.y, H.z}; const double hp[3] = {a.p.x, a.p.y, a.p.z}; int o[3];
-  for (int k = 0; k < 3; k++) {
-    if (n[k]) o[k] = n[k] > 0 ? ((k == 1 && H.k == 1) ? ho[1] : ad[k]) : ad[k] - (s - 1);   // on grass / flowers: in their place
-    else { const int ext = k == 1 ? (H.sy ? H.sy : H.s) : H.s;
-      if (hb && ext >= s && ext % s == 0) { const double pp = std::min(std::max(hp[k], (double)ho[k]), ho[k] + ext - 1e-3); o[k] = ho[k] + (int)std::floor((pp - ho[k]) / s) * s; }
-      else o[k] = (int)std::lround(hp[k] - s / 2.0); }
-  }
+  const int n[3] = {a.nx, a.ny, a.nz}, ad[3] = {a.x + a.nx, a.y + a.ny, a.z + a.nz}; int o[3]; placeSpot(a, s, o); (void)H;
   if (o[1] < HC && o[1] + s > HC) o[1] = ad[1] >= HC ? HC : HC - s; if (o[1] < 0 && o[1] + s > 0) o[1] = ad[1] < 0 ? -s : 0;
   if (H.k == 1 && n[1] > 0) W.breakAt(a.x, a.y, a.z);   // the grass / flower gives way
   if (model) {   // the crafting table (2 m long) and the big chest (2 m wide) take the next metre too, the way you face (TBL_D)
