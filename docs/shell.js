@@ -22,8 +22,8 @@ const SHOTS = { 'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg', 'img/shots/blocki-cpp-4.jpg', 'img/shots/blocki-cpp-5.jpg'],
   'last-recording-cpp': ['img/covers/last-recording.jpg', 'img/shots/last-recording-cpp-1.jpg?v=2', 'img/shots/last-recording-cpp-2.jpg?v=2', 'img/shots/last-recording-cpp-3.jpg?v=2'] };
-const picsOf = id => SHOTS[id] || (window.PG_PICS && window.PG_PICS[id] ? [window.PG_PICS[id].cover, ...(window.PG_PICS[id].shots || [])].filter(Boolean) : null) || (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : []);
-const coverOf = id => COVER[id] ? `img/covers/${id}.jpg` : (window.PG_PICS && window.PG_PICS[id] && window.PG_PICS[id].cover) || '';   // engine games: their own cover (Premium Cloud)
+const picsOf = id => (window.PG_LIVE_PICS && window.PG_LIVE_PICS[id] ? [window.PG_LIVE_PICS[id].cover, ...window.PG_LIVE_PICS[id].shots].filter(Boolean) : null) || SHOTS[id] || (window.PG_PICS && window.PG_PICS[id] ? [window.PG_PICS[id].cover, ...(window.PG_PICS[id].shots || [])].filter(Boolean) : null) || (SOON_BY[id] ? (SOON_BY[id].plain ? [] : [`img/soon/${id}.jpg`, ...[1, 2, 3].map(k => `img/soon/g/${id}-${k}.jpg`)]) : []);
+const coverOf = id => window.PG_LIVE_PICS && window.PG_LIVE_PICS[id] && window.PG_LIVE_PICS[id].cover ? window.PG_LIVE_PICS[id].cover : COVER[id] ? `img/covers/${id}.jpg` : (window.PG_PICS && window.PG_PICS[id] && window.PG_PICS[id].cover) || '';   // engine games: their own cover (Premium Cloud)
 const SOON_BY = Object.fromEntries(SOON.map(g => [g.id, g]));
 const SOON_ID = Object.fromEntries(SOON.map(g => [g.title.toUpperCase(), g.id]));
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -378,9 +378,8 @@ async function renderSettings(el) {
 function renderTools(el) {
   const t = [['market', 'market', 'MARKET', 'Buy and sell items'], ['workshop', 'tools', 'WORKSHOP', 'Worlds and mods made by players'],
     ['downloads', 'dl', 'DOWNLOADS', 'What is downloading and installing'], ['plus', 'star', 'PREMIUM PLUS', 'The subscription'], ['coins', 'coin', 'PG COINS', 'Your coins and orders'],
-    isApp ? ['@shots', 'shot', 'SCREENSHOTS', 'The pictures you took in games'] : ['download', 'dl', 'GET THE APP', 'Premium Gems for Windows'], ['studio', 'chart', 'STUDIO DASHBOARD', 'For the studio']];
-  const hasStudio = [...$$('a[data-v="studio"]')].some(a => !a.hidden);
-  el.innerHTML = head('FIELD TOOLS', 'UTILITIES & SERVICES', corner) + `<div class="pg-tools">${t.filter(x => x[0] !== 'studio' || hasStudio).map(x => `<a class="pg-tool" href="${x[0][0] === '@' ? '#pg-tools' : '#' + x[0]}" data-t="${x[0]}">${svg(x[1])}<b>${x[2]}</b><small>${x[3]}</small></a>`).join('')}</div>`;
+    isApp ? ['@shots', 'shot', 'SCREENSHOTS', 'The pictures you took in games'] : ['download', 'dl', 'GET THE APP', 'Premium Gems for Windows'], ['partner', 'chart', 'PARTNER PORTAL', 'Manage your games and the store']];
+  el.innerHTML = head('FIELD TOOLS', 'UTILITIES & SERVICES', corner) + `<div class="pg-tools">${t.map(x => `<a class="pg-tool" href="${x[0] === 'partner' ? 'partner/' : x[0][0] === '@' ? '#pg-tools' : '#' + x[0]}" data-t="${x[0]}">${svg(x[1])}<b>${x[2]}</b><small>${x[3]}</small></a>`).join('')}</div>`;
   const sh = el.querySelector('[data-t="@shots"]'); if (sh) sh.onclick = e => { e.preventDefault(); try { P.openShots(); } catch (er) {} };
 }
 // ---- the operator profile: your card on the left, your account on the right (the store's own account parts inside it)
@@ -944,6 +943,7 @@ function callsStart() {
 // the app's language (English or Arabic): the words of the app's own look change; picked in settings
 let LANG = LS.get('pg-lang', 'en');
 const AR = {
+  'PARTNER PORTAL': 'بوابة الإدارة', 'Manage your games and the store': 'أدر ألعابك والمتجر',
   'NAVIGATION': 'التنقل', 'STORE': 'المتجر', 'LIBRARY': 'المكتبة', 'SUB CATEGORIES': 'أقسام فرعية', 'SETTINGS': 'الإعدادات', 'TOOLS': 'الأدوات', 'LOGOUT': 'تسجيل الخروج', 'PC': 'كمبيوتر', 'CONSOLE': 'كونسول', 'WEB': 'الويب', 'GET THE APP': 'حمّل التطبيق',
   'ENGINE HUB': 'مركز المحرك', 'PROJECTS': 'المشاريع', 'DEVELOPMENT TOOLS': 'أدوات التطوير', 'VOXEL EDITOR': 'محرر البلوكات', 'ASSET MANAGER': 'مدير الملفات', 'DOCUMENTATION': 'الشرح', 'ONLINE': 'متصل', 'OFFLINE': 'غير متصل', 'GUEST': 'ضيف',
   'ALL': 'الكل', 'ACTION': 'أكشن', 'HORROR': 'رعب', 'SANDBOX': 'ساندبوكس', 'STRATEGY': 'استراتيجية', 'SIMULATION': 'محاكاة', 'UPCOMING': 'قريبًا', 'AVAILABLE': 'متاحة', 'INSTALLED': 'مثبتة', 'UPDATE': 'تحديث', 'FREE': 'مجاني', 'SOON': 'قريبًا', 'SHOW MORE': 'عرض المزيد',

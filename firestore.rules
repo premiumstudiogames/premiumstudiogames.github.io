@@ -5,11 +5,20 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function isMe(uid) { return signedIn() && request.auth.uid == uid; }
-    function isAdmin() {
+    function isOwner() {
       return signedIn()
         && request.auth.token.email == 'abdullra7manx@gmail.com'
         && request.auth.token.email_verified == true;
     }
+    // The partner portal's team (docs/partner): staff/{uid} {perms: [...]}; the owner account has every permission.
+    //   store: games' store pages, editions and prices · builds: review builds · players: players, grants, licenses
+    //   orders: payments, refunds, gifts, coins, subscriptions · pricing: sales, codes, Premium Plus · reports: numbers · all: everything
+    function staffPerms() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.perms; }
+    function isStaff() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)); }
+    function can(p) { return isOwner() || (isStaff() && (p in staffPerms() || 'all' in staffPerms())); }
+    function isAdmin() { return isOwner() || (isStaff() && 'all' in staffPerms()); }
+    // the studio's own games (games-data.js): their pages are pc_games/<id> with official: true, written only by the team
+    function officialIds() { return ['blockfall', 'blockfall-dev', 'blockfall-pge', 'blocki-cpp', 'last-recording', 'last-recording-cpp', 'premium-engine']; }
     // Official prices. A player can only add an item at its real price.
     function prices() {
       return {
@@ -23,7 +32,9 @@ service cloud.firestore {
     function pcGame(g) { return get(/databases/$(database)/documents/pc_games/$(g)).data; }
     function pcSells(g, ed) { return g.matches('^[a-z0-9][a-z0-9-]{2,39}$') && exists(/databases/$(database)/documents/pc_games/$(g))
       && pcGame(g).status == 'published' && ed in pcGame(g).prices; }
-    function priceOf(g, ed) { return (g + '__' + ed) in prices() ? prices()[g + '__' + ed] : pcGame(g).prices[ed]; }
+    function officialPrice(g, ed) { return g.matches('^[a-z0-9][a-z0-9-]{2,39}$') && exists(/databases/$(database)/documents/pc_games/$(g))
+      && pcGame(g).get('official', false) == true && pcGame(g).prices is map && ed in pcGame(g).prices; }
+    function priceOf(g, ed) { return officialPrice(g, ed) ? pcGame(g).prices[ed] : ((g + '__' + ed) in prices() ? prices()[g + '__' + ed] : pcGame(g).prices[ed]); }
     function codeOf(code) { return get(/databases/$(database)/documents/codes/$(code)).data; }
     function validCode(code, game) {
       return code is string
@@ -71,7 +82,7 @@ service cloud.firestore {
     }
     match /usernames/{un} {
       allow get: if true;
-      allow list: if isAdmin();
+      allow list: if isAdmin() || can('players');
       allow create: if signedIn() && validUname(un)
         && request.resource.data.keys().hasOnly(['uid', 'at'])
         && request.resource.data.uid == request.auth.uid
@@ -93,9 +104,9 @@ service cloud.firestore {
 
     // Licenses (الرخص): granted only by the Premium Games group (admin / the console). You can see only yours.
     match /licenses/{uid} {
-      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow get: if signedIn() && (request.auth.uid == uid || can('players'));
+      allow list: if can('players');
+      allow create, update, delete: if can('players');
     }
     // That you saw a license's notice ("تم قبول الرخصة"): yours to write, once per license.
     match /licseen/{uid} {
@@ -110,7 +121,7 @@ service cloud.firestore {
     // Account numbers: one document per number, so no two accounts share one. Never changes.
     match /playerIds/{pid} {
       allow get: if signedIn();
-      allow list: if isAdmin();
+      allow list: if can('players');
       allow create: if signedIn() && validPid(pid)
         && request.resource.data.keys().hasOnly(['uid', 'at'])
         && request.resource.data.uid == request.auth.uid
@@ -120,7 +131,7 @@ service cloud.firestore {
 
     // Player profile
     match /users/{uid} {
-      allow read: if isMe(uid) || isAdmin();
+      allow read: if isMe(uid) || can('players') || can('orders') || can('reports');
       allow create: if isMe(uid)
         && request.resource.data.keys().hasOnly(['pid', 'name', 'email', 'joined', 'coins', 'username'])
         && (!('username' in request.resource.data) || (validUname(request.resource.data.username) && unameReserved(request.resource.data.username)))
@@ -160,18 +171,18 @@ service cloud.firestore {
 
       // Gifts: buy an edition for a friend; the studio confirms the payment and it goes to their library
       match /gifts/{gid2} {
-        allow read: if isMe(uid) || isAdmin();
+        allow read: if isMe(uid) || can('orders');
         allow create: if isMe(uid)
           && request.resource.data.keys().hasOnly(['to', 'toName', 'game', 'edition', 'price', 'status', 'at'])
           && request.resource.data.game + '__' + request.resource.data.edition in prices()
-          && prices()[request.resource.data.game + '__' + request.resource.data.edition] > 0
-          && request.resource.data.price == prices()[request.resource.data.game + '__' + request.resource.data.edition]
+          && priceOf(request.resource.data.game, request.resource.data.edition) > 0
+          && request.resource.data.price == priceOf(request.resource.data.game, request.resource.data.edition)
           && request.resource.data.status == 'pending' && request.resource.data.at == request.time
           && request.resource.data.to is string && request.resource.data.to != uid
           && exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.resource.data.to))
           && get(/databases/$(database)/documents/users/$(uid)/friends/$(request.resource.data.to)).data.status == 'ok';
-        allow update: if isAdmin() && changed().hasOnly(['status', 'sentAt']);
-        allow delete: if isAdmin() || (isMe(uid) && resource.data.status == 'pending');
+        allow update: if can('orders') && changed().hasOnly(['status', 'sentAt']);
+        allow delete: if can('orders') || (isMe(uid) && resource.data.status == 'pending');
       }
 
       // Trading cards: one drops for every 30 minutes played, up to 3 per game; also bought on the market
@@ -221,7 +232,7 @@ service cloud.firestore {
 
       // PS COIN purchase requests; the studio confirms payment and adds the coins
       match /coinOrders/{oid} {
-        allow read: if isMe(uid) || isAdmin();
+        allow read: if isMe(uid) || can('orders');
         allow create: if isMe(uid)
           && request.resource.data.keys().hasOnly(['pack', 'coins', 'price', 'status', 'at'])
           && request.resource.data.pack in coinPacks()
@@ -229,8 +240,8 @@ service cloud.firestore {
           && request.resource.data.price == coinPacks()[request.resource.data.pack].price
           && request.resource.data.status == 'pending'
           && request.resource.data.at == request.time;
-        allow update: if isAdmin() && changed().hasOnly(['status', 'paidAt']);
-        allow delete: if isAdmin();
+        allow update: if can('orders') && changed().hasOnly(['status', 'paidAt']);
+        allow delete: if can('orders');
       }
 
       // Friends: users/<me>/friends/<them>. Both sides are written in one batch:
@@ -252,7 +263,7 @@ service cloud.firestore {
 
       // Refunds: a paid edition, within 14 days of payment, played under 2 hours. The studio approves.
       match /refunds/{itemId} {
-        allow read: if isMe(uid) || isAdmin();
+        allow read: if isMe(uid) || can('orders');
         allow create: if isMe(uid)
           && request.resource.data.keys().hasOnly(['game', 'edition', 'price', 'minutes', 'status', 'at'])
           && request.resource.data.game + '__' + request.resource.data.edition == itemId
@@ -263,7 +274,7 @@ service cloud.firestore {
           && request.resource.data.price == get(/databases/$(database)/documents/users/$(uid)/library/$(itemId)).data.price
           && (!exists(/databases/$(database)/documents/users/$(uid)/play/$(request.resource.data.game))
               || get(/databases/$(database)/documents/users/$(uid)/play/$(request.resource.data.game)).data.minutes < 120);
-        allow update, delete: if isAdmin();
+        allow update, delete: if can('orders');
       }
 
       // Game achievements (a game unlocks them through the Premium Studio app). Once unlocked they stay.
@@ -303,7 +314,7 @@ service cloud.firestore {
       }
       // Premium Plus subscription requests; the studio confirms the payment and turns the subscription on
       match /plusOrders/{oid} {
-        allow read: if isMe(uid) || isAdmin();
+        allow read: if isMe(uid) || can('orders');
         allow create: if isMe(uid)
           && request.resource.data.keys().hasOnly(['tier', 'months', 'price', 'status', 'at'])
           && request.resource.data.months is int
@@ -311,13 +322,13 @@ service cloud.firestore {
           && request.resource.data.price == plusPlans()[request.resource.data.tier + '_' + string(request.resource.data.months)]
           && request.resource.data.status == 'pending'
           && request.resource.data.at == request.time;
-        allow update: if isAdmin() && changed().hasOnly(['status', 'paidAt']) && request.resource.data.status in ['active', 'rejected'];
-        allow delete: if isAdmin();
+        allow update: if can('orders') && changed().hasOnly(['status', 'paidAt']) && request.resource.data.status in ['active', 'rejected'];
+        allow delete: if can('orders');
       }
       // the subscription itself (tier + until): only the studio writes it
       match /meta/plus {
-        allow read: if isMe(uid) || isAdmin();
-        allow write: if isAdmin() && request.resource.data.keys().hasOnly(['tier', 'until', 'since'])
+        allow read: if isMe(uid) || can('orders') || can('players');
+        allow write: if can('orders') && request.resource.data.keys().hasOnly(['tier', 'until', 'since'])
           && plusRankOf(request.resource.data.tier) > 0 && request.resource.data.until is timestamp;
       }
       match /meta/{d} {
@@ -351,7 +362,7 @@ service cloud.firestore {
 
       // Library: one document per game edition, id = "<game>__<edition>"
       match /library/{itemId} {
-        allow read: if isMe(uid) || isAdmin() || inFamilyOf(uid);
+        allow read: if isMe(uid) || can('players') || can('orders') || inFamilyOf(uid);
         allow create: if isMe(uid)
           && (itemId in prices() || pcSells(request.resource.data.game, request.resource.data.edition))
           && request.resource.data.game + '__' + request.resource.data.edition == itemId
@@ -394,28 +405,28 @@ service cloud.firestore {
                     && plusRankOf(get(plusDoc()).data.tier) >= plusRankOf(request.resource.data.tier))))
           );
         // the studio can give any edition (also the Developer edition, which isn't sold)
-        allow create: if isAdmin()
-          && itemId.matches('^[a-z0-9-]+__(demo|std|gold|dev)$')
+        allow create: if can('players')
+          && itemId.matches('^[a-z0-9-]+__[a-z0-9]{2,12}$')
           && request.resource.data.keys().hasOnly(['game', 'edition', 'price', 'status', 'at', 'from'])
           && request.resource.data.game + '__' + request.resource.data.edition == itemId
           && request.resource.data.status == 'granted' && request.resource.data.price == 0;
-        allow update: if isAdmin()
+        allow update: if can('orders')
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidAt'])
           && request.resource.data.status in ['paid', 'pending', 'free', 'granted'];
-        allow delete: if isAdmin();
+        allow delete: if can('orders');
       }
     }
 
     // Premium Plus: which games are monthly / in the catalog, and the members' discount
     match /config/plus {
       allow read: if true;
-      allow write: if isAdmin() && request.resource.data.keys().hasOnly(['monthly', 'catalog', 'discount', 'at'])
+      allow write: if can('pricing') && request.resource.data.keys().hasOnly(['monthly', 'catalog', 'discount', 'at'])
         && request.resource.data.monthly is list && request.resource.data.monthly.size() <= 50
         && request.resource.data.catalog is map && request.resource.data.catalog.size() <= 200
         && request.resource.data.discount is int && request.resource.data.discount >= 0 && request.resource.data.discount <= 90;
     }
     match /{path=**}/plusOrders/{oid} {
-      allow read: if isAdmin();
+      allow read: if can('orders') || can('reports');
     }
 
     // Download codes for a game's official launcher: only players who own the game can read them
@@ -432,7 +443,7 @@ service cloud.firestore {
     // Discount codes: players can check one code by name; only the studio can list or change them
     match /codes/{code} {
       allow get: if signedIn();
-      allow list, create, update, delete: if isAdmin();
+      allow list, create, update, delete: if can('pricing');
     }
 
     // BLOCKFALL developers' project library (Developer launcher 1.8.9+). Only players who own the Developer edition
@@ -493,10 +504,10 @@ service cloud.firestore {
     }
     match /sales/{g} {
       allow read: if true;
-      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['pct', 'ends', 'title', 'at'])
+      allow create, update: if can('pricing') && request.resource.data.keys().hasOnly(['pct', 'ends', 'title', 'at'])
         && request.resource.data.pct is int && request.resource.data.pct >= 1 && request.resource.data.pct <= 90
         && request.resource.data.ends is timestamp && request.resource.data.title is string && request.resource.data.title.size() <= 30;
-      allow delete: if isAdmin();
+      allow delete: if can('pricing');
     }
 
     // ---------------- BLOCKFALL 3001 servers (written by the BLOCKFALL launcher) ----------------
@@ -681,7 +692,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /{path=**}/gifts/{g} {
-      allow read: if isAdmin();
+      allow read: if can('orders') || can('reports');
     }
 
     // Voice calls, parties and Remote Play: only between friends; the handshake messages go to one person each
@@ -804,16 +815,16 @@ service cloud.firestore {
     }
 
     match /{path=**}/refunds/{rid} {
-      allow read: if isAdmin();
+      allow read: if can('orders') || can('reports');
     }
 
     match /{path=**}/coinOrders/{oid} {
-      allow read: if isAdmin();
+      allow read: if can('orders') || can('reports');
     }
 
     // Studio dashboard reads every library across players
     match /{path=**}/library/{itemId} {
-      allow read: if isAdmin();
+      allow read: if can('orders') || can('players') || can('reports');
     }
     // ---- Premium Cloud (native/CLOUD.md): games published from Premium Engine, and team projects
     function pcAutoReview() { return !exists(/databases/$(database)/documents/config/pcReview) || get(/databases/$(database)/documents/config/pcReview).data.auto == true; }
@@ -823,9 +834,16 @@ service cloud.firestore {
       allow create: if signedIn() && g.matches('^[a-z0-9][a-z0-9-]{2,39}$')
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.team == {(request.auth.uid): 'owner'}
-        && request.resource.data.status == 'draft';
+        && (
+          // a developer's own game, from Premium Engine: a draft, never one of the studio's names, never official
+          (request.resource.data.status == 'draft' && !(g in officialIds()) && !('official' in request.resource.data))
+          // the studio's own game (its page moved into the database from the portal)
+          || (can('store') && request.resource.data.official == true && request.resource.data.status in ['draft', 'published', 'hidden']
+              && (!('prices' in request.resource.data) || pcPrices(request.resource.data.prices)))
+        );
       // the owner and admins of its team: the store page; the owner stays the owner
-      allow update: if signedIn() && (resource.data.team[request.auth.uid] in ['owner', 'admin'] || isAdmin())
+      allow update: if signedIn() && (resource.data.team[request.auth.uid] in ['owner', 'admin'] || can('store'))
+        && request.resource.data.get('official', false) == resource.data.get('official', false)
         && request.resource.data.owner == resource.data.owner
         && request.resource.data.team[resource.data.owner] == 'owner'
         && (!('prices' in request.resource.data) || pcPrices(request.resource.data.prices))
@@ -838,7 +856,8 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/pc_games/$(g)).data.team[request.auth.uid] in ['owner', 'admin']
           && request.resource.data.by == request.auth.uid && request.resource.data.version == v
           && (request.resource.data.review.state == 'pending' || (request.resource.data.review.state == 'approved' && pcAutoReview()));
-        allow update, delete: if isAdmin();
+        allow update: if can('builds');
+        allow delete: if isAdmin();
       }
     }
     function pcProj(p) { return get(/databases/$(database)/documents/pc_projects/$(p)).data; }
@@ -875,6 +894,33 @@ service cloud.firestore {
         allow delete: if pcMember(p) && (resource.data.uid == request.auth.uid || pcProj(p).members[request.auth.uid].role in ['owner', 'admin']);
         allow update: if false;
       }
+    }
+  
+    // ---- the partner portal (docs/partner, PORTAL.md)
+    // its team: only the owner account adds people and sets what they may do; each member reads their own entry
+    match /staff/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner() || isAdmin();
+      allow create, update: if isOwner() && request.resource.data.keys().hasOnly(['perms', 'name', 'username', 'by', 'at'])
+        && request.resource.data.perms is list && request.resource.data.perms.size() <= 10
+        && request.resource.data.perms.toSet().difference(['all', 'store', 'builds', 'players', 'orders', 'pricing', 'reports'].toSet()).size() == 0
+        && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time;
+      allow delete: if isOwner();
+    }
+    // what was done in the portal, by whom: anyone signed in adds their own lines (a team editing its game too); nothing is changed or removed
+    match /audit/{id} {
+      allow read: if isAdmin();
+      allow create: if signedIn() && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time
+        && request.resource.data.keys().hasOnly(['by', 'byName', 'at', 'action', 'target', 'detail'])
+        && request.resource.data.action is string && request.resource.data.action.size() <= 60
+        && request.resource.data.target is string && request.resource.data.target.size() <= 120
+        && (!('detail' in request.resource.data) || request.resource.data.detail.size() <= 4000);
+      allow update, delete: if false;
+    }
+    // the review switch (automatic approval of engine games' builds) and the store's settings: the portal
+    match /config/pcReview {
+      allow read: if true;
+      allow write: if can('builds') && request.resource.data.keys().hasOnly(['auto', 'at']) && request.resource.data.auto is bool;
     }
   }
 }

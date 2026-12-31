@@ -2,6 +2,7 @@ import { makeBP } from "./bp.js?v=14";
 import { makeRTC } from "./rtc.js?v=3";
 import { SOON, SOON_GENRES } from "./soon.js?v=1";
 import { GAMES as GAMES_DATA, REQ as REQ_DATA } from "./games-data.js?v=4";
+import { watchOfficial, applyOfficial } from "./store-live.js?v=2";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
   sendPasswordResetEmail, sendEmailVerification, updateProfile, setPersistence, browserLocalPersistence, updateCurrentUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -86,6 +87,8 @@ const oneInstall = gid => ["bf-launcher", "pge"].includes((MANIFEST.games[gid] |
 const isFree = g => !g.editions.some(e => e.price > 0);   // every edition free (no paid one)
 // what you need to run each game
 const REQ = REQ_DATA;
+// the studio's games' pages in the database (edited in the partner portal, partner/): they cover games-data.js as soon as they come
+watchOfficial(fs, pages => { applyOfficial(GAMES, pages, {req:REQ}); const keep = SHOP.filter(g => g.engineGame); SHOP.length = 0; SHOP.push(...GAMES.filter(g => !g.hidden && !g.engineGame), ...keep); render(); });
 /* ---------------- trophies: bronze / silver / gold / platinum ---------------- */
 const TIERS = {platinum:{n:"بلاتيني", o:0}, gold:{n:"ذهبي", o:1}, silver:{n:"فضي", o:2}, bronze:{n:"برونزي", o:3}};
 const CUP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h10v2h3.5v3.2A4.3 4.3 0 0 1 16.4 11.5 5.1 5.1 0 0 1 13 14.4V17h3.2v3H7.8v-3H11v-2.6a5.1 5.1 0 0 1-3.4-2.9A4.3 4.3 0 0 1 3.5 7.2V4H7zm0 4H5.5v1.2A2.3 2.3 0 0 0 7 9.4zm10 0v3.4a2.3 2.3 0 0 0 1.5-2.2V6z"/></svg>';
