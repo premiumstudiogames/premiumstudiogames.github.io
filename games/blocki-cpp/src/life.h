@@ -74,7 +74,7 @@ void charLoad(const std::string& file);
 void charSave();
 void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit = -1);   // the figure, from the front (the menu)
 
-struct CarPart { glm::vec3 lo; float s, sy; int m; };   // a block of a built vehicle, in the vehicle's own frame (metres)
+struct CarPart { glm::vec3 lo; float s, sy; int m; int r = 0; };   // r: which way it faces in the vehicle (quarter turns), for the parts that have a direction (suspensions, the steering hinge)   // a block of a built vehicle, in the vehicle's own frame (metres)
 struct AudioVol { float master = 1, sfx = 1, music = .7f; }; extern AudioVol g_audioVol;   // settings → sound
 struct MusicState;
 struct Car {                    // a ready-made vehicle (the roadster «سهم», RAPTOR) or one you built on the lift (m = 0: its parts)

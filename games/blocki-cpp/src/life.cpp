@@ -503,6 +503,13 @@ double Life::floorBelow(double x, double y, double z, double down) const {   // 
 }
 static int engineHp(int m) { switch (m) { case 33: return 150; case 34: return 260; case 35: return 420; case 36: return 650; case 37: return 1000; case 49: return 3000;
     case 99: return 200; case 100: return 500; case 101: return 1000; case 102: return 2500; case 103: return 5000; default: return 0; } }
+static bool isTyre(int m) { return m == 13 || m == 136 || m == 137; }
+// a tyre steers when it touches a steering hinge (their boxes meet, a few cm apart at most)
+static bool onHinge(const Car& c, const CarPart& t) {
+  for (auto& h : c.parts) { if (h.m != 48) continue; const float e = .06f;
+    if (t.lo.x <= h.lo.x + h.s + e && h.lo.x <= t.lo.x + t.s + e && t.lo.z <= h.lo.z + h.s + e && h.lo.z <= t.lo.z + t.s + e && t.lo.y <= h.lo.y + h.sy + e && h.lo.y <= t.lo.y + t.sy + e) return true; }
+  return false;
+}
 void carDims(Car& c) {
   if (c.m != 0 && c.hp < 0) c.hp = 40;
   if (c.m == 39) { c.sk = 210; c.sd = 19; c.susp = 46; c.hw = .9f; c.hl = 2.1f; c.h = 1.3f; c.eyeH = 1.12f; c.sx = -.42f; c.sz = 0; c.V = 44; c.A = 11; c.wr = .35f; return; }
@@ -514,9 +521,9 @@ void carDims(Car& c) {
   c.V = (float)std::clamp(16.0 + hp / 22.0, 16.0, 95.0); c.A = (float)std::clamp(3.0 + hp / 70.0, 3.0, 28.0); c.wr = .35f; c.hpMax = std::max(30.f, (float)c.parts.size() * 4); if (c.hp < 0) c.hp = c.hpMax;
   // jet engines: pure thrust, each one needs a battery on the vehicle (the original's jetList)
   int bats = 0, jets = 0, props = 0, helm = -1; c.mass = 0; for (size_t i = 0; i < c.parts.size(); i++) { const auto& q = c.parts[i]; bats += q.m == 706; jets += q.m == 705; props += q.m >= 701 && q.m <= 703; if (q.m == 695 && helm < 0) helm = (int)i; c.mass += std::max(20.f, q.s * q.s * q.sy * (q.m == 705 ? 1200 : 700)); }
-  { int s46 = 0, s47 = 0, s48 = 0; for (auto& q : c.parts) { s46 += q.m == 46; s47 += q.m == 47; s48 += q.m == 48; }   // its suspension: the kind it has most of (sport stiff, normal, off-road soft); none: hard
-    c.susp = s46 + s47 + s48 == 0 ? 0 : s46 >= s47 && s46 >= s48 ? 46 : s47 >= s48 ? 47 : 48;
-    c.sk = c.susp == 46 ? 220.f : c.susp == 47 ? 140.f : c.susp == 48 ? 75.f : 420.f; c.sd = c.susp == 46 ? 20.f : c.susp == 47 ? 13.f : c.susp == 48 ? 8.f : 36.f; }
+  { int s46 = 0, s47 = 0; for (auto& q : c.parts) { s46 += q.m == 46; s47 += q.m == 47 || q.m == 48; }   // its suspension: the kind it has most of: straight (stiff, short travel) or the spring arm (soft, long travel); none: hard
+    c.susp = s46 + s47 == 0 ? 0 : s46 > s47 ? 46 : 47;
+    c.sk = c.susp == 46 ? 200.f : c.susp == 47 ? 85.f : 420.f; c.sd = c.susp == 46 ? 18.f : c.susp == 47 ? 9.f : 36.f; }
   c.jets = std::min(jets, bats); c.jetsDead = jets - c.jets; c.jetN = c.jets * 60000.f; c.props = props;
   if (c.jetN > 0) c.V = std::max(c.V, 95.f);
   if (c.boat) {   // a boat: the driver at the helm; power through its propellers; it floats as deep as its weight needs
@@ -777,7 +784,7 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
         for (int y = q.y; y < q.y + qs; y++) for (int z = q.z; z < q.z + q.s; z++) { look(q.x - 1, y, z); look(q.x + q.s, y, z); }
         for (int y = q.y; y < q.y + qs; y++) for (int x = q.x; x < q.x + q.s; x++) { look(x, y, q.z - 1); look(x, y, q.z + q.s); }
         for (int z = q.z; z < q.z + q.s; z++) for (int x = q.x; x < q.x + q.s; x++) { look(x, q.y - 1, z); look(x, q.y + qs, z); } }
-      int seats = 0, wheels = 0, hpw = 0; for (auto& q : got) { seats += q.m == 12; wheels += q.m == 13; hpw += engineHp(q.m); }
+      int seats = 0, wheels = 0, hpw = 0; for (auto& q : got) { seats += q.m == 12; wheels += q.m == 13 || q.m == 136 || q.m == 137; hpw += engineHp(q.m); }
       std::string miss; if (!seats) miss += " مقعد"; if (wheels < 3) miss += " عجلات (3 على الأقل)"; if (!hpw) miss += " محرك";
       if (!miss.empty()) { P.say("المركبة ناقصها:" + miss); return true; }
       // into the vehicle's frame: turned to where you look (by quarter turns), its wheels' bottom at 0
@@ -786,7 +793,7 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
       Car c; c.m = 0; c.hp = -1; c.yaw = yaw; c.p = glm::dvec3(org.x, ymin, org.z);
       for (auto& q : got) { const double qs = (q.sy ? q.sy : q.s) * C; const glm::dvec3 ctr((q.x + q.s * .5) * C - org.x, q.y * C - ymin, (q.z + q.s * .5) * C - org.z);
         const double lx = ctr.x * cy - ctr.z * sy, lz = ctr.x * sy + ctr.z * cy; const float s = (float)(q.s * C);
-        c.parts.push_back({glm::vec3((float)lx - s * .5f, (float)ctr.y, (float)lz - s * .5f), s, (float)qs, q.m}); }
+        const int qt = (int)std::lround(yaw / (PI / 2)); c.parts.push_back({glm::vec3((float)lx - s * .5f, (float)ctr.y, (float)lz - s * .5f), s, (float)qs, q.m, (((q.r & 3) - qt) % 4 + 4) % 4}); }
       for (auto& q : got) W.breakAt(q.x, q.y, q.z);
       carDims(c); cars.push_back(c); sound("place", &c.p, 1.f, .6f); char b[120]; std::snprintf(b, sizeof b, "المركبة جاهزة: %d قطعة · %d حصان · اركب بالزر اليمين", (int)got.size(), hpw); P.say(b); stat("vehBuilt"); return true; } }
   // an open door in front: it closes (if nobody stands in it)
@@ -968,14 +975,17 @@ void Life::draw(pge::Frame& f) {
     if (c.m == 0) {   // built on the lift: its own blocks (textured), the wheels turn; the front wheels steer
       const glm::mat4 M = glm::translate(glm::mat4(1), relA(c.p)) * glm::rotate(glm::mat4(1), (float)c.yaw, glm::vec3(0, 1, 0)); const float hk = c.hurtT > 0 ? 1.f : 0.f;
       const glm::mat4 Mb = M * glm::translate(glm::mat4(1), glm::vec3(0, (float)c.so, 0)) * glm::rotate(glm::mat4(1), (float)c.pit, glm::vec3(1, 0, 0)) * glm::rotate(glm::mat4(1), (float)c.rol, glm::vec3(0, 0, 1)); const glm::mat3 R3(Mb);
-      float zmin = 1e9f, zmax = -1e9f; for (auto& q : c.parts) if (q.m == 13) { zmin = std::min(zmin, q.lo.z); zmax = std::max(zmax, q.lo.z); }
+      float zmin = 1e9f, zmax = -1e9f; for (auto& q : c.parts) if (isTyre(q.m)) { zmin = std::min(zmin, q.lo.z); zmax = std::max(zmax, q.lo.z); }
+      bool hinges = false; for (auto& q : c.parts) hinges |= q.m == 48;
       for (auto& q : c.parts) { const glm::vec3 lc = q.lo + glm::vec3(q.s, q.sy, q.s) * .5f;
-        if (q.m == 13 || q.m == 136 || q.m == 137) { const bool front = q.lo.z <= (zmin + zmax) * .5f - .05f;   // the tyre's own model, turning (and steering at the front)
+        if (isTyre(q.m)) { const bool front = hinges ? onHinge(c, q) : q.lo.z <= (zmin + zmax) * .5f - .05f;   // the tyre's own model, turning (and steering: on a steering hinge, or at the front when it has none)
           const glm::mat4 W2 = M * glm::translate(glm::mat4(1), lc) * glm::rotate(glm::mat4(1), front ? (float)-c.steer : 0.f, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), (float)-c.wheel, glm::vec3(1, 0, 0));
           buildModelAt(cp, q.m, W2 * glm::translate(glm::mat4(1), glm::vec3(0, -q.s * .5f, 0)), q.s); continue; }
         if ((int)ci == drivingCar && q.m == 12) continue;   // your own seat, from inside
         if (hasModel(q.m)) { const float spin = (q.m == 14 || q.m == 31 || q.m == 32) ? (float)c.wheel * 3.f : 0.f;   // seats, engines, propellers ... with their models
-          buildModelAt(cp, q.m, Mb * glm::translate(glm::mat4(1), glm::vec3(lc.x, q.lo.y, lc.z)) * glm::rotate(glm::mat4(1), spin, glm::vec3(0, 1, 0)), q.s); continue; }
+          // the suspension spring follows the body on its springs (the wheel's end stays with the wheels); the steering hinge turns with the steering
+          const float pose = q.m == 47 || q.m == 46 ? (float)-c.so : q.m == 48 ? (float)-c.steer : 0.f;
+          buildModelAtPose(cp, q.m, Mb * glm::translate(glm::mat4(1), glm::vec3(lc.x, q.lo.y, lc.z)) * glm::rotate(glm::mat4(1), spin + q.r * 1.5707963f, glm::vec3(0, 1, 0)), q.s, pose); continue; }
         const glm::vec3 wc = glm::vec3(Mb * glm::vec4(lc, 1)), h(q.s * .5f, q.sy * .5f, q.s * .5f); addBox(cp, wc - h, wc + h, q.m, &R3, wc, 1.f); }
       continue; }
     const bool rs = c.m == 39, inside = (int)ci == drivingCar; const float hk = c.hurtT > 0 ? 1.f : 0.f, wr = rs ? .35f : .5f;   // inside: from the driver's seat, no glass or roof in front of the eyes, a dashboard instead
@@ -1215,7 +1225,7 @@ void Life::saveTo(std::string& out) const {
   for (auto& l : links) { std::snprintf(b, sizeof b, "life link %d %d %d %d %d %d\n", l.a.x, l.a.y, l.a.z, l.b.x, l.b.y, l.b.z); out += b; }
   for (auto& k : switchesOff) { std::snprintf(b, sizeof b, "life swoff %d %d %d\n", k.x, k.y, k.z); out += b; }
   for (auto& c : cars) { std::snprintf(b, sizeof b, "life car %d %.3f %.3f %.3f %.4f %d %.1f\n", c.m, c.p.x, c.p.y, c.p.z, c.yaw, c.boat ? 1 : 0, c.hp); out += b;
-    for (auto& q : c.parts) { std::snprintf(b, sizeof b, "life cp %.3f %.3f %.3f %.3f %.3f %d\n", q.lo.x, q.lo.y, q.lo.z, q.s, q.sy, q.m); out += b; } }
+    for (auto& q : c.parts) { std::snprintf(b, sizeof b, "life cp %.3f %.3f %.3f %.3f %.3f %d %d\n", q.lo.x, q.lo.y, q.lo.z, q.s, q.sy, q.m, q.r); out += b; } }
   if (drgDead_) out += "life drgdead\n";
   for (auto& k : dgBuilt_) out += "life dgb " + k + "\n"; for (auto& k : dgDone_) out += "life dgd " + k + "\n"; for (auto& k : dgLit_) out += "life dgl " + k + "\n";
   for (auto& t : tracks) { std::snprintf(b, sizeof b, "life trk %d %.3f %.3f %.3f %.3f %.3f %.3f %.5f %.5f %.5f %.5f %d %.3f %d %.3f\n", t.m, t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.ta.x, t.ta.y, t.tb.x, t.tb.y, t.attJ[0], t.attS[0], t.attJ[1], t.attS[1]); out += b; }
@@ -1249,7 +1259,7 @@ bool Life::loadLine(const std::string& line) {
   else if (w == "link") { Link k; if (l >> k.a.x >> k.a.y >> k.a.z >> k.b.x >> k.b.y >> k.b.z) links.push_back(k); }
   else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) switchesOff.push_back(k); }
   else if (w == "car") { Car c; c.hp = -1; if (l >> c.m >> c.p.x >> c.p.y >> c.p.z >> c.yaw) { int bt = 0; float hp = 0; if (l >> bt) { c.boat = bt != 0; if (l >> hp) c.hp = hp; } carDims(c); cars.push_back(c); } }
-  else if (w == "cp" && !cars.empty()) { CarPart q; if (l >> q.lo.x >> q.lo.y >> q.lo.z >> q.s >> q.sy >> q.m) { cars.back().parts.push_back(q); carDims(cars.back()); } }
+  else if (w == "cp" && !cars.empty()) { CarPart q; if (l >> q.lo.x >> q.lo.y >> q.lo.z >> q.s >> q.sy >> q.m) { int r = 0; if (l >> r) q.r = r & 3; cars.back().parts.push_back(q); carDims(cars.back()); } }
   else if (w == "gun") { int m, mg, ld; if (l >> m >> mg >> ld) { guns_[m].mag = mg; guns_[m].loaded = ld; } }
   else if (w == "gatt") { int m, a[5], z, rc, dv; if (l >> m >> a[0] >> a[1] >> a[2] >> a[3] >> a[4] >> z >> rc >> dv) { GunState& g = guns_[m]; for (int i = 0; i < 5; i++) g.att[i] = a[i] >= -1 && a[i] < 14 ? a[i] : -1; g.zoom = z; g.rc = std::clamp(rc, 0, 2); g.dev = dv != 0; g.init = true; } }
   else if (w == "mob") { int k; double x, y, z; float h; if (l >> k >> x >> y >> z >> h && k >= 0 && k < MK_N) { Mob m; m.kind = k; m.p = {x, y, z}; m.maxHp = MD[k].hp; m.hp = h; m.tx = x; m.tz = z; m.sayT = 8; int pf, nm, fl, fe; float fr; if (k == MK_VILL && l >> pf >> nm >> fr >> fl >> fe) { m.prof = pf; m.num = nm; m.fr = fr; m.follow = fl != 0; m.female = fe != 0; vNum_ = std::max(vNum_, nm); } m.lastHp = m.hp; mobs.push_back(m); } }
