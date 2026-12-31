@@ -24,6 +24,7 @@
 #include "chunks.h"
 #include "lod.h"
 #include "inv_ui.h"
+#include "models.h"
 #include "menu.h"
 #include "worldmap.h"
 #include "rpg.h"
@@ -927,7 +928,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "modelrow")) {   // tests: the model blocks in a row 5 m ahead (each a metre, 1.4 m apart)
           const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw), rx = std::cos(P.yaw), rz = -std::sin(P.yaw); std::vector<int> ms; { std::istringstream is(arg); int m; while (is >> m) ms.push_back(m); }
           for (size_t i = 0; i < ms.size(); i++) { const double off = (i - (ms.size() - 1) / 2.0) * 1.6; const int bx = (int)std::floor((P.x + fx * 5 + rx * off) / C / 5) * 5, bz = (int)std::floor((P.z + fz * 5 + rz * off) / C / 5) * 5;
-            const int by = gameW->topSolid(bx + 2, bz + 2); const int sy = (ms[i] >= 51 && ms[i] <= 54) ? 10 : 5; const bool ok = gameW->place(bx, by, bz, 5, ms[i], sy, 2); logf("modelrow %d at %d %d %d: %d", ms[i], bx, by, bz, ok); }
+            const int by = gameW->topSolid(bx + 2, bz + 2); int sy = 5; const int sz = blocki::modelSize(ms[i], &sy); if (ms[i] >= 51 && ms[i] <= 54) sy = 10; const bool ok = gameW->place(bx, by, bz, sz, ms[i], sy, 2); logf("modelrow %d at %d %d %d: %d", ms[i], bx, by, bz, ok); }
           continue; }
         if (!std::strcmp(op, "close")) { play->closeStation(); continue; }
         if (!std::strcmp(op, "throw")) { play->throwHeld(arg == "all"); continue; }

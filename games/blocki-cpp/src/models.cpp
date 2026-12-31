@@ -259,12 +259,56 @@ void lift(B& g) {
     g.bx(.68f, .05f, .12f, y, 0, .045f, .43f); for (float x : {-.28f, .28f}) g.bx(.12f, .06f, .13f, gr, x, .04f, .43f); g.bx(.24f, .02f, .05f, dk, 0, .075f, .43f); g.bx(.3f, .012f, .012f, blue, 0, .05f, .495f); g.M = keep; }
   g.cy(.05f, .1f, PHM(0xc9ced3), 0, .25f, 0, 0, 0, 0, 12);   // the ram's top in the well
 }
+// electricity (the original's elModel): generator, solar panels, wind turbine, water wheel, batteries, pressure pad, lamps, siren
+void elec(B& g, int m) {
+  const Mat frame = PHM(0x3a3d42), red = PHM(0xc4561c), rub = PHM(0x1b1c1e), steel = PHM(0xaeb4ba), white = PHM(0xe8eaee), blue = PHM(0x1a2a5a), glassW = BASIC(0xfff2c8), glassR = BASIC(0xff3020), wood = PHM(0x7a5530), led = BASIC(0x3cff5a), yel = PHM(0xe8b21e);
+  switch (m) {
+    case 636: { const float h = .75f;   // generator: open frame, fuel tank, finned engine, muffler, wheels, panel
+      for (auto [x, z] : {std::pair{-.44f, -.34f}, {.44f, -.34f}, {-.44f, .34f}, {.44f, .34f}}) g.bx(.05f, h * .9f, .05f, frame, x, h * .45f, z);
+      for (float z : {-.34f, .34f}) g.bx(.93f, .05f, .05f, frame, 0, h * .9f, z); for (float x : {-.44f, .44f}) g.bx(.05f, .05f, .73f, frame, x, h * .9f, 0); g.bx(.93f, .05f, .73f, frame, 0, .06f, 0);
+      g.bx(.62f, .2f, .42f, red, .05f, h * .78f, 0); g.cy(.05f, .05f, rub, .24f, h * .78f + .12f, 0); g.bx(.42f, .26f, .34f, PHM(0x55595f), -.08f, .28f, 0);
+      for (int i = 0; i < 5; i++) g.bx(.44f, .015f, .36f, PHM(0x6c7076), -.08f, .18f + i * .05f, 0);
+      g.cy(.12f, .32f, PHM(0x2a2c30), .28f, .3f, .02f, 1.5707963f); for (float x : {-.36f, .36f}) g.cy(.09f, .06f, rub, x, .09f, .38f, 0, 0, 1.5707963f);
+      g.bx(.36f, .3f, .14f, frame, .18f, .33f, -.43f); g.bx(.04f, .04f, .02f, led, .05f, .28f, -.505f); break; }
+    case 637: case 638: { const float h = m == 638 ? .3f : .45f; for (float x : {-.4f, .4f}) { g.bx(.04f, h * .7f, .04f, frame, x, h * .35f, .25f); g.bx(.04f, h * .35f, .04f, frame, x, h * .17f, -.25f); }
+      const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, h * .62f, 0)) * glm::rotate(glm::mat4(1), -.5f, glm::vec3(1, 0, 0));
+      g.bx(.98f, .03f, .98f, blue, 0, 0, 0); g.bx(1, .025f, 1, frame, 0, -.012f, 0); const int n = m == 638 ? 8 : 5;
+      for (int i = 1; i < n; i++) { g.bx(.006f, .032f, .98f, PHM(0xcfd6e0), -.49f + i * .98f / n, 0, 0); g.bx(.98f, .032f, .006f, PHM(0xcfd6e0), 0, 0, -.49f + i * .98f / n); } g.M = keep;
+      g.bx(.26f, .16f, .1f, frame, 0, .09f, -.45f); break; }
+    case 639: { const float h = 3; g.cy(.06f, h - .3f, white, 0, (h - .3f) / 2, 0, 0, 0, 0, 10); g.bx(.5f, .1f, .5f, frame, 0, .05f, 0); g.bx(.3f, .4f, .5f, frame, 0, .2f, -.25f);
+      g.bx(.16f, .16f, .42f, white, 0, h - .25f, 0); g.bx(.02f, .22f, .26f, white, 0, h - .19f, .32f);
+      for (int i = 0; i < 3; i++) { const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, h - .25f, -.24f)) * glm::rotate(glm::mat4(1), i * 2.0943951f + .3f, glm::vec3(0, 0, 1));
+        g.bx(.07f, 1.1f, .015f, white, 0, .58f, 0); g.bx(.07f, .08f, .017f, PHM(0xc0262b), 0, 1.1f, 0); g.M = keep; } break; }
+    case 640: { for (int i = 0; i < 10; i++) { const float a = i / 10.f * 6.2831853f; g.bx(.2f, .03f, .14f, wood, 0, .5f + std::cos(a) * .45f, std::sin(a) * .45f, -a, 0, 0); g.bx(.02f, .84f, .02f, wood, 0, .5f, 0, a, 0, 0); }
+      for (float x : {-.2f, .2f}) g.bx(.05f, .55f, .05f, frame, x, .27f, 0); g.cy(.03f, .5f, steel, 0, .5f, 0, 0, 0, 1.5707963f, 8); g.bx(.26f, .22f, .2f, frame, .34f, .11f, -.4f); break; }
+    case 642: case 643: case 644: { const Mat c = PHM(m == 642 ? 0x2c6e3a : m == 643 ? 0x2c5a8a : 0x8a2c2c); g.bx(.9f, .78f, .98f, c, 0, .39f, 0); g.bx(.94f, .08f, .99f, frame, 0, .82f, 0); g.bx(.94f, .06f, .99f, frame, 0, .03f, 0);
+      g.cy(.09f, .1f, PHM(0xc0262b), -.25f, .9f, 0); g.cy(.09f, .1f, rub, .25f, .9f, 0); g.bx(.1f, .02f, .03f, white, -.25f, .96f, 0); g.bx(.03f, .02f, .1f, white, -.25f, .96f, 0); g.bx(.1f, .02f, .03f, white, .25f, .96f, 0);
+      g.bx(.7f, .42f, .01f, PHM(0x1a1c20), 0, .42f, -.495f); g.bx(.5f, .06f, .012f, led, 0, .5f, -.5f); break; }
+    case 658: { const float h = .06f; g.bx(.98f, h, .98f, yel, 0, h / 2, 0); g.bx(.86f, h * .4f, .86f, PHM(0x8a8f96), 0, h + .001f, 0);
+      for (int i = -4; i <= 4; i++) { g.bx(.06f, h * .2f, .05f, PHM(0x222222), i * .11f, h * 1.01f, -.47f); g.bx(.06f, h * .2f, .05f, PHM(0x222222), i * .11f, h * 1.01f, .47f); } break; }
+    case 665: { const float h = .3f; g.bx(.7f, .05f, .7f, white, 0, h - .025f, 0); g.bx(.2f, .06f, .98f, frame, 0, h - .06f, 0); g.dome(.32f, glassW, {0, h - .05f, 0}, {1, -.6f, 1}); break; }
+    case 666: { g.bx(.5f, .7f, .1f, frame, 0, .5f, .44f); g.cy(.06f, .2f, frame, 0, .5f, .32f, 1.5707963f, 0, 0, 10); g.dome(.16f, glassW, {0, .5f, .18f}, {1, 1, 1}); g.dome(.16f, glassW, {0, .5f, .18f}, {1, -1, 1}); break; }
+    case 667: { g.cy(.3f, .18f, frame, 0, .09f, 0, 0, 0, 0, 16); g.bx(.2f, .36f, .16f, frame, 0, .18f, .42f); const Mat amb = BASIC(0xff8a20); g.cy(.25f, .36f, amb, 0, .36f, 0, 0, 0, 0, 16); g.dome(.24f, amb, {0, .54f, 0}, {1, 1, 1}); break; }
+    case 668: { g.cy(.3f, .12f, frame, 0, .06f, 0, 0, 0, 0, 16); g.bx(.2f, .26f, .2f, frame, 0, .13f, .4f); g.bx(.06f, .55f, .06f, frame, -.33f, .4f, 0); g.bx(.06f, .55f, .06f, frame, .33f, .4f, 0);
+      const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, .7f, 0)) * glm::rotate(glm::mat4(1), -.25f, glm::vec3(1, 0, 0));
+      g.cy(.28f, .46f, frame, 0, 0, 0, 1.5707963f, 0, 0, 18); g.cy(.3f, .04f, steel, 0, 0, -.23f, 1.5707963f, 0, 0, 18); g.cy(.26f, .01f, BASIC(0xf4f8ff), 0, 0, -.25f, 1.5707963f, 0, 0, 18); g.bx(.4f, .04f, .04f, steel, 0, .3f, .05f); g.M = keep; break; }
+    case 669: { g.bx(.7f, .16f, .7f, frame, 0, .08f, 0); g.bx(.2f, .36f, .16f, frame, 0, .18f, .42f); g.dome(.22f, glassR, {0, .16f, .12f}, {1, 1, 1}); g.cy(.12f, .36f, PHM(0xd8d8d8), 0, .4f, -.12f, -1.2f, 0, 0, 16); break; }
+  }
+}
+bool elecModel(int m) { return m == 636 || m == 637 || m == 638 || m == 639 || m == 640 || m == 642 || m == 643 || m == 644 || m == 658 || (m >= 665 && m <= 669); }
 // devices with their own pictures (electricity, the boat's helm, the jet engine ...): a block of their pictures, a little inset
 void textured(B& g, int m) { Mat t0 = tileMat(m, 1, 1, 0), t1 = tileMat(m, 1, 1, 1);   // the sides and the top
   g.bx(.98f, .98f, .98f, t1, 0, .49f, 0); g.bx(.985f, .01f, .985f, t0, 0, .985f, 0); }
 }  // namespace
 
 // every block of the original's model kind (k 2) has its own model; rails are the trains' tracks (train.inc), a bed's / big chest's other half draws nothing
+// how big a model block is placed (the original's FIXED_SIZE, in 20 cm cells): the electricity's devices have their own sizes, the rest a metre
+int modelSize(int m, int* sy) {
+  int s = 5, h = 0;
+  switch (m) { case 636: case 643: case 662: case 668: case 672: s = 3; break; case 641: case 642: case 665: s = 2; break; case 638: s = 10; break; case 639: s = 5; h = 15; break;
+    default: if ((m >= 645 && m <= 657) || (m >= 659 && m <= 661) || m == 663 || m == 664 || m == 666 || m == 667 || m == 669 || m == 671) s = 1; }
+  if (sy) *sy = h ? h : s; return s;
+}
 bool hasModel(int m) { if (m <= 0 || m >= NMATS) return false; if (m == 89 || m == 90 || m == 712 || m == ids::CHESTBX) return false; return MATS[m].k == 2 && (MATS[m].has & 1); }
 
 void buildModel(CpuPart& out, const Block& b, float lidA) {
@@ -282,6 +326,7 @@ void buildModelAt(CpuPart& out, int m, const glm::mat4& M0, float e, float lidA)
   else if ((b.m >= 33 && b.m <= 37) || b.m == 49) engine(g, b.m); else if (b.m >= 99 && b.m <= 104) emotor(g, b.m);
   else if (b.m >= 46 && b.m <= 48) suspension(g, b.m); else if (b.m >= 51 && b.m <= 54) door(g, b.m, lidA);
   else if (b.m == ids::BED) bed(g); else if (b.m == 715) gunBench(g); else if (b.m == 718) hub(g); else if (b.m == 91) trainWheel(g); else if (b.m == ids::LIFT) lift(g);
+  else if (elecModel(b.m)) elec(g, b.m);
   else if (MATS[b.m].has & 2) textured(g, b.m);
   else g.bx(.8f, .8f, .8f, PHM(0x7c8288), 0, .4f, 0);   // an engine part ...: a plain grey block
 }

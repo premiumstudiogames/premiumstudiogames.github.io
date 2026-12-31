@@ -262,7 +262,7 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
   if (mode == Mode::Survival && inv.hn[inv.sel] <= 0) return false;
   const bool model = hasModel(m);
   if (!model && (MATS[m].k == 11 || MATS[m].k == 12 || MATS[m].k == 13 || !(MATS[m].has & 2))) return false;   // tools, guns, things that aren't blocks
-  const int s = model ? 5 : curSize(); const Block* hb = W.blockAt(a.x, a.y, a.z); Block H = hb ? *hb : Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, 3, 0, 0, false};
+  int msy = 5; const int ms = model ? modelSize(m, &msy) : 5; const int s = model ? ms : curSize(); const Block* hb = W.blockAt(a.x, a.y, a.z); Block H = hb ? *hb : Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, 3, 0, 0, false};
   const int n[3] = {a.nx, a.ny, a.nz}, ad[3] = {a.x + a.nx, a.y + a.ny, a.z + a.nz}, ho[3] = {H.x, H.y, H.z}; const double hp[3] = {a.p.x, a.p.y, a.p.z}; int o[3];
   for (int k = 0; k < 3; k++) {
     if (n[k]) o[k] = n[k] > 0 ? ((k == 1 && H.k == 1) ? ho[1] : ad[k]) : ad[k] - (s - 1);   // on grass / flowers: in their place
@@ -274,12 +274,12 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
   if (H.k == 1 && n[1] > 0) W.breakAt(a.x, a.y, a.z);   // the grass / flower gives way
   if (model) {   // the crafting table (2 m long) and the big chest (2 m wide) take the next metre too, the way you face (TBL_D)
     static const int TBL_D[4][2] = {{5, 0}, {0, -5}, {-5, 0}, {0, 5}};
-    const int r = ((int)std::lround(meYaw / 1.5707963267948966) % 4 + 4) % 4, sy = (m == ids::CHEST || m == ids::CHESTB) ? 4 : (m >= 51 && m <= 54) ? 10 : 5;   // doors are 2 m tall
+    const int r = ((int)std::lround(meYaw / 1.5707963267948966) % 4 + 4) % 4, sy = (m == ids::CHEST || m == ids::CHESTB) ? 4 : (m >= 51 && m <= 54) ? 10 : msy;   // doors are 2 m tall
     const bool two = m == ids::CRAFT || m == ids::CHESTB || m == ids::BED; /* the bed is 2 m long too */ const int ex = o[0] + TBL_D[r][0], ez = o[2] + TBL_D[r][1];
-    auto freeAt = [&](int x, int y, int z) { for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + 5; zz++) for (int xx = x; xx < x + 5; xx++) { const Block* b = W.blockAt(xx, yy, zz); if ((b && b->k != 1) || W.cGet(xx, yy, zz) > 0) return false; } return true; };
-    if (!freeAt(o[0], o[1], o[2]) || blocked(o[0], o[1], o[2], 5)) { say(m == ids::CHEST || m == ids::CHESTB ? "الصندوق يحتاج مكانًا بحجم متر" : "يحتاج مكانًا بحجم متر"); return false; }
+    auto freeAt = [&](int x, int y, int z) { for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const Block* b = W.blockAt(xx, yy, zz); if ((b && b->k != 1) || W.cGet(xx, yy, zz) > 0) return false; } return true; };
+    if (!freeAt(o[0], o[1], o[2]) || blocked(o[0], o[1], o[2], s)) { say(m == ids::CHEST || m == ids::CHESTB ? "الصندوق يحتاج مكانًا بحجم متر" : "يحتاج مكانًا بحجم متر"); return false; }
     if (two && (!freeAt(ex, o[1], ez) || blocked(ex, o[1], ez, 5))) { say(m == ids::CRAFT ? "طاولة الصناعة طولها مترين، ما فيه مكان كافٍ جنبها" : "الصندوق الكبير عرضه مترين، ما فيه مكان كافٍ جنبه"); return false; }
-    if (!W.place(o[0], o[1], o[2], 5, m, sy, r)) return false;
+    if (!W.place(o[0], o[1], o[2], s, m, sy, r)) return false;
     if (two) W.place(ex, o[1], ez, 5, m == ids::CRAFT ? ids::EXTB : m == ids::BED ? 712 : ids::CHESTBX, sy, r);
     inv.takeHand(mode); return true; }
   if (blocked(o[0], o[1], o[2], s)) return false;
