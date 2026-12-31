@@ -11,7 +11,7 @@
 namespace blocki {
 
 namespace {
-int g_part = 0; float g_ang = 0;   // 0 the whole model · 1 without its turning part · 2 only its turning part (turned by g_ang): wind turbines, water wheels, propellers
+int g_part = 0; float g_ang = 0, g_pose = 0, g_unit = 0;   /* g_pose: a model's pose (see buildModelAtPose); g_unit: the block's width in metres */   // 0 the whole model · 1 without its turning part · 2 only its turning part (turned by g_ang): wind turbines, water wheels, propellers
 bool drawFixed() { return g_part != 2; } bool drawRotor() { return g_part != 1; }
 struct Mat { int tile = 65535; float ru = 1, rv = 1; glm::vec3 col{1}; int glow = 0; };
 Mat tileMat(int m, float rx = 1, float ry = 1, int face = 1) { Mat t; const MatInfo& M = MATS[m]; t.tile = (M.has & 2) ? (face == 0 ? M.t0 : face == 2 ? M.t2 : M.t1) : M.ic; t.ru = rx; t.rv = ry; return t; }
@@ -133,7 +133,54 @@ void seat(B& g) {
   g.M = keep;
 }
 // a car's tyre on its rim, its axle along x through the block's middle: road (0), off-road small (1), off-road 37" (2)
+// the off-road tyres (the small one and the 37 inch), like a real all-terrain tyre on a beadlock wheel: deep staggered tread lugs
+// across the crown, shoulder blocks that wrap onto the sidewall, a bulged sidewall with a raised band; a bronze multi-spoke wheel
+// in a black beadlock ring with its bolts, a black centre cap and six lug nuts, and the brake disc and a red calliper behind the spokes
+static void offroadTire(B& g, bool big) {
+  const float R = big ? .47f : .45f, H = big ? .16f : .14f, cyY = .5f;            // outer radius, half the width (12.5 inch)
+  const float rr = big ? .215f : .2f;                                              // the wheel (17 inch)
+  const Mat rub = PHM(0x242528), rubS = PHM(0x2d2e32), rubL = PHM(0x393b40), bronze = PHM(0x8a5a32), bronzeD = PHM(0x6a4426), blackW = PHM(0x141517),
+            bolt = PHM(0x26282b), disc = PHM(0x5d6166), red = PHM(0xb5161b), dark = PHM(0x0d0d0e), capM = PHM(0x1a1b1d);
+  // the carcass: a slightly narrower core with rounded shoulders (stacked bands), so the tyre bulges at the sidewall
+  g.cy(R - .035f, H * 2 * .86f, rub, 0, cyY, 0, 0, 0, HP, 40);
+  g.cy(R - .055f, H * 2 * .97f, rubS, 0, cyY, 0, 0, 0, HP, 40);
+  g.cy(R - .09f, H * 2 * 1.02f, rubS, 0, cyY, 0, 0, 0, HP, 40);
+  // the tread: per pitch, two shoulder blocks (offset half a pitch, one each side) and two centre blocks set at an angle (the chevron);
+  // the blocks fill most of the pitch (narrow grooves between), so the tyre's outline stays round with the lugs standing out a little
+  const int N = big ? 34 : 30; const float pa = 6.2831853f / N, dep = big ? .024f : .02f;
+  auto lug = [&](float a, float x, float w, float len, float rz, float d, const Mat& m) {   // a block on the crown at angle a, x across, w wide, len along, turned by rz
+    const float r = R - .036f + d / 2; g.bx(w, d, len, m, x, cyY + std::cos(a) * r, std::sin(a) * r, a, rz, 0); };
+  for (int i = 0; i < N; i++) { const float a = i * pa;
+    for (int sd : {-1, 1}) { const float off = sd > 0 ? 0 : pa * .5f;
+      lug(a + off, sd * H * .7f, H * .58f, pa * R * .78f, sd * .1f, dep, rub);                   // the shoulder block
+      lug(a + off + pa * .5f, sd * H * .86f, H * .26f, pa * R * .32f, 0, dep * .6f, rubL);        // the step between them
+      lug(a + off + pa * .25f, sd * H * .2f, H * .44f, pa * R * .62f, sd * .5f, dep * .95f, rub); // the centre block, angled
+    }
+    // the shoulder blocks wrapping down the sidewall (the biters), alternating long and short
+    for (int sd : {-1, 1}) { const float aa = a + (sd > 0 ? 0 : pa * .5f), len = (i % 2) ? .045f : .07f, rr2 = R - .04f - len / 2;
+      g.bx(.016f, len, pa * R * .62f, rubL, sd * (H * .93f + .008f), cyY + std::cos(aa) * rr2, std::sin(aa) * rr2, aa, 0, 0); } }
+  // the sidewall: a raised band round it (where the lettering would be) and the bead's lip
+  for (int sd : {-1, 1}) { g.cy(R - .1f, .012f, rubL, sd * (H * 1.02f + .004f), cyY, 0, 0, 0, HP, 40); g.cy(R - .125f, .014f, rubS, sd * (H * 1.02f + .005f), cyY, 0, 0, 0, HP, 40);
+    g.cy(rr + .03f, .016f, rubS, sd * (H * 1.02f + .006f), cyY, 0, 0, 0, HP, 32); }
+  // the wheel, on both faces: the black beadlock ring and its bolts, the bronze rim, the dark inside with the brake disc and the red calliper, the spokes, the hub
+  for (int sd : {-1, 1}) { const float f = sd * (H * 1.02f);
+    g.cy(rr + .03f, .022f, blackW, f + sd * .006f, cyY, 0, 0, 0, HP, 40);                  // the beadlock ring
+    for (int k = 0; k < 28; k++) { const float a = k * 6.2831853f / 28, rb = rr + .016f; g.cy(.0075f, .012f, PHM(0x3a3d42), f + sd * .02f, cyY + std::cos(a) * rb, std::sin(a) * rb, 0, 0, HP, 6); }
+    g.cy(rr, .024f, bronze, f + sd * .009f, cyY, 0, 0, 0, HP, 36);                         // the rim's face
+    g.cy(rr * .88f, .026f, dark, f + sd * .01f, cyY, 0, 0, 0, HP, 32);                     // the inside, behind the spokes
+    g.cy(rr * .74f, .026f, disc, f + sd * .012f, cyY, 0, 0, 0, HP, 28); g.cy(rr * .4f, .028f, bolt, f + sd * .013f, cyY, 0, 0, 0, HP, 20);   // the brake disc
+    g.bx(.024f, .11f, .075f, red, f + sd * .026f, cyY - rr * .5f, -rr * .42f, .7f, 0, 0);   // the calliper
+    // the bronze spokes: ten, in five Y pairs, from the hub to the rim
+    for (int k = 0; k < 10; k++) { const float a = k * .6283185f + (k % 2 ? .12f : -.12f), ca = std::cos(a), sa = std::sin(a), rm = (rr * .3f + rr * .9f) / 2;
+      g.bx(.02f, rr * .64f, .038f, bronze, f + sd * .03f, cyY + ca * rm, sa * rm, a, 0, 0);
+      g.bx(.008f, rr * .5f, .012f, bronzeD, f + sd * .041f, cyY + ca * rm, sa * rm, a, 0, 0); }
+    g.cy(rr * .34f, .036f, bronze, f + sd * .03f, cyY, 0, 0, 0, HP, 24);                   // the hub
+    // the centre cap and six lug nuts
+    g.cy(rr * .2f, .026f, capM, f + sd * .04f, cyY, 0, 0, 0, HP, 20); g.cy(rr * .14f, .02f, bolt, f + sd * .05f, cyY, 0, 0, 0, HP, 18);
+    for (int k = 0; k < 6; k++) { const float a = k * 1.0471976f; g.cy(.011f, .026f, capM, f + sd * .038f, cyY + std::cos(a) * rr * .26f, std::sin(a) * rr * .26f, 0, 0, HP, 6); } }
+}
 void tire(B& g, int type) {
+  if (type > 0) { offroadTire(g, type == 2); return; }
   const float R = type == 2 ? .469f : .49f, H = type == 2 ? .156f : .25f, rr = type == 0 ? .32f : type == 1 ? .29f : .25f;
   const Mat rub = PHM(0x1b1c1e), rubS = PHM(0x2a2b2e), rim = PHM(type == 0 ? 0xc9ced3 : 0x3b3e43), rimD = PHM(0x6a6f75), nut = PHM(0xe2e5e8), cap = PHM(0x2a2c30);
   const float cyY = .5f;
@@ -191,16 +238,101 @@ void emotor(B& g, int m) {
   g.bx(.22f, .12f, .26f, col, 0, .74f, .05f); g.bx(.24f, .02f, .28f, dark, 0, .81f, .05f);
   for (float sx : {-.06f, 0.f, .06f}) g.cy(.022f, .12f, rub, sx, .72f, -.13f, HP);
 }
-// a suspension: the coil round the damper between two mounts (sport is short and red, off-road long and yellow)
+// the suspensions, as the player knows them from building games:
+//  46 straight suspension (1 x 1 x 2 cells): a short damper standing straight, its coil inside a slotted tube, eyes top and bottom;
+//  47 suspension spring (1 wide, 2 high, 3 long): a base with a hinge, a metal arm sloping from it, and the yellow-orange coil over a damper between them.
+//  (48, the old off-road one, draws as 47.)
+// a coil along y from y0 to y1 (in the current frame)
+static void coilY(B& g, const Mat& m, float r, float y0, float y1, int turns, float wire) {
+  const int per = 16; const float len = 6.2831853f * r / per * 1.18f, pitch = std::atan2((y1 - y0) / turns, 6.2831853f * r);
+  for (int i = 0; i < turns * per; i++) { const float t = (i + .5f) / (turns * per), a = t * turns * 6.2831853f, y = y0 + t * (y1 - y0);
+    g.bx(wire, wire, len, m, std::cos(a) * r, y, std::sin(a) * r, 0, -a, pitch); }
+}
+// a frame at p whose y points along d (d in the y-z plane)
+static glm::mat4 alongYZ(const glm::mat4& M, glm::vec3 p, glm::vec3 d) { return M * glm::translate(glm::mat4(1), p) * glm::rotate(glm::mat4(1), std::atan2(d.z, d.y), glm::vec3(1, 0, 0)); }
+// the parts' colours as in the reference renders: dark gunmetal plates and brackets, satin silver links and dampers, a yellow coil
+static Mat gunM() { return PHM(0x2e3238); } static Mat gunD() { return PHM(0x23262b); } static Mat silv() { return PHM(0xb9bfc5); } static Mat silvL() { return PHM(0xdfe3e7); }
+static Mat ylw() { return PHM(0xf2b632); } static Mat cyanL() { return BASIC(0x9ff3ff); }
+// a box with its edges rounded off a little (a box and three thinner ones, crossed), so plates read as cast parts
+static void rbx(B& g, float w, float h, float d, const Mat& m, float x, float y, float z, float r) {
+  g.bx(w - 2 * r, h, d - 2 * r, m, x, y, z); g.bx(w, h - 2 * r, d - 2 * r, m, x, y, z); g.bx(w - 2 * r, h - 2 * r, d, m, x, y, z); }
+// a flat plate in the y-z plane following a closed outline (convex pieces), thickness t across x: a fan of thin boxes would be heavy,
+// so the outline is built from quads between consecutive points and the centre
+static void plateYZ(B& g, const std::vector<glm::vec2>& pts, float t, const Mat& m, float x) {
+  glm::vec2 c(0); for (auto& p : pts) c += p; c /= (float)pts.size();
+  for (size_t i = 0; i < pts.size(); i++) { const glm::vec2 a = pts[i], b = pts[(i + 1) % pts.size()];
+    for (int sd : {-1, 1}) { const float xx = x + sd * t / 2; const glm::vec3 n(sd, 0, 0);
+      const glm::vec3 P0(xx, c.x, c.y), P1(xx, a.x, a.y), P2(xx, b.x, b.y);
+      if (sd > 0) g.quad(P0, P1, P2, P2, n, m, 1, 1); else g.quad(P0, P2, P1, P1, n, m, 1, 1); }
+    // the rim between the faces
+    const glm::vec2 d = glm::normalize(b - a); const glm::vec3 n(0, -d.y, d.x);
+    g.quad({x - t / 2, a.x, a.y}, {x + t / 2, a.x, a.y}, {x + t / 2, b.x, b.y}, {x - t / 2, b.x, b.y}, n, m, 1, 1); }
+}
 void suspension(B& g, int m) {
-  const uint32_t cc = m == 46 ? 0xc0262b : m == 48 ? 0xe8b21e : 0x2f62b8; const float h = m == 48 ? .9f : m == 46 ? .6f : .75f;
-  const Mat coil = PHM(cc), damp = PHM(0x2a2c30), chrome = PHM(0xd6dbe0), mount = PHM(0x3b3e43);
-  g.bx(.36f, .06f, .36f, mount, 0, .03f, 0); g.bx(.36f, .06f, .36f, mount, 0, h - .03f, 0);
-  g.cy(.07f, h * .55f, damp, 0, .06f + h * .28f, 0); g.cy(.04f, h * .5f, chrome, 0, h * .7f, 0);
-  const int turns = m == 48 ? 9 : 7; const float r = .14f;
-  for (int i = 0; i < turns * 10; i++) { const float t = i / (float)(turns * 10), a = t * turns * 6.2831853f, y = .08f + t * (h - .16f);
-    g.bx(.035f, .035f, .095f, coil, std::cos(a) * r, y, std::sin(a) * r, 0, -a, .12f); }
-  for (int s : {-1, 1}) g.cy(.03f, .1f, mount, 0, s > 0 ? h - .08f : .08f, 0, HP, 0, 0, 10);
+  if (m == 46) {   // ---- straight suspension, 1 x 1 x 2 cells: two L brackets (the top plate with a side going down, the base with a side going up), the coil-over between them
+    const float c = g_pose / (g_unit > 0 ? g_unit : .2f);   // pressed by the body: the top comes down (model units: a cell)
+    rbx(g, 1, .16f, 1, gunM(), 0, .08f, 0, .03f); rbx(g, .16f, .86f, .7f, gunM(), .42f, .59f, 0, .03f);
+    for (float y : {.35f, .8f}) g.bx(.03f, .06f, .06f, cyanL(), .51f, y, .22f);
+    const float top = 1.92f - std::clamp(c, -.15f, .3f);
+    rbx(g, 1, .16f, 1, gunM(), 0, top, 0, .03f); rbx(g, .16f, .86f, .7f, gunM(), -.42f, top - .51f, 0, .03f);
+    g.cy(.26f, .08f, gunD(), 0, .2f, 0, 0, 0, 0, 24); g.cy(.2f, .4f, silv(), 0, .42f, 0, 0, 0, 0, 22);
+    g.cy(.27f, .05f, silvL(), 0, .64f, 0, 0, 0, 0, 24);
+    g.cy(.08f, top - .9f, silvL(), 0, (top + .64f) / 2, 0, 0, 0, 0, 12);
+    coilY(g, ylw(), .25f, .67f, top - .34f, 5, .1f);
+    g.cy(.27f, .05f, silvL(), 0, top - .3f, 0, 0, 0, 0, 24); g.cy(.23f, .2f, silv(), 0, top - .18f, 0, 0, 0, 0, 22);
+    return; }
+  // ---- suspension spring, 50 x 25 x 75 cm in the reference (2 long, 1 wide, 3 high cells): built in its centimetres, the unit is 50 cm (the block's width, 2 cells)
+  // z: 0 at the chassis plate's outer face .. 50 at the wheel plate's outer face; y: 0 at the wheel plate's foot; x: the centre
+  const float K = 1.f / 50.f; auto P = [&](float zc, float yc) { return glm::vec3(0, yc * K, zc * K - .5f); };
+  const glm::vec3 P1 = P(20.8f, 57.0f), P0 = P(9.6f, 30.4f), P3rest = P(41.5f, 12.0f);
+  // the pose: the wheel's end goes up by pose metres (the body comes down): the arm turns round P0
+  const float armL = glm::length(P3rest - P0), a0 = std::atan2(P3rest.y - P0.y, P3rest.z - P0.z);
+  const float lift = std::clamp(g_pose / (g_unit > 0 ? g_unit : .4f), -.12f, .3f), a1 = std::asin(std::clamp(std::sin(a0) + lift / armL, -.95f, .95f));
+  const glm::vec3 P3 = P0 + glm::vec3(0, std::sin(a1), std::cos(a1)) * armL, dW = P3 - P3rest;
+  // the chassis plate: 25 x 25 x 4, a cell up; the bracket: a C from the plate's top round to the damper's top pin, down to the arm's pin
+  rbx(g, 25 * K, 25 * K, 4 * K, gunM(), 0, 37.5f * K, 2 * K - .5f, .6f * K);
+  for (int sd : {-1, 1}) { auto Q = [&](float yc, float zc) { return glm::vec2(yc * K, zc * K - .5f); };
+    plateYZ(g, {Q(49.6f, 4), Q(57.4f, 7.1f), Q(60.4f, 20.8f), Q(57.f, 24.2f), Q(53.6f, 22.f), Q(50.4f, 12.f)}, 1.9f * K, gunM(), sd * 6.6f * K);   // the top of the C
+    plateYZ(g, {Q(49.6f, 4), Q(50.4f, 12.f), Q(45.8f, 10.9f), Q(33.f, 14.8f), Q(26.4f, 11.f), Q(26.f, 4)}, 1.9f * K, gunM(), sd * 6.6f * K); }   // its leg down to the arm's pin
+  g.bx(11 * K, 3 * K, 6 * K, gunD(), 0, 47 * K, 7 * K - .5f);   // a web across the bracket's back
+  for (int sd : {-1, 1}) { g.cy(3.4f * K, 2.2f * K, gunM(), sd * 6.6f * K, P1.y, P1.z, 0, 0, HP, 18); g.cy(3.7f * K, 2.2f * K, gunM(), sd * 6.6f * K, P0.y, P0.z, 0, 0, HP, 18); }
+  g.cy(1.6f * K, 16 * K, silvL(), 0, P1.y, P1.z, 0, 0, HP, 12);   // the top pin
+  g.cy(1.8f * K, 22 * K, silvL(), 0, P0.y, P0.z, 0, 0, HP, 12);   // the arm's pin
+  // the wheel plate: 25 x 25 x 4, at the far end, a cell lower, moving with the wheel; its boss round the lower pin
+  rbx(g, 25 * K, 25 * K, 4 * K, gunM(), 0, 12.5f * K + dW.y, 48 * K - .5f + dW.z, .6f * K);
+  g.bx(10 * K, 6.8f * K, 4.6f * K, gunM(), 0, P3.y, P3.z + 2.4f * K); g.cy(3.6f * K, 10 * K, gunM(), 0, P3.y, P3.z, 0, 0, HP, 18);
+  g.cy(1.8f * K, 22 * K, silvL(), 0, P3.y, P3.z, 0, 0, HP, 12);
+  // the arms: two bars, 4.6 high, 2 thick, from P0 to P3, with eyes
+  { const glm::vec3 d = P3 - P0; const float L = glm::length(d); const glm::mat4 keep = g.M; g.M = alongYZ(keep, P0, d / L);
+    for (int sd : {-1, 1}) { g.bx(2 * K, L, 4.6f * K, silv(), sd * 9.6f * K, L / 2, 0); g.cy(3.4f * K, 2 * K, silv(), sd * 9.6f * K, 0, 0, 0, 0, HP, 16); g.cy(3.4f * K, 2 * K, silv(), sd * 9.6f * K, L, 0, 0, 0, HP, 16); }
+    g.M = keep; }
+  // the coil-over from P1 to P3: the body (11 wide, 11 long), the shaft, the spring (11.8 outer, wire 1.8, 5 turns), its lower seat
+  { const glm::vec3 d = P3 - P1; const float L = glm::length(d); const glm::mat4 keep = g.M; g.M = alongYZ(keep, P1, d / L);
+    g.cy(3.2f * K, 4.4f * K, silvL(), 0, 0, 0, 0, 0, HP, 14);                       // the top eye on the pin
+    g.cy(3.1f * K, 6 * K, silvL(), 0, 4 * K, 0, 0, 0, 0, 14);                        // the neck
+    g.cy(5.6f * K, 11 * K, silvL(), 0, 12 * K, 0, 0, 0, 0, 22);                      // the body
+    g.cy(4.2f * K, L - 17.5f * K, silv(), 0, 17.5f * K + (L - 17.5f * K) / 2 - 2 * K, 0, 0, 0, 0, 18);   // the shaft down to the plate
+    const float s0 = 17.5f * K, s1 = L - 10.5f * K;
+    coilY(g, ylw(), 5.0f * K, s0, s1, 5, 1.8f * K);
+    g.cy(6.2f * K, 1.4f * K, silvL(), 0, s1 + 1.2f * K, 0, 0, 0, 0, 22);           // the lower seat
+    g.cy(3.6f * K, 4 * K, gunM(), 0, L, 0, 0, 0, HP, 14);                            // the lower eye
+    g.M = keep; }
+}
+// the steering hinge, 25 x 25 x 25 cm (a cell): a base plate (25 x 25 x 4), a knuckle with two ears round a vertical axis 9.5 from the base,
+// and the turning part (the barrel between the ears, a shaft, and the wheel's plate, 10.5 x 10.5 x 3.5); pose: the steering angle
+void steeringHinge(B& g) {
+  const float K = 1.f / 25.f; auto Z = [&](float zc) { return zc * K - .5f; }; const float yc = 12.5f * K;
+  rbx(g, 25 * K, 25 * K, 4 * K, gunD(), 0, yc, Z(2), .7f * K);
+  g.bx(10.5f * K, 15.5f * K, 4.5f * K, gunM(), 0, yc, Z(6.2f));                         // the knuckle's back
+  for (int sd : {-1, 1}) { g.cy(5.5f * K, 5 * K, gunM(), 0, yc + sd * 5.25f * K, Z(9.5f), 0, 0, 0, 24);   // the ears, round the axis
+    g.bx(6.5f * K, 5 * K, 5.5f * K, gunM(), 0, yc + sd * 5.25f * K, Z(6.9f));
+    g.cy(2.6f * K, 1.2f * K, silv(), 0, yc + sd * 8.2f * K, Z(9.5f), 0, 0, 0, 16);         // the pin's ends
+    for (int sx : {-1, 1}) g.bx(.3f * K, 1.2f * K, 1.2f * K, cyanL(), sx * 5.6f * K, yc + sd * 5.25f * K, Z(9.f)); }   // the little lights on the ears' sides
+  const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, yc, Z(9.5f))) * glm::rotate(glm::mat4(1), g_pose, glm::vec3(0, 1, 0));
+  g.cy(4.4f * K, 5.4f * K, silv(), 0, 0, 0, 0, 0, 0, 22);                                // the barrel between the ears
+  g.cy(2.5f * K, 11 * K, silvL(), 0, 0, 7 * K, HP, 0, 0, 16);                            // the shaft out to the wheel's plate
+  rbx(g, 10.5f * K, 10.5f * K, 3.5f * K, gunD(), 0, 0, 13.75f * K, .6f * K);              // the wheel's plate
+  g.M = keep;
 }
 // a door, shut (an open one is drawn swung by life.cpp): its frame, the leaf in the door's own look, the handle
 void door(B& g, int m, float openA) {
@@ -303,13 +435,14 @@ void textured(B& g, int m) { Mat t0 = tileMat(m, 1, 1, 0), t1 = tileMat(m, 1, 1,
   g.bx(.98f, .98f, .98f, t1, 0, .49f, 0); g.bx(.985f, .01f, .985f, t0, 0, .985f, 0); }
 }  // namespace
 
+void buildModelAtPose(CpuPart& out, int m, const glm::mat4& M, float e, float pose) { g_pose = pose; buildModelAt(out, m, M, e, 0); g_pose = 0; }
 bool hasRotor(int m) { return m == 14 || m == 31 || m == 32 || m == 639 || m == 640; }
 void buildModelPart(CpuPart& out, const Block& b, int part, float ang) { g_part = part; g_ang = ang; buildModel(out, b, 0); g_part = 0; g_ang = 0; }
 // every block of the original's model kind (k 2) has its own model; rails are the trains' tracks (train.inc), a bed's / big chest's other half draws nothing
 // how big a model block is placed (the original's FIXED_SIZE, in 20 cm cells): the electricity's devices have their own sizes, the rest a metre
 int modelSize(int m, int* sy) {
   int s = 5, h = 0;
-  switch (m) { case 636: case 643: case 662: case 668: case 672: s = 3; break; case 641: case 642: case 665: s = 2; break; case 638: s = 10; break; case 639: s = 5; h = 15; break; case 658: s = 5; h = 1; break;
+  switch (m) { case 636: case 643: case 662: case 668: case 672: s = 3; break; case 641: case 642: case 665: s = 2; break; case 638: s = 10; break; case 639: s = 5; h = 15; break; case 658: s = 5; h = 1; break; case 46: s = 1; h = 2; break; case 47: s = 2; h = 3; break; case 48: s = 1; h = 1; break;
     default: if ((m >= 645 && m <= 657) || (m >= 659 && m <= 661) || m == 663 || m == 664 || m == 666 || m == 667 || m == 669 || m == 671) s = 1; }
   if (sy) *sy = h ? h : s; return s;
 }
@@ -322,13 +455,13 @@ void buildModel(CpuPart& out, const Block& b, float lidA) {
   buildModelAt(out, b.m, M, e, lidA);
 }
 void buildModelAt(CpuPart& out, int m, const glm::mat4& M0, float e, float lidA) {
-  const glm::mat4 M = glm::scale(M0, glm::vec3(e)); B g{out, M}; Block b{}; b.m = m;
+  g_unit = e; const glm::mat4 M = glm::scale(M0, glm::vec3(e)); B g{out, M}; Block b{}; b.m = m;
   if (b.m == ids::CRAFT) table(g); else if (b.m == ids::FURN) furnace(g); else if (b.m == ids::OVEN) oven(g);
   else if (b.m == ids::CHEST || b.m == ids::CHESTB) chest(g, b.m == ids::CHESTB, lidA);
   else if (b.m == 12) seat(g); else if (b.m == 13) tire(g, 0); else if (b.m == 136) tire(g, 1); else if (b.m == 137) tire(g, 2);
   else if (b.m == 14 || b.m == 31 || b.m == 32) propeller(g, b.m == 14 ? 0 : b.m == 31 ? 1 : 2);
   else if ((b.m >= 33 && b.m <= 37) || b.m == 49) engine(g, b.m); else if (b.m >= 99 && b.m <= 104) emotor(g, b.m);
-  else if (b.m >= 46 && b.m <= 48) suspension(g, b.m); else if (b.m >= 51 && b.m <= 54) door(g, b.m, lidA);
+  else if (b.m == 46 || b.m == 47) suspension(g, b.m); else if (b.m == 48) steeringHinge(g); else if (b.m >= 51 && b.m <= 54) door(g, b.m, lidA);
   else if (b.m == ids::BED) bed(g); else if (b.m == 715) gunBench(g); else if (b.m == 718) hub(g); else if (b.m == 91) trainWheel(g); else if (b.m == ids::LIFT) lift(g);
   else if (elecModel(b.m)) elec(g, b.m);
   else if (MATS[b.m].has & 2) textured(g, b.m);

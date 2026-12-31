@@ -887,6 +887,20 @@ int main(int argc, char** argv) {
             gameW->place(bx - 10, y1, bz - 10, 5, 13, 5, 0); gameW->place(bx + 10, y1, bz - 10, 5, 13, 5, 0); gameW->place(bx - 10, y1, bz + 10, 5, 13, 5, 0); gameW->place(bx + 10, y1, bz + 10, 5, 13, 5, 0);
             const bool ps = gameW->place(bx, y1 + 3, bz + 5, 5, 12, 5, 0), pe = gameW->place(bx, y1 + 3, bz - 10, 5, 36, 5, 0), pw = gameW->place(bx - 10, y1, bz - 10, 5, 13, 5, 0); logf("veh place seat %d eng %d wheel %d", ps, pe, pw);
             g_life->aimCell = glm::ivec3(bx, by, bz); g_life->aimOk = true; const LifeIO lio = lifeIO(); g_life->rightDown(lio, true, 6); logf("veh: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size()); }
+          else if (!std::strcmp(w2, "veh2")) {   // tests: a buggy built like in the building games: a frame, the front wheels each on a suspension spring and a steering hinge, the back ones on the frame
+            int bx = (int)std::floor((P.x - std::sin(P.yaw) * 6) / C), bz = (int)std::floor((P.z - std::cos(P.yaw) * 6) / C); bx = (int)std::floor(bx / (double)CS) * CS + 25; bz = (int)std::floor(bz / (double)CS) * CS + 25; const int by = gameW->topSolid(bx, bz);
+            gameW->place(bx, by, bz, 5, LIFT, 5, 0); const int y1 = by + 5;
+            for (int x = -5; x < 10; x += 5) for (int z = -10; z < 15; z += 5) gameW->place(bx + x, y1, bz + z, 5, 5, 5, 0);
+            int ok = 0; for (int sd : {-1, 1}) { const int fx = sd > 0 ? bx + 10 : bx - 5;   // the frame's side
+              ok += gameW->place(sd > 0 ? fx : fx - 2, y1 + 2, bz - 9, 2, 47, 3, sd > 0 ? 1 : 3);       // the suspension spring, its wheel end outwards
+              ok += gameW->place(sd > 0 ? fx + 2 : fx - 3, y1 + 2, bz - 8, 1, 48, 1, sd > 0 ? 1 : 3);   // the steering hinge on its plate
+              ok += gameW->place(sd > 0 ? fx + 3 : fx - 8, y1, bz - 10, 5, 137, 5, 0);                  // the wheel on the hinge
+              ok += gameW->place(sd > 0 ? fx : fx - 5, y1, bz + 10, 5, 137, 5, 0); }                     // a back wheel on the frame
+            ok += gameW->place(bx, y1 + 5, bz + 5, 5, 12, 5, 0); ok += gameW->place(bx, y1 + 5, bz - 5, 5, 36, 5, 0); logf("veh2 placed %d of 10", ok);
+            g_life->aimCell = glm::ivec3(bx, by, bz); g_life->aimOk = true; const LifeIO lio = lifeIO(); g_life->rightDown(lio, true, 6); logf("veh2: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size());
+            if (!g_life->cars.empty()) { const auto& c = g_life->cars.back(); logf("veh2 car at %.2f %.2f %.2f yaw %.2f parts %d", c.p.x, c.p.y, c.p.z, c.yaw, (int)c.parts.size()); } }
+          else if (!std::strcmp(w2, "carsteer")) { if (!g_life->cars.empty()) g_life->cars.back().steer = v; }
+          else if (!std::strcmp(w2, "carso")) { if (!g_life->cars.empty()) { g_life->cars.back().so = v; g_life->cars.back().sv = 0; } }
           else if (!std::strcmp(w2, "cam")) g_life->camView = (int)v;
           else if (!std::strcmp(w2, "story")) g_life->stPending = (int)v;
           else if (!std::strcmp(w2, "turn")) { g_life->infTurn(); }
