@@ -129,7 +129,7 @@ std::vector<std::pair<int, int>> dropsOf(const Block& b, std::mt19937& rng) {
   else if (m == ids::ORE) out.push_back({ids::IRONORE, 1});
   else if (m == ids::DIAORE) out.push_back({ids::DIAM, 1});
   else if (m == ids::COALORE) out.push_back({ids::COAL, 1});
-  else if (m == ids::BEDROCK_M || m == BEDROCK) {}
+  else if (m == ids::BEDROCK_M || m == BEDROCK || m == ids::LIFT) {}   // the lift: its remote turns back into it
   else if (m == ids::GOLDORE || m == ids::DGOLDORE) out.push_back({ids::GOLDRAW, 1});
   else if (m == ids::CROP0 || m == ids::CROP1) out.push_back({ids::SEEDS, 1});
   else if (m == ids::CROP2) { out.push_back({ids::WHEAT, 1}); out.push_back({ids::SEEDS, 1 + (R(rng) < 0.5 ? 1 : 0)}); }
@@ -159,6 +159,19 @@ void addBox(CpuPart& out, glm::vec3 mn, glm::vec3 mx, int m, const glm::mat3* ro
   const glm::vec3 N[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
   for (int f = 0; f < 6; f++) { glm::vec3 q[4]; for (int k = 0; k < 4; k++) q[k] = rot ? c + *rot * (P[F[f][k]] - c) : P[F[f][k]];
     quad(out, q, rot ? *rot * N[f] : N[f], f == 2 ? top : f == 3 ? bot : side, lightK); }
+}
+
+// a wedge (the original's shape 1: a ramp falling towards +z, turned by r quarter turns), cell at mn, size metres
+void addWedge(CpuPart& out, glm::vec3 mn, float size, int m, int r, const glm::mat3* rot, glm::vec3 c, float lightK) {
+  int top, side, bot; tilesOf(m, top, side, bot);
+  auto T = [&](float x, float y, float z) { float X = x - .5f, Z = z - .5f; for (int i = 0; i < (r & 3); i++) { const float t = X; X = Z; Z = -t; } const glm::vec3 p = mn + glm::vec3(X + .5f, y, Z + .5f) * size; return rot ? c + *rot * (p - c) : p; };
+  const glm::vec3 cen = T(.5f, .33f, .33f);
+  auto face = [&](std::initializer_list<glm::vec3> pts, int tile) { glm::vec3 q[4]; int k = 0; for (auto& p : pts) q[k++] = T(p.x, p.y, p.z); if (k == 3) q[3] = q[2];
+    glm::vec3 n = glm::cross(q[1] - q[0], q[2] - q[0]); const float l = glm::length(n); if (l < 1e-9f) return; n /= l;
+    if (glm::dot(n, q[0] - cen) < 0) { if (k == 3) { std::swap(q[1], q[2]); q[3] = q[2]; } else std::swap(q[1], q[3]); n = -n; }
+    quad(out, q, n, tile, lightK); };
+  face({{0, 0, 0}, {1, 0, 0}, {1, 0, 1}, {0, 0, 1}}, bot); face({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}, side); face({{0, 1, 0}, {1, 1, 0}, {1, 0, 1}, {0, 0, 1}}, top);
+  face({{0, 0, 0}, {0, 0, 1}, {0, 1, 0}}, side); face({{1, 0, 0}, {1, 0, 1}, {1, 1, 0}}, side);
 }
 
 // ---------------------------------------------------------------- breaking
