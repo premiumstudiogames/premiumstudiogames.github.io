@@ -134,7 +134,14 @@ int main(int argc, char** argv) {
         if (f == 244 && ed.game) ed.game->evalScript("dialogue.stop(); sequence.play('LS_Intro', { from: 1.5 })");
         if (f == 262) ed.shotFile = dirshot + "/seq-game.bmp";
         if (f == 266) ed.stopPlay();
-        if (f == 272) break; }
+        if (f == 270) { ed.widgetOpen = ed.newDirectorAsset("widget", "WBP_Menu"); ed.wWidget = true; ed.widgetSel = {2, 0}; }
+        if (f == 276) { ed.widgetMove_ = {{2, 2}, {0}}; ed.widgetTry = true; }   // the Quit button dragged after the title; Try it on
+        if (f == 286) ed.shotFile = dirshot + "/widget.bmp";
+        if (f == 290) { ed.wWidget = false; ed.play(); }
+        if (f == 320 && ed.game) ed.game->evalScript("ui.widget('WBP_Menu', { show: 'fade' }); ui.get('Title').set({ text: 'BUILT IN THE DESIGNER' })");
+        if (f == 350) ed.shotFile = dirshot + "/widget-game.bmp";
+        if (f == 354) ed.stopPlay();
+        if (f == 360) break; }
       if (!uishot.empty()) {   // the Premium Cloud windows, each Publish step, then the Team window
         static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
         if (f == 3) ed.queue("newProject:FirstPerson:CloudShot");

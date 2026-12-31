@@ -336,10 +336,19 @@ void Play::draw(pge::Frame& f) {
     const float want = station == 'x' ? 1.f : 0.f; const bool lidMoving = std::fabs(lidA_ - want) > 0.004f;
     if (lidMoving) lidA_ += (want - lidA_) * std::min(1.f, (float)dtLast_ * 8); else lidA_ = want;
     if (W.modelsVersion() != modelsV_ || lidMoving || lidKey_ != chestOpen || modelsGpu_.at != g_anchor) { modelsV_ = W.modelsVersion(); if (!chestOpen.empty()) lidKey_ = chestOpen; else if (!lidMoving) lidKey_.clear();
-      CpuPart cp; for (const Chunk* c : W.loaded()) for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (!b.m || !hasModel(b.m)) continue; if (b.x < c->x0 || b.x >= c->x0 + CS || b.z < c->z0 || b.z >= c->z0 + CS) continue;
-          const std::string key = std::to_string(b.x) + "," + std::to_string(b.y) + "," + std::to_string(b.z); buildModel(cp, b, key == lidKey_ ? lidA_ : 0.f); }
+      spinners_.clear(); CpuPart cp; for (const Chunk* c : W.loaded()) for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (!b.m || !hasModel(b.m)) continue; if (b.x < c->x0 || b.x >= c->x0 + CS || b.z < c->z0 || b.z >= c->z0 + CS) continue;
+          const std::string key = std::to_string(b.x) + "," + std::to_string(b.y) + "," + std::to_string(b.z);
+          bool turns = hasRotor(b.m);
+          if (turns && b.m == 640) { turns = false; const int sy = b.sy ? b.sy : b.s;   /* a water wheel turns only in water */
+            for (int x = b.x - 1; x <= b.x + b.s && !turns; x++) for (int z = b.z - 1; z <= b.z + b.s && !turns; z++) for (int y = b.y - 1; y <= b.y + sy / 2 && !turns; y++) turns = W.waterAt(x, y, z); }
+          if (turns) { buildModelPart(cp, b, 1, 0); spinners_.push_back(b); } else buildModel(cp, b, key == lidKey_ ? lidA_ : 0.f); }
       modelsGpu_.free(); if (!cp.v.empty()) uploadPart(modelsGpu_, cp, false, g_anchor); else modelsGpu_.at = g_anchor; }
-    drawPart(f, modelsGpu_, true); }
+    drawPart(f, modelsGpu_, true);
+    // the parts that turn: wind turbines and water wheels slowly, propellers fast (near ones, each frame)
+    { CpuPart sp; const float t = (float)(SDL_GetTicks() / 1000.0); const glm::dvec3 me3(me.x, me.y, me.z);
+      for (const Block& b : spinners_) { const glm::dvec3 c((b.x + b.s * .5) * C, b.y * C, (b.z + b.s * .5) * C); if (glm::length(c - me3) > 90) continue;
+        const float speed = b.m == 639 ? 1.4f : b.m == 640 ? .9f : 9.f; buildModelPart(sp, b, 2, std::fmod(t * speed + (b.x * 7 + b.z * 3) * .1f, 6.2831853f)); }
+      spinGpu_.free(); if (!sp.v.empty()) { uploadPart(spinGpu_, sp, true, g_anchor); drawPart(f, spinGpu_, true); } } }
   for (auto& d : dmg_) { if (d.dirty || (d.gpu.vao && d.gpu.at != g_anchor)) dmgMesh(d); drawPart(f, d.gpu, true); }
   CpuPart cp; const float t = SDL_GetTicks() / 1000.f;
   for (auto& p : debris_) { const float k = std::max(0.01f, std::min(1.f, (p.life - p.t) / 0.6f)); const glm::vec3 h = p.size * 0.5f * k;

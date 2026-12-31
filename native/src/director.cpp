@@ -3,6 +3,7 @@
 #include "game.h"
 #include "log.h"
 #include "arabic.h"
+#include "ui.h"
 #include <imgui.h>
 #include <algorithm>
 #include <cmath>
@@ -295,6 +296,7 @@ static std::mt19937& rng() { static std::mt19937 r(12345); return r; }
 static float frand() { return std::uniform_real_distribution<float>(0.f, 1.f)(rng()); }
 
 void Game::directorStart() {
+  wbinds_.clear();
   seqRuns_.clear(); seqCam_.clear(); seqSub_.clear(); seqFade_ = 0; seqFov_ = 0; seqLetterbox_ = seqLock_ = false; btRuns_.clear(); agRuns_.clear(); dlg_.reset(); dlgVars_ = json::object(); follows_.clear(); quests_.clear(); questToast_.clear();
   for (auto& [name, j] : project_.sequences) if (j.value("autoPlay", false)) seqPlay(name, json::object());
   for (auto& [name, j] : project_.quests) if (j.value("autoStart", false)) questStart(name);
@@ -333,7 +335,24 @@ void Game::seqApply(SeqRun& r, double from, double to) {
       else if (tr.type == "Sound" && !k.str.empty()) { if (Audio* au = audio()) { std::string why; if (au->play(k.str, json{{"volume", k.volume}}, &why) < 0 && !why.empty()) logMsg("warning: sequence " + r.name + ": " + why, LogKind::Warn); } } }
   }
 }
+// bindings (a Widget Blueprint's "bind": {text: "Coins: {coins}", value: "health * 100", visible: "hasKey"}): each frame, from the story's values
+void Game::widgetBinds() {
+  if (!ui_ || wbinds_.empty()) return;
+  auto num = [&](const std::string& e) { std::string err; float v = evalExpr(e, [&](const std::string& q) { return dlgValue(q); }, &err); return err.empty() ? v : 0.f; };
+  auto fmt = [](float v) { char b[32]; if (std::fabs(v - std::round(v)) < 1e-4f) std::snprintf(b, sizeof b, "%lld", (long long)std::llround(v)); else std::snprintf(b, sizeof b, "%.2f", v); return std::string(b); };
+  for (size_t i = 0; i < wbinds_.size();) { WBind& b = wbinds_[i]; if (!ui_->exists(b.id)) { wbinds_.erase(wbinds_.begin() + i); continue; }
+    json v;
+    if (b.prop == "text" || b.prop == "label" || b.prop == "title" || b.prop == "placeholder") {   // text: {expression} parts filled in
+      std::string out; size_t a = 0; while (a < b.expr.size()) { size_t o = b.expr.find('{', a); if (o == std::string::npos) { out += b.expr.substr(a); break; }
+        size_t c = b.expr.find('}', o); if (c == std::string::npos) { out += b.expr.substr(a); break; } out += b.expr.substr(a, o - a); out += fmt(num(b.expr.substr(o + 1, c - o - 1))); a = c + 1; }
+      v = out; }
+    else if (b.prop == "visible" || b.prop == "disabled") v = num(b.expr) != 0;
+    else v = num(b.expr);
+    if (v != b.last) { b.last = v; ui_->set(b.id, json{{b.prop, v}}); }
+    i++; }
+}
 void Game::directorFrame(float dt) {
+  widgetBinds();
   // sequences: on, the camera cuts, the screen
   bool skip = pressed("Space") || pressed("Enter") || pressed("PadA");
   seqCam_.clear(); seqSub_.clear(); seqFade_ = 0; seqFov_ = 0; seqLetterbox_ = seqLock_ = false;
@@ -723,6 +742,15 @@ std::string Game::director(const std::string& op, const std::string& a, const st
     if (op == "splineNearest") { json p = json::parse(b, nullptr, false); if (!p.is_array() || p.size() != 3) return "0"; return std::to_string(P.nearest({p[0].get<float>(), p[1].get<float>(), p[2].get<float>()}) / std::max(1e-6f, P.len)); }
     float t = (float)std::atof(b.c_str()); glm::vec3 tan; glm::vec3 q = P.at(t * P.len, &tan); return json{{"p", {q.x, q.y, q.z}}, {"t", {tan.x, tan.y, tan.z}}}.dump(); }
   if (op == "follow") { if (j.is_object()) { auto& fr = follows_[resolveId(*this, a)]; if (j.contains("on")) fr.on = j.value("on", true); if (j.contains("at")) { Obj* o2 = get(resolveId(*this, a)); if (o2) { Obj* sp = get(resolveId(*this, o2->a.follow.spline)); if (sp) fr.d = j.value("at", 0.f) * splineOf(*sp).len; } } } return "1"; }
+  if (op == "storyGet") {   // everything the story knows (values, quests and their objectives): for saving
+    json qs = json::array(); for (auto& r : quests_) { json d = json::array(); for (bool x : r.done) d.push_back(x); qs.push_back({{"name", r.name}, {"done", d}, {"complete", r.complete}}); }
+    return json{{"values", dlgVars_}, {"quests", qs}}.dump(); }
+  if (op == "storySet") { if (!j.is_object()) return "0"; if (j.contains("values") && j["values"].is_object()) dlgVars_ = j["values"]; quests_.clear();
+    if (j.contains("quests") && j["quests"].is_array()) for (auto& q : j["quests"]) { std::string n = q.value("name", std::string()); auto it = project_.quests.find(n); if (it == project_.quests.end()) continue;
+      QuestRun r; r.name = n; r.q = std::make_shared<Quest>(Quest::fromJson(it->second)); r.done.assign(r.q->objectives.size(), false); r.complete = q.value("complete", false); r.doneAt = r.complete ? -100 : -1;
+      if (q.contains("done") && q["done"].is_array()) for (size_t i = 0; i < r.done.size() && i < q["done"].size(); i++) r.done[i] = q["done"][i].is_boolean() && q["done"][i].get<bool>();
+      quests_.push_back(r); }
+    return "1"; }
   if (op == "questStart") return questStart(a) ? "1" : "0";
   if (op == "questState") return questState();
   if (op == "questDone") { for (auto& r : quests_) if (r.name == a) { if (b.empty()) { for (size_t i = 0; i < r.done.size(); i++) questMark(r, (int)i); } else for (size_t i = 0; i < r.q->objectives.size(); i++) if (r.q->objectives[i].id == b) questMark(r, (int)i); return "1"; } return "0"; }
@@ -735,6 +763,11 @@ std::string Game::director(const std::string& op, const std::string& a, const st
   if (op == "dlgGet") return a.empty() ? dlgVars_.dump() : dlgVars_.contains(a) ? dlgVars_[a].dump() : "null";
   if (op == "dlgInput") { dialogueInput(a); return "1"; }
   if (op == "table") { auto it = project_.tables.find(a); if (it == project_.tables.end()) return "null"; return it->second.dump(); }
+  if (op == "widget") { auto it = project_.widgets.find(a); if (it == project_.widgets.end()) return "null"; return it->second.dump(); }
+  if (op == "bind") { json m; try { m = json::parse(b); } catch (...) { return ""; } if (!m.is_object()) return "";
+    for (auto& [k, e] : m.items()) if (e.is_string()) { wbinds_.erase(std::remove_if(wbinds_.begin(), wbinds_.end(), [&](const WBind& w) { return w.id == a && w.prop == k; }), wbinds_.end()); wbinds_.push_back({a, k, e.get<std::string>(), json()}); }
+    widgetBinds(); return "1"; }
+  if (op == "widgets") { json l = json::array(); for (auto& [n, _] : project_.widgets) l.push_back(n); return l.dump(); }
   if (op == "tables") { json l = json::array(); for (auto& [n, _] : project_.tables) l.push_back(n); return l.dump(); }
   return "";
 }

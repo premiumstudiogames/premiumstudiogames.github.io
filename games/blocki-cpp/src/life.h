@@ -136,6 +136,7 @@ class Life {
   // the sky, the sun / moon light and the fog for this moment (main.cpp's frame)
   struct Sky { glm::vec3 sunDir, sunCol, sky, fog; float sunI, daylight, stars, clouds, fogMul; };
   Sky sky(bool cloudsOn) const;
+  size_t litCount() const { return lit_.size(); }   // the powered lights (tests)
   void draw(pge::Frame& f);                 // the creatures, rockets, the fireballs
   // the screen: rain and snow, the bars, the gun's sight, the scope, hits, the death screen. proj: world point -> screen
   void drawHud(ImDrawList* dl, const ImVec2& size, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj, bool hudOn);
@@ -388,6 +389,7 @@ class Life {
   void zrTick(double dt, LifeIO& io);
   float walkPh_ = 0;
   struct Lamp { glm::dvec3 p; int m; };
+  std::vector<std::pair<glm::ivec3, double>> buttons_; double sirenT_ = 0; bool sensorOn(const Block& b) const;   // push buttons pressed (how long they stay on)
   std::vector<Lamp> lit_; double powerT_ = 0; bool wirePend_ = false; glm::ivec3 wireA_{0};
   int hitDoor(const glm::dvec3& o, const glm::dvec3& d, double maxD) const;
   int hitCar(const glm::dvec3& o, const glm::dvec3& d, double maxD, double& t) const;

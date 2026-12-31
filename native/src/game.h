@@ -185,6 +185,7 @@ private:
   std::map<std::string, AgRun> agRuns_;
   struct DlgRun { std::string name; std::shared_ptr<Dialogue> d; std::string node; double since = 0; float shown = 0; int sel = 0; std::vector<int> vis; int guard = 0; };
   std::unique_ptr<DlgRun> dlg_; nlohmann::json dlgVars_ = nlohmann::json::object();
+  struct WBind { std::string id, prop, expr; nlohmann::json last; }; std::vector<WBind> wbinds_; void widgetBinds();   // Widget Blueprint bindings: a property kept equal to the story's values
   struct QuestRun { std::string name; std::shared_ptr<Quest> q; std::vector<bool> done; bool complete = false; double since = 0, doneAt = -1; };
   std::vector<QuestRun> quests_; std::string questToast_; double questToastAt_ = -1;
   bool questStart(const std::string& name); void questFrame(); void questMark(QuestRun& r, int i); void drawQuests(ImDrawList* dl, float x, float y, float w, float h) const;

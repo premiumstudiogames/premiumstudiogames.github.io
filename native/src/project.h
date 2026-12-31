@@ -164,7 +164,7 @@ struct Project {
   std::map<std::string, Script> scripts;
   std::map<std::string, VfxSystem> vfx;   // particle systems (VFX/NS_Fire ...), made in the VFX Editor
   // kept as JSON, read by director.h: Level Sequences (Sequencer: cinematics), Behavior Trees (AI), animation State Machines, Data Tables
-  std::map<std::string, nlohmann::json> sequences, behaviors, animGraphs, tables, dialogues, quests;
+  std::map<std::string, nlohmann::json> sequences, behaviors, animGraphs, tables, dialogues, quests, widgets;   // widgets: Widget Blueprints (the Widget Designer)
   std::string path;   // where it's saved on disk
   double created = 0, updated = 0;
 
