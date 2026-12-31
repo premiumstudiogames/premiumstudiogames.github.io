@@ -144,4 +144,5 @@ class Play {
 class Play;
 void jobTickAll(Play& p, double dt);
 void addBox(CpuPart& out, glm::vec3 mn, glm::vec3 mx, int m, const glm::mat3* rot = nullptr, glm::vec3 c = glm::vec3(0), float lightK = 1.f);
+void addWedge(CpuPart& out, glm::vec3 mn, float size, int m, int r, const glm::mat3* rot = nullptr, glm::vec3 c = glm::vec3(0), float lightK = 1.f);
 }  // namespace blocki

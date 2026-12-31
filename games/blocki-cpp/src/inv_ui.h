@@ -33,6 +33,13 @@ class InvUI {
   // input for this frame
   ImVec2 mouse{0, 0}; bool down[2] = {false, false}, dbl = false, shift = false, ctrl = false, up[2] = {false, false};
   float wheel = 0;
+  // creative (the original's startDrag / endDrag): press on a block or a hand square and drag it. Over a hand square it goes there
+  // (from another square: they swap); a hand square's block let go anywhere else is gone; a tap puts a block in the row / picks a square
+  struct CDrag { bool on = false; int m = 0, from = -1; ImVec2 at{0, 0}; bool moved = false; } cdrag;
+  int hotHover = -1;                   // the hand square under the pointer this frame (-1: none)
+  bool overPanel = false;              // the pointer is over the bag's panel (not outside it)
+  // survival (Minecraft clicks): a stack picked up by a press and let go somewhere else is put there, as if clicked there
+  bool pickedByPress = false; int pickBtn = 0; ImVec2 pickAt{0, 0}; int synth = -1;
   // the sweep over crafting squares with a held stack
   bool dragOn = false; int dragBtn = 0; std::vector<int> dragCells; int dragN0 = 0, dragM = 0;
   // what the pointer is over (for 1-9 and Q): 'b' bag cell (m), 'h' hand square (i), 'g' grid

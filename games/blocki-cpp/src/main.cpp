@@ -735,9 +735,9 @@ int main(int argc, char** argv) {
             if (e.key.keysym.sym == SDLK_z) play->sizeI = std::max(0, play->sizeI - 1); if (e.key.keysym.sym == SDLK_x) play->sizeI = std::min(4, play->sizeI + 1);
             if (e.key.keysym.scancode == SDL_SCANCODE_SPACE) { const double now = SDL_GetTicks() / 1000.0; if (now - lastSpace < 0.3 && play->mode == Mode::Creative) { P.fly = !P.fly; P.vy = 0; lastSpace = -1; } else lastSpace = now; kJumpTap = true; } }
         } }
-      else if (e.type == SDL_KEYUP) keys[e.key.keysym.scancode] = false;
-      else if (inGame && e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) { play->releaseBreak(); if (g_life) g_life->leftUp(); }
-      else if (inGame && e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_RIGHT) { if (g_life) g_life->rightUp();
+      else if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; if (g_life && ((e.key.keysym.sym == SDLK_UP && g_life->liftDir > 0) || (e.key.keysym.sym == SDLK_DOWN && g_life->liftDir < 0))) g_life->liftDir = 0; }
+      else if (inGame && e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) { play->releaseBreak(); if (g_life) { g_life->leftUp(); if (g_life->liftDir < 0) g_life->liftDir = 0; } }
+      else if (inGame && e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_RIGHT) { if (g_life) { g_life->rightUp(); if (g_life->liftDir > 0) g_life->liftDir = 0; }
         if (drag.on && drag.valid && drag.n > 1) { int built = 0; bool shortOf = false; const bool sv = play->mode == Mode::Survival;   // letting go: the row / wall / floor goes up
           for (int y = drag.lo.y; y < drag.hi.y && !shortOf; y += drag.s) for (int z = drag.lo.z; z < drag.hi.z && !shortOf; z += drag.s) for (int x = drag.lo.x; x < drag.hi.x && !shortOf; x += drag.s) {
             if (x == drag.o.x && y == drag.o.y && z == drag.o.z) continue; if (pBoxOverlap(x, y, z, drag.s)) continue;
@@ -750,7 +750,8 @@ int main(int argc, char** argv) {
       else if (inGame && e.type == SDL_MOUSEBUTTONDOWN && locked && !play->station && !(g_life && g_life->stFrozen())) {
         const Play::Aim A = aimNow();
         const LifeIO lio = lifeIO(); const double aimD = A.ok ? glm::length(glm::dvec3(A.p.x * C, A.p.y * C, A.p.z * C) - lio.eye) : 6;
-        if (e.button.button == SDL_BUTTON_LEFT) { if (!(g_life && g_life->leftDown(lio))) play->pressBreak(A); }
+        if (g_life && g_life->remoteHeld() && !g_life->driving() && (e.button.button == SDL_BUTTON_LEFT || e.button.button == SDL_BUTTON_RIGHT)) g_life->liftDir = e.button.button == SDL_BUTTON_RIGHT ? 1 : -1;   // the lift's remote: right raises, left lowers
+        else if (e.button.button == SDL_BUTTON_LEFT) { if (!(g_life && g_life->leftDown(lio))) play->pressBreak(A); }
         else if (e.button.button == SDL_BUTTON_RIGHT) { const bool sneak = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
           const Block* bb = A.ok ? gameW->blockAt(A.x, A.y, A.z) : nullptr;
           if (g_life && bb && !sneak && (bb->m == 121 || bb->m == 712)) g_life->sleepAsk(lio);   // the bed: sleep through the night
@@ -759,6 +760,7 @@ int main(int argc, char** argv) {
             { const Chunks::Edit& le = gameW->lastPlaced; drag = Drag();   // a whole cube of a plain block: it can drag
               if (gameW->placeSeq != seq0 && pm > 0 && pm < NMATS && MATS[pm].k == 0 && le.m == pm && (le.sy == 0 || le.sy == le.s)) { const int n3[3] = {A.nx, A.ny, A.nz}; const int k = A.nx ? 0 : A.ny ? 1 : 2; const int o3[3] = {le.x, le.y, le.z};
                 drag.on = true; drag.m = pm; drag.s = le.s; drag.k = k; drag.o = {le.x, le.y, le.z}; drag.surf = n3[k] > 0 ? o3[k] : o3[k] + le.s; } }
+            if (pm == LIFT && gameW->placeSeq != seq0 && gameW->lastPlaced.m == LIFT) g_life->liftPlaced(gameW->lastPlaced.x, gameW->lastPlaced.y, gameW->lastPlaced.z);   // its remote in your hand, and it unfolds
             stat("plc"); if (pm > 0 && pm < NMATS) { const char* nm = MAT_NAME[pm]; if (std::strstr(nm, "زجاج")) stat("pGlass"); if (std::strstr(nm, "مشعل")) stat("pTorch"); if (pm == 635) stat("wire"); } } } }
       }
     }
@@ -824,7 +826,7 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "fire")) { const LifeIO lio = lifeIO(); g_life->leftDown(lio); g_life->leftUp(); }
           else if (!std::strcmp(w2, "aim")) { const LifeIO lio = lifeIO(); if (v > 0) g_life->rightDown(lio, false, 6); else g_life->rightUp(); }
           else if (!std::strcmp(w2, "hp")) g_life->hurt((float)v, "اختبار");
-          else if (!std::strcmp(w2, "car")) { Car c; c.m = v > 0 ? (int)v : 39; blocki::carDims(c); c.p = glm::dvec3(P.x - std::sin(P.yaw) * 6, 0, P.z - std::cos(P.yaw) * 6); c.p.y = gameW->topSolid((int)std::floor(c.p.x / C), (int)std::floor(c.p.z / C)) * C; c.yaw = P.yaw + 0.6; g_life->cars.push_back(c); }
+          else if (!std::strcmp(w2, "car")) { Car c = blocki::designCar(v != 41, std::round(P.yaw / 1.5707963) * 1.5707963); c.p = glm::dvec3(P.x - std::sin(P.yaw) * 6, 0, P.z - std::cos(P.yaw) * 6); c.p.y = gameW->topSolid((int)std::floor(c.p.x / C), (int)std::floor(c.p.z / C)) * C; c.yaw = P.yaw + 0.6; g_life->cars.push_back(c); }
           else if (!std::strcmp(w2, "enter")) { g_life->drivingCar = (int)g_life->cars.size() - 1; }
           else if (!std::strcmp(w2, "rail")) {   // tests: a line ahead (straight, a curve, a fork), a locomotive and two cars on it, the player in the cab
             const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw); auto at = [&](double f, double r) { const double x = P.x + fx * f + -fz * r, z = P.z + fz * f + fx * r; return glm::dvec3(x, (gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) + 0) * C, z); };
@@ -880,6 +882,10 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "trinfo")) { for (auto& c : g_life->trains) { logf("train: cars %d tr %d s %.2f dir %d sp %.2f · front %.1f %.1f %.1f", (int)c.cars.size(), c.head.tr, c.head.s, c.head.dir, c.sp, c.cars[0].p.x, c.cars[0].p.y, c.cars[0].p.z); } logf("toast: %s", play->toast.c_str()); }
           else if (!std::strcmp(w2, "tro")) { g_life->troOpen = !g_life->troOpen; }
           else if (!std::strcmp(w2, "zr")) g_life->zrStart();
+          else if (!std::strcmp(w2, "liftdir")) { g_life->liftDir = (int)v; logf("liftdir %d remote %d moving %d", g_life->liftDir, g_life->remoteHeld(), g_life->lm_.on); }   // tests: the remote's buttons
+          else if (!std::strcmp(w2, "liftinfo")) { std::string s; for (auto& [i, k] : g_life->remLink) { const Block* b = gameW->blockAt(k.x, k.y, k.z); s += " " + std::to_string(i) + ":" + (b ? std::to_string(b->m) + "/sy" + std::to_string(b->sy) : std::string("none")); } logf("liftinfo hot%d=%d links%s moving %d load %d off %.2f", play->inv.sel, play->inv.hot[play->inv.sel], s.c_str(), g_life->lm_.on, (int)g_life->lm_.list.size(), g_life->lm_.off); }
+          else if (!std::strcmp(w2, "liftv")) { const LifeIO lio = lifeIO(); g_life->liftDetach(lio); logf("liftv: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size()); }
+          else if (!std::strcmp(w2, "fkey")) { const LifeIO lio = lifeIO(); g_life->key(SDLK_f, lio); logf("fkey: driving %d · %s", g_life->drivingCar, play->toast.c_str()); }
           else if (!std::strcmp(w2, "veh")) {   // tests: a lift 6 m ahead, a small vehicle on it (frame, 4 wheels, seat, V8), then the lift's right click
             int bx = (int)std::floor((P.x - std::sin(P.yaw) * 6) / C), bz = (int)std::floor((P.z - std::cos(P.yaw) * 6) / C); bx = (int)std::floor(bx / (double)CS) * CS + 25; bz = (int)std::floor(bz / (double)CS) * CS + 25; const int by = gameW->topSolid(bx, bz);
             gameW->place(bx, by, bz, 5, LIFT, 5, 0); const int y1 = by + 5;
@@ -892,9 +898,9 @@ int main(int argc, char** argv) {
             gameW->place(bx, by, bz, 5, LIFT, 5, 0); const int y1 = by + 5;
             for (int x = -5; x < 10; x += 5) for (int z = -10; z < 15; z += 5) gameW->place(bx + x, y1, bz + z, 5, 5, 5, 0);
             int ok = 0; for (int sd : {-1, 1}) { const int fx = sd > 0 ? bx + 10 : bx - 5;   // the frame's side
-              ok += gameW->place(sd > 0 ? fx : fx - 2, y1 + 2, bz - 9, 2, 47, 3, sd > 0 ? 1 : 3);       // the suspension spring, its wheel end outwards
-              ok += gameW->place(sd > 0 ? fx + 2 : fx - 3, y1 + 2, bz - 8, 1, 48, 1, sd > 0 ? 1 : 3);   // the steering hinge on its plate
-              ok += gameW->place(sd > 0 ? fx + 3 : fx - 8, y1, bz - 10, 5, 137, 5, 0);                  // the wheel on the hinge
+              ok += gameW->place(sd > 0 ? fx : fx - 3, y1 + 2, bz - 8, 1, 47, 3, sd > 0 ? 1 : 3);       // the suspension spring (1 x 3 cells), its wheel end outwards
+              ok += gameW->place(sd > 0 ? fx + 3 : fx - 4, y1 + 2, bz - 8, 1, 48, 1, sd > 0 ? 1 : 3);   // the steering hinge on its plate
+              ok += gameW->place(sd > 0 ? fx + 4 : fx - 9, y1, bz - 10, 5, 137, 5, 0);                  // the wheel on the hinge
               ok += gameW->place(sd > 0 ? fx : fx - 5, y1, bz + 10, 5, 137, 5, 0); }                     // a back wheel on the frame
             ok += gameW->place(bx, y1 + 5, bz + 5, 5, 12, 5, 0); ok += gameW->place(bx, y1 + 5, bz - 5, 5, 36, 5, 0); logf("veh2 placed %d of 10", ok);
             g_life->aimCell = glm::ivec3(bx, by, bz); g_life->aimOk = true; const LifeIO lio = lifeIO(); g_life->rightDown(lio, true, 6); logf("veh2: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size());
@@ -932,7 +938,8 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "key")) { char k[32], how[8]; std::sscanf(arg.c_str(), "%31s %7s", k, how); SDL_Scancode sc = SDL_GetScancodeFromName(k); keys[sc] = !std::strcmp(how, "down"); continue; }
         if (!std::strcmp(op, "mode")) { play->mode = arg == "survival" ? Mode::Survival : Mode::Creative; continue; }
         if (!std::strcmp(op, "mine")) { if (arg == "down") play->pressBreak(aimNow()); else play->releaseBreak(); continue; }
-        if (!std::strcmp(op, "placeit")) { play->place(aimNow(), [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }); continue; }
+        if (!std::strcmp(op, "placeit")) { const int pm = play->inv.hot[play->inv.sel], seq0 = gameW->placeSeq; play->place(aimNow(), [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); });
+          if (g_life && pm == LIFT && gameW->placeSeq != seq0 && gameW->lastPlaced.m == LIFT) g_life->liftPlaced(gameW->lastPlaced.x, gameW->lastPlaced.y, gameW->lastPlaced.z); continue; }
         if (!std::strcmp(op, "size")) { play->sizeI = std::max(0, std::min(4, std::atoi(arg.c_str()))); continue; }
         if (!std::strcmp(op, "inv")) { if (arg == "on") play->openStation('i'); else play->closeStation(); continue; }
         if (!std::strcmp(op, "give")) { int m = 0, n = 1; std::sscanf(arg.c_str(), "%d %d", &m, &n); play->inv.add(play->mode, m, n); continue; }
@@ -1035,6 +1042,7 @@ int main(int argc, char** argv) {
         if (g_life) { LifeIO lio = lifeIO(); lio.sprint = spr; lio.moving = mv; lio.sneak = sneak; lio.locked = canMove;
           g_life->tick(dt, lio, play->mode == Mode::Survival); P.pitch = lio.pitch; P.yaw = lio.yaw;
           if (g_life->driving()) { P.x = lio.pos.x; P.y = lio.pos.y; P.z = lio.pos.z; P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.g = true; P.fly = false; }   // in the car: the seat carries you
+          { double top; if (!g_life->driving() && g_life->liftFloor(P.x, P.z, P.y, top) && P.vy <= .5 && P.y < top + .05) { P.y = top; P.smoothY = top; P.vy = 0; P.g = true; } }   // standing on the moving lift
           if (g_life->exitAsk_) { g_life->exitAsk_ = false; P.x = g_life->exitTo_.x; P.y = g_life->exitTo_.y; P.z = g_life->exitTo_.z; P.smoothY = P.y; for (int q = 0; q < 40 && pHits(P.x, P.y, P.z); q++) P.y += C; }
           if (g_life->dead && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); }   // the death screen: the mouse is free for its button
           if (g_life->respawnAsked) { placeSpawn(cfg); g_life->respawned(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }

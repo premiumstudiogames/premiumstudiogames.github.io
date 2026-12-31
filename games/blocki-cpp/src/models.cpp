@@ -385,14 +385,57 @@ void trainWheel(B& g) { const Mat st = PHM(0x3a3d42), br = PHM(0xaeb4ba), red = 
   g.cy(.42f, .7f, st, 0, .5f, 0, 0, 0, HP); g.cy(.5f, .18f, br, -.36f, .5f, 0, 0, 0, HP); g.cy(.3f, .74f, red, 0, .5f, 0, 0, 0, HP);
   for (int i = 0; i < 6; i++) { const float a = i / 6.f * 6.2831853f; g.bx(.76f, .06f, .06f, st, 0, .5f + std::sin(a) * .2f, std::cos(a) * .2f); } g.cy(.1f, .8f, br, 0, .5f, 0, 0, 0, HP); }
 // the hydraulic lift (رافعة): the yellow plinth, its steel frame round the dark well, the folded walls as feet, the bolts
+// the hydraulic lift (the original's buildLift + liftPose): a yellow plinth with a steel frame round the well, four walls that fold flat
+// into feet with two bolts each, a telescopic octagonal column, and the deck with a clamp on each edge. hm: the deck's height (metres,
+// the block's sy x 20 cm); u: the unfolding when it is put down (0 a closed box .. 1 open, bolts in)
+float g_liftH = 1.f, g_liftU = 1.f;
+static float liftEo(float k) { return 1 - std::pow(1 - k, 3.f); }
+static float liftEb(float k) { const float c1 = 1.4f, c3 = c1 + 1; return 1 + c3 * std::pow(k - 1, 3.f) + c1 * std::pow(k - 1, 2.f); }
+static float liftPh(float u, float a, float b) { return std::clamp((u - a) / (b - a), 0.f, 1.f); }
 void lift(B& g) {
-  const Mat y = PHM(0xe8b21e), gr = PHM(0x8a8f95), well = PHM(0x1a1b1d), bolt = PHM(0xd6dbe0), dk = PHM(0x2a2c30), blue = BASIC(0x3a8cff);
-  g.bx(.74f, .07f, .74f, y, 0, .035f, 0);
-  for (auto [w, d, x, z] : {std::tuple{.66f, .12f, 0.f, -.27f}, {.66f, .12f, 0.f, .27f}, {.12f, .42f, -.27f, 0.f}, {.12f, .42f, .27f, 0.f}}) g.bx(w, .15f, d, gr, x, .145f, z);
-  g.bx(.42f, .01f, .42f, well, 0, .2f, 0); for (auto [x, z] : {std::pair{-.27f, -.27f}, {.27f, -.27f}, {-.27f, .27f}, {.27f, .27f}}) g.cy(.026f, .035f, bolt, x, .235f, z, 0, 0, 0, 6);
-  for (int k = 0; k < 4; k++) { const glm::mat4 keep = g.M; g.M = g.M * glm::rotate(glm::mat4(1), k * HP, glm::vec3(0, 1, 0));   // the four walls lying flat: a foot each side
-    g.bx(.68f, .05f, .12f, y, 0, .045f, .43f); for (float x : {-.28f, .28f}) g.bx(.12f, .06f, .13f, gr, x, .04f, .43f); g.bx(.24f, .02f, .05f, dk, 0, .075f, .43f); g.bx(.3f, .012f, .012f, blue, 0, .05f, .495f); g.M = keep; }
-  g.cy(.05f, .1f, PHM(0xc9ced3), 0, .25f, 0, 0, 0, 0, 12);   // the ram's top in the well
+  const float hm = g_liftH, u = g_liftU, D = .84f, Wl = .2f, Lf = .3f, post = .5f, drive = .3f;
+  const Mat Y = PHM(0xf3c516), YD = PHM(0xd1aa13), G = PHM(0x959da6), LT = PHM(0x9ea6b0), DK = PHM(0x2b2e34), WELL = PHM(0x1a1b1d), COL = PHM(0x34373d), BOLT = PHM(0x484b50), BLUE = BASIC(0x34c3ff), BLUED = BASIC(0x1a6280);
+  auto ch = [&](float w, float d, float c, float h, const Mat& m, float x, float y, float z) { rbx(g, w, h, d, m, x, y + h / 2, z, std::min(c * .5f, std::min(w, d) * .2f)); };
+  auto hexB = [&](float x, float y, float z, float r, float h, const Mat& m) { g.cy(r, h, m, x, y, z, 0, 0, 0, 6); };
+  auto push = [&](float x, float y, float z, float rx, float ry) { const glm::mat4 k = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(x, y, z)) * glm::rotate(glm::mat4(1), ry, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), rx, glm::vec3(1, 0, 0)); return k; };
+  // --- base: the yellow plinth, the steel frame round the dark well, four hex bolts
+  ch(.74f, .74f, .07f, .07f, Y, 0, 0, 0);
+  for (auto [w, d, x, z] : {std::tuple{.66f, .12f, 0.f, -.27f}, {.66f, .12f, 0.f, .27f}, {.12f, .42f, -.27f, 0.f}, {.12f, .42f, .27f, 0.f}}) ch(w, d, .025f, .15f, G, x, .07f, z);
+  g.bx(.42f, .01f, .42f, WELL, 0, .2f, 0);
+  for (auto [x, z] : {std::pair{-.27f, -.27f}, {.27f, -.27f}, {-.27f, .27f}, {.27f, .27f}}) hexB(x, .235f, z, .026f, .035f, BOLT);
+  // --- the four walls, each about its bottom hinge: flat = a foot on the ground, up = a side of the box
+  for (int i = 0; i < 4; i++) { const float a = (i & 1) ? .42f : .36f, k = liftEb(liftPh(u, a, a + .24f));
+    const glm::mat4 k0 = push(0, 0, 0, 0, i * HP); const glm::mat4 k1 = push(0, .02f, .37f, -HP * (1 - k), 0); const float W = .68f, h = .12f;
+    ch(W, Lf, .05f, h, Y, 0, 0, Lf / 2);
+    for (float x : {-W / 2 + .06f, W / 2 - .06f}) ch(.12f, Lf + .02f, .03f, h + .02f, G, x, -.005f, Lf / 2);
+    ch(.24f, .12f, .03f, .03f, G, 0, h, Lf * .42f); g.bx(.18f, .01f, .03f, DK, 0, h + .03f, Lf * .42f);
+    g.bx(.3f, .025f, .012f, BLUE, 0, h * .55f, Lf + .006f); g.bx(.16f, .035f, .07f, G, 0, .04f, Lf + .03f);
+    for (float x : {-.19f, .19f}) hexB(x, -.005f, Lf * .42f, .03f, .012f, G);
+    for (int j = 0; j < 2; j++) { const float x = j ? .19f : -.19f; ch(.085f, .085f, .02f, .035f, G, x, h, Lf * .72f);
+      const float pa = .72f + (i * 2 + j) * .028f, pk = liftPh(u, pa, pa + .08f), py = h + .035f + drive * (1 - pk * pk);   // the bolt goes down into the nut
+      g.cy(.033f, post, DK, x, py + .03f - post / 2, Lf * .72f, 0, 0, 0, 6); ch(.075f, .075f, .018f, .04f, BOLT, x, py, Lf * .72f); }
+    g.M = k1; g.M = k0; }
+  // --- the deck's height now, and the telescopic column under it
+  const float cy0 = .04f + Lf + .28f, hy = cy0 + (hm - cy0) * liftEo(liftPh(u, 0, .2f));
+  { const float yA = .21f, yB = hy - .25f, Lc = std::max(.05f, yB - yA), seg = Lc / 4;
+    for (int i = 0; i < 4; i++) { const float r = .17f - i * .022f, b0 = yA + i * seg - (i ? .03f : 0), t = yA + (i + 1) * seg + (i < 3 ? .03f : .02f);
+      g.cy(r, std::max(.01f, t - b0), COL, 0, (b0 + t) / 2, 0, 0, 0, 0, 8, 3.14159265f / 8);
+      if (i < 3) g.cy(r + .008f, .03f, DK, 0, yA + (i + 1) * seg + .01f, 0, 0, 0, 0, 8, 3.14159265f / 8); } }
+  // --- the deck: its top surface at hy, the same on all four sides; a clamp on each edge swings from hanging down to straight out
+  { const glm::mat4 kd = push(0, hy, 0, 0, 0);
+    ch(D * .82f, D * .82f, .06f, .07f, DK, 0, -.26f, 0); ch(D, D, .09f, .07f, Y, 0, -.19f, 0); ch(D + .12f, D + .12f, .11f, .12f, G, 0, -.12f, 0);
+    const float sq = D * .69f; g.bx(sq, .004f, sq, BLUED, 0, .001f, 0);
+    for (auto [w, d, x, z] : {std::tuple{sq, .035f, 0.f, -sq / 2 + .018f}, {sq, .035f, 0.f, sq / 2 - .018f}, {.035f, sq, -sq / 2 + .018f, 0.f}, {.035f, sq, sq / 2 - .018f, 0.f}}) g.bx(w, .006f, d, BLUE, x, .003f, z);
+    g.bx(sq * .83f, .006f, sq * .83f, LT, 0, .004f, 0);
+    for (int i = 0; i < 4; i++) { const glm::mat4 kt = push(0, 0, 0, 0, i * HP);
+      for (float x : {-.1f, .1f}) g.bx(.04f, .065f, .025f, Y, x, -.155f, D / 2 + .065f);
+      g.bx(.4f, .03f, .012f, BLUE, 0, -.07f, D / 2 + .065f);
+      const float k = liftEb(liftPh(u, .12f + (i & 1) * .05f, .36f + (i & 1) * .05f)); const glm::mat4 kh = push(0, -.08f, D / 2 + .05f, HP * (1 - k), 0);
+      g.cy(.025f, .5f, DK, 0, 0, .02f, 0, 0, HP, 10);
+      ch(.5f, Wl * .75f, .05f, .1f, Y, 0, -.06f, Wl * .5f); for (float x : {-.21f, .21f}) ch(.12f, Wl * .85f, .04f, .11f, G, x, -.065f, Wl * .55f);
+      g.bx(.2f, .012f, Wl * .55f, YD, 0, .045f, Wl * .5f); g.bx(.16f, .025f, .015f, BLUE, 0, -.005f, Wl * .88f); for (float x : {-.12f, .12f}) hexB(x, .045f, Wl * .5f, .018f, .03f, BOLT);
+      g.M = kh; g.M = kt; }
+    g.M = kd; }
 }
 // electricity (the original's elModel): generator, solar panels, wind turbine, water wheel, batteries, pressure pad, lamps, siren
 void elec(B& g, int m) {
@@ -437,6 +480,7 @@ void textured(B& g, int m) { Mat t0 = tileMat(m, 1, 1, 0), t1 = tileMat(m, 1, 1,
 }  // namespace
 
 void buildModelAtPose(CpuPart& out, int m, const glm::mat4& M, float e, float pose) { g_pose = pose; buildModelAt(out, m, M, e, 0); g_pose = 0; }
+void buildLiftAt(CpuPart& out, const glm::mat4& M, float height, float u) { g_liftH = height; g_liftU = u; buildModelAt(out, ids::LIFT, M, 1.f, 0); g_liftU = 1; }
 bool hasRotor(int m) { return m == 14 || m == 31 || m == 32 || m == 639 || m == 640; }
 void buildModelPart(CpuPart& out, const Block& b, int part, float ang) { g_part = part; g_ang = ang; buildModel(out, b, 0); g_part = 0; g_ang = 0; }
 // every block of the original's model kind (k 2) has its own model; rails are the trains' tracks (train.inc), a bed's / big chest's other half draws nothing
@@ -450,10 +494,11 @@ int modelSize(int m, int* sy) {
 bool hasModel(int m) { if (m <= 0 || m >= NMATS) return false; if (m == 89 || m == 90 || m == 712 || m == ids::CHESTBX) return false; return MATS[m].k == 2 && (MATS[m].has & 1); }
 
 void buildModel(CpuPart& out, const Block& b, float lidA) {
+  if (b.m == ids::LIFT) g_liftH = (b.sy ? b.sy : b.s) * (float)C;   // the deck at the top of its block
   const float e = b.s * (float)C; const int fx = footX(b), fz = footZ(b);   // its centre: the middle of its footprint (a long part's too)
   glm::mat4 M = glm::translate(glm::mat4(1), relA(glm::dvec3((b.x + fx / 2.0) * C, b.y * C, (b.z + fz / 2.0) * C)));   // relative to the render anchor
   M = glm::rotate(M, (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0));
-  buildModelAt(out, b.m, M, e, lidA);
+  buildModelAt(out, b.m, M, e, lidA); g_liftH = 1.f;
 }
 void buildModelAt(CpuPart& out, int m, const glm::mat4& M0, float e, float lidA) {
   g_unit = e; const glm::mat4 M = glm::scale(M0, glm::vec3(e)); B g{out, M}; Block b{}; b.m = m;

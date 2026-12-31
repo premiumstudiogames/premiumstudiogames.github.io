@@ -74,7 +74,7 @@ void charLoad(const std::string& file);
 void charSave();
 void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit = -1);   // the figure, from the front (the menu)
 
-struct CarPart { glm::vec3 lo; float s, sy; int m; int r = 0; float W() const { return m == 47 && (r & 1) ? 3 * s : s; } float D() const { return m == 47 && !(r & 1) ? 3 * s : s; } };   // W, D: its size across x and z (a long part: the suspension spring, 3 cells along its facing)   // r: which way it faces in the vehicle (quarter turns), for the parts that have a direction (suspensions, the steering hinge)   // a block of a built vehicle, in the vehicle's own frame (metres)
+struct CarPart { glm::vec3 lo; float s, sy; int m; int r = 0; int sh = 0; float W() const { return m == 47 && (r & 1) ? 3 * s : s; } float D() const { return m == 47 && !(r & 1) ? 3 * s : s; } };   // W, D: its size across x and z (a long part: the suspension spring, 3 cells along its facing)   // r: which way it faces in the vehicle (quarter turns), for the parts that have a direction (suspensions, the steering hinge)   // a block of a built vehicle, in the vehicle's own frame (metres)
 struct AudioVol { float master = 1, sfx = 1, music = .7f; }; extern AudioVol g_audioVol;   // settings → sound
 struct MusicState;
 struct Car {                    // a ready-made vehicle (the roadster «سهم», RAPTOR) or one you built on the lift (m = 0: its parts)
@@ -86,6 +86,7 @@ struct Car {                    // a ready-made vehicle (the roadster «سهم»
   // a boat (built round a helm), jet engines (with a battery), its weight
 };
 void carDims(Car& c);
+Car designCar(bool roadster, double yaw);   // the roadster «سهم» or the RAPTOR, block by block as the original builds them
 // rails: a piece of track is a smooth curve from a to b (ta / tb: its direction at each end, flat); an end may sit on
 // another piece (att: that piece and where along it), which makes the joins, the forks and the merges
 struct Track { int m = 89; glm::dvec3 a{0}, b{0}; glm::dvec2 ta{0, 1}, tb{0, 1}; int attJ[2] = {-1, -1}; double attS[2] = {0, 0};
@@ -191,6 +192,24 @@ class Life {
   glm::dvec3 trkAim_{0}; bool trkAimOk_ = false; std::string trkTip_; bool trkTipOk_ = false; float trainHitT_ = 0; double trkLastD_ = 0;
   float drvThrottle = 0, drvSteer = 0; bool drvBrake = false;   // main.cpp: W/S, A/D, Space while driving
   glm::ivec3 aimCell{0}; bool aimOk = false;   // main.cpp: the block the cross points at (doors, switches, wires)
+  // the hydraulic lift (lift.inc, the original's lift / remote): putting one down gives you its remote in that hand square. Holding the
+  // remote: the right button or ↑ raises it, the left button or ↓ lowers it (20 cm steps, 1 m .. 10 m), whatever you built on it goes
+  // with it, smoothly; V detaches what you built into a vehicle. Breaking the lift turns its remote back into a lift.
+  std::map<int, glm::ivec3> remLink;        // hand square → the lift it works (its corner cell)
+  int liftDir = 0;                          // main.cpp: the remote's buttons / arrows held: +1 up, -1 down
+  struct LiftMove { bool on = false; Block L{}; std::vector<Block> list; double off = 0, v = 0, settle = 0, stepAcc = 0; int dir = 0, lo = 0, hi = 0; bool holding = false, warned = false; glm::dvec3 box0{0}, box1{0}; };
+  LiftMove lm_;
+  struct LiftAsm { glm::ivec3 k; float t = 0; int ev = 0; }; std::vector<LiftAsm> lasm_;
+  void liftPlaced(int x, int y, int z);     // main.cpp: a lift was put down (the remote replaces it in the hand)
+  bool remoteHeld() const;                  // the selected square holds a remote linked to a lift that is there
+  bool liftOf(glm::ivec3 k, Block& out) const;
+  std::vector<Block> liftLoad(const Block& L) const;   // what was built on it (placed by hand, touching, going up from its deck)
+  void liftTick(double dt, LifeIO& io);
+  void liftDraw(CpuPart& cp);
+  void liftHud(ImDrawList* dl, const ImVec2& S, float K);
+  bool liftDetach(const LifeIO& io);        // V (or the right button on the lift): what is on it becomes a vehicle
+  bool liftToVehicle(const Block& lift, const LifeIO& io);
+  bool liftFloor(double x, double z, double y, double& top) const;   // main.cpp: standing on the moving lift or its load
   // doors (open = the block steps aside, drawn swung open) and electricity: generators / batteries feed lamps through
   // wires (the wire item links two devices) and through devices that touch; switches cut it; wireless senders feed receivers
   struct Door { Block b; };

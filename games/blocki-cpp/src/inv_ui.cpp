@@ -92,8 +92,24 @@ void InvUI::keys(Play& p) {
 
 void InvUI::screenImpl(Play& p, ImDrawList* dl, ImVec2 disp) {
   ImGuiIO& io = ImGui::GetIO(); { const ImVec2 m = mouseNow(); mouse = ImVec2(m.x / k_, m.y / k_); } for (int b = 0; b < 2; b++) { down[b] = ImGui::IsMouseClicked(b); up[b] = ImGui::IsMouseReleased(b); }
-  dbl = ImGui::IsMouseDoubleClicked(0); shift = io.KeyShift; ctrl = io.KeyCtrl; wheel = io.MouseWheel; hov = 0; hovI = -1; hovM = hovN = 0; tip.clear();
+  dbl = ImGui::IsMouseDoubleClicked(0); shift = io.KeyShift; ctrl = io.KeyCtrl; wheel = io.MouseWheel; hov = 0; hovI = -1; hovM = hovN = 0; tip.clear(); hotHover = -1; overPanel = false;
+  // a stack picked up by a press and dragged: letting go is a click where it is let go (put down there)
+  if (synth >= 0) { down[synth] = true; synth = -1; dbl = false; }
+  const bool hadCur = (bool)p.cur;
   if (p.station == 'i') bag(p, dl, disp); else card(p, dl, disp);
+  if (!hadCur && p.cur && (down[0] || down[1])) { pickedByPress = true; pickBtn = down[1] ? 1 : 0; pickAt = mouse; }
+  if (pickedByPress && up[pickBtn]) { pickedByPress = false; const float dx = mouse.x - pickAt.x, dy = mouse.y - pickAt.y; if (p.cur && dx * dx + dy * dy > 64 && !dragOn) synth = 0; }
+  if (!p.cur) pickedByPress = false;
+  // a stack held over nothing (outside the bag's panel) and clicked: survival throws it out in front of you, creative lets it go
+  if (p.station == 'i' && p.cur && !overPanel && (down[0] || down[1]) && !dragOn) { if (p.mode == Mode::Survival) { p.throwOut(p.cur.m, down[1] ? 1 : p.cur.n); p.cur.n -= down[1] ? 1 : p.cur.n; if (p.cur.n <= 0) p.cur = Slot(); } else p.cur = Slot(); }
+  // creative: the dragged block
+  if (cdrag.on) { const float dx = mouse.x - cdrag.at.x, dy = mouse.y - cdrag.at.y, lim = cdrag.from >= 0 ? 12.f : 6.f; if (dx * dx + dy * dy > lim * lim) cdrag.moved = true;
+    if (cdrag.moved) { const float s = 50; const ImVec2 a(mouse.x - s / 2, mouse.y - s / 2), b(mouse.x + s / 2, mouse.y + s / 2); icon(dl, cdrag.m, a, b);
+      if (cdrag.from >= 0 && hotHover < 0) { dl->AddCircleFilled({b.x - 4, a.y + 4}, 10, rgb(200, 45, 40)); txt(dl, 15, {b.x - 4, a.y - 5}, rgb(255, 255, 255), "×", .5f); } }
+    if (up[0]) { Inventory& I = p.inv; const CDrag d = cdrag; cdrag = CDrag();
+      if (!d.moved) { if (d.from < 0) { int at = -1; for (int j = 0; j < HOTN; j++) if (!I.hot[j]) { at = j; break; } if (at < 0) at = I.sel; I.hot[at] = d.m; I.hn[at] = 1; I.sel = at; } else I.sel = d.from; }
+      else if (hotHover >= 0) { if (d.from < 0) { I.hot[hotHover] = d.m; I.hn[hotHover] = 1; I.sel = hotHover; } else if (hotHover != d.from) { std::swap(I.hot[hotHover], I.hot[d.from]); std::swap(I.hn[hotHover], I.hn[d.from]); I.sel = hotHover; } }
+      else if (d.from >= 0) { I.hot[d.from] = 0; I.hn[d.from] = 0; p.say(d.from == 9 ? "أُفرغت الخانة 0" : d.from == 10 ? "أُفرغت الخانة اليمنى" : "أُفرغت الخانة " + num(d.from + 1)); } } }
   // the sweep ends: the held stack is shared out over the squares it passed
   if (dragOn && up[dragBtn]) { dragOn = false; p.spread(dragCells, dragBtn == 1); dragCells.clear(); }
   keys(p);
@@ -173,7 +189,7 @@ void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
       if (t >= ntabs) continue; int n; const int* ms; const std::string nm = catOf(t, n, ms); icon(dl, t == 0 ? 1 : ms[0], a, b);
       if (hit(a, b)) { tip = nm; if (down[0]) { tab = t; row = 0; } } } }
   // the panel and its glass, LED strips and scroll bar
-  { const ImVec2 a = A(0, 0), b = A(73, 40); dl->AddRectFilled(a, b, rgb(169, 173, 177)); }
+  { const ImVec2 a = A(0, 0), b = A(73, 40); dl->AddRectFilled(a, b, rgb(169, 173, 177)); if (hit(A(0, -8), A(73, 47))) overPanel = true; }
   const ImVec2 ga = A(2, 2), gb = A(7, 31); dl->AddRectFilled(ga, gb, rgb(97, 98, 103));
   for (float lx : {8.f, 64.f}) { const ImVec2 a = A(lx, 2), b = A(lx + 1, 31); dl->AddRectFilled(a, b, rgb(31, 33, 36));
     const int segs = 12; for (int q = 0; q < segs; q++) { const float y0 = a.y + u + (b.y - a.y - 2 * u) * q / segs, y1 = a.y + u + (b.y - a.y - 2 * u) * (q + 1) / segs;   // the strip lights along its length (waves run down it)
@@ -212,7 +228,8 @@ void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
     if (wheel != 0 && hit(A(10, 2), A(63, 31))) row = std::max(0, std::min(maxRow, row + (wheel < 0 ? 5 : -5)));
     for (int r = 0; r < 5; r++) for (int c = 0; c < 9; c++) { const int k = (row + r) * 9 + c; const ImVec2 a = cell(c + 1, r + 1), b(a.x + cs, a.y + cs); const bool h = hit(a, b);
       bagSlot(dl, a, b, h && k < (int)items.size()); if (k >= (int)items.size()) continue; const int m = items[k]; icon(dl, m, a, b);
-      if (h) { prev = m; if (down[0] || down[1]) { int at = -1; for (int j = 0; j < 9; j++) if (!p.inv.hot[j]) { at = j; break; } if (at < 0) at = p.inv.sel; p.inv.hot[at] = m; p.inv.hn[at] = 1; } } }
+      if (h) { prev = m; if (down[0] && !cdrag.on) cdrag = CDrag{true, m, -1, mouse, false};
+        else if (down[1]) { int at = -1; for (int j = 0; j < 9; j++) if (!p.inv.hot[j]) { at = j; break; } if (at < 0) at = p.inv.sel; p.inv.hot[at] = m; p.inv.hn[at] = 1; } } }
   } else {
     // armour either side of the character, crafting 2 x 2 → arrow → result, 27 bag squares below
     const char* armN[4] = {"الخوذة", "الدرع", "البنطلون", "الجزمة"}; const int armC[4][2] = {{1, 1}, {1, 2}, {4, 1}, {4, 2}};
@@ -290,9 +307,14 @@ void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
   for (int i = 0; i < HOTN; i++) { const ImVec2 a = A(i == 9 ? 2.f : i == 10 ? 66.f : 10 + 6.f * i, 33), b(a.x + cs, a.y + cs); const bool h = hit(a, b);
     if (i == p.inv.sel) dl->AddRectFilled({a.x - u, a.y - u}, {b.x + u, b.y + u}, rgb(233, 235, 236));
     bagSlot(dl, a, b, h); const int m = p.inv.hot[i]; if (m) { icon(dl, m, a, b); if (sv) count(b, p.inv.hn[i]); }
-    if (h) { if (m) prev = m; hov = 'h'; hovI = i;
+    if (cdrag.on && cdrag.moved && h) dl->AddRect({a.x - u * .6f, a.y - u * .6f}, {b.x + u * .6f, b.y + u * .6f}, rgb(255, 255, 255), 0, 0, u * .6f);   // where the dragged block goes
+    if (cdrag.on && cdrag.moved && cdrag.from == i) dl->AddRectFilled(a, b, rgb(0, 0, 0, 90));
+    if (h) { if (m) prev = m; hov = 'h'; hovI = i; hotHover = i;
       if (dbl && p.cur && sv) p.gather();
-      else for (int bt = 0; bt < 2; bt++) if (down[bt]) { if (sv) p.hotClick(i, bt == 1, shift); else { if (bt == 1) { p.inv.hot[i] = 0; p.inv.hn[i] = 0; } else p.inv.sel = i; } } } }
+      else for (int bt = 0; bt < 2; bt++) if (down[bt]) { if (sv) p.hotClick(i, bt == 1, shift);
+        else if (bt == 1) { p.inv.hot[i] = 0; p.inv.hn[i] = 0; }
+        else if (p.cur) { p.inv.hot[i] = p.cur.m; p.inv.hn[i] = 1; p.cur = Slot(); p.inv.sel = i; }
+        else if (m) cdrag = CDrag{true, m, i, mouse, false}; else p.inv.sel = i; } } }
   // under the panel: the LED tab | the box's options | the inventory
   { for (int k = -1; k <= 9; k++) { const ImVec2 a = k < 0 ? A(2, 41) : k == 9 ? A(66, 41) : A(10 + 6.f * k, 41), b(a.x + 5 * u, a.y + 5 * u * .86f);
       const bool on = k == 9 && sv; dl->AddRectFilled({a.x, a.y - (on ? u : 0)}, b, on ? rgb(169, 173, 177) : rgb(150, 150, 150)); dl->AddRect(a, b, rgb(0, 0, 0, 70));
