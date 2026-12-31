@@ -1,7 +1,7 @@
 // Firestore rules tests (run in CI with the emulator)
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { doc, setDoc, getDoc, getDocs, collection, writeBatch, serverTimestamp, updateDoc, increment, query, where, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, collection, collectionGroup, writeBatch, serverTimestamp, updateDoc, increment, query, where, deleteDoc } from 'firebase/firestore';
 const env = await initializeTestEnvironment({ projectId: 'premium-studio-test', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
 let failed = 0; const ok = async (name, p) => { try { await p; console.log('PASS', name); } catch (e) { failed++; console.log('FAIL', name, e.message.slice(0, 300)); } };
 await env.withSecurityRulesDisabled(async c => {
@@ -244,5 +244,30 @@ await ok('the owner sees his licenses', assertSucceeds(getDoc(doc(A, 'licenses/A
 await ok('others cannot see them', assertFails(getDoc(doc(B, 'licenses/A'))));
 await ok('the owner marks the notice seen', assertSucceeds(setDoc(doc(A, 'licseen/A'), { programmer: true }, { merge: true })));
 await ok('not for someone else', assertFails(setDoc(doc(B, 'licseen/A'), { programmer: true })));
+// the partner portal: its team (staff/{uid} perms), the studio's own games' pages in the database, the log
+{ const D = env.authenticatedContext('D').firestore(), E = env.authenticatedContext('E').firestore();
+  await ok('portal: the owner adds a member who may edit store pages', assertSucceeds(setDoc(doc(ADM, 'staff/D'), { perms: ['store'], name: 'dana', username: 'dana', by: 'ADMIN', at: serverTimestamp() })));
+  await ok('portal: and one who handles orders', assertSucceeds(setDoc(doc(ADM, 'staff/E'), { perms: ['orders'], name: 'ed', username: 'ed', by: 'ADMIN', at: serverTimestamp() })));
+  await ok('portal: no unknown permission', assertFails(setDoc(doc(ADM, 'staff/C'), { perms: ['god'], name: 'c', username: 'c', by: 'ADMIN', at: serverTimestamp() })));
+  await ok('portal: a member does not add people', assertFails(setDoc(doc(D, 'staff/C'), { perms: ['all'], name: 'c', username: 'c', by: 'D', at: serverTimestamp() })));
+  await ok('portal: a member does not raise his own permissions', assertFails(setDoc(doc(D, 'staff/D'), { perms: ['all'], name: 'dana', username: 'dana', by: 'D', at: serverTimestamp() })));
+  await ok('portal: a member reads his own entry', assertSucceeds(getDoc(doc(D, 'staff/D'))));
+  const page = { official: true, owner: 'D', team: { D: 'owner' }, status: 'published', title: 'BLOCK I', titleEn: 'BLOCK I', editions: [{ id: 'demo', name: 'Demo', price: 0 }, { id: 'std', name: 'BLOCK I', price: 29.99 }, { id: 'gold', name: 'Gold', price: 99.99 }], prices: { demo: 0, std: 29.99, gold: 99.99 }, updatedAt: serverTimestamp() };
+  await ok('portal: a store editor moves an official game into the database', assertSucceeds(setDoc(doc(D, 'pc_games/blockfall'), page)));
+  await ok('portal: a player cannot take an official name', assertFails(setDoc(doc(B, 'pc_games/blocki-cpp'), { owner: 'B', team: { B: 'owner' }, status: 'draft' })));
+  await ok('portal: a player cannot make his game official', assertFails(setDoc(doc(B, 'pc_games/bobs-game'), { owner: 'B', team: { B: 'owner' }, status: 'draft', official: true })));
+  await ok('portal: an orders member does not edit store pages', assertFails(updateDoc(doc(E, 'pc_games/blockfall'), { sub: 'x' })));
+  await ok('portal: the official price is the one in the database', assertSucceeds(setDoc(doc(C, 'users/C/library/blockfall__std'), { game: 'blockfall', edition: 'std', price: 29.99, status: 'pending', at: serverTimestamp() })));
+  await ok('portal: not the old price', assertFails(setDoc(doc(B, 'users/B/library/blockfall__std'), { game: 'blockfall', edition: 'std', price: 39.99, status: 'pending', at: serverTimestamp() })));
+  await ok('portal: a team of a developer game cannot make it official', assertFails(updateDoc(doc(A, 'pc_games/my-game'), { official: true })));
+  await ok('portal: an orders member confirms a payment', assertSucceeds(updateDoc(doc(E, 'users/C/library/blockfall__std'), { status: 'paid', paidAt: serverTimestamp() })));
+  await ok('portal: a store editor does not', assertFails(updateDoc(doc(D, 'users/C/library/blockfall__std'), { status: 'granted', paidAt: serverTimestamp() })));
+  await ok('portal: an orders member reads every library', assertSucceeds(getDocs(query(collectionGroup(E, 'library'), where('status', '==', 'pending')))));
+  await ok('portal: a store editor does not read the players', assertFails(getDoc(doc(D, 'users/A'))));
+  await ok('portal: a member writes his line in the log', assertSucceeds(setDoc(doc(D, 'audit/a1'), { by: 'D', byName: 'dana', at: serverTimestamp(), action: 'game.save', target: 'blockfall', detail: 'prices' })));
+  await ok('portal: not in someone else\'s name', assertFails(setDoc(doc(D, 'audit/a2'), { by: 'E', byName: 'ed', at: serverTimestamp(), action: 'game.save', target: 'blockfall' })));
+  await ok('portal: the log is never changed', assertFails(updateDoc(doc(D, 'audit/a1'), { detail: 'x' })));
+  await ok('portal: the owner reads the log', assertSucceeds(getDoc(doc(ADM, 'audit/a1'))));
+  await ok('portal: the owner removes a member', assertSucceeds(deleteDoc(doc(ADM, 'staff/D')))); }
 await env.cleanup();
 console.log(failed ? failed + ' FAILED' : 'ALL PASSED'); process.exit(failed ? 1 : 0);
