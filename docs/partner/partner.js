@@ -5,7 +5,7 @@
    Who sees what comes from the database's rules (firestore.rules: can(...)): the owner account sees everything; a team member
    (staff/<uid> {perms}) sees what his permissions allow; a developer sees the games his team publishes from Premium Engine. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, sendPasswordResetEmail, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc, collection, collectionGroup, query, where, orderBy, limit, onSnapshot,
   serverTimestamp, writeBatch, increment, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { GAMES as BUILTIN, REQ as BREQ, PICS as BPICS } from "../games-data.js?v=4";
@@ -112,6 +112,7 @@ function drawGate(msg) {
 onAuthStateChanged(auth, async u => {
   unsubs.forEach(f => { try { f(); } catch (e) {} }); unsubs = []; Object.assign(S, { user: u, me: null, perms: [], owner: false, ready: false, team: new Set(), loaded: {} });
   if (!u) { drawGate(); return; }
+  try { if (u.email && !u.emailVerified) { await u.reload(); await u.getIdToken(true); } } catch (e) {}
   $("#ppMain").innerHTML = '<div class="pp-boot"><img src="../img/brand/gems-icon.png" alt=""><i></i></div>';
   try { const me = await getDoc(doc(fs, "users", u.uid)); S.me = me.exists() ? me.data() : null; } catch (e) {}
   try { const st = await getDoc(doc(fs, "staff", u.uid)); if (st.exists()) S.perms = Array.isArray(st.data().perms) ? st.data().perms : []; } catch (e) {}
@@ -121,12 +122,19 @@ onAuthStateChanged(auth, async u => {
   S.ready = true; start(); route();
 });
 function drawNoAccess() {
+  const u = S.user || {}, who = (S.me && S.me.username ? "@" + S.me.username + " · " : "") + (u.email || u.phoneNumber || u.uid || "");
+  const unverified = u.email && !u.emailVerified;
   $("#ppSide").innerHTML = "";
   $("#ppMain").innerHTML = `<div class="pp-gate"><i class="pp-cn a"></i><i class="pp-cn b"></i><i class="pp-cn c"></i><i class="pp-cn d"></i><h2>${T("NO ACCESS", "ما عندك صلاحية")}</h2>
-    <p>${T("This account is not on the Premium Gems team and has no published games. Publish a game from Premium Engine (File > Publish to Premium Games), or ask the studio to add you.",
-      "هذا الحساب مو من فريق بريميوم جيمز وما عنده ألعاب منشورة. انشر لعبة من Premium Engine (File > Publish to Premium Games) أو اطلب من الاستوديو يضيفك.")}</p>
-    <div style="display:flex;gap:10px;justify-content:center"><a class="pp-btnd" href="../">${T("BACK TO STORE", "رجوع للمتجر")}</a><button class="pp-btnr" id="naOut" type="button">${T("SIGN OUT", "خروج")}</button></div></div>`;
+    <p>${T("Signed in as", "داخل بحساب")}:<br><b class="mono" dir="ltr">${esc(who)}</b></p>
+    ${unverified ? `<div class="pp-note r" style="text-align:start">${T("This account's email is not verified, and the database only trusts a verified email. Send the link, open it from your inbox, then come back and press REFRESH.", "إيميل هذا الحساب مو مؤكَّد، وقاعدة البيانات ما تعطي صلاحيات إلا لإيميل مؤكَّد. أرسل رابط التأكيد وافتحه من بريدك، وبعدها ارجع واضغط «تحديث».")}</div>
+      <div style="display:flex;gap:10px;justify-content:center;margin:12px 0"><button class="pp-btnw" id="naVerify" type="button">${T("SEND VERIFICATION LINK", "أرسل رابط التأكيد")}</button><button class="pp-btnd" id="naReload" type="button">${T("REFRESH", "تحديث")}</button></div>`
+      : `<p>${T("This account is not on the Premium Gems team and has no published games. If you have another account (the studio's owner account), sign in with it.", "هذا الحساب مو من فريق بريميوم جيمز وما عنده ألعاب منشورة. إذا عندك حساب ثاني (حساب المالك) ادخل فيه.")}</p>`}
+    <div style="display:flex;gap:10px;justify-content:center"><a class="pp-btnd" href="../">${T("BACK TO STORE", "رجوع للمتجر")}</a><button class="pp-btnw" id="naOut" type="button">${T("SIGN IN WITH ANOTHER ACCOUNT", "ادخل بحساب ثاني")}</button></div>
+    <div class="pp-err" id="naErr" style="margin-top:10px"></div></div>`;
   $("#naOut").onclick = () => signOut(auth);
+  const v = $("#naVerify"); if (v) v.onclick = async () => { v.disabled = true; try { await sendEmailVerification(auth.currentUser); $("#naErr").textContent = T("Sent — check your inbox (and spam)", "انرسل — شوف بريدك (والسبام)"); } catch (e) { v.disabled = false; $("#naErr").textContent = errText(e); } };
+  const r = $("#naReload"); if (r) r.onclick = async () => { try { await auth.currentUser.reload(); await auth.currentUser.getIdToken(true); } catch (e) {} location.reload(); };
 }
 
 /* ---------------- live data ---------------- */
