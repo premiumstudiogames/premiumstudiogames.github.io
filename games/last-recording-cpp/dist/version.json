@@ -1,9 +1,9 @@
 {
   "name": "التسجيل الأخير",
-  "version": "00.02.07-1",
-  "file": "LASTREC-Windows-00.02.07-1-3985c2970328.zip",
+  "version": "00.02.07-2",
+  "file": "LASTREC-Windows-00.02.07-2-f22bd78fddd8.zip",
   "zipRoot": "THE LAST RECORDING/",
   "exe": "LastRecording.exe",
-  "sha256": "3985c297032805599f6bcbaf9747f7285e5a5ba0daf878243c48e4e1b2527e5c",
-  "size": 7180592
+  "sha256": "f22bd78fddd8888c8cc341b3717daa420aec2bd1dc7dd6fff9b5c31fbb17f6f5",
+  "size": 7180943
 }
