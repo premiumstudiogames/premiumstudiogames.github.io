@@ -326,7 +326,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
     if (have >= NTROPHIES && !g_have.count("platinum")) { g_have["platinum"] = (long long)std::time(nullptr); g_troDirty = true; troCards_.push_back({-1, 0}); sound("trophy", nullptr, 1.f, .8f); } }
   troSave_ -= dt; if (troSave_ <= 0) { troSave_ = 30; trophiesSave(); }
   sirenT_ -= dt; for (size_t i = 0; i < buttons_.size();) { const bool was = buttons_[i].second > 0; buttons_[i].second -= dt; if (was && buttons_[i].second <= 0) { buttons_.erase(buttons_.begin() + i); powerT_ = 0; } else i++; }
-  powerT_ -= dt; if (powerT_ <= 0) { powerT_ = .25; powerTick(); } elTick(dt);
+  powerT_ -= dt; if (powerT_ <= 0) { powerT_ = .25; powerTick(); } elTick(dt); injTick(dt);
   for (auto& tc : troCards_) tc.t += (float)dt; while (!troCards_.empty() && troCards_.front().t > 4.5f) { troCards_.erase(troCards_.begin()); if (!troCards_.empty()) troCards_.front().t = std::min(troCards_.front().t, 0.f); }
   // the cars: the one you drive follows W/S/A/D, the others roll to a stop
   for (int i = 0; i < (int)cars.size(); i++) if (W.chunkAt((int)std::floor(cars[i].p.x / C), (int)std::floor(cars[i].p.z / C))) carTick(cars[i], dt, i == drivingCar && !dead);
@@ -844,6 +844,7 @@ bool Life::key(int k, const LifeIO& io) {
   if (k == SDLK_t && !driving()) { eatAuto(); return true; }   // T eats (the trophies: the game's menu)
   if (k == SDLK_v && !driving()) { camView = camView == 0 ? 1 : 0; return true; }   // V: from your eyes / from behind
   if (k == SDLK_u && !driving()) { relieve(); return true; }
+  if (k == SDLK_h && !driving() && injHave() && P.mode == Mode::Survival) { injOpen = !injOpen; return true; }
   if (inCar() && (k == SDLK_e || k == SDLK_h || k == SDLK_r || k == SDLK_q || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_g)) { driveKey(k, true); return true; }
   if (k == SDLK_k) { const WeaponDef* w = weapon(); if (!w) { P.say("امسك سلاح عشان تخصصه (K)"); return true; } { const int cl = std::clamp(w->cls, 0, 13); bool any = false; for (int q = 0; q < 5; q++) if (smithFits(cl, q)) any = true; if (w->launcher || !any) { P.say(w->launcher ? std::string("القاذف ما يركب عليه قطع") : std::string(w->name) + ": ما يركب عليه قطع"); return true; } } smOpen = !smOpen; adsHeld_ = false; trig_ = false; sound("click", nullptr, .6f, smOpen ? 1.5f : .9f); return true; }
   if (k == SDLK_l) { if (const WeaponDef* w = weapon()) { GunState& g = gunOf(w); if (g.att[3] >= 0) { g.dev = !g.dev; sound("click", nullptr, .6f, 2.f); P.say(std::string(g.att[3] == 10 ? "الليزر " : "الكشاف ") + (g.dev ? "شغّال" : "طافي")); return true; } P.say("ما في ليزر أو كشاف على السلاح · K تركّبه"); return true; } lvOpen = !lvOpen; return true; }
@@ -1165,6 +1166,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   if (hudOn && !dead) dashDraw(dl, S, K);
   if (hudOn && !dead) ammoHud(dl, S, K);
   if (!dead) cplPanel(dl, S, K);
+  if (!dead) injPanel(dl, S, K);
   if (!dead) { elNeonHud(dl, proj, K); if (hudOn) elAimHud(dl, S, K); elPanel(dl, S, K); }
   if (hudOn) musicHud(dl, S, K);
   if (hudOn || zrOver) zrHud(dl, S, K, proj);
@@ -1250,6 +1252,7 @@ void Life::saveTo(std::string& out) const {
   if (seaStartPend) out += "life seap\n";
   for (auto& [i, k] : remLink) { std::snprintf(b, sizeof b, "life rem %d %d %d %d\n", i, k.x, k.y, k.z); out += b; }
   for (auto& d : doors) { std::snprintf(b, sizeof b, "life door %d %d %d %d %d %d %d\n", d.b.x, d.b.y, d.b.z, d.b.s, d.b.sy, d.b.m, d.b.r); out += b; }
+  { std::snprintf(b, sizeof b, "life inj %d %d %d %d\n", injS[0], injS[1], injS[2], injH); out += b; }
   for (auto& o : sgBuilt_) { std::snprintf(b, sizeof b, "life sgb %d %d %d\n", o.x, o.y, o.z); out += b; }
   for (auto& l : links) { std::snprintf(b, sizeof b, "life link %d %d %d %d %d %d %d %d %d\n", l.a.x, l.a.y, l.a.z, l.b.x, l.b.y, l.b.z, l.ap, l.bp, l.big ? 1 : 0); out += b; }
   for (auto& [k, s] : elSt_) { std::snprintf(b, sizeof b, "life el %d %d %d %d %g %g %g %.1f %d %d %d %d %d %d %u ", k.x, k.y, k.z, s.m, s.amt, s.sec, s.r, s.e, s.tgt, s.f, s.fuel, s.n, s.on ? 1 : 0, s.v ? 1 : 0, s.c); out += b; out += s.txt.empty() ? std::string("OPEN") : s.txt; out += "\n"; }
@@ -1291,6 +1294,7 @@ bool Life::loadLine(const std::string& line) {
   else if (w == "rem") { int i; glm::ivec3 k; if (l >> i >> k.x >> k.y >> k.z && i >= 0 && i < HOTN) remLink[i] = k; }
   else if (w == "door") { Block b{}; if (l >> b.x >> b.y >> b.z >> b.s >> b.sy >> b.m >> b.r) doors.push_back({b}); }
   else if (w == "link") { Link k; if (l >> k.a.x >> k.a.y >> k.a.z >> k.b.x >> k.b.y >> k.b.z) { int big = 0; if (!(l >> k.ap >> k.bp >> big)) { k.ap = k.bp = -1; } k.big = big != 0; links.push_back(k); } }
+  else if (w == "inj") { l >> injS[0] >> injS[1] >> injS[2] >> injH; for (int& q : injS) q = std::clamp(q, 0, 3); injH = std::clamp(injH, 0, 2); }
   else if (w == "sgb") { glm::ivec3 o; if (l >> o.x >> o.y >> o.z) sgBuilt_.push_back(o); }
   else if (w == "el") { glm::ivec3 k; ElSt s; int on = 1, v = 0; unsigned col = 0; if (l >> k.x >> k.y >> k.z >> s.m >> s.amt >> s.sec >> s.r >> s.e >> s.tgt >> s.f >> s.fuel >> s.n >> on >> v >> col) { s.on = on != 0; s.v = v != 0; s.c = col; std::string t; std::getline(l, t); if (!t.empty() && t[0] == ' ') t.erase(0, 1); s.txt = t; elSt_[k] = s; } }
   else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) { switchesOff.push_back(k); ElSt s; s.m = 656; s.on = false; if (!elSt_.count(k)) elSt_[k] = s; } }
@@ -1411,18 +1415,64 @@ void Life::infBite(float add) {
   sound("hurt", nullptr, .6f, .5f); }
 // the injector: a needle head (it breaks: you keep the broken one) and up to three serums at once — red 5%, yellow 10% and health up
 // to 135 for an hour, green 20% and thirst and hunger full; mixed, the cures add up and the extras drop to +10 health / +35 each
+bool Life::injHave() const { return P.mode != Mode::Survival || P.inv.count(142) > 0; }
+static const char* SER_N3[4] = {"", "الأحمر", "الأصفر", "الأخضر"}; static const int SER_CURE3[4] = {0, 5, 10, 20};
+std::vector<std::string> Life::injPlan(int& cure) const {
+  int n = 0; bool y = false, g = false; cure = 0; for (int k : injS) if (k) { n++; cure += SER_CURE3[k]; y |= k == 2; g |= k == 3; }
+  std::vector<std::string> out{"يعالج " + std::to_string(cure) + "% من العدوى"};
+  if (n == 1) { if (y) out.push_back("الصحة القصوى 135% لمدة ساعة"); if (g) out.push_back("يعبّي العطش والجوع والطاقة"); }
+  else if (n > 1) { if (y) out.push_back("الصحة القصوى +10% لمدة ساعة"); if (g) out.push_back("العطش والجوع والطاقة +35%"); }
+  return out; }
+void Life::injLoad(int i, int k) {
+  if (injS[i] == k) return;
+  if (k && P.mode == Mode::Survival) { if (P.inv.count(144 + k) < 1) { P.say(std::string("ما عندك المصل ") + SER_N3[k]); return; } P.inv.take(144 + k, 1); }
+  if (injS[i] && P.mode == Mode::Survival) P.give(144 + injS[i], 1); injS[i] = k; sound("click", nullptr, .5f, 1.8f); }
+void Life::injHead() {
+  if (injH == 1) { P.say("فيه رأس جديد مركّب"); return; }
+  if (P.mode == Mode::Survival) { if (P.inv.count(143) < 1) { P.say("ما عندك رأس حقن"); return; } P.inv.take(143, 1); }
+  if (injH == 2) P.give(144, 1);   // the broken one comes off into your bag
+  injH = 1; sound("click", nullptr, .6f, .7f); }
+// the injector (the original's injUse): a new needle head, at least one serum; it takes a second, then the head is broken and the vials empty
 bool Life::useInjector() {
-  if (P.mode != Mode::Survival || dead) return false;
-  if (P.inv.count(143) <= 0) { P.say("تحتاج رأس حقن (يتسوى من سبيكة حديد على طاولة الصناعة)"); return true; }
-  int use[3] = {0, 0, 0}, n = 0; for (int k = 2; k >= 0; k--) if (P.inv.count(145 + k) > 0) { use[k] = 1; n++; }
-  if (!n) { P.say("تحتاج مصل: أحمر أو أصفر أو أخضر"); return true; }
-  if (inf <= 0 && !use[1] && !use[2]) { P.say("ما فيك عدوى، خلّ المصل لوقته"); return true; }
-  P.inv.take(143, 1); P.give(144, 1); float cure = 0;
-  for (int k = 0; k < 3; k++) if (use[k]) { P.inv.take(145 + k, 1); cure += k == 0 ? 5 : k == 1 ? 10 : 20; }
-  inf = std::max(0.f, inf - cure); if (inf <= 0) infE = 0;
-  if (use[1]) { hpBoostM = n == 1 ? 135 : 110; hpBoostT = 3600; hp = std::max(hp, hpBoostM); }
-  if (use[2]) { if (n == 1) { food = water = 100; } else { food = std::min(100.f, food + 35); water = std::min(100.f, water + 35); } }
-  P.say("انحقنت · العدوى نزلت " + std::to_string((int)cure) + "%" + (inf <= 0 ? " · تعافيت" : "")); sound("eat", nullptr, .7f, 1.8f); return true; }
+  if (dead || turnT > 0) return false; int n = 0; for (int k : injS) if (k) n++;
+  if (!injHave()) { P.say("ما عندك جهاز حقن"); return true; }
+  if (injH != 1) { P.say(injH == 2 ? "الرأس مكسور، ركّب رأس جديد (H)" : "ركّب رأس حقن أول (H)"); injOpen = true; return true; }
+  if (!n) { P.say("حط مصل في الجهاز أول (H)"); injOpen = true; return true; }
+  if (injT > 0) return true; injOpen = false; injT = 1.1; sound("reload", nullptr, .5f, .6f); return true; }
+void Life::injTick(double dt) {
+  if (injT <= 0) return; injT -= dt; if (injT > 0) return; injT = 0;
+  int n = 0; bool y = false, g = false; for (int k : injS) if (k) { n++; y |= k == 2; g |= k == 3; } int cure = 0; const std::vector<std::string> pl = injPlan(cure);
+  const float was = inf; inf = std::max(0.f, inf - cure); if (inf <= 0) infE = 0;
+  if (y) { const float m = n == 1 ? 135.f : 110.f; if (hpBoostT <= 0 || hpBoostM <= m) { hpBoostM = m; hpBoostT = 3600; } else hpBoostT = std::max(hpBoostT, 3600.f); }
+  if (g) { if (n == 1) { food = water = sta = 100; tired = false; } else { food = std::min(100.f, food + 35); water = std::min(100.f, water + 35); sta = std::min(100.f, sta + 35); } }
+  std::string s; for (auto& t : pl) s += (s.empty() ? "" : " · ") + t; if (was > 0) s += " · العدوى " + std::to_string((int)std::lround(was)) + "% ← " + std::to_string((int)std::lround(inf)) + "%";
+  injS[0] = injS[1] = injS[2] = 0; injH = 2; P.say(s); sound("eat", nullptr, .7f, 1.8f); }
+// its card: three vials (red / yellow / green / empty each), the needle head, what it will do
+void Life::injPanel(ImDrawList* dl, const ImVec2& S, float K) {
+  if (!injOpen) return; if (!injHave()) { injOpen = false; return; }
+  ImFont* f = ImGui::GetFont(); const ImVec2 m2 = ImGui::GetIO().MousePos; const bool clk = ImGui::IsMouseClicked(0);
+  const float W2 = 620 * K, H2 = 420 * K, x0 = S.x / 2 - W2 / 2, y0 = S.y / 2 - H2 / 2, xr = x0 + W2 - 18 * K;
+  dl->AddRectFilled({0, 0}, S, IM_COL32(0, 0, 0, 110)); dl->AddRectFilled({x0, y0}, {x0 + W2, y0 + H2}, IM_COL32(22, 26, 32, 245), 10 * K);
+  auto T = [&](const std::string& s, float sz, ImVec2 a, ImU32 col, float al = 1) { const std::string v = pge::visualText(s); const ImVec2 ts = f->CalcTextSizeA(sz, FLT_MAX, 0, v.c_str()); dl->AddText(f, sz, {a.x - ts.x * al, a.y}, col, v.c_str()); };
+  auto B = [&](float x, float y, float w, const std::string& s, bool on, bool en = true, ImU32 dot = 0) { const bool hv = en && m2.x >= x && m2.x < x + w && m2.y >= y && m2.y < y + 30 * K;
+    dl->AddRectFilled({x, y}, {x + w, y + 30 * K}, !en ? IM_COL32(40, 42, 46, 255) : on ? IM_COL32(255, 210, 61, 255) : hv ? IM_COL32(80, 86, 96, 255) : IM_COL32(56, 60, 68, 255), 5 * K);
+    if (dot) dl->AddCircleFilled({x + w - 14 * K, y + 15 * K}, 6 * K, dot); T(s, 13 * K, {x + w / 2 - (dot ? 6 * K : 0), y + 7 * K}, !en ? IM_COL32(110, 110, 110, 255) : on ? IM_COL32(0, 0, 0, 255) : IM_COL32(235, 235, 235, 255), .5f); return hv && clk; };
+  float y = y0 + 16 * K; T("جهاز الحقن", 20 * K, {xr, y}, IM_COL32(255, 255, 255, 255)); if (B(x0 + 14 * K, y, 40 * K, "X", false)) injOpen = false; y += 30 * K;
+  T("3 خانات للمصل · تختار واحد أو اثنين أو ثلاثة مع بعض", 13 * K, {xr, y}, IM_COL32(180, 185, 190, 255)); y += 30 * K;
+  static const ImU32 SC[4] = {IM_COL32(159, 216, 232, 255), IM_COL32(216, 50, 58, 255), IM_COL32(242, 198, 46, 255), IM_COL32(62, 200, 90, 255)};
+  const float cw = (W2 - 36 * K - 20 * K) / 3; const bool sv = P.mode == Mode::Survival;
+  for (int i = 0; i < 3; i++) { const float cx = xr - (i + 1) * cw - i * 10 * K; T("الخانة " + std::to_string(i + 1), 14 * K, {cx + cw, y}, IM_COL32(230, 230, 230, 255));
+    dl->AddRectFilled({cx + cw - 30 * K, y + 22 * K}, {cx + cw - 6 * K, y + 70 * K}, SC[injS[i]], 4 * K); float yy = y + 22 * K;
+    for (int k = 1; k <= 3; k++) { const int have = sv ? P.inv.count(144 + k) : 99; if (B(cx, yy, cw - 40 * K, std::string(SER_N3[k]) + " " + (sv ? std::to_string(have) : std::string("∞")), injS[i] == k, injS[i] == k || have > 0, SC[k])) injLoad(i, k); yy += 34 * K; }
+    if (B(cx, yy, cw - 40 * K, "فاضية", injS[i] == 0)) injLoad(i, 0); }
+  y += 22 * K + 4 * 34 * K + 10 * K;
+  T(std::string("الرأس: ") + (injH == 1 ? "رأس جديد" : injH == 2 ? "الرأس مكسور" : "ما فيه رأس"), 15 * K, {xr, y + 6 * K}, injH == 1 ? IM_COL32(125, 255, 138, 255) : IM_COL32(255, 120, 100, 255));
+  if (B(x0 + 18 * K, y, 230 * K, "ركّب رأس جديد (عندك " + (sv ? std::to_string(P.inv.count(143)) : std::string("∞")) + ")", false, injH != 1 && (!sv || P.inv.count(143) > 0))) injHead(); y += 42 * K;
+  int cure = 0; int n = 0; for (int k : injS) if (k) n++; const std::vector<std::string> pl = injPlan(cure); std::string sum; for (auto& t : pl) sum += (sum.empty() ? "" : " · ") + t;
+  T(n ? sum + (n > 1 ? " (الدمج: العلاج يتجمع، والإضافات تقل)" : "") : std::string("حط مصل في خانة وحدة على الأقل"), 13 * K, {xr, y}, IM_COL32(255, 222, 40, 255)); y += 30 * K;
+  if (B(xr - 160 * K, y, 160 * K, "احقن الحين", true, injH == 1 && n > 0)) useInjector(); if (B(xr - 330 * K, y, 160 * K, "سكّر", false)) injOpen = false; y += 40 * K;
+  T("وأنت ماسك الجهاز: زر الفأرة الأيمن يحقن · H يفتح هذي اللوحة", 12 * K, {xr, y}, IM_COL32(170, 175, 180, 255));
+}
 // the turn: your character becomes a zombie that stays in the world, what it carried falls beside it, and a new one carries on (same level)
 void Life::infTurn() {
   if (turnT > 0) return; turnT = 4; const glm::dvec3 at = io_.pos; const CharLook old = hasAlt ? alt : g_look;
