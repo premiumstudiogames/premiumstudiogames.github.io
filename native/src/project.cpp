@@ -126,6 +126,7 @@ static const char* SC_STORY = R"(// The story's events: the guard's dialogue ope
 function onStart() {
   dialogue.on('OpenGate', () => { story.set('gate_open', 1); sequence.play('LS_Gate'); });
   quest.onComplete('Q_Gate', () => world.message('Well done! The way is open.', 3));
+  ui.widget('WBP_HUD');   // the gold counter: Window > Widget Designer; its text is bound to the story's coins
 }
 )";
 static const char* SC_GOAL = R"(// Shows a message when the player reaches this trigger.
@@ -265,6 +266,10 @@ Project makeTemplate(const std::string& kind, const std::string& name) {
         {"text":"Here are 5 coins.","next":"paid","if":"coins >= 5"},{"text":"How do I get through?","next":"how"},{"text":"Never mind.","next":""}]},
       {"id":"how","speaker":"Guard","text":"Bring me five gold coins and I'll look the other way.","event":"quest:Q_Gate","set":{"talked_guard":1}},
       {"id":"paid","speaker":"Guard","text":"Pleasure doing business. Go on.","event":"OpenGate","set":{"talked_guard":1}}]})");
+    P.widgets["WBP_HUD"] = json::parse(R"({"root":{"type":"panel","name":"HUD","props":{"anchor":"top-right","x":-28,"y":28,"layout":"row","gap":12,"pad":[10,18],"bg":"#0b0e14b8","radius":14,"align":"center"},"kids":[
+      {"type":"text","name":"GoldIcon","props":{"text":"GOLD","size":22,"bold":true,"color":"#ffcc33ff"},"kids":[]},
+      {"type":"text","name":"GoldText","props":{"text":"0","size":28,"bold":true},"bind":{"text":"{coins} / 5"},"kids":[]},
+      {"type":"text","name":"GateOpen","props":{"text":"GATE OPEN","size":22,"color":"#8fe38fff","visible":false},"bind":{"visible":"gate_open"},"kids":[]}]}})");
     P.dialogues["DLG_GuardAfter"] = json::parse(R"({"start":"a","speakers":{"Guard":"#ffcc66"},"nodes":[{"id":"a","speaker":"Guard","text":"I didn't see anything.","wait":2.5}]})");
     P.quests["Q_Gate"] = json::parse(R"({"title":"Through the gate","ordered":true,"objectives":[{"id":"talk","text":"Ask the guard","done":"talked_guard"},{"id":"coins","text":"Collect coins","count":5,"countOf":"coins"},{"id":"pay","text":"Pay the guard","done":"gate_open"}]})");
     // the intro: two cameras, the second glides in; black at first; a subtitle

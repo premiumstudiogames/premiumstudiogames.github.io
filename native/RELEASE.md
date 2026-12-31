@@ -1,7 +1,7 @@
 Premium Engine for Windows, Linux and macOS (experimental). Unzip and run PremiumEngine.exe (Windows) or PremiumEngine (Linux, macOS).
 
 - Unreal-style editor: File / Edit / Window / Tools / Build / Select / Actor / Help, Viewport, Outliner, Details, World Settings, Content Browser, Output Log
-- Templates: Blank, First Person, Third Person, Block World, Adventure (a small story: intro cinematic, a guard who patrols and talks, a quest, a gate that opens, a pool, a road)
+- Templates: Blank, First Person, Third Person, Block World, Adventure (a small story: intro cinematic, a guard who patrols and talks, a quest, a gate that opens, a pool, a road, a HUD made in the Widget Designer bound to the gold and the gate)
 - Physically based renderer (OpenGL 3.3), Jolt Physics, JavaScript scripts
 - Play in the editor, package games for Windows (.exe), Linux and macOS (.app) from any of the three
 - Models: glTF 2.0 (.glb / .gltf) with their materials, textures, skeletons and animations - drop them on the window
