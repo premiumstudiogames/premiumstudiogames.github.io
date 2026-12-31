@@ -277,7 +277,15 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
     const int r = ((int)std::lround(meYaw / 1.5707963267948966) % 4 + 4) % 4, sy = (m == ids::CHEST || m == ids::CHESTB) ? 4 : (m >= 51 && m <= 54) ? 10 : msy;   // doors are 2 m tall
     const bool two = m == ids::CRAFT || m == ids::CHESTB || m == ids::BED; /* the bed is 2 m long too */ const int ex = o[0] + TBL_D[r][0], ez = o[2] + TBL_D[r][1];
     auto freeAt = [&](int x, int y, int z) { for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const Block* b = W.blockAt(xx, yy, zz); if ((b && b->k != 1) || W.cGet(xx, yy, zz) > 0) return false; } return true; };
-    if (!freeAt(o[0], o[1], o[2]) || blocked(o[0], o[1], o[2], s)) { say(m == ids::CHEST || m == ids::CHESTB ? "الصندوق يحتاج مكانًا بحجم متر" : "يحتاج مكانًا بحجم متر"); return false; }
+    // a long part (the suspension spring: 1 x 3 cells) lies along the way you face, centred on the cell you aim at, and stays inside one chunk
+    int fx, fz; footprint(m, s, r, fx, fz);
+    if (fx != s || fz != s) { const int ax = o[0], az = o[2], cx0 = (int)std::floor(ax / (double)CS) * CS, cz0 = (int)std::floor(az / (double)CS) * CS;
+      // against a wall it starts at the wall and goes away from it; otherwise it is centred on the aim
+      const int nx0 = n[0] > 0 ? ax : n[0] < 0 ? ax - (fx - s) : ax - (fx - s) / 2, nz0 = n[2] > 0 ? az : n[2] < 0 ? az - (fz - s) : az - (fz - s) / 2;
+      o[0] = std::clamp(nx0, cx0, cx0 + CS - fx); o[2] = std::clamp(nz0, cz0, cz0 + CS - fz); }
+    auto freeRect = [&](int x, int y, int z) { for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + fz; zz++) for (int xx = x; xx < x + fx; xx++) { const Block* b = W.blockAt(xx, yy, zz); if ((b && b->k != 1) || W.cGet(xx, yy, zz) > 0) return false; } return true; };
+    auto blockedRect = [&](int x, int y, int z) { for (int zz = 0; zz < fz; zz += s) for (int xx = 0; xx < fx; xx += s) if (blocked(x + xx, y, z + zz, s)) return true; return false; };
+    if (!freeRect(o[0], o[1], o[2]) || blockedRect(o[0], o[1], o[2])) { say(m == 47 ? "التعليق يحتاج مكانًا فاضيًا 20 × 60 سم وارتفاعه 60 سم" : m == ids::CHEST || m == ids::CHESTB ? "الصندوق يحتاج مكانًا بحجم متر" : "يحتاج مكانًا بحجم متر"); return false; }
     if (two && (!freeAt(ex, o[1], ez) || blocked(ex, o[1], ez, 5))) { say(m == ids::CRAFT ? "طاولة الصناعة طولها مترين، ما فيه مكان كافٍ جنبها" : "الصندوق الكبير عرضه مترين، ما فيه مكان كافٍ جنبه"); return false; }
     if (!W.place(o[0], o[1], o[2], s, m, sy, r)) return false;
     if (two) W.place(ex, o[1], ez, 5, m == ids::CRAFT ? ids::EXTB : m == ids::BED ? 712 : ids::CHESTBX, sy, r);

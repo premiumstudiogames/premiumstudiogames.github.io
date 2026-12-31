@@ -90,7 +90,8 @@ Chunk* Chunks::chunkAt(int x, int z) { return get((int)std::floor(x / (double)CS
 const Chunk* Chunks::chunkAt(int x, int z) const { return get((int)std::floor(x / (double)CS), (int)std::floor(z / (double)CS)); }
 void Chunk::lzFill(const Block& b, uint32_t id) {
   if (lz.empty()) { if (!id) return; lz.assign((size_t)CS * CS, {}); }
-  for (int z = b.z; z < b.z + b.s; z++) for (int x = b.x; x < b.x + b.s; x++) { if (x < x0 || z < z0 || x >= x0 + CS || z >= z0 + CS) continue; auto& col = lz[(x - x0) + CS * (z - z0)];
+  const int fx = footX(b), fz = footZ(b);
+  for (int z = b.z; z < b.z + fz; z++) for (int x = b.x; x < b.x + fx; x++) { if (x < x0 || z < z0 || x >= x0 + CS || z >= z0 + CS) continue; auto& col = lz[(x - x0) + CS * (z - z0)];
     if (id) col.push_back({(int16_t)b.y, (int16_t)(b.y + b.sy), id});
     else col.erase(std::remove_if(col.begin(), col.end(), [&](const LzRun& r) { return r.y0 == b.y && r.y1 == b.y + b.sy; }), col.end()); }
 }
@@ -319,31 +320,32 @@ bool Chunks::breakAt(int x, int y, int z) {
       if (n->x0 > bx1 + 1 || n->x0 + CS < bx0 - 1 || n->z0 > bz1 + 1 || n->z0 + CS < bz0 - 1) continue; if (coarse) n->cmeshV++; else { n->meshV++; n->cmeshV++; } } };
   if ((y < 0 || y >= HC) && c->lzAt(x, y, z)) {   // a loose piece (the skin, or built outside the band)
     const uint32_t id = c->lzAt(x, y, z); Block& b = c->b[id]; if (b.m == BEDROCK) return false; c->lzFill(b, 0);
-    const int bx = b.x, bz = b.z, bs = b.s; b.m = 0; bump(bx, bz, bx + bs - 1, bz + bs - 1, false); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true; }
+    const int bx = b.x, bz = b.z, bfx = footX(b), bfz = footZ(b); b.m = 0; bump(bx, bz, bx + bfx - 1, bz + bfz - 1, false); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true; }
   if (y < 0 || y >= HC) {
     const int ci = ((x - c->x0) / 5) + CBW * (((z - c->z0) / 5) + CBW * ((y - CY_MIN) / 5)); if (y < CY_MIN || y >= CY_MAX || !c->gc[ci] || c->gc[ci] == BEDROCK) return false;
     c->gc[ci] = 0; const int X = x - ((x - c->x0) % 5), Z = z - ((z - c->z0) % 5); bump(X, Z, X + 4, Z + 4, true); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true;
   }
   const int id = c->g[(x - c->x0) + CS * ((z - c->z0) + CS * y)]; if (!id) return false;
   Block& b = c->b[id]; if (b.m == BEDROCK) return false;
-  for (int yy = b.y; yy < b.y + b.sy; yy++) for (int zz = b.z; zz < b.z + b.s; zz++) for (int xx = b.x; xx < b.x + b.s; xx++) {
-    const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = 0; c->sol[i] = 0; }
-  const int bx = b.x, bz = b.z, bs = b.s; b.m = 0;
+  { const int bfx = footX(b), bfz = footZ(b); for (int yy = b.y; yy < b.y + b.sy; yy++) for (int zz = b.z; zz < b.z + bfz; zz++) for (int xx = b.x; xx < b.x + bfx; xx++) {
+    const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = 0; c->sol[i] = 0; } }
+  const int bx = b.x, bz = b.z, bfx = footX(b), bfz = footZ(b); b.m = 0;
   // the sea comes in (wSettle): empty cells under sea level next to water fill
   bool flow = true; int guard = 0;
   while (flow && guard++ < 64) { flow = false;
     for (int yy = 0; yy < WL; yy++) for (int zz = 0; zz < CS; zz++) for (int xx = 0; xx < CS; xx++) { const size_t i = (size_t)xx + CS * (zz + CS * yy); if (c->w[i] || c->g[i]) continue;
       const int wx = c->x0 + xx, wz = c->z0 + zz;
       if (waterAt(wx, yy + 1, wz) || waterAt(wx + 1, yy, wz) || waterAt(wx - 1, yy, wz) || waterAt(wx, yy, wz + 1) || waterAt(wx, yy, wz - 1)) { c->w[i] = 1; flow = true; } } }
-  bump(bx, bz, bx + bs - 1, bz + bs - 1, false); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true;
+  bump(bx, bz, bx + bfx - 1, bz + bfz - 1, false); logEdit(*c, {0, x, y, z, 0, 0, 0, 0}); modelsV_++; return true;
 }
 bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
-  if (sy <= 0) sy = s;
+  if (m == 47) { s = 1; sy = 3; }   // the suspension spring is always 20 x 60 cm, 60 high (one placed before it had this size: the same part)
+  if (sy <= 0) sy = s; int fx, fz; footprint(m, s, r, fx, fz);
   Chunk* c = chunkAt(x, z); if (!c || !c->gen) return false;
-  if (x < c->x0 || z < c->z0 || x + s > c->x0 + CS || z + s > c->z0 + CS) return false;
+  if (x < c->x0 || z < c->z0 || x + fx > c->x0 + CS || z + fz > c->z0 + CS) return false;
   if (y + sy <= 0 || y >= HC) {   // outside the band: a loose piece of its real size (where nothing is: no piece, no 1 m cell)
     if (y < CY_MIN || y + sy > CY_MAX) return false;
-    for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { if (c->lzAt(xx, yy, zz)) { const Block& o = c->b[c->lzAt(xx, yy, zz)]; if (o.k != 1) return false; } if (cGet(xx, yy, zz) > 0) return false; }
+    for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + fz; zz++) for (int xx = x; xx < x + fx; xx++) { if (c->lzAt(xx, yy, zz)) { const Block& o = c->b[c->lzAt(xx, yy, zz)]; if (o.k != 1) return false; } if (cGet(xx, yy, zz) > 0) return false; }
     const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0; const Block nb{x, y, z, s, sy, m, k, r, true};   // p: put by a player (built vehicles take only these)
     uint32_t id = 0; for (size_t i = 65536; i < c->b.size(); i++) if (!c->b[i].m) { id = (uint32_t)i; break; }
     if (!id) { c->b.push_back(nb); id = (uint32_t)(c->b.size() - 1); } else c->b[id] = nb;
@@ -351,9 +353,9 @@ bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) { n->meshV++; n->cmeshV++; }
     logEdit(*c, {1, x, y, z, s, m, sy, r}); modelsV_++; return true; }
   if (y < 0 || y + sy > HC) return false;
-  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k != 1) return false; }
+  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + fz; zz++) for (int xx = x; xx < x + fx; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k != 1) return false; }
   // grass and flowers in the way give way
-  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k == 1) { const bool rp = replaying_; replaying_ = true; breakAt(xx, yy, zz); replaying_ = rp; } }
+  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + fz; zz++) for (int xx = x; xx < x + fx; xx++) { const int v = c->g[(xx - c->x0) + CS * ((zz - c->z0) + CS * yy)]; if (v && c->b[v].k == 1) { const bool rp = replaying_; replaying_ = true; breakAt(xx, yy, zz); replaying_ = rp; } }
   int lid = (int)c->b.size(); if (lid > 65535) { lid = 0; for (int i = 1; i < 65536; i++) if (!c->b[i].m) { lid = i; break; }
     // the band's grid holds 16-bit ids. A chunk with many loose pieces (mountains' and caves' skin, the sea floor) had used all
     // of them: nothing could be built there until something was broken (one break, one block). A loose piece doesn't need a
@@ -365,7 +367,7 @@ bool Chunks::place(int x, int y, int z, int s, int m, int sy, int r) {
   const int k = (m >= 0 && m < NMATS && (MATS[m].has & 1)) ? MATS[m].k : 0;
   if (lid == (int)c->b.size()) c->b.push_back(Block{x, y, z, s, sy, m, k, r, true}); else c->b[lid] = Block{x, y, z, s, sy, m, k, r, true};
   const uint8_t sv = (k == 0 && m != 6 && m != 27 && !MATS[m].tr) ? 1 : 0;
-  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + s; zz++) for (int xx = x; xx < x + s; xx++) { const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = (uint16_t)lid; c->sol[i] = sv; if (yy < WL) c->w[i] = 0; }
+  for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + fz; zz++) for (int xx = x; xx < x + fx; xx++) { const size_t i = (size_t)(xx - c->x0) + CS * ((zz - c->z0) + CS * yy); c->g[i] = (uint16_t)lid; c->sol[i] = sv; if (yy < WL) c->w[i] = 0; }
   for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (Chunk* n = get(c->cx + dx, c->cz + dz)) if (n->gen) { n->meshV++; if (!dx && !dz) n->cmeshV++; }
   logEdit(*c, {1, x, y, z, s, m, sy, r}); modelsV_++; return true;
 }
