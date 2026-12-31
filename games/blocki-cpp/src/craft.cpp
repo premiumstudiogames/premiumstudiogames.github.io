@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "craft_data.h"
+#include <SDL.h>
 #include "mat_names.h"
 #include "mats_data.h"
 #include "play.h"
@@ -65,7 +66,7 @@ void Play::bookFill(const BookItem& b) {
 
 // ---------------------------------------------------------------- moving items (survival takes them out of the bag while they sit in the grid or on the pointer)
 int Play::takeSurv(int m, int n) { if (mode != Mode::Survival) return n; const int t = std::min(n, inv.count(m)); if (t > 0) inv.take(m, t); return t; }
-void Play::give(int m, int n) { if (mode != Mode::Survival || n <= 0) return; const int a = inv.add(mode, m, n); if (a < n) spawnDrop(m, n - a, glm::dvec3(me.x, me.y + 1, me.z)); }
+void Play::give(int m, int n) { if (mode != Mode::Survival || n <= 0) return; const int a = inv.add(mode, m, n); if (a < n) { spawnDrop(m, n - a, glm::dvec3(me.x, me.y + 1, me.z)); static Uint32 t0 = 0; const Uint32 now = SDL_GetTicks(); if (now - t0 > 2500) { t0 = now; say(std::string("الحقيبة ممتلئة، ما بقى مربع فاضي لـ ") + MAT_NAME[m]); } } }
 void Play::returnAll() { for (int i = 0; i < 9; i++) if (grid[i]) { give(grid[i].m, grid[i].n); grid[i] = Slot(); } if (cur) { give(cur.m, cur.n); cur = Slot(); } }
 void Play::slotOp(Slot* g, int i, bool right) {
   Slot& s = g[i]; Slot& c = cur;

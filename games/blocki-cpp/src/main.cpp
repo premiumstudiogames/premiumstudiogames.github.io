@@ -832,7 +832,7 @@ int main(int argc, char** argv) {
           const Block* bb = A.ok ? gameW->blockAt(A.x, A.y, A.z) : nullptr;
           if (g_life && bb && !sneak && (bb->m == 121 || bb->m == 712)) g_life->useBed(*bb);   // the bed: lie down (your way back), sleep through the night
           else if (g_life && (g_life->aimCell = glm::ivec3(A.x, A.y, A.z), g_life->aimOk = A.ok, g_life->aimNy = A.ny, g_life->rightDown(lio, A.ok, aimD))) { if (g_life->elCfgOpen && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }
-          else if (!sneak && play->use(A)) openUI(true); else { const int pm = play->inv.hot[play->inv.sel]; const int seq0 = gameW->placeSeq; if (play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }) && g_life) { g_life->sound("place", nullptr, .6f);
+          else if (!sneak && play->use(A)) openUI(true); else { const int pm = play->inv.hot[play->inv.sel]; const int seq0 = gameW->placeSeq; if (play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }) && g_life) { g_life->sound("place", nullptr, .6f); g_life->onPlaced(pm);
             { const Chunks::Edit& le = gameW->lastPlaced; drag = Drag();   // a whole cube of a plain block: it can drag
               if (gameW->placeSeq != seq0 && pm > 0 && pm < NMATS && MATS[pm].k == 0 && le.m == pm && (le.sy == 0 || le.sy == le.s)) { const int n3[3] = {A.nx, A.ny, A.nz}; const int k = A.nx ? 0 : A.ny ? 1 : 2; const int o3[3] = {le.x, le.y, le.z};
                 drag.on = true; drag.m = pm; drag.s = le.s; drag.k = k; drag.o = {le.x, le.y, le.z}; drag.surf = n3[k] > 0 ? o3[k] : o3[k] + le.s; } }
@@ -895,6 +895,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }
         if (!std::strcmp(op, "life") && g_life && play) {   // tests: life tod T | life wx N | life spawn KIND [dist] | life hold M | life fire | life hp N
           char w2[16] = {0}; double v = 0, v2 = 6; std::sscanf(arg.c_str(), "%15s %lf %lf", w2, &v, &v2);
+          if (!std::strcmp(w2, "sgbuild")) { const int n = g_life->sgBuildTest((int)v); logf("sgbuild: %d blocks · built %d · %s", n, (int)g_life->sgBuilt_.size(), play->toast.c_str()); continue; }
           if (!std::strcmp(w2, "pkwall")) {   // tests: a wall v cells high (5 = 1 m), 3 m ahead, 3 m wide, 40 cm thick
             const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw); const int y0 = (int)std::floor(P.y / C + .01);
             for (int w = -7; w <= 7; w++) for (int t = 0; t < 2; t++) { const double px = P.x + fx * (3 + t * C) + fz * w * C, pz = P.z + fz * (3 + t * C) - fx * w * C; for (int y = 0; y < (int)v; y++) gameW->place((int)std::floor(px / C), y0 + y, (int)std::floor(pz / C), 1, 3, 1, 0); }

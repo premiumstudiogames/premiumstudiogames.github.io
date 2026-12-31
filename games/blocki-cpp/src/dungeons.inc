@@ -32,10 +32,42 @@ static int dgRateIx(const std::string& id) { static const char* I[10] = {"tower"
 bool Life::dgWorldOk() const { const WorldCfg& c = W.world().cfg(); return (c.genv == 5 || c.genv == G_FLAT1 || c.genv == G_DRAGON) && c.earthN == 0 && !zr && !cityOn; }
 // the Stargate's spot: one per world, from the seed (the original's portalSite)
 bool Life::sgSite(DgSite& s) {
-  const WorldCfg& c = W.world().cfg(); if (!(c.genv == 5 || c.genv == G_FLAT1 || c.genv == G_DRAGON) || c.earthN != 0 || zr || cityOn) return false; dgLoad(); if (g_sg.a.empty()) return false;
-  const World::Portal& ps = W.world().portalSite(); if (!ps.ok) return false;
-  s.t = -1; s.key = "stargate"; s.x = ps.x; s.z = ps.z; s.y = (int)std::lround(ps.y); s.rad = std::max(g_sg.W, g_sg.D) / 2.0 + 4; s.sg = true; s.ret = ps.ret;
-  s.ox = (int)std::lround(ps.x / C) - 40 - g_sg.x0 * 5; s.oz = (int)std::lround(ps.z / C) - 40 - g_sg.z0 * 5; return true;
+  // the Stargate that matters now: the nearest one, the world's own or one you built
+  dgLoad(); if (g_sg.a.empty() || zr || cityOn) return false; const WorldCfg& c = W.world().cfg(); bool have = false; double bd = 1e18;
+  if ((c.genv == 5 || c.genv == G_FLAT1 || c.genv == G_DRAGON) && c.earthN == 0) { const World::Portal& ps = W.world().portalSite();
+    if (ps.ok) { s.t = -1; s.key = "stargate"; s.x = ps.x; s.z = ps.z; s.y = (int)std::lround(ps.y); s.rad = std::max(g_sg.W, g_sg.D) / 2.0 + 4; s.sg = true; s.ret = ps.ret;
+      s.ox = (int)std::lround(ps.x / C) - 40 - g_sg.x0 * 5; s.oz = (int)std::lround(ps.z / C) - 40 - g_sg.z0 * 5; have = true; bd = std::hypot(ps.x - io_.pos.x, ps.z - io_.pos.z); } }
+  for (const glm::ivec3& o : sgBuilt_) { const double x = (o.x + (g_sg.x0 + g_sg.x1 + 1) * 2.5) * C, z = (o.z + (g_sg.z0 + g_sg.z1 + 1) * 2.5) * C, d2 = std::hypot(x - io_.pos.x, z - io_.pos.z);
+    if (d2 < bd) { bd = d2; have = true; s.t = -1; s.key = "sgb@" + std::to_string(o.x) + "," + std::to_string(o.y) + "," + std::to_string(o.z); s.x = x; s.z = z; s.y = o.y; s.rad = std::max(g_sg.W, g_sg.D) / 2.0 + 4; s.sg = true; s.ret = false; s.ox = o.x; s.oz = o.z; dgBuilt_.insert(s.key); } }
+  return have;
+}
+// a Stargate you build yourself (the original's pScanAround / pDetect): its frame, its four crystal bases and its glass, the way
+// the world's own stands; after each portal block you place, the bases around you are checked against the whole design
+static bool sgFrameM(int m) { for (auto& [k, v] : g_sg.a) if (v == m && v != 697 && v != 261) return true; return false; }
+bool Life::sgDetect(const Block& sock, glm::ivec3& org, int& miss) {
+  miss = 1 << 30; for (auto& [k, v] : g_sg.a) { if (v != 697) continue; const int i = (int)(k >> 40) - 512, j = (int)((k >> 20) & 0xfffff) - 512, kk = (int)(k & 0xfffff) - 512;
+    const glm::ivec3 o(sock.x - i * 5, sock.y - j * 5, sock.z - kk * 5); int ms = 0;
+    for (auto& [k2, v2] : g_sg.a) { const int i2 = (int)(k2 >> 40) - 512, j2 = (int)((k2 >> 20) & 0xfffff) - 512, kk2 = (int)(k2 & 0xfffff) - 512; const Block* b = W.blockAt(o.x + i2 * 5 + 2, o.y + j2 * 5 + 2, o.z + kk2 * 5 + 2); const int m = b ? b->m : 0;
+      const bool ok = v2 == 697 ? (m == 697 || m == 698) : v2 == 261 ? (m == 0 || m == 261) : sgFrameM(m); if (!ok && ++ms > miss) break; }
+    if (ms < miss) { miss = ms; org = o; } }
+  return miss < (1 << 30); }
+bool Life::sgScanNear(glm::ivec3& org, int& miss) {
+  bool any = false; miss = 1 << 30; const int cx = (int)std::floor(io_.pos.x / C), cy = (int)std::floor(io_.pos.y / C), cz = (int)std::floor(io_.pos.z / C); DgSite gen; const bool hasGen = sgSite(gen) && gen.key == "stargate";
+  for (const Chunk* c : W.loaded()) { if (c->x0 + CS < cx - 85 || c->x0 > cx + 85 || c->z0 + CS < cz - 85 || c->z0 > cz + 85) continue;
+    for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || (b.m != 697 && b.m != 698) || std::abs(b.y - cy) > 30 || std::abs(b.x - cx) > 85 || std::abs(b.z - cz) > 85) continue;
+      if (hasGen && std::fabs((b.x + 2.5) * C - gen.x) < 32 && std::fabs((b.z + 2.5) * C - gen.z) < 32) continue;
+      glm::ivec3 o; int ms; if (sgDetect(b, o, ms) && ms < miss) { miss = ms; org = o; any = true; } } }
+  return any; }
+int Life::sgBuildTest(int skip) {   // tests: the whole design built 40 m ahead (leaving out `skip` frame blocks), then the check a placement makes
+  dgLoad(); const glm::ivec3 o((int)std::floor(io_.pos.x / C / 5) * 5 + 30, (int)std::floor(io_.pos.y / C) + 10, (int)std::floor(io_.pos.z / C / 5) * 5 - 40); int n = 0, fm = 0;
+  for (auto& [k, v] : g_sg.a) { if (v == 261) continue; if (v != 697 && skip > 0) { skip--; continue; } const int i = (int)(k >> 40) - 512, j = (int)((k >> 20) & 0xfffff) - 512, kk = (int)(k & 0xfffff) - 512; n += W.place(o.x + i * 5, o.y + j * 5, o.z + kk * 5, 5, v, 5, 0); if (v != 697) fm = v; }
+  onPlaced(fm); return n; }
+bool Life::sgRegister(const glm::ivec3& org) { for (auto& o : sgBuilt_) if (o == org) return false; sgBuilt_.push_back(org); return true; }
+void Life::onPlaced(int m) {
+  dgLoad(); if (g_sg.a.empty() || !(m == 697 || m == 261 || sgFrameM(m))) return; glm::ivec3 o; int miss;
+  if (!sgScanNear(o, miss)) return;
+  if (miss == 0 && sgRegister(o)) P.say("شكل البوابة النجمية صحيح! حط «بلورة البوابة» في القواعد عشان تشتغل");
+  else if (miss > 0 && miss <= 12 && m != 261) P.say("البوابة باقي لها " + std::to_string(miss) + " بلوك");
 }
 bool Life::dgSiteAt(int t, int rx, int rz, DgSite& s) {
   const int64_t key = ((int64_t)t << 40) ^ ((int64_t)(rx + 100000) << 20) ^ (int64_t)(rz + 100000); auto it = dgCache_.find(key); if (it != dgCache_.end()) { if (!it->second.ok) return false; s = it->second.s; return true; }
@@ -134,7 +166,10 @@ bool Life::sgUse(int x, int y, int z) {
   const Block* b = W.blockAt(x, y, z); if (!b || (b->m != 697 && b->m != 698)) return false;
   if (b->m == 698) { P_.say("هذي القاعدة فيها بلورة"); return true; }
   if (P_.inv.hot[P_.inv.sel] != 696) { P_.say("تحتاج «بلورة البوابة» في يدك: حطها في القاعدة"); return true; }
-  if (P_.mode == Mode::Survival) { if (P_.inv.count(696) < 1) return true; P_.inv.take(696, 1); }
+  if (P_.mode == Mode::Survival) { if (P_.inv.count(696) < 1) { P_.say("ما عندك بلورة"); return true; } }
+  { DgSite gen; const bool onGen = sgSite(gen) && gen.key == "stargate" && std::fabs((b->x + 2.5) * C - gen.x) < 32 && std::fabs((b->z + 2.5) * C - gen.z) < 32;
+    if (!onGen) { glm::ivec3 o; int miss; if (sgDetect(*b, o, miss) && miss == 0) sgRegister(o); else { P_.say("شكل البوابة مو مكتمل: باقي " + std::to_string(miss < (1 << 30) ? miss : 0) + " بلوك"); return true; } } }
+  if (P_.mode == Mode::Survival) P_.inv.take(696, 1);
   const Block bb = *b; W.breakAt(bb.x, bb.y, bb.z); W.place(bb.x, bb.y, bb.z, 5, 698); stat("crys");
   const glm::dvec3 c((bb.x + 2.5) * C, (bb.y + 5) * C + .3, (bb.z + 2.5) * C); for (int i = 0; i < 22; i++) parts_.push_back({c, glm::dvec3((std::sin(i * 1.7) * 3), 2 + (i % 5) * .6, std::cos(i * 2.3) * 3), 0, .9f, i % 2 ? 0xb070ffu : 0xf0e0ffu, .12f, 1.5f, 1.2f, true});
   sound("trophy", &c, .5f, 1.3f);
