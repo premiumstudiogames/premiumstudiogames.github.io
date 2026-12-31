@@ -62,6 +62,11 @@ class Play {
   Mode mode = Mode::Creative;
   Inventory inv;
   int sizeI = 4;                      // 0..4: 20 cm .. 1 m (Z / X)
+  // the build settings (C, the original's buildMenu): how a piece sits where you point — snap: 'c' its middle where you point (20 cm
+  // steps), 'g' on a grid of its own size, 'f' at the edge of the block; align: 'o' like the snap, 'm' in the middle of the block you
+  // point at, 'e' on the line between it and the next block; the building grid drawn on the surface (thin lines every 20 cm)
+  char snap = 'c', align = 'o'; bool bgrid = true;
+
   bool mining = false;                // the break button held (survival)
   std::string toast; double toastT = 0;
   float swing = 0;
@@ -69,6 +74,9 @@ class Play {
 
   // aim: the block under the crosshair and where the ray met it (cells)
   struct Aim { bool ok = false; int x, y, z, nx, ny, nz; glm::dvec3 p; };
+  void placeSpot(const Aim& a, int s, int o[3]) const;   // the original's placeSpot
+  // what a click would build now (the ghost box): its corner, size and height, whether it fits, its facing; false: nothing to build
+  bool ghostOf(const Aim& a, int& x, int& y, int& z, int& s, int& sy, int& fx, int& fz, int& r) const;
   void tick(double dt, const Aim& a, const glm::dvec3& player);
   void pressBreak(const Aim& a);      // the button goes down
   void releaseBreak();

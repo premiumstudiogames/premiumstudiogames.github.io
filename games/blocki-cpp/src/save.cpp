@@ -8,7 +8,7 @@ namespace blocki {
 
 void Play::saveTo(std::string& out) const {
   std::ostringstream o;
-  o << "mode " << (mode == Mode::Survival ? 's' : 'c') << "\nsel " << inv.sel << "\nsize " << sizeI << "\nfuel " << fuel << "\narmor " << armorWorn << "\nhot";
+  o << "mode " << (mode == Mode::Survival ? 's' : 'c') << "\nsel " << inv.sel << "\nsize " << sizeI << "\nbuild " << snap << align << (bgrid ? 1 : 0) << "\nfuel " << fuel << "\narmor " << armorWorn << "\nhot";
   for (int i = 0; i < HOTN; i++) o << ' ' << inv.hot[i] << ' ' << inv.hn[i];
   o << "\nbag"; for (auto& [m, n] : inv.bag) if (n > 0) o << ' ' << m << ' ' << n;
   o << "\nbl"; for (int i = 0; i < BAGN; i++) o << ' ' << inv.bl[i];
@@ -26,6 +26,7 @@ bool Play::loadFrom(const std::string& in) {
     if (w == "mode") { char c; l >> c; mode = c == 's' ? Mode::Survival : Mode::Creative; }
     else if (w == "sel") l >> inv.sel;
     else if (w == "size") l >> sizeI;
+    else if (w == "build") { std::string v; l >> v; if (v.size() >= 3) { snap = v[0]; align = v[1]; bgrid = v[2] == '1'; } }
     else if (w == "fuel") l >> fuel;
     else if (w == "armor") l >> armorWorn;
     else if (w == "hot") for (int i = 0; i < HOTN; i++) l >> inv.hot[i] >> inv.hn[i];
