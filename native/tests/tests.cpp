@@ -1602,6 +1602,8 @@ function onStart() {
     run(g, 2.0f); glm::vec3 p = g.getVec(g.find("Cart"), 'p'); CHECK(std::abs(p.x - 4) < 0.3f && std::abs(p.y - 1) < 0.01f, ("Follow Spline: 2 m/s for 2 s (" + std::to_string(p.x) + ")").c_str());
     CHECK(std::abs(g.getVec(g.find("Cart"), 'r').y - 1.5708f) < 0.05f, "…facing the way it goes");
     run(g, 4.0f); p = g.getVec(g.find("Cart"), 'p'); CHECK(p.x < 9.5f && p.x > 7, ("…ping pong: back from the end (" + std::to_string(p.x) + ")").c_str());
+    { std::vector<glm::vec3> ps, ns; std::vector<glm::vec2> us; std::vector<unsigned> ix; splineStrip(splinePath({{0, 0, 0}, {10, 0, 0}}, false), 4, ps, ns, us, ix);
+      CHECK(!ps.empty() && std::abs(ps[0].z - ps[1].z) > 3.9f && ns[0].y > 0.99f && ix.size() % 6 == 0, "a road along a spline: 4 m wide, facing up"); }
     json at = json::parse(g.evalScript("JSON.stringify(spline.at(world.find('Rail'), 0.25))"), nullptr, false);
     CHECK(at.is_object() && std::abs(at["position"]["x"].get<float>() - 2.5f) < 0.05f && g.evalScript("Math.round(spline.length(world.find('Rail')))") == "10", ("spline.at / length (" + at.dump() + ")").c_str());
   }

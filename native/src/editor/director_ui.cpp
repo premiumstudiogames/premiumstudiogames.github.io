@@ -213,6 +213,7 @@ void Editor::drawSequencer() {
       if (ImGui::BeginCombo("##cam", actorLabel(*this, k.str).c_str())) { for (auto& a : L().actors) if (a.type == "CameraActor" && ImGui::Selectable(a.name.c_str(), a.id == k.str)) { k.str = a.id; kc = true; }
         if (ImGui::Selectable(tr("(the player's camera)", "(كاميرا اللاعب)"), k.str.empty())) { k.str.clear(); kc = true; } ImGui::EndCombo(); }
       ImGui::SameLine(); ImGui::SetNextItemWidth(100); kc |= ImGui::DragFloat(tr("FOV", "زاوية الرؤية"), &k.v, 0.2f, 0, 150, k.v > 0 ? "%.0f" : "as World");
+      ImGui::SameLine(); ImGui::SetNextItemWidth(90); kc |= ImGui::DragFloat(tr("Blend", "انتقال"), &k.blend, 0.01f, 0, 10, k.blend > 0 ? "%.2f s" : "cut"); tip("Seconds to glide here from the camera before (0: a cut)", "ثواني الانتقال بنعومة من الكاميرا اللي قبل (0: قطع)");
       ImGui::SameLine(); if (ImGui::Button(tr("Look Through", "شوف منها"))) if (Actor* c = actor(k.str)) { glm::mat4 Wm = worldOf(*c); camPos = glm::vec3(Wm[3]); glm::vec3 f = -glm::normalize(glm::vec3(Wm[2])); camYaw = std::atan2(-f.x, -f.z); camPitch = std::asin(std::clamp(f.y, -1.f, 1.f)); }
       tip("The viewport looks through this camera", "العارض يشوف من هالكاميرا"); }
     else if (trk.type == "Animation") { ImGui::SetNextItemWidth(200); kc |= ImGui::InputTextWithHint("##an", tr("animation name", "اسم الحركة"), &k.str); ImGui::SameLine(); kc |= ImGui::Checkbox(tr("Loop", "تكرار"), &k.loop);

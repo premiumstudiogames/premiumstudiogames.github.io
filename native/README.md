@@ -49,8 +49,8 @@ Projects are saved in `Documents\PremiumEngine\Projects` as `.pge.json` files
   Behavior Trees with a blackboard (Move To, Chase, Patrol, Wander, Flee, conditions such as seesPlayer), animation State Machines,
   Data Tables (CSV). Scripts: sequence.*, ai.*, stateMachine.*, dataTable.*; Blueprint nodes for each.
 - Water Body actors: waves, buoyancy, swimming, the view under water (water.at).
-- Dialogues (lines, choices, conditions, values, events; dialogue.*), localization (i18n.t over string tables),
-  Spline actors (Follow Spline riders, patrols along them; spline.*).
+- Dialogues (lines, choices, conditions, values, events; dialogue.*), quests (objectives from the story's values; quest.*, story.*), localization (i18n.t over string tables),
+  Spline actors (roads along them, Follow Spline riders, patrols; spline.*).
 - Editor: move / rotate / scale gizmo with snapping, undo / redo, copy / paste, attach (drag in the Outliner),
   drag and drop from the Content Browser, material editor with preview, code editor with colours and error lines,
   map check, statistics, console commands.

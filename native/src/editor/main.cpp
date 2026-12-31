@@ -89,6 +89,7 @@ int main(int argc, char** argv) {
         if (f == 3) ed.queue("newProject:FirstPerson:DirShot");
         if (f == 40) { pge::Actor& w = ed.addActor("WaterBody"); w.p = {0, -1.2f, -6}; w.s = {40, 3, 30}; w.water.waveHeight = 0.45f; w.water.waveLength = 9;
           pge::Actor& c = ed.addActor("CameraActor"); c.name = "Cam_Intro"; c.p = {4, 3, 6};
+          { pge::Actor& sp = ed.addActor("Spline"); sp.name = "Road"; sp.p = {-9, 0.05f, 4}; sp.spline.points = {{0, 0, 0}, {5, 0, -3}, {9, 0.6f, -9}, {6, 1.2f, -16}}; sp.spline.width = 3; }
           std::string cubeId; for (auto& a : ed.L().actors) if (a.type == "StaticMesh" && cubeId.empty() && a.name != "Floor") cubeId = a.id;
           ed.seqOpen = ed.newDirectorAsset("sequence", "LS_Intro"); pge::Sequence S = pge::Sequence::fromJson(ed.P.sequences[ed.seqOpen]); S.length = 8;
           pge::SeqTrack t; t.type = "Transform"; t.actor = cubeId; pge::SeqKey k; k.t = 0; t.keys.push_back(k); k.t = 3; k.p = {2, 1, 0}; t.keys.push_back(k); k.t = 6; k.p = {2, 3, -2}; t.keys.push_back(k); S.tracks.push_back(t);
@@ -111,8 +112,9 @@ int main(int argc, char** argv) {
         if (f == 124) ed.shotFile = dirshot + "/dialogue.bmp";
         if (f == 128) { ed.wDlg = false; for (auto& a : ed.L().actors) if (a.type == "WaterBody") ed.sel = a.id; ed.camPos = {0, 3.5f, 9}; ed.camYaw = 0; ed.camPitch = -0.28f; }
         if (f == 146) ed.shotFile = dirshot + "/water.bmp";
-        if (f == 150) ed.play();   // in the game: the dialogue box, then the cinematic (black bars, subtitle, the camera cut)
-        if (f == 200 && ed.game) ed.game->evalScript("dialogue.set('gold', 25); dialogue.play('DLG_Gate')");
+        if (f == 146 + 2) { }
+        if (f == 150) { ed.questOpen = ed.newDirectorAsset("quest", "Q_Main"); ed.play(); }   // in the game: the dialogue box, then the cinematic (black bars, subtitle, the camera cut)
+        if (f == 200 && ed.game) ed.game->evalScript("quest.start('Q_Main'); story.set('talked_guard', 1); story.add('coins'); story.add('coins'); dialogue.set('gold', 25); dialogue.play('DLG_Gate')");
         if (f == 240) ed.shotFile = dirshot + "/dlg-game.bmp";
         if (f == 244 && ed.game) ed.game->evalScript("dialogue.stop(); sequence.play('LS_Intro', { from: 1.5 })");
         if (f == 262) ed.shotFile = dirshot + "/seq-game.bmp";

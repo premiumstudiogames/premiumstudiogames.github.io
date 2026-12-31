@@ -541,6 +541,10 @@ void Editor::drawDetails() {
       ImGui::EndTable(); } }
   if (a->type == "Spline" && ImGui::CollapsingHeader("Spline", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("sp")) { propCols(); SplineProps& sp = a->spline;
     rowLabel("Closed Loop"); ch |= ImGui::Checkbox("##spc", &sp.closed);
+    rowLabel("Road Width"); ImGui::DragFloat("##spw", &sp.width, 0.05f, 0, 100, sp.width > 0 ? "%.2f m" : "none (only a path)"); if (ImGui::IsItemDeactivatedAfterEdit()) ch = true;
+    if (sp.width > 0) { rowLabel("Road Material"); if (ImGui::BeginCombo("##spm", sp.material.empty() ? "Asphalt grey" : sp.material.c_str())) { if (ImGui::Selectable("Asphalt grey", sp.material.empty())) { sp.material.clear(); ch = true; }
+        for (auto& [mid, m] : P.materials) if (ImGui::Selectable(mid.c_str(), sp.material == mid)) { sp.material = mid; ch = true; } ImGui::EndCombo(); }
+      rowLabel("Collision"); ch |= ImGui::Checkbox("##spcol", &sp.collision); }
     int del = -1, ins = -1;
     for (size_t i = 0; i < sp.points.size(); i++) { ImGui::PushID((int)i); rowLabel(i == 0 ? "Points (local)" : ""); ImGui::SetNextItemWidth(-56); ImGui::DragFloat3("##p", &sp.points[i].x, 0.05f, -1e5f, 1e5f, "%.2f"); if (ImGui::IsItemDeactivatedAfterEdit()) ch = true;
       ImGui::SameLine(); if (ImGui::SmallButton("+")) ins = (int)i; ImGui::SameLine(); if (ImGui::SmallButton("x")) del = (int)i; ImGui::PopID(); }

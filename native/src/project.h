@@ -55,7 +55,7 @@ struct DestructibleProps { bool enabled = false; int pieces = 10; float health =
 // Water Body (Unreal's Water Body Lake / Ocean): a box of water, its top the surface - waves (Gerstner), colour from shallow to deep, foam on the
 // crests; bodies float in it (buoyancy), the player swims, the camera under it sees through the water (water.cpp)
 // Spline actor (Unreal's Spline): a smooth path through its points (camera rails, roads, patrols); any actor can ride one (Follow Spline)
-struct SplineProps { std::vector<glm::vec3> points{{0, 0, 0}, {4, 0, 0}, {8, 0, 4}}; bool closed = false; };
+struct SplineProps { std::vector<glm::vec3> points{{0, 0, 0}, {4, 0, 0}, {8, 0, 4}}; bool closed = false; float width = 0; std::string material; bool collision = true; };   // width > 0: a road / path laid along it (its material, walkable)
 struct FollowProps { std::string spline; float speed = 2, start = 0; bool loop = true, pingPong = false, orient = true; };
 struct WaterProps { glm::vec3 shallow{0.10f, 0.48f, 0.52f}, deep{0.02f, 0.10f, 0.17f}; float waveHeight = 0.25f, waveLength = 9, waveSpeed = 1, direction = 30, choppy = 0.6f;
   float opacity = 0.82f, roughness = 0.04f, foam = 0.5f, buoyancy = 1, current = 0; bool swim = true; };

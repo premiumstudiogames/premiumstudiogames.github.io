@@ -175,7 +175,8 @@ private:
   };
   NavGrid nav_; bool navBuilt_ = false;
   // ---- the director (director.cpp)
-  struct SeqRun { std::string name; Sequence seq; double t = 0; float rate = 1; bool paused = false, loop = false, done = false; std::vector<int> last; };
+  struct SeqRun { std::string name; Sequence seq; double t = 0; float rate = 1; bool paused = false, loop = false, done = false; std::vector<int> last; glm::mat4 startCam{1}; };
+  glm::mat4 seqCamW_{1};
   std::vector<SeqRun> seqRuns_; std::string seqCam_, seqSub_; float seqFade_ = 0, seqFov_ = 0; bool seqLetterbox_ = false, seqLock_ = false; double seqSkipHeld_ = 0;
   struct BtMem { int child = 0, count = 0; double t0 = -1, cool = -1e9; float wait = 0; bool started = false; glm::vec3 goal{0}; std::vector<int> order; };
   struct BtRun { std::string tree; std::shared_ptr<BehaviorTree> bt; nlohmann::json bb = nlohmann::json::object(); std::vector<BtMem> mem; std::vector<int> status; std::string task; glm::vec3 home{0}; bool on = true; double next = 0; };

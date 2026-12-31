@@ -149,13 +149,21 @@ void addActorVisual(Frame& f, const Project& P, const Actor& a, const glm::mat4&
       const Material& m = it->second; d.layerCol[k] = m.color; d.layerRough[k] = m.roughness; d.layerTile[k] = std::max(0.05f, a.land->tiling[k]);
       if (!m.baseMap.empty()) { const Texture* t = texture(m.baseMap, true); d.layerTex[k] = t ? t->id : 0; } }
     f.draws.push_back(d);
-  } else if (a.type == "Spline" && editor && r) {   // the path, its points (only in the editor)
+  } else if (a.type == "Spline" && (editor || a.spline.width > 0)) {   // a road along it (in the game too); the path and its points in the editor
+    std::vector<glm::vec3> pts0; for (auto& p : a.spline.points) pts0.push_back(p); SplinePath sp0 = splinePath(pts0, a.spline.closed);
+    if (a.spline.width > 0) { static std::map<std::string, std::pair<size_t, GpuMesh>> roads; size_t hh = std::hash<float>()(a.spline.width) ^ (a.spline.closed ? 77 : 0); for (auto& p : sp0.s) hh = hh * 31 + std::hash<float>()(p.x * 3 + p.y * 7 + p.z * 11);
+      auto& re = roads[a.id]; if (re.first != hh || !re.second.vao) { if (re.second.vao) destroy(re.second); std::vector<glm::vec3> ps, ns; std::vector<glm::vec2> us; std::vector<unsigned> ix; splineStrip(sp0, a.spline.width, ps, ns, us, ix);
+        MeshData md; for (size_t i = 0; i < ps.size(); i++) md.v.push_back({ps[i], ns[i], us[i]}); md.i = ix; md.bmin = glm::vec3(1e9f); md.bmax = glm::vec3(-1e9f); for (auto& p : ps) { md.bmin = glm::min(md.bmin, p); md.bmax = glm::max(md.bmax, p); }
+        if (!md.v.empty()) re.second = upload(md, false, false); re.first = hh; }
+      if (re.second.vao) { DrawItem d; d.mesh = &re.second; d.model = W; d.id = id; d.color = glm::vec3(0.22f); d.rough = 0.85f; auto mit = P.materials.find(a.spline.material); if (mit != P.materials.end()) applyMaterial(d, mit->second); f.draws.push_back(d); } }
+    if (editor && r) {
     std::vector<glm::vec3> pts; for (auto& p : a.spline.points) pts.push_back(p); SplinePath sp = splinePath(pts, a.spline.closed);
     static std::map<std::string, std::pair<size_t, GpuMesh>> cache; size_t hsh = std::hash<std::string>()(a.id); for (auto& p : sp.s) hsh = hsh * 31 + std::hash<float>()(p.x * 3 + p.y * 7 + p.z * 11);
     auto& ce = cache[a.id]; if (ce.first != hsh || !ce.second.vao) { if (ce.second.vao) destroy(ce.second); std::vector<glm::vec3> segs; for (size_t i = 1; i < sp.s.size(); i++) { segs.push_back(sp.s[i - 1]); segs.push_back(sp.s[i]); }
       if (!segs.empty()) ce.second = uploadLines(segs); ce.first = hsh; }
     if (ce.second.vao) { LineItem l; l.mesh = &ce.second; l.model = W; l.color = glm::vec4(1, 0.35f, 0.75f, 1); l.onTop = true; l.id = id; f.lines.push_back(l); }
     for (size_t i = 0; i < pts.size(); i++) { DrawItem d; d.mesh = &primitive("Sphere"); d.model = W * glm::scale(glm::translate(glm::mat4(1), pts[i]), glm::vec3(i == 0 ? 0.28f : 0.2f)); d.color = i == 0 ? glm::vec3(1, 0.8f, 0.2f) : glm::vec3(1, 0.35f, 0.75f); d.unlit = true; d.castShadow = false; d.id = id; f.draws.push_back(d); }
+    }
   } else if (a.type == "WaterBody") {   // its surface (waves) on its top; the box shows in the editor
     glm::mat4 R = glm::mat4(glm::mat3(rotOnly)); for (int i = 0; i < 3; i++) R[i] = glm::vec4(glm::normalize(glm::vec3(R[i])), 0);
     glm::mat4 M = glm::translate(glm::mat4(1), glm::vec3(W * glm::vec4(0, 0.5f, 0, 1))) * R;
@@ -226,6 +234,10 @@ bool Game::start() {
   for (auto& op : objs_) { Obj& o = *op; if (o.a.type != "StaticMesh" || !(o.a.physics.simulate || o.a.vehicle.enabled)) continue;
     std::function<void(const std::string&)> weld = [&](const std::string& id) { for (auto& c : objs_) if (c->a.parent == id && c->a.type == "StaticMesh") { if (c->a.physics.collision && !c->a.physics.simulate) c->welded = true; weld(c->a.id); } }; weld(o.a.id); }
   for (size_t i = 0; i < objs_.size(); i++) { Obj& o = *objs_[i]; if (o.a.type == "StaticMesh" && (o.a.physics.collision || o.a.physics.simulate || o.a.vehicle.enabled) && !o.welded) addBody(o);
+    if (o.a.type == "Spline" && o.a.spline.width > 0 && o.a.spline.collision) {   // a road you walk and drive on
+      glm::mat4 W = world(o); std::vector<glm::vec3> pts; for (auto& p : o.a.spline.points) pts.push_back(glm::vec3(W * glm::vec4(p, 1)));
+      std::vector<glm::vec3> ps, ns; std::vector<glm::vec2> us; std::vector<unsigned> ix; splineStrip(splinePath(pts, o.a.spline.closed), o.a.spline.width * glm::length(glm::vec3(W[0])), ps, ns, us, ix);
+      std::vector<uint32_t> ix32(ix.begin(), ix.end()); if (!ix32.empty()) if (ShapePtr sh = buildTriangleShape(ps, ix32)) { o.body = phys_->addStatic(sh, glm::vec3(0), i + 1); o.motion = Motion::Static; o.lastWorld = W; } }
     if (o.a.type == "Landscape" && o.a.land) {   // its triangles where it is in the world
       std::vector<float> pos; std::vector<uint32_t> idx; landscapeMesh(*o.a.land, pos, idx); glm::mat4 W = world(o); std::vector<glm::vec3> v(pos.size() / 3);
       for (size_t k = 0; k < v.size(); k++) v[k] = glm::vec3(W * glm::vec4(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2], 1));

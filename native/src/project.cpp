@@ -249,7 +249,7 @@ static json actorJson(const Actor& a) {
       {"wheelMesh", v.wheelMesh}, {"wheelMaterial", v.wheelMaterial}}; } }
   if (a.type == "StaticMesh" && !a.destructible.isDefault()) { const DestructibleProps& d = a.destructible; j["destructible"] = {{"enabled", d.enabled}, {"pieces", d.pieces}, {"health", d.health}, {"debrisLife", d.debrisLife}}; }
   if (a.type == "Foliage" && a.fol) j["foliage"] = a.fol->toJson();
-  if (a.type == "Spline") { json pts = json::array(); for (auto& p : a.spline.points) pts.push_back({p.x, p.y, p.z}); j["spline"] = {{"points", pts}, {"closed", a.spline.closed}}; }
+  if (a.type == "Spline") { json pts = json::array(); for (auto& p : a.spline.points) pts.push_back({p.x, p.y, p.z}); j["spline"] = {{"points", pts}, {"closed", a.spline.closed}, {"width", a.spline.width}, {"material", a.spline.material}, {"collision", a.spline.collision}}; }
   if (!a.follow.spline.empty()) { const FollowProps& f = a.follow; j["follow"] = {{"spline", f.spline}, {"speed", f.speed}, {"start", f.start}, {"loop", f.loop}, {"pingPong", f.pingPong}, {"orient", f.orient}}; }
   if (a.type == "WaterBody") { const WaterProps& w = a.water; j["water"] = {{"shallow", colorHex(w.shallow)}, {"deep", colorHex(w.deep)}, {"waveHeight", w.waveHeight}, {"waveLength", w.waveLength}, {"waveSpeed", w.waveSpeed},
     {"direction", w.direction}, {"choppy", w.choppy}, {"opacity", w.opacity}, {"roughness", w.roughness}, {"foam", w.foam}, {"buoyancy", w.buoyancy}, {"current", w.current}, {"swim", w.swim}}; }
@@ -280,7 +280,7 @@ static Actor actorFrom(const json& j) {
     v.camDistance = get<float>(q, "camDistance", v.camDistance); v.drive = get<int>(q, "drive", v.drive); v.wheelMesh = get<std::string>(q, "wheelMesh", v.wheelMesh); v.wheelMaterial = get<std::string>(q, "wheelMaterial", v.wheelMaterial); }
   if (j.contains("destructible") && j["destructible"].is_object()) { auto& q = j["destructible"]; DestructibleProps& d = a.destructible; d.enabled = get<bool>(q, "enabled", false); d.pieces = get<int>(q, "pieces", 10); d.health = get<float>(q, "health", 50.f); d.debrisLife = get<float>(q, "debrisLife", 10.f); }
   if (a.type == "Foliage") { a.fol = std::make_shared<Foliage>(); if (j.contains("foliage")) a.fol->fromJson(j["foliage"]); }
-  if (j.contains("spline") && j["spline"].is_object()) { auto& q = j["spline"]; a.spline.closed = get<bool>(q, "closed", false);
+  if (j.contains("spline") && j["spline"].is_object()) { auto& q = j["spline"]; a.spline.closed = get<bool>(q, "closed", false); a.spline.width = get<float>(q, "width", 0.f); a.spline.material = get<std::string>(q, "material", ""); a.spline.collision = get<bool>(q, "collision", true);
     if (q.contains("points") && q["points"].is_array()) { a.spline.points.clear(); for (auto& p : q["points"]) if (p.is_array() && p.size() == 3) a.spline.points.push_back({p[0].get<float>(), p[1].get<float>(), p[2].get<float>()}); } }
   if (j.contains("follow") && j["follow"].is_object()) { auto& q = j["follow"]; FollowProps& f = a.follow; f.spline = get<std::string>(q, "spline", ""); f.speed = get<float>(q, "speed", 2.f); f.start = get<float>(q, "start", 0.f);
     f.loop = get<bool>(q, "loop", true); f.pingPong = get<bool>(q, "pingPong", false); f.orient = get<bool>(q, "orient", true); }

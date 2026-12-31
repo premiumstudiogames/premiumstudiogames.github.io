@@ -26,6 +26,7 @@ struct SeqKey {
   std::string str;              // Camera: the camera actor · Event: its name · Animation: the clip · Subtitle: the text · Sound: the file
   int ease = 2;                 // 0 step (hold), 1 linear, 2 smooth (cubic through the keys)
   bool loop = false; float volume = 1;   // Animation loops · Sound volume
+  float blend = 0;              // Camera: seconds to glide from the camera before (0 = a cut)
 };
 struct SeqTrack { std::string type, actor; std::vector<SeqKey> keys; bool muted = false; };
 struct Sequence {
@@ -80,6 +81,8 @@ struct SplinePath { std::vector<glm::vec3> s; std::vector<float> d; float len = 
   glm::vec3 at(float dist, glm::vec3* tangent = nullptr) const;   // the place this far along it (wraps when closed)
   float nearest(const glm::vec3& p) const; };                      // how far along it the nearest place to p is
 SplinePath splinePath(const std::vector<glm::vec3>& pts, bool closed, int perSegment = 16);
+// a road laid along a path: a strip Width wide (flat across), its picture repeating along it every Width metres
+void splineStrip(const SplinePath& p, float width, std::vector<glm::vec3>& pos, std::vector<glm::vec3>& nrm, std::vector<glm::vec2>& uv, std::vector<unsigned>& idx);
 
 // ---------------------------------------------------------------- conditions
 // a small expression over named values: speed > 0.5 && !crouch, distance < 8 || seesPlayer, health <= 30, mode == 2

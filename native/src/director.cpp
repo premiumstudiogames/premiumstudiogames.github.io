@@ -9,6 +9,9 @@
 #include <cctype>
 #include <sstream>
 #include <random>
+#include <cstdlib>
+#include <cstdio>
+#include <cstring>
 
 namespace pge {
 using json = nlohmann::json;
@@ -35,7 +38,7 @@ Sequence Sequence::fromJson(const json& j) {
     if (t.contains("keys") && t["keys"].is_array()) for (auto& k : t["keys"]) { if (!k.is_object()) continue; SeqKey key;
       key.t = k.value("t", 0.f); key.p = v3(k.value("p", json()), glm::vec3(0)); key.r = v3(k.value("r", json()), glm::vec3(0)); key.s = v3(k.value("s", json()), glm::vec3(1));
       key.v = k.value("v", 0.f); key.on = k.value("on", true); key.str = k.value("str", std::string()); key.ease = std::clamp(k.value("ease", 2), 0, 2);
-      key.loop = k.value("loop", false); key.volume = k.value("volume", 1.f); tr.keys.push_back(key); }
+      key.loop = k.value("loop", false); key.volume = k.value("volume", 1.f); key.blend = k.value("blend", 0.f); tr.keys.push_back(key); }
     s.tracks.push_back(tr); }
   s.sortKeys(); return s;
 }
@@ -46,7 +49,7 @@ json Sequence::toJson() const {
       if (tr.type == "Transform") { o["p"] = j3(k.p); o["r"] = j3(k.r); o["s"] = j3(k.s); o["ease"] = k.ease; }
       else if (tr.type == "Visibility") o["on"] = k.on;
       else if (tr.type == "Fade") { o["v"] = k.v; o["ease"] = k.ease; }
-      else if (tr.type == "Camera") { o["str"] = k.str; if (k.v > 0) o["v"] = k.v; }
+      else if (tr.type == "Camera") { o["str"] = k.str; if (k.v > 0) o["v"] = k.v; if (k.blend > 0) o["blend"] = k.blend; }
       else if (tr.type == "Animation") { o["str"] = k.str; o["loop"] = k.loop; if (k.v > 0) o["v"] = k.v; }
       else if (tr.type == "Subtitle") { o["str"] = k.str; o["v"] = k.v; }
       else if (tr.type == "Sound") { o["str"] = k.str; o["volume"] = k.volume; }
@@ -210,6 +213,15 @@ glm::vec3 SplinePath::at(float dist, glm::vec3* tangent) const {
   if (tangent) { glm::vec3 t = s[i] - s[i - 1]; *tangent = glm::length(t) > 1e-6f ? glm::normalize(t) : glm::vec3(0, 0, 1); }
   return glm::mix(s[i - 1], s[i], u);
 }
+void splineStrip(const SplinePath& P, float w, std::vector<glm::vec3>& pos, std::vector<glm::vec3>& nrm, std::vector<glm::vec2>& uv, std::vector<unsigned>& idx) {
+  pos.clear(); nrm.clear(); uv.clear(); idx.clear(); if (P.s.size() < 2 || w <= 0) return;
+  for (size_t i = 0; i < P.s.size(); i++) { glm::vec3 t = i + 1 < P.s.size() ? P.s[i + 1] - P.s[i] : P.s[i] - P.s[i - 1]; if (i > 0 && i + 1 < P.s.size()) t = P.s[i + 1] - P.s[i - 1];
+    glm::vec3 side = glm::cross(glm::vec3(0, 1, 0), t); side = glm::length(side) > 1e-6f ? glm::normalize(side) : glm::vec3(1, 0, 0);
+    glm::vec3 n = glm::normalize(glm::cross(t, side)); if (n.y < 0) n = -n; glm::vec3 lift = n * 0.02f;   // a little over the ground: no flicker
+    pos.push_back(P.s[i] - side * (w * 0.5f) + lift); pos.push_back(P.s[i] + side * (w * 0.5f) + lift); nrm.push_back(n); nrm.push_back(n);
+    uv.push_back({0, P.d[i] / w}); uv.push_back({1, P.d[i] / w});
+    if (i > 0) { unsigned a = (unsigned)(i - 1) * 2, b = a + 1, c = a + 2, d = a + 3; idx.insert(idx.end(), {a, c, b, b, c, d}); } }
+}
 float SplinePath::nearest(const glm::vec3& p) const {
   float best = 1e30f, bd = 0; for (size_t i = 1; i < s.size(); i++) { glm::vec3 a = s[i - 1], b = s[i], ab = b - a; float L2 = glm::dot(ab, ab), u = L2 > 0 ? std::clamp(glm::dot(p - a, ab) / L2, 0.f, 1.f) : 0;
     float dd = glm::length(a + ab * u - p); if (dd < best) { best = dd; bd = d[i - 1] + u * std::sqrt(L2); } }
@@ -298,7 +310,7 @@ static std::string resolveId(Game& g, const std::string& s) { if (s.empty() || s
 bool Game::seqPlay(const std::string& name, const json& opts) {
   auto it = project_.sequences.find(name); if (it == project_.sequences.end()) { logMsg("warning: no Level Sequence \"" + name + "\"", LogKind::Warn); return false; }
   seqRuns_.erase(std::remove_if(seqRuns_.begin(), seqRuns_.end(), [&](const SeqRun& r) { return r.name == name; }), seqRuns_.end());
-  SeqRun r; r.name = name; r.seq = Sequence::fromJson(it->second); r.rate = opts.value("rate", 1.f); r.loop = opts.value("loop", r.seq.loop);
+  SeqRun r; r.name = name; r.seq = Sequence::fromJson(it->second); r.startCam = camSet_ ? camW_ : glm::mat4(1); r.rate = opts.value("rate", 1.f); r.loop = opts.value("loop", r.seq.loop);
   r.t = std::clamp(opts.value("from", 0.0), 0.0, (double)r.seq.length);
   for (auto& tr : r.seq.tracks) if (!tr.actor.empty()) tr.actor = resolveId(*this, tr.actor);
   if (opts.contains("lockPlayer")) r.seq.lockPlayer = opts.value("lockPlayer", true);
@@ -334,7 +346,13 @@ void Game::directorFrame(float dt) {
     if (r.done) { fire(scripts_.get(), "end", r.name, ""); continue; }
     float t = (float)r.t;
     for (auto& tr : r.seq.tracks) { if (tr.muted || tr.keys.empty()) continue; int k = seqKeyAt(tr, t);
-      if (tr.type == "Camera" && k >= 0 && !tr.keys[k].str.empty()) { std::string id = resolveId(*this, tr.keys[k].str); if (get(id)) { seqCam_ = id; seqFov_ = tr.keys[k].v; } }
+      if (tr.type == "Camera" && k >= 0 && !tr.keys[k].str.empty()) { std::string id = resolveId(*this, tr.keys[k].str); if (Obj* co = get(id)) { seqCam_ = id; seqFov_ = tr.keys[k].v;
+          auto pose = [&](Obj* c) { glm::mat4 W = world(*c); for (int i = 0; i < 3; i++) { float l = glm::length(glm::vec3(W[i])); if (l > 1e-6f) W[i] /= l; } return W; };
+          glm::mat4 to = pose(co); const SeqKey& key = tr.keys[k]; float u = key.blend > 0 ? std::clamp((t - key.t) / key.blend, 0.f, 1.f) : 1.f;
+          if (u < 1) { glm::mat4 from = r.startCam; if (k > 0) { if (Obj* pc = get(resolveId(*this, tr.keys[k - 1].str))) from = pose(pc); }   // glide from the camera before (or the player's)
+            u = u * u * (3 - 2 * u); glm::quat qa = glm::quat_cast(glm::mat3(from)), qb = glm::quat_cast(glm::mat3(to)); glm::mat4 m = glm::mat4_cast(glm::slerp(qa, qb, u));
+            m[3] = glm::vec4(glm::mix(glm::vec3(from[3]), glm::vec3(to[3]), u), 1); to = m; }
+          seqCamW_ = to; } }
       else if (tr.type == "Fade") seqFade_ = std::max(seqFade_, std::clamp(seqFloat(tr, t), 0.f, 1.f));
       else if (tr.type == "Subtitle" && k >= 0) { const SeqKey& key = tr.keys[k]; bool on = key.v > 0 ? t < key.t + key.v : (k + 1 >= (int)tr.keys.size() || t < tr.keys[k + 1].t); if (on) seqSub_ = key.str; } }
     if (r.seq.letterbox && r.seq.lockPlayer) seqLetterbox_ = true;
@@ -352,9 +370,8 @@ void Game::directorFrame(float dt) {
   if (dlg_ && dlg_->d->lockPlayer) seqLock_ = true;   // talking: the player stands (the camera stays theirs)
 }
 bool Game::seqCamera(glm::vec3& pos, glm::mat4& view) const {
-  if (seqCam_.empty()) return false; Obj* c = get(seqCam_); if (!c) return false;
-  glm::mat4 W = world(*c); for (int i = 0; i < 3; i++) { float l = glm::length(glm::vec3(W[i])); if (l > 1e-6f) W[i] /= l; }
-  pos = glm::vec3(W[3]); view = glm::inverse(W); return true;
+  if (seqCam_.empty() || !get(seqCam_)) return false;
+  pos = glm::vec3(seqCamW_[3]); view = glm::inverse(seqCamW_); return true;
 }
 void Game::drawDirectorHud(ImDrawList* dl, float x, float y, float w, float h) const {
   if (seqLetterbox_) { float bar = h * 0.11f; dl->AddRectFilled({x, y}, {x + w, y + bar}, IM_COL32(0, 0, 0, 255)); dl->AddRectFilled({x, y + h - bar}, {x + w, y + h}, IM_COL32(0, 0, 0, 255)); }
@@ -571,7 +588,7 @@ std::string Game::questState() const {
 // the tracker (top right): the quests going on, their objectives (done ones ticked), a line when one starts or ends
 void Game::drawQuests(ImDrawList* dl, float x, float y, float w, float h) const {
   ImGuiIO& io = ImGui::GetIO(); ImFont* f = io.Fonts->Fonts.Size > 1 ? io.Fonts->Fonts[1] : io.Fonts->Fonts[0]; ImFont* ui = io.Fonts->Fonts[0];
-  float yy = y + h * 0.18f; const float sz = std::clamp(h * 0.022f, 14.f, 20.f), right = x + w - 18;
+  float yy = y + h * 0.18f; const float sz = std::clamp(h * 0.03f, 16.f, 26.f), right = x + w - 22;
   for (auto& r : quests_) { if (r.complete && time_ - r.doneAt > 4) continue; const Quest& q = *r.q;
     auto line = [&](const std::string& t0, float s, ImU32 c, ImFont* fo) { std::string t = visualText(t0); ImVec2 ts = fo->CalcTextSizeA(s, 1e9f, 0, t.c_str());
       dl->AddText(fo, s, {right - ts.x + 1, yy + 1}, IM_COL32(0, 0, 0, 160), t.c_str()); dl->AddText(fo, s, {right - ts.x, yy}, c, t.c_str()); yy += ts.y + 3; };
@@ -579,7 +596,7 @@ void Game::drawQuests(ImDrawList* dl, float x, float y, float w, float h) const 
     bool waiting = false;
     for (size_t i = 0; i < q.objectives.size(); i++) { const QuestObj& o = q.objectives[i]; if (q.ordered && waiting && !r.done[i]) continue;
       std::string t = o.text; if (o.count > 0 && !o.countOf.empty()) { int have = (int)std::min((float)o.count, dlgValue(o.countOf)); t += "  " + std::to_string(have) + " / " + std::to_string(o.count); }
-      t = (r.done[i] ? "[x] " : o.optional ? "( ) " : "[ ] ") + t; line(t, sz, r.done[i] ? IM_COL32(150, 150, 150, 220) : IM_COL32(240, 240, 240, 255), ui);
+      t = (r.done[i] ? "[x] " : o.optional ? "( ) " : "[ ] ") + t; line(t, sz, r.done[i] ? IM_COL32(150, 150, 150, 220) : IM_COL32(240, 240, 240, 255), f);
       if (!r.done[i] && !o.optional) waiting = true; }
     yy += sz * 0.6f; }
   if (!questToast_.empty() && time_ - questToastAt_ < 3) { float a = (float)std::min(1.0, (3 - (time_ - questToastAt_)) / 0.5); std::string t = visualText(questToast_); ImVec2 ts = f->CalcTextSizeA(sz * 1.5f, 1e9f, 0, t.c_str());
