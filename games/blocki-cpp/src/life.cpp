@@ -347,6 +347,9 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
   const WeaponDef* wd = weapon(); held = wd ? wd->name : "";
   if (wd && wd->m != gunM_) { gunM_ = wd->m; reload_ = 0; burst_ = 0; fireMode_ = wd->mode; auto& g = gunOf(wd); if (g.mag < 0) g.mag = P.mode == Mode::Creative ? gunCap(wd, g) : 0; }
   if (!wd) { gunM_ = 0; reload_ = 0; adsHeld_ = false; }
+  { const int hh = P.inv.hot[P.inv.sel]; if (hh != heldTip_) { heldTip_ = hh;
+      if (hh == 141) P.say("جهاز لاسلكي · القناة " + std::to_string((int)std::max(1.0, statValue("vch"))) + " · اضغط Y وتكلم، و R تغيّر القناة");
+      else if (hh == 142) { int n = 0; for (int k : injS) if (k) n++; P.say(std::string("جهاز الحقن · ") + (n ? std::to_string(n) + " مصل" : "فاضي") + " · " + (injH == 1 ? "الرأس جاهز" : injH == 2 ? "الرأس مكسور" : "بدون رأس") + " · زر يمين يحقن · H للتعبئة"); } } }
   cd_ = std::max(0.f, cd_ - (float)dt); bloom_ = std::max(0.f, bloom_ - (float)dt * 1.8f); flashT_ = std::max(0.f, flashT_ - (float)dt); hitT_ = std::max(0.f, hitT_ - (float)dt);
   ads_ += ((adsHeld_ && wd && reload_ <= 0 && !smOpen ? 1.f : 0.f) - ads_) * std::min(1.f, (float)dt * 12 * (wd ? gstat(wd, gunOf(wd)).adsSpd : 1.f));
   if (wd && reload_ > 0) { reload_ -= (float)dt; if (reload_ <= 0) { auto& g = guns_[wd->m]; const int ammo = wd->ammo[std::clamp(g.loaded, 0, std::max(0, wd->nAmmo - 1))];
