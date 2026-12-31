@@ -12,6 +12,7 @@
 #include "project.h"
 #include "assets.h"
 #include "testmodel.h"
+#include "director.h"
 #include <imgui.h>
 #include <SDL.h>
 #include <cstring>
@@ -47,8 +48,10 @@ static void watchdog(HANDLE mainThread) {
 #endif
 
 int main(int argc, char** argv) {
-  std::string selftest, ctest, bptest, mtest, uishot; bool console = false;
-  for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--uishot")) uishot = argv[i + 1];   // pictures of the Publish and Team windows (checking their look)
+  std::string selftest, ctest, bptest, mtest, uishot, dirshot, advshot; bool console = false;
+  for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--uishot")) uishot = argv[i + 1];
+  for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--dirshot")) dirshot = argv[i + 1];
+  for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--advshot")) advshot = argv[i + 1];   // the Adventure template played   // pictures of the director's windows   // pictures of the Publish and Team windows (checking their look)
   for (int i = 1; i + 1 < argc; i++) { if (!std::strcmp(argv[i], "--selftest")) selftest = argv[i + 1]; if (!std::strcmp(argv[i], "--consoletest")) ctest = argv[i + 1]; if (!std::strcmp(argv[i], "--bptest")) bptest = argv[i + 1]; if (!std::strcmp(argv[i], "--modeltest")) mtest = argv[i + 1]; }
   if (!bptest.empty() || !mtest.empty()) selftest.clear();
 #ifdef _WIN32
@@ -70,7 +73,7 @@ int main(int argc, char** argv) {
     if (!selftest.empty() || !bptest.empty() || !mtest.empty() || !ctest.empty()) { ed.homeOff = true; ed.wHome = false; }   // tests drive the editor themselves
     std::string newT, newN; for (int i = 1; i + 2 < argc; i++) if (!std::strcmp(argv[i], "--new")) { newT = argv[i + 1]; newN = argv[i + 2]; }   // from Premium Games: new project
     if (!newT.empty()) ed.queue("newProject:" + newT + ":" + newN);
-    else for (int i = 1; i < argc && selftest.empty(); i++) { const char* prev = i > 1 ? argv[i - 1] : ""; if (argv[i][0] != '-' && std::strcmp(prev, "--home") && std::strcmp(prev, "--consoletest") && std::strcmp(prev, "--bptest") && std::strcmp(prev, "--modeltest") && std::strcmp(prev, "--uishot")) { ed.openProjectFile(argv[i]); break; } }
+    else for (int i = 1; i < argc && selftest.empty(); i++) { const char* prev = i > 1 ? argv[i - 1] : ""; if (argv[i][0] != '-' && std::strcmp(prev, "--home") && std::strcmp(prev, "--consoletest") && std::strcmp(prev, "--bptest") && std::strcmp(prev, "--modeltest") && std::strcmp(prev, "--uishot") && std::strcmp(prev, "--dirshot") && std::strcmp(prev, "--advshot")) { ed.openProjectFile(argv[i]); break; } }
     if (!selftest.empty()) { std::error_code ec; std::filesystem::create_directories(std::filesystem::u8path(selftest), ec); ed.prefs.autosave = false;
       ed.queue("newProject:FirstPerson:SelfTest" + std::to_string(SDL_GetTicks())); }
     int frame = 0;
@@ -82,6 +85,56 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
       g_beat++;
 #endif
+      if (!advshot.empty()) {
+        static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
+        if (f == 3) ed.queue("newProject:Adventure:AdvShot");
+        if (f == 40) { ed.camPos = {16, 12, 18}; ed.camYaw = 0.75f; ed.camPitch = -0.45f; }
+        if (f == 56) ed.shotFile = advshot + "/editor.bmp";
+        if (f == 60) ed.play();
+        if (f == 60 + 150) ed.shotFile = advshot + "/intro.bmp";   // the camera gliding, the subtitle
+        if (f == 60 + 420 && ed.game) ed.game->evalScript("dialogue.play('DLG_Guard')");
+        if (f == 60 + 470) ed.shotFile = advshot + "/talk.bmp";
+        if (f == 60 + 474 && ed.game) ed.game->evalScript("dialogue.stop(); quest.start('Q_Gate'); story.set('talked_guard', 1); story.add('coins', 5); dialogue.play('DLG_Guard')");
+        if (f == 60 + 520 && ed.game) ed.game->dialogueInput("Digit1");
+        if (f == 60 + 620) ed.shotFile = advshot + "/gate.bmp";
+        if (f == 60 + 626) ed.stopPlay();
+        if (f == 60 + 632) break; }
+      if (!dirshot.empty()) {   // pictures of the director's windows (Sequencer, Behavior Tree, State Machine, Data Tables) and a Water Body
+        static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
+        if (f == 3) ed.queue("newProject:FirstPerson:DirShot");
+        if (f == 40) { pge::Actor& w = ed.addActor("WaterBody"); w.p = {0, -1.2f, -6}; w.s = {40, 3, 30}; w.water.waveHeight = 0.45f; w.water.waveLength = 9;
+          pge::Actor& c = ed.addActor("CameraActor"); c.name = "Cam_Intro"; c.p = {4, 3, 6};
+          { pge::Actor& sp = ed.addActor("Spline"); sp.name = "Road"; sp.p = {-9, 0.05f, 4}; sp.spline.points = {{0, 0, 0}, {5, 0, -3}, {9, 0.6f, -9}, {6, 1.2f, -16}}; sp.spline.width = 3; }
+          std::string cubeId; for (auto& a : ed.L().actors) if (a.type == "StaticMesh" && cubeId.empty() && a.name != "Floor") cubeId = a.id;
+          ed.seqOpen = ed.newDirectorAsset("sequence", "LS_Intro"); pge::Sequence S = pge::Sequence::fromJson(ed.P.sequences[ed.seqOpen]); S.length = 8;
+          pge::SeqTrack t; t.type = "Transform"; t.actor = cubeId; pge::SeqKey k; k.t = 0; t.keys.push_back(k); k.t = 3; k.p = {2, 1, 0}; t.keys.push_back(k); k.t = 6; k.p = {2, 3, -2}; t.keys.push_back(k); S.tracks.push_back(t);
+          pge::SeqTrack cm; cm.type = "Camera"; pge::SeqKey ck; ck.t = 0; ck.str = c.id; cm.keys.push_back(ck); S.tracks.push_back(cm);
+          pge::SeqTrack ev; ev.type = "Event"; pge::SeqKey ek; ek.t = 2.5f; ek.str = "Explode"; ev.keys.push_back(ek); S.tracks.push_back(ev);
+          pge::SeqTrack sb; sb.type = "Subtitle"; pge::SeqKey sk; sk.t = 1; sk.str = "Welcome"; sk.v = 3; sb.keys.push_back(sk); S.tracks.push_back(sb);
+          pge::SeqTrack fd; fd.type = "Fade"; pge::SeqKey fk; fk.t = 6.5f; fk.v = 0; fd.keys.push_back(fk); fk.t = 8; fk.v = 1; fd.keys.push_back(fk); S.tracks.push_back(fd);
+          ed.P.sequences[ed.seqOpen] = S.toJson(); ed.seqTime = 1.6f; ed.wSeq = true; ed.touch(); }
+        if (f == 60) ed.shotFile = dirshot + "/sequencer.bmp";
+        if (f == 64) { ed.wSeq = false; ed.btOpen = ed.newDirectorAsset("behavior", "BT_Guard"); ed.wBt = true; ed.btSel = 1; }
+        if (f == 76) ed.shotFile = dirshot + "/behavior.bmp";
+        if (f == 80) { ed.wBt = false; ed.smOpen = ed.newDirectorAsset("animGraph", "SM_Hero"); pge::AnimGraph G = pge::AnimGraph::fromJson(ed.P.animGraphs[ed.smOpen]);
+          pge::AgState j; j.name = "Jump"; j.anim = "Jump"; j.loop = false; G.states.push_back(j); pge::AgState at; at.name = "Attack"; at.anim = "Punch"; at.loop = false; G.states.push_back(at);
+          G.trans.push_back({"Locomotion", "Jump", "jump > 0", 0.1f, false}); G.trans.push_back({"Jump", "Locomotion", "", 0.2f, true}); G.trans.push_back({"*", "Attack", "attack > 0", 0.1f, false}); G.trans.push_back({"Attack", "Locomotion", "", 0.2f, true});
+          ed.P.animGraphs[ed.smOpen] = G.toJson(); ed.wSm = true; }
+        if (f == 92) ed.shotFile = dirshot + "/statemachine.bmp";
+        if (f == 96) { ed.wSm = false; ed.tableOpen = ed.newDirectorAsset("table", "DT_Weapons"); ed.wTables = true; }
+        if (f == 108) ed.shotFile = dirshot + "/tables.bmp";
+        if (f == 112) { ed.wTables = false; ed.dlgOpen = ed.newDirectorAsset("dialogue", "DLG_Gate"); ed.wDlg = true; ed.dlgSel = 0; ed.dlgPrevNode = "n1"; ed.dlgPrevVars = {{"gold", 25}}; }
+        if (f == 124) ed.shotFile = dirshot + "/dialogue.bmp";
+        if (f == 128) { ed.wDlg = false; for (auto& a : ed.L().actors) if (a.type == "WaterBody") ed.sel = a.id; ed.camPos = {0, 3.5f, 9}; ed.camYaw = 0; ed.camPitch = -0.28f; }
+        if (f == 146) ed.shotFile = dirshot + "/water.bmp";
+        if (f == 146 + 2) { }
+        if (f == 150) { ed.questOpen = ed.newDirectorAsset("quest", "Q_Main"); ed.play(); }   // in the game: the dialogue box, then the cinematic (black bars, subtitle, the camera cut)
+        if (f == 200 && ed.game) ed.game->evalScript("quest.start('Q_Main'); story.set('talked_guard', 1); story.add('coins'); story.add('coins'); dialogue.set('gold', 25); dialogue.play('DLG_Gate')");
+        if (f == 240) ed.shotFile = dirshot + "/dlg-game.bmp";
+        if (f == 244 && ed.game) ed.game->evalScript("dialogue.stop(); sequence.play('LS_Intro', { from: 1.5 })");
+        if (f == 262) ed.shotFile = dirshot + "/seq-game.bmp";
+        if (f == 266) ed.stopPlay();
+        if (f == 272) break; }
       if (!uishot.empty()) {   // the Premium Cloud windows, each Publish step, then the Team window
         static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
         if (f == 3) ed.queue("newProject:FirstPerson:CloudShot");

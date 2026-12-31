@@ -120,6 +120,33 @@ void InvUI::screen(Play& p, ImDrawList* dl, ImVec2 disp) {
 // a square of the bag screens: the hover colour, the picture and the count
 static void bagSlot(ImDrawList* dl, ImVec2 a, ImVec2 b, bool hover, ImU32 base = IM_COL32(97, 99, 103, 255)) { dl->AddRectFilled(a, b, hover ? IM_COL32(93, 95, 94, 255) : base); }
 
+// ---------------------------------------------------------------- the bag's LED lights (the original's applyLed / tvLed: colour, brightness, still, pulse, wave, rainbow, blink)
+static const int LEDSW[9] = {0xb3302c, 0xff7a1a, 0xffd21a, 0x2bff5a, 0x1ae8ff, 0x2a6bff, 0xa82aff, 0xff2ad0, 0xffffff};
+static const char* LEDSWN[9] = {"أحمر", "برتقالي", "أصفر", "أخضر", "سماوي", "أزرق", "بنفسجي", "وردي", "أبيض"};
+static const char* LEDMODES[5] = {"ثابت", "نبض", "موجة", "قوس قزح", "وميض"};
+static void hueRotate(float& r, float& g, float& b, float deg) {   // CSS hue-rotate()
+  const float a = deg * 3.14159265f / 180, c = std::cos(a), s = std::sin(a);
+  const float R = (.213f + c * .787f - s * .213f) * r + (.715f - c * .715f - s * .715f) * g + (.072f - c * .072f + s * .928f) * b;
+  const float G = (.213f - c * .213f + s * .143f) * r + (.715f + c * .285f + s * .140f) * g + (.072f - c * .072f - s * .283f) * b;
+  const float B = (.213f - c * .213f - s * .787f) * r + (.715f - c * .715f + s * .715f) * g + (.072f + c * .928f + s * .072f) * b;
+  r = std::clamp(R, 0.f, 255.f); g = std::clamp(G, 0.f, 255.f); b = std::clamp(B, 0.f, 255.f);
+}
+ImU32 InvUI::ledColor(float k, float alpha) const {
+  if (!ledOn) return rgb(70, 70, 70, (int)(255 * std::min(1.f, alpha * 1.4f)));
+  const int hx = ledMode == 3 ? 0xff2a2a : ledC; const float br = std::clamp(ledB, 10, 100) / 100.f, core = .45f + .55f * br;
+  float r = ((hx >> 16) & 255) * core, g = ((hx >> 8) & 255) * core, b = (hx & 255) * core; const double t = ImGui::GetTime(); float op = 1;
+  if (ledMode == 1) op = .675f + .325f * std::cos((float)(t / 2.6 * 6.2831853));                                   // pulse: 1 → .35 → 1
+  else if (ledMode == 2) op = .675f + .325f * std::cos((float)((t + k * .16) / 1.6 * 6.2831853));                 // wave: the pulse running along
+  else if (ledMode == 4) op = std::fmod(t + k * .23, 1.1) < .605 ? 1.f : .18f;                                   // blink
+  else if (ledMode == 3) hueRotate(r, g, b, (float)std::fmod((t + k * .35) / 5.0 * 360.0, 360.0));                 // rainbow
+  return rgb((int)r, (int)g, (int)b, (int)(255 * std::clamp(alpha * op, 0.f, 1.f)));
+}
+// a lit bar: its core and the glow round it
+static void ledBar(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 core, ImU32 glow, float spread) {
+  for (int i = 3; i >= 1; i--) { const float e = spread * i / 3; ImU32 c = (glow & 0x00ffffff) | ((ImU32)(((glow >> 24) & 255) * (.28f + .25f * (3 - i))) << 24); dl->AddRectFilled({a.x - e, a.y - e}, {b.x + e, b.y + e}, c, e); }
+  dl->AddRectFilled(a, b, core, 1);
+}
+
 // ---------------------------------------------------------------- the bag (renderMcInv): everything on a grid of small squares u, a slot 5 x 5 of them
 void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
   const bool sv = p.mode == Mode::Survival;
@@ -148,11 +175,37 @@ void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
   // the panel and its glass, LED strips and scroll bar
   { const ImVec2 a = A(0, 0), b = A(73, 40); dl->AddRectFilled(a, b, rgb(169, 173, 177)); }
   const ImVec2 ga = A(2, 2), gb = A(7, 31); dl->AddRectFilled(ga, gb, rgb(97, 98, 103));
-  for (float lx : {8.f, 64.f}) { const ImVec2 a = A(lx, 2), b = A(lx + 1, 31); dl->AddRectFilled(a, b, rgb(179, 48, 44)); dl->AddRectFilled(a, {b.x, a.y + u}, rgb(31, 33, 36)); dl->AddRectFilled({a.x, b.y - u}, b, rgb(31, 33, 36));
-    dl->AddRectFilled({a.x - u * .4f, a.y + u}, {b.x + u * .4f, b.y - u}, rgb(255, 60, 50, 40)); }
+  for (float lx : {8.f, 64.f}) { const ImVec2 a = A(lx, 2), b = A(lx + 1, 31); dl->AddRectFilled(a, b, rgb(31, 33, 36));
+    const int segs = 12; for (int q = 0; q < segs; q++) { const float y0 = a.y + u + (b.y - a.y - 2 * u) * q / segs, y1 = a.y + u + (b.y - a.y - 2 * u) * (q + 1) / segs;   // the strip lights along its length (waves run down it)
+      ledBar(dl, {a.x, y0}, {b.x, y1 + .5f}, ledColor((lx > 30 ? 12 : 0) + q * .5f, 1), ledColor((lx > 30 ? 12 : 0) + q * .5f, ledOn ? .35f : 0), ledOn ? u * .55f : 0); } }
   int maxRow = 0;
-  // ---- the items
-  if (!sv) {
+  // ---- the items (or the LED panel)
+  if (ledOpen_) {
+    for (int r = 0; r < 5; r++) for (int c = 0; c < 9; c++) { const ImVec2 a = cell(c + 1, r + 1); dl->AddRectFilled(a, {a.x + cs, a.y + cs}, rgb(80, 82, 86)); }
+    const ImVec2 pa = A(13, 4), pb = A(60, 29); dl->AddRectFilled(pa, pb, rgb(32, 34, 38, 245), u); dl->AddRect(pa, pb, rgb(0, 0, 0), u, 0, 2);
+    txt(dl, cs * .32f, {pb.x - u * 1.5f, pa.y + u}, rgb(255, 255, 255), "إضاءة الليد", 1);
+    { const ImVec2 xa(pa.x + u, pa.y + u * .8f), xb(xa.x + u * 3, xa.y + u * 3); const bool h = hit(xa, xb); dl->AddRectFilled(xa, xb, h ? rgb(190, 60, 50) : rgb(90, 90, 96), 3); txt(dl, cs * .3f, {(xa.x + xb.x) / 2, xa.y + u * .3f}, rgb(255, 255, 255), "×", .5f); if (h && down[0]) ledOpen_ = false; }
+    // the colours, then the rainbow
+    for (int i = 0; i < 10; i++) { const ImVec2 a(pa.x + u * (2 + i * 4.3f), pa.y + u * 5), b(a.x + u * 3.4f, a.y + u * 3.4f); const bool h = hit(a, b);
+      const bool on = i < 9 ? (ledMode != 3 && ledC == LEDSW[i]) : ledMode == 3;
+      if (i < 9) dl->AddRectFilled(a, b, rgb((LEDSW[i] >> 16) & 255, (LEDSW[i] >> 8) & 255, LEDSW[i] & 255), u * .4f);
+      else for (int q = 0; q < 6; q++) { float r = 255, g = 42, bb = 42; hueRotate(r, g, bb, q * 60.f); dl->AddRectFilled({a.x + (b.x - a.x) * q / 6, a.y}, {a.x + (b.x - a.x) * (q + 1) / 6, b.y}, rgb((int)r, (int)g, (int)bb)); }
+      dl->AddRect({a.x - 2, a.y - 2}, {b.x + 2, b.y + 2}, on ? rgb(255, 255, 255) : h ? rgb(170, 170, 170) : rgb(0, 0, 0, 0), u * .4f, 0, on ? 3.f : 2.f);
+      if (h) { tip = i < 9 ? LEDSWN[i] : "قوس قزح"; if (down[0]) { if (i < 9) { ledC = LEDSW[i]; if (ledMode == 3) ledMode = 0; } else ledMode = 3; ledOn = true; ledDirty = true; } } }
+    // how it moves
+    for (int m = 0; m < 5; m++) { const ImVec2 a(pa.x + u * (2 + m * 8.7f), pa.y + u * 10.5f), b(a.x + u * 8, a.y + u * 3.4f); const bool h = hit(a, b), on = ledMode == m;
+      dl->AddRectFilled(a, b, on ? ledColor(m, 1) : h ? rgb(80, 82, 90) : rgb(58, 60, 66), u * .5f); txt(dl, cs * .24f, {(a.x + b.x) / 2, a.y + u * .7f}, on ? rgb(20, 20, 20) : rgb(230, 230, 230), LEDMODES[m], .5f);
+      if (h && down[0]) { ledMode = m; ledOn = true; ledDirty = true; } }
+    // brightness
+    { const ImVec2 a(pa.x + u * 10, pa.y + u * 16.2f), b(pb.x - u * 9, a.y + u * 1.2f); txt(dl, cs * .24f, {pb.x - u * 2, a.y - u * .7f}, rgb(230, 230, 230), "السطوع", 1);
+      dl->AddRectFilled(a, b, rgb(70, 72, 78), u); const float k = (ledB - 10) / 90.f; dl->AddRectFilled(a, {a.x + (b.x - a.x) * k, b.y}, ledColor(0, 1), u);
+      dl->AddCircleFilled({a.x + (b.x - a.x) * k, (a.y + b.y) / 2}, u * 1.1f, rgb(240, 240, 240)); txt(dl, cs * .24f, {pa.x + u * 2, a.y - u * .7f}, rgb(230, 230, 230), num(ledB) + "%", 0);
+      if (ImGui::IsMouseDown(0) && mouse.y > a.y - u * 1.5f && mouse.y < b.y + u * 1.5f && mouse.x > a.x - u && mouse.x < b.x + u) { const int nb = (int)std::lround(10 + 90 * std::clamp((mouse.x - a.x) / (b.x - a.x), 0.f, 1.f)); if (nb != ledB) { ledB = nb; ledDirty = true; } } }
+    // on / off
+    { const ImVec2 a(pa.x + u * 13, pa.y + u * 20), b(pb.x - u * 13, a.y + u * 3.4f); const bool h = hit(a, b);
+      dl->AddRectFilled(a, b, ledOn ? rgb(106, 168, 79) : h ? rgb(90, 90, 96) : rgb(70, 70, 76), u * .5f); txt(dl, cs * .26f, {(a.x + b.x) / 2, a.y + u * .7f}, rgb(255, 255, 255), ledOn ? "الإضاءة: تشتغل" : "الإضاءة: طافية", .5f);
+      if (h && down[0]) { ledOn = !ledOn; ledDirty = true; } }
+  } else if (!sv) {
     int n; const int* ms; catOf(tab, n, ms);
     std::vector<int> items; for (int i = 0; i < n; i++) if (ms[i] > 0 && ms[i] < NMATS) items.push_back(ms[i]);
     const int rows = std::max(5, ((int)items.size() + 8) / 9); maxRow = rows - 5; row = std::max(0, std::min(maxRow, row));
@@ -174,14 +227,37 @@ void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
         if (down[0] && k == 1) { bool isArm = false; for (auto& ar : craft::ARMOR) if (p.cur && ar.m == p.cur.m) isArm = true;
           if (isArm) { const int old = p.armorWorn; p.armorWorn = p.cur.m; p.cur = old ? Slot{old, 1} : Slot(); }
           else if (!p.cur && p.armorWorn) { p.cur = {p.armorWorn, 1}; p.armorWorn = 0; } } } }
-    { // the character (its own picture comes with the character stage); a little figure in the player's colours meanwhile
+    { // the character: your figure as in the game (its parts, clothes, outfit), turned towards the pointer like the original's
       const ImVec2 a = cell(2, 1), b(a.x + 11 * u, a.y + 11 * u); dl->AddRectFilled(a, b, rgb(17, 17, 17)); dl->AddRect(a, b, rgb(118, 118, 118), 0, 0, cs * .045f);
-      const float cx = (a.x + b.x) / 2, s = u * .42f, top = a.y + u * 1.3f;
-      dl->AddEllipseFilled({cx, b.y - u * 1.2f}, {u * 2.4f, u * .55f}, rgb(70, 190, 70, 200));
-      auto R = [&](float x0, float y0, float x1, float y1, ImU32 c) { dl->AddRectFilled({cx + x0 * s, top + y0 * s}, {cx + x1 * s, top + y1 * s}, c); };
-      R(-3, 0, 3, 6, rgb(0xe0, 0xb4, 0x8c)); R(-3, 0, 3, 2, rgb(0x3a, 0x24, 0x14)); R(-2, 3, -1, 4, rgb(40, 40, 40)); R(1, 3, 2, 4, rgb(40, 40, 40));
-      R(-3, 6, 3, 13, rgb(0x2f, 0x9e, 0x9a)); R(-5, 6, -3, 13, rgb(0x2f, 0x9e, 0x9a)); R(3, 6, 5, 13, rgb(0x2f, 0x9e, 0x9a)); R(-5, 12, -3, 14, rgb(0xe0, 0xb4, 0x8c)); R(3, 12, 5, 14, rgb(0xe0, 0xb4, 0x8c));
-      R(-3, 13, 3, 19, rgb(0x2b, 0x3a, 0x6a)); R(-3, 19, 0, 20.5f, rgb(0x3a, 0x3a, 0x3e)); R(0, 19, 3, 20.5f, rgb(0x3a, 0x3a, 0x3e)); }
+      const float cx = (a.x + b.x) / 2, cyc = (a.y + b.y) / 2;
+      std::vector<FigTri> tris;
+      if (figure) { const float yawT = std::atan((mouse.x - cx) / (u * 14.f)) * 0.9f, pitT = std::atan((mouse.y - (a.y + u * 2.5f)) / (u * 14.f)) * 0.7f;
+        figYaw_ += (yawT - figYaw_) * .25f; figPit_ += (pitT - figPit_) * .25f;   // smooth, no jumps
+        figure(3.14159265f + figYaw_, -figPit_, tris); }
+      if (!tris.empty()) {
+        float mnY = 1e9f, mxY = -1e9f; for (auto& t : tris) for (int k = 0; k < 3; k++) { mnY = std::min(mnY, t.p[k * 3 + 1]); mxY = std::max(mxY, t.p[k * 3 + 1]); }
+        const float H = std::max(.5f, mxY - mnY), sc = (b.y - a.y) * .78f / H, midY = (mnY + mxY) * .5f;
+        dl->AddEllipseFilled({cx, cyc + H * .5f * sc + u * .1f}, {u * 2.4f, u * .5f}, rgb(0, 0, 0, 110));
+        // seen from in front and a little above: x right, y up, z towards the screen; far triangles first
+        const float tilt = .18f, ct = std::cos(tilt), st = std::sin(tilt);
+        struct D { float z; int i; }; std::vector<D> order; order.reserve(tris.size());
+        auto view = [&](float x, float y, float z, float& ox, float& oy, float& oz) { const float y2 = y - midY; ox = x; oy = y2 * ct - z * st; oz = y2 * st + z * ct; };
+        for (size_t i = 0; i < tris.size(); i++) { float zs = 0; for (int k = 0; k < 3; k++) { float ox, oy, oz; view(tris[i].p[k * 3], tris[i].p[k * 3 + 1], tris[i].p[k * 3 + 2], ox, oy, oz); zs += oz; } order.push_back({zs, (int)i}); }
+        std::sort(order.begin(), order.end(), [](const D& x, const D& y) { return x.z < y.z; });
+        dl->PushClipRect(a, b, true);
+        for (auto& o : order) { const FigTri& t = tris[o.i]; ImVec2 q[3]; float nz;
+          { float ox, oy, oz; view(t.nx, t.ny + midY, t.nz, ox, oy, oz); nz = oz; }
+          if (nz < -0.02f) continue;   // facing away
+          for (int k = 0; k < 3; k++) { float ox, oy, oz; view(t.p[k * 3], t.p[k * 3 + 1], t.p[k * 3 + 2], ox, oy, oz); q[k] = {cx + ox * sc, cyc - oy * sc}; }
+          // light from the front, above, left; the sides darker like the game's
+          const float lit = std::clamp(.52f + .3f * std::max(0.f, nz) + .28f * std::max(0.f, t.ny) - .08f * std::max(0.f, -t.ny) + .1f * std::max(0.f, -t.nx), 0.f, 1.15f);
+          const int r = std::min(255, (int)(((t.col >> 16) & 255) * lit)), g = std::min(255, (int)(((t.col >> 8) & 255) * lit)), bl = std::min(255, (int)((t.col & 255) * lit));
+          dl->AddTriangleFilled(q[0], q[1], q[2], rgb(r, g, bl)); }
+        dl->PopClipRect();
+      } else {   // no figure yet: a flat one in the player's colours
+        const float s = u * .42f, top = a.y + u * 1.3f;
+        auto R = [&](float x0, float y0, float x1, float y1, ImU32 c) { dl->AddRectFilled({cx + x0 * s, top + y0 * s}, {cx + x1 * s, top + y1 * s}, c); };
+        R(-3, 0, 3, 6, rgb(0xe0, 0xb4, 0x8c)); R(-3, 0, 3, 2, rgb(0x3a, 0x24, 0x14)); R(-3, 6, 3, 13, rgb(0x2f, 0x9e, 0x9a)); R(-3, 13, 3, 19, rgb(0x2b, 0x3a, 0x6a)); } }
     // crafting 2 x 2
     const Play::Match res = p.match();
     for (int i = 0; i < 4; i++) { const ImVec2 a = cell(6 + i % 2, 1 + i / 2), b(a.x + cs, a.y + cs); const bool h = hit(a, b); bagSlot(dl, a, b, h); const Slot& s = p.grid[i];
@@ -220,10 +296,18 @@ void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
   // under the panel: the LED tab | the box's options | the inventory
   { for (int k = -1; k <= 9; k++) { const ImVec2 a = k < 0 ? A(2, 41) : k == 9 ? A(66, 41) : A(10 + 6.f * k, 41), b(a.x + 5 * u, a.y + 5 * u * .86f);
       const bool on = k == 9 && sv; dl->AddRectFilled({a.x, a.y - (on ? u : 0)}, b, on ? rgb(169, 173, 177) : rgb(150, 150, 150)); dl->AddRect(a, b, rgb(0, 0, 0, 70));
-      if (k < 0) { const float cx = (a.x + b.x) / 2, cy = a.y + (b.y - a.y) * .45f; dl->AddCircleFilled({cx, cy}, cs * .13f, rgb(230, 50, 40)); dl->AddCircleFilled({cx - cs * .03f, cy - cs * .04f}, cs * .04f, rgb(255, 220, 210)); dl->AddRectFilled({cx - cs * .07f, cy + cs * .12f}, {cx + cs * .07f, cy + cs * .2f}, rgb(130, 130, 130)); }
+      if (k < 0 && hit(a, b)) { tip = "إضاءة الليد: اللون، الحركة، التشغيل والإطفاء"; if (down[0]) { ledOpen_ = !ledOpen_; if (ledOpen_ && sv) p.returnAll(); } }
+      if (k < 0 && ledOpen_) dl->AddRectFilled({a.x, a.y - u}, b, rgb(169, 173, 177));
+      if (k < 0) { const float cx = (a.x + b.x) / 2, cy = a.y + (b.y - a.y) * .45f; dl->AddCircleFilled({cx, cy}, cs * .19f, ledColor(0, ledOn ? .35f : 0)); dl->AddCircleFilled({cx, cy}, cs * .13f, ledColor(0, 1)); dl->AddCircleFilled({cx - cs * .03f, cy - cs * .04f}, cs * .04f, rgb(255, 220, 210)); dl->AddRectFilled({cx - cs * .07f, cy + cs * .12f}, {cx + cs * .07f, cy + cs * .2f}, rgb(130, 130, 130)); }
       if (k == 1 && sv) { const float cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2; dl->AddRectFilled({cx - cs * .25f, cy - cs * .13f}, {cx + cs * .25f, cy + cs * .13f}, rgb(240, 240, 240), 3); dl->AddRectFilled({cx - cs * .06f, cy - cs * .06f}, {cx + cs * .06f, cy + cs * .06f}, rgb(220, 40, 40)); }
       if (k == 8 && sv) txt(dl, cs * .4f, {(a.x + b.x) / 2, a.y + (b.y - a.y) / 2 - cs * .22f}, rgb(240, 190, 40), "1", .5f);
       if (k == 9) icon(dl, ids::CHEST, a, b); } }
+  // the little LED bars in the gaps of the grid (the original's LEDPOS: row, column, side)
+  if (!ledOpen_) { static const int LP[11][3] = {{1, 1, 't'}, {1, 2, 't'}, {1, 3, 't'}, {1, 8, 'l'}, {2, 3, 't'}, {2, 5, 't'}, {3, 2, 'l'}, {3, 3, 't'}, {3, 7, 't'}, {4, 8, 'r'}, {5, 3, 't'}};
+    for (int i = 0; i < 11; i++) { if (sv && LP[i][0] == 2 && (LP[i][1] == 2 || LP[i][1] == 3) && LP[i][2] == 't') continue;   // under the character's picture
+      const ImVec2 a = cell(LP[i][1], LP[i][0]); ImVec2 b0, b1;
+      if (LP[i][2] == 't') { b0 = {a.x + u, a.y - u * .72f}; b1 = {a.x + 4 * u, a.y - u * .28f}; } else if (LP[i][2] == 'l') { b0 = {a.x - u * .72f, a.y + u}; b1 = {a.x - u * .28f, a.y + 4 * u}; } else { b0 = {a.x + cs + u * .28f, a.y + u}; b1 = {a.x + cs + u * .72f, a.y + 4 * u}; }
+      ledBar(dl, b0, b1, ledColor(i * 1.3f, 1), ledColor(i * 1.3f, ledOn ? .4f : 0), ledOn ? u * .5f : 0); } }
   // the glass: the section's name, or the name and picture of what is under the pointer
   if (prev) prevM = prev; else prevM = 0;
   { const std::string nm = prevM ? MAT_NAME[prevM] : (sv ? "المخزون" : [&] { int n; const int* ms; return catOf(tab, n, ms); }());
@@ -258,6 +342,14 @@ void InvUI::card(Play& p, ImDrawList* dl, ImVec2 disp) {
       dl->AddTriangleFilled({cx - 18, cy}, {cx - 4, cy - 13}, {cx - 4, cy + 13}, g); dl->AddRectFilled({cx - 6, cy - 5}, {cx + 18, cy + 5}, g); }
     { const ImVec2 a(o.x + 367, y + 46); const bool h = hit(a, {a.x + 72, a.y + 72}); slot(a, 72, h && res.o, IM_COL32(162, 162, 162, 255));
       if (res.o) { icon(dl, res.o, a, {a.x + 72, a.y + 72}); cnt(a, 72, res.n); if (h) { tip = MAT_NAME[res.o]; if (down[0] || down[1]) p.craftTake(shift); } } }
+    { // the recipe book's button (the original's: green when open)
+      const ImVec2 a(o.x + 468, y + 60), b(a.x + 44, a.y + 44); const bool h = hit(a, b);
+      dl->AddRectFilled(a, b, p.bookOpen ? rgb(106, 168, 79) : h ? rgb(160, 160, 160) : rgb(139, 139, 139)); dl->AddLine(a, {b.x, a.y}, rgb(55, 55, 55), 2); dl->AddLine(a, {a.x, b.y}, rgb(55, 55, 55), 2);
+      dl->AddLine({a.x, b.y}, b, rgb(255, 255, 255), 2); dl->AddLine({b.x, a.y}, b, rgb(255, 255, 255), 2);
+      const float cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;   // a closed book: brown cover, pages, a mark
+      dl->AddRectFilled({cx - 12, cy - 13}, {cx + 12, cy + 13}, rgb(110, 62, 28), 2); dl->AddRectFilled({cx - 9, cy - 11}, {cx + 12, cy + 11}, rgb(150, 90, 40), 2);
+      dl->AddRectFilled({cx + 8, cy - 10}, {cx + 12, cy + 10}, rgb(235, 228, 205)); dl->AddRectFilled({cx - 3, cy - 6}, {cx + 5, cy - 2}, rgb(240, 200, 80));
+      if (h) { tip = "كتاب الوصفات"; if (down[0]) { p.bookOpen = !p.bookOpen; bookScroll_ = 0; } } }
     txt(dl, 15, {o.x + W / 2, y + 180}, rgb(51, 51, 51), res.o ? std::string(MAT_NAME[res.o]) + (res.n > 1 ? " ×" + num(res.n) : "") : std::string("حط المواد في المربعات بالشكل الصحيح"), .5f);
     y += 214;
   } else if (st == 'x') {
@@ -324,5 +416,26 @@ void InvUI::card(Play& p, ImDrawList* dl, ImVec2 disp) {
   }
   txt(dl, 11.5f, {o.x + W - 16, o.y + H - 36}, rgb(95, 95, 95), "يسار: تشيل/تحط · يمين: النص أو وحدة · اسحب على المربعات توزّع · دبل كلك يجمع · Shift ينقل بسرعة", 1);
   txt(dl, 11.5f, {o.x + W - 16, o.y + H - 20}, rgb(95, 95, 95), "مرّر الماوس واضغط 1-9 تبدّل مع الشريط · Q ترمي", 1);
+  if (st == 'c' && p.bookOpen) {   // the recipe book: on the left of the table, every recipe for 3 x 3 (what you can make first, the rest greyed); a click lays it in the squares
+    const float PW = 252, x0 = o.x - PW - 10, y0 = o.y; const ImVec2 a(x0, y0), b(x0 + PW, y0 + H);
+    dl->AddRectFilled(a, b, rgb(179, 179, 179)); dl->AddRect(a, b, rgb(0, 0, 0), 0, 0, 2); dl->AddLine({a.x + 2, a.y + 2}, {b.x - 2, a.y + 2}, rgb(238, 238, 238), 2); dl->AddLine({a.x + 2, a.y + 2}, {a.x + 2, b.y - 2}, rgb(238, 238, 238), 2);
+    txt(dl, 18, {x0 + PW - 14, y0 + 14}, rgb(51, 51, 51), "كتاب الوصفات", 1);
+    { const ImVec2 ca(x0 + 12, y0 + 46), cb(ca.x + 18, ca.y + 18); const bool h = hit(ca, {x0 + PW - 12, cb.y}); dl->AddRectFilled(ca, cb, rgb(139, 139, 139)); if (p.bookOnlyCan) dl->AddRectFilled({ca.x + 4, ca.y + 4}, {cb.x - 4, cb.y - 4}, rgb(106, 168, 79));
+      txt(dl, 14, {x0 + PW - 14, ca.y + 1}, rgb(51, 51, 51), "اللي أقدر أسويه بس", 1); if (h && down[0]) { p.bookOnlyCan = !p.bookOnlyCan; bookScroll_ = 0; } }
+    std::vector<Play::BookItem> list = p.bookList(); if (p.bookOnlyCan) list.erase(std::remove_if(list.begin(), list.end(), [](const Play::BookItem& x) { return !x.can; }), list.end());
+    const float BS = 42, BG = 4, top = y0 + 76, bot = y0 + H - 12; const int cols = 5; const float lx = x0 + (PW - cols * (BS + BG) + BG) / 2;
+    const int rows = ((int)list.size() + cols - 1) / cols; const float maxScroll = std::max(0.f, rows * (BS + BG) - (bot - top));
+    if (hit(a, b) && wheel != 0) bookScroll_ = std::clamp(bookScroll_ - wheel * (BS + BG) * 1.5f, 0.f, maxScroll); bookScroll_ = std::clamp(bookScroll_, 0.f, maxScroll);
+    dl->PushClipRect({x0 + 4, top}, {x0 + PW - 4, bot}, true);
+    for (size_t q = 0; q < list.size(); q++) { const Play::BookItem& it = list[q]; const ImVec2 c0(lx + (q % cols) * (BS + BG), top + (q / cols) * (BS + BG) - bookScroll_), c1(c0.x + BS, c0.y + BS);
+      if (c1.y < top || c0.y > bot) continue; const bool h = hit(c0, c1) && mouse.y >= top && mouse.y < bot;
+      dl->AddRectFilled(c0, c1, !it.can ? rgb(118, 118, 118) : h ? rgb(160, 160, 160) : rgb(139, 139, 139)); icon(dl, it.o, c0, c1, it.can);
+      if (it.n > 1) txt(dl, 13, {c1.x - 3, c1.y - 16}, rgb(255, 255, 255), num(it.n), 1, rgb(63, 63, 63), 1.5f);
+      if (!it.can) dl->AddRectFilled(c0, c1, rgb(90, 90, 90, h ? 60 : 120));   // greyed: not enough in the bag
+      if (h) { tip = MAT_NAME[it.o]; if (down[0]) p.bookFill(it); } }
+    dl->PopClipRect();
+    if (maxScroll > 0) { const float th = (bot - top) * (bot - top) / (bot - top + maxScroll), ty = top + (bot - top - th) * (bookScroll_ / maxScroll); dl->AddRectFilled({x0 + PW - 7, ty}, {x0 + PW - 4, ty + th}, rgb(90, 90, 90), 2); }
+    if (list.empty()) txt(dl, 14, {x0 + PW / 2, top + 20}, rgb(80, 80, 80), "ما فيه شي تقدر تسويه بأغراضك", .5f);
+  }
 }
 }  // namespace blocki

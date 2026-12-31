@@ -173,6 +173,36 @@ VFX (vfx) - particle systems like Unreal's Niagara: made in the VFX Editor (Wind
   vfx.systems (names in the project)   vfx.count (all particles now)
 )"
 R"(
+SEQUENCER (sequence) - Level Sequences made in Window > Sequencer (cinematics: tracks of keys on a timeline)
+  sequence.play('LS_Intro', { rate: 1, from: 0, loop: false, lockPlayer: true })   sequence.stop(name?)   sequence.pause(name?)   sequence.resume(name?)
+  sequence.isPlaying(name?)   sequence.time(name)   sequence.setTime(name, t)   sequence.setRate(name, r)   sequence.length(name)   sequence.list()
+  sequence.on('Explode', (seq, event) => { ... })   an Event key was reached        sequence.onEnd('LS_Intro', () => { ... })   it ended (or was skipped)
+  Auto Play sequences start with the level; Cinematic holds the player still, shows black bars, Space skips.
+AI (ai) - Behavior Trees made in Window > Behavior Tree Editor (set on an actor in Details > AI & Animation, or from a script)
+  ai.run(actor, 'BT_Enemy')   ai.stop(actor)   ai.pause(actor, true)   ai.set(actor, 'alert', 1)   ai.set(actor, { target: 'Door' })   ai.get(actor, key?)
+  ai.status(actor) → { tree, task, blackboard }      ai.on('Attack', (actor, event) => { ... })   a Send Event task ran
+  conditions: distance (to the player), seesPlayer, hearsPlayer, home, moving, random, time, and the blackboard's keys (sightRange, sightAngle, hearRange)
+STATE MACHINES (stateMachine) - animation states and transitions made in Window > State Machine Editor
+  stateMachine.run(actor, 'SM_Hero')   stateMachine.set(actor, 'attack', 1)   stateMachine.state(actor)   stateMachine.go(actor, 'Jump')   stateMachine.stop(actor)
+  transition conditions: the parameters, speed, moving, stateTime, animEnd
+DATA TABLES (dataTable) - rows of values made in Window > Data Tables (paste CSV from a spreadsheet)
+  dataTable.value('DT_Weapons', 'Pistol', 'Damage', 0)   dataTable.row(table, row)   dataTable.rows(table)   dataTable.columns(table)   dataTable.list()
+DIALOGUES (dialogue) - conversations made in Window > Dialogue Editor: lines, choices, conditions (if), values (set), events
+  dialogue.play('DLG_Guard')   dialogue.play('DLG_Guard', 'n3') (from a line)   dialogue.stop()   dialogue.isPlaying()   dialogue.current
+  dialogue.set('gold', 10)   dialogue.get('met')   dialogue.on('GiveKey', (dlg, event) => { ... })   dialogue.onEnd('DLG_Guard', fn)   dialogue.onChoice((text, dlg) => { })
+  the player: Space / E / click goes on, W / S or the arrows pick, 1-9 pick at once
+QUESTS (quest) - made in Window > Quest Editor: objectives done when a condition on the story's values holds (coins >= 5, talked_guard), shown at the top right
+  quest.start('Q_Main')   quest.complete('Q_Main', 'find_key')   quest.complete('Q_Main')   quest.drop(name)   quest.list   quest.isActive(name)   quest.isComplete(name)
+  quest.onStart(name, fn)   quest.onComplete(name, fn)   quest.onObjective(name, (objective, quest) => { })      a dialogue's event "quest:Q_Main" starts one
+  story.set('talked_guard', 1)   story.add('coins')   story.get('coins')      (the same values the dialogues use)
+LOCALIZATION (i18n) - a Data Table ST_Strings: rows = the keys, columns = the languages (Key, ar, en ...)
+  i18n.t('Start')   i18n.t('Score', 120) ({0} in the text)   i18n.set('ar')   i18n.lang   i18n.languages()   i18n.table = 'ST_Other'
+SPLINES (spline) - Spline actors (Place Actors > World): smooth paths. Any actor can ride one (Details > Follow Spline); Patrol walks its points
+  spline.at(s, 0.5) → { position, tangent }   spline.length(s)   spline.nearest(s, position) → 0..1   spline.follow(actor, { on: false })   spline.follow(actor, { at: 0 })
+WATER (water) - Water Body actors (Place Actors > World): a box of water, its top the surface with waves
+  water.at([x, y, z]) → { in, surface, depth, actor } or null   water.isIn(position)   water.surface(position)   water.playerSwimming
+)"
+R"(
 DEBUGGING - breakpoints: click left of a script's line numbers (or F9 on a line), or select a Blueprint node and press F9.
   In Play the game stops there and the editor keeps running: Window > Debugger shows the call stack, the variables (a node's
   pins), watches. Continue F5, Step Over F10, Step Into F11, Step Out Shift+F11, Stop Shift+F5. Pause on errors: stops where a
@@ -560,15 +590,16 @@ void Editor::drawProjectBrowser() {
   ImGui::EndChild(); ImGui::SameLine();
   ImGui::BeginChild("new", {0, 0}, ImGuiChildFlags_Border);
   ImGui::SeparatorText("NEW PROJECT - GAMES");
-  const char* names[] = {"Blank", "First Person", "Third Person", "Block World"}; const char* ids[] = {"Blank", "FirstPerson", "ThirdPerson", "Blocks"};
+  const char* names[] = {"Blank", "First Person", "Third Person", "Block World", "Adventure (story)"}; const char* ids[] = {"Blank", "FirstPerson", "ThirdPerson", "Blocks", "Adventure"};
   const char* desc[] = {"An empty level with a floor, a sun and a Player Start. Spectator camera.",
     "Walk and jump in first person: ramp, stairs, physics boxes, coins to collect with a score, a jump pad and a goal. Scripts included.",
     "The same playground with a third person camera behind the player character.",
-    "A BLOCKFALL-style world made of blocks: 20 cm blocks near the surface, 1 m blocks below and in the mountains, built in chunks on background threads. Break and place blocks."};
-  for (int i = 0; i < 4; i++) { ImGui::PushID(i); ImVec2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x, h = 64 * s;
+    "A BLOCKFALL-style world made of blocks: 20 cm blocks near the surface, 1 m blocks below and in the mountains, built in chunks on background threads. Break and place blocks.",
+    "A small story: an intro cinematic, a guard who patrols and talks (a dialogue with choices), a quest to collect coins, a gate that opens, a pool where crates float, a road. Sequencer, Behavior Tree, Dialogue and Quest included."};
+  for (int i = 0; i < 5; i++) { ImGui::PushID(i); ImVec2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x, h = 64 * s;
     if (ImGui::Selectable("##t", browserTemplate_ == i, ImGuiSelectableFlags_AllowDoubleClick, {w, h})) browserTemplate_ = i;
     ImDrawList* dl = ImGui::GetWindowDrawList(); dl->AddRectFilled({p.x + 4, p.y + 4}, {p.x + h - 4, p.y + h - 4}, IM_COL32(20, 50, 90, 255), 4);
-    dl->AddText(big, 26, {p.x + 14, p.y + h / 2 - 14}, IM_COL32(120, 190, 255, 255), i == 0 ? "B" : i == 1 ? "1P" : i == 2 ? "3P" : "BW");
+    dl->AddText(big, 26, {p.x + 14, p.y + h / 2 - 14}, IM_COL32(120, 190, 255, 255), i == 0 ? "B" : i == 1 ? "1P" : i == 2 ? "3P" : i == 3 ? "BW" : "AD");
     dl->AddText({p.x + h + 6, p.y + 8}, IM_COL32_WHITE, names[i]);
     ImGui::PushClipRect({p.x + h, p.y}, {p.x + w, p.y + h}, true); dl->AddText(nullptr, 0, {p.x + h + 6, p.y + 28}, ImGui::GetColorU32(ImGuiCol_TextDisabled), desc[i], nullptr, w - h - 12); ImGui::PopClipRect();
     ImGui::PopID(); }
@@ -599,7 +630,7 @@ const char* edTr(const char* en) {
     {"Undo", "تراجع"}, {"Redo", "إعادة"}, {"Cut", "قص"}, {"Copy", "نسخ"}, {"Paste", "لصق"}, {"Duplicate", "تكرار"}, {"Delete", "حذف"}, {"Rename", "إعادة تسمية"},
     {"Editor Preferences...", "إعدادات المحرر..."}, {"Project Settings...", "إعدادات المشروع..."},
     {"Place Actors", "إضافة ممثلين"}, {"Outliner", "قائمة المشهد"}, {"Details", "التفاصيل"}, {"World Settings", "إعدادات العالم"}, {"Content Browser", "متصفح المحتوى"},
-    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
+    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Sequencer", "المشاهد السينمائية (Sequencer)"}, {"Behavior Tree Editor", "محرر شجرة السلوك (الذكاء)"}, {"State Machine Editor", "محرر آلة الحالات (الحركات)"}, {"Data Tables", "جداول البيانات"}, {"Dialogue Editor", "محرر المحادثات"}, {"Quest Editor", "محرر المهام"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
     {"Profiler", "قياس الأداء"}, {"Debugger", "المصحح"}, {"Load Layout: Default", "ترتيب النوافذ الافتراضي"},
     {"New Blueprint...", "بلوبرنت جديد..."}, {"New Script...", "سكربت جديد..."}, {"New Material...", "مادة جديدة..."}, {"Script API Reference", "مرجع السكربت"},
     {"Statistics", "إحصائيات"}, {"Toggle FPS Counter", "عداد الإطارات"}, {"Stat Overlays", "طبقات الأرقام"},

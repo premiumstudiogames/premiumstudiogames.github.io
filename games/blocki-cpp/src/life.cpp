@@ -3,6 +3,7 @@
 // water -0.14/s, ×1.3 walking, ×2.2 running; healing above 60; drowning after 10 s of air; falls past 14.5 m/s), MOBDEF and
 // ZT (the zombies), the food values, and the arsenal (WCLS / WLIST / RAM / EXCFG → weapons_data.h by tools/gen_weapons.py).
 #include "life.h"
+#include "models.h"
 
 #define _USE_MATH_DEFINES
 #include <SDL.h>
@@ -823,6 +824,12 @@ bool Life::scoped() const { const WeaponDef* wd = weapon(); if (!wd || ads_ <= .
 // the player's body (seen in third person): knees and elbows bend, the head follows the look, the weapon in both hands
 void Life::drawPlayer(CpuPart& cp) { if (!hasAlt && g_voxOn && !g_vox.empty()) { drawVoxFigure(cp, io_.pos, io_.yaw, io_.pitch, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? 1.f : 0.f); return; }
   CharLook L = hasAlt ? alt : g_look; if (!hasAlt) L.outfit = outfitWorn(); if (inf > 60) L.eyes = 0xd01818; drawFigure(cp, io_.pos, io_.yaw, io_.pitch, L, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? .6f : 0.f); }
+void Life::figureForBag(CpuPart& cp, float yaw, float pitch) {
+  const glm::dvec3 at = g_anchor;   // relA(at) = 0: the figure at the origin
+  if (!hasAlt && g_voxOn && !g_vox.empty()) { drawVoxFigure(cp, at, yaw, pitch, 0, false, false, 0); return; }
+  CharLook L = hasAlt ? alt : g_look; if (!hasAlt) L.outfit = outfitWorn(); const bool keep = figGunReal_; figGunReal_ = true;   // no gun box in the bag
+  drawFigure(cp, at, yaw, pitch, L, 0, false, false, 0); figGunReal_ = keep;
+}
 // a player's figure (you in third person, the others when playing together): legs with knees, arms with elbows, the gun, the head following the view
 // the built character: every block goes with its part (the legs swing from the hips, the arms from the shoulders, the head turns with the look)
 void Life::drawVoxFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitchD, float walkPh_, bool sneak, bool armedNow, float hurtK) {
@@ -936,10 +943,12 @@ void Life::draw(pge::Frame& f) {
       const glm::mat4 Mb = M * glm::translate(glm::mat4(1), glm::vec3(0, (float)c.so, 0)) * glm::rotate(glm::mat4(1), (float)c.pit, glm::vec3(1, 0, 0)) * glm::rotate(glm::mat4(1), (float)c.rol, glm::vec3(0, 0, 1)); const glm::mat3 R3(Mb);
       float zmin = 1e9f, zmax = -1e9f; for (auto& q : c.parts) if (q.m == 13) { zmin = std::min(zmin, q.lo.z); zmax = std::max(zmax, q.lo.z); }
       for (auto& q : c.parts) { const glm::vec3 lc = q.lo + glm::vec3(q.s, q.sy, q.s) * .5f;
-        if (q.m == 13) { const bool front = q.lo.z <= (zmin + zmax) * .5f - .05f; const float r = q.s * .5f;
+        if (q.m == 13 || q.m == 136 || q.m == 137) { const bool front = q.lo.z <= (zmin + zmax) * .5f - .05f;   // the tyre's own model, turning (and steering at the front)
           const glm::mat4 W2 = M * glm::translate(glm::mat4(1), lc) * glm::rotate(glm::mat4(1), front ? (float)-c.steer : 0.f, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), (float)-c.wheel, glm::vec3(1, 0, 0));
-          cbox(cp, {0, 0, 0}, {q.s * .9f, r * 2, r * 1.4f}, 0x151515, W2, hk); cbox(cp, {0, 0, 0}, {q.s * .9f, r * 1.4f, r * 2}, 0x151515, W2, hk); cbox(cp, {0, 0, 0}, {q.s * .92f, r * .9f, r * .9f}, 0x9aa0a6, W2, hk); continue; }
+          buildModelAt(cp, q.m, W2 * glm::translate(glm::mat4(1), glm::vec3(0, -q.s * .5f, 0)), q.s); continue; }
         if ((int)ci == drivingCar && q.m == 12) continue;   // your own seat, from inside
+        if (hasModel(q.m)) { const float spin = (q.m == 14 || q.m == 31 || q.m == 32) ? (float)c.wheel * 3.f : 0.f;   // seats, engines, propellers ... with their models
+          buildModelAt(cp, q.m, Mb * glm::translate(glm::mat4(1), glm::vec3(lc.x, q.lo.y, lc.z)) * glm::rotate(glm::mat4(1), spin, glm::vec3(0, 1, 0)), q.s); continue; }
         const glm::vec3 wc = glm::vec3(Mb * glm::vec4(lc, 1)), h(q.s * .5f, q.sy * .5f, q.s * .5f); addBox(cp, wc - h, wc + h, q.m, &R3, wc, 1.f); }
       continue; }
     const bool rs = c.m == 39, inside = (int)ci == drivingCar; const float hk = c.hurtT > 0 ? 1.f : 0.f, wr = rs ? .35f : .5f;   // inside: from the driver's seat, no glass or roof in front of the eyes, a dashboard instead
@@ -961,10 +970,9 @@ void Life::draw(pge::Frame& f) {
     for (int i = 0; i < 4; i++) { const float sx = i & 1 ? wx : -wx, sz = i < 2 ? -wz : wz; const bool front = i < 2;
       const glm::mat4 W2 = M * glm::translate(glm::mat4(1), glm::vec3(sx, wr, sz)) * glm::rotate(glm::mat4(1), front ? (float)-c.steer : 0.f, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), (float)-c.wheel, glm::vec3(1, 0, 0));
       cbox(cp, {0, 0, 0}, {ww, wr * 2, wr * 1.4f}, 0x151515, W2, hk); cbox(cp, {0, 0, 0}, {ww, wr * 1.4f, wr * 2}, 0x151515, W2, hk); cbox(cp, {0, 0, 0}, {ww + .02f, wr * .9f, wr * .9f}, 0x9aa0a6, W2, hk); } }
-  for (const Door& d : doors) { const Block& b = d.b; const float w = b.s * (float)C, h = (b.sy ? b.sy : b.s) * (float)C; const glm::vec3 o = relA(glm::dvec3(b.x * C, b.y * C, b.z * C));
-    const uint32_t col = b.m == 51 ? 0x8a5a2b : b.m == 52 ? 0xe6e6e2 : b.m == 53 ? 0xbfc4c8 : 0x4a4e52; const bool ax = b.r % 2 == 0;
-    const glm::mat4 M = glm::translate(glm::mat4(1), o); if (ax) cbox(cp, {.06f, h / 2, w / 2}, {.1f, h, w}, col, M); else cbox(cp, {w / 2, h / 2, .06f}, {w, h, .1f}, col, M);
-    if (ax) cbox(cp, {.14f, h * .48f, w - .12f}, {.06f, .06f, .14f}, 0x2a2a2a, M); else cbox(cp, {w - .12f, h * .48f, .14f}, {.14f, .06f, .06f}, 0x2a2a2a, M); }
+  for (const Door& d : doors) { const Block& b = d.b; const float e = b.s * (float)C;   // an open door: its own model, the leaf swung about its hinge
+    const glm::mat4 M = glm::rotate(glm::translate(glm::mat4(1), relA(glm::dvec3(b.x * C + e / 2.0, b.y * C, b.z * C + e / 2.0))), (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0));
+    if (b.m >= 51 && b.m <= 54) buildModelAt(cp, b.m, M, e, 1.f); }
   for (const Link& l : links) { const glm::dvec3 a((l.a.x + .5) * C, (l.a.y + .5) * C, (l.a.z + .5) * C), b((l.b.x + .5) * C, (l.b.y + .5) * C, (l.b.z + .5) * C); const glm::dvec3 d = b - a; const double L = glm::length(d); if (L < .01 || glm::length(a - io_.pos) > 90) continue;
     const glm::vec3 dn = glm::vec3(d / L); const float yaw = std::atan2(-dn.x, -dn.z), pit = std::asin(std::clamp(dn.y, -1.f, 1.f));
     const glm::mat4 M = glm::translate(glm::mat4(1), relA((a + b) * .5)) * glm::rotate(glm::mat4(1), yaw, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), pit, glm::vec3(1, 0, 0)); cbox(cp, {0, 0, 0}, {.035f, .035f, (float)L}, 0x1a1a1a, M); }

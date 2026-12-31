@@ -81,6 +81,7 @@ glm::mat4 Game::playerBone(const std::string& bone) const {
 }
 void Game::cameraCompute(glm::vec3& camPos, glm::mat4& view) const {
   glm::vec3 eye = mode_ == "Spectator" || player_ == NO_BODY ? specPos_ : phys_->position(player_) + glm::vec3(0, 0.7f, 0);
+  if (seqCamera(camPos, view)) return;   // a Level Sequence's camera cut
   if (camOn_) { glm::vec3 t = camTarget_ + glm::vec3(0, camHeight_, 0); camPos = followCam(); view = glm::lookAt(camPos, t, AY); return; }   // world.setCamera
   if (Obj* v = driving_.empty() ? nullptr : get(driving_)) {   // in a car: behind it (the mouse looks around it), or in the driver's seat (V)
     glm::mat4 VW = rigid(world(*v)); const MeshData& md = meshShape(v->a.mesh); glm::vec3 s = glm::abs(v->s), mn = md.bmin * s, mx = md.bmax * s, h = (mx - mn) * 0.5f, c = (mn + mx) * 0.5f;
@@ -408,6 +409,12 @@ void Game::drawGameplay(Frame& f) const {
 std::string Game::gameplay(const std::string& op, const std::string& a, const std::string& b) {
   if (!phys_) return "";
   if (op.compare(0, 3, "vfx") == 0) return vfxOp(op, a, b);
+  if (op.compare(0, 4, "dir.") == 0) return director(op.substr(4), a, b);
+  if (op == "swimming") return swimming_ ? "1" : "0";
+  if (op == "waterAt") { json p = json::parse(a, nullptr, false); if (!p.is_array() || p.size() != 3) return ""; float s; const Obj* w = nullptr;
+    glm::vec3 q(p[0].get<float>(), p[1].get<float>(), p[2].get<float>()); if (!waterAt(q, false, &s, &w) || !w) { // above it: still say how high the surface is under
+      for (int k = 0; k < 40 && !w; k++) { q.y -= 1; if (waterAt(q, false, &s, &w)) break; } if (!w) return ""; return json{{"in", false}, {"surface", s}, {"actor", w->a.id}, {"depth", 0}}.dump(); }
+    return json{{"in", true}, {"surface", s}, {"actor", w->a.id}, {"depth", s - p[1].get<float>()}}.dump(); }
   if (op == "stat") { unsigned b = statBit(a); if (a == "none" || a == "off") statMask_ = 0; else if (b) statMask_ ^= b; else return "!stat fps, unit, gpu, scripts, game or none"; return std::to_string(statMask_); }
   if (op == "matParam") {   // an actor's own value of a parameter of its material graph (a number, or a colour: "#rrggbb" / [r, g, b] 0..1)
     Obj* o = get(a); if (!o) return "!no actor \"" + a + "\"";

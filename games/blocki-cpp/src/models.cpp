@@ -112,16 +112,222 @@ void chest(B& g, bool big, float lidA) {
   g.bx(.12f, .17f, .04f, iron, 0, .01f, D + .02f); g.bx(.035f, .06f, .01f, ironD, 0, -.01f, D + .042f);
   g.M = keep;
 }
+
+// ---- the vehicle parts, doors, the bed, the gun bench (the original's seatBaked, tireBaked, propellers, engineBaked / elecBaked,
+//      suspModel, doorModel, bedBaked, gunBenchBaked, hubModel, twheelBaked, buildLift's base)
+constexpr float HP = 1.5707963f, PI_ = 3.14159265f;
+void seat(B& g) {
+  const Mat steel = PHM(0xaeb4ba), dark = PHM(0x26282c), lea = PHM(0x6b3a22), leaD = PHM(0x4e2a18), st = PHM(0xd8c7a8), chrome = PHM(0xd6dbe0);
+  for (int s : {-1, 1}) { g.bx(.06f, .04f, .8f, steel, s * .26f, .02f, 0); g.bx(.04f, .1f, .06f, dark, s * .26f, .08f, -.3f); g.bx(.04f, .1f, .06f, dark, s * .26f, .08f, .3f); }
+  g.bx(.66f, .05f, .7f, dark, 0, .14f, 0); g.bx(.46f, .1f, .62f, lea, 0, .21f, -.02f);
+  for (float x : {-.08f, .08f}) g.bx(.012f, .005f, .6f, st, x, .262f, -.02f);
+  for (int s : {-1, 1}) { g.bx(.15f, .16f, .66f, leaD, s * .3f, .24f, -.02f, 0, 0, -s * .18f); g.bx(.006f, .006f, .64f, st, s * .24f, .305f, -.02f); }
+  g.bx(.36f, .1f, .1f, leaD, 0, .26f, -.32f, -.3f, 0, 0);
+  const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, .26f, .3f)) * glm::rotate(glm::mat4(1), .16f, glm::vec3(1, 0, 0));
+  g.bx(.44f, .56f, .1f, lea, 0, .3f, 0); for (float x : {-.08f, .08f}) g.bx(.012f, .54f, .005f, st, x, .3f, -.052f);
+  for (int s : {-1, 1}) { g.bx(.14f, .58f, .17f, leaD, s * .3f, .29f, -.02f, 0, s * .32f, 0); g.bx(.08f, .12f, .2f, leaD, s * .27f, .62f, -.02f, 0, s * .4f, 0); }
+  g.bx(.46f, .06f, .12f, leaD, 0, .6f, 0); g.bx(.47f, .58f, .03f, dark, 0, .29f, .066f);
+  for (float x : {-.1f, .1f}) g.cy(.012f, .12f, chrome, x, .66f, 0); g.bx(.3f, .15f, .11f, leaD, 0, .78f, -.005f); g.bx(.26f, .11f, .005f, lea, 0, .78f, -.063f);
+  g.M = keep;
+}
+// a car's tyre on its rim, its axle along x through the block's middle: road (0), off-road small (1), off-road 37" (2)
+void tire(B& g, int type) {
+  const float R = type == 2 ? .469f : .49f, H = type == 2 ? .156f : .25f, rr = type == 0 ? .32f : type == 1 ? .29f : .25f;
+  const Mat rub = PHM(0x1b1c1e), rubS = PHM(0x2a2b2e), rim = PHM(type == 0 ? 0xc9ced3 : 0x3b3e43), rimD = PHM(0x6a6f75), nut = PHM(0xe2e5e8), cap = PHM(0x2a2c30);
+  const float cyY = .5f;
+  g.cy(R - .015f, H * 2 - .02f, rub, 0, cyY, 0, 0, 0, HP, 36); g.cy(R - .045f, H * 2, rubS, 0, cyY, 0, 0, 0, HP, 36);   // the carcass, its sidewalls
+  const int N = type == 0 ? 30 : 22;   // the tread: blocks round it (bigger for off-road)
+  for (int i = 0; i < N; i++) { const float a = i * 6.2831853f / N, ca = std::cos(a), sa = std::sin(a);
+    const float d = type == 0 ? .012f : .03f, w = type == 0 ? H * 1.7f : H * .75f;
+    if (type == 0) g.bx(w, d, .055f, rub, 0, cyY + ca * (R - .01f), sa * (R - .01f), a, 0, 0);
+    else for (int s : {-1, 1}) g.bx(w, d, .075f, rub, s * H * .45f, cyY + std::cos(a + s * .12f) * (R - .005f), std::sin(a + s * .12f) * (R - .005f), a + s * .12f, 0, 0); }
+  g.cy(rr, H * 2 + .012f, rim, 0, cyY, 0, 0, 0, HP, 28); g.cy(rr * .82f, H * 2 + .02f, rimD, 0, cyY, 0, 0, 0, HP, 24);
+  const int spokes = type == 0 ? 5 : 6;   // the spokes on both faces
+  for (int f : {-1, 1}) { for (int i = 0; i < spokes; i++) { const float a = i * 6.2831853f / spokes; g.bx(.03f, rr * 1.5f, type == 0 ? .07f : .09f, rim, f * (H + .01f), cyY, 0, a, 0, 0); }
+    g.cy(.07f, .03f, cap, f * (H + .016f), cyY, 0, 0, 0, HP, 16);
+    for (int i = 0; i < 5; i++) { const float a = i * 6.2831853f / 5; g.cy(.012f, .025f, nut, f * (H + .02f), cyY + std::cos(a) * .045f, std::sin(a) * .045f, 0, 0, HP, 6); } }
+}
+void propeller(B& g, int size) {   // 0 small, 1 medium, 2 large (the original's PROP / PROP_M / PROP_L)
+  const bool big = size == 2, med = size == 1; const Mat dark = PHM(0x26282c), yel = PHM(0xe8b21e), yelD = PHM(0xa87a10), steel = PHM(0xaeb4ba), blade = PHM(0xd9dde2), chrome = PHM(0xd6dbe0);
+  g.cy(big ? .3f : .26f, .3f, dark, 0, .15f, 0); g.cy(big ? .26f : .22f, .2f, yel, 0, .38f, 0);
+  for (int i = 0; i < 8; i++) { const float a = i / 8.f * 6.2831853f; g.bx(.03f, .18f, .03f, yelD, std::cos(a) * (big ? .26f : .22f), .38f, std::sin(a) * (big ? .26f : .22f)); }
+  g.cy(.06f, .2f, steel, 0, .58f, 0);
+  const float sy = big ? .74f : .78f; const int nb = big ? 4 : med ? 3 : 2; const float len = big ? .44f : med ? .47f : .48f, wid = big ? .17f : med ? .14f : .11f;
+  for (int i = 0; i < nb; i++) { const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, sy, 0)) * glm::rotate(glm::mat4(1), i / (float)nb * 6.2831853f, glm::vec3(0, 1, 0));
+    g.bx(len, .025f, wid, blade, len / 2 + .05f, 0, 0, .28f, 0, 0); g.bx(.05f, .027f, wid * .9f, yel, len + .02f, 0, 0); g.M = keep; }
+  g.cy(.09f, .07f, dark, 0, sy, 0); g.cy(.05f, .05f, chrome, 0, sy + .05f, 0);
+  if (big) for (int i = 0; i < 16; i++) { const float a = i / 16.f * 6.2831853f; g.bx(.11f, .05f, .05f, dark, std::cos(a) * .49f, .74f, std::sin(a) * .49f, 0, -a, 0); }   // the duct
+}
+// petrol engines: a block with its banks of cylinders (inline for V3 / V4), valve covers in the engine's colour, headers, pulleys and an intake
+void engine(B& g, int m) {
+  const int cyl = m == 33 ? 3 : m == 34 ? 4 : m == 35 ? 6 : m == 36 ? 8 : m == 37 ? 12 : 20; const bool vee = cyl >= 6; const int per = vee ? cyl / 2 : cyl;
+  const uint32_t cc = m == 33 ? 0x5b6f86 : m == 34 ? 0x2f62b8 : m == 35 ? 0x2f8a4a : m == 36 ? 0xb3302c : m == 37 ? 0xc9a227 : 0x1d1d20;
+  const Mat cast = PHM(0x5c6066), castD = PHM(0x3d4045), cover = PHM(cc), coverH = PHM(0xd6dbe0), dark = PHM(0x1d1e21), hot = PHM(0x7a5a48), belt = PHM(0x18181a), alu = PHM(0xc9ced3);
+  const float L = std::min(.9f, .22f + per * .1f), z0 = -L / 2;
+  g.bx(.5f, .3f, L, cast, 0, .3f, 0); g.bx(.44f, .1f, L - .04f, castD, 0, .1f, 0);   // the block and the oil pan
+  for (int bank = 0; bank < (vee ? 2 : 1); bank++) { const float side = vee ? (bank ? 1.f : -1.f) : 0.f, tilt = vee ? side * .55f : 0;
+    const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(side * .13f, .45f, 0)) * glm::rotate(glm::mat4(1), -tilt, glm::vec3(0, 0, 1));
+    g.bx(.22f, .12f, L - .02f, castD, 0, .04f, 0); g.bx(.2f, .07f, L - .06f, cover, 0, .13f, 0);
+    for (int i = 0; i < per; i++) g.cy(.018f, .03f, coverH, 0, .175f, z0 + .08f + i * (L - .16f) / std::max(1, per - 1));   // bolts down the cover
+    // the exhaust header: a pipe from each cylinder down the outside
+    for (int i = 0; i < per; i++) { const float z = z0 + .08f + i * (L - .16f) / std::max(1, per - 1); g.cy(.025f, .14f, hot, (vee ? side : 1.f) * .13f, -.02f, z, 0, 0, HP * .8f * (vee ? side : 1.f), 8); }
+    g.M = keep; }
+  if (!vee) for (int i = 0; i < per; i++) { const float z = z0 + .08f + i * (L - .16f) / std::max(1, per - 1); g.cy(.025f, .16f, hot, .3f, .4f, z, 0, 0, HP, 8); }
+  g.bx(vee ? .2f : .12f, .1f, L * .7f, alu, vee ? 0 : -.2f, vee ? .62f : .5f, 0);   // the intake
+  g.cy(.07f, .16f, dark, vee ? 0 : -.2f, vee ? .72f : .58f, -L * .2f);                 // the throttle body
+  for (auto [y, r] : {std::pair{.22f, .09f}, {.42f, .06f}, {.32f, .05f}}) g.cy(r, .04f, alu, 0, y, z0 - .03f, HP, 0, 0, 18);   // the pulleys at the front, the belt
+  g.bx(.04f, .3f, .012f, belt, 0, .32f, z0 - .055f); g.bx(.5f, .06f, .5f, dark, 0, .03f, 0);
+}
+// electric motors (the original's elecBaked): a ribbed cylinder lying along z, the controller box on top in the motor's colour
+void emotor(B& g, int m) {
+  const uint32_t cc = m == 99 ? 0x3aa0d0 : m == 100 ? 0x2bb36a : m == 101 ? 0xe0a020 : m == 102 ? 0xd04a2a : m == 103 ? 0x9a3ad0 : 0x20d0c8;
+  const Mat cast = PHM(0x5c6066), alu = PHM(0xc9ced3), dark = PHM(0x1d1e21), chrome = PHM(0xd6dbe0), col = PHM(cc), rub = PHM(0x1b1c1e);
+  g.cy(.3f, .74f, cast, 0, .38f, 0, HP, 0, 0, 28); for (int i = 0; i < 11; i++) g.cy(.325f, .025f, cast, 0, .38f, -.33f + i * .066f, HP, 0, 0, 28);
+  g.cy(.31f, .06f, alu, 0, .38f, .39f, HP, 0, 0, 28); g.cy(.31f, .06f, alu, 0, .38f, -.39f, HP, 0, 0, 28);
+  g.cy(.06f, .2f, chrome, 0, .38f, .5f, HP); g.cy(.2f, .05f, dark, 0, .38f, -.44f, HP, 0, 0, 24);
+  g.bx(.5f, .06f, .6f, dark, 0, .03f, 0); for (int sx : {-1, 1}) g.bx(.08f, .14f, .5f, dark, sx * .2f, .12f, 0);
+  g.bx(.22f, .12f, .26f, col, 0, .74f, .05f); g.bx(.24f, .02f, .28f, dark, 0, .81f, .05f);
+  for (float sx : {-.06f, 0.f, .06f}) g.cy(.022f, .12f, rub, sx, .72f, -.13f, HP);
+}
+// a suspension: the coil round the damper between two mounts (sport is short and red, off-road long and yellow)
+void suspension(B& g, int m) {
+  const uint32_t cc = m == 46 ? 0xc0262b : m == 48 ? 0xe8b21e : 0x2f62b8; const float h = m == 48 ? .9f : m == 46 ? .6f : .75f;
+  const Mat coil = PHM(cc), damp = PHM(0x2a2c30), chrome = PHM(0xd6dbe0), mount = PHM(0x3b3e43);
+  g.bx(.36f, .06f, .36f, mount, 0, .03f, 0); g.bx(.36f, .06f, .36f, mount, 0, h - .03f, 0);
+  g.cy(.07f, h * .55f, damp, 0, .06f + h * .28f, 0); g.cy(.04f, h * .5f, chrome, 0, h * .7f, 0);
+  const int turns = m == 48 ? 9 : 7; const float r = .14f;
+  for (int i = 0; i < turns * 10; i++) { const float t = i / (float)(turns * 10), a = t * turns * 6.2831853f, y = .08f + t * (h - .16f);
+    g.bx(.035f, .035f, .095f, coil, std::cos(a) * r, y, std::sin(a) * r, 0, -a, .12f); }
+  for (int s : {-1, 1}) g.cy(.03f, .1f, mount, 0, s > 0 ? h - .08f : .08f, 0, HP, 0, 0, 10);
+}
+// a door, shut (an open one is drawn swung by life.cpp): its frame, the leaf in the door's own look, the handle
+void door(B& g, int m, float openA) {
+  const uint32_t lc = m == 51 ? 0x8a5a32 : m == 52 ? 0xe8e8ea : m == 53 ? 0x7c8288 : 0x4a4f55, fc = m == 51 ? 0x5a3a20 : m == 52 ? 0xcfd2d6 : 0x3b3e43;
+  const Mat leaf = PHM(lc), frame = PHM(fc), trim = PHM(m == 51 ? 0x6e4628 : m == 52 ? 0xbfc3c8 : 0x5a6066), glass = BASIC(0x9fd4ff), knob = PHM(0xd6c27a);
+  const float th = m == 54 ? .12f : m == 53 ? .08f : .06f, H = 1.96f;
+  g.bx(.07f, 2, .2f, frame, -.465f, 1, 0); g.bx(.07f, 2, .2f, frame, .465f, 1, 0); g.bx(1, .06f, .2f, frame, 0, 1.97f, 0); g.bx(1, .02f, .22f, trim, 0, .01f, 0);
+  const float x0 = -.43f, x1 = .43f, w = x1 - x0, cx = (x0 + x1) / 2;
+  const glm::mat4 keepM = g.M; if (openA > 0) g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(x0, 0, 0)) * glm::rotate(glm::mat4(1), openA * 1.5707963f, glm::vec3(0, 1, 0)) * glm::translate(glm::mat4(1), glm::vec3(-x0, 0, 0));   // swung open about its hinge
+  g.bx(w - .01f, H - .04f, th, leaf, cx, (H - .04f) / 2 + .02f, 0);
+  if (m == 51) for (float y : {.55f, 1.4f}) for (int s : {-1, 1}) g.bx(w * .7f, .6f, .02f, trim, cx, y, s * (th / 2 + .008f));
+  if (m == 52) { for (int s : {-1, 1}) g.bx(w * .55f, .55f, .012f, glass, cx, 1.45f, s * (th / 2 + .004f)); for (int s : {-1, 1}) g.bx(w * .7f, .02f, .012f, trim, cx, .9f, s * (th / 2 + .004f)); }
+  if (m == 53) for (int i = 0; i < 6; i++) for (int s : {-1, 1}) g.bx(w - .08f, .035f, .015f, trim, cx, .25f + i * .3f, s * (th / 2 + .006f));
+  if (m == 54) { for (int i = 0; i < 5; i++) for (int j = 0; j < 3; j++) for (int s : {-1, 1}) g.cy(.022f, .02f, knob, x0 + .12f + j * (w - .24f) / 2, .25f + i * .37f, s * (th / 2 + .01f), HP, 0, 0, 8);
+    for (int s : {-1, 1}) { g.bx(w - .1f, .08f, .02f, trim, cx, .98f, s * (th / 2 + .01f)); g.bx(.08f, H - .2f, .02f, trim, x1 - .08f, H / 2, s * (th / 2 + .01f)); } }
+  for (int s : {-1, 1}) { g.bx(.03f, .03f, .05f, knob, x1 - .09f, 1, s * (th / 2 + .025f)); g.bx(.12f, .025f, .025f, knob, x1 - .13f, 1, s * (th / 2 + .05f)); }
+  g.M = keepM;
+}
+void bed(B& g) {
+  const Mat wood = PHM(0x7a5230), woodDk = PHM(0x5a3a20), sheet = PHM(0xf2efe6), mat = PHM(0xe4e0d4), bl = PHM(0xb3302c), blDk = PHM(0x812220), pil = PHM(0xfbfaf6);
+  for (auto [x, z] : {std::pair{-.44f, -.44f}, {-.44f, .44f}, {1.44f, -.44f}, {1.44f, .44f}}) g.bx(.08f, .2f, .08f, woodDk, x, .1f, z);
+  g.bx(1.96f, .1f, .06f, wood, .5f, .25f, -.47f); g.bx(1.96f, .1f, .06f, wood, .5f, .25f, .47f); g.bx(.06f, .1f, .9f, wood, 1.47f, .25f, 0);
+  for (int i = 0; i < 8; i++) g.bx(.06f, .03f, .88f, woodDk, -.35f + i * .25f, .215f, 0);
+  g.bx(.08f, .72f, 1, wood, -.46f, .46f, 0); g.bx(.1f, .06f, 1.04f, woodDk, -.46f, .84f, 0); for (float z : {-.25f, 0.f, .25f}) g.bx(.085f, .4f, .12f, woodDk, -.46f, .5f, z);
+  g.bx(.06f, .42f, 1, wood, 1.47f, .31f, 0); g.bx(.08f, .04f, 1.02f, woodDk, 1.47f, .53f, 0);
+  g.bx(1.86f, .16f, .9f, mat, .5f, .38f, 0); g.bx(1.87f, .02f, .91f, sheet, .5f, .465f, 0);
+  g.bx(.36f, .1f, .66f, pil, -.2f, .52f, 0); g.bx(.3f, .02f, .6f, PHM(0xe9e6de), -.2f, .575f, 0);
+  g.bx(1.2f, .05f, .94f, bl, .84f, .49f, 0); g.bx(1.2f, .14f, .03f, bl, .84f, .43f, -.47f); g.bx(1.2f, .14f, .03f, bl, .84f, .43f, .47f); g.bx(.03f, .14f, .94f, bl, 1.44f, .43f, 0);
+  g.bx(.22f, .06f, .95f, blDk, .26f, .505f, 0); g.bx(.04f, .012f, .94f, PHM(0xf6f3ea), .18f, .535f, 0);
+}
+// the gun bench (طاولة الأسلحة): a steel bench with a vice, a rack of tools and a rifle on it
+void gunBench(B& g) {
+  const Mat top = PHM(0x3b3e43), leg = PHM(0x26282c), steel = PHM(0xaeb4ba), red = PHM(0xb3302c), wood = PHM(0x6e4628), board = PHM(0x5a6066), dark = PHM(0x151618);
+  g.bx(1.96f, .06f, .9f, top, .5f, .9f, 0); g.bx(1.9f, .04f, .84f, wood, .5f, .94f, 0);
+  for (auto [x, z] : {std::pair{-.42f, -.38f}, {1.42f, -.38f}, {-.42f, .38f}, {1.42f, .38f}}) g.bx(.08f, .87f, .08f, leg, x, .435f, z);
+  g.bx(1.9f, .04f, .8f, top, .5f, .25f, 0); for (int i = 0; i < 3; i++) g.bx(.5f, .18f, .7f, red, -.1f + i * .6f, .36f, -.04f);   // drawers
+  for (int i = 0; i < 3; i++) g.bx(.2f, .02f, .02f, steel, -.1f + i * .6f, .4f, -.4f);
+  g.bx(1.9f, .9f, .04f, board, .5f, 1.42f, .44f); for (int i = 0; i < 6; i++) g.cy(.008f, .06f, steel, -.25f + i * .3f, 1.65f, .41f, HP);   // the pegboard and its hooks
+  g.bx(.04f, .3f, .02f, steel, -.25f, 1.48f, .4f); g.bx(.12f, .05f, .03f, red, -.25f, 1.62f, .4f); g.bx(.26f, .04f, .02f, steel, .35f, 1.5f, .4f, 0, 0, .5f);
+  g.bx(.16f, .12f, .14f, steel, -.3f, 1.0f, -.25f); g.bx(.05f, .16f, .14f, steel, -.2f, 1.02f, -.25f); g.cy(.012f, .28f, steel, -.3f, 1.02f, -.38f, 0, 0, HP);   // the vice
+  // a rifle lying on it: stock, receiver, barrel, magazine, scope
+  g.bx(.3f, .07f, .05f, wood, .45f, .99f, .05f); g.bx(.36f, .06f, .045f, dark, .78f, 1.0f, .05f); g.cy(.014f, .5f, dark, 1.2f, 1.0f, .05f, 0, 0, HP, 10);
+  g.bx(.06f, .14f, .035f, dark, .82f, .93f, .05f); g.cy(.025f, .26f, dark, .8f, 1.06f, .05f, 0, 0, HP, 12);
+}
+void hub(B& g) { const Mat st = PHM(0x3b3e43), chrome = PHM(0xd6dbe0), red = PHM(0xb3302c);   // a wheel's hub and axle stub
+  g.cy(.12f, .5f, st, 0, .5f, 0, 0, 0, HP, 16); g.cy(.2f, .06f, chrome, .22f, .5f, 0, 0, 0, HP, 20); g.cy(.2f, .06f, chrome, -.22f, .5f, 0, 0, 0, HP, 20);
+  g.bx(.5f, .1f, .1f, red, 0, .3f, 0); g.bx(.1f, .3f, .1f, st, 0, .15f, 0); g.bx(.4f, .05f, .4f, st, 0, .025f, 0); }
+void trainWheel(B& g) { const Mat st = PHM(0x3a3d42), br = PHM(0xaeb4ba), red = PHM(0xb3302c);   // the original's twheelBaked
+  g.cy(.42f, .7f, st, 0, .5f, 0, 0, 0, HP); g.cy(.5f, .18f, br, -.36f, .5f, 0, 0, 0, HP); g.cy(.3f, .74f, red, 0, .5f, 0, 0, 0, HP);
+  for (int i = 0; i < 6; i++) { const float a = i / 6.f * 6.2831853f; g.bx(.76f, .06f, .06f, st, 0, .5f + std::sin(a) * .2f, std::cos(a) * .2f); } g.cy(.1f, .8f, br, 0, .5f, 0, 0, 0, HP); }
+// the hydraulic lift (رافعة): the yellow plinth, its steel frame round the dark well, the folded walls as feet, the bolts
+void lift(B& g) {
+  const Mat y = PHM(0xe8b21e), gr = PHM(0x8a8f95), well = PHM(0x1a1b1d), bolt = PHM(0xd6dbe0), dk = PHM(0x2a2c30), blue = BASIC(0x3a8cff);
+  g.bx(.74f, .07f, .74f, y, 0, .035f, 0);
+  for (auto [w, d, x, z] : {std::tuple{.66f, .12f, 0.f, -.27f}, {.66f, .12f, 0.f, .27f}, {.12f, .42f, -.27f, 0.f}, {.12f, .42f, .27f, 0.f}}) g.bx(w, .15f, d, gr, x, .145f, z);
+  g.bx(.42f, .01f, .42f, well, 0, .2f, 0); for (auto [x, z] : {std::pair{-.27f, -.27f}, {.27f, -.27f}, {-.27f, .27f}, {.27f, .27f}}) g.cy(.026f, .035f, bolt, x, .235f, z, 0, 0, 0, 6);
+  for (int k = 0; k < 4; k++) { const glm::mat4 keep = g.M; g.M = g.M * glm::rotate(glm::mat4(1), k * HP, glm::vec3(0, 1, 0));   // the four walls lying flat: a foot each side
+    g.bx(.68f, .05f, .12f, y, 0, .045f, .43f); for (float x : {-.28f, .28f}) g.bx(.12f, .06f, .13f, gr, x, .04f, .43f); g.bx(.24f, .02f, .05f, dk, 0, .075f, .43f); g.bx(.3f, .012f, .012f, blue, 0, .05f, .495f); g.M = keep; }
+  g.cy(.05f, .1f, PHM(0xc9ced3), 0, .25f, 0, 0, 0, 0, 12);   // the ram's top in the well
+}
+// electricity (the original's elModel): generator, solar panels, wind turbine, water wheel, batteries, pressure pad, lamps, siren
+void elec(B& g, int m) {
+  const Mat frame = PHM(0x3a3d42), red = PHM(0xc4561c), rub = PHM(0x1b1c1e), steel = PHM(0xaeb4ba), white = PHM(0xe8eaee), blue = PHM(0x1a2a5a), glassW = BASIC(0xfff2c8), glassR = BASIC(0xff3020), wood = PHM(0x7a5530), led = BASIC(0x3cff5a), yel = PHM(0xe8b21e);
+  switch (m) {
+    case 636: { const float h = .75f;   // generator: open frame, fuel tank, finned engine, muffler, wheels, panel
+      for (auto [x, z] : {std::pair{-.44f, -.34f}, {.44f, -.34f}, {-.44f, .34f}, {.44f, .34f}}) g.bx(.05f, h * .9f, .05f, frame, x, h * .45f, z);
+      for (float z : {-.34f, .34f}) g.bx(.93f, .05f, .05f, frame, 0, h * .9f, z); for (float x : {-.44f, .44f}) g.bx(.05f, .05f, .73f, frame, x, h * .9f, 0); g.bx(.93f, .05f, .73f, frame, 0, .06f, 0);
+      g.bx(.62f, .2f, .42f, red, .05f, h * .78f, 0); g.cy(.05f, .05f, rub, .24f, h * .78f + .12f, 0); g.bx(.42f, .26f, .34f, PHM(0x55595f), -.08f, .28f, 0);
+      for (int i = 0; i < 5; i++) g.bx(.44f, .015f, .36f, PHM(0x6c7076), -.08f, .18f + i * .05f, 0);
+      g.cy(.12f, .32f, PHM(0x2a2c30), .28f, .3f, .02f, 1.5707963f); for (float x : {-.36f, .36f}) g.cy(.09f, .06f, rub, x, .09f, .38f, 0, 0, 1.5707963f);
+      g.bx(.36f, .3f, .14f, frame, .18f, .33f, -.43f); g.bx(.04f, .04f, .02f, led, .05f, .28f, -.505f); break; }
+    case 637: case 638: { const float h = m == 638 ? .3f : .45f; for (float x : {-.4f, .4f}) { g.bx(.04f, h * .7f, .04f, frame, x, h * .35f, .25f); g.bx(.04f, h * .35f, .04f, frame, x, h * .17f, -.25f); }
+      const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, h * .62f, 0)) * glm::rotate(glm::mat4(1), -.5f, glm::vec3(1, 0, 0));
+      g.bx(.98f, .03f, .98f, blue, 0, 0, 0); g.bx(1, .025f, 1, frame, 0, -.012f, 0); const int n = m == 638 ? 8 : 5;
+      for (int i = 1; i < n; i++) { g.bx(.006f, .032f, .98f, PHM(0xcfd6e0), -.49f + i * .98f / n, 0, 0); g.bx(.98f, .032f, .006f, PHM(0xcfd6e0), 0, 0, -.49f + i * .98f / n); } g.M = keep;
+      g.bx(.26f, .16f, .1f, frame, 0, .09f, -.45f); break; }
+    case 639: { const float h = 3; g.cy(.06f, h - .3f, white, 0, (h - .3f) / 2, 0, 0, 0, 0, 10); g.bx(.5f, .1f, .5f, frame, 0, .05f, 0); g.bx(.3f, .4f, .5f, frame, 0, .2f, -.25f);
+      g.bx(.16f, .16f, .42f, white, 0, h - .25f, 0); g.bx(.02f, .22f, .26f, white, 0, h - .19f, .32f);
+      for (int i = 0; i < 3; i++) { const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, h - .25f, -.24f)) * glm::rotate(glm::mat4(1), i * 2.0943951f + .3f, glm::vec3(0, 0, 1));
+        g.bx(.07f, 1.1f, .015f, white, 0, .58f, 0); g.bx(.07f, .08f, .017f, PHM(0xc0262b), 0, 1.1f, 0); g.M = keep; } break; }
+    case 640: { for (int i = 0; i < 10; i++) { const float a = i / 10.f * 6.2831853f; g.bx(.2f, .03f, .14f, wood, 0, .5f + std::cos(a) * .45f, std::sin(a) * .45f, -a, 0, 0); g.bx(.02f, .84f, .02f, wood, 0, .5f, 0, a, 0, 0); }
+      for (float x : {-.2f, .2f}) g.bx(.05f, .55f, .05f, frame, x, .27f, 0); g.cy(.03f, .5f, steel, 0, .5f, 0, 0, 0, 1.5707963f, 8); g.bx(.26f, .22f, .2f, frame, .34f, .11f, -.4f); break; }
+    case 642: case 643: case 644: { const Mat c = PHM(m == 642 ? 0x2c6e3a : m == 643 ? 0x2c5a8a : 0x8a2c2c); g.bx(.9f, .78f, .98f, c, 0, .39f, 0); g.bx(.94f, .08f, .99f, frame, 0, .82f, 0); g.bx(.94f, .06f, .99f, frame, 0, .03f, 0);
+      g.cy(.09f, .1f, PHM(0xc0262b), -.25f, .9f, 0); g.cy(.09f, .1f, rub, .25f, .9f, 0); g.bx(.1f, .02f, .03f, white, -.25f, .96f, 0); g.bx(.03f, .02f, .1f, white, -.25f, .96f, 0); g.bx(.1f, .02f, .03f, white, .25f, .96f, 0);
+      g.bx(.7f, .42f, .01f, PHM(0x1a1c20), 0, .42f, -.495f); g.bx(.5f, .06f, .012f, led, 0, .5f, -.5f); break; }
+    case 658: { const float h = .06f; g.bx(.98f, h, .98f, yel, 0, h / 2, 0); g.bx(.86f, h * .4f, .86f, PHM(0x8a8f96), 0, h + .001f, 0);
+      for (int i = -4; i <= 4; i++) { g.bx(.06f, h * .2f, .05f, PHM(0x222222), i * .11f, h * 1.01f, -.47f); g.bx(.06f, h * .2f, .05f, PHM(0x222222), i * .11f, h * 1.01f, .47f); } break; }
+    case 665: { const float h = .3f; g.bx(.7f, .05f, .7f, white, 0, h - .025f, 0); g.bx(.2f, .06f, .98f, frame, 0, h - .06f, 0); g.dome(.32f, glassW, {0, h - .05f, 0}, {1, -.6f, 1}); break; }
+    case 666: { g.bx(.5f, .7f, .1f, frame, 0, .5f, .44f); g.cy(.06f, .2f, frame, 0, .5f, .32f, 1.5707963f, 0, 0, 10); g.dome(.16f, glassW, {0, .5f, .18f}, {1, 1, 1}); g.dome(.16f, glassW, {0, .5f, .18f}, {1, -1, 1}); break; }
+    case 667: { g.cy(.3f, .18f, frame, 0, .09f, 0, 0, 0, 0, 16); g.bx(.2f, .36f, .16f, frame, 0, .18f, .42f); const Mat amb = BASIC(0xff8a20); g.cy(.25f, .36f, amb, 0, .36f, 0, 0, 0, 0, 16); g.dome(.24f, amb, {0, .54f, 0}, {1, 1, 1}); break; }
+    case 668: { g.cy(.3f, .12f, frame, 0, .06f, 0, 0, 0, 0, 16); g.bx(.2f, .26f, .2f, frame, 0, .13f, .4f); g.bx(.06f, .55f, .06f, frame, -.33f, .4f, 0); g.bx(.06f, .55f, .06f, frame, .33f, .4f, 0);
+      const glm::mat4 keep = g.M; g.M = g.M * glm::translate(glm::mat4(1), glm::vec3(0, .7f, 0)) * glm::rotate(glm::mat4(1), -.25f, glm::vec3(1, 0, 0));
+      g.cy(.28f, .46f, frame, 0, 0, 0, 1.5707963f, 0, 0, 18); g.cy(.3f, .04f, steel, 0, 0, -.23f, 1.5707963f, 0, 0, 18); g.cy(.26f, .01f, BASIC(0xf4f8ff), 0, 0, -.25f, 1.5707963f, 0, 0, 18); g.bx(.4f, .04f, .04f, steel, 0, .3f, .05f); g.M = keep; break; }
+    case 669: { g.bx(.7f, .16f, .7f, frame, 0, .08f, 0); g.bx(.2f, .36f, .16f, frame, 0, .18f, .42f); g.dome(.22f, glassR, {0, .16f, .12f}, {1, 1, 1}); g.cy(.12f, .36f, PHM(0xd8d8d8), 0, .4f, -.12f, -1.2f, 0, 0, 16); break; }
+  }
+}
+bool elecModel(int m) { return m == 636 || m == 637 || m == 638 || m == 639 || m == 640 || m == 642 || m == 643 || m == 644 || m == 658 || (m >= 665 && m <= 669); }
+// devices with their own pictures (electricity, the boat's helm, the jet engine ...): a block of their pictures, a little inset
+void textured(B& g, int m) { Mat t0 = tileMat(m, 1, 1, 0), t1 = tileMat(m, 1, 1, 1);   // the sides and the top
+  g.bx(.98f, .98f, .98f, t1, 0, .49f, 0); g.bx(.985f, .01f, .985f, t0, 0, .985f, 0); }
 }  // namespace
 
-bool hasModel(int m) { return m == ids::CRAFT || m == ids::FURN || m == ids::OVEN || m == ids::CHEST || m == ids::CHESTB; }
+// every block of the original's model kind (k 2) has its own model; rails are the trains' tracks (train.inc), a bed's / big chest's other half draws nothing
+// how big a model block is placed (the original's FIXED_SIZE, in 20 cm cells): the electricity's devices have their own sizes, the rest a metre
+int modelSize(int m, int* sy) {
+  int s = 5, h = 0;
+  switch (m) { case 636: case 643: case 662: case 668: case 672: s = 3; break; case 641: case 642: case 665: s = 2; break; case 638: s = 10; break; case 639: s = 5; h = 15; break;
+    default: if ((m >= 645 && m <= 657) || (m >= 659 && m <= 661) || m == 663 || m == 664 || m == 666 || m == 667 || m == 669 || m == 671) s = 1; }
+  if (sy) *sy = h ? h : s; return s;
+}
+bool hasModel(int m) { if (m <= 0 || m >= NMATS) return false; if (m == 89 || m == 90 || m == 712 || m == ids::CHESTBX) return false; return MATS[m].k == 2 && (MATS[m].has & 1); }
 
 void buildModel(CpuPart& out, const Block& b, float lidA) {
   const float e = b.s * (float)C;
   glm::mat4 M = glm::translate(glm::mat4(1), relA(glm::dvec3(b.x * C + e / 2.0, b.y * C, b.z * C + e / 2.0)));   // relative to the render anchor
-  M = glm::rotate(M, (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0)); M = glm::scale(M, glm::vec3(e));
-  B g{out, M};
+  M = glm::rotate(M, (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0));
+  buildModelAt(out, b.m, M, e, lidA);
+}
+void buildModelAt(CpuPart& out, int m, const glm::mat4& M0, float e, float lidA) {
+  const glm::mat4 M = glm::scale(M0, glm::vec3(e)); B g{out, M}; Block b{}; b.m = m;
   if (b.m == ids::CRAFT) table(g); else if (b.m == ids::FURN) furnace(g); else if (b.m == ids::OVEN) oven(g);
   else if (b.m == ids::CHEST || b.m == ids::CHESTB) chest(g, b.m == ids::CHESTB, lidA);
+  else if (b.m == 12) seat(g); else if (b.m == 13) tire(g, 0); else if (b.m == 136) tire(g, 1); else if (b.m == 137) tire(g, 2);
+  else if (b.m == 14 || b.m == 31 || b.m == 32) propeller(g, b.m == 14 ? 0 : b.m == 31 ? 1 : 2);
+  else if ((b.m >= 33 && b.m <= 37) || b.m == 49) engine(g, b.m); else if (b.m >= 99 && b.m <= 104) emotor(g, b.m);
+  else if (b.m >= 46 && b.m <= 48) suspension(g, b.m); else if (b.m >= 51 && b.m <= 54) door(g, b.m, lidA);
+  else if (b.m == ids::BED) bed(g); else if (b.m == 715) gunBench(g); else if (b.m == 718) hub(g); else if (b.m == 91) trainWheel(g); else if (b.m == ids::LIFT) lift(g);
+  else if (elecModel(b.m)) elec(g, b.m);
+  else if (MATS[b.m].has & 2) textured(g, b.m);
+  else g.bx(.8f, .8f, .8f, PHM(0x7c8288), 0, .4f, 0);   // an engine part ...: a plain grey block
 }
 }  // namespace blocki

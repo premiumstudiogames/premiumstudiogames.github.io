@@ -40,6 +40,29 @@ Play::Match Play::match() {
   return {};
 }
 
+// ---------------------------------------------------------------- the recipe book
+std::vector<Play::BookItem> Play::bookList() const {
+  std::vector<BookItem> out; const int n = N;
+  std::map<int, int> exact, byCanon; if (mode == Mode::Survival) for (int m = 1; m < NMATS; m++) { const int c = inv.count(m); if (c > 0) { exact[m] += c; byCanon[canon(m)] += c; } }
+  auto have = [&](int k) { if (mode != Mode::Survival) return 1 << 20; auto& src = k == canon(k) ? byCanon : exact; auto it = src.find(k); return it == src.end() ? 0 : it->second; };
+  auto ok = [&](const std::map<int, int>& need) { for (auto& [k, c] : need) if (have(k) < c) return false; return true; };
+  for (int i = 0; i < NSHAPED; i++) { const craft::Shaped& r = craft::SHAPED[i]; if (r.w > n || r.h > n) continue; std::map<int, int> need; for (int k = 0; k < 9; k++) if (r.g[k]) need[r.g[k]]++;
+    out.push_back({true, i, r.o, r.n, ok(need)}); }
+  for (int i = 0; i < NLESS; i++) { const craft::Less& r = craft::LESS[i]; if (n == 2 && !r.hand) continue; std::map<int, int> need; for (int j = 0; j < r.ni; j++) need[r.i[j].m] += r.i[j].n;
+    out.push_back({false, i, r.o, r.n, ok(need)}); }
+  std::stable_sort(out.begin(), out.end(), [](const BookItem& a, const BookItem& b) { return a.can > b.can; });
+  return out;
+}
+void Play::bookFill(const BookItem& b) {
+  returnAll(); const int n = N;
+  auto put = [&](int i, int k) { int m = k;
+    if (mode == Mode::Survival) { m = 0; if (inv.count(k) > 0) m = k; else if (k == canon(k)) for (int id = 1; id < NMATS; id++) if (canon(id) == k && inv.count(id) > 0) { m = id; break; }
+      if (!m || takeSurv(m, 1) < 1) return false; }
+    Slot& s = grid[i]; if (s && s.m == m) s.n++; else s = Slot{m, 1}; return true; };
+  if (b.shaped) { const craft::Shaped& r = craft::SHAPED[b.ri]; for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) if (r.g[y * 3 + x]) put(y * n + x, r.g[y * 3 + x]); }
+  else { const craft::Less& r = craft::LESS[b.ri]; int i = 0; for (int j = 0; j < r.ni; j++) for (int c = 0; c < r.i[j].n; c++) { if (i >= n * n) break; put(i++, r.i[j].m); } }
+}
+
 // ---------------------------------------------------------------- moving items (survival takes them out of the bag while they sit in the grid or on the pointer)
 int Play::takeSurv(int m, int n) { if (mode != Mode::Survival) return n; const int t = std::min(n, inv.count(m)); if (t > 0) inv.take(m, t); return t; }
 void Play::give(int m, int n) { if (mode != Mode::Survival || n <= 0) return; const int a = inv.add(mode, m, n); if (a < n) spawnDrop(m, n - a, glm::dvec3(me.x, me.y + 1, me.z)); }

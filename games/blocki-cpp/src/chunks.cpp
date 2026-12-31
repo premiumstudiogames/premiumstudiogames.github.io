@@ -64,7 +64,8 @@ static void toVerts(const GeoArrays& A, const std::vector<uint8_t>& cutout, CpuP
     else { const float c = 0.5f * (1.f - dk); v.r = v.g = v.b = u8(c); }
     const float ao = 0.5f + 0.5f * std::pow(A.ao[k] / 3.f, 0.85f); v.ao = u8((ao - 0.42f) / 0.58f);
     v.nx = (int8_t)std::lround(nx * 127); v.ny = (int8_t)std::lround(ny * 127); v.nz = (int8_t)std::lround(nz * 127); v.pad = 0;
-    v.tile = (uint16_t)tile; v.flags = (uint8_t)((grass ? 32 : 0) | ((tile >= 0 && tile < (int)cutout.size() && cutout[tile]) ? 16 : 0)); v.pad2 = 0;
+    v.tile = (uint16_t)tile; v.flags = (uint8_t)((grass ? 32 : 0) | (tile == 7 || tile == 28 ? 128 : 0) |   // 128: sways in the wind (the original moves tiles 7 and 28)
+                                                ((tile >= 0 && tile < (int)cutout.size() && cutout[tile]) ? 16 : 0)); v.pad2 = 0;
   }
 }
 

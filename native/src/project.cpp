@@ -1,4 +1,6 @@
 #include "project.h"
+#include "director.h"
+#include <algorithm>
 #include <set>
 #include "blueprint.h"
 #include <nlohmann/json.hpp>
@@ -21,17 +23,17 @@ namespace pge {
 
 const char* MESHES[] = {"Cube", "Sphere", "Cylinder", "Cone", "Plane", "Capsule", "Torus", "Wedge"};
 const int MESH_COUNT = 8;
-const char* ACTOR_TYPES[] = {"Empty", "PlayerStart", "TriggerBox", "CameraActor", "TextRender", "DirectionalLight", "PointLight", "SpotLight", "RectLight", "StaticMesh", "ReflectionCapture", "Landscape", "PhysicsConstraint", "Foliage", "Cloth", "ParticleSystem"};
-const int ACTOR_TYPE_COUNT = 16;
+const char* ACTOR_TYPES[] = {"Empty", "PlayerStart", "TriggerBox", "CameraActor", "TextRender", "DirectionalLight", "PointLight", "SpotLight", "RectLight", "StaticMesh", "ReflectionCapture", "Landscape", "PhysicsConstraint", "Foliage", "Cloth", "ParticleSystem", "WaterBody", "Spline"};
+const int ACTOR_TYPE_COUNT = 18;
 
 const char* actorTypeLabel(const std::string& t) {
   if (t == "StaticMesh") return "Static Mesh"; if (t == "Empty") return "Empty Actor"; if (t == "PointLight") return "Point Light"; if (t == "SpotLight") return "Spot Light"; if (t == "RectLight") return "Rect Light";
   if (t == "DirectionalLight") return "Directional Light"; if (t == "PlayerStart") return "Player Start"; if (t == "CameraActor") return "Camera Actor"; if (t == "TriggerBox") return "Trigger Box";
-  if (t == "TextRender") return "Text Render"; if (t == "ReflectionCapture") return "Sphere Reflection Capture"; if (t == "Landscape") return "Landscape"; if (t == "PhysicsConstraint") return "Physics Constraint"; if (t == "Foliage") return "Foliage"; if (t == "Cloth") return "Cloth"; if (t == "ParticleSystem") return "Particle System"; return "Actor";
+  if (t == "TextRender") return "Text Render"; if (t == "ReflectionCapture") return "Sphere Reflection Capture"; if (t == "Landscape") return "Landscape"; if (t == "PhysicsConstraint") return "Physics Constraint"; if (t == "Foliage") return "Foliage"; if (t == "Cloth") return "Cloth"; if (t == "ParticleSystem") return "Particle System"; if (t == "WaterBody") return "Water Body"; if (t == "Spline") return "Spline"; return "Actor";
 }
 const char* actorTypeIcon(const std::string& t) {
   if (t == "StaticMesh") return "[M]"; if (t == "PointLight" || t == "SpotLight" || t == "RectLight" || t == "DirectionalLight") return "[L]"; if (t == "PlayerStart") return "[P]";
-  if (t == "CameraActor") return "[C]"; if (t == "TriggerBox") return "[T]"; if (t == "TextRender") return "[A]"; if (t == "ReflectionCapture") return "[R]"; if (t == "Landscape") return "[G]"; if (t == "PhysicsConstraint") return "[J]"; if (t == "Foliage") return "[F]"; if (t == "Cloth") return "[C]"; if (t == "ParticleSystem") return "[V]"; return "[ ]";
+  if (t == "CameraActor") return "[C]"; if (t == "TriggerBox") return "[T]"; if (t == "TextRender") return "[A]"; if (t == "ReflectionCapture") return "[R]"; if (t == "Landscape") return "[G]"; if (t == "PhysicsConstraint") return "[J]"; if (t == "Foliage") return "[F]"; if (t == "Cloth") return "[C]"; if (t == "ParticleSystem") return "[V]"; if (t == "WaterBody") return "[W]"; if (t == "Spline") return "[S]"; return "[ ]";
 }
 
 double nowMs() { return (double)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
@@ -62,6 +64,7 @@ Actor newActor(const std::string& type, const std::string& name) {
   if (type == "RectLight") { a.light = LightProps(); a.light.intensity = 40; a.light.range = 14; }
   if (type == "DirectionalLight") a.light = lp(hexColor("#fff4e0"), 2.2f, 0, 0);
   if (type == "TriggerBox") a.s = glm::vec3(2);
+  if (type == "WaterBody") a.s = glm::vec3(24, 4, 24);   // the surface is its top
   if (type == "Landscape") a.land = std::make_shared<Landscape>();
   if (type == "Foliage") { a.fol = std::make_shared<Foliage>(); a.fol->types.push_back(FoliageType()); a.fol->types[0].mesh = "Cone"; a.fol->types[0].density = 1; a.fol->types[0].scaleMin = 0.25f; a.fol->types[0].scaleMax = 0.5f; a.fol->types[0].wind = 0.6f; }
   return a;
@@ -106,9 +109,23 @@ function onUpdate(dt) {
 
 function onOverlap(other) {
   world.vars.score++;
+  story.add('coins');   // quests and dialogues can count them
   world.hud('score', 'Coins: ' + world.vars.score + ' / ' + world.vars.total);
   if (world.vars.score === world.vars.total) world.message('All coins collected!');
   self.destroy();
+}
+)";
+static const char* SC_GUARD = R"(// The guard: press E near him to talk (his Dialogue). He patrols with his Behavior Tree and turns to you when you're close.
+function onUpdate(dt) {
+  const near = self.distanceTo(world.player) < 3.2;
+  world.hud('talk', near && !dialogue.isPlaying() ? 'E: talk' : '');
+  if (near && input.pressed('KeyE') && !dialogue.isPlaying()) dialogue.play(story.get('gate_open') ? 'DLG_GuardAfter' : 'DLG_Guard');
+}
+)";
+static const char* SC_STORY = R"(// The story's events: the guard's dialogue opens the gate (a Level Sequence moves it up), the quest's end thanks you.
+function onStart() {
+  dialogue.on('OpenGate', () => { story.set('gate_open', 1); sequence.play('LS_Gate'); });
+  quest.onComplete('Q_Gate', () => world.message('Well done! The way is open.', 3));
 }
 )";
 static const char* SC_GOAL = R"(// Shows a message when the player reaches this trigger.
@@ -198,8 +215,8 @@ Project makeTemplate(const std::string& kind, const std::string& name) {
     { Actor w = newActor("Empty", "BlockWorld"); w.script = "SC_BlockWorld"; A.push_back(w); }
     P.scripts["SC_BlockWorld"] = {"SC_BlockWorld", SC_BLOCKS};
   }
-  if (kind == "FirstPerson" || kind == "ThirdPerson") { L.world.gi = true; L.world.ssr = true;
-    L.world.gameMode = kind;
+  if (kind == "FirstPerson" || kind == "ThirdPerson" || kind == "Adventure") { L.world.gi = true; L.world.ssr = true;
+    L.world.gameMode = kind == "Adventure" ? "ThirdPerson" : kind;
     { Actor ps = newActor("PlayerStart", "PlayerStart"); ps.p = {0, 1, 10}; A.push_back(ps); }
     float W[4][4] = {{0, -15, 30, 1}, {0, 15, 30, 1}, {-15, 0, 1, 30}, {15, 0, 1, 30}};
     for (auto& w : W) A.push_back(mesh("Wall", "Cube", {w[0], 1.5f, w[1]}, {w[2], 3, w[3]}, "M_Wall"));
@@ -223,6 +240,47 @@ Project makeTemplate(const std::string& kind, const std::string& name) {
     { Actor t = newActor("TriggerBox", "GoalTrigger"); t.p = {-7, 3, -9}; t.s = {4, 2, 6}; t.script = "SC_Goal"; A.push_back(t); }
     { Actor t = newActor("TextRender", "Welcome"); t.p = {0, 2.6f, -14.4f}; t.text.value = P.name; A.push_back(t); }
     { Actor l = newActor("PointLight", "PointLight"); l.p = {7, 3, -5}; A.push_back(l); }
+  }
+  // Adventure: the playground with a story - an intro cinematic, a guard who patrols and talks, a quest, a gate that opens, a pool with floating crates, a road
+  if (kind == "Adventure") {
+    A.erase(std::remove_if(A.begin(), A.end(), [](const Actor& a) { return a.name == "GoalTrigger" || a.name == "Spinner"; }), A.end());
+    P.materials["M_Road"] = mat("M_Road", "#2c2e33", 0, 0.9f); P.materials["M_Stone"] = mat("M_Stone", "#8d8576", 0, 0.85f);
+    // the gate in the back wall's middle (the wall split round it)
+    for (auto& a : A) if (a.name == "Wall" && std::abs(a.p.z + 15) < 0.1f) { a.s.x = 12; a.p.x = -9; }
+    A.push_back(mesh("Wall", "Cube", {9, 1.5f, -15}, {12, 3, 1}, "M_Wall"));
+    A.push_back(mesh("Gate", "Cube", {0, 1.5f, -15}, {6, 3, 0.6f}, "M_Red"));
+    // the road from the start to the gate
+    { Actor r = newActor("Spline", "Road"); r.p = {0, 0.01f, 0}; r.spline.points = {{0, 0, 10}, {-3, 0, 4}, {2, 0, -3}, {0, 0, -9}, {0, 0, -14}}; r.spline.width = 2.6f; r.spline.material = "M_Road"; r.spline.collision = false; A.push_back(r); }
+    // the guard and the path he walks
+    { Actor pth = newActor("Spline", "PatrolPath"); pth.p = {0, 0.05f, 0}; pth.spline.points = {{-4, 0, -11}, {4, 0, -11}, {4, 0, -7}, {-4, 0, -7}}; pth.spline.closed = true; A.push_back(pth); }
+    { Actor g = newActor("StaticMesh", "Guard"); g.mesh = "Characters/Mannequin.glb"; g.material.clear(); g.p = {-4, 0, -11}; g.physics.collision = false; g.script = "SC_Guard"; g.behavior = "BT_Guard"; A.push_back(g); }
+    P.scripts["SC_Guard"] = {"SC_Guard", SC_GUARD};
+    { Actor st = newActor("Empty", "Story"); st.p = {0, 3, 0}; st.script = "SC_Story"; A.push_back(st); P.scripts["SC_Story"] = {"SC_Story", SC_STORY}; }
+    P.behaviors["BT_Guard"] = json::parse(R"({"blackboard":{"sightRange":0,"hearRange":0},"root":{"type":"Selector","children":[
+      {"type":"Condition","name":"The player is close","params":{"if":"distance < 4"},"children":[{"type":"Sequence","children":[{"type":"Stop"},{"type":"LookAt","params":{"target":"player","speed":5}},{"type":"Wait","params":{"seconds":0.3}}]}]},
+      {"type":"Condition","name":"Gate open: off duty","params":{"if":"gate_open"},"children":[{"type":"MoveTo","params":{"target":[6,0,-4],"speed":2,"acceptance":0.8}}]},
+      {"type":"Sequence","name":"Patrol","children":[{"type":"Patrol","params":{"points":"PatrolPath","speed":1.6,"acceptance":0.6}},{"type":"Wait","params":{"seconds":1,"random":0.5}}]}]}})");
+    P.dialogues["DLG_Guard"] = json::parse(R"({"start":"hi","lockPlayer":true,"speakers":{"Guard":"#ffcc66"},"nodes":[
+      {"id":"hi","speaker":"Guard","text":"Halt! Nobody goes through this gate.","choices":[
+        {"text":"Here are 5 coins.","next":"paid","if":"coins >= 5"},{"text":"How do I get through?","next":"how"},{"text":"Never mind.","next":""}]},
+      {"id":"how","speaker":"Guard","text":"Bring me five gold coins and I'll look the other way.","event":"quest:Q_Gate","set":{"talked_guard":1}},
+      {"id":"paid","speaker":"Guard","text":"Pleasure doing business. Go on.","event":"OpenGate","set":{"talked_guard":1}}]})");
+    P.dialogues["DLG_GuardAfter"] = json::parse(R"({"start":"a","speakers":{"Guard":"#ffcc66"},"nodes":[{"id":"a","speaker":"Guard","text":"I didn't see anything.","wait":2.5}]})");
+    P.quests["Q_Gate"] = json::parse(R"({"title":"Through the gate","ordered":true,"objectives":[{"id":"talk","text":"Ask the guard","done":"talked_guard"},{"id":"coins","text":"Collect coins","count":5,"countOf":"coins"},{"id":"pay","text":"Pay the guard","done":"gate_open"}]})");
+    // the intro: two cameras, the second glides in; black at first; a subtitle
+    { Actor c1 = newActor("CameraActor", "Cam_Intro1"); c1.p = {14, 9, 14}; c1.r = {-28, 45, 0}; A.push_back(c1); Actor c2 = newActor("CameraActor", "Cam_Intro2"); c2.p = {0, 3, 16}; c2.r = {-8, 0, 0}; A.push_back(c2);
+      Sequence S; S.length = 6; S.lockPlayer = true; S.autoPlay = true;
+      SeqTrack cam; cam.type = "Camera"; SeqKey k1; k1.t = 0; k1.str = "Cam_Intro1"; SeqKey k2 = k1; k2.t = 2; k2.str = "Cam_Intro2"; k2.blend = 3.5f; cam.keys = {k1, k2}; S.tracks.push_back(cam);
+      SeqTrack fd; fd.type = "Fade"; SeqKey f1; f1.t = 0; f1.v = 1; f1.ease = 1; SeqKey f2 = f1; f2.t = 1.2f; f2.v = 0; fd.keys = {f1, f2}; S.tracks.push_back(fd);
+      SeqTrack sb; sb.type = "Subtitle"; SeqKey s1; s1.t = 1.4f; s1.str = "The guard won't let anyone through the gate..."; s1.v = 3.6f; sb.keys = {s1}; S.tracks.push_back(sb);
+      P.sequences["LS_Intro"] = S.toJson(); }
+    // the gate opening: it slides into the ground
+    { Sequence S; S.length = 2.5f; S.lockPlayer = false; S.letterbox = false; SeqTrack t; t.type = "Transform"; t.actor = "Gate"; SeqKey a; a.t = 0; a.p = {0, 1.5f, -15}; a.s = {6, 3, 0.6f}; SeqKey b = a; b.t = 2.5f; b.p = {0, -1.6f, -15}; t.keys = {a, b}; S.tracks.push_back(t); P.sequences["LS_Gate"] = S.toJson(); }
+    // a pool with crates that float
+    for (auto [x, z, sx, sz] : {std::tuple{9.f, 3.5f, 8.f, 0.4f}, {9.f, 10.5f, 8.f, 0.4f}, {5.2f, 7.f, 0.4f, 7.4f}, {12.8f, 7.f, 0.4f, 7.4f}}) A.push_back(mesh("PoolWall", "Cube", {x, 0.45f, z}, {sx, 0.9f, sz}, "M_Stone"));
+    { Actor w = newActor("WaterBody", "Pool"); w.p = {9, 0.35f, 7}; w.s = {7.2f, 0.7f, 6.6f}; w.water.waveHeight = 0.08f; w.water.waveLength = 3; w.water.choppy = 0.3f; w.water.foam = 0.2f; w.water.shallow = {0.2f, 0.65f, 0.75f}; A.push_back(w); }
+    for (int i = 0; i < 3; i++) { Actor c = mesh("Crate", "Cube", {7.5f + i * 1.5f, 2 + i, 7}, glm::vec3(0.7f), "M_Accent"); c.physics.simulate = true; c.physics.mass = 30; A.push_back(c); }
+    for (auto& a : A) if (a.name == "JumpPad") a.p = {-10, 0.05f, 3};
   }
   P.levels.push_back({"Main", L});
   return P;
@@ -248,6 +306,10 @@ static json actorJson(const Actor& a) {
       {"wheelMesh", v.wheelMesh}, {"wheelMaterial", v.wheelMaterial}}; } }
   if (a.type == "StaticMesh" && !a.destructible.isDefault()) { const DestructibleProps& d = a.destructible; j["destructible"] = {{"enabled", d.enabled}, {"pieces", d.pieces}, {"health", d.health}, {"debrisLife", d.debrisLife}}; }
   if (a.type == "Foliage" && a.fol) j["foliage"] = a.fol->toJson();
+  if (a.type == "Spline") { json pts = json::array(); for (auto& p : a.spline.points) pts.push_back({p.x, p.y, p.z}); j["spline"] = {{"points", pts}, {"closed", a.spline.closed}, {"width", a.spline.width}, {"material", a.spline.material}, {"collision", a.spline.collision}}; }
+  if (!a.follow.spline.empty()) { const FollowProps& f = a.follow; j["follow"] = {{"spline", f.spline}, {"speed", f.speed}, {"start", f.start}, {"loop", f.loop}, {"pingPong", f.pingPong}, {"orient", f.orient}}; }
+  if (a.type == "WaterBody") { const WaterProps& w = a.water; j["water"] = {{"shallow", colorHex(w.shallow)}, {"deep", colorHex(w.deep)}, {"waveHeight", w.waveHeight}, {"waveLength", w.waveLength}, {"waveSpeed", w.waveSpeed},
+    {"direction", w.direction}, {"choppy", w.choppy}, {"opacity", w.opacity}, {"roughness", w.roughness}, {"foam", w.foam}, {"buoyancy", w.buoyancy}, {"current", w.current}, {"swim", w.swim}}; }
   if (a.type == "Cloth") { const ClothProps& c = a.cloth; j["cloth"] = {{"width", c.width}, {"height", c.height}, {"res", c.res}, {"pin", c.pin}, {"stiffness", c.stiffness}, {"wind", c.wind}, {"mass", c.mass}, {"material", c.material}, {"windDir", {c.windDir.x, c.windDir.y, c.windDir.z}}}; }
   if (a.type == "PhysicsConstraint") { const JointProps& c = a.joint; j["joint"] = {{"kind", c.kind}, {"a", c.a}, {"b", c.b}, {"limits", c.limits}, {"min", c.min}, {"max", c.max},
       {"motorSpeed", c.motorSpeed}, {"motorForce", c.motorForce}, {"friction", c.friction}, {"breakForce", c.breakForce}}; }
@@ -257,6 +319,7 @@ static json actorJson(const Actor& a) {
   if (a.isLight()) j["light"] = {{"color", colorHex(a.light.color)}, {"intensity", a.light.intensity}, {"range", a.light.range}, {"angle", a.light.angle}, {"shadows", a.light.shadows}}; if (a.isLight() && a.light.sourceRadius > 0) j["light"]["sourceRadius"] = a.light.sourceRadius; if (a.type == "RectLight") { j["light"]["sourceWidth"] = a.light.sourceWidth; j["light"]["sourceHeight"] = a.light.sourceHeight; }
   if (a.type == "TextRender") j["text"] = {{"value", a.text.value}, {"color", colorHex(a.text.color)}, {"size", a.text.size}};
   if (!a.script.empty()) j["script"] = a.script;
+  if (!a.behavior.empty()) j["behavior"] = a.behavior; if (!a.animGraph.empty()) j["animGraph"] = a.animGraph;
   return j;
 }
 static Actor actorFrom(const json& j) {
@@ -265,7 +328,7 @@ static Actor actorFrom(const json& j) {
   a.p = v3(j.value("p", json()), glm::vec3(0)); a.r = v3(j.value("r", json()), glm::vec3(0)); a.s = v3(j.value("s", json()), glm::vec3(1));
   a.visible = get<bool>(j, "visible", true); if (j.contains("tags") && j["tags"].is_array()) for (auto& t : j["tags"]) if (t.is_string()) a.tags.push_back(t);
   a.mesh = get<std::string>(j, "mesh", "Cube"); a.material = get<std::string>(j, "material", "M_Default");
-  if (j.contains("animation") && j["animation"].is_object()) { const json& an = j["animation"]; a.anim = get<std::string>(an, "name", ""); a.animLoop = get<bool>(an, "loop", true); a.animSpeed = get<float>(an, "speed", 1.f); } a.script = get<std::string>(j, "script", "");
+  if (j.contains("animation") && j["animation"].is_object()) { const json& an = j["animation"]; a.anim = get<std::string>(an, "name", ""); a.animLoop = get<bool>(an, "loop", true); a.animSpeed = get<float>(an, "speed", 1.f); } a.script = get<std::string>(j, "script", ""); a.behavior = get<std::string>(j, "behavior", ""); a.animGraph = get<std::string>(j, "animGraph", "");
   if (j.contains("physics")) { auto& p = j["physics"]; a.physics.simulate = get<bool>(p, "simulate", false); a.physics.mass = get<float>(p, "mass", 1); a.physics.collision = get<bool>(p, "collision", true); a.physics.replicates = get<bool>(p, "replicates", false); }
   if (a.type == "Landscape") { a.land = std::make_shared<Landscape>(); if (j.contains("landscape")) a.land->fromJson(j["landscape"]); }
   if (j.contains("vehicle") && j["vehicle"].is_object()) { auto& q = j["vehicle"]; VehicleProps& v = a.vehicle; v.enabled = get<bool>(q, "enabled", false); v.enterable = get<bool>(q, "enterable", true);
@@ -274,6 +337,14 @@ static Actor actorFrom(const json& j) {
     v.camDistance = get<float>(q, "camDistance", v.camDistance); v.drive = get<int>(q, "drive", v.drive); v.wheelMesh = get<std::string>(q, "wheelMesh", v.wheelMesh); v.wheelMaterial = get<std::string>(q, "wheelMaterial", v.wheelMaterial); }
   if (j.contains("destructible") && j["destructible"].is_object()) { auto& q = j["destructible"]; DestructibleProps& d = a.destructible; d.enabled = get<bool>(q, "enabled", false); d.pieces = get<int>(q, "pieces", 10); d.health = get<float>(q, "health", 50.f); d.debrisLife = get<float>(q, "debrisLife", 10.f); }
   if (a.type == "Foliage") { a.fol = std::make_shared<Foliage>(); if (j.contains("foliage")) a.fol->fromJson(j["foliage"]); }
+  if (j.contains("spline") && j["spline"].is_object()) { auto& q = j["spline"]; a.spline.closed = get<bool>(q, "closed", false); a.spline.width = get<float>(q, "width", 0.f); a.spline.material = get<std::string>(q, "material", ""); a.spline.collision = get<bool>(q, "collision", true);
+    if (q.contains("points") && q["points"].is_array()) { a.spline.points.clear(); for (auto& p : q["points"]) if (p.is_array() && p.size() == 3) a.spline.points.push_back({p[0].get<float>(), p[1].get<float>(), p[2].get<float>()}); } }
+  if (j.contains("follow") && j["follow"].is_object()) { auto& q = j["follow"]; FollowProps& f = a.follow; f.spline = get<std::string>(q, "spline", ""); f.speed = get<float>(q, "speed", 2.f); f.start = get<float>(q, "start", 0.f);
+    f.loop = get<bool>(q, "loop", true); f.pingPong = get<bool>(q, "pingPong", false); f.orient = get<bool>(q, "orient", true); }
+  if (j.contains("water") && j["water"].is_object()) { auto& q = j["water"]; WaterProps& w = a.water; WaterProps d;
+    w.shallow = hexColor(get<std::string>(q, "shallow", ""), d.shallow); w.deep = hexColor(get<std::string>(q, "deep", ""), d.deep); w.waveHeight = get<float>(q, "waveHeight", d.waveHeight); w.waveLength = get<float>(q, "waveLength", d.waveLength);
+    w.waveSpeed = get<float>(q, "waveSpeed", d.waveSpeed); w.direction = get<float>(q, "direction", d.direction); w.choppy = get<float>(q, "choppy", d.choppy); w.opacity = get<float>(q, "opacity", d.opacity); w.roughness = get<float>(q, "roughness", d.roughness);
+    w.foam = get<float>(q, "foam", d.foam); w.buoyancy = get<float>(q, "buoyancy", d.buoyancy); w.current = get<float>(q, "current", d.current); w.swim = get<bool>(q, "swim", d.swim); }
   if (j.contains("cloth") && j["cloth"].is_object()) { auto& q = j["cloth"]; ClothProps& c = a.cloth; c.width = get<float>(q, "width", 2.f); c.height = get<float>(q, "height", 2.f); c.res = get<int>(q, "res", 16); c.pin = get<std::string>(q, "pin", "top");
     c.stiffness = get<float>(q, "stiffness", 1.f); c.wind = get<float>(q, "wind", 0.5f); c.mass = get<float>(q, "mass", 1.f); c.material = get<std::string>(q, "material", "");
     if (q.contains("windDir") && q["windDir"].is_array() && q["windDir"].size() == 3) c.windDir = {q["windDir"][0].get<float>(), q["windDir"][1].get<float>(), q["windDir"][2].get<float>()}; }
@@ -358,6 +429,8 @@ std::string toJson(const Project& p, int indent) {
   json j = {{"id", p.id}, {"name", p.name}, {"template", p.templ}, {"engine", PGE_VERSION}, {"created", p.created}, {"updated", p.updated}, {"description", p.description},
             {"startLevel", p.startLevel}, {"antiAliasing", p.antiAliasing}, {"levelOrder", json::array()}, {"levels", levels}, {"assets", {{"materials", mats}, {"scripts", scr}}}};
   if (!p.vfx.empty()) { json v = json::object(); for (auto& [id, s] : p.vfx) v[id] = s.toJson(); j["assets"]["vfx"] = v; }
+  for (auto [k, m] : {std::make_pair("sequences", &p.sequences), std::make_pair("behaviors", &p.behaviors), std::make_pair("animGraphs", &p.animGraphs), std::make_pair("tables", &p.tables), std::make_pair("dialogues", &p.dialogues), std::make_pair("quests", &p.quests)})
+    if (!m->empty()) { json v = json::object(); for (auto& [id, x] : *m) v[id] = x; j["assets"][k] = v; }
   for (auto& l : p.levels) j["levelOrder"].push_back(l.first);
   return j.dump(indent);
 }
@@ -384,6 +457,8 @@ bool fromJson(const std::string& text, Project& P, std::string* err) {
         if (m.contains("graph") && m["graph"].is_object()) { x.graph = MatGraph::fromJson(m["graph"]).toJson(); x.blend = get<std::string>(m, "blend", "Opaque"); x.unlit = get<bool>(m, "unlit", false); }
         p.materials[id] = x; }
       if (as.contains("vfx") && as["vfx"].is_object()) for (auto& [id, s] : as["vfx"].items()) p.vfx[id] = VfxSystem::fromJson(s, id);
+      for (auto [k, m] : {std::make_pair("sequences", &p.sequences), std::make_pair("behaviors", &p.behaviors), std::make_pair("animGraphs", &p.animGraphs), std::make_pair("tables", &p.tables), std::make_pair("dialogues", &p.dialogues), std::make_pair("quests", &p.quests)})
+        if (as.contains(k) && as[k].is_object()) for (auto& [id, x] : as[k].items()) if (x.is_object()) (*m)[id] = x;
       if (as.contains("scripts")) for (auto& [id, s] : as["scripts"].items()) { p.scripts[id] = {get<std::string>(s, "name", id), get<std::string>(s, "code", "")}; if (s.contains("blueprint") && s["blueprint"].is_object()) p.scripts[id].graph = s["blueprint"]; }
     }
     if (!p.materials.count("M_Default")) p.materials["M_Default"] = Material();
@@ -421,7 +496,7 @@ bool saveProjectSplit(Project& p, const std::string& file, std::string* err) {
       for (auto& a : lv["actors"]) { const std::string id = a.value("id", ""); int o = oldO.count(id) && oldO[id] > prev ? oldO[id] : std::max(prev, maxO) + 1; if (!oldO.count(id)) maxO = std::max(maxO, o); prev = o;
         json x = a; x["o"] = o; put(L / "Actors" / fs::u8path(fileKey(id) + ".json"), x); }
     }
-    for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}})
+    for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}, {"sequences", "Sequences"}, {"behaviors", "Behaviors"}, {"animGraphs", "AnimGraphs"}, {"tables", "DataTables"}, {"dialogues", "Dialogues"}, {"quests", "Quests"}})
       if (all["assets"].contains(kind)) for (auto& [id, a] : all["assets"][kind].items()) put(C / dir / fs::u8path(fileKey(id) + ".json"), a);
     // what is gone: its file goes too
     std::error_code ec;
@@ -432,14 +507,14 @@ bool saveProjectSplit(Project& p, const std::string& file, std::string* err) {
   } catch (std::exception& e) { if (err) *err = e.what(); return false; }
 }
 static bool readSplit(const std::string& file, json head, std::string& text) {
-  const fs::path C = fs::u8path(file).parent_path() / "Content"; json levels = json::object(), assets = {{"materials", json::object()}, {"scripts", json::object()}, {"vfx", json::object()}};
+  const fs::path C = fs::u8path(file).parent_path() / "Content"; json levels = json::object(), assets = {{"materials", json::object()}, {"scripts", json::object()}, {"vfx", json::object()}, {"sequences", json::object()}, {"behaviors", json::object()}, {"animGraphs", json::object()}, {"tables", json::object()}, {"dialogues", json::object()}, {"quests", json::object()}};
   std::error_code ec;
   for (auto& d : fs::directory_iterator(C / "Levels", ec)) { if (!d.is_directory()) continue; const std::string ln = unKey(d.path().filename().u8string());
     json lv = {{"world", json::object()}, {"actors", json::array()}}; try { lv["world"] = json::parse(slurp(d.path() / "World.json")); } catch (...) {}
     std::vector<json> acts; for (auto& a : fs::directory_iterator(d.path() / "Actors", ec)) if (a.path().extension() == ".json") { try { acts.push_back(json::parse(slurp(a.path()))); } catch (...) {} }
     std::sort(acts.begin(), acts.end(), [](const json& a, const json& b) { int x = a.value("o", 0), y = b.value("o", 0); return x != y ? x < y : a.value("id", "") < b.value("id", ""); });
     for (auto& a : acts) { a.erase("o"); lv["actors"].push_back(a); } levels[ln] = lv; }
-  for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}})
+  for (auto& [kind, dir] : std::vector<std::pair<std::string, std::string>>{{"materials", "Materials"}, {"scripts", "Scripts"}, {"vfx", "VFX"}, {"sequences", "Sequences"}, {"behaviors", "Behaviors"}, {"animGraphs", "AnimGraphs"}, {"tables", "DataTables"}, {"dialogues", "Dialogues"}, {"quests", "Quests"}})
     for (auto& a : fs::directory_iterator(C / dir, ec)) if (a.path().extension() == ".json") { try { assets[kind][unKey(a.path().stem().u8string())] = json::parse(slurp(a.path())); } catch (...) {} }
   head["levels"] = levels; head["assets"] = assets; head.erase("split"); text = head.dump(); return true;
 }

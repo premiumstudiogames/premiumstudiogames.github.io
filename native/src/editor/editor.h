@@ -126,6 +126,14 @@ public:
   void drawMatCanvas(Material& m, MatGraph& G, const std::shared_ptr<MgCompiled>& C, bool& ch, bool& commit, int lang);
   bool matField(MgNode& n, const MgFieldDef& f, float w, int lang); bool matPinValue(MgNode& n, const MgPinDef& p, float w);
   // visual effects (vfx_editor.cpp): the VFX Editor (emitters of a system, its own preview), Particle System actors playing in the viewport
+  // the director (director_ui.cpp): Sequencer (cinematics), Behavior Tree Editor (AI), State Machine Editor (animation), Data Tables
+  bool wQuest = false; std::string questOpen; void drawQuestEditor();
+  bool wDlg = false; std::string dlgOpen, dlgPrevNode; int dlgSel = 0; nlohmann::json dlgPrevVars = nlohmann::json::object(); void drawDialogueEditor();
+  bool wSeq = false, wBt = false, wSm = false, wTables = false; std::string seqOpen, btOpen, smOpen, tableOpen, renameBuf_, btNewKey, smSel;
+  float seqTime = 0, seqZoom = 80, seqScroll = 0, seqDragFrom = 0; bool seqPlaying = false, seqPreview = true; int seqTrack = -1, seqKey = -1, seqDrag = 0, btSel = 0; size_t seqAppliedKey_ = 0;
+  std::map<std::string, std::tuple<glm::vec3, glm::vec3, glm::vec3, bool>> seqSaved;   // the actors as they were before the Sequencer's preview moved them
+  void drawSequencer(); void seqPreviewApply(); void seqPreviewRestore(); void drawBehaviorTree(); void drawStateMachine(); void drawDataTables(); bool directorDetails(Actor& a);
+  std::string newDirectorAsset(const std::string& kind, const std::string& base);
   bool wVfx = false; std::string vfxOpen; int vfxSel = 0;
   std::string newVfx(const std::string& preset, std::string name = "");   // a system of the project from a ready made one ("" = one empty emitter)
   void drawVfxEditor(); bool vfxDetails(Actor& a); void vfxMenu(const glm::vec3* at); void vfxTick(float dt);

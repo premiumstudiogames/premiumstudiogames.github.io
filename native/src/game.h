@@ -19,6 +19,7 @@
 #include "navigation.h"
 #include "net.h"
 #include "assets.h"
+#include "director.h"
 #include <nlohmann/json.hpp>
 #include <SDL.h>
 
@@ -137,6 +138,14 @@ public:
   int vfxParticles() const { return vfx_ ? vfx_->particles() : 0; }   // tests
   int vfxSystems() const { return vfx_ ? vfx_->systems() : 0; }
   float playerHealth() const { return health_; }
+  // the director (director.cpp): Level Sequences, Behavior Trees, animation State Machines, Data Tables
+  bool sequencePlaying(const std::string& name = "") const;
+  double sequenceTime(const std::string& name) const;
+  std::string btStatus(const std::string& actor) const;   // tests / the editor: the running task, the blackboard
+  std::string agState(const std::string& actor) const;    // the state its State Machine is in
+  std::string questState() const;                        // tests: the quests going on (JSON)
+  std::string dialogueState() const;                     // tests: {name, node, text, choices} or ""
+  void dialogueInput(const std::string& key);            // tests: a key for the dialogue (Space, Digit2, ArrowDown ...)
   void netPump();   // the network keeps going while the game is paused (the player calls it every frame)   // world.setSky: sky and fog colours, light, the sun's direction and colour (time of day, weather)
 
 private:
@@ -165,6 +174,32 @@ private:
     struct Walk { bool active = false; std::vector<glm::vec3> path; size_t i = 1; float speed = 3.5f, accept = 0.5f, foot = 0; bool turn = true, player = false; std::string goal, result; glm::vec3 goalAt{0}; double repath = 0; } walk;   // AI Move To
   };
   NavGrid nav_; bool navBuilt_ = false;
+  // ---- the director (director.cpp)
+  struct SeqRun { std::string name; Sequence seq; double t = 0; float rate = 1; bool paused = false, loop = false, done = false; std::vector<int> last; glm::mat4 startCam{1}; };
+  glm::mat4 seqCamW_{1};
+  std::vector<SeqRun> seqRuns_; std::string seqCam_, seqSub_; float seqFade_ = 0, seqFov_ = 0; bool seqLetterbox_ = false, seqLock_ = false; double seqSkipHeld_ = 0;
+  struct BtMem { int child = 0, count = 0; double t0 = -1, cool = -1e9; float wait = 0; bool started = false; glm::vec3 goal{0}; std::vector<int> order; };
+  struct BtRun { std::string tree; std::shared_ptr<BehaviorTree> bt; nlohmann::json bb = nlohmann::json::object(); std::vector<BtMem> mem; std::vector<int> status; std::string task; glm::vec3 home{0}; bool on = true; double next = 0; };
+  std::map<std::string, BtRun> btRuns_;
+  struct AgRun { std::shared_ptr<AnimGraph> g; std::string state; double since = 0; std::map<std::string, float> params; };
+  std::map<std::string, AgRun> agRuns_;
+  struct DlgRun { std::string name; std::shared_ptr<Dialogue> d; std::string node; double since = 0; float shown = 0; int sel = 0; std::vector<int> vis; int guard = 0; };
+  std::unique_ptr<DlgRun> dlg_; nlohmann::json dlgVars_ = nlohmann::json::object();
+  struct QuestRun { std::string name; std::shared_ptr<Quest> q; std::vector<bool> done; bool complete = false; double since = 0, doneAt = -1; };
+  std::vector<QuestRun> quests_; std::string questToast_; double questToastAt_ = -1;
+  bool questStart(const std::string& name); void questFrame(); void questMark(QuestRun& r, int i); void drawQuests(ImDrawList* dl, float x, float y, float w, float h) const;
+  bool dlgPlay(const std::string& name, const std::string& from); void dlgEnter(const std::string& id); void dlgEnd(); void dlgFrame(float dt);
+  void dlgApply(const nlohmann::json& set); float dlgValue(const std::string& n) const; void drawDialogue(ImDrawList* dl, float x, float y, float w, float h) const;
+  std::vector<Obj*> waters_;   // the Water Body actors (water.cpp)
+  struct FollowRun { float d = 0; int dir = 1; bool on = true; }; std::map<std::string, FollowRun> follows_;   // actors riding a Spline (Follow Spline)
+  SplinePath splineOf(const Obj& o) const; void followFrame(float dt);
+  bool waterAt(const glm::vec3& p, bool swimOnly, float* surface = nullptr, const Obj** which = nullptr) const; void waterFrame(float dt);
+  void directorStart(); void directorFrame(float dt); std::string director(const std::string& op, const std::string& a, const std::string& b);
+  bool seqCamera(glm::vec3& pos, glm::mat4& view) const; void drawDirectorHud(ImDrawList* dl, float x, float y, float w, float h) const;
+  bool seqPlay(const std::string& name, const nlohmann::json& opts); void seqApply(SeqRun& r, double from, double to);
+  bool btRun(Obj& o, const std::string& tree); int btTick(Obj& o, BtRun& r, const BtNode& n, float dt); void btReset(Obj& o, BtRun& r, const BtNode& n);
+  float btValue(Obj& o, BtRun& r, const std::string& name); bool btTarget(Obj& o, BtRun& r, const nlohmann::json& t, glm::vec3& out, std::string* actor = nullptr);
+  bool agRun(Obj& o, const std::string& graph); void agFrame(float dt); void agEnter(Obj& o, AgRun& r, const AgState& s, float blend);
   // gameplay (gameplay.cpp)
   struct Decal { glm::mat4 m{1}; std::string actor; uint32_t body = NO_BODY; const Texture* tex = nullptr; glm::vec3 color{1}; float rough = 0.6f, born = 0, life = 0, opacity = 1; };
   std::vector<Decal> decals_;
