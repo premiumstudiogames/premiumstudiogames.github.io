@@ -320,6 +320,7 @@ class Life {
   // dungeons and the Stargate (dungeons.inc)
   struct DgSite { int t = 0; std::string key; double x = 0, z = 0; int y = 0; double rad = 0; bool sg = false, ret = false; int ox = 0, oz = 0; };
   struct DgCacheE { bool ok = false; DgSite s; };
+  std::vector<glm::ivec3> sgBuilt_; void onPlaced(int m); bool sgDetect(const Block& sock, glm::ivec3& org, int& miss); bool sgScanNear(glm::ivec3& org, int& miss); bool sgRegister(const glm::ivec3& org); int sgBuildTest(int skip);   // Stargates the player built (ox, y, oz)
   struct DgJob { bool on = false; DgSite s; int phase = 0, i = 0; std::vector<glm::ivec4> order; std::vector<glm::ivec3> foot; };
   std::unordered_map<int64_t, DgCacheE> dgCache_; DgJob dgJob_; std::set<std::string> dgBuilt_, dgDone_, dgSeen_, dgFull_, dgLit_; double dgT_ = 0;
   bool dgWorldOk() const; bool sgSite(DgSite& s); bool dgSiteAt(int t, int rx, int rz, DgSite& s); std::vector<DgSite> dgSitesNear(double px, double pz, double R);

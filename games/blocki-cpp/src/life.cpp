@@ -708,9 +708,9 @@ double Life::groundAt(double x, double z) const { const int gx = (int)std::floor
 // ---------------------------------------------------------------- weapons
 const WeaponDef* Life::weapon() const { const int m = P.inv.hot[P.inv.sel]; const int i = weaponIndex(m); return i >= 0 ? &WEAPONS[i] : nullptr; }
 void Life::startReload() {
-  const WeaponDef* wd = weapon(); if (!wd || reload_ > 0 || wd->fx == 'm' || wd->fx == 't') return; auto& g = gunOf(wd); if (g.mag >= gunCap(wd, g)) return;
+  const WeaponDef* wd = weapon(); if (!wd || reload_ > 0 || wd->fx == 'm' || wd->fx == 't') return; auto& g = gunOf(wd); if (g.mag >= gunCap(wd, g)) { P.say("السلاح مليان"); return; }
   if (P.mode == Mode::Survival) { int have = -1; for (int k = 0; k < wd->nAmmo; k++) if (P.inv.count(wd->ammo[k]) > 0) { have = k; break; }
-    if (have < 0) { P.say(std::string("ما عندك ذخيرة: ") + (wd->nAmmo ? MAT_NAME[wd->ammo[0]] : "")); sound("click"); return; }
+    if (have < 0) { P.say(std::string("ما عندك ") + (wd->nAmmo ? MAT_NAME[wd->ammo[0]] : "ذخيرة") + " · اصنعها من طاولة الصنع"); sound("click"); return; }
     if (g.mag > 0 && have != g.loaded) { P.give(wd->ammo[g.loaded], g.mag); g.mag = 0; } g.loaded = have; }
   reload_ = reloadT0_ = wd->reload * gstat(wd, g).rel * (zr && zrPerk[1] ? .5f : 1.f); sound("reload", nullptr, .55f);
 }
@@ -845,8 +845,8 @@ bool Life::key(int k, const LifeIO& io) {
   if (k == SDLK_v && !driving()) { camView = camView == 0 ? 1 : 0; return true; }   // V: from your eyes / from behind
   if (k == SDLK_u && !driving()) { relieve(); return true; }
   if (inCar() && (k == SDLK_e || k == SDLK_h || k == SDLK_r || k == SDLK_q || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_g)) { driveKey(k, true); return true; }
-  if (k == SDLK_k) { const WeaponDef* w = weapon(); if (!w) { P.say("امسك سلاح عشان تخصصه (K)"); return true; } { const int cl = std::clamp(w->cls, 0, 13); bool any = false; for (int q = 0; q < 5; q++) if (smithFits(cl, q)) any = true; if (w->launcher || !any) { P.say(std::string(w->clsName) + ": ما يركب عليه قطع"); return true; } } smOpen = !smOpen; adsHeld_ = false; trig_ = false; sound("click", nullptr, .6f, smOpen ? 1.5f : .9f); return true; }
-  if (k == SDLK_l) { if (const WeaponDef* w = weapon()) { GunState& g = gunOf(w); if (g.att[3] >= 0) { g.dev = !g.dev; sound("click", nullptr, .6f, 2.f); P.say(std::string(g.att[3] == 10 ? "الليزر " : "الكشاف ") + (g.dev ? "شغّال" : "طافي")); return true; } } lvOpen = !lvOpen; return true; }
+  if (k == SDLK_k) { const WeaponDef* w = weapon(); if (!w) { P.say("امسك سلاح عشان تخصصه (K)"); return true; } { const int cl = std::clamp(w->cls, 0, 13); bool any = false; for (int q = 0; q < 5; q++) if (smithFits(cl, q)) any = true; if (w->launcher || !any) { P.say(w->launcher ? std::string("القاذف ما يركب عليه قطع") : std::string(w->name) + ": ما يركب عليه قطع"); return true; } } smOpen = !smOpen; adsHeld_ = false; trig_ = false; sound("click", nullptr, .6f, smOpen ? 1.5f : .9f); return true; }
+  if (k == SDLK_l) { if (const WeaponDef* w = weapon()) { GunState& g = gunOf(w); if (g.att[3] >= 0) { g.dev = !g.dev; sound("click", nullptr, .6f, 2.f); P.say(std::string(g.att[3] == 10 ? "الليزر " : "الكشاف ") + (g.dev ? "شغّال" : "طافي")); return true; } P.say("ما في ليزر أو كشاف على السلاح · K تركّبه"); return true; } lvOpen = !lvOpen; return true; }
   if (inTrain() && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) { trainExit(); return true; }
   if (inTrain() && k == SDLK_g) { cplOpen = !cplOpen; return true; }   // G: the train's panel (couple, hand brakes, cargo, uncouple)
   if (inTrain() && k == SDLK_f) { cplOpen = false; trainExit(); return true; }
@@ -860,8 +860,9 @@ bool Life::key(int k, const LifeIO& io) {
   const WeaponDef* wd = weapon();
   if (k == SDLK_r && wd) { gunR(); return true; }
   if (k == SDLK_i && wd) { gunInspect(); return true; }
+  if (k == SDLK_n && wd && (wd->flags & 8)) { P.say("اضغط R وتختار نوع القذيفة"); return true; }
   if (k == SDLK_n && wd) { static const int order[6] = {1, 2, 0, 3, 4, 5}; (void)order; const int m0 = wd->mode;
-    if (m0 == 1 || m0 == 2) { fireMode_ = fireMode_ == 1 ? 0 : fireMode_ == 0 && m0 == 2 ? 2 : fireMode_ == 2 ? 1 : 1; P.say(fireMode_ == 1 ? "آلي" : fireMode_ == 2 ? "رشقة" : "طلقة طلقة"); } return true; }
+    if (m0 == 1 || m0 == 2) { fireMode_ = fireMode_ == 1 ? 0 : fireMode_ == 0 && m0 == 2 ? 2 : fireMode_ == 2 ? 1 : 1; P.say(std::string("وضع الإطلاق: ") + (fireMode_ == 1 ? "آلي" : fireMode_ == 2 ? "رشقة" : "طلقة طلقة")); } else P.say(std::string(wd->name) + ": " + (m0 == 0 ? "طلقة طلقة" : "آلي") + " فقط"); return true; }
   (void)io; return false;
 }
 float Life::fovMul() const { const WeaponDef* wd = weapon(); if (!wd) return 1; auto it = guns_.find(wd->m); const float z = it != guns_.end() ? gstat(wd, it->second).zoom : wd->zoom; return 1.f / (1.f + (z - 1.f) * ads_); }
@@ -1249,6 +1250,7 @@ void Life::saveTo(std::string& out) const {
   if (seaStartPend) out += "life seap\n";
   for (auto& [i, k] : remLink) { std::snprintf(b, sizeof b, "life rem %d %d %d %d\n", i, k.x, k.y, k.z); out += b; }
   for (auto& d : doors) { std::snprintf(b, sizeof b, "life door %d %d %d %d %d %d %d\n", d.b.x, d.b.y, d.b.z, d.b.s, d.b.sy, d.b.m, d.b.r); out += b; }
+  for (auto& o : sgBuilt_) { std::snprintf(b, sizeof b, "life sgb %d %d %d\n", o.x, o.y, o.z); out += b; }
   for (auto& l : links) { std::snprintf(b, sizeof b, "life link %d %d %d %d %d %d %d %d %d\n", l.a.x, l.a.y, l.a.z, l.b.x, l.b.y, l.b.z, l.ap, l.bp, l.big ? 1 : 0); out += b; }
   for (auto& [k, s] : elSt_) { std::snprintf(b, sizeof b, "life el %d %d %d %d %g %g %g %.1f %d %d %d %d %d %d %u ", k.x, k.y, k.z, s.m, s.amt, s.sec, s.r, s.e, s.tgt, s.f, s.fuel, s.n, s.on ? 1 : 0, s.v ? 1 : 0, s.c); out += b; out += s.txt.empty() ? std::string("OPEN") : s.txt; out += "\n"; }
   for (auto& k : switchesOff) { std::snprintf(b, sizeof b, "life swoff %d %d %d\n", k.x, k.y, k.z); out += b; }
@@ -1289,6 +1291,7 @@ bool Life::loadLine(const std::string& line) {
   else if (w == "rem") { int i; glm::ivec3 k; if (l >> i >> k.x >> k.y >> k.z && i >= 0 && i < HOTN) remLink[i] = k; }
   else if (w == "door") { Block b{}; if (l >> b.x >> b.y >> b.z >> b.s >> b.sy >> b.m >> b.r) doors.push_back({b}); }
   else if (w == "link") { Link k; if (l >> k.a.x >> k.a.y >> k.a.z >> k.b.x >> k.b.y >> k.b.z) { int big = 0; if (!(l >> k.ap >> k.bp >> big)) { k.ap = k.bp = -1; } k.big = big != 0; links.push_back(k); } }
+  else if (w == "sgb") { glm::ivec3 o; if (l >> o.x >> o.y >> o.z) sgBuilt_.push_back(o); }
   else if (w == "el") { glm::ivec3 k; ElSt s; int on = 1, v = 0; unsigned col = 0; if (l >> k.x >> k.y >> k.z >> s.m >> s.amt >> s.sec >> s.r >> s.e >> s.tgt >> s.f >> s.fuel >> s.n >> on >> v >> col) { s.on = on != 0; s.v = v != 0; s.c = col; std::string t; std::getline(l, t); if (!t.empty() && t[0] == ' ') t.erase(0, 1); s.txt = t; elSt_[k] = s; } }
   else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) { switchesOff.push_back(k); ElSt s; s.m = 656; s.on = false; if (!elSt_.count(k)) elSt_[k] = s; } }
   else if (w == "car") { Car c; c.hp = -1; if (l >> c.m >> c.p.x >> c.p.y >> c.p.z >> c.yaw) { int bt = 0; float hp = 0; if (l >> bt) { c.boat = bt != 0; if (l >> hp) c.hp = hp; } carDims(c); cars.push_back(c); } }
