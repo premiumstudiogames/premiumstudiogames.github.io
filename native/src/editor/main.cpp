@@ -48,9 +48,10 @@ static void watchdog(HANDLE mainThread) {
 #endif
 
 int main(int argc, char** argv) {
-  std::string selftest, ctest, bptest, mtest, uishot, dirshot; bool console = false;
+  std::string selftest, ctest, bptest, mtest, uishot, dirshot, advshot; bool console = false;
   for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--uishot")) uishot = argv[i + 1];
-  for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--dirshot")) dirshot = argv[i + 1];   // pictures of the director's windows   // pictures of the Publish and Team windows (checking their look)
+  for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--dirshot")) dirshot = argv[i + 1];
+  for (int i = 1; i + 1 < argc; i++) if (!std::strcmp(argv[i], "--advshot")) advshot = argv[i + 1];   // the Adventure template played   // pictures of the director's windows   // pictures of the Publish and Team windows (checking their look)
   for (int i = 1; i + 1 < argc; i++) { if (!std::strcmp(argv[i], "--selftest")) selftest = argv[i + 1]; if (!std::strcmp(argv[i], "--consoletest")) ctest = argv[i + 1]; if (!std::strcmp(argv[i], "--bptest")) bptest = argv[i + 1]; if (!std::strcmp(argv[i], "--modeltest")) mtest = argv[i + 1]; }
   if (!bptest.empty() || !mtest.empty()) selftest.clear();
 #ifdef _WIN32
@@ -72,7 +73,7 @@ int main(int argc, char** argv) {
     if (!selftest.empty() || !bptest.empty() || !mtest.empty() || !ctest.empty()) { ed.homeOff = true; ed.wHome = false; }   // tests drive the editor themselves
     std::string newT, newN; for (int i = 1; i + 2 < argc; i++) if (!std::strcmp(argv[i], "--new")) { newT = argv[i + 1]; newN = argv[i + 2]; }   // from Premium Games: new project
     if (!newT.empty()) ed.queue("newProject:" + newT + ":" + newN);
-    else for (int i = 1; i < argc && selftest.empty(); i++) { const char* prev = i > 1 ? argv[i - 1] : ""; if (argv[i][0] != '-' && std::strcmp(prev, "--home") && std::strcmp(prev, "--consoletest") && std::strcmp(prev, "--bptest") && std::strcmp(prev, "--modeltest") && std::strcmp(prev, "--uishot") && std::strcmp(prev, "--dirshot")) { ed.openProjectFile(argv[i]); break; } }
+    else for (int i = 1; i < argc && selftest.empty(); i++) { const char* prev = i > 1 ? argv[i - 1] : ""; if (argv[i][0] != '-' && std::strcmp(prev, "--home") && std::strcmp(prev, "--consoletest") && std::strcmp(prev, "--bptest") && std::strcmp(prev, "--modeltest") && std::strcmp(prev, "--uishot") && std::strcmp(prev, "--dirshot") && std::strcmp(prev, "--advshot")) { ed.openProjectFile(argv[i]); break; } }
     if (!selftest.empty()) { std::error_code ec; std::filesystem::create_directories(std::filesystem::u8path(selftest), ec); ed.prefs.autosave = false;
       ed.queue("newProject:FirstPerson:SelfTest" + std::to_string(SDL_GetTicks())); }
     int frame = 0;
@@ -84,6 +85,20 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
       g_beat++;
 #endif
+      if (!advshot.empty()) {
+        static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
+        if (f == 3) ed.queue("newProject:Adventure:AdvShot");
+        if (f == 40) { ed.camPos = {16, 12, 18}; ed.camYaw = 0.75f; ed.camPitch = -0.45f; }
+        if (f == 56) ed.shotFile = advshot + "/editor.bmp";
+        if (f == 60) ed.play();
+        if (f == 60 + 150) ed.shotFile = advshot + "/intro.bmp";   // the camera gliding, the subtitle
+        if (f == 60 + 420 && ed.game) ed.game->evalScript("dialogue.play('DLG_Guard')");
+        if (f == 60 + 470) ed.shotFile = advshot + "/talk.bmp";
+        if (f == 60 + 474 && ed.game) ed.game->evalScript("dialogue.stop(); quest.start('Q_Gate'); story.set('talked_guard', 1); story.add('coins', 5); dialogue.play('DLG_Guard')");
+        if (f == 60 + 520 && ed.game) ed.game->dialogueInput("Digit1");
+        if (f == 60 + 620) ed.shotFile = advshot + "/gate.bmp";
+        if (f == 60 + 626) ed.stopPlay();
+        if (f == 60 + 632) break; }
       if (!dirshot.empty()) {   // pictures of the director's windows (Sequencer, Behavior Tree, State Machine, Data Tables) and a Water Body
         static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
         if (f == 3) ed.queue("newProject:FirstPerson:DirShot");

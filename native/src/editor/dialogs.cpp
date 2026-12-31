@@ -590,15 +590,16 @@ void Editor::drawProjectBrowser() {
   ImGui::EndChild(); ImGui::SameLine();
   ImGui::BeginChild("new", {0, 0}, ImGuiChildFlags_Border);
   ImGui::SeparatorText("NEW PROJECT - GAMES");
-  const char* names[] = {"Blank", "First Person", "Third Person", "Block World"}; const char* ids[] = {"Blank", "FirstPerson", "ThirdPerson", "Blocks"};
+  const char* names[] = {"Blank", "First Person", "Third Person", "Block World", "Adventure (story)"}; const char* ids[] = {"Blank", "FirstPerson", "ThirdPerson", "Blocks", "Adventure"};
   const char* desc[] = {"An empty level with a floor, a sun and a Player Start. Spectator camera.",
     "Walk and jump in first person: ramp, stairs, physics boxes, coins to collect with a score, a jump pad and a goal. Scripts included.",
     "The same playground with a third person camera behind the player character.",
-    "A BLOCKFALL-style world made of blocks: 20 cm blocks near the surface, 1 m blocks below and in the mountains, built in chunks on background threads. Break and place blocks."};
-  for (int i = 0; i < 4; i++) { ImGui::PushID(i); ImVec2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x, h = 64 * s;
+    "A BLOCKFALL-style world made of blocks: 20 cm blocks near the surface, 1 m blocks below and in the mountains, built in chunks on background threads. Break and place blocks.",
+    "A small story: an intro cinematic, a guard who patrols and talks (a dialogue with choices), a quest to collect coins, a gate that opens, a pool where crates float, a road. Sequencer, Behavior Tree, Dialogue and Quest included."};
+  for (int i = 0; i < 5; i++) { ImGui::PushID(i); ImVec2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x, h = 64 * s;
     if (ImGui::Selectable("##t", browserTemplate_ == i, ImGuiSelectableFlags_AllowDoubleClick, {w, h})) browserTemplate_ = i;
     ImDrawList* dl = ImGui::GetWindowDrawList(); dl->AddRectFilled({p.x + 4, p.y + 4}, {p.x + h - 4, p.y + h - 4}, IM_COL32(20, 50, 90, 255), 4);
-    dl->AddText(big, 26, {p.x + 14, p.y + h / 2 - 14}, IM_COL32(120, 190, 255, 255), i == 0 ? "B" : i == 1 ? "1P" : i == 2 ? "3P" : "BW");
+    dl->AddText(big, 26, {p.x + 14, p.y + h / 2 - 14}, IM_COL32(120, 190, 255, 255), i == 0 ? "B" : i == 1 ? "1P" : i == 2 ? "3P" : i == 3 ? "BW" : "AD");
     dl->AddText({p.x + h + 6, p.y + 8}, IM_COL32_WHITE, names[i]);
     ImGui::PushClipRect({p.x + h, p.y}, {p.x + w, p.y + h}, true); dl->AddText(nullptr, 0, {p.x + h + 6, p.y + 28}, ImGui::GetColorU32(ImGuiCol_TextDisabled), desc[i], nullptr, w - h - 12); ImGui::PopClipRect();
     ImGui::PopID(); }

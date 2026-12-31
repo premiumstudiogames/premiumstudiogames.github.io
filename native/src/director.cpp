@@ -414,7 +414,7 @@ float Game::btValue(Obj& o, BtRun& r, const std::string& n) {
     glm::vec3 eye = me + glm::vec3(0, std::max(0.6f, o.walk.foot + 0.6f), 0); Physics::Hit h;
     std::vector<uint32_t> ign = {player_}; if (o.body != NO_BODY) ign.push_back(o.body);
     return phys_->rayCastIgnoring(eye, pp + glm::vec3(0, 0.5f, 0), h, ign) ? 0.f : 1.f; }
-  return 0;
+  return dlgValue(n);   // the story's values (dialogues, quests, story.set)
 }
 bool Game::btTarget(Obj& o, BtRun& r, const json& t, glm::vec3& out, std::string* actor) {
   if (t.is_array()) { out = v3(t, o.p); return true; }

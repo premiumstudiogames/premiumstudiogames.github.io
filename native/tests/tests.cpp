@@ -1608,6 +1608,19 @@ function onStart() {
     CHECK(at.is_object() && std::abs(at["position"]["x"].get<float>() - 2.5f) < 0.05f && g.evalScript("Math.round(spline.length(world.find('Rail')))") == "10", ("spline.at / length (" + at.dump() + ")").c_str());
   }
 
+  {   // the Adventure template: its intro, the guard, the dialogue that opens the gate
+    std::printf("adventure\n");
+    Project q = makeTemplate("Adventure", "Adv"); CHECK(q.sequences.count("LS_Intro") && q.dialogues.count("DLG_Guard") && q.quests.count("Q_Gate") && q.behaviors.count("BT_Guard"), "the Adventure template has its sequence, dialogue, quest and behavior tree");
+    Game g(q, "Main"); CHECK(g.start(), "…it starts");
+    run(g, 0.5f); CHECK(g.sequencePlaying("LS_Intro"), "the intro plays by itself");
+    run(g, 6.5f); CHECK(!g.sequencePlaying("LS_Intro"), "…and ends");
+    CHECK(json::parse(g.btStatus(g.find("Guard"))).value("tree", std::string()) == "BT_Guard", "the guard runs his Behavior Tree");
+    g.evalScript("story.add('coins', 5); dialogue.play('DLG_Guard')"); run(g, 0.5f);
+    json ds = json::parse(g.dialogueState()); CHECK(ds["choices"].size() == 3, ("with 5 coins: the paying choice shows (" + ds.dump() + ")").c_str());
+    g.dialogueInput("Digit1"); run(g, 3.2f);
+    CHECK(g.evalScript("story.get('gate_open')") == "1" && g.getVec(g.find("Gate"), 'p').y < 0, ("paying opens the gate (" + std::to_string(g.getVec(g.find("Gate"), 'p').y) + ")").c_str());
+  }
+
   std::printf("\n%d passed, %d failed\n", passes, fails);
   return fails ? 1 : 0;
 }
