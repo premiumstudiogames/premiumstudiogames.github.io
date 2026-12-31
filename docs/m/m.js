@@ -9,6 +9,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendP
 import { getFirestore, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, collection, onSnapshot, query, where, orderBy, limit, writeBatch, serverTimestamp, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getDatabase, ref, onValue, push, set, serverTimestamp as rtNow } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { GAMES as GAMES_DATA, PICS, REQ } from "../games-data.js?v=2";
+import { watchOfficial, applyOfficial, pageToGame } from "../store-live.js?v=2";
 import { SOON } from "../soon.js?v=2";
 import { makeRTC } from "../rtc.js?v=4";
 import { startAvatars, onAvatar, pickPicture, setAvatar, myAvatar } from "../avatar.js?v=1";
@@ -876,4 +877,9 @@ setInterval(() => { if (updWant && updIdle()) updGo(); else updCheck(false); }, 
 setInterval(() => { if (updWant && updIdle() && document.visibilityState === 'visible') updGo(); }, 5000);
 updCheck(true);
 loadCatalog();
+// the studio's games' pages from the database (edited in the partner portal): over games-data.js, here and in the store alike
+watchOfficial(fs, pages => { applyOfficial(ALLG, pages, { req: REQ, pics: PICS });
+  for (const x of pages) { const i = GAMES.findIndex(g => g.id === x.id), src = ALLG.find(g => g.id === x.id); if (!src) continue;
+    if (src.hidden) { if (i >= 0) GAMES.splice(i, 1); } else if (i >= 0) GAMES[i] = { ...src }; else GAMES.splice(GAMES.filter(g => !g.engineGame).length, 0, { ...src }); }
+  draw(); });
 setTimeout(bootDone, 6000);
