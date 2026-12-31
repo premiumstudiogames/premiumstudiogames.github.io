@@ -1,6 +1,7 @@
 // Engine tests without a window: project files, physics, scripts, game rules.
 // Run: PremiumEngineTests [--write-template <kind> <file>]
 #include "game.h"
+#include "water.h"
 #include "renderer.h"
 #include "log.h"
 #include "script.h"
@@ -1449,6 +1450,119 @@ function onStart() {
     tap(SDL_CONTROLLER_BUTTON_B);
     CHECK(out().value("back", false) && out().value("keys", "").find("Escape") != std::string::npos, "B: the menu hears 'back' and the game hears Escape (its own close)");
     ImGui::DestroyContext();
+  }
+
+  {   // the director: Level Sequences, Behavior Trees, State Machines, Data Tables, expressions
+    std::printf("director\n");
+    auto get0 = [](const std::string& n) -> float { if (n == "a") return 2; if (n == "b") return 5; if (n == "on") return 1; return 0; };
+    std::string err;
+    CHECK(evalExpr("a + b * 2", get0) == 12 && evalCond("a < b && on", get0) && !evalCond("a > b || !on", get0) && evalExpr("(a + b) / 7 == 1", get0) == 1, "expressions: + * / ( ) && || ! ==");
+    evalExpr("a < (b", get0, &err); CHECK(!err.empty(), ("a broken expression says why: " + err).c_str());
+    CHECK(evalCond("", get0) && evalCond("unknown == 0", get0), "an empty condition holds; unknown names are 0");
+    json tb = tableFromCsv("Name,Damage,Auto\nPistol,25,false\n\"Big, Gun\",80.5,true\n");
+    CHECK(tb["rows"]["Pistol"]["Damage"] == 25 && tb["rows"]["Big, Gun"]["Damage"] == 80.5 && tb["rows"]["Big, Gun"]["Auto"] == true, "a Data Table from CSV (numbers, true / false, quotes)");
+    CHECK(tableFromCsv(tableToCsv(tb)) == tb, "…and back to CSV the same");
+    // a sequence's values between keys
+    Sequence sq; sq.length = 4; SeqTrack trk; trk.type = "Transform"; SeqKey k0; k0.t = 0; k0.p = {0, 0, 0}; k0.ease = 1; SeqKey k1 = k0; k1.t = 2; k1.p = {10, 0, 0}; trk.keys = {k1, k0}; sq.tracks.push_back(trk); sq.sortKeys();
+    glm::vec3 p, r, sc; seqTransform(sq.tracks[0], 1, p, r, sc); CHECK(std::abs(p.x - 5) < 1e-3f && sq.tracks[0].keys[0].t == 0, "Transform keys: sorted, linear in between");
+    sq.tracks[0].keys[0].ease = 2; seqTransform(sq.tracks[0], 0.5f, p, r, sc); CHECK(p.x > 0.5f && p.x < 2.5f, "smooth keys ease in");
+    seqTransform(sq.tracks[0], 3, p, r, sc); CHECK(std::abs(p.x - 10) < 1e-3f, "after the last key it stays there");
+    CHECK(Sequence::fromJson(sq.toJson()).toJson() == sq.toJson(), "a sequence saves and loads the same");
+    BehaviorTree bt0 = BehaviorTree::fromJson(json::parse(R"({"root":{"type":"Selector","children":[{"type":"Wait"},{"type":"Sequence","children":[{"type":"Log"}]}]}})"));
+    CHECK(bt0.count == 4 && bt0.root.kids[0].params.value("seconds", 0.f) == 1, "a Behavior Tree: nodes numbered, settings get their defaults");
+
+    // in a game: a cinematic that moves an actor, cuts to a camera, fires an event, then ends; an AI that chases the player when it sees them; a state machine
+    Project q = makeTemplate("Blank", "Director"); Level& L = q.levels[0].second; L.actors.clear(); L.world.gameMode = "FirstPerson";
+    Actor fl = newActor("StaticMesh", "Floor"); fl.p = {0, -0.5f, 0}; fl.s = {80, 1, 80}; L.actors.push_back(fl);
+    Actor ps = newActor("PlayerStart", "Start"); ps.p = {0, 0.1f, 0}; L.actors.push_back(ps);
+    Actor box = newActor("StaticMesh", "Mover"); box.p = {5, 0.5f, 0}; box.physics.collision = false; L.actors.push_back(box);
+    Actor cam = newActor("CameraActor", "Cam1"); cam.p = {0, 5, 10}; L.actors.push_back(cam);
+    Actor en = newActor("StaticMesh", "Enemy"); en.p = {0, 0.5f, -12}; en.r = {0, 0, 0}; en.physics.collision = false; en.behavior = "BT_Test"; L.actors.push_back(en);
+    Actor wp1 = newActor("Empty", "WP1"); wp1.p = {-6, 0, -20}; wp1.tags = {"Waypoint"}; L.actors.push_back(wp1);
+    Actor wp2 = newActor("Empty", "WP2"); wp2.p = {6, 0, -20}; wp2.tags = {"Waypoint"}; L.actors.push_back(wp2);
+    Actor man = newActor("StaticMesh", "Man"); man.mesh = "Characters/Mannequin.glb"; man.material.clear(); man.p = {-10, 0, 0}; man.physics.collision = false; man.animGraph = "SM_Test"; L.actors.push_back(man);
+    Actor lg = newActor("Empty", "Logic"); lg.script = "SC_Dir"; L.actors.push_back(lg);
+    q.scripts["SC_Dir"] = {"SC_Dir", "function onStart(){ world.vars.ev = ''; world.vars.ended = 0; world.vars.aiEv = 0; sequence.on('Boom', (s, e) => { world.vars.ev += s + ':' + e + ';'; }); sequence.onEnd('LS_Test', () => { world.vars.ended++; });"
+      " ai.on('Spotted', (who) => { world.vars.aiEv++; world.vars.who = who ? who.name : '?'; }); world.vars.dmg = dataTable.value('DT_W', 'Pistol', 'Damage', -1); world.vars.rows = dataTable.rows('DT_W').join(','); }"};
+    Sequence ls; ls.length = 2; ls.lockPlayer = true;
+    { SeqTrack t; t.type = "Transform"; t.actor = "Mover"; SeqKey a; a.t = 0; a.p = {5, 0.5f, 0}; a.ease = 1; SeqKey b = a; b.t = 1; b.p = {5, 0.5f, 10}; t.keys = {a, b}; ls.tracks.push_back(t); }
+    { SeqTrack t; t.type = "Camera"; SeqKey a; a.t = 0; a.str = "Cam1"; t.keys = {a}; ls.tracks.push_back(t); }
+    { SeqTrack t; t.type = "Event"; SeqKey a; a.t = 0.4f; a.str = "Boom"; t.keys = {a}; ls.tracks.push_back(t); }
+    { SeqTrack t; t.type = "Subtitle"; SeqKey a; a.t = 0.2f; a.str = "Hello"; a.v = 1; t.keys = {a}; ls.tracks.push_back(t); }
+    { SeqTrack t; t.type = "Fade"; SeqKey a; a.t = 1.5f; a.v = 0; a.ease = 1; SeqKey b = a; b.t = 2; b.v = 1; t.keys = {a, b}; ls.tracks.push_back(t); }
+    q.sequences["LS_Test"] = ls.toJson();
+    q.behaviors["BT_Test"] = json::parse(R"({"blackboard":{"sightRange":30,"sightAngle":360},"root":{"type":"Selector","children":[
+      {"type":"Condition","params":{"if":"seesPlayer && distance < 30"},"children":[{"type":"Sequence","children":[{"type":"SetValue","params":{"key":"alert","value":"alert + 1"}},{"type":"Event","params":{"name":"Spotted"}},{"type":"Chase","params":{"speed":6,"acceptance":1.5,"giveUp":40}}]}]},
+      {"type":"Patrol","params":{"points":"Waypoint","speed":3}}]}})");
+    q.animGraphs["SM_Test"] = json::parse(R"({"params":{"attack":0},"entry":"Idle","states":[{"name":"Idle","anim":"Idle"},{"name":"Walk","anim":"Walk"},{"name":"Attack","anim":"Idle","loop":false}],
+      "transitions":[{"from":"Idle","to":"Walk","if":"speed > 0.5"},{"from":"Walk","to":"Idle","if":"speed < 0.2"},{"from":"*","to":"Attack","if":"attack > 0"},{"from":"Attack","to":"Idle","if":"attack == 0"}]})");
+    q.tables["DT_W"] = tableFromCsv("Name,Damage\nPistol,25\nShotgun,80\n");
+    q.tables["ST_Strings"] = tableFromCsv("Key,en,ar\nStart,Start,ابدأ\nScore,Score: {0},النقاط: {0}\n");
+    { std::string pf = "/tmp/pge-director-test.pge.json"; Project qq = q; Project back; CHECK(saveProjectFile(qq, pf) && loadProjectFile(pf, back), "save / load"); Project sb; std::string sf = "/tmp/pge-director-split/D.pge.json"; CHECK(saveProjectSplit(qq, sf) && loadProjectFile(sf, sb) && sb.sequences.count("LS_Test") && sb.tables.count("DT_W"), "a team (split) project keeps them too"); CHECK(back.sequences.count("LS_Test") && back.behaviors.count("BT_Test") && back.animGraphs.count("SM_Test") && back.tables.count("DT_W"), "the project saves and loads its sequences, behavior trees, state machines and tables");
+      bool keep = false; for (auto& lv : back.levels) for (auto& a : lv.second.actors) if (a.name == "Enemy" && a.behavior == "BT_Test") keep = true; CHECK(keep, "…and an actor's Behavior Tree"); }
+    Game g(q, "Main"); CHECK(g.start(), "a level with a sequence, an AI and a state machine starts");
+    run(g, 0.1f);
+    CHECK(g.evalScript("world.vars.dmg") == "25" && g.evalScript("world.vars.rows") == "Pistol,Shotgun", ("dataTable.value / rows from scripts: " + g.evalScript("world.vars.dmg")).c_str());
+    CHECK(g.evalScript("i18n.set('en'); i18n.t('Start')") == "Start" && g.evalScript("i18n.set('ar'); i18n.t('Score', 5)") == "النقاط: 5" && g.evalScript("i18n.t('Nope')") == "Nope", ("i18n.t from the string table (" + g.evalScript("i18n.t('Score', 5)") + ")").c_str());
+    g.evalScript("i18n.set('en')");
+    CHECK(g.evalScript("sequence.play('LS_Test')") == "true" && g.sequencePlaying("LS_Test"), "sequence.play starts it");
+    glm::vec3 p0 = g.playerPos(); run(g, 0.5f);
+    glm::vec3 mv = g.getVec(g.find("Mover"), 'p'); CHECK(mv.z > 3 && mv.z < 7, ("the Transform track moves the actor (z " + std::to_string(mv.z) + ")").c_str());
+    { glm::vec3 cp = g.cameraPos(); CHECK(glm::length(cp - glm::vec3(0, 5, 10)) < 0.01f, "the Camera track cuts to the camera actor"); }
+    CHECK(g.evalScript("world.vars.ev") == "LS_Test:Boom;", ("an Event key runs sequence.on (" + g.evalScript("world.vars.ev") + ")").c_str());
+    g.event(keyEv(SDL_KEYDOWN, SDL_SCANCODE_W)); run(g, 0.3f); g.event(keyEv(SDL_KEYUP, SDL_SCANCODE_W)); CHECK(glm::length(glm::vec2(g.playerPos().x - p0.x, g.playerPos().z - p0.z)) < 0.05f, "a cinematic holds the player still");
+    run(g, 1.5f);
+    CHECK(!g.sequencePlaying("LS_Test") && g.evalScript("world.vars.ended") == "1" && std::abs(g.getVec(g.find("Mover"), 'p').z - 10) < 0.01f, "it ends where its last keys are; sequence.onEnd runs once");
+    { glm::vec3 cp = g.cameraPos(); CHECK(glm::length(cp - glm::vec3(0, 5, 10)) > 1, "then the camera is the player's again"); }
+    // the AI: patrols (no player in sight: behind a wall?) - here the player is in sight from the start, so it spots and chases
+    json st = json::parse(g.btStatus(g.find("Enemy")));
+    CHECK(st["tree"] == "BT_Test" && st["blackboard"].value("alert", 0.0) >= 1, ("the Behavior Tree runs and sets the blackboard (" + st.dump() + ")").c_str());
+    CHECK(g.evalScript("world.vars.aiEv") != "0" && g.evalScript("world.vars.who") == "Enemy", "Send Event runs ai.on with the actor");
+    float d0 = glm::length(g.getVec(g.find("Enemy"), 'p') - g.playerPos()); run(g, 1.0f); float d1 = glm::length(g.getVec(g.find("Enemy"), 'p') - g.playerPos());
+    CHECK(d1 < d0 - 3 || d1 < 2.5f, ("it chases the player (" + std::to_string(d0) + " -> " + std::to_string(d1) + ")").c_str());
+    CHECK(json::parse(g.btStatus(g.find("Enemy")))["task"] == "Chase" || d1 < 2.5f, "its task is Chase");
+    // no sight: it patrols between the waypoints
+    g.evalScript("ai.set(world.find('Enemy'), { sightRange: 0, hearRange: 0 })"); run(g, 0.3f);
+    CHECK(json::parse(g.btStatus(g.find("Enemy")))["task"] == "Patrol", ("out of sight: it patrols (" + g.btStatus(g.find("Enemy")) + ")").c_str());
+    float ez0 = g.getVec(g.find("Enemy"), 'p').z; run(g, 4.0f); glm::vec3 ep = g.getVec(g.find("Enemy"), 'p'); CHECK(ep.z < ez0 - 6, ("…walking to the waypoints (" + std::to_string(ez0) + " -> " + std::to_string(ep.z) + ")").c_str());
+    CHECK(g.evalScript("ai.stop(world.find('Enemy')); ai.status(world.find('Enemy'))") == "null", "ai.stop");
+    // the state machine
+    CHECK(g.agState(g.find("Man")) == "Idle", "a State Machine starts in its entry state");
+    g.nav(g.find("Man"), "move", json{{"x", -10}, {"y", 0}, {"z", 8}, {"speed", 2}}.dump()); run(g, 0.6f);
+    CHECK(g.agState(g.find("Man")) == "Walk", ("moving: speed > 0.5 goes to Walk (" + g.agState(g.find("Man")) + ")").c_str());
+    CHECK(json::parse(g.animation(g.find("Man"), "state", ""))["name"] == "Walk", "…playing its animation");
+    g.evalScript("stateMachine.set(world.find('Man'), 'attack', 1)"); run(g, 0.1f); CHECK(g.agState(g.find("Man")) == "Attack", "a parameter from a script: Any State to Attack");
+    g.evalScript("stateMachine.set(world.find('Man'), 'attack', 0)"); g.nav(g.find("Man"), "stop", ""); run(g, 0.6f); CHECK(g.agState(g.find("Man")) == "Idle", ("…and back (" + g.agState(g.find("Man")) + ")").c_str());
+    // Blueprints: the nodes compile
+    Blueprint bp; BpNode b1; b1.id = 1; b1.type = "Event.BeginPlay"; BpNode b2; b2.id = 2; b2.type = "Sequence.Play"; BpNode b3; b3.id = 3; b3.type = "AI.RunBehaviorTree"; BpNode b4; b4.id = 4; b4.type = "Event.SequenceEvent"; b4.values["Name"] = "Boom";
+    BpNode b5; b5.id = 5; b5.type = "Utilities.PrintString"; BpNode b6; b6.id = 6; b6.type = "Event.AIEvent"; BpNode b7; b7.id = 7; b7.type = "Animation.SetStateParam";
+    bp.nodes = {b1, b2, b3, b4, b5, b6, b7}; bp.links = {{1, "then", 2, "exec"}, {2, "then", 3, "exec"}, {4, "then", 5, "exec"}, {6, "then", 7, "exec"}};
+    std::vector<BpMessage> ms; std::string code = bpCompile(bp, "BP_Dir", ms); int errs = 0; std::string all; for (auto& x : ms) { errs += x.error; if (x.error) all += x.text + "; "; }
+    CHECK(errs == 0 && code.find("sequence.on(\"Boom\"") != std::string::npos && code.find("ai.on(") != std::string::npos, ("the cinematics / AI Blueprint nodes compile " + all).c_str());
+    CHECK(ScriptHost::check(code).empty(), ("…to code that runs: " + ScriptHost::check(code)).c_str());
+  }
+  {   // Water Bodies: waves, floating, swimming, water.at
+    std::printf("water\n");
+    WaterProps wp; float c0 = 0; float h0 = waterWaveHeight(wp, {0, 0}, 0, &c0), h1 = waterWaveHeight(wp, {0, 0}, 1.3);
+    CHECK(std::abs(h0) <= wp.waveHeight && std::abs(h0 - h1) > 1e-4f, "the waves move, no higher than Wave Height");
+    Project q = makeTemplate("Blank", "Water"); Level& L = q.levels[0].second; L.actors.clear(); L.world.gameMode = "FirstPerson";
+    Actor fl = newActor("StaticMesh", "Floor"); fl.p = {0, -6, 0}; fl.s = {80, 1, 80}; L.actors.push_back(fl);
+    Actor wb = newActor("WaterBody", "Lake"); wb.p = {0, -2.75f, 0}; wb.s = {30, 5.5f, 30}; wb.water.waveHeight = 0.1f; L.actors.push_back(wb);   // its top at y 0
+    Actor bx = newActor("StaticMesh", "Crate"); bx.p = {3, 3, 3}; bx.physics.simulate = true; bx.physics.collision = true; bx.physics.mass = 20; L.actors.push_back(bx);
+    Actor rk = newActor("StaticMesh", "Rock"); rk.p = {-3, 3, 3}; rk.physics.simulate = true; rk.physics.collision = true; rk.physics.mass = 2500; L.actors.push_back(rk);
+    Actor ps = newActor("PlayerStart", "Start"); ps.p = {-8, -1, -8}; L.actors.push_back(ps);
+    { Project qq = q; Project back; CHECK(saveProjectFile(qq, "/tmp/pge-water.pge.json") && loadProjectFile("/tmp/pge-water.pge.json", back), "save / load a Water Body");
+      bool ok = false; for (auto& a : back.levels[0].second.actors) if (a.type == "WaterBody" && std::abs(a.water.waveHeight - 0.1f) < 1e-4f) ok = true; CHECK(ok, "…with its water settings"); }
+    Game g(q, "Main"); CHECK(g.start(), "a level with a Water Body starts");
+    run(g, 6.0f);
+    glm::vec3 cp = g.getVec(g.find("Crate"), 'p'), rp = g.getVec(g.find("Rock"), 'p');
+    CHECK(cp.y > -0.9f && cp.y < 0.7f, ("a light crate floats at the surface (y " + std::to_string(cp.y) + ")").c_str());
+    CHECK(rp.y < -2.5f, ("a heavy rock sinks (y " + std::to_string(rp.y) + ")").c_str());
+    CHECK(glm::length(g.getVec(g.find("Crate"), 'v')) < 1.5f, "…and settles (the water slows it)");
+    json w = json::parse(g.evalScript("JSON.stringify(water.at([0, -1, 0]))"), nullptr, false);
+    CHECK(w.is_object() && w.value("in", false) && std::abs(w.value("surface", 9.f)) < 0.2f && w.value("depth", 0.f) > 0.8f, ("water.at: in, its surface and depth (" + w.dump() + ")").c_str());
+    CHECK(g.evalScript("water.isIn([0, 2, 0])") == "false" && g.evalScript("water.isIn([40, -1, 0])") == "false", "above it or beside it: not in the water");
+    CHECK(g.evalScript("water.playerSwimming") == "true", ("the player in the water swims (" + std::to_string(g.playerPos().y) + ")").c_str());
   }
 
   std::printf("\n%d passed, %d failed\n", passes, fails);

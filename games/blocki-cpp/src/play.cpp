@@ -221,7 +221,7 @@ Drop* Play::spawnDrop(int m, int n, glm::dvec3 p) {
 // the other half of a 2 m piece (crafting table + its EXTB, big chest + CHESTBX)
 static const int TBL_D2[4][2] = {{5, 0}, {0, -5}, {-5, 0}, {0, 5}};
 const Block* Play::mainOf(const Block* b) const {
-  if (!b || (b->m != ids::EXTB && b->m != ids::CHESTBX)) return b; const int want = b->m == ids::EXTB ? ids::CRAFT : ids::CHESTB;
+  if (!b || (b->m != ids::EXTB && b->m != ids::CHESTBX && b->m != 712)) return b; const int want = b->m == ids::EXTB ? ids::CRAFT : b->m == 712 ? ids::BED : ids::CHESTB;
   for (int r = 0; r < 4; r++) { const Block* q = W.blockAt(b->x - TBL_D2[r][0], b->y, b->z - TBL_D2[r][1]); if (q && q->m == want && (q->r & 3) == r) return q; }
   return b;
 }
@@ -229,8 +229,8 @@ void Play::breakNow(const Aim& a0, bool drops) {
   Aim a = a0;
   { const Block* b0 = W.blockAt(a.x, a.y, a.z); const Block* mb = mainOf(b0); if (sfx && (mb || b0)) sfx(0, (mb ? mb : b0)->m, glm::dvec3(a.p * C));
     if (mb && mb != b0) { a.x = mb->x; a.y = mb->y; a.z = mb->z; }
-    if (mb && (mb->m == ids::CRAFT || mb->m == ids::CHESTB)) { const int r = mb->r & 3; const Block* ex = W.blockAt(mb->x + TBL_D2[r][0], mb->y, mb->z + TBL_D2[r][1]);
-      if (ex && (ex->m == ids::EXTB || ex->m == ids::CHESTBX)) W.breakAt(ex->x, ex->y, ex->z); } }
+    if (mb && (mb->m == ids::CRAFT || mb->m == ids::CHESTB || mb->m == ids::BED)) { const int r = mb->r & 3; const Block* ex = W.blockAt(mb->x + TBL_D2[r][0], mb->y, mb->z + TBL_D2[r][1]);
+      if (ex && (ex->m == ids::EXTB || ex->m == ids::CHESTBX || ex->m == 712)) W.breakAt(ex->x, ex->y, ex->z); } }
   const Block* b = W.blockAt(a.x, a.y, a.z); Block copy{}; bool coarse = false;
   if (b) copy = *b; else { const int cm = W.cGet(a.x, a.y, a.z); if (cm <= 0) return; coarse = true; copy = Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, cm, 0, 0, false}; }
   if (copy.m == BEDROCK || copy.m == ids::BEDROCK_M) { say("البيدروك ما ينكسر"); return; }
@@ -274,13 +274,13 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
   if (H.k == 1 && n[1] > 0) W.breakAt(a.x, a.y, a.z);   // the grass / flower gives way
   if (model) {   // the crafting table (2 m long) and the big chest (2 m wide) take the next metre too, the way you face (TBL_D)
     static const int TBL_D[4][2] = {{5, 0}, {0, -5}, {-5, 0}, {0, 5}};
-    const int r = ((int)std::lround(meYaw / 1.5707963267948966) % 4 + 4) % 4, sy = (m == ids::CHEST || m == ids::CHESTB) ? 4 : 5;
-    const bool two = m == ids::CRAFT || m == ids::CHESTB; const int ex = o[0] + TBL_D[r][0], ez = o[2] + TBL_D[r][1];
+    const int r = ((int)std::lround(meYaw / 1.5707963267948966) % 4 + 4) % 4, sy = (m == ids::CHEST || m == ids::CHESTB) ? 4 : (m >= 51 && m <= 54) ? 10 : 5;   // doors are 2 m tall
+    const bool two = m == ids::CRAFT || m == ids::CHESTB || m == ids::BED; /* the bed is 2 m long too */ const int ex = o[0] + TBL_D[r][0], ez = o[2] + TBL_D[r][1];
     auto freeAt = [&](int x, int y, int z) { for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + 5; zz++) for (int xx = x; xx < x + 5; xx++) { const Block* b = W.blockAt(xx, yy, zz); if ((b && b->k != 1) || W.cGet(xx, yy, zz) > 0) return false; } return true; };
     if (!freeAt(o[0], o[1], o[2]) || blocked(o[0], o[1], o[2], 5)) { say(m == ids::CHEST || m == ids::CHESTB ? "الصندوق يحتاج مكانًا بحجم متر" : "يحتاج مكانًا بحجم متر"); return false; }
     if (two && (!freeAt(ex, o[1], ez) || blocked(ex, o[1], ez, 5))) { say(m == ids::CRAFT ? "طاولة الصناعة طولها مترين، ما فيه مكان كافٍ جنبها" : "الصندوق الكبير عرضه مترين، ما فيه مكان كافٍ جنبه"); return false; }
     if (!W.place(o[0], o[1], o[2], 5, m, sy, r)) return false;
-    if (two) W.place(ex, o[1], ez, 5, m == ids::CRAFT ? ids::EXTB : ids::CHESTBX, sy, r);
+    if (two) W.place(ex, o[1], ez, 5, m == ids::CRAFT ? ids::EXTB : m == ids::BED ? 712 : ids::CHESTBX, sy, r);
     inv.takeHand(mode); return true; }
   if (blocked(o[0], o[1], o[2], s)) return false;
   if (!W.place(o[0], o[1], o[2], s, m)) return false;

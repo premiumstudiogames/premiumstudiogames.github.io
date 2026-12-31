@@ -3,6 +3,7 @@
 // the 27 squares, the hand row; creative: every block by category), the crafting table (3 x 3), the chest, the furnaces.
 // Minecraft clicks: left takes / puts, right half or one, Shift moves fast, double click gathers, sweep to share out,
 // 1-9 over a square swaps it with the hand row, Q throws.
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -15,10 +16,14 @@ inline bool g_modChest = false;   // Immersive Interfaces (a marketplace mod): t
 
 class InvUI {
  public:
+  // your character in the bag, as in the game (its parts and clothes): the triangles of the figure turned to yaw / pitch
+  struct FigTri { float p[9]; uint32_t col; float nx, ny, nz; };
+  std::function<void(float yaw, float pitch, std::vector<FigTri>& out)> figure;
   uint64_t icons = 0;                  // the original's 32 px atlas (data/atlas.png): item pictures and block faces
   void hud(Play& p, ImDrawList* dl, ImVec2 disp);        // the hand row (always)
   void screen(Play& p, ImDrawList* dl, ImVec2 disp);     // the open station's screen (p.station != 0)
   bool closeAsked = false;
+  int ledC = 0xb3302c, ledMode = 0, ledB = 100; bool ledOn = true, ledDirty = false;   // the bag's LED lights (settings: main copies them in and saves them when ledDirty)
   void icon(ImDrawList* dl, int m, ImVec2 a, ImVec2 b, bool shadow = true) const;
   float k_ = 1;                        // the card screens' scale (big screens)             // the screen's own close button was pressed
 
@@ -33,7 +38,8 @@ class InvUI {
   // what the pointer is over (for 1-9 and Q): 'b' bag cell (m), 'h' hand square (i), 'g' grid
   char hov = 0; int hovI = -1, hovM = 0, hovN = 0;
   int prevM = 0;                       // the picture in the bag's glass
-  float listScroll = 0;
+  float listScroll = 0, figYaw_ = 0, figPit_ = 0, bookScroll_ = 0; bool ledOpen_ = false;
+  ImU32 ledColor(float k, float alpha) const;   // the LED's colour now for a bar k (its place: waves and blinks go along)
   std::string tip;                     // a name under the pointer (card screens)
 
   bool hit(ImVec2 a, ImVec2 b) const { return mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y; }

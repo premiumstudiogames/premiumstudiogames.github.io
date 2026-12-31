@@ -435,6 +435,30 @@ static std::vector<BpNodeDef> buildLibrary() {
 
   // ---- comment box
   add("Comment", "Utilities", BpNodeDef::Comment, "Comment", "تعليق", "A box with a note, to group nodes.", "صندوق فيه ملاحظة، لتجميع العقد.", {}, "", {{"Text", "Comment"}});
+  // ---- cinematics (Level Sequences), AI (Behavior Trees, blackboard), State Machines, Data Tables
+  add("Sequence.Play", "Cinematics", X, "Play Sequence", "شغّل مشهد", "Plays a Level Sequence (made in Window > Sequencer). On Finished runs when it ends.", "يشغّل مشهد سينمائي (من نافذة المشاهد). On Finished يشتغل لما يخلص.",
+      {">exec", ">Sequence:string=\"LS_Intro\"", "<then", "<OnFinished"}, "{ const __s = String($in(Sequence)); const __off = sequence.onEnd(__s, () => { __off();\n$exec(OnFinished)\n}); sequence.play(__s); }\n$exec(then)");
+  add("Sequence.Stop", "Cinematics", X, "Stop Sequence", "وقّف مشهد", "Stops a Level Sequence (empty: all of them).", "يوقف مشهد (فاضي: كلها).", {">exec", ">Sequence:string=\"\"", "<then"}, "sequence.stop($in(Sequence) || null);\n$exec(then)");
+  add("Sequence.IsPlaying", "Cinematics", U, "Is Sequence Playing", "هل المشهد شغال؟", "True while the Level Sequence plays (empty: any).", "صح طول ما المشهد شغال.", {">Sequence:string=\"\"", "<ReturnValue:bool@sequence.isPlaying($in(Sequence) || null)"});
+  add("Event.SequenceEvent", "Events", E, "On Sequence Event", "عند حدث في مشهد", "Runs when a Level Sequence reaches an Event key with this name (an explosion, a door that opens ...).", "يشتغل لما يوصل المشهد لمفتاح حدث بهالاسم (انفجار، باب ينفتح ...).", {"<then", "<Sequence:string"}, "", {{"Name", "Event"}});
+  add("AI.RunBehaviorTree", "AI", X, "Run Behavior Tree", "شغّل شجرة سلوك", "The actor starts thinking with this Behavior Tree (Window > Behavior Tree Editor).", "الممثل يبدأ يفكر بهالشجرة.", {">exec", T, ">BehaviorTree:string=\"BT_Enemy\"", "<then"}, "ai.run($in(Target), $in(BehaviorTree));\n$exec(then)");
+  add("AI.StopBehaviorTree", "AI", X, "Stop Behavior Tree", "وقّف شجرة السلوك", "The actor stops thinking (and walking).", "الممثل يوقف تفكير ومشي.", {">exec", T, "<then"}, "ai.stop($in(Target));\n$exec(then)");
+  add("AI.SetBlackboardValue", "AI", X, "Set Blackboard Value", "عيّن قيمة في السبورة", "Sets a value of the actor's blackboard (its Behavior Tree reads it: conditions, Move To targets).", "يحط قيمة في سبورة الممثل (شجرته تقراها).", {">exec", T, ">Key:string=\"alert\"", ">Value:number=1", "<then"}, "ai.set($in(Target), $in(Key), $in(Value));\n$exec(then)");
+  add("AI.SetBlackboardText", "AI", X, "Set Blackboard Text", "عيّن نص في السبورة", "Sets a text value (an actor's name as a Move To target ...).", "يحط نص في السبورة (اسم ممثل كهدف للمشي ...).", {">exec", T, ">Key:string=\"target\"", ">Value:string=\"\"", "<then"}, "ai.set($in(Target), $in(Key), String($in(Value)));\n$exec(then)");
+  add("AI.GetBlackboardValue", "AI", U, "Get Blackboard Value", "قيمة من السبورة", "A number from the actor's blackboard.", "رقم من سبورة الممثل.", {T, ">Key:string=\"alert\"", "<ReturnValue:number@(+ai.get($in(Target), $in(Key)) || 0)"});
+  add("AI.CurrentTask", "AI", U, "Current AI Task", "المهمة الحالية", "What the actor's Behavior Tree is doing now (Chase, Wait ...).", "وش تسوي شجرة الممثل الحين.", {T, "<ReturnValue:string@((ai.status($in(Target)) || {}).task || '')"});
+  add("Event.AIEvent", "Events", E, "On AI Event", "عند حدث من الذكاء", "Runs when a Behavior Tree's Send Event task with this name runs (Attack, Shout ...). Actor = who sent it.", "يشتغل لما مهمة Send Event بهالاسم تشتغل في شجرة سلوك. Actor = اللي أرسله.", {"<then", "<Actor:actor"}, "", {{"Name", "Attack"}});
+  add("Animation.SetStateParam", "Animation", X, "Set State Machine Value", "عيّن قيمة لآلة الحالات", "Sets a parameter of the actor's animation State Machine (its transitions read it).", "يحط قيمة لمتغير في آلة حالات حركة الممثل.", {">exec", T, ">Parameter:string=\"attack\"", ">Value:number=1", "<then"}, "stateMachine.set($in(Target), $in(Parameter), +$in(Value));\n$exec(then)");
+  add("Animation.GetState", "Animation", U, "Get Animation State", "حالة الحركة", "The state its State Machine is in now.", "الحالة اللي فيها آلة الحالات الحين.", {T, "<ReturnValue:string@stateMachine.state($in(Target))"});
+  add("World.IsInWater", "World", U, "Is In Water", "هل في الماء؟", "True when the place is under a Water Body's surface.", "صح إذا المكان تحت سطح جسم مائي (Water Body).", {">Location:vector", "<ReturnValue:bool@water.isIn(__bp.vec($in(Location)))"});
+  add("World.WaterSurface", "World", U, "Get Water Surface Height", "ارتفاع سطح الماء", "How high the water's surface is (with its waves) at a place over a Water Body (0 when there's none).", "ارتفاع سطح الماء (مع الموج) فوق مكان (0 إذا ما فيه ماء).", {">Location:vector", "<ReturnValue:number@(water.surface(__bp.vec($in(Location))) || 0)"});
+  add("Player.IsSwimming", "Player", U, "Is Player Swimming", "هل اللاعب يسبح؟", "True while the player swims (in a Water Body or a block world's water).", "صح طول ما اللاعب يسبح.", {"<ReturnValue:bool@water.playerSwimming"});
+  add("Data.GetValue", "Data Tables", U, "Get Data Table Value", "قيمة من جدول", "A value from a Data Table (Window > Data Tables): its Row and Column.", "قيمة من جدول بيانات: الصف والعمود.", {">Table:string=\"DT_Items\"", ">Row:string=\"Pistol\"", ">Column:string=\"Damage\"", "<ReturnValue:number@(+dataTable.value($in(Table), $in(Row), $in(Column), 0) || 0)"});
+  add("Data.GetText", "Data Tables", U, "Get Data Table Text", "نص من جدول", "A text value from a Data Table.", "نص من جدول بيانات.", {">Table:string=\"DT_Items\"", ">Row:string=\"Pistol\"", ">Column:string=\"Name\"", "<ReturnValue:string@String(dataTable.value($in(Table), $in(Row), $in(Column), ''))"});
+  add("Data.Localized", "Data Tables", U, "Get Localized Text", "نص مترجم", "The text of Key in the player's language, from the string table ST_Strings (a Data Table: rows = keys, columns = ar, en ...).", "نص المفتاح بلغة اللاعب من جدول ST_Strings (صفوف = المفاتيح، أعمدة = ar و en ...).", {">Key:string=\"Start\"", "<ReturnValue:string@i18n.t($in(Key))"});
+  add("Data.SetLanguage", "Data Tables", X, "Set Language", "غيّر اللغة", "The language the game's texts use (a column of ST_Strings: ar, en ...); kept for the next time.", "اللغة اللي تستخدمها نصوص اللعبة (عمود في ST_Strings مثل ar و en)؛ تنحفظ للمرة الجاية.", {">exec", ">Language:string=\"ar\"", "<then"}, "i18n.set($in(Language));\n$exec(then)");
+  add("Data.HasRow", "Data Tables", U, "Data Table Has Row", "هل الصف موجود؟", "True when the table has this row.", "صح إذا الجدول فيه هالصف.", {">Table:string=\"DT_Items\"", ">Row:string=\"Pistol\"", "<ReturnValue:bool@(dataTable.row($in(Table), $in(Row)) != null)"});
+
   return L;
 }
 const std::vector<BpNodeDef>& bpLibrary() { static std::vector<BpNodeDef> L = buildLibrary(); return L; }
@@ -445,7 +469,7 @@ const BpNodeDef* bpDef(const std::string& type) {
 std::string bpCategoryAr(const std::string& c) {
   static const std::map<std::string, std::string> m = {{"Events", "الأحداث"}, {"Flow Control", "التحكم بالتنفيذ"}, {"Utilities", "أدوات"}, {"Actor", "الممثل"}, {"World", "العالم"},
     {"Player", "اللاعب والكاميرا"}, {"Input", "الإدخال"}, {"Audio", "الصوت"}, {"Animation", "الحركات (الأنيميشن)"}, {"Functions", "الدوال"}, {"AI", "الذكاء الاصطناعي (المشي)"}, {"Save Game", "حفظ اللعبة"}, {"Math", "رياضيات ومنطق"}, {"Vector", "المتجهات"}, {"String", "النصوص"},
-    {"Array", "القوائم"}, {"Variables", "المتغيرات"}, {"VFX", "المؤثرات البصرية (الجزيئات)"}, {"Decals", "الآثار على الأسطح"}, {"Material", "المواد"}};
+    {"Array", "القوائم"}, {"Variables", "المتغيرات"}, {"VFX", "المؤثرات البصرية (الجزيئات)"}, {"Decals", "الآثار على الأسطح"}, {"Material", "المواد"}, {"Cinematics", "المشاهد السينمائية"}, {"Data Tables", "جداول البيانات"}};
   auto it = m.find(c); return it == m.end() ? c : it->second;
 }
 std::string bpPinEn(const std::string& id) {
@@ -802,6 +826,8 @@ std::string bpCompile(const Blueprint& bp, const std::string& name, std::vector<
     g.reached.insert(entry->id); fn("function __fn_" + bpSanitize(f.name) + "(" + params + ")", pre, g.execOut(*entry, "then", 1) + "\nreturn [" + defaults + "];");
   }
   std::string uiBinds;
+  for (auto* n : ev["Event.SequenceEvent"]) uiBinds += "sequence.on(" + json(g.field(*n, "Name")).dump() + ", (__seq) => {\n" + setOut(n, "Sequence", "String(__seq)") + body(n) + "\n});\n";
+  for (auto* n : ev["Event.AIEvent"]) uiBinds += "ai.on(" + json(g.field(*n, "Name")).dump() + ", (__who) => {\n" + setOut(n, "Actor", "__who") + body(n) + "\n});\n";
   for (auto* n : ev["Event.WidgetClicked"]) uiBinds += "__bp.uiOn(" + json(g.field(*n, "Widget")).dump() + ", 'click', () => {\n" + body(n) + "\n});\n";
   // exec entries reached from several places (or loops), as functions
   while (true) {

@@ -173,6 +173,26 @@ VFX (vfx) - particle systems like Unreal's Niagara: made in the VFX Editor (Wind
   vfx.systems (names in the project)   vfx.count (all particles now)
 )"
 R"(
+SEQUENCER (sequence) - Level Sequences made in Window > Sequencer (cinematics: tracks of keys on a timeline)
+  sequence.play('LS_Intro', { rate: 1, from: 0, loop: false, lockPlayer: true })   sequence.stop(name?)   sequence.pause(name?)   sequence.resume(name?)
+  sequence.isPlaying(name?)   sequence.time(name)   sequence.setTime(name, t)   sequence.setRate(name, r)   sequence.length(name)   sequence.list()
+  sequence.on('Explode', (seq, event) => { ... })   an Event key was reached        sequence.onEnd('LS_Intro', () => { ... })   it ended (or was skipped)
+  Auto Play sequences start with the level; Cinematic holds the player still, shows black bars, Space skips.
+AI (ai) - Behavior Trees made in Window > Behavior Tree Editor (set on an actor in Details > AI & Animation, or from a script)
+  ai.run(actor, 'BT_Enemy')   ai.stop(actor)   ai.pause(actor, true)   ai.set(actor, 'alert', 1)   ai.set(actor, { target: 'Door' })   ai.get(actor, key?)
+  ai.status(actor) → { tree, task, blackboard }      ai.on('Attack', (actor, event) => { ... })   a Send Event task ran
+  conditions: distance (to the player), seesPlayer, hearsPlayer, home, moving, random, time, and the blackboard's keys (sightRange, sightAngle, hearRange)
+STATE MACHINES (stateMachine) - animation states and transitions made in Window > State Machine Editor
+  stateMachine.run(actor, 'SM_Hero')   stateMachine.set(actor, 'attack', 1)   stateMachine.state(actor)   stateMachine.go(actor, 'Jump')   stateMachine.stop(actor)
+  transition conditions: the parameters, speed, moving, stateTime, animEnd
+DATA TABLES (dataTable) - rows of values made in Window > Data Tables (paste CSV from a spreadsheet)
+  dataTable.value('DT_Weapons', 'Pistol', 'Damage', 0)   dataTable.row(table, row)   dataTable.rows(table)   dataTable.columns(table)   dataTable.list()
+LOCALIZATION (i18n) - a Data Table ST_Strings: rows = the keys, columns = the languages (Key, ar, en ...)
+  i18n.t('Start')   i18n.t('Score', 120) ({0} in the text)   i18n.set('ar')   i18n.lang   i18n.languages()   i18n.table = 'ST_Other'
+WATER (water) - Water Body actors (Place Actors > World): a box of water, its top the surface with waves
+  water.at([x, y, z]) → { in, surface, depth, actor } or null   water.isIn(position)   water.surface(position)   water.playerSwimming
+)"
+R"(
 DEBUGGING - breakpoints: click left of a script's line numbers (or F9 on a line), or select a Blueprint node and press F9.
   In Play the game stops there and the editor keeps running: Window > Debugger shows the call stack, the variables (a node's
   pins), watches. Continue F5, Step Over F10, Step Into F11, Step Out Shift+F11, Stop Shift+F5. Pause on errors: stops where a
@@ -599,7 +619,7 @@ const char* edTr(const char* en) {
     {"Undo", "تراجع"}, {"Redo", "إعادة"}, {"Cut", "قص"}, {"Copy", "نسخ"}, {"Paste", "لصق"}, {"Duplicate", "تكرار"}, {"Delete", "حذف"}, {"Rename", "إعادة تسمية"},
     {"Editor Preferences...", "إعدادات المحرر..."}, {"Project Settings...", "إعدادات المشروع..."},
     {"Place Actors", "إضافة ممثلين"}, {"Outliner", "قائمة المشهد"}, {"Details", "التفاصيل"}, {"World Settings", "إعدادات العالم"}, {"Content Browser", "متصفح المحتوى"},
-    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
+    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Sequencer", "المشاهد السينمائية (Sequencer)"}, {"Behavior Tree Editor", "محرر شجرة السلوك (الذكاء)"}, {"State Machine Editor", "محرر آلة الحالات (الحركات)"}, {"Data Tables", "جداول البيانات"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
     {"Profiler", "قياس الأداء"}, {"Debugger", "المصحح"}, {"Load Layout: Default", "ترتيب النوافذ الافتراضي"},
     {"New Blueprint...", "بلوبرنت جديد..."}, {"New Script...", "سكربت جديد..."}, {"New Material...", "مادة جديدة..."}, {"Script API Reference", "مرجع السكربت"},
     {"Statistics", "إحصائيات"}, {"Toggle FPS Counter", "عداد الإطارات"}, {"Stat Overlays", "طبقات الأرقام"},

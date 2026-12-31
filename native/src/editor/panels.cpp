@@ -75,6 +75,7 @@ void Editor::drawMenuBar() {
   if (ImGui::BeginMenu(edTr("Window"))) {
     section("LEVEL EDITOR"); ImGui::MenuItem(edTr("Place Actors"), nullptr, &wPlaceActors); ImGui::MenuItem(edTr("Outliner"), nullptr, &wOutliner); ImGui::MenuItem(edTr("Details"), nullptr, &wDetails); ImGui::MenuItem(edTr("World Settings"), nullptr, &wWorld);
     section("GENERAL"); ImGui::MenuItem(edTr("Content Browser"), "Ctrl+Space", &wContent); ImGui::MenuItem(edTr("Output Log"), nullptr, &wLog); ImGui::MenuItem(edTr("Script Editor"), nullptr, &wScripts); ImGui::MenuItem(edTr("Blueprint Editor"), nullptr, &wBlueprints); ImGui::MenuItem("VFX Editor (Particles)", nullptr, &wVfx);
+    section("CINEMATICS & AI"); ImGui::MenuItem(edTr("Sequencer"), nullptr, &wSeq); ImGui::MenuItem(edTr("Behavior Tree Editor"), nullptr, &wBt); ImGui::MenuItem(edTr("State Machine Editor"), nullptr, &wSm); ImGui::MenuItem(edTr("Data Tables"), nullptr, &wTables);
     section("DEBUG"); ImGui::MenuItem(edTr("Profiler"), nullptr, &wProfiler); ImGui::MenuItem(edTr("Debugger"), nullptr, &wDebugger);
     section("LAYOUT"); if (item("Load Layout: Default")) run("resetLayout");
     ImGui::EndMenu();
@@ -120,7 +121,7 @@ void Editor::drawMenuBar() {
 
 void Editor::addMenuItems(const glm::vec3* at) {
   section("BASIC");
-  const char* basic[][2] = {{"Landscape", "Landscape"}, {"Empty Actor", "Empty"}, {"Player Start", "PlayerStart"}, {"Trigger Box", "TriggerBox"}, {"Camera Actor", "CameraActor"}, {"Text Render", "TextRender"}};
+  const char* basic[][2] = {{"Landscape", "Landscape"}, {"Empty Actor", "Empty"}, {"Player Start", "PlayerStart"}, {"Trigger Box", "TriggerBox"}, {"Camera Actor", "CameraActor"}, {"Text Render", "TextRender"}, {"Water Body", "WaterBody"}};
   for (auto& b : basic) if (ImGui::MenuItem(b[0])) addActor(b[1], "", at);
   section("PHYSICS"); if (ImGui::MenuItem("Vehicle (Car)")) addActor("Vehicle", "", at); if (ImGui::MenuItem("Physics Constraint")) addActor("PhysicsConstraint", "", at); if (ImGui::MenuItem("Physics Box")) addActor("PhysicsBox", "", at);
   if (ImGui::MenuItem("Destructible Wall")) addActor("DestructibleWall", "", at); if (ImGui::MenuItem("Cloth")) addActor("Cloth", "", at); if (ImGui::MenuItem("Foliage")) addActor("Foliage", "", at);
@@ -538,6 +539,21 @@ void Editor::drawDetails() {
         ImGui::PopID(); }
       rowLabel(""); if (ImGui::Button("+ Kind")) { FoliageType T; T.mesh = "Sphere"; T.density = 0.05f; F.types.push_back(T); folType = (int)F.types.size() - 1; F.changed(); ch = true; }
       ImGui::EndTable(); } }
+  if (a->type == "WaterBody" && ImGui::CollapsingHeader("Water", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("wa")) { propCols(); WaterProps& w = a->water;
+    auto done = [&] { if (ImGui::IsItemDeactivatedAfterEdit()) ch = true; };
+    rowLabel("Shallow Colour"); ImGui::ColorEdit3("##wsh", &w.shallow.x); done(); rowLabel("Deep Colour"); ImGui::ColorEdit3("##wdp", &w.deep.x); done();
+    rowLabel("Opacity"); ImGui::SliderFloat("##wop", &w.opacity, 0.2f, 1, "%.2f"); done(); rowLabel("Roughness"); ImGui::SliderFloat("##wro", &w.roughness, 0, 0.5f, "%.2f"); done();
+    rowLabel("Wave Height"); ImGui::DragFloat("##wwh", &w.waveHeight, 0.01f, 0, 6, "%.2f m"); done(); rowLabel("Wave Length"); ImGui::DragFloat("##wwl", &w.waveLength, 0.05f, 0.5f, 200, "%.1f m"); done();
+    rowLabel("Wave Speed"); ImGui::SliderFloat("##wws", &w.waveSpeed, 0, 3, "%.2f"); done(); rowLabel("Wind Direction"); ImGui::SliderFloat("##wwd", &w.direction, -180, 180, "%.0f deg"); done();
+    rowLabel("Choppiness"); ImGui::SliderFloat("##wch", &w.choppy, 0, 1, "%.2f"); done(); rowLabel("Foam"); ImGui::SliderFloat("##wfo", &w.foam, 0, 1, "%.2f"); done();
+    rowLabel("Buoyancy"); ImGui::SliderFloat("##wbu", &w.buoyancy, 0, 3, "%.2f"); done(); rowLabel("Current"); ImGui::DragFloat("##wcu", &w.current, 0.05f, -10, 10, "%.2f m/s"); done();
+    rowLabel("Swimmable"); ch |= ImGui::Checkbox("##wsw", &w.swim);
+    rowLabel("Presets"); if (ImGui::SmallButton("Lake")) { w = WaterProps(); w.waveHeight = 0.12f; w.waveLength = 5; w.choppy = 0.3f; w.foam = 0.2f; ch = true; } ImGui::SameLine();
+    if (ImGui::SmallButton("Ocean")) { w = WaterProps(); w.shallow = {0.08f, 0.42f, 0.55f}; w.deep = {0.01f, 0.07f, 0.16f}; w.waveHeight = 1.1f; w.waveLength = 22; w.choppy = 0.75f; w.foam = 0.7f; ch = true; } ImGui::SameLine();
+    if (ImGui::SmallButton("Pool")) { w = WaterProps(); w.shallow = {0.25f, 0.75f, 0.85f}; w.deep = {0.05f, 0.35f, 0.55f}; w.waveHeight = 0.03f; w.waveLength = 2; w.opacity = 0.55f; w.foam = 0; ch = true; } ImGui::SameLine();
+    if (ImGui::SmallButton("River")) { w = WaterProps(); w.shallow = {0.25f, 0.42f, 0.33f}; w.deep = {0.06f, 0.15f, 0.12f}; w.waveHeight = 0.08f; w.waveLength = 3; w.current = 2.5f; w.opacity = 0.9f; ch = true; }
+    rowLabel(""); ImGui::TextDisabled("Its top is the water's surface. Bodies with Simulate Physics float; the player swims. Scripts: water.at(position).");
+    ImGui::EndTable(); }
   if (a->type == "Cloth" && ImGui::CollapsingHeader("Cloth", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("cl")) { propCols(); ClothProps& c = a->cloth;
     rowLabel("Size"); { float v[2] = {c.width, c.height}; if (ImGui::DragFloat2("##csz", v, 0.01f, 0.1f, 50, "%.2f m")) { c.width = v[0]; c.height = v[1]; } if (ImGui::IsItemDeactivatedAfterEdit()) ch = true; }
     rowLabel("Detail"); ch |= ImGui::SliderInt("##cres", &c.res, 4, 48, "%d points a side");
@@ -572,6 +588,7 @@ void Editor::drawDetails() {
     if (ImGui::BeginDragDropTarget()) { if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("PGE_SCRIPT")) { a->script.assign((const char*)p->Data, p->DataSize); ch = true; } ImGui::EndDragDropTarget(); }
     ImGui::SameLine(); ImGui::BeginDisabled(a->script.empty()); if (ImGui::Button("Edit##s")) openScript(a->script); ImGui::EndDisabled();
     ImGui::EndTable(); }
+  if (ImGui::CollapsingHeader("AI & Animation") ) { ImGui::Indent(6); ch |= directorDetails(*a); ImGui::Unindent(6); }
   if (ImGui::CollapsingHeader("Rendering") && beginProps("rd")) { propCols(); rowLabel("Visible"); ch |= ImGui::Checkbox("##vis", &a->visible); ImGui::EndTable(); }
   if (ImGui::CollapsingHeader("Actor", ImGuiTreeNodeFlags_DefaultOpen) && beginProps("ac")) { propCols();
     rowLabel("Tags"); std::string tags; for (size_t i = 0; i < a->tags.size(); i++) tags += (i ? ", " : "") + a->tags[i];
@@ -728,7 +745,7 @@ void Editor::drawPlaceActors() {
     ImGui::PopID(); };
   if (ImGui::CollapsingHeader("Basic", ImGuiTreeNodeFlags_DefaultOpen)) { entry("Landscape", "Landscape", IC_Cube); entry("Empty Actor", "Empty", IC_Select); entry("Player Start", "PlayerStart", IC_Play); entry("Trigger Box", "TriggerBox", IC_Window); entry("Camera Actor", "CameraActor", IC_Window); entry("Text Render", "TextRender", IC_Script); }
   if (ImGui::CollapsingHeader("Physics", ImGuiTreeNodeFlags_DefaultOpen)) { entry("Vehicle (Car)", "Vehicle", IC_Play); entry("Physics Constraint", "PhysicsConstraint", IC_Gear); entry("Physics Box", "PhysicsBox", IC_Cube); entry("Destructible Wall", "DestructibleWall", IC_Cube); entry("Cloth", "Cloth", IC_Window); }
-  if (ImGui::CollapsingHeader("World", ImGuiTreeNodeFlags_DefaultOpen)) { entry("Foliage", "Foliage", IC_Cube); }
+  if (ImGui::CollapsingHeader("World", ImGuiTreeNodeFlags_DefaultOpen)) { entry("Foliage", "Foliage", IC_Cube); entry("Water Body (lake, sea)", "WaterBody", IC_Window); }
   if (ImGui::CollapsingHeader("Visual Effects", ImGuiTreeNodeFlags_DefaultOpen)) { for (auto& [id, s] : P.vfx) entry(id.c_str(), "ParticleSystem|" + id, IC_Gear);
     for (auto& pr : vfxPresets()) if (!P.vfx.count("NS_" + pr)) { std::string l = pr + " (" + vfxPresetAr(pr) + ")"; entry(l.c_str(), "ParticleSystem|" + pr, IC_Gear); } }
   if (ImGui::CollapsingHeader("Lights", ImGuiTreeNodeFlags_DefaultOpen)) for (const char* t : {"DirectionalLight", "PointLight", "SpotLight", "RectLight", "ReflectionCapture"}) entry(actorTypeLabel(t), t, IC_Gear);
@@ -744,14 +761,17 @@ void Editor::drawContent() {
   if (ImGui::Button("Save All")) save(); ImGui::SameLine();
   ImGui::SetNextItemWidth(220); ImGui::InputTextWithHint("##cbf", "Search Content", &cbFilter);
   ImGui::SameLine(); ImGui::TextDisabled("Content > %s", cbFolder.c_str());
-  if (ImGui::BeginPopup("cbAdd")) { if (ImGui::MenuItem("Level")) run("newLevel"); if (ImGui::MenuItem("Material")) run("newMaterial"); if (ImGui::MenuItem("Blueprint")) run("newBlueprint"); if (ImGui::MenuItem("Script")) run("newScript");
+  if (ImGui::BeginPopup("cbAdd")) { if (ImGui::MenuItem("Level Sequence")) { seqOpen = newDirectorAsset("sequence", ""); wSeq = true; cbFolder = "Cinematics"; }
+    if (ImGui::MenuItem("Behavior Tree")) { btOpen = newDirectorAsset("behavior", ""); wBt = true; cbFolder = "AI"; } if (ImGui::MenuItem("State Machine")) { smOpen = newDirectorAsset("animGraph", ""); wSm = true; cbFolder = "AI"; }
+    if (ImGui::MenuItem("Data Table")) { tableOpen = newDirectorAsset("table", ""); wTables = true; cbFolder = "Data"; } ImGui::Separator();
+    if (ImGui::MenuItem("Level")) run("newLevel"); if (ImGui::MenuItem("Material")) run("newMaterial"); if (ImGui::MenuItem("Blueprint")) run("newBlueprint"); if (ImGui::MenuItem("Script")) run("newScript");
     if (ImGui::BeginMenu("Particle System (VFX)")) { if (ImGui::MenuItem("Empty")) { vfxOpen = newVfx(""); wVfx = true; cbFolder = "VFX"; } ImGui::Separator();
       for (auto& pr : vfxPresets()) { std::string l = pr + "   " + vfxPresetAr(pr); if (ImGui::MenuItem(l.c_str())) { vfxOpen = newVfx(pr); wVfx = true; cbFolder = "VFX"; } } ImGui::EndMenu(); }
     ImGui::EndPopup(); }
   ImGui::Separator();
   ImGui::BeginChild("folders", {170, 0}, ImGuiChildFlags_ResizeX);
   if (ImGui::TreeNodeEx("Content", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth)) {
-    for (const char* f : {"Levels", "Materials", "Scripts", "VFX", "Models", "Textures", "Shapes"}) { if (ImGui::TreeNodeEx(f, ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_SpanAvailWidth | (cbFolder == f ? ImGuiTreeNodeFlags_Selected : 0))) ImGui::TreePop(); if (ImGui::IsItemClicked()) cbFolder = f; }
+    for (const char* f : {"Levels", "Materials", "Scripts", "VFX", "Cinematics", "AI", "Data", "Models", "Textures", "Shapes"}) { if (ImGui::TreeNodeEx(f, ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_SpanAvailWidth | (cbFolder == f ? ImGuiTreeNodeFlags_Selected : 0))) ImGui::TreePop(); if (ImGui::IsItemClicked()) cbFolder = f; }
     ImGui::TreePop(); }
   ImGui::EndChild(); ImGui::SameLine();
   ImGui::BeginChild("assets", {0, 0});
@@ -786,6 +806,15 @@ void Editor::drawContent() {
   if (cbFolder == "Scripts") for (auto& [id, s] : P.scripts) { std::string sid = id;
     tileItem(id, s.name, s.blueprint() ? "Blueprint" : "Script", s.blueprint() ? IM_COL32(60, 120, 255, 255) : IM_COL32(60, 130, 230, 255), "PGE_SCRIPT", [&, sid] { openScript(sid); }, [&, sid] { if (ImGui::MenuItem("Delete")) delScript = sid; }); }
   std::string delVfx, dupVfx;
+  // the director's assets: sequences, behavior trees and state machines, data tables
+  { std::string delKind, delId;
+    auto dirTiles = [&](std::map<std::string, nlohmann::json>& m, const char* kind, ImU32 col, bool& win, std::string& open, const char* key) {
+      for (auto& [id, _] : m) { std::string aid = id; tileItem(std::string(key) + "|" + id, id, kind, col, nullptr, [&, aid] { open = aid; win = true; ImGui::SetWindowFocus(kind); },
+        [&, aid] { if (ImGui::MenuItem("Open")) { open = aid; win = true; } if (ImGui::MenuItem("Delete")) { delKind = key; delId = aid; } }); } };
+    if (cbFolder == "Cinematics") dirTiles(P.sequences, "Sequencer", IM_COL32(220, 70, 90, 255), wSeq, seqOpen, "seq");
+    if (cbFolder == "AI") { dirTiles(P.behaviors, "Behavior Tree", IM_COL32(120, 70, 200, 255), wBt, btOpen, "bt"); dirTiles(P.animGraphs, "State Machine", IM_COL32(230, 120, 40, 255), wSm, smOpen, "sm"); }
+    if (cbFolder == "Data") dirTiles(P.tables, "Data Tables", IM_COL32(60, 170, 150, 255), wTables, tableOpen, "dt");
+    if (!delId.empty()) { (delKind == "seq" ? P.sequences : delKind == "bt" ? P.behaviors : delKind == "sm" ? P.animGraphs : P.tables).erase(delId); touch(); } }
   if (cbFolder == "VFX") for (auto& [id, sys] : P.vfx) { std::string vid = id;
     tileItem("ParticleSystem|" + id, id, "Particle System", IM_COL32(255, 140, 40, 255), "PGE_ADD", [&, vid] { vfxOpen = vid; wVfx = true; ImGui::SetWindowFocus("VFX Editor"); },
       [&, vid] { if (ImGui::MenuItem("Place in Level")) addActor("ParticleSystem", vid); if (ImGui::MenuItem("Duplicate")) dupVfx = vid; if (ImGui::MenuItem("Delete")) delVfx = vid; }); }

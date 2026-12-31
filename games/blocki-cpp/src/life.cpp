@@ -823,6 +823,12 @@ bool Life::scoped() const { const WeaponDef* wd = weapon(); if (!wd || ads_ <= .
 // the player's body (seen in third person): knees and elbows bend, the head follows the look, the weapon in both hands
 void Life::drawPlayer(CpuPart& cp) { if (!hasAlt && g_voxOn && !g_vox.empty()) { drawVoxFigure(cp, io_.pos, io_.yaw, io_.pitch, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? 1.f : 0.f); return; }
   CharLook L = hasAlt ? alt : g_look; if (!hasAlt) L.outfit = outfitWorn(); if (inf > 60) L.eyes = 0xd01818; drawFigure(cp, io_.pos, io_.yaw, io_.pitch, L, walkPh_, io_.sneak, weapon() != nullptr, hurtFlash > .3f ? .6f : 0.f); }
+void Life::figureForBag(CpuPart& cp, float yaw, float pitch) {
+  const glm::dvec3 at = g_anchor;   // relA(at) = 0: the figure at the origin
+  if (!hasAlt && g_voxOn && !g_vox.empty()) { drawVoxFigure(cp, at, yaw, pitch, 0, false, false, 0); return; }
+  CharLook L = hasAlt ? alt : g_look; if (!hasAlt) L.outfit = outfitWorn(); const bool keep = figGunReal_; figGunReal_ = true;   // no gun box in the bag
+  drawFigure(cp, at, yaw, pitch, L, 0, false, false, 0); figGunReal_ = keep;
+}
 // a player's figure (you in third person, the others when playing together): legs with knees, arms with elbows, the gun, the head following the view
 // the built character: every block goes with its part (the legs swing from the hips, the arms from the shoulders, the head turns with the look)
 void Life::drawVoxFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitchD, float walkPh_, bool sneak, bool armedNow, float hurtK) {

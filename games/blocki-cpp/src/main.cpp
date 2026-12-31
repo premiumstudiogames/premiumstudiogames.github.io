@@ -321,6 +321,12 @@ int main(int argc, char** argv) {
   pge::Rpg rpg; auto gpuNow = [&]() { return g_vulkan ? pge::vkr::gpuMs() : rpg.gpuMs; }; rpg.s = set.rpg; if (!hadSettings && !g_vulkan && R.softwareGL()) rpg.s.mode = 4;
   std::vector<uint8_t> cutout; bool autumnNow = modOn("nat"); unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow);
   InvUI ui; ui.icons = loadIcons(dataDir + "/atlas.png");
+  ui.figure = [](float yaw, float pitch, std::vector<InvUI::FigTri>& out) {   // the bag's picture of you: the game's own figure, its boxes as triangles
+    out.clear(); if (!g_life) return; CpuPart cp; g_life->figureForBag(cp, yaw, pitch);
+    for (size_t k = 0; k + 2 < cp.i.size(); k += 3) { InvUI::FigTri t; const VVert& v0 = cp.v[cp.i[k]];
+      for (int j = 0; j < 3; j++) { const VVert& v = cp.v[cp.i[k + j]]; t.p[j * 3] = v.x; t.p[j * 3 + 1] = v.y; t.p[j * 3 + 2] = v.z; }
+      t.col = (uint32_t)std::min(255, v0.r * 255 / 127) << 16 | (uint32_t)std::min(255, v0.g * 255 / 127) << 8 | (uint32_t)std::min(255, v0.b * 255 / 127);
+      t.nx = v0.nx / 127.f; t.ny = v0.ny / 127.f; t.nz = v0.nz / 127.f; out.push_back(t); } };
   Menu menu; menu.icons = ui.icons; menu.iconFn = [&ui](ImDrawList* dl, int m, ImVec2 a, ImVec2 b) { ui.icon(dl, m, a, b); };
   { std::string lp; for (std::string d : {dataDir + "/../assets/rpg/rpg-logo.jpg", dataDir + "/../../../native/assets/rpg/rpg-logo.jpg", std::string("assets/rpg/rpg-logo.jpg")}) if (std::filesystem::exists(d)) { lp = d; break; }
     if (!lp.empty()) menu.logoRpg = loadIcons(lp, true); }
@@ -916,6 +922,13 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "give")) { int m = 0, n = 1; std::sscanf(arg.c_str(), "%d %d", &m, &n); play->inv.add(play->mode, m, n); continue; }
         if (!std::strcmp(op, "use")) { play->use(aimNow()); continue; }
         if (!std::strcmp(op, "open")) { play->openStation(arg.empty() ? 'i' : arg[0], "0,0,0", 27); continue; }
+        if (!std::strcmp(op, "book")) { play->bookOpen = arg != "off"; continue; }   // tests: the recipe book
+        if (!std::strcmp(op, "led")) { int md = 0, c = set.ledC; std::sscanf(arg.c_str(), "%d %x", &md, &c); set.ledMode = md; set.ledC = c; set.ledOn = md >= 0; continue; }   // tests: the bag's LED
+        if (!std::strcmp(op, "modelrow")) {   // tests: the model blocks in a row 5 m ahead (each a metre, 1.4 m apart)
+          const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw), rx = std::cos(P.yaw), rz = -std::sin(P.yaw); std::vector<int> ms; { std::istringstream is(arg); int m; while (is >> m) ms.push_back(m); }
+          for (size_t i = 0; i < ms.size(); i++) { const double off = (i - (ms.size() - 1) / 2.0) * 1.6; const int bx = (int)std::floor((P.x + fx * 5 + rx * off) / C / 5) * 5, bz = (int)std::floor((P.z + fz * 5 + rz * off) / C / 5) * 5;
+            const int by = gameW->topSolid(bx + 2, bz + 2); const int sy = (ms[i] >= 51 && ms[i] <= 54) ? 10 : 5; const bool ok = gameW->place(bx, by, bz, 5, ms[i], sy, 2); logf("modelrow %d at %d %d %d: %d", ms[i], bx, by, bz, ok); }
+          continue; }
         if (!std::strcmp(op, "close")) { play->closeStation(); continue; }
         if (!std::strcmp(op, "throw")) { play->throwHeld(arg == "all"); continue; }
         if (!std::strcmp(op, "map")) { if (g_map) { if (arg == "off") g_map->open = false; else if (arg.rfind("zoom ", 0) == 0) g_map->zoomTo(P.x, P.z, std::atof(arg.c_str() + 5)); else if (arg.rfind("ll ", 0) == 0) { double la = 0, lo = 0, pp = 1e-5, X, Z; std::sscanf(arg.c_str() + 3, "%lf %lf %lf", &la, &lo, &pp); eqe::fwd(lo, la, X, Z); g_map->zoomTo(X, Z, pp); } else if (arg == "wp") g_map->addWaypoint(P.x + 40, P.z - 30, P.y); else if (arg == "3d") g_map->set3D(true); else if (arg == "sel") g_map->selectAt(P.x + 3, P.z + 2); else if (arg == "2d") g_map->set3D(false); else g_map->openMap(mapMe()); } continue; }   // tests: the world map
@@ -1127,7 +1140,9 @@ int main(int argc, char** argv) {
         if (!play->station && locked) dl->AddText(bodyFont(), 15 * K, {cx - 230 * K, y0 - 24 * K}, IM_COL32(255, 255, 255, 220), sb);
         const float pr = play->mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16 * K, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3 * K); }
         if (play->toastT > 0) { const std::string v = pge::visualText(play->toast); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 12 * K, y0 - 66 * K}, {cx + ts.x / 2 + 12 * K, y0 - 34 * K}, IM_COL32(0, 0, 0, 160), 6 * K); dl->AddText(bf, 16 * K, {cx - ts.x / 2, y0 - 62 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
-        if (play->station) { ui.screen(*play, dl, io.DisplaySize); if (ui.closeAsked) { ui.closeAsked = false; play->closeStation(); openUI(false); } }
+        if (play->station) { ui.ledC = set.ledC; ui.ledMode = set.ledMode; ui.ledB = set.ledB; ui.ledOn = set.ledOn; ui.screen(*play, dl, io.DisplaySize);
+          if (ui.ledDirty && !ImGui::IsMouseDown(0)) { ui.ledDirty = false; saveSettings(settingsFile, set); }   // the bag's LED lights: kept in the settings
+          set.ledC = ui.ledC; set.ledMode = ui.ledMode; set.ledB = ui.ledB; set.ledOn = ui.ledOn; if (ui.closeAsked) { ui.closeAsked = false; play->closeStation(); openUI(false); } }
         if (g_map && !g_map->open && !play->station && gameW && !(g_hideHud || home.on || (g_life && (g_life->stFrozen() || g_life->cityOn)))) {
           if (set.mapBeams) for (auto& w : g_map->wps) if (w.on) {   // waypoints' beams in the world, with their name and how far
             const glm::mat4 vp = Cm.proj * Cm.view; auto proj = [&](double y, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(w.x - g_anchor.x), (float)(y - g_anchor.y), (float)(w.z - g_anchor.z), 1); if (q.w < .05f) return false; o = {(q.x / q.w * .5f + .5f) * io.DisplaySize.x, (1 - (q.y / q.w * .5f + .5f)) * io.DisplaySize.y}; return true; };

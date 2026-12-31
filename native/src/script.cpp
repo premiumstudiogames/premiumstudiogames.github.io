@@ -443,6 +443,55 @@ const vfx = {
 };
 globalThis.vfx = vfx; globalThis.VfxHandle = VfxHandle;
 // files.read('name.json'): a text file shipped with the game (next to the game file), or null
+// the director: Level Sequences (cinematics), Behavior Trees (AI), State Machines (animation), Data Tables
+const __dirH = {};
+globalThis.__dirFire = (kind, name, extra) => { for (const key of [kind + ':' + name, kind + ':*']) { const l = __dirH[key]; if (l) for (const f of l.slice()) {
+  try { if (kind === 'ai') f(__api(extra), name); else if (kind === 'seq') f(extra, name); else f(name); } catch (e) { __n.log('error: ' + kind + ' "' + name + '": ' + (e && e.message || e)); } } } return ''; };
+const __dirOn = (k, n, f) => { (__dirH[k + ':' + n] = __dirH[k + ':' + n] || []).push(f); return () => { const l = __dirH[k + ':' + n]; const i = l ? l.indexOf(f) : -1; if (i >= 0) l.splice(i, 1); }; };
+const __aid = a => a == null ? '' : typeof a === 'object' ? String(a.id) : String(a);
+// localization: a Data Table whose rows are the keys and whose columns are the languages (ar, en ...): i18n.t('Start') → the text in the chosen language
+const i18n = {
+  table: 'ST_Strings', get lang() { const l = storage.get('__lang'); return l || i18n.fallback; }, fallback: 'en',
+  set(lang) { storage.set('__lang', String(lang)); }, languages() { return dataTable.columns(i18n.table).slice(1); },
+  t(key, ...args) { const r = dataTable.row(i18n.table, String(key)); let v = r ? (r[i18n.lang] != null && r[i18n.lang] !== '' ? r[i18n.lang] : r[i18n.fallback]) : null;
+    if (v == null || v === '') v = String(key); v = String(v); args.forEach((a, k) => { v = v.split('{' + k + '}').join(String(a)); }); return v; },
+};
+const water = {
+  at(p) { const v = __v3(p); const r = __n.gp('waterAt', JSON.stringify(Array.isArray(v) ? v.map(Number) : [0, 0, 0]), ''); if (!r) return null; const o = JSON.parse(r); o.actor = __api(o.actor); return o; },   // { in, surface, depth, actor } or null
+  isIn(p) { const o = water.at(p); return !!(o && o.in); },
+  surface(p) { const o = water.at(p); return o ? o.surface : null; },
+  get playerSwimming() { return __n.gp('swimming', '', '') === '1'; },
+};
+const sequence = {
+  play(name, o) { return __n.gp('dir.seqPlay', String(name), JSON.stringify(o || {})) === '1'; },
+  stop(name) { __n.gp('dir.seqStop', name == null ? '' : String(name), ''); }, pause(name) { __n.gp('dir.seqPause', name == null ? '' : String(name), ''); }, resume(name) { __n.gp('dir.seqResume', name == null ? '' : String(name), ''); },
+  isPlaying(name) { return __n.gp('dir.seqPlaying', name == null ? '' : String(name), '') === '1'; },
+  time(name) { return +__n.gp('dir.seqTime', String(name), ''); }, setTime(name, t) { __n.gp('dir.seqSetTime', String(name), String(+t)); }, setRate(name, r) { __n.gp('dir.seqRate', String(name), String(+r)); },
+  length(name) { return +__n.gp('dir.seqLength', String(name), ''); }, list() { return JSON.parse(__n.gp('dir.seqList', '', '') || '[]'); },
+  on(event, fn) { return __dirOn('seq', String(event), fn); }, onEnd(name, fn) { return __dirOn('end', String(name), fn); },
+};
+const ai = {
+  run(actor, tree) { return __n.gp('dir.aiRun', __aid(actor), JSON.stringify(String(tree))) === '1'; }, stop(actor) { __n.gp('dir.aiStop', __aid(actor), ''); },
+  pause(actor, on = true) { __n.gp('dir.aiPause', __aid(actor), on ? 'true' : 'false'); },
+  set(actor, key, value) { const o = typeof key === 'object' ? key : { [key]: value }; for (const k in o) if (o[k] && typeof o[k] === 'object' && 'id' in o[k]) o[k] = String(o[k].name || o[k].id); return __n.gp('dir.aiSet', __aid(actor), JSON.stringify(o)) === '1'; },
+  get(actor, key) { const b = JSON.parse(__n.gp('dir.aiGet', __aid(actor), '') || 'null'); return b == null ? null : key == null ? b : (key in b ? b[key] : null); },
+  status(actor) { return JSON.parse(__n.gp('dir.aiStatus', __aid(actor), '') || 'null'); },
+  on(event, fn) { return __dirOn('ai', String(event), fn); },
+};
+const stateMachine = {
+  run(actor, graph) { return __n.gp('dir.smRun', __aid(actor), JSON.stringify(String(graph))) === '1'; }, stop(actor) { __n.gp('dir.smStop', __aid(actor), ''); },
+  set(actor, param, value) { const o = typeof param === 'object' ? param : { [param]: value }; return __n.gp('dir.smSet', __aid(actor), JSON.stringify(o)) === '1'; },
+  state(actor) { return __n.gp('dir.smState', __aid(actor), ''); }, go(actor, state) { return __n.gp('dir.smGo', __aid(actor), JSON.stringify(String(state))) === '1'; },
+};
+const __tables = {};
+const dataTable = {
+  get(table) { const k = String(table); if (!(k in __tables)) __tables[k] = JSON.parse(__n.gp('dir.table', k, '') || 'null'); return __tables[k]; },
+  row(table, row) { const t = dataTable.get(table); return t && t.rows && row in t.rows ? t.rows[row] : null; },
+  value(table, row, column, d = null) { const r = dataTable.row(table, row); return r && column in r ? r[column] : d; },
+  rows(table) { const t = dataTable.get(table); return t && t.rows ? Object.keys(t.rows) : []; },
+  columns(table) { const t = dataTable.get(table); return t && t.columns ? t.columns.slice() : []; },
+  list() { return JSON.parse(__n.gp('dir.tables', '', '') || '[]'); },
+};
 const files = { read(name) { const t = __n.fileRead(String(name)); return t == null ? null : t; }, readJSON(name, d = null) { const t = files.read(name); if (t == null) return d; try { return JSON.parse(t); } catch (e) { return d; } } };
 globalThis.files = files;
 globalThis.models = models; globalThis.particles = particles; globalThis.Model = Model;

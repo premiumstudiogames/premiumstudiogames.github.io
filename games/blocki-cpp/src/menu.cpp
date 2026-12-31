@@ -43,7 +43,8 @@ bool loadSettings(const std::string& file, Settings& s) {
     else if (k == "shadows") in >> s.shadows; else if (k == "clouds") in >> s.clouds; else if (k == "sens") in >> s.sens; else if (k == "volMaster") in >> s.volMaster; else if (k == "volSfx") in >> s.volSfx; else if (k == "volMusic") in >> s.volMusic; else if (k == "ash") in >> s.ash; else if (k == "diff") in >> s.diff; else if (k == "lang") in >> s.lang; else if (k == "dev") in >> s.dev; else if (k == "invertY") in >> s.invertY; else if (k == "cinematic") in >> s.cinematic; else if (k == "backend") in >> s.backend; else if (k == "mapAll") in >> s.mapAll; else if (k == "mapMini") in >> s.mapMini; else if (k == "mapGlobe") in >> s.mapGlobe; else if (k == "mapRound") in >> s.mapRound; else if (k == "mapBeams") in >> s.mapBeams; else if (k == "mapSize") in >> s.mapSize; else if (k == "mapZoom") in >> s.mapZoom;
     else if (k == "rpg.on") in >> r.enabled; else if (k == "rpg.mode") in >> r.mode; else if (k == "rpg.sharp") in >> r.sharpness; else if (k == "rpg.neural") in >> r.neural;
     else if (k == "rpg.neuralK") in >> r.neuralStrength; else if (k == "rpg.dyn") in >> r.dynamicRes; else if (k == "rpg.fps") in >> r.targetFps; else if (k == "rpg.fg") in >> r.frameGen;
-    else if (k == "rpg.stats") in >> r.showStats; else { std::string skip; std::getline(in, skip); } }
+    else if (k == "rpg.stats") in >> r.showStats; else if (k == "ledC") in >> s.ledC; else if (k == "ledMode") in >> s.ledMode; else if (k == "ledB") in >> s.ledB; else if (k == "ledOn") in >> s.ledOn; else { std::string skip; std::getline(in, skip); } }
+  s.ledMode = std::clamp(s.ledMode, 0, 4); s.ledB = std::clamp(s.ledB, 10, 100); s.ledC &= 0xffffff;
   s.viewR = std::clamp(s.viewR, 2, 100); s.preset = std::clamp(s.preset, 0, 2); s.fov = std::clamp(s.fov, 60, 110); s.sens = std::clamp(s.sens, 0.2f, 3.f); s.volMaster = std::clamp(s.volMaster, 0.f, 1.f); s.volSfx = std::clamp(s.volSfx, 0.f, 1.f); s.volMusic = std::clamp(s.volMusic, 0.f, 1.f);
   s.rpg.mode = std::clamp(s.rpg.mode, 0, 5); s.rpg.sharpness = std::clamp(s.rpg.sharpness, 0.f, 1.f); s.rpg.neuralStrength = std::clamp(s.rpg.neuralStrength, 0.f, 1.f); s.rpg.targetFps = std::clamp(s.rpg.targetFps, 30, 240);
   return true;
@@ -52,7 +53,7 @@ void saveSettings(const std::string& file, const Settings& s) {
   std::ofstream o(file); const auto& r = s.rpg;
   o << "mapAll " << s.mapAll << "\nmapMini " << s.mapMini << "\nmapGlobe " << s.mapGlobe << "\nmapRound " << s.mapRound << "\nmapBeams " << s.mapBeams << "\nmapSize " << s.mapSize << "\nmapZoom " << s.mapZoom << "\nviewR " << s.viewR << "\npreset " << s.preset << "\nfov " << s.fov << "\nfullscreen " << s.fullscreen << "\nshadows " << s.shadows << "\nclouds " << s.clouds << "\nsens " << s.sens << "\nvolMaster " << s.volMaster << "\nvolSfx " << s.volSfx << "\nvolMusic " << s.volMusic << "\nash " << s.ash << "\ndiff " << s.diff << "\nlang " << s.lang << "\ndev " << s.dev << "\ninvertY " << s.invertY << "\ncinematic " << s.cinematic << "\nbackend " << s.backend
     << "\nrpg.on " << r.enabled << "\nrpg.mode " << r.mode << "\nrpg.sharp " << r.sharpness << "\nrpg.neural " << r.neural << "\nrpg.neuralK " << r.neuralStrength << "\nrpg.dyn " << r.dynamicRes
-    << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\n";
+    << "\nrpg.fps " << r.targetFps << "\nrpg.fg " << r.frameGen << "\nrpg.stats " << r.showStats << "\nledC " << s.ledC << "\nledMode " << s.ledMode << "\nledB " << s.ledB << "\nledOn " << s.ledOn << "\n";
 }
 bool readWorldInfo(const std::string& file, WorldInfo& w) {
   std::ifstream in(file, std::ios::binary); if (!in) return false; std::string line; std::getline(in, line); if (line.rfind("BLOCKI-CPP", 0) != 0) return false;

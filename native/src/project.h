@@ -52,6 +52,10 @@ struct VehicleProps {
 struct DestructibleProps { bool enabled = false; int pieces = 10; float health = 50, debrisLife = 10; bool isDefault() const { return !enabled; } };
 // cloth (a flag, a curtain, a cape): a sheet of points held at its top (or corners, left edge) that falls, sways in the wind and
 // rests on what it touches; it moves with its actor (attach it to a character's bone: a cape)
+// Water Body (Unreal's Water Body Lake / Ocean): a box of water, its top the surface - waves (Gerstner), colour from shallow to deep, foam on the
+// crests; bodies float in it (buoyancy), the player swims, the camera under it sees through the water (water.cpp)
+struct WaterProps { glm::vec3 shallow{0.10f, 0.48f, 0.52f}, deep{0.02f, 0.10f, 0.17f}; float waveHeight = 0.25f, waveLength = 9, waveSpeed = 1, direction = 30, choppy = 0.6f;
+  float opacity = 0.82f, roughness = 0.04f, foam = 0.5f, buoyancy = 1, current = 0; bool swim = true; };
 struct ClothProps { float width = 2, height = 2; int res = 16; std::string pin = "top"; float stiffness = 1, wind = 0.5f, mass = 1; std::string material; glm::vec3 windDir{1, 0, 0.3f}; };
 // Physics Constraint (Unreal's): holds two actors together (or one to the world): a door's hinge, a chain, a drawer, a rope
 struct JointProps {
@@ -66,9 +70,10 @@ struct Actor {
   glm::vec3 p{0}, r{0}, s{1};                   // location (m), rotation (degrees, applied Y then X then Z), scale
   bool visible = true;
   std::vector<std::string> tags;
+  std::string behavior, animGraph;   // AI: the Behavior Tree it runs from the start (like an AI Controller); its animation State Machine (Animation Blueprint)
   std::string mesh = "Cube", material = "M_Default", script;   // mesh: a shape (Cube, Sphere, ...) or a model file of the project (Models/Robot.glb); material "" = the model's own
   std::string anim; bool animLoop = true; float animSpeed = 1;   // a model's animation that plays from the start
-  PhysicsProps physics; LightProps light; TextProps text; ProbeProps probe; ParticleProps particles; VehicleProps vehicle; JointProps joint; DestructibleProps destructible; ClothProps cloth;
+  PhysicsProps physics; LightProps light; TextProps text; ProbeProps probe; ParticleProps particles; VehicleProps vehicle; JointProps joint; DestructibleProps destructible; ClothProps cloth; WaterProps water;
   LandscapeRef land;   // a Landscape actor's heights and paint
   FoliageRef fol;      // a Foliage actor's painted copies
   bool isLight() const { return type == "PointLight" || type == "SpotLight" || type == "RectLight" || type == "DirectionalLight"; }
@@ -155,6 +160,8 @@ struct Project {
   std::map<std::string, Material> materials;
   std::map<std::string, Script> scripts;
   std::map<std::string, VfxSystem> vfx;   // particle systems (VFX/NS_Fire ...), made in the VFX Editor
+  // kept as JSON, read by director.h: Level Sequences (Sequencer: cinematics), Behavior Trees (AI), animation State Machines, Data Tables
+  std::map<std::string, nlohmann::json> sequences, behaviors, animGraphs, tables;
   std::string path;   // where it's saved on disk
   double created = 0, updated = 0;
 

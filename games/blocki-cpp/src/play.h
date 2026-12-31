@@ -98,6 +98,11 @@ class Play {
   void gather();                      // double click: collect matching items into the held stack
   void spread(const std::vector<int>& cells, bool right);   // a held stack swept over grid squares
   void returnAll();
+  // the recipe book (the original's mccBookList / mccFill): every recipe that fits these squares, the ones you can make first; a click puts it in the squares
+  struct BookItem { bool shaped = true; int ri = 0, o = 0, n = 0; bool can = true; };
+  std::vector<BookItem> bookList() const;
+  void bookFill(const BookItem& b);
+  bool bookOpen = false, bookOnlyCan = false;
   void give(int m, int n);            // into the bag, what doesn't fit falls at your feet
   int takeSurv(int m, int n);
   bool openStation(char k, const std::string& chest = std::string(), int chestN = 27);

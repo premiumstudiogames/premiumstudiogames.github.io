@@ -1,4 +1,5 @@
 #include "game.h"
+#include "water.h"
 #include "profiler.h"
 #include "gfx.h"
 #include "canvas2d.h"
@@ -148,6 +149,12 @@ void addActorVisual(Frame& f, const Project& P, const Actor& a, const glm::mat4&
       const Material& m = it->second; d.layerCol[k] = m.color; d.layerRough[k] = m.roughness; d.layerTile[k] = std::max(0.05f, a.land->tiling[k]);
       if (!m.baseMap.empty()) { const Texture* t = texture(m.baseMap, true); d.layerTex[k] = t ? t->id : 0; } }
     f.draws.push_back(d);
+  } else if (a.type == "WaterBody") {   // its surface (waves) on its top; the box shows in the editor
+    glm::mat4 R = glm::mat4(glm::mat3(rotOnly)); for (int i = 0; i < 3; i++) R[i] = glm::vec4(glm::normalize(glm::vec3(R[i])), 0);
+    glm::mat4 M = glm::translate(glm::mat4(1), glm::vec3(W * glm::vec4(0, 0.5f, 0, 1))) * R;
+    DrawItem d; d.mesh = &waterGpu(a, waterClock()); d.model = M; d.color = glm::vec3(1); d.vcolor = true; d.blend = true; d.opacity = 1; d.rough = glm::clamp(a.water.roughness, 0.f, 1.f);
+    d.metal = 0; d.castShadow = false; d.id = id; f.draws.push_back(d);
+    if (editor && r) line(r->wireBox(), W, glm::vec3(0.3f, 0.7f, 1.f), false);
   } else if (a.type == "ParticleSystem") {   // its particles are drawn by the world's VfxWorld; the editor shows where it is (and can click it)
     if (editor) { { DrawItem d; d.mesh = &primitive("Sphere"); d.model = glm::scale(at, glm::vec3(0.22f)); d.color = glm::vec3(1, 0.55f, 0.15f); d.emissive = glm::vec3(0.6f, 0.25f, 0.05f);
         d.unlit = true; d.castShadow = false; d.id = id; d.opacity = 0.55f; d.blend = true; f.draws.push_back(d); }
@@ -184,6 +191,7 @@ void Game::clear() {
   vox_.reset();   // before the physics world: chunk bodies live there
   if (phys_) phys_->shutdown();
   vfx_.reset(); actorVfx_.clear(); actorVfxOn_.clear(); actorVfxShown_.clear(); vfxAtt_.clear();
+  waters_.clear(); seqRuns_.clear(); btRuns_.clear(); agRuns_.clear(); seqCam_.clear(); seqSub_.clear(); seqFade_ = 0; seqLetterbox_ = seqLock_ = false;
   phys_.reset(); objs_.clear(); byId_.clear(); hud_.clear(); msg_.clear(); player_ = NO_BODY; started_ = false;
 }
 Game::Obj* Game::get(const std::string& id) const { auto it = byId_.find(id); return it != byId_.end() && it->second->alive ? it->second : nullptr; }
@@ -231,6 +239,7 @@ bool Game::start() {
   for (auto& op : objs_) { Obj& o = *op; if (o.a.type != "StaticMesh" || !isModelFile(o.a.mesh) || o.a.anim.empty()) continue;   // animations that play from the start
     ModelRef m = model(o.a.mesh); int ai = m ? m->anim(o.a.anim) : -1;
     if (ai >= 0) o.anim.play(ai, o.a.animLoop, o.a.animSpeed, 0); else logMsg("warning: " + o.a.name + ": the model has no animation \"" + o.a.anim + "\"", LogKind::Warn); }
+  directorStart();   // sequences that play by themselves, the actors' Behavior Trees and State Machines
   started_ = true;
   for (int b = 0; b < scripts_->count(); b++) scripts_->call(b, EV_Start);
   return true;
@@ -331,7 +340,7 @@ void Game::rumble(float lo, float hi, float sec) { if (pad_) SDL_GameControllerR
 
 void Game::update(float dt) {
   if (!started_) return;
-  dt = std::min(dt, 0.05f); PGE_PROF("Game");
+  dt = std::min(dt, 0.05f); PGE_PROF("Game"); waterClock() = time_;
   { PGE_PROF("Network"); netPump(); netFrame(dt); }   // online: others' actors and characters, ours sent
   // the game's menus: animations, then what the player did in them goes to the scripts' handlers
   if (ui_) { ui_->update(dt); auto ev = ui_->takeEvents();
@@ -344,6 +353,7 @@ void Game::update(float dt) {
   // look
   if (ui_ && ui_->modal()) lookDx_ = lookDy_ = 0;
   const float sens = 0.0022f * mouseSens_; mouseState_.x = lookDx_; mouseState_.y = lookDy_;
+  if (seqLock_ && !seqCam_.empty()) lookDx_ = lookDy_ = 0;   // a cinematic holds the view
   yaw_ -= lookDx_ * sens; pitch_ = glm::clamp(pitch_ - lookDy_ * sens, -1.45f, 1.45f); lookDx_ = lookDy_ = 0;
   glm::vec3 fwd(-std::sin(yaw_), 0, -std::cos(yaw_)), right(-fwd.z, 0, fwd.x), mv(0);
   auto k = [&](const char* c) { return keys_.count(c) > 0; };
@@ -365,7 +375,7 @@ void Game::update(float dt) {
   sneaking_ = !tune_.fly && (held(tune_.sneakKey) || padSneak); running_ = glm::dot(mv, mv) > 0 && !sneaking_ && (held(tune_.runKey) || tapRun_ || padRun_);
   float speed = tune_.fly ? tune_.flySpeed * (running_ ? tune_.flyRun : 1.f) : sneaking_ ? tune_.sneak : running_ ? tune_.run : tune_.walk; moveDir_ = mv;
   if (mode_ == "Spectator") { if (k("KeyE")) mv.y += 1; if (k("KeyQ")) mv.y -= 1; specPos_ += mv * speed * 1.6f * dt; }
-  else if (player_ != NO_BODY && driving_.empty() && tune_.locked) { phys_->setVelocity(player_, glm::vec3(0)); grounded_ = true; swimming_ = false; running_ = sneaking_ = false; }   // riding a script vehicle: the scripts move the player
+  else if (player_ != NO_BODY && driving_.empty() && (tune_.locked || seqLock_)) { phys_->setVelocity(player_, glm::vec3(0)); grounded_ = true; swimming_ = false; running_ = sneaking_ = false; }   // riding a script vehicle: the scripts move the player
   else if (player_ != NO_BODY && driving_.empty()) {
     glm::vec3 c = phys_->position(player_), v = phys_->velocity(player_);
     if (tune_.accel > 0) { float a = tune_.accel * dt; v.x += glm::clamp(mv.x * speed - v.x, -a, a); v.z += glm::clamp(mv.z * speed - v.z, -a, a); } else { v.x = mv.x * speed; v.z = mv.z * speed; }
@@ -376,7 +386,7 @@ void Game::update(float dt) {
     grounded_ = grounded; swimming_ = false;
     if (tune_.fly) { v.y = ((k("Space") || k("PadA") ? 1.f : 0.f) - (held(tune_.sneakKey.empty() ? "Shift" : tune_.sneakKey) || padSneak ? 1.f : 0.f)) * tune_.flyClimb - gravity_ * dt; }   // flying: Space up, sneak key down, no falling
     else if (tune_.gravity != 0) v.y += (tune_.gravity - gravity_) * dt;   // the player's own gravity
-    if (!tune_.fly && vox_) { bool body = vox_->liquidAt(feet + glm::vec3(0, 0.45f, 0)) || vox_->liquidAt(c), head = vox_->liquidAt(c + glm::vec3(0, 0.7f, 0));
+    if (!tune_.fly) { bool body = (vox_ && (vox_->liquidAt(feet + glm::vec3(0, 0.45f, 0)) || vox_->liquidAt(c))) || waterAt(feet + glm::vec3(0, 0.45f, 0), true) || waterAt(c, true), head = (vox_ && vox_->liquidAt(c + glm::vec3(0, 0.7f, 0))) || waterAt(c + glm::vec3(0, 0.7f, 0), true);   // block liquids and Water Bodies
       if (body) { swimming_ = true; v.x *= 0.55f; v.z *= 0.55f;
         float target = k("Space") || k("PadA") ? (head ? 2.4f : 3.4f) : head ? -0.7f : -0.25f;
         v.y = v.y + (target - v.y) * std::min(1.f, dt * 5.f) - gravity_ * dt; } }
@@ -394,6 +404,7 @@ void Game::update(float dt) {
   }
   // physics
   { PGE_PROF("Gameplay"); gameplayFrame(dt, false); }
+  { PGE_PROF("Water"); waterFrame(dt); }   // bodies in Water Bodies float
   { PGE_PROF("Physics"); phys_->step(dt); }
   { PGE_PROF("Gameplay"); gameplayFrame(dt, true); }
   prof::push("Scripts: onHit");
@@ -423,6 +434,7 @@ void Game::update(float dt) {
     bool in = mn.x <= pp.x + ph.x && mx.x >= pp.x - ph.x && mn.y <= pp.y + ph.y && mx.y >= pp.y - ph.y && mn.z <= pp.z + ph.z && mx.z >= pp.z - ph.z;
     if (in && !o.inside) { o.inside = true; scripts_->call(o.beh, EV_Overlap, 0, "@player"); } else o.inside = in;
   }
+  { PGE_PROF("Sequencer & AI"); directorFrame(dt); }   // Level Sequences move actors and cut cameras; Behavior Trees think; State Machines pick animations
   // bodies of actors moved by scripts follow them
   for (auto& op : objs_) { Obj& o = *op; if (!o.alive || o.body == NO_BODY || o.motion == Motion::Dynamic || !o.rag.empty()) continue;
     glm::mat4 W = world(o); if (W == o.lastWorld) continue; glm::vec3 pos, sc; glm::quat q; decompose(W, pos, q, sc);
@@ -468,17 +480,19 @@ void Game::buildFrame(Frame& f, Camera& cam, float aspect) const {
   }
   cameraCompute(cam.pos, cam.view);
   drawGameplay(f); clothDraws(f); gfxAppend(f);   // what the scripts draw themselves (gfx)
-  cam.proj = glm::perspective(glm::radians(glm::clamp(level_.world.fov, 20.f, 150.f)), std::max(aspect, 0.01f), 0.05f, 2000.f);
+  cam.proj = glm::perspective(glm::radians(glm::clamp(seqFov_ > 0 && !seqCam_.empty() ? seqFov_ : level_.world.fov, 5.f, 150.f)), std::max(aspect, 0.01f), 0.05f, 2000.f);
   { glm::vec3 fw = -glm::vec3(glm::inverse(cam.view)[2]); fw.y = 0; f.shadowCenter = eye + (glm::length(fw) > 1e-3f ? glm::normalize(fw) * 25.f : glm::vec3(0)); }   // the shadow box covers what is in front of the camera
   if (models_) models_->draw(f);
   if (vfx_) vfx_->draw(f, cam.pos, -glm::vec3(glm::inverse(cam.view)[2]));
   if (vox_) { vox_->draw(f, cam);
     if (int lq = vox_->liquidAt(cam.pos)) { const BlockType& bt = vox_->block(lq); f.fog = true; f.world.fogColor = bt.color[0] * 0.5f; f.world.fogDensity = 0.09f; f.world.sky = f.world.fogColor; } }   // under water
+  { float sf; const Obj* wo = nullptr; if (waterAt(cam.pos, false, &sf, &wo) && wo) { f.fog = true; f.world.fogColor = wo->a.water.deep * 0.8f + wo->a.water.shallow * 0.2f; f.world.fogDensity = 0.07f + 0.1f * wo->a.water.opacity; f.world.sky = f.world.fogColor; } }   // under a Water Body
   f.time = (float)time_;
 }
 
 void Game::drawHud(ImDrawList* dl, float x, float y, float w, float h) const {
   ImGuiIO& io = ImGui::GetIO(); ImFont* big = io.Fonts->Fonts.Size > 1 ? io.Fonts->Fonts[1] : io.Fonts->Fonts[0]; ImFont* ui = io.Fonts->Fonts[0];
+  drawDirectorHud(dl, x, y, w, h);   // a cinematic: black bars, subtitles, fades
   float yy = y + 14;
   // Arabic is joined and drawn right to left (visualText); HUD lines with Arabic sit on the right
   for (auto& [id, t0] : hud_) { std::string t = visualText(t0); ImVec2 s = ui->CalcTextSizeA(20, 1e9f, 0, t.c_str()); float bx = hasRtl(t0) ? x + w - 14 - s.x - 20 : x + 14;

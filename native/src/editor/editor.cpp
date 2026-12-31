@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "../water.h"
 #include "zipwrite.h"
 #include "bp_editor.h"
 #include "platform.h"
@@ -58,6 +59,7 @@ bool Editor::openProjectFile(const std::string& file) {
 void Editor::closeProject() { if (game) stopPlay(); setAssetRoot(""); hasProject = false; P = Project(); sel.clear(); tabs.clear(); SDL_SetWindowTitle(win.win, "Premium Engine"); }
 bool Editor::save() {
   if (!hasProject) return false;
+  seqPreviewRestore();   // the Sequencer's preview isn't saved: the actors as they really are
   for (auto& t : tabs) { auto it = P.scripts.find(t.id); std::string txt = t.ed->GetText(); if (it != P.scripts.end() && it->second.code != txt) { it->second.code = txt; t.savedText = txt; touch(); } }
   if (pending_) commit();
   P.updated = nowMs(); std::string err;
@@ -412,6 +414,7 @@ void Editor::packageProject(bool console, std::string target) {
 /* ------------------------------------------------------------------ play */
 void Editor::play() {
   if (!hasProject || dbg.paused) return; if (playing) stopPlay();
+  seqPreviewRestore();
   compileScripts(true);
   logMsg("PIE: Play in editor - " + level + " (" + L().world.gameMode + ")", LogKind::Ok);
 #ifdef _WIN32
@@ -583,6 +586,7 @@ void Editor::frame() {
   if (playing && game && !dbg.paused) { game->update(dt_); if (!game) playing = false; }   // stopped at a breakpoint: the game stands still, the editor runs
   if (dbgStopAfter_ && !dbg.paused) { dbgStopAfter_ = false; stopPlay(); }
   if (!animPaused) animClock += dt_;
+  if (!playing) waterClock() = animClock;   // the Water Bodies' waves in the viewport
   if (hasProject && !playing) vfxTick(dt_);   // Particle System actors play in the viewport (and the VFX Editor's preview)
   if (hasProject && SDL_GetTicks() / 1000.0 - assetsChecked_ > 1.0) { assetsChecked_ = SDL_GetTicks() / 1000.0; if (reloadChangedAssets()) { filesScanned_ = -1; logMsg("Files of the project changed on disk: loaded again"); } }
   if (playing && game && !mouseFree && SDL_GetRelativeMouseMode() && !game->wantsMouseLock()) { mouseFree = true; SDL_SetRelativeMouseMode(SDL_FALSE); }   // the game opened a menu
@@ -598,7 +602,7 @@ void Editor::frame() {
     if (resetLayout) { defaultLayout(dock); resetLayout = false; }
     codeFocusedNext_ = false; drawViewport();
     if (wOutliner) drawOutliner(); if (wDetails) drawDetails(); if (wWorld) drawWorldSettings(); if (wContent) drawContent(); if (wLog) drawLog();
-    if (wPlaceActors) drawPlaceActors(); if (wScripts) drawScripts(); if (wBlueprints) drawBlueprints(); if (wMaterial) drawMaterial(); if (wVfx) drawVfxEditor();
+    if (wPlaceActors) drawPlaceActors(); if (wScripts) drawScripts(); if (wBlueprints) drawBlueprints(); if (wMaterial) drawMaterial(); if (wVfx) drawVfxEditor(); if (wSeq) drawSequencer(); else if (!seqSaved.empty()) seqPreviewRestore(); if (wBt) drawBehaviorTree(); if (wSm) drawStateMachine(); if (wTables) drawDataTables();
     if (wDebugger) drawDebugger(); if (wProfiler) drawProfiler(); debugKeys();
     drawDialogs(); drawHomeMenu(); codeFocused = codeFocusedNext_;
     if (pending_ && !padMove_ && !ImGui::IsAnyItemActive() && !ImGuizmo::IsUsing() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) commit();

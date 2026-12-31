@@ -117,6 +117,8 @@ struct Mob {
 
 class Life {
  public:
+  void figureForBag(CpuPart& cp, float yaw, float pitch);   // you, standing at 0 0 0 (the bag's picture of your character, turned to the pointer)
+
   Life(Chunks& w, Play& p);
   ~Life();
   // ---- time and weather

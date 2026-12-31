@@ -406,6 +406,8 @@ out vec3 vPos; out vec3 vNor; out vec4 vLight; out vec2 vUv; out vec4 vCol; flat
 uniform mat4 uVPn, uPrevVP, uPrevDelta; out vec4 vCurC; out vec4 vPrevC;
 void main(){ vec3 w = (uModel * vec4(aPos, 1.0)).xyz + uOffset; vNor = normalize(mat3(uNrmM) * aNrm.xyz);
   // liquid surfaces sit a little lower and move
+  // leaves in the wind (flag 128: BLOCK I's leaves and vines, the original's sway)
+  { float T = uTime; if((aInfo.y & 128u) != 0u){ float ph = w.x*0.9 + w.z*0.7 + w.y*0.4; w.x += sin(T*1.6+ph)*0.028 + sin(T*3.7+ph*2.3)*0.01; w.z += cos(T*1.3+ph*1.1)*0.022; w.y += sin(T*2.2+ph)*0.008; } }
   if(uWater==1 && vNor.y > 0.5) w.y += -0.05 + 0.018*sin(w.x*1.3 + uTime*1.4) + 0.014*sin(w.z*1.7 - uTime*1.1) + 0.008*sin((w.x+w.z)*3.1 + uTime*2.3);
   vPos = w; vLight = uLightVP * vec4(w,1.0); vUv = aUv; vCol = vec4(aCol.rgb * uTint, aCol.a); vTile = int(aInfo.x); vFlags = int(aInfo.y & 255u); gl_Position = uVP * vec4(w,1.0);
   vCurC = uVPn * vec4(w, 1.0); vPrevC = uPrevVP * (uPrevDelta * vec4(w, 1.0)); })";

@@ -20,6 +20,7 @@ struct Settings {
   bool dev = false;   // وضع المطور: the developer's tools (the main menu's background, the ZOMBIE ROUND map)
   int lang = 0;   // the language (the original's LANG): 0 Arabic Fusha · 1 Arabic Saudi · 2 English British · 3 English American
   int diff = 1;   // the difficulty: 0 easy · 1 normal · 2 hard (the hardest: the dead climb on each other)   // settings → sound
+  int ledC = 0xb3302c, ledMode = 0, ledB = 100; bool ledOn = true;   // the bag's LED lights (the original's settings.led): colour, 0 still · 1 pulse · 2 wave · 3 rainbow · 4 blink, brightness %
   int backend = 0;   // 0 OpenGL, 1 Vulkan (ray tracing): used when the game starts
   pge::RpgSettings rpg;
 };
