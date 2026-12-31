@@ -227,6 +227,14 @@ std::unique_ptr<Life> g_life;      // the day and night, the weather, survival, 
 bool g_hideHud = false;
 // the world's file is written off the main thread (the changes list grows the longer you play: writing it used to freeze the game)
 std::thread g_saveTh; void saveJoin() { if (g_saveTh.joinable()) g_saveTh.join(); }
+// crash recovery (the original's edit journal): every change is written straight to <save>.jrn; a save empties it; if the game
+// closed suddenly, the next start puts the changes back after the last save
+std::FILE* g_jrn = nullptr; std::string g_jrnPath;
+void jrnOpen(const std::string& save) { if (g_jrn) { std::fclose(g_jrn); g_jrn = nullptr; } g_jrnPath = save.empty() ? std::string() : save + ".jrn"; if (!g_jrnPath.empty()) g_jrn = std::fopen(g_jrnPath.c_str(), "ab"); }
+void jrnAdd(const Chunks::Edit& e) { if (!g_jrn) return; std::fprintf(g_jrn, "%d %d %d %d %d %d %d %d\n", e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); std::fflush(g_jrn); }
+void jrnClear() { if (g_jrnPath.empty()) return; if (g_jrn) std::fclose(g_jrn); g_jrn = std::fopen(g_jrnPath.c_str(), "wb"); }
+int jrnReplay(Chunks& w, const std::string& save) { std::FILE* f = std::fopen((save + ".jrn").c_str(), "rb"); if (!f) return 0; int n = 0; Chunks::Edit e{};
+  while (std::fscanf(f, "%d %d %d %d %d %d %d %d", &e.op, &e.x, &e.y, &e.z, &e.s, &e.m, &e.sy, &e.r) == 8) { w.applyRemote(e); n++; } std::fclose(f); return n; }
 bool saveGame(const WorldCfg& cfg, Play& play) {
   if (savePath.empty()) return false; saveJoin();
   curInfo.played = (int64_t)std::time(nullptr); if (!curInfo.created) curInfo.created = curInfo.played;
@@ -238,7 +246,7 @@ bool saveGame(const WorldCfg& cfg, Play& play) {
   std::snprintf(b, sizeof b, "player %.4f %.4f %.4f %.5f %.5f %d\n", P.x, P.y, P.z, P.yaw, P.pitch, P.fly ? 1 : 0); o += b;
   play.saveTo(o); if (g_map) g_map->saveTo(o); if (g_life) g_life->saveTo(o);
   std::vector<std::pair<int64_t, Chunks::Edit>> ed; { size_t n = 0; for (auto& [k, v] : W->edits()) n += v.size(); ed.reserve(n); } for (auto& [k, v] : W->edits()) for (auto& e : v) ed.push_back({k, e});
-  const std::string path = savePath;
+  const std::string path = savePath; jrnClear();
   g_saveTh = std::thread([o = std::move(o), ed = std::move(ed), path]() mutable {
     char b[160]; for (auto& [k, e] : ed) { std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; }
     const std::string tmp = path + ".tmp"; { std::ofstream f(tmp, std::ios::binary); if (!f) return; f << o; if (!f) return; } std::remove(path.c_str()); std::rename(tmp.c_str(), path.c_str()); });
@@ -453,9 +461,10 @@ int main(int argc, char** argv) {
   auto startWorld = [&](const WorldCfg& c, const std::string& file, bool fromSave) {
     g_extraHit = nullptr; g_life.reset(); play.reset(); gameW.reset(); cfg = withOres(c); savePath = file; spawned = false; havePos = false; P = Player(); if (g_map) g_map->start(cfg, file);
     gameW = std::make_unique<Chunks>(cfg); gameW->setAtlas(atlas, 30, cutout); W = gameW.get();
-    gameW->onEdit = [](const Chunks::Edit& e) { if (g_net.role == Net::NONE || (g_net.role == Net::CLIENT && !g_netWorld)) return; char b[120]; std::snprintf(b, sizeof b, "e %d %d %d %d %d %d %d %d", e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); g_net.sendAll(b); };
+    gameW->onEdit = [](const Chunks::Edit& e) { jrnAdd(e); if (g_net.role == Net::NONE || (g_net.role == Net::CLIENT && !g_netWorld)) return; char b[120]; std::snprintf(b, sizeof b, "e %d %d %d %d %d %d %d %d", e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); g_net.sendAll(b); };
     play = std::make_unique<Play>(*gameW); g_life = std::make_unique<Life>(*gameW, *play); g_pkSta = [&](float n) { if (!g_life || !play || play->mode != Mode::Survival) return true; if (g_life->sta < n) return false; g_life->sta -= n; return true; }; g_pkSnd = [&](const char* s, float v, float p) { if (g_life) g_life->sound(s, nullptr, v, p); }; PK = Parkour(); g_ph = PH; hotp = &play->inv.sel; g_life->iconFn = [&ui](ImDrawList* dl, int m, ImVec2 a, ImVec2 b) { ui.icon(dl, m, a, b); }; { blocki::Life* lp = g_life.get(); const bool grl = cfg.genv == 4; play->guard = [lp, grl](int x, int z) { return grl || lp->sgProtected(x, z); }; if (grl) play->guardMsg = "الخريطة ثابتة: ما فيها كسر ولا بناء"; g_extraHit = [lp](double a, double b, double c, double d, double e, double f) { return lp->grlHit(a, b, c, d, e, f); }; }
     bool loaded = false; if (fromSave && !fresh) { loaded = loadGame(*play, havePos); WorldInfo wi; if (readWorldInfo(file, wi)) curInfo = wi; }
+    { int rec = 0; if (fromSave && !fresh) { std::FILE* j0 = g_jrn; g_jrn = nullptr; rec = jrnReplay(*gameW, file); g_jrn = j0; } jrnOpen(file); if (rec > 0) { play->toast = "رجّعنا آخر تعديلاتك بعد ما انقفلت اللعبة فجأة"; play->toastT = 4; logf("journal: %d edits back", rec); } }
     if (!modeArg.empty()) play->mode = modeArg == "survival" ? Mode::Survival : Mode::Creative; else if (!loaded) play->mode = curInfo.mode == 'c' ? Mode::Creative : Mode::Survival;
     if (!loaded && play->mode == Mode::Creative) for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
     logf("world starts: %s seed %d genv %d file %s (from save %d, loaded %d)", curInfo.name.c_str(), cfg.seed, cfg.genv, file.c_str(), fromSave, loaded);
@@ -783,6 +792,7 @@ int main(int argc, char** argv) {
             if (!g_map->open) { g_map->openMap(mapMe()); locked = false; SDL_SetRelativeMouseMode(SDL_FALSE); } else { g_map->closeMap(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
           else if (inGame && g_life && g_life->smOpen && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_k)) { g_life->smOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (inGame && g_life && g_life->lvOpen && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_l)) { g_life->lvOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
+          else if (inGame && g_life && g_life->injOpen && e.key.keysym.sym == SDLK_ESCAPE) { g_life->injOpen = false; }
           else if (inGame && g_life && g_life->troOpen && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_t)) { g_life->troOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (e.key.keysym.sym == SDLK_ESCAPE && inGame && g_map && g_map->open) { g_map->closeMap(); locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
           else if (inGame && g_map && locked && !play->station && e.key.keysym.sym == SDLK_BACKSLASH) { set.mapMini = !set.mapMini; saveSettings(settingsFile, set); play->toast = set.mapMini ? "الخريطة الصغيرة ظاهرة" : "الخريطة الصغيرة مخفية"; play->toastT = 2; }
@@ -803,7 +813,7 @@ int main(int argc, char** argv) {
           if (inGame && buildOpen && e.key.keysym.sym == SDLK_ESCAPE) { buildOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); continue; }
           if (inGame && e.key.keysym.sym == SDLK_q && locked && !play->station) play->throwHeld((SDL_GetModState() & KMOD_CTRL) != 0);
           if (inGame && g_life && !play->station && (locked || g_life->dead || !drive.empty()) && e.key.keysym.sym != SDLK_ESCAPE) { g_life->key(e.key.keysym.sym, lifeIO());
-            if ((g_life->troOpen || g_life->lvOpen || g_life->smOpen || g_life->cplOpen || g_life->elCfgOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); }
+            if ((g_life->troOpen || g_life->lvOpen || g_life->smOpen || g_life->cplOpen || g_life->elCfgOpen || g_life->injOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); }
             else if (!locked && e.key.keysym.sym == SDLK_g && !g_life->cplOpen && g_life->inTrain()) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }   // R reload · N fire mode · Enter / Space on the death screen
           if (inGame && locked && !play->station) {
             if (e.key.keysym.scancode == SDL_SCANCODE_0) hot = 9; if (e.key.keysym.scancode == SDL_SCANCODE_MINUS) hot = 10;
@@ -831,7 +841,7 @@ int main(int argc, char** argv) {
         else if (e.button.button == SDL_BUTTON_RIGHT) { const bool sneak = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
           const Block* bb = A.ok ? gameW->blockAt(A.x, A.y, A.z) : nullptr;
           if (g_life && bb && !sneak && (bb->m == 121 || bb->m == 712)) g_life->useBed(*bb);   // the bed: lie down (your way back), sleep through the night
-          else if (g_life && (g_life->aimCell = glm::ivec3(A.x, A.y, A.z), g_life->aimOk = A.ok, g_life->aimNy = A.ny, g_life->rightDown(lio, A.ok, aimD))) { if (g_life->elCfgOpen && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }
+          else if (g_life && (g_life->aimCell = glm::ivec3(A.x, A.y, A.z), g_life->aimOk = A.ok, g_life->aimNy = A.ny, g_life->rightDown(lio, A.ok, aimD))) { if ((g_life->elCfgOpen || g_life->injOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }
           else if (!sneak && play->use(A)) openUI(true); else { const int pm = play->inv.hot[play->inv.sel]; const int seq0 = gameW->placeSeq; if (play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }) && g_life) { g_life->sound("place", nullptr, .6f); g_life->onPlaced(pm);
             { const Chunks::Edit& le = gameW->lastPlaced; drag = Drag();   // a whole cube of a plain block: it can drag
               if (gameW->placeSeq != seq0 && pm > 0 && pm < NMATS && MATS[pm].k == 0 && le.m == pm && (le.sy == 0 || le.sy == le.s)) { const int n3[3] = {A.nx, A.ny, A.nz}; const int k = A.nx ? 0 : A.ny ? 1 : 2; const int o3[3] = {le.x, le.y, le.z};
@@ -1284,7 +1294,7 @@ int main(int argc, char** argv) {
             if (kind == 1) { cfg.rsx = x; cfg.rsz = z; cfg.hasRs = true; play->toast = "صارت نقطة البداية هنا"; play->toastT = 2.5; return; }   // the start point (creative)
             P.x = x; P.z = z; const int fx = (int)std::floor(x / C), fz = (int)std::floor(z / C);
             P.y = std::max(P.y, (cfg.genv == 5 ? gameW->world().terrainH(fx, fz) : gameW->world().terrainCells(fx, fz) * C) + 3); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.fly = true; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); })) saveSettings(settingsFile, set);
-        { static bool wasEl = false; if (g_life && wasEl && !g_life->elCfgOpen && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasEl = g_life && g_life->elCfgOpen; }
+        { static bool wasEl = false; const bool nowEl = g_life && (g_life->elCfgOpen || g_life->injOpen); if (g_life && wasEl && !nowEl && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasEl = nowEl; }
         { static bool wasOpen = false; if (g_map && wasOpen && !g_map->open && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasOpen = g_map && g_map->open; }   // closed from its own button
         if (drag.on && !(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK)) drag = Drag();   // the button went up somewhere else
         // the building aids (the original's outline, ghost, buildGrid, faceArrow and the name under the crosshair): the block you point at

@@ -305,6 +305,7 @@ class Life {
   std::vector<Nest> nests_; double nestScanT_ = 0, nestNewT_ = 0; std::string nestSaid_;
   void nestTick(double dt, const LifeIO& io); int nestLv(const Nest& n) const; bool nearLight(const glm::dvec3& p, double r);
   float hpMax() const { return hpBoostT > 0 ? hpBoostM : 100.f; } void infBite(float add); bool useInjector(); void infTurn();
+  int injS[3] = {0, 0, 0}, injH = 0; double injT = 0; bool injOpen = false; bool injHave() const; std::vector<std::string> injPlan(int& cure) const; void injLoad(int i, int k); void injHead(); void injTick(double dt); void injPanel(ImDrawList* dl, const ImVec2& S, float K);   // the injector: 3 vials (0 empty · 1 red · 2 yellow · 3 green), its needle head (0 none · 1 new · 2 broken)
   bool vmOn = false; glm::dvec3 vmEye{0}; glm::vec3 vmFwd{0, 0, -1};   // main.cpp: the first-person camera (the held weapon follows it)
   struct HeldMesh { GpuPart gp, gp2; bool built = false, ok = false, spin = false; float a[16] = {0}, axisY = 0; };   // gp2: the minigun's barrels (they turn)
   float barrelA_ = 0; bool figGunReal_ = false;   // third person: the real weapon model is drawn (not the figure's box gun)
