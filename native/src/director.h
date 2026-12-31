@@ -62,6 +62,20 @@ struct AnimGraph { std::map<std::string, float> params; std::string entry; std::
   static AnimGraph fromJson(const nlohmann::json& j); nlohmann::json toJson() const;
   const AgState* state(const std::string& n) const { for (auto& s : states) if (s.name == n) return &s; return nullptr; } };
 
+// ---------------------------------------------------------------- Dialogues (conversations: lines, choices, conditions, values, events)
+struct DlgChoice { std::string text, next, cond, event; nlohmann::json set = nlohmann::json::object(); };
+struct DlgNode { std::string id, speaker, text, next, event, cond; nlohmann::json set = nlohmann::json::object(); std::vector<DlgChoice> choices; float wait = 0; };
+// a node with choices waits for one; without: Next goes on ("" = the end). cond on a node: skipped (to next) when it doesn't hold; on a choice: hidden.
+struct Dialogue { std::string start; bool lockPlayer = true; std::map<std::string, glm::vec3> speakers; std::vector<DlgNode> nodes;
+  static Dialogue fromJson(const nlohmann::json& j); nlohmann::json toJson() const;
+  const DlgNode* node(const std::string& id) const { for (auto& n : nodes) if (n.id == id) return &n; return nullptr; } };
+
+// ---------------------------------------------------------------- Splines: a smooth path (Catmull-Rom) through points, measured along its length
+struct SplinePath { std::vector<glm::vec3> s; std::vector<float> d; float len = 0; bool closed = false;
+  glm::vec3 at(float dist, glm::vec3* tangent = nullptr) const;   // the place this far along it (wraps when closed)
+  float nearest(const glm::vec3& p) const; };                      // how far along it the nearest place to p is
+SplinePath splinePath(const std::vector<glm::vec3>& pts, bool closed, int perSegment = 16);
+
 // ---------------------------------------------------------------- conditions
 // a small expression over named values: speed > 0.5 && !crouch, distance < 8 || seesPlayer, health <= 30, mode == 2
 // names are looked up with get (unknown = 0); true / false; + - * / ( ) ! && || == != < <= > >=

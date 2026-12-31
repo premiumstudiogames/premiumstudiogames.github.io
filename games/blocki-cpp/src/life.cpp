@@ -3,6 +3,7 @@
 // water -0.14/s, ×1.3 walking, ×2.2 running; healing above 60; drowning after 10 s of air; falls past 14.5 m/s), MOBDEF and
 // ZT (the zombies), the food values, and the arsenal (WCLS / WLIST / RAM / EXCFG → weapons_data.h by tools/gen_weapons.py).
 #include "life.h"
+#include "models.h"
 
 #define _USE_MATH_DEFINES
 #include <SDL.h>
@@ -942,10 +943,12 @@ void Life::draw(pge::Frame& f) {
       const glm::mat4 Mb = M * glm::translate(glm::mat4(1), glm::vec3(0, (float)c.so, 0)) * glm::rotate(glm::mat4(1), (float)c.pit, glm::vec3(1, 0, 0)) * glm::rotate(glm::mat4(1), (float)c.rol, glm::vec3(0, 0, 1)); const glm::mat3 R3(Mb);
       float zmin = 1e9f, zmax = -1e9f; for (auto& q : c.parts) if (q.m == 13) { zmin = std::min(zmin, q.lo.z); zmax = std::max(zmax, q.lo.z); }
       for (auto& q : c.parts) { const glm::vec3 lc = q.lo + glm::vec3(q.s, q.sy, q.s) * .5f;
-        if (q.m == 13) { const bool front = q.lo.z <= (zmin + zmax) * .5f - .05f; const float r = q.s * .5f;
+        if (q.m == 13 || q.m == 136 || q.m == 137) { const bool front = q.lo.z <= (zmin + zmax) * .5f - .05f;   // the tyre's own model, turning (and steering at the front)
           const glm::mat4 W2 = M * glm::translate(glm::mat4(1), lc) * glm::rotate(glm::mat4(1), front ? (float)-c.steer : 0.f, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), (float)-c.wheel, glm::vec3(1, 0, 0));
-          cbox(cp, {0, 0, 0}, {q.s * .9f, r * 2, r * 1.4f}, 0x151515, W2, hk); cbox(cp, {0, 0, 0}, {q.s * .9f, r * 1.4f, r * 2}, 0x151515, W2, hk); cbox(cp, {0, 0, 0}, {q.s * .92f, r * .9f, r * .9f}, 0x9aa0a6, W2, hk); continue; }
+          buildModelAt(cp, q.m, W2 * glm::translate(glm::mat4(1), glm::vec3(0, -q.s * .5f, 0)), q.s); continue; }
         if ((int)ci == drivingCar && q.m == 12) continue;   // your own seat, from inside
+        if (hasModel(q.m)) { const float spin = (q.m == 14 || q.m == 31 || q.m == 32) ? (float)c.wheel * 3.f : 0.f;   // seats, engines, propellers ... with their models
+          buildModelAt(cp, q.m, Mb * glm::translate(glm::mat4(1), glm::vec3(lc.x, q.lo.y, lc.z)) * glm::rotate(glm::mat4(1), spin, glm::vec3(0, 1, 0)), q.s); continue; }
         const glm::vec3 wc = glm::vec3(Mb * glm::vec4(lc, 1)), h(q.s * .5f, q.sy * .5f, q.s * .5f); addBox(cp, wc - h, wc + h, q.m, &R3, wc, 1.f); }
       continue; }
     const bool rs = c.m == 39, inside = (int)ci == drivingCar; const float hk = c.hurtT > 0 ? 1.f : 0.f, wr = rs ? .35f : .5f;   // inside: from the driver's seat, no glass or roof in front of the eyes, a dashboard instead

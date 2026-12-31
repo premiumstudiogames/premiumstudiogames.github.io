@@ -602,7 +602,7 @@ void Editor::frame() {
     if (resetLayout) { defaultLayout(dock); resetLayout = false; }
     codeFocusedNext_ = false; drawViewport();
     if (wOutliner) drawOutliner(); if (wDetails) drawDetails(); if (wWorld) drawWorldSettings(); if (wContent) drawContent(); if (wLog) drawLog();
-    if (wPlaceActors) drawPlaceActors(); if (wScripts) drawScripts(); if (wBlueprints) drawBlueprints(); if (wMaterial) drawMaterial(); if (wVfx) drawVfxEditor(); if (wSeq) drawSequencer(); else if (!seqSaved.empty()) seqPreviewRestore(); if (wBt) drawBehaviorTree(); if (wSm) drawStateMachine(); if (wTables) drawDataTables();
+    if (wPlaceActors) drawPlaceActors(); if (wScripts) drawScripts(); if (wBlueprints) drawBlueprints(); if (wMaterial) drawMaterial(); if (wVfx) drawVfxEditor(); if (wSeq) drawSequencer(); else if (!seqSaved.empty()) seqPreviewRestore(); if (wBt) drawBehaviorTree(); if (wSm) drawStateMachine(); if (wTables) drawDataTables(); if (wDlg) drawDialogueEditor();
     if (wDebugger) drawDebugger(); if (wProfiler) drawProfiler(); debugKeys();
     drawDialogs(); drawHomeMenu(); codeFocused = codeFocusedNext_;
     if (pending_ && !padMove_ && !ImGui::IsAnyItemActive() && !ImGuizmo::IsUsing() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) commit();

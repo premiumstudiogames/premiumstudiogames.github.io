@@ -149,6 +149,13 @@ void addActorVisual(Frame& f, const Project& P, const Actor& a, const glm::mat4&
       const Material& m = it->second; d.layerCol[k] = m.color; d.layerRough[k] = m.roughness; d.layerTile[k] = std::max(0.05f, a.land->tiling[k]);
       if (!m.baseMap.empty()) { const Texture* t = texture(m.baseMap, true); d.layerTex[k] = t ? t->id : 0; } }
     f.draws.push_back(d);
+  } else if (a.type == "Spline" && editor && r) {   // the path, its points (only in the editor)
+    std::vector<glm::vec3> pts; for (auto& p : a.spline.points) pts.push_back(p); SplinePath sp = splinePath(pts, a.spline.closed);
+    static std::map<std::string, std::pair<size_t, GpuMesh>> cache; size_t hsh = std::hash<std::string>()(a.id); for (auto& p : sp.s) hsh = hsh * 31 + std::hash<float>()(p.x * 3 + p.y * 7 + p.z * 11);
+    auto& ce = cache[a.id]; if (ce.first != hsh || !ce.second.vao) { if (ce.second.vao) destroy(ce.second); std::vector<glm::vec3> segs; for (size_t i = 1; i < sp.s.size(); i++) { segs.push_back(sp.s[i - 1]); segs.push_back(sp.s[i]); }
+      if (!segs.empty()) ce.second = uploadLines(segs); ce.first = hsh; }
+    if (ce.second.vao) { LineItem l; l.mesh = &ce.second; l.model = W; l.color = glm::vec4(1, 0.35f, 0.75f, 1); l.onTop = true; l.id = id; f.lines.push_back(l); }
+    for (size_t i = 0; i < pts.size(); i++) { DrawItem d; d.mesh = &primitive("Sphere"); d.model = W * glm::scale(glm::translate(glm::mat4(1), pts[i]), glm::vec3(i == 0 ? 0.28f : 0.2f)); d.color = i == 0 ? glm::vec3(1, 0.8f, 0.2f) : glm::vec3(1, 0.35f, 0.75f); d.unlit = true; d.castShadow = false; d.id = id; f.draws.push_back(d); }
   } else if (a.type == "WaterBody") {   // its surface (waves) on its top; the box shows in the editor
     glm::mat4 R = glm::mat4(glm::mat3(rotOnly)); for (int i = 0; i < 3; i++) R[i] = glm::vec4(glm::normalize(glm::vec3(R[i])), 0);
     glm::mat4 M = glm::translate(glm::mat4(1), glm::vec3(W * glm::vec4(0, 0.5f, 0, 1))) * R;

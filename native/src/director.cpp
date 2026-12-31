@@ -18,6 +18,8 @@ static glm::vec3 v3(const json& a, glm::vec3 d = glm::vec3(0)) {
   return d;
 }
 static json j3(const glm::vec3& v) { return json::array({v.x, v.y, v.z}); }
+static glm::vec3 hexToVec(const std::string& h) { unsigned v = 0xffffff; if (h.size() == 7 && h[0] == '#') v = (unsigned)std::strtoul(h.c_str() + 1, nullptr, 16); return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
+static std::string vecToHex(const glm::vec3& c) { char b[8]; std::snprintf(b, sizeof b, "#%02x%02x%02x", (int)std::lround(glm::clamp(c.r, 0.f, 1.f) * 255), (int)std::lround(glm::clamp(c.g, 0.f, 1.f) * 255), (int)std::lround(glm::clamp(c.b, 0.f, 1.f) * 255)); return b; }
 
 // ================================================================= Sequencer: data
 const char* SEQ_TRACK_TYPES[] = {"Transform", "Visibility", "Animation", "Camera", "Event", "Fade", "Subtitle", "Sound"};
@@ -97,6 +99,7 @@ const BtNodeDef BT_NODES[] = {
   {"PlayAnimation", 2, "Play Animation", "شغّل حركة", "Plays an animation of its model; waits for its end when Wait is on.", "يشغّل حركة من حركات المودل؛ ينتظر نهايتها إذا Wait شغال.", R"({"name":"","loop":false,"wait":true,"speed":1})"},
   {"SetValue", 2, "Set Value", "عيّن قيمة", "Sets a blackboard key to a value (a number, true / false, text, or an expression like alert + 1).", "يحط قيمة في مفتاح بالسبورة (رقم، صح / غلط، نص، أو معادلة مثل alert + 1).", R"({"key":"alert","value":"1"})"},
   {"Event", 2, "Send Event", "أرسل حدث", "Tells the scripts: ai.on(name, fn) runs (attack, shout, open a door ...).", "يبلّغ السكربتات: ai.on(name, fn) يشتغل (هجوم، صراخ، فتح باب ...).", R"({"name":"Attack"})"},
+  {"Talk", 2, "Start Dialogue", "ابدأ محادثة", "Starts a Dialogue (the conversation box); waits until it ends when Wait is on.", "يبدأ محادثة (صندوق الكلام)؛ ينتظرها تخلص إذا Wait شغال.", R"({"name":"","wait":true})"},
   {"PlaySequence", 2, "Play Sequence", "شغّل مشهد", "Plays a Level Sequence; waits for it when Wait is on.", "يشغّل مشهد سينمائي؛ ينتظره إذا Wait شغال.", R"({"name":"","wait":true})"},
   {"Log", 2, "Print", "اطبع", "Writes to the console (to see what the AI is doing).", "يكتب في الكونسول (عشان تشوف وش يسوي الذكاء).", R"({"text":"Hello"})"},
   {"Stop", 2, "Stop Moving", "وقف", "Stops walking.", "يوقف المشي.", "{}"},
@@ -146,6 +149,57 @@ json AnimGraph::toJson() const {
     if (!st.space.empty()) { json sp = json::array(); for (auto& [a, v] : st.space) sp.push_back(json::array({a, v})); o["space"] = sp; o["spaceParam"] = st.spaceParam; } s.push_back(o); }
   json t = json::array(); for (auto& tr : trans) { json o = {{"from", tr.from}, {"to", tr.to}, {"if", tr.cond}, {"blend", tr.blend}}; if (tr.atEnd) o["atEnd"] = true; t.push_back(o); }
   return {{"params", p}, {"entry", entry}, {"states", s}, {"transitions", t}};
+}
+
+// ================================================================= Dialogues: data
+Dialogue Dialogue::fromJson(const json& j) {
+  Dialogue d; if (!j.is_object()) return d; d.start = j.value("start", std::string()); d.lockPlayer = j.value("lockPlayer", true);
+  if (j.contains("speakers") && j["speakers"].is_object()) for (auto& [k, v] : j["speakers"].items()) d.speakers[k] = v.is_string() ? hexToVec(v.get<std::string>()) : glm::vec3(1);
+  auto set = [](const json& o) { return o.contains("set") && o["set"].is_object() ? o["set"] : json::object(); };
+  if (j.contains("nodes") && j["nodes"].is_array()) for (auto& n : j["nodes"]) { if (!n.is_object()) continue; DlgNode q;
+    q.id = n.value("id", std::string()); q.speaker = n.value("speaker", std::string()); q.text = n.value("text", std::string()); q.next = n.value("next", std::string());
+    q.event = n.value("event", std::string()); q.cond = n.value("if", std::string()); q.set = set(n); q.wait = n.value("wait", 0.f);
+    if (n.contains("choices") && n["choices"].is_array()) for (auto& c : n["choices"]) { if (!c.is_object()) continue; DlgChoice ch;
+      ch.text = c.value("text", std::string()); ch.next = c.value("next", std::string()); ch.cond = c.value("if", std::string()); ch.event = c.value("event", std::string()); ch.set = set(c); q.choices.push_back(ch); }
+    d.nodes.push_back(q); }
+  if (d.start.empty() && !d.nodes.empty()) d.start = d.nodes[0].id;
+  return d;
+}
+json Dialogue::toJson() const {
+  json sp = json::object(); for (auto& [k, v] : speakers) sp[k] = vecToHex(v);
+  json ns = json::array();
+  for (auto& n : nodes) { json o = {{"id", n.id}, {"speaker", n.speaker}, {"text", n.text}};
+    if (!n.next.empty()) o["next"] = n.next; if (!n.event.empty()) o["event"] = n.event; if (!n.cond.empty()) o["if"] = n.cond; if (!n.set.empty()) o["set"] = n.set; if (n.wait > 0) o["wait"] = n.wait;
+    if (!n.choices.empty()) { json cs = json::array(); for (auto& c : n.choices) { json co = {{"text", c.text}, {"next", c.next}}; if (!c.cond.empty()) co["if"] = c.cond; if (!c.event.empty()) co["event"] = c.event; if (!c.set.empty()) co["set"] = c.set; cs.push_back(co); } o["choices"] = cs; }
+    ns.push_back(o); }
+  return {{"start", start}, {"lockPlayer", lockPlayer}, {"speakers", sp}, {"nodes", ns}};
+}
+
+// ================================================================= Splines
+static glm::vec3 catmull(const glm::vec3& p0, const glm::vec3& p1, const glm::vec3& p2, const glm::vec3& p3, float t) {
+  float t2 = t * t, t3 = t2 * t; return 0.5f * ((2.f * p1) + (-p0 + p2) * t + (2.f * p0 - 5.f * p1 + 4.f * p2 - p3) * t2 + (-p0 + 3.f * p1 - 3.f * p2 + p3) * t3);
+}
+SplinePath splinePath(const std::vector<glm::vec3>& P, bool closed, int per) {
+  SplinePath r; r.closed = closed && P.size() > 2; const int n = (int)P.size(); if (n == 0) return r; if (n == 1) { r.s = {P[0]}; r.d = {0}; return r; }
+  auto at = [&](int i) { if (r.closed) return P[((i % n) + n) % n]; if (i < 0) return P[0] * 2.f - P[1]; if (i >= n) return P[n - 1] * 2.f - P[n - 2]; return P[i]; };
+  const int segs = r.closed ? n : n - 1;
+  for (int i = 0; i < segs; i++) for (int k = 0; k < per; k++) r.s.push_back(catmull(at(i - 1), at(i), at(i + 1), at(i + 2), k / (float)per));
+  r.s.push_back(r.closed ? P[0] : P[n - 1]);
+  r.d.resize(r.s.size()); r.d[0] = 0; for (size_t i = 1; i < r.s.size(); i++) r.d[i] = r.d[i - 1] + glm::length(r.s[i] - r.s[i - 1]); r.len = r.d.back();
+  return r;
+}
+glm::vec3 SplinePath::at(float dist, glm::vec3* tangent) const {
+  if (s.empty()) return glm::vec3(0); if (s.size() == 1 || len <= 1e-6f) { if (tangent) *tangent = glm::vec3(0, 0, 1); return s[0]; }
+  if (closed) { dist = std::fmod(dist, len); if (dist < 0) dist += len; } else dist = std::clamp(dist, 0.f, len);
+  size_t i = std::upper_bound(d.begin(), d.end(), dist) - d.begin(); if (i == 0) i = 1; if (i >= s.size()) i = s.size() - 1;
+  float seg = std::max(1e-6f, d[i] - d[i - 1]), u = std::clamp((dist - d[i - 1]) / seg, 0.f, 1.f);
+  if (tangent) { glm::vec3 t = s[i] - s[i - 1]; *tangent = glm::length(t) > 1e-6f ? glm::normalize(t) : glm::vec3(0, 0, 1); }
+  return glm::mix(s[i - 1], s[i], u);
+}
+float SplinePath::nearest(const glm::vec3& p) const {
+  float best = 1e30f, bd = 0; for (size_t i = 1; i < s.size(); i++) { glm::vec3 a = s[i - 1], b = s[i], ab = b - a; float L2 = glm::dot(ab, ab), u = L2 > 0 ? std::clamp(glm::dot(p - a, ab) / L2, 0.f, 1.f) : 0;
+    float dd = glm::length(a + ab * u - p); if (dd < best) { best = dd; bd = d[i - 1] + u * std::sqrt(L2); } }
+  return bd;
 }
 
 // ================================================================= expressions
@@ -215,7 +269,7 @@ static std::mt19937& rng() { static std::mt19937 r(12345); return r; }
 static float frand() { return std::uniform_real_distribution<float>(0.f, 1.f)(rng()); }
 
 void Game::directorStart() {
-  seqRuns_.clear(); seqCam_.clear(); seqSub_.clear(); seqFade_ = 0; seqFov_ = 0; seqLetterbox_ = seqLock_ = false; btRuns_.clear(); agRuns_.clear();
+  seqRuns_.clear(); seqCam_.clear(); seqSub_.clear(); seqFade_ = 0; seqFov_ = 0; seqLetterbox_ = seqLock_ = false; btRuns_.clear(); agRuns_.clear(); dlg_.reset(); dlgVars_ = json::object(); follows_.clear();
   for (auto& [name, j] : project_.sequences) if (j.value("autoPlay", false)) seqPlay(name, json::object());
   waters_.clear(); for (auto& op : objs_) if (op->a.type == "WaterBody") waters_.push_back(op.get());
   for (auto& op : objs_) { Obj& o = *op;
@@ -277,6 +331,9 @@ void Game::directorFrame(float dt) {
     if (time_ < r.next) continue; float step = (float)std::max(dt, (float)(time_ - (r.next - 0.05))); r.next = time_ + 0.05;
     r.task.clear(); int s = btTick(*o, r, r.bt->root, step); if (s != 0) btReset(*o, r, r.bt->root); }
   agFrame(dt);
+  followFrame(dt);
+  dlgFrame(dt);
+  if (dlg_ && dlg_->d->lockPlayer) seqLock_ = true;   // talking: the player stands (the camera stays theirs)
 }
 bool Game::seqCamera(glm::vec3& pos, glm::mat4& view) const {
   if (seqCam_.empty()) return false; Obj* c = get(seqCam_); if (!c) return false;
@@ -290,6 +347,7 @@ void Game::drawDirectorHud(ImDrawList* dl, float x, float y, float w, float h) c
     ImVec2 p(x + (w - s.x) / 2, y + h * (seqLetterbox_ ? 0.89f : 0.86f) - s.y - 8);
     dl->AddText(f, sz, {p.x + 2, p.y + 2}, IM_COL32(0, 0, 0, 200), t.c_str(), nullptr, w * 0.85f); dl->AddText(f, sz, p, IM_COL32(255, 255, 255, 255), t.c_str(), nullptr, w * 0.85f); }
   if (seqFade_ > 0.001f) dl->AddRectFilled({x, y}, {x + w, y + h}, IM_COL32(0, 0, 0, (int)(255 * seqFade_)));
+  drawDialogue(dl, x, y, w, h);
   bool canSkip = false; for (auto& r : seqRuns_) if (r.seq.skippable && r.seq.lockPlayer && !r.loop) canSkip = true;
   if (canSkip) { const char* t = "Space: skip"; ImFont* f = ImGui::GetIO().Fonts->Fonts[0]; ImVec2 s = f->CalcTextSizeA(16, 1e9f, 0, t); dl->AddText(f, 16, {x + w - s.x - 18, y + h - s.y - 14}, IM_COL32(255, 255, 255, 120), t); }
 }
@@ -384,7 +442,11 @@ int Game::btTick(Obj& o, BtRun& r, const BtNode& n, float dt) {
     for (auto& id : findAll(spec)) pts.push_back(id);
     if (pts.empty()) { std::stringstream ss(spec); std::string part; while (std::getline(ss, part, ',')) { while (!part.empty() && part.front() == ' ') part.erase(0, 1); while (!part.empty() && part.back() == ' ') part.pop_back(); std::string id = resolveId(*this, part); if (!id.empty() && get(id)) pts.push_back(id); } }
     else std::sort(pts.begin(), pts.end(), [&](const std::string& a, const std::string& b) { Obj* A = get(a); Obj* B = get(b); return (A ? A->a.name : a) < (B ? B->a.name : b); });
-    if (pts.empty()) { if (first) logMsg("warning: " + o.a.name + ": Patrol: no actors with the tag or name \"" + spec + "\"", LogKind::Warn); s = 2; }
+    std::vector<glm::vec3> splinePts;   // one Spline actor named: walk its points
+    if (pts.size() == 1) if (Obj* sp = get(pts[0])) if (sp->a.type == "Spline") { glm::mat4 W = world(*sp); for (auto& p : sp->a.spline.points) splinePts.push_back(glm::vec3(W * glm::vec4(p, 1))); }
+    if (!splinePts.empty()) { int idx = m.child % (int)splinePts.size(); glm::vec3 g = splinePts[idx];
+      s = walk(json{{"x", g.x}, {"y", g.y}, {"z", g.z}, {"speed", num("speed", 2)}, {"acceptance", num("acceptance", 0.6f)}}); if (s == 1) m.child = (idx + 1) % (int)splinePts.size(); }
+    else if (pts.empty()) { if (first) logMsg("warning: " + o.a.name + ": Patrol: no actors with the tag or name \"" + spec + "\"", LogKind::Warn); s = 2; }
     else { int idx = m.child % (int)pts.size(); glm::vec3 g = worldPos(pts[idx]);
       s = walk(json{{"x", g.x}, {"y", g.y}, {"z", g.z}, {"speed", num("speed", 2)}, {"acceptance", num("acceptance", 0.6f)}});
       if (s == 1) m.child = (idx + 1) % (int)pts.size(); } }
@@ -403,6 +465,7 @@ int Game::btTick(Obj& o, BtRun& r, const BtNode& n, float dt) {
   else if (T == "SetValue") { std::string key = str("key"); const json v = P.value("value", json(1));
     if (key.empty()) s = 2; else { if (v.is_string()) { std::string e = v, err; float x = evalExpr(e, [&](const std::string& q) { return btValue(o, r, q); }, &err); if (err.empty()) r.bb[key] = x; else r.bb[key] = e; } else r.bb[key] = v; s = 1; } }
   else if (T == "Event") { fire(scripts_.get(), "ai", str("name"), o.a.id); s = 1; }
+  else if (T == "Talk") { std::string nm = str("name"); if (first) { s = dlgPlay(nm, "") ? (P.value("wait", true) ? 0 : 1) : 2; } else s = dlg_ && dlg_->name == nm ? 0 : 1; }
   else if (T == "PlaySequence") { std::string nm = str("name"); if (first) { s = seqPlay(nm, json::object()) ? (P.value("wait", true) ? 0 : 1) : 2; } else s = sequencePlaying(nm) ? 0 : 1; }
   else if (T == "Log") { logMsg("[AI " + o.a.name + "] " + str("text")); s = 1; }
   else if (T == "Stop") { if (o.walk.active) nav(o.a.id, "stop", ""); s = 1; }
@@ -445,6 +508,113 @@ void Game::agFrame(float dt) {
 }
 std::string Game::agState(const std::string& actor) const { auto it = agRuns_.find(actor); return it == agRuns_.end() ? "" : it->second.state; }
 
+// ---------------------------------------------------------------- Splines in the game: actors riding them
+SplinePath Game::splineOf(const Obj& o) const {
+  glm::mat4 W = world(o); std::vector<glm::vec3> pts; for (auto& p : o.a.spline.points) pts.push_back(glm::vec3(W * glm::vec4(p, 1)));
+  return splinePath(pts, o.a.spline.closed);
+}
+void Game::followFrame(float dt) {
+  for (auto& op : objs_) { Obj& o = *op; if (!o.alive || o.a.follow.spline.empty() || !o.a.parent.empty() || o.motion == Motion::Dynamic) continue;
+    std::string sid = resolveId(*this, o.a.follow.spline); Obj* sp = sid.empty() ? nullptr : get(sid); if (!sp || sp->a.type != "Spline") continue;
+    SplinePath path = splineOf(*sp); if (path.len <= 0) continue; const FollowProps& f = o.a.follow;
+    auto it = follows_.find(o.a.id); if (it == follows_.end()) { FollowRun r; r.d = std::clamp(f.start, 0.f, 1.f) * path.len; it = follows_.emplace(o.a.id, r).first; }
+    FollowRun& r = it->second; if (!r.on) continue;
+    r.d += f.speed * dt * r.dir;
+    if (path.closed) r.d = std::fmod(r.d + path.len, path.len);
+    else if (r.d > path.len || r.d < 0) { if (f.pingPong) { r.dir = -r.dir; r.d = std::clamp(r.d, 0.f, path.len); } else if (f.loop) r.d = r.d > path.len ? r.d - path.len : r.d + path.len; else { r.d = std::clamp(r.d, 0.f, path.len); r.on = false; } }
+    glm::vec3 t; o.p = path.at(r.d, &t); if (f.orient && glm::length(glm::vec2(t.x, t.z)) > 1e-4f) { glm::vec3 tt = t * (float)r.dir; o.r.y = std::atan2(tt.x, tt.z); o.r.x = -std::asin(std::clamp(tt.y, -1.f, 1.f)); } }
+}
+
+// ---------------------------------------------------------------- Dialogues
+float Game::dlgValue(const std::string& n) const {
+  if (dlgVars_.contains(n)) { const json& v = dlgVars_[n]; if (v.is_number()) return v.get<float>(); if (v.is_boolean()) return v.get<bool>() ? 1.f : 0.f; if (v.is_string()) return v.get<std::string>().empty() ? 0.f : 1.f; }
+  return 0;
+}
+void Game::dlgApply(const json& set) {
+  for (auto& [k, v] : set.items()) { if (v.is_string()) { std::string e = v, err; float x = evalExpr(e, [&](const std::string& q) { return dlgValue(q); }, &err); if (err.empty()) dlgVars_[k] = x; else dlgVars_[k] = e; } else dlgVars_[k] = v; }
+}
+bool Game::dlgPlay(const std::string& name, const std::string& from) {
+  auto it = project_.dialogues.find(name); if (it == project_.dialogues.end()) { logMsg("warning: no Dialogue \"" + name + "\"", LogKind::Warn); return false; }
+  if (dlg_) dlgEnd();
+  dlg_.reset(new DlgRun()); dlg_->name = name; dlg_->d = std::make_shared<Dialogue>(Dialogue::fromJson(it->second));
+  dlgEnter(from.empty() ? dlg_->d->start : from); return dlg_ != nullptr;
+}
+void Game::dlgEnd() { if (!dlg_) return; std::string n = dlg_->name; dlg_.reset(); fire(scripts_.get(), "dend", n, ""); }
+// into a node: its values, its event; skipped while its condition doesn't hold; the choices that can be picked
+void Game::dlgEnter(const std::string& id0) {
+  std::string id = id0;
+  for (int guard = 0; dlg_ && guard < 64; guard++) {
+    const DlgNode* n = id.empty() ? nullptr : dlg_->d->node(id); if (!n) { dlgEnd(); return; }
+    if (!evalCond(n->cond, [&](const std::string& q) { return dlgValue(q); })) { id = n->next; continue; }
+    dlg_->node = id; dlg_->since = time_; dlg_->shown = 0; dlg_->sel = 0; dlg_->vis.clear();
+    dlgApply(n->set); if (!n->event.empty()) fire(scripts_.get(), "dlg", n->event, dlg_ ? dlg_->name : "");
+    if (!dlg_) return;
+    for (size_t i = 0; i < n->choices.size(); i++) if (evalCond(n->choices[i].cond, [&](const std::string& q) { return dlgValue(q); })) dlg_->vis.push_back((int)i);
+    if (n->text.empty() && dlg_->vis.empty() && n->wait <= 0) { id = n->next; continue; }   // a node that only sets values / sends an event
+    return; }
+  dlgEnd();
+}
+void Game::dialogueInput(const std::string& k) {
+  if (!dlg_ || time_ - dlg_->since < 0.1) return;   // the key that started it (E on a character) doesn't skip its first line
+  const DlgNode* n = dlg_->d->node(dlg_->node); if (!n) { dlgEnd(); return; }
+  const float full = (float)visualText(n->text).size();
+  bool go = k == "Space" || k == "Enter" || k == "MouseLeft" || k == "PadA" || k == "KeyE";
+  int pick = -1; if (k.size() == 6 && k.compare(0, 5, "Digit") == 0 && k[5] >= '1' && k[5] <= '9') pick = k[5] - '1';
+  if (!dlg_->vis.empty()) {
+    if (k == "ArrowUp" || k == "KeyW" || k == "PadUp") dlg_->sel = (dlg_->sel + (int)dlg_->vis.size() - 1) % (int)dlg_->vis.size();
+    if (k == "ArrowDown" || k == "KeyS" || k == "PadDown") dlg_->sel = (dlg_->sel + 1) % (int)dlg_->vis.size(); }
+  if (go && dlg_->shown < full) { dlg_->shown = full; return; }   // the first press shows the whole line
+  if (dlg_->vis.empty()) { if (go && time_ - dlg_->since > 0.15) dlgEnter(n->next); return; }
+  if (go) pick = dlg_->sel; if (pick < 0 || pick >= (int)dlg_->vis.size() || time_ - dlg_->since < 0.15) return;
+  const DlgChoice& c = n->choices[dlg_->vis[pick]]; std::string next = c.next, name = dlg_->name;
+  dlgApply(c.set); fire(scripts_.get(), "dchoice", c.text, name); if (!c.event.empty()) fire(scripts_.get(), "dlg", c.event, name);
+  if (dlg_ && dlg_->name == name) dlgEnter(next);
+}
+void Game::dlgFrame(float dt) {
+  if (!dlg_) return; const DlgNode* n = dlg_->d->node(dlg_->node); if (!n) { dlgEnd(); return; }
+  dlg_->shown += dt * 45;   // letters a second (the typewriter)
+  if (n->wait > 0 && n->choices.empty() && time_ - dlg_->since >= n->wait) { dlgEnter(n->next); return; }   // a line that goes on by itself
+  for (const char* k : {"Space", "Enter", "MouseLeft", "PadA", "KeyE", "ArrowUp", "ArrowDown", "KeyW", "KeyS", "PadUp", "PadDown", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"})
+    if (pressed(k)) { dialogueInput(k); if (!dlg_) return; }
+}
+std::string Game::dialogueState() const {
+  if (!dlg_) return ""; const DlgNode* n = dlg_->d->node(dlg_->node); if (!n) return "";
+  json cs = json::array(); for (int i : dlg_->vis) cs.push_back(n->choices[i].text);
+  return json{{"name", dlg_->name}, {"node", n->id}, {"speaker", n->speaker}, {"text", n->text}, {"choices", cs}, {"sel", dlg_->sel}}.dump();
+}
+// the conversation box at the bottom: who speaks (in their colour), the line typed out, the choices (the picked one lit), what to press
+void Game::drawDialogue(ImDrawList* dl, float x, float y, float w, float h) const {
+  if (!dlg_) return; const DlgNode* n = dlg_->d->node(dlg_->node); if (!n) return;
+  ImGuiIO& io = ImGui::GetIO(); ImFont* f = io.Fonts->Fonts.Size > 1 ? io.Fonts->Fonts[1] : io.Fonts->Fonts[0]; ImFont* ui = io.Fonts->Fonts[0];
+  const float bw = std::min(w * 0.86f, 1100.f), sz = std::clamp(h * 0.03f, 17.f, 28.f), pad = sz * 0.9f, bx = x + (w - bw) / 2;
+  const bool rtl = hasRtl(n->text) || hasRtl(n->speaker);
+  std::string vis = visualText(n->text); size_t shownN = std::min(vis.size(), (size_t)std::max(0.f, dlg_->shown));
+  // the visual (drawn) text is reversed for Arabic: reveal from its right end
+  std::string part = rtl ? vis.substr(vis.size() - shownN) : vis.substr(0, shownN);
+  while (!part.empty() && rtl && ((unsigned char)part[0] & 0xC0) == 0x80) part.erase(0, 1);
+  while (!part.empty() && !rtl && ((unsigned char)part.back() & 0xC0) == 0xC0) part.pop_back();
+  float lineH = sz * 1.35f; int choicesN = (int)dlg_->vis.size();
+  ImVec2 ts = f->CalcTextSizeA(sz, 1e9f, bw - pad * 2, vis.c_str()); float textH = std::max(lineH, ts.y);
+  float bh = pad * 2 + sz * 1.3f + textH + (choicesN ? pad * 0.6f + choicesN * lineH * 1.1f : 0);
+  float by = y + h - bh - h * 0.05f;
+  dl->AddRectFilled({bx, by}, {bx + bw, by + bh}, IM_COL32(8, 10, 14, 215), 10); dl->AddRect({bx, by}, {bx + bw, by + bh}, IM_COL32(255, 255, 255, 40), 10, 0, 1.5f);
+  if (!n->speaker.empty()) { glm::vec3 c(1, 0.85f, 0.45f); auto it = dlg_->d->speakers.find(n->speaker); if (it != dlg_->d->speakers.end()) c = it->second;
+    std::string sp = visualText(n->speaker); ImVec2 s2 = f->CalcTextSizeA(sz * 1.05f, 1e9f, 0, sp.c_str());
+    dl->AddText(f, sz * 1.05f, {rtl ? bx + bw - pad - s2.x : bx + pad, by + pad * 0.7f}, IM_COL32((int)(c.r * 255), (int)(c.g * 255), (int)(c.b * 255), 255), sp.c_str()); }
+  float ty = by + pad * 0.7f + sz * 1.35f;
+  { ImVec2 ps = f->CalcTextSizeA(sz, 1e9f, bw - pad * 2, part.c_str()); float tx = rtl ? bx + bw - pad - std::min(ps.x, bw - pad * 2) : bx + pad;
+    dl->AddText(f, sz, {tx, ty}, IM_COL32(240, 240, 240, 255), part.c_str(), nullptr, bw - pad * 2); }
+  ty += textH + pad * 0.6f;
+  const bool all = dlg_->shown >= (float)vis.size();
+  for (int i = 0; i < choicesN && all; i++) { const DlgChoice& c = n->choices[dlg_->vis[i]]; bool on = i == dlg_->sel;
+    std::string t = std::to_string(i + 1) + ". " + c.text; bool r2 = hasRtl(c.text); if (r2) t = visualText(c.text) + " ." + std::to_string(i + 1);
+    ImVec2 cs = f->CalcTextSizeA(sz * 0.95f, 1e9f, 0, t.c_str()); float cx = r2 ? bx + bw - pad - cs.x : bx + pad;
+    if (on) dl->AddRectFilled({bx + pad * 0.5f, ty - 3}, {bx + bw - pad * 0.5f, ty + lineH}, IM_COL32(255, 200, 80, 45), 6);
+    dl->AddText(f, sz * 0.95f, {cx, ty}, on ? IM_COL32(255, 214, 110, 255) : IM_COL32(200, 205, 215, 255), t.c_str()); ty += lineH * 1.1f; }
+  if (all) { const char* hint = choicesN ? "W / S, Space   1-9" : "Space"; ImVec2 hs = ui->CalcTextSizeA(14, 1e9f, 0, hint);
+    float blink = 0.55f + 0.45f * std::sin((float)time_ * 5); dl->AddText(ui, 14, {bx + bw - hs.x - 12, by + bh - hs.y - 8}, IM_COL32(255, 255, 255, (int)(120 * blink)), hint); }
+}
+
 // ---------------------------------------------------------------- scripts: sequence.*, ai.*, stateMachine.*, dataTable.*
 std::string Game::director(const std::string& op, const std::string& a, const std::string& b) {
   json j = json::parse(b.empty() ? "null" : b, nullptr, false);
@@ -469,6 +639,18 @@ std::string Game::director(const std::string& op, const std::string& a, const st
   if (op == "smSet") { auto it = agRuns_.find(id); if (it == agRuns_.end() || !j.is_object()) return "0"; for (auto& [k, v] : j.items()) it->second.params[k] = v.is_number() ? v.get<float>() : v.is_boolean() ? (v.get<bool>() ? 1.f : 0.f) : 0.f; return "1"; }
   if (op == "smState") return agState(id);
   if (op == "smGo") { auto it = agRuns_.find(id); if (it == agRuns_.end() || !o) return "0"; std::string st = j.is_string() ? j.get<std::string>() : b; const AgState* s = it->second.g->state(st); if (!s) return "0"; agEnter(*o, it->second, *s, 0.2f); return "1"; }
+  if (op == "splineAt" || op == "splineLen" || op == "splineNearest") { Obj* sp = get(resolveId(*this, a)); if (!sp || sp->a.type != "Spline") return "null"; SplinePath P = splineOf(*sp);
+    if (op == "splineLen") return std::to_string(P.len);
+    if (op == "splineNearest") { json p = json::parse(b, nullptr, false); if (!p.is_array() || p.size() != 3) return "0"; return std::to_string(P.nearest({p[0].get<float>(), p[1].get<float>(), p[2].get<float>()}) / std::max(1e-6f, P.len)); }
+    float t = (float)std::atof(b.c_str()); glm::vec3 tan; glm::vec3 q = P.at(t * P.len, &tan); return json{{"p", {q.x, q.y, q.z}}, {"t", {tan.x, tan.y, tan.z}}}.dump(); }
+  if (op == "follow") { if (j.is_object()) { auto& fr = follows_[resolveId(*this, a)]; if (j.contains("on")) fr.on = j.value("on", true); if (j.contains("at")) { Obj* o2 = get(resolveId(*this, a)); if (o2) { Obj* sp = get(resolveId(*this, o2->a.follow.spline)); if (sp) fr.d = j.value("at", 0.f) * splineOf(*sp).len; } } } return "1"; }
+  if (op == "dlgPlay") return dlgPlay(a, b) ? "1" : "0";
+  if (op == "dlgStop") { dlgEnd(); return "1"; }
+  if (op == "dlgPlaying") return dlg_ && (a.empty() || dlg_->name == a) ? "1" : "0";
+  if (op == "dlgState") { std::string s = dialogueState(); return s.empty() ? "null" : s; }
+  if (op == "dlgSet") { if (j.is_object()) for (auto& [k, v] : j.items()) dlgVars_[k] = v; return "1"; }
+  if (op == "dlgGet") return a.empty() ? dlgVars_.dump() : dlgVars_.contains(a) ? dlgVars_[a].dump() : "null";
+  if (op == "dlgInput") { dialogueInput(a); return "1"; }
   if (op == "table") { auto it = project_.tables.find(a); if (it == project_.tables.end()) return "null"; return it->second.dump(); }
   if (op == "tables") { json l = json::array(); for (auto& [n, _] : project_.tables) l.push_back(n); return l.dump(); }
   return "";

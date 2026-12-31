@@ -143,6 +143,8 @@ public:
   double sequenceTime(const std::string& name) const;
   std::string btStatus(const std::string& actor) const;   // tests / the editor: the running task, the blackboard
   std::string agState(const std::string& actor) const;    // the state its State Machine is in
+  std::string dialogueState() const;                     // tests: {name, node, text, choices} or ""
+  void dialogueInput(const std::string& key);            // tests: a key for the dialogue (Space, Digit2, ArrowDown ...)
   void netPump();   // the network keeps going while the game is paused (the player calls it every frame)   // world.setSky: sky and fog colours, light, the sun's direction and colour (time of day, weather)
 
 private:
@@ -179,7 +181,13 @@ private:
   std::map<std::string, BtRun> btRuns_;
   struct AgRun { std::shared_ptr<AnimGraph> g; std::string state; double since = 0; std::map<std::string, float> params; };
   std::map<std::string, AgRun> agRuns_;
+  struct DlgRun { std::string name; std::shared_ptr<Dialogue> d; std::string node; double since = 0; float shown = 0; int sel = 0; std::vector<int> vis; int guard = 0; };
+  std::unique_ptr<DlgRun> dlg_; nlohmann::json dlgVars_ = nlohmann::json::object();
+  bool dlgPlay(const std::string& name, const std::string& from); void dlgEnter(const std::string& id); void dlgEnd(); void dlgFrame(float dt);
+  void dlgApply(const nlohmann::json& set); float dlgValue(const std::string& n) const; void drawDialogue(ImDrawList* dl, float x, float y, float w, float h) const;
   std::vector<Obj*> waters_;   // the Water Body actors (water.cpp)
+  struct FollowRun { float d = 0; int dir = 1; bool on = true; }; std::map<std::string, FollowRun> follows_;   // actors riding a Spline (Follow Spline)
+  SplinePath splineOf(const Obj& o) const; void followFrame(float dt);
   bool waterAt(const glm::vec3& p, bool swimOnly, float* surface = nullptr, const Obj** which = nullptr) const; void waterFrame(float dt);
   void directorStart(); void directorFrame(float dt); std::string director(const std::string& op, const std::string& a, const std::string& b);
   bool seqCamera(glm::vec3& pos, glm::mat4& view) const; void drawDirectorHud(ImDrawList* dl, float x, float y, float w, float h) const;

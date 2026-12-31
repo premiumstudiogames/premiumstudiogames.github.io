@@ -446,7 +446,7 @@ globalThis.vfx = vfx; globalThis.VfxHandle = VfxHandle;
 // the director: Level Sequences (cinematics), Behavior Trees (AI), State Machines (animation), Data Tables
 const __dirH = {};
 globalThis.__dirFire = (kind, name, extra) => { for (const key of [kind + ':' + name, kind + ':*']) { const l = __dirH[key]; if (l) for (const f of l.slice()) {
-  try { if (kind === 'ai') f(__api(extra), name); else if (kind === 'seq') f(extra, name); else f(name); } catch (e) { __n.log('error: ' + kind + ' "' + name + '": ' + (e && e.message || e)); } } } return ''; };
+  try { if (kind === 'ai') f(__api(extra), name); else if (kind === 'seq' || kind === 'dlg') f(extra, name); else if (kind === 'dchoice') f(name, extra); else f(name); } catch (e) { __n.log('error: ' + kind + ' "' + name + '": ' + (e && e.message || e)); } } } return ''; };
 const __dirOn = (k, n, f) => { (__dirH[k + ':' + n] = __dirH[k + ':' + n] || []).push(f); return () => { const l = __dirH[k + ':' + n]; const i = l ? l.indexOf(f) : -1; if (i >= 0) l.splice(i, 1); }; };
 const __aid = a => a == null ? '' : typeof a === 'object' ? String(a.id) : String(a);
 // localization: a Data Table whose rows are the keys and whose columns are the languages (ar, en ...): i18n.t('Start') → the text in the chosen language
@@ -461,6 +461,21 @@ const water = {
   isIn(p) { const o = water.at(p); return !!(o && o.in); },
   surface(p) { const o = water.at(p); return o ? o.surface : null; },
   get playerSwimming() { return __n.gp('swimming', '', '') === '1'; },
+};
+const spline = {
+  at(s, t) { const r = __n.gp('dir.splineAt', __aid(s), String(+t)); if (!r || r === 'null') return null; const o = JSON.parse(r); return { position: new Vec3(o.p[0], o.p[1], o.p[2]), tangent: new Vec3(o.t[0], o.t[1], o.t[2]) }; },   // t 0..1 along it
+  length(s) { return +__n.gp('dir.splineLen', __aid(s), '') || 0; },
+  nearest(s, p) { const v = __v3(p); return +__n.gp('dir.splineNearest', __aid(s), JSON.stringify(Array.isArray(v) ? v.map(Number) : [0, 0, 0])) || 0; },
+  follow(actor, o) { __n.gp('dir.follow', __aid(actor), JSON.stringify(o || {})); },   // { on: false } stops a Follow Spline rider, { at: 0.5 } puts it halfway
+};
+const dialogue = {
+  play(name, from) { return __n.gp('dir.dlgPlay', String(name), from == null ? '' : String(from)) === '1'; }, stop() { __n.gp('dir.dlgStop', '', ''); },
+  isPlaying(name) { return __n.gp('dir.dlgPlaying', name == null ? '' : String(name), '') === '1'; },
+  get current() { return JSON.parse(__n.gp('dir.dlgState', '', '') || 'null'); },   // { name, node, speaker, text, choices, sel }
+  set(key, value) { const o = typeof key === 'object' ? key : { [key]: value }; __n.gp('dir.dlgSet', '', JSON.stringify(o)); },
+  get(key) { const r = __n.gp('dir.dlgGet', key == null ? '' : String(key), ''); return r ? JSON.parse(r) : null; },
+  press(key) { __n.gp('dir.dlgInput', String(key), ''); },
+  on(event, fn) { return __dirOn('dlg', String(event), fn); }, onEnd(name, fn) { return __dirOn('dend', String(name), fn); }, onChoice(fn) { return __dirOn('dchoice', '*', fn); },
 };
 const sequence = {
   play(name, o) { return __n.gp('dir.seqPlay', String(name), JSON.stringify(o || {})) === '1'; },

@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
       if (!dirshot.empty()) {   // pictures of the director's windows (Sequencer, Behavior Tree, State Machine, Data Tables) and a Water Body
         static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
         if (f == 3) ed.queue("newProject:FirstPerson:DirShot");
-        if (f == 40) { pge::Actor& w = ed.addActor("WaterBody"); w.p = {0, -1.6f, -6}; w.s = {40, 3, 30}; w.water.waveHeight = 0.6f; w.water.waveLength = 9;
+        if (f == 40) { pge::Actor& w = ed.addActor("WaterBody"); w.p = {0, -1.2f, -6}; w.s = {40, 3, 30}; w.water.waveHeight = 0.45f; w.water.waveLength = 9;
           pge::Actor& c = ed.addActor("CameraActor"); c.name = "Cam_Intro"; c.p = {4, 3, 6};
           std::string cubeId; for (auto& a : ed.L().actors) if (a.type == "StaticMesh" && cubeId.empty() && a.name != "Floor") cubeId = a.id;
           ed.seqOpen = ed.newDirectorAsset("sequence", "LS_Intro"); pge::Sequence S = pge::Sequence::fromJson(ed.P.sequences[ed.seqOpen]); S.length = 8;
@@ -107,9 +107,17 @@ int main(int argc, char** argv) {
         if (f == 92) ed.shotFile = dirshot + "/statemachine.bmp";
         if (f == 96) { ed.wSm = false; ed.tableOpen = ed.newDirectorAsset("table", "DT_Weapons"); ed.wTables = true; }
         if (f == 108) ed.shotFile = dirshot + "/tables.bmp";
-        if (f == 112) { ed.wTables = false; for (auto& a : ed.L().actors) if (a.type == "WaterBody") ed.sel = a.id; ed.camPos = {0, 3.5f, 9}; ed.camYaw = 0; ed.camPitch = -0.28f; }
-        if (f == 130) ed.shotFile = dirshot + "/water.bmp";
-        if (f == 136) break; }
+        if (f == 112) { ed.wTables = false; ed.dlgOpen = ed.newDirectorAsset("dialogue", "DLG_Gate"); ed.wDlg = true; ed.dlgSel = 0; ed.dlgPrevNode = "n1"; ed.dlgPrevVars = {{"gold", 25}}; }
+        if (f == 124) ed.shotFile = dirshot + "/dialogue.bmp";
+        if (f == 128) { ed.wDlg = false; for (auto& a : ed.L().actors) if (a.type == "WaterBody") ed.sel = a.id; ed.camPos = {0, 3.5f, 9}; ed.camYaw = 0; ed.camPitch = -0.28f; }
+        if (f == 146) ed.shotFile = dirshot + "/water.bmp";
+        if (f == 150) ed.play();   // in the game: the dialogue box, then the cinematic (black bars, subtitle, the camera cut)
+        if (f == 200 && ed.game) ed.game->evalScript("dialogue.set('gold', 25); dialogue.play('DLG_Gate')");
+        if (f == 240) ed.shotFile = dirshot + "/dlg-game.bmp";
+        if (f == 244 && ed.game) ed.game->evalScript("dialogue.stop(); sequence.play('LS_Intro', { from: 1.5 })");
+        if (f == 262) ed.shotFile = dirshot + "/seq-game.bmp";
+        if (f == 266) ed.stopPlay();
+        if (f == 272) break; }
       if (!uishot.empty()) {   // the Premium Cloud windows, each Publish step, then the Team window
         static int f = 0; f++; ed.homeOff = true; ed.wHome = false;
         if (f == 3) ed.queue("newProject:FirstPerson:CloudShot");

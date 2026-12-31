@@ -35,6 +35,11 @@ std::string Editor::newDirectorAsset(const std::string& kind, const std::string&
   if (kind == "animGraph") { std::string id = uniqueIn(P.animGraphs, base.empty() ? "SM_Character" : base);
     json g = json::parse(R"({"params":{"speed":0},"entry":"Locomotion","states":[{"name":"Locomotion","space":[["Idle",0],["Walk",1.5],["Run",5]],"spaceParam":"speed","loop":true,"speed":1}],"transitions":[]})");
     P.animGraphs[id] = g; touch(); logMsg("State Machine " + id); return id; }
+  if (kind == "dialogue") { std::string id = uniqueIn(P.dialogues, base.empty() ? "DLG_Hello" : base);
+    P.dialogues[id] = json::parse(R"({"start":"n1","lockPlayer":true,"speakers":{"Guard":"#ffcc66","Me":"#8fd3ff"},"nodes":[
+      {"id":"n1","speaker":"Guard","text":"Stop! Nobody goes past this gate.","choices":[{"text":"I have a pass.","next":"n2","if":"pass"},{"text":"Here, take 10 gold.","next":"n3","if":"gold >= 10","set":{"gold":"gold - 10"}},{"text":"Fine, I'll go.","next":""}]},
+      {"id":"n2","speaker":"Guard","text":"Alright, go on.","event":"OpenGate"},
+      {"id":"n3","speaker":"Guard","text":"I didn't see anything...","event":"OpenGate","set":{"bribed":1}}]})"); touch(); logMsg("Dialogue " + id); return id; }
   if (kind == "table") { std::string id = uniqueIn(P.tables, base.empty() ? "DT_Items" : base);
     P.tables[id] = json::parse(R"({"columns":["Name","Damage","Price"],"rows":{"Pistol":{"Damage":25,"Price":300},"Shotgun":{"Damage":80,"Price":900}}})"); touch(); logMsg("Data Table " + id); return id; }
   return "";
@@ -134,7 +139,7 @@ void Editor::drawSequencer() {
   // the timeline: track names on the left, keys on the right
   const float rowH = 24, rulerH = 22, nameW = 230; ImVec2 avail = ImGui::GetContentRegionAvail(); float keyPanelH = 120; float tlH = std::max(80.f, avail.y - keyPanelH);
   ImGui::BeginChild("tl", {0, tlH}, true, ImGuiWindowFlags_NoScrollWithMouse);
-  ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 o = ImGui::GetCursorScreenPos(); float W = ImGui::GetContentRegionAvail().x, tx0 = o.x + nameW;
+  ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 o = ImGui::GetCursorScreenPos(); float W = ImGui::GetContentRegionAvail().x, tx0 = o.x + nameW + 14;
   float viewLen = std::max(0.5f, (W - nameW - 10) / seqZoom); seqScroll = std::clamp(seqScroll, 0.f, std::max(0.f, S.length - viewLen * 0.5f));
   auto X = [&](float t) { return tx0 + (t - seqScroll) * seqZoom; }; auto Tm = [&](float x) { return std::clamp(seqScroll + (x - tx0) / seqZoom, 0.f, S.length); };
   float h = rulerH + rowH * std::max<size_t>(1, S.tracks.size()) + 6;
@@ -262,7 +267,11 @@ void Editor::drawBehaviorTree() {
     const BtNodeDef* d = btNodeDef(n.type); int kind = d ? d->kind : 2; ImGui::PushID(n.id);
     ImVec2 p = ImGui::GetCursorScreenPos(); ImDrawList* dl = ImGui::GetWindowDrawList(); float x = p.x + depth * 22.f, w = ImGui::GetContentRegionAvail().x - depth * 22.f;
     std::string title = d ? trs(d->en, d->ar) : n.type; if (!n.name.empty()) title = n.name + "  (" + title + ")";
-    std::string sub; if (n.type == "Condition") sub = n.params.value("if", std::string()); else if (n.type == "Wait") sub = n.params.dump(); else if (n.params.contains("target")) sub = n.params["target"].dump(); else if (n.params.contains("name")) sub = n.params["name"].dump(); else if (n.params.contains("key")) sub = n.params.value("key", std::string()) + " = " + n.params["value"].dump(); else if (n.params.contains("points")) sub = n.params["points"].dump();
+    auto val = [](const json& v) { if (v.is_string()) return v.get<std::string>(); if (v.is_number()) { char b[32]; std::snprintf(b, sizeof b, "%g", v.get<double>()); return std::string(b); } if (v.is_boolean()) return std::string(v.get<bool>() ? "yes" : "no"); return v.dump(); };
+    std::string sub; if (n.type == "Condition") sub = n.params.value("if", std::string()); else if (n.type == "SetValue") sub = val(n.params.value("key", json(""))) + " = " + val(n.params.value("value", json("")));
+    else if (n.type == "Wait") { sub = val(n.params.value("seconds", json(1))) + " s"; if (n.params.value("random", 0.0) > 0) sub += " +- " + val(n.params["random"]); }
+    else for (auto& [k, v] : n.params.items()) { if (!sub.empty()) sub += "  ·  "; sub += k + " " + val(v); }
+    if (sub.size() > 60) sub = sub.substr(0, 57) + "...";
     float hh = sub.empty() ? 26 : 40; ImGui::SetCursorScreenPos({x, p.y}); bool clicked = ImGui::InvisibleButton("n", {std::max(60.f, w), hh}); bool hov = ImGui::IsItemHovered();
     int st = live.is_object() && live.contains("status") && n.id < (int)live["status"].size() ? live["status"][n.id].get<int>() : -1;
     ImU32 bg = btSel == n.id ? IM_COL32(60, 80, 110, 255) : hov ? IM_COL32(48, 52, 60, 255) : IM_COL32(38, 41, 47, 255);
@@ -424,6 +433,100 @@ void Editor::drawDataTables() {
   if (!delRow.empty()) { rows.erase(delRow); ch = true; }
   if (delCol > 0) { std::string col = cols[delCol]; cols.erase(cols.begin() + delCol); for (auto& [_, r] : rows.items()) r.erase(col); ch = true; }
   if (ch) { if (!ImGui::IsAnyItemActive()) touch(); else dirty = true; }
+  ImGui::End();
+}
+
+// ================================================================= Dialogue Editor
+static std::string setToText(const json& set) { std::string t; for (auto& [k, v] : set.items()) { if (!t.empty()) t += "; "; t += k + " = " + (v.is_string() ? v.get<std::string>() : v.dump()); } return t; }
+static json textToSet(const std::string& t) { json o = json::object(); size_t i = 0;
+  while (i < t.size()) { size_t e = t.find(';', i); if (e == std::string::npos) e = t.size(); std::string part = t.substr(i, e - i); size_t q = part.find('=');
+    if (q != std::string::npos) { auto trim = [](std::string s) { while (!s.empty() && s.front() == ' ') s.erase(0, 1); while (!s.empty() && s.back() == ' ') s.pop_back(); return s; };
+      std::string k = trim(part.substr(0, q)), v = trim(part.substr(q + 1)); if (!k.empty()) o[k] = v; }
+    i = e + 1; }
+  return o; }
+void Editor::drawDialogueEditor() {
+  ImGui::SetNextWindowSize({940, 560}, ImGuiCond_FirstUseEver);
+  if (!ImGui::Begin("Dialogue Editor", &wDlg)) { ImGui::End(); return; }
+  std::string was = dlgOpen; assetBar(*this, P.dialogues, dlgOpen, "dialogue", "DLG_Hello", renameBuf_); if (was != dlgOpen) { dlgSel = 0; dlgPrevNode.clear(); }
+  auto it = P.dialogues.find(dlgOpen);
+  if (it == P.dialogues.end()) { ImGui::TextDisabled("%s", tr("A Dialogue is a conversation: lines said by speakers, choices for the player, conditions and values (a pass, the gold), events for scripts. Press + New.", "المحادثة: جمل يقولها المتكلمين، خيارات للاعب، شروط وقيم (تصريح، الذهب)، وأحداث للسكربتات. اضغط + جديد."));
+    ImGui::End(); return; }
+  Dialogue D = Dialogue::fromJson(it->second); bool ch = false;
+  std::vector<std::string> ids; for (auto& n : D.nodes) ids.push_back(n.id);
+  auto nodeCombo = [&](const char* id, std::string& v, bool allowEnd) { ImGui::SetNextItemWidth(160);
+    if (ImGui::BeginCombo(id, v.empty() ? tr("(the end)", "(النهاية)") : v.c_str())) { if (allowEnd && ImGui::Selectable(tr("(the end)", "(النهاية)"), v.empty())) { v.clear(); ch = true; }
+      for (auto& n : D.nodes) { std::string lb = n.id + "  " + (n.text.size() > 30 ? n.text.substr(0, 30) + "..." : n.text); if (ImGui::Selectable(lb.c_str(), v == n.id)) { v = n.id; ch = true; } } ImGui::EndCombo(); } };
+  ImGui::SameLine(); ImGui::TextUnformatted(tr("Start", "البداية")); ImGui::SameLine(); nodeCombo("##start", D.start, false);
+  ImGui::SameLine(); ch |= ImGui::Checkbox(tr("Hold the player", "يوقف اللاعب"), &D.lockPlayer);
+  ImGui::SameLine(); if (ImGui::Button(tr("Speakers", "المتكلمين"))) ImGui::OpenPopup("spk");
+  if (ImGui::BeginPopup("spk")) { std::string del;
+    for (auto& [nm, c] : D.speakers) { ImGui::PushID(nm.c_str()); ch |= ImGui::ColorEdit3("##c", &c.x, ImGuiColorEditFlags_NoInputs); ImGui::SameLine(); ImGui::TextUnformatted(nm.c_str()); ImGui::SameLine(); if (ImGui::SmallButton("x")) del = nm; ImGui::PopID(); }
+    if (!del.empty()) { D.speakers.erase(del); ch = true; }
+    ImGui::SetNextItemWidth(140); ImGui::InputTextWithHint("##ns", tr("name", "الاسم"), &btNewKey); ImGui::SameLine(); if (ImGui::Button("+") && !btNewKey.empty()) { D.speakers[btNewKey] = glm::vec3(1, 0.85f, 0.45f); btNewKey.clear(); ch = true; }
+    ImGui::EndPopup(); }
+  ImGui::Columns(3, "dlgc", true); static bool w0 = false; if (!w0) { ImGui::SetColumnWidth(0, 250); ImGui::SetColumnWidth(1, 420); w0 = true; }
+  // the lines
+  ImGui::BeginChild("lines", {0, 0}, false);
+  if (ImGui::Button(tr("+ Line", "+ جملة"))) { DlgNode n; int k = (int)D.nodes.size() + 1; do { n.id = "n" + std::to_string(k++); } while (D.node(n.id)); n.speaker = D.speakers.empty() ? "" : D.speakers.begin()->first; n.text = "...";
+    if (dlgSel >= 0 && dlgSel < (int)D.nodes.size() && D.nodes[dlgSel].next.empty() && D.nodes[dlgSel].choices.empty()) D.nodes[dlgSel].next = n.id;   // after the selected line
+    D.nodes.push_back(n); dlgSel = (int)D.nodes.size() - 1; ch = true; }
+  for (size_t i = 0; i < D.nodes.size(); i++) { const DlgNode& n = D.nodes[i]; ImGui::PushID((int)i);
+    glm::vec3 c(0.8f); auto sp = D.speakers.find(n.speaker); if (sp != D.speakers.end()) c = sp->second;
+    std::string head = n.id + (n.id == D.start ? "  (start)" : ""); bool selN = (int)i == dlgSel;
+    if (ImGui::Selectable(("##" + n.id).c_str(), selN, 0, {0, ImGui::GetTextLineHeight() * 2.4f})) dlgSel = (int)i;
+    ImVec2 p = ImGui::GetItemRectMin(); ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddText({p.x + 4, p.y + 2}, IM_COL32(170, 170, 180, 255), head.c_str()); dl->AddText({p.x + 80, p.y + 2}, ImColor(c.r, c.g, c.b), visualText(n.speaker).c_str());
+    std::string pv = n.text.size() > 40 ? n.text.substr(0, 40) + "..." : n.text; if (!n.choices.empty()) pv = "[" + std::to_string(n.choices.size()) + "] " + pv;
+    dl->AddText({p.x + 4, p.y + ImGui::GetTextLineHeight() * 1.15f}, IM_COL32(225, 225, 230, 255), visualText(pv).c_str());
+    ImGui::PopID(); }
+  ImGui::EndChild(); ImGui::NextColumn();
+  // the selected line
+  ImGui::BeginChild("line", {0, 0}, false);
+  if (dlgSel >= 0 && dlgSel < (int)D.nodes.size()) { DlgNode& n = D.nodes[dlgSel]; std::string oldId = n.id;
+    ImGui::SetNextItemWidth(120); if (ImGui::InputText(tr("ID", "المعرّف"), &n.id, ImGuiInputTextFlags_EnterReturnsTrue) && !n.id.empty()) {   // renamed: everything that went to it follows
+      for (auto& q : D.nodes) { if (q.next == oldId) q.next = n.id; for (auto& c : q.choices) if (c.next == oldId) c.next = n.id; } if (D.start == oldId) D.start = n.id; ch = true; }
+    ImGui::SameLine(); ImGui::SetNextItemWidth(150);
+    if (ImGui::BeginCombo(tr("Speaker", "المتكلم"), n.speaker.c_str())) { if (ImGui::Selectable(tr("(nobody: a narrator)", "(بدون: راوي)"), n.speaker.empty())) { n.speaker.clear(); ch = true; }
+      for (auto& [nm, _] : D.speakers) if (ImGui::Selectable(nm.c_str(), n.speaker == nm)) { n.speaker = nm; ch = true; } ImGui::EndCombo(); }
+    ch |= ImGui::InputTextMultiline("##txt", &n.text, {-1, ImGui::GetTextLineHeight() * 4});
+    if (hasRtl(n.text)) { ImGui::TextDisabled("%s", visualText(n.text).c_str()); }
+    ImGui::TextUnformatted(tr("Next", "بعدها")); ImGui::SameLine(); nodeCombo("##next", n.next, true);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(70); ch |= ImGui::DragFloat(tr("auto (s)", "تلقائي (ث)"), &n.wait, 0.05f, 0, 30, n.wait > 0 ? "%.1f" : "off");
+    ImGui::SetNextItemWidth(-1); ch |= ImGui::InputTextWithHint("##if", tr("only if (a condition: met && gold > 5)", "بس إذا (شرط: met && gold > 5)"), &n.cond);
+    { std::string st = setToText(n.set); ImGui::SetNextItemWidth(-1); if (ImGui::InputTextWithHint("##set", tr("set values: met = 1; gold = gold - 5", "يعيّن قيم: met = 1; gold = gold - 5"), &st)) { n.set = textToSet(st); ch = true; } }
+    ImGui::SetNextItemWidth(-1); ch |= ImGui::InputTextWithHint("##ev", tr("event for scripts: dialogue.on('Name', fn)", "حدث للسكربتات: dialogue.on('Name', fn)"), &n.event);
+    ImGui::Separator(); ImGui::TextUnformatted(tr("Choices (the player picks one)", "الخيارات (اللاعب يختار واحد)")); ImGui::SameLine(); if (ImGui::SmallButton("+")) { DlgChoice c; c.text = "..."; n.choices.push_back(c); ch = true; }
+    int delC = -1;
+    for (size_t k = 0; k < n.choices.size(); k++) { DlgChoice& c = n.choices[k]; ImGui::PushID((int)k + 1000);
+      ImGui::SetNextItemWidth(-90); ch |= ImGui::InputText("##ct", &c.text); ImGui::SameLine(); if (ImGui::SmallButton(tr("Delete", "حذف"))) delC = (int)k;
+      ImGui::Indent(14); ImGui::TextUnformatted(tr("goes to", "يروح")); ImGui::SameLine(); nodeCombo("##cn", c.next, true);
+      ImGui::SameLine(); ImGui::SetNextItemWidth(-1); ch |= ImGui::InputTextWithHint("##ci", tr("only if", "بس إذا"), &c.cond);
+      { std::string st = setToText(c.set); ImGui::SetNextItemWidth(180); if (ImGui::InputTextWithHint("##cs", tr("set values", "يعيّن قيم"), &st)) { c.set = textToSet(st); ch = true; } }
+      ImGui::SameLine(); ImGui::SetNextItemWidth(-1); ch |= ImGui::InputTextWithHint("##ce", tr("event", "حدث"), &c.event); ImGui::Unindent(14); ImGui::Spacing(); ImGui::PopID(); }
+    if (delC >= 0) { n.choices.erase(n.choices.begin() + delC); ch = true; }
+    ImGui::Separator(); if (ImGui::Button(tr("Delete Line", "حذف الجملة"))) { std::string gone = n.id; D.nodes.erase(D.nodes.begin() + dlgSel);
+      for (auto& q : D.nodes) { if (q.next == gone) q.next.clear(); for (auto& c : q.choices) if (c.next == gone) c.next.clear(); } dlgSel = std::max(0, dlgSel - 1); ch = true; } }
+  ImGui::EndChild(); ImGui::NextColumn();
+  // try it here: the conversation as the player will see it, with its values
+  ImGui::BeginChild("try", {0, 0}, false);
+  ImGui::TextUnformatted(tr("Try it", "جرّبها")); ImGui::SameLine(); if (ImGui::SmallButton(tr("From the start", "من البداية"))) { dlgPrevNode = D.start; dlgPrevVars = json::object(); }
+  auto val = [&](const std::string& q) -> float { if (!dlgPrevVars.contains(q)) return 0; const json& v = dlgPrevVars[q]; return v.is_number() ? v.get<float>() : v.is_boolean() ? (v.get<bool>() ? 1.f : 0.f) : 0.f; };
+  auto apply = [&](const json& set) { for (auto& [k, v] : set.items()) { if (v.is_string()) { std::string err; float x = evalExpr(v.get<std::string>(), val, &err); dlgPrevVars[k] = err.empty() ? json(x) : v; } else dlgPrevVars[k] = v; } };
+  auto enter = [&](std::string id) { for (int g = 0; g < 32; g++) { const DlgNode* q = id.empty() ? nullptr : D.node(id); if (!q) { dlgPrevNode = "#end"; return; }
+      if (!evalCond(q->cond, val)) { id = q->next; continue; } apply(q->set); dlgPrevNode = id; if (q->text.empty() && q->choices.empty()) { id = q->next; continue; } return; } dlgPrevNode = "#end"; };
+  if (dlgPrevNode.empty()) ImGui::TextDisabled("%s", tr("Press From the start.", "اضغط من البداية."));
+  else if (dlgPrevNode == "#end") ImGui::TextDisabled("%s", tr("(the end)", "(النهاية)"));
+  else if (const DlgNode* q = D.node(dlgPrevNode)) {
+    glm::vec3 c(1, 0.85f, 0.45f); auto sp = D.speakers.find(q->speaker); if (sp != D.speakers.end()) c = sp->second;
+    ImGui::TextColored(ImColor(c.r, c.g, c.b), "%s", visualText(q->speaker).c_str()); ImGui::PushTextWrapPos(); ImGui::TextUnformatted(visualText(q->text).c_str()); ImGui::PopTextWrapPos();
+    if (!q->event.empty()) ImGui::TextColored({0.5f, 0.9f, 1, 1}, "event: %s", q->event.c_str());
+    int shown = 0; for (size_t k = 0; k < q->choices.size(); k++) { const DlgChoice& cc = q->choices[k]; if (!evalCond(cc.cond, val)) continue; shown++;
+      if (ImGui::Button((std::to_string(shown) + ". " + visualText(cc.text) + "##pc" + std::to_string(k)).c_str())) { apply(cc.set); enter(cc.next); break; } }
+    if (q->choices.empty() && ImGui::Button(tr("Next >", "التالي <"))) enter(q->next); }
+  ImGui::Separator(); ImGui::TextUnformatted(tr("Values", "القيم")); for (auto& [k, v] : dlgPrevVars.items()) ImGui::Text("%s = %s", k.c_str(), v.dump().c_str());
+  { static std::string nk; ImGui::SetNextItemWidth(90); ImGui::InputTextWithHint("##pk", "gold", &nk); ImGui::SameLine(); static float nv = 10; ImGui::SetNextItemWidth(60); ImGui::DragFloat("##pv", &nv); ImGui::SameLine(); if (ImGui::SmallButton(tr("Set", "عيّن")) && !nk.empty()) dlgPrevVars[nk] = nv; }
+  ImGui::EndChild(); ImGui::Columns(1);
+  if (ch) { it->second = D.toJson(); if (!ImGui::IsAnyItemActive()) touch(); else dirty = true; }
   ImGui::End();
 }
 

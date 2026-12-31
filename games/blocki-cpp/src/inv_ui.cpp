@@ -304,7 +304,8 @@ void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
       if (k == 9) icon(dl, ids::CHEST, a, b); } }
   // the little LED bars in the gaps of the grid (the original's LEDPOS: row, column, side)
   if (!ledOpen_) { static const int LP[11][3] = {{1, 1, 't'}, {1, 2, 't'}, {1, 3, 't'}, {1, 8, 'l'}, {2, 3, 't'}, {2, 5, 't'}, {3, 2, 'l'}, {3, 3, 't'}, {3, 7, 't'}, {4, 8, 'r'}, {5, 3, 't'}};
-    for (int i = 0; i < 11; i++) { const ImVec2 a = cell(LP[i][1], LP[i][0]); ImVec2 b0, b1;
+    for (int i = 0; i < 11; i++) { if (sv && LP[i][0] == 2 && (LP[i][1] == 2 || LP[i][1] == 3) && LP[i][2] == 't') continue;   // under the character's picture
+      const ImVec2 a = cell(LP[i][1], LP[i][0]); ImVec2 b0, b1;
       if (LP[i][2] == 't') { b0 = {a.x + u, a.y - u * .72f}; b1 = {a.x + 4 * u, a.y - u * .28f}; } else if (LP[i][2] == 'l') { b0 = {a.x - u * .72f, a.y + u}; b1 = {a.x - u * .28f, a.y + 4 * u}; } else { b0 = {a.x + cs + u * .28f, a.y + u}; b1 = {a.x + cs + u * .72f, a.y + 4 * u}; }
       ledBar(dl, b0, b1, ledColor(i * 1.3f, 1), ledColor(i * 1.3f, ledOn ? .4f : 0), ledOn ? u * .5f : 0); } }
   // the glass: the section's name, or the name and picture of what is under the pointer
@@ -428,9 +429,9 @@ void InvUI::card(Play& p, ImDrawList* dl, ImVec2 disp) {
     dl->PushClipRect({x0 + 4, top}, {x0 + PW - 4, bot}, true);
     for (size_t q = 0; q < list.size(); q++) { const Play::BookItem& it = list[q]; const ImVec2 c0(lx + (q % cols) * (BS + BG), top + (q / cols) * (BS + BG) - bookScroll_), c1(c0.x + BS, c0.y + BS);
       if (c1.y < top || c0.y > bot) continue; const bool h = hit(c0, c1) && mouse.y >= top && mouse.y < bot;
-      dl->AddRectFilled(c0, c1, !it.can ? rgb(150, 110, 110) : h ? rgb(160, 160, 160) : rgb(139, 139, 139)); icon(dl, it.o, c0, c1, it.can);
+      dl->AddRectFilled(c0, c1, !it.can ? rgb(118, 118, 118) : h ? rgb(160, 160, 160) : rgb(139, 139, 139)); icon(dl, it.o, c0, c1, it.can);
       if (it.n > 1) txt(dl, 13, {c1.x - 3, c1.y - 16}, rgb(255, 255, 255), num(it.n), 1, rgb(63, 63, 63), 1.5f);
-      if (!it.can) dl->AddRectFilled(c0, c1, rgb(60, 30, 30, 90));
+      if (!it.can) dl->AddRectFilled(c0, c1, rgb(90, 90, 90, h ? 60 : 120));   // greyed: not enough in the bag
       if (h) { tip = MAT_NAME[it.o]; if (down[0]) p.bookFill(it); } }
     dl->PopClipRect();
     if (maxScroll > 0) { const float th = (bot - top) * (bot - top) / (bot - top + maxScroll), ty = top + (bot - top - th) * (bookScroll_ / maxScroll); dl->AddRectFilled({x0 + PW - 7, ty}, {x0 + PW - 4, ty + th}, rgb(90, 90, 90), 2); }

@@ -268,8 +268,11 @@ bool hasModel(int m) { if (m <= 0 || m >= NMATS) return false; if (m == 89 || m 
 void buildModel(CpuPart& out, const Block& b, float lidA) {
   const float e = b.s * (float)C;
   glm::mat4 M = glm::translate(glm::mat4(1), relA(glm::dvec3(b.x * C + e / 2.0, b.y * C, b.z * C + e / 2.0)));   // relative to the render anchor
-  M = glm::rotate(M, (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0)); M = glm::scale(M, glm::vec3(e));
-  B g{out, M};
+  M = glm::rotate(M, (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0));
+  buildModelAt(out, b.m, M, e, lidA);
+}
+void buildModelAt(CpuPart& out, int m, const glm::mat4& M0, float e, float lidA) {
+  const glm::mat4 M = glm::scale(M0, glm::vec3(e)); B g{out, M}; Block b{}; b.m = m;
   if (b.m == ids::CRAFT) table(g); else if (b.m == ids::FURN) furnace(g); else if (b.m == ids::OVEN) oven(g);
   else if (b.m == ids::CHEST || b.m == ids::CHESTB) chest(g, b.m == ids::CHESTB, lidA);
   else if (b.m == 12) seat(g); else if (b.m == 13) tire(g, 0); else if (b.m == 136) tire(g, 1); else if (b.m == 137) tire(g, 2);

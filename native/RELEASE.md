@@ -33,6 +33,9 @@ Premium Engine for Windows, Linux and macOS (experimental). Unzip and run Premiu
 - Behavior Trees (Window > Behavior Tree Editor): AI that thinks - Selector, Sequence, Parallel, Random; If (conditions like seesPlayer && distance < 10), Loop, Cooldown, Time Limit, Inverter; tasks Move To, Chase, Patrol (waypoints by tag), Wander, Flee, Turn To, Play Animation, Wait, Set Value, Send Event, Play Sequence; a blackboard; live status while playing; set on an actor in Details > AI
 - Animation State Machines (Window > State Machine Editor): states (an animation or a blend space) and transitions on conditions (speed, parameters, at the clip's end, from any state), blended; stateMachine.set from scripts
 - Data Tables (Window > Data Tables): rows of values (weapons, items, enemies), pasted from a spreadsheet as CSV; dataTable.value from scripts and Blueprints
+- Dialogues (Window > Dialogue Editor): conversations with speakers (their colours), lines typed out, choices for the player, conditions and values (a pass, the gold), events for scripts; tried right in the editor; Arabic shown right to left; dialogue.play and Blueprint nodes; a Behavior Tree can start one
+- Localization: string tables (a Data Table: keys and a column per language), i18n.t and Get Localized Text, the language kept for the next time
+- Spline actor: a smooth path (open or a loop); any actor rides it (Follow Spline: speed, loop, ping pong, facing the way), AI patrols it, spline.at from scripts
 - Water Body actor (lake, ocean, pool, river): Gerstner waves, shallow to deep colour, foam on the crests, bodies float (Archimedes) and tilt on the waves, the player swims, the view under it; water.at from scripts
 
 Every build is tested on Windows, Linux and macOS: engine tests, the editor makes a project, plays and packages it, and the packaged games start and walk.

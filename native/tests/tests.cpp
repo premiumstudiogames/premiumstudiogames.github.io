@@ -1497,6 +1497,9 @@ function onStart() {
     q.animGraphs["SM_Test"] = json::parse(R"({"params":{"attack":0},"entry":"Idle","states":[{"name":"Idle","anim":"Idle"},{"name":"Walk","anim":"Walk"},{"name":"Attack","anim":"Idle","loop":false}],
       "transitions":[{"from":"Idle","to":"Walk","if":"speed > 0.5"},{"from":"Walk","to":"Idle","if":"speed < 0.2"},{"from":"*","to":"Attack","if":"attack > 0"},{"from":"Attack","to":"Idle","if":"attack == 0"}]})");
     q.tables["DT_W"] = tableFromCsv("Name,Damage\nPistol,25\nShotgun,80\n");
+    q.dialogues["DLG_T"] = json::parse(R"({"start":"a","speakers":{"Guard":"#ffcc66"},"nodes":[
+      {"id":"a","speaker":"Guard","text":"Stop.","choices":[{"text":"Pass","next":"b","if":"pass"},{"text":"Pay","next":"c","if":"gold >= 10","set":{"gold":"gold - 10"}},{"text":"Bye","next":""}]},
+      {"id":"b","text":"Go on.","event":"Open"},{"id":"c","speaker":"Guard","text":"Fine.","event":"Open","set":{"bribed":1},"next":"d"},{"id":"d","if":"bribed","text":"Don't tell anyone."}]})");
     q.tables["ST_Strings"] = tableFromCsv("Key,en,ar\nStart,Start,ابدأ\nScore,Score: {0},النقاط: {0}\n");
     { std::string pf = "/tmp/pge-director-test.pge.json"; Project qq = q; Project back; CHECK(saveProjectFile(qq, pf) && loadProjectFile(pf, back), "save / load"); Project sb; std::string sf = "/tmp/pge-director-split/D.pge.json"; CHECK(saveProjectSplit(qq, sf) && loadProjectFile(sf, sb) && sb.sequences.count("LS_Test") && sb.tables.count("DT_W"), "a team (split) project keeps them too"); CHECK(back.sequences.count("LS_Test") && back.behaviors.count("BT_Test") && back.animGraphs.count("SM_Test") && back.tables.count("DT_W"), "the project saves and loads its sequences, behavior trees, state machines and tables");
       bool keep = false; for (auto& lv : back.levels) for (auto& a : lv.second.actors) if (a.name == "Enemy" && a.behavior == "BT_Test") keep = true; CHECK(keep, "…and an actor's Behavior Tree"); }
@@ -1526,6 +1529,17 @@ function onStart() {
     CHECK(json::parse(g.btStatus(g.find("Enemy")))["task"] == "Patrol", ("out of sight: it patrols (" + g.btStatus(g.find("Enemy")) + ")").c_str());
     float ez0 = g.getVec(g.find("Enemy"), 'p').z; run(g, 4.0f); glm::vec3 ep = g.getVec(g.find("Enemy"), 'p'); CHECK(ep.z < ez0 - 6, ("…walking to the waypoints (" + std::to_string(ez0) + " -> " + std::to_string(ep.z) + ")").c_str());
     CHECK(g.evalScript("ai.stop(world.find('Enemy')); ai.status(world.find('Enemy'))") == "null", "ai.stop");
+    // a dialogue: only the choices whose condition holds, values, events, the end
+    g.evalScript("world.vars.op = 0; world.vars.dEnd = 0; dialogue.on('Open', () => { world.vars.op++; }); dialogue.onEnd('DLG_T', () => { world.vars.dEnd++; }); dialogue.set('gold', 25)");
+    CHECK(g.evalScript("dialogue.play('DLG_T')") == "true" && g.evalScript("dialogue.isPlaying()") == "true", "dialogue.play starts it");
+    run(g, 0.3f); json ds = json::parse(g.dialogueState());
+    CHECK(ds["text"] == "Stop." && ds["choices"].size() == 2 && ds["choices"][0] == "Pay", ("…only the choices that can be picked (" + ds.dump() + ")").c_str());
+    g.dialogueInput("Digit1"); run(g, 0.2f); ds = json::parse(g.dialogueState());
+    CHECK(ds["text"] == "Fine." && g.evalScript("dialogue.get('gold')") == "15" && g.evalScript("world.vars.op") == "1", ("a choice: its values and its line's event (" + ds.dump() + " gold " + g.evalScript("dialogue.get('gold')") + ")").c_str());
+    g.dialogueInput("Space"); run(g, 0.2f); ds = json::parse(g.dialogueState().empty() ? "{}" : g.dialogueState());
+    CHECK(ds.value("text", std::string()) == "Don't tell anyone.", ("a line shown because a value set before holds (" + ds.dump() + ")").c_str());
+    run(g, 0.5f); g.dialogueInput("Space"); run(g, 0.2f);
+    CHECK(g.dialogueState().empty() && g.evalScript("world.vars.dEnd") == "1", "the end: dialogue.onEnd");
     // the state machine
     CHECK(g.agState(g.find("Man")) == "Idle", "a State Machine starts in its entry state");
     g.nav(g.find("Man"), "move", json{{"x", -10}, {"y", 0}, {"z", 8}, {"speed", 2}}.dump()); run(g, 0.6f);
@@ -1563,6 +1577,23 @@ function onStart() {
     CHECK(w.is_object() && w.value("in", false) && std::abs(w.value("surface", 9.f)) < 0.2f && w.value("depth", 0.f) > 0.8f, ("water.at: in, its surface and depth (" + w.dump() + ")").c_str());
     CHECK(g.evalScript("water.isIn([0, 2, 0])") == "false" && g.evalScript("water.isIn([40, -1, 0])") == "false", "above it or beside it: not in the water");
     CHECK(g.evalScript("water.playerSwimming") == "true", ("the player in the water swims (" + std::to_string(g.playerPos().y) + ")").c_str());
+  }
+
+  {   // Splines: a path, an actor riding it, spline.at
+    std::printf("spline\n");
+    SplinePath sp = splinePath({{0, 0, 0}, {10, 0, 0}}, false); CHECK(std::abs(sp.len - 10) < 0.01f && glm::length(sp.at(5) - glm::vec3(5, 0, 0)) < 0.01f, "a straight spline: its length, halfway");
+    SplinePath sq = splinePath({{0, 0, 0}, {10, 0, 0}, {10, 0, 10}, {0, 0, 10}}, true); CHECK(sq.len > 36 && sq.len < 46 && glm::length(sq.at(sq.len) - glm::vec3(0)) < 0.01f, ("a closed loop comes back to its start (" + std::to_string(sq.len) + " m)").c_str());
+    Project q = makeTemplate("Blank", "Spline"); Level& L = q.levels[0].second; L.actors.clear(); L.world.gameMode = "Spectator";
+    Actor s = newActor("Spline", "Rail"); s.p = {0, 1, 0}; s.spline.points = {{0, 0, 0}, {10, 0, 0}}; L.actors.push_back(s);
+    Actor c = newActor("StaticMesh", "Cart"); c.physics.collision = false; c.follow.spline = "Rail"; c.follow.speed = 2; c.follow.pingPong = true; L.actors.push_back(c);
+    { Project qq = q; Project back; CHECK(saveProjectFile(qq, "/tmp/pge-spline.pge.json") && loadProjectFile("/tmp/pge-spline.pge.json", back), "save / load a spline");
+      bool ok = false; for (auto& a : back.levels[0].second.actors) if (a.name == "Cart" && a.follow.spline == "Rail" && a.follow.pingPong) ok = true; for (auto& a : back.levels[0].second.actors) if (a.name == "Rail" && a.spline.points.size() != 2) ok = false; CHECK(ok, "…its points and the rider's settings"); }
+    Game g(q, "Main"); CHECK(g.start(), "a level with a spline starts");
+    run(g, 2.0f); glm::vec3 p = g.getVec(g.find("Cart"), 'p'); CHECK(std::abs(p.x - 4) < 0.3f && std::abs(p.y - 1) < 0.01f, ("Follow Spline: 2 m/s for 2 s (" + std::to_string(p.x) + ")").c_str());
+    CHECK(std::abs(g.getVec(g.find("Cart"), 'r').y - 1.5708f) < 0.05f, "…facing the way it goes");
+    run(g, 4.0f); p = g.getVec(g.find("Cart"), 'p'); CHECK(p.x < 9.5f && p.x > 7, ("…ping pong: back from the end (" + std::to_string(p.x) + ")").c_str());
+    json at = json::parse(g.evalScript("JSON.stringify(spline.at(world.find('Rail'), 0.25))"), nullptr, false);
+    CHECK(at.is_object() && std::abs(at["position"]["x"].get<float>() - 2.5f) < 0.05f && g.evalScript("Math.round(spline.length(world.find('Rail')))") == "10", ("spline.at / length (" + at.dump() + ")").c_str());
   }
 
   std::printf("\n%d passed, %d failed\n", passes, fails);

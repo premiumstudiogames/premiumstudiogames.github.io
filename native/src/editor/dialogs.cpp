@@ -187,8 +187,14 @@ STATE MACHINES (stateMachine) - animation states and transitions made in Window 
   transition conditions: the parameters, speed, moving, stateTime, animEnd
 DATA TABLES (dataTable) - rows of values made in Window > Data Tables (paste CSV from a spreadsheet)
   dataTable.value('DT_Weapons', 'Pistol', 'Damage', 0)   dataTable.row(table, row)   dataTable.rows(table)   dataTable.columns(table)   dataTable.list()
+DIALOGUES (dialogue) - conversations made in Window > Dialogue Editor: lines, choices, conditions (if), values (set), events
+  dialogue.play('DLG_Guard')   dialogue.play('DLG_Guard', 'n3') (from a line)   dialogue.stop()   dialogue.isPlaying()   dialogue.current
+  dialogue.set('gold', 10)   dialogue.get('met')   dialogue.on('GiveKey', (dlg, event) => { ... })   dialogue.onEnd('DLG_Guard', fn)   dialogue.onChoice((text, dlg) => { })
+  the player: Space / E / click goes on, W / S or the arrows pick, 1-9 pick at once
 LOCALIZATION (i18n) - a Data Table ST_Strings: rows = the keys, columns = the languages (Key, ar, en ...)
   i18n.t('Start')   i18n.t('Score', 120) ({0} in the text)   i18n.set('ar')   i18n.lang   i18n.languages()   i18n.table = 'ST_Other'
+SPLINES (spline) - Spline actors (Place Actors > World): smooth paths. Any actor can ride one (Details > Follow Spline); Patrol walks its points
+  spline.at(s, 0.5) → { position, tangent }   spline.length(s)   spline.nearest(s, position) → 0..1   spline.follow(actor, { on: false })   spline.follow(actor, { at: 0 })
 WATER (water) - Water Body actors (Place Actors > World): a box of water, its top the surface with waves
   water.at([x, y, z]) → { in, surface, depth, actor } or null   water.isIn(position)   water.surface(position)   water.playerSwimming
 )"
@@ -619,7 +625,7 @@ const char* edTr(const char* en) {
     {"Undo", "تراجع"}, {"Redo", "إعادة"}, {"Cut", "قص"}, {"Copy", "نسخ"}, {"Paste", "لصق"}, {"Duplicate", "تكرار"}, {"Delete", "حذف"}, {"Rename", "إعادة تسمية"},
     {"Editor Preferences...", "إعدادات المحرر..."}, {"Project Settings...", "إعدادات المشروع..."},
     {"Place Actors", "إضافة ممثلين"}, {"Outliner", "قائمة المشهد"}, {"Details", "التفاصيل"}, {"World Settings", "إعدادات العالم"}, {"Content Browser", "متصفح المحتوى"},
-    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Sequencer", "المشاهد السينمائية (Sequencer)"}, {"Behavior Tree Editor", "محرر شجرة السلوك (الذكاء)"}, {"State Machine Editor", "محرر آلة الحالات (الحركات)"}, {"Data Tables", "جداول البيانات"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
+    {"Output Log", "سجل المخرجات"}, {"Script Editor", "محرر السكربت"}, {"Blueprint Editor", "محرر البلوبرنت"}, {"Sequencer", "المشاهد السينمائية (Sequencer)"}, {"Behavior Tree Editor", "محرر شجرة السلوك (الذكاء)"}, {"State Machine Editor", "محرر آلة الحالات (الحركات)"}, {"Data Tables", "جداول البيانات"}, {"Dialogue Editor", "محرر المحادثات"}, {"Material Editor", "محرر المواد"}, {"VFX Editor", "محرر المؤثرات"},
     {"Profiler", "قياس الأداء"}, {"Debugger", "المصحح"}, {"Load Layout: Default", "ترتيب النوافذ الافتراضي"},
     {"New Blueprint...", "بلوبرنت جديد..."}, {"New Script...", "سكربت جديد..."}, {"New Material...", "مادة جديدة..."}, {"Script API Reference", "مرجع السكربت"},
     {"Statistics", "إحصائيات"}, {"Toggle FPS Counter", "عداد الإطارات"}, {"Stat Overlays", "طبقات الأرقام"},
