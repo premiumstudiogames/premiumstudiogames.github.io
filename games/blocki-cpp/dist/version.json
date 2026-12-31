@@ -1,11 +1,11 @@
 {
   "name": "BLOCK I C++ (تجريبي)",
-  "version": "00.00.52",
+  "version": "00.00.53",
   "file": "BLOCKI-CPP-Windows.zip",
   "zipRoot": "BLOCK I C++/",
   "exe": "BlockI.exe",
-  "sha256": "804335df808ca5c3b08f42dd175dea42cd3cd6a0d1cc1700900404994def49e9",
-  "size": 26962819,
+  "sha256": "59da7cfa5d69bd300fd2a778533ce8b00ab596c1150c9e2a0eee79a86ec9d4c4",
+  "size": 26978658,
   "pms": [
     {
       "id": "world",
@@ -14,7 +14,7 @@
       "default": false,
       "required": false,
       "file": "BLOCKI-CPP-PMS-world.zip",
-      "sha256": "15add093712cc8a5c751e166a0411eba8c0818bd29a32f0519f676a92028c36d",
+      "sha256": "8467eeb7dac200855d3eb6e9e7a1ad374c9d3828bda1f8d3a3c1f0324585c315",
       "size": 763292,
       "unpacked": 940778
     },
@@ -25,7 +25,7 @@
       "default": false,
       "required": false,
       "file": "BLOCKI-CPP-PMS-story-01.zip",
-      "sha256": "107954a443b6fd66a6812bf6b56061cca46f15a6108b7c52076e88034e0c29d9",
+      "sha256": "85f6ab8f678b0ace39c86794bd5d131e5e6593f9d026524741dd9299385d63a2",
       "size": 52051331,
       "unpacked": 56757353
     },
@@ -36,7 +36,7 @@
       "default": false,
       "required": false,
       "file": "BLOCKI-CPP-PMS-story-02.zip",
-      "sha256": "4f896acd358f1a44a33060cfb12f26ab1c22ab234886209258ddb653b45ec46f",
+      "sha256": "7c83dec10b36638cded2d3c7a0442c0b9df780ae4abea5dbfab7b207194426b6",
       "size": 2704,
       "unpacked": 11701
     },
@@ -47,7 +47,7 @@
       "default": false,
       "required": false,
       "file": "BLOCKI-CPP-PMS-isl-zombie.zip",
-      "sha256": "b473b488873735249d5b9f3cf798b9e80017641b04666ac8cc3f6e0fae785605",
+      "sha256": "d615dced7440202910ec9e34cc13d271bccf174ddc1ba63ac1870fa24f0a3ec7",
       "size": 931,
       "unpacked": 323
     },
@@ -58,7 +58,7 @@
       "default": false,
       "required": false,
       "file": "BLOCKI-CPP-PMS-isl-city.zip",
-      "sha256": "a3232ed64c3e0b859b8473dd1917c30d25cc13334b9056079f27700a656d0743",
+      "sha256": "9e2eee15a9ca9e10bfe60af6a23c42f7a35ac59b537da661c272ef8af98d3a31",
       "size": 1058,
       "unpacked": 676
     }
