@@ -673,6 +673,10 @@ int main(int argc, char** argv) {
         if (e.type == SDL_TEXTINPUT) { g_life->vText(e.text.text); continue; }
         if (e.type == SDL_KEYDOWN) { if (e.key.keysym.sym != SDLK_F11) g_life->vKey(e.key.keysym.sym); continue; }
         if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; continue; } }
+      if (state == ST_GAME && g_life && g_life->elTyping()) {   // a device's settings card: the keys write into it (the neon sign's words)
+        if (e.type == SDL_TEXTINPUT) { g_life->elText(e.text.text); continue; }
+        if (e.type == SDL_KEYDOWN && e.key.keysym.sym != SDLK_F11) { g_life->elKey(e.key.keysym.sym); continue; }
+        if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; continue; } }
       if (state == ST_GAME && g_map && g_map->typing()) {   // naming a territory on the map: the keys write its name
         if (e.type == SDL_TEXTINPUT) { g_map->textIn(e.text.text); continue; }
         if (e.type == SDL_KEYDOWN && e.key.keysym.sym != SDLK_F11) { g_map->keyIn(e.key.keysym.sym); continue; }
@@ -738,7 +742,7 @@ int main(int argc, char** argv) {
           if (inGame && buildOpen && e.key.keysym.sym == SDLK_ESCAPE) { buildOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); continue; }
           if (inGame && e.key.keysym.sym == SDLK_q && locked && !play->station) play->throwHeld((SDL_GetModState() & KMOD_CTRL) != 0);
           if (inGame && g_life && !play->station && (locked || g_life->dead || !drive.empty()) && e.key.keysym.sym != SDLK_ESCAPE) { g_life->key(e.key.keysym.sym, lifeIO());
-            if ((g_life->troOpen || g_life->lvOpen || g_life->smOpen || g_life->cplOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); }
+            if ((g_life->troOpen || g_life->lvOpen || g_life->smOpen || g_life->cplOpen || g_life->elCfgOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); }
             else if (!locked && e.key.keysym.sym == SDLK_g && !g_life->cplOpen && g_life->inTrain()) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }   // R reload · N fire mode · Enter / Space on the death screen
           if (inGame && locked && !play->station) {
             if (e.key.keysym.scancode == SDL_SCANCODE_0) hot = 9; if (e.key.keysym.scancode == SDL_SCANCODE_MINUS) hot = 10;
@@ -766,7 +770,7 @@ int main(int argc, char** argv) {
         else if (e.button.button == SDL_BUTTON_RIGHT) { const bool sneak = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
           const Block* bb = A.ok ? gameW->blockAt(A.x, A.y, A.z) : nullptr;
           if (g_life && bb && !sneak && (bb->m == 121 || bb->m == 712)) g_life->useBed(*bb);   // the bed: lie down (your way back), sleep through the night
-          else if (g_life && (g_life->aimCell = glm::ivec3(A.x, A.y, A.z), g_life->aimOk = A.ok, g_life->aimNy = A.ny, g_life->rightDown(lio, A.ok, aimD))) {}
+          else if (g_life && (g_life->aimCell = glm::ivec3(A.x, A.y, A.z), g_life->aimOk = A.ok, g_life->aimNy = A.ny, g_life->rightDown(lio, A.ok, aimD))) { if (g_life->elCfgOpen && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }
           else if (!sneak && play->use(A)) openUI(true); else { const int pm = play->inv.hot[play->inv.sel]; const int seq0 = gameW->placeSeq; if (play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }) && g_life) { g_life->sound("place", nullptr, .6f);
             { const Chunks::Edit& le = gameW->lastPlaced; drag = Drag();   // a whole cube of a plain block: it can drag
               if (gameW->placeSeq != seq0 && pm > 0 && pm < NMATS && MATS[pm].k == 0 && le.m == pm && (le.sy == 0 || le.sy == le.s)) { const int n3[3] = {A.nx, A.ny, A.nz}; const int k = A.nx ? 0 : A.ny ? 1 : 2; const int o3[3] = {le.x, le.y, le.z};
@@ -830,6 +834,13 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }
         if (!std::strcmp(op, "life") && g_life && play) {   // tests: life tod T | life wx N | life spawn KIND [dist] | life hold M | life fire | life hp N
           char w2[16] = {0}; double v = 0, v2 = 6; std::sscanf(arg.c_str(), "%15s %lf %lf", w2, &v, &v2);
+          if (!std::strcmp(w2, "elec")) {   // tests: a test generator -> a branch (3 W) -> a wall lamp, the rest -> a small battery -> a ceiling lamp; a switch before the wall lamp
+            const int bx = (int)std::floor(P.x / C / 5) * 5 + 30, bz = (int)std::floor(P.z / C / 5) * 5 - 20, by = (int)std::floor(P.y / C) + 1;
+            const int M[5] = {641, 645, 666, 642, 665}; std::string pr; for (int i = 0; i < 5; i++) pr += std::to_string((int)gameW->place(bx + i * 10, by, bz, 5, M[i], 5, 0));
+            using L = blocki::Life::Link; auto K = [&](int i) { return glm::ivec3(bx + i * 10, by, bz); };
+            auto add = [&](int a, int ap, int b, int bp) { L l; l.a = K(a); l.ap = ap; l.b = K(b); l.bp = bp; g_life->links.push_back(l); };
+            add(0, 0, 1, 0); add(1, 1, 2, 0); add(1, 2, 3, 0); add(3, 1, 4, 0); logf("elec: placed %s, links %d", pr.c_str(), (int)g_life->links.size()); continue; }
+          if (!std::strcmp(w2, "elinfo")) { for (auto& D : g_life->elDevs_) logf("el: m %d in %.1f/%.1f out %.1f/%.1f/%.1f act %d e %.0f", D.b.m, D.inW[0], D.inW[1], D.outW[0], D.outW[1], D.outW[2], (int)D.act, g_life->elState(D.k, D.b.m).e); logf("lamps lit %d", (int)g_life->litCount()); continue; }
           if (!std::strcmp(w2, "lamps")) { logf("lamps lit %d", (int)g_life->litCount()); continue; }
           if (!std::strcmp(w2, "tod")) g_life->tod = v; else if (!std::strcmp(w2, "wx")) { g_life->wx = (int)v; g_life->wxT = 1e9; g_life->mixRain = (int)v == 2 ? 1.f : (int)v == 3 ? 1.8f : 0.f; g_life->mixCl = (int)v >= 1 ? 1.f : .25f; g_life->mixDark = (int)v == 3 ? .62f : (int)v == 2 ? .45f : 0.f; }
           else if (!std::strcmp(w2, "spawn")) { const double cp = std::cos(P.pitch); const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; (void)cp; g_life->spawn((int)v, glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z)); }
@@ -1204,6 +1215,7 @@ int main(int argc, char** argv) {
             if (kind == 1) { cfg.rsx = x; cfg.rsz = z; cfg.hasRs = true; play->toast = "صارت نقطة البداية هنا"; play->toastT = 2.5; return; }   // the start point (creative)
             P.x = x; P.z = z; const int fx = (int)std::floor(x / C), fz = (int)std::floor(z / C);
             P.y = std::max(P.y, (cfg.genv == 5 ? gameW->world().terrainH(fx, fz) : gameW->world().terrainCells(fx, fz) * C) + 3); P.smoothY = P.y; P.vx = P.vy = P.vz = 0; P.fly = true; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); })) saveSettings(settingsFile, set);
+        { static bool wasEl = false; if (g_life && wasEl && !g_life->elCfgOpen && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasEl = g_life && g_life->elCfgOpen; }
         { static bool wasOpen = false; if (g_map && wasOpen && !g_map->open && !pauseOpen && !play->station) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } wasOpen = g_map && g_map->open; }   // closed from its own button
         if (drag.on && !(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK)) drag = Drag();   // the button went up somewhere else
         // the building aids (the original's outline, ghost, buildGrid, faceArrow and the name under the crosshair): the block you point at

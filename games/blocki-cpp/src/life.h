@@ -230,7 +230,21 @@ class Life {
   // wires (the wire item links two devices) and through devices that touch; switches cut it; wireless senders feed receivers
   struct Door { Block b; };
   std::vector<Door> doors;
-  struct Link { glm::ivec3 a, b; };
+  struct Link { glm::ivec3 a, b; int ap = -1, bp = -1; bool big = false; };   // a cable: from device a's output port ap to device b's input port bp
+  struct IvLess { bool operator()(const glm::ivec3& p, const glm::ivec3& q) const { return p.x != q.x ? p.x < q.x : p.y != q.y ? p.y < q.y : p.z < q.z; } };
+  struct ElSt { int m = 0; double amt = 10, sec = 5, r = 5, e = 0, burn = 0, cook = 0; int tgt = 3, f = 1, fuel = 0, n = 0; bool on = true, v = false, pt = false; uint32_t c = 0xffffff; std::string txt = "OPEN"; std::vector<std::pair<int, int>> q; };
+  struct ElDev { Block b; glm::ivec3 k{0}; double inW[4] = {0, 0, 0, 0}, outW[4] = {0, 0, 0, 0}; bool act = false, wasOn = false; double until = 0, zT = 0, fT = 0, sT = 0, aim = 0; };
+  struct ElArc { glm::dvec3 a, b; float t; };
+  std::map<glm::ivec3, ElSt, IvLess> elSt_; std::vector<ElDev> elDevs_; std::vector<ElArc> elArcs_; std::map<int, double> rfAir_; std::vector<glm::ivec3> elDoorsOpen_;
+  bool elCfgOpen = false; glm::ivec3 elCfgK_{0}; int elCfgM_ = 0, elCfgF_ = 1, wireAP_ = 0, wireItem_ = 635; bool wireAOut_ = true;
+  ElSt& elState(const glm::ivec3& k, int m); const ElSt& elState(const glm::ivec3& k, int m) const { return const_cast<Life*>(this)->elState(k, m); }
+  glm::dvec3 elPortWorld(const Block& b, int port, glm::ivec3* nrm = nullptr) const; bool elPortUsed(const glm::ivec3& k, int port) const;
+  std::vector<glm::dvec3> elRoute(const glm::dvec3& A, const glm::ivec3& na, const glm::dvec3& B, const glm::ivec3& nb) const; bool elLinkPts(const Link& l, std::vector<glm::dvec3>& pts) const;
+  void elDoors(ElDev& D, bool open); void elExplosion(const glm::dvec3& p); void elShot(const glm::dvec3& o, const glm::dvec3& dir);
+  int elAimPort(const LifeIO& io, double blockDist, glm::ivec3& k) const; bool elWireRight(const LifeIO& io, bool aimBlock, double blockDist); bool elLeft(const LifeIO& io, double blockDist);
+  bool elUse(const LifeIO& io, bool aimBlock); void elText(const char* s); void elKey(int sym); bool elTyping() const { return elCfgOpen; }
+  void elPanel(ImDrawList* dl, const ImVec2& S, float K); void elAimHud(ImDrawList* dl, const ImVec2& S, float K); void elDraw(CpuPart& cp); void elTick(double dt);
+  void elNeonHud(ImDrawList* dl, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj, float K);
   std::vector<Link> links;
   std::vector<glm::ivec3> switchesOff;
   int camView = 0;                          // 0 first person · 1 behind · 2 in front (F5); the body is drawn in 1 and 2
@@ -443,7 +457,7 @@ class Life {
   void netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   void zrTick(double dt, LifeIO& io);
   float walkPh_ = 0;
-  struct Lamp { glm::dvec3 p; int m; };
+  struct Lamp { glm::dvec3 p; int m; uint32_t c = 0xffffff; };
   std::vector<std::pair<glm::ivec3, double>> buttons_; double sirenT_ = 0; bool sensorOn(const Block& b) const;   // push buttons pressed (how long they stay on)
   std::vector<Lamp> lit_; double powerT_ = 0; bool wirePend_ = false; glm::ivec3 wireA_{0};
   int hitDoor(const glm::dvec3& o, const glm::dvec3& d, double maxD) const;
