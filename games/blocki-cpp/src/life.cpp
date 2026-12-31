@@ -232,7 +232,8 @@ void Life::hurt(float n, const std::string& w) {
 }
 void Life::land(float vy) {
   if (vy < -7) sound("land", &io_.pos, std::min(1.f, -vy / 20));
-  if (vy < -14.5f && !io_.inWater) hurt((-vy - 14.5f) * 6.5f, "السقوط");
+  if (vy < -14.5f && !io_.inWater && rollAbs > 0) hurt((-vy - 14.5f) * 6.5f * rollAbs, "السقوط");
+  rollAbs = 1;
 }
 void Life::respawned() { sta = 100; pee = poo = 0; tired = false; lie_.on = false;
   if (hasBed) { const Block* b = W.blockAt(bed.x, bed.y, bed.z); if (b && (b->m == ids::BED || b->m == 712)) { exitTo_ = glm::dvec3((b->x + b->s / 2.0) * C, (b->y + (b->sy ? b->sy : b->s)) * C + .02, (b->z + b->s / 2.0) * C); exitAsk_ = true; } else { hasBed = false; P.say("سريرك انكسر، رجعت لنقطة البداية"); } }

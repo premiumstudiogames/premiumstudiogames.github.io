@@ -76,7 +76,9 @@ bool boxHits(double x0, double y0, double z0, double x1, double y1, double z1) {
   }
   return false;
 }
-bool pHits(double x, double y, double z) { return boxHits(x - PW, y, z - PW, x + PW, y + PH, z + PW); }
+double g_ph = PH;   // the body's height (low while sliding)
+bool pHits(double x, double y, double z) { return boxHits(x - PW, y, z - PW, x + PW, y + g_ph, z + PW); }
+bool pHitsFull(double x, double y, double z) { return boxHits(x - PW, y, z - PW, x + PW, y + PH, z + PW); }
 // a block of s cells at this corner would be inside the player (the original's overlapsPlayer)
 bool pBoxOverlap(int x, int y, int z, int s) { const double e = s * C; return x * C < P.x + PW && x * C + e > P.x - PW && z * C < P.z + PW && z * C + e > P.z - PW && y * C < P.y + PH && y * C + e > P.y; }
 bool tryStep(double dx, double dz) {
@@ -93,6 +95,65 @@ void moveP(double dx, double dy, double dz) {
   }
 }
 bool isWaterW(double x, double y, double z) { return W->waterAt((int)std::floor(x / C), (int)std::floor(y / C), (int)std::floor(z / C)); }
+// ---------------------------------------------------------------- parkour (the original's 00.01.18): climb a ledge, vault, wall run, slide, roll
+struct Parkour { int st = 0; double t = 0, dur = 0, a[3] = {0, 0, 0}, b[3] = {0, 0, 0}, arc = 0, out = 0, sp = 0, dir[2] = {0, 0}, n[2] = {0, 0}, tan[2] = {0, 0}, rv = 0, wrCd = 0, cp = 0, cr = 0, camDy = 0, shiftT = -9, rollAbs = 1; int side = 1; bool lock = false, jp = false, sh = false; };
+enum { PK_NONE, PK_VAULT, PK_MANTLE, PK_WALL, PK_SLIDE, PK_ROLL };
+Parkour PK;
+static bool rbCell(int x, int y, int z) { return boxHits(x * C + .001, y * C + .001, z * C + .001, (x + 1) * C - .001, (y + 1) * C - .001, (z + 1) * C - .001); }
+static bool pkWall(double fx, double fz, double d, double h) { return rbCell((int)std::floor((P.x + fx * d) / C), (int)std::floor((P.y + h) / C), (int)std::floor((P.z + fz * d) / C)); }
+static bool pkSideWall(double fx, double fz, double h) { return pkWall(fx, fz, PW + .08, h) || pkWall(fx, fz, PW + .2, h) || pkWall(fx, fz, PW + .34, h); }
+static double groundAtXZ(double x, double z, double from) { for (double y = from; y > from - 6; y -= C) { const int cy = (int)std::floor(y / C); if (rbCell((int)std::floor(x / C), cy, (int)std::floor(z / C))) return (cy + 1) * C; } return -1e9; }
+struct PkLedge { bool ok = false, blocked = false; double top = 0, x = 0, z = 0; };
+static PkLedge pkLedge(double fx, double fz, double lo, double hi, double reach) {
+  PkLedge L; const double x = P.x + fx * reach, z = P.z + fz * reach; const int cx = (int)std::floor(x / C), cz = (int)std::floor(z / C);
+  for (double y = P.y + hi; y >= P.y + lo - 1e-3; y -= C) { const int cy = (int)std::floor(y / C); if (!rbCell(cx, cy, cz)) continue; const double top = (cy + 1) * C; if (top - P.y < lo || top - P.y > hi) return L;
+    L.ok = true; L.top = top; for (double r : {PW + .15, PW + .35, PW + .55}) { const double sx = P.x + fx * (reach + r - .1), sz = P.z + fz * (reach + r - .1); if (!pHitsFull(sx, top + .01, sz) && pHitsFull(sx, top - .05, sz)) { L.x = sx; L.z = sz; return L; } }
+    L.blocked = true; L.x = P.x + fx * (reach + PW + .2); L.z = P.z + fz * (reach + PW + .2); return L; }
+  return L; }
+static std::function<bool(float)> g_pkSta;   // survival: the stamina a move costs
+static std::function<void(const char*, float, float)> g_pkSnd;
+static bool pkSta(float n) { return !g_pkSta || g_pkSta(n); }
+static void pkSnd(const char* s, float v, float p) { if (g_pkSnd) g_pkSnd(s, v, p); }
+// slide: Shift while sprinting on the ground (fast, low, under anything 1 m high)
+static bool pkPre(bool shift, bool spr, double now) {
+  PK.lock = false; if (shift && !PK.sh) PK.shiftT = now; PK.sh = shift;
+  if (!PK.st && shift && spr && P.g && !P.fly && std::hypot(P.vx, P.vz) > 3.6 && pkSta(6)) { PK.st = PK_SLIDE; PK.t = 0; const double s = std::hypot(P.vx, P.vz); PK.dir[0] = P.vx / s; PK.dir[1] = P.vz / s; PK.sp = std::max(s, 7.6); pkSnd("land", .5f, 1.6f); }
+  return PK.st == PK_SLIDE; }
+static void pkMove(double dt, bool mv, bool spr, bool kJump, double sy, double cy, double mz, bool water) {
+  PK.wrCd = std::max(0.0, PK.wrCd - dt);
+  if (P.fly || water) { if (PK.st && PK.st != PK_ROLL) { PK.st = 0; g_ph = PH; } return; }
+  const double fx = -sy, fz = -cy, hs = std::hypot(P.vx, P.vz); const bool jumpNew = kJump && !PK.jp; PK.jp = kJump; PK.t += dt;
+  if (PK.st == PK_VAULT || PK.st == PK_MANTLE) { PK.lock = true; const double k = std::min(1.0, PK.t / PK.dur), e = k * k * (3 - 2 * k);
+    P.x = PK.a[0] + (PK.b[0] - PK.a[0]) * e; P.z = PK.a[2] + (PK.b[2] - PK.a[2]) * e;
+    if (PK.st == PK_MANTLE) { const double up = std::min(1.0, k / .6); P.y = PK.a[1] + (PK.b[1] - PK.a[1]) * (up * up * (3 - 2 * up)); PK.cp = -.35 * std::sin(std::min(1.0, k / .7) * 3.14159); }
+    else { P.y = PK.a[1] + (PK.b[1] - PK.a[1]) * e + PK.arc * std::sin(k * 3.14159); PK.cr = .1 * std::sin(k * 3.14159) * PK.side; PK.cp = -.1 * std::sin(k * 3.14159); }
+    P.smoothY = P.y; P.vx = fx * PK.out; P.vz = fz * PK.out; P.vy = 0;
+    if (k >= 1) { P.x = PK.b[0]; P.y = PK.b[1] + .01; P.z = PK.b[2]; PK.st = 0; PK.cp = PK.cr = 0; P.g = true; pkSnd("land", .6f, 1.2f); } return; }
+  if (PK.st == PK_WALL) { const bool onWall = pkSideWall(-PK.n[0], -PK.n[1], 1.0); P.vx = PK.tan[0] * PK.sp; P.vz = PK.tan[1] * PK.sp; P.vy = std::max(P.vy, -1.2) + 32 * dt * .82; PK.cr += (PK.side * .16 - PK.cr) * std::min(1.0, dt * 10);
+    if (jumpNew && pkSta(4)) { P.vy = 7.8; P.vx = PK.tan[0] * PK.sp * .9 + PK.n[0] * 4.5; P.vz = PK.tan[1] * PK.sp * .9 + PK.n[1] * 4.5; PK.st = 0; PK.wrCd = .35; pkSnd("jump", .6f, 1.1f); return; }
+    if (!onWall || P.g || PK.t > 1.7 || !mv) { PK.st = 0; PK.wrCd = .4; } return; }
+  PK.cr += (0 - PK.cr) * std::min(1.0, dt * 8);
+  if (PK.st == PK_SLIDE) { g_ph = .95; PK.camDy += (1.0 - PK.camDy) * std::min(1.0, dt * 14); PK.sp = std::max(0.0, PK.sp - dt * (P.g ? 6.5 : 1.5)); P.vx = PK.dir[0] * PK.sp; P.vz = PK.dir[1] * PK.sp; PK.cr = .05;
+    const bool roof = pHitsFull(P.x, P.y, P.z); if (jumpNew && !roof && P.g) { PK.st = 0; g_ph = PH; P.vy = 8; P.vx *= 1.05; P.vz *= 1.05; pkSnd("jump", .6f, 1.f); return; }
+    if ((PK.t > .95 || PK.sp < 1.5) && !roof) { PK.st = 0; g_ph = PH; } else if (PK.t > .95 && roof) PK.sp = std::max(PK.sp, 1.4); return; }
+  if (g_ph < PH && !pHitsFull(P.x, P.y, P.z)) g_ph = PH; PK.camDy += ((g_ph < PH ? 1 : 0) - PK.camDy) * std::min(1.0, dt * 10);
+  if (PK.st == PK_ROLL) { const double k = std::min(1.0, PK.t / .6); PK.cp = -k * 3.14159 * 2; PK.camDy = .9 * std::sin(k * 3.14159); P.vx = fx * PK.rv * (1 - k * .4); P.vz = fz * PK.rv * (1 - k * .4); if (k >= 1) { PK.st = 0; PK.cp = 0; PK.camDy = 0; } return; }
+  const bool fwdIn = mv && mz > .2;
+  if (fwdIn && (jumpNew || (!P.g && P.vy < 3 && hs > 1) || (spr && P.g && hs > 3))) {
+    for (double d : {PW + .06, PW + .16, PW + .27, PW + .38, PW + .5, PW + .62, PW + .75}) { if (!pkWall(fx, fz, d, .35) && !pkWall(fx, fz, d, .9)) continue;
+      const PkLedge L = pkLedge(fx, fz, .35, 2.25, d); if (!L.ok || (L.blocked && L.top - P.y > 1.15)) break; const double h = L.top - P.y;
+      if (spr && h <= 1.15 && (jumpNew || d <= PW + .45)) { double thick = -1; for (double t : {.3, .6, .9, 1.2}) if (!rbCell((int)std::floor((P.x + fx * (d + t)) / C), (int)std::floor((L.top - .1) / C), (int)std::floor((P.z + fz * (d + t)) / C))) { thick = t; break; }
+        if (thick >= 0) { const double lx = P.x + fx * (d + thick + PW + .35), lz = P.z + fz * (d + thick + PW + .35); const double gy = groundAtXZ(lx, lz, L.top + .4);
+          if (gy > P.y - 3 && !pHitsFull(lx, gy + .01, lz) && pkSta(5)) { PK.st = PK_VAULT; PK.t = 0; PK.dur = .42 + h * .12; PK.a[0] = P.x; PK.a[1] = P.y; PK.a[2] = P.z; PK.b[0] = lx; PK.b[1] = gy; PK.b[2] = lz;
+            PK.arc = std::max(.15, L.top + .25 - std::max(P.y, gy) - (gy - P.y) * .5); PK.out = std::max(hs, 5.0); PK.side = (std::rand() & 1) ? -1 : 1; pkSnd("jump", .5f, 1.3f); return; } } }
+      if (h > .6 && !L.blocked && (jumpNew || !P.g) && pkSta(6)) { PK.st = PK_MANTLE; PK.t = 0; PK.dur = .38 + h * .18; PK.a[0] = P.x; PK.a[1] = P.y; PK.a[2] = P.z; PK.b[0] = L.x; PK.b[1] = L.top; PK.b[2] = L.z; PK.out = 0; pkSnd("land", .5f, .8f); return; }
+      break; } }
+  if (!P.g && spr && hs > 4.2 && PK.wrCd <= 0 && P.vy < 6) for (int side : {-1, 1}) { const double rx = -fz * side, rz = fx * side;
+    if (pkSideWall(rx, rz, .9) && pkSideWall(rx, rz, 1.5) && pkSta(5)) { PK.st = PK_WALL; PK.t = 0; PK.n[0] = -rx; PK.n[1] = -rz; PK.tan[0] = fx; PK.tan[1] = fz; PK.sp = std::max(hs, 6.2); PK.side = side; P.vy = std::max(P.vy, 2.2); pkSnd("jump", .4f, 1.5f); return; } }
+}
+// landing: Shift held (or pressed just before) turns a hard landing into a roll — no damage up to about 8 m, much less above
+static void pkLand(double vyB, bool shift, double now) { PK.rollAbs = 1; const bool recent = now - PK.shiftT < .45 || shift;
+  if (vyB < -9 && recent && !PK.st) { PK.st = PK_ROLL; PK.t = 0; PK.rollAbs = vyB > -24 ? 0 : .35; PK.rv = std::max(4.0, std::hypot(P.vx, P.vz)); pkSnd("land", .8f, .7f); } }
 
 void placeSpawn(const WorldCfg& cfg) {
   const double x = (cfg.hasRs ? cfg.rsx : cfg.spx + 0.1), z = (cfg.hasRs ? cfg.rsz : cfg.spz + 1.1); const int cx = (int)std::floor(x / C), cz = (int)std::floor(z / C);   // the start point chosen on the map, or the world's
@@ -393,7 +454,7 @@ int main(int argc, char** argv) {
     g_extraHit = nullptr; g_life.reset(); play.reset(); gameW.reset(); cfg = withOres(c); savePath = file; spawned = false; havePos = false; P = Player(); if (g_map) g_map->start(cfg, file);
     gameW = std::make_unique<Chunks>(cfg); gameW->setAtlas(atlas, 30, cutout); W = gameW.get();
     gameW->onEdit = [](const Chunks::Edit& e) { if (g_net.role == Net::NONE || (g_net.role == Net::CLIENT && !g_netWorld)) return; char b[120]; std::snprintf(b, sizeof b, "e %d %d %d %d %d %d %d %d", e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); g_net.sendAll(b); };
-    play = std::make_unique<Play>(*gameW); g_life = std::make_unique<Life>(*gameW, *play); hotp = &play->inv.sel; g_life->iconFn = [&ui](ImDrawList* dl, int m, ImVec2 a, ImVec2 b) { ui.icon(dl, m, a, b); }; { blocki::Life* lp = g_life.get(); const bool grl = cfg.genv == 4; play->guard = [lp, grl](int x, int z) { return grl || lp->sgProtected(x, z); }; if (grl) play->guardMsg = "الخريطة ثابتة: ما فيها كسر ولا بناء"; g_extraHit = [lp](double a, double b, double c, double d, double e, double f) { return lp->grlHit(a, b, c, d, e, f); }; }
+    play = std::make_unique<Play>(*gameW); g_life = std::make_unique<Life>(*gameW, *play); g_pkSta = [&](float n) { if (!g_life || !play || play->mode != Mode::Survival) return true; if (g_life->sta < n) return false; g_life->sta -= n; return true; }; g_pkSnd = [&](const char* s, float v, float p) { if (g_life) g_life->sound(s, nullptr, v, p); }; PK = Parkour(); g_ph = PH; hotp = &play->inv.sel; g_life->iconFn = [&ui](ImDrawList* dl, int m, ImVec2 a, ImVec2 b) { ui.icon(dl, m, a, b); }; { blocki::Life* lp = g_life.get(); const bool grl = cfg.genv == 4; play->guard = [lp, grl](int x, int z) { return grl || lp->sgProtected(x, z); }; if (grl) play->guardMsg = "الخريطة ثابتة: ما فيها كسر ولا بناء"; g_extraHit = [lp](double a, double b, double c, double d, double e, double f) { return lp->grlHit(a, b, c, d, e, f); }; }
     bool loaded = false; if (fromSave && !fresh) { loaded = loadGame(*play, havePos); WorldInfo wi; if (readWorldInfo(file, wi)) curInfo = wi; }
     if (!modeArg.empty()) play->mode = modeArg == "survival" ? Mode::Survival : Mode::Creative; else if (!loaded) play->mode = curInfo.mode == 'c' ? Mode::Creative : Mode::Survival;
     if (!loaded && play->mode == Mode::Creative) for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
@@ -834,6 +895,11 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }
         if (!std::strcmp(op, "life") && g_life && play) {   // tests: life tod T | life wx N | life spawn KIND [dist] | life hold M | life fire | life hp N
           char w2[16] = {0}; double v = 0, v2 = 6; std::sscanf(arg.c_str(), "%15s %lf %lf", w2, &v, &v2);
+          if (!std::strcmp(w2, "pkwall")) {   // tests: a wall v cells high (5 = 1 m), 3 m ahead, 3 m wide, 40 cm thick
+            const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw); const int y0 = (int)std::floor(P.y / C + .01);
+            for (int w = -7; w <= 7; w++) for (int t = 0; t < 2; t++) { const double px = P.x + fx * (3 + t * C) + fz * w * C, pz = P.z + fz * (3 + t * C) - fx * w * C; for (int y = 0; y < (int)v; y++) gameW->place((int)std::floor(px / C), y0 + y, (int)std::floor(pz / C), 1, 3, 1, 0); }
+            logf("pkwall %d", (int)v); continue; }
+          if (!std::strcmp(w2, "pkinfo")) { logf("pk: st %d pos %.2f %.2f %.2f g %d", PK.st, P.x, P.y, P.z, (int)P.g); continue; }
           if (!std::strcmp(w2, "elec")) {   // tests: a test generator -> a branch (3 W) -> a wall lamp, the rest -> a small battery -> a ceiling lamp; a switch before the wall lamp
             const int bx = (int)std::floor(P.x / C / 5) * 5 + 30, bz = (int)std::floor(P.z / C / 5) * 5 - 20, by = (int)std::floor(P.y / C) + 1;
             const int M[5] = {641, 645, 666, 642, 665}; std::string pr; for (int i = 0; i < 5; i++) pr += std::to_string((int)gameW->place(bx + i * 10, by, bz, 5, M[i], 5, 0));
@@ -967,7 +1033,7 @@ int main(int argc, char** argv) {
           std::printf("findwater %s %.1f %.1f\n", best < 1e9 ? "ok" : "none", bx, bz); std::fflush(stdout); if (best < 1e9) { P.x = bx; P.z = bz; P.y = arg == "under" ? WATER - 1.1 - EYE : WATER + 3; P.smoothY = P.y; } continue; }
         if (!std::strcmp(op, "fly")) { P.fly = arg == "on"; continue; }
         if (!std::strcmp(op, "press")) { SDL_Event x{}; x.type = SDL_KEYDOWN; x.key.keysym.sym = SDL_GetKeyFromName(arg.c_str()); x.key.keysym.scancode = SDL_GetScancodeFromName(arg.c_str()); x.key.state = SDL_PRESSED; SDL_PushEvent(&x); x.type = SDL_KEYUP; x.key.state = SDL_RELEASED; SDL_PushEvent(&x); dwait = 1; break; }   // tests: a key pressed and let go
-        if (!std::strcmp(op, "key")) { char k[32], how[8]; std::sscanf(arg.c_str(), "%31s %7s", k, how); SDL_Scancode sc = SDL_GetScancodeFromName(k); keys[sc] = !std::strcmp(how, "down"); continue; }
+        if (!std::strcmp(op, "key")) { char k[32], how[8]; std::sscanf(arg.c_str(), "%31s %7s", k, how); for (char* q = k; *q; q++) if (*q == '_') *q = ' '; SDL_Scancode sc = SDL_GetScancodeFromName(k); keys[sc] = !std::strcmp(how, "down"); continue; }
         if (!std::strcmp(op, "mode")) { play->mode = arg == "survival" ? Mode::Survival : Mode::Creative; continue; }
         if (!std::strcmp(op, "mine")) { if (arg == "down") play->pressBreak(aimNow()); else play->releaseBreak(); continue; }
         if (!std::strcmp(op, "placeit")) { const int pm = play->inv.hot[play->inv.sel], seq0 = gameW->placeSeq; play->place(aimNow(), [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); });
@@ -1065,11 +1131,13 @@ int main(int argc, char** argv) {
         if (P.fly) P.vy = ((kJump ? 1 : 0) - (kDown ? 1 : 0)) * 6.0;
         else if (isWaterW(P.x, P.y + 0.6, P.z)) { P.vy = std::max(P.vy - 8 * dt, -3.0); if (kJump) P.vy = 3.2; }
         else { P.vy -= 32 * dt; if (kJump && P.g && !sneak && (!g_life || g_life->canJump())) { P.vy = 8.4 * (g_life ? g_life->jumpMul() : 1.f); P.g = false; if (g_life) g_life->onJump(); if (spr) { P.vx -= sy * 1.2; P.vz -= cy * 1.2; } } }
+        { const double now = SDL_GetTicks() / 1000.0; const bool lying = g_life && g_life->lie_.on; if (!lying) { const bool sliding = pkPre(kDown && canMove, spr, now); (void)sliding; pkMove(dt, mv, spr, kJump, sy, cy, mz, isWaterW(P.x, P.y + .6, P.z)); } }
         P.vy = std::max(P.vy, P.fly ? -1e9 : -30.0);
-        const bool wasG = P.g; const double ox = P.x, oz = P.z;
-        moveP(P.vx * dt, P.vy * dt, P.vz * dt);
+        const bool wasG = P.g; const double ox = P.x, oz = P.z, vyB = P.vy;
+        if (!PK.lock) moveP(P.vx * dt, P.vy * dt, P.vz * dt);
         if (sneak && wasG && !pHits(P.x, P.y - 0.15, P.z)) { const double nx = P.x, nz = P.z; P.x = ox; if (pHits(P.x, P.y - 0.15, nz)) { P.z = nz; P.vx = 0; } else { P.x = nx; P.z = oz; if (pHits(nx, P.y - 0.15, oz)) P.vz = 0; else { P.x = ox; P.vx = P.vz = 0; } } }
         P.g = !P.fly && P.vy <= 0 && pHits(P.x, P.y - 0.02, P.z);
+        if (!wasG && P.g && !PK.lock) { pkLand(vyB, kDown, SDL_GetTicks() / 1000.0); if (g_life) g_life->rollAbs = (float)PK.rollAbs; }
         if (P.y > P.smoothY && P.y - P.smoothY < 0.6) P.smoothY += (P.y - P.smoothY) * std::min(1.0, dt * 14); else P.smoothY = P.y;
         }
         if (g_life) { LifeIO lio = lifeIO(); lio.sprint = spr; lio.moving = mv; lio.sneak = sneak; lio.locked = canMove;
@@ -1107,7 +1175,7 @@ int main(int argc, char** argv) {
       else if (std::fmod(T, PH) > WARM) { bench.ft.push_back(std::max(1e-5, realDt)); if (gpuNow() > 0) { bench.gpu += gpuNow(); bench.gpuN++; } }
     }
     if (map3d) { eyeW = m3eye; fwd = glm::normalize(glm::vec3(m3tgt - m3eye)); }
-    else if (gameW && state == ST_GAME) { const double cp = std::cos(P.pitch); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); eyeW = glm::dvec3(P.x, P.smoothY + EYE - P.snk * 0.28, P.z); }
+    else if (gameW && state == ST_GAME) { const double cp = std::cos(P.pitch); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp), (float)std::sin(P.pitch), (float)(-std::cos(P.yaw) * cp)); eyeW = glm::dvec3(P.x, P.smoothY + EYE - P.snk * 0.28 - PK.camDy * .9, P.z); if (PK.cp != 0) { const double cp2 = std::cos(P.pitch + PK.cp * .25); fwd = glm::vec3((float)(-std::sin(P.yaw) * cp2), (float)std::sin(P.pitch + PK.cp * .25), (float)(-std::cos(P.yaw) * cp2)); } }
     else { // the menu's camera: turning slowly over the world (like the original's menu)
       const float yaw = menuT * 0.035f + 0.6f; const double mx = menuCfg.spx + std::sin(menuT * 0.02f) * 6, mz = menuCfg.spz + std::cos(menuT * 0.02f) * 6;
       double gy = 20; if (menuW && menuW->chunkAt((int)std::floor(mx / C), (int)std::floor(mz / C))) gy = menuW->topSolid((int)std::floor(mx / C), (int)std::floor(mz / C)) * C;

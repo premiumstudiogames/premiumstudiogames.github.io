@@ -162,7 +162,7 @@ class Life {
   // sounds
   void sound(const std::string& name, const glm::dvec3* at = nullptr, float vol = 1, float pitch = 1);
   void step(int m, const glm::dvec3& p);    // a footstep on this block
-  void land(float vy);                      // the player hit the ground (fall damage, the thump)
+  void land(float vy); float rollAbs = 1;   // a parkour roll takes the fall (main.cpp sets it on landing)                      // the player hit the ground (fall damage, the thump)
   void hurt(float n, const std::string& why);
   // the archer, the jinn, the climbing piles (creatures.inc)
   struct ZArrow { glm::dvec3 p, v; float t; bool stuck; }; std::vector<ZArrow> zArrows_; double clClock_ = 0;
