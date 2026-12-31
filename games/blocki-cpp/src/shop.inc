@@ -52,6 +52,7 @@ void modToggle(const ModDef& m) {
 // in a survival world: what you bought reaches your bag; the stacks the shop sold; a cube for every 10 blocks broken or placed
 void Life::shopTick(double dt, bool survival) {
   g_stackMax = STACKS[shopStackLv()];
+  if (statValue("gift10k") <= 0 && giftT_ > 6) { stat("gift10k", 1); addCubes(10000); trophiesSave(); P.say("هدية: وصلتك 10,000 كيوب"); } giftT_ += dt;
   const double a = statValue("brk") + statValue("plc"); if (shopA_ < 0) shopA_ = a; if (a - shopA_ >= 10) { shopA_ = a; shopEarn(1); }
   shopT_ -= dt; if (shopT_ > 0 || !survival || zr || P.mode != Mode::Survival) return; shopT_ = 2;
   const auto L = shopStashList(); if (L.empty()) return; int n = 0; for (auto& [m, k] : L) if (m > 0 && m < NMATS) { P.give(m, k); n += k; }

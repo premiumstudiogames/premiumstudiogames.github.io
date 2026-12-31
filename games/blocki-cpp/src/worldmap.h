@@ -42,6 +42,16 @@ class WorldMap {
   void tick(Chunks& W, float dt, bool all);     // draws newly loaded / changed chunks into the map
   void uploads();                               // pictures to the GPU (before the frame's drawing)
 
+  // territories (the original's claims): painted block by block on the map (brush / rectangle / eraser), named, a kind and a colour;
+  // drawn on both maps; walking into one tells you (claimCheck). Kept in the world's save
+  struct Claim { std::string name; int kind = 2; uint32_t col = 0xff3f42e8; int x0 = 0, z0 = 0, w = 0, h = 0; std::vector<uint8_t> m; int n = 0; double cx = 0, cz = 0; uint64_t tex = 0; int tf = 1; };
+  std::vector<Claim> claims;
+  std::function<void(const std::string&)> say;   // a message on the screen
+  std::string claimCheck(double x, double z);    // the message when you walk into / out of one (empty: nothing new)
+  bool typing() const { return open && panel_ == 4; }
+  void panelTest(int p) { if (p == 5) paintStart(-1); else panel_ = p; }   // tests
+  void textIn(const char* s); void keyIn(int sym);
+  void paintTest(double x0, double z0, double x1, double z1, const std::string& name);   // tests: a rectangle claim saved at once
   bool open = false;
   void openMap(const Me& me);
   void closeMap() { open = false; panel_ = 0; ctx_ = false; drag_ = false; }
@@ -135,6 +145,13 @@ class WorldMap {
   // the 3D view's camera
   bool v3d_ = false; double dist3_ = 120, yaw3_ = 0, pitch3_ = .9; bool rot_ = false; ImVec2 rotAt_; double ryaw_ = 0, rpitch_ = 0;
   std::function<bool(double, double, double, ImVec2&)> proj_;
+  // territories
+  struct Paint { std::map<int64_t, std::vector<uint8_t>> t; int tool = 0, size = 3, edit = -1, count = 0; bool erase = false, down = false, rect = false; double lx = 0, lz = 0, rx0 = 0, rz0 = 0, rx1 = 0, rz1 = 0; uint32_t col = 0; };
+  std::unique_ptr<Paint> paint_; int inClaim_ = -1; bool inClaimInit_ = false;
+  struct Form { int x0 = 0, z0 = 0, w = 0, h = 0, n = 0; std::vector<uint8_t> m; int edit = -1, kind = 2; uint32_t col = 0; std::string name; } form_; int delAsk_ = -1;
+  void claimPrep(Claim& c); void claimTex(Claim& c); bool claimHas(const Claim& c, int x, int z) const;
+  void paintPx(int x, int z, int v); void paintBrush(double gx, double gz); void paintStart(int edit); void paintEnd(bool ok);
+  void drawClaims(ImDrawList* dl, ImVec2 c0, ImVec2 c1, ImVec2 ctr, double cx, double cz, double ppm, bool mini);
 };
 
 }  // namespace blocki

@@ -1,6 +1,7 @@
 // The world map (the original's JourneyMap-style map, ported): tiles of 256 x 256 pixels on levels (1 m a pixel, 2 m, 4 m …),
 // drawn on threads from the generator; explored chunks drawn from their real blocks over them.
 #include "worldmap.h"
+#include <SDL.h>
 #include "arabic.h"
 #include "mats_data.h"
 #include "menu.h"
@@ -98,7 +99,7 @@ void WorldMap::start(const WorldCfg& cfg, const std::string& savePath) {
   stop();
   for (auto& [k, t] : tiles_) dropTile(t);   // the textures stay for the new world's tiles
   if (saveTh_.joinable()) saveTh_.join(); { std::lock_guard<std::mutex> l(saveM_); saved_.clear(); }
-  cfg_ = cfg; quit_ = false; open = false; tiles_.clear(); exp_.clear(); built_.clear(); seenR_.clear(); wps.clear(); follow_ = true; panel_ = 0; ctx_ = false; v3d_ = false; cmpC_ = -1; cmpTool_ = cmpHeld_ = false; countriesPlaced_ = false;
+  cfg_ = cfg; quit_ = false; open = false; tiles_.clear(); exp_.clear(); built_.clear(); seenR_.clear(); wps.clear(); for (auto& q : claims) if (q.tex) freeTex_.push_back(0); claims.clear(); paint_.reset(); inClaim_ = -1; inClaimInit_ = false; follow_ = true; panel_ = 0; ctx_ = false; v3d_ = false; cmpC_ = -1; cmpTool_ = cmpHeld_ = false; countriesPlaced_ = false;
   if (cfg.earthN == 2) { wx_ = eqe::width(); wz_ = eqe::height(); } else if (cfg.earthN) { wx_ = cfg.wsz; wz_ = EARTH_H * EM_Y; } else { wx_ = cfg.wsz; wz_ = cfg.wsz; }
   lmax_ = 0; while ((double)(TS << lmax_) * 4 < std::max(wx_, wz_) && lmax_ < 28) lmax_++;
   jmFile_ = savePath.empty() ? std::string() : savePath + ".jm";
@@ -118,10 +119,22 @@ void WorldMap::stop() {
   for (auto& t : th_) if (t.joinable()) t.join();
   th_.clear(); std::lock_guard<std::mutex> l(m_); done_.clear();
 }
+static std::string b36(int v) { std::string s; do { const int d = v % 36; s.insert(s.begin(), (char)(d < 10 ? '0' + d : 'a' + d - 10)); v /= 36; } while (v); return s; }
+static std::string claimRLE(const std::vector<uint8_t>& m, int w, int h) { std::string out; for (int z = 0; z < h; z++) { if (z) out += ';'; bool first = true; int x = 0; const uint8_t* r = &m[(size_t)z * w];
+    while (x < w) { if (!r[x]) { x++; continue; } const int s = x; while (x < w && r[x]) x++; if (!first) out += ','; first = false; out += b36(s) + "." + b36(x - s); } } return out; }
+static void claimUnRLE(const std::string& s, int w, int h, std::vector<uint8_t>& m) { m.assign((size_t)w * h, 0); int z = 0; size_t i = 0;
+  while (i <= s.size() && z < h) { const size_t e = std::min(s.find(';', i), s.size()); const std::string row = s.substr(i, e - i); size_t j = 0;
+    while (j < row.size()) { const size_t k = std::min(row.find(',', j), row.size()); const std::string run = row.substr(j, k - j); const size_t d = run.find('.');
+      if (d != std::string::npos) { const int a = (int)std::strtol(run.substr(0, d).c_str(), nullptr, 36), l = (int)std::strtol(run.substr(d + 1).c_str(), nullptr, 36); for (int x = std::max(0, a); x < std::min(w, a + l); x++) m[(size_t)z * w + x] = 1; }
+      j = k + 1; } z++; i = e + 1; } }
 void WorldMap::saveTo(std::string& o) const {
+  for (auto& c : claims) { char b2[160]; std::snprintf(b2, sizeof b2, "cl %d %u %d %d %d %d ", c.kind, c.col, c.x0, c.z0, c.w, c.h); std::string n = c.name; std::replace(n.begin(), n.end(), '\n', ' '); o += b2 + claimRLE(c.m, c.w, c.h) + " " + n + "\n"; }
   char b[160]; for (auto& w : wps) { std::string n = w.name; std::replace(n.begin(), n.end(), '\n', ' '); std::snprintf(b, sizeof b, "wp %.2f %.2f %.2f %u %d ", w.x, w.z, w.y, w.col, w.on ? 1 : 0); o += b; o += n + "\n"; }
 }
 bool WorldMap::loadLine(const std::string& line) {
+  if (line.rfind("cl ", 0) == 0) { Claim q; unsigned col = 0; int n = 0; if (std::sscanf(line.c_str() + 3, "%d %u %d %d %d %d %n", &q.kind, &col, &q.x0, &q.z0, &q.w, &q.h, &n) >= 6 && q.w > 0 && q.h > 0 && q.w <= 4000 && q.h <= 4000) {
+      q.col = col; const std::string rest = line.substr(3 + n); const size_t sp = rest.find(' '); claimUnRLE(rest.substr(0, sp), q.w, q.h, q.m); q.name = sp == std::string::npos ? "بدون اسم" : rest.substr(sp + 1); q.kind = std::clamp(q.kind, 0, 3); claimPrep(q); claims.push_back(std::move(q)); }
+    return true; }
   if (line.rfind("wp ", 0) != 0) return false;
   Waypoint w; unsigned col = 0; int on = 1, n = 0; if (std::sscanf(line.c_str() + 3, "%lf %lf %lf %u %d %n", &w.x, &w.z, &w.y, &col, &on, &n) >= 5) { w.col = col; w.on = on != 0; w.name = line.substr(3 + n); wps.push_back(w); }
   return true;
@@ -379,6 +392,7 @@ void WorldMap::drawTiles(ImDrawList* dl, const std::vector<ImVec2>& clip, ImVec2
 void WorldMap::drawMarks(ImDrawList* dl, ImVec2 c0, ImVec2 c1, ImVec2 ctr, double cx, double cz, double ppm, const Me& me, bool mini, bool round) {
   const float u = std::max(.7f, ImGui::GetIO().DisplaySize.y / 900.f); ImFont* bf = bodyFont();
   const float w = c1.x - c0.x, h = c1.y - c0.y;
+  drawClaims(dl, c0, c1, ctr, cx, cz, ppm, mini);
   for (auto& p : wps) { if (!p.on) continue; float px = (float)(ctr.x + (p.x - cx) * ppm), pz = (float)(ctr.y + (p.z - cz) * ppm); bool out = false; const float m = (mini ? 7 : 9) * u;
     if (px < c0.x + m || pz < c0.y + m || px > c1.x - m || pz > c1.y - m) {
       if (!mini) { if (px < c0.x - 30 || pz < c0.y - 30 || px > c1.x + 30 || pz > c1.y + 30) continue; }
@@ -411,7 +425,8 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
   // the selected block: its panel sits beside it on screen (it moves with the map)
   { const ImVec2 bp((float)(ctr.x + (ctxX_ - cx_) * ppm_), (float)(ctr.y + (ctxZ_ - cz_) * ppm_)); ctxAt_ = {std::clamp(bp.x + 16 * u, a0.x + 8 * u, a1.x - 250 * u), std::clamp(bp.y - 20 * u, a0.y + 8 * u, a1.y - 160 * u)}; }
   const ImVec2 ca(ctxAt_), cb(ctxAt_.x + 240 * u, ctxAt_.y + (teleport && me.creative ? 146 : 80) * u);
-  const bool overUi = io.MousePos.y < a0.y || io.MousePos.y > a1.y || (panel_ && hover(pa, pb)) || (ctx_ && hover(ca, cb));
+  const ImVec2 tba(ctr.x - 380 * u, a1.y - 64 * u), tbb(ctr.x + 380 * u, a1.y - 12 * u);   // the painting bar
+  const bool overUi = io.MousePos.y < a0.y || io.MousePos.y > a1.y || (panel_ && hover(pa, pb)) || (ctx_ && hover(ca, cb)) || (paint_ && hover(tba, tbb));
   auto at = [&](ImVec2 s) { return std::pair<double, double>(cx_ + (s.x - ctr.x) / ppm_, cz_ + (s.y - ctr.y) / ppm_); };
   const bool earth = cfg_.earthN == 2 && !countries_.empty(); if (earth && !countriesPlaced_) placeCountries();
   const bool globeOn = earth && set.mapGlobe;   // like Apple's map: a globe from far, flat close up (option: always flat)
@@ -436,7 +451,14 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
     }
   }
   // drag: moves the map (the globe turns), the 3D view walks; a right click without moving opens the menu
-  for (int bnum = 0; bnum < 3; bnum++) if (!overUi && ImGui::IsMouseClicked(bnum)) { drag_ = true; dragAt_ = io.MousePos; dcx_ = cx_; dcz_ = cz_; moved_ = 0; zoomAnchor_ = false; lonLat(cx_, cz_, dlon_, dlat_); }
+  const bool painting = paint_ && paint_->tool != 2 && !want3_;   // painting a territory: the left button paints (the others still move the map)
+  if (painting) { Paint& P_ = *paint_; const auto [gx, gz] = at(io.MousePos);
+    if (!overUi && ImGui::IsMouseClicked(0)) { P_.down = true; P_.lx = gx; P_.lz = gz; if (P_.tool == 1) { P_.rect = true; P_.rx0 = P_.rx1 = gx; P_.rz0 = P_.rz1 = gz; } else paintBrush(gx, gz); }
+    if (P_.down && io.MouseDown[0]) { if (P_.tool == 1) { P_.rx1 = gx; P_.rz1 = gz; } else { const double d = std::max(std::fabs(gx - P_.lx), std::fabs(gz - P_.lz)); const int n = std::max(1, (int)std::ceil(d)); for (int i = 1; i <= n; i++) paintBrush(P_.lx + (gx - P_.lx) * i / n, P_.lz + (gz - P_.lz) * i / n); P_.lx = gx; P_.lz = gz; } }
+    if (P_.down && !io.MouseDown[0]) { P_.down = false;
+      if (P_.rect) { P_.rect = false; const int x0 = (int)std::floor(std::min(P_.rx0, P_.rx1)), x1 = (int)std::floor(std::max(P_.rx0, P_.rx1)), z0 = (int)std::floor(std::min(P_.rz0, P_.rz1)), z1 = (int)std::floor(std::max(P_.rz0, P_.rz1));
+        if ((double)(x1 - x0 + 1) * (z1 - z0 + 1) > 4e6) { if (say) say("المستطيل كبير مرة"); } else for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) paintPx(x, z, P_.erase ? 0 : 1); } } }
+  for (int bnum = 0; bnum < 3; bnum++) if (!overUi && !(painting && bnum == 0) && ImGui::IsMouseClicked(bnum)) { drag_ = true; dragAt_ = io.MousePos; dcx_ = cx_; dcz_ = cz_; moved_ = 0; zoomAnchor_ = false; lonLat(cx_, cz_, dlon_, dlat_); }
   if (drag_) { const float d = std::hypot(io.MousePos.x - dragAt_.x, io.MousePos.y - dragAt_.y); moved_ = std::max(moved_, d);
     if (moved_ > 4) { follow_ = false; const float dx = io.MousePos.x - dragAt_.x, dy = io.MousePos.y - dragAt_.y;
       if (want3_) { const double k = 1 / ppmOfDist(dist3_); cx_ = dcx_ - dx * k; cz_ = dcz_ - dy * k; }
@@ -444,7 +466,7 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
         lo = std::fmod(lo + 540.0, 360.0) - 180; eqe::fwd(lo, la, cx_, cz_); }
       else { cx_ = dcx_ - dx / ppm_; cz_ = dcz_ - dy / ppm_; }
       tcx_ = cx_; tcz_ = cz_; }
-    if (!io.MouseDown[0] && !io.MouseDown[1] && !io.MouseDown[2]) { drag_ = false; if (moved_ < 6 && (ImGui::IsMouseReleased(0) || ImGui::IsMouseReleased(1)) && !want3_ && !(globeOn && ppm_ < G1)) {   // a click picks the block under it (again: let it go)
+    if (!io.MouseDown[0] && !io.MouseDown[1] && !io.MouseDown[2]) { drag_ = false; if (!paint_ && moved_ < 6 && (ImGui::IsMouseReleased(0) || ImGui::IsMouseReleased(1)) && !want3_ && !(globeOn && ppm_ < G1)) {   // a click picks the block under it (again: let it go)
         const auto [gx, gz] = at(io.MousePos); const double bx = std::floor(gx) + .5, bz = std::floor(gz) + .5; if (ctx_ && bx == ctxX_ && bz == ctxZ_) ctx_ = false; else { ctx_ = true; ctxX_ = bx; ctxZ_ = bz; } } else if (moved_ < 6) ctx_ = false; } }
   if (follow_) { tcx_ = me.x; tcz_ = me.z; }
   // gliding: the scale on a log curve, the middle so the anchored point stays put (on the globe: its longitude / latitude)
@@ -519,7 +541,7 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
     x -= 12 * u; if (B("تتبعني", follow_)) follow_ = !follow_; if (B("الشبكة", grid_)) grid_ = !grid_;
     if (B("3D", want3_)) { if (!want3_) { want3_ = true; dist3_ = distOfPpm(std::max(ppm_, p3 * .5)); tdist3_ = max3_ * .6; tppm_ = p3; } else { want3_ = false; tppm_ = p3 / 1.5; } }
     if (earth) { x -= 12 * u; if (B("الحدود", borders_)) borders_ = !borders_; if (B(set.mapGlobe ? "كروية" : "مسطحة", set.mapGlobe)) { set.mapGlobe = !set.mapGlobe; changed = true; } }
-    x -= 12 * u; if (B("نقاط الطريق", panel_ == 2)) panel_ = panel_ == 2 ? 0 : 2; if (B("الإعدادات", panel_ == 1)) panel_ = panel_ == 1 ? 0 : 1;
+    x -= 12 * u; if (B("الحدود والدول", panel_ == 3)) panel_ = panel_ == 3 ? 0 : 3; if (B("نقاط الطريق", panel_ == 2)) panel_ = panel_ == 2 ? 0 : 2; if (B("الإعدادات", panel_ == 1)) panel_ = panel_ == 1 ? 0 : 1;
     if (btn(dl, {12 * u, y0}, {12 * u + 110 * u, y1}, "إغلاق (M)", false, u)) closeMap(); }
   // the info line
   dl->AddRectFilled({0, a1.y}, disp, IM_COL32(20, 22, 26, 255));
@@ -548,6 +570,41 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
       label("أشعة نقاط الطريق في العالم"); set.mapBeams = chips({"تشتغل", "طافية"}, set.mapBeams ? 0 : 1) == 0;
       txt(dl, bf, 12 * u, {x1, y}, IM_COL32(190, 190, 190, 255), "الاختصارات: M أو J الخريطة · \\ إظهار الصغيرة", 1, false); y += 18 * u;
       txt(dl, bf, 12 * u, {x1, y}, IM_COL32(190, 190, 190, 255), "[ و ] تقريبها · B نقطة طريق · اسحب للتحريك", 1, false);
+    } else if (panel_ == 3) {
+      txt(dl, df, 20 * u, {x1, y}, IM_COL32(255, 222, 40, 255), "الحدود والدول", 1); y += 34 * u;
+      if (btn(dl, {x0, y}, {x1, y + 34 * u}, "+ حدد منطقة جديدة", false, u)) { paintStart(-1); panel_ = 0; return changed; } y += 44 * u;
+      txt(dl, bf, 12 * u, {x1, y}, IM_COL32(180, 180, 180, 255), "تحدد بالبكسلات: كل بكسل بلوكة. تنحفظ مع العالم", 1, false); y += 24 * u;
+      std::vector<int> ord(claims.size()); for (size_t i = 0; i < ord.size(); i++) ord[i] = (int)i; std::sort(ord.begin(), ord.end(), [&](int a, int b) { return claims[a].n > claims[b].n; });
+      static const char* KN[4] = {"منطقة", "مدينة", "دولة", "مملكة"}; int del = -1;
+      for (int i : ord) { if (y > pb.y - 50 * u) break; Claim& q = claims[i];
+        const ImVec2 r0(x0, y), r1(x1, y + 44 * u); dl->AddRectFilled(r0, r1, IM_COL32(30, 32, 38, 255), 6 * u);
+        dl->AddRectFilled({x1 - 30 * u, y + 9 * u}, {x1 - 4 * u, y + 35 * u}, q.col, 4 * u);
+        char ab[64]; if (q.n >= 1000000) std::snprintf(ab, sizeof ab, "%.2f كم²", q.n / 1e6); else std::snprintf(ab, sizeof ab, "%d م²", q.n);
+        txt(dl, bf, 14 * u, {x1 - 38 * u, y + 4 * u}, IM_COL32(255, 255, 255, 255), q.name, 1, false); txt(dl, bf, 11 * u, {x1 - 38 * u, y + 24 * u}, IM_COL32(180, 180, 180, 255), std::string(KN[q.kind]) + " · " + ab, 1, false);
+        float bx = x0; auto sb = [&](const std::string& s, bool on) { const float w = txtW(bf, 13 * u, s) + 14 * u; const bool cl = btn(dl, {bx, y + 8 * u}, {bx + w, y + 36 * u}, s, on, u); bx += w + 4 * u; return cl; };
+        if (sb(delAsk_ == i ? "متأكد؟" : "حذف", delAsk_ == i)) { if (delAsk_ == i) { del = i; delAsk_ = -1; } else delAsk_ = i; }
+        if (sb("تعديل", false)) { follow_ = false; tcx_ = q.cx; tcz_ = q.cz; paintStart(i); panel_ = 0; return changed; }
+        if (sb("ورّني", false)) { follow_ = false; tcx_ = q.cx; tcz_ = q.cz; }
+        y += 50 * u; }
+      if (del >= 0) { if (claims[del].tex) freeTex_.push_back(claims[del].tex); claims.erase(claims.begin() + del); inClaim_ = -1; changed = true; }
+      if (claims.empty()) txt(dl, bf, 13 * u, {x1, y}, IM_COL32(180, 180, 180, 255), "ما فيه حدود في هذا العالم للحين", 1, false);
+    } else if (panel_ == 4) {
+      txt(dl, df, 20 * u, {x1, y}, IM_COL32(255, 222, 40, 255), form_.edit >= 0 ? "تعديل الحدود" : "حدود جديدة", 1); y += 34 * u;
+      label("الاسم"); { const ImVec2 f0(x0, y), f1(x1, y + 34 * u); dl->AddRectFilled(f0, f1, IM_COL32(8, 9, 11, 255), 5 * u); dl->AddRect(f0, f1, IM_COL32(255, 222, 40, 255), 5 * u, 0, 1.5f * u);
+        const bool blink = std::fmod(ImGui::GetTime(), 1.0) < .5; txt(dl, bf, 15 * u, {x1 - 10 * u, y + 7 * u}, form_.name.empty() ? IM_COL32(120, 120, 120, 255) : IM_COL32(255, 255, 255, 255), form_.name.empty() ? std::string("مثلًا: مملكة الصحراء") : form_.name + (blink ? "|" : ""), 1, false); y += 46 * u; }
+      label("النوع"); form_.kind = 3 - chips({"مملكة", "دولة", "مدينة", "منطقة"}, 3 - form_.kind);
+      label("اللون"); { const float sw = (x1 - x0 - 9 * 5 * u) / 10; for (int i = 0; i < 10; i++) { const float xa = x1 - (i + 1) * sw - i * 5 * u; const ImVec2 s0(xa, y), s1(xa + sw, y + sw);
+          dl->AddRectFilled(s0, s1, WPCOL[i], 4 * u); dl->AddRect(s0, s1, form_.col == WPCOL[i] ? IM_COL32(255, 222, 40, 255) : IM_COL32(0, 0, 0, 255), 4 * u, 0, (form_.col == WPCOL[i] ? 3 : 1.5f) * u);
+          if (hover(s0, s1) && ImGui::IsMouseClicked(0)) form_.col = WPCOL[i]; } y += sw + 14 * u; }
+      { char ab[96]; if (form_.n >= 1000000) std::snprintf(ab, sizeof ab, "المساحة %.2f كم² (كل بكسل بلوكة)", form_.n / 1e6); else std::snprintf(ab, sizeof ab, "المساحة %d م² (كل بكسل بلوكة)", form_.n); txt(dl, bf, 12 * u, {x1, y}, IM_COL32(190, 190, 190, 255), ab, 1, false); y += 30 * u; }
+      const float hw = (x1 - x0 - 8 * u) / 2;
+      if (btn(dl, {x1 - hw, y}, {x1, y + 36 * u}, "حفظ", true, u)) { std::string nm = form_.name; while (!nm.empty() && nm.back() == ' ') nm.pop_back();
+        if (nm.empty()) { if (say) say("اكتب اسم للحدود"); }
+        else if (claimRLE(form_.m, form_.w, form_.h).size() > 400000) { if (say) say("المنطقة كبيرة ومعقدة مرة، صغّرها شوي"); }
+        else { Claim q; q.name = nm; q.kind = form_.kind; q.col = form_.col; q.x0 = form_.x0; q.z0 = form_.z0; q.w = form_.w; q.h = form_.h; q.m = form_.m; claimPrep(q);
+          if (form_.edit >= 0 && form_.edit < (int)claims.size()) { if (claims[form_.edit].tex) freeTex_.push_back(claims[form_.edit].tex); claims[form_.edit] = std::move(q); } else claims.push_back(std::move(q));
+          inClaim_ = -1; inClaimInit_ = false; if (say) say("انحفظت «" + nm + "» مع العالم"); panel_ = 3; changed = true; SDL_StopTextInput(); } }
+      if (btn(dl, {x0, y}, {x0 + hw, y + 36 * u}, "إلغاء", false, u)) { panel_ = 3; SDL_StopTextInput(); }
     } else {
       txt(dl, df, 20 * u, {x1, y}, IM_COL32(255, 222, 40, 255), "نقاط الطريق", 1); y += 34 * u;
       if (btn(dl, {x0, y}, {x1, y + 34 * u}, "+ نقطة في مكاني", false, u)) addWaypoint(me.x, me.z, me.y); y += 46 * u;
@@ -568,6 +625,19 @@ bool WorldMap::drawFull(ImDrawList* dl, ImVec2 disp, const Me& me, float dt, Set
       if (wps.empty()) txt(dl, bf, 13 * u, {x1, y}, IM_COL32(180, 180, 180, 255), "ما فيه نقاط. اضغط B في اللعب أو كلك يمين على الخريطة", 1, false);
     }
   }
+  // painting a territory: the bar of tools
+  if (paint_) { Paint& P_ = *paint_; dl->AddRectFilled(tba, tbb, IM_COL32(16, 18, 22, 240), 8 * u); dl->AddRect(tba, tbb, IM_COL32(0, 0, 0, 255), 8 * u, 0, 2 * u);
+    float x = tbb.x - 10 * u; const float y0 = tba.y + 10 * u, y1 = tbb.y - 10 * u;
+    { char ab[64]; if (!P_.count) std::snprintf(ab, sizeof ab, "لوّن على الخريطة"); else if (P_.count >= 1000000) std::snprintf(ab, sizeof ab, "%.2f كم²", P_.count / 1e6); else std::snprintf(ab, sizeof ab, "%d م²", P_.count);
+      txt(dl, bf, 14 * u, {x, y0 + 5 * u}, IM_COL32(255, 255, 255, 255), ab, 1, false); x -= std::max(110 * u, txtW(bf, 14 * u, ab)) + 10 * u; }
+    auto B2 = [&](const std::string& s, bool on) { const float w = txtW(bf, 13 * u, s) + 18 * u; const bool cl = btn(dl, {x - w, y0}, {x, y1}, s, on, u); x -= w + 5 * u; return cl; };
+    if (B2("فرشاة", P_.tool == 0 && !P_.erase)) { P_.tool = 0; P_.erase = false; }
+    if (B2("مستطيل", P_.tool == 1 && !P_.erase)) { P_.tool = 1; P_.erase = false; }
+    if (B2("ممحاة", P_.erase)) { P_.erase = !P_.erase; if (P_.tool == 2) P_.tool = 0; }
+    if (B2("تحريك", P_.tool == 2)) P_.tool = 2;
+    x -= 6 * u; static const int SZ[6] = {1, 3, 5, 9, 17, 33}; for (int s : SZ) if (B2(std::to_string(s), P_.size == s)) P_.size = s;
+    x -= 6 * u; if (B2("إلغاء", false)) { paintEnd(false); return changed; }
+    if (B2("التالي", P_.count > 0) && P_.count > 0) { paintEnd(true); return changed; } }
   // the right-click menu
   if (ctx_ && !want3_ && !globe_) {
     // the picked block: outlined (at least a few pixels), and what you can do there
@@ -807,5 +877,74 @@ void WorldMap::drawMini(ImDrawList* dl, ImVec2 disp, const Me& me, Settings& set
   txt(dl, bf, 12 * u, {ctr.x, b1.y + 5 * u}, IM_COL32(255, 255, 255, 255), l1, .5f);
   txt(dl, bf, 12 * u, {ctr.x, b1.y + 22 * u}, IM_COL32(220, 220, 220, 255), bioAr(w.biomeAt(me.x, me.z)), .5f);
 }
+
+
+// ---------------------------------------------------------------- territories
+void WorldMap::claimPrep(Claim& c) {
+  long long n = 0; double sx = 0, sz = 0; for (int z = 0; z < c.h; z++) for (int x = 0; x < c.w; x++) if (c.m[(size_t)z * c.w + x]) { n++; sx += x; sz += z; }
+  c.n = (int)n; c.cx = c.x0 + (n ? sx / n : c.w / 2.0) + .5; c.cz = c.z0 + (n ? sz / n : c.h / 2.0) + .5; c.tex = 0; }
+bool WorldMap::claimHas(const Claim& c, int x, int z) const { const int X = x - c.x0, Z = z - c.z0; return X >= 0 && Z >= 0 && X < c.w && Z < c.h && c.m[(size_t)Z * c.w + X]; }
+// its picture: the inside faint, the edge strong (big ones at a coarser scale: at most 1024 pixels a side)
+void WorldMap::claimTex(Claim& c) {
+  const int f = std::max(1, (int)std::ceil(std::max(c.w, c.h) / 1024.0)), W = (c.w + f - 1) / f, H = (c.h + f - 1) / f; c.tf = f;
+  std::vector<uint8_t> s((size_t)W * H, 0); for (int z = 0; z < c.h; z++) for (int x = 0; x < c.w; x++) if (c.m[(size_t)z * c.w + x]) s[(size_t)(z / f) * W + x / f] = 1;
+  std::vector<uint8_t> px((size_t)W * H * 4, 0); const uint8_t r = c.col & 255, g = (c.col >> 8) & 255, b = (c.col >> 16) & 255;
+  for (int z = 0; z < H; z++) for (int x = 0; x < W; x++) { const size_t i = (size_t)z * W + x; if (!s[i]) continue; const bool edge = x == 0 || z == 0 || x == W - 1 || z == H - 1 || !s[i - 1] || !s[i + 1] || !s[i - W] || !s[i + W];
+    px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = edge ? 235 : 62; }
+  c.tex = mk_(px.data(), W, H); }
+void WorldMap::drawClaims(ImDrawList* dl, ImVec2 c0, ImVec2 c1, ImVec2 ctr, double cx, double cz, double ppm, bool mini) {
+  const float u = std::max(.7f, ImGui::GetIO().DisplaySize.y / 900.f); ImFont* bf = bodyFont();
+  for (auto& c : claims) { const ImVec2 p0((float)(ctr.x + (c.x0 - cx) * ppm), (float)(ctr.y + (c.z0 - cz) * ppm)), p1((float)(ctr.x + (c.x0 + c.w - cx) * ppm), (float)(ctr.y + (c.z0 + c.h - cz) * ppm));
+    if (p1.x < c0.x || p1.y < c0.y || p0.x > c1.x || p0.y > c1.y) continue;
+    if (!c.tex) claimTex(c); if (!c.tex) continue;
+    const int f = c.tf; const ImVec2 q1((float)(ctr.x + (c.x0 + ((c.w + f - 1) / f) * f - cx) * ppm), (float)(ctr.y + (c.z0 + ((c.h + f - 1) / f) * f - cz) * ppm));
+    dl->AddImage((ImTextureID)(intptr_t)c.tex, p0, q1);
+    if (!mini && (p1.x - p0.x) > 60 * u) { const ImVec2 lp((float)(ctr.x + (c.cx - cx) * ppm), (float)(ctr.y + (c.cz - cz) * ppm)); txt(dl, bf, 14 * u, {lp.x, lp.y - 9 * u}, IM_COL32(255, 255, 255, 255), c.name, .5f); } }
+  // what is being painted
+  if (!paint_ || mini) return; Paint& P_ = *paint_; const ImU32 pc = (P_.col & 0x00ffffff) | 0x8c000000;
+  for (auto& [k, t] : P_.t) { const int tx = (int)(k >> 32), tz = (int)(int32_t)(k & 0xffffffff); const float bx = (float)(ctr.x + (tx * 64 - cx) * ppm), bz = (float)(ctr.y + (tz * 64 - cz) * ppm), e = (float)(64 * ppm);
+    if (bx > c1.x || bz > c1.y || bx + e < c0.x || bz + e < c0.y) continue;
+    for (int z = 0; z < 64; z++) { int x = 0; while (x < 64) { if (!t[z * 64 + x]) { x++; continue; } const int s = x; while (x < 64 && t[z * 64 + x]) x++;
+        dl->AddRectFilled({bx + (float)(s * ppm), bz + (float)(z * ppm)}, {bx + (float)(x * ppm), bz + (float)((z + 1) * ppm)}, pc); } } }
+  if (P_.rect) { const double x0 = std::floor(std::min(P_.rx0, P_.rx1)), x1 = std::floor(std::max(P_.rx0, P_.rx1)) + 1, z0 = std::floor(std::min(P_.rz0, P_.rz1)), z1 = std::floor(std::max(P_.rz0, P_.rz1)) + 1;
+    const ImVec2 a((float)(ctr.x + (x0 - cx) * ppm), (float)(ctr.y + (z0 - cz) * ppm)), b((float)(ctr.x + (x1 - cx) * ppm), (float)(ctr.y + (z1 - cz) * ppm));
+    dl->AddRectFilled(a, b, P_.erase ? IM_COL32(0, 0, 0, 90) : (P_.col & 0x00ffffff) | 0x5a000000); dl->AddRect(a, b, IM_COL32(255, 255, 255, 255), 0, 0, 1.5f * u);
+    txt(dl, bf, 12 * u, {b.x + 6 * u, b.y + 4 * u}, IM_COL32(255, 255, 255, 255), std::to_string((int)(x1 - x0)) + " × " + std::to_string((int)(z1 - z0)), 0); }
+}
+void WorldMap::paintPx(int x, int z, int v) {
+  Paint& P_ = *paint_; const int tx = (int)std::floor(x / 64.0), tz = (int)std::floor(z / 64.0); const int64_t k = ((int64_t)tx << 32) ^ (uint32_t)tz;
+  auto it = P_.t.find(k); if (it == P_.t.end()) { if (!v) return; it = P_.t.emplace(k, std::vector<uint8_t>(64 * 64, 0)).first; }
+  uint8_t& c = it->second[(z - tz * 64) * 64 + (x - tx * 64)]; if (c == v) return; c = (uint8_t)v; P_.count += v ? 1 : -1; }
+void WorldMap::paintBrush(double gx, double gz) {
+  Paint& P_ = *paint_; if (P_.count > 3000000 && !P_.erase) { if (say) say("وصلت الحد الأقصى للمساحة"); return; }
+  const int s = P_.size, x0 = (int)std::floor(gx) - (s - 1) / 2, z0 = (int)std::floor(gz) - (s - 1) / 2; for (int z = 0; z < s; z++) for (int x = 0; x < s; x++) paintPx(x0 + x, z0 + z, P_.erase ? 0 : 1); }
+void WorldMap::paintStart(int edit) {
+  paint_ = std::make_unique<Paint>(); paint_->edit = edit; paint_->col = edit >= 0 ? claims[edit].col : WPCOL[claims.size() % 8]; ctx_ = false;
+  if (edit >= 0) { const Claim& c = claims[edit]; for (int z = 0; z < c.h; z++) for (int x = 0; x < c.w; x++) if (c.m[(size_t)z * c.w + x]) paintPx(c.x0 + x, c.z0 + z, 1); }
+  if (say) say(edit >= 0 ? "عدّل البكسلات: لوّن أو امسح" : "لوّن البلوكات اللي تبيها تكون منطقتك"); }
+void WorldMap::paintEnd(bool ok) {
+  if (!paint_) return; std::unique_ptr<Paint> P_ = std::move(paint_); if (!ok || !P_->count) return;
+  int x0 = INT32_MAX, z0 = INT32_MAX, x1 = INT32_MIN, z1 = INT32_MIN;
+  for (auto& [k, t] : P_->t) { const int tx = (int)(k >> 32), tz = (int)(int32_t)(k & 0xffffffff); for (int i = 0; i < 64 * 64; i++) if (t[i]) { const int x = tx * 64 + i % 64, z = tz * 64 + i / 64; x0 = std::min(x0, x); x1 = std::max(x1, x); z0 = std::min(z0, z); z1 = std::max(z1, z); } }
+  const int w = x1 - x0 + 1, h = z1 - z0 + 1; if (w > 4000 || h > 4000) { if (say) say("المنطقة أكبر من 4 كم، صغّرها"); paint_ = std::move(P_); return; }
+  form_ = Form(); form_.x0 = x0; form_.z0 = z0; form_.w = w; form_.h = h; form_.m.assign((size_t)w * h, 0); form_.n = P_->count; form_.edit = P_->edit; form_.col = P_->col;
+  for (auto& [k, t] : P_->t) { const int tx = (int)(k >> 32), tz = (int)(int32_t)(k & 0xffffffff); for (int i = 0; i < 64 * 64; i++) if (t[i]) form_.m[(size_t)(tz * 64 + i / 64 - z0) * w + (tx * 64 + i % 64 - x0)] = 1; }
+  if (form_.edit >= 0 && form_.edit < (int)claims.size()) { form_.name = claims[form_.edit].name; form_.kind = claims[form_.edit].kind; }
+  panel_ = 4; SDL_StartTextInput(); }
+void WorldMap::textIn(const char* s) { if (form_.name.size() < 120) form_.name += s; }
+void WorldMap::keyIn(int sym) {
+  if (sym == SDLK_BACKSPACE) { std::string& t = form_.name; while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80) t.pop_back(); if (!t.empty()) t.pop_back(); }
+  else if (sym == SDLK_ESCAPE) { panel_ = 3; SDL_StopTextInput(); } }
+std::string WorldMap::claimCheck(double x, double z) {
+  int hit = -1, best = INT32_MAX; const int bx = (int)std::floor(x), bz = (int)std::floor(z);
+  for (size_t i = 0; i < claims.size(); i++) if (claims[i].n < best && claimHas(claims[i], bx, bz)) { best = claims[i].n; hit = (int)i; }
+  if (!inClaimInit_) { inClaimInit_ = true; inClaim_ = hit; return std::string(); }
+  if (hit == inClaim_) return std::string(); static const char* KN[4] = {"منطقة", "مدينة", "دولة", "مملكة"}; const int was = inClaim_; inClaim_ = hit;
+  if (hit >= 0) return std::string("دخلت ") + KN[claims[hit].kind] + " «" + claims[hit].name + "»";
+  if (was >= 0 && was < (int)claims.size()) return std::string("طلعت من ") + KN[claims[was].kind] + " «" + claims[was].name + "»";
+  return std::string(); }
+void WorldMap::paintTest(double x0, double z0, double x1, double z1, const std::string& name) {
+  paintStart(-1); for (int z = (int)z0; z <= (int)z1; z++) for (int x = (int)x0; x <= (int)x1; x++) paintPx(x, z, 1); paintEnd(true); form_.name = name; form_.kind = 2;
+  Claim q; q.name = name; q.kind = 2; q.col = form_.col; q.x0 = form_.x0; q.z0 = form_.z0; q.w = form_.w; q.h = form_.h; q.m = form_.m; claimPrep(q); claims.push_back(std::move(q)); panel_ = 3; SDL_StopTextInput(); }
 
 }  // namespace blocki
