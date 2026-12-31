@@ -190,7 +190,7 @@ class Life {
   // the ocean event (sea.inc): drifting barrels / crates / planks / leaves with loot, the raft start
   struct SeaItem { int kind; double x, z, ph, yaw; };
   std::vector<SeaItem> seaItems_; double seaT_ = 0, seaClock_ = 0; bool seaStartPend = false;
-  double wheelTipT_ = -100, giftT_ = 0; std::string boatNeed(const Car& c) const; std::string boatHello(const Car& c) const;
+  double wheelTipT_ = -100, giftT_ = 0; int heldTip_ = -1; std::string boatNeed(const Car& c) const; std::string boatHello(const Car& c) const;
   bool seaOn() const; void seaTick(double dt, const LifeIO& io); void seaTake(int i); bool seaRight(const LifeIO& io, bool aimBlock, double blockDist); void seaStart(const LifeIO& io); void seaDraw(CpuPart& cp);
   bool trainRight(const LifeIO& io, bool aimBlock, double blockDist);
   bool trainLeft(const LifeIO& io);

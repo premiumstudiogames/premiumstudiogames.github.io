@@ -227,6 +227,37 @@ std::unique_ptr<Life> g_life;      // the day and night, the weather, survival, 
 bool g_hideHud = false;
 // the world's file is written off the main thread (the changes list grows the longer you play: writing it used to freeze the game)
 std::thread g_saveTh; void saveJoin() { if (g_saveTh.joinable()) g_saveTh.join(); }
+// ---------------------------------------------------------------- voice chat (the original's 00.01.08): hold Y to talk. Close by, players
+// within 40 m hear you from where you stand (quieter further away, left / right). Holding a radio (جهاز لاسلكي, item 141) you talk on
+// its channel and everyone with a radio on that channel hears you at any distance, through the radio's sound (narrow band, a click
+// at the ends). R with the radio in hand changes the channel (1-9). 16 kHz, µ-law (8 bits a sample), 80 ms a message
+struct VoiceChat { SDL_AudioDeviceID cap = 0; bool talk = false, radioTx = false, tried = false; std::vector<int16_t> buf; struct Spk { SDL_AudioDeviceID dev = 0; double until = 0, last = 0; std::string name; bool radio = false; float hp = 0, lp = 0; }; std::map<int, Spk> spk; };
+VoiceChat g_vc; const int VC_RATE = 16000; const double VC_RANGE = 40;
+static uint8_t vcEnc1(int x) { int sgn = x < 0 ? 0x80 : 0; if (x < 0) x = -x; x = std::min(32635, x) + 132; int e = 7; for (int mm = 0x4000; (x & mm) == 0 && e > 0; mm >>= 1) e--; const int mant = (x >> (e + 3)) & 15; return (uint8_t)(~(sgn | (e << 4) | mant) & 255); }
+static int vcDec1(uint8_t b) { const int u = ~b & 255, sgn = u & 0x80, e = (u >> 4) & 7, mm = u & 15; int x = ((mm << 3) + 132) << e; x -= 132; return sgn ? -x : x; }
+static bool vcMic(std::string& why) {
+  if (g_vc.cap) return true; if (!(SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO)) SDL_InitSubSystem(SDL_INIT_AUDIO);
+  if (SDL_GetNumAudioDevices(1) <= 0) { why = "ما لقيت مايكروفون في جهازك"; return false; }
+  SDL_AudioSpec want{}, have{}; want.freq = VC_RATE; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 512;
+  g_vc.cap = SDL_OpenAudioDevice(nullptr, 1, &want, &have, 0); if (!g_vc.cap) { why = "ما قدرت أفتح المايك"; return false; } SDL_PauseAudioDevice(g_vc.cap, 0); return true; }
+static std::string vcPack(const int16_t* s, size_t n, bool radio, int ch) { std::string o = "v " + std::string(radio ? "1" : "0") + " " + std::to_string(ch) + " "; o.reserve(o.size() + n); for (size_t i = 0; i < n; i++) o.push_back((char)vcEnc1(s[i])); return o; }
+// a voice that came: through the radio (if you have one on that channel) or from where the speaker stands
+static void vcPlay(int id, bool radio, int ch, const char* data, size_t n, const std::string& name, const glm::dvec3* at, const glm::dvec3& me, double yaw, bool haveRadio, int myCh) {
+  if (n == 0 || n > 20000) return; float gain = 1, pan = 0;
+  if (radio) { if (!haveRadio || ch != myCh) return; gain = .9f; }
+  else { if (!at) return; const glm::dvec3 d = *at - me; const double dist = glm::length(d); if (dist > VC_RANGE) return; gain = (float)std::min(1.4, (1 - dist / VC_RANGE) * 1.6 + .05);
+    const double rx = std::cos(yaw), rz = -std::sin(yaw); pan = (float)std::clamp((d.x * rx + d.z * rz) / std::max(1.0, dist), -1.0, 1.0); }
+  if (!(SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO)) SDL_InitSubSystem(SDL_INIT_AUDIO);
+  VoiceChat::Spk& S = g_vc.spk[id]; S.name = name; S.radio = radio;
+  if (!S.dev) { SDL_AudioSpec want{}, have{}; want.freq = VC_RATE; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 512; S.dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0); if (!S.dev) return; SDL_PauseAudioDevice(S.dev, 0); }
+  if (SDL_GetQueuedAudioSize(S.dev) > (Uint32)(VC_RATE * 4 * .6)) SDL_ClearQueuedAudio(S.dev);   // too far behind: catch up
+  const double now = SDL_GetTicks() / 1000.0; std::vector<int16_t> out; out.reserve(n * 2 + 6000);
+  auto put = [&](float v) { v = std::clamp(v, -1.f, 1.f); out.push_back((int16_t)(v * (1 - std::max(0.f, pan)) * 32767)); out.push_back((int16_t)(v * (1 + std::min(0.f, pan)) * 32767)); };
+  if (radio && now - S.last > .5) for (int i = 0; i < 2200; i++) { const float t = i / (float)VC_RATE, env = std::exp(-t * 30); put((float)((std::rand() % 2001 - 1000) / 1000.0) * .16f * env); }   // the click
+  for (size_t i = 0; i < n; i++) { float v = vcDec1((uint8_t)data[i]) / 32768.f * gain;
+    if (radio) { S.hp += (v - S.hp) * .14f; const float h = v - S.hp; S.lp += (h - S.lp) * .55f; v = std::tanh(S.lp * 2.2f); }   // narrow band, a little crunch
+    put(v); }
+  SDL_QueueAudio(S.dev, out.data(), (Uint32)(out.size() * sizeof(int16_t))); S.last = now; S.until = now + n / (double)VC_RATE + .15; }
 // crash recovery (the original's edit journal): every change is written straight to <save>.jrn; a save empties it; if the game
 // closed suddenly, the next start puts the changes back after the last save
 std::FILE* g_jrn = nullptr; std::string g_jrnPath;
@@ -687,13 +718,22 @@ int main(int argc, char** argv) {
     if (pmsHas("world")) countriesLoad();
     g_net.lanTick(SDL_GetTicks() / 1000.0, netNameNow(), curInfo.name);
     menu.lanRows.clear(); for (auto& g : g_net.lan) menu.lanRows.push_back({g.ip + (g.port == NET_PORT ? std::string() : ":" + std::to_string(g.port)), g.name, g.world, g.players});
-    if (g_net.role == Net::NONE) return;
+    if (g_net.role == Net::NONE) { if (g_vc.cap) { SDL_CloseAudioDevice(g_vc.cap); g_vc.cap = 0; } g_vc.talk = false; return; }
+    if (g_vc.cap) { int16_t tmp[4096]; Uint32 got; while ((got = SDL_DequeueAudio(g_vc.cap, tmp, sizeof tmp)) > 0) if (g_vc.talk) g_vc.buf.insert(g_vc.buf.end(), tmp, tmp + got / 2);
+      const size_t chunk = (size_t)(VC_RATE * .08); const int ch = (int)std::max(1.0, statValue("vch"));
+      while (g_vc.buf.size() >= chunk) { const std::string pk = vcPack(g_vc.buf.data(), chunk, g_vc.radioTx, ch); g_vc.buf.erase(g_vc.buf.begin(), g_vc.buf.begin() + chunk); if (g_net.role == Net::HOST) g_net.sendAll("v 0 " + pk.substr(2)); else if (g_netWorld) g_net.send(0, pk); } }
     std::vector<NetMsg> ms; std::vector<NetEvent> evs; g_net.poll(ms, evs);
     auto lost = [&](const std::string& why) { const bool was = g_netWorld; g_net.stop(); g_netWorld = false; menu.netRole = 0; menu.netBusy = false; if (was) leaveWorld(); menu.netStatus = why; menu.go(Menu::NET); logf("net: closed: %s", why.c_str()); };
     for (auto& ev : evs) {
       if (ev.kind == 2 && g_life) { for (size_t i = 0; i < g_life->remotes.size(); i++) if (g_life->remotes[i].id == ev.id) { g_life->chatAdd("", g_life->remotes[i].name + " طلع من اللعبة"); g_life->remotes.erase(g_life->remotes.begin() + i); break; } g_net.sendAll("l " + std::to_string(ev.id)); }
       if (ev.kind == 3) { lost(ev.why); return; } }
     for (auto& m : ms) {
+      if (m.d.size() > 2 && m.d[0] == 'v' && m.d[1] == ' ' && g_life && play) {   // a voice: "v [id] radio ch <bytes>"
+        size_t p = 2; auto field = [&]() { const size_t e2 = m.d.find(' ', p); const std::string f = m.d.substr(p, e2 - p); p = e2 == std::string::npos ? m.d.size() : e2 + 1; return f; };
+        int id = m.from; if (g_net.role != Net::HOST) id = std::atoi(field().c_str()); const bool radio = field() == "1"; const int ch = std::atoi(field().c_str()); if (p > m.d.size()) continue;
+        if (g_net.role == Net::HOST) g_net.sendAll("v " + std::to_string(m.from) + " " + m.d.substr(2), m.from); if (id == g_netMe && g_net.role != Net::HOST) continue;
+        const Life::Remote* r = g_life->remote(id); const glm::dvec3 me(P.x, P.y, P.z); const bool haveRadio = play->inv.hot[play->inv.sel] == 141 || play->inv.count(141) > 0 || (play->mode == Mode::Creative && std::count(play->inv.hot, play->inv.hot + 10, 141) > 0);
+        vcPlay(id, radio, ch, m.d.data() + p, m.d.size() - p, r ? r->name : std::string("لاعب"), r && r->has ? &r->p : nullptr, me, P.yaw, haveRadio, (int)std::max(1.0, statValue("vch"))); continue; }
       std::istringstream is(m.d); std::string t; is >> t; std::string rest; std::getline(is, rest); if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
       if (g_net.role == Net::HOST) {
         if (!play || !g_life || !gameW) continue;
@@ -781,11 +821,17 @@ int main(int argc, char** argv) {
           default: break; } }
       else if (e.type == SDL_KEYDOWN && introCovers()) { if (!e.key.repeat) introSkip(); }   // the boot / splash: any key skips
       else if (e.type == SDL_KEYDOWN && g_cartBig) { if (e.key.keysym.sym == SDLK_ESCAPE) cartClose(); else if (e.key.keysym.sym == SDLK_SPACE && !e.key.repeat) cartToggle(); }   // the cartoon big: Esc closes, Space pauses
+      else if (e.type == SDL_KEYUP && e.key.keysym.sym == SDLK_y && g_vc.talk) { keys[e.key.keysym.scancode] = false; g_vc.talk = false;
+        if (!g_vc.buf.empty()) { const std::string pk = vcPack(g_vc.buf.data(), g_vc.buf.size(), g_vc.radioTx, (int)std::max(1.0, statValue("vch"))); if (g_net.role == Net::HOST) g_net.sendAll("v 0 " + pk.substr(2)); else if (g_netWorld) g_net.send(0, pk); } g_vc.buf.clear(); g_vc.radioTx = false; }
       else if (e.type == SDL_KEYUP && e.key.keysym.sym == SDLK_F3) { if (inGame && !f3Used) f3Info = !f3Info; f3Down = false; }   // F3 alone: the info; F3+G: the borders
       else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F3) { if (!e.key.repeat) { f3Down = true; f3Used = false; } }
       else if (e.type == SDL_KEYDOWN && f3Down && e.key.keysym.sym == SDLK_g) { if (!e.key.repeat) { f3Used = true; f3Borders = !f3Borders; if (play) { play->toast = f3Borders ? "حدود الشنك: ظاهرة" : "حدود الشنك: مخفية"; play->toastT = 2; } } }
       else if (e.type == SDL_KEYDOWN) { keys[e.key.keysym.scancode] = true;
         if (!e.key.repeat) {
+          if (e.key.keysym.sym == SDLK_y && inGame && locked && g_life && !g_life->chatOpen) {   // push to talk
+            if (g_net.role == Net::NONE) { play->toast = "المحادثة الصوتية تشتغل لما تلعب مع غيرك أونلاين"; play->toastT = 2.5; }
+            else { std::string why; if (vcMic(why)) { g_vc.talk = true; g_vc.radioTx = play->inv.hot[play->inv.sel] == 141; g_vc.buf.clear(); if (g_vc.cap) SDL_ClearQueuedAudio(g_vc.cap); } else { play->toast = why; play->toastT = 2.5; } } }
+          if (e.key.keysym.sym == SDLK_r && inGame && locked && play && play->inv.hot[play->inv.sel] == 141 && !(g_life && g_life->driving())) { const int ch = (int)std::max(1.0, statValue("vch")) % 9 + 1; stat("vch", ch - statValue("vch")); trophiesSave(); play->toast = "القناة " + std::to_string(ch); play->toastT = 2; continue; }
           if (e.key.keysym.sym == SDLK_F5 && inGame && g_life) { g_life->camView = (g_life->camView + 1) % 3; play->toast = g_life->camView == 0 ? "منظور: من عيونك" : g_life->camView == 1 ? "منظور: من ورا" : "منظور: من قدام"; play->toastT = 1.5; }
           if (e.key.keysym.sym == SDLK_F11) { set.fullscreen = !(SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP); SDL_SetWindowFullscreen(AW.win, set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); saveSettings(settingsFile, set); }
           if (inGame && g_map && (e.key.keysym.sym == SDLK_m || e.key.keysym.sym == SDLK_j) && !pauseOpen && !play->station) {   // the map (JourneyMap): the mouse is free while it is open
@@ -1290,6 +1336,11 @@ int main(int argc, char** argv) {
             ImVec2 l; if (proj(std::max(P.y, base) + 3, l)) { const std::string t = pge::visualText(w.name + " · " + db); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(14 * K2, FLT_MAX, 0, t.c_str());
               dl->AddRectFilled({l.x - ts.x / 2 - 6 * K2, l.y - ts.y - 4 * K2}, {l.x + ts.x / 2 + 6 * K2, l.y + 2 * K2}, IM_COL32(0, 0, 0, 150), 4 * K2); dl->AddText(bf, 14 * K2, {l.x - ts.x / 2, l.y - ts.y - 1 * K2}, IM_COL32(255, 255, 255, 255), t.c_str()); } }
           g_map->drawMini(dl, io.DisplaySize, mapMe(), set, gameW->world()); }
+        { const double now = SDL_GetTicks() / 1000.0; std::vector<std::pair<std::string, int>> rows; if (g_vc.talk) rows.push_back({g_vc.radioTx ? "تتكلم على القناة " + std::to_string((int)std::max(1.0, statValue("vch"))) : std::string("تتكلم"), 0});   // who's talking (top left)
+          for (auto& [id, S] : g_vc.spk) if (S.until > now) rows.push_back({(S.radio ? "لاسلكي: " : "يتكلم: ") + S.name, S.radio ? 2 : 1});
+          const float K2 = std::max(1.f, io.DisplaySize.y / 900.f); float y = 120 * K2; ImFont* f2 = ImGui::GetFont();
+          for (auto& [s, kind] : rows) { const std::string v = pge::visualText(s); const ImVec2 ts = f2->CalcTextSizeA(14 * K2, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({12 * K2, y}, {12 * K2 + ts.x + 20 * K2, y + ts.y + 8 * K2}, kind == 0 ? IM_COL32(40, 140, 60, 210) : kind == 2 ? IM_COL32(160, 110, 20, 220) : IM_COL32(0, 0, 0, 140), 4 * K2);
+            dl->AddText(f2, 14 * K2, {22 * K2, y + 4 * K2}, IM_COL32(255, 255, 255, 255), v.c_str()); y += ts.y + 12 * K2; } }
         if (g_map && g_map->open && g_map->drawFull(dl, io.DisplaySize, mapMe(), (float)dt, set, [&](double x, double z, int kind) {
             if (kind == 1) { cfg.rsx = x; cfg.rsz = z; cfg.hasRs = true; play->toast = "صارت نقطة البداية هنا"; play->toastT = 2.5; return; }   // the start point (creative)
             P.x = x; P.z = z; const int fx = (int)std::floor(x / C), fz = (int)std::floor(z / C);
