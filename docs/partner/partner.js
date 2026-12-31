@@ -11,7 +11,7 @@ import { getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDo
 import { GAMES as BUILTIN, REQ as BREQ, PICS as BPICS } from "../games-data.js?v=4";
 import { gameToPage } from "../store-live.js?v=2";
 
-const PORTAL_VERSION = "00.00.01";
+const PORTAL_VERSION = "00.00.02";
 const fb = initializeApp({ apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0" });
 const auth = getAuth(fb), fs = getFirestore(fb);
