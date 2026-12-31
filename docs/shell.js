@@ -38,6 +38,8 @@ const IC = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.6 17.2a1.6 1.6 0 0 0 2.3 2.3l5.6-5.7a4 4 0 0 0 5.2-5.4l-2.3 2.3-2.1-.5-.5-2.1 2.9-1.8Z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
   logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
+  music: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
   bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   sq: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
@@ -62,6 +64,40 @@ const IC = {
   crown: '<path d="m3 8 4 4 5-7 5 7 4-4-2 11H5Z"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'
 };
 const svg = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
+
+/* ---- store music: an original theme (audio/store-theme), quiet, looping, smooth fades. Starts with the first click or key (browsers
+   don't let sound start by itself), stops softly when the window is hidden or loses focus (a game is being played), and remembers
+   the player's choice (top-bar button, SETTINGS > AUDIO). ---- */
+const MUS = { el: null, want: LS.get('pg-music', true) !== false, vol: Math.min(.6, Math.max(0, +LS.get('pg-music-vol', .16) || 0)), on: false, raf: 0 };
+function musEl() {
+  if (MUS.el) return MUS.el; const a = new Audio();
+  a.src = a.canPlayType('audio/ogg; codecs="opus"') ? 'audio/store-theme.ogg?v=1' : 'audio/store-theme.m4a?v=1';
+  a.loop = true; a.preload = 'auto'; a.volume = 0; MUS.el = a; return a;
+}
+function musFade(to, ms = 1400, done) {
+  const a = musEl(), from = a.volume, t0 = performance.now(); cancelAnimationFrame(MUS.raf);
+  const step = t => { const k = Math.min(1, (t - t0) / ms), e = k * k * (3 - 2 * k); a.volume = Math.max(0, Math.min(1, from + (to - from) * e));
+    if (k < 1) MUS.raf = requestAnimationFrame(step); else if (done) done(); };
+  MUS.raf = requestAnimationFrame(step);
+}
+function musCan() { return MUS.want && !document.hidden && document.hasFocus(); }
+function musGo() {
+  if (!musCan()) return; const a = musEl();
+  if (MUS.on && !a.paused) { musFade(MUS.vol); return; }
+  a.play().then(() => { MUS.on = true; musFade(MUS.vol); }).catch(() => {});
+}
+function musHalt() { if (!MUS.el || MUS.el.paused) return; musFade(0, 700, () => { if (!musCan()) MUS.el.pause(); }); }
+function musSet(on) { MUS.want = on; LS.set('pg-music', on); musButton(); if (on) musGo(); else musHalt(); }
+function musButton() {
+  const b = document.getElementById('pgMus'); if (!b) return;
+  b.innerHTML = svg(MUS.want ? 'music' : 'mute'); b.classList.toggle('off', !MUS.want);
+  b.title = MUS.want ? (LANG === 'ar' ? 'كتم الموسيقى' : 'Mute music') : (LANG === 'ar' ? 'تشغيل الموسيقى' : 'Play music');
+  b.setAttribute('aria-label', b.title); b.onclick = e => { e.stopPropagation(); musSet(!MUS.want); };
+}
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => { if (!MUS.on) musGo(); }, { capture: true, passive: true }));
+document.addEventListener('visibilitychange', () => document.hidden ? musHalt() : musGo());
+addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) musHalt(); }, 250));
+addEventListener('focus', () => musGo());
 const gb = b => (b / 1073741824).toFixed(1) + ' GB', mbOrGb = b => !b ? '—' : b >= 1073741824 ? gb(b) : Math.max(1, Math.round(b / 1048576)) + ' MB';
 const ago = t => { if (!t) return 'NEVER'; const d = (Date.now() - t) / 864e5; return d < 1 ? 'TODAY' : d < 2 ? 'YESTERDAY' : d < 7 ? Math.floor(d) + ' DAYS AGO' : d < 14 ? 'LAST WEEK' : d < 31 ? Math.floor(d / 7) + ' WEEKS AGO' : new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase(); };
 const hrs = ms => ms ? (ms / 3600000).toFixed(1) + ' HRS' : '0.0 HRS';
@@ -82,9 +118,10 @@ function build() {
   top.innerHTML = `<a class="pg-brand" href="#store" aria-label="Premium Gems"><img class="pg-bi" src="img/brand/gems-icon.png" alt=""><img class="pg-bt" src="img/brand/gems-text.png" alt="PREMIUM GEMS"></a>
     <div class="pg-hub"><span>OPERATIONAL</span><span>HUB</span></div>
     <nav class="pg-tabs"><button type="button" data-mode="gems"><img src="img/brand/gems-icon.png" alt=""><b>PREMIUM<br>GEMS</b></button><button type="button" data-mode="engine"><img src="img/brand/engine-icon.png" alt=""><b>PREMIUM<br>ENGINE<sup class="pg-e1">1</sup></b></button><button type="button" data-mode="comm"><svg class="pg-cic" viewBox="0 0 40 34"><path d="M6 4h20a4 4 0 0 1 4 4v11a4 4 0 0 1-4 4H14l-7 6v-6H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#fff"/><circle cx="11" cy="13.5" r="2" fill="#0b0e12"/><circle cx="16" cy="13.5" r="2" fill="#0b0e12"/><circle cx="21" cy="13.5" r="2" fill="#0b0e12"/><path d="M33 12h1a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-1v5l-6-5h-8a4 4 0 0 1-3-1.5" fill="none" stroke="#c9d1d9" stroke-width="2.2"/></svg><b>PREMIUM<br>COMMUNITY</b></button></nav>
-    <div class="pg-tr"><span class="pg-online" id="pgOnline"><i></i><span>ONLINE</span></span><span class="pg-bellslot"></span><span class="pg-sep"></span></div>`;
+    <div class="pg-tr"><button type="button" class="pg-mus" id="pgMus"></button><span class="pg-online" id="pgOnline"><i></i><span>ONLINE</span></span><span class="pg-bellslot"></span><span class="pg-sep"></span></div>`;
   document.body.prepend(top);
   const bell = $('#bell'); if (bell) top.querySelector('.pg-bellslot').appendChild(bell);
+  musButton();
   top.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode, true));
   const side = document.createElement('aside'); side.id = 'pgSide'; document.body.insertBefore(side, $('#main'));
   const view = document.createElement('section'); view.id = 'pgView'; $('#main').appendChild(view);
@@ -351,7 +388,9 @@ async function renderSettings(el) {
   if (SETC === 'general') body = grp('APPLICATION STARTUP & BEHAVIOR') + row('RUN PREMIUM GEMS ON SYSTEM STARTUP', tg('startup', S.startup !== false, na)) + row('START IN CONSOLE MODE', tg('consoleBoot', !!S.consoleBoot, na), 'The PC boots straight into the console screen')
     + row('LANGUAGE', `<div class="pg-dd"><button type="button" class="pg-sel pg-ddb" id="pgLang">${LANG === 'ar' ? 'العربية' : 'English'} <span class="pg-car">▾</span></button><div class="pg-ddm" hidden><button type="button" data-lang="ar"${LANG === 'ar' ? ' class="on"' : ''}>العربية</button><button type="button" data-lang="en"${LANG !== 'ar' ? ' class="on"' : ''}>English</button></div></div>`) + row('APPEARANCE', ['dark', 'light'].map(m => `<button type="button" class="pg-seg${(LS.get('pg-look', 'dark')) === m ? ' on' : ''}" data-look="${m}">${m.toUpperCase()}</button>`).join(''), 'Dark or light app') + row('THEME', `<div class="pg-dd"><button type="button" class="pg-sel pg-ddb" id="pgTheme">${{ auto: 'AUTO', none: 'DEFAULT', eid: 'EID', xmas: 'CHRISTMAS', color: 'COLOR PARTY' }[THEME] || 'AUTO'} <span class="pg-car">▾</span></button><div class="pg-ddm" hidden>${[['auto', 'AUTO'], ['none', 'DEFAULT'], ['eid', 'EID'], ['xmas', 'CHRISTMAS'], ['color', 'COLOR PARTY']].map(([k, l]) => `<button type="button" data-theme="${k}"${THEME === k ? ' class="on"' : ''}>${l}</button>`).join('')}</div></div>`, 'AUTO: Eid on its days, Christmas in late December') + grp('NOTIFICATIONS & OVERLAY') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) + row('GAME UPDATE ALERTS', '<span class="pg-sel">' + svg('bell') + 'IN THE BELL</span>');
   if (SETC === 'video') body = grp('WINDOW') + row('FULL SCREEN', `<button type="button" class="pg-btnd" data-a="fs"${na ? ' disabled' : ''}>${svg('expand')}TOGGLE</button>`, 'F11 also switches it') + grp('GRAPHICS') + row('GAME GRAPHICS', '<span class="pg-sel">IN EACH GAME\'S OWN SETTINGS</span>');
-  if (SETC === 'audio') body = grp('OUTPUT') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na)) ;
+  if (SETC === 'audio') body = grp('OUTPUT') + row('INTERFACE SOUNDS', tg('sounds', S.sounds !== false, na))
+    + grp('STORE MUSIC') + row('BACKGROUND MUSIC', `<button type="button" class="pg-tg${MUS.want ? ' on' : ''}" data-mus="on"><i></i>${MUS.want ? 'ON' : 'OFF'}</button>`, 'Original Premium Gems theme, quiet in the background')
+    + row('MUSIC VOLUME', `<input type="range" class="pg-musvol" data-mus="vol" min="0" max="60" step="1" value="${Math.round(MUS.vol * 100)}" aria-label="Music volume"><b class="pg-musv">${Math.round(MUS.vol * 100)}%</b>`);
   if (SETC === 'input') body = grp('CONTROLLER') + row('USE THE CONTROLLER IN THE APP', tg('consolePad', S.consolePad !== false, na)) + row('BUTTON GLYPHS', ['auto', 'xbox', 'ps'].map(g => `<button type="button" class="pg-seg${(S.glyphs || 'auto') === g ? ' on' : ''}" data-gl="${g}"${na ? ' disabled' : ''}>${g.toUpperCase()}</button>`).join(''));
   if (SETC === 'net') body = grp('DOWNLOADS & STORAGE MANAGEMENT') + row('LIMIT DOWNLOAD BANDWIDTH', `${tg('limitOn', (S.limit || 0) > 0, na)}<span class="pg-lim">${S.limit ? Math.round(S.limit / 1048576) + ' MB/S' : 'UNLIMITED'}</span><input type="range" min="1" max="100" value="${S.limit ? Math.round(S.limit / 1048576) : 100}" id="pgLim"${na || !S.limit ? ' disabled' : ''}>`)
     + row('GAMES FOLDER', `<span class="pg-path">C:\\Program Files\\Premium Games\\GAMES</span>`) + row('STORAGE AVAILABLE', `<span class="pg-sel">${FREE ? gb(FREE) : '—'}</span>`);
@@ -369,6 +408,8 @@ async function renderSettings(el) {
   const save = async o => { if (!isApp) return; try { SETV = await P.setSettings(o); } catch (e) {} render(); };
   el.querySelectorAll('.pg-tg[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, on = !b.classList.contains('on'); if (k === 'limitOn') save({ limit: on ? 20 * 1048576 : 0 }); else save({ [k]: on }); });
   el.querySelectorAll('[data-gl]').forEach(b => b.onclick = () => save({ glyphs: b.dataset.gl }));
+  el.querySelectorAll('[data-mus=on]').forEach(b => b.onclick = () => { musSet(!MUS.want); render(); });
+  el.querySelectorAll('[data-mus=vol]').forEach(r => r.oninput = () => { MUS.vol = +r.value / 100; LS.set('pg-music-vol', MUS.vol); const v = r.parentElement.querySelector('.pg-musv'); if (v) v.textContent = r.value + '%'; if (MUS.el && MUS.on) musFade(MUS.vol, 120); });
   const lim = el.querySelector('#pgLim'); if (lim) lim.onchange = () => save({ limit: +lim.value * 1048576 });
   const fs = el.querySelector('[data-a="fs"]'); if (fs) fs.onclick = () => { try { P.fullscreen(!document.fullscreenElement); } catch (e) {} };
   el.querySelector('#pgReset').onclick = () => save({ startup: true, consoleBoot: false, sounds: true, consolePad: true, glyphs: 'auto', limit: 0 });
@@ -943,7 +984,7 @@ function callsStart() {
 // the app's language (English or Arabic): the words of the app's own look change; picked in settings
 let LANG = LS.get('pg-lang', 'en');
 const AR = {
-  'PARTNER PORTAL': 'بوابة الإدارة', 'Manage your games and the store': 'أدر ألعابك والمتجر',
+  'PARTNER PORTAL': 'بوابة الإدارة', 'STORE MUSIC': 'موسيقى المتجر', 'BACKGROUND MUSIC': 'موسيقى الخلفية', 'MUSIC VOLUME': 'صوت الموسيقى', 'Original Premium Gems theme, quiet in the background': 'موسيقى بريميوم جيمز الأصلية بصوت خافت', 'Manage your games and the store': 'أدر ألعابك والمتجر',
   'NAVIGATION': 'التنقل', 'STORE': 'المتجر', 'LIBRARY': 'المكتبة', 'SUB CATEGORIES': 'أقسام فرعية', 'SETTINGS': 'الإعدادات', 'TOOLS': 'الأدوات', 'LOGOUT': 'تسجيل الخروج', 'PC': 'كمبيوتر', 'CONSOLE': 'كونسول', 'WEB': 'الويب', 'GET THE APP': 'حمّل التطبيق',
   'ENGINE HUB': 'مركز المحرك', 'PROJECTS': 'المشاريع', 'DEVELOPMENT TOOLS': 'أدوات التطوير', 'VOXEL EDITOR': 'محرر البلوكات', 'ASSET MANAGER': 'مدير الملفات', 'DOCUMENTATION': 'الشرح', 'ONLINE': 'متصل', 'OFFLINE': 'غير متصل', 'GUEST': 'ضيف',
   'ALL': 'الكل', 'ACTION': 'أكشن', 'HORROR': 'رعب', 'SANDBOX': 'ساندبوكس', 'STRATEGY': 'استراتيجية', 'SIMULATION': 'محاكاة', 'UPCOMING': 'قريبًا', 'AVAILABLE': 'متاحة', 'INSTALLED': 'مثبتة', 'UPDATE': 'تحديث', 'FREE': 'مجاني', 'SOON': 'قريبًا', 'SHOW MORE': 'عرض المزيد',
@@ -1229,7 +1270,7 @@ body.pg-shell header.top,body.pg-shell footer.foot,body.pg-shell #hero,body.pg-s
 body.pg-eng .pg-tabs button.on{background:linear-gradient(#2a2416,#191710)}
 .pg-tr{margin-left:auto;display:flex;align-items:center;gap:18px;height:100%}body.pg-app .pg-tr{padding-right:150px}body:not(.pg-app) .pg-tr{padding-right:24px}
 .pg-online{display:flex;align-items:center;gap:6px;border:1.5px solid var(--gr);color:var(--gr);border-radius:5px;padding:3px 9px;font-size:12.5px;font-weight:700;letter-spacing:.04em;background:rgba(63,212,106,.07)}.pg-online i{width:8px;height:8px;border-radius:50%;background:var(--gr)}
-.pg-online.off{color:#9aa3ad;border-color:#4a535d}.pg-online.off i{background:#6b7480}
+.pg-online.off{color:#9aa3ad;border-color:#4a535d}.pg-mus{display:grid;place-items:center;width:34px;height:30px;margin-right:10px;border:1.5px solid #3a434d;border-radius:5px;background:transparent;color:#d9dee3;cursor:pointer;transition:border-color .2s,color .2s}.pg-mus:hover{border-color:#cfd5db}.pg-mus.off{color:#7d8792}.pg-mus .ic{width:18px;height:18px}.pg-musvol{width:170px;accent-color:#e3a73a;vertical-align:middle}.pg-musv{display:inline-block;width:44px;text-align:right;margin-left:8px;font-variant-numeric:tabular-nums}.pg-online.off i{background:#6b7480}
 .pg-bellslot .bell{display:block!important;position:relative}.pg-bellslot .bellbtn{border:0;font-size:0;width:30px;height:30px;cursor:pointer;background:center/23px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d8dee4'%3E%3Cpath d='M12 2a6 6 0 0 0-6 6v5l-2 3h16l-2-3V8a6 6 0 0 0-6-6Zm-2 17a2 2 0 0 0 4 0Z'/%3E%3C/svg%3E")}
 .pg-bellslot .bellbtn .nb{font-size:10px}.pg-bellslot .belllist{right:0;left:auto;direction:rtl}.pg-sep{width:1px;height:28px;background:#2e3740}
 #pgSide{position:fixed;top:68px;left:0;bottom:0;width:220px;z-index:50;background:#0c1015;border-right:1px solid #1d242c;padding:26px 20px 18px;display:flex;flex-direction:column;overflow:auto}
