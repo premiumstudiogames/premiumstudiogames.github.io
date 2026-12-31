@@ -325,7 +325,7 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
     if (have >= NTROPHIES && !g_have.count("platinum")) { g_have["platinum"] = (long long)std::time(nullptr); g_troDirty = true; troCards_.push_back({-1, 0}); sound("trophy", nullptr, 1.f, .8f); } }
   troSave_ -= dt; if (troSave_ <= 0) { troSave_ = 30; trophiesSave(); }
   sirenT_ -= dt; for (size_t i = 0; i < buttons_.size();) { const bool was = buttons_[i].second > 0; buttons_[i].second -= dt; if (was && buttons_[i].second <= 0) { buttons_.erase(buttons_.begin() + i); powerT_ = 0; } else i++; }
-  powerT_ -= dt; if (powerT_ <= 0) { powerT_ = .25; powerTick(); }
+  powerT_ -= dt; if (powerT_ <= 0) { powerT_ = .25; powerTick(); } elTick(dt);
   for (auto& tc : troCards_) tc.t += (float)dt; while (!troCards_.empty() && troCards_.front().t > 4.5f) { troCards_.erase(troCards_.begin()); if (!troCards_.empty()) troCards_.front().t = std::min(troCards_.front().t, 0.f); }
   // the cars: the one you drive follows W/S/A/D, the others roll to a stop
   for (int i = 0; i < (int)cars.size(); i++) if (W.chunkAt((int)std::floor(cars[i].p.x / C), (int)std::floor(cars[i].p.z / C))) carTick(cars[i], dt, i == drivingCar && !dead);
@@ -653,39 +653,6 @@ bool Life::sensorOn(const Block& b) const {
   return false;
 }
 // electricity: devices near the player, joined by wires and by touching; a group with a generator / battery is powered
-void Life::powerTick() {
-  struct Node { glm::ivec3 k; int m, s, sy; int par; };
-  std::vector<Node> n; const double R = 64;
-  auto isDev = [](int m) { return (m >= 637 && m <= 640) || (m >= 657 && m <= 659) || m == 652 || m == 654 || m == 666 || m == 669 || m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 656 || m == 665 || m == 667 || m == 668 || m == 663 || m == 664; };
-  for (const Chunk* c : W.loaded()) { if (std::fabs((c->x0 + CS / 2) * C - io_.pos.x) > R + CS * C || std::fabs((c->z0 + CS / 2) * C - io_.pos.z) > R + CS * C) continue;
-    for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || !isDev(b.m) || b.hid) continue; if (b.m == 656 && std::find(switchesOff.begin(), switchesOff.end(), glm::ivec3(b.x, b.y, b.z)) != switchesOff.end()) continue;
-      if (((b.m >= 657 && b.m <= 659) || b.m == 652 || b.m == 654) && !sensorOn(b)) continue;   // a push button, a pressure plate or a motion sensor passes power only while it is on
-      n.push_back({glm::ivec3(b.x, b.y, b.z), b.m, b.s, b.sy ? b.sy : b.s, (int)n.size()}); } }
-  std::function<int(int)> find = [&](int i) { while (n[i].par != i) { n[i].par = n[n[i].par].par; i = n[i].par; } return i; };
-  auto join = [&](int a, int b) { a = find(a); b = find(b); if (a != b) n[a].par = b; };
-  auto idx = [&](const glm::ivec3& k) { for (size_t i = 0; i < n.size(); i++) if (n[i].k == k) return (int)i; return -1; };
-  for (size_t i = 0; i < links.size();) { const int a = idx(links[i].a), b = idx(links[i].b); const bool aliveA = W.blockAt(links[i].a.x, links[i].a.y, links[i].a.z), aliveB = W.blockAt(links[i].b.x, links[i].b.y, links[i].b.z);
-    if (!aliveA || !aliveB) { const bool farA = glm::length(glm::dvec3(links[i].a) * C - io_.pos) > R; if (!farA) { links.erase(links.begin() + i); continue; } } if (a >= 0 && b >= 0) join(a, b); i++; }
-  for (size_t i = 0; i < n.size(); i++) for (size_t j = i + 1; j < n.size(); j++) { const Node &a = n[i], &b = n[j];   // touching devices
-    if (a.k.x <= b.k.x + b.s && b.k.x <= a.k.x + a.s && a.k.y <= b.k.y + b.sy && b.k.y <= a.k.y + a.sy && a.k.z <= b.k.z + b.s && b.k.z <= a.k.z + a.s) join((int)i, (int)j); }
-  // generators: the small generator and the batteries always; solar panels in the day; the wind turbine always (there is always wind up there);
-  // the water wheel when water touches it
-  const bool day = std::sin(2 * PI * (tod - 0.25)) > .02;
-  auto wet = [&](const Node& d) { for (int x = d.k.x - 1; x <= d.k.x + d.s; x++) for (int z = d.k.z - 1; z <= d.k.z + d.s; z++) for (int y = d.k.y - 1; y <= d.k.y + d.sy / 2; y++) if (W.waterAt(x, y, z)) return true; return false; };
-  std::vector<char> gen(n.size(), 0);
-  for (size_t i = 0; i < n.size(); i++) { const int m = n[i].m; gen[i] = m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 639 || ((m == 637 || m == 638) && day) || (m == 640 && wet(n[i])); }
-  auto src = [&](size_t i) { return gen[i] != 0; };
-  std::vector<char> on(n.size(), 0);
-  for (int pass = 0; pass < 2; pass++) { std::vector<char> root(n.size(), 0); for (size_t i = 0; i < n.size(); i++) if (src(i) || (pass && n[i].m == 664 && on[i])) root[find((int)i)] = 1;
-    for (size_t i = 0; i < n.size(); i++) on[i] = root[find((int)i)];
-    bool send = false; for (size_t i = 0; i < n.size(); i++) if (on[i] && n[i].m == 663) send = true;   // a powered wireless sender feeds every receiver around
-    if (!send) break; for (size_t i = 0; i < n.size(); i++) if (n[i].m == 664) on[i] = 1; }
-  lit_.clear(); std::map<int, int> grp;
-  for (size_t i = 0; i < n.size(); i++) { grp[find((int)i)]++; if (on[i] && n[i].m == 669) { const glm::dvec3 sp((n[i].k.x + n[i].s * .5) * C, (n[i].k.y + n[i].sy * .5) * C, (n[i].k.z + n[i].s * .5) * C);   /* a powered siren wails */
-      if (sirenT_ <= 0) { sound("siren", &sp, .7f); sirenT_ = 2.8; } }
-    if (on[i] && (n[i].m == 665 || n[i].m == 666 || n[i].m == 667 || n[i].m == 668)) lit_.push_back({glm::dvec3((n[i].k.x + n[i].s * .5) * C, (n[i].k.y + n[i].sy * .5) * C, (n[i].k.z + n[i].s * .5) * C), n[i].m}); }
-  int big = 0; for (auto& [r, c] : grp) big = std::max(big, c); statMax("links", big - 1);
-}
 // ---------------------------------------------------------------- ZOMBIE ROUND
 // ZOMBIE ROUND's numbers come from its part (isl-zombie: data/islands/zombie-round.json)
 namespace { struct ZrCfg { int gun = 477, ammo = 80, base = 6, per = 3; float brk = 10, hpGrow = .12f; std::vector<std::pair<int, int>> rew{{3, 466}, {5, 463}, {8, 468}, {12, 555}, {16, 93}}; struct Mix { int from; float p; int kind; }; std::vector<Mix> mix{{5, .1f, MK_BRUTE}, {4, .2f, MK_BOOMER}, {3, .45f, MK_RUNNER}, {2, .55f, MK_CRAWLER}}; } g_zr; bool g_zrLoaded = false; }
@@ -751,7 +718,7 @@ void Life::fire(const LifeIO& io) {
   if ((wd->fx != '0' || wd->misfire > 0 || (wd->flags & 16)) && fireSpecial(io, wd, g)) return;
   if (!gunPreFire(wd, g)) return;
   if (g.mag <= 0) { sound("click"); cd_ = .25f; trig_ = false; startReload(); return; }
-  g.mag--; gunPostFire(wd, g); stat("shots"); cd_ = 60.f / std::max(1.f, wd->rpm); flashT_ = .05f * std::min(1.f, st.flash); std::uniform_real_distribution<double> R(0, 1), N(-1, 1);
+  g.mag--; gunPostFire(wd, g); elShot(io.eye, glm::dvec3(io.fwd)); stat("shots"); cd_ = 60.f / std::max(1.f, wd->rpm); flashT_ = .05f * std::min(1.f, st.flash); std::uniform_real_distribution<double> R(0, 1), N(-1, 1);
   { char s[8] = "gun_p"; s[4] = wd->snd; sound(s, nullptr, .8f * st.snd, (st.snd < .5f ? .78f : .96f) + (float)R(rng_) * .08f); }
   kick_ += wd->recoil * st.rec * (ads_ > .6f ? .6f : 1.f) * (io.sneak ? .75f : 1.f); bloom_ = std::min(2.f, bloom_ + .18f); shake_ = std::max(shake_, .04f + wd->recoil * .5f);
   const glm::dvec3 o = io.eye; glm::dvec3 f(io.fwd); const glm::dvec3 up(0, 1, 0), rt = glm::normalize(glm::cross(f, up)), u2 = glm::cross(rt, f);
@@ -777,6 +744,7 @@ void Life::fire(const LifeIO& io) {
   if (g.mag <= 0) startReload();
 }
 void Life::explode(const glm::dvec3& p, int ex, bool byPlayer) {
+  elExplosion(p);
   const ExplDef& E = EXPLS[std::clamp(ex, 0, NEXPL - 1)];
   // the blocks inside the blast break (the original's R; the quake's crater is capped like the original's 60000)
   const int r = (int)std::ceil(E.R / C), cx = (int)std::floor(p.x / C), cy = (int)std::floor(p.y / C), cz = (int)std::floor(p.z / C); int broken = 0; const int cap = E.R > 5 ? 60000 : 4000;
@@ -798,6 +766,7 @@ void Life::explode(const glm::dvec3& p, int ex, bool byPlayer) {
 bool Life::leftDown(const LifeIO& io) {
   if (dead) return true; const WeaponDef* wd = weapon();
   if (wd) { trig_ = true; if (fireMode_ == 2) { if (burst_ <= 0 && cd_ <= 0) { burst_ = 3; fire(io); burst_--; } } else fire(io); return true; }
+  { const double bd = aimOk ? glm::length((glm::dvec3(aimCell) + .5) * C - io.eye) : 6.0; if (elLeft(io, bd)) return true; }
   if (driving()) return true;
   if (trainLeft(io)) return true;
   // a hit on a car (it breaks after a few: back to its item)
@@ -841,16 +810,9 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
       W.place(b.x, b.y, b.z, b.s, b.m, b.sy, b.r); doors.erase(doors.begin() + di); sound("place", &io.pos, .6f, .8f); return true; } }
   if (aimOk && aimBlock) { const Block* b0 = W.blockAt(aimCell.x, aimCell.y, aimCell.z);
     if (b0 && b0->m >= 51 && b0->m <= 54 && h != 635) { Block b = *b0; if (W.breakAt(b.x, b.y, b.z)) { doors.push_back({b}); sound("place", &io.pos, .6f, 1.2f); } return true; }   // open the door
-    if (b0 && b0->m == 657 && h != 635) { const glm::ivec3 k(b0->x, b0->y, b0->z); bool had = false; for (auto& [bk, t] : buttons_) if (bk == k) { t = 1.5; had = true; } if (!had) buttons_.push_back({k, 1.5});
-      sound("click", nullptr, .8f, 1.3f); powerT_ = 0; return true; }
-    if (b0 && b0->m == 656 && h != 635) { const glm::ivec3 k(b0->x, b0->y, b0->z); auto it = std::find(switchesOff.begin(), switchesOff.end(), k);
-      if (it == switchesOff.end()) { switchesOff.push_back(k); P.say("المفتاح: مطفي"); } else { switchesOff.erase(it); P.say("المفتاح: شغّال"); } sound("click", nullptr, .8f, .6f); powerT_ = 0; return true; }
-    if (h == 635 && b0) { static const int DEV[] = {636, 637, 638, 639, 640, 652, 654, 657, 658, 659, 666, 669, 641, 642, 643, 644, 706, 656, 665, 667, 668, 663, 664}; bool dev = false; for (int m : DEV) if (b0->m == m) dev = true;
-      if (!dev) { P.say("السلك يوصّل الأجهزة: المولدات، البطارية، المفتاح، الزر، الدواسة، الحساس، المؤقت، المفتاح العشوائي، الأضواء، الصفارة، المرسل والمستقبل"); return true; }
-      const glm::ivec3 k(b0->x, b0->y, b0->z);
-      if (!wirePend_) { wirePend_ = true; wireA_ = k; P.say("الحين اضغط على الجهاز الثاني"); return true; }
-      wirePend_ = false; if (k == wireA_) return true; if (glm::length(glm::dvec3(k - wireA_)) * C > 24) { P.say("بعيد: السلك يوصل لين 24 م"); return true; }
-      links.push_back({wireA_, k}); stat("wire"); if (P.mode == Mode::Survival) P.inv.take(635, 1); P.say("انوصلوا"); sound("click", nullptr, .8f); powerT_ = 0; return true; } }
+  }
+  if (elWireRight(io, aimBlock, blockDist)) return true;
+  if (elUse(io, aimBlock)) return true;
   if ((h == 39 || h == 41 || h == 42) && aimBlock) { const glm::dvec3 at = io.eye + glm::dvec3(io.fwd) * std::max(0.0, blockDist - .05); Car c = designCar(h == 39, std::round(io.yaw / (PI / 2)) * (PI / 2)); c.p = glm::dvec3(at.x, at.y, at.z) + glm::dvec3(io.fwd.x, 0, io.fwd.z) * 2.5;
     const double g = floorBelow(c.p.x, c.p.y + 1, c.p.z, 4); if (g > -1e8) c.p.y = g; c.yaw = io.yaw; cars.push_back(c); if (P.mode == Mode::Survival) P.inv.take(h, 1); sound("place", &c.p, .8f, .7f); return true; }
   if (weapon()) { adsHeld_ = true; return true; }
@@ -1062,15 +1024,13 @@ void Life::draw(pge::Frame& f) {
   for (const Door& d : doors) { const Block& b = d.b; const float e = b.s * (float)C;   // an open door: its own model, the leaf swung about its hinge
     const glm::mat4 M = glm::rotate(glm::translate(glm::mat4(1), relA(glm::dvec3(b.x * C + e / 2.0, b.y * C, b.z * C + e / 2.0))), (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0));
     if (b.m >= 51 && b.m <= 54) buildModelAt(cp, b.m, M, e, 1.f); }
-  for (const Link& l : links) { const glm::dvec3 a((l.a.x + .5) * C, (l.a.y + .5) * C, (l.a.z + .5) * C), b((l.b.x + .5) * C, (l.b.y + .5) * C, (l.b.z + .5) * C); const glm::dvec3 d = b - a; const double L = glm::length(d); if (L < .01 || glm::length(a - io_.pos) > 90) continue;
-    const glm::vec3 dn = glm::vec3(d / L); const float yaw = std::atan2(-dn.x, -dn.z), pit = std::asin(std::clamp(dn.y, -1.f, 1.f));
-    const glm::mat4 M = glm::translate(glm::mat4(1), relA((a + b) * .5)) * glm::rotate(glm::mat4(1), yaw, glm::vec3(0, 1, 0)) * glm::rotate(glm::mat4(1), pit, glm::vec3(1, 0, 0)); cbox(cp, {0, 0, 0}, {.035f, .035f, (float)L}, 0x1a1a1a, M); }
+  elDraw(cp);
   { std::vector<std::pair<double, const Lamp*>> near; for (const Lamp& l : lit_) near.push_back({glm::length(l.p - io_.pos), &l}); std::sort(near.begin(), near.end(), [](auto& a, auto& b) { return a.first < b.first; });
     const float tt = (float)SDL_GetTicks() / 1000.f;
     for (size_t i = 0; i < near.size() && i < 24; i++) { const Lamp& l = *near[i].second; const bool warn = l.m == 667; if (warn && std::fmod(tt, 1.f) > .5f) continue;
-      pge::LightItem L; L.type = 1; L.pos = relA(l.p) - glm::vec3(0, .15f, 0); L.color = warn ? glm::vec3(1, .15f, .1f) : l.m == 668 ? glm::vec3(1, .97f, .9f) : glm::vec3(1, .88f, .7f);
+      pge::LightItem L; L.type = 1; L.pos = relA(l.p) - glm::vec3(0, .15f, 0); L.color = glm::vec3(((l.c >> 16) & 255) / 255.f, ((l.c >> 8) & 255) / 255.f, (l.c & 255) / 255.f);
       L.intensity = l.m == 668 ? 14.f : warn ? 5.f : 7.f; L.range = l.m == 668 ? 30.f : 14.f; L.radius = .1f; f.lights.push_back(L);
-      cbox(cp, relA(l.p) - glm::vec3(0, .02f, 0), glm::vec3(.16f), warn ? 0xff3020 : 0xfff6d0, glm::mat4(1)); } }
+      cbox(cp, relA(l.p) - glm::vec3(0, .02f, 0), glm::vec3(.16f), l.c, glm::mat4(1)); } }
   arsenalDraw(cp);
   drgDrawEggs(cp);
   sgDraw(cp, SDL_GetTicks() / 1000.0);
@@ -1203,6 +1163,7 @@ void Life::drawHud(ImDrawList* dl, const ImVec2& S, const std::function<bool(con
   if (hudOn && !dead) dashDraw(dl, S, K);
   if (hudOn && !dead) ammoHud(dl, S, K);
   if (!dead) cplPanel(dl, S, K);
+  if (!dead) { elNeonHud(dl, proj, K); if (hudOn) elAimHud(dl, S, K); elPanel(dl, S, K); }
   if (hudOn) musicHud(dl, S, K);
   if (hudOn || zrOver) zrHud(dl, S, K, proj);
   arsenalHud(dl, S, K, proj);
@@ -1287,7 +1248,8 @@ void Life::saveTo(std::string& out) const {
   if (seaStartPend) out += "life seap\n";
   for (auto& [i, k] : remLink) { std::snprintf(b, sizeof b, "life rem %d %d %d %d\n", i, k.x, k.y, k.z); out += b; }
   for (auto& d : doors) { std::snprintf(b, sizeof b, "life door %d %d %d %d %d %d %d\n", d.b.x, d.b.y, d.b.z, d.b.s, d.b.sy, d.b.m, d.b.r); out += b; }
-  for (auto& l : links) { std::snprintf(b, sizeof b, "life link %d %d %d %d %d %d\n", l.a.x, l.a.y, l.a.z, l.b.x, l.b.y, l.b.z); out += b; }
+  for (auto& l : links) { std::snprintf(b, sizeof b, "life link %d %d %d %d %d %d %d %d %d\n", l.a.x, l.a.y, l.a.z, l.b.x, l.b.y, l.b.z, l.ap, l.bp, l.big ? 1 : 0); out += b; }
+  for (auto& [k, s] : elSt_) { std::snprintf(b, sizeof b, "life el %d %d %d %d %g %g %g %.1f %d %d %d %d %d %d %u ", k.x, k.y, k.z, s.m, s.amt, s.sec, s.r, s.e, s.tgt, s.f, s.fuel, s.n, s.on ? 1 : 0, s.v ? 1 : 0, s.c); out += b; out += s.txt.empty() ? std::string("OPEN") : s.txt; out += "\n"; }
   for (auto& k : switchesOff) { std::snprintf(b, sizeof b, "life swoff %d %d %d\n", k.x, k.y, k.z); out += b; }
   for (auto& c : cars) { std::snprintf(b, sizeof b, "life car %d %.3f %.3f %.3f %.4f %d %.1f\n", c.m, c.p.x, c.p.y, c.p.z, c.yaw, c.boat ? 1 : 0, c.hp); out += b;
     for (auto& q : c.parts) { std::snprintf(b, sizeof b, "life cp %.3f %.3f %.3f %.3f %.3f %d %d %d\n", q.lo.x, q.lo.y, q.lo.z, q.s, q.sy, q.m, q.r, q.sh); out += b; } }
@@ -1325,8 +1287,9 @@ bool Life::loadLine(const std::string& line) {
       if (!c.cars.empty()) { c.head.dir = c.head.dir < 0 ? -1 : 1; consPose(c); trains.push_back(std::move(c)); } } }
   else if (w == "rem") { int i; glm::ivec3 k; if (l >> i >> k.x >> k.y >> k.z && i >= 0 && i < HOTN) remLink[i] = k; }
   else if (w == "door") { Block b{}; if (l >> b.x >> b.y >> b.z >> b.s >> b.sy >> b.m >> b.r) doors.push_back({b}); }
-  else if (w == "link") { Link k; if (l >> k.a.x >> k.a.y >> k.a.z >> k.b.x >> k.b.y >> k.b.z) links.push_back(k); }
-  else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) switchesOff.push_back(k); }
+  else if (w == "link") { Link k; if (l >> k.a.x >> k.a.y >> k.a.z >> k.b.x >> k.b.y >> k.b.z) { int big = 0; if (!(l >> k.ap >> k.bp >> big)) { k.ap = k.bp = -1; } k.big = big != 0; links.push_back(k); } }
+  else if (w == "el") { glm::ivec3 k; ElSt s; int on = 1, v = 0; unsigned col = 0; if (l >> k.x >> k.y >> k.z >> s.m >> s.amt >> s.sec >> s.r >> s.e >> s.tgt >> s.f >> s.fuel >> s.n >> on >> v >> col) { s.on = on != 0; s.v = v != 0; s.c = col; std::string t; std::getline(l, t); if (!t.empty() && t[0] == ' ') t.erase(0, 1); s.txt = t; elSt_[k] = s; } }
+  else if (w == "swoff") { glm::ivec3 k; if (l >> k.x >> k.y >> k.z) { switchesOff.push_back(k); ElSt s; s.m = 656; s.on = false; if (!elSt_.count(k)) elSt_[k] = s; } }
   else if (w == "car") { Car c; c.hp = -1; if (l >> c.m >> c.p.x >> c.p.y >> c.p.z >> c.yaw) { int bt = 0; float hp = 0; if (l >> bt) { c.boat = bt != 0; if (l >> hp) c.hp = hp; } carDims(c); cars.push_back(c); } }
   else if (w == "cp" && !cars.empty()) { CarPart q; if (l >> q.lo.x >> q.lo.y >> q.lo.z >> q.s >> q.sy >> q.m) { int r = 0; if (l >> r) q.r = r & 3; { int sh = 0; if (l >> sh) q.sh = sh; } if (q.m == 47 && q.s > .21f) { q.s = .2f; q.sy = .6f; } cars.back().parts.push_back(q); carDims(cars.back()); } }
   else if (w == "gun") { int m, mg, ld; if (l >> m >> mg >> ld) { guns_[m].mag = mg; guns_[m].loaded = ld; } }
@@ -1372,6 +1335,7 @@ void Life::netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<
 #include "drive.inc"
 #include "gunplus.inc"
 #include "sea.inc"
+#include "electric.inc"
 namespace blocki {
 // ---- the character's level: experience from breaking, fighting, making; each level gives a point to raise one ability (10 each)
 float Life::lvMul(int k) const { return P.mode == Mode::Survival ? (float)lvUpg[k] : 0.f; }
