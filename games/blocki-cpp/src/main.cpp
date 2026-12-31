@@ -673,6 +673,10 @@ int main(int argc, char** argv) {
         if (e.type == SDL_TEXTINPUT) { g_life->vText(e.text.text); continue; }
         if (e.type == SDL_KEYDOWN) { if (e.key.keysym.sym != SDLK_F11) g_life->vKey(e.key.keysym.sym); continue; }
         if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; continue; } }
+      if (state == ST_GAME && g_map && g_map->typing()) {   // naming a territory on the map: the keys write its name
+        if (e.type == SDL_TEXTINPUT) { g_map->textIn(e.text.text); continue; }
+        if (e.type == SDL_KEYDOWN && e.key.keysym.sym != SDLK_F11) { g_map->keyIn(e.key.keysym.sym); continue; }
+        if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; continue; } }
       if (state == ST_GAME && g_life && g_life->chatOpen) {   // typing in the chat: the keys write, nothing else happens
         if (e.type == SDL_TEXTINPUT) { if (g_life->chatInput.size() < 300) g_life->chatInput += e.text.text; continue; }
         if (e.type == SDL_KEYDOWN) { const SDL_Keycode k = e.key.keysym.sym;
@@ -971,7 +975,8 @@ int main(int argc, char** argv) {
           continue; }
         if (!std::strcmp(op, "close")) { play->closeStation(); continue; }
         if (!std::strcmp(op, "throw")) { play->throwHeld(arg == "all"); continue; }
-        if (!std::strcmp(op, "map")) { if (g_map) { if (arg == "off") g_map->open = false; else if (arg.rfind("zoom ", 0) == 0) g_map->zoomTo(P.x, P.z, std::atof(arg.c_str() + 5)); else if (arg.rfind("ll ", 0) == 0) { double la = 0, lo = 0, pp = 1e-5, X, Z; std::sscanf(arg.c_str() + 3, "%lf %lf %lf", &la, &lo, &pp); eqe::fwd(lo, la, X, Z); g_map->zoomTo(X, Z, pp); } else if (arg == "wp") g_map->addWaypoint(P.x + 40, P.z - 30, P.y); else if (arg == "3d") g_map->set3D(true); else if (arg == "sel") g_map->selectAt(P.x + 3, P.z + 2); else if (arg == "2d") g_map->set3D(false); else g_map->openMap(mapMe()); } continue; }   // tests: the world map
+        if (!std::strcmp(op, "claim") && g_map) { g_map->paintTest(P.x - 20, P.z - 20, P.x + 20, P.z + 20, arg.empty() ? std::string("مملكة الاختبار") : arg); logf("claims: %d · %s", (int)g_map->claims.size(), g_map->claimCheck(P.x, P.z).c_str()); }
+        if (!std::strcmp(op, "map")) { if (g_map) { if (arg == "off") g_map->open = false; else if (arg.rfind("zoom ", 0) == 0) g_map->zoomTo(P.x, P.z, std::atof(arg.c_str() + 5)); else if (arg.rfind("ll ", 0) == 0) { double la = 0, lo = 0, pp = 1e-5, X, Z; std::sscanf(arg.c_str() + 3, "%lf %lf %lf", &la, &lo, &pp); eqe::fwd(lo, la, X, Z); g_map->zoomTo(X, Z, pp); } else if (arg == "wp") g_map->addWaypoint(P.x + 40, P.z - 30, P.y); else if (arg == "3d") g_map->set3D(true); else if (arg == "sel") g_map->selectAt(P.x + 3, P.z + 2); else if (arg == "2d") g_map->set3D(false); else if (arg.rfind("panel ", 0) == 0) g_map->panelTest(std::atoi(arg.c_str() + 6)); else g_map->openMap(mapMe()); } continue; }   // tests: the world map
         if (!std::strcmp(op, "hot")) { int i = 0, m = 0, n = 1; std::sscanf(arg.c_str(), "%d %d %d", &i, &m, &n); if (i >= 0 && i < HOTN) { play->inv.hot[i] = m; play->inv.hn[i] = n; } continue; }   // tests: put blocks in the hand row
         if (!std::strcmp(op, "sel")) { play->inv.sel = std::atoi(arg.c_str()); continue; }
         if (!std::strcmp(op, "save")) { std::printf("save %d\n", saveGame(cfg, *play)); std::fflush(stdout); continue; }
@@ -1160,6 +1165,8 @@ int main(int argc, char** argv) {
     // kept every 20 seconds when something changed (and when the game closes)
     if (play && spawned && state == ST_GAME) { saveT += dt; if (saveT > 20 && !savePath.empty()) { saveT = 0; std::string nowS; play->saveTo(nowS); nowS += std::to_string(gameW->editsVersion()) + std::to_string((int)(P.x * 2)) + std::to_string((int)(P.z * 2));
         if (nowS != lastSave) { saveGame(cfg, *play); lastSave = nowS; } } }
+    if (g_map && play && !g_map->say) g_map->say = [&](const std::string& s) { if (play) { play->toast = s; play->toastT = 2.5; } };
+    if (g_map && play && spawned && state == ST_GAME && (frame % 15) == 0) { const std::string s = g_map->claimCheck(P.x, P.z); if (!s.empty()) { play->toast = s; play->toastT = 3; } }
     if (g_map) { g_map->uploads(); if (play && spawned && gameW && state == ST_GAME) { g_map->tick(*gameW, (float)dt, set.mapAll); static double jmT = 0; jmT += dt; if (jmT > 60) { jmT = 0; g_map->saveExplored(); } } }
     if (g_vulkan) pge::vkr::uiNewFrame(); else pge::beginFrame();
     { ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetForegroundDrawList(); const float cx = io.DisplaySize.x / 2, cyy = io.DisplaySize.y / 2;
@@ -1202,7 +1209,7 @@ int main(int argc, char** argv) {
         // the building aids (the original's outline, ghost, buildGrid, faceArrow and the name under the crosshair): the block you point at
         // outlined; where the piece in your hand would go (white = it fits, red = it doesn't); the grid on that surface (thin lines every
         // 20 cm, strong ones every piece size, fading out from the crosshair); an arrow on pieces that face a way
-        if ((locked || !drive.empty()) && !pauseOpen && !buildOpen && !play->station && !(g_life && (g_life->driving() || g_life->scoped() || g_life->cityOn)) && !home.on && menu.devEditing != "char") {
+        if ((locked || !drive.empty()) && !(g_map && g_map->open) && !pauseOpen && !buildOpen && !play->station && !(g_life && (g_life->driving() || g_life->scoped() || g_life->cityOn)) && !home.on && menu.devEditing != "char") {
           const Play::Aim A = aimNow(); const glm::mat4 vp = Cm.proj * Cm.view; const ImVec2 ds = io.DisplaySize; const float K2 = std::max(1.f, ds.y / 900.f);
           auto pj = [&](double x, double y, double z, ImVec2& o2) { const glm::vec4 q = vp * glm::vec4((float)(x - g_anchor.x), (float)(y - g_anchor.y), (float)(z - g_anchor.z), 1.f); if (q.w < .05f) return false; o2 = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; };
           auto box3 = [&](double x0, double y0, double z0, double x1, double y1, double z1, ImU32 col, float w) { ImVec2 pt[8]; for (int i = 0; i < 8; i++) if (!pj(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0, pt[i])) return;
