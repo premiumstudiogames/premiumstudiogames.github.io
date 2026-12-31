@@ -309,7 +309,7 @@ void buildModelPart(CpuPart& out, const Block& b, int part, float ang) { g_part 
 // how big a model block is placed (the original's FIXED_SIZE, in 20 cm cells): the electricity's devices have their own sizes, the rest a metre
 int modelSize(int m, int* sy) {
   int s = 5, h = 0;
-  switch (m) { case 636: case 643: case 662: case 668: case 672: s = 3; break; case 641: case 642: case 665: s = 2; break; case 638: s = 10; break; case 639: s = 5; h = 15; break;
+  switch (m) { case 636: case 643: case 662: case 668: case 672: s = 3; break; case 641: case 642: case 665: s = 2; break; case 638: s = 10; break; case 639: s = 5; h = 15; break; case 658: s = 5; h = 1; break;
     default: if ((m >= 645 && m <= 657) || (m >= 659 && m <= 661) || m == 663 || m == 664 || m == 666 || m == 667 || m == 669 || m == 671) s = 1; }
   if (sy) *sy = h ? h : s; return s;
 }

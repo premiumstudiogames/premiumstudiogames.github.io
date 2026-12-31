@@ -315,7 +315,8 @@ void Life::tick(double dt, LifeIO& io, bool survival) {
       if (troValue(t) >= t.target) { g_have[t.id] = (long long)std::time(nullptr); g_troDirty = true; have++; troCards_.push_back({i, 0}); sound("trophy", nullptr, .8f); } }
     if (have >= NTROPHIES && !g_have.count("platinum")) { g_have["platinum"] = (long long)std::time(nullptr); g_troDirty = true; troCards_.push_back({-1, 0}); sound("trophy", nullptr, 1.f, .8f); } }
   troSave_ -= dt; if (troSave_ <= 0) { troSave_ = 30; trophiesSave(); }
-  powerT_ -= dt; if (powerT_ <= 0) { powerT_ = .5; powerTick(); }
+  sirenT_ -= dt; for (size_t i = 0; i < buttons_.size();) { const bool was = buttons_[i].second > 0; buttons_[i].second -= dt; if (was && buttons_[i].second <= 0) { buttons_.erase(buttons_.begin() + i); powerT_ = 0; } else i++; }
+  powerT_ -= dt; if (powerT_ <= 0) { powerT_ = .25; powerTick(); }
   for (auto& tc : troCards_) tc.t += (float)dt; while (!troCards_.empty() && troCards_.front().t > 4.5f) { troCards_.erase(troCards_.begin()); if (!troCards_.empty()) troCards_.front().t = std::min(troCards_.front().t, 0.f); }
   // the cars: the one you drive follows W/S/A/D, the others roll to a stop
   for (int i = 0; i < (int)cars.size(); i++) if (W.chunkAt((int)std::floor(cars[i].p.x / C), (int)std::floor(cars[i].p.z / C))) carTick(cars[i], dt, i == drivingCar && !dead);
@@ -578,13 +579,26 @@ int Life::hitDoor(const glm::dvec3& o, const glm::dvec3& d, double maxD) const {
     if (ok && t0 < bt) { bt = t0; best = (int)i; } }
   return best;
 }
+// a push button stays on a moment after it is pressed; a pressure plate while someone stands on it; a motion sensor while something moves near it
+bool Life::sensorOn(const Block& b) const {
+  const glm::ivec3 k(b.x, b.y, b.z); const int sy = b.sy ? b.sy : b.s;
+  if (b.m == 657) { for (auto& [bk, t] : buttons_) if (bk == k && t > 0) return true; return false; }
+  const double x0 = b.x * C, x1 = (b.x + b.s) * C, z0 = b.z * C, z1 = (b.z + b.s) * C, top = (b.y + sy) * C;
+  if (b.m == 658) { auto on = [&](const glm::dvec3& q) { return q.x > x0 - .1 && q.x < x1 + .1 && q.z > z0 - .1 && q.z < z1 + .1 && q.y > top - .35 && q.y < top + .5; };
+    if (on(io_.pos)) return true; for (const Mob& m : mobs) if (m.hp > 0 && on(m.p)) return true; return false; }
+  if (b.m == 659) { const glm::dvec3 c((x0 + x1) * .5, top, (z0 + z1) * .5);
+    if (glm::length(io_.pos - c) < 6 && glm::length(glm::dvec2(io_.vel.x, io_.vel.z)) > .3) return true;
+    for (const Mob& m : mobs) if (m.hp > 0 && glm::length(m.p - c) < 6) return true; return false; }
+  return false;
+}
 // electricity: devices near the player, joined by wires and by touching; a group with a generator / battery is powered
 void Life::powerTick() {
   struct Node { glm::ivec3 k; int m, s, sy; int par; };
   std::vector<Node> n; const double R = 64;
-  auto isDev = [](int m) { return (m >= 637 && m <= 640) || m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 656 || m == 665 || m == 667 || m == 668 || m == 663 || m == 664; };
+  auto isDev = [](int m) { return (m >= 637 && m <= 640) || (m >= 657 && m <= 659) || m == 666 || m == 669 || m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 656 || m == 665 || m == 667 || m == 668 || m == 663 || m == 664; };
   for (const Chunk* c : W.loaded()) { if (std::fabs((c->x0 + CS / 2) * C - io_.pos.x) > R + CS * C || std::fabs((c->z0 + CS / 2) * C - io_.pos.z) > R + CS * C) continue;
     for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || !isDev(b.m) || b.hid) continue; if (b.m == 656 && std::find(switchesOff.begin(), switchesOff.end(), glm::ivec3(b.x, b.y, b.z)) != switchesOff.end()) continue;
+      if (b.m >= 657 && b.m <= 659 && !sensorOn(b)) continue;   // a push button, a pressure plate or a motion sensor passes power only while it is on
       n.push_back({glm::ivec3(b.x, b.y, b.z), b.m, b.s, b.sy ? b.sy : b.s, (int)n.size()}); } }
   std::function<int(int)> find = [&](int i) { while (n[i].par != i) { n[i].par = n[n[i].par].par; i = n[i].par; } return i; };
   auto join = [&](int a, int b) { a = find(a); b = find(b); if (a != b) n[a].par = b; };
@@ -606,7 +620,9 @@ void Life::powerTick() {
     bool send = false; for (size_t i = 0; i < n.size(); i++) if (on[i] && n[i].m == 663) send = true;   // a powered wireless sender feeds every receiver around
     if (!send) break; for (size_t i = 0; i < n.size(); i++) if (n[i].m == 664) on[i] = 1; }
   lit_.clear(); std::map<int, int> grp;
-  for (size_t i = 0; i < n.size(); i++) { grp[find((int)i)]++; if (on[i] && (n[i].m == 665 || n[i].m == 667 || n[i].m == 668)) lit_.push_back({glm::dvec3((n[i].k.x + n[i].s * .5) * C, (n[i].k.y + n[i].sy * .5) * C, (n[i].k.z + n[i].s * .5) * C), n[i].m}); }
+  for (size_t i = 0; i < n.size(); i++) { grp[find((int)i)]++; if (on[i] && n[i].m == 669) { const glm::dvec3 sp((n[i].k.x + n[i].s * .5) * C, (n[i].k.y + n[i].sy * .5) * C, (n[i].k.z + n[i].s * .5) * C);   /* a powered siren wails */
+      if (sirenT_ <= 0) { sound("siren", &sp, .7f); sirenT_ = 2.8; } }
+    if (on[i] && (n[i].m == 665 || n[i].m == 666 || n[i].m == 667 || n[i].m == 668)) lit_.push_back({glm::dvec3((n[i].k.x + n[i].s * .5) * C, (n[i].k.y + n[i].sy * .5) * C, (n[i].k.z + n[i].s * .5) * C), n[i].m}); }
   int big = 0; for (auto& [r, c] : grp) big = std::max(big, c); statMax("links", big - 1);
 }
 // ---------------------------------------------------------------- ZOMBIE ROUND
@@ -777,10 +793,12 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
       W.place(b.x, b.y, b.z, b.s, b.m, b.sy, b.r); doors.erase(doors.begin() + di); sound("place", &io.pos, .6f, .8f); return true; } }
   if (aimOk && aimBlock) { const Block* b0 = W.blockAt(aimCell.x, aimCell.y, aimCell.z);
     if (b0 && b0->m >= 51 && b0->m <= 54 && h != 635) { Block b = *b0; if (W.breakAt(b.x, b.y, b.z)) { doors.push_back({b}); sound("place", &io.pos, .6f, 1.2f); } return true; }   // open the door
+    if (b0 && b0->m == 657 && h != 635) { const glm::ivec3 k(b0->x, b0->y, b0->z); bool had = false; for (auto& [bk, t] : buttons_) if (bk == k) { t = 1.5; had = true; } if (!had) buttons_.push_back({k, 1.5});
+      sound("click", nullptr, .8f, 1.3f); powerT_ = 0; return true; }
     if (b0 && b0->m == 656 && h != 635) { const glm::ivec3 k(b0->x, b0->y, b0->z); auto it = std::find(switchesOff.begin(), switchesOff.end(), k);
       if (it == switchesOff.end()) { switchesOff.push_back(k); P.say("المفتاح: مطفي"); } else { switchesOff.erase(it); P.say("المفتاح: شغّال"); } sound("click", nullptr, .8f, .6f); powerT_ = 0; return true; }
-    if (h == 635 && b0) { static const int DEV[] = {636, 637, 638, 639, 640, 641, 642, 643, 644, 706, 656, 665, 667, 668, 663, 664}; bool dev = false; for (int m : DEV) if (b0->m == m) dev = true;
-      if (!dev) { P.say("السلك يوصّل الأجهزة: المولد، البطارية، المفتاح، الأضواء، المرسل والمستقبل"); return true; }
+    if (h == 635 && b0) { static const int DEV[] = {636, 637, 638, 639, 640, 657, 658, 659, 666, 669, 641, 642, 643, 644, 706, 656, 665, 667, 668, 663, 664}; bool dev = false; for (int m : DEV) if (b0->m == m) dev = true;
+      if (!dev) { P.say("السلك يوصّل الأجهزة: المولدات، البطارية، المفتاح، الزر، الدواسة، الحساس، الأضواء، الصفارة، المرسل والمستقبل"); return true; }
       const glm::ivec3 k(b0->x, b0->y, b0->z);
       if (!wirePend_) { wirePend_ = true; wireA_ = k; P.say("الحين اضغط على الجهاز الثاني"); return true; }
       wirePend_ = false; if (k == wireA_) return true; if (glm::length(glm::dvec3(k - wireA_)) * C > 24) { P.say("بعيد: السلك يوصل لين 24 م"); return true; }
