@@ -34,6 +34,11 @@ void drawPart(pge::Frame& f, const GpuPart& gp, bool visible, bool water = false
 struct CpuPart { std::vector<VVert> v; std::vector<uint32_t> i; glm::vec3 mn{1e9f}, mx{-1e9f}; };
 
 struct Block { int x, y, z, s, sy, m, k, r; bool p; bool hid = false; };   // hid: being broken (play.cpp draws its pieces instead)
+// a block's ground footprint in cells: s x s, except the long parts (the suspension spring, 47: 1 wide, 3 long, its length along its
+// facing: r even along z, odd along x). x, z is the footprint's corner; everything that walks a block's cells goes through this.
+inline void footprint(int m, int s, int r, int& fx, int& fz) { fx = fz = s; if (m == 47) { const bool alongZ = (r & 1) == 0; fx = alongZ ? s : 3 * s; fz = alongZ ? 3 * s : s; } }
+inline int footX(const Block& b) { int fx, fz; footprint(b.m, b.s, b.r, fx, fz); return fx; }
+inline int footZ(const Block& b) { int fx, fz; footprint(b.m, b.s, b.r, fx, fz); return fz; }
 
 struct Chunk {
   int cx = 0, cz = 0, x0 = 0, z0 = 0;

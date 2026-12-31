@@ -11,7 +11,7 @@ import { getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDo
 import { GAMES as BUILTIN, REQ as BREQ, PICS as BPICS } from "../games-data.js?v=4";
 import { gameToPage } from "../store-live.js?v=2";
 
-const PORTAL_VERSION = "00.00.02";
+const PORTAL_VERSION = "00.00.03";
 const fb = initializeApp({ apiKey: "AIzaSyBLZ4t7g5S03MFQS8ZF5jKDjKER-Te_Me0", authDomain: "premium-studio-f9bc9.firebaseapp.com", projectId: "premium-studio-f9bc9",
   storageBucket: "premium-studio-f9bc9.firebasestorage.app", messagingSenderId: "113306830657", appId: "1:113306830657:web:ac19723291cb10e7ca83c0" });
 const auth = getAuth(fb), fs = getFirestore(fb);
@@ -116,7 +116,8 @@ onAuthStateChanged(auth, async u => {
   $("#ppMain").innerHTML = '<div class="pp-boot"><img src="../img/brand/gems-icon.png" alt=""><i></i></div>';
   try { const me = await getDoc(doc(fs, "users", u.uid)); S.me = me.exists() ? me.data() : null; } catch (e) {}
   try { const st = await getDoc(doc(fs, "staff", u.uid)); if (st.exists()) S.perms = Array.isArray(st.data().perms) ? st.data().perms : []; } catch (e) {}
-  if (!S.perms.length) { try { await getDocs(query(collection(fs, "staff"), limit(1))); S.owner = true; } catch (e) {} }   // only the owner account (or a full admin) can list the team
+  S.why = [];
+  if (!S.perms.length) { try { await getDocs(query(collection(fs, "staff"), limit(1))); S.owner = true; } catch (e) { S.why.push("owner:" + (e.code || e.message || e)); } }   // only the owner account (or a full admin) can list the team
   try { const s = await getDocs(query(collection(fs, "pc_games"), where(`team.${u.uid}`, "in", ["owner", "admin"]))); s.forEach(d => S.team.add(d.id)); } catch (e) {}
   if (!S.owner && !S.perms.length && !S.team.size) { drawNoAccess(); return; }
   S.ready = true; start(); route();
@@ -131,7 +132,8 @@ function drawNoAccess() {
       <div style="display:flex;gap:10px;justify-content:center;margin:12px 0"><button class="pp-btnw" id="naVerify" type="button">${T("SEND VERIFICATION LINK", "أرسل رابط التأكيد")}</button><button class="pp-btnd" id="naReload" type="button">${T("REFRESH", "تحديث")}</button></div>`
       : `<p>${T("This account is not on the Premium Gems team and has no published games. If you have another account (the studio's owner account), sign in with it.", "هذا الحساب مو من فريق بريميوم جيمز وما عنده ألعاب منشورة. إذا عندك حساب ثاني (حساب المالك) ادخل فيه.")}</p>`}
     <div style="display:flex;gap:10px;justify-content:center"><a class="pp-btnd" href="../">${T("BACK TO STORE", "رجوع للمتجر")}</a><button class="pp-btnw" id="naOut" type="button">${T("SIGN IN WITH ANOTHER ACCOUNT", "ادخل بحساب ثاني")}</button></div>
-    <div class="pp-err" id="naErr" style="margin-top:10px"></div></div>`;
+    <div class="pp-err" id="naErr" style="margin-top:10px"></div>
+    <p class="mono" dir="ltr" style="font-size:11px;color:#7d8792;margin-top:14px">uid ${esc(u.uid || "")} · verified ${u.emailVerified ? "yes" : "no"} · ${esc((S.why || []).join(" · "))} · v${PORTAL_VERSION}</p></div>`;
   $("#naOut").onclick = () => signOut(auth);
   const v = $("#naVerify"); if (v) v.onclick = async () => { v.disabled = true; try { await sendEmailVerification(auth.currentUser); $("#naErr").textContent = T("Sent — check your inbox (and spam)", "انرسل — شوف بريدك (والسبام)"); } catch (e) { v.disabled = false; $("#naErr").textContent = errText(e); } };
   const r = $("#naReload"); if (r) r.onclick = async () => { try { await auth.currentUser.reload(); await auth.currentUser.getIdToken(true); } catch (e) {} location.reload(); };

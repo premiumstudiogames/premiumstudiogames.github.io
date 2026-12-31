@@ -281,25 +281,26 @@ void suspension(B& g, int m) {
     coilY(g, ylw(), .25f, .67f, top - .34f, 5, .1f);
     g.cy(.27f, .05f, silvL(), 0, top - .3f, 0, 0, 0, 0, 24); g.cy(.23f, .2f, silv(), 0, top - .18f, 0, 0, 0, 0, 22);
     return; }
-  // ---- suspension spring, 50 x 25 x 75 cm in the reference (2 long, 1 wide, 3 high cells): built in its centimetres, the unit is 50 cm (the block's width, 2 cells)
-  // z: 0 at the chassis plate's outer face .. 50 at the wheel plate's outer face; y: 0 at the wheel plate's foot; x: the centre
-  const float K = 1.f / 50.f; auto P = [&](float zc, float yc) { return glm::vec3(0, yc * K, zc * K - .5f); };
+  // ---- suspension spring, 20 wide x 60 long x 48 high cm in the game (a 1 x 3 cell footprint, 3 cells high): drawn from the reference's
+  // centimetres (50 long): the parts keep its proportions (0.8 cm a reference cm), the length is stretched to 60 cm (1.2 cm a reference cm).
+  // The unit is a cell (20 cm); z: 0 at the chassis plate's outer face .. 50 at the wheel plate's outer face; y: 0 at the wheel plate's foot; x: the centre
+  const float K = .8f / 20.f, KZ = 1.2f / 20.f; auto P = [&](float zc, float yc) { return glm::vec3(0, yc * K, zc * KZ - 1.5f); };
   const glm::vec3 P1 = P(20.8f, 57.0f), P0 = P(9.6f, 30.4f), P3rest = P(41.5f, 12.0f);
   // the pose: the wheel's end goes up by pose metres (the body comes down): the arm turns round P0
   const float armL = glm::length(P3rest - P0), a0 = std::atan2(P3rest.y - P0.y, P3rest.z - P0.z);
-  const float lift = std::clamp(g_pose / (g_unit > 0 ? g_unit : .4f), -.12f, .3f), a1 = std::asin(std::clamp(std::sin(a0) + lift / armL, -.95f, .95f));
+  const float lift = std::clamp(g_pose / (g_unit > 0 ? g_unit : .2f), -.25f, .6f), a1 = std::asin(std::clamp(std::sin(a0) + lift / armL, -.95f, .95f));
   const glm::vec3 P3 = P0 + glm::vec3(0, std::sin(a1), std::cos(a1)) * armL, dW = P3 - P3rest;
   // the chassis plate: 25 x 25 x 4, a cell up; the bracket: a C from the plate's top round to the damper's top pin, down to the arm's pin
-  rbx(g, 25 * K, 25 * K, 4 * K, gunM(), 0, 37.5f * K, 2 * K - .5f, .6f * K);
-  for (int sd : {-1, 1}) { auto Q = [&](float yc, float zc) { return glm::vec2(yc * K, zc * K - .5f); };
+  rbx(g, 25 * K, 25 * K, 4 * K, gunM(), 0, 37.5f * K, 2 * K - 1.5f, .6f * K);
+  for (int sd : {-1, 1}) { auto Q = [&](float yc, float zc) { return glm::vec2(yc * K, zc * KZ - 1.5f); };
     plateYZ(g, {Q(49.6f, 4), Q(57.4f, 7.1f), Q(60.4f, 20.8f), Q(57.f, 24.2f), Q(53.6f, 22.f), Q(50.4f, 12.f)}, 1.9f * K, gunM(), sd * 6.6f * K);   // the top of the C
     plateYZ(g, {Q(49.6f, 4), Q(50.4f, 12.f), Q(45.8f, 10.9f), Q(33.f, 14.8f), Q(26.4f, 11.f), Q(26.f, 4)}, 1.9f * K, gunM(), sd * 6.6f * K); }   // its leg down to the arm's pin
-  g.bx(11 * K, 3 * K, 6 * K, gunD(), 0, 47 * K, 7 * K - .5f);   // a web across the bracket's back
+  g.bx(11 * K, 3 * K, 6 * K, gunD(), 0, 47 * K, 7 * KZ - 1.5f);   // a web across the bracket's back
   for (int sd : {-1, 1}) { g.cy(3.4f * K, 2.2f * K, gunM(), sd * 6.6f * K, P1.y, P1.z, 0, 0, HP, 18); g.cy(3.7f * K, 2.2f * K, gunM(), sd * 6.6f * K, P0.y, P0.z, 0, 0, HP, 18); }
   g.cy(1.6f * K, 16 * K, silvL(), 0, P1.y, P1.z, 0, 0, HP, 12);   // the top pin
   g.cy(1.8f * K, 22 * K, silvL(), 0, P0.y, P0.z, 0, 0, HP, 12);   // the arm's pin
   // the wheel plate: 25 x 25 x 4, at the far end, a cell lower, moving with the wheel; its boss round the lower pin
-  rbx(g, 25 * K, 25 * K, 4 * K, gunM(), 0, 12.5f * K + dW.y, 48 * K - .5f + dW.z, .6f * K);
+  rbx(g, 25 * K, 25 * K, 4 * K, gunM(), 0, 12.5f * K + dW.y, 1.5f - 2 * K + dW.z, .6f * K);
   g.bx(10 * K, 6.8f * K, 4.6f * K, gunM(), 0, P3.y, P3.z + 2.4f * K); g.cy(3.6f * K, 10 * K, gunM(), 0, P3.y, P3.z, 0, 0, HP, 18);
   g.cy(1.8f * K, 22 * K, silvL(), 0, P3.y, P3.z, 0, 0, HP, 12);
   // the arms: two bars, 4.6 high, 2 thick, from P0 to P3, with eyes
@@ -442,15 +443,15 @@ void buildModelPart(CpuPart& out, const Block& b, int part, float ang) { g_part 
 // how big a model block is placed (the original's FIXED_SIZE, in 20 cm cells): the electricity's devices have their own sizes, the rest a metre
 int modelSize(int m, int* sy) {
   int s = 5, h = 0;
-  switch (m) { case 636: case 643: case 662: case 668: case 672: s = 3; break; case 641: case 642: case 665: s = 2; break; case 638: s = 10; break; case 639: s = 5; h = 15; break; case 658: s = 5; h = 1; break; case 46: s = 1; h = 2; break; case 47: s = 2; h = 3; break; case 48: s = 1; h = 1; break;
+  switch (m) { case 636: case 643: case 662: case 668: case 672: s = 3; break; case 641: case 642: case 665: s = 2; break; case 638: s = 10; break; case 639: s = 5; h = 15; break; case 658: s = 5; h = 1; break; case 46: s = 1; h = 2; break; case 47: s = 1; h = 3; break; case 48: s = 1; h = 1; break;
     default: if ((m >= 645 && m <= 657) || (m >= 659 && m <= 661) || m == 663 || m == 664 || m == 666 || m == 667 || m == 669 || m == 671) s = 1; }
   if (sy) *sy = h ? h : s; return s;
 }
 bool hasModel(int m) { if (m <= 0 || m >= NMATS) return false; if (m == 89 || m == 90 || m == 712 || m == ids::CHESTBX) return false; return MATS[m].k == 2 && (MATS[m].has & 1); }
 
 void buildModel(CpuPart& out, const Block& b, float lidA) {
-  const float e = b.s * (float)C;
-  glm::mat4 M = glm::translate(glm::mat4(1), relA(glm::dvec3(b.x * C + e / 2.0, b.y * C, b.z * C + e / 2.0)));   // relative to the render anchor
+  const float e = b.s * (float)C; const int fx = footX(b), fz = footZ(b);   // its centre: the middle of its footprint (a long part's too)
+  glm::mat4 M = glm::translate(glm::mat4(1), relA(glm::dvec3((b.x + fx / 2.0) * C, b.y * C, (b.z + fz / 2.0) * C)));   // relative to the render anchor
   M = glm::rotate(M, (b.r & 3) * 1.5707963f, glm::vec3(0, 1, 0));
   buildModelAt(out, b.m, M, e, lidA);
 }
