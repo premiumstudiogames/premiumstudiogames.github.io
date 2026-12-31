@@ -246,6 +246,7 @@ The screen is 1080 units tall (1920 wide at 16:9) at any resolution: sizes and p
   const w = ui.create('window', { title: 'Inventory', w: 700, h: 500, modal: true, pause: true, visible: false })
   w.add('button', { text: 'Craft', on: { click: e => ... } })      node.add(type, props) = ui.create with parent
   ui.widget('WBP_Menu', { show: 'fade', prefix, parent })   a Widget Blueprint from Window > Widget Designer; its elements keep their names   ui.widgets()
+  ui.bind('coinsText', { text: 'Coins: {coins}', visible: 'coins > 0', value: 'health' })   a property kept equal to the story's values (also in the Widget Designer: Bindings)
   ui.get('id')  node.set({ ... })  node.on('click', fn)  node.off('click')  node.remove()  node.clear()
   node.show({ anim: 'slide', from: 'bottom', time: 0.25 })   node.hide(...)   node.toggle()   node.visible
   node.value  node.text  node.data  node.rect (x, y, w, h)  node.children  node.parent  node.focus()

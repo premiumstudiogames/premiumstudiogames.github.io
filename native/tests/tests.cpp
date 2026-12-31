@@ -1502,7 +1502,7 @@ function onStart() {
       {"id":"b","text":"Go on.","event":"Open"},{"id":"c","speaker":"Guard","text":"Fine.","event":"Open","set":{"bribed":1},"next":"d"},{"id":"d","if":"bribed","text":"Don't tell anyone."}]})");
     q.quests["Q_T"] = json::parse(R"({"title":"Gate","ordered":true,"next":"Q_2","objectives":[{"id":"talk","text":"Talk","done":"talked"},{"id":"coins","text":"Coins","count":3,"countOf":"coins"}]})");
     q.quests["Q_2"] = json::parse(R"({"title":"Next","objectives":[{"id":"a","text":"A","done":"never"}]})");
-    q.widgets["WBP_T"] = json::parse(R"({"root":{"type":"panel","name":"Menu","props":{"layout":"column","gap":8},"kids":[{"type":"text","name":"Title","props":{"text":"Hello"},"kids":[]},{"type":"button","name":"playButton","props":{"text":"Play"},"kids":[]}]}})");
+    q.widgets["WBP_T"] = json::parse(R"({"root":{"type":"panel","name":"Menu","props":{"layout":"column","gap":8},"kids":[{"type":"text","name":"Title","props":{"text":"Hello"},"kids":[]},{"type":"text","name":"Coins","props":{"text":""},"bind":{"text":"Coins: {gems}","visible":"gems > 2"},"kids":[]},{"type":"button","name":"playButton","props":{"text":"Play"},"kids":[]}]}})");
     q.tables["ST_Strings"] = tableFromCsv("Key,en,ar\nStart,Start,ابدأ\nScore,Score: {0},النقاط: {0}\n");
     { std::string pf = "/tmp/pge-director-test.pge.json"; Project qq = q; Project back; CHECK(saveProjectFile(qq, pf) && loadProjectFile(pf, back), "save / load"); Project sb; std::string sf = "/tmp/pge-director-split/D.pge.json"; CHECK(saveProjectSplit(qq, sf) && loadProjectFile(sf, sb) && sb.sequences.count("LS_Test") && sb.tables.count("DT_W") && sb.widgets.count("WBP_T"), "a team (split) project keeps them too (and its Widget Blueprints)"); CHECK(back.sequences.count("LS_Test") && back.behaviors.count("BT_Test") && back.animGraphs.count("SM_Test") && back.tables.count("DT_W") && back.widgets.count("WBP_T"), "the project saves and loads its sequences, behavior trees, state machines and tables");
       bool keep = false; for (auto& lv : back.levels) for (auto& a : lv.second.actors) if (a.name == "Enemy" && a.behavior == "BT_Test") keep = true; CHECK(keep, "…and an actor's Behavior Tree"); }
@@ -1515,6 +1515,9 @@ function onStart() {
           ("ui.widget builds a Widget Blueprint with its names (" + g.evalScript("ui.get('Title') ? ui.get('Title').text : 'none'") + ")").c_str());
     CHECK(g.evalScript("ui.widget('WBP_T', { prefix: 'b_' }); ui.widget('WBP_T'); [ui.get('b_Title') != null, ui.roots.length].join()") == "true,2", ("…again: the old one goes, a prefix makes a second (" + g.evalScript("ui.roots.length") + ")").c_str());
     CHECK(g.evalScript("ui.widgets().join()") == "WBP_T", "ui.widgets lists them");
+    g.evalScript("story.set('gems', 1)"); run(g, 0.05f); const std::string c1 = g.evalScript("[ui.get('Coins').text, ui.get('Coins').info.visible].join()");
+    g.evalScript("story.set('gems', 4)"); run(g, 0.05f); const std::string c2 = g.evalScript("[ui.get('Coins').text, ui.get('Coins').info.visible].join()");
+    CHECK(c1 == "Coins: 1,false" && c2 == "Coins: 4,true", ("a binding follows the story's values (" + c1 + " / " + c2 + ")").c_str());
     g.evalScript("ui.get('Menu').remove(); ui.get('b_Menu').remove()");
     CHECK(g.evalScript("sequence.play('LS_Test')") == "true" && g.sequencePlaying("LS_Test"), "sequence.play starts it");
     glm::vec3 p0 = g.playerPos(); run(g, 0.5f);

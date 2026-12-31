@@ -7,6 +7,7 @@
 #include "../director.h"
 #include <imgui.h>
 #include <imgui_stdlib.h>
+#include <imgui_internal.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -656,7 +657,7 @@ static bool wgColor(const json& v, float c[4]) {
 static std::string wgHex(const float c[4]) { char b[16]; std::snprintf(b, sizeof b, "#%02x%02x%02x%02x", (int)std::lround(c[0] * 255), (int)std::lround(c[1] * 255), (int)std::lround(c[2] * 255), (int)std::lround(c[3] * 255)); return b; }
 // builds the tree in a UI of its own (the preview); the names are the ids, as ui.widget gives them
 static void wgBuild(Ui& U, const json& n, const std::string& parent, std::map<std::string, std::vector<int>>& where, std::vector<int> path) {
-  json p = n.value("props", json::object()); if (!p.is_object()) p = json::object(); p.erase("visible"); p.erase("pause"); p.erase("modal");
+  json p = n.value("props", json::object()); if (!p.is_object()) p = json::object(); p.erase("visible"); p.erase("pause"); p.erase("modal"); if (n.contains("bind") && n["bind"].is_object() && n["bind"].contains("text") && n["bind"]["text"].is_string()) p["text"] = n["bind"]["text"];   /* a bound text shows its template */
   if (!parent.empty()) p["parent"] = parent; std::string id = n.value("name", ""); if (id.empty() || U.exists(id)) id = "";
   if (!U.create(n.value("type", "panel"), id, p).empty()) return; id = U.lastId(); where[id] = path;
   if (n.contains("kids")) for (size_t i = 0; i < n["kids"].size(); i++) { auto q = path; q.push_back((int)i); wgBuild(U, n["kids"][i], id, where, q); }
@@ -686,8 +687,23 @@ void Editor::drawWidgetDesigner() {
     std::string label = n.value("name", "?") + "  [" + n.value("type", "") + "]##" + std::to_string(path.size()) + "_" + (path.empty() ? std::string("r") : std::to_string(path.back()));
     for (int q : path) label += "." + std::to_string(q);
     bool open = ImGui::TreeNodeEx(label.c_str(), f); if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) widgetSel = path;
+    // drag an element onto another: into it (a panel, list, grid, window, tabs) or after it
+    if (!path.empty() && ImGui::BeginDragDropSource()) { ImGui::SetDragDropPayload("PGE_WGT", path.data(), path.size() * sizeof(int)); ImGui::Text("%s", n.value("name", "").c_str()); ImGui::EndDragDropSource(); }
+    if (ImGui::BeginDragDropTarget()) { if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("PGE_WGT")) { std::vector<int> from((const int*)pl->Data, (const int*)pl->Data + pl->DataSize / sizeof(int));
+        const bool inside = path.size() >= from.size() && std::equal(from.begin(), from.end(), path.begin());
+        if (!inside) widgetMove_ = {from, path}; }
+      ImGui::EndDragDropTarget(); }
     if (open) { if (n.contains("kids")) for (size_t i = 0; i < n["kids"].size(); i++) { auto q = path; q.push_back((int)i); tree(n["kids"][i], q); } ImGui::TreePop(); } };
   tree(root, {});
+  if (!widgetMove_.first.empty()) {   // the drop, after the tree is drawn: mark the one that moves, put a copy in its place, take the old one out
+    auto [from, to] = widgetMove_; widgetMove_ = {}; json* src = wgAt(root, from); json* dst = wgAt(root, to);
+    if (src && dst) { json moving = *src; moving["__moved"] = true; (*src)["__old"] = true;
+      if (wgContainer(dst->value("type", ""))) { if (!dst->contains("kids")) (*dst)["kids"] = json::array(); (*dst)["kids"].push_back(moving); }
+      else { std::vector<int> par = to; int at = par.back(); par.pop_back(); json* pn = wgAt(root, par); if (pn) (*pn)["kids"].insert((*pn)["kids"].begin() + at + 1, moving); }
+      std::function<void(json&)> drop = [&](json& n) { if (!n.contains("kids")) return; auto& K = n["kids"]; for (size_t i = 0; i < K.size();) { if (K[i].value("__old", false)) K.erase(K.begin() + i); else { drop(K[i]); i++; } } }; drop(root);
+      std::function<bool(json&, std::vector<int>&)> findSel = [&](json& n, std::vector<int>& pth) { if (n.value("__moved", false)) { n.erase("__moved"); return true; }
+        if (n.contains("kids")) for (size_t i = 0; i < n["kids"].size(); i++) { pth.push_back((int)i); if (findSel(n["kids"][i], pth)) return true; pth.pop_back(); } return false; };
+      std::vector<int> pth; if (findSel(root, pth)) widgetSel = pth; commit = true; } }
   ImGui::Separator();
   { const bool canMove = !widgetSel.empty(); ImGui::BeginDisabled(!canMove);
     std::vector<int> par = widgetSel; int idx = canMove ? par.back() : 0; if (canMove) par.pop_back(); json* pn = canMove ? wgAt(root, par) : nullptr;
@@ -706,7 +722,9 @@ void Editor::drawWidgetDesigner() {
   ImGui::BeginChild("wgc", {pw, H}, ImGuiChildFlags_Borders);
   static const char* SCR[] = {"1920 x 1080", "1280 x 720", "2560 x 1080", "1080 x 1920"}; static const float SR[] = {16 / 9.f, 16 / 9.f, 21 / 9.f, 9 / 16.f};
   ImGui::SetNextItemWidth(140); ImGui::Combo("##scr", &widgetScreen, SCR, 4); ImGui::SameLine(); ImGui::Checkbox(tr("Arabic (right to left)", "عربي (من اليمين)"), &widgetRtl);
-  ImGui::SameLine(); ImGui::TextDisabled("%s", tr("click an element to select it", "اضغط عنصر عشان تحدده"));
+  ImGui::SameLine(); ImGui::Checkbox(tr("Try it", "جرّبها"), &widgetTry); tip("Use the widget as the player will: hover, press the buttons, drag the sliders, type, switch tabs.", "استخدم الواجهة مثل اللاعب: مرّ على الأزرار واضغطها، اسحب الأشرطة، اكتب، بدّل التبويبات.");
+  ImGui::SameLine(); if (widgetTry) ImGui::TextColored({1, 0.75f, 0.3f, 1}, "%s", widgetLastEv_.empty() ? tr("(press something)", "(اضغط شي)") : widgetLastEv_.c_str());
+  else ImGui::TextDisabled("%s", tr("click an element to select it", "اضغط عنصر عشان تحدده"));
   ImVec2 av = ImGui::GetContentRegionAvail(); float r = SR[std::clamp(widgetScreen, 0, 3)], vw = av.x, vh = vw / r; if (vh > av.y) { vh = av.y; vw = vh * r; }
   ImVec2 o = ImGui::GetCursorScreenPos(); o.x += (av.x - vw) * 0.5f; ImDrawList* dl = ImGui::GetWindowDrawList();
   dl->AddRectFilled(o, {o.x + vw, o.y + vh}, IM_COL32(34, 40, 52, 255));
@@ -722,7 +740,18 @@ void Editor::drawWidgetDesigner() {
   auto rectOf = [&](const std::string& id, ImVec2& a, ImVec2& b) { json g = widgetUi_->get(id); if (!g.is_object() || !g.contains("rect")) return false; auto& R = g["rect"];
     a = {o.x + R["x"].get<float>() * sc, o.y + R["y"].get<float>() * sc}; b = {a.x + R["w"].get<float>() * sc, a.y + R["h"].get<float>() * sc}; return true; };
   ImGui::InvisibleButton("##wgp", {vw, vh}); const bool hov = ImGui::IsItemHovered();
-  if (hov) { ImVec2 m = ImGui::GetMousePos(); std::string best; size_t depth = 0; bool any = false;
+  if (widgetTry) {   // the preview gets the mouse and the keyboard, as the game's screen would
+    const ImVec2 m = ImGui::GetMousePos(); SDL_Event e{}; e.type = SDL_MOUSEMOTION; e.motion.x = hov || ImGui::IsItemActive() ? (int)m.x : -100000; e.motion.y = (int)m.y; widgetUi_->event(e);
+    for (int b = 0; b < 2; b++) { const bool dn = hov && ImGui::IsMouseClicked(b), up = ImGui::IsMouseReleased(b) && (hov || ImGui::IsItemDeactivated());
+      if (dn || up) { SDL_Event c{}; c.type = dn ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP; c.button.button = b ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT; c.button.x = (int)m.x; c.button.y = (int)m.y; c.button.clicks = (Uint8)(ImGui::IsMouseDoubleClicked(b) ? 2 : 1); widgetUi_->event(c); } }
+    if (hov && ImGui::GetIO().MouseWheel != 0) { SDL_Event w{}; w.type = SDL_MOUSEWHEEL; w.wheel.y = (Sint32)ImGui::GetIO().MouseWheel; w.wheel.preciseY = ImGui::GetIO().MouseWheel; widgetUi_->event(w); }
+    if (widgetUi_->typing()) { ImGuiIO& io = ImGui::GetIO(); for (int i = 0; i < io.InputQueueCharacters.Size; i++) { ImWchar c = io.InputQueueCharacters[i]; char u[8] = {0}; ImTextCharToUtf8(u, c);
+        SDL_Event t{}; t.type = SDL_TEXTINPUT; std::strncpy(t.text.text, u, sizeof t.text.text - 1); widgetUi_->event(t); }
+      if (ImGui::IsKeyPressed(ImGuiKey_Backspace)) { SDL_Event k{}; k.type = SDL_KEYDOWN; k.key.keysym.sym = SDLK_BACKSPACE; k.key.keysym.scancode = SDL_SCANCODE_BACKSPACE; widgetUi_->event(k); } }
+    for (auto& ev : widgetUi_->takeEvents()) if (ev.type == "click" || ev.type == "change") { json g = widgetUi_->get(ev.id); widgetLastEv_ = ev.type + ": " + ev.id;
+        if (ev.type == "change" && g.is_object() && g.contains("value")) widgetLastEv_ += " = " + wgShow(g["value"]); } }
+  else widgetUi_->takeEvents();
+  if (hov && !widgetTry) { ImVec2 m = ImGui::GetMousePos(); std::string best; size_t depth = 0; bool any = false;
     for (auto& [id, pth] : widgetWhere_) { ImVec2 a, b; if (rectOf(id, a, b) && m.x >= a.x && m.x <= b.x && m.y >= a.y && m.y <= b.y && (!any || pth.size() >= depth)) { best = id; depth = pth.size(); any = true; } }
     ImVec2 a, b; if (any && rectOf(best, a, b)) dl->AddRect(a, b, IM_COL32(255, 255, 255, 90), 0, 0, 1);
     if (any && ImGui::IsItemClicked()) widgetSel = widgetWhere_[best]; }
@@ -764,6 +793,21 @@ void Editor::drawWidgetDesigner() {
         p[q.key] = q.kind == 'c' ? json("#ffffffff") : q.kind == 'b' ? json(true) : q.kind == 'n' ? json(q.key == std::string("opacity") ? 1 : 10) : q.kind == 'e' ? json(std::string(q.opts).substr(0, std::string(q.opts).find('|'))) : q.kind == 'l' ? json(100) : json("");
         commit = true; } }
       ImGui::EndCombo(); }
+    // bindings: a property that follows the story's values while playing (text with {value} parts, numbers and on / off from expressions)
+    ImGui::Spacing(); ImGui::SeparatorText(tr("Bindings (follow the story's values)", "الربط (يتبع قيم القصة)"));
+    tip("While playing, the property is kept equal to this: text with {coins} parts, or an expression such as health * 100 or coins >= 5. The values are the story's (story.set, dialogues, quests).",
+        "وقت اللعب تبقى الخاصية مساوية لهذا: نص فيه {coins}، أو معادلة مثل health * 100 أو coins >= 5. القيم من القصة (story.set والحوارات والمهام).");
+    if (!n.contains("bind") || !n["bind"].is_object()) n["bind"] = json::object(); json& bd = n["bind"]; std::string delB;
+    for (auto& [k, v] : bd.items()) { ImGui::PushID(("b" + k).c_str()); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(k.c_str()); ImGui::SameLine(118);
+      std::string t = v.is_string() ? v.get<std::string>() : ""; ImGui::SetNextItemWidth(-30); if (ImGui::InputText("##bv", &t)) { v = t; ch = true; } if (ImGui::IsItemDeactivatedAfterEdit()) commit = true;
+      ImGui::SameLine(); if (ImGui::SmallButton("x")) delB = k; ImGui::PopID(); }
+    if (!delB.empty()) { bd.erase(delB); commit = true; }
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##addb", tr("+ Bind a property", "+ اربط خاصية"))) {
+      for (const char* k : {"text", "value", "visible", "disabled", "opacity", "w", "h"}) if (!bd.contains(k) && ImGui::Selectable(k)) {
+        bd[k] = std::string(k) == "text" ? "Coins: {coins}" : std::string(k) == "value" ? "health" : std::string(k) == "visible" || std::string(k) == "disabled" ? "coins > 0" : std::string(k) == "opacity" ? "1" : "100"; commit = true; }
+      ImGui::EndCombo(); }
+    if (bd.empty()) n.erase("bind");
     ImGui::Spacing(); ImGui::TextDisabled("%s", tr("In the game:", "في اللعبة:"));
     std::string use = "ui.widget('" + widgetOpen + "', { show: 'fade' });\nui.get('" + n.value("name", "") + "')" + (n.value("type", "") == "button" ? ".on('click', () => { ... });" : ".set({ text: '...' });");
     ImGui::PushTextWrapPos(0); ImGui::TextColored({0.6f, 0.8f, 1, 1}, "%s", use.c_str()); ImGui::PopTextWrapPos();

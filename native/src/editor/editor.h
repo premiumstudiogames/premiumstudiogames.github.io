@@ -129,8 +129,8 @@ public:
   // the director (director_ui.cpp): Sequencer (cinematics), Behavior Tree Editor (AI), State Machine Editor (animation), Data Tables
   bool wQuest = false; std::string questOpen; void drawQuestEditor();
   // the Widget Designer (director_ui.cpp): Widget Blueprints, the game's UI laid out with a live preview
-  bool wWidget = false, widgetRtl = false; int widgetScreen = 0; std::string widgetOpen, widgetKey_; std::vector<int> widgetSel; void drawWidgetDesigner();
-  std::shared_ptr<class Ui> widgetUi_; std::map<std::string, std::vector<int>> widgetWhere_;
+  bool wWidget = false, widgetRtl = false, widgetTry = false; int widgetScreen = 0; std::string widgetOpen, widgetKey_, widgetLastEv_; std::vector<int> widgetSel; void drawWidgetDesigner();
+  std::shared_ptr<class Ui> widgetUi_; std::pair<std::vector<int>, std::vector<int>> widgetMove_; std::map<std::string, std::vector<int>> widgetWhere_;
   bool wDlg = false; std::string dlgOpen, dlgPrevNode; int dlgSel = 0; nlohmann::json dlgPrevVars = nlohmann::json::object(); void drawDialogueEditor();
   bool wSeq = false, wBt = false, wSm = false, wTables = false; std::string seqOpen, btOpen, smOpen, tableOpen, renameBuf_, btNewKey, smSel;
   float seqTime = 0, seqZoom = 80, seqScroll = 0, seqDragFrom = 0; bool seqPlaying = false, seqPreview = true; int seqTrack = -1, seqKey = -1, seqDrag = 0, btSel = 0; size_t seqAppliedKey_ = 0;

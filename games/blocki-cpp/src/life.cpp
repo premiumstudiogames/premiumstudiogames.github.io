@@ -583,6 +583,9 @@ int Life::hitDoor(const glm::dvec3& o, const glm::dvec3& d, double maxD) const {
 bool Life::sensorOn(const Block& b) const {
   const glm::ivec3 k(b.x, b.y, b.z); const int sy = b.sy ? b.sy : b.s;
   if (b.m == 657) { for (auto& [bk, t] : buttons_) if (bk == k && t > 0) return true; return false; }
+  const double now = SDL_GetTicks() / 1000.0;
+  if (b.m == 654) return std::fmod(now, 2.0) < 1.0;   // the timer: a second on, a second off
+  if (b.m == 652) { const unsigned h = (unsigned)(b.x * 73856093u) ^ (unsigned)(b.y * 19349663u) ^ (unsigned)(b.z * 83492791u) ^ (unsigned)(now / 1.5) * 2654435761u; return ((h >> 7) & 1) != 0; }   // the random switch: on or off, again every second and a half
   const double x0 = b.x * C, x1 = (b.x + b.s) * C, z0 = b.z * C, z1 = (b.z + b.s) * C, top = (b.y + sy) * C;
   if (b.m == 658) { auto on = [&](const glm::dvec3& q) { return q.x > x0 - .1 && q.x < x1 + .1 && q.z > z0 - .1 && q.z < z1 + .1 && q.y > top - .35 && q.y < top + .5; };
     if (on(io_.pos)) return true; for (const Mob& m : mobs) if (m.hp > 0 && on(m.p)) return true; return false; }
@@ -595,10 +598,10 @@ bool Life::sensorOn(const Block& b) const {
 void Life::powerTick() {
   struct Node { glm::ivec3 k; int m, s, sy; int par; };
   std::vector<Node> n; const double R = 64;
-  auto isDev = [](int m) { return (m >= 637 && m <= 640) || (m >= 657 && m <= 659) || m == 666 || m == 669 || m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 656 || m == 665 || m == 667 || m == 668 || m == 663 || m == 664; };
+  auto isDev = [](int m) { return (m >= 637 && m <= 640) || (m >= 657 && m <= 659) || m == 652 || m == 654 || m == 666 || m == 669 || m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 656 || m == 665 || m == 667 || m == 668 || m == 663 || m == 664; };
   for (const Chunk* c : W.loaded()) { if (std::fabs((c->x0 + CS / 2) * C - io_.pos.x) > R + CS * C || std::fabs((c->z0 + CS / 2) * C - io_.pos.z) > R + CS * C) continue;
     for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || !isDev(b.m) || b.hid) continue; if (b.m == 656 && std::find(switchesOff.begin(), switchesOff.end(), glm::ivec3(b.x, b.y, b.z)) != switchesOff.end()) continue;
-      if (b.m >= 657 && b.m <= 659 && !sensorOn(b)) continue;   // a push button, a pressure plate or a motion sensor passes power only while it is on
+      if (((b.m >= 657 && b.m <= 659) || b.m == 652 || b.m == 654) && !sensorOn(b)) continue;   // a push button, a pressure plate or a motion sensor passes power only while it is on
       n.push_back({glm::ivec3(b.x, b.y, b.z), b.m, b.s, b.sy ? b.sy : b.s, (int)n.size()}); } }
   std::function<int(int)> find = [&](int i) { while (n[i].par != i) { n[i].par = n[n[i].par].par; i = n[i].par; } return i; };
   auto join = [&](int a, int b) { a = find(a); b = find(b); if (a != b) n[a].par = b; };
@@ -797,8 +800,8 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
       sound("click", nullptr, .8f, 1.3f); powerT_ = 0; return true; }
     if (b0 && b0->m == 656 && h != 635) { const glm::ivec3 k(b0->x, b0->y, b0->z); auto it = std::find(switchesOff.begin(), switchesOff.end(), k);
       if (it == switchesOff.end()) { switchesOff.push_back(k); P.say("المفتاح: مطفي"); } else { switchesOff.erase(it); P.say("المفتاح: شغّال"); } sound("click", nullptr, .8f, .6f); powerT_ = 0; return true; }
-    if (h == 635 && b0) { static const int DEV[] = {636, 637, 638, 639, 640, 657, 658, 659, 666, 669, 641, 642, 643, 644, 706, 656, 665, 667, 668, 663, 664}; bool dev = false; for (int m : DEV) if (b0->m == m) dev = true;
-      if (!dev) { P.say("السلك يوصّل الأجهزة: المولدات، البطارية، المفتاح، الزر، الدواسة، الحساس، الأضواء، الصفارة، المرسل والمستقبل"); return true; }
+    if (h == 635 && b0) { static const int DEV[] = {636, 637, 638, 639, 640, 652, 654, 657, 658, 659, 666, 669, 641, 642, 643, 644, 706, 656, 665, 667, 668, 663, 664}; bool dev = false; for (int m : DEV) if (b0->m == m) dev = true;
+      if (!dev) { P.say("السلك يوصّل الأجهزة: المولدات، البطارية، المفتاح، الزر، الدواسة، الحساس، المؤقت، المفتاح العشوائي، الأضواء، الصفارة، المرسل والمستقبل"); return true; }
       const glm::ivec3 k(b0->x, b0->y, b0->z);
       if (!wirePend_) { wirePend_ = true; wireA_ = k; P.say("الحين اضغط على الجهاز الثاني"); return true; }
       wirePend_ = false; if (k == wireA_) return true; if (glm::length(glm::dvec3(k - wireA_)) * C > 24) { P.say("بعيد: السلك يوصل لين 24 م"); return true; }

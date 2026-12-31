@@ -371,10 +371,13 @@ const ui = {
     const build = (n, parent) => { const p = Object.assign({}, n.props || {}); if (n.name) p.id = pre + n.name; if (parent) p.parent = parent;
       if (!parent && o.parent) p.parent = (o.parent && o.parent.id) || String(o.parent);
       if (!parent && o.show !== undefined) p.visible = false;
-      const u = ui.create(n.type || 'panel', p); if (!root) root = u; for (const k of n.kids || []) build(k, u.id); };
+      const u = ui.create(n.type || 'panel', p); if (!root) root = u; if (n.bind && typeof n.bind === 'object') __n.gp('dir.bind', u.id, JSON.stringify(n.bind));
+      for (const k of n.kids || []) build(k, u.id); };
     if (o.prefix === undefined && W.root.name && ui.get(W.root.name)) ui.get(W.root.name).remove();   // built again: the old one goes
     build(W.root, null); if (o.show !== undefined) root.show(o.show === true ? {} : o.show); return root; },
   widgets() { return JSON.parse(__n.gp('dir.widgets', '', '') || '[]'); },
+  // keeps an element's property equal to the story's values: ui.bind('coinsText', { text: 'Coins: {coins}', visible: 'coins > 0' })
+  bind(id, props) { const k = id && id.id ? id.id : String(id); return __n.gp('dir.bind', k, JSON.stringify(props || {})) === '1'; },
 };
 globalThis.ui = ui;
 // ---- sound: sound.play('sounds/step.ogg', { volume, pitch, position, loop, bus }) → a handle; sounds made by code

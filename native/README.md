@@ -51,6 +51,8 @@ Projects are saved in `Documents\PremiumEngine\Projects` as `.pge.json` files
 - Water Body actors: waves, buoyancy, swimming, the view under water (water.at).
 - Dialogues (lines, choices, conditions, values, events; dialogue.*), quests (objectives from the story's values; quest.*, story.*), localization (i18n.t over string tables),
   Spline actors (roads along them, Follow Spline riders, patrols; spline.*).
+- Widget Designer (Window > Widget Designer, like UMG): Widget Blueprints laid out over a live preview of the game's UI, Try it, drag to rearrange, bindings to the story's values (text: 'Coins: {coins}');
+  ui.widget('WBP_Menu') builds one, its elements keep their names (ui.get, On Widget Clicked); User Interface Blueprint nodes.
 - Editor: move / rotate / scale gizmo with snapping, undo / redo, copy / paste, attach (drag in the Outliner),
   drag and drop from the Content Browser, material editor with preview, code editor with colours and error lines,
   map check, statistics, console commands.

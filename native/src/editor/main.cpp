@@ -135,6 +135,7 @@ int main(int argc, char** argv) {
         if (f == 262) ed.shotFile = dirshot + "/seq-game.bmp";
         if (f == 266) ed.stopPlay();
         if (f == 270) { ed.widgetOpen = ed.newDirectorAsset("widget", "WBP_Menu"); ed.wWidget = true; ed.widgetSel = {2, 0}; }
+        if (f == 276) { ed.widgetMove_ = {{2, 2}, {0}}; ed.widgetTry = true; }   // the Quit button dragged after the title; Try it on
         if (f == 286) ed.shotFile = dirshot + "/widget.bmp";
         if (f == 290) { ed.wWidget = false; ed.play(); }
         if (f == 320 && ed.game) ed.game->evalScript("ui.widget('WBP_Menu', { show: 'fade' }); ui.get('Title').set({ text: 'BUILT IN THE DESIGNER' })");
