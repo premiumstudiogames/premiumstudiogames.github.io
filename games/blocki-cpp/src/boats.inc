@@ -25,14 +25,24 @@ bool Life::boatAssemble(const glm::ivec3& cell) {
   carDims(c); cars.push_back(c); sound("splash", &c.p, 1.f, .7f); stat("boats");
   int hp = 0; for (auto& q : c.parts) hp += engineHp(q.m);
   std::string msg = "صار قارب · " + std::to_string(got.size()) + " قطعة · اضغط على الدفة عشان تسوقه";
-  if (c.jetsDead) msg += " · ركّب «بطارية محرك» عشان يشتغل المحرك النفاث"; else if (!c.jets && (!hp || !c.props)) msg += !hp ? " · ما فيه محرك: بيمشي مع الموج بس" : " · المحرك يحتاج «مروحة قارب» عشان يدفع";
+  if (c.jetsDead) msg += " · ركّب «بطارية محرك» عشان يشتغل المحرك النفاث"; else if (!c.jets && c.bHp <= 0) msg += !hp ? " · ما فيه محرك: بيمشي مع الموج بس" : " · " + boatNeed(c);
   P.say(msg); return true;
+}
+std::string Life::boatNeed(const Car& c) const {
+  if (!c.bEngs) return "القارب يحتاج محرك + جير قارب + مروحة + بطارية";
+  return c.bNoGear ? "ركّب «جير قارب» مع المحرك (مكان القير)" : c.bNoProp ? "ركّب «مروحة قارب» على جير القارب" : c.bNoBat ? "ركّب «بطارية محرك» مع المحرك" : "المروحة لازم تكون تحت الماي";
+}
+std::string Life::boatHello(const Car& c) const {
+  char b[200]; if (c.jetN > 0 && c.bHp <= 0) return "قارب نفاث · W قدام · A و D للدفة · F تنزل";
+  if (c.bHp > 0) { std::snprintf(b, sizeof b, "قارب · %d حصان (%d توصل للمروحة) · W قدام · S ورا · A و D للدفة · F تنزل", (int)std::lround(c.bTot), (int)std::lround(c.bHp)); return b; }
+  return boatNeed(c);
 }
 void Life::boatTick(Car& c, double dt, bool mine) {
   const double fx = -std::sin(c.yaw), fz = -std::cos(c.yaw); c.hurtT = std::max(0.f, c.hurtT - (float)dt); c.bob += dt;
   const bool afloat = W.waterAt((int)std::floor(c.p.x / C), (int)std::floor((WATER - .1) / C), (int)std::floor(c.p.z / C)) && floorBelow(c.p.x, WATER, c.p.z, 6) < WATER - .25;
   const double sg = c.sp > 0 ? 1 : c.sp < 0 ? -1 : 0;
-  if (mine && afloat) { if (drvThrottle > .05f) c.sp += c.A * drvThrottle * dt * (1 - std::max(0.0, c.sp) / c.V * .7); else if (drvThrottle < -.05f) c.sp -= c.A * .6 * -drvThrottle * dt; }
+  if (mine && afloat && std::fabs(drvThrottle) > .05f && c.bHp <= 0 && c.jetN <= 0 && !c.partTold) { c.partTold = true; P.say(boatNeed(c)); }
+  if (mine && afloat && (c.bHp > 0 || c.jetN > 0 || c.bEngs == 0)) { if (drvThrottle > .05f) c.sp += c.A * drvThrottle * dt * (1 - std::max(0.0, c.sp) / c.V * .7); else if (drvThrottle < -.05f) c.sp -= c.A * .6 * -drvThrottle * dt; }
   if (mine && c.jetN > 0 && drvThrottle > .05f) c.sp = std::min((double)c.V, c.sp + drvThrottle * c.jetN / std::max(200.f, c.mass) * dt);
   c.spool += ((mine && drvThrottle > .05f && c.jetN > 0 ? 1.f : 0.f) - c.spool) * (float)std::min(1.0, dt * 2.5);
   c.sp -= sg * std::min(std::fabs(c.sp), (afloat ? .6 + std::fabs(c.sp) * .08 : 8.0) * dt); c.sp = std::clamp(c.sp, -c.V * .4, (double)c.V);
@@ -43,7 +53,9 @@ void Life::boatTick(Car& c, double dt, bool mine) {
     if (floorBelow(px, c.p.y + 1.2, pz, 1.4) > c.p.y + .1) { blocked = true; break; } }
   if (blocked) { if (std::fabs(c.sp) > 3) { sound("bump", &c.p, .7f, .8f); if (std::fabs(c.sp) > 8) { c.hp -= (float)(std::fabs(c.sp) - 8) * 2; c.hurtT = .3f; } } c.sp = -c.sp * .2; } else { c.p.x = nx; c.p.z = nz; }
   // floating: the waterline is where the water it pushes aside weighs as much as it does; a little swell
-  if (afloat) { const double want = WATER - c.draft + std::sin(c.bob * 1.3) * .04; c.p.y += (want - c.p.y) * std::min(1.0, dt * 3); c.vy = 0; c.ground = true; }
+  if (afloat && c.sinks) { c.p.y += ((WATER - c.h - .4) - c.p.y) * std::min(1.0, dt * .35); c.vy = 0; c.ground = true; c.sp *= std::max(0.0, 1 - dt * .8);
+    if (mine && !c.sinkTold) { c.sinkTold = true; P.say("القارب ثقيل على حجمه ويغرق: كبّر البدن أو خفّف الحمل"); } }
+  else if (afloat) { const double want = WATER - c.draft + std::sin(c.bob * 1.3) * .04; c.p.y += (want - c.p.y) * std::min(1.0, dt * 3); c.vy = 0; c.ground = true; }
   else { const double g = floorBelow(c.p.x, c.p.y + .6, c.p.z, 6); if (g > -1e8 && c.p.y <= g + .02) { c.p.y = g; c.vy = 0; } else { c.vy -= 24 * dt; c.p.y += c.vy * dt; } }
   if (afloat && std::fabs(c.sp) > 3 && std::fmod(c.bob, .12) < dt) parts_.push_back({c.p + glm::dvec3(fx * c.hl, .05, fz * c.hl) + glm::dvec3(std::cos(c.yaw) * c.hw * (std::fmod(c.bob, .24) < .12 ? 1 : -1), 0, -std::sin(c.yaw) * c.hw * (std::fmod(c.bob, .24) < .12 ? 1 : -1)), glm::dvec3(0, 1.2, 0) - glm::dvec3(fx, 0, fz) * c.sp * .3, 0, .6f, 0xe8f4ffu, .12f, 1.5f, 1, false, 6});
 }

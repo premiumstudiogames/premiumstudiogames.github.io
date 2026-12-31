@@ -300,6 +300,7 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
   int msy = 5; const int ms = model ? modelSize(m, &msy) : 5; const int s = model ? ms : curSize(); const Block* hb = W.blockAt(a.x, a.y, a.z); Block H = hb ? *hb : Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, 3, 0, 0, false};
   const int n[3] = {a.nx, a.ny, a.nz}, ad[3] = {a.x + a.nx, a.y + a.ny, a.z + a.nz}; int o[3]; placeSpot(a, s, o); (void)H;
   if (o[1] < HC && o[1] + s > HC) o[1] = ad[1] >= HC ? HC : HC - s; if (o[1] < 0 && o[1] + s > 0) o[1] = ad[1] < 0 ? -s : 0;
+  if (o[1] < CY_MIN || o[1] + (model ? msy : s) > CY_MAX) { say("وصلت حد العالم (من −100 إلى +300)"); return false; }
   if (H.k == 1 && n[1] > 0) W.breakAt(a.x, a.y, a.z);   // the grass / flower gives way
   if (model) {   // the crafting table (2 m long) and the big chest (2 m wide) take the next metre too, the way you face (TBL_D)
     static const int TBL_D[4][2] = {{5, 0}, {0, -5}, {-5, 0}, {0, 5}};
@@ -314,13 +315,13 @@ bool Play::place(const Aim& a, const std::function<bool(int, int, int, int)>& bl
       o[0] = std::clamp(nx0, cx0, cx0 + CS - fx); o[2] = std::clamp(nz0, cz0, cz0 + CS - fz); }
     auto freeRect = [&](int x, int y, int z) { for (int yy = y; yy < y + sy; yy++) for (int zz = z; zz < z + fz; zz++) for (int xx = x; xx < x + fx; xx++) { const Block* b = W.blockAt(xx, yy, zz); if ((b && b->k != 1) || W.cGet(xx, yy, zz) > 0) return false; } return true; };
     auto blockedRect = [&](int x, int y, int z) { for (int zz = 0; zz < fz; zz += s) for (int xx = 0; xx < fx; xx += s) if (blocked(x + xx, y, z + zz, s)) return true; return false; };
-    if (!freeRect(o[0], o[1], o[2]) || blockedRect(o[0], o[1], o[2])) { say(m == 47 ? "التعليق يحتاج مكانًا فاضيًا 20 × 60 سم وارتفاعه 60 سم" : m == ids::CHEST || m == ids::CHESTB ? "الصندوق يحتاج مكانًا بحجم متر" : "يحتاج مكانًا بحجم متر"); return false; }
-    if (two && (!freeAt(ex, o[1], ez) || blocked(ex, o[1], ez, 5))) { say(m == ids::CRAFT ? "طاولة الصناعة طولها مترين، ما فيه مكان كافٍ جنبها" : "الصندوق الكبير عرضه مترين، ما فيه مكان كافٍ جنبه"); return false; }
+    if (!freeRect(o[0], o[1], o[2]) || blockedRect(o[0], o[1], o[2])) { say(m == 47 ? "التعليق يحتاج مكانًا فاضيًا 20 × 60 سم وارتفاعه 60 سم" : m == ids::BED ? "السرير يحتاج مكانًا بعرض متر" : m == ids::CHEST || m == ids::CHESTB ? "الصندوق يحتاج مكانًا بحجم متر" : "يحتاج مكانًا بحجم متر"); return false; }
+    if (two && (!freeAt(ex, o[1], ez) || blocked(ex, o[1], ez, 5))) { say(m == ids::CRAFT ? "طاولة الصناعة طولها مترين، ما فيه مكان كافٍ جنبها" : m == ids::BED ? "السرير طوله مترين، ما فيه مكان كافٍ قدامه" : "الصندوق الكبير عرضه مترين، ما فيه مكان كافٍ جنبه"); return false; }
     if (!W.place(o[0], o[1], o[2], s, m, sy, r)) return false;
     if (two) W.place(ex, o[1], ez, 5, m == ids::CRAFT ? ids::EXTB : m == ids::BED ? 712 : ids::CHESTBX, sy, r);
     inv.takeHand(mode); return true; }
-  if (blocked(o[0], o[1], o[2], s)) return false;
-  if (!W.place(o[0], o[1], o[2], s, m)) return false;
+  if (blocked(o[0], o[1], o[2], s)) { say("ابتعد قليلًا، البلوكة ستكون فوقك"); return false; }
+  if (!W.place(o[0], o[1], o[2], s, m)) { say("ما فيه مكان هنا"); return false; }
   inv.takeHand(mode); return true;
 }
 
