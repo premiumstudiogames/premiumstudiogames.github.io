@@ -129,6 +129,7 @@ class Play {
   std::mt19937 rng_{1234567};
   std::vector<Drop> drops_; std::vector<Debris> debris_; std::vector<Damage> dmg_;
   long long mineKey_ = -1; double mineT_ = 0, mineNeed_ = 1, mineTap_ = 0;
+  std::vector<Block> spinners_; GpuPart spinGpu_;   // model blocks with a turning part
   GpuPart dropGpu_, debrisGpu_, modelsGpu_; int modelsV_ = -1; float lidA_ = 0; std::string lidKey_; double dtLast_ = 0;
   const Block* mainOf(const Block* b) const;
   Damage* dmgFor(const Block& b);
