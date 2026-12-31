@@ -338,7 +338,10 @@ void Play::draw(pge::Frame& f) {
     if (W.modelsVersion() != modelsV_ || lidMoving || lidKey_ != chestOpen || modelsGpu_.at != g_anchor) { modelsV_ = W.modelsVersion(); if (!chestOpen.empty()) lidKey_ = chestOpen; else if (!lidMoving) lidKey_.clear();
       spinners_.clear(); CpuPart cp; for (const Chunk* c : W.loaded()) for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (!b.m || !hasModel(b.m)) continue; if (b.x < c->x0 || b.x >= c->x0 + CS || b.z < c->z0 || b.z >= c->z0 + CS) continue;
           const std::string key = std::to_string(b.x) + "," + std::to_string(b.y) + "," + std::to_string(b.z);
-          if (hasRotor(b.m)) { buildModelPart(cp, b, 1, 0); spinners_.push_back(b); } else buildModel(cp, b, key == lidKey_ ? lidA_ : 0.f); }
+          bool turns = hasRotor(b.m);
+          if (turns && b.m == 640) { turns = false; const int sy = b.sy ? b.sy : b.s;   /* a water wheel turns only in water */
+            for (int x = b.x - 1; x <= b.x + b.s && !turns; x++) for (int z = b.z - 1; z <= b.z + b.s && !turns; z++) for (int y = b.y - 1; y <= b.y + sy / 2 && !turns; y++) turns = W.waterAt(x, y, z); }
+          if (turns) { buildModelPart(cp, b, 1, 0); spinners_.push_back(b); } else buildModel(cp, b, key == lidKey_ ? lidA_ : 0.f); }
       modelsGpu_.free(); if (!cp.v.empty()) uploadPart(modelsGpu_, cp, false, g_anchor); else modelsGpu_.at = g_anchor; }
     drawPart(f, modelsGpu_, true);
     // the parts that turn: wind turbines and water wheels slowly, propellers fast (near ones, each frame)

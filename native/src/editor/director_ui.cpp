@@ -40,6 +40,15 @@ std::string Editor::newDirectorAsset(const std::string& kind, const std::string&
       {"id":"n1","speaker":"Guard","text":"Stop! Nobody goes past this gate.","choices":[{"text":"I have a pass.","next":"n2","if":"pass"},{"text":"Here, take 10 gold.","next":"n3","if":"gold >= 10","set":{"gold":"gold - 10"}},{"text":"Fine, I'll go.","next":""}]},
       {"id":"n2","speaker":"Guard","text":"Alright, go on.","event":"OpenGate"},
       {"id":"n3","speaker":"Guard","text":"I didn't see anything...","event":"OpenGate","set":{"bribed":1}}]})"); touch(); logMsg("Dialogue " + id); return id; }
+  if (kind == "widget") { std::string id = uniqueIn(P.widgets, base.empty() ? "WBP_Menu" : base);
+    P.widgets[id] = json::parse(R"({"root":{"type":"panel","name":"Menu","props":{"w":"fill","h":"fill","bg":"#0b0e14d0","layout":"column","align":"center","justify":"center","gap":18,"modal":true},"kids":[
+      {"type":"text","name":"Title","props":{"text":"MY GAME","size":72,"bold":true,"color":"#ffcc66ff"},"kids":[]},
+      {"type":"text","name":"Subtitle","props":{"text":"A game made with Premium Engine","size":26,"color":"#ffffffa0"},"kids":[]},
+      {"type":"panel","name":"Buttons","props":{"layout":"column","gap":12,"pad":10},"kids":[
+        {"type":"button","name":"playButton","props":{"text":"Play","w":360,"h":66,"size":28},"kids":[]},
+        {"type":"button","name":"settingsButton","props":{"text":"Settings","w":360,"h":66,"size":28},"kids":[]},
+        {"type":"button","name":"quitButton","props":{"text":"Quit","w":360,"h":66,"size":28},"kids":[]}]}]}})");
+    touch(); logMsg("Widget Blueprint " + id); return id; }
   if (kind == "quest") { std::string id = uniqueIn(P.quests, base.empty() ? "Q_Main" : base);
     P.quests[id] = json::parse(R"({"title":"Through the gate","description":"The guard won't let anyone pass.","autoStart":false,"ordered":true,"objectives":[
       {"id":"talk","text":"Talk to the guard","done":"talked_guard"},{"id":"coins","text":"Collect coins","count":5,"countOf":"coins"},{"id":"gate","text":"Go through the gate","done":"gate_open"}]})");
@@ -585,5 +594,182 @@ bool Editor::directorDetails(Actor& a) {
   ImGui::TextUnformatted(tr("Behavior Tree", "شجرة السلوك")); pick("##bt", a.behavior, P.behaviors, "behavior", "BT_", wBt, btOpen);
   if (a.type == "StaticMesh") { ImGui::TextUnformatted(tr("Animation State Machine", "آلة حالات الحركة")); pick("##sm", a.animGraph, P.animGraphs, "animGraph", "SM_", wSm, smOpen); }
   return ch;
+}
+}
+
+// ================================================================= Widget Designer (like Unreal's UMG)
+// A Widget Blueprint is a tree of the game's UI elements: {root: {type, name, props, kids}}. The preview is the game's own UI
+// drawn into the window (the same code as in the game), so what is seen here is what the player sees; ui.widget(name) builds it.
+#include "../ui.h"
+namespace pge {
+static const char* WG_TYPES[] = {"panel", "text", "button", "image", "input", "slider", "list", "grid", "tabs", "window"};
+static bool wgContainer(const std::string& t) { return t == "panel" || t == "list" || t == "grid" || t == "window" || t == "tabs"; }
+struct WgProp { const char* key; char kind; const char* opts; const char* en; const char* ar; };   // kind: c colour, n number, s text, b on/off, e one of opts, l length
+static const WgProp WG_PROPS[] = {
+  {"x", 'l', nullptr, "Left (px or %)", "يسار (بكسل أو %)"}, {"y", 'l', nullptr, "Top (px or %)", "أعلى (بكسل أو %)"},
+  {"w", 'l', nullptr, "Width (px, %, fill)", "العرض (بكسل، %، fill)"}, {"h", 'l', nullptr, "Height (px, %, fill)", "الارتفاع (بكسل، %، fill)"},
+  {"anchor", 'e', "top-left|top|top-right|left|center|right|bottom-left|bottom|bottom-right", "Anchor", "الإرساء"},
+  {"layout", 'e', "free|row|column|grid", "Layout of the children", "ترتيب العناصر بداخله"}, {"gap", 'n', nullptr, "Gap", "المسافة بينها"},
+  {"pad", 'n', nullptr, "Padding", "الحشوة"}, {"align", 'e', "start|center|end|stretch", "Align", "المحاذاة"}, {"justify", 'e', "start|center|end|between", "Justify", "التوزيع"},
+  {"valign", 'e', "top|center|bottom", "Vertical align", "المحاذاة العمودية"}, {"cols", 'n', nullptr, "Columns (grid)", "الأعمدة (شبكة)"},
+  {"dir", 'e', "auto|ltr|rtl", "Direction", "الاتجاه"},
+  {"bg", 'c', nullptr, "Background", "الخلفية"}, {"color", 'c', nullptr, "Colour", "اللون"}, {"borderColor", 'c', nullptr, "Border colour", "لون الإطار"},
+  {"radius", 'n', nullptr, "Corner radius", "تدوير الزوايا"}, {"opacity", 'n', nullptr, "Opacity (0-1)", "الشفافية (0-1)"}, {"shadow", 'n', nullptr, "Shadow", "الظل"},
+  {"text", 's', nullptr, "Text", "النص"}, {"size", 'n', nullptr, "Text size", "حجم النص"}, {"bold", 'b', nullptr, "Bold", "عريض"}, {"wrap", 'b', nullptr, "Wrap lines", "التفاف الأسطر"},
+  {"font", 's', nullptr, "Font (ui.loadFont)", "الخط (ui.loadFont)"}, {"image", 's', nullptr, "Image (a texture)", "الصورة (تكستشر)"},
+  {"title", 's', nullptr, "Title (window)", "العنوان (نافذة)"}, {"placeholder", 's', nullptr, "Placeholder (input)", "النص الباهت (حقل)"},
+  {"min", 'n', nullptr, "Min (slider)", "أقل قيمة (شريط)"}, {"max", 'n', nullptr, "Max (slider)", "أعلى قيمة (شريط)"}, {"step", 'n', nullptr, "Step (slider)", "الخطوة (شريط)"},
+  {"value", 's', nullptr, "Value", "القيمة"}, {"visible", 'b', nullptr, "Visible", "ظاهر"}, {"disabled", 'b', nullptr, "Disabled", "معطّل"},
+  {"modal", 'b', nullptr, "Frees the mouse (menu)", "يحرر الماوس (قائمة)"}, {"pause", 'b', nullptr, "Pauses the game", "يوقف اللعبة"},
+  {"scroll", 'b', nullptr, "Scrolls", "يتمرر"}, {"clip", 'b', nullptr, "Clips its children", "يقص ما بداخله"},
+  {"closable", 'b', nullptr, "Closable (window)", "يتقفل (نافذة)"}, {"movable", 'b', nullptr, "Movable (window)", "يتحرك (نافذة)"}, {"z", 'n', nullptr, "Draw order", "ترتيب الرسم"},
+};
+static json* wgAt(json& root, const std::vector<int>& path) { json* n = &root; for (int i : path) { if (!n->contains("kids") || i < 0 || i >= (int)(*n)["kids"].size()) return nullptr; n = &(*n)["kids"][i]; } return n; }
+static std::string wgUnique(const json& root, const std::string& base) {
+  std::set<std::string> used; std::function<void(const json&)> walk = [&](const json& n) { used.insert(n.value("name", "")); if (n.contains("kids")) for (auto& k : n["kids"]) walk(k); }; walk(root);
+  std::string id = base; for (int k = 2; used.count(id); k++) id = base + std::to_string(k); return id; }
+static json wgNew(const std::string& type, const json& root) {
+  static const std::map<std::string, std::string> base = {{"panel", "Panel"}, {"text", "Text"}, {"button", "Button"}, {"image", "Image"}, {"input", "TextField"}, {"slider", "Slider"}, {"list", "List"}, {"grid", "Grid"}, {"tabs", "Tabs"}, {"window", "Window"}};
+  json n = {{"type", type}, {"name", wgUnique(root, base.at(type))}, {"props", json::object()}, {"kids", json::array()}};
+  json& p = n["props"];
+  if (type == "text") { p["text"] = "Text"; p["size"] = 28; }
+  else if (type == "button") { p["text"] = "Button"; p["w"] = 320; p["h"] = 64; p["size"] = 26; }
+  else if (type == "panel") { p["layout"] = "column"; p["gap"] = 12; p["pad"] = 16; p["bg"] = "#00000080"; p["radius"] = 10; }
+  else if (type == "list") { p["h"] = 300; p["w"] = 400; }
+  else if (type == "grid") { p["cols"] = 4; }
+  else if (type == "image") { p["w"] = 128; p["h"] = 128; p["bg"] = "#ffffff30"; }
+  else if (type == "input") { p["placeholder"] = "Type here"; p["w"] = 360; }
+  else if (type == "slider") { p["min"] = 0; p["max"] = 100; p["value"] = 50; }
+  else if (type == "tabs") { p["labels"] = json::array({"One", "Two"}); p["w"] = 500; p["h"] = 300; }
+  else if (type == "window") { p["title"] = "Window"; p["w"] = 520; p["h"] = 360; p["closable"] = true; p["movable"] = true; p["layout"] = "column"; p["gap"] = 10; p["pad"] = 16; }
+  return n; }
+// the value typed in a field: a number, true / false, a list or object in JSON, else the text as it is
+static json wgParse(const std::string& s) {
+  if (s.empty()) return s; if (s == "true") return true; if (s == "false") return false;
+  char* e = nullptr; double d = std::strtod(s.c_str(), &e); if (e && *e == 0 && e != s.c_str()) return d;
+  if (s[0] == '[' || s[0] == '{') { try { return json::parse(s); } catch (...) {} } return s; }
+static std::string wgShow(const json& v) { return v.is_string() ? v.get<std::string>() : v.dump(); }
+static bool wgColor(const json& v, float c[4]) {
+  c[0] = c[1] = c[2] = 1; c[3] = 1; if (!v.is_string()) return false; std::string s = v; if (s.empty() || s[0] != '#') return false; s = s.substr(1);
+  if (s.size() == 3 || s.size() == 4) { std::string t; for (char ch : s) { t += ch; t += ch; } s = t; }
+  if (s.size() != 6 && s.size() != 8) return false; for (int i = 0; i < (int)s.size() / 2; i++) c[i] = std::strtol(s.substr(i * 2, 2).c_str(), nullptr, 16) / 255.f; return true; }
+static std::string wgHex(const float c[4]) { char b[16]; std::snprintf(b, sizeof b, "#%02x%02x%02x%02x", (int)std::lround(c[0] * 255), (int)std::lround(c[1] * 255), (int)std::lround(c[2] * 255), (int)std::lround(c[3] * 255)); return b; }
+// builds the tree in a UI of its own (the preview); the names are the ids, as ui.widget gives them
+static void wgBuild(Ui& U, const json& n, const std::string& parent, std::map<std::string, std::vector<int>>& where, std::vector<int> path) {
+  json p = n.value("props", json::object()); if (!p.is_object()) p = json::object(); p.erase("visible"); p.erase("pause"); p.erase("modal");
+  if (!parent.empty()) p["parent"] = parent; std::string id = n.value("name", ""); if (id.empty() || U.exists(id)) id = "";
+  if (!U.create(n.value("type", "panel"), id, p).empty()) return; id = U.lastId(); where[id] = path;
+  if (n.contains("kids")) for (size_t i = 0; i < n["kids"].size(); i++) { auto q = path; q.push_back((int)i); wgBuild(U, n["kids"][i], id, where, q); }
+}
+void Editor::drawWidgetDesigner() {
+  ImGui::SetNextWindowSize({1180, 640}, ImGuiCond_FirstUseEver);
+  if (!ImGui::Begin("Widget Designer", &wWidget)) { ImGui::End(); return; }
+  std::string was = widgetOpen; assetBar(*this, P.widgets, widgetOpen, "widget", "WBP_Menu", renameBuf_); if (was != widgetOpen) widgetSel.clear();
+  auto it = P.widgets.find(widgetOpen);
+  if (it == P.widgets.end()) { ImGui::TextDisabled("%s", tr("A Widget Blueprint is a screen of the game's UI (a menu, the HUD, a shop) laid out here and built in the game with ui.widget('WBP_Menu') or the Create Widget node.", "الواجهة (Widget Blueprint) شاشة من واجهات اللعبة (قائمة، شاشة اللعب، متجر) تصممها هنا وتنبني باللعبة بـ ui.widget('WBP_Menu') أو عقدة «أنشئ واجهة»."));
+    ImGui::End(); return; }
+  json& W = it->second; if (!W.contains("root") || !W["root"].is_object()) W["root"] = wgNew("panel", json::object());
+  json& root = W["root"]; bool ch = false, commit = false;
+  if (!wgAt(root, widgetSel)) widgetSel.clear();
+  const float side = 250, props = 330, H = ImGui::GetContentRegionAvail().y;
+  // ---- the palette and the tree
+  ImGui::BeginChild("wgl", {side, H}, ImGuiChildFlags_Borders);
+  ImGui::TextDisabled("%s", tr("PALETTE  (adds inside the selected)", "العناصر  (تنضاف داخل المحدد)"));
+  for (int i = 0; i < 10; i++) { if (i % 2) ImGui::SameLine(side * 0.5f);
+    if (ImGui::Button(WG_TYPES[i], {side * 0.5f - 14, 0})) { json* s = wgAt(root, widgetSel); std::vector<int> par = widgetSel;
+      if (s && !wgContainer(s->value("type", "")) && !par.empty()) { par.pop_back(); s = wgAt(root, par); }
+      if (s) { if (!s->contains("kids")) (*s)["kids"] = json::array(); (*s)["kids"].push_back(wgNew(WG_TYPES[i], root)); par.push_back((int)(*s)["kids"].size() - 1); widgetSel = par; commit = true; } } }
+  ImGui::Separator(); ImGui::TextDisabled("%s", tr("HIERARCHY", "الشجرة"));
+  std::function<void(json&, std::vector<int>)> tree = [&](json& n, std::vector<int> path) {
+    const bool kids = n.contains("kids") && !n["kids"].empty();
+    ImGuiTreeNodeFlags f = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | (kids ? 0 : ImGuiTreeNodeFlags_Leaf) | (path == widgetSel ? ImGuiTreeNodeFlags_Selected : 0);
+    std::string label = n.value("name", "?") + "  [" + n.value("type", "") + "]##" + std::to_string(path.size()) + "_" + (path.empty() ? std::string("r") : std::to_string(path.back()));
+    for (int q : path) label += "." + std::to_string(q);
+    bool open = ImGui::TreeNodeEx(label.c_str(), f); if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) widgetSel = path;
+    if (open) { if (n.contains("kids")) for (size_t i = 0; i < n["kids"].size(); i++) { auto q = path; q.push_back((int)i); tree(n["kids"][i], q); } ImGui::TreePop(); } };
+  tree(root, {});
+  ImGui::Separator();
+  { const bool canMove = !widgetSel.empty(); ImGui::BeginDisabled(!canMove);
+    std::vector<int> par = widgetSel; int idx = canMove ? par.back() : 0; if (canMove) par.pop_back(); json* pn = canMove ? wgAt(root, par) : nullptr;
+    const int cnt = pn ? (int)(*pn)["kids"].size() : 0;
+    if (ImGui::Button(tr("Up", "فوق")) && pn && idx > 0) { std::swap((*pn)["kids"][idx], (*pn)["kids"][idx - 1]); widgetSel.back()--; commit = true; } ImGui::SameLine();
+    if (ImGui::Button(tr("Down", "تحت")) && pn && idx + 1 < cnt) { std::swap((*pn)["kids"][idx], (*pn)["kids"][idx + 1]); widgetSel.back()++; commit = true; } ImGui::SameLine();
+    if (ImGui::Button(tr("Duplicate", "نسخ")) && pn) { json c = (*pn)["kids"][idx]; std::function<void(json&)> rn = [&](json& k) { k["name"] = wgUnique(root, k.value("name", "Copy")); if (k.contains("kids")) for (auto& q : k["kids"]) rn(q); }; rn(c);
+      (*pn)["kids"].insert((*pn)["kids"].begin() + idx + 1, c); widgetSel.back()++; commit = true; } ImGui::SameLine();
+    if (ImGui::Button(tr("Delete", "حذف")) && pn) { (*pn)["kids"].erase((*pn)["kids"].begin() + idx); widgetSel = par; commit = true; }
+    if (ImGui::Button(tr("Out of its parent", "اطلع من أبوه")) && pn && par.size() >= 1) { std::vector<int> gp = par; int pi = gp.back(); gp.pop_back(); json* g = wgAt(root, gp);
+      if (g) { json c = (*pn)["kids"][idx]; (*pn)["kids"].erase((*pn)["kids"].begin() + idx); (*g)["kids"].insert((*g)["kids"].begin() + pi + 1, c); gp.push_back(pi + 1); widgetSel = gp; commit = true; } }
+    ImGui::EndDisabled(); }
+  ImGui::EndChild(); ImGui::SameLine();
+  // ---- the preview: the game's UI, drawn at the game's 16:9
+  const float pw = std::max(200.f, ImGui::GetContentRegionAvail().x - props - 8);
+  ImGui::BeginChild("wgc", {pw, H}, ImGuiChildFlags_Borders);
+  static const char* SCR[] = {"1920 x 1080", "1280 x 720", "2560 x 1080", "1080 x 1920"}; static const float SR[] = {16 / 9.f, 16 / 9.f, 21 / 9.f, 9 / 16.f};
+  ImGui::SetNextItemWidth(140); ImGui::Combo("##scr", &widgetScreen, SCR, 4); ImGui::SameLine(); ImGui::Checkbox(tr("Arabic (right to left)", "عربي (من اليمين)"), &widgetRtl);
+  ImGui::SameLine(); ImGui::TextDisabled("%s", tr("click an element to select it", "اضغط عنصر عشان تحدده"));
+  ImVec2 av = ImGui::GetContentRegionAvail(); float r = SR[std::clamp(widgetScreen, 0, 3)], vw = av.x, vh = vw / r; if (vh > av.y) { vh = av.y; vw = vh * r; }
+  ImVec2 o = ImGui::GetCursorScreenPos(); o.x += (av.x - vw) * 0.5f; ImDrawList* dl = ImGui::GetWindowDrawList();
+  dl->AddRectFilled(o, {o.x + vw, o.y + vh}, IM_COL32(34, 40, 52, 255));
+  for (float gx = 0; gx < vw; gx += vw / 16) dl->AddLine({o.x + gx, o.y}, {o.x + gx, o.y + vh}, IM_COL32(255, 255, 255, 10));
+  for (float gy = 0; gy < vh; gy += vh / 9) dl->AddLine({o.x, o.y + gy}, {o.x + vw, o.y + gy}, IM_COL32(255, 255, 255, 10));
+  const std::string key = root.dump() + (widgetRtl ? "r" : "l");
+  if (!widgetUi_ || key != widgetKey_) { if (!widgetUi_) widgetUi_ = std::make_shared<Ui>(); widgetUi_->reset(); widgetUi_->setDir(widgetRtl); widgetWhere_.clear(); wgBuild(*widgetUi_, root, "", widgetWhere_, {}); widgetKey_ = key; }
+  widgetUi_->update(ImGui::GetIO().DeltaTime);
+  dl->PushClipRect(o, {o.x + vw, o.y + vh}, true); widgetUi_->draw(dl, o.x, o.y, vw, vh);
+  // the selected element: a frame round it
+  std::string selId; for (auto& [id, pth] : widgetWhere_) if (pth == widgetSel) selId = id;
+  const float sc = vh / 1080.f;
+  auto rectOf = [&](const std::string& id, ImVec2& a, ImVec2& b) { json g = widgetUi_->get(id); if (!g.is_object() || !g.contains("rect")) return false; auto& R = g["rect"];
+    a = {o.x + R["x"].get<float>() * sc, o.y + R["y"].get<float>() * sc}; b = {a.x + R["w"].get<float>() * sc, a.y + R["h"].get<float>() * sc}; return true; };
+  ImGui::InvisibleButton("##wgp", {vw, vh}); const bool hov = ImGui::IsItemHovered();
+  if (hov) { ImVec2 m = ImGui::GetMousePos(); std::string best; size_t depth = 0; bool any = false;
+    for (auto& [id, pth] : widgetWhere_) { ImVec2 a, b; if (rectOf(id, a, b) && m.x >= a.x && m.x <= b.x && m.y >= a.y && m.y <= b.y && (!any || pth.size() >= depth)) { best = id; depth = pth.size(); any = true; } }
+    ImVec2 a, b; if (any && rectOf(best, a, b)) dl->AddRect(a, b, IM_COL32(255, 255, 255, 90), 0, 0, 1);
+    if (any && ImGui::IsItemClicked()) widgetSel = widgetWhere_[best]; }
+  { ImVec2 a, b; if (!selId.empty() && rectOf(selId, a, b)) { dl->AddRect(a, b, IM_COL32(255, 170, 40, 255), 0, 0, 2);
+      const ImVec2 ts = ImGui::CalcTextSize(selId.c_str()); ImVec2 lp(a.x, a.y - ts.y - 4 < o.y ? b.y + 2 : a.y - ts.y - 4);   /* the name in a tag above it (below at the top edge) */
+      dl->AddRectFilled({lp.x, lp.y}, {lp.x + ts.x + 8, lp.y + ts.y + 2}, IM_COL32(255, 170, 40, 255), 3); dl->AddText({lp.x + 4, lp.y + 1}, IM_COL32(20, 20, 20, 255), selId.c_str()); } }
+  dl->PopClipRect();
+  ImGui::EndChild(); ImGui::SameLine();
+  // ---- the selected element's properties
+  ImGui::BeginChild("wgr", {props, H}, ImGuiChildFlags_Borders);
+  json* s = wgAt(root, widgetSel);
+  if (s) { json& n = *s; if (!n.contains("props") || !n["props"].is_object()) n["props"] = json::object(); json& p = n["props"];
+    ImGui::TextDisabled("%s", n.value("type", "").c_str());
+    std::string nm = n.value("name", ""); ImGui::SetNextItemWidth(-1);
+    if (ImGui::InputText("##wgname", &nm, ImGuiInputTextFlags_EnterReturnsTrue) && !nm.empty() && nm != n.value("name", "")) { n["name"] = wgUnique(root, nm); commit = true; }
+    tip("The element's name: its id in the game (ui.get(name), On Widget Clicked).", "اسم العنصر: معرّفه في اللعبة (ui.get والضغط على العنصر).");
+    ImGui::Separator(); std::string del;
+    if (ImGui::BeginTable("wgp", 3, ImGuiTableFlags_SizingStretchProp)) {
+      ImGui::TableSetupColumn("k", ImGuiTableColumnFlags_WidthFixed, 118); ImGui::TableSetupColumn("v"); ImGui::TableSetupColumn("x", ImGuiTableColumnFlags_WidthFixed, 22);
+      for (auto& [k, v] : p.items()) { ImGui::PushID(k.c_str()); ImGui::TableNextRow(); ImGui::TableNextColumn();
+        const WgProp* d = nullptr; for (auto& q : WG_PROPS) if (k == q.key) d = &q;
+        ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(k.c_str()); if (d) tip(d->en, d->ar);
+        ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1);
+        float c[4];
+        if (d && d->kind == 'c') { wgColor(v, c); if (ImGui::ColorEdit4("##c", c, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf)) { v = wgHex(c); ch = true; } if (ImGui::IsItemDeactivatedAfterEdit()) commit = true; }
+        else if (d && d->kind == 'b') { bool b = v.is_boolean() ? v.get<bool>() : false; if (ImGui::Checkbox("##b", &b)) { v = b; commit = true; } }
+        else if (d && d->kind == 'n' && v.is_number()) { float f = v.get<float>(); if (ImGui::DragFloat("##n", &f, k == "opacity" ? 0.01f : 1.f, 0, 0, "%g")) { v = f; ch = true; } if (ImGui::IsItemDeactivatedAfterEdit()) commit = true; }
+        else if (d && d->kind == 'e') { std::string cur = wgShow(v); if (ImGui::BeginCombo("##e", cur.c_str())) { std::string all = d->opts; size_t a = 0;
+            while (a <= all.size()) { size_t b = all.find('|', a); if (b == std::string::npos) b = all.size(); std::string o1 = all.substr(a, b - a); if (ImGui::Selectable(o1.c_str(), o1 == cur)) { v = o1; commit = true; } a = b + 1; }
+            ImGui::EndCombo(); } }
+        else { std::string t = wgShow(v); if (ImGui::InputText("##s", &t)) { v = (d && d->kind == 's' && k != "value") ? json(t) : wgParse(t); ch = true; } if (ImGui::IsItemDeactivatedAfterEdit()) commit = true; }
+        ImGui::TableNextColumn(); if (ImGui::SmallButton("x")) del = k; tip("Remove (the default comes back)", "احذف (يرجع الافتراضي)");
+        ImGui::PopID(); }
+      ImGui::EndTable(); }
+    if (!del.empty()) { p.erase(del); commit = true; }
+    ImGui::Spacing(); ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##add", tr("+ Add a property", "+ أضف خاصية"))) {
+      for (auto& q : WG_PROPS) if (!p.contains(q.key)) { std::string l = std::string(q.key) + "  -  " + tr(q.en, q.ar); if (ImGui::Selectable(l.c_str())) {
+        p[q.key] = q.kind == 'c' ? json("#ffffffff") : q.kind == 'b' ? json(true) : q.kind == 'n' ? json(q.key == std::string("opacity") ? 1 : 10) : q.kind == 'e' ? json(std::string(q.opts).substr(0, std::string(q.opts).find('|'))) : q.kind == 'l' ? json(100) : json("");
+        commit = true; } }
+      ImGui::EndCombo(); }
+    ImGui::Spacing(); ImGui::TextDisabled("%s", tr("In the game:", "في اللعبة:"));
+    std::string use = "ui.widget('" + widgetOpen + "', { show: 'fade' });\nui.get('" + n.value("name", "") + "')" + (n.value("type", "") == "button" ? ".on('click', () => { ... });" : ".set({ text: '...' });");
+    ImGui::PushTextWrapPos(0); ImGui::TextColored({0.6f, 0.8f, 1, 1}, "%s", use.c_str()); ImGui::PopTextWrapPos();
+    if (ImGui::SmallButton(tr("Copy", "انسخ"))) ImGui::SetClipboardText(use.c_str()); }
+  ImGui::EndChild();
+  if (commit) touch(); else if (ch) dirty = true;
+  ImGui::End();
 }
 }

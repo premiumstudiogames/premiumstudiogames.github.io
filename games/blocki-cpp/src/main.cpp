@@ -817,6 +817,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }
         if (!std::strcmp(op, "life") && g_life && play) {   // tests: life tod T | life wx N | life spawn KIND [dist] | life hold M | life fire | life hp N
           char w2[16] = {0}; double v = 0, v2 = 6; std::sscanf(arg.c_str(), "%15s %lf %lf", w2, &v, &v2);
+          if (!std::strcmp(w2, "lamps")) { logf("lamps lit %d", (int)g_life->litCount()); continue; }
           if (!std::strcmp(w2, "tod")) g_life->tod = v; else if (!std::strcmp(w2, "wx")) { g_life->wx = (int)v; g_life->wxT = 1e9; g_life->mixRain = (int)v == 2 ? 1.f : (int)v == 3 ? 1.8f : 0.f; g_life->mixCl = (int)v >= 1 ? 1.f : .25f; g_life->mixDark = (int)v == 3 ? .62f : (int)v == 2 ? .45f : 0.f; }
           else if (!std::strcmp(w2, "spawn")) { const double cp = std::cos(P.pitch); const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; (void)cp; g_life->spawn((int)v, glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z)); }
           else if (!std::strcmp(w2, "hold")) { play->inv.hot[play->inv.sel] = (int)v; play->inv.hn[play->inv.sel] = 1; }
@@ -926,8 +927,8 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "book")) { play->bookOpen = arg != "off"; continue; }   // tests: the recipe book
         if (!std::strcmp(op, "led")) { int md = 0, c = set.ledC; std::sscanf(arg.c_str(), "%d %x", &md, &c); set.ledMode = md; set.ledC = c; set.ledOn = md >= 0; continue; }   // tests: the bag's LED
         if (!std::strcmp(op, "modelrow")) {   // tests: the model blocks in a row 5 m ahead (each a metre, 1.4 m apart)
-          const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw), rx = std::cos(P.yaw), rz = -std::sin(P.yaw); std::vector<int> ms; { std::istringstream is(arg); int m; while (is >> m) ms.push_back(m); }
-          for (size_t i = 0; i < ms.size(); i++) { const double off = (i - (ms.size() - 1) / 2.0) * 1.6; const int bx = (int)std::floor((P.x + fx * 5 + rx * off) / C / 5) * 5, bz = (int)std::floor((P.z + fz * 5 + rz * off) / C / 5) * 5;
+          const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw), rx = std::cos(P.yaw), rz = -std::sin(P.yaw); std::vector<int> ms; double gapM = 1.6; { std::string a2 = arg; if (a2.rfind("touch ", 0) == 0) { gapM = 1.0; a2 = a2.substr(6); } std::istringstream is(a2); int m; while (is >> m) ms.push_back(m); }
+          for (size_t i = 0; i < ms.size(); i++) { const double off = (i - (ms.size() - 1) / 2.0) * gapM; const int bx = (int)std::floor((P.x + fx * 5 + rx * off) / C / 5) * 5, bz = (int)std::floor((P.z + fz * 5 + rz * off) / C / 5) * 5;
             const int by = gameW->topSolid(bx + 2, bz + 2); int sy = 5; const int sz = blocki::modelSize(ms[i], &sy); if (ms[i] >= 51 && ms[i] <= 54) sy = 10; const bool ok = gameW->place(bx, by, bz, sz, ms[i], sy, 2); logf("modelrow %d at %d %d %d: %d", ms[i], bx, by, bz, ok); }
           continue; }
         if (!std::strcmp(op, "close")) { play->closeStation(); continue; }

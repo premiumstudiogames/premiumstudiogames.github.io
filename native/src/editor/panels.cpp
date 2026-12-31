@@ -75,7 +75,7 @@ void Editor::drawMenuBar() {
   if (ImGui::BeginMenu(edTr("Window"))) {
     section("LEVEL EDITOR"); ImGui::MenuItem(edTr("Place Actors"), nullptr, &wPlaceActors); ImGui::MenuItem(edTr("Outliner"), nullptr, &wOutliner); ImGui::MenuItem(edTr("Details"), nullptr, &wDetails); ImGui::MenuItem(edTr("World Settings"), nullptr, &wWorld);
     section("GENERAL"); ImGui::MenuItem(edTr("Content Browser"), "Ctrl+Space", &wContent); ImGui::MenuItem(edTr("Output Log"), nullptr, &wLog); ImGui::MenuItem(edTr("Script Editor"), nullptr, &wScripts); ImGui::MenuItem(edTr("Blueprint Editor"), nullptr, &wBlueprints); ImGui::MenuItem("VFX Editor (Particles)", nullptr, &wVfx);
-    section("CINEMATICS & AI"); ImGui::MenuItem(edTr("Sequencer"), nullptr, &wSeq); ImGui::MenuItem(edTr("Behavior Tree Editor"), nullptr, &wBt); ImGui::MenuItem(edTr("State Machine Editor"), nullptr, &wSm); ImGui::MenuItem(edTr("Data Tables"), nullptr, &wTables); ImGui::MenuItem(edTr("Dialogue Editor"), nullptr, &wDlg); ImGui::MenuItem(edTr("Quest Editor"), nullptr, &wQuest);
+    section("CINEMATICS & AI"); ImGui::MenuItem(edTr("Sequencer"), nullptr, &wSeq); ImGui::MenuItem(edTr("Behavior Tree Editor"), nullptr, &wBt); ImGui::MenuItem(edTr("State Machine Editor"), nullptr, &wSm); ImGui::MenuItem(edTr("Data Tables"), nullptr, &wTables); ImGui::MenuItem(edTr("Dialogue Editor"), nullptr, &wDlg); ImGui::MenuItem(edTr("Quest Editor"), nullptr, &wQuest); ImGui::MenuItem(edTr("Widget Designer"), nullptr, &wWidget);
     section("DEBUG"); ImGui::MenuItem(edTr("Profiler"), nullptr, &wProfiler); ImGui::MenuItem(edTr("Debugger"), nullptr, &wDebugger);
     section("LAYOUT"); if (item("Load Layout: Default")) run("resetLayout");
     ImGui::EndMenu();
@@ -785,7 +785,7 @@ void Editor::drawContent() {
   ImGui::SameLine(); ImGui::TextDisabled("Content > %s", cbFolder.c_str());
   if (ImGui::BeginPopup("cbAdd")) { if (ImGui::MenuItem("Level Sequence")) { seqOpen = newDirectorAsset("sequence", ""); wSeq = true; cbFolder = "Cinematics"; }
     if (ImGui::MenuItem("Behavior Tree")) { btOpen = newDirectorAsset("behavior", ""); wBt = true; cbFolder = "AI"; } if (ImGui::MenuItem("State Machine")) { smOpen = newDirectorAsset("animGraph", ""); wSm = true; cbFolder = "AI"; }
-    if (ImGui::MenuItem("Data Table")) { tableOpen = newDirectorAsset("table", ""); wTables = true; cbFolder = "Data"; } if (ImGui::MenuItem("Dialogue")) { dlgOpen = newDirectorAsset("dialogue", ""); wDlg = true; cbFolder = "Cinematics"; } if (ImGui::MenuItem("Quest")) { questOpen = newDirectorAsset("quest", ""); wQuest = true; cbFolder = "Cinematics"; } ImGui::Separator();
+    if (ImGui::MenuItem("Data Table")) { tableOpen = newDirectorAsset("table", ""); wTables = true; cbFolder = "Data"; } if (ImGui::MenuItem("Widget Blueprint")) { widgetOpen = newDirectorAsset("widget", ""); wWidget = true; widgetSel.clear(); cbFolder = "UI"; } if (ImGui::MenuItem("Dialogue")) { dlgOpen = newDirectorAsset("dialogue", ""); wDlg = true; cbFolder = "Cinematics"; } if (ImGui::MenuItem("Quest")) { questOpen = newDirectorAsset("quest", ""); wQuest = true; cbFolder = "Cinematics"; } ImGui::Separator();
     if (ImGui::MenuItem("Level")) run("newLevel"); if (ImGui::MenuItem("Material")) run("newMaterial"); if (ImGui::MenuItem("Blueprint")) run("newBlueprint"); if (ImGui::MenuItem("Script")) run("newScript");
     if (ImGui::BeginMenu("Particle System (VFX)")) { if (ImGui::MenuItem("Empty")) { vfxOpen = newVfx(""); wVfx = true; cbFolder = "VFX"; } ImGui::Separator();
       for (auto& pr : vfxPresets()) { std::string l = pr + "   " + vfxPresetAr(pr); if (ImGui::MenuItem(l.c_str())) { vfxOpen = newVfx(pr); wVfx = true; cbFolder = "VFX"; } } ImGui::EndMenu(); }
@@ -793,7 +793,7 @@ void Editor::drawContent() {
   ImGui::Separator();
   ImGui::BeginChild("folders", {170, 0}, ImGuiChildFlags_ResizeX);
   if (ImGui::TreeNodeEx("Content", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth)) {
-    for (const char* f : {"Levels", "Materials", "Scripts", "VFX", "Cinematics", "AI", "Data", "Models", "Textures", "Shapes"}) { if (ImGui::TreeNodeEx(f, ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_SpanAvailWidth | (cbFolder == f ? ImGuiTreeNodeFlags_Selected : 0))) ImGui::TreePop(); if (ImGui::IsItemClicked()) cbFolder = f; }
+    for (const char* f : {"Levels", "Materials", "Scripts", "VFX", "Cinematics", "AI", "Data", "UI", "Models", "Textures", "Shapes"}) { if (ImGui::TreeNodeEx(f, ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_SpanAvailWidth | (cbFolder == f ? ImGuiTreeNodeFlags_Selected : 0))) ImGui::TreePop(); if (ImGui::IsItemClicked()) cbFolder = f; }
     ImGui::TreePop(); }
   ImGui::EndChild(); ImGui::SameLine();
   ImGui::BeginChild("assets", {0, 0});
@@ -836,7 +836,8 @@ void Editor::drawContent() {
     if (cbFolder == "Cinematics") { dirTiles(P.sequences, "Sequencer", IM_COL32(220, 70, 90, 255), wSeq, seqOpen, "seq"); dirTiles(P.dialogues, "Dialogue Editor", IM_COL32(240, 170, 60, 255), wDlg, dlgOpen, "dlg"); dirTiles(P.quests, "Quest Editor", IM_COL32(120, 200, 90, 255), wQuest, questOpen, "qst"); }
     if (cbFolder == "AI") { dirTiles(P.behaviors, "Behavior Tree", IM_COL32(120, 70, 200, 255), wBt, btOpen, "bt"); dirTiles(P.animGraphs, "State Machine", IM_COL32(230, 120, 40, 255), wSm, smOpen, "sm"); }
     if (cbFolder == "Data") dirTiles(P.tables, "Data Tables", IM_COL32(60, 170, 150, 255), wTables, tableOpen, "dt");
-    if (!delId.empty()) { (delKind == "seq" ? P.sequences : delKind == "bt" ? P.behaviors : delKind == "sm" ? P.animGraphs : delKind == "dlg" ? P.dialogues : delKind == "qst" ? P.quests : P.tables).erase(delId); touch(); } }
+    if (cbFolder == "UI") dirTiles(P.widgets, "Widget Designer", IM_COL32(70, 150, 240, 255), wWidget, widgetOpen, "wbp");
+    if (!delId.empty()) { (delKind == "seq" ? P.sequences : delKind == "bt" ? P.behaviors : delKind == "sm" ? P.animGraphs : delKind == "dlg" ? P.dialogues : delKind == "qst" ? P.quests : delKind == "wbp" ? P.widgets : P.tables).erase(delId); touch(); } }
   if (cbFolder == "VFX") for (auto& [id, sys] : P.vfx) { std::string vid = id;
     tileItem("ParticleSystem|" + id, id, "Particle System", IM_COL32(255, 140, 40, 255), "PGE_ADD", [&, vid] { vfxOpen = vid; wVfx = true; ImGui::SetWindowFocus("VFX Editor"); },
       [&, vid] { if (ImGui::MenuItem("Place in Level")) addActor("ParticleSystem", vid); if (ImGui::MenuItem("Duplicate")) dupVfx = vid; if (ImGui::MenuItem("Delete")) delVfx = vid; }); }

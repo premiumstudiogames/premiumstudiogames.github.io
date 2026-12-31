@@ -1502,14 +1502,20 @@ function onStart() {
       {"id":"b","text":"Go on.","event":"Open"},{"id":"c","speaker":"Guard","text":"Fine.","event":"Open","set":{"bribed":1},"next":"d"},{"id":"d","if":"bribed","text":"Don't tell anyone."}]})");
     q.quests["Q_T"] = json::parse(R"({"title":"Gate","ordered":true,"next":"Q_2","objectives":[{"id":"talk","text":"Talk","done":"talked"},{"id":"coins","text":"Coins","count":3,"countOf":"coins"}]})");
     q.quests["Q_2"] = json::parse(R"({"title":"Next","objectives":[{"id":"a","text":"A","done":"never"}]})");
+    q.widgets["WBP_T"] = json::parse(R"({"root":{"type":"panel","name":"Menu","props":{"layout":"column","gap":8},"kids":[{"type":"text","name":"Title","props":{"text":"Hello"},"kids":[]},{"type":"button","name":"playButton","props":{"text":"Play"},"kids":[]}]}})");
     q.tables["ST_Strings"] = tableFromCsv("Key,en,ar\nStart,Start,ابدأ\nScore,Score: {0},النقاط: {0}\n");
-    { std::string pf = "/tmp/pge-director-test.pge.json"; Project qq = q; Project back; CHECK(saveProjectFile(qq, pf) && loadProjectFile(pf, back), "save / load"); Project sb; std::string sf = "/tmp/pge-director-split/D.pge.json"; CHECK(saveProjectSplit(qq, sf) && loadProjectFile(sf, sb) && sb.sequences.count("LS_Test") && sb.tables.count("DT_W"), "a team (split) project keeps them too"); CHECK(back.sequences.count("LS_Test") && back.behaviors.count("BT_Test") && back.animGraphs.count("SM_Test") && back.tables.count("DT_W"), "the project saves and loads its sequences, behavior trees, state machines and tables");
+    { std::string pf = "/tmp/pge-director-test.pge.json"; Project qq = q; Project back; CHECK(saveProjectFile(qq, pf) && loadProjectFile(pf, back), "save / load"); Project sb; std::string sf = "/tmp/pge-director-split/D.pge.json"; CHECK(saveProjectSplit(qq, sf) && loadProjectFile(sf, sb) && sb.sequences.count("LS_Test") && sb.tables.count("DT_W") && sb.widgets.count("WBP_T"), "a team (split) project keeps them too (and its Widget Blueprints)"); CHECK(back.sequences.count("LS_Test") && back.behaviors.count("BT_Test") && back.animGraphs.count("SM_Test") && back.tables.count("DT_W") && back.widgets.count("WBP_T"), "the project saves and loads its sequences, behavior trees, state machines and tables");
       bool keep = false; for (auto& lv : back.levels) for (auto& a : lv.second.actors) if (a.name == "Enemy" && a.behavior == "BT_Test") keep = true; CHECK(keep, "…and an actor's Behavior Tree"); }
     Game g(q, "Main"); CHECK(g.start(), "a level with a sequence, an AI and a state machine starts");
     run(g, 0.1f);
     CHECK(g.evalScript("world.vars.dmg") == "25" && g.evalScript("world.vars.rows") == "Pistol,Shotgun", ("dataTable.value / rows from scripts: " + g.evalScript("world.vars.dmg")).c_str());
     CHECK(g.evalScript("i18n.set('en'); i18n.t('Start')") == "Start" && g.evalScript("i18n.set('ar'); i18n.t('Score', 5)") == "النقاط: 5" && g.evalScript("i18n.t('Nope')") == "Nope", ("i18n.t from the string table (" + g.evalScript("i18n.t('Score', 5)") + ")").c_str());
     g.evalScript("i18n.set('en')");
+    CHECK(g.evalScript("ui.widget('WBP_T').id") == "Menu" && g.evalScript("ui.get('Title').text") == "Hello" && g.evalScript("ui.get('playButton').info.parent") == "Menu",
+          ("ui.widget builds a Widget Blueprint with its names (" + g.evalScript("ui.get('Title') ? ui.get('Title').text : 'none'") + ")").c_str());
+    CHECK(g.evalScript("ui.widget('WBP_T', { prefix: 'b_' }); ui.widget('WBP_T'); [ui.get('b_Title') != null, ui.roots.length].join()") == "true,2", ("…again: the old one goes, a prefix makes a second (" + g.evalScript("ui.roots.length") + ")").c_str());
+    CHECK(g.evalScript("ui.widgets().join()") == "WBP_T", "ui.widgets lists them");
+    g.evalScript("ui.get('Menu').remove(); ui.get('b_Menu').remove()");
     CHECK(g.evalScript("sequence.play('LS_Test')") == "true" && g.sequencePlaying("LS_Test"), "sequence.play starts it");
     glm::vec3 p0 = g.playerPos(); run(g, 0.5f);
     glm::vec3 mv = g.getVec(g.find("Mover"), 'p'); CHECK(mv.z > 3 && mv.z < 7, ("the Transform track moves the actor (z " + std::to_string(mv.z) + ")").c_str());
@@ -1618,6 +1624,8 @@ function onStart() {
     g.evalScript("story.add('coins', 5); dialogue.play('DLG_Guard')"); run(g, 0.5f);
     json ds = json::parse(g.dialogueState()); CHECK(ds["choices"].size() == 3, ("with 5 coins: the paying choice shows (" + ds.dump() + ")").c_str());
     g.dialogueInput("Digit1"); run(g, 3.2f);
+    g.evalScript("quest.start('Q_Gate'); story.save('test')"); g.evalScript("story.set('gate_open', 0); quest.drop('Q_Gate')");
+    CHECK(g.evalScript("story.load('test') && story.get('gate_open') === 1 && quest.isActive('Q_Gate') === true && quest.list.length === 1") == "true", ("story.save / load: the values and the quests come back (" + g.evalScript("JSON.stringify(story.state)") + ")").c_str());
     CHECK(g.evalScript("story.get('gate_open')") == "1" && g.getVec(g.find("Gate"), 'p').y < 0, ("paying opens the gate (" + std::to_string(g.getVec(g.find("Gate"), 'p').y) + ")").c_str());
   }
 

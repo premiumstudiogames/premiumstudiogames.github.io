@@ -582,7 +582,7 @@ int Life::hitDoor(const glm::dvec3& o, const glm::dvec3& d, double maxD) const {
 void Life::powerTick() {
   struct Node { glm::ivec3 k; int m, s, sy; int par; };
   std::vector<Node> n; const double R = 64;
-  auto isDev = [](int m) { return m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 656 || m == 665 || m == 667 || m == 668 || m == 663 || m == 664; };
+  auto isDev = [](int m) { return (m >= 637 && m <= 640) || m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 656 || m == 665 || m == 667 || m == 668 || m == 663 || m == 664; };
   for (const Chunk* c : W.loaded()) { if (std::fabs((c->x0 + CS / 2) * C - io_.pos.x) > R + CS * C || std::fabs((c->z0 + CS / 2) * C - io_.pos.z) > R + CS * C) continue;
     for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || !isDev(b.m) || b.hid) continue; if (b.m == 656 && std::find(switchesOff.begin(), switchesOff.end(), glm::ivec3(b.x, b.y, b.z)) != switchesOff.end()) continue;
       n.push_back({glm::ivec3(b.x, b.y, b.z), b.m, b.s, b.sy ? b.sy : b.s, (int)n.size()}); } }
@@ -593,9 +593,15 @@ void Life::powerTick() {
     if (!aliveA || !aliveB) { const bool farA = glm::length(glm::dvec3(links[i].a) * C - io_.pos) > R; if (!farA) { links.erase(links.begin() + i); continue; } } if (a >= 0 && b >= 0) join(a, b); i++; }
   for (size_t i = 0; i < n.size(); i++) for (size_t j = i + 1; j < n.size(); j++) { const Node &a = n[i], &b = n[j];   // touching devices
     if (a.k.x <= b.k.x + b.s && b.k.x <= a.k.x + a.s && a.k.y <= b.k.y + b.sy && b.k.y <= a.k.y + a.sy && a.k.z <= b.k.z + b.s && b.k.z <= a.k.z + a.s) join((int)i, (int)j); }
-  auto src = [](int m) { return m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706; };
+  // generators: the small generator and the batteries always; solar panels in the day; the wind turbine always (there is always wind up there);
+  // the water wheel when water touches it
+  const bool day = std::sin(2 * PI * (tod - 0.25)) > .02;
+  auto wet = [&](const Node& d) { for (int x = d.k.x - 1; x <= d.k.x + d.s; x++) for (int z = d.k.z - 1; z <= d.k.z + d.s; z++) for (int y = d.k.y - 1; y <= d.k.y + d.sy / 2; y++) if (W.waterAt(x, y, z)) return true; return false; };
+  std::vector<char> gen(n.size(), 0);
+  for (size_t i = 0; i < n.size(); i++) { const int m = n[i].m; gen[i] = m == 636 || m == 641 || m == 642 || m == 643 || m == 644 || m == 706 || m == 639 || ((m == 637 || m == 638) && day) || (m == 640 && wet(n[i])); }
+  auto src = [&](size_t i) { return gen[i] != 0; };
   std::vector<char> on(n.size(), 0);
-  for (int pass = 0; pass < 2; pass++) { std::vector<char> root(n.size(), 0); for (size_t i = 0; i < n.size(); i++) if (src(n[i].m) || (pass && n[i].m == 664 && on[i])) root[find((int)i)] = 1;
+  for (int pass = 0; pass < 2; pass++) { std::vector<char> root(n.size(), 0); for (size_t i = 0; i < n.size(); i++) if (src(i) || (pass && n[i].m == 664 && on[i])) root[find((int)i)] = 1;
     for (size_t i = 0; i < n.size(); i++) on[i] = root[find((int)i)];
     bool send = false; for (size_t i = 0; i < n.size(); i++) if (on[i] && n[i].m == 663) send = true;   // a powered wireless sender feeds every receiver around
     if (!send) break; for (size_t i = 0; i < n.size(); i++) if (n[i].m == 664) on[i] = 1; }
@@ -773,7 +779,7 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
     if (b0 && b0->m >= 51 && b0->m <= 54 && h != 635) { Block b = *b0; if (W.breakAt(b.x, b.y, b.z)) { doors.push_back({b}); sound("place", &io.pos, .6f, 1.2f); } return true; }   // open the door
     if (b0 && b0->m == 656 && h != 635) { const glm::ivec3 k(b0->x, b0->y, b0->z); auto it = std::find(switchesOff.begin(), switchesOff.end(), k);
       if (it == switchesOff.end()) { switchesOff.push_back(k); P.say("المفتاح: مطفي"); } else { switchesOff.erase(it); P.say("المفتاح: شغّال"); } sound("click", nullptr, .8f, .6f); powerT_ = 0; return true; }
-    if (h == 635 && b0) { static const int DEV[] = {636, 641, 642, 643, 644, 706, 656, 665, 667, 668, 663, 664}; bool dev = false; for (int m : DEV) if (b0->m == m) dev = true;
+    if (h == 635 && b0) { static const int DEV[] = {636, 637, 638, 639, 640, 641, 642, 643, 644, 706, 656, 665, 667, 668, 663, 664}; bool dev = false; for (int m : DEV) if (b0->m == m) dev = true;
       if (!dev) { P.say("السلك يوصّل الأجهزة: المولد، البطارية، المفتاح، الأضواء، المرسل والمستقبل"); return true; }
       const glm::ivec3 k(b0->x, b0->y, b0->z);
       if (!wirePend_) { wirePend_ = true; wireA_ = k; P.say("الحين اضغط على الجهاز الثاني"); return true; }

@@ -136,6 +136,7 @@ class Life {
   // the sky, the sun / moon light and the fog for this moment (main.cpp's frame)
   struct Sky { glm::vec3 sunDir, sunCol, sky, fog; float sunI, daylight, stars, clouds, fogMul; };
   Sky sky(bool cloudsOn) const;
+  size_t litCount() const { return lit_.size(); }   // the powered lights (tests)
   void draw(pge::Frame& f);                 // the creatures, rockets, the fireballs
   // the screen: rain and snow, the bars, the gun's sight, the scope, hits, the death screen. proj: world point -> screen
   void drawHud(ImDrawList* dl, const ImVec2& size, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj, bool hudOn);

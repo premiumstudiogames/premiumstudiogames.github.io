@@ -363,7 +363,18 @@ const ui = {
   get paused() { return __n.uiState()[1]; },
   get typing() { return __n.uiState()[2]; },
   get mouse() { const m = __n.uiMouse(); return { x: m[0], y: m[1], w: m[2], h: m[3] }; },
-  blur() { __n.uiFocus(''); }
+  blur() { __n.uiFocus(''); },
+  // a Widget Blueprint made in the Widget Designer (Window > Widget Designer): ui.widget('WBP_Menu') builds it and gives its root;
+  // each element keeps the name it has there (ui.get('playButton')); { prefix: 'p1_' } for a second copy, { parent: id } inside another, { show: anim }
+  widget(name, o) { o = o || {}; const W = JSON.parse(__n.gp('dir.widget', String(name), '') || 'null'); if (!W || !W.root) throw new Error("ui.widget: no Widget Blueprint '" + name + "'");
+    const pre = o.prefix ? String(o.prefix) : ''; let root = null;
+    const build = (n, parent) => { const p = Object.assign({}, n.props || {}); if (n.name) p.id = pre + n.name; if (parent) p.parent = parent;
+      if (!parent && o.parent) p.parent = (o.parent && o.parent.id) || String(o.parent);
+      if (!parent && o.show !== undefined) p.visible = false;
+      const u = ui.create(n.type || 'panel', p); if (!root) root = u; for (const k of n.kids || []) build(k, u.id); };
+    if (o.prefix === undefined && W.root.name && ui.get(W.root.name)) ui.get(W.root.name).remove();   // built again: the old one goes
+    build(W.root, null); if (o.show !== undefined) root.show(o.show === true ? {} : o.show); return root; },
+  widgets() { return JSON.parse(__n.gp('dir.widgets', '', '') || '[]'); },
 };
 globalThis.ui = ui;
 // ---- sound: sound.play('sounds/step.ogg', { volume, pitch, position, loop, bus }) → a handle; sounds made by code
@@ -478,7 +489,10 @@ const dialogue = {
   on(event, fn) { return __dirOn('dlg', String(event), fn); }, onEnd(name, fn) { return __dirOn('dend', String(name), fn); }, onChoice(fn) { return __dirOn('dchoice', '*', fn); },
 };
 // the story's values (what dialogues and quests read: met_guard, coins ...)
-const story = { set(k, v) { dialogue.set(k, v); }, get(k) { return dialogue.get(k); }, add(k, n = 1) { const v = +dialogue.get(k) || 0; dialogue.set(k, v + n); return v + n; } };
+const story = { set(k, v) { dialogue.set(k, v); }, get(k) { return dialogue.get(k); }, add(k, n = 1) { const v = +dialogue.get(k) || 0; dialogue.set(k, v + n); return v + n; },
+  save(slot = 'story') { storage.set('__story_' + slot, __n.gp('dir.storyGet', '', '')); return true; },   // the values and the quests, kept on the player's computer
+  load(slot = 'story') { const t = storage.get('__story_' + slot); if (!t) return false; return __n.gp('dir.storySet', '', t) === '1'; },
+  get state() { return JSON.parse(__n.gp('dir.storyGet', '', '') || '{}'); } };
 const quest = {
   start(name) { return __n.gp('dir.questStart', String(name), '') === '1'; },
   complete(name, objective) { return __n.gp('dir.questDone', String(name), objective == null ? '' : String(objective)) === '1'; },   // an objective (or all of it)

@@ -723,6 +723,15 @@ std::string Game::director(const std::string& op, const std::string& a, const st
     if (op == "splineNearest") { json p = json::parse(b, nullptr, false); if (!p.is_array() || p.size() != 3) return "0"; return std::to_string(P.nearest({p[0].get<float>(), p[1].get<float>(), p[2].get<float>()}) / std::max(1e-6f, P.len)); }
     float t = (float)std::atof(b.c_str()); glm::vec3 tan; glm::vec3 q = P.at(t * P.len, &tan); return json{{"p", {q.x, q.y, q.z}}, {"t", {tan.x, tan.y, tan.z}}}.dump(); }
   if (op == "follow") { if (j.is_object()) { auto& fr = follows_[resolveId(*this, a)]; if (j.contains("on")) fr.on = j.value("on", true); if (j.contains("at")) { Obj* o2 = get(resolveId(*this, a)); if (o2) { Obj* sp = get(resolveId(*this, o2->a.follow.spline)); if (sp) fr.d = j.value("at", 0.f) * splineOf(*sp).len; } } } return "1"; }
+  if (op == "storyGet") {   // everything the story knows (values, quests and their objectives): for saving
+    json qs = json::array(); for (auto& r : quests_) { json d = json::array(); for (bool x : r.done) d.push_back(x); qs.push_back({{"name", r.name}, {"done", d}, {"complete", r.complete}}); }
+    return json{{"values", dlgVars_}, {"quests", qs}}.dump(); }
+  if (op == "storySet") { if (!j.is_object()) return "0"; if (j.contains("values") && j["values"].is_object()) dlgVars_ = j["values"]; quests_.clear();
+    if (j.contains("quests") && j["quests"].is_array()) for (auto& q : j["quests"]) { std::string n = q.value("name", std::string()); auto it = project_.quests.find(n); if (it == project_.quests.end()) continue;
+      QuestRun r; r.name = n; r.q = std::make_shared<Quest>(Quest::fromJson(it->second)); r.done.assign(r.q->objectives.size(), false); r.complete = q.value("complete", false); r.doneAt = r.complete ? -100 : -1;
+      if (q.contains("done") && q["done"].is_array()) for (size_t i = 0; i < r.done.size() && i < q["done"].size(); i++) r.done[i] = q["done"][i].is_boolean() && q["done"][i].get<bool>();
+      quests_.push_back(r); }
+    return "1"; }
   if (op == "questStart") return questStart(a) ? "1" : "0";
   if (op == "questState") return questState();
   if (op == "questDone") { for (auto& r : quests_) if (r.name == a) { if (b.empty()) { for (size_t i = 0; i < r.done.size(); i++) questMark(r, (int)i); } else for (size_t i = 0; i < r.q->objectives.size(); i++) if (r.q->objectives[i].id == b) questMark(r, (int)i); return "1"; } return "0"; }
@@ -735,6 +744,8 @@ std::string Game::director(const std::string& op, const std::string& a, const st
   if (op == "dlgGet") return a.empty() ? dlgVars_.dump() : dlgVars_.contains(a) ? dlgVars_[a].dump() : "null";
   if (op == "dlgInput") { dialogueInput(a); return "1"; }
   if (op == "table") { auto it = project_.tables.find(a); if (it == project_.tables.end()) return "null"; return it->second.dump(); }
+  if (op == "widget") { auto it = project_.widgets.find(a); if (it == project_.widgets.end()) return "null"; return it->second.dump(); }
+  if (op == "widgets") { json l = json::array(); for (auto& [n, _] : project_.widgets) l.push_back(n); return l.dump(); }
   if (op == "tables") { json l = json::array(); for (auto& [n, _] : project_.tables) l.push_back(n); return l.dump(); }
   return "";
 }
