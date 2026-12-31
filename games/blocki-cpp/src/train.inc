@@ -224,15 +224,16 @@ void Life::trainTick(double dt, LifeIO& io) {
       const TrkPlanR r = trkPlanFn(*this, b, f); trkTipOk_ = r.ok; trkLastD_ = r.ok ? r.t.L : 0;
       trkTip_ = r.ok ? "سكة " + std::to_string((int)std::lround(r.t.L)) + " م" + (P.mode == Mode::Survival ? " · تحتاج " + std::to_string(r.cost) + " (معك " + std::to_string(P.inv.count(trkM_)) + ")" : "") : r.why; } }
   const bool drv = inTrain() && !dead;
+  if (drv && !cplOpen) { int ec = 0; const int nb = cplNear(ec); if (nb >= 0 && std::fabs(trains[drivingTrain].sp) < 1.4) { if (cplTold_ != nb + 1) { cplTold_ = nb + 1; P.say("العربة لاصقة: اضغط G واختر «اشبك»"); } } else if (nb < 0) cplTold_ = 0; }
   for (int i = 0; i < (int)trains.size(); i++) { Consist& c = trains[i]; if (c.cars.empty()) continue;
     c.bumpT = std::max(0.f, c.bumpT - (float)dt); for (auto& tc : c.cars) tc.hurtT = std::max(0.f, tc.hurtT - (float)dt);
     if (!W.chunkAt((int)std::floor(c.cars[0].p.x / C), (int)std::floor(c.cars[0].p.z / C))) continue;   // far away: it waits
-    double mass = 0, F = 0, vmax = 1e9; for (auto& tc : c.cars) { mass += tcMass(tc.m); if (tcPowered(tc.m)) { F += tcForce(tc.m); vmax = std::min(vmax, tcVmax(tc.m)); } }
+    double mass = 0, F = 0, vmax = 1e9; int hbs = 0; for (auto& tc : c.cars) { mass += tcMass(tc.m) * (tc.load ? 3.5 : 1); hbs += tc.hb; if (tcPowered(tc.m)) { F += tcForce(tc.m); vmax = std::min(vmax, tcVmax(tc.m)); } }
     const bool me = drv && i == drivingTrain; double a = 0;
     double thr = me ? drvThrottle : 0; if (me && c.cars[drivingTCar].rev) thr = -thr;
     if (me && F > 0 && std::fabs(thr) > .1) { if (thr * c.sp >= 0 || std::fabs(c.sp) < .3) a = thr * F / mass; else a = (thr > 0 ? 1 : -1) * 2.2; }
     const double sg = c.sp > 0 ? 1 : c.sp < 0 ? -1 : 0;
-    const double fr = .06 + .00025 * c.sp * c.sp + (me && drvBrake ? 3.0 : 0);
+    const double fr = .06 + .00025 * c.sp * c.sp + (me && drvBrake ? 3.0 : 0) + hbs * 2.5 / c.cars.size();
     glm::dvec3 hp, ht; trkAt(tracks[c.head.tr], c.head.s, hp, ht); a -= 9.8 * ht.y * c.head.dir * .6;   // the slope pulls
     c.sp += a * dt; if (sg != 0) { const double nsp = c.sp - sg * fr * dt; c.sp = (nsp * sg < 0 && std::fabs(a) < fr) ? 0 : nsp; }
     if (vmax < 1e8) c.sp = std::clamp(c.sp, -vmax * .35, vmax); else c.sp = std::clamp(c.sp, -40.0, 40.0);
@@ -328,7 +329,7 @@ void Life::trainHud(ImDrawList* dl, const ImVec2& S, float K) {
   if (trkPend_) tag(trkTip_, S.y * .74f, trkTipOk_ ? IM_COL32(120, 255, 150, 255) : IM_COL32(255, 120, 110, 255));
   // the speedometer: a dial at the bottom right (cars and trains)
   double sp = 0, vmax = 0; std::string sub, sub2;
-  if (inTrain()) { const Consist& c = trains[drivingTrain]; double ms = 0; sp = std::fabs(c.sp); for (auto& tc : c.cars) { ms += tcMass(tc.m); if (tcPowered(tc.m)) vmax = std::max(vmax, tcVmax(tc.m)); }
+  if (inTrain()) { const Consist& c = trains[drivingTrain]; double ms = 0; sp = std::fabs(c.sp); for (auto& tc : c.cars) { ms += tcMass(tc.m) * (tc.load ? 3.5 : 1); if (tcPowered(tc.m)) vmax = std::max(vmax, tcVmax(tc.m)); }
     sub = std::to_string(c.cars.size()) + " عربات · " + std::to_string((int)ms) + " طن"; sub2 = drvSteer > .3f ? "التحويلة: يمين ←" : drvSteer < -.3f ? "التحويلة: يسار →" : "التحويلة: مستقيم (A / D)"; }
   else if (inCar()) { const Car& cc = cars[drivingCar]; sp = std::fabs(cc.sp); vmax = cc.V; const float mx = cc.m == 0 ? cc.hpMax : 40.f; sub = "الصحة " + std::to_string((int)std::lround(std::max(0.f, cc.hp) / std::max(1.f, mx) * 100)) + "%";
     if (cc.boat) sub2 = cc.jets ? "قارب نفاث" : cc.props ? "قارب · " + std::to_string(cc.props) + " مروحة" : "قارب بلا دفع"; else if (cc.jets) sub2 = "دفع نفاث"; }
@@ -341,5 +342,61 @@ void Life::trainHud(ImDrawList* dl, const ImVec2& S, float K) {
   const std::string kmh = pge::visualText("كم/س"); const ImVec2 ks = bf->CalcTextSizeA(13 * K, FLT_MAX, 0, kmh.c_str()); dl->AddText(bf, 13 * K, {c.x - ks.x / 2, c.y + 44 * K}, IM_COL32(200, 200, 200, 255), kmh.c_str());
   float ty = c.y - R - 44 * K; for (const std::string& line : {sub, sub2}) { if (line.empty()) continue; const std::string v = pge::visualText(line); const ImVec2 vs = bf->CalcTextSizeA(14 * K, FLT_MAX, 0, v.c_str());
     dl->AddRectFilled({S.x - vs.x - 34 * K, ty - 2 * K}, {S.x - 14 * K, ty + vs.y + 2 * K}, IM_COL32(0, 0, 0, 120), 4 * K); dl->AddText(bf, 14 * K, {S.x - vs.x - 24 * K, ty}, IM_COL32(255, 255, 255, 235), v.c_str()); ty += vs.y + 6 * K; }
+}
+}  // namespace blocki
+
+namespace blocki {
+// the nearest other train whose end touches one of ours (within 1.6 m): its index (and which of its cars is at that end)
+int Life::cplNear(int& endCar) const {
+  if (!inTrain()) return -1; const Consist& A = trains[drivingTrain];
+  auto ends = [&](const Consist& c, glm::dvec3& fr, glm::dvec3& bk) { const TCar& a = c.cars.front(); const TCar& z = c.cars.back();
+    const glm::dvec3 fa(-std::sin(a.yaw) * (a.rev ? -1 : 1), 0, -std::cos(a.yaw) * (a.rev ? -1 : 1)), fz(-std::sin(z.yaw) * (z.rev ? -1 : 1), 0, -std::cos(z.yaw) * (z.rev ? -1 : 1));
+    fr = a.p + fa * (tcLen(a.m) / 2); bk = z.p - fz * (tcLen(z.m) / 2); };
+  glm::dvec3 af, ab; ends(A, af, ab); int best = -1; double bd = 1.6;
+  for (size_t j = 0; j < trains.size(); j++) { if ((int)j == drivingTrain || trains[j].cars.empty()) continue; glm::dvec3 bf, bb; ends(trains[j], bf, bb);
+    const double d4[4] = {glm::length(ab - bf), glm::length(ab - bb), glm::length(af - bb), glm::length(af - bf)};
+    for (int q = 0; q < 4; q++) if (d4[q] < bd) { bd = d4[q]; best = (int)j; endCar = (q == 0 || q == 3) ? 0 : (int)trains[j].cars.size() - 1; } }
+  return best;
+}
+// F on a train car: into a locomotive
+bool Life::trainF(const LifeIO& io, double bd) { double tt = 0; int ci = 0; const int ti = hitTCar(io.eye, glm::dvec3(io.fwd), 5, tt, &ci); if (ti < 0 || tt > bd + .3) return false;
+  if (tcPowered(trains[ti].cars[ci].m)) { drivingTrain = ti; drivingTCar = ci; enterYaw_ = true; stat("drives"); stat("trainRide"); P.say("بالقطار: W تسرّع · S تفرمل وترجع · Space فرامل · A / D التحويلة عند التفرعات · G القطار · F تنزل"); }
+  else P.say(std::string(tcName(trains[ti].cars[ci].m)) + ": تحتاج قاطرة تسحبها (اشبكها من القاطرة بـ G)"); return true; }
+// couple from the cab: the touching car joins (the coupler item's joining, without the item)
+bool Life::cplCouple() {
+  int ec = 0; const int j = cplNear(ec); if (j < 0) return false; if (std::fabs(trains[drivingTrain].sp) >= 1.4) { P.say("خفّف السرعة تحت 5 كم/س عشان تشبك"); return false; }
+  // reuse the coupler: aim at that car as if holding one
+  const int keepSel = P.inv.sel, keepM = P.inv.hot[keepSel], keepN = P.inv.hn[keepSel]; const Mode keepMode = P.mode;
+  P.inv.hot[keepSel] = 96; P.inv.hn[keepSel] = 1; P.mode = Mode::Creative;
+  const TCar& t = trains[j].cars[ec]; LifeIO io2 = io_; io2.eye = t.p + glm::dvec3(0, 3, 0); io2.fwd = glm::vec3(0, -1, 0);
+  const std::string nm = tcName(t.m); const bool ok = trainRight(io2, false, 9);   // (it keeps you in the cab of the joined train)
+  P.inv.hot[keepSel] = keepM; P.inv.hn[keepSel] = keepN; P.mode = keepMode;
+  if (ok) { sound("click", nullptr, 1.f, .5f); P.say("تشبكت: " + nm); }
+  return ok;
+}
+void Life::cplPanel(ImDrawList* dl, const ImVec2& S, float K) {
+  if (!cplOpen) return; if (!inTrain()) { cplOpen = false; return; }
+  Consist& A = trains[drivingTrain]; ImFont* f = ImGui::GetFont(); const ImVec2 m2 = ImGui::GetIO().MousePos; const bool clk = ImGui::IsMouseClicked(0); const double kmh = std::fabs(A.sp) * 3.6;
+  const float W2 = 620 * K, rh = 64 * K, H2 = 150 * K + rh * A.cars.size(), x0 = S.x / 2 - W2 / 2, y0 = std::max(20 * K, S.y / 2 - H2 / 2);
+  dl->AddRectFilled({x0, y0}, {x0 + W2, y0 + H2}, IM_COL32(22, 26, 32, 240), 10 * K);
+  auto T = [&](const std::string& s, float sz, ImVec2 at, ImU32 col, float al = 1) { const std::string v = pge::visualText(s); const ImVec2 ts = f->CalcTextSizeA(sz, FLT_MAX, 0, v.c_str()); dl->AddText(f, sz, {at.x - ts.x * al, at.y}, col, v.c_str()); return ts; };
+  auto btn = [&](float x, float y, float w, const std::string& s, bool on) { const bool h = m2.x >= x && m2.x < x + w && m2.y >= y && m2.y < y + 28 * K; dl->AddRectFilled({x, y}, {x + w, y + 28 * K}, on ? IM_COL32(255, 210, 61, 255) : h ? IM_COL32(80, 86, 96, 255) : IM_COL32(56, 60, 68, 255), 5 * K);
+    T(s, 13 * K, {x + w / 2, y + 6 * K}, on ? IM_COL32(0, 0, 0, 255) : IM_COL32(235, 235, 235, 255), .5f); return h && clk; };
+  T("القطار · G تقفل", 18 * K, {x0 + W2 - 16 * K, y0 + 12 * K}, IM_COL32(255, 255, 255, 255));
+  int ec = 0; const int j = cplNear(ec); float y = y0 + 44 * K;
+  if (j >= 0) { if (kmh < 5) { if (btn(x0 + W2 - 216 * K, y, 200 * K, std::string("اشبك ") + tcName(trains[j].cars[ec].m), false)) cplCouple(); } else T("خفّف السرعة تحت 5 كم/س عشان تشبك", 14 * K, {x0 + W2 - 16 * K, y + 4 * K}, IM_COL32(255, 200, 80, 255)); }
+  else T("قرّب طرف القطار من عربة ثانية ببطء عشان تشبكها", 14 * K, {x0 + W2 - 16 * K, y + 4 * K}, IM_COL32(190, 195, 200, 255));
+  y += 40 * K; double tons = 0; for (auto& tc : A.cars) tons += tcMass(tc.m) * (tc.load ? 3.5 : 1);
+  T("العربات: " + std::to_string(A.cars.size()) + " · الوزن: " + std::to_string((int)std::lround(tons)) + " طن", 14 * K, {x0 + W2 - 16 * K, y}, IM_COL32(200, 205, 210, 255)); y += 30 * K;
+  for (int i = 0; i < (int)A.cars.size(); i++) { TCar& u = A.cars[i]; const bool mine = i == drivingTCar;
+    std::string st = tcPowered(u.m) ? "قاطرة" : std::string("الحمل: ") + (u.load ? "محمّلة" : "فاضية"); st += std::string(" · فرامل اليد: ") + (u.hb ? "مشدودة" : "مفكوكة");
+    T(std::string(tcName(u.m)) + (mine ? " · أنت تسوقها" : "") + " · " + std::to_string(i + 1), 15 * K, {x0 + W2 - 16 * K, y}, IM_COL32(255, 255, 255, 255)); T(st, 12 * K, {x0 + W2 - 16 * K, y + 22 * K}, IM_COL32(170, 175, 180, 255));
+    float bx = x0 + 16 * K;
+    if (btn(bx, y + 8 * K, 130 * K, u.hb ? "فك فرامل اليد" : "شد فرامل اليد", u.hb)) u.hb = !u.hb; bx += 138 * K;
+    if (!tcPowered(u.m)) { if (btn(bx, y + 8 * K, 110 * K, u.load ? "تفريغ الحمل" : "تحميل", u.load)) { if (kmh > 1) P.say("وقف القطار عشان تحمّل أو تفرّغ"); else { u.load = !u.load; P.say(u.load ? "انحملت العربة (صارت أثقل بكثير)" : "تفرّغت العربة"); } } bx += 118 * K; }
+    if (!mine && i > 0 && btn(bx, y + 8 * K, 110 * K, "فصل من هنا", false)) { if (kmh > 2) P.say("وقف القطار أول عشان تفصل");
+      else { const int at = i > drivingTCar ? i : i + 1; Consist N; N.cars.assign(A.cars.begin() + at, A.cars.end()); N.head = N.cars[0].st; N.sp = 0; N.hist = A.hist; const std::string nm = tcName(A.cars[i].m); A.cars.resize(at); trains.push_back(std::move(N)); consPose(trains.back()); sound("click", nullptr, 1.f, .9f); P.say("انفصلت " + nm + " وصارت لحالها"); return; } }
+    y += rh; }
+  if (A.cars.size() == 1) T("ما فيه عربات مشبوكة", 13 * K, {x0 + W2 / 2, y}, IM_COL32(170, 175, 180, 255), .5f);
 }
 }  // namespace blocki

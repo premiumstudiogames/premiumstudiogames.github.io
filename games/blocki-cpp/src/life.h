@@ -98,7 +98,7 @@ Car designCar(bool roadster, double yaw);   // the roadster «سهم» or the RA
 struct Track { int m = 89; glm::dvec3 a{0}, b{0}; glm::dvec2 ta{0, 1}, tb{0, 1}; int attJ[2] = {-1, -1}; double attS[2] = {0, 0};
   std::vector<glm::dvec3> pts; std::vector<double> cum; double L = 0; std::shared_ptr<GpuPart> gp; };   // gp: its mesh (built once)
 struct TrkS { int tr = -1; double s = 0; int dir = 1; };
-struct TCar { int m = 95; float hp = 40, hurtT = 0; bool rev = false; glm::dvec3 p{0}; double yaw = 0, pitch = 0; TrkS st; };
+struct TCar { int m = 95; float hp = 40, hurtT = 0; bool rev = false; glm::dvec3 p{0}; double yaw = 0, pitch = 0; TrkS st; bool load = false, hb = false; };   // load: a wagon carrying its cargo (heavier) · hb: its hand brake
 struct Consist { std::vector<TCar> cars; TrkS head; double sp = 0; std::vector<std::pair<int, int>> hist; float bumpT = 0; };           // the size, seat and power of a car (from its kind, or from its parts)
 
 struct Mob {
@@ -191,6 +191,9 @@ class Life {
   void trainDraw(CpuPart& cp, pge::Frame& f);
   void trainHud(ImDrawList* dl, const ImVec2& S, float K);
   void trainExit();
+  // the cab's panel (G, the original's coupling from the cab): couple a car that touches (slowly), each car's hand brake, a wagon's cargo, uncouple from here
+  bool trainF(const LifeIO& io, double bd);
+  bool cplOpen = false; int cplNear(int& endCar) const; bool cplCouple(); void cplPanel(ImDrawList* dl, const ImVec2& S, float K); double cplTold_ = 0;
   int hitTCar(const glm::dvec3& o, const glm::dvec3& d, double maxD, double& t, int* car) const;
   int trkNear(const glm::dvec3& p, double maxD, double& s, double& dist) const;
   bool trkPlace(const glm::dvec3& a, const glm::dvec3& b, int m, bool survival);   // tests and the second tap
@@ -352,7 +355,11 @@ class Life {
   double spawnT_ = 2, stepD_ = 0, rainSnd_ = 0; int rainH_ = 0, windH_ = 0; bool wasWater_ = false;
   // the gun
  public:
-  struct GunState { int mag = -1; int loaded = 0; int att[5] = {-1, -1, -1, -1, -1}; int zoom = 0, rc = 0; bool dev = true, init = false; };   // att: the part in each slot (sight, muzzle, under, side, magazine)
+  struct GunState { int mag = -1; int loaded = 0; int att[5] = {-1, -1, -1, -1, -1}; int zoom = 0, rc = 0; bool dev = true, init = false; float du = 100; int mal = 0; bool malKnown = false, malSaid = false; float fixT = 0, fixTot = 0; };
+  // the weapon's handling (gunplus.inc, the original's 00.01.08: like Escape from Tarkov): it wears with each shot; worn and hot it jams —
+  // a misfire, a stuck case, a feed failure or a hard jam; R clears it (quicker once you've looked with I); R also opens the ammo choice
+  float gunHeat_ = 0, inspT_ = 0; struct AmmoMenu { bool open = false; std::vector<int> list; int hi = 0; } am_;
+  bool gunPreFire(const WeaponDef* wd, GunState& g); void gunPostFire(const WeaponDef* wd, GunState& g); bool gunR(); void gunInspect(); void gunPlusTick(double dt); void ammoPick(int i); void ammoHud(ImDrawList* dl, const ImVec2& S, float K); bool ammoKey(int k);   // att: the part in each slot (sight, muzzle, under, side, magazine)
   struct GStat { float rec = 1, hip = 1, adsSpd = 1, rel = 1, snd = 1, flash = 1, zoom = 1; bool magn = false; };
   GunState& gunOf(const WeaponDef* wd);
   GStat gstat(const WeaponDef* wd, const GunState& g) const;
