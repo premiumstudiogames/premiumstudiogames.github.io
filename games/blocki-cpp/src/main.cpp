@@ -732,7 +732,8 @@ int main(int argc, char** argv) {
           if (inGame && buildOpen && e.key.keysym.sym == SDLK_ESCAPE) { buildOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); continue; }
           if (inGame && e.key.keysym.sym == SDLK_q && locked && !play->station) play->throwHeld((SDL_GetModState() & KMOD_CTRL) != 0);
           if (inGame && g_life && !play->station && (locked || g_life->dead || !drive.empty()) && e.key.keysym.sym != SDLK_ESCAPE) { g_life->key(e.key.keysym.sym, lifeIO());
-            if ((g_life->troOpen || g_life->lvOpen || g_life->smOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }   // R reload · N fire mode · Enter / Space on the death screen
+            if ((g_life->troOpen || g_life->lvOpen || g_life->smOpen || g_life->cplOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); }
+            else if (!locked && e.key.keysym.sym == SDLK_g && !g_life->cplOpen && g_life->inTrain()) { locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }   // R reload · N fire mode · Enter / Space on the death screen
           if (inGame && locked && !play->station) {
             if (e.key.keysym.scancode == SDL_SCANCODE_0) hot = 9; if (e.key.keysym.scancode == SDL_SCANCODE_MINUS) hot = 10;
             if (e.key.keysym.scancode >= SDL_SCANCODE_1 && e.key.keysym.scancode <= SDL_SCANCODE_9) hot = e.key.keysym.scancode - SDL_SCANCODE_1;
@@ -841,6 +842,12 @@ int main(int argc, char** argv) {
             const LifeIO lio0 = lifeIO(); (void)lio0; logf("rail: %d pieces of %d · total %.1f m", ok, 4, [&] { double L = 0; for (auto& t : g_life->tracks) L += t.L; return L; }());
             for (int q = 2; q >= 0; q--) { blocki::Consist c; blocki::TCar tc; tc.m = q == 0 ? 92 : q == 1 ? 95 : 97; c.cars.push_back(tc); c.head = {0, std::min(g_life->tracks[0].L - .5, q == 0 ? 35.0 : q == 1 ? 20.0 : 6.0), 1}; g_life->consPose(c); g_life->trains.push_back(c); (void)q; }
             logf("rail: trains %d", (int)g_life->trains.size()); }
+          else if (!std::strcmp(w2, "cab")) {   // tests: sit in the locomotive, couple what touches it from the cab, load the wagons, open the panel
+            auto& T = g_life->trains; int li = -1; for (size_t i = 0; i < T.size(); i++) for (size_t j = 0; j < T[i].cars.size(); j++) if (T[i].cars[j].m == 92) { li = (int)i; g_life->drivingTCar = (int)j; }
+            g_life->drivingTrain = li; int ec = 0; const int nb = g_life->cplNear(ec); bool ok = false; for (int q = 0; q < 3; q++) { for (int st = 0; st < 400 && g_life->cplNear(ec) < 0; st++) for (size_t i = 0; i < T.size(); i++) if ((int)i != g_life->drivingTrain) { T[i].head.s += .1; g_life->consPose(T[i]); }
+              if (g_life->cplNear(ec) < 0) break; const bool c = g_life->cplCouple(); ok = c || ok; logf("cab: couple %d · %s", (int)c, play->toast.c_str()); }
+            for (auto& c : T[g_life->drivingTrain].cars) if (c.m != 92) c.load = true; g_life->cplOpen = true;
+            logf("cab: near %d coupled %d · trains %d · cars %d · %s", nb, (int)ok, (int)T.size(), (int)T[g_life->drivingTrain].cars.size(), play->toast.c_str()); }
           else if (!std::strcmp(w2, "couple")) {   // tests: couple all trains into one, front to back (as the coupler item would)
             auto& T = g_life->trains; std::sort(T.begin(), T.end(), [](const blocki::Consist& x, const blocki::Consist& y) { return x.head.s > y.head.s; });
             for (size_t q = 1; q < T.size(); q++) T[0].cars.insert(T[0].cars.end(), T[q].cars.begin(), T[q].cars.end()); T.resize(1);
