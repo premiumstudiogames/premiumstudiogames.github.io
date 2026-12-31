@@ -109,6 +109,8 @@ int main(int argc, char** argv) {
   texInit(set.quality == 0 ? 256 : set.quality == 1 ? 512 : 1024);
   Mall mall; mall.build(set.quality); bool devLevel = false;
   Sound snd; snd.init(); snd.volume(set.volume);
+  auto gunOfKind = [](int k) { return k == 1 ? 1 : k == 2 ? 2 : k == 9 ? 3 : k == 10 ? 4 : 0; };   // the case's picture → the gun
+  pge::ModelRef dbgGlb; float dbgGlbYaw = 0, dbgGlbScale = 1;
   Weapons W; W.init(); W.loadModels(assets); Enemies EN; EN.init(assets + "/Characters/Mannequin.glb"); EN.spawn(mall);
   static DevMap devmap; const std::string devFile = g_pref + "devmap.txt"; if (!devmap.load(devFile)) devmap.sample();
 
@@ -126,31 +128,33 @@ int main(int argc, char** argv) {
   const std::string saveFile = g_pref + (demo ? "save-demo.txt" : "save.txt");
   auto saveGame = [&]() { if (devLevel) return; std::ofstream o(saveFile); o << "TLRSAVE 1\n" << P.pos.x << " " << P.pos.y << " " << P.pos.z << " " << P.yaw << " " << P.hp << " " << P.batt << " " << P.med << " " << P.batteries << " " << P.tapes << " " << clockSec << "\n";
     for (int i = 0; i < 5; i++) o << (int)P.tapeHave[i] << " "; o << "\n" << (int)W.have[2] << " " << W.mag[1] << " " << W.reserve[1] << " " << W.mag[2] << " " << W.reserve[2] << " " << (int)mall.exitOpen << "\n";
-    for (auto& p : mall.pickups) o << (int)p.taken; o << "\n"; o << "M "; for (char v : seen) o << (int)v; o << "\n"; };
+    for (auto& p : mall.pickups) o << (int)p.taken; o << "\n"; o << "M "; for (char v : seen) o << (int)v; o << "\n"; o << "G " << (int)W.have[3] << " " << W.mag[3] << " " << W.reserve[3] << " " << (int)W.have[4] << " " << W.mag[4] << " " << W.reserve[4] << " " << W.cur << "\n"; };
   auto hasSave = [&]() { std::ifstream f(saveFile); std::string h; return (bool)(f >> h) && h == "TLRSAVE"; };
   auto loadGame = [&]() -> bool { std::ifstream f(saveFile); std::string h; int ver; if (!(f >> h >> ver) || h != "TLRSAVE") return false;
     Player Q; f >> Q.pos.x >> Q.pos.y >> Q.pos.z >> Q.yaw >> Q.hp >> Q.batt >> Q.med >> Q.batteries >> Q.tapes >> clockSec; for (int i = 0; i < 5; i++) { int v; f >> v; Q.tapeHave[i] = v; }
     int h2, ex; f >> h2 >> W.mag[1] >> W.reserve[1] >> W.mag[2] >> W.reserve[2] >> ex; std::string taken; f >> taken; if (!f) return false;
     P = Q; W.have[2] = h2; for (size_t i = 0; i < mall.pickups.size() && i < taken.size(); i++) mall.pickups[i].taken = taken[i] == '1'; mall.setExitOpen(ex);
     std::string mk, mv; if (f >> mk >> mv && mk == "M" && mv.size() == mall.regions.size()) { seen.assign(mv.size(), 0); cover.assign(mv.size(), {}); for (size_t i = 0; i < mv.size(); i++) seen[i] = (char)std::clamp(mv[i] - '0', 0, 2); }
+    { std::string gk; int h3, m3, r3, h4, m4, r4, c; if (f >> gk >> h3 >> m3 >> r3 >> h4 >> m4 >> r4 >> c && gk == "G") { W.have[3] = h3; W.mag[3] = m3; W.reserve[3] = r3; W.have[4] = h4; W.mag[4] = m4; W.reserve[4] = r4; if (W.owns(c)) W.cur = c; } }
     return true; };
   auto backToMall = [&]() { if (devLevel) { devLevel = false; mall.build(set.quality); EN.spawn(mall); seen.assign(mall.regions.size(), 0); cover.assign(mall.regions.size(), {}); } };
   // the drive file (tests): one command a line, run in order (wait N: frames)
   std::vector<std::string> dcmd; size_t dpc = 0; int dwait = 0; std::string dshot;
   if (!drive.empty()) { std::ifstream f(drive); std::string l; while (std::getline(f, l)) if (!l.empty()) dcmd.push_back(l); }
   bool keys[SDL_NUM_SCANCODES] = {}; float mdx = 0, mdy = 0; bool click = false, ePress = false, escPress = false, fPress = false, upPress = false, downPress = false, leftPress = false, rightPress = false, enterPress = false;
-  bool lmb = false, rmb = false, lmbPress = false, rPress = false, hPress = false, tabPress = false, mPress = false, nPress = false, vPress = false; int numPress = 0;
+  int wheelDir = 0; bool lmb = false, rmb = false, lmbPress = false, rPress = false, hPress = false, tabPress = false, mPress = false, nPress = false, vPress = false; int numPress = 0;
   Uint64 last = SDL_GetPerformanceCounter(); float fps = 60; glm::vec3 eye_dbg(0), fwd_dbg(0); bool dAim = false, dFire = false;
 
   while (running) {
     const Uint64 now = SDL_GetPerformanceCounter(); float dt = (float)((now - last) / (double)SDL_GetPerformanceFrequency()); last = now; dt = std::min(dt, .1f);
     if (!drive.empty()) dt = 1.f / 30; fps += (1 / std::max(dt, 1e-4f) - fps) * .05f; t += dt; stT += dt;
-    mdx = mdy = 0; click = ePress = escPress = fPress = upPress = downPress = leftPress = rightPress = enterPress = lmbPress = rPress = hPress = tabPress = mPress = nPress = vPress = false; numPress = 0;
+    mdx = mdy = 0; wheelDir = 0; click = ePress = escPress = fPress = upPress = downPress = leftPress = rightPress = enterPress = lmbPress = rPress = hPress = tabPress = mPress = nPress = vPress = false; numPress = 0;
     SDL_Event e;
     while (SDL_PollEvent(&e)) { ImGui_ImplSDL2_ProcessEvent(&e);
       if (e.type == SDL_QUIT) running = false;
       else if (e.type == SDL_MOUSEMOTION && locked) { mdx += e.motion.xrel; mdy += e.motion.yrel; }
       else if (e.type == SDL_MOUSEBUTTONDOWN) { click = true; if (e.button.button == SDL_BUTTON_LEFT) { lmb = true; lmbPress = true; } if (e.button.button == SDL_BUTTON_RIGHT) rmb = true; if (state == ST_PLAY && !locked) { lockMouse(true); lmbPress = false; } }
+      else if (e.type == SDL_MOUSEWHEEL && e.wheel.y != 0) wheelDir = e.wheel.y > 0 ? -1 : 1;   // the wheel: the next gun
       else if (e.type == SDL_MOUSEBUTTONUP) { if (e.button.button == SDL_BUTTON_LEFT) lmb = false; if (e.button.button == SDL_BUTTON_RIGHT) rmb = false; }
       else if (e.type == SDL_KEYDOWN && !e.key.repeat) { const SDL_Scancode sc = e.key.keysym.scancode; keys[sc] = true;
         if (sc == SDL_SCANCODE_ESCAPE) escPress = true; if (sc == SDL_SCANCODE_E || sc == SDL_SCANCODE_SPACE) ePress = true; if (sc == SDL_SCANCODE_F) fPress = true;
@@ -168,7 +172,8 @@ int main(int argc, char** argv) {
         if (op == "press") { if (arg == "e") ePress = true; if (arg == "esc") escPress = true; if (arg == "f") fPress = true; if (arg == "enter") enterPress = true; if (arg == "r") rPress = true; if (arg == "h") hPress = true; if (arg == "tab") tabPress = true; if (arg == "m") mPress = true; if (arg == "n") nPress = true; if (arg == "v") vPress = true; if (arg == "down") downPress = true; if (arg == "right") rightPress = true; if (arg.size() == 1 && arg[0] >= '1' && arg[0] <= '5') numPress = arg[0] - '0'; continue; }
         if (op == "aim") { dAim = arg == "on"; continue; } if (op == "fire") { dFire = true; continue; }
         if (op == "tape") { const int i = std::atoi(arg.c_str()); for (auto& p : mall.pickups) if (p.type == 0 && p.idx == i) { P.pos = p.pos + glm::vec3(0, 0, 1.2f); P.yaw = 0; P.pitch = -.5f; } continue; }
-        if (op == "give") { if (arg == "shotgun") { W.have[2] = true; W.mag[2] = 6; W.reserve[2] = 12; } if (arg == "med") P.med += 2; if (arg == "batt") P.batteries += 2; continue; }
+        if (op == "showglb") { std::istringstream as(arg); std::string path; as >> path >> dbgGlbYaw >> dbgGlbScale; dbgGlb = pge::model(path); continue; }   // testing: a model held up in front of the camera
+        if (op == "give") { if (arg == "shotgun") { W.have[2] = true; W.mag[2] = 6; W.reserve[2] = 12; } if (arg == "deagle") { W.have[3] = true; W.mag[3] = 7; } if (arg == "revolver") { W.have[4] = true; W.mag[4] = 5; } if (arg == "med") P.med += 2; if (arg == "batt") P.batteries += 2; continue; }
         if (op == "enemy") { glm::vec3 p; std::sscanf(arg.c_str(), "%f %f %f", &p.x, &p.y, &p.z); mall.enemySpots.clear(); mall.enemySpots.push_back(p); EN.spawn(mall); continue; }
         if (op == "aimat") { float nd; const int ni = EN.nearest(P.pos, nd); if (ni >= 0) { const glm::vec3 h = EN.posOf(ni) + glm::vec3(0, (float)std::atof(arg.c_str()), 0) - (P.pos + glm::vec3(0, 1.45f, 0)); P.yaw = std::atan2(-h.x, -h.z); P.pitch = std::atan2(h.y, glm::length(glm::vec2(h.x, h.z))); } continue; }
         if (op == "mouse") { int mx = 0, my = 0; char how[8] = "move"; std::sscanf(arg.c_str(), "%d %d %7s", &mx, &my, how); SDL_WarpMouseInWindow(AW.win, mx, my);
@@ -233,7 +238,7 @@ int main(int argc, char** argv) {
       if (ePress && best >= 0) { Pickup& p = mall.pickups[best]; p.taken = true; snd.pickup(p.type);
         if (p.type == 0) { P.tapes++; P.tapeHave[std::clamp(p.idx, 0, 4)] = true; tapeShown = std::clamp(p.idx, 0, 4); state = ST_TAPE; stT = 0; snd.tapeStart(); lockMouse(false); }
         else if (p.type == 1) { P.batteries++; say("بطارية ← الحقيبة"); }
-        else if (p.type == 2) { W.reserve[1] += 15; say("ذخيرة 9mm +15"); }
+        else if (p.type == 2) { const int k = p.idx % 3; if (k == 1) { W.reserve[3] += 7; say("ذخيرة .50 AE +7"); } else if (k == 2) { W.reserve[4] += 10; say("ذخيرة .38 +10"); } else { W.reserve[1] += 15; say("ذخيرة 9mm +15"); } }   // the boxes: 9 mm, .50 and .38 by turns
         else if (p.type == 3) { P.med++; say("إسعافات ← الحقيبة  ·  [H] للعلاج"); }
         else if (p.type == 4) { W.reserve[2] += 6; say("خرطوش +6"); }
         else if (p.type == 5) { W.have[2] = true; W.mag[2] = 6; W.reserve[2] += 6; say("أخذت الشوزن  ·  [2]", 3.5f); } }
@@ -319,7 +324,7 @@ int main(int argc, char** argv) {
     glm::mat4 view = glm::lookAt(eye, eye + fwd, glm::vec3(0, 1, 0)); view = glm::rotate(glm::mat4(1), roll, glm::vec3(0, 0, 1)) * view; const glm::mat4 camWorld = glm::inverse(view);
     // the gun, the shadows (they move only while you play)
     if (state == ST_PLAY) {
-      WeaponInput wi; wi.fire = lmbPress && locked || (lmbPress && !drive.empty()); wi.aim = rmb; wi.reload = rPress; wi.sprint = (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]) && glm::length(glm::vec2(P.vel.x, P.vel.z)) > 3; wi.busy = busy; wi.speed = glm::length(glm::vec2(P.vel.x, P.vel.z)); wi.look = {mdx, mdy}; wi.select = numPress >= 1 && numPress <= 2 ? numPress : 0;
+      WeaponInput wi; wi.fire = lmbPress && locked || (lmbPress && !drive.empty()); wi.aim = rmb; wi.reload = rPress; wi.sprint = (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]) && glm::length(glm::vec2(P.vel.x, P.vel.z)) > 3; wi.busy = busy; wi.speed = glm::length(glm::vec2(P.vel.x, P.vel.z)); wi.look = {mdx, mdy}; wi.select = numPress >= 1 && numPress <= 4 ? numPress : wheelDir ? W.next(wheelDir) : 0;
       W.tick(dt, wi, camWorld, mall, EN, snd); P.pitch = glm::clamp(P.pitch + W.recoilCam.x * .65f, -1.3f, 1.25f); P.yaw += W.recoilCam.y; P.rig.angV.x += W.recoilCam.x * 9; P.rig.angV.z += W.recoilCam.y * 20;
       EN.tick(dt, P.pos, eye, fwd, P.tapes, red, W.noise, mall, snd, W, hurt);
       if (hurt > 0) { P.hp -= hurt; P.hurtT = .6f; hurtFlash = .7f; P.shake = std::min(1.2f, P.shake + .7f); P.rig.angV += glm::vec3(.6f, (std::rand() % 2 ? 1 : -1) * .5f, .6f); snd.play("hurt", .8f, nullptr, 1.25f); for (int i = 0; i < 2 + (int)(hurt / 10); i++) { const float side = std::rand() % 2 ? 1.f : -1.f; splats.push_back({.5f + side * (.32f + std::rand() % 100 * .0016f), .15f + std::rand() % 100 * .007f, .03f + std::rand() % 100 * .0006f, .85f, std::rand() % 5 + 3}); } if (splats.size() > 24) splats.erase(splats.begin(), splats.begin() + (splats.size() - 24));
@@ -374,6 +379,13 @@ int main(int argc, char** argv) {
     // a faint fill just round the body (the torch's light coming back off the room): the gun and the hands read as shapes, the room doesn't change
     if (inGame && state != ST_DEAD) { pge::LightItem fill; fill.type = 1; fill.pos = eye + glm::vec3(0, .12f, 0) - fwd * .05f; fill.color = glm::vec3(1, .96f, .9f); fill.intensity = flashOn ? 1.1f : .2f; fill.range = 1.f; F.lights.push_back(fill); }
     if (!std::getenv("TLR_NOLAMPS")) mall.lights(F, eye, 8 - (int)F.lights.size() + 1);
+    if (dbgGlb && dbgGlb->ok()) { pge::ModelPose mp; pge::poseModel(*dbgGlb, nullptr, mp); F.keep.push_back(dbgGlb);
+      const glm::mat4 W0 = glm::translate(glm::mat4(1), eye + fwd * .55f) * glm::rotate(glm::mat4(1), dbgGlbYaw, {0, 1, 0}) * glm::scale(glm::mat4(1), glm::vec3(dbgGlbScale));
+      for (const pge::ModelPrim& pr : dbgGlb->prims) { if (pr.node < 0) continue; pge::DrawItem d; d.mesh = &pr.gpu; d.model = W0 * mp.world[pr.node]; d.linear = true;
+        if (pr.material >= 0) { const pge::ModelMaterial& mm = dbgGlb->mats[pr.material]; auto tid = [](const pge::Texture* t) { return t && t->ok ? t->id : 0u; };
+          d.color = glm::vec3(mm.base); d.metal = mm.metal; d.rough = mm.rough; d.tex[0] = tid(mm.baseTex); d.tex[1] = d.tex[2] = tid(mm.mrTex); d.tex[3] = tid(mm.normalTex); d.tex[4] = tid(mm.occTex); }
+        F.draws.push_back(d); }
+      pge::LightItem l; l.type = 1; l.pos = eye + fwd * .2f + glm::vec3(0, .3f, 0); l.color = glm::vec3(1); l.intensity = 2; l.range = 3; F.lights.push_back(l); }
     mall.itemsOutside = true; mall.draw(F, eye, fwd); if (inGame) { EN.draw(F); W.draw(F, state != ST_DEAD && state != ST_TAPE); }
     for (const Pickup& p : mall.pickups) { if (p.taken || glm::distance(p.pos, eye) > 40) continue;   // the things lying about: their real models
       static const int KIND[6] = {7, 6, 3, 5, 4, 2}; const int k = p.type >= 0 && p.type < 6 ? KIND[p.type] : 0; if (!k) continue; const float ry = p.type == 5 ? .2f : p.idx * 1.3f + p.pos.x;
@@ -428,7 +440,7 @@ int main(int argc, char** argv) {
         text(dl, mono, 24 * K, {bp.x + 72 * K, bp.y - 2 * K}, rgba(230, 230, 230), std::string(P.flash ? "LIGHT ON" : "LIGHT OFF") + (P.ir ? "   IR" : ""));
         std::snprintf(b, sizeof b, devLevel ? "TAPES %d/%d  DEV" : demo ? "TAPES %d/%d  DEMO" : "TAPES %d/%d", P.tapes, tapeGoal); text(dl, mono, fs, {S.x - m, S.y - m - 30 * K}, rgba(240, 240, 240), b, 1);
         const char* hs = P.hp > 66 ? "FINE" : P.hp > 33 ? "CAUTION" : "DANGER"; text(dl, mono, 24 * K, {S.x - m, S.y - m - 60 * K}, P.hp > 66 ? rgba(120, 230, 140) : P.hp > 33 ? rgba(240, 200, 60) : rgba(240, 60, 50), hs, 1);
-        if (W.have[W.cur]) { std::snprintf(b, sizeof b, "%s  %02d | %02d", W.cur == 1 ? "9MM" : "12GA", W.mag[W.cur], W.reserve[W.cur]); text(dl, mono, 28 * K, {S.x - m, S.y - m - 92 * K}, W.mag[W.cur] == 0 ? rgba(240, 70, 60) : rgba(235, 235, 235), b, 1);
+        if (W.have[W.cur]) { std::snprintf(b, sizeof b, "%s  %02d | %02d", Weapons::ammoLabel(W.cur), W.mag[W.cur], W.reserve[W.cur]); text(dl, mono, 28 * K, {S.x - m, S.y - m - 92 * K}, W.mag[W.cur] == 0 ? rgba(240, 70, 60) : rgba(235, 235, 235), b, 1);
           if (W.reloading()) text(dl, mono, 22 * K, {S.x - m, S.y - m - 116 * K}, rgba(240, 200, 80), "RELOADING", 1); }
         if (P.med || P.batteries) { std::snprintf(b, sizeof b, "MED x%d   BATT x%d", P.med, P.batteries); text(dl, mono, 22 * K, {m, S.y - m - 58 * K}, rgba(200, 200, 200), b); }
         if (red > .05f) { const int a = (int)(160 * red * (.6f + .4f * std::sin(t * 6))); text(dl, mono, 26 * K, {S.x / 2, m}, rgba(255, 50, 40, a), "!! ALARM !!", .5f); }
@@ -484,7 +496,7 @@ int main(int argc, char** argv) {
             const float w = 620 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .18f; dl->AddRectFilled({x0 - 30 * K, y - 70 * K}, {x1 + 30 * K, y + 600 * K}, rgba(0, 0, 0, 210));
             text(dl, fontTitle(), 44 * K, {S.x / 2, y - 62 * K}, rgba(240, 240, 240), "التحكم", .5f);
             static const char* C[][2] = {{"W A S D", "المشي"}, {"Shift", "الركض"}, {"Ctrl / C", "القرفصة"}, {"E", "أخذ · فتح الأبواب · المصعد"}, {"الماوس يمين", "التصويب"}, {"الماوس يسار", "الإطلاق"}, {"R", "التلقيم"},
-              {"1 / 2", "المسدس / الشوزن"}, {"H", "العلاج"}, {"F", "الكشاف"}, {"N", "الرؤية الليلية"}, {"Tab / I", "الحقيبة"}, {"M", "الخريطة"}, {"V", "التفاتة سريعة"}, {"Esc", "إيقاف"}};
+              {"1 2 3 4 · العجلة", "بيريتا · شوزن · ديزرت إيقل · مسدس جيب"}, {"H", "العلاج"}, {"F", "الكشاف"}, {"N", "الرؤية الليلية"}, {"Tab / I", "الحقيبة"}, {"M", "الخريطة"}, {"V", "التفاتة سريعة"}, {"Esc", "إيقاف"}};
             for (auto& c : C) { text(dl, fontBody(), 21 * K, {x1, y}, rgba(225, 225, 225), c[1], 1); text(dl, fontMono(), 24 * K, {x0, y - 2 * K}, rgba(235, 60, 60), c[0], 0); y += 36 * K; }
             if (button({x0, y + 6 * K}, {x1, y + 52 * K}, "رجوع", false) || escPress) { setOpen = 0; snd.uiMove(); } }
           else settingsPanel(); } }
@@ -492,10 +504,14 @@ int main(int argc, char** argv) {
       if (state == ST_INV) { dl->AddRectFilled({0, 0}, S, rgba(4, 5, 7, 236));
         struct It { std::string name, desc; int kind, count; bool use; int stat[3]; };   // kind: 1 pistol 2 shotgun 3 9mm 4 shells 5 med 6 battery 7 tapes 8 torch · stat: power, reach, speed (0-10)
         std::vector<It> items;
-        items.push_back({"مسدس 9mm", "مسدسي من أيام الخدمة. مخزن 15 طلقة. ثابت ودقيق، وصوته يملأ المول.", 1, W.mag[1], W.cur != 1, {4, 7, 8}});
+        items.push_back({"بيريتا 92", "مسدسي من أيام الخدمة: بيريتا 92 سوداء بمقبض خشب. مخزن 15 طلقة 9mm. ثابت ودقيق.", 1, W.mag[1], W.cur != 1, {4, 7, 8}});
         if (W.have[2]) items.push_back({"شوزن 12", "من درج غرفة الحارس. ست طلقات تنحط وحدة وحدة. من قريب ما يرحم، ومن بعيد يتفرّق.", 2, W.mag[2], W.cur != 2, {10, 3, 3}});
-        items.push_back({"ذخيرة 9mm", "طلقات احتياط للمسدس. R للتلقيم.", 3, W.reserve[1], false, {}});
+        if (W.have[3]) items.push_back({"ديزرت إيقل .50", "ديزرت إيقل كروم، عيار .50 AE. سبع طلقات. ثقيلة وارتدادها قوي، بس الطلقة توقف أي شي.", 9, W.mag[3], W.cur != 3, {9, 7, 4}});
+        if (W.have[4]) items.push_back({"مسدس جيب .38", "ريفولفر صغير بماسورة قصيرة ومقبض خشب. خمس طلقات .38، والأسطوانة تنفتح وتتعبى مرة وحدة.", 10, W.mag[4], W.cur != 4, {6, 4, 5}});
+        items.push_back({"ذخيرة 9mm", "طلقات احتياط للبيريتا. R للتلقيم.", 3, W.reserve[1], false, {}});
         if (W.have[2] || W.reserve[2]) items.push_back({"خرطوش 12", "خرطوش أحمر للشوزن.", 4, W.reserve[2], false, {}});
+        if (W.have[3] || W.reserve[3]) items.push_back({"ذخيرة .50 AE", "طلقات ديزرت إيقل.", 11, W.reserve[3], false, {}});
+        if (W.have[4] || W.reserve[4]) items.push_back({"ذخيرة .38", "طلقات المسدس الصغير.", 12, W.reserve[4], false, {}});
         if (P.med > 0) items.push_back({"إسعافات أولية", "ضماد ومطهّر. يرجّع نص صحتك تقريباً. (H)", 5, P.med, P.hp < 100, {}});
         if (P.batteries > 0) items.push_back({"بطارية", "بطارية للكشّاف. تتبدّل لحالها لما تخلص.", 6, P.batteries, P.batt < .95f, {}});
         items.push_back({"الكشّاف", "كشّاف على كاميرا الجسم. F للتشغيل.", 8, (int)std::round(P.batt * 100), false, {}});
@@ -503,24 +519,24 @@ int main(int argc, char** argv) {
         const int cols = 4, rows = 3; invSel = std::clamp(invSel, 0, (int)items.size() - 1);
         if (rightPress) invSel = std::max(0, invSel - 1); if (leftPress) invSel = std::min((int)items.size() - 1, invSel + 1); if (downPress) invSel = std::min((int)items.size() - 1, invSel + cols); if (upPress) invSel = std::max(0, invSel - cols);
         // pictures of the things: each one turning in the light, rendered (the case's slots once a visit, the chosen one every frame, turned with the mouse)
-        static pge::RenderTarget slotRT[9], bigRT; static int slotDone[9] = {}; static int invVisit = 0; static State invLast = ST_BOOT; if (invLast != ST_INV) invVisit++; invLast = state;
+        static pge::RenderTarget slotRT[13], bigRT; static int slotDone[13] = {}; static int invVisit = 0; static State invLast = ST_BOOT; if (invLast != ST_INV) invVisit++; invLast = state;
         auto shoot = [&](pge::RenderTarget& rt, int kind, int w, int h, float yaw, float pitch, glm::vec3 bg, bool big) {
           R.resizeTarget(rt, w, h); pge::Frame Fi; Fi.time = t; pge::WorldSettings& ws = Fi.world; ws.sky = bg; ws.skyLight = glm::vec3(.55f, .58f, .64f); ws.groundLight = glm::vec3(.12f, .11f, .1f); ws.ambient = .5f; ws.exposure = 2.2f;
           ws.ssr = false; ws.ssgi = 0; ws.volFog = 0; ws.fog = false; Fi.fog = false; auto& q = ws.post; q.vignette = big ? .25f : 0; q.grain = 0; q.chromatic = 0; q.lensDistortion = 0; q.autoExposure = 0; q.exposureComp = 0; q.motionBlur = 0; q.tonemapper = 1; q.bloom = .08f; q.sharpen = .25f; q.saturation = 1; q.contrast = 1.05f;
-          const float sz = std::max(.05f, W.itemSize(kind)); glm::mat4 O(1); if (kind == 1 || kind == 2) O = glm::rotate(glm::mat4(1), -1.5707963f, {0, 1, 0});   // guns side on
+          const float sz = std::max(.05f, W.itemSize(kind)); glm::mat4 O(1); if (gunOfKind(kind)) O = glm::rotate(glm::mat4(1), -1.5707963f, {0, 1, 0});   // guns side on
           W.drawItem(Fi, kind, glm::rotate(glm::mat4(1), pitch, {1, 0, 0}) * glm::rotate(glm::mat4(1), yaw, {0, 1, 0}) * O);
           pge::LightItem k; k.type = 0; k.dir = glm::normalize(glm::vec3(-.5f, -.7f, -.6f)); k.color = glm::vec3(1, .98f, .96f); k.intensity = 3.f; Fi.lights.push_back(k);
           pge::LightItem r; r.type = 1; r.pos = glm::vec3(sz * .9f, sz * .6f, -sz * .9f); r.color = glm::vec3(.6f, .75f, 1); r.intensity = 3.f * sz; r.range = sz * 4; Fi.lights.push_back(r);
           pge::LightItem l; l.type = 1; l.pos = glm::vec3(-sz, -sz * .2f, sz); l.color = glm::vec3(1, .85f, .7f); l.intensity = 1.5f * sz; l.range = sz * 4; Fi.lights.push_back(l);
-          pge::Camera c; const glm::vec3 hh = W.itemHalf(kind); const float vf = glm::radians(36.f) / 2, hf = std::atan(std::tan(vf) * w / h), rh = (kind == 1 || kind == 2) ? std::max(hh.x, hh.z) : std::sqrt(hh.x * hh.x + hh.z * hh.z);   // guns sway side on; the rest turn round   // fit it as it turns: its turning width across, its height up
-          const float dist = std::max(rh / std::tan(hf) + ((kind == 1 || kind == 2) ? std::min(hh.x, hh.z) * 2 : rh), (std::max(hh.y, rh * std::sin(std::fabs(pitch))) + hh.y * .3f) / std::tan(vf) + rh) * (big ? 1.08f : 1.f); c.pos = glm::vec3(0, 0, dist); c.view = glm::lookAt(c.pos, glm::vec3(0), glm::vec3(0, 1, 0)); c.proj = glm::perspective(glm::radians(36.f), (float)w / h, dist * .05f, dist * 6); c.cut = true;
+          pge::Camera c; const glm::vec3 hh = W.itemHalf(kind); const float vf = glm::radians(36.f) / 2, hf = std::atan(std::tan(vf) * w / h), rh = gunOfKind(kind) ? std::max(hh.x, hh.z) : std::sqrt(hh.x * hh.x + hh.z * hh.z);   // guns sway side on; the rest turn round   // fit it as it turns: its turning width across, its height up
+          const float dist = std::max(rh / std::tan(hf) + (gunOfKind(kind) ? std::min(hh.x, hh.z) * 2 : rh), (std::max(hh.y, rh * std::sin(std::fabs(pitch))) + hh.y * .3f) / std::tan(vf) + rh) * (big ? 1.08f : 1.f); c.pos = glm::vec3(0, 0, dist); c.view = glm::lookAt(c.pos, glm::vec3(0), glm::vec3(0, 1, 0)); c.proj = glm::perspective(glm::radians(36.f), (float)w / h, dist * .05f, dist * 6); c.cut = true;
           R.render(Fi, c, w, h, &rt); };
         static float spinYaw = .5f, spinPitch = .15f; static bool dragging = false; static int lastSel = -1;
         const float cs = 150 * K, gap = 12 * K, gw = cols * cs + (cols - 1) * gap, gx1 = S.x - 90 * K, gy0 = S.y * .17f, gx0 = gx1 - gw;
         const ImVec2 pa(90 * K, gy0), pb(gx0 - 60 * K, gy0 + (S.y * .4f)); const float pw = pb.x - pa.x, ph = pb.y - pa.y;
         if (invSel != lastSel) { lastSel = invSel; spinYaw = 0; spinPitch = .15f; }
         if (hover(pa, pb) && ImGui::IsMouseDown(0)) dragging = true; if (!ImGui::IsMouseDown(0)) dragging = false;
-        if (dragging) { spinYaw += io.MouseDelta.x * .01f; spinPitch = std::clamp(spinPitch + io.MouseDelta.y * .01f, -1.2f, 1.2f); } else if (items[invSel].kind <= 2) spinYaw += (std::sin(t * .5f) * .45f - spinYaw) * std::min(1.f, dt * 1.5f); else spinYaw += dt * .45f;   // turning by itself (guns: swaying side on), or with the mouse
+        if (dragging) { spinYaw += io.MouseDelta.x * .01f; spinPitch = std::clamp(spinPitch + io.MouseDelta.y * .01f, -1.2f, 1.2f); } else if (gunOfKind(items[invSel].kind)) spinYaw += (std::sin(t * .5f) * .45f - spinYaw) * std::min(1.f, dt * 1.5f); else spinYaw += dt * .45f;   // turning by itself (guns: swaying side on), or with the mouse
         const It& cur = items[invSel];
         shoot(bigRT, cur.kind, std::max(64, (int)pw), std::max(64, (int)ph), spinYaw, spinPitch, glm::vec3(.006f, .007f, .009f), true);
         for (int i = 0; i < (int)items.size() && i < cols * rows; i++) { const int k = items[i].kind; if (slotDone[k] != invVisit) { slotDone[k] = invVisit; shoot(slotRT[k], k, (int)cs, (int)cs, .55f, .22f, glm::vec3(.009f, .01f, .012f), false); } }
@@ -543,19 +559,19 @@ int main(int argc, char** argv) {
           dl->AddRectFilledMultiColor({a.x, b.y - 44 * K}, b, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0), rgba(0, 0, 0, 200), rgba(0, 0, 0, 200));
           dl->AddRect(a, b, sel ? rgba(230, 45, 50) : hv ? rgba(140, 144, 152) : rgba(70, 74, 82), 0, 0, sel ? 3 * K : 1.5f * K);
           text(dl, fontBody(), 17 * K, {b.x - 8 * K, b.y - 34 * K}, rgba(230, 230, 230), it.name, 1, false);
-          char cb[32]; std::snprintf(cb, sizeof cb, it.kind == 8 ? "%d%%" : (it.kind <= 2 ? "%d" : "x%d"), it.count); text(dl, fontMono(), 24 * K, {a.x + 8 * K, a.y + 4 * K}, it.count > 0 || it.kind == 8 ? rgba(240, 240, 240) : rgba(230, 70, 60), cb, 0, false);
-          if ((it.kind == 1 && W.cur == 1) || (it.kind == 2 && W.cur == 2)) { const ImVec2 e0(b.x - 64 * K, a.y + 6 * K), e1(b.x - 6 * K, a.y + 30 * K); dl->AddRectFilled(e0, e1, rgba(30, 120, 60, 230)); text(dl, fontBody(), 15 * K, {e1.x - 6 * K, e0.y + 2 * K}, rgba(235, 255, 240), "مجهّز", 1, false); } }
+          char cb[32]; std::snprintf(cb, sizeof cb, it.kind == 8 ? "%d%%" : (gunOfKind(it.kind) ? "%d" : "x%d"), it.count); text(dl, fontMono(), 24 * K, {a.x + 8 * K, a.y + 4 * K}, it.count > 0 || it.kind == 8 ? rgba(240, 240, 240) : rgba(230, 70, 60), cb, 0, false);
+          if (gunOfKind(it.kind) && gunOfKind(it.kind) == W.cur) { const ImVec2 e0(b.x - 64 * K, a.y + 6 * K), e1(b.x - 6 * K, a.y + 30 * K); dl->AddRectFilled(e0, e1, rgba(30, 120, 60, 230)); text(dl, fontBody(), 15 * K, {e1.x - 6 * K, e0.y + 2 * K}, rgba(235, 255, 240), "مجهّز", 1, false); } }
         // what it is, what you can do with it
         { const It& it = cur; float y = pb.y + 20 * K; text(dl, fontTitle(), 36 * K, {pb.x, y}, rgba(240, 240, 240), it.name, 1); y += 54 * K;
-          if (it.kind <= 2) { char ab[64]; std::snprintf(ab, sizeof ab, "%d / %d   +%d", W.mag[it.kind], Weapons::MAG[it.kind], W.reserve[it.kind]); text(dl, fontMono(), 26 * K, {pa.x, y - 50 * K}, rgba(235, 200, 120), ab, 0);
+          if (const int gw = gunOfKind(it.kind)) { char ab[64]; std::snprintf(ab, sizeof ab, "%d / %d   +%d", W.mag[gw], Weapons::MAG[gw], W.reserve[gw]); text(dl, fontMono(), 26 * K, {pa.x, y - 50 * K}, rgba(235, 200, 120), ab, 0);
             static const char* SN[3] = {"القوة", "المدى", "السرعة"};
             for (int k = 0; k < 3; k++) { const float yy = y + k * 30 * K; text(dl, fontBody(), 18 * K, {pb.x, yy}, rgba(190, 190, 190), SN[k], 1); const ImVec2 b0(pb.x - 330 * K, yy + 8 * K), b1(pb.x - 90 * K, yy + 18 * K);
               dl->AddRectFilled(b0, b1, rgba(40, 42, 48)); dl->AddRectFilled(b0, {b0.x + (b1.x - b0.x) * it.stat[k] / 10.f, b1.y}, rgba(220, 45, 50)); }
             y += 100 * K; }
           y = gy0 + rows * (cs + gap) + 10 * K; paragraph(dl, fontBody(), 20 * K, {gx1, y}, gw, rgba(200, 200, 200), it.desc); y += (it.kind == 7 ? 34.f * P.tapes : 66.f) * K + 14 * K;
-          if (it.use) { const std::string l = it.kind <= 2 ? "جهّز" : "استخدم"; const ImVec2 a(gx1 - 220 * K, y), b(gx1, y + 46 * K);
+          if (it.use) { const std::string l = gunOfKind(it.kind) ? "جهّز" : "استخدم"; const ImVec2 a(gx1 - 220 * K, y), b(gx1, y + 46 * K);
             if (button(a, b, l + "  [Enter]", true) || enterPress || ePress) { snd.uiMove();
-              if (it.kind == 1 || it.kind == 2) { WeaponInput wi; wi.select = it.kind; W.tick(0, wi, camWorld, mall, EN, snd); state = ST_PLAY; lockMouse(true); }
+              if (gunOfKind(it.kind)) { WeaponInput wi; wi.select = gunOfKind(it.kind); W.tick(0, wi, camWorld, mall, EN, snd); state = ST_PLAY; lockMouse(true); }
               else if (it.kind == 5) { P.med--; P.healT = 2.4f; snd.play("bandage", .7f); state = ST_PLAY; lockMouse(true); }
               else if (it.kind == 6) { P.batteries--; P.batt = 1; snd.play("magin", .4f); } } } }
         text(dl, fontBody(), 18 * K, {S.x / 2, S.y - 50 * K}, rgba(170, 170, 170), "الأسهم: اختر · Enter: استخدم / جهّز · اسحب الصورة: قلّب الشي · Tab: رجوع", .5f, false); }

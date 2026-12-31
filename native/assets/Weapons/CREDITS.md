@@ -2,10 +2,12 @@
 
 | File | Model | Author | Licence |
 |---|---|---|---|
-| `ServicePistol.glb` | [Service Pistol](https://polyhaven.com/a/service_pistol) (wooden grip variant) | Mateusz Sadek (Poly Haven) | CC0 |
+| `Beretta92.glb` | ["Beretta M9"](https://sketchfab.com/3d-models/beretta-m9-348015284eca46fe8e1822508381dfd8) | [eNse7en](https://sketchfab.com/ense7en.design) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) — changed: textures re-encoded (WebP → JPEG), finish darkened, grips made walnut |
+| `DesertEagle.glb` | [Desert Eagle](https://opengameart.org/content/desert-eagle-0) | SirDraco65 (OpenGameArt) | CC0 |
+| `Bodyguard38.glb` | [Revolver game asset](https://opengameart.org/content/revolver-game-asset) | loafbrr_1 (OpenGameArt) | CC0 — changed: barrel cut to a 2-inch snub nose, cylinder closed, walnut grips |
 | `Mossberg500.glb` | Mossberg 500, from the 3D Model Haven gun pack ([archive](https://archive.org/details/gun_models.7z)) | Rajil Jose Macatangay | CC0 |
 
-Both were prepared for first-person use (re-centred, rescaled, textures resized) by the mini-cry project
+The Mossberg and the arms were prepared for first-person use (re-centred, rescaled, textures resized) by the mini-cry project
 (https://github.com/vvanghelue/mini-cry, `public/models/fp`), whose copies these are.
 
 | `Arms.glb` | First-person arms from the avatar `Military_Male_03` of the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (arms only; insignia painted out), prepared by mini-cry | Microsoft | MIT |

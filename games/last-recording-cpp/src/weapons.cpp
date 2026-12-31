@@ -110,7 +110,14 @@ unsigned makeTex(int kind) {   // 0 bullet hole · 1 blood splash · 2 blood poo
   return texFromRGBA(px.data(), N, N, true); }
 }  // namespace
 
-constexpr int Weapons::MAG[3];
+constexpr int Weapons::MAG[Weapons::N];
+namespace {
+// what each gun does: magazine, damage, time between shots, spread at the hip, kick back / up, the camera's kick, flash size, sound volume and pitch
+struct Spec { float dmg, cool, spread, kickZ, kickRot, cam, flash, vol, pitch, slideTravel; };
+const Spec SPEC[Weapons::N] = {{}, {34, .12f, .028f, 1.5f, 17, .016f, .12f, .9f, 1, .034f}, {15, .9f, .055f, 2.6f, 30, .045f, .22f, 1, 1, 0},
+                               {95, .42f, .034f, 2.9f, 38, .055f, .17f, 1, .7f, .045f}, {48, .34f, .03f, 2.f, 25, .032f, .14f, .95f, .86f, 0}};
+bool magFed(int w) { return w == 1 || w == 3; }
+}
 
 void Weapons::init() {
   std::map<const void*, std::pair<glm::vec3, glm::vec3>> bnd;   // each thing's box (not the hands), to put it in the middle of a picture
@@ -232,23 +239,25 @@ void Weapons::init() {
     part(I, glm::vec3(.9f, .88f, .8f), 0, .1f, 0, [](MB& b) { b.cyl({0, 0, -.0805f}, .02f, .001f, 24); }, glm::vec3(4.f, 3.7f, 3.f)); }
   items_[1] = pistol_; items_[2].clear(); for (const Part& p : shotgun_) if (p.color != glove && p.color != sleeve) items_[2].push_back(p);
   for (int k = 1; k <= 8; k++) { auto it = bnd.find(k == 1 ? (const void*)&pistol_ : k == 2 ? (const void*)&shotgun_ : (const void*)&items_[k]); if (it == bnd.end()) continue; itemC_[k] = (it->second.first + it->second.second) * .5f; itemSize_[k] = glm::length(it->second.second - it->second.first); itemHalf_[k] = (it->second.second - it->second.first) * .5f; }
+  for (int k : {11, 12}) { itemC_[k] = itemC_[3]; itemHalf_[k] = itemHalf_[3]; itemSize_[k] = itemSize_[3]; }   // the .50 and .38 boxes: as the 9 mm one
+  for (int k : {9, 10}) { itemC_[k] = itemC_[1]; itemHalf_[k] = itemHalf_[1]; itemSize_[k] = itemSize_[1]; }
   for (std::vector<Part>* v : {&pistol_, &shotgun_, &hands_}) for (Part& p : *v) { if (p.color == glove) p.mat = M_RUBBER; else if (p.color == sleeve) p.mat = M_FABRIC; }
   holeTex_ = makeTex(0); bloodTex_ = makeTex(1); poolTex_ = makeTex(2); flashTex_ = makeTex(3);
   reset(); }
 
-void Weapons::reset() { cur = 1; have[0] = false; have[1] = true; have[2] = false; mag[1] = 15; reserve[1] = 15; mag[2] = 0; reserve[2] = 0; reloadT = 0; cool = 0; slide = 0; decals_.clear(); sparks_.clear(); shells_.clear(); aimK = 0; pendingSwitch = 0; switchT = 0; }
+void Weapons::reset() { cur = 1; have[0] = false; have[1] = true; have[2] = false; have[3] = true; have[4] = true; mag[1] = 15; reserve[1] = 15; mag[2] = 0; reserve[2] = 0; mag[3] = MAG[3]; reserve[3] = 14; mag[4] = MAG[4]; reserve[4] = 10; cylAng_ = cylTarget_ = 0; reloadT = 0; cool = 0; slide = 0; decals_.clear(); sparks_.clear(); shells_.clear(); aimK = 0; pendingSwitch = 0; switchT = 0; }
 
 void Weapons::addDecal(const glm::vec3& p, const glm::vec3& n, int kind, float size) { decals_.push_back({p, n, 0, size, kind}); if (decals_.size() > 90) decals_.erase(decals_.begin()); }
 
 void Weapons::fire(const glm::mat4& C, Mall& mall, Enemies& en, Sound& snd) {
   const glm::vec3 eye(C[3]), fwd = -glm::normalize(glm::vec3(C[2])), up = glm::normalize(glm::vec3(C[1])), rt = glm::normalize(glm::vec3(C[0]));
-  const bool sg = cur == 2; mag[cur]--; snd.play(sg ? "shotgun" : "pistol", sg ? 1.f : .9f, nullptr, rnd(.96f, 1.04f)); noise = 1;
-  const int pellets = sg ? 9 : 1; const float spread = sg ? .055f : glm::mix(.028f, .004f, aimK);
+  const bool sg = cur == 2; const Spec& sp = SPEC[cur]; mag[cur]--; snd.play(sg ? "shotgun" : "pistol", sp.vol, nullptr, sp.pitch * rnd(.96f, 1.04f)); if (cur == 3) snd.play("shotgun", .35f, nullptr, 1.35f); noise = 1;
+  const int pellets = sg ? 9 : 1; const float spread = sg ? sp.spread : glm::mix(sp.spread, .004f, aimK);
   for (int k = 0; k < pellets; k++) {
     const float a = rnd(0, 2 * PI), r = std::sqrt(rnd(0, 1)) * spread; const glm::vec3 d = glm::normalize(fwd + rt * std::cos(a) * r + up * std::sin(a) * r);
     float tw = 120; glm::vec3 n(0, 1, 0); const bool hw = mall.rayHit(eye, d, 120, tw, &n); float te = 1e9f; int idx = -1; bool head = false; const bool he = en.rayHit(eye, d, std::min(tw, 120.f), te, idx, head);
     if (std::getenv("TLR_DBGHIT")) std::fprintf(stderr, "fire eye %.2f %.2f %.2f d %.3f %.3f %.3f tw %.2f he %d te %.2f idx %d head %d\n", eye.x, eye.y, eye.z, d.x, d.y, d.z, tw, (int)he, te, idx, (int)head);
-    if (he && te < tw) { const glm::vec3 p = eye + d * te; en.damage(idx, (sg ? 15.f : 34.f) * (head ? 3.f : 1.f) * (sg ? std::clamp(1.4f - te / 14, .35f, 1.f) : 1.f), head, d, snd);
+    if (he && te < tw) { const glm::vec3 p = eye + d * te; en.damage(idx, sp.dmg * (head ? 3.f : 1.f) * (sg ? std::clamp(1.4f - te / 14, .35f, 1.f) : 1.f), head, d, snd);
       for (int i = 0; i < 14; i++) sparks_.push_back({p, d * rnd(.5f, 2.5f) + glm::vec3(rnd(-1.4f, 1.4f), rnd(-.3f, 1.6f), rnd(-1.4f, 1.4f)), 0, rnd(.35f, .8f), 2});
       float tb; glm::vec3 nb; if (mall.rayHit(p, d, 3.f, tb, &nb)) addDecal(p + d * tb + nb * .004f, nb, 1, rnd(.35f, .7f));   // the wall behind gets the blood
       snd.play("flesh", .8f, &p); }
@@ -258,13 +267,14 @@ void Weapons::fire(const glm::mat4& C, Mall& mall, Enemies& en, Sound& snd) {
       for (int i = 0; i < (sg ? 2 : 6); i++) sparks_.push_back({p + n * .02f, n * rnd(.3f, .9f) + glm::vec3(rnd(-.3f, .3f), rnd(0, .4f), rnd(-.3f, .3f)), 0, rnd(.7f, 1.4f), 1});
       if (k == 0) snd.play("clink", .25f, &p, rnd(.7f, 1.3f)); } }
   // the gun kicks: back into the hands, the muzzle up; the camera with it a little; the slide flies back, brass out to the right
-  kickV_ += glm::vec3(rnd(-.15f, .15f), .25f, sg ? 2.6f : 1.5f) * (1 - aimK * .35f); rotV_ += glm::vec3(sg ? 30.f : 17.f, rnd(-3, 3), rnd(-5, 5)) * (1 - aimK * .4f);
-  recoilCam += glm::vec2(sg ? .045f : .016f, rnd(-.006f, .006f)) * (1 - aimK * .3f);
-  { const glm::vec3 mz = glm::vec3(gunW_ * glm::vec4(0, .006f, sg ? -.74f : -.21f, 1)); for (int i = 0; i < (sg ? 7 : 4); i++) sparks_.push_back({mz, fwd * rnd(.2f, .8f) + glm::vec3(rnd(-.1f, .1f), rnd(.1f, .35f), rnd(-.1f, .1f)), 0, rnd(.9f, 1.8f), 3}); }   // smoke from the muzzle
+  kickV_ += glm::vec3(rnd(-.15f, .15f), .25f, sp.kickZ) * (1 - aimK * .35f); rotV_ += glm::vec3(sp.kickRot, rnd(-3, 3), rnd(-5, 5)) * (1 - aimK * .4f);
+  recoilCam += glm::vec2(sp.cam, rnd(-.006f, .006f)) * (1 - aimK * .3f);
+  { const glm::vec3 mz = glm::vec3(gunW_ * glm::vec4(0, boreY_[cur], muzzleZ_[cur], 1)); for (int i = 0; i < (sg ? 7 : 4); i++) sparks_.push_back({mz, fwd * rnd(.2f, .8f) + glm::vec3(rnd(-.1f, .1f), rnd(.1f, .35f), rnd(-.1f, .1f)), 0, rnd(.9f, 1.8f), 3}); }   // smoke from the muzzle
   slide = 1; flashT = .055f; flashRot_ = rnd(0, 2 * PI); triggerT = .08f;
-  if (!sg) { const glm::vec3 port = glm::vec3(gunW_ * glm::vec4(.015f, .012f, -.065f, 1)); const glm::mat3 G(gunW_);
+  if (magFed(cur)) { const glm::vec3 port = glm::vec3(gunW_ * glm::vec4(.014f, boreY_[cur] + .013f, muzzleZ_[cur] * .3f, 1)); const glm::mat3 G(gunW_);   // the brass out of the port, to the right
     shells_.push_back({port, G * glm::vec3(rnd(1.8f, 2.6f), rnd(1.6f, 2.4f), rnd(.2f, .6f)), glm::normalize(G * glm::vec3(rnd(-1, 1), 1, rnd(-1, 1))), 0, rnd(15, 30), 0, 0, false}); }
-  else pumpT = .55f; cool = sg ? .9f : .12f; if (mag[cur] <= 0 && !sg) slide = .85f; }
+  if (sg) pumpT = .55f; if (cur == 4) cylTarget_ += 2 * PI / 5;   // the revolver: the cylinder turns to the next chamber
+  cool = sp.cool; if (mag[cur] <= 0 && magFed(cur)) slide = .85f; }
 
 void Weapons::tick(float dt, const WeaponInput& in, const glm::mat4& C, Mall& mall, Enemies& en, Sound& snd) {
   camW_ = C; noise = std::max(0.f, noise - dt * 2); recoilCam = glm::vec2(0); bloodFlash = std::max(0.f, bloodFlash - dt);
@@ -274,34 +284,44 @@ void Weapons::tick(float dt, const WeaponInput& in, const glm::mat4& C, Mall& ma
   if (pendingSwitch) { switchT -= dt; if (switchT <= 0) { if (cur != pendingSwitch) { cur = pendingSwitch; switchT = .3f; snd.play("slide", .35f); } else pendingSwitch = 0; } }
   const float switchK = pendingSwitch ? (cur != pendingSwitch ? 1 - std::max(0.f, switchT) / .3f : std::max(0.f, switchT) / .3f) : 0;
   // tucked against a wall: the gun pulls back and up (and won't fire into it)
-  { float tw; const float reach = cur == 2 ? .95f : .62f; const float target = mall.rayHit(eye, fwd, reach, tw) ? glm::clamp(1 - (tw - .25f) / (reach - .25f), 0.f, 1.f) : 0.f; tuck_ += (target - tuck_) * std::min(1.f, dt * 10); }
+  { float tw; const float reach = cur == 2 ? .95f : cur == 3 ? .66f : .62f; const float target = mall.rayHit(eye, fwd, reach, tw) ? glm::clamp(1 - (tw - .25f) / (reach - .25f), 0.f, 1.f) : 0.f; tuck_ += (target - tuck_) * std::min(1.f, dt * 10); }
   const bool canAim = !in.sprint && !reloadT && tuck_ < .5f && !pendingSwitch && !in.busy;
   aimK += ((in.aim && canAim ? 1.f : 0.f) - aimK) * std::min(1.f, dt * (in.aim ? 11.f : 9.f));
   lowered_ += (((in.sprint && !in.aim) || in.busy ? 1.f : 0.f) - lowered_) * std::min(1.f, dt * 7);
   // fire, reload
   cool = std::max(0.f, cool - dt); triggerT = std::max(0.f, triggerT - dt); flashT = std::max(0.f, flashT - dt);
-  if (slide > 0 && !(mag[cur] <= 0 && cur == 1)) slide = std::max(0.f, slide - dt / .07f);
+  if (slide > 0 && !(mag[cur] <= 0 && magFed(cur))) slide = std::max(0.f, slide - dt / .07f);
+  cylAng_ += (cylTarget_ - cylAng_) * std::min(1.f, dt * 30);
   if (pumpT > 0) { const float before = pumpT; pumpT = std::max(0.f, pumpT - dt); if (before > .38f && pumpT <= .38f) { snd.play("pump", .7f);
       const glm::vec3 port = glm::vec3(gunW_ * glm::vec4(.02f, 0, -.03f, 1)); const glm::mat3 G(gunW_); shells_.push_back({port, G * glm::vec3(rnd(1.4f, 2), rnd(1.2f, 1.8f), rnd(0, .4f)), glm::normalize(G * glm::vec3(rnd(-1, 1), 1, rnd(-1, 1))), 0, rnd(10, 20), 0, 0, true}); } }
   const bool ready = !reloadT && !pendingSwitch && cool <= 0 && pumpT <= 0 && tuck_ < .6f && lowered_ < .3f && !in.busy && have[cur];
   if (in.fire && ready) { if (mag[cur] > 0) fire(C, mall, en, snd); else { snd.play("dry", .6f); cool = .25f; triggerT = .06f; } }
   if (in.fire && reloadT > 0 && cur == 2 && mag[2] > 0) { reloadT = 0; }   // the shotgun: firing stops loading shells
   const bool wantReload = (in.reload || (in.fire && ready && mag[cur] <= 0 && reserve[cur] > 0)) && !reloadT && mag[cur] < MAG[cur] && reserve[cur] > 0 && !pendingSwitch && !in.busy;
-  if (wantReload) { emptyReload = mag[cur] <= 0; reloadLen = cur == 1 ? (emptyReload ? 2.05f : 1.65f) : .62f; reloadT = reloadLen; if (cur == 1) snd.play("magout", .6f); }
+  if (wantReload) { emptyReload = mag[cur] <= 0; reloadLen = cur == 1 ? (emptyReload ? 2.05f : 1.65f) : cur == 3 ? (emptyReload ? 2.25f : 1.85f) : cur == 4 ? 2.8f : .62f; reloadT = reloadLen; if (magFed(cur)) snd.play("magout", .6f); }
   if (reloadT > 0) { const float before = reloadT; reloadT = std::max(0.f, reloadT - dt); const float p0 = (reloadLen - before) / reloadLen, p1 = (reloadLen - reloadT) / reloadLen;
-    if (cur == 1) { if (p0 < .55f && p1 >= .55f) snd.play("magin", .7f); if (emptyReload && p0 < .82f && p1 >= .82f) { snd.play("slide", .7f); slide = 1; }
-      if (reloadT <= 0) { const int need = MAG[1] - mag[1], take = std::min(need, reserve[1]); mag[1] += take; reserve[1] -= take; slide = 0; } }
+    if (magFed(cur)) { if (p0 < .55f && p1 >= .55f) snd.play("magin", .7f); if (emptyReload && p0 < .82f && p1 >= .82f) { snd.play("slide", .7f); slide = 1; }
+      if (reloadT <= 0) { const int need = MAG[cur] - mag[cur], take = std::min(need, reserve[cur]); mag[cur] += take; reserve[cur] -= take; slide = 0; } }
+    else if (cur == 4) {   // the revolver: the cylinder swings out, the empties fall, a speed loader drops five in, it swings shut
+      if (p0 < .06f && p1 >= .06f) snd.play("magout", .5f, nullptr, 1.3f);
+      if (p0 < .27f && p1 >= .27f) { const int spent = MAG[4] - mag[4]; const glm::mat4 Cy = gunW_ * gunA_[4] * glm::translate(glm::mat4(1), craneP_) * glm::rotate(glm::mat4(1), -swingA_, {1, 0, 0}) * glm::translate(glm::mat4(1), cylC_ - craneP_);
+        for (int i = 0; i < spent; i++) { const float a = i * 2 * PI / 5; const glm::vec3 pp = glm::vec3(Cy * glm::vec4(-.04f, std::cos(a) * .0155f, std::sin(a) * .0155f, 1));
+          shells_.push_back({pp, glm::vec3(rnd(-.3f, .3f), rnd(-1.2f, -.4f), rnd(-.3f, .3f)), glm::normalize(glm::vec3(rnd(-1, 1), 1, rnd(-1, 1))), 0, rnd(6, 14), 0, 0, false}); }
+        snd.play("clink", .3f); }
+      if (p0 < .64f && p1 >= .64f) snd.play("shellin", .7f);
+      if (p0 < .84f && p1 >= .84f) snd.play("slide", .5f, nullptr, 1.4f);
+      if (reloadT <= 0) { const int take = std::min(MAG[4] - mag[4], reserve[4]); mag[4] += take; reserve[4] -= take; } }
     else { if (p0 < .6f && p1 >= .6f) { snd.play("shellin", .6f); mag[2]++; reserve[2]--; }
       if (reloadT <= 0 && mag[2] < MAG[2] && reserve[2] > 0 && !in.fire) { reloadT = reloadLen; }   // the next shell
       else if (reloadT <= 0 && emptyReload) { pumpT = .45f; emptyReload = false; } } }
   // where the gun sits: at the hip low and to the right, at the sights in the middle; the springs (recoil, sway, steps)
-  const bool sg = cur == 2;
-  const glm::vec3 hip = sg ? glm::vec3(.085f, -.15f, -.48f) : (arms_ ? glm::vec3(.06f, -.125f, -.39f) : glm::vec3(.065f, -.135f, -.47f)), ads = sg ? glm::vec3(0, -.05f, -.42f) : (arms_ ? glm::vec3(0, -.05f, -.37f) : glm::vec3(0, -.055f, -.46f));
+  const bool sg = cur == 2; const float lift = gunM_[cur] && !sg ? boreY_[cur] - .004f : 0;   // a gun whose bore sits lower than the built pistol's comes up to the eye by that much
+  const glm::vec3 hip = sg ? glm::vec3(.085f, -.15f, -.48f) : (arms_ ? glm::vec3(.06f, -.125f, cur == 3 ? -.41f : -.39f) : glm::vec3(.065f, -.135f, -.47f)), ads = sg ? glm::vec3(0, -.05f, -.42f) : (arms_ ? glm::vec3(0, -.05f - lift, cur == 3 ? -.39f : -.37f) : glm::vec3(0, -.055f, -.46f));
   glm::vec3 tp = glm::mix(hip, ads, aimK), tr = glm::mix(sg ? glm::vec3(.0f, .02f, -.02f) : glm::vec3(.02f, .05f, -.03f), glm::vec3(.004f, 0, 0), aimK);   // at the sights the barrel tips up a hair: it meets the middle of the picture ~12 m out
   tp += glm::vec3(.03f, -.09f, .06f) * lowered_; tr += glm::vec3(-.55f, .55f, .25f) * lowered_;
   tp += glm::vec3(-.01f, .03f, .14f) * tuck_; tr += glm::vec3(.7f, -.35f, .1f) * tuck_;
   tp += glm::vec3(0, -.22f, .05f) * switchK; tr += glm::vec3(-.9f, 0, 0) * switchK;
-  if (reloadT > 0) { const float p = 1 - reloadT / reloadLen, k = std::sin(std::min(1.f, p * 1.15f) * PI); if (cur == 1) { tr += glm::vec3(.25f, -.25f, .55f) * k; tp += glm::vec3(-.03f, .01f, .02f) * k; } else { tr += glm::vec3(.1f, -.2f, -.45f) * std::min(1.f, p * 6) ; tp += glm::vec3(-.02f, -.02f, 0); } }
+  if (reloadT > 0) { const float p = 1 - reloadT / reloadLen, k = std::sin(std::min(1.f, p * 1.15f) * PI); if (magFed(cur)) { tr += glm::vec3(.25f, -.25f, .55f) * k; tp += glm::vec3(-.03f, .01f, .02f) * k; } else if (cur == 4) { const float q = std::sin(std::clamp(p * 1.12f, 0.f, 1.f) * PI); tr += glm::vec3(.62f, -.15f, .75f) * q; tp += glm::vec3(-.05f, .03f, .05f) * q; } else { tr += glm::vec3(.1f, -.2f, -.45f) * std::min(1.f, p * 6) ; tp += glm::vec3(-.02f, -.02f, 0); } }
   // walking: the gun rides the steps, and lags the turns of the body
   bobT += dt * (in.speed > .2f ? 1.2f + in.speed * .9f : 0); const float amp = std::min(1.f, in.speed / 4.5f) * (1 - aimK * .75f);
   tp += glm::vec3(std::sin(bobT * 2.6f) * .008f, -std::fabs(std::cos(bobT * 2.6f)) * .009f, 0) * amp; tr.z += std::sin(bobT * 2.6f) * .02f * amp;
@@ -340,39 +360,57 @@ void Weapons::draw(pge::Frame& f, bool hands) const {
     f.draws.push_back(it); }
   if (!hands || !have[cur]) return;
   // the gun and the hands (no shadows: the light is the chest's)
-  const std::vector<Part>& G = cur == 1 ? pistol_ : shotgun_;
-  const float sl = cur == 1 ? slide * .034f : 0; float pump = 0; if (cur == 2 && pumpT > 0) { const float p = 1 - pumpT / .55f; pump = std::sin(std::min(1.f, p * 1.2f) * PI) * .085f; }
-  float magOff = 0; if (cur == 1 && reloadT > 0) { const float p = 1 - reloadT / reloadLen; magOff = p < .2f ? p / .2f * -.25f : p < .35f ? -.25f : p < .55f ? -.25f + (p - .35f) / .2f * .25f : 0; }
+  const std::vector<Part>& G = cur == 2 ? shotgun_ : pistol_;
+  const float sl = magFed(cur) ? slide * SPEC[cur].slideTravel : 0, pump = pumpOffset(), magOff = magOffset();
   auto put = [&](const Part& p) { pge::DrawItem d; d.mesh = &p.mesh; glm::mat4 M = gunW_;
-    if (p.move == 1) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, cur == 1 ? sl : pump)); else if (p.move == 2) M = M * glm::translate(glm::mat4(1), glm::vec3(0, magOff, magOff * -.28f)); else if (p.move == 4 && triggerT > 0) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, .004f));
+    if (p.move == 1) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, cur == 2 ? pump : sl)); else if (p.move == 2) M = M * glm::translate(glm::mat4(1), glm::vec3(0, magOff, magOff * -.28f)); else if (p.move == 4 && triggerT > 0) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, .004f));
     d.model = M; d.color = p.color; d.metal = p.metal; d.rough = p.rough; d.emissive = p.emissive; d.castShadow = false;
     if (p.mat >= 0) { const Mat& mt = mat(p.mat); if (mt.ok()) { d.tex[0] = mt.base; d.tex[1] = d.tex[2] = d.tex[4] = mt.orm; d.tex[3] = mt.normal; d.tiling = glm::vec2(1.f / std::max(.05f, mt.meters * 4.f)); d.color = p.mat == M_FABRIC ? glm::vec3(.35f, .4f, .6f) : glm::vec3(.09f); d.rough = 1; d.metal = 1; } }
     f.draws.push_back(d); };
-  if (gunM_[cur]) { putModel(f, cur, gunW_, cur == 2 ? pump : sl, false);   // the real gun; its magazine (a steel one) drops out of the grip and a new one goes in
-    if (cur == 1 && magOff != 0) for (const Part& p : G) if (p.move == 2) { pge::DrawItem d; d.mesh = &p.mesh; d.model = gunW_ * glm::translate(glm::mat4(1), glm::vec3(0, magOff - .01f, magOff * -.28f - .035f)) * glm::scale(glm::mat4(1), glm::vec3(.95f, .85f, .85f)); d.color = glm::vec3(.08f); d.metal = .8f; d.rough = .35f; d.castShadow = false; f.draws.push_back(d); }
-    if (arms_) drawArms(f); else { for (const Part& p : G) if (p.mat == M_RUBBER || p.mat == M_FABRIC) put(p); if (cur == 1) for (const Part& p : hands_) put(p); } }
-  else { for (const Part& p : G) put(p); if (cur == 1) for (const Part& p : hands_) put(p); }
+  if (gunM_[cur]) { putModel(f, cur, gunW_, true, false);   // the real gun, its parts moving (slide, magazine, trigger, hammer, pump, cylinder)
+    if (cur == 4 && reloadT > 0) { const float p = 1 - reloadT / reloadLen; if (p > .55f && p < .7f) {   // the speed loader: five rounds held together, going into the open cylinder
+        const float k = std::clamp((p - .55f) / .09f, 0.f, 1.f); const glm::mat4 Cy = gunW_ * gunA_[4] * glm::translate(glm::mat4(1), craneP_) * glm::rotate(glm::mat4(1), -swingA_, {1, 0, 0}) * glm::translate(glm::mat4(1), cylC_ - craneP_);
+        for (int i = 0; i < 5; i++) { const float a = i * 2 * PI / 5 + cylAng_; pge::DrawItem d; d.mesh = &pge::primitive("Cylinder"); d.model = Cy * glm::translate(glm::mat4(1), glm::vec3(-.06f + .03f * k, std::cos(a) * .0155f, std::sin(a) * .0155f)) * glm::rotate(glm::mat4(1), PI / 2, {0, 0, 1}) * glm::scale(glm::mat4(1), glm::vec3(.011f, .032f, .011f));
+          d.color = glm::vec3(.85f, .62f, .28f); d.metal = 1; d.rough = .3f; d.castShadow = false; f.draws.push_back(d); }
+        pge::DrawItem h; h.mesh = &pge::primitive("Cylinder"); h.model = Cy * glm::translate(glm::mat4(1), glm::vec3(-.082f + .03f * k, 0, 0)) * glm::rotate(glm::mat4(1), PI / 2, {0, 0, 1}) * glm::scale(glm::mat4(1), glm::vec3(.036f, .01f, .036f)); h.color = glm::vec3(.03f); h.metal = .2f; h.rough = .6f; h.castShadow = false; f.draws.push_back(h); } }
+    if (arms_) drawArms(f); else { for (const Part& p : G) if (p.mat == M_RUBBER || p.mat == M_FABRIC) put(p); if (cur != 2) for (const Part& p : hands_) put(p); } }
+  else { for (const Part& p : G) put(p); if (cur != 2) for (const Part& p : hands_) put(p); }
   if (flashT > 0) {   // the muzzle flash: a star of fire at the muzzle, turned at random each shot
-    const glm::vec3 mz = gunM_[cur] ? (cur == 1 ? glm::vec3(0, .004f, -.226f) : glm::vec3(0, .012f, -.632f)) : cur == 1 ? glm::vec3(0, .004f, -.205f) : glm::vec3(0, .012f, -.735f); const float k = flashT / .055f;
+    const glm::vec3 mz(0, boreY_[cur], muzzleZ_[cur] + .004f); const float k = flashT / .055f;
     for (int i = 0; i < 2; i++) { pge::DrawItem d; d.mesh = &pge::primitive("Plane"); glm::mat4 M = gunW_ * glm::translate(glm::mat4(1), mz + glm::vec3(0, 0, -.03f * i)) * glm::rotate(glm::mat4(1), PI / 2, {1, 0, 0}) * glm::rotate(glm::mat4(1), flashRot_ + i, {0, 1, 0});
-      const float s = (cur == 2 ? .22f : .12f) * (1.2f - i * .4f); d.model = glm::scale(M, glm::vec3(s, 1, s)); d.tex[0] = flashTex_; d.tex[5] = flashTex_; d.emissive = glm::vec3(9) * k; d.color = glm::vec3(0); d.unlit = true; d.additive = true; d.castShadow = false; d.blend = true; f.draws.push_back(d); }
+      const float s = SPEC[cur].flash * (1.2f - i * .4f); d.model = glm::scale(M, glm::vec3(s, 1, s)); d.tex[0] = flashTex_; d.tex[5] = flashTex_; d.emissive = glm::vec3(9) * k; d.color = glm::vec3(0); d.unlit = true; d.additive = true; d.castShadow = false; d.blend = true; f.draws.push_back(d); }
     for (int i = 0; i < 2; i++) { pge::DrawItem d; d.mesh = &pge::primitive("Plane"); glm::mat4 M = gunW_ * glm::translate(glm::mat4(1), mz + glm::vec3(0, 0, -(cur == 2 ? .09f : .05f))) * glm::rotate(glm::mat4(1), i * PI / 2, {0, 0, 1});
       d.model = glm::scale(M, glm::vec3(cur == 2 ? .07f : .04f, 1, cur == 2 ? .2f : .11f)); d.tex[0] = flashTex_; d.tex[5] = flashTex_; d.emissive = glm::vec3(7) * k; d.color = glm::vec3(0); d.unlit = true; d.additive = true; d.castShadow = false; d.blend = true; f.draws.push_back(d); } }
 }
+float Weapons::pumpOffset() const { if (cur != 2 || pumpT <= 0) return 0; const float p = 1 - pumpT / .55f; return std::sin(std::min(1.f, p * 1.2f) * PI) * .085f; }
+float Weapons::magOffset() const { if (!magFed(cur) || reloadT <= 0) return 0; const float p = 1 - reloadT / reloadLen; return p < .2f ? p / .2f * -.25f : p < .35f ? -.25f : p < .55f ? -.25f + (p - .35f) / .2f * .25f : 0; }
+float Weapons::swingK() const { if (cur != 4 || reloadT <= 0) return 0; const float p = 1 - reloadT / reloadLen; const auto ss = [](float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3 - 2 * x); };
+  return p < .13f ? ss(p / .13f) : p < .78f ? 1.f : 1 - ss((p - .78f) / .08f); }
 void Weapons::loadModels(const std::string& dir) {
-  // glTF guns: the grip at the origin, the barrel along −z; moved so the bore and the back line up with the built gun (the hands fit)
-  const char* F[3] = {"", "/Weapons/ServicePistol.glb", "/Weapons/Mossberg500.glb"};
-  const glm::vec3 off[3] = {{0, 0, 0}, {0, .004f - .07f, -.048f}, {0, .012f - .101f, .013f}};
-  for (int w = 1; w <= 2; w++) { pge::ModelRef m = pge::model(dir + F[w]); if (!m || !m->ok()) { std::fprintf(stderr, "weapons: no model %s\n", F[w]); continue; }
-    gunM_[w] = m; gunA_[w] = glm::translate(glm::mat4(1), off[w]);
-    for (int i = 0; i < (int)m->prims.size(); i++) { const int mi = m->prims[i].material; if (mi >= 0 && mi < (int)m->mats.size() && m->mats[mi].name == "Forend") movePrim_[w] = i; }
+  // the guns (glTF): each turned so its bore runs along −z, scaled to its real size, and moved so the top of its grip's back sits where the
+  // built pistol's does (the hands are made for that grip); its bore height and muzzle then follow from the model
+  struct Def { const char* file; float rotY, scale; glm::vec3 gripTop; float bore; };
+  const Def D[N] = {{}, {"/Weapons/Beretta92.glb", 0, 1, {0, -.02f, .10f}, -.0026f}, {"/Weapons/Mossberg500.glb", 0, 1, {}, 0},
+                    {"/Weapons/DesertEagle.glb", PI, .00058f, {0, -.02f, .124f}, 0}, {"/Weapons/Bodyguard38.glb", PI / 2, .78f, {-.002f, .0429f, .0156f}, .0733f}};
+  const glm::vec3 refGrip(0, -.026f, -.018f);
+  for (int w = 1; w < N; w++) { pge::ModelRef m = pge::model(dir + D[w].file); if (!m || !m->ok()) { std::fprintf(stderr, "weapons: no model %s\n", D[w].file); continue; }
+    gunM_[w] = m; const glm::mat4 RS = glm::rotate(glm::mat4(1), D[w].rotY, {0, 1, 0}) * glm::scale(glm::mat4(1), glm::vec3(D[w].scale));
+    if (w == 2) { gunA_[w] = glm::translate(glm::mat4(1), glm::vec3(0, .012f - .101f, .013f)); boreY_[w] = .012f; }
+    else { const glm::vec3 T = refGrip - D[w].gripTop; gunA_[w] = glm::translate(glm::mat4(1), T) * RS; boreY_[w] = D[w].bore + T.y; }
+    // each part's job, from its node's name (or its parents', or its material's)
+    roles_[w].assign(m->prims.size(), 0);
+    for (int i = 0; i < (int)m->prims.size(); i++) { std::string names; for (int n = m->prims[i].node; n >= 0; n = m->nodes[n].parent) names += "|" + m->nodes[n].name + "|";
+      const int mi = m->prims[i].material; const std::string mat = mi >= 0 && mi < (int)m->mats.size() ? m->mats[mi].name : "";
+      auto has = [&](const char* k) { return names.find(k) != std::string::npos; }; int r = 0;
+      if (w == 1) r = has("|charge|") ? 1 : has("|magazine|") ? 2 : has("Parts Trigger_") ? 4 : 0;
+      else if (w == 2) r = mat == "Forend" ? 5 : 0;
+      else if (w == 3) r = (has("|Slide|") || has("|Bolt|") || has("|Ironsights_Back|") || has("|Safety|") || has("|Safety_Screw|")) ? 1 : (has("|Magazine|") || has("|Bullets|")) ? 2 : has("|Trigger|") ? 4 : 0;
+      else r = (has("|REV_Cylinder|") || has("|LOW_CHamberLock|")) ? 6 : has("|LOW_CHamberRotate|") ? 7 : has("|Hammer|") ? 3 : has("|REV_Trigger|") ? 4 : 0;
+      roles_[w][i] = r; }
     glm::vec3 mn(1e9f), mx(-1e9f); for (auto& v : m->shape.v) { const glm::vec3 p = glm::vec3(gunA_[w] * glm::vec4(v.p, 1)); mn = glm::min(mn, p); mx = glm::max(mx, p); }
-    if (mn.x < mx.x) { itemC_[w] = (mn + mx) * .5f; itemSize_[w] = glm::length(mx - mn); itemHalf_[w] = (mx - mn) * .5f; } }
-  if (gunM_[1] && gunM_[1]->prims.size() == 1) {   // the pistol: its slide (everything above the frame, in front of the hammer) cut off as its own mesh
-    const pge::MeshData& S = gunM_[1]->shape; pge::MeshData a, b; std::vector<int> ma(S.v.size(), -1), mb(S.v.size(), -1);
-    for (size_t t = 0; t + 2 < S.i.size(); t += 3) { const glm::vec3 c = (S.v[S.i[t]].p + S.v[S.i[t + 1]].p + S.v[S.i[t + 2]].p) / 3.f; const bool sl = c.y > .056f && c.z < .036f;
-      pge::MeshData& D = sl ? a : b; std::vector<int>& mp = sl ? ma : mb; for (int k = 0; k < 3; k++) { const uint32_t vi = S.i[t + k]; if (mp[vi] < 0) { mp[vi] = (int)D.v.size(); D.v.push_back(S.v[vi]); } D.i.push_back((uint32_t)mp[vi]); } }
-    if (!a.i.empty() && !b.i.empty() && !std::getenv("TLR_NOSPLIT")) { slideMesh_ = pge::upload(a); frameMesh_ = pge::upload(b); split_ = true; } }
+    if (mn.x < mx.x) { const int k = itemOf(w); itemC_[k] = (mn + mx) * .5f; itemSize_[k] = glm::length(mx - mn); itemHalf_[k] = (mx - mn) * .5f; muzzleZ_[w] = mn.z; } }
+  // the revolver's cylinder: its axis, the crane's hinge (it swings out to the left), the hammer's pin
+  cylC_ = glm::vec3(.098f, .0784f, -.0025f); craneP_ = glm::vec3(.098f, .0415f, -.002f); swingA_ = 1.3833f; hamP_ = glm::vec3(.052f, .074f, 0);
   arms_ = std::getenv("TLR_NOARMS") ? nullptr : pge::model(dir + "/Weapons/Arms.glb"); if (arms_ && !arms_->ok()) arms_ = nullptr;
   if (arms_) { auto find = [&](const std::string& n) { for (int i = 0; i < (int)arms_->nodes.size(); i++) if (arms_->nodes[i].name == n) return i; return -1; };
     static const char* FN[5] = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
@@ -385,17 +423,22 @@ void Weapons::drawArms(pge::Frame& f) const {
   const bool sg = cur == 2; const float PIh = PI / 2;
   // the hand on the gun: wrist place, finger direction, palm direction (gun space), how much each finger curls
   struct Hand { glm::vec3 w, fd, pd; float curl[5]; };
-  float pump = 0; if (sg && pumpT > 0) { const float p = 1 - pumpT / .55f; pump = std::sin(std::min(1.f, p * 1.2f) * PI) * .085f; }
+  const float pump = pumpOffset();
   const float rp = reloadT > 0 ? 1 - reloadT / reloadLen : -1;
   Hand R, Lh;
   if (!sg) { R = {{.016f, -.098f, .04f}, {-.06f, .22f, -1}, {-1, .05f, .1f}, {.55f, triggerT > 0 ? 1.05f : .7f, 1.45f, 1.5f, 1.55f}};
              Lh = {{-.036f, -.128f, .024f}, {.34f, .2f, -1}, {1, .45f, .15f}, {.4f, 1.3f, 1.4f, 1.45f, 1.5f}};
-    if (rp >= 0) {   // the left hand goes to the belt for a magazine, pushes it in, (empty) racks the slide
+    if (rp >= 0 && magFed(cur)) {   // the left hand goes to the belt for a magazine, pushes it in, (empty) racks the slide
       const glm::vec3 belt(-.12f, -.32f, .14f), magIn(0, -.17f, -.03f), slideB(-.005f, .025f, .02f);
       const float a = rp < .22f ? rp / .22f : rp < .38f ? 1 : rp < .55f ? 1 - (rp - .38f) / .17f : 0;   // away to the belt and back with the new magazine
       glm::vec3 w = glm::mix(Lh.w, belt, std::sin(a * PIh)); if (rp > .38f && rp < .6f) w = glm::mix(w, magIn + glm::vec3(-.02f, -.02f, .04f), std::sin(std::clamp((rp - .38f) / .1f, 0.f, 1.f) * PI) * .6f);
       if (emptyReload && rp > .62f && rp < .9f) { const float k = std::sin((rp - .62f) / .28f * PI); w = glm::mix(w, slideB + glm::vec3(-.03f, .02f, .05f), k); Lh.pd = glm::mix(Lh.pd, glm::vec3(1, -.6f, 0), k); }
-      Lh.w = w; } }
+      Lh.w = w; }
+    else if (rp >= 0 && cur == 4) {   // the revolver: the left thumb pushes the cylinder out and the rod, the hand fetches the speed loader, then shuts it
+      const glm::vec3 cyl(-.06f, boreY_[4] - .07f, -.035f), belt(-.12f, -.32f, .14f); const auto ss = [](float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3 - 2 * x); };
+      glm::vec3 w = glm::mix(Lh.w, cyl, ss(rp / .12f)); if (rp > .2f && rp < .34f) w += glm::vec3(0, 0, -.02f) * std::sin((rp - .2f) / .14f * PI);
+      if (rp > .36f) w = glm::mix(cyl, belt, std::sin(std::clamp((rp - .36f) / .2f, 0.f, 1.f) * PI));
+      if (rp > .78f) w = glm::mix(cyl, Lh.w, ss((rp - .8f) / .14f)); Lh.w = w; Lh.pd = glm::mix(Lh.pd, glm::vec3(1, .2f, -.3f), std::sin(std::min(1.f, rp * 1.1f) * PI)); } }
   else { R = {{.018f, -.06f, .2f}, {-.03f, -.35f, -1}, {-1, .1f, 0}, {.5f, triggerT > 0 ? .95f : .6f, 1.45f, 1.5f, 1.55f}};
          Lh = {{-.045f, -.062f, -.25f + pump}, {.45f, .35f, -1}, {.55f, 1, .1f}, {.5f, 1.2f, 1.3f, 1.35f, 1.4f}};
     if (rp >= 0) { const float k = std::sin(std::min(1.f, rp / .6f) * PI); Lh.w = glm::mix(Lh.w, glm::vec3(-.02f, -.08f, -.02f), k); Lh.pd = glm::mix(Lh.pd, glm::vec3(.2f, 1, 0), k); Lh.fd = glm::mix(Lh.fd, glm::vec3(.6f, .5f, -1), k); } }
@@ -433,19 +476,27 @@ void Weapons::drawArms(pge::Frame& f) const {
       d.color = glm::vec3(mm.base) * .6f; d.metal = mm.metal; d.rough = mm.rough; d.normalScale = mm.normalScale; d.tex[0] = tid(mm.baseTex); d.tex[1] = d.tex[2] = tid(mm.mrTex); d.tex[3] = tid(mm.normalTex); d.tex[4] = tid(mm.occTex); }
     f.draws.push_back(d); }
 }
-void Weapons::putModel(pge::Frame& f, int w, const glm::mat4& W, float pump, bool shadows) const {
+void Weapons::putModel(pge::Frame& f, int w, const glm::mat4& W, bool anim, bool shadows) const {
   const pge::Model& m = *gunM_[w]; f.keep.push_back(gunM_[w]); pge::ModelPose mp; pge::poseModel(m, nullptr, mp);
-  const int parts = (w == 1 && split_) ? 2 : 1;
-  for (int i = 0; i < (int)m.prims.size(); i++) for (int part = 0; part < parts; part++) { const pge::ModelPrim& pr = m.prims[i]; if (pr.node < 0) continue; pge::DrawItem d; d.mesh = parts == 2 ? (part == 0 ? &slideMesh_ : &frameMesh_) : &pr.gpu;
-    glm::mat4 M = W; if ((i == movePrim_[w] || (parts == 2 && part == 0)) && pump != 0) M = M * glm::translate(glm::mat4(1), glm::vec3(0, 0, pump)); d.model = M * gunA_[w] * (parts == 2 ? glm::mat4(1) : mp.world[pr.node]);
+  const bool live = anim && w == cur; const float sl = live && magFed(w) ? slide * SPEC[w].slideTravel : 0, mo = live ? magOffset() : 0, pu = live ? pumpOffset() : 0, sw = live ? swingK() * swingA_ : 0;
+  const float trig = live && triggerT > 0 ? .004f : 0, ham = live && w == 4 && triggerT > 0 ? std::sin((1 - triggerT / .08f) * PI) * .45f : 0, spin = w == 4 ? cylAng_ : 0;
+  const glm::mat4 swing = glm::translate(glm::mat4(1), craneP_) * glm::rotate(glm::mat4(1), -sw, {1, 0, 0}) * glm::translate(glm::mat4(1), -craneP_);
+  for (int i = 0; i < (int)m.prims.size(); i++) { const pge::ModelPrim& pr = m.prims[i]; if (pr.node < 0) continue; pge::DrawItem d; d.mesh = &pr.gpu;
+    const int r = i < (int)roles_[w].size() ? roles_[w][i] : 0; glm::mat4 G(1), L(1);   // G: in the gun's space (slides, magazines) · L: in the model's (the cylinder, the hammer)
+    if (r == 1) G = glm::translate(glm::mat4(1), glm::vec3(0, 0, sl)); else if (r == 2) G = glm::translate(glm::mat4(1), glm::vec3(0, mo, mo * -.28f));
+    else if (r == 4) G = glm::translate(glm::mat4(1), glm::vec3(0, 0, trig)); else if (r == 5) G = glm::translate(glm::mat4(1), glm::vec3(0, 0, pu));
+    else if (r == 6) L = swing * glm::translate(glm::mat4(1), cylC_) * glm::rotate(glm::mat4(1), spin, {1, 0, 0}) * glm::translate(glm::mat4(1), -cylC_);
+    else if (r == 7) L = swing; else if (r == 3 && ham != 0) L = glm::translate(glm::mat4(1), hamP_) * glm::rotate(glm::mat4(1), ham, {0, 0, 1}) * glm::translate(glm::mat4(1), -hamP_);
+    d.model = W * G * gunA_[w] * L * mp.world[pr.node];
     if (pr.material >= 0 && pr.material < (int)m.mats.size()) { const pge::ModelMaterial& mm = m.mats[pr.material]; auto tid = [](const pge::Texture* t) { return t && t->ok ? t->id : 0u; };
       d.color = glm::vec3(mm.base); d.metal = mm.metal; d.rough = mm.rough; d.emissive = mm.emissive; d.normalScale = mm.normalScale; d.aoStrength = mm.occlusion;
       d.tex[0] = tid(mm.baseTex); d.tex[1] = d.tex[2] = tid(mm.mrTex); d.tex[3] = tid(mm.normalTex); d.tex[4] = tid(mm.occTex); d.tex[5] = tid(mm.emissiveTex); }
     d.linear = true; d.castShadow = shadows; f.draws.push_back(d); } }
 void Weapons::drawItem(pge::Frame& f, int kind, const glm::mat4& M) const {
-  if (kind < 1 || kind > 8) return; const glm::mat4 At = M * glm::translate(glm::mat4(1), -itemC_[kind]);
-  if ((kind == 1 || kind == 2) && gunM_[kind]) { putModel(f, kind, At, 0, true); return; }
+  if (kind < 1 || kind > 12) return; const glm::mat4 At = M * glm::translate(glm::mat4(1), -itemC_[kind]);
+  const int gun = kind == 1 ? 1 : kind == 2 ? 2 : kind == 9 ? 3 : kind == 10 ? 4 : 0; if (gun && gunM_[gun]) { putModel(f, gun, At, false, true); return; }
+  if (kind >= 9) { if (kind >= 11) { drawItem(f, 3, M); return; } drawItem(f, 1, M); return; }
   for (const Part& p : items_[kind]) { pge::DrawItem d; d.mesh = &p.mesh; d.model = At; d.color = p.color; d.metal = p.metal; d.rough = p.rough; d.emissive = p.emissive; f.draws.push_back(d); } }
 void Weapons::lights(pge::Frame& f) const {
-  if (flashT <= 0 || !have[cur]) return; pge::LightItem l; l.type = 1; l.pos = glm::vec3(gunW_ * glm::vec4(0, .01f, cur == 2 ? -.78f : -.25f, 1)); l.color = glm::vec3(1, .68f, .35f); l.intensity = (cur == 2 ? 70 : 40) * flashT / .055f; l.range = 14; l.radius = .05f; f.lights.push_back(l); }
+  if (flashT <= 0 || !have[cur]) return; pge::LightItem l; l.type = 1; l.pos = glm::vec3(gunW_ * glm::vec4(0, boreY_[cur] + .01f, muzzleZ_[cur] - .04f, 1)); l.color = glm::vec3(1, .68f, .35f); l.intensity = (cur == 2 ? 70 : cur == 3 ? 60 : 40) * flashT / .055f; l.range = 14; l.radius = .05f; f.lights.push_back(l); }
 }  // namespace tlr
