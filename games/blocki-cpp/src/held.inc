@@ -12,8 +12,24 @@ static void rvmLoad() {
     m.v.resize(nv); for (auto& v : m.v) { char b[10]; in.read(b, 10); std::memcpy(&v.x, b, 2); std::memcpy(&v.y, b + 2, 2); std::memcpy(&v.z, b + 4, 2); v.r = (uint8_t)b[6]; v.g = (uint8_t)b[7]; v.b = (uint8_t)b[8]; v.f = (uint8_t)b[9]; }
     g_rvm.push_back(std::move(m)); }
 }
-// which model a weapon wears: its own, or (the older guns) the closest one, as the original's RW_MAP
-static const RvModel* rvmFor(const WeaponDef* wd) {
+// the developer's own versions of the models (the weapon studio): dev/weapons/<hex name>.txt, "v x y z rrggbb f" a line
+extern std::string g_devDir;
+static std::map<std::string, RvModel> g_rvmOv; static bool g_rvmOvLoaded = false;
+static std::string rvmOvFile(const std::string& name) { std::string f; for (unsigned char ch : name) { char b[4]; if (std::isalnum(ch)) f += (char)ch; else { std::snprintf(b, sizeof b, "%02x", ch); f += b; } } return g_devDir + "weapons/" + f + ".txt"; }
+static void rvmOvLoad() { if (g_rvmOvLoaded) return; g_rvmOvLoaded = true; g_rvmOv.clear(); rvmLoad();
+  for (auto& m : g_rvm) { std::ifstream in(rvmOvFile(m.name)); if (!in) continue; RvModel o; o.name = m.name; std::memcpy(o.a, m.a, sizeof o.a); std::string l;
+    while (std::getline(in, l)) { int x, y, z, f; unsigned c; if (std::sscanf(l.c_str(), "v %d %d %d %x %d", &x, &y, &z, &c, &f) == 5) o.v.push_back({(int16_t)x, (int16_t)y, (int16_t)z, (uint8_t)((c >> 16) & 255), (uint8_t)((c >> 8) & 255), (uint8_t)(c & 255), (uint8_t)f}); }
+    if (!o.v.empty()) g_rvmOv[m.name] = std::move(o); } }
+void rvmOvReset() { g_rvmOvLoaded = false; }
+std::vector<std::string> rvmNames() { rvmLoad(); std::vector<std::string> v; for (auto& m : g_rvm) v.push_back(m.name); return v; }
+bool rvmHasOv(const std::string& n) { rvmOvLoad(); return g_rvmOv.count(n) > 0; }
+static const RvModel* rvmForBase(const WeaponDef* wd);
+static const RvModel* rvmFor(const WeaponDef* wd) { const RvModel* m = rvmForBase(wd); if (!m) return m; rvmOvLoad(); auto it = g_rvmOv.find(m->name); return it == g_rvmOv.end() ? m : &it->second; }
+// the studio: a model stands in a flat world a block (20 cm) a voxel (1 cm), each colour the nearest block; read back the same way
+static int nearestBlock(uint8_t r, uint8_t g, uint8_t b) { static std::vector<int> cand; if (cand.empty()) for (int m = 1; m < 1000; m++) if (MATS[m].k == 0 && (MATS[m].has & 2) && !MATS[m].tr && MAT_NAME[m] && *MAT_NAME[m] && MATS[m].t1 >= 0 && MATS[m].t1 < NTILES) cand.push_back(m);
+  int best = 3; double bd = 1e18; for (int m : cand) { const double* t = TAVG[MATS[m].t1]; const double d = std::pow(t[0] * 255 - r, 2) + std::pow(t[1] * 255 - g, 2) + std::pow(t[2] * 255 - b, 2); if (d < bd) { bd = d; best = m; } } return best; }
+static const RvModel* rvmByName(const std::string& n) { rvmLoad(); rvmOvLoad(); auto it = g_rvmOv.find(n); if (it != g_rvmOv.end()) return &it->second; for (auto& m : g_rvm) if (m.name == n) return &m; return nullptr; }
+static const RvModel* rvmForBase(const WeaponDef* wd) {
   rvmLoad(); if (!wd) return nullptr; auto find = [](const char* n) -> const RvModel* { for (auto& m : g_rvm) if (m.name == n) return &m; return nullptr; };
   if (const RvModel* m = find(wd->name)) return m;
   const std::string n = wd->name; auto has = [&](const char* s) { return n.find(s) != std::string::npos; };
@@ -39,6 +55,16 @@ struct RvB { std::unordered_map<int64_t, RvVox> C;
     auto inside = [&](double px, double py) { bool cc = false; for (size_t i = 0, j = pts.size() - 1; i < pts.size(); j = i++) { const double xi = pts[i].first, yi = pts[i].second, xj = pts[j].first, yj = pts[j].second; if (((yi > py) != (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) cc = !cc; } return cc; };
     for (int x = (int)std::floor(x0); x <= (int)std::ceil(x1); x++) for (int y = (int)std::floor(y0); y <= (int)std::ceil(y1); y++) if (inside(x + .5, y + .5)) for (int q = 0; q < d; q++) set(x, y, -std::floor(d / 2.0) + q, c); } };
 static const uint32_t K_BK = 0x2a2c30, K_BK2 = 0x3a3d42, K_GM = 0x464b52, K_GL = 0x78b4d6, K_WH = 0xe8e8e4, K_GLOW = 0xff3a2a;
+int Life::wpnStudioPlace(const std::string& name, const glm::ivec3& o) { const RvModel* M = rvmByName(name); if (!M) return 0; int n = 0; int y0 = 30000; for (auto& v : M->v) y0 = std::min(y0, (int)v.y);
+  for (auto& v : M->v) n += W.place(o.x + v.x, o.y + (v.y - y0), o.z + v.z, 1, nearestBlock(v.r, v.g, v.b), 1, 0); return n; }
+int Life::wpnStudioSave(const std::string& name, const glm::ivec3& o) { const RvModel* base = nullptr; rvmLoad(); for (auto& m : g_rvm) if (m.name == name) base = &m; if (!base) return 0;
+  int y0 = 30000; for (auto& v : base->v) y0 = std::min(y0, (int)v.y); std::vector<RvVox> out; std::unordered_map<int64_t, uint8_t> fl; for (auto& v : base->v) fl[RvB::key(v.x, v.y, v.z)] = v.f;   // the magazine's marks stay where they were
+  for (const Chunk* c : W.loaded()) for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || b.m <= 0 || b.hid || b.m >= NMATS) continue; const int dx = b.x - o.x, dy = b.y - o.y, dz = b.z - o.z; if (dx < -60 || dx > 260 || dy < 0 || dy > 160 || std::abs(dz) > 40) continue;
+      const int t = MATS[b.m].t1; const double* a = TAVG[std::clamp(t, 0, NTILES - 1)]; for (int q = 0; q < b.s; q++) for (int w = 0; w < b.s; w++) for (int e = 0; e < b.s; e++) out.push_back({(int16_t)(dx + q), (int16_t)(dy + w + y0), (int16_t)(dz + e), (uint8_t)(a[0] * 255), (uint8_t)(a[1] * 255), (uint8_t)(a[2] * 255), 0}); }
+  for (auto& v : out) { auto it = fl.find(RvB::key(v.x, v.y, v.z)); if (it != fl.end()) v.f = it->second; }
+  if (out.empty()) return 0; std::error_code ec; std::filesystem::create_directories(g_devDir + "weapons", ec); std::ofstream f(rvmOvFile(name)); char bf[64];
+  for (auto& v : out) { std::snprintf(bf, sizeof bf, "v %d %d %d %02x%02x%02x %d\n", v.x, v.y, v.z, v.r, v.g, v.b, v.f); f << bf; } f.close(); g_rvmOvLoaded = false; held_.clear(); return (int)out.size(); }
+bool Life::wpnStudioReset(const std::string& name) { std::error_code ec; const bool r = std::filesystem::remove(rvmOvFile(name), ec); g_rvmOvLoaded = false; held_.clear(); return r; }
 
 void Life::heldBuild(HeldMesh& hm, const WeaponDef* wd, const GunState* g) {
   const RvModel* M = rvmFor(wd); hm.ok = false; if (!M) return; RvB B; for (const RvVox& v : M->v) B.C[RvB::key(v.x, v.y, v.z)] = v;
