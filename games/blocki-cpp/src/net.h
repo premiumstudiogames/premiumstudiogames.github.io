@@ -11,7 +11,7 @@ constexpr int NET_PORT = 47777, NET_LAN_PORT = 47778, NET_PROTO = 1;
 
 struct NetMsg { int from = 0; std::string d; };          // from: 0 the host · 100001.. a player (at the host)
 struct NetEvent { int kind = 0; int id = 0; std::string why; };   // 1 a player connected · 2 a player left · 3 the link to the host closed
-struct LanGame { std::string ip, name, world; int port = NET_PORT, players = 1; double seen = 0; };
+struct LanGame { std::string ip, name, world; int port = NET_PORT, players = 1, max = 0; bool locked = false, server = false; double seen = 0; };
 
 class Net {
  public:
@@ -26,14 +26,15 @@ class Net {
   void sendAll(const std::string& d, int except = -1);     // the host: everyone (but one)
   void kick(int id);
   int players() const { return (int)peers_.size() + 1; }
+  std::string peerIP(int id) const { for (auto& p : peers_) if (p.id == id) return p.ip; return std::string(); }
   // LAN: the host shouts every second; everyone listens
-  void lanTick(double now, const std::string& name, const std::string& world);
+  void lanTick(double now, const std::string& name, const std::string& world, int max = 0, bool locked = false, bool server = false);
   std::vector<LanGame> lan;
   static std::vector<std::string> localIPs();
   std::string hostAddr;
 
  private:
-  struct Peer { intptr_t s = -1; int id = 0; std::string in, out; };
+  struct Peer { intptr_t s = -1; int id = 0; std::string in, out, ip; };
   intptr_t ls_ = -1, cs_ = -1, ub_ = -1, ul_ = -1; std::vector<Peer> peers_; Peer srv_; int next_ = 100001; double lastBeacon_ = -10;
   static bool readFrames(Peer& p, std::vector<NetMsg>& msgs, int from);
   static bool flush(Peer& p);

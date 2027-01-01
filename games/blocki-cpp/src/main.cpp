@@ -286,6 +286,12 @@ bool saveGame(const WorldCfg& cfg, Play& play) {
 // playing together: the network, this player's id (a client), and whether the world here came from a host
 double g_updMs = 0, g_farMs = 0;   // tests (BLOCKI_PROF): the slowest world / far view update in the last 120 frames
 Net g_net; int g_netMe = 0; bool g_netWorld = false;
+struct SrvRun { bool on = false; int idx = -1; std::string name, pass; int max = 8; } g_srv; std::map<int, std::string> g_pw;   // the server running here · the passwords players sent
+// host migration (the original's 00.01.x): the host tells everyone who comes after it (heirs, in the order they joined, with their
+// addresses); if the host goes, the first heir opens the same game on its PC with the world as it is, the others connect to it
+// and carry on without reloading the world
+struct NetHeir { int id; std::string ip, name; };
+std::vector<NetHeir> g_hr; struct NetMig { bool on = false; double t0 = 0, lastTry = 0; int rank = -1; } g_mig;
 // what a joining player gets: the world's settings, where the host is, the time, and every change made to it (not the host's things)
 std::string netWorldText(const WorldCfg& cfg, Play& play) {
   char b[300]; std::string o = "BLOCKI-CPP 1\nname " + curInfo.name + "\nseed " + std::to_string(cfg.seed) + " " + std::to_string(cfg.genv) + "\n";
@@ -501,6 +507,7 @@ int main(int argc, char** argv) {
     logf("world starts: %s seed %d genv %d file %s (from save %d, loaded %d)", curInfo.name.c_str(), cfg.seed, cfg.genv, file.c_str(), fromSave, loaded);
     state = ST_LOADING; locked = false; pauseOpen = false; menu.inGame = true; menu.scr = Menu::PAUSE; SDL_SetRelativeMouseMode(SDL_FALSE); saveT = 0; lastSave.clear(); };
   auto netClose = [&]() {   // leaving a world: a host tells the others, a player lets go of the host
+    g_srv = SrvRun(); menu.srvOn = -1; g_mig.on = false; g_hr.clear();
     if (g_net.role == Net::HOST) { g_net.sendAll("bye صاحب اللعبة قفلها"); std::vector<NetMsg> m; std::vector<NetEvent> ev; g_net.poll(m, ev); }
     g_net.stop(); g_netWorld = false; menu.netRole = 0; menu.netBusy = false; if (g_life) g_life->remotes.clear(); };
   bool islBack = false; std::function<void()> islRefresh; int storyBack = -1;
@@ -584,10 +591,22 @@ int main(int argc, char** argv) {
     if (!play || !gameW) return; std::string err; if (!g_net.host(NET_PORT, err)) { play->toast = err; play->toastT = 4; return; }
     const auto ips = Net::localIPs(); menu.netRole = 1; menu.netInfo = "مفتوحة للشبكة · العنوان " + (ips.empty() ? std::string("هذا الجهاز") : ips[0]) + ":" + std::to_string(NET_PORT);
     if (g_life) g_life->chatAdd("", "اللعبة مفتوحة للشبكة · العنوان " + (ips.empty() ? std::string() : ips[0])); play->toast = menu.netInfo; play->toastT = 5; logf("net: hosting on %d", NET_PORT); };
-  hooks.netStop = [&]() { netClose(); if (play) { play->toast = "اللعبة مقفولة عن الشبكة"; play->toastT = 3; } };
+  auto srvSaveList = [&]() { std::ofstream f(prefDir + "servers.txt", std::ios::binary); for (auto& s : menu.servers) { std::string n = s.name, p = s.pass; for (char& ch : n) if (ch == '\t' || ch == '\n') ch = ' '; for (char& ch : p) if (ch == '\t' || ch == '\n') ch = ' '; f << n << '\t' << s.file << '\t' << s.max << '\t' << p << '\n'; } };
+  { std::ifstream f(prefDir + "servers.txt", std::ios::binary); std::string l; while (std::getline(f, l)) { std::vector<std::string> p; size_t a = 0; for (;;) { const size_t b = l.find('\t', a); p.push_back(l.substr(a, b - a)); if (b == std::string::npos) break; a = b + 1; }
+      if (p.size() < 3) continue; Menu::SrvRow r; r.name = p[0]; r.file = p[1]; r.max = std::clamp(std::atoi(p[2].c_str()), 2, 16); r.pass = p.size() > 3 ? p[3] : ""; WorldInfo wi; if (readWorldInfo(r.file, wi)) r.world = wi.name; menu.servers.push_back(r); } }
+  hooks.srv = [&](const std::string& op, int i) {
+    if (op == "save") { srvSaveList(); return; }
+    if (op == "start" && i >= 0 && i < (int)menu.servers.size()) { const Menu::SrvRow s = menu.servers[i]; WorldInfo wi; if (!readWorldInfo(s.file, wi)) { menu.srvStatus = "ما لقيت عالم السيرفر"; return; }
+      hooks.play(wi); if (!play) { menu.srvStatus = "ما قدرت أفتح العالم"; return; } std::string err; if (!g_net.host(NET_PORT, err)) { menu.srvStatus = "ما قدرت أشغل السيرفر: " + err; return; }
+      g_srv = SrvRun(); g_srv.on = true; g_srv.idx = i; g_srv.name = s.name; g_srv.pass = s.pass; g_srv.max = s.max; menu.srvOn = i; g_pw.clear();
+      const auto ips = Net::localIPs(); menu.netRole = 1; menu.netInfo = "السيرفر «" + s.name + "» شغّال · العنوان " + (ips.empty() ? std::string("هذا الجهاز") : ips[0]) + ":" + std::to_string(NET_PORT);
+      play->toast = "السيرفر اشتغل على جهازك · أصحابك يدخلون من «السيرفرات»"; play->toastT = 5; if (g_life) g_life->chatAdd("", menu.netInfo); logf("net: server %s on", s.name.c_str()); return; }
+    if (op == "stop") { if (play) saveGame(cfg, *play); if (g_net.role == Net::HOST) { g_net.sendAll("bye السيرفر وقف"); std::vector<NetMsg> mm; std::vector<NetEvent> ev; g_net.poll(mm, ev); } g_net.stop(); g_srv = SrvRun(); menu.srvOn = -1; menu.netRole = 0; menu.srvStatus = "وقف السيرفر وانحفظ العالم"; return; } };
+  hooks.netStop = [&]() { netClose(); g_srv = SrvRun(); menu.srvOn = -1; if (play) { play->toast = "اللعبة مقفولة عن الشبكة"; play->toastT = 3; } };
   hooks.netJoin = [&](const std::string& addr) {
     if (FILE* f = std::fopen((prefDir + "name.txt").c_str(), "wb")) { std::fputs(netNameNow().c_str(), f); std::fclose(f); }
     menu.netStatus.clear(); std::string err; if (!g_net.join(addr, err)) { menu.netStatus = err; logf("net: join %s failed: %s", addr.c_str(), err.c_str()); return; }
+    if (!menu.netPass.empty()) g_net.send(0, "pw " + menu.netPass);
     g_net.send(0, "hello " + std::to_string(NET_PROTO) + " " + lookHex() + " " + netNameNow()); menu.netBusy = true; menu.netStatus = "جارٍ تحميل العالم من صاحب اللعبة…"; logf("net: joined %s", addr.c_str()); };
   const std::string islDir = prefDir + "islands/"; { std::error_code ec; std::filesystem::create_directories(islDir, ec); }
   const std::string bridge = std::getenv("PREMIUM_GAMES_BRIDGE") ? std::getenv("PREMIUM_GAMES_BRIDGE") : ""; menu.islOnline = !bridge.empty();
@@ -716,8 +735,18 @@ int main(int argc, char** argv) {
     pmsTick(SDL_GetTicks() / 1000.0); { const PmsProg pg = pmsProgress(); menu.pmsCan = pmsCanAsk(); menu.parts.clear();
       for (auto& p : pmsParts()) { Menu::PartRow r; r.id = p.id; r.name = p.name; r.desc = p.desc; r.size = p.size; r.has = pmsHas(p.id); if (pg.id == p.id && !r.has) { r.state = pg.state; r.frac = pg.frac; r.err = pg.err; } menu.parts.push_back(r); } }
     if (pmsHas("world")) countriesLoad();
-    g_net.lanTick(SDL_GetTicks() / 1000.0, netNameNow(), curInfo.name);
-    menu.lanRows.clear(); for (auto& g : g_net.lan) menu.lanRows.push_back({g.ip + (g.port == NET_PORT ? std::string() : ":" + std::to_string(g.port)), g.name, g.world, g.players});
+    g_net.lanTick(SDL_GetTicks() / 1000.0, g_srv.on ? g_srv.name : netNameNow(), curInfo.name, g_srv.on ? g_srv.max : 0, g_srv.on && !g_srv.pass.empty(), g_srv.on);
+    menu.lanRows.clear(); for (auto& g : g_net.lan) { Menu::LanRow r; r.addr = g.ip + (g.port == NET_PORT ? std::string() : ":" + std::to_string(g.port)); r.name = g.name; r.world = g.world; r.players = g.players; r.max = g.max; r.locked = g.locked; r.server = g.server; menu.lanRows.push_back(r); }
+    if (g_mig.on && play && gameW && g_life) { const double now = SDL_GetTicks() / 1000.0, el = now - g_mig.t0;
+      if (el > 90) { g_mig.on = false; g_hr.clear(); g_netWorld = false; leaveWorld(); menu.netStatus = "انقطع الاتصال باللعبة وما قدر أحد يكمل الاستضافة"; menu.go(Menu::NET); }
+      else if (g_mig.rank == 0) { std::string err; if (g_net.host(NET_PORT, err)) {   // I am the host now: the world stays, and it is kept as one of my worlds
+          g_mig.on = false; g_netWorld = false; g_hr.clear(); savePath = worldsDir + slug() + ".sav"; curInfo.name = curInfo.name.empty() ? "لعبة جماعية" : curInfo.name; saveGame(cfg, *play); jrnOpen(savePath);
+          const auto ips = Net::localIPs(); menu.netRole = 1; menu.netInfo = "مفتوحة للشبكة · العنوان " + (ips.empty() ? std::string("هذا الجهاز") : ips[0]) + ":" + std::to_string(NET_PORT);
+          play->toast = "صرت أنت المستضيف، اللعبة كملت بدون توقف"; play->toastT = 4; g_life->chatAdd("", "صرت المستضيف الجديد"); logf("net: promoted to host"); }
+        else if (el > 10) g_mig.rank = -2; }   // can't open the port: the next one will
+      else if (now - g_mig.lastTry > 3) { g_mig.lastTry = now; int k = std::min((int)g_hr.size() - 1, std::max(0, (int)(el / 15)));   // the first heir, then (if it doesn't come up) the next
+        if (g_mig.rank >= 0 && k >= g_mig.rank) { g_mig.rank = 0; }
+        else if (k >= 0 && k < (int)g_hr.size() && g_hr[k].id != g_netMe) { std::string err; if (g_net.join(g_hr[k].ip, err)) { g_net.send(0, "hellom " + std::to_string(NET_PROTO) + " " + lookHex() + " " + netNameNow()); g_mig.on = false; play->toast = "رجعنا للعبة"; play->toastT = 3; g_life->chatAdd("", "رجعنا للعبة · المستضيف الحين " + g_hr[k].name); logf("net: rejoined %s", g_hr[k].ip.c_str()); } } } }
     if (g_net.role == Net::NONE) { if (g_vc.cap) { SDL_CloseAudioDevice(g_vc.cap); g_vc.cap = 0; } g_vc.talk = false; return; }
     if (g_vc.cap) { int16_t tmp[4096]; Uint32 got; while ((got = SDL_DequeueAudio(g_vc.cap, tmp, sizeof tmp)) > 0) if (g_vc.talk) g_vc.buf.insert(g_vc.buf.end(), tmp, tmp + got / 2);
       const size_t chunk = (size_t)(VC_RATE * .08); const int ch = (int)std::max(1.0, statValue("vch"));
@@ -726,7 +755,10 @@ int main(int argc, char** argv) {
     auto lost = [&](const std::string& why) { const bool was = g_netWorld; g_net.stop(); g_netWorld = false; menu.netRole = 0; menu.netBusy = false; if (was) leaveWorld(); menu.netStatus = why; menu.go(Menu::NET); logf("net: closed: %s", why.c_str()); };
     for (auto& ev : evs) {
       if (ev.kind == 2 && g_life) { for (size_t i = 0; i < g_life->remotes.size(); i++) if (g_life->remotes[i].id == ev.id) { g_life->chatAdd("", g_life->remotes[i].name + " طلع من اللعبة"); g_life->remotes.erase(g_life->remotes.begin() + i); break; } g_net.sendAll("l " + std::to_string(ev.id)); }
-      if (ev.kind == 3) { lost(ev.why); return; } }
+      if (ev.kind == 3) { if (g_netWorld && play && gameW && g_life) { int rank = -1; for (size_t i = 0; i < g_hr.size(); i++) if (g_hr[i].id == g_netMe) rank = (int)i;
+          if (!g_hr.empty() && rank >= 0) { g_mig.on = true; g_mig.t0 = SDL_GetTicks() / 1000.0; g_mig.lastTry = -9; g_mig.rank = rank; g_life->remotes.clear();
+            play->toast = rank == 0 ? "صاحب اللعبة طلع… أنت صرت المستضيف الجديد" : "صاحب اللعبة طلع… ننقل اللعبة إلى " + g_hr[0].name; play->toastT = 4; logf("net: host gone, migrating (rank %d)", rank); return; } }
+        lost(ev.why); return; } }
     for (auto& m : ms) {
       if (m.d.size() > 2 && m.d[0] == 'v' && m.d[1] == ' ' && g_life && play) {   // a voice: "v [id] radio ch <bytes>"
         size_t p = 2; auto field = [&]() { const size_t e2 = m.d.find(' ', p); const std::string f = m.d.substr(p, e2 - p); p = e2 == std::string::npos ? m.d.size() : e2 + 1; return f; };
@@ -737,6 +769,13 @@ int main(int argc, char** argv) {
       std::istringstream is(m.d); std::string t; is >> t; std::string rest; std::getline(is, rest); if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
       if (g_net.role == Net::HOST) {
         if (!play || !g_life || !gameW) continue;
+        if (t == "hellom") { int proto = 0; char lk[96] = {0}; int nn = 0; std::sscanf(rest.c_str(), "%d %95s %n", &proto, lk, &nn); const std::string name = nn > 0 && nn <= (int)rest.size() ? rest.substr(nn) : "لاعب";
+          g_net.send(m.from, "welcome " + std::to_string(m.from)); g_net.send(m.from, "j 0 " + lookHex() + " " + netNameNow());
+          for (auto& r : g_life->remotes) { char b[160]; std::snprintf(b, sizeof b, "j %d %06x,%06x,%06x,%06x,%06x,%06x ", r.id, r.look.skin, r.look.hair, r.look.shirt, r.look.pants, r.look.shoes, r.look.eyes); g_net.send(m.from, b + r.name); }
+          g_net.sendAll("j " + std::to_string(m.from) + " " + lk + " " + name, m.from); Life::Remote r; r.id = m.from; r.name = name; r.look = lookOf(lk); g_life->remotes.push_back(r); logf("net: %s came back after the host changed (%d)", name.c_str(), m.from); continue; }
+        if (t == "pw") { g_pw[m.from] = rest; continue; }
+        if ((t == "hello" || t == "hellom") && g_srv.on) { if (!g_srv.pass.empty() && g_pw[m.from] != g_srv.pass) { g_net.send(m.from, "bye كلمة السر غلط"); continue; }
+          if ((int)g_life->remotes.size() + 1 >= g_srv.max) { g_net.send(m.from, "bye السيرفر مليان (" + std::to_string(g_srv.max) + " لاعب)"); continue; } }
         if (t == "hello") { int proto = 0; char lk[96] = {0}; int nn = 0; std::sscanf(rest.c_str(), "%d %95s %n", &proto, lk, &nn); const std::string name = nn > 0 && nn <= (int)rest.size() ? rest.substr(nn) : "لاعب";
           if (proto != NET_PROTO) { g_net.send(m.from, "bye نسختك من اللعبة غير نسخة صاحب اللعبة. حدّث اللعبة"); g_net.kick(m.from); continue; }
           g_net.send(m.from, "welcome " + std::to_string(m.from)); g_net.send(m.from, "world " + netWorldText(cfg, *play));
@@ -749,7 +788,7 @@ int main(int argc, char** argv) {
         else if (t == "c") { const Life::Remote* r = g_life->remote(m.from); g_life->chatAdd(r ? r->name : "", rest); g_net.sendAll("c " + std::to_string(m.from) + " " + rest, m.from); }
       } else {
         if (t == "welcome") g_netMe = std::atoi(rest.c_str());
-        else if (t == "bye") { lost(rest.empty() ? "انقطع الاتصال باللعبة" : rest); return; }
+        else if (t == "bye") { if (!g_hr.empty() && g_netWorld) { g_net.stop(); std::vector<NetEvent> e1{{3, 0, rest}}; (void)e1; int rank = -1; for (size_t i = 0; i < g_hr.size(); i++) if (g_hr[i].id == g_netMe) rank = (int)i; if (rank >= 0) { g_mig.on = true; g_mig.t0 = SDL_GetTicks() / 1000.0; g_mig.lastTry = -9; g_mig.rank = rank; g_life->remotes.clear(); play->toast = rank == 0 ? "صاحب اللعبة طلع… أنت صرت المستضيف الجديد" : "صاحب اللعبة طلع… ننقل اللعبة إلى " + g_hr[0].name; play->toastT = 4; return; } } lost(rest.empty() ? "انقطع الاتصال باللعبة" : rest); return; }
         else if (t == "world") {   // the host's world: made here from its settings, with every change; it isn't kept as one of your worlds
           const std::string file = prefDir + "net-world.sav"; { std::ofstream f(file, std::ios::binary); f << m.d.substr(6); }
           WorldCfg c = argCfg; readCfg(file, c); WorldInfo wi; if (readWorldInfo(file, wi)) curInfo = wi; const std::string keepMode = modeArg; modeArg.clear(); startWorld(c, file, true); modeArg = keepMode; savePath.clear();
@@ -761,12 +800,14 @@ int main(int argc, char** argv) {
         else if (t == "p") { int id; double x, y, z, yw, pt; int fl; if (std::sscanf(rest.c_str(), "%d %lf %lf %lf %lf %lf %d", &id, &x, &y, &z, &yw, &pt, &fl) == 7) if (Life::Remote* r = g_life->remote(id)) { r->tp = {x, y, z}; if (!r->has) r->p = r->tp; r->has = true; r->tyaw = yw; r->pitch = pt; r->sneak = fl & 1; r->armed = fl & 2; } }
         else if (t == "e") { Chunks::Edit e{}; if (std::sscanf(rest.c_str(), "%d %d %d %d %d %d %d %d", &e.op, &e.x, &e.y, &e.z, &e.s, &e.m, &e.sy, &e.r) == 8) gameW->applyRemote(e); }
         else if (t == "c") { const size_t sp = rest.find(' '); const int id = std::atoi(rest.c_str()); const Life::Remote* r = g_life->remote(id); g_life->chatAdd(r ? r->name : "", sp == std::string::npos ? "" : rest.substr(sp + 1)); }
+        else if (t == "hr") { g_hr.clear(); std::istringstream hs(rest); std::string w; while (hs >> w) { const size_t a = w.find('|'), b = w.find('|', a + 1); if (a == std::string::npos || b == std::string::npos) continue; NetHeir h; h.id = std::atoi(w.substr(0, a).c_str()); h.ip = w.substr(a + 1, b - a - 1); h.name = w.substr(b + 1); for (char& ch : h.name) if (ch == '_') ch = ' '; g_hr.push_back(h); } }
         else if (t == "t") { double tod; int day, wx; if (std::sscanf(rest.c_str(), "%lf %d %d", &tod, &day, &wx) == 3) { if (std::fabs(tod - g_life->tod) > .01) g_life->tod = tod; g_life->day = day; if (g_life->wx != wx) { g_life->wx = wx; g_life->wxT = 1e9; } } }
       } }
     if (state == ST_GAME && play && g_life && (g_net.role == Net::HOST || g_netWorld)) {   // where I am, ten times a second; the host's time every five seconds
       netPT += dt; if (netPT >= .1) { netPT = 0; char b[160]; const int fl = (P.snk > .5 ? 1 : 0) | (g_life->armed() ? 2 : 0);
         if (g_net.role == Net::HOST) { std::snprintf(b, sizeof b, "p 0 %.3f %.3f %.3f %.4f %.4f %d", P.x, P.smoothY, P.z, P.yaw, P.pitch, fl); g_net.sendAll(b); }
         else { std::snprintf(b, sizeof b, "p %.3f %.3f %.3f %.4f %.4f %d", P.x, P.smoothY, P.z, P.yaw, P.pitch, fl); g_net.send(0, b); } }
+      if (g_net.role == Net::HOST && netTT + dt >= 5) { std::string hr = "hr"; for (auto& r : g_life->remotes) { const std::string ip = g_net.peerIP(r.id); if (!ip.empty()) { std::string nm = r.name; for (char& ch : nm) if (ch == '|' || ch == ' ') ch = '_'; hr += " " + std::to_string(r.id) + "|" + ip + "|" + nm; } } g_net.sendAll(hr); }
       if (g_net.role == Net::HOST) { netTT += dt; if (netTT >= 5) { netTT = 0; char b[96]; std::snprintf(b, sizeof b, "t %.5f %d %d", g_life->tod, g_life->day, g_life->wx); g_net.sendAll(b); } } }
   };
   auto chatSend = [&](const std::string& txt) { if (txt.empty() || !g_life) return; g_life->chatAdd(netNameNow(), txt); if (g_net.role == Net::HOST) g_net.sendAll("c 0 " + txt); else if (g_netWorld) g_net.send(0, "c " + txt); };
@@ -922,6 +963,7 @@ int main(int argc, char** argv) {
           if (g_vulkan) continue; rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
         if (!std::strcmp(op, "stats")) { std::printf("rpg %dx%d -> %dx%d gpu %.2f ms dyn %.2f trained %d\n", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.dynScale, rpg.neuralTrained()); std::fflush(stdout); continue; }
         if (!std::strcmp(op, "dev")) { if (arg == "pause") { locked = false; pauseOpen = true; menu.inGame = true; menu.go(Menu::PAUSE); } else if (hooks.dev) hooks.dev(arg); logf("dev %s: %s", arg.c_str(), menu.devStatus.c_str()); continue; }   // tests: وضع المطور
+        if (!std::strcmp(op, "srv")) { char o2[16] = {0}; int i2 = 0; std::sscanf(arg.c_str(), "%15s %d", o2, &i2); if (hooks.srv) hooks.srv(o2, i2); logf("srv %s: %s · role %d · on %d", arg.c_str(), menu.srvStatus.c_str(), (int)g_net.role, (int)g_srv.on); continue; }
         if (!std::strcmp(op, "scr")) { const int v = std::atoi(arg.c_str()); menu.stPart = v / 100; menu.go((Menu::Scr)(v % 100)); continue; }   // tests: a menu screen (part*100 + screen)
         if (!std::strcmp(op, "mod")) { char id[32] = {0}; int v = 2; std::sscanf(arg.c_str(), "%31s %d", id, &v); stat(std::string("mod_") + id, v - statValue(std::string("mod_") + id)); logf("mod %s = %.0f on %d", id, statValue(std::string("mod_") + id), (int)modOn(id)); continue; }   // tests: a mod (0 not bought · 1 off · 2 on)
         if (!std::strcmp(op, "hold")) { play->inv.hot[play->inv.sel] = std::atoi(arg.c_str()); play->inv.hn[play->inv.sel] = 1; continue; }
@@ -933,7 +975,7 @@ int main(int argc, char** argv) {
           if (!std::strcmp(w2, "tool")) { g_life->cityTool = a1; g_life->cityApply(a2, a3, a4, a5); } else if (!std::strcmp(w2, "sim")) { for (int i = 0; i < a1; i++) g_life->citySim(); }
           else if (!std::strcmp(w2, "cam")) { g_life->camDistW = a1; g_life->camYawW = a2 / 100.0; } logf("city: money %.0f pop %d jobs %d/%d", g_life->cityMoney, g_life->cityPop, g_life->cityJobsC, g_life->cityJobsI); continue; }
         if (!std::strcmp(op, "isl")) { char o2[16] = {0}, id2[64] = {0}; std::sscanf(arg.c_str(), "%15s %63s", o2, id2); if (!std::strcmp(o2, "new")) { menu.islNewName = "جزيرة الاختبار"; menu.islNewDesc = "وصف"; } std::string idS = id2; if (idS == "first" && !menu.islMine.empty()) idS = menu.islMine[0].id; hooks.isl(o2, idS); logf("isl %s %s: %s · mine %d net %d", o2, idS.c_str(), menu.islStatus.c_str(), (int)menu.islMine.size(), (int)menu.islNet.size()); continue; }
-        if (!std::strcmp(op, "netjoin")) { menu.netName = "Joiner"; hooks.netJoin(arg); continue; }
+        if (!std::strcmp(op, "netjoin")) { menu.netName = "Joiner"; const size_t sp = arg.find(' '); menu.netPass = sp == std::string::npos ? "" : arg.substr(sp + 1); hooks.netJoin(arg.substr(0, sp)); continue; }
         if (!play) continue;
         if (!std::strcmp(op, "placetest")) {   // tests: build 40 blocks in a row here (the 16-bit id limit used to stop it)
           int ok = 0, big = 0; for (int i = 0; i < 40; i++) { const int x = (int)std::floor(P.x / C) + i * 5 - 100, z = (int)std::floor(P.z / C); const int t = gameW->topSolid(x - ((x % 5) + 5) % 5, z - ((z % 5) + 5) % 5);

@@ -159,7 +159,7 @@ bool Life::trainRight(const LifeIO& io, bool aimBlock, double blockDist) {
     c.head = {k, s, glm::dot(tn, f) >= 0 ? 1 : -1}; consPose(c);
     for (auto& o : trains) for (auto& oc : o.cars) if (glm::length(oc.p - c.cars[0].p) < (tcLen(oc.m) + tcLen(h)) / 2 - .3) { P.say("المكان مشغول بعربة ثانية"); return true; }
     trains.push_back(std::move(c)); if (sv) P.inv.take(h, 1); stat("train"); sound("place", &p, .9f, .6f);
-    P.say(tcPowered(h) ? "وُضعت. اركبها بالزر اليمين: W تمشي · S تفرمل وترجع · A / D تختار التحويلة · Shift تنزل" : "وُضعت العربة. اربطها بقاطرة بوصلة الربط"); return true; }
+    P.say(tcPowered(h) ? "وُضعت. اركبها بحرف F: W تمشي · S تفرمل وترجع · A / D تختار التحويلة · G القطار · F تنزل" : "وُضعت العربة. اربطها بقاطرة بوصلة الربط"); return true; }
   // the coupler: joins the nearest train end to this one, or (nothing near) unhooks this car from the one in front
   double tt = 0; int ci = 0; const int ti = hitTCar(io.eye, f, 5, tt, &ci);
   if (ti < 0 || (aimBlock && tt > blockDist)) return false;
@@ -190,7 +190,7 @@ bool Life::trainRight(const LifeIO& io, bool aimBlock, double blockDist) {
     if (sv) P.inv.add(P.mode, 96, 1); sound("click", nullptr, 1.f, .9f); P.say("انفكت العربات"); return true; }
   // get in a locomotive
   if (tcPowered(trains[ti].cars[ci].m)) { drivingTrain = ti; drivingTCar = ci; enterYaw_ = true; stat("drives"); stat("trainRide");
-    P.say("بالقطار: W تسرّع · S تفرمل وترجع · Space فرامل · A / D التحويلة عند التفرعات · Shift تنزل"); return true; }
+    P.say("بالقطار: W تسرّع · S تفرمل وترجع · Space فرامل · A / D التحويلة عند التفرعات · G القطار · F تنزل"); return true; }
   P.say(std::string(tcName(trains[ti].cars[ci].m)) + ": تحتاج قاطرة تسحبها (اربطها بوصلة الربط)"); return true;
 }
 
