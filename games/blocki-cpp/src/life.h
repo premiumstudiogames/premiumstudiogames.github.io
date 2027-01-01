@@ -50,6 +50,10 @@ CharLook& charLook();
 // x, y, z, s in 5 cm cells from the feet (the face looks to -z). part: 0 left leg · 1 right leg · 2 body · 3 left arm · 4 right arm · 5 head
 struct CharVox { int part; int x, y, z, s; uint32_t c; };
 std::vector<CharVox>& charVox(); bool& charVoxOn(); void charVoxLoad(const std::string& f); void charVoxSave();
+// the creatures' own models (the original's «الكائنات» workshop): built in the character studio, one per creature —
+// "k<kind>" for the game's own, "i:<name>" for an invented one; each piece keeps its block (to build it again) and its colour
+struct MobVox { CharVox v; int m; };
+std::map<std::string, std::vector<MobVox>>& mobVoxes(); void mobVoxLoad(const std::string& dir); bool mobVoxSave(const std::string& key); bool mobVoxReset(const std::string& key);
 inline int charVoxPart(double x, double y) { if (y < 15) return x < 0 ? 0 : 1; if (y >= 28) return 5; if (x < -6) return 3; if (x > 6) return 4; return 2; }
 // the marketplace (ماركت بلايس): cubes, outfits, what you bought (waits for a survival world), the add-ons; kept with the trophies
 struct Outfit { int id; const char* n; const char* d; int p; uint32_t c[4]; uint32_t v, h; bool ngv, pilot; };
@@ -174,6 +178,7 @@ class Life {
   bool loadLine(const std::string& line);
   // spawning (creative: the eggs; the world: by itself)
   void dgReload(); int dgStudioPlace(const std::string& id, const glm::ivec3& o); int dgStudioSave(const std::string& id, const glm::ivec3& o); bool dgStudioReset(const std::string& id);   // the studio (dungeons.inc)
+  int wpnStudioPlace(const std::string& name, const glm::ivec3& o); int wpnStudioSave(const std::string& name, const glm::ivec3& o); bool wpnStudioReset(const std::string& name);   // the weapon studio (held.inc)
   int vehStudioPlace(bool roadster, const glm::ivec3& o); int vehStudioSave(bool roadster, const glm::ivec3& o); bool vehStudioReset(bool roadster);
   bool useEgg(int m, const glm::dvec3& at); bool invSpawn(int i, const glm::dvec3& at); std::string mobName(const Mob& m) const;
   void spawn(int kind, const glm::dvec3& at);
@@ -458,6 +463,7 @@ class Life {
   bool cityRoad(int x, int z) const { const CityTile* q = ct(x, z); return q && q->t == 1; }
   glm::dvec3 cityPos(double x, double z) const { return {cityOX + x * 4, cityGC * C, cityOZ + z * 4}; }
   void drawVoxFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitch, float ph, bool sneak, bool armed, float hurtK);
+  void drawVoxModel(CpuPart& cp, const std::vector<MobVox>& vox, const glm::dvec3& pos, double yaw, float ph, bool armsOut, float hurtK, float scale);
   void drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitch, const CharLook& L, float ph, bool sneak, bool armed, float hurtK);
   void netHud(ImDrawList* dl, const ImVec2& S, float K, const std::function<bool(const glm::dvec3&, ImVec2&)>& proj);
   void zrTick(double dt, LifeIO& io);

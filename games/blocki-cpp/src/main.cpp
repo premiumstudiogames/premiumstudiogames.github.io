@@ -28,7 +28,7 @@
 #include "menu.h"
 #include "worldmap.h"
 #include "devinv.h"
-namespace blocki { extern std::string g_devDir; }
+namespace blocki { extern std::string g_devDir; std::vector<std::string> rvmNames(); bool rvmHasOv(const std::string& n); void rvmOvReset(); }
 #include "rpg.h"
 #include "ui_style.h"
 #include "play.h"
@@ -430,7 +430,7 @@ int main(int argc, char** argv) {
   pge::Renderer R; if (!g_vulkan) { R.init(); R.applyPreset(set.preset); }
   auto setVsync = [&](bool on) { if (g_vulkan) pge::vkr::setVsync(on); else SDL_GL_SetSwapInterval(on ? 1 : 0); };
   pge::Rpg rpg; auto gpuNow = [&]() { return g_vulkan ? pge::vkr::gpuMs() : rpg.gpuMs; }; rpg.s = set.rpg; if (!hadSettings && !g_vulkan && R.softwareGL()) rpg.s.mode = 4;
-  g_devDir = prefDir + "dev/";
+  g_devDir = prefDir + "dev/"; mobVoxLoad(prefDir + "dev/mobs/");
   invLoad(prefDir); invApply();   // the developer's inventions: before the pictures are made
   for (size_t i = 0; i < inventions().blocks.size(); i++) if (inventions().blocks[i].ore) ores.push_back({INV_B0 + (int)i, 0, 5, 6, -100, 40, 1, 0});
   std::vector<uint8_t> cutout; bool autumnNow = modOn("nat"); unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow);
@@ -453,7 +453,7 @@ int main(int argc, char** argv) {
   const std::string devBgFile = prefDir + "menu-bg.sav", devLayFile = prefDir + "menu-layout.txt";
   struct MenuCam { bool on = false; double x = 0, y = 0, z = 0, yaw = 0, pitch = 0; } menuCam, devCam;
   glm::ivec3 studioO{0}; int studioPend = 0;   // the studio: where the design stands · 1 put it there (a new studio) · 2 clear it and put the saved one back
-  bool devPreview = false, devBack = false; int charSeedPend = 0; glm::ivec3 charO(0);   // the character studio: build the default figure once the ground is there · its origin (cells)
+  bool devPreview = false, devBack = false; int charSeedPend = 0; glm::ivec3 charO(0); std::string charKey, charKeyName;   // charKey: building a creature's model (mobVoxes), empty: your character   // the character studio: build the default figure once the ground is there · its origin (cells)
   auto menuMake = [&]() {
     menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); menuCam = MenuCam(); menu.devHasLayout = false;
     std::ifstream f(devLayFile, std::ios::binary); std::string l;
@@ -529,18 +529,19 @@ int main(int argc, char** argv) {
   hooks.trophies = [&]() { if (g_life) { g_life->troOpen = true; g_life->troScroll = 0; } pauseOpen = false; locked = false; SDL_SetRelativeMouseMode(SDL_FALSE); };
   hooks.resume = [&]() { pauseOpen = false; locked = drive.empty() && !(g_life && g_life->cityOn); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   hooks.saveExit = [&]() { leaveWorld(); };
+  menu.hasMobVox = [](const std::string& k) { return mobVoxes().count(k) > 0; }; menu.rvmNames = []() { return rvmNames(); }; menu.rvmHasOv = [](const std::string& n) { return rvmHasOv(n); };
   hooks.dev = [&](const std::string& op) {   // وضع المطور
     if (op == "export" || op == "import") {   // the developer's edits in one file (the original's blockfall-dev-edits.json): the inventions, the painted blocks, the studio's designs, the menu's background, the character
       const std::string pack = prefDir + "blockfall-dev-edits.txt"; namespace fs = std::filesystem; std::error_code ec;
       if (op == "export") { std::ofstream o(pack, std::ios::binary); o << "BLOCKI-DEV-EDITS 1\n"; int n = 0;
-        std::vector<std::string> files; for (auto it = fs::recursive_directory_iterator(prefDir + "dev", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) { if (!it->is_regular_file()) continue; const std::string p = it->path().string(); if (p.find("studio-") != std::string::npos) continue; files.push_back(p); }
+        std::vector<std::string> files; for (auto it = fs::recursive_directory_iterator(prefDir + "dev", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) { if (!it->is_regular_file()) continue; const std::string p = it->path().string(); if (p.find("studio-") != std::string::npos || p.find("-build-") != std::string::npos) continue; files.push_back(p); }
         for (const std::string& f : {devLayFile, prefDir + "character-vox.txt"}) if (fs::exists(f, ec)) files.push_back(f);
         for (auto& p : files) { std::ifstream i(p, std::ios::binary); std::string s((std::istreambuf_iterator<char>(i)), {}); o << "@@ " << p.substr(prefDir.size()) << ' ' << s.size() << '\n' << s << '\n'; n++; }
         menu.devStatus = "انحفظ الملف: blockfall-dev-edits.txt (" + std::to_string(n) + " ملف) في مجلد اللعبة"; logf("dev export %d files", n); return; }
       std::ifstream i(pack, std::ios::binary); std::string head; if (!i || !std::getline(i, head) || head.rfind("BLOCKI-DEV-EDITS", 0) != 0) { menu.devStatus = "هذا مو ملف تعديلات المطور (حطه في مجلد اللعبة باسم blockfall-dev-edits.txt)"; return; }
       int n = 0; std::string l; while (std::getline(i, l)) { if (l.rfind("@@ ", 0) != 0) continue; const size_t sp = l.rfind(' '); const std::string rel = l.substr(3, sp - 3); const size_t sz = (size_t)std::atoll(l.c_str() + sp + 1);
         if (rel.find("..") != std::string::npos || sz > 64u * 1024 * 1024) break; std::string s(sz, '\0'); i.read(&s[0], (std::streamsize)sz); i.get(); fs::create_directories(fs::path(prefDir + rel).parent_path(), ec); std::ofstream o(prefDir + rel, std::ios::binary); o << s; n++; }
-      invLoad(prefDir); hooks.dev("inv"); charVoxLoad(prefDir + "character-vox.txt"); if (g_life) { g_life->dgReload(); } menuW.reset(); menu.devHasLayout = fs::exists(devLayFile, ec); menu.devStatus = "انضافت التعديلات (" + std::to_string(n) + " ملف)"; return; }
+      invLoad(prefDir); hooks.dev("inv"); charVoxLoad(prefDir + "character-vox.txt"); mobVoxLoad(prefDir + "dev/mobs/"); rvmOvReset(); if (g_life) { g_life->dgReload(); g_life->held_.clear(); } menuW.reset(); menu.devHasLayout = fs::exists(devLayFile, ec); menu.devStatus = "انضافت التعديلات (" + std::to_string(n) + " ملف)"; return; }
     if (op == "inv") {   // the inventions changed: into the tables, the blocks' pictures repainted (no restart)
       invApply(); const unsigned old = atlas; atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow); if (!g_vulkan && old && old != atlas) glDeleteTextures(1, &old);
       if (gameW) gameW->setAtlas(atlas, 30, cutout); if (menuW) menuW->setAtlas(atlas, 30, cutout); ui.icons = loadIcons(dataDir + "/atlas.png"); menu.icons = ui.icons; logf("dev: inventions %d blocks, %d creatures", (int)inventions().blocks.size(), (int)inventions().mobs.size()); return; }
@@ -553,17 +554,22 @@ int main(int argc, char** argv) {
       if (play) play->mode = Mode::Creative; if (g_life) g_life->zrPending = false; menu.inIsland = false; menu.devEditing = op; devPreview = false; return; }
     if (op.rfind("studio:", 0) == 0 || op.rfind("studioreset:", 0) == 0) {   // the studio: a ready-made vehicle / a dungeon / the Stargate, built in a flat world to change and save
       const bool reset = op[6] == 'r'; const std::string id = op.substr(op.find(':') + 1); const bool veh = id == "roadster" || id == "raptor";
-      if (reset) { if (!g_life) { WorldCfg c0 = argCfg; (void)c0; } bool ok = false; if (g_life) ok = veh ? g_life->vehStudioReset(id == "roadster") : g_life->dgStudioReset(id);
-        else { std::error_code ec; ok = std::filesystem::remove(prefDir + "dev/" + (veh ? "vehicles/" : "dungeons/") + id + ".txt", ec); }
+      const bool wpn = id.rfind("wpn:", 0) == 0;
+      if (reset) { bool ok = false; if (g_life) ok = wpn ? g_life->wpnStudioReset(id.substr(4)) : veh ? g_life->vehStudioReset(id == "roadster") : g_life->dgStudioReset(id);
+        else if (!wpn) { std::error_code ec; ok = std::filesystem::remove(prefDir + "dev/" + (veh ? "vehicles/" : "dungeons/") + id + ".txt", ec); }
         menu.devStatus = ok ? "رجع لتصميمه الأصلي" : "هذا أصلًا على تصميمه الأصلي"; return; }
-      menu.devStatus.clear(); const std::string file = prefDir + "dev/studio-" + id + ".sav"; { std::error_code ec; std::filesystem::create_directories(prefDir + "dev", ec); }
+      menu.devStatus.clear(); std::string idf; for (unsigned char ch : id) { char b[4]; if (std::isalnum(ch)) idf += (char)ch; else { std::snprintf(b, sizeof b, "%02x", ch); idf += b; } } const std::string file = prefDir + "dev/studio-" + idf + ".sav"; { std::error_code ec; std::filesystem::create_directories(prefDir + "dev", ec); }
       WorldCfg c = argCfg; c.seed = 4243; c.genv = genvFromName("flat1"); c.wsz = 1000; c.spx = c.spz = 500.5; const bool exists = readCfg(file, c);
       curInfo = WorldInfo(); curInfo.name = "الاستوديو"; curInfo.mode = 'c'; startWorld(c, file, exists);
       if (play) play->mode = Mode::Creative; if (g_life) g_life->zrPending = false; menu.inIsland = false; menu.devEditing = "studio:" + id; devPreview = false;
-      studioO = glm::ivec3((int)std::floor(c.spx / C / 5) * 5 - 20, 0, (int)std::floor(c.spz / C / 5) * 5 - 60); studioPend = exists ? 0 : 1; return; }
-    if (op == "char") {   // «ابنِ شخصيتك»: a flat studio; the default figure stands there the first time, in its coloured bounds
-      menu.devStatus.clear(); const std::string file = prefDir + "char-build.sav"; WorldCfg c = argCfg; c.seed = 4242; c.genv = genvFromName("flat1"); c.wsz = 1000; c.spx = c.spz = 500.5;
-      const bool exists = readCfg(file, c); curInfo = WorldInfo(); curInfo.name = "مصمم الشخصية"; curInfo.mode = 'c'; startWorld(c, file, exists);
+      studioO = glm::ivec3((int)std::floor(c.spx / C / 5) * 5 - 20, 0, (int)std::floor(c.spz / C / 5) * 5 - 60); studioPend = exists ? 0 : 1;
+      if (exists) { std::ifstream of(file + ".o"); if (!(of >> studioO.x >> studioO.y >> studioO.z)) studioPend = 3; } return; }
+    if (op.rfind("mobvoxreset:", 0) == 0) { const std::string key = op.substr(12); menu.devStatus = mobVoxReset(key) ? "رجع لشكله الأصلي" : "هذا أصلًا على شكله الأصلي"; return; }
+    if (op == "char" || op.rfind("charm:", 0) == 0) {   // «ابنِ شخصيتك» (or a creature's model): a flat studio; the default figure stands there the first time, in its coloured bounds
+      charKey.clear(); charKeyName.clear(); if (op != "char") { const std::string rest = op.substr(6); const size_t bar = rest.find('|'); charKey = rest.substr(0, bar); charKeyName = bar == std::string::npos ? rest : rest.substr(bar + 1); }
+      std::string kf; for (unsigned char ch : charKey) { char b[4]; if (std::isalnum(ch)) kf += (char)ch; else { std::snprintf(b, sizeof b, "%02x", ch); kf += b; } }
+      menu.devStatus.clear(); const std::string file = charKey.empty() ? prefDir + "char-build.sav" : prefDir + "dev/mob-build-" + kf + ".sav"; { std::error_code ec; std::filesystem::create_directories(prefDir + "dev", ec); } WorldCfg c = argCfg; c.seed = 4242; c.genv = genvFromName("flat1"); c.wsz = 1000; c.spx = c.spz = 500.5;
+      const bool exists = readCfg(file, c); curInfo = WorldInfo(); curInfo.name = charKey.empty() ? "مصمم الشخصية" : "شكل " + charKeyName; curInfo.mode = 'c'; startWorld(c, file, exists);
       if (play) play->mode = Mode::Creative; if (g_life) g_life->zrPending = false; menu.inIsland = false; menu.devEditing = "char"; devPreview = false;
       charO = glm::ivec3((int)std::floor(c.spx / C), 0, (int)std::floor(c.spz / C) + 40); charSeedPend = exists ? 1 : 2; return; }
     if (op == "reset") { saveJoin(); std::error_code ec; for (const std::string& f : {devLayFile, devBgFile, devBgFile + ".jm", devBgFile + ".lod"}) std::filesystem::remove(f, ec);
@@ -584,10 +590,13 @@ int main(int argc, char** argv) {
         const int x = b.x - charO.x, y = b.y - charO.y, z = b.z - charO.z; if (x < -24 || x > 24 || z < -24 || z > 24 || y < 0 || y > 60) continue;
         const auto& tc = tileCol[std::clamp((int)MATS[b.m].t1, 0, 899)]; const uint32_t col = ((uint32_t)tc[0] << 16) | ((uint32_t)tc[1] << 8) | (uint32_t)tc[2];
         out.push_back({charVoxPart(x + b.s * .5, y + b.s * .5), x, y, z, b.s, col}); }
-      if (out.empty()) { menu.devStatus = "ما فيه قطع، ابنِ شخصيتك داخل الحدود الملونة"; return; }
+      if (out.empty()) { menu.devStatus = "ما فيه قطع، ابنِ داخل الحدود الملونة"; return; }
+      if (!charKey.empty()) { std::vector<MobVox> mv; for (auto& v : out) { int bm = 4; if (const Block* b = W->blockAt(charO.x + v.x, charO.y + v.y, charO.z + v.z)) bm = b->m; mv.push_back({v, bm}); }
+        mobVoxes()[charKey] = mv; mobVoxSave(charKey); menu.devStatus = "انحفظ شكل «" + charKeyName + "» · " + std::to_string(mv.size()) + " قطعة"; return; }
       charVox() = out; charVoxOn() = true; charVoxSave(); menu.devStatus = "انحفظت شخصيتك · " + std::to_string(out.size()) + " قطعة"; }
     else if (op == "studiosave" && g_life && menu.devEditing.rfind("studio:", 0) == 0) { const std::string id = menu.devEditing.substr(7); const bool veh = id == "roadster" || id == "raptor"; saveGame(cfg, *play);
-      const int n = veh ? g_life->vehStudioSave(id == "roadster", studioO) : g_life->dgStudioSave(id, studioO);
+      const bool wpn = id.rfind("wpn:", 0) == 0; const int n = wpn ? g_life->wpnStudioSave(id.substr(4), studioO) : veh ? g_life->vehStudioSave(id == "roadster", studioO) : g_life->dgStudioSave(id, studioO);
+      if (wpn) { menu.devStatus = n ? "انحفظ شكل السلاح · " + std::to_string(n) + " مكعب" : std::string("ما فيه بلوكات، ابنِ السلاح أول"); return; }
       menu.devStatus = n ? std::string(veh ? "انحفظت المركبة · " : "انحفظ التصميم · ") + std::to_string(n) + " قطعة" : std::string(veh ? "ما فيه بلوكات فوق الأرض، ابنِ المركبة أول" : "ما فيه بلوكات فوق الأرض، ابنِ شي أول"); }
     else if (op == "studionew" && g_life && menu.devEditing.rfind("studio:", 0) == 0) { studioPend = 2; menu.devStatus = "رجع لتصميم البداية"; }
     else if (op == "charnew") { charSeedPend = 3; menu.devStatus = "رجعت الشخصية الأولى"; }
@@ -1384,9 +1393,11 @@ int main(int argc, char** argv) {
     if (play && spawned && state == ST_GAME) { saveT += dt; if (saveT > 20 && !savePath.empty()) { saveT = 0; std::string nowS; play->saveTo(nowS); nowS += std::to_string(gameW->editsVersion()) + std::to_string((int)(P.x * 2)) + std::to_string((int)(P.z * 2));
         if (nowS != lastSave) { saveGame(cfg, *play); lastSave = nowS; } } }
     if (studioPend && play && g_life && gameW && spawned && menu.devEditing.rfind("studio:", 0) == 0) { const std::string id = menu.devEditing.substr(7); const bool veh = id == "roadster" || id == "raptor";
-      studioO.y = gameW->topSolid(studioO.x, studioO.z); if (studioO.y < 0) studioO.y = (int)std::floor(P.y / C);
-      if (gameW->chunkAt(studioO.x, studioO.z)) { if (studioPend == 2) { std::vector<glm::ivec3> del; for (const Chunk* ch : gameW->loaded()) for (size_t i = 1; i < ch->b.size(); i++) { const Block& b = ch->b[i]; if (b.s > 0 && b.y >= studioO.y && std::abs(b.x - studioO.x) < 700 && std::abs(b.z - studioO.z) < 700) del.push_back({b.x, b.y, b.z}); } for (auto& k : del) gameW->breakAt(k.x, k.y, k.z); }
-        const int n = veh ? g_life->vehStudioPlace(id == "roadster", studioO) : g_life->dgStudioPlace(id, studioO); studioPend = 0; play->toast = "ابنِ وعدّل، ومن Esc اضغط «احفظ التصميم»"; play->toastT = 4; logf("studio %s: %d placed", id.c_str(), n); } }
+      if (studioPend != 2) { studioO.y = gameW->topSolid(studioO.x, studioO.z); if (studioO.y < 0) studioO.y = (int)std::floor(P.y / C); }
+      if (studioPend == 3) { studioO.y = std::max(0, (int)std::floor(P.y / C)); studioPend = 0; std::ofstream of(savePath + ".o"); of << studioO.x << ' ' << studioO.y << ' ' << studioO.z; }   // an old studio without its mark: the ground you stand on
+      else if (gameW->chunkAt(studioO.x, studioO.z)) { if (studioPend == 2) { std::vector<glm::ivec3> del; for (const Chunk* ch : gameW->loaded()) for (size_t i = 1; i < ch->b.size(); i++) { const Block& b = ch->b[i]; if (b.s > 0 && b.y >= studioO.y && std::abs(b.x - studioO.x) < 700 && std::abs(b.z - studioO.z) < 700) del.push_back({b.x, b.y, b.z}); } for (auto& k : del) gameW->breakAt(k.x, k.y, k.z); }
+        { std::ofstream of(savePath + ".o"); of << studioO.x << ' ' << studioO.y << ' ' << studioO.z; }   // where it stands, for the next time
+        const int n = id.rfind("wpn:", 0) == 0 ? g_life->wpnStudioPlace(id.substr(4), studioO) : veh ? g_life->vehStudioPlace(id == "roadster", studioO) : g_life->dgStudioPlace(id, studioO); studioPend = 0; play->toast = "ابنِ وعدّل، ومن Esc اضغط «احفظ التصميم»"; play->toastT = 4; logf("studio %s: %d placed", id.c_str(), n); } }
     if (g_map && play && !g_map->say) g_map->say = [&](const std::string& s) { if (play) { play->toast = s; play->toastT = 2.5; } };
     if (g_map && play && spawned && state == ST_GAME && (frame % 15) == 0) { const std::string s = g_map->claimCheck(P.x, P.z); if (!s.empty()) { play->toast = s; play->toastT = 3; } }
     if (g_map) { g_map->uploads(); if (play && spawned && gameW && state == ST_GAME) { g_map->tick(*gameW, (float)dt, set.mapAll); static double jmT = 0; jmT += dt; if (jmT > 60) { jmT = 0; g_map->saveExplored(); } } }
@@ -1548,8 +1559,10 @@ int main(int argc, char** argv) {
                 int s = 1; for (int t = 5; t > 1; t--) { if (x + t > x1 || y + t > y1 || z + t > z1) continue; bool ok = true; for (int a = 0; a < t && ok; a++) for (int b = 0; b < t && ok; b++) for (int c = 0; c < t; c++) if (used.count(K(x + a, y + b, z + c))) { ok = false; break; } if (ok) { s = t; break; } }
                 for (int a = 0; a < s; a++) for (int b = 0; b < s; b++) for (int c = 0; c < s; c++) used.insert(K(x + a, y + b, z + c));
                 gameW->place(charO.x + x, charO.y + y, charO.z + z, s, m); } };
-            fill(-5, 5, 0, 3, -3, 3, 73); fill(-5, 5, 3, 15, -3, 3, 72); fill(-6, 6, 15, 28, -3, 3, 81); fill(-10, -6, 21, 28, -3, 3, 81); fill(6, 10, 21, 28, -3, 3, 81); fill(-10, -6, 15, 21, -3, 3, 4); fill(6, 10, 15, 21, -3, 3, 4);
-            fill(-2, -1, 32, 33, -4, -3, 73); fill(1, 2, 32, 33, -4, -3, 73); fill(-4, 4, 34, 36, -4, 4, 85); fill(-4, 4, 28, 34, -4, 4, 4);
+            auto mv = charKey.empty() ? mobVoxes().end() : mobVoxes().find(charKey);
+            if (mv != mobVoxes().end()) for (auto& q : mv->second) gameW->place(charO.x + q.v.x, charO.y + q.v.y, charO.z + q.v.z, q.v.s, q.m > 0 ? q.m : 4);
+            else { fill(-5, 5, 0, 3, -3, 3, 73); fill(-5, 5, 3, 15, -3, 3, 72); fill(-6, 6, 15, 28, -3, 3, 81); fill(-10, -6, 21, 28, -3, 3, 81); fill(6, 10, 21, 28, -3, 3, 81); fill(-10, -6, 15, 21, -3, 3, 4); fill(6, 10, 15, 21, -3, 3, 4);
+            fill(-2, -1, 32, 33, -4, -3, 73); fill(1, 2, 32, 33, -4, -3, 73); fill(-4, 4, 34, 36, -4, 4, 85); fill(-4, 4, 28, 34, -4, 4, 4); }
             if (charSeedPend == 2) { P.x = (charO.x + .5) * C; P.z = (charO.z - 34) * C; P.y = charO.y * C + .01; P.smoothY = P.y; P.yaw = 3.14159265; P.pitch = -.05; P.vx = P.vy = P.vz = 0; } }
           charSeedPend = 0; }
         if (menu.devEditing == "char" && !pauseOpen && !charSeedPend) {   // the bounds: legs red, body blue, arms green, head yellow (each studio block = a quarter on the character)
@@ -1562,7 +1575,7 @@ int main(int argc, char** argv) {
           ImVec2 a, b, c2; if (pj(0, 0, -12, a) && pj(-1.5, 0, -9, b) && pj(1.5, 0, -9, c2)) dl->AddTriangleFilled(a, c2, b, IM_COL32(255, 210, 61, 230)); }   // the arrow: where the face looks
         if (!menu.devEditing.empty() && !pauseOpen) {   // وضع المطور: the bar on top, and where the menu's camera stands
           const float K = std::max(1.f, io.DisplaySize.y / 900.f); ImFont* bf = bodyFont();
-          const std::string bt = pge::visualText(devPreview ? "هذا اللي يطلع بالقائمة · Esc للرجوع" : menu.devEditing == "char" ? "مصمم الشخصية · القطعة هنا = ربع حجمها · Esc للحفظ" : menu.devEditing.rfind("studio:", 0) == 0 ? "الاستوديو · عدّل التصميم · Esc للحفظ" : menu.devEditing == "zr" ? "وضع المطور · خريطة ZOMBIE ROUND · Esc للخيارات" : "وضع المطور · خلفية القائمة · Esc للخيارات"); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, bt.c_str());
+          const std::string bt = pge::visualText(devPreview ? "هذا اللي يطلع بالقائمة · Esc للرجوع" : menu.devEditing == "char" ? (charKey.empty() ? std::string("مصمم الشخصية · القطعة هنا = ربع حجمها · Esc للحفظ") : "شكل " + charKeyName + " · القطعة هنا = ربع حجمها · Esc للحفظ") : menu.devEditing.rfind("studio:", 0) == 0 ? "الاستوديو · عدّل التصميم · Esc للحفظ" : menu.devEditing == "zr" ? "وضع المطور · خريطة ZOMBIE ROUND · Esc للخيارات" : "وضع المطور · خلفية القائمة · Esc للخيارات"); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, bt.c_str());
           dl->AddRectFilled({cx - ts.x / 2 - 16 * K, 10 * K}, {cx + ts.x / 2 + 16 * K, 18 * K + ts.y + 8 * K}, IM_COL32(232, 182, 40, 235)); dl->AddRect({cx - ts.x / 2 - 16 * K, 10 * K}, {cx + ts.x / 2 + 16 * K, 18 * K + ts.y + 8 * K}, IM_COL32(0, 0, 0, 255), 0, 0, 2 * K);
           dl->AddText(bf, 16 * K, {cx - ts.x / 2, 14 * K + 4 * K}, IM_COL32(25, 25, 25, 255), bt.c_str());
           const MenuCam& mc = devCam.on ? devCam : menuCam;

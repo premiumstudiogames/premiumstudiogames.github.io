@@ -112,6 +112,16 @@ void charVoxLoad(const std::string& f) { g_voxFile = f; g_vox.clear(); g_voxOn =
   if (g_vox.empty()) g_voxOn = false; }
 void charVoxSave() { if (g_voxFile.empty()) return; std::ofstream o(g_voxFile, std::ios::binary); o << "on " << (g_voxOn ? 1 : 0) << "\n"; char b[96];
   for (auto& v : g_vox) { std::snprintf(b, sizeof b, "v %d %d %d %d %d %06x\n", v.part, v.x, v.y, v.z, v.s, v.c); o << b; } }
+namespace { std::map<std::string, std::vector<MobVox>> g_mobVox; std::string g_mobVoxDir; }
+std::map<std::string, std::vector<MobVox>>& mobVoxes() { return g_mobVox; }
+static std::string mobVoxFile(const std::string& key) { std::string f; for (unsigned char ch : key) { char b[4]; if (std::isalnum(ch)) f += (char)ch; else { std::snprintf(b, sizeof b, "%02x", ch); f += b; } } return g_mobVoxDir + f + ".txt"; }
+void mobVoxLoad(const std::string& dir) { g_mobVoxDir = dir; g_mobVox.clear(); std::error_code ec;
+  for (auto it = std::filesystem::directory_iterator(dir, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) { std::ifstream in(it->path(), std::ios::binary); std::string key, l; if (!std::getline(in, key) || key.rfind("key ", 0) != 0) continue; key = key.substr(4);
+    std::vector<MobVox> v; while (std::getline(in, l)) { MobVox q{}; unsigned c = 0; if (std::sscanf(l.c_str(), "v %d %d %d %d %d %x %d", &q.v.part, &q.v.x, &q.v.y, &q.v.z, &q.v.s, &c, &q.m) == 7) { q.v.c = c; q.v.part = std::clamp(q.v.part, 0, 5); q.v.s = std::clamp(q.v.s, 1, 20); v.push_back(q); } }
+    if (!v.empty()) g_mobVox[key] = v; } }
+bool mobVoxSave(const std::string& key) { auto it = g_mobVox.find(key); if (it == g_mobVox.end() || g_mobVoxDir.empty()) return false; std::error_code ec; std::filesystem::create_directories(g_mobVoxDir, ec);
+  std::ofstream o(mobVoxFile(key), std::ios::binary); o << "key " << key << "\n"; char b[96]; for (auto& q : it->second) { std::snprintf(b, sizeof b, "v %d %d %d %d %d %06x %d\n", q.v.part, q.v.x, q.v.y, q.v.z, q.v.s, q.v.c, q.m); o << b; } return (bool)o; }
+bool mobVoxReset(const std::string& key) { std::error_code ec; const bool had = g_mobVox.erase(key) > 0; std::filesystem::remove(mobVoxFile(key), ec); return had; }
 void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit) {   // front view, in proportion to the 1.8 m body (outfit -1: the one you wear)
   const float k = h / 1.8f;
   if (outfit < 0 && g_voxOn && !g_vox.empty()) {   // the built character: its blocks from the front, the back ones first
@@ -920,6 +930,13 @@ void Life::drawVoxFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double 
   PM[3] = rotX({0, 1.35f, 0}, armedNow ? -1.35f - pit : sw * .8f); PM[4] = rotX({0, 1.35f, 0}, armedNow ? -1.35f - pit : -sw * .8f); PM[5] = rotX({0, 1.4f, 0}, -pit * .8f);
   for (const CharVox& v : g_vox) { const float h = v.s * .05f; cbox(cp, {(v.x + v.s * .5f) * .05f, (v.y + v.s * .5f) * .05f, (v.z + v.s * .5f) * .05f}, {h, h, h}, v.c, M * PM[v.part], hurtK); }
 }
+// a creature's own model: its pieces on the same six parts as a person (legs swing, arms out for the zombies, the head still)
+void Life::drawVoxModel(CpuPart& cp, const std::vector<MobVox>& vox, const glm::dvec3& pos, double yaw, float ph, bool armsOut, float hurtK, float scale) {
+  const float sw = std::sin(ph) * .55f; const glm::mat4 M = glm::translate(glm::mat4(1), relA(pos)) * glm::rotate(glm::mat4(1), (float)yaw, glm::vec3(0, 1, 0)) * glm::scale(glm::mat4(1), glm::vec3(scale));
+  auto rotX = [](glm::vec3 pv, float a) { return glm::translate(glm::mat4(1), pv) * glm::rotate(glm::mat4(1), a, glm::vec3(1, 0, 0)) * glm::translate(glm::mat4(1), -pv); };
+  glm::mat4 PM[6]; PM[0] = rotX({0, .75f, 0}, -sw); PM[1] = rotX({0, .75f, 0}, sw); PM[2] = glm::mat4(1); PM[3] = rotX({0, 1.35f, 0}, armsOut ? -1.45f + sw * .15f : sw * .8f); PM[4] = rotX({0, 1.35f, 0}, armsOut ? -1.45f - sw * .15f : -sw * .8f); PM[5] = glm::mat4(1);
+  for (const MobVox& q : vox) { const CharVox& v = q.v; const float h = v.s * .05f; cbox(cp, {(v.x + v.s * .5f) * .05f, (v.y + v.s * .5f) * .05f, (v.z + v.s * .5f) * .05f}, {h, h, h}, v.c, M * PM[v.part], hurtK); }
+}
 void Life::drawFigure(CpuPart& cp, const glm::dvec3& pos, double yaw, double pitchD, const CharLook& L0, float walkPh_, bool sneak, bool armedNow, float hurtK) {
   CharLook L = L0; const Outfit* O = L.outfit > 0 && L.outfit < 7 ? &OUTFITS[L.outfit] : nullptr;   // a shop outfit: camouflage, a vest and a helmet
   if (O) { L.shirt = O->c[0]; L.pants = O->c[1]; L.shoes = 0x1b1b1b; }
@@ -969,6 +986,8 @@ void Life::draw(pge::Frame& f) {
     if (m.turned >= 0 && m.turned < (int)turned_.size()) { CharLook L = turned_[m.turned].look; L.skin = 0x7d8a6a; L.eyes = 0xd01818; drawFigure(cp, m.p, m.yaw, 0, L, m.ph, false, false, m.hurtT > 0 ? 1.f : 0.f); continue; }   // your old character, a zombie now
     const glm::vec3 base = relA(m.p); const float sw = std::sin(m.ph) * .6f, hurtK = m.hurtT > 0 ? 1.f : 0.f, s = (m.kind == MK_BRUTE ? 1.28f : m.kind == MK_HEAVY ? 1.25f : 1.f) * m.scale;
     const InvMob* IM = m.inv >= 0 && m.inv < (int)inventions().mobs.size() ? &inventions().mobs[m.inv] : nullptr;
+    { const auto& MV = mobVoxes(); auto it = IM ? MV.find("i:" + IM->name) : MV.end(); if (it == MV.end()) it = MV.find("k" + std::to_string(m.kind));
+      if (it != MV.end()) { drawVoxModel(cp, it->second, m.p, m.yaw, m.ph, MD[m.kind].hostile && m.kind != MK_ARCHER && m.kind != MK_MERC, hurtK, s); continue; } }
     glm::mat4 M = glm::translate(glm::mat4(1), base) * glm::rotate(glm::mat4(1), (float)m.yaw, glm::vec3(0, 1, 0)) * glm::scale(glm::mat4(1), glm::vec3(s));
     auto B = [&](glm::vec3 c, glm::vec3 sz, uint32_t col, const glm::mat4& L = glm::mat4(1)) { if (IM) { const int l = (((col >> 16) & 255) + ((col >> 8) & 255) + (col & 255)) / 3; const uint32_t t = l > 140 ? IM->col2 : IM->col;   // its own colours, by how light each part was
         auto ch = [&](int sh) { return std::clamp((int)(((t >> sh) & 255) * (.55f + l / 255.f * .6f)), 0, 255); }; col = (uint32_t)(ch(16) << 16 | ch(8) << 8 | ch(0)); } cbox(cp, c, sz, col, M * L, hurtK); };

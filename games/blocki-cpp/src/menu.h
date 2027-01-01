@@ -77,6 +77,7 @@ class Menu {
   std::vector<WorldInfo> worlds;
   void go(Scr s);
   void invOpen(int v) { invView_ = v; }   // tests
+  std::function<bool(const std::string&)> hasMobVox; std::function<std::vector<std::string>()> rvmNames; std::function<bool(const std::string&)> rvmHasOv;   // the weapon studio's models   // does this creature have its own model (set by main)
   void draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
   bool wantsDirt() const { return scr != MAIN && scr != PAUSE && scr != STP; }
   int home(ImDrawList* dl, ImVec2 disp, float dt, const HomeSpec& s);   // the button pressed (or -1)

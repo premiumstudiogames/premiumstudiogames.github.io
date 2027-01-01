@@ -388,7 +388,7 @@ void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w, bh = 50 * u, g = 10 * u; float y = 130 * u;
   title(dl, disp, 40, "المطور");
   label(dl, {disp.x / 2, 92 * u}, "أدوات تصميم اللعبة: اللي تحفظه هنا يطلع للاعب", 14, .5f, rgb(220, 220, 220));
-  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 9 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
+  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 11 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
   if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خلفية القائمة", YELLOW, true, 3) && h.dev) h.dev("menu"); y += bh + 4 * u;
   label(dl, {x1, y}, devHasLayout ? "فيه خلفية محفوظة: القائمة تطلع منها ومن كاميرتها" : "ابنِ حول نقطة البداية، ثبّت الكاميرا، واحفظ: تصير خلفية القائمة الرئيسية", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خريطة ZOMBIE ROUND", GREY, true, 2) && h.dev) h.dev("zr"); y += bh + 4 * u;
@@ -396,6 +396,8 @@ void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (button(dl, {x0, y}, {x1, y + bh}, "اختراعاتي: بلوكات ووحوش جديدة", YELLOW, true, 3)) { invView_ = 0; invStatus_.clear(); } y += bh + g;
   if (button(dl, {x0, y}, {x1, y + bh}, "الاستوديو: المركبات والدنجن والبوابة", GREY, true, 2)) { invView_ = 3; devStatus.clear(); } y += bh + g;
   if (button(dl, {x0, y}, {x1, y + bh}, "ارسم صور البلوكات", GREY, true, 2)) { invView_ = 4; devStatus.clear(); } y += bh + g;
+  if (button(dl, {x0, y}, {x1, y + bh}, "أشكال الكائنات: ابنِ شكل كل وحش", GREY, true, 2)) { invView_ = 5; devStatus.clear(); } y += bh + g;
+  if (button(dl, {x0, y}, {x1, y + bh}, "محرر السلاح: غيّر شكل أي سلاح", GREY, true, 2)) { invView_ = 6; devStatus.clear(); } y += bh + g;
   { const float hw = (w - g) / 2; if (button(dl, {x1 - hw, y}, {x1, y + bh}, "تصدير التعديلات", GREY) && h.dev) h.dev("export"); if (button(dl, {x0, y}, {x0 + hw, y + bh}, "استيراد التعديلات", GREY) && h.dev) h.dev("import"); } y += bh + g;
   if (button(dl, {x0, y}, {x1, y + bh}, "ابنِ شخصيتك", GREY, true, 2) && h.dev) h.dev("char"); y += bh + 4 * u;
   label(dl, {x1, y}, "تبني شخصيتك بأدوات اللعبة: كل قطعة تصير ربع حجمها (أصغر قطعة 5 سم). الرأس أصفر، الجسم أزرق، الأيدي خضر، الأرجل حمر", 13, 1, rgb(200, 200, 200)); y += 30 * u;
@@ -418,6 +420,32 @@ void Menu::invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       if (hit(a, b) && click_) col = INV_COLS[i]; } return 2 * s + 5 * u; };
   auto dropIx = [&](int m, const char* const* L, int n) { for (int i = 1; i < n; i++) if (invIdOf(L[i]) == m && m) return i; return 0; };
   auto applyAll = [&](const std::string& msg) { if (!invSave()) { invStatus_ = "ما قدرت أحفظ، المساحة ممتلئة"; return; } if (h.dev) h.dev("inv"); invStatus_ = msg; invView_ = 0; };
+  if (invView_ == 6) {   // the weapon studio: each model stands a block a centimetre; build it again and save
+    static int page = 0; title(dl, disp, 26, "محرر السلاح"); label(dl, {disp.x / 2, y}, "السلاح يطلع في الاستوديو: كل بلوكة 20 سم = سنتي واحد في السلاح، ولونه من لون البلوكة. القبضة والفوهة تبقى في مكانها", 13.5f, .5f, rgb(210, 210, 210)); y += 34 * u;
+    const std::vector<std::string> names = rvmNames ? rvmNames() : std::vector<std::string>(); const int per = 14, pages = std::max(1, ((int)names.size() + per - 1) / per); page = std::clamp(page, 0, pages - 1);
+    const float cw = (W - 20 * u) / 2, rh = 46 * u;
+    for (int i = page * per; i < std::min((int)names.size(), (page + 1) * per); i++) { const int j = i - page * per, col = j % 2, r = j / 2; const float xr = x1 - col * (cw + 20 * u), yy = y + r * (rh + 6 * u); const ImVec2 a(xr - cw, yy), b(xr, yy + rh);
+      dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 5 * u); const bool has = rvmHasOv && rvmHasOv(names[i]); label(dl, {xr - 12 * u, yy + 12 * u}, names[i] + (has ? "  · شكل خاص" : ""), 15, 1, has ? rgb(255, 222, 40) : rgb(255, 255, 255));
+      if (button(dl, {a.x + 8 * u, yy + 7 * u}, {a.x + 98 * u, yy + rh - 7 * u}, "افتح", YELLOW) && h.dev) { invView_ = -1; h.dev("studio:wpn:" + names[i]); return; }
+      if (button(dl, {a.x + 104 * u, yy + 7 * u}, {a.x + 194 * u, yy + rh - 7 * u}, "الأصلي", GREY, has) && h.dev) h.dev("studioreset:wpn:" + names[i]); }
+    if (pages > 1) { const float py = y + 7 * (rh + 6 * u) + 6 * u; if (button(dl, {disp.x / 2 + 70 * u, py}, {disp.x / 2 + 150 * u, py + 38 * u}, ">", GREY, page > 0)) page--; label(dl, {disp.x / 2, py + 9 * u}, std::to_string(page + 1) + " / " + std::to_string(pages), 15, .5f);
+      if (button(dl, {disp.x / 2 - 150 * u, py}, {disp.x / 2 - 70 * u, py + 38 * u}, "<", GREY, page < pages - 1)) page++; }
+    if (names.empty()) label(dl, {disp.x / 2, y + 40 * u}, "ما لقيت نماذج الأسلحة (rvm.bin)", 15, .5f, rgb(255, 120, 100));
+    if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) invView_ = -1;
+    return; }
+  if (invView_ == 5) {   // the creatures' models: each one built in the character studio (its pieces on legs, body, arms and head)
+    title(dl, disp, 26, "أشكال الكائنات"); label(dl, {disp.x / 2, y}, "ابنِ الشكل في الاستوديو داخل الحدود الملونة (كل قطعة = ربع حجمها على الكائن) واحفظه من Esc", 14, .5f, rgb(210, 210, 210)); y += 36 * u;
+    struct E { std::string key, name; }; std::vector<E> es = {{"k3", "زومبي"}, {"k4", "زومبي راكض"}, {"k6", "زومبي ضخم"}, {"k7", "زومبي متفجر"}, {"k13", "زومبي الأسهم"}, {"k8", "مرتزق"}, {"k9", "مرتزق ثقيل"}, {"k14", "جني"}, {"k10", "حليف"}, {"k11", "قروي"}};
+    for (auto& im : inventions().mobs) es.push_back({"i:" + im.name, im.name});
+    const float cw = (W - 20 * u) / 2, rh = 46 * u;
+    for (int i = 0; i < (int)es.size() && i < 24; i++) { const int col = i % 2, r = i / 2; const float xr = x1 - col * (cw + 20 * u), yy = y + r * (rh + 6 * u); if (yy > disp.y - 120 * u) break; const ImVec2 a(xr - cw, yy), b(xr, yy + rh);
+      dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 5 * u); const bool has = hasMobVox && hasMobVox(es[i].key); label(dl, {xr - 12 * u, yy + 12 * u}, es[i].name + (has ? "  · شكل خاص" : ""), 15, 1, has ? rgb(255, 222, 40) : rgb(255, 255, 255));
+      if (button(dl, {a.x + 8 * u, yy + 7 * u}, {a.x + 118 * u, yy + rh - 7 * u}, "ابنِ الشكل", YELLOW) && h.dev) { invView_ = -1; h.dev("charm:" + es[i].key + "|" + es[i].name); return; }
+      if (button(dl, {a.x + 124 * u, yy + 7 * u}, {a.x + 214 * u, yy + rh - 7 * u}, "الأصلي", GREY, has) && h.dev) h.dev("mobvoxreset:" + es[i].key); }
+    if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) invView_ = -1;
+    return; }
   if (invView_ == 4) {   // the block painter: find a block, pick its top or its side, paint it 16 × 16
     static std::string q; static int pick = 0, face = 1; static uint32_t px[256]; static int loaded = -1; static uint32_t cur = 0xff8a7ac8;
     title(dl, disp, 26, "ارسم صور البلوكات"); const float lw = 300 * u; float yy = y;
