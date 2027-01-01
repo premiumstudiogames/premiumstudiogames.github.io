@@ -31,7 +31,7 @@ static void dgLoad() {
     const std::string id = d.id, n = d.n, ds = d.d, loot = d.loot, boss = d.boss; auto guards = d.guards; d = DgDesign(); d.id = id; d.n = n; d.d = ds; d.loot = loot; d.boss = boss; d.guards = guards; dgPrep(d, cells); };
   for (auto& d : g_dg) over(d); over(g_sg);
 }
-void Life::dgReload() { g_dg.clear(); g_sg = DgDesign(); g_dgLoaded = false; dgCache_.clear(); dgLoad(); }
+void Life::dgReload() { vehOvReset(); g_dg.clear(); g_sg = DgDesign(); g_dgLoaded = false; dgCache_.clear(); dgLoad(); }
 // the studio: a design built in a flat world around o (1 m cells), and read back from it
 static DgDesign* dgById(const std::string& id) { dgLoad(); if (id == "stargate") return &g_sg; for (auto& d : g_dg) if (d.id == id) return &d; return nullptr; }
 int Life::dgStudioPlace(const std::string& id, const glm::ivec3& o) { DgDesign* d = dgById(id); if (!d) return 0; int n = 0;

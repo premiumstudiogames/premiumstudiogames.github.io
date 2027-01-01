@@ -24,5 +24,10 @@ bool invDrop(int m, int& dm, int& dc);                        // what an invente
 int invFuel(int m);                                           // its worth in the furnace (units of a smelt), 0: none
 std::vector<int> invItems();                                  // the creative tab «اختراعاتي»: the blocks and the eggs
 int invIdOf(const std::string& name);                         // an item's id by its name (the drop lists)
+// the block painter (the original's «🧱 البلوكات» project): any tile drawn again, 16 × 16; kept in dev/tiles.txt, painted over the atlas
+bool tileGet16(int tile, uint32_t out[256]);                  // its pixels now (the painted version, else the game's own, made small)
+void tileSet16(int tile, const uint32_t px[256]);
+bool tileReset(int tile);                                     // back to the game's own picture
+bool tilePainted(int tile);
 
 }  // namespace blocki

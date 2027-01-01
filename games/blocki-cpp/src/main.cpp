@@ -530,6 +530,17 @@ int main(int argc, char** argv) {
   hooks.resume = [&]() { pauseOpen = false; locked = drive.empty() && !(g_life && g_life->cityOn); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   hooks.saveExit = [&]() { leaveWorld(); };
   hooks.dev = [&](const std::string& op) {   // وضع المطور
+    if (op == "export" || op == "import") {   // the developer's edits in one file (the original's blockfall-dev-edits.json): the inventions, the painted blocks, the studio's designs, the menu's background, the character
+      const std::string pack = prefDir + "blockfall-dev-edits.txt"; namespace fs = std::filesystem; std::error_code ec;
+      if (op == "export") { std::ofstream o(pack, std::ios::binary); o << "BLOCKI-DEV-EDITS 1\n"; int n = 0;
+        std::vector<std::string> files; for (auto it = fs::recursive_directory_iterator(prefDir + "dev", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) { if (!it->is_regular_file()) continue; const std::string p = it->path().string(); if (p.find("studio-") != std::string::npos) continue; files.push_back(p); }
+        for (const std::string& f : {devLayFile, prefDir + "character-vox.txt"}) if (fs::exists(f, ec)) files.push_back(f);
+        for (auto& p : files) { std::ifstream i(p, std::ios::binary); std::string s((std::istreambuf_iterator<char>(i)), {}); o << "@@ " << p.substr(prefDir.size()) << ' ' << s.size() << '\n' << s << '\n'; n++; }
+        menu.devStatus = "انحفظ الملف: blockfall-dev-edits.txt (" + std::to_string(n) + " ملف) في مجلد اللعبة"; logf("dev export %d files", n); return; }
+      std::ifstream i(pack, std::ios::binary); std::string head; if (!i || !std::getline(i, head) || head.rfind("BLOCKI-DEV-EDITS", 0) != 0) { menu.devStatus = "هذا مو ملف تعديلات المطور (حطه في مجلد اللعبة باسم blockfall-dev-edits.txt)"; return; }
+      int n = 0; std::string l; while (std::getline(i, l)) { if (l.rfind("@@ ", 0) != 0) continue; const size_t sp = l.rfind(' '); const std::string rel = l.substr(3, sp - 3); const size_t sz = (size_t)std::atoll(l.c_str() + sp + 1);
+        if (rel.find("..") != std::string::npos || sz > 64u * 1024 * 1024) break; std::string s(sz, '\0'); i.read(&s[0], (std::streamsize)sz); i.get(); fs::create_directories(fs::path(prefDir + rel).parent_path(), ec); std::ofstream o(prefDir + rel, std::ios::binary); o << s; n++; }
+      invLoad(prefDir); hooks.dev("inv"); charVoxLoad(prefDir + "character-vox.txt"); if (g_life) { g_life->dgReload(); } menuW.reset(); menu.devHasLayout = fs::exists(devLayFile, ec); menu.devStatus = "انضافت التعديلات (" + std::to_string(n) + " ملف)"; return; }
     if (op == "inv") {   // the inventions changed: into the tables, the blocks' pictures repainted (no restart)
       invApply(); const unsigned old = atlas; atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow); if (!g_vulkan && old && old != atlas) glDeleteTextures(1, &old);
       if (gameW) gameW->setAtlas(atlas, 30, cutout); if (menuW) menuW->setAtlas(atlas, 30, cutout); ui.icons = loadIcons(dataDir + "/atlas.png"); menu.icons = ui.icons; logf("dev: inventions %d blocks, %d creatures", (int)inventions().blocks.size(), (int)inventions().mobs.size()); return; }
