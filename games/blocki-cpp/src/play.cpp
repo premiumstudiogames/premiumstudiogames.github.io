@@ -1,6 +1,7 @@
 // BLOCK I (C++): creative and survival play, ported from the original (game.js: invAdd, HARD/breakTime, mineTick, dmgFor,
 // dmgChunk, dmgMesh, debrisSpawn/debrisTick, dropsOf, spawnDrop/dropTick, doPlace0/placeSpot). See play.h.
 #include "play.h"
+#include "devinv.h"
 #include "models.h"
 
 #include <algorithm>
@@ -123,6 +124,7 @@ double breakTime(const Block& b, int held) { return HARD(b.m) * (0.45 + 0.55 * s
 std::vector<std::pair<int, int>> dropsOf(const Block& b, std::mt19937& rng) {
   std::uniform_real_distribution<double> R(0, 1); std::vector<std::pair<int, int>> out; const int m = b.m, s = b.s;
   const int big = std::max(1, (int)std::lround(s * s / 25.0));
+  { int dm = 0, dc = 0; if (invDrop(m, dm, dc)) { out.push_back({dm, dc * big}); return out; } }
   if (m == 1 || m == 17) { out.push_back({2, 1}); if (R(rng) < 0.5) out.push_back({ids::FIBER, big}); }
   else if (m == 6 || m == 27) { if (R(rng) < 0.3) out.push_back({ids::APPLE, 1}); if (R(rng) < 0.25) out.push_back({ids::STICK, 1}); out.push_back({ids::FIBER, (1 + (int)(R(rng) * 3)) * big}); }
   else if (m == 18) { if (R(rng) < 0.35) out.push_back({ids::SEEDS, 1}); out.push_back({ids::FIBER, 1 + (R(rng) < 0.5 ? 1 : 0)}); }

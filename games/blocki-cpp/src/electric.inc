@@ -158,6 +158,10 @@ void Life::powerTick() {
     const double used = std::min(D.outW[op], demand(D, op, 0)); st.e = std::clamp(st.e + (std::min(D.inW[ip], (double)d.max) - used) * dt, 0.0, (double)d.cap); }
   // what the powered things do
   lit_.clear(); int big = 0;
+  // the developer's glowing blocks light up around them too
+  for (const Chunk* c : W.loaded()) { if (lit_.size() >= 24) break; if (std::fabs((c->x0 + CS / 2) * C - io_.pos.x) > 40 + CS * C || std::fabs((c->z0 + CS / 2) * C - io_.pos.z) > 40 + CS * C) continue;
+    for (size_t i = 1; i < c->b.size() && lit_.size() < 24; i++) { const Block& b = c->b[i]; if (b.s <= 0 || b.hid || !invIsBlock(b.m) || !inventions().blocks[b.m - INV_B0].glow) continue;
+      lit_.push_back({glm::dvec3((b.x + b.s * .5) * C, (b.y + b.s * .5) * C, (b.z + b.s * .5) * C), 666, inventions().blocks[b.m - INV_B0].col}); } }
   for (auto& D : ds) { const ElDef& d = *elDef(D.b.m); ElSt& st = elState(D.k, D.b.m); const std::string k = d.k;
     const glm::dvec3 ctr((D.b.x + D.b.s * .5) * C, D.b.y * C + d.h * D.b.s * C / 2, (D.b.z + D.b.s * .5) * C);
     if (k == "door") { if (D.act || D.wasOn) elDoors(D, D.act); }
