@@ -1467,7 +1467,28 @@ const BRIDGE = {
       title: { stringValue: String(meta.title || '').slice(0, 60) }, desc: { stringValue: String(meta.desc || '').slice(0, 600) }, mode: { stringValue: meta.mode === 's' ? 's' : 'c' },
       parts: { integerValue: String(parts.length) }, size: { integerValue: String(text.length) }, subs: { integerValue: '0' } } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }];
     parts.forEach((d, i) => writes.push({ update: { name: brDoc(`workshop/${id}/parts/${i}`), fields: { d: { stringValue: d } } } }));
-    await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes }); if (old) await BRIDGE.remove(old).catch(() => {}); return id; } };
+    await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes }); if (old) await BRIDGE.remove(old).catch(() => {}); return id; },
+  // «النسخة الأساسية» of BLOCK I C++: the developers' edits as one pack (bfOfficial/blocki + its parts blocki_r<rev>_<i>); everyone reads it, publishers write it
+  async offInfo() { const d = await brApi('GET', 'bfOfficial/blocki'); if (!d) return null; const f = d.fields || {};
+    const hist = ((f.hist && f.hist.arrayValue && f.hist.arrayValue.values) || []).map(v => String(v.stringValue || '')).filter(Boolean);
+    return { rev: +brS(f.rev) || 0, parts: +brS(f.parts) || 0, ver: brS(f.ver) || '', seq: +brS(f.seq) || 0, top: +brS(f.top) || 0, by: brS(f.by) || '', at: brS(f.at) || '', note: brS(f.note) || '', size: +brS(f.size) || 0, hist }; },
+  async offGet(haveSeq) { const info = await BRIDGE.offInfo(); if (!info || !info.rev) return { rev: 0 }; if (+haveSeq === info.seq) return Object.assign(info, { same: true });
+    let b64 = ''; for (let i = 0; i < info.parts; i++) { const q = await brApi('GET', `bfOfficial/blocki_r${info.rev}_${i}`); if (!q) throw new Error('incomplete'); b64 += brS(q.fields.data); }
+    return Object.assign(info, { text: zlib.gunzipSync(Buffer.from(b64, 'base64')).toString('utf8') }); },
+  async offPointer(info, rev, parts, ver, note, size, hist) { const me = await BRIDGE.me(); if (!me.uid) throw new Error('signin');
+    return { update: { name: brDoc('bfOfficial/blocki'), fields: { rev: { integerValue: String(rev) }, parts: { integerValue: String(parts) }, ver: { stringValue: String(ver || '') }, seq: { integerValue: String(((info && info.seq) || 0) + 1) },
+      top: { integerValue: String(Math.max(rev, (info && info.top) || 0)) }, hist: { arrayValue: { values: hist.slice(-40).map(h => ({ stringValue: h })) } }, by: { stringValue: String(me.name || 'مطور').slice(0, 30) }, byId: { stringValue: me.uid },
+      note: { stringValue: String(note || '').slice(0, 200) }, size: { integerValue: String(size || 0) } } }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }; },
+  async offPublish(meta, text) { const me = await BRIDGE.me(); if (!me.uid) throw new Error('signin'); const info = await BRIDGE.offInfo();
+    const b64 = zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 }).toString('base64'); const parts = []; for (let i = 0; i < b64.length; i += 690000) parts.push(b64.slice(i, i + 690000)); if (parts.length > 100) throw new Error('big');
+    const rev = ((info && info.top) || 0) + 1, note = String(meta.note || '').replace(/\|/g, '/').slice(0, 200), ver = String(meta.ver || '');
+    const hist = ((info && info.hist) || []).concat([[rev, parts.length, ver, String(me.name || 'مطور').replace(/\|/g, '/').slice(0, 30), Date.now(), note].join('|')]);
+    const writes = parts.map((d, i) => ({ update: { name: brDoc(`bfOfficial/blocki_r${rev}_${i}`), fields: { data: { stringValue: d }, rev: { integerValue: String(rev) }, i: { integerValue: String(i) } } } }));
+    writes.push(await BRIDGE.offPointer(info, rev, parts.length, ver, note, text.length, hist));
+    await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes }); return BRIDGE.offInfo(); },
+  async offRestore(rev) { const info = await BRIDGE.offInfo(); if (!info) throw new Error('gone'); const h = info.hist.find(x => +x.split('|')[0] === +rev); if (!h) throw new Error('gone'); const [r, parts, ver] = h.split('|');
+    const hist = info.hist.concat([[+r, +parts, ver, '', Date.now(), 'رجوع لنسخة ' + r].join('|')]);
+    await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes: [await BRIDGE.offPointer(info, +r, +parts, ver, 'رجوع لنسخة ' + r, info.size, hist)] }); return BRIDGE.offInfo(); } };
 app.whenReady().then(() => {
   const srv = require('http').createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1'); const seg = u.pathname.split('/').filter(Boolean);
@@ -1480,6 +1501,9 @@ app.whenReady().then(() => {
         if (op === 'isl/list') return send(200, JSON.stringify(await BRIDGE.list()));
         if (op === 'isl/get') return send(200, await BRIDGE.get(id), 'text/plain; charset=utf-8');
         if (op === 'isl/remove') { await BRIDGE.remove(id); return send(200, '{"ok":true}'); }
+        if (op === 'off/get') return send(200, JSON.stringify(await BRIDGE.offGet(u.searchParams.get('seq') || '')));
+        if (op === 'off/publish') { const nl = body.indexOf('\n'); return send(200, JSON.stringify(await BRIDGE.offPublish(JSON.parse(body.slice(0, nl)), body.slice(nl + 1)))); }
+        if (op === 'off/restore') return send(200, JSON.stringify(await BRIDGE.offRestore(u.searchParams.get('rev') || '')));
         if (op === 'isl/publish') { const nl = body.indexOf('\n'); const meta = JSON.parse(body.slice(0, nl)); return send(200, JSON.stringify({ id: await BRIDGE.publish(meta, body.slice(nl + 1), u.searchParams.get('old') || '') })); }
         send(404, '{"err":"op"}');
       } catch (e) { send(500, JSON.stringify({ err: String(e && e.message || e) })); } }); });

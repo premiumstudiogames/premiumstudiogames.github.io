@@ -8,6 +8,7 @@
 #include "story_data.h"
 
 namespace blocki {
+extern std::string g_devDir;
 namespace {
 std::string g_stFile; std::set<int> g_stDone;
 struct CastDef { const char* id; const char* n; uint32_t skin, hair, hat, eyes; };
@@ -15,8 +16,8 @@ const CastDef CASTS[] = {{"nasser", "الرقيب ناصر", 0xb07a52, 0x1a1410,
                          {"fahd", "القائد فهد", 0x9a6a48, 0x3a3a3a, 0x8a1a1a, 0x1a1208}, {"reem", "الطيارة ريم", 0xc8946c, 0x2a1a12, 0x6a6a5a, 0x2a1a0a},
                          {"dheeb", "الذيب", 0x8a5e40, 0x1a1416, 0x2a2224, 0xd83a1a}, {"radio", "إذاعة الطوارئ", 0, 0, 0, 0}, {"news", "نشرة الأخبار", 0, 0, 0, 0}, {"you", "أنت", 0, 0, 0, 0}};
 int castIx(const std::string& id) { for (int i = 0; i < 8; i++) if (id == CASTS[i].id) return i; return 5; }
-const char* ORD_AR[5] = {"الأول", "الثاني", "الثالث", "الرابع", "الخامس"};
-std::string chName(int ch) { const StChapter& c = ST_CHAPTERS[ch]; return "BLOCK STORY MODE " + std::to_string(c.part) + " · الفصل " + ORD_AR[c.idx - 1]; }
+const char* ORD_AR[10] = {"الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر"};
+std::string chName(int ch) { const StChapter& c = stC(ch); return "BLOCK STORY MODE " + std::to_string(c.part) + " · الفصل " + (c.idx >= 1 && c.idx <= 10 ? std::string(ORD_AR[c.idx - 1]) : std::to_string(c.idx)); }
 bool hasTok(const char* list, const std::string& t) { std::string s = list ? list : ""; size_t a = 0; while (a <= s.size()) { size_t b = s.find(',', a); if (b == std::string::npos) b = s.size(); if (s.compare(a, b - a, t) == 0) return true; a = b + 1; } return false; }
 std::vector<std::string> toks(const char* list) { std::vector<std::string> v; std::string s = list ? list : ""; size_t a = 0; while (a < s.size()) { size_t b = s.find(',', a); if (b == std::string::npos) b = s.size(); if (b > a) v.push_back(s.substr(a, b - a)); a = b + 1; } return v; }
 const char* KIND_ZT[MK_N] = {"", "", "", "walker", "runner", "crawler", "brute", "boomer", "raider", "heavy", "", "", "", "archer", "jinn"};
@@ -36,33 +37,81 @@ namespace {
 struct PartData { std::deque<std::string> S; std::deque<std::vector<StSite>> sites; std::deque<std::vector<StStep>> steps; std::deque<std::vector<StShot>> shots; std::deque<std::vector<StLine>> lines; std::deque<std::vector<StFx>> fx; bool ok = false; };
 PartData g_partData[8];
 }
+// the chapters: the original's ten, or the developer's story (dev/story.json: «القصة» in the developer hub) in their place
+std::vector<StChapter>& stChsV() { static std::vector<StChapter> v(ST_CHAPTERS, ST_CHAPTERS + ST_NCHAPTERS); return v; }
+namespace { PartData g_devStory; bool g_devOn = false; }
+int stN() { return (int)stChsV().size(); }
+StChapter& stC(int ch) { auto& v = stChsV(); static StChapter none{1, 1, "", 3001, 1, 1, "", "", nullptr, 0, nullptr, 0}; return ch >= 0 && ch < (int)v.size() ? v[ch] : none; }
+std::vector<int> storyPartChapters(int part) { std::vector<int> o; for (int i = 0; i < stN(); i++) if (stC(i).part == part) o.push_back(i); return o; }
+// one chapter's places, steps and scenes (the part files' shape, and the developer's story's)
+static void stParse(PartData& D, const json& c, StChapter& C) {
+  auto str = [&](const json& v) -> const char* { D.S.push_back(v.is_string() ? v.get<std::string>() : std::string()); return D.S.back().c_str(); };
+  auto num = [](const json& o, const char* k, float d) { auto it = o.find(k); return it != o.end() && it->is_number() ? it->get<float>() : d; };
+  auto v3 = [](const json& a, float* o) { for (int i = 0; i < 3; i++) o[i] = a.is_array() && a.size() > (size_t)i && a[i].is_number() ? a[i].get<float>() : 0.f; };
+  const json nul;
+  D.sites.emplace_back(); for (auto& s : c.value("sites", json::array())) if (s.is_array() && s.size() >= 4) D.sites.back().push_back({str(s[0]), str(s[1]), s[2].is_number() ? s[2].get<float>() : 0.f, s[3].is_number() ? s[3].get<float>() : 0.f});
+  D.steps.emplace_back();
+  for (auto& st : c.value("steps", json::array())) {
+    auto f = [&](const char* k) -> const json& { auto it = st.find(k); return it != st.end() ? *it : nul; };
+    StStep T{}; T.t = str(f("t")); T.text = str(f("text")); T.hint = str(f("hint")); T.n = (int)num(st, "n", 1); T.fam = str(f("fam")); T.ids = str(f("ids")); T.site = str(f("site")); T.types = str(f("types"));
+    T.sec = num(st, "sec", 0); T.m = num(st, "m", 0); T.strikes = (int)num(st, "strikes", 0); T.siren = st.value("siren", false); T.wvEvery = num(st, "wvEvery", 0); T.wvN = (int)num(st, "wvN", 0); T.wvTypes = str(f("wvTypes")); T.who = str(f("who"));
+    D.shots.emplace_back();
+    for (auto& x : st.value("shots", json::array())) { StShot H{}; H.d = num(x, "d", 5); v3(x.value("p0", json()), H.p0); v3(x.value("p1", json()), H.p1); v3(x.value("l0", json()), H.l0); v3(x.value("l1", json()), H.l1); H.hasL1 = x.value("hasL1", false);
+      if (!x.contains("p0")) { H.p0[1] = 3.2f; H.p0[2] = 6; H.p1[1] = 2.6f; H.p1[2] = 4; H.l0[1] = 1.5f; H.l0[2] = -6; }   // a new scene: the camera slides in toward you
+      H.t0 = str(x.value("t0", json())); H.t1 = str(x.value("t1", json()));
+      D.lines.emplace_back(); for (auto& l : x.value("lines", json::array())) if (l.is_array() && l.size() >= 2) D.lines.back().push_back({str(l[0]), str(l[1])});
+      D.fx.emplace_back(); for (auto& e : x.value("fx", json::array())) if (e.is_array() && e.size() >= 7) D.fx.back().push_back({e[0].get<float>(), str(e[1]), str(e[2]), e[3].get<float>(), e[4].get<float>(), e[5].get<float>(), e[6].get<float>()});
+      H.lines = D.lines.back().data(); H.nLines = (int)D.lines.back().size(); H.fx = D.fx.back().data(); H.nFx = (int)D.fx.back().size(); D.shots.back().push_back(H); }
+    T.shots = D.shots.back().empty() ? nullptr : D.shots.back().data(); T.nShots = (int)D.shots.back().size(); D.steps.back().push_back(T); }
+  C.weather = str(c.value("weather", json())); C.sites = D.sites.back().data(); C.nSites = (int)D.sites.back().size(); C.steps = D.steps.back().data(); C.nSteps = (int)D.steps.back().size(); }
+
 bool storyHasPart(int part) { return pmsHas(part == 1 ? "story-01" : "story-02"); }
 bool storyLoadPart(int part) {
-  if (part < 1 || part > ST_NPARTS) return false; PartData& D = g_partData[part - 1]; if (D.ok) return true;
+  if (part < 1 || part > ST_NPARTS) return false; if (g_devOn) return true; PartData& D = g_partData[part - 1]; if (D.ok) return true;
   const std::string f = pmsFile(part == 1 ? "story-01" : "story-02", std::string("data/story/part-") + (part < 10 ? "0" : "") + std::to_string(part) + ".json"); if (f.empty()) return false;
   std::ifstream in(f, std::ios::binary); if (!in) return false; json j; try { j = json::parse(in); } catch (...) { return false; }
-  auto str = [&](const json& v) -> const char* { D.S.push_back(v.is_string() ? v.get<std::string>() : std::string()); return D.S.back().c_str(); };
-  auto v3 = [](const json& a, float* o) { for (int i = 0; i < 3; i++) o[i] = a.is_array() && a.size() > (size_t)i ? a[i].get<float>() : 0.f; };
-  for (auto& c : j.value("chapters", json::array())) { const int idx = c.value("idx", 0); int ch = -1; for (int i = 0; i < ST_NCHAPTERS; i++) if (ST_CHAPTERS[i].part == part && ST_CHAPTERS[i].idx == idx) ch = i; if (ch < 0) continue;
-    D.sites.emplace_back(); for (auto& s : c.value("sites", json::array())) D.sites.back().push_back({str(s[0]), str(s[1]), s[2].get<float>(), s[3].get<float>()});
-    D.steps.emplace_back();
-    for (auto& st : c.value("steps", json::array())) {
-      StStep T{}; T.t = str(st["t"]); T.text = str(st["text"]); T.hint = str(st["hint"]); T.n = st.value("n", 1); T.fam = str(st["fam"]); T.ids = str(st["ids"]); T.site = str(st["site"]); T.types = str(st["types"]);
-      T.sec = st.value("sec", 0.f); T.m = st.value("m", 0.f); T.strikes = st.value("strikes", 0); T.siren = st.value("siren", false); T.wvEvery = st.value("wvEvery", 0.f); T.wvN = st.value("wvN", 0); T.wvTypes = str(st["wvTypes"]);
-      D.shots.emplace_back();
-      for (auto& x : st.value("shots", json::array())) { StShot H{}; H.d = x.value("d", 5.f); v3(x["p0"], H.p0); v3(x["p1"], H.p1); v3(x["l0"], H.l0); v3(x["l1"], H.l1); H.hasL1 = x.value("hasL1", false); H.t0 = str(x["t0"]); H.t1 = str(x["t1"]);
-        D.lines.emplace_back(); for (auto& l : x.value("lines", json::array())) D.lines.back().push_back({str(l[0]), str(l[1])});
-        D.fx.emplace_back(); for (auto& e : x.value("fx", json::array())) D.fx.back().push_back({e[0].get<float>(), str(e[1]), str(e[2]), e[3].get<float>(), e[4].get<float>(), e[5].get<float>(), e[6].get<float>()});
-        H.lines = D.lines.back().data(); H.nLines = (int)D.lines.back().size(); H.fx = D.fx.back().data(); H.nFx = (int)D.fx.back().size(); D.shots.back().push_back(H); }
-      T.shots = D.shots.back().empty() ? nullptr : D.shots.back().data(); T.nShots = (int)D.shots.back().size(); D.steps.back().push_back(T); }
-    StChapter& C = ST_CHAPTERS[ch]; C.weather = str(c["weather"]); C.sites = D.sites.back().data(); C.nSites = (int)D.sites.back().size(); C.steps = D.steps.back().data(); C.nSteps = (int)D.steps.back().size(); }
+  for (auto& c : j.value("chapters", json::array())) { const int idx = c.value("idx", 0); int ch = -1; for (int i = 0; i < stN(); i++) if (stC(i).part == part && stC(i).idx == idx) ch = i; if (ch < 0) continue; stParse(D, c, stC(ch)); }
   D.ok = true; return true; }
+
+// ---- the developer's story: the whole story in one file, written by «القصة» in the developer hub
+std::string storyDevFile() { return g_devDir + "story.json"; }
+bool storyDevActive() { return g_devOn; }
+static void storyBase() { auto& v = stChsV(); v.assign(ST_CHAPTERS, ST_CHAPTERS + ST_NCHAPTERS); for (auto& D : g_partData) D = PartData(); }
+bool storyDevLoad() {   // at start and after a save: the developer's story in place of the original (or the original back)
+  storyBase(); g_devOn = false; g_devStory = PartData(); if (g_devDir.empty()) return false;
+  std::ifstream in(storyDevFile(), std::ios::binary); if (!in) return false; json j; try { j = json::parse(in); } catch (...) { return false; }
+  auto chs = j.value("chapters", json::array()); if (!chs.is_array() || chs.empty()) return false;
+  auto& v = stChsV(); v.clear(); int cnt[8] = {0};
+  for (auto& c : chs) { StChapter C{}; C.part = std::clamp(c.value("part", 1), 1, ST_NPARTS); C.idx = ++cnt[C.part - 1];
+    g_devStory.S.push_back(c.value("title", std::string("فصل"))); C.title = g_devStory.S.back().c_str(); g_devStory.S.push_back(c.value("blurb", std::string())); C.blurb = g_devStory.S.back().c_str();
+    C.y = c.value("y", 3001); C.mo = std::clamp(c.value("mo", 1), 1, 12); C.d = std::clamp(c.value("d", 1), 1, 31); stParse(g_devStory, c, C); v.push_back(C); }
+  std::stable_sort(v.begin(), v.end(), [](const StChapter& a, const StChapter& b) { return a.part < b.part; });
+  g_devOn = true; return true; }
+// the story as it is now (the original with its parts loaded, or the developer's), in the file's shape: what the editor starts from
+std::string storyDevJson() {
+  if (!g_devOn) for (int p = 1; p <= ST_NPARTS; p++) storyLoadPart(p);
+  json out; out["v"] = 1; json& A = out["chapters"] = json::array();
+  auto S = [](const char* c) { return std::string(c ? c : ""); };
+  for (int i = 0; i < stN(); i++) { const StChapter& c = stC(i); json J; J["part"] = c.part; J["title"] = S(c.title); J["y"] = c.y; J["mo"] = c.mo; J["d"] = c.d; J["blurb"] = S(c.blurb); J["weather"] = S(c.weather);
+    J["sites"] = json::array(); for (int k = 0; k < c.nSites; k++) J["sites"].push_back({S(c.sites[k].key), S(c.sites[k].type), c.sites[k].x, c.sites[k].z});
+    J["steps"] = json::array();
+    for (int k = 0; k < c.nSteps; k++) { const StStep& t = c.steps[k]; json T; T["t"] = S(t.t); T["text"] = S(t.text); T["hint"] = S(t.hint); T["n"] = t.n; T["fam"] = S(t.fam); T["ids"] = S(t.ids); T["site"] = S(t.site); T["types"] = S(t.types);
+      T["sec"] = t.sec; T["m"] = t.m; T["strikes"] = t.strikes; T["siren"] = t.siren; T["wvEvery"] = t.wvEvery; T["wvN"] = t.wvN; T["wvTypes"] = S(t.wvTypes); T["who"] = S(t.who); T["shots"] = json::array();
+      for (int h = 0; h < t.nShots; h++) { const StShot& x = t.shots[h]; json H; H["d"] = x.d; H["p0"] = {x.p0[0], x.p0[1], x.p0[2]}; H["p1"] = {x.p1[0], x.p1[1], x.p1[2]}; H["l0"] = {x.l0[0], x.l0[1], x.l0[2]}; H["l1"] = {x.l1[0], x.l1[1], x.l1[2]};
+        H["hasL1"] = x.hasL1; H["t0"] = S(x.t0); H["t1"] = S(x.t1); H["lines"] = json::array(); for (int l = 0; l < x.nLines; l++) H["lines"].push_back({S(x.lines[l].who), S(x.lines[l].text)});
+        H["fx"] = json::array(); for (int e = 0; e < x.nFx; e++) { const StFx& f = x.fx[e]; H["fx"].push_back({f.t, S(f.fn), S(f.a), f.x, f.y, f.z, f.n}); } T["shots"].push_back(H); }
+      J["steps"].push_back(T); }
+    A.push_back(J); }
+  return out.dump(); }
+bool storyDevSave(const std::string& text) { std::error_code ec; std::filesystem::create_directories(g_devDir, ec); { std::ofstream o(storyDevFile(), std::ios::binary); if (!o) return false; o << text; if (!o) return false; } storyDevLoad(); return true; }
+void storyDevReset() { std::error_code ec; std::filesystem::remove(storyDevFile(), ec); storyDevLoad(); }
+const char* storyCastName(const std::string& id) { return CASTS[castIx(id)].n; }
 
 void storyInit(const std::string& file) { g_stFile = file; g_stDone.clear(); if (FILE* fp = std::fopen(file.c_str(), "rb")) { int c; while (std::fscanf(fp, "%d", &c) == 1) g_stDone.insert(c); std::fclose(fp); } }
 void storyDone(int ch) { if (!g_stDone.insert(ch).second || g_stFile.empty()) return; if (FILE* fp = std::fopen(g_stFile.c_str(), "wb")) { for (int c : g_stDone) std::fprintf(fp, "%d\n", c); std::fclose(fp); } }
-bool storyOpen(int ch) { return ch >= 0 && ch < ST_NCHAPTERS && (ST_CHAPTERS[ch].idx == 1 || g_stDone.count(ch - 1) || g_stDone.count(ch)); }
+bool storyOpen(int ch) { return ch >= 0 && ch < stN() && (stC(ch).idx == 1 || g_stDone.count(ch - 1) || g_stDone.count(ch)); }
 bool storyFinished(int ch) { return g_stDone.count(ch) > 0; }
-std::string storyChapterName(int ch) { return ch >= 0 && ch < ST_NCHAPTERS ? chName(ch) : std::string(); }
+std::string storyChapterName(int ch) { return ch >= 0 && ch < stN() ? chName(ch) : std::string(); }
 
 int Life::stItem(const std::string& name) const {
   for (int m = 1; m < NMATS; m++) if (name == MAT_NAME[m]) return m;
@@ -89,7 +138,7 @@ void Life::stSpawnRing(const std::string& types, int n, const glm::dvec3& c) {
 
 // ---- the places: the original's BUILD (house, tent, sandbags, tower, flag, bunker, ruins, radio, lab, wall, pad, camp, town, village) in 1 m blocks
 void Life::stBuildSite(int i) {
-  const StChapter& ch = ST_CHAPTERS[stCh]; if (i < 0 || i >= ch.nSites) return; const std::string type = ch.sites[i].type; const double X = stSites[i].x, Z = stSites[i].z;
+  const StChapter& ch = stC(stCh); if (i < 0 || i >= ch.nSites) return; const std::string type = ch.sites[i].type; const double X = stSites[i].x, Z = stSites[i].z;
   std::mt19937 rr((unsigned)(stCh * 977 + i * 131)); std::uniform_real_distribution<double> R(0, 1);
   const int CEL = 5;   // a 1 m block: 5 cells
   auto gy = [&](double x, double z) -> int { const int gx = (int)std::floor(x / C), gz = (int)std::floor(z / C); if (!W.chunkAt(gx, gz)) return INT_MIN; return W.topSolid(gx, gz); };
@@ -136,7 +185,7 @@ void Life::stBuildSite(int i) {
 }
 
 void Life::storyStart(int ch) {
-  if (ch < 0 || ch >= ST_NCHAPTERS || !storyLoadPart(ST_CHAPTERS[ch].part)) { P.say("هذا الجزء من القصة مو محمّل"); return; } const StChapter& c = ST_CHAPTERS[ch];
+  if (ch < 0 || ch >= stN() || !storyLoadPart(stC(ch).part)) { P.say("هذا الجزء من القصة مو محمّل"); return; } const StChapter& c = stC(ch);
   for (int k = 0; k < 5; k++) stAllyRemove(k);
   stOn = true; stEnd = false; stCh = ch; stStep = 0; stOrg = io_.pos; stSites.clear(); stBuilt.assign(c.nSites, 0);
   for (int i = 0; i < c.nSites; i++) stSites.push_back(stLand(stOrg.x + c.sites[i].x, stOrg.z + c.sites[i].z));
@@ -145,29 +194,30 @@ void Life::storyStart(int ch) {
   stBegin(); }
 
 void Life::stBegin() {
-  if (!storyLoadPart(ST_CHAPTERS[stCh].part)) { stOn = false; P.say("هذا الجزء من القصة مو محمّل: حمّله من BLOCK STORY MODE"); return; }
-  const StChapter& c = ST_CHAPTERS[stCh]; stCnt = 0; stAcc = 0; stWv = 0; stSk = 0; stNightSeen = false; stHasLast = false; stP0 = statOf("plc");
+  if (!storyLoadPart(stC(stCh).part)) { stOn = false; P.say("هذا الجزء من القصة مو محمّل: حمّله من BLOCK STORY MODE"); return; }
+  const StChapter& c = stC(stCh); stCnt = 0; stAcc = 0; stWv = 0; stSk = 0; stNightSeen = false; stHasLast = false; stP0 = statOf("plc");
   if (stStep >= c.nSteps) { stFinish(); return; }
   const StStep& st = c.steps[stStep]; stSirenOn = st.siren; stSirenT = 0; stHasGoal = false;
   if (!std::strcmp(st.t, "go")) { for (int i = 0; i < c.nSites; i++) if (!std::strcmp(c.sites[i].key, st.site)) { stGoal = stSites[i]; stHasGoal = true; } if (!stHasGoal) { stGoal = stLand(stOrg.x, stOrg.z - 60); stHasGoal = true; } }
   if (!std::strcmp(st.t, "night")) tod = .72;
+  if (!std::strcmp(st.t, "say")) { const std::string who = st.who && *st.who ? st.who : "radio"; P.say(std::string(CASTS[castIx(who)].n) + ": " + st.text); sound("radio", nullptr, .6f, 1.f); }
   if (!std::strcmp(st.t, "cine") && st.nShots > 0) { stCine = true; stShot = 0; stCamO = io_.pos; stCamYaw = io_.yaw; stSaveYaw = io_.yaw; stSavePitch = io_.pitch; stHold = 0; trig_ = false; stShotStart(); }
 }
 void Life::stNext() { stStep++; sound("radio", nullptr, .5f, 1.3f); stBegin(); }
 void Life::stFinish() {
-  const StChapter& c = ST_CHAPTERS[stCh]; storyDone(stCh); stat("storyChapters"); stSirenOn = false; stHasGoal = false; stCardOn = true; stCardT = 0;
-  const bool last = stCh + 1 >= ST_NCHAPTERS || ST_CHAPTERS[stCh + 1].part != c.part;
+  const StChapter& c = stC(stCh); storyDone(stCh); stat("storyChapters"); stSirenOn = false; stHasGoal = false; stCardOn = true; stCardT = 0;
+  const bool last = stCh + 1 >= stN() || stC(stCh + 1).part != c.part;
   if (last) { stCardK = "انتهى BLOCK STORY MODE " + std::to_string(c.part); stCardTitle = "خلصت قصة هذا الجزء"; stCardLines = {"خلصت الفصول الخمسة كلها.", "تقدر تلعب أي جزء ثاني من قائمة BLOCK STORY MODE.", "العالم الحين لك: ابنِ، انجُ، عِش."}; stCardNext = -1; stat("storyParts"); }
-  else { const StChapter& n = ST_CHAPTERS[stCh + 1]; stCardK = "انتهى " + chName(stCh); stCardTitle = c.title; stCardLines = {"التالي: " + chName(stCh + 1) + " · " + n.title, n.blurb}; stCardNext = stCh + 1; }
+  else { const StChapter& n = stC(stCh + 1); stCardK = "انتهى " + chName(stCh); stCardTitle = c.title; stCardLines = {"التالي: " + chName(stCh + 1) + " · " + n.title, n.blurb}; stCardNext = stCh + 1; }
 }
 
 // ---- the scenes: the camera moves between two points around where the scene started (turned with your view), lines spread over the shot
 void Life::stShotStart() {
-  const StShot& sh = ST_CHAPTERS[stCh].steps[stStep].shots[stShot]; stShotT = 0; stFxDone.assign(sh.nFx, 0);
+  const StShot& sh = stC(stCh).steps[stStep].shots[stShot]; stShotT = 0; stFxDone.assign(sh.nFx, 0);
   for (int i = 0; i < sh.nFx; i++) if (sh.fx[i].t <= 0) { stFxDone[i] = 1; stFx(sh.fx[i], false); } }
 void Life::stCineEnd() { stCine = false; stRestoreLook_ = true; stNext(); }
 bool Life::cineCam(glm::dvec3& eye, glm::vec3& fwd) const {
-  if (!stCine) return false; const StStep& st = ST_CHAPTERS[stCh].steps[stStep]; if (stShot >= st.nShots) return false; const StShot& sh = st.shots[stShot];
+  if (!stCine) return false; const StStep& st = stC(stCh).steps[stStep]; if (stShot >= st.nShots) return false; const StShot& sh = st.shots[stShot];
   const double k = std::min(1.0, (double)stShotT / std::max(.1, (double)sh.d)), e = k * k * (3 - 2 * k), y = stCamYaw, fx = -std::sin(y), fz = -std::cos(y), rx = std::cos(y), rz = -std::sin(y);
   auto rel = [&](const float* v) { return glm::dvec3(stCamO.x + rx * v[0] - fx * v[2], stCamO.y + v[1], stCamO.z + rz * v[0] - fz * v[2]); };
   const glm::dvec3 p = glm::mix(rel(sh.p0), rel(sh.p1), e), l = glm::mix(rel(sh.l0), rel(sh.l1), e); eye = p;
@@ -187,13 +237,13 @@ void Life::stFx(const StFx& e, bool skip) {
   else if (fn == "missile") { if (!skip) { const glm::dvec3 to = o + glm::dvec3(e.x, 0, e.z); const glm::dvec3 g = glm::length(to - o) < 150 ? stLand(to.x, to.z) : to; stMis_.push_back({g + glm::dvec3(200, 150, 200), g + glm::dvec3(0, .3, 0), 0, std::max(1.f, e.n), glm::length(to - o) < 150}); } }
   else if (fn == "nuke") { if (!skip) { flash = 1.f; nukeT_ = 1.f; const double d = std::hypot(e.x, e.z); nukeWave_ = (float)std::min(6.0, d / 340); sound("nuke", nullptr, 1.f, 1.f); } }
   else if (fn == "heliBuild") {   // the original's heliBuild + heliFly: it comes down on the pad; the second time it takes off and goes
-    glm::dvec3 pad = o; for (int i = 0; i < ST_CHAPTERS[stCh].nSites; i++) if (!std::strcmp(ST_CHAPTERS[stCh].sites[i].type, "pad")) pad = stSites[i];
+    glm::dvec3 pad = o; for (int i = 0; i < stC(stCh).nSites; i++) if (!std::strcmp(stC(stCh).sites[i].type, "pad")) pad = stSites[i];
     if (pad.y == 0) pad = stLand(pad.x, pad.z);
     if (!heli_.on) { const glm::dvec3 A(pad.x + 300, o.y + 80, pad.z - 500), B(pad.x, o.y + 30, pad.z), Cc(pad.x, pad.y + 1, pad.z); heli_ = Heli(); heli_.on = true; heli_.path = {A, B, Cc}; heli_.dur = skip ? .01f : 8; heli_.p = A; }
     else { const glm::dvec3 a = heli_.p; heli_.path = {a, a + glm::dvec3(0, 40, 0), a + glm::dvec3(-200, 120, -900)}; heli_.t = 0; heli_.dur = skip ? .01f : 9; heli_.leave = true; } }
 }
 void Life::stKilled(const Mob& m) {
-  if (!stOn || stCine || stCardOn) return; const StChapter& c = ST_CHAPTERS[stCh]; if (stStep >= c.nSteps) return; const StStep& st = c.steps[stStep];
+  if (!stOn || stCine || stCardOn) return; const StChapter& c = stC(stCh); if (stStep >= c.nSteps) return; const StStep& st = c.steps[stStep];
   if (std::strcmp(st.t, "kill") || m.kind == MK_ALLY) return; const std::string zt = m.boss ? "warlord" : KIND_ZT[m.kind]; if (zt.empty()) return;
   if (!st.types[0] || hasTok(st.types, zt)) stCnt++; }
 
@@ -210,7 +260,7 @@ void Life::storyTick(double dt, LifeIO& io) {
     heli_.snd -= (float)dt; if (heli_.snd <= 0) { heli_.snd = .07f; const double dd = glm::length(heli_.p - io.pos); if (dd < 400) sound("rotor", &heli_.p, (float)std::max(.05, .8 - dd / 500), 1.f); } }
   nukeT_ = std::max(0.f, nukeT_ - (float)dt / 3.5f); flash = std::max(flash, nukeT_ * .95f);
   if (!stOn) return;
-  const StChapter& c = ST_CHAPTERS[stCh];
+  const StChapter& c = stC(stCh);
   if (stSirenOn) { stSirenT -= dt; if (stSirenT <= 0) { stSirenT = 2.8; sound("siren", nullptr, .55f, 1.f); } }
   for (int i = 0; i < c.nSites && i < (int)stBuilt.size(); i++) if (!stBuilt[i]) { const glm::dvec3& s = stSites[i]; if (std::hypot(s.x - io.pos.x, s.z - io.pos.z) > 110) continue;
       if (!W.chunkAt((int)std::floor(s.x / C), (int)std::floor(s.z / C))) continue; stBuilt[i] = 1; if (s.y == 0) stSites[i] = stLand(s.x, s.z); stBuildSite(i); }
@@ -240,6 +290,7 @@ void Life::storyTick(double dt, LifeIO& io) {
   else if (t == "ride") { if (driving()) { const glm::dvec3 p = inCar() ? cars[drivingCar].p : trains[drivingTrain].cars[drivingTCar].p; if (stHasLast) stAcc += std::min(30 * dt, std::hypot(p.x - stLast.x, p.z - stLast.z)); stLast = p; stHasLast = true; } else stHasLast = false; done = stAcc >= st.m; }
   else if (t == "night") { if (tod > .78 || tod < .2) stNightSeen = true; done = stNightSeen && tod > .27 && tod < .5; }
   else if (t == "go") done = std::hypot(io.pos.x - stGoal.x, io.pos.z - stGoal.z) < 14;
+  else if (t == "say") { stAcc += dt; done = stAcc >= std::max(3.0, std::strlen(st.text) / 18.0); }   // a message: it stays on the screen long enough to read
   else done = true;
   if (done) stNext();
 }
@@ -280,7 +331,7 @@ void Life::storyHud(ImDrawList* dl, const ImVec2& S, float K, const std::functio
     for (auto& l : stCardLines) { text(l, 16 * K, {cx, y}, rgba(225, 225, 225, (int)(235 * a)), .5f); y += 28 * K; }
     text("اضغط للمتابعة · Enter", 13 * K, {cx, y + 24 * K}, rgba(255, 207, 74, (int)(200 * a * (.6f + .4f * std::sin(stCardT * 4)))), .5f); return; }
   if (stCine) {
-    const StStep& st = ST_CHAPTERS[stCh].steps[stStep]; const StShot& sh = st.shots[std::min(stShot, st.nShots - 1)]; const float bar = S.y * .11f;
+    const StStep& st = stC(stCh).steps[stStep]; const StShot& sh = st.shots[std::min(stShot, st.nShots - 1)]; const float bar = S.y * .11f;
     dl->AddRectFilled({0, 0}, {S.x, bar}, IM_COL32(0, 0, 0, 255)); dl->AddRectFilled({0, S.y - bar}, S, IM_COL32(0, 0, 0, 255));
     if (sh.t0 && sh.t0[0]) { const float k = std::min({1.f, stShotT / .8f, std::max(0.f, (sh.d - stShotT) / .8f)}); text(sh.t0, 46 * K, {S.x / 2, S.y * .36f}, rgba(255, 255, 255, (int)(255 * k)), .5f);
       if (sh.t1 && sh.t1[0]) text(sh.t1, 18 * K, {S.x / 2, S.y * .36f + 62 * K}, rgba(255, 207, 74, (int)(255 * k)), .5f); }
@@ -300,7 +351,7 @@ void Life::storyHud(ImDrawList* dl, const ImVec2& S, float K, const std::functio
     return; }
   if (!stOn) return;
   // the objective: top-right under the chapter's name and the date, a bar for counts, an arrow and the distance for places
-  const StChapter& c = ST_CHAPTERS[stCh]; if (stStep >= c.nSteps) return; const StStep& st = c.steps[stStep]; const std::string t = st.t;
+  const StChapter& c = stC(stCh); if (stStep >= c.nSteps) return; const StStep& st = c.steps[stStep]; const std::string t = st.t;
   int a = 0, b = 0;
   if (t == "have") { int k = 0; const auto ids = st.fam[0] ? stFamIds(st.fam) : [&] { std::vector<int> v; for (auto& s : toks(st.ids)) v.push_back(std::atoi(s.c_str())); return v; }(); for (int m : ids) k += P.inv.count(m); b = std::max(1, st.n); a = std::min(b, k); }
   else if (t == "kill") { b = std::max(1, st.n); a = std::min(b, stCnt); }

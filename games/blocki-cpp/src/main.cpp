@@ -14,6 +14,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -430,7 +431,7 @@ int main(int argc, char** argv) {
   pge::Renderer R; if (!g_vulkan) { R.init(); R.applyPreset(set.preset); }
   auto setVsync = [&](bool on) { if (g_vulkan) pge::vkr::setVsync(on); else SDL_GL_SetSwapInterval(on ? 1 : 0); };
   pge::Rpg rpg; auto gpuNow = [&]() { return g_vulkan ? pge::vkr::gpuMs() : rpg.gpuMs; }; rpg.s = set.rpg; if (!hadSettings && !g_vulkan && R.softwareGL()) rpg.s.mode = 4;
-  g_devDir = prefDir + "dev/"; mobVoxLoad(prefDir + "dev/mobs/");
+  g_devDir = prefDir + "dev/"; mobVoxLoad(prefDir + "dev/mobs/"); storyDevLoad();
   invLoad(prefDir); invApply();   // the developer's inventions: before the pictures are made
   for (size_t i = 0; i < inventions().blocks.size(); i++) if (inventions().blocks[i].ore) ores.push_back({INV_B0 + (int)i, 0, 5, 6, -100, 40, 1, 0});
   std::vector<uint8_t> cutout; bool autumnNow = modOn("nat"); unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow);
@@ -497,7 +498,7 @@ int main(int argc, char** argv) {
       const std::string to = (st ? storyDir : offDir) + std::filesystem::path(w.file).filename().string();
       for (const char* ext : {"", ".jm", ".lod"}) { std::error_code e2; if (std::filesystem::exists(w.file + ext, e2)) std::filesystem::rename(w.file + ext, to + ext, e2); } } }
   std::string createFile;   // a new world that isn't one of yours in اللعب (a story chapter, an island) goes in its own folder
-  auto refreshStory = [&]() { menu.storySaves.clear(); for (auto& w : listWorlds(storyDir)) for (int ch = 0; ch < ST_NCHAPTERS; ch++) if (w.name == "القصة · " + storyChapterName(ch)) menu.storySaves.push_back({ch, w.played}); };
+  auto refreshStory = [&]() { menu.storySaves.clear(); for (auto& w : listWorlds(storyDir)) for (int ch = 0; ch < stN(); ch++) if (w.name == "القصة · " + storyChapterName(ch)) menu.storySaves.push_back({ch, w.played}); };
   auto refreshWorlds = [&]() { saveJoin(); menu.worlds = listWorlds(worldsDir); refreshStory(); };
   refreshWorlds();
   auto applySettings = [&]() { g_audioVol = {set.volMaster, set.volSfx, set.volMusic}; if (!g_vulkan) R.applyPreset(set.preset); rpg.s = set.rpg; const bool full = SDL_GetWindowFlags(AW.win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -529,19 +530,40 @@ int main(int argc, char** argv) {
   hooks.trophies = [&]() { if (g_life) { g_life->troOpen = true; g_life->troScroll = 0; } pauseOpen = false; locked = false; SDL_SetRelativeMouseMode(SDL_FALSE); };
   hooks.resume = [&]() { pauseOpen = false; locked = drive.empty() && !(g_life && g_life->cityOn); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   hooks.saveExit = [&]() { leaveWorld(); };
+  auto logoLoad = [&]() {   // the developer's drawn logo (the main menu) and icon (the window)
+    menu.devDir = g_devDir; menu.dataDir = dataDir; menu.logoArt = PixArt(); pixLoad(g_devDir + "logo.txt", menu.logoArt);
+    PixArt ic; if (!pixLoad(g_devDir + "icon.txt", ic)) ic = pixIconDefault(dataDir);
+    if (ic.w > 0 && AW.win) { std::vector<uint32_t> px(ic.px); if (SDL_Surface* sf = SDL_CreateRGBSurfaceFrom(px.data(), ic.w, ic.h, 32, ic.w * 4, 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000)) { SDL_SetWindowIcon(AW.win, sf); SDL_FreeSurface(sf); } } };
+  logoLoad();
   menu.hasMobVox = [](const std::string& k) { return mobVoxes().count(k) > 0; }; menu.rvmNames = []() { return rvmNames(); }; menu.rvmHasOv = [](const std::string& n) { return rvmHasOv(n); };
+  // the developer's edits as one pack («BLOCKI-DEV-EDITS»): everything under dev/ (not the studio's worlds), the menu's background, the character
+  auto devPack = [&](int& n) { namespace fs = std::filesystem; std::error_code ec; std::ostringstream o; o << "BLOCKI-DEV-EDITS 1\n"; n = 0; std::vector<std::string> files;
+    for (auto it = fs::recursive_directory_iterator(prefDir + "dev", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) { if (!it->is_regular_file()) continue; const std::string p = it->path().string(); if (p.find("studio-") != std::string::npos || p.find("-build-") != std::string::npos) continue; files.push_back(p); }
+    std::sort(files.begin(), files.end()); for (const std::string& f : {devLayFile, prefDir + "character-vox.txt"}) if (fs::exists(f, ec)) files.push_back(f);
+    for (auto& p : files) { std::ifstream i(p, std::ios::binary); std::string s((std::istreambuf_iterator<char>(i)), {}); std::string rel = p.substr(prefDir.size()); std::replace(rel.begin(), rel.end(), '\\', '/'); o << "@@ " << rel << ' ' << s.size() << '\n' << s << '\n'; n++; }
+    return o.str(); };
+  // a pack into the game's folder. layered (the official version): a file the developer changed since the official one wrote it stays theirs, and an official file that
+  // went away goes too (if untouched); official/manifest.txt remembers what it wrote (path and hash). -1: not a pack
+  auto devUnpack = [&](const std::string& t, bool layered) -> int { namespace fs = std::filesystem; std::error_code ec; std::istringstream i(t); std::string head, l; if (!std::getline(i, head) || head.rfind("BLOCKI-DEV-EDITS", 0) != 0) return -1;
+    auto hashOf = [](const std::string& s) { char b[24]; std::snprintf(b, sizeof b, "%016llx", (unsigned long long)std::hash<std::string>()(s)); return std::string(b); };
+    auto readF = [](const std::string& p, std::string& s) { std::ifstream f(p, std::ios::binary); if (!f) return false; s.assign((std::istreambuf_iterator<char>(f)), {}); return true; };
+    const std::string man = prefDir + "official/manifest.txt"; std::map<std::string, std::string> old, now; if (layered) { std::ifstream m(man); std::string h, r; while (m >> h && std::getline(m >> std::ws, r)) old[r] = h; }
+    int n = 0; while (std::getline(i, l)) { if (l.rfind("@@ ", 0) != 0) continue; const size_t sp = l.rfind(' '); const std::string rel = l.substr(3, sp - 3); const size_t sz = (size_t)std::atoll(l.c_str() + sp + 1);
+      if (rel.find("..") != std::string::npos || rel.empty() || rel[0] == '/' || rel.find(':') != std::string::npos || sz > 64u * 1024 * 1024) break; std::string s(sz, '\0'); i.read(&s[0], (std::streamsize)sz); i.get();
+      const std::string p = prefDir + rel; if (layered) { now[rel] = hashOf(s); std::string cur; if (readF(p, cur) && cur != s && (!old.count(rel) || hashOf(cur) != old[rel])) continue; }   // the developer's own version stays
+      fs::create_directories(fs::path(p).parent_path(), ec); std::ofstream o(p, std::ios::binary); o << s; n++; }
+    if (layered) { for (auto& [rel, h] : old) if (!now.count(rel)) { std::string cur; if (readF(prefDir + rel, cur) && hashOf(cur) == h) { fs::remove(prefDir + rel, ec); n++; } }
+      fs::create_directories(prefDir + "official", ec); std::ofstream m(man); for (auto& [rel, h] : now) m << h << ' ' << rel << '\n'; }
+    return n; };
   hooks.dev = [&](const std::string& op) {   // وضع المطور
-    if (op == "export" || op == "import") {   // the developer's edits in one file (the original's blockfall-dev-edits.json): the inventions, the painted blocks, the studio's designs, the menu's background, the character
-      const std::string pack = prefDir + "blockfall-dev-edits.txt"; namespace fs = std::filesystem; std::error_code ec;
-      if (op == "export") { std::ofstream o(pack, std::ios::binary); o << "BLOCKI-DEV-EDITS 1\n"; int n = 0;
-        std::vector<std::string> files; for (auto it = fs::recursive_directory_iterator(prefDir + "dev", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) { if (!it->is_regular_file()) continue; const std::string p = it->path().string(); if (p.find("studio-") != std::string::npos || p.find("-build-") != std::string::npos) continue; files.push_back(p); }
-        for (const std::string& f : {devLayFile, prefDir + "character-vox.txt"}) if (fs::exists(f, ec)) files.push_back(f);
-        for (auto& p : files) { std::ifstream i(p, std::ios::binary); std::string s((std::istreambuf_iterator<char>(i)), {}); o << "@@ " << p.substr(prefDir.size()) << ' ' << s.size() << '\n' << s << '\n'; n++; }
-        menu.devStatus = "انحفظ الملف: blockfall-dev-edits.txt (" + std::to_string(n) + " ملف) في مجلد اللعبة"; logf("dev export %d files", n); return; }
-      std::ifstream i(pack, std::ios::binary); std::string head; if (!i || !std::getline(i, head) || head.rfind("BLOCKI-DEV-EDITS", 0) != 0) { menu.devStatus = "هذا مو ملف تعديلات المطور (حطه في مجلد اللعبة باسم blockfall-dev-edits.txt)"; return; }
-      int n = 0; std::string l; while (std::getline(i, l)) { if (l.rfind("@@ ", 0) != 0) continue; const size_t sp = l.rfind(' '); const std::string rel = l.substr(3, sp - 3); const size_t sz = (size_t)std::atoll(l.c_str() + sp + 1);
-        if (rel.find("..") != std::string::npos || sz > 64u * 1024 * 1024) break; std::string s(sz, '\0'); i.read(&s[0], (std::streamsize)sz); i.get(); fs::create_directories(fs::path(prefDir + rel).parent_path(), ec); std::ofstream o(prefDir + rel, std::ios::binary); o << s; n++; }
-      invLoad(prefDir); hooks.dev("inv"); charVoxLoad(prefDir + "character-vox.txt"); mobVoxLoad(prefDir + "dev/mobs/"); rvmOvReset(); if (g_life) { g_life->dgReload(); g_life->held_.clear(); } menuW.reset(); menu.devHasLayout = fs::exists(devLayFile, ec); menu.devStatus = "انضافت التعديلات (" + std::to_string(n) + " ملف)"; return; }
+    if (op == "export") { std::ofstream o(prefDir + "blockfall-dev-edits.txt", std::ios::binary); int n = 0; o << devPack(n);   // the developer's edits in one file (the original's blockfall-dev-edits.json)
+      menu.devStatus = "انحفظ الملف: blockfall-dev-edits.txt (" + std::to_string(n) + " ملف) في مجلد اللعبة"; logf("dev export %d files", n); return; }
+    if (op == "import") { std::ifstream i(prefDir + "blockfall-dev-edits.txt", std::ios::binary); const std::string t((std::istreambuf_iterator<char>(i)), {}); const int n = devUnpack(t, false);
+      if (n < 0) { menu.devStatus = "هذا مو ملف تعديلات المطور (حطه في مجلد اللعبة باسم blockfall-dev-edits.txt)"; return; } hooks.dev("reload"); menu.devStatus = "انضافت التعديلات (" + std::to_string(n) + " ملف)"; return; }
+    if (op == "reload") {   // the edits' files changed under the game (an import, the official version): into the game again, no restart
+      namespace fs = std::filesystem; std::error_code ec; invLoad(prefDir); hooks.dev("inv"); storyDevLoad(); logoLoad(); charVoxLoad(prefDir + "character-vox.txt"); mobVoxLoad(prefDir + "dev/mobs/"); rvmOvReset();
+      if (g_life) { g_life->dgReload(); g_life->held_.clear(); } menuW.reset(); menu.devHasLayout = fs::exists(devLayFile, ec); return; }
+    if (op == "logo") { logoLoad(); return; }
     if (op == "inv") {   // the inventions changed: into the tables, the blocks' pictures repainted (no restart)
       invApply(); const unsigned old = atlas; atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow); if (!g_vulkan && old && old != atlas) glDeleteTextures(1, &old);
       if (gameW) gameW->setAtlas(atlas, 30, cutout); if (menuW) menuW->setAtlas(atlas, 30, cutout); ui.icons = loadIcons(dataDir + "/atlas.png"); menu.icons = ui.icons; logf("dev: inventions %d blocks, %d creatures", (int)inventions().blocks.size(), (int)inventions().mobs.size()); return; }
@@ -619,16 +641,16 @@ int main(int argc, char** argv) {
     else { cityWorld = true; home.spec.kicker = "جزر المبدعين"; home.spec.title = "مدينتي"; home.spec.sub = "ابنِ مدينتك من الصفر"; home.spec.desc = "طرق · سكني وتجاري وصناعي · كهرباء وماء · والمدينة تكبر بروحها";
       home.spec.accent = 0x78beff; home.spec.pos = 1; home.spec.btns = {found ? "كمّل مدينتك" : "ابدأ البناء", "مدينة جديدة", "مغادرة"}; if (!found) home.spec.btns.erase(home.spec.btns.begin() + 1); } };
   hooks.storyReset = [&](int part) {   // the part's saves go (its chapters stay done)
-    saveJoin(); for (auto& w : listWorlds(storyDir)) for (int ch = 0; ch < ST_NCHAPTERS; ch++) if (ST_CHAPTERS[ch].part == part + 1 && w.name == "القصة · " + storyChapterName(ch)) { std::error_code ec; for (const char* ext : {"", ".jm", ".lod"}) std::filesystem::remove(w.file + ext, ec); }
+    saveJoin(); for (auto& w : listWorlds(storyDir)) for (int ch = 0; ch < stN(); ch++) if (stC(ch).part == part + 1 && w.name == "القصة · " + storyChapterName(ch)) { std::error_code ec; for (const char* ext : {"", ".jm", ".lod"}) std::filesystem::remove(w.file + ext, ec); }
     refreshStory(); };
   hooks.pms = [&](const std::string& id, bool add) {   // a part: Premium Games downloads (or removes) it while the game stays open
     std::vector<std::string> ids; if (id == "all") { for (auto& p : pmsParts()) if (!pmsHas(p.id)) ids.push_back(p.id); } else ids.push_back(id);
     if (!pmsAsk(ids, add)) logf("pms: can't ask (not from Premium Games)"); };
   hooks.story = [&](int ch) {   // BLOCK STORY MODE: each chapter opens its own world (the original's «القصة · …»); the next chapters go on in it
-    storyBack = ch >= 0 && ch < ST_NCHAPTERS ? ST_CHAPTERS[ch].part - 1 : -1;
-    if (ch < 0 || ch >= ST_NCHAPTERS || !storyHasPart(ST_CHAPTERS[ch].part)) return;
-    const std::string nm = "القصة · " + storyChapterName(ch); for (auto& w : listWorlds(storyDir)) if (w.name == nm) { hooks.play(w); storyBack = ch >= 0 && ch < ST_NCHAPTERS ? ST_CHAPTERS[ch].part - 1 : -1; return; }
-    NewWorld n; n.name = nm; n.seedText = "story-" + std::to_string(2999 + ch); n.mode = 's'; n.shape = 0; n.size = 3; createFile = storyDir + slug() + ".sav"; hooks.create(n); if (g_life) g_life->stPending = ch; storyBack = ch >= 0 && ch < ST_NCHAPTERS ? ST_CHAPTERS[ch].part - 1 : -1; };
+    storyBack = ch >= 0 && ch < stN() ? stC(ch).part - 1 : -1;
+    if (ch < 0 || ch >= stN() || !storyHasPart(stC(ch).part)) return;
+    const std::string nm = "القصة · " + storyChapterName(ch); for (auto& w : listWorlds(storyDir)) if (w.name == nm) { hooks.play(w); storyBack = ch >= 0 && ch < stN() ? stC(ch).part - 1 : -1; return; }
+    NewWorld n; n.name = nm; n.seedText = "story-" + std::to_string(2999 + ch); n.mode = 's'; n.shape = 0; n.size = 3; createFile = storyDir + slug() + ".sav"; hooks.create(n); if (g_life) g_life->stPending = ch; storyBack = ch >= 0 && ch < stN() ? stC(ch).part - 1 : -1; };
   { if (FILE* f = std::fopen((prefDir + "name.txt").c_str(), "rb")) { char b[128] = {0}; if (std::fgets(b, sizeof b, f)) menu.netName = b; std::fclose(f); while (!menu.netName.empty() && (menu.netName.back() == '\n' || menu.netName.back() == '\r')) menu.netName.pop_back(); }
     if (menu.netName.empty()) { const char* u = std::getenv("USERNAME"); if (!u) u = std::getenv("USER"); menu.netName = u && *u ? u : "لاعب"; } }
   auto netNameNow = [&]() { std::string n = menu.netName; for (char& ch : n) if (ch == '\n' || ch == '\r') ch = ' '; if (n.empty()) n = "لاعب"; return n; };
@@ -657,6 +679,38 @@ int main(int argc, char** argv) {
   const std::string bridge = std::getenv("PREMIUM_GAMES_BRIDGE") ? std::getenv("PREMIUM_GAMES_BRIDGE") : ""; menu.islOnline = !bridge.empty();
   std::mutex asyncM; std::vector<std::function<void()>> asyncDone;   // work off the main thread (the network), its end back on it
   auto runAsync = [&](std::function<std::function<void()>()> work) { menu.islBusy = true; std::thread([work, &asyncM, &asyncDone]() { auto fin = work(); std::lock_guard<std::mutex> g(asyncM); asyncDone.push_back(fin); }).detach(); };
+  // «النسخة الأساسية»: the developers' edits for every copy of the game, through Premium Games (bfOfficial/blocki). Fetched when the game starts; a developer publishes
+  // (or brings an older one back) from the hub. What the developer changed themselves stays theirs (devUnpack's layers); an official version for a newer game waits
+  auto offSeqFile = prefDir + "official/seq.txt";
+  auto offShow = [&menu](const nlohmann::json& j) { menu.offHist.clear(); if (!j.is_object() || !j.value("rev", 0)) { menu.offCur = "ما فيه نسخة أساسية منشورة للحين"; return; }
+    std::string at = j.value("at", std::string()); if (at.size() > 16) at = at.substr(0, 10) + " " + at.substr(11, 5);
+    menu.offCur = "رقم " + std::to_string(j.value("rev", 0)) + " · نشرها " + j.value("by", std::string()) + " · " + at + (j.value("note", std::string()).empty() ? "" : " · " + j.value("note", std::string())) + " · للعبة " + j.value("ver", std::string());
+    if (j.contains("hist") && j["hist"].is_array()) for (auto& h : j["hist"]) if (h.is_string()) menu.offHist.push_back(h.get<std::string>()); };
+  auto offTake = [&, offSeqFile](const nlohmann::json& j, bool quiet) {   // a fetched official version into the game
+    offShow(j); if (!j.is_object() || !j.contains("text") || !j["text"].is_string()) { if (!quiet) menu.devStatus = j.value("same", false) ? "عندك آخر نسخة أساسية" : menu.offCur; return; }
+    const std::string ver = j.value("ver", std::string()); if (!ver.empty() && g_version != "dev" && ver > g_version) { menu.devStatus = "النسخة الأساسية الجديدة تحتاج تحديث اللعبة"; return; }
+    const int n = devUnpack(j["text"].get<std::string>(), true); if (n < 0) { menu.devStatus = "النسخة الأساسية خربانة"; return; }
+    { std::error_code ec; std::filesystem::create_directories(prefDir + "official", ec); std::ofstream f(offSeqFile); f << j.value("seq", 0); }
+    hooks.dev("reload"); logf("official %d: %d files", j.value("rev", 0), n); if (!quiet || n) menu.devStatus = "نزلت آخر نسخة أساسية (" + std::to_string(n) + " ملف تغيّر)"; };
+  auto offFetch = [&, offSeqFile](bool quiet) { if (bridge.empty()) { if (!quiet) menu.devStatus = "افتح اللعبة من بريميوم جيمز عشان توصل للنسخة الأساسية"; return; }
+    std::string seq; { std::ifstream f(offSeqFile); f >> seq; } menu.offBusy = true;
+    runAsync([bridge, seq, quiet, &menu, offTake]() -> std::function<void()> { std::string out, err; const bool ok = bridgeCall(bridge, "GET", "off/get?seq=" + seq, "", out, err);
+      return [ok, out, err, quiet, &menu, offTake]() { menu.offBusy = false; menu.islBusy = false; if (!ok) { if (!quiet) menu.devStatus = "ما قدرت أجيب النسخة الأساسية: " + err; return; }
+        try { offTake(nlohmann::json::parse(out), quiet); } catch (...) { if (!quiet) menu.devStatus = "ما قدرت أقرأ النسخة الأساسية"; } }; }); };
+  { auto base = hooks.dev; hooks.dev = [&, base](const std::string& op) {
+      if (op == "offget") { offFetch(false); return; }
+      if (op.rfind("offpub:", 0) == 0 || op.rfind("offrestore:", 0) == 0) {
+        if (bridge.empty()) { menu.devStatus = "افتح اللعبة من بريميوم جيمز عشان تنشر"; return; }
+        const bool pub = op[3] == 'p'; std::string body, path; if (pub) { int n = 0; const std::string pk = devPack(n); if (n == 0) { menu.devStatus = "ما عندك تعديلات تنشرها"; return; }
+          body = nlohmann::json({{"ver", g_version}, {"note", op.substr(7)}}).dump() + "\n" + pk; path = "off/publish"; } else path = "off/restore?rev=" + op.substr(11);
+        menu.offBusy = true; menu.devStatus = pub ? "جارٍ النشر…" : "جارٍ الرجوع…";
+        runAsync([bridge, body, path, pub, &menu, offShow, offSeqFile]() -> std::function<void()> { std::string out, err; const bool ok = bridgeCall(bridge, "POST", path, body, out, err);
+          return [ok, out, err, pub, &menu, offShow, offSeqFile]() { menu.offBusy = false; menu.islBusy = false;
+            if (!ok) { const bool perm = err.find("PERMISSION") != std::string::npos || err.find("permission") != std::string::npos; menu.devStatus = perm ? "حسابك مو من ناشري النسخة الأساسية (الاستوديو يضيفك)" : err.find("signin") != std::string::npos ? "سجّل دخولك في بريميوم جيمز أول" : "ما انرفعت: " + err; return; }
+            try { const auto j = nlohmann::json::parse(out); offShow(j); if (pub) { std::ofstream f(offSeqFile); f << j.value("seq", 0); } } catch (...) {}
+            menu.devStatus = pub ? "انشرت: كل نسخ اللعبة تاخذها لما تفتح" : "رجعت النسخة: كل نسخ اللعبة تاخذها لما تفتح"; }; }); return; }
+      base(op); }; }
+  offFetch(true);
   islRefresh = [&]() {
     std::vector<std::pair<std::filesystem::file_time_type, IslMeta>> L; std::error_code ec;
     for (auto& e2 : std::filesystem::directory_iterator(islDir, ec)) if (e2.path().extension() == ".txt") { IslMeta m; const std::string id = e2.path().stem().string(); if (islRead(islDir, id, m)) { std::error_code e3; const auto sv = islDir + id + ".sav"; L.push_back({std::filesystem::exists(sv, e3) ? std::filesystem::last_write_time(sv, e3) : e2.last_write_time(e3), m}); } }

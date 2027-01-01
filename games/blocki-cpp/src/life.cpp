@@ -1334,9 +1334,9 @@ bool Life::loadLine(const std::string& line) {
   else if (w == "turned") { Turned t; l >> t.p.x >> t.p.y >> t.p.z >> t.lv >> std::hex >> t.look.skin >> t.look.hair >> t.look.shirt >> t.look.pants >> t.look.shoes; turned_.push_back(t); }
   else if (w == "city") { int n = 96; l >> cityOX >> cityOZ >> cityGC >> n >> cityMoney >> cityDay >> camTXW >> camTZW >> camDistW; cityN = std::clamp(n, 8, 256); cityT.assign((size_t)cityN * cityN, CityTile()); camTX = camTXW; camTZ = camTZW; camDist = camDistW; }
   else if (w == "ct") { int i, t, z, lv, var, age; if (l >> i >> t >> z >> lv >> var >> age && i >= 0 && i < (int)cityT.size()) { CityTile& q = cityT[(size_t)i]; q.t = (uint8_t)t; q.z = (uint8_t)z; q.lv = (uint8_t)lv; q.var = (uint8_t)var; q.age = (uint16_t)age; } }
-  else if (w == "st") { int ch, stp, al, n; double x, y, z; if (l >> ch >> stp >> al >> x >> y >> z >> n && ch >= 0 && ch < ST_NCHAPTERS) { stOn = true; stCh = ch; stStep = stp; stAllies = al; stOrg = {x, y, z}; stSites.clear(); stBuilt.clear();
+  else if (w == "st") { int ch, stp, al, n; double x, y, z; if (l >> ch >> stp >> al >> x >> y >> z >> n && ch >= 0 && ch < stN()) { stOn = true; stCh = ch; stStep = stp; stAllies = al; stOrg = {x, y, z}; stSites.clear(); stBuilt.clear();
       for (int i = 0; i < n; i++) { double a, b2, c2; int bt; if (!(l >> a >> b2 >> c2 >> bt)) break; stSites.push_back(glm::dvec3(a, b2, c2)); stBuilt.push_back((char)bt); }
-      while ((int)stSites.size() < ST_CHAPTERS[ch].nSites) { const auto& s2 = ST_CHAPTERS[ch].sites[stSites.size()]; stSites.push_back(glm::dvec3(x + s2.x, 0, z + s2.z)); stBuilt.push_back(0); }
+      while ((int)stSites.size() < stC(ch).nSites) { const auto& s2 = stC(ch).sites[stSites.size()]; stSites.push_back(glm::dvec3(x + s2.x, 0, z + s2.z)); stBuilt.push_back(0); }
       stResume_ = true; } }
   else if (w == "drgdead") drgDead_ = true;
   else if (w == "dgb") { std::string k; l >> k; dgBuilt_.insert(k); } else if (w == "dgd") { std::string k; l >> k; dgDone_.insert(k); } else if (w == "dgl") { std::string k; l >> k; dgLit_.insert(k); }

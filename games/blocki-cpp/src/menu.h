@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include "rpg.h"
+#include "devinv.h"
 
 namespace blocki {
 
@@ -62,6 +63,8 @@ class Menu {
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;
   uint64_t cartTex = 0; int cartState = 0; double cartProg = -1; bool cartShown = false, cartBigAsk = false;   // the cartoon (main.cpp plays it)   // main.cpp: an item's picture (the marketplace)
   bool inGame = false, inIsland = false; char gameMode = 's';
+  std::string offCur; std::vector<std::string> offHist; bool offBusy = false;   // «النسخة الأساسية»: what is published now, its older ones (rev|parts|ver|by|ms|note)
+  PixArt logoArt; std::string devDir, dataDir;   // the developer's drawn logo; dev/ and data/ (main.cpp fills these)
   bool devOn = false, devHasLayout = false; std::string devEditing, devStatus;   // وضع المطور (main.cpp fills these): on, a saved menu background, the dev world open (menu · zr)
   // the network (main.cpp fills these): your name, the address typed, what happened, LAN games found, hosting
   std::string netName, netAddr, netStatus, netInfo; bool netBusy = false; int netRole = 0;   // 0 none · 1 hosting · 2 joined
@@ -114,7 +117,7 @@ class Menu {
   void newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void settingsScr(ImDrawList* dl, ImVec2 disp, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
   void srvScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h); int srvEdit_ = -2; SrvRow srvForm_; int srvDel_ = -1;
-  void invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h); int invView_ = -1, invEdit_ = -1, invDel_ = -1; std::string invStatus_;   // the developer's inventions (اختراعاتي): -1 closed · 0 the list · 1 a block · 2 a creature
+  void invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h); int invView_ = -1, invEdit_ = -1, invDel_ = -1; bool storyEdFresh_ = false; std::string invStatus_;   // the developer's inventions (اختراعاتي): -1 closed · 0 the list · 1 a block · 2 a creature
   void creditsScr(ImDrawList* dl, ImVec2 disp);
   void trophiesScr(ImDrawList* dl, ImVec2 disp);
   void charScr(ImDrawList* dl, ImVec2 disp);
