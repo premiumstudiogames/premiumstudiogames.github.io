@@ -6,6 +6,7 @@ namespace blocki {
 struct DgDesign { std::string id, n, d, loot; std::vector<std::pair<std::string, int>> guards; std::string boss;
   std::unordered_map<int64_t, int> a; int x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0; std::unordered_map<int64_t, std::pair<int, int>> cols;
   std::vector<glm::ivec3> chests, spots; int W = 1, D = 1; };
+std::string g_devDir;   // the player's folder + dev/ (main.cpp sets it)
 static std::vector<DgDesign> g_dg; static DgDesign g_sg; static json g_dgLoot; static bool g_dgLoaded = false;
 static int64_t dk(int x, int y, int z) { return ((int64_t)(x + 512) << 40) | ((int64_t)(y + 512) << 20) | (int64_t)(z + 512); }
 static int64_t ck(int x, int z) { return ((int64_t)(x + 512) << 20) | (int64_t)(z + 512); }
@@ -25,7 +26,24 @@ static void dgLoad() {
   if (g_dgLoaded) return; g_dgLoaded = true; std::ifstream in(pmsDataDir() + "/dungeons.json"); if (!in) return; json j; try { in >> j; } catch (...) { return; }
   for (auto& o : j["dungeons"]) { DgDesign d; d.id = o["id"]; d.n = o["n"]; d.d = o["d"]; d.loot = o["loot"]; d.boss = o["boss"]; for (auto& g : o["guards"]) d.guards.push_back({g[0].get<std::string>(), g[1].get<int>()}); dgPrep(d, o["cells"]); g_dg.push_back(std::move(d)); }
   g_dgLoot = j["loot"]; g_sg.id = "stargate"; g_sg.n = "البوابة النجمية"; dgPrep(g_sg, j["stargate"]);
+  // the developer's own versions (the studio): dev/dungeons/<id>.txt, one cell a line "x y z m"
+  auto over = [&](DgDesign& d) { std::ifstream f(g_devDir + "dungeons/" + d.id + ".txt"); if (!f) return; json cells = json::array(); int x, y, z, m; while (f >> x >> y >> z >> m) cells.push_back({x, y, z, m}); if (cells.empty()) return;
+    const std::string id = d.id, n = d.n, ds = d.d, loot = d.loot, boss = d.boss; auto guards = d.guards; d = DgDesign(); d.id = id; d.n = n; d.d = ds; d.loot = loot; d.boss = boss; d.guards = guards; dgPrep(d, cells); };
+  for (auto& d : g_dg) over(d); over(g_sg);
 }
+void Life::dgReload() { g_dg.clear(); g_sg = DgDesign(); g_dgLoaded = false; dgCache_.clear(); dgLoad(); }
+// the studio: a design built in a flat world around o (1 m cells), and read back from it
+static DgDesign* dgById(const std::string& id) { dgLoad(); if (id == "stargate") return &g_sg; for (auto& d : g_dg) if (d.id == id) return &d; return nullptr; }
+int Life::dgStudioPlace(const std::string& id, const glm::ivec3& o) { DgDesign* d = dgById(id); if (!d) return 0; int n = 0;
+  for (auto& [k, m] : d->a) { if (m <= 0) continue; const int x = (int)(k >> 40) - 512, y = (int)((k >> 20) & 0xfffff) - 512, z = (int)(k & 0xfffff) - 512; n += W.place(o.x + (x - d->x0) * 5, o.y + (y - d->y0) * 5, o.z + (z - d->z0) * 5, 5, m, 5, 0); }
+  return n; }
+int Life::dgStudioSave(const std::string& id, const glm::ivec3& o) {
+  std::vector<glm::ivec4> cells; for (const Chunk* c : W.loaded()) for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || b.m <= 0 || b.hid) continue;
+      const int dx = b.x - o.x, dy = b.y - o.y, dz = b.z - o.z; if (dx < -20 || dz < -20 || dx > 600 || dz > 600 || dy < 0 || dy > 400) continue;
+      for (int yy = 0; yy < std::max(1, b.sy / 5); yy++) for (int zz = 0; zz < std::max(1, b.s / 5); zz++) for (int xx = 0; xx < std::max(1, b.s / 5); xx++) cells.push_back({(int)std::floor(dx / 5.0) + xx, (int)std::floor(dy / 5.0) + yy, (int)std::floor(dz / 5.0) + zz, b.m}); }
+  if (cells.empty()) return 0; std::error_code ec; std::filesystem::create_directories(g_devDir + "dungeons", ec); std::ofstream f(g_devDir + "dungeons/" + id + ".txt");
+  for (auto& c : cells) f << c.x << ' ' << c.y << ' ' << c.z << ' ' << c.w << '\n'; f.close(); dgReload(); return (int)cells.size(); }
+bool Life::dgStudioReset(const std::string& id) { std::error_code ec; const bool r = std::filesystem::remove(g_devDir + "dungeons/" + id + ".txt", ec); dgReload(); return r; }
 struct Mulb { uint32_t a; double operator()() { a += 0x6D2B79F5u; uint32_t t = (a ^ (a >> 15)) * (1u | a); t = (t + ((t ^ (t >> 7)) * (61u | t))) ^ t; return (double)(t ^ (t >> 14)) / 4294967296.0; } };
 static const int DG_RATE[10][3] = {{36, 12, 70}, {44, 14, 70}, {40, 12, 70}, {32, 10, 75}, {36, 12, 70}, {32, 10, 75}, {48, 16, 65}, {44, 14, 65}, {40, 12, 70}, {56, 18, 60}};
 static int dgRateIx(const std::string& id) { static const char* I[10] = {"tower", "keep", "temple", "crypt", "camp", "mine", "spire", "ice", "ruin", "lab"}; for (int i = 0; i < 10; i++) if (id == I[i]) return i; return 0; }

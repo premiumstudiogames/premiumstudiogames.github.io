@@ -173,6 +173,8 @@ class Life {
   void saveTo(std::string& out) const;
   bool loadLine(const std::string& line);
   // spawning (creative: the eggs; the world: by itself)
+  void dgReload(); int dgStudioPlace(const std::string& id, const glm::ivec3& o); int dgStudioSave(const std::string& id, const glm::ivec3& o); bool dgStudioReset(const std::string& id);   // the studio (dungeons.inc)
+  int vehStudioPlace(bool roadster, const glm::ivec3& o); int vehStudioSave(bool roadster, const glm::ivec3& o); bool vehStudioReset(bool roadster);
   bool useEgg(int m, const glm::dvec3& at); bool invSpawn(int i, const glm::dvec3& at); std::string mobName(const Mob& m) const;
   void spawn(int kind, const glm::dvec3& at);
   std::vector<Mob> mobs;
