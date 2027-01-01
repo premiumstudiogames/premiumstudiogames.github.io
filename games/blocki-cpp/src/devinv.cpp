@@ -76,3 +76,39 @@ void tileSet16(int tile, const uint32_t px[256]) { if (tile < 0 || tile >= 900) 
 bool tileReset(int tile) { const bool had = g_tiles.erase(tile) > 0; tilesSave(); return had; }
 
 }  // namespace blocki
+
+// ---- the logo and the icon, pixel by pixel
+namespace blocki {
+bool pixLoad(const std::string& file, PixArt& a) {
+  std::ifstream f(file); std::string tag; int w = 0, h = 0; if (!(f >> tag >> w >> h) || tag != "PIX" || w < 1 || h < 1 || w > 256 || h > 256) return false;
+  PixArt o; o.w = w; o.h = h; o.px.assign((size_t)w * h, 0); std::string t;
+  for (size_t i = 0; i < o.px.size() && f >> t; i++) if (t != "." && t.size() == 6) o.px[i] = 0xff000000u | (uint32_t)std::strtoul(t.c_str(), nullptr, 16);
+  a = o; return true; }
+bool pixSave(const std::string& file, const PixArt& a) {
+  std::error_code ec; std::filesystem::create_directories(std::filesystem::path(file).parent_path(), ec); std::ofstream f(file); if (!f) return false;
+  f << "PIX " << a.w << ' ' << a.h << '\n'; char b[8];
+  for (int y = 0; y < a.h; y++) { for (int x = 0; x < a.w; x++) { const uint32_t v = a.px[(size_t)y * a.w + x]; if ((v >> 24) < 128) f << ". "; else { std::snprintf(b, sizeof b, "%06x", v & 0xffffff); f << b << ' '; } } f << '\n'; }
+  return (bool)f; }
+PixArt pixLogoDefault() {
+  static const char* G[6][7] = {{"11110", "10001", "10001", "11110", "10001", "10001", "11110"}, {"10000", "10000", "10000", "10000", "10000", "10000", "11111"}, {"01110", "10001", "10001", "10001", "10001", "10001", "01110"},
+                                {"01111", "10000", "10000", "10000", "10000", "10000", "01111"}, {"10001", "10010", "10100", "11000", "10100", "10010", "10001"}, {"111", "010", "010", "010", "010", "010", "111"}};
+  PixArt a; a.w = 100; a.h = 32; a.px.assign(3200, 0); std::vector<uint8_t> M(3200, 0); const int S = 3, y0 = 4; const int order[6] = {0, 1, 2, 3, 4, 5};
+  int wsum = 0; for (int k = 0; k < 6; k++) wsum += (int)std::strlen(G[order[k]][0]) * S; wsum += 4 * 2 + 6;   // the gaps, and the space before «I»
+  int x = (100 - wsum) / 2;
+  for (int k = 0; k < 6; k++) { const int gw = (int)std::strlen(G[k][0]); for (int r = 0; r < 7; r++) for (int c = 0; c < gw; c++) if (G[k][r][c] == '1') for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) { const int X = x + c * S + i, Y = y0 + r * S + j; if (X >= 0 && X < 100 && Y < 32) M[Y * 100 + X] = 1; }
+    x += gw * S + (k == 4 ? 6 : 2); }
+  auto at = [&](int X, int Y) { return X >= 0 && Y >= 0 && X < 100 && Y < 32 && M[Y * 100 + X]; };
+  const uint32_t sh[3] = {0xffb9b9b9, 0xff7c7c7c, 0xff3e3e3e};
+  for (int k = 3; k >= 1; k--) for (int Y = 0; Y < 32; Y++) for (int X = 0; X < 100; X++) if (at(X, Y - k) && !at(X, Y)) a.px[Y * 100 + X] = sh[k - 1];
+  for (int i = 0; i < 3200; i++) if (M[i]) a.px[i] = 0xffe9e9e9;
+  std::vector<uint8_t> solid(3200); for (int i = 0; i < 3200; i++) solid[i] = a.px[i] != 0;
+  for (int Y = 0; Y < 32; Y++) for (int X = 0; X < 100; X++) { if (solid[Y * 100 + X]) continue; bool n = false; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { const int A = X + i, B = Y + j; if (A >= 0 && B >= 0 && A < 100 && B < 32 && solid[B * 100 + A]) n = true; } if (n) a.px[Y * 100 + X] = 0xff1d1d1d; }
+  return a; }
+}  // namespace blocki
+#include <stb_image.h>
+namespace blocki {
+PixArt pixIconDefault(const std::string& dataDir) {
+  PixArt a; a.w = a.h = 64; a.px.assign(4096, 0); int w, h, n; unsigned char* p = stbi_load((dataDir + "/icon.png").c_str(), &w, &h, &n, 4); if (!p) return a;
+  for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { const unsigned char* q = p + ((size_t)(y * h / 64) * w + (x * w / 64)) * 4; if (q[3] > 127) a.px[y * 64 + x] = 0xff000000u | (q[0] << 16) | (q[1] << 8) | q[2]; }
+  stbi_image_free(p); return a; }
+}  // namespace blocki

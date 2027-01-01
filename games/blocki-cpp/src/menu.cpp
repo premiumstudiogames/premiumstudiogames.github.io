@@ -20,6 +20,8 @@
 #include "arabic.h"
 #include "ui_style.h"
 #include "story_data.h"
+#include <nlohmann/json.hpp>
+#include <map>
 #include "mat_names.h"
 
 namespace blocki {
@@ -148,6 +150,11 @@ void Menu::dirt(ImDrawList* dl, ImVec2 disp) const {
   dl->AddRectFilled({0, 0}, disp, rgb(0, 0, 0, 70));
 }
 void Menu::logo(ImDrawList* dl, ImVec2 disp) {
+  if (logoArt.w > 0) {   // the developer's drawn logo in place of the written one
+    const float ps = std::floor(std::min(disp.x * .5f / logoArt.w, 110 * u_ / logoArt.h)), w = ps * logoArt.w, x0 = std::floor(disp.x / 2 - w / 2), y0 = 14 * u_;
+    for (int yy = 0; yy < logoArt.h; yy++) for (int xx = 0; xx < logoArt.w; xx++) { const uint32_t v = logoArt.px[yy * logoArt.w + xx]; if ((v >> 24) < 128) continue; dl->AddRectFilled({x0 + xx * ps, y0 + yy * ps}, {x0 + (xx + 1) * ps, y0 + (yy + 1) * ps}, rgb((v >> 16) & 255, (v >> 8) & 255, v & 255)); }
+    const std::string tg = pge::visualText("ابنِ · ركّب · انطلق"); const float gfs = 20 * u_; const ImVec2 gs = tsz(displayFont(), gfs, tg); const float bob = std::sin(t_ * 2.2f) * 0.04f + 1.f;
+    outlined(dl, displayFont(), gfs * bob, {x0 + w - gs.x * bob * .9f, y0 + ps * logoArt.h - gs.y * .4f}, rgb(255, 222, 40), tg, 2 * u_); return; }
   const float cx = disp.x / 2, y = 26 * u_, fs = 58 * u_; const std::string t = "BLOCK I"; const ImVec2 s = tsz(displayFont(), fs, t);
   const std::string tag = "C++"; const float tfs = 22 * u_; const ImVec2 ts = tsz(displayFont(), tfs, tag); const float bw = ts.x + 20 * u_, bh = 36 * u_;
   const float total = bw + 14 * u_ + s.x, x0 = cx - total / 2;
@@ -385,26 +392,28 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
 // ---------------------------------------------------------------- وضع المطور (the original's «المطور» board)
 void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (invView_ >= 0) { invScr(dl, disp, h); return; }
-  const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w, bh = 50 * u, g = 10 * u; float y = 130 * u;
+  const float u = u_, w = std::min(disp.x - 60 * u, 940 * u), x0 = disp.x / 2 - w / 2, x1 = x0 + w, g = 10 * u, cw = (w - g) / 2; float y = 120 * u;
+  const float bh = std::clamp((disp.y - 120 * u - 150 * u) / 8 - g, 36 * u, 50 * u);
   title(dl, disp, 40, "المطور");
-  label(dl, {disp.x / 2, 92 * u}, "أدوات تصميم اللعبة: اللي تحفظه هنا يطلع للاعب", 14, .5f, rgb(220, 220, 220));
-  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 11 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
-  if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خلفية القائمة", YELLOW, true, 3) && h.dev) h.dev("menu"); y += bh + 4 * u;
-  label(dl, {x1, y}, devHasLayout ? "فيه خلفية محفوظة: القائمة تطلع منها ومن كاميرتها" : "ابنِ حول نقطة البداية، ثبّت الكاميرا، واحفظ: تصير خلفية القائمة الرئيسية", 13, 1, rgb(200, 200, 200)); y += 30 * u;
-  if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خريطة ZOMBIE ROUND", GREY, true, 2) && h.dev) h.dev("zr"); y += bh + 4 * u;
-  label(dl, {x1, y}, "حط الثلاجات والصندوق وأسلحة الجدار والسبونات (فئة ZOMBIE ROUND بالإبداع)", 13, 1, rgb(200, 200, 200)); y += 30 * u;
-  if (button(dl, {x0, y}, {x1, y + bh}, "اختراعاتي: بلوكات ووحوش جديدة", YELLOW, true, 3)) { invView_ = 0; invStatus_.clear(); } y += bh + g;
-  if (button(dl, {x0, y}, {x1, y + bh}, "الاستوديو: المركبات والدنجن والبوابة", GREY, true, 2)) { invView_ = 3; devStatus.clear(); } y += bh + g;
-  if (button(dl, {x0, y}, {x1, y + bh}, "ارسم صور البلوكات", GREY, true, 2)) { invView_ = 4; devStatus.clear(); } y += bh + g;
-  if (button(dl, {x0, y}, {x1, y + bh}, "أشكال الكائنات: ابنِ شكل كل وحش", GREY, true, 2)) { invView_ = 5; devStatus.clear(); } y += bh + g;
-  if (button(dl, {x0, y}, {x1, y + bh}, "محرر السلاح: غيّر شكل أي سلاح", GREY, true, 2)) { invView_ = 6; devStatus.clear(); } y += bh + g;
-  { const float hw = (w - g) / 2; if (button(dl, {x1 - hw, y}, {x1, y + bh}, "تصدير التعديلات", GREY) && h.dev) h.dev("export"); if (button(dl, {x0, y}, {x0 + hw, y + bh}, "استيراد التعديلات", GREY) && h.dev) h.dev("import"); } y += bh + g;
-  if (button(dl, {x0, y}, {x1, y + bh}, "ابنِ شخصيتك", GREY, true, 2) && h.dev) h.dev("char"); y += bh + 4 * u;
-  label(dl, {x1, y}, "تبني شخصيتك بأدوات اللعبة: كل قطعة تصير ربع حجمها (أصغر قطعة 5 سم). الرأس أصفر، الجسم أزرق، الأيدي خضر، الأرجل حمر", 13, 1, rgb(200, 200, 200)); y += 30 * u;
+  label(dl, {disp.x / 2, 86 * u}, "أدوات تصميم اللعبة: اللي تحفظه هنا يطلع للاعب", 14, .5f, rgb(220, 220, 220));
+  const ImVec2 A(x0 - 16 * u, y - 14 * u), B(x1 + 16 * u, y + 8 * (bh + g) + 34 * u); dl->AddRectFilled(A, B, rgb(0, 0, 0, 140)); dl->AddRect(A, B, rgb(232, 182, 40, 150), 0, 0, 2 * u);
+  struct It { const char* t; BtnStyle st; int icon; std::function<void()> go; };
+  const It items[] = {
+    {"عدّل خلفية القائمة", YELLOW, 3, [&] { if (h.dev) h.dev("menu"); }}, {"عدّل خريطة ZOMBIE ROUND", GREY, 2, [&] { if (h.dev) h.dev("zr"); }},
+    {"اختراعاتي: بلوكات ووحوش جديدة", YELLOW, 3, [&] { invView_ = 0; invStatus_.clear(); }}, {"الاستوديو: المركبات والدنجن والبوابة", GREY, 2, [&] { invView_ = 3; devStatus.clear(); }},
+    {"القصة: الفصول وخطواتها ومشاهدها", GREY, 2, [&] { invView_ = 7; storyEdFresh_ = true; devStatus.clear(); }}, {"ارسم صور البلوكات", GREY, 2, [&] { invView_ = 4; devStatus.clear(); }},
+    {"أشكال الكائنات: ابنِ شكل كل وحش", GREY, 2, [&] { invView_ = 5; devStatus.clear(); }}, {"محرر السلاح: غيّر شكل أي سلاح", GREY, 2, [&] { invView_ = 6; devStatus.clear(); }},
+    {"ارسم شعار اللعبة", GREY, 2, [&] { invView_ = 8; devStatus.clear(); }}, {"ارسم أيقونة اللعبة", GREY, 2, [&] { invView_ = 9; devStatus.clear(); }},
+    {"ابنِ شخصيتك", GREY, 2, [&] { if (h.dev) h.dev("char"); }}, {"النسخة الأساسية: انشر لكل اللاعبين", YELLOW, 1, [&] { invView_ = 10; devStatus.clear(); }},
+    {"تصدير التعديلات", GREY, 0, [&] { if (h.dev) h.dev("export"); }}, {"استيراد التعديلات", GREY, 0, [&] { if (h.dev) h.dev("import"); }}};
+  for (int i = 0; i < (int)(sizeof items / sizeof items[0]); i++) { const float xr = x1 - (i % 2) * (cw + g), yy = y + (i / 2) * (bh + g);
+    if (button(dl, {xr - cw, yy}, {xr, yy + bh}, items[i].t, items[i].st, true, items[i].icon)) { items[i].go(); return; } }
+  y += 7 * (bh + g);
   const bool ask = t_ - devResetT_ < 3;
-  if (button(dl, {x0, y}, {x1, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "رجّع الافتراضي", RED, devHasLayout)) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("reset"); } else devResetT_ = t_; } y += bh + g;
-  if (!devStatus.empty()) label(dl, {disp.x / 2, y}, devStatus, 15, .5f, rgb(255, 207, 74));
-  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 64 * u}, {disp.x / 2 + 150 * u, disp.y - 18 * u}, "رجوع")) go(MAIN);
+  if (button(dl, {x0, y}, {x1, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "رجّع خلفية القائمة الافتراضية", RED, devHasLayout)) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("reset"); } else devResetT_ = t_; } y += bh + 8 * u;
+  label(dl, {disp.x / 2, y}, devHasLayout ? "فيه خلفية محفوظة: القائمة تطلع منها ومن كاميرتها" : "الشخصية: كل قطعة ربع حجمها (أصغر قطعة 5 سم) · الرأس أصفر، الجسم أزرق، الأيدي خضر، الأرجل حمر", 12.5f, .5f, rgb(200, 200, 200));
+  if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 15, .5f, rgb(255, 207, 74));
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
 }
 
 // اختراعاتي (the original's «🧱 بلوكة جديدة» / «👾 وحش جديد»): a block with its own colour, hardness, light, glass, fuel and drop
@@ -420,6 +429,194 @@ void Menu::invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       if (hit(a, b) && click_) col = INV_COLS[i]; } return 2 * s + 5 * u; };
   auto dropIx = [&](int m, const char* const* L, int n) { for (int i = 1; i < n; i++) if (invIdOf(L[i]) == m && m) return i; return 0; };
   auto applyAll = [&](const std::string& msg) { if (!invSave()) { invStatus_ = "ما قدرت أحفظ، المساحة ممتلئة"; return; } if (h.dev) h.dev("inv"); invStatus_ = msg; invView_ = 0; };
+  if (invView_ == 10) {   // «النسخة الأساسية»: what every copy of the game gets from the developers; publish yours, fetch the newest, bring an older one back
+    static std::string note; static int askRev = -1; static float askT = -9; static bool asked = false;
+    if (!asked) { asked = true; if (h.dev) h.dev("offget"); }
+    title(dl, disp, 26, "النسخة الأساسية"); label(dl, {disp.x / 2, y - 4 * u}, "اللي تنشره هنا ينزل لكل اللاعبين لما يفتحون اللعبة: الاختراعات، صور البلوكات، الاستوديو، القصة، الشعار، خلفية القائمة…", 13.5f, .5f, rgb(210, 210, 210)); y += 30 * u;
+    auto box = [&](float hgt, const char* head) { dl->AddRectFilled({x0, y}, {x1, y + hgt}, rgb(0, 0, 0, 150), 6 * u); label(dl, {x1 - 16 * u, y + 10 * u}, head, 16, 1, rgb(255, 207, 74)); };
+    box(110 * u, "المنشورة الحين"); label(dl, {x1 - 16 * u, y + 42 * u}, offCur.empty() ? "…" : offCur, 14, 1); if (button(dl, {x0 + 14 * u, y + 56 * u}, {x0 + 200 * u, y + 96 * u}, offBusy ? "…" : "جيب آخر نسخة", GREY, !offBusy) && h.dev) h.dev("offget"); y += 122 * u;
+    box(120 * u, "انشر تعديلاتك"); field(dl, 71, {x0 + 220 * u, y + 44 * u}, {x1 - 16 * u, y + 82 * u}, note, "وش تغيّر؟ (اختياري)", 120);
+    if (button(dl, {x0 + 14 * u, y + 44 * u}, {x0 + 210 * u, y + 82 * u}, "انشر للنسخة الأساسية", YELLOW, !offBusy) && h.dev) { h.dev("offpub:" + note); note.clear(); }
+    label(dl, {x1 - 16 * u, y + 90 * u}, "ينشر كل تعديلات المطور اللي في جهازك (نفس ملف التصدير)", 12, 1, rgb(180, 180, 180)); y += 132 * u;
+    const float hh = std::max(120 * u, disp.y - 110 * u - y); box(hh, "النسخ القديمة (ترجع لأي وحدة)"); float ly = y + 42 * u;
+    for (int i = (int)offHist.size() - 1; i >= 0 && ly < y + hh - 40 * u; i--) { std::vector<std::string> f; { std::string c; for (char ch : offHist[i] + "|") { if (ch == '|') { f.push_back(c); c.clear(); } else c += ch; } } if (f.size() < 6) continue;
+      const int rev = std::atoi(f[0].c_str()); char d[40] = ""; { const time_t t = (time_t)(std::atoll(f[4].c_str()) / 1000); if (const std::tm* tm = std::localtime(&t)) std::strftime(d, sizeof d, "%Y/%m/%d %H:%M", tm); }
+      label(dl, {x1 - 16 * u, ly + 6 * u}, "رقم " + f[0] + (f[3].empty() ? "" : " · " + f[3]) + " · " + d + (f[5].empty() ? "" : " · " + f[5]) + " · للعبة " + f[2], 13.5f, 1);
+      const bool ask = askRev == rev && t_ - askT < 3; if (button(dl, {x0 + 14 * u, ly}, {x0 + 154 * u, ly + 32 * u}, ask ? "متأكد؟" : "رجّعها", GREY, !offBusy, 0, false, 13) && h.dev) { if (ask) { askRev = -1; h.dev("offrestore:" + f[0]); } else { askRev = rev; askT = t_; } }
+      ly += 38 * u; }
+    if (offHist.empty()) label(dl, {x1 - 16 * u, ly + 6 * u}, "ما فيه", 13.5f, 1, rgb(170, 170, 170));
+    if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) { invView_ = -1; asked = false; }
+    return; }
+  if (invView_ == 8 || invView_ == 9) {   // draw the game's logo (100 × 32) or its icon (64 × 64) pixel by pixel: pen, eraser, fill, picker, sizes, mirror, grid, undo
+    const bool isLogo = invView_ == 8; static PixArt art; static int loadedFor = -1; static int tool = 0, size = 1; static bool mirror = false, grid = true; static uint32_t col = 0xffe9e9e9;
+    static std::vector<std::vector<uint32_t>> undo, redo; static int lastX = -1, lastY = -1; static bool drawing = false;
+    const std::string file = devDir + (isLogo ? "logo.txt" : "icon.txt");
+    if (loadedFor != invView_) { loadedFor = invView_; undo.clear(); redo.clear(); if (!pixLoad(file, art) || art.w != (isLogo ? 100 : 64)) art = isLogo ? pixLogoDefault() : pixIconDefault(dataDir); devStatus.clear(); }
+    title(dl, disp, 26, isLogo ? "ارسم شعار اللعبة" : "ارسم أيقونة اللعبة");
+    label(dl, {disp.x / 2, y - 6 * u}, isLogo ? "الشعار يطلع في القائمة الرئيسية بدال الكتابة" : "الأيقونة تطلع على نافذة اللعبة وشريط المهام", 13.5f, .5f, rgb(210, 210, 210));
+    const float side = 230 * u, availW = W - side - 30 * u, availH = disp.y - 200 * u; const float cs = std::floor(std::min(availW / art.w, availH / art.h)); const float gx1 = x1 - side - 30 * u, gx0 = gx1 - cs * art.w, gy0 = y + 30 * u;
+    auto snap = [&] { undo.push_back(art.px); if (undo.size() > 80) undo.erase(undo.begin()); redo.clear(); };
+    auto stamp = [&](int X, int Y, uint32_t v) { const int o = (size - 1) / 2; auto put = [&](int cx) { for (int j = 0; j < size; j++) for (int i = 0; i < size; i++) { const int A = cx - o + i, B = Y - o + j; if (A >= 0 && B >= 0 && A < art.w && B < art.h) art.px[B * art.w + A] = v; } }; put(X); if (mirror) put(art.w - 1 - X); };
+    auto fill = [&](int X, int Y, uint32_t v) { const uint32_t from = art.px[Y * art.w + X]; if (from == v) return; std::vector<std::pair<int, int>> st{{X, Y}};
+      while (!st.empty()) { auto [a, b] = st.back(); st.pop_back(); if (a < 0 || b < 0 || a >= art.w || b >= art.h || art.px[b * art.w + a] != from) continue; art.px[b * art.w + a] = v; st.push_back({a + 1, b}); st.push_back({a - 1, b}); st.push_back({a, b + 1}); st.push_back({a, b - 1}); } };
+    // the canvas
+    for (int yy = 0; yy < art.h; yy++) for (int xx = 0; xx < art.w; xx++) { const uint32_t v = art.px[yy * art.w + xx]; const ImVec2 a(gx0 + xx * cs, gy0 + yy * cs), b(a.x + cs, a.y + cs);
+        dl->AddRectFilled(a, b, (v >> 24) >= 128 ? rgb((v >> 16) & 255, (v >> 8) & 255, v & 255) : (((xx >> 1) + (yy >> 1)) & 1) ? rgb(44, 47, 52) : rgb(36, 39, 43)); }
+    if (grid && cs >= 5) { for (int xx = 1; xx < art.w; xx++) dl->AddLine({gx0 + xx * cs, gy0}, {gx0 + xx * cs, gy0 + art.h * cs}, xx % 10 ? rgb(255, 255, 255, 18) : rgb(255, 255, 255, 45));
+      for (int yy = 1; yy < art.h; yy++) dl->AddLine({gx0, gy0 + yy * cs}, {gx0 + art.w * cs, gy0 + yy * cs}, yy % 8 ? rgb(255, 255, 255, 18) : rgb(255, 255, 255, 45)); }
+    if (mirror) dl->AddLine({gx0 + art.w * cs / 2, gy0}, {gx0 + art.w * cs / 2, gy0 + art.h * cs}, rgb(255, 200, 40, 160), 2 * u);
+    dl->AddRect({gx0, gy0}, {gx0 + art.w * cs, gy0 + art.h * cs}, rgb(0, 0, 0), 0, 0, 2 * u);
+    { const bool inside = hit({gx0, gy0}, {gx0 + art.w * cs, gy0 + art.h * cs}); const int X = (int)std::floor((mouse_.x - gx0) / cs), Y = (int)std::floor((mouse_.y - gy0) / cs);
+      const bool rdown = ImGui::IsMouseDown(1), down = held_ || rdown;
+      if (inside) dl->AddRect({gx0 + X * cs, gy0 + Y * cs}, {gx0 + (X + 1) * cs, gy0 + (Y + 1) * cs}, rgb(255, 255, 255), 0, 0, 1.5f * u);
+      if (inside && (click_ || ImGui::IsMouseClicked(1))) {
+        if (tool == 3) { const uint32_t v = art.px[Y * art.w + X]; if (v >> 24) { col = v; tool = 0; } }
+        else { snap(); if (tool == 2 && !rdown) fill(X, Y, col); else { drawing = true; lastX = X; lastY = Y; stamp(X, Y, tool == 1 || rdown ? 0 : col); } } }
+      else if (drawing && down) { const int cx = std::clamp(X, 0, art.w - 1), cy = std::clamp(Y, 0, art.h - 1); if (cx != lastX || cy != lastY) {   // a line from the last cell (fast strokes stay whole)
+          int x0 = lastX, y0 = lastY; const int dx = std::abs(cx - x0), dy = -std::abs(cy - y0), sx = x0 < cx ? 1 : -1, sy = y0 < cy ? 1 : -1; int er = dx + dy;
+          for (int k = 0; k < 400; k++) { stamp(x0, y0, tool == 1 || rdown ? 0 : col); if (x0 == cx && y0 == cy) break; const int e2 = 2 * er; if (e2 >= dy) { er += dy; x0 += sx; } if (e2 <= dx) { er += dx; y0 += sy; } }
+          lastX = cx; lastY = cy; } }
+      if (!down) drawing = false; }
+    // the tools, the colours, and what to do with it
+    { const float sx1 = x1, sx0 = x1 - side; float sy = gy0; const float bh = 34 * u;
+      const int nt = chips(dl, {sx0, sy}, side, {"قلم", "ممحاة", "تعبئة", "قطارة"}, tool); if (nt != tool) tool = nt; sy += bh + 14 * u;
+      label(dl, {sx1, sy}, "حجم القلم", 13, 1, rgb(200, 200, 200)); sy += 22 * u; { const int z = chips(dl, {sx0, sy}, side, {"1", "2", "3", "5"}, size == 1 ? 0 : size == 2 ? 1 : size == 3 ? 2 : 3); static const int Z[4] = {1, 2, 3, 5}; size = Z[z]; } sy += bh + 12 * u;
+      if (button(dl, {sx1 - side / 2 + 3 * u, sy}, {sx1, sy + bh}, "مرآة", CHIP, true, 0, mirror, 14)) mirror = !mirror; if (button(dl, {sx0, sy}, {sx1 - side / 2 - 3 * u, sy + bh}, "الشبكة", CHIP, true, 0, grid, 14)) grid = !grid; sy += bh + 8 * u;
+      if (button(dl, {sx1 - side / 2 + 3 * u, sy}, {sx1, sy + bh}, "تراجع", GREY, !undo.empty(), 0, false, 14)) { redo.push_back(art.px); art.px = undo.back(); undo.pop_back(); }
+      if (button(dl, {sx0, sy}, {sx1 - side / 2 - 3 * u, sy + bh}, "إعادة", GREY, !redo.empty(), 0, false, 14)) { undo.push_back(art.px); art.px = redo.back(); redo.pop_back(); } sy += bh + 12 * u;
+      static const uint32_t PAL[24] = {0xffffff, 0xe9e9e9, 0xb9b9b9, 0x9a9a9a, 0x7c7c7c, 0x5d5d5d, 0x3e3e3e, 0x1d1d1d, 0x000000, 0xffeb3b, 0xffb020, 0xff6a2a, 0xe02424, 0x9a1010, 0xff6ab0, 0x8a3ad0, 0x2a5ae0, 0x4aa8ff, 0x3ac0a0, 0x3a9a2a, 0x8ad04a, 0x8a5a34, 0xc89a74, 0xf2d2b0};
+      const float pw = (side - 5 * 5 * u) / 6;
+      for (int i = 0; i < 24; i++) { const ImVec2 a(sx1 - (i % 6 + 1) * pw - (i % 6) * 5 * u, sy + (i / 6) * (pw + 5 * u)), b(a.x + pw, a.y + pw); dl->AddRectFilled(a, b, rgb((PAL[i] >> 16) & 255, (PAL[i] >> 8) & 255, PAL[i] & 255), 3 * u);
+        const bool on = (col & 0xffffff) == PAL[i]; dl->AddRect(a, b, on ? rgb(255, 222, 40) : rgb(0, 0, 0), 3 * u, 0, (on ? 3 : 1.5f) * u); if (hit(a, b) && click_) { col = 0xff000000u | PAL[i]; if (tool == 1 || tool == 3) tool = 0; } }
+      sy += 4 * (pw + 5 * u) + 6 * u; dl->AddRectFilled({sx0, sy}, {sx1, sy + 26 * u}, rgb((col >> 16) & 255, (col >> 8) & 255, col & 255), 3 * u); label(dl, {sx1 - 8 * u, sy + 4 * u}, "اللون", 13, 1, (((col >> 16) & 255) + ((col >> 8) & 255) + (col & 255)) > 380 ? rgb(0, 0, 0) : rgb(255, 255, 255)); sy += 36 * u;
+      label(dl, {sx1, sy}, "الزر اليمين يمسح · القطارة تاخذ لون من الرسمة", 11.5f, 1, rgb(180, 180, 180)); sy += 26 * u;
+      if (button(dl, {sx1 - side / 2 + 3 * u, sy}, {sx1, sy + bh}, "الأصلي", GREY, true, 0, false, 14)) { snap(); art = isLogo ? pixLogoDefault() : pixIconDefault(dataDir); }
+      if (button(dl, {sx0, sy}, {sx1 - side / 2 - 3 * u, sy + bh}, "امسح الكل", RED, true, 0, false, 14)) { snap(); std::fill(art.px.begin(), art.px.end(), 0u); } sy += bh + 10 * u;
+      if (button(dl, {sx0, sy}, {sx1, sy + 44 * u}, "احفظ", YELLOW)) { if (pixSave(file, art)) { devStatus = isLogo ? "انحفظ الشعار: يطلع في القائمة الرئيسية" : "انحفظت الأيقونة"; if (h.dev) h.dev("logo"); } else devStatus = "ما قدرت أحفظ"; } sy += 54 * u;
+      { const bool has = std::filesystem::exists(file); static float askT = -9; const bool ask = t_ - askT < 3; if (button(dl, {sx0, sy}, {sx1, sy + bh}, ask ? "متأكد؟" : isLogo ? "رجّع الشعار المكتوب" : "رجّع الأيقونة الأصلية", RED, has || ask, 0, false, 14)) { if (ask) { askT = -9; std::error_code ec; std::filesystem::remove(file, ec); loadedFor = -1; devStatus = "رجع الأصلي"; if (h.dev) h.dev("logo"); } else askT = t_; } } }
+    if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) { invView_ = -1; loadedFor = -1; }
+    return; }
+  if (invView_ == 7) {   // «القصة» (the original's hub story editor): the chapters in order, each its title, part, date, line, weather and places; its steps and their numbers; its scenes' lines
+    using nlohmann::json; static json D; static bool loaded = false; static int sel = 0, newT = 1; static float scr = 0, resetT = -9, delT = -9; static std::string msg; static std::map<int, std::string> buf;
+    if (storyEdFresh_) { storyEdFresh_ = false; loaded = false; }
+    if (!loaded) { try { D = json::parse(storyDevJson()); } catch (...) { D = json::object(); } if (!D.contains("chapters") || !D["chapters"].is_array()) D["chapters"] = json::array(); loaded = true; sel = 0; scr = 0; msg.clear(); buf.clear(); }
+    json& chs = D["chapters"]; sel = std::clamp(sel, 0, std::max(0, (int)chs.size() - 1));
+    static const char* TY[9][2] = {{"cine", "مشهد (كلام)"}, {"have", "اجمع"}, {"kill", "اقتل"}, {"go", "روح لمكان"}, {"survive", "اصمد وقت"}, {"night", "اصمد لين الصبح"}, {"place", "ابنِ بلوكات"}, {"ride", "سوق مركبة"}, {"say", "رسالة"}};
+    static const char* WHO[8] = {"nasser", "layla", "fahd", "reem", "dheeb", "radio", "news", "you"};
+    static const char* FAM[7][2] = {{"log", "جذوع"}, {"plank", "ألواح"}, {"stone", "حجر"}, {"food", "أكل"}, {"cookedMeat", "لحم مطبوخ"}, {"iron", "حديد"}, {"torch", "شعل"}};
+    static const char* SIT[14][2] = {{"town", "بلدة"}, {"camp", "مخيم"}, {"bunker", "ملجأ"}, {"ruins", "أنقاض"}, {"radio", "برج راديو"}, {"village", "قرية"}, {"lab", "مختبر"}, {"fort", "حصن"}, {"pad", "مهبط"}, {"house", "بيت"}, {"tent", "خيمة"}, {"tower", "برج"}, {"flag", "علم"}, {"wall", "سور"}};
+    static const char* WX[7][2] = {{"", "عادي"}, {"fog", "ضباب"}, {"ash", "رماد"}, {"rain", "مطر"}, {"snow", "ثلج"}, {"storm", "عاصفة"}, {"cloudy", "غيوم"}};
+    static const char* ZT[10][2] = {{"walker", "زومبي"}, {"runner", "راكض"}, {"crawler", "زاحف"}, {"brute", "ضخم"}, {"boomer", "متفجر"}, {"archer", "الأسهم"}, {"jinn", "جني"}, {"raider", "مرتزق"}, {"heavy", "مرتزق ثقيل"}, {"warlord", "الذيب"}};
+    auto S = [](const json& j, const char* k) { auto it = j.find(k); return it != j.end() && it->is_string() ? it->get<std::string>() : std::string(); };
+    auto N = [](const json& j, const char* k) { auto it = j.find(k); return it != j.end() && it->is_number() ? it->get<double>() : 0.0; };
+    title(dl, disp, 26, "القصة");
+    const float top = 118 * u, bot = disp.y - 76 * u, lw = 270 * u, mx1 = x1 - lw - 16 * u, mw = mx1 - x0;
+    // the bar: save, the original back, back
+    { const float by = 66 * u, bh = 40 * u;
+      if (button(dl, {x1 - 200 * u, by}, {x1, by + bh}, "احفظ القصة", YELLOW, !chs.empty())) { for (auto& c : chs) if (!c.contains("steps") || c["steps"].empty()) c["steps"] = json::array({{{"t", "say"}, {"who", "radio"}, {"text", "…"}}});
+        msg = storyDevSave(D.dump()) ? "انحفظت القصة · " + std::to_string(chs.size()) + " فصول (تطلع في BLOCK STORY MODE)" : "ما قدرت أحفظ القصة"; }
+      const bool ask = t_ - resetT < 3; if (button(dl, {x1 - 470 * u, by}, {x1 - 210 * u, by + bh}, ask ? "متأكد؟ تنمسح تعديلاتك" : "رجّع القصة الأصلية", RED, storyDevActive() || ask)) { if (ask) { resetT = -9; storyDevReset(); loaded = false; msg = "رجعت القصة الأصلية"; return; } resetT = t_; }
+      if (!msg.empty()) label(dl, {x1 - 490 * u, by + 10 * u}, msg, 14, 1, rgb(255, 207, 74)); }
+    // the chapters
+    { float y = top; const float rh = 40 * u;
+      for (int i = 0; i < (int)chs.size() && y < bot - 100 * u; i++) { const json& c = chs[i]; const ImVec2 a(x1 - lw, y), b(x1, y + rh); const bool hv = hit(a, b); dl->AddRectFilled(a, b, i == sel ? rgb(10, 80, 160, 200) : hv ? rgb(255, 255, 255, 30) : rgb(0, 0, 0, 150), 4 * u);
+        label(dl, {b.x - 10 * u, y + 10 * u}, std::to_string((int)N(c, "part")) + "·" + std::to_string(i + 1) + "  " + S(c, "title"), 14, 1, i == sel ? rgb(255, 255, 255) : rgb(220, 220, 220)); if (hv && click_) { sel = i; scr = 0; buf.clear(); focus_ = 0; } y += rh + 4 * u; }
+      if (button(dl, {x1 - lw, y + 4 * u}, {x1, y + 44 * u}, "+ فصل جديد", GREEN)) { const int part = chs.empty() ? 1 : (int)N(chs[sel], "part");
+        json nc = {{"part", part}, {"title", "فصل جديد"}, {"y", 3001}, {"mo", 1}, {"d", 1}, {"blurb", ""}, {"weather", ""}, {"sites", json::array({json::array({"goal", "camp", 0, -300})})},
+                   {"steps", json::array({{{"t", "cine"}, {"shots", json::array({{{"d", 6}, {"t0", "فصل جديد"}, {"t1", ""}, {"lines", json::array({json::array({"you", "…"})})}}})}}, {{"t", "go"}, {"site", "goal"}, {"text", "روح للمخيم"}}})}};
+        int at = (int)chs.size(); for (int i = 0; i < (int)chs.size(); i++) if ((int)N(chs[i], "part") == part) at = i + 1; chs.insert(chs.begin() + at, nc); sel = at; scr = 0; buf.clear(); } }
+    if (chs.empty()) { if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) invView_ = -1; return; }
+    // the chapter (scrolls)
+    json& c = chs[sel]; if (hit({x0, top}, {mx1, bot})) scr = std::max(0.f, scr - wheel_ * 60 * u); float y = top - scr; int fid = 30000; bool changedList = false;
+    dl->PushClipRect({x0, top}, {mx1, bot}, true);
+    auto vis = [&](float h) { return y + h > top && y < bot; };
+    auto lab = [&](float xr, const std::string& t, float fs = 14, ImU32 col = IM_COL32(220, 220, 220, 255)) { if (vis(30 * u)) label(dl, {xr, y + 8 * u}, t, fs, 1, col); };
+    auto txt = [&](float xa, float xb, json& j, const char* k, const char* ph, size_t mx) { const int id = ++fid; if (!vis(34 * u)) return; std::string s = S(j, k); field(dl, id, {xa, y}, {xb, y + 34 * u}, s, ph, mx); if (s != S(j, k)) j[k] = s; };
+    auto num = [&](float xa, float xb, json& j, const char* k, bool isInt) { const int id = ++fid; if (!vis(34 * u)) return; char t[32]; const double v = N(j, k); if (isInt) std::snprintf(t, sizeof t, "%d", (int)v); else std::snprintf(t, sizeof t, "%g", v);
+      std::string s = focus_ == id && buf.count(id) ? buf[id] : std::string(t); field(dl, id, {xa, y}, {xb, y + 34 * u}, s, "0", 8); if (focus_ == id) { buf[id] = s; char* e = nullptr; const double nv = std::strtod(s.c_str(), &e); if (e && e != s.c_str() && !*e) j[k] = isInt ? json((int)nv) : json(nv); } else buf.erase(id); };
+    auto cyc = [&](float xa, float xb, const std::string& shown, int& ix, int n) { if (!vis(34 * u)) return false; const float bw = 30 * u; bool ch = false; if (button(dl, {xb - bw, y}, {xb, y + 34 * u}, ">", GREY, true, 0, false, 14)) { ix = (ix + n - 1) % n; ch = true; }
+      if (button(dl, {xa, y}, {xa + bw, y + 34 * u}, "<", GREY, true, 0, false, 14)) { ix = (ix + 1) % n; ch = true; } dl->AddRectFilled({xa + bw + 2 * u, y}, {xb - bw - 2 * u, y + 34 * u}, rgb(0, 0, 0, 170)); label(dl, {(xa + xb) / 2, y + 8 * u}, shown, 14, .5f); return ch; };
+    auto pick = [&](float xa, float xb, json& j, const char* k, const char* const (*L)[2], int n) { int ix = 0; const std::string cur = S(j, k); for (int i = 0; i < n; i++) if (cur == L[i][0]) ix = i; if (cyc(xa, xb, L[ix][1], ix, n)) j[k] = L[ix][0]; };
+    auto who = [&](float xa, float xb, json& v) { int ix = 7; const std::string cur = v.is_string() ? v.get<std::string>() : ""; for (int i = 0; i < 8; i++) if (cur == WHO[i]) ix = i; if (cyc(xa, xb, storyCastName(WHO[ix]), ix, 8)) v = WHO[ix]; };
+    auto toks = [&](float xa, float xb, json& j, const char* k) {   // a set of the creatures: each a toggle
+      std::string cur = S(j, k); auto has = [&](const std::string& t) { return ("," + cur + ",").find("," + t + ",") != std::string::npos; }; const float bw = (xb - xa - 4 * 4 * u) / 5;
+      for (int i = 0; i < 10; i++) { const float xr = xb - (i % 5) * (bw + 4 * u), yy = y + (i / 5) * 38 * u; if (yy + 34 * u < top || yy > bot) continue;
+        if (button(dl, {xr - bw, yy}, {xr, yy + 34 * u}, ZT[i][1], CHIP, true, 0, has(ZT[i][0]), 13)) { std::string o; for (int q = 0; q < 10; q++) { const bool on = q == i ? !has(ZT[q][0]) : has(ZT[q][0]); if (on) o += (o.empty() ? "" : ",") + std::string(ZT[q][0]); } j[k] = o; cur = o; } }
+      y += 76 * u; };
+    auto box = [&](float h, ImU32 col) { if (vis(h)) dl->AddRectFilled({x0, y}, {mx1, y + h}, col, 4 * u); };
+    const float L = 150 * u;   // the labels' column
+    // its head: move it, delete it
+    if (vis(40 * u)) { label(dl, {mx1, y + 8 * u}, "الفصل " + std::to_string(sel + 1), 18, 1, rgb(255, 207, 74));
+      if (button(dl, {x0, y}, {x0 + 60 * u, y + 36 * u}, "فوق", GREY, sel > 0) && (int)N(chs[sel - 1], "part") == (int)N(c, "part")) { std::swap(chs[sel - 1], chs[sel]); sel--; changedList = true; }
+      if (!changedList && button(dl, {x0 + 66 * u, y}, {x0 + 126 * u, y + 36 * u}, "تحت", GREY, sel + 1 < (int)chs.size()) && (int)N(chs[sel + 1], "part") == (int)N(c, "part")) { std::swap(chs[sel + 1], chs[sel]); sel++; changedList = true; }
+      const bool ask = t_ - delT < 3; if (!changedList && button(dl, {x0 + 132 * u, y}, {x0 + 282 * u, y + 36 * u}, ask ? "متأكد؟" : "احذف الفصل", RED, chs.size() > 1)) { if (ask) { delT = -9; chs.erase(chs.begin() + sel); sel = std::max(0, sel - 1); changedList = true; } else delT = t_; } }
+    if (changedList) { dl->PopClipRect(); buf.clear(); focus_ = 0; return; }
+    y += 46 * u;
+    lab(mx1, "العنوان"); txt(x0, mx1 - L, c, "title", "اسم الفصل", 40); y += 40 * u;
+    lab(mx1, "الجزء"); { int p = std::clamp((int)N(c, "part"), 1, 2) - 1; if (cyc(mx1 - L - 260 * u, mx1 - L, p == 0 ? "BLOCK STORY MODE 1" : "BLOCK STORY MODE 2", p, 2)) { c["part"] = p + 1; json mv = c; chs.erase(chs.begin() + sel); int at = (int)chs.size(); for (int i = 0; i < (int)chs.size(); i++) if ((int)N(chs[i], "part") == p + 1) at = i + 1; else if ((int)N(chs[i], "part") > p + 1 && at == (int)chs.size()) at = i; chs.insert(chs.begin() + at, mv); sel = at; dl->PopClipRect(); buf.clear(); return; } } y += 40 * u;
+    lab(mx1, "التاريخ (سنة / شهر / يوم)"); num(mx1 - L - 110 * u, mx1 - L, c, "y", true); num(mx1 - L - 180 * u, mx1 - L - 120 * u, c, "mo", true); num(mx1 - L - 250 * u, mx1 - L - 190 * u, c, "d", true); y += 40 * u;
+    lab(mx1, "سطر التعريف"); txt(x0, mx1 - L, c, "blurb", "جملة تحت اسم الفصل", 160); y += 40 * u;
+    lab(mx1, "الجو"); pick(mx1 - L - 220 * u, mx1 - L, c, "weather", WX, 7); y += 48 * u;
+    // the places: where a «روح» step goes (metres from where the chapter starts; north is minus)
+    if (!c.contains("sites") || !c["sites"].is_array()) c["sites"] = json::array(); json& sites = c["sites"];
+    lab(mx1, "الأماكن (بالمتر من نقطة البداية · الشمال بالسالب)", 15, rgb(255, 207, 74)); y += 36 * u;
+    for (int i = 0; i < (int)sites.size(); i++) { json& s = sites[i]; if (!s.is_array() || s.size() < 4) { s = json::array({"مكان", "camp", 0, 0}); }
+      json o = {{"k", s[0]}, {"t", s[1]}, {"x", s[2]}, {"z", s[3]}}; const float w4 = (mw - 60 * u) / 4;
+      txt(mx1 - w4, mx1, o, "k", "اسمه", 20); pick(mx1 - 2 * w4 - 6 * u, mx1 - w4 - 6 * u, o, "t", SIT, 14); lab(mx1 - 2 * w4 - 12 * u, "x"); num(mx1 - 3 * w4 + 20 * u, mx1 - 2 * w4 - 30 * u, o, "x", false); lab(mx1 - 3 * w4 + 10 * u, "z"); num(x0 + 50 * u, mx1 - 3 * w4 - 10 * u, o, "z", false);
+      s = json::array({o["k"], o["t"], o["x"], o["z"]}); if (vis(34 * u) && button(dl, {x0, y}, {x0 + 40 * u, y + 34 * u}, "X", RED)) { sites.erase(sites.begin() + i); break; } y += 40 * u; }
+    if (vis(36 * u) && button(dl, {mx1 - 160 * u, y}, {mx1, y + 34 * u}, "+ مكان", GREY)) { int n = (int)sites.size() + 1; sites.push_back(json::array({"مكان" + std::to_string(n), "camp", 0, -200})); } y += 50 * u;
+    // the steps, in order
+    if (!c.contains("steps") || !c["steps"].is_array()) c["steps"] = json::array(); json& steps = c["steps"];
+    lab(mx1, "الخطوات (اللاعب يمشي عليها بالترتيب)", 15, rgb(255, 207, 74)); y += 36 * u;
+    std::vector<std::pair<std::string, std::string>> siteL; for (auto& s : sites) if (s.is_array() && s.size() >= 4 && s[0].is_string()) siteL.push_back({s[0].get<std::string>(), s[0].get<std::string>()});
+    for (int i = 0; i < (int)steps.size(); i++) { json& st = steps[i]; const std::string t = S(st, "t"); const float y0 = y; dl->AddRectFilled({x0, y0}, {mx1, y0 + 4 * u}, rgb(120, 92, 214, 200)); y += 10 * u;
+      bool gone = false;
+      if (vis(36 * u)) { label(dl, {mx1, y + 8 * u}, std::to_string(i + 1) + ".", 16, 1, rgb(255, 207, 74));
+        if (button(dl, {x0, y}, {x0 + 40 * u, y + 34 * u}, "X", RED)) { steps.erase(steps.begin() + i); gone = true; }
+        else if (button(dl, {x0 + 46 * u, y}, {x0 + 100 * u, y + 34 * u}, "فوق", GREY, i > 0)) { std::swap(steps[i - 1], steps[i]); gone = true; }
+        else if (button(dl, {x0 + 106 * u, y}, {x0 + 160 * u, y + 34 * u}, "تحت", GREY, i + 1 < (int)steps.size())) { std::swap(steps[i + 1], steps[i]); gone = true; } }
+      if (gone) break;
+      pick(mx1 - 40 * u - 260 * u, mx1 - 40 * u, st, "t", TY, 9); if (S(st, "t") == "cine" && (!st.contains("shots") || !st["shots"].is_array() || st["shots"].empty())) st["shots"] = json::array({{{"d", 6}, {"lines", json::array({json::array({"you", "…"})})}}}); y += 42 * u;
+      if (t == "cine") { json& shots = st["shots"];
+        for (int h = 0; h < (int)shots.size(); h++) { json& sh = shots[h]; if (!sh.contains("lines") || !sh["lines"].is_array()) sh["lines"] = json::array();
+          lab(mx1, "لقطة " + std::to_string(h + 1) + " · المدة (ث)", 14, rgb(190, 170, 255)); num(mx1 - L - 80 * u, mx1 - L, sh, "d", false); if (vis(34 * u) && button(dl, {x0, y}, {x0 + 110 * u, y + 34 * u}, "احذف اللقطة", RED, shots.size() > 1)) { shots.erase(shots.begin() + h); break; } y += 40 * u;
+          lab(mx1, "عنوان كبير (اختياري)"); txt(mx1 - L - (mw - L) / 2 + 3 * u, mx1 - L, sh, "t0", "السطر الأول", 40); txt(x0, mx1 - L - (mw - L) / 2 - 3 * u, sh, "t1", "السطر الثاني", 60); y += 40 * u;
+          json& lines = sh["lines"];
+          for (int l = 0; l < (int)lines.size(); l++) { json& ln = lines[l]; if (!ln.is_array() || ln.size() < 2) ln = json::array({"you", ""}); who(mx1 - 200 * u, mx1, ln[0]); json o = {{"x", ln[1]}}; txt(x0 + 46 * u, mx1 - 206 * u, o, "x", "الكلام", 200); ln[1] = o["x"];
+            if (vis(34 * u) && button(dl, {x0, y}, {x0 + 40 * u, y + 34 * u}, "X", RED)) { lines.erase(lines.begin() + l); break; } y += 40 * u; }
+          if (vis(34 * u) && button(dl, {mx1 - 140 * u, y}, {mx1, y + 34 * u}, "+ سطر", GREY)) lines.push_back(json::array({"you", ""})); y += 42 * u; }
+        if (vis(34 * u) && button(dl, {mx1 - 140 * u, y}, {mx1, y + 34 * u}, "+ لقطة", GREY)) shots.push_back({{"d", 6}, {"lines", json::array({json::array({"you", ""})})}}); y += 44 * u; }
+      else {
+        if (t == "say") { lab(mx1, "مين يتكلم"); if (!st.contains("who") || !st["who"].is_string() || S(st, "who").empty()) st["who"] = "radio"; who(mx1 - L - 220 * u, mx1 - L, st["who"]); y += 40 * u; }
+        lab(mx1, t == "say" ? "الكلام" : "النص اللي يشوفه اللاعب"); txt(x0, mx1 - L, st, "text", "…", 160); y += 40 * u;
+        if (t == "have" || t == "kill" || t == "place") { lab(mx1, "العدد"); num(mx1 - L - 100 * u, mx1 - L, st, "n", true); y += 40 * u; }
+        if (t == "have") { lab(mx1, "وش يجمع"); if (S(st, "fam").empty() && !S(st, "ids").empty()) { lab(mx1 - L, "قطع محددة من القصة الأصلية"); if (vis(34 * u) && button(dl, {x0, y}, {x0 + 140 * u, y + 34 * u}, "غيّرها لعائلة", GREY)) { st["fam"] = "log"; st["ids"] = ""; } }
+          else pick(mx1 - L - 220 * u, mx1 - L, st, "fam", FAM, 7); y += 40 * u; }
+        if (t == "kill") { lab(mx1, "مين (ولا شي = أي أحد)"); y += 34 * u; toks(x0, mx1 - 10 * u, st, "types"); }
+        if (t == "survive") { lab(mx1, "كم ثانية"); num(mx1 - L - 100 * u, mx1 - L, st, "sec", false); y += 40 * u; }
+        if (t == "ride") { lab(mx1, "كم متر"); num(mx1 - L - 100 * u, mx1 - L, st, "m", false); y += 40 * u; }
+        if (t == "go") { lab(mx1, "المكان"); int ix = 0; const std::string cur = S(st, "site"); for (int q = 0; q < (int)siteL.size(); q++) if (siteL[q].first == cur) ix = q;
+          if (siteL.empty()) lab(mx1 - L, "أضف مكان فوق أول"); else { if (cur != siteL[ix].first) st["site"] = siteL[ix].first; if (cyc(mx1 - L - 220 * u, mx1 - L, siteL[ix].second, ix, (int)siteL.size())) st["site"] = siteL[ix].first; } y += 40 * u; }
+        if (t == "have" || t == "ride" || !S(st, "hint").empty()) { lab(mx1, "تلميح"); txt(x0, mx1 - L, st, "hint", "اختياري", 120); y += 40 * u; }
+        if (t != "say") {
+          lab(mx1, "هجمات: كل كم ثانية / كم واحد"); num(mx1 - L - 80 * u, mx1 - L, st, "wvEvery", false); num(mx1 - L - 170 * u, mx1 - L - 90 * u, st, "wvN", true); y += 40 * u;
+          if (N(st, "wvN") > 0 && N(st, "wvEvery") > 0) { lab(mx1, "مين يهجم"); y += 34 * u; if (S(st, "wvTypes").empty()) st["wvTypes"] = "walker"; toks(x0, mx1 - 10 * u, st, "wvTypes"); }
+          lab(mx1, "صواريخ بعيدة (كل كم ثانية تقريبًا · 0 ما فيه)"); num(mx1 - L - 80 * u, mx1 - L, st, "strikes", true); y += 40 * u;
+          lab(mx1, "صفارة إنذار"); if (vis(34 * u)) { const bool on = st.value("siren", false); if (button(dl, {mx1 - L - 120 * u, y}, {mx1 - L, y + 34 * u}, on ? "تشتغل" : "طافية", CHIP, true, 0, on, 14)) st["siren"] = !on; } y += 42 * u; } }
+      if (vis(1)) dl->AddRect({x0, y0}, {mx1, y}, rgb(255, 255, 255, 30), 4 * u); y += 10 * u; }
+    if (vis(36 * u)) { int ix = newT; if (cyc(mx1 - 260 * u, mx1, TY[ix][1], ix, 9)) newT = ix;
+      if (button(dl, {mx1 - 420 * u, y}, {mx1 - 270 * u, y + 34 * u}, "+ أضف خطوة", GREEN)) { const std::string t = TY[newT][0]; json s = {{"t", t}, {"text", ""}};
+        if (t == "kill") s.update({{"n", 5}, {"text", "اقتل 5"}}); if (t == "have") s.update({{"fam", "log"}, {"n", 10}, {"text", "اجمع 10 جذوع"}}); if (t == "survive") s.update({{"sec", 60}, {"text", "اصمد دقيقة"}});
+        if (t == "place") s.update({{"n", 30}, {"text", "ابنِ 30 بلوكة"}}); if (t == "ride") s.update({{"m", 300}, {"text", "سوق 300 متر"}}); if (t == "night") s["text"] = "اصمد لين الصبح";
+        if (t == "go") { s["site"] = siteL.empty() ? "" : siteL[0].first; s["text"] = "روح للمكان"; } if (t == "say") s.update({{"who", "radio"}, {"text", "…"}});
+        if (t == "cine") s["shots"] = json::array({{{"d", 6}, {"lines", json::array({json::array({"you", ""})})}}}); steps.push_back(s); } }
+    y += 60 * u; dl->PopClipRect();
+    const float total = y + scr - top; scr = std::clamp(scr, 0.f, std::max(0.f, total - (bot - top)));
+    if (total > bot - top) { const float th = (bot - top) * (bot - top) / total, ty = top + (bot - top - th) * (scr / std::max(1.f, total - (bot - top))); dl->AddRectFilled({x0 - 8 * u, ty}, {x0 - 3 * u, ty + th}, rgb(255, 255, 255, 90), 2 * u); }
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) { invView_ = -1; loaded = false; }
+    return; }
   if (invView_ == 6) {   // the weapon studio: each model stands a block a centimetre; build it again and save
     static int page = 0; title(dl, disp, 26, "محرر السلاح"); label(dl, {disp.x / 2, y}, "السلاح يطلع في الاستوديو: كل بلوكة 20 سم = سنتي واحد في السلاح، ولونه من لون البلوكة. القبضة والفوهة تبقى في مكانها", 13.5f, .5f, rgb(210, 210, 210)); y += 34 * u;
     const std::vector<std::string> names = rvmNames ? rvmNames() : std::vector<std::string>(); const int per = 14, pages = std::max(1, ((int)names.size() + per - 1) / per); page = std::clamp(page, 0, pages - 1);
@@ -683,8 +880,8 @@ void Menu::storyScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   for (int p = 0; p < ST_NPARTS && p < 2; p++) { const float bx1 = x0 + W - p * (cw + gap), bx0 = bx1 - cw, by1 = disp.y - 84 * u; const ImVec2 a(bx0, top), b(bx1, by1); const bool hv = hit(a, b);
     const float ah = (by1 - top) * .55f; partArt(dl, a, {bx1, top + ah}, p, t_); dl->AddRectFilled({bx0, top + ah}, b, rgb(10, 8, 6, 235)); dl->AddRect(a, b, hv ? rgb(255, 207, 74) : rgb(255, 255, 255, 40), 0, 0, (hv ? 3 : 2) * u);
     const StPart& P = ST_PARTS[p]; label(dl, {bx1 - 18 * u, top + ah + 14 * u}, P.title, 22, 1, rgb(255, 207, 74)); label(dl, {bx0 + 18 * u, top + ah + 20 * u}, P.years, 13, 0, rgb(200, 200, 200));
-    label(dl, {bx1 - 18 * u, top + ah + 50 * u}, P.blurb, 13, 1, rgb(225, 225, 225)); int done = 0; for (int i = 0; i < 5; i++) if (storyFinished(p * 5 + i)) done++;
-    label(dl, {bx1 - 18 * u, top + ah + 78 * u}, std::to_string(done) + " من 5 فصول", 13, 1, rgb(170, 210, 140));
+    label(dl, {bx1 - 18 * u, top + ah + 50 * u}, P.blurb, 13, 1, rgb(225, 225, 225)); const auto PC = storyPartChapters(p + 1); int done = 0; for (int ch : PC) if (storyFinished(ch)) done++;
+    label(dl, {bx1 - 18 * u, top + ah + 78 * u}, std::to_string(done) + " من " + std::to_string(PC.size()) + " فصول", 13, 1, rgb(170, 210, 140));
     const std::string pid = p == 0 ? "story-01" : "story-02"; const PartRow* pr = part(pid);
     if (pr && pr->has) { if (button(dl, {bx0 + 18 * u, by1 - 58 * u}, {bx1 - 18 * u, by1 - 14 * u}, "العب", YELLOW, true, 1) || (hv && click_ && mouse_.y < by1 - 62 * u)) { stPart = p; go(STP); return; } }
     else partGate(dl, {bx0 + 18 * u, by1 - 58 * u}, {bx1 - 18 * u, by1 - 14 * u}, pid, h); }
@@ -699,18 +896,19 @@ void Menu::storyPartScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const StPart& P = ST_PARTS[p]; const float x1 = disp.x - 50 * u, w = std::min(560 * u, disp.x * .5f), x0 = x1 - w; float y = 70 * u;
   { const std::string v = pge::visualText(P.title); const float fs = 46 * u; const ImVec2 sz = tsz(displayFont(), fs, v); outlined(dl, displayFont(), fs, {x1 - sz.x, y}, rgb(255, 207, 74), v, 2.5f * u); y += sz.y + 8 * u; }
   label(dl, {x1, y}, P.years, 16, 1, rgb(230, 230, 230)); y += 30 * u; label(dl, {x1, y}, P.blurb, 15, 1, rgb(225, 225, 225)); y += 44 * u;
-  static const char* ORD[5] = {"الأول", "الثاني", "الثالث", "الرابع", "الخامس"}; int next = -1;
-  for (int i = 0; i < 5; i++) { const int ch = p * 5 + i; if (next < 0 && storyOpen(ch) && !storyFinished(ch)) next = ch; }
-  int last = -1; int64_t lastT = -1; for (auto& sv : storySaves) if (sv.ch / 5 == p && sv.played > lastT) { lastT = sv.played; last = sv.ch; }   // the part's own save: where you were
+  static const char* ORD[10] = {"الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر"}; int next = -1; const auto PC = storyPartChapters(p + 1);
+  for (int ch : PC) if (next < 0 && storyOpen(ch) && !storyFinished(ch)) next = ch;
+  int last = -1; int64_t lastT = -1; for (auto& sv : storySaves) if (stC(sv.ch).part == p + 1 && sv.played > lastT) { lastT = sv.played; last = sv.ch; }   // the part's own save: where you were
   auto saved = [&](int ch) { for (auto& sv : storySaves) if (sv.ch == ch) return true; return false; };
-  for (int i = 0; i < 5; i++) { const int ch = p * 5 + i; const StChapter& c = ST_CHAPTERS[ch]; const bool open = storyOpen(ch), fin = storyFinished(ch); const float rh = 54 * u;
+  const float rh = std::clamp((disp.y - y - 160 * u) / std::max<size_t>(1, PC.size()) - 6 * u, 30 * u, 54 * u);
+  for (int i = 0; i < (int)PC.size(); i++) { const int ch = PC[i]; const StChapter& c = stC(ch); const bool open = storyOpen(ch), fin = storyFinished(ch);
     const ImVec2 a(x0, y), b(x1, y + rh); const bool hv = open && hit(a, b); dl->AddRectFilled(a, b, hv ? rgb(255, 207, 74, 50) : rgb(0, 0, 0, 120), 6 * u); if (ch == next) dl->AddRect(a, b, rgb(255, 207, 74, 200), 6 * u, 0, 1.5f * u);
-    label(dl, {b.x - 14 * u, y + 6 * u}, std::string("الفصل ") + ORD[i] + " · " + c.title, 16, 1, open ? rgb(255, 255, 255) : rgb(130, 130, 130));
+    label(dl, {b.x - 14 * u, y + 6 * u}, std::string("الفصل ") + (i < 10 ? std::string(ORD[i]) : std::to_string(i + 1)) + " · " + c.title, 16, 1, open ? rgb(255, 255, 255) : rgb(130, 130, 130));
     char d[24]; std::snprintf(d, sizeof d, "%d/%02d/%02d", c.y, c.mo, c.d); label(dl, {b.x - 14 * u, y + 30 * u}, std::string(d) + " · " + c.blurb, 12, 1, open ? rgb(190, 190, 190) : rgb(110, 110, 110));
     label(dl, {a.x + 14 * u, y + rh / 2 - 9 * u}, saved(ch) && !fin ? "محفوظ · كمّل" : fin ? "خلص" : open ? "العب" : "مقفل", 14, 0, fin ? rgb(140, 220, 120) : open ? rgb(255, 207, 74) : rgb(120, 120, 120));
     if (hv && click_ && h.story) { h.story(ch); return; } y += rh + 6 * u; }
   y += 10 * u; const int go2 = last >= 0 ? last : next;
-  if (go2 >= 0 && button(dl, {x0, y}, {x1, y + 52 * u}, last >= 0 ? "كمّل · " + std::string(ST_CHAPTERS[go2].title) : go2 == p * 5 ? "ابدأ" : "ابدأ · " + std::string(ST_CHAPTERS[go2].title), YELLOW, true, 1) && h.story) { h.story(go2); return; }
+  if (go2 >= 0 && button(dl, {x0, y}, {x1, y + 52 * u}, last >= 0 ? "كمّل · " + std::string(stC(go2).title) : !PC.empty() && go2 == PC[0] ? "ابدأ" : "ابدأ · " + std::string(stC(go2).title), YELLOW, true, 1) && h.story) { h.story(go2); return; }
   if (button(dl, {x0, disp.y - 64 * u}, {x0 + 220 * u, disp.y - 18 * u}, "رجوع")) go(STO);
   if (last >= 0) { const bool ask = partDelAsk_ == "st" + std::to_string(p); if (button(dl, {x0 + 230 * u, disp.y - 64 * u}, {x1, disp.y - 18 * u}, ask ? "متأكد؟ يمسح حفظ هذا الجزء" : "ابدأ الجزء من جديد", RED)) { if (ask) { partDelAsk_.clear(); if (h.storyReset) h.storyReset(p); } else partDelAsk_ = "st" + std::to_string(p); } }
 }

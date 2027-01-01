@@ -29,5 +29,11 @@ bool tileGet16(int tile, uint32_t out[256]);                  // its pixels now 
 void tileSet16(int tile, const uint32_t px[256]);
 bool tileReset(int tile);                                     // back to the game's own picture
 bool tilePainted(int tile);
+// the game's logo and icon drawn pixel by pixel (the original's «ارسم شعار اللعبة» / «ارسم أيقونة اللعبة»): dev/logo.txt, dev/icon.txt
+struct PixArt { int w = 0, h = 0; std::vector<uint32_t> px; };   // 0xAARRGGBB, alpha 0 = nothing there
+bool pixLoad(const std::string& file, PixArt& a);
+bool pixSave(const std::string& file, const PixArt& a);
+PixArt pixLogoDefault();                                      // «BLOCK I» in the game's pixel letters, 100 × 32
+PixArt pixIconDefault(const std::string& dataDir);            // the game's own icon (data/icon.png), 64 × 64
 
 }  // namespace blocki

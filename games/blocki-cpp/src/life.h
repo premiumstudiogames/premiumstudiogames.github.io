@@ -496,4 +496,7 @@ void storyDone(int ch);
 bool storyFinished(int ch);
 bool storyHasPart(int part); bool storyLoadPart(int part);
 std::string storyChapterName(int ch);
+// the chapters (the original's, or the developer's story from dev/story.json) and the hub's «القصة»
+struct StChapter; int stN(); StChapter& stC(int ch); std::vector<int> storyPartChapters(int part);
+bool storyDevLoad(); bool storyDevActive(); std::string storyDevJson(); bool storyDevSave(const std::string& text); void storyDevReset(); const char* storyCastName(const std::string& id);
 }  // namespace blocki

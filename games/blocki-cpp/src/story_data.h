@@ -4,7 +4,7 @@ namespace blocki {
 struct StLine { const char* who; const char* text; };
 struct StFx { float t; const char* fn; const char* a; float x, y, z, n; };   // what a shot does, at its time: give, setTime, allySpawn, nuke, missile, siren, spawn…
 struct StShot { float d; float p0[3], p1[3], l0[3], l1[3]; bool hasL1; const char* t0; const char* t1; const StLine* lines; int nLines; const StFx* fx; int nFx; };
-struct StStep { const char* t; const char* text; const char* hint; int n; const char* fam; const char* ids; const char* site; const char* types; float sec, m; int strikes; bool siren; float wvEvery; int wvN; const char* wvTypes; const StShot* shots; int nShots; };
+struct StStep { const char* t; const char* text; const char* hint; int n; const char* fam; const char* ids; const char* site; const char* types; float sec, m; int strikes; bool siren; float wvEvery; int wvN; const char* wvTypes; const StShot* shots; int nShots; const char* who; };
 struct StSite { const char* key; const char* type; float x, z; };
 struct StChapter { int part, idx; const char* title; int y, mo, d; const char* blurb; const char* weather; const StSite* sites; int nSites; const StStep* steps; int nSteps; };   // weather … nSteps: filled when its part is loaded
 struct StPart { const char* title; const char* years; const char* blurb; };
