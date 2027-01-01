@@ -195,7 +195,7 @@ void Menu::mainMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (button(dl, {L, 263 * u}, {R, 311 * u}, "اللعب", GREEN, true, 1)) go(WORLDS);
   const char* rightCol[4] = {"السيرفرات", "شخصيتي", "الإعدادات", "أفضل اللاعبين"}, *leftCol[4] = {"اللعب عبر الشبكة", "ماركت بلايس", "التروفيات", "جزر المبدعين"};
   for (int i = 0; i < 4; i++) { const float y = (321 + i * 60) * u;
-    const bool isSet = i == 2, isChar = i == 1, isTop = i == 3; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, isSet || isChar || isTop, isSet ? 4 : 2)) { if (isSet) go(SET); else if (isChar) go(CHR); else if (isTop) go(TOP); }
+    const bool isSet = i == 2, isChar = i == 1, isTop = i == 3, isSrv = i == 0; if (button(dl, {M2, y}, {R, y + 54 * u}, rightCol[i], GREY, true, isSet ? 4 : 2)) { if (isSet) go(SET); else if (isChar) go(CHR); else if (isTop) go(TOP); else if (isSrv) go(SRV); }
     const bool isTro = i == 2, isIsl = i == 3, isNet = i == 0, isShop = i == 1; if (button(dl, {L, y}, {M1, y + 54 * u}, leftCol[i], GREY, isTro || isIsl || isNet || isShop, 2)) { if (isShop) { shopBack_ = MAIN; go(SHOP); } else if (isTro) { troScroll_ = 0; go(TRO); } else if (isIsl) go(ISL); else if (isNet) { netStatus.clear(); go(NET); } } }
   if (button(dl, {M2, 567 * u}, {R, 615 * u}, "المحتوى", GREY, true, 2)) go(CONT);   // the parts to download (طور اللعب, the story's parts, the islands)
   if (devOn) { const float mid = (L + M1) / 2; if (button(dl, {mid + 3 * u, 567 * u}, {M1, 615 * u}, "الكريدت")) go(CRED); if (button(dl, {L, 567 * u}, {mid - 3 * u, 615 * u}, "المطور", YELLOW)) { devStatus.clear(); go(DEV); } }
@@ -576,13 +576,52 @@ void Menu::netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (lanRows.empty()) label(dl, {disp.x / 2, y + listH / 2 - 10 * u}, "ما فيه ألعاب مفتوحة الحين… صاحب اللعبة يفتحها من قائمة اللعبة: «افتح اللعبة للشبكة»", 13, .5f, rgb(170, 170, 170));
   for (size_t i = 0; i < lanRows.size() && i < 4; i++) { const auto& r = lanRows[i]; const ImVec2 a(x0 + 8 * u, y + 8 * u + i * lh), b(x1 - 8 * u, y + 8 * u + i * lh + lh - 6 * u); const bool hv = !netBusy && hit(a, b);
     dl->AddRectFilled(a, b, hv ? rgb(255, 207, 74, 40) : rgb(255, 255, 255, 14), 5 * u); label(dl, {b.x - 12 * u, a.y + 6 * u}, r.world + " · " + r.name, 16, 1, rgb(255, 255, 255));
-    label(dl, {b.x - 12 * u, a.y + 28 * u}, std::to_string(r.players) + " لاعب · " + r.addr, 12, 1, rgb(180, 180, 180)); label(dl, {a.x + 12 * u, a.y + 14 * u}, "ادخل", 15, 0, rgb(255, 207, 74));
+    label(dl, {b.x - 12 * u, a.y + 28 * u}, std::to_string(r.players) + (r.max ? "/" + std::to_string(r.max) : std::string()) + " لاعب · " + r.addr + (r.server ? " · سيرفر" : "") + (r.locked ? " · بكلمة سر" : ""), 12, 1, rgb(180, 180, 180)); label(dl, {a.x + 12 * u, a.y + 14 * u}, "ادخل", 15, 0, rgb(255, 207, 74));
     if (hv && click_ && h.netJoin) { h.netJoin(r.addr); return; } }
   y += listH + 22 * u;
   label(dl, {x1, y}, "أو اكتب عنوان اللعبة (مثل 192.168.1.5 أو عنوان الإنترنت وبعده :47777)", 14, 1, rgb(220, 220, 220));
   field(dl, 22, {x0 + 170 * u, y + 26 * u}, {x1, y + 68 * u}, netAddr, "العنوان", 64);
   if (button(dl, {x0, y + 26 * u}, {x0 + 160 * u, y + 68 * u}, netBusy ? "جارٍ الاتصال…" : "دخول", GREEN, !netBusy && !netAddr.empty(), 1) && h.netJoin) { h.netJoin(netAddr); return; }
-  y += 86 * u; if (!netStatus.empty()) label(dl, {disp.x / 2, y}, netStatus, 14, .5f, rgb(255, 120, 100));
+  y += 80 * u; label(dl, {x1, y}, "كلمة السر (للسيرفرات المقفولة بس)", 14, 1, rgb(220, 220, 220)); field(dl, 23, {x1 - 300 * u, y + 24 * u}, {x1, y + 62 * u}, netPass, "كلمة السر", 24);
+  y += 74 * u; if (!netStatus.empty()) label(dl, {disp.x / 2, y}, netStatus, 14, .5f, rgb(255, 120, 100));
+  if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
+}
+// السيرفرات (the original's server board): your servers — a world of yours opened to the network under a name, with a player
+// limit and a password if you want one; the servers running on your network; start / stop / edit / delete
+void Menu::srvScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  title(dl, disp, 26, "السيرفرات"); const float u = u_, W = std::min(disp.x - 60 * u, 820 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; float y = 84 * u;
+  if (srvEdit_ != -2) {   // the form: a new server or one being changed
+    SrvRow& F = srvForm_; label(dl, {x1, y}, srvEdit_ < 0 ? "سيرفر جديد" : "عدّل السيرفر", 20, 1, rgb(255, 222, 40)); y += 40 * u;
+    label(dl, {x1, y}, "اسم السيرفر", 15, 1, rgb(220, 220, 220)); field(dl, 31, {x0, y + 24 * u}, {x1, y + 64 * u}, F.name, "مثلًا: سيرفر الشباب", 28); y += 80 * u;
+    label(dl, {x1, y}, "العالم", 15, 1, rgb(220, 220, 220)); y += 26 * u;
+    if (worlds.empty()) { label(dl, {x1, y}, "ما عندك عوالم، سوّ عالم أول من «اللعب»", 14, 1, rgb(255, 120, 100)); y += 30 * u; }
+    else { int cur = 0; for (size_t i = 0; i < worlds.size(); i++) if (worlds[i].file == F.file) cur = (int)i; if (F.file.empty()) { F.file = worlds[0].file; F.world = worlds[0].name; }
+      if (button(dl, {x0, y}, {x0 + 60 * u, y + 40 * u}, "<", GREY)) cur = (cur + (int)worlds.size() - 1) % (int)worlds.size(); if (button(dl, {x1 - 60 * u, y}, {x1, y + 40 * u}, ">", GREY)) cur = (cur + 1) % (int)worlds.size();
+      F.file = worlds[cur].file; F.world = worlds[cur].name; label(dl, {disp.x / 2, y + 9 * u}, F.world + (worlds[cur].mode == 'c' ? " · إبداعي" : " · نجاة"), 16, .5f); y += 54 * u; }
+    label(dl, {x1, y}, "أقصى عدد لاعبين: " + std::to_string(F.max), 15, 1, rgb(220, 220, 220)); { const int k = chips(dl, {x0, y + 24 * u}, W, {"2", "4", "8", "12", "16"}, F.max <= 2 ? 0 : F.max <= 4 ? 1 : F.max <= 8 ? 2 : F.max <= 12 ? 3 : 4); static const int MX[5] = {2, 4, 8, 12, 16}; F.max = MX[k]; } y += 78 * u;
+    label(dl, {x1, y}, "كلمة السر (اتركها فاضية لو تبيه مفتوح)", 15, 1, rgb(220, 220, 220)); field(dl, 32, {x1 - 320 * u, y + 24 * u}, {x1, y + 64 * u}, F.pass, "بدون", 24); y += 84 * u;
+    const bool ok = !F.name.empty() && !F.file.empty();
+    if (button(dl, {x1 - 220 * u, y}, {x1, y + 48 * u}, "حفظ", YELLOW, ok, 1)) { if (srvEdit_ < 0) { servers.push_back(F); srvStatus = "انسوّى السيرفر «" + F.name + "»"; } else if (srvEdit_ < (int)servers.size()) { servers[srvEdit_] = F; srvStatus = "انحفظ السيرفر"; } srvEdit_ = -2; if (h.srv) h.srv("save", -1); }
+    if (button(dl, {x1 - 450 * u, y}, {x1 - 230 * u, y + 48 * u}, "إلغاء", GREY)) srvEdit_ = -2;
+    return; }
+  label(dl, {disp.x / 2, y}, "السيرفر عالم من عوالمك ينفتح للشبكة باسم، وأصحابك يدخلونه من «اللعب عبر الشبكة» أو من هنا", 13.5f, .5f, rgb(210, 210, 210)); y += 34 * u;
+  if (button(dl, {x1 - 260 * u, y}, {x1, y + 46 * u}, "+ سيرفر جديد", YELLOW, true, 1)) { srvForm_ = SrvRow(); srvEdit_ = -1; } y += 60 * u;
+  label(dl, {x1, y}, "سيرفراتك", 16, 1, rgb(255, 222, 40)); y += 30 * u;
+  if (servers.empty()) { label(dl, {x1, y}, "ما عندك سيرفرات للحين", 14, 1, rgb(170, 170, 170)); y += 34 * u; }
+  for (int i = 0; i < (int)servers.size(); i++) { const SrvRow& s = servers[i]; const float rh = 62 * u; const ImVec2 a(x0, y), b(x1, y + rh); dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 6 * u); if (srvOn == i) dl->AddRectFilled({b.x - 5 * u, a.y}, b, rgb(120, 210, 110), 3 * u);
+    label(dl, {b.x - 16 * u, y + 6 * u}, s.name, 17, 1); label(dl, {b.x - 16 * u, y + 34 * u}, s.world + " · لين " + std::to_string(s.max) + " لاعب" + (s.pass.empty() ? "" : " · بكلمة سر") + (srvOn == i ? " · شغّال" : ""), 12.5f, 1, rgb(180, 180, 180));
+    float bx = x0 + 10 * u; auto sb = [&](const std::string& t, BtnStyle st, bool en = true) { const float w = 110 * u; const bool r = button(dl, {bx, y + 12 * u}, {bx + w, y + rh - 12 * u}, t, st, en); bx += w + 8 * u; return r; };
+    if (srvOn == i) { if (sb("وقّف", RED)) { srvStatus = "السيرفر يحفظ العالم ويوقف…"; if (h.srv) h.srv("stop", i); return; } }
+    else if (sb("شغّل", GREEN, srvOn < 0)) { if (h.srv) h.srv("start", i); return; }
+    if (sb("عدّل", GREY, srvOn != i)) { srvForm_ = s; srvEdit_ = i; return; }
+    if (sb(srvDel_ == i ? "متأكد؟" : "احذف", RED, srvOn != i)) { if (srvDel_ == i) { servers.erase(servers.begin() + i); srvDel_ = -1; srvStatus = "انحذف السيرفر"; if (h.srv) h.srv("save", -1); return; } srvDel_ = i; }
+    y += rh + 8 * u; }
+  y += 10 * u; label(dl, {x1, y}, "سيرفرات على شبكتك", 16, 1, rgb(255, 222, 40)); y += 30 * u; int shown = 0;
+  for (const auto& r : lanRows) { if (!r.server || shown >= 3) continue; shown++; const ImVec2 a(x0, y), b(x1, y + 50 * u); const bool hv = hit(a, b); dl->AddRectFilled(a, b, hv ? rgb(255, 207, 74, 40) : rgb(255, 255, 255, 14), 5 * u);
+    label(dl, {b.x - 12 * u, y + 4 * u}, r.name, 16, 1); label(dl, {b.x - 12 * u, y + 27 * u}, r.world + " · " + std::to_string(r.players) + "/" + std::to_string(r.max) + " لاعب" + (r.locked ? " · بكلمة سر" : ""), 12, 1, rgb(180, 180, 180));
+    label(dl, {a.x + 12 * u, y + 14 * u}, "ادخل", 15, 0, rgb(255, 207, 74)); if (hv && click_ && h.netJoin) { if (r.locked && netPass.empty()) { netAddr = r.addr; netStatus = "اكتب كلمة السر وادخل"; go(NET); return; } h.netJoin(r.addr); return; } y += 56 * u; }
+  if (!shown) { label(dl, {x1, y}, "ما فيه سيرفرات شغالة على شبكتك الحين", 14, 1, rgb(170, 170, 170)); y += 30 * u; }
+  if (!srvStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, srvStatus, 14, .5f, rgb(255, 207, 74));
   if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) go(MAIN);
 }
 
@@ -651,6 +690,7 @@ void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge:
   else if (scr == ISL) islandsScr(dl, disp, h);
   else if (scr == STO) storyScr(dl, disp, h);
   else if (scr == NET) netScr(dl, disp, h);
+  else if (scr == SRV) srvScr(dl, disp, h);
   else if (scr == STP) storyPartScr(dl, disp, h);
   else if (scr == CONT) contentScr(dl, disp, h);
   else if (scr == SHOP) shopScr(dl, disp);

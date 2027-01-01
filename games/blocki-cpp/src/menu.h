@@ -43,6 +43,7 @@ struct MenuHooks {
   std::function<void(int)> story;    // BLOCK STORY MODE: a chapter 0..9
   std::function<void(const std::string&)> netJoin;   // اللعب عبر الشبكة: join a game at this address
   std::function<void()> netHost, netStop;            // open this world to the network / close it
+  std::function<void(const std::string&, int)> srv;  // السيرفرات: start / stop / save / delete (and the list is saved)
   std::function<void(const std::string&, bool)> pms;   // download (true) or remove a part ("all": every part)
   std::function<void(int)> storyReset;                 // BLOCK STORY MODE: forget a part's saves (its worlds)
   std::function<void(const std::string&)> dev;   // وضع المطور: menu, zr, reset, pin, preview, save, exit
@@ -55,7 +56,7 @@ struct HomeSpec { std::string kicker, title, sub, desc, info; uint32_t accent = 
 
 class Menu {
  public:
-  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT, SHOP, TOP, DEV };
+  enum Scr { MAIN, WORLDS, NEWW, SET, CRED, PAUSE, TRO, CHR, ISL, STO, NET, STP, CONT, SHOP, TOP, DEV, SRV };
   Scr scr = MAIN;
   uint64_t icons = 0, logoRpg = 0;     // the item atlas (dirt, icons), the RPG logo
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;
@@ -70,7 +71,9 @@ class Menu {
   std::vector<IslRow> islMine; std::vector<IslNetRow> islNet; std::string islStatus, islEditing; bool islBusy = false, islOnline = false; int islTab = 0;
   std::string islMenuId, islMenuTitle, islMenuSub; int islMenuCol = 0, islMenuPos = 0;   // the island's main menu being set
   std::string islNewName, islNewDesc; bool islNewFlat = true, islNewOpen = false; char islNewMode = 's';
-  struct LanRow { std::string addr, name, world; int players; }; std::vector<LanRow> lanRows;
+  struct LanRow { std::string addr, name, world; int players; bool locked = false, server = false; int max = 0; }; std::vector<LanRow> lanRows;
+  // السيرفرات: your own servers (a world of yours that opens to the network under a name, with a player limit and a password)
+  struct SrvRow { std::string name, world, file, pass; int max = 8; }; std::vector<SrvRow> servers; std::string netPass, srvStatus; int srvOn = -1;   // srvOn: the one running now
   std::vector<WorldInfo> worlds;
   void go(Scr s);
   void draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
@@ -108,6 +111,7 @@ class Menu {
   void worldsScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void settingsScr(ImDrawList* dl, ImVec2 disp, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
+  void srvScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h); int srvEdit_ = -2; SrvRow srvForm_; int srvDel_ = -1;
   void creditsScr(ImDrawList* dl, ImVec2 disp);
   void trophiesScr(ImDrawList* dl, ImVec2 disp);
   void charScr(ImDrawList* dl, ImVec2 disp);

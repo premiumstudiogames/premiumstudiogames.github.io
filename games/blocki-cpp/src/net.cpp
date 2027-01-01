@@ -99,7 +99,7 @@ void Net::kick(int id) { for (auto& p : peers_) if (p.id == id) { flush(p); clos
 void Net::poll(std::vector<NetMsg>& msgs, std::vector<NetEvent>& evs) {
   if (role == HOST) {
     for (;;) { sockaddr_in a{}; socklen_t al = sizeof a; const intptr_t s = (intptr_t)accept((sock_t)ls_, (sockaddr*)&a, &al); if (s == -1 || (sock_t)s == (sock_t)~0) break;
-      nonBlock(s); noDelay(s); Peer p; p.s = s; p.id = next_++; peers_.push_back(p); evs.push_back({1, p.id, ""}); }
+      nonBlock(s); noDelay(s); Peer p; p.s = s; p.id = next_++; { char ipb[64] = {0}; inet_ntop(AF_INET, &a.sin_addr, ipb, sizeof ipb); p.ip = ipb; } peers_.push_back(p); evs.push_back({1, p.id, ""}); }
     for (size_t i = 0; i < peers_.size();) { Peer& p = peers_[i]; const bool ok = p.s != -1 && readFrames(p, msgs, p.id) && flush(p);
       if (!ok) { closeS(p.s); evs.push_back({2, p.id, ""}); peers_.erase(peers_.begin() + i); } else i++; }
   } else if (role == CLIENT) {
@@ -113,16 +113,16 @@ std::vector<std::string> Net::localIPs() {   // the address others on the networ
   if (connect((sock_t)s, (sockaddr*)&a, sizeof a) == 0) { sockaddr_in me{}; socklen_t ml = sizeof me; if (getsockname((sock_t)s, (sockaddr*)&me, &ml) == 0) { char b[64]; inet_ntop(AF_INET, &me.sin_addr, b, sizeof b); out.push_back(b); } }
   closeS(s); return out; }
 
-void Net::lanTick(double now, const std::string& name, const std::string& world) {
+void Net::lanTick(double now, const std::string& name, const std::string& world, int max, bool locked, bool server) {
   if (ul_ == -1) { ul_ = (intptr_t)socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP); if (ul_ != -1) { int on = 1; setsockopt((sock_t)ul_, SOL_SOCKET, SO_REUSEADDR, (const char*)&on, sizeof on);
       sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(NET_LAN_PORT); a.sin_addr.s_addr = htonl(INADDR_ANY); if (bind((sock_t)ul_, (sockaddr*)&a, sizeof a) != 0) { closeS(ul_); ul_ = -2; } else nonBlock(ul_); } }
   if (role == HOST && ub_ != -1 && now - lastBeacon_ > 1) { lastBeacon_ = now;
-    const std::string m = "BLOCKI-LAN " + std::to_string(NET_PROTO) + " " + std::to_string(NET_PORT) + " " + std::to_string(players()) + "\n" + name + "\n" + world;
+    const std::string m = "BLOCKI-LAN " + std::to_string(NET_PROTO) + " " + std::to_string(NET_PORT) + " " + std::to_string(players()) + " " + std::to_string(max) + " " + (locked ? "1" : "0") + " " + (server ? "1" : "0") + "\n" + name + "\n" + world;
     sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(NET_LAN_PORT); a.sin_addr.s_addr = htonl(INADDR_BROADCAST); sendto((sock_t)ub_, m.data(), (int)m.size(), 0, (sockaddr*)&a, sizeof a); }
   if (ul_ >= 0) { char b[1024]; for (;;) { sockaddr_in from{}; socklen_t fl = sizeof from; const int n = (int)recvfrom((sock_t)ul_, b, sizeof b - 1, 0, (sockaddr*)&from, &fl); if (n <= 0) break; b[n] = 0;
-      int proto = 0, port = 0, pl = 0; if (std::sscanf(b, "BLOCKI-LAN %d %d %d", &proto, &port, &pl) != 3 || proto != NET_PROTO) continue;
+      int proto = 0, port = 0, pl = 0, mx = 0, lk = 0, sv = 0; if (std::sscanf(b, "BLOCKI-LAN %d %d %d %d %d %d", &proto, &port, &pl, &mx, &lk, &sv) < 3 || proto != NET_PROTO) continue;
       std::string s(b); const size_t l1 = s.find('\n'), l2 = l1 == std::string::npos ? l1 : s.find('\n', l1 + 1); if (l2 == std::string::npos) continue;
-      char ip[64]; inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip); LanGame g; g.ip = ip; g.port = port; g.players = pl; g.name = s.substr(l1 + 1, l2 - l1 - 1); g.world = s.substr(l2 + 1); g.seen = now;
+      char ip[64]; inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip); LanGame g; g.ip = ip; g.port = port; g.players = pl; g.max = mx; g.locked = lk != 0; g.server = sv != 0; g.name = s.substr(l1 + 1, l2 - l1 - 1); g.world = s.substr(l2 + 1); g.seen = now;
       bool found = false; for (auto& q : lan) if (q.ip == g.ip && q.port == g.port) { q = g; found = true; } if (!found) lan.push_back(g); } }
   for (size_t i = 0; i < lan.size();) if (now - lan[i].seen > 4) lan.erase(lan.begin() + i); else i++;
 }
