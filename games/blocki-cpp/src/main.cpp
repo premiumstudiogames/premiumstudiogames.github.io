@@ -711,6 +711,60 @@ int main(int argc, char** argv) {
             menu.devStatus = pub ? "انشرت: كل نسخ اللعبة تاخذها لما تفتح" : "رجعت النسخة: كل نسخ اللعبة تاخذها لما تفتح"; }; }); return; }
       base(op); }; }
   offFetch(true);
+  // the developers' library (the original's «المكتبة»): each edit file is a project; kept in the cloud, shared with developers by name (they change and upload it too), or public
+  // for every developer to try (your own copy comes back when you stop) or to take. dev-lib.txt: which cloud project each file is, at which version; dev-try.txt: what a try put aside
+  auto libName = [&](const std::string& rel) -> std::string {
+    auto base = [&](std::string r) { const size_t a = r.rfind('/'); r = r.substr(a + 1); const size_t d = r.rfind('.'); return d == std::string::npos ? r : r.substr(0, d); };
+    if (rel == "dev/story.json") return "القصة"; if (rel == "dev/logo.txt") return "شعار اللعبة"; if (rel == "dev/icon.txt") return "أيقونة اللعبة"; if (rel == "dev/tiles.txt") return "صور البلوكات";
+    if (rel == "dev/inventions.txt") return "اختراعاتي (البلوكات والوحوش)"; if (rel == "menu-layout.txt") return "خلفية القائمة"; if (rel == "character-vox.txt") return "الشخصية";
+    if (rel.rfind("dev/vehicles/", 0) == 0) { const std::string b = base(rel); return std::string("مركبة: ") + (b == "roadster" ? "الرودستر «سهم»" : b == "raptor" ? "البيك أب «RAPTOR»" : b); }
+    if (rel.rfind("dev/dungeons/", 0) == 0) return "دنجن: " + base(rel);
+    if (rel.rfind("dev/weapons/", 0) == 0) { const std::string b = base(rel); for (auto& n : rvmNames()) { std::string f; for (unsigned char ch : n) { char x[4]; if (std::isalnum(ch)) f += (char)ch; else { std::snprintf(x, sizeof x, "%02x", ch); f += x; } } if (f == b) return "سلاح: " + n; } return "سلاح: " + b; }
+    if (rel.rfind("dev/mobs/", 0) == 0) { std::ifstream f(prefDir + rel); std::string k, key; f >> k >> key; static const std::map<std::string, std::string> N = {{"k3", "زومبي"}, {"k4", "زومبي راكض"}, {"k6", "زومبي ضخم"}, {"k7", "زومبي متفجر"}, {"k13", "زومبي الأسهم"}, {"k8", "مرتزق"}, {"k9", "مرتزق ثقيل"}, {"k14", "جني"}, {"k10", "حليف"}, {"k11", "قروي"}};
+      return "شكل كائن: " + (N.count(key) ? N.at(key) : key.rfind("i:", 0) == 0 ? key.substr(2) : key); }
+    return rel; };
+  auto libOkPath = [](const std::string& rel) { return !rel.empty() && rel.find("..") == std::string::npos && rel.find(':') == std::string::npos && rel.find('\\') == std::string::npos && rel[0] != '/'
+      && (rel.rfind("dev/", 0) == 0 || rel == "menu-layout.txt" || rel == "character-vox.txt") && rel.find("studio-") == std::string::npos; };
+  auto libLinksLoad = [&]() { menu.libLinks.clear(); std::ifstream f(prefDir + "dev-lib.txt"); std::string rel, id; int rev; while (f >> id >> rev && std::getline(f >> std::ws, rel)) menu.libLinks[rel] = {id, rev}; };
+  auto libLinksSave = [&]() { std::ofstream f(prefDir + "dev-lib.txt"); for (auto& [rel, v] : menu.libLinks) f << v.first << ' ' << v.second << ' ' << rel << '\n'; };
+  auto libLocal = [&]() { menu.libLocal.clear(); int n = 0; const std::string pk = devPack(n); std::istringstream i(pk); std::string l;
+    while (std::getline(i, l)) { if (l.rfind("@@ ", 0) != 0) continue; const size_t sp = l.rfind(' '); const std::string rel = l.substr(3, sp - 3); const size_t sz = (size_t)std::atoll(l.c_str() + sp + 1); i.ignore((std::streamsize)sz + 1); menu.libLocal.push_back({rel, libName(rel)}); }
+    libLinksLoad(); { std::ifstream t(prefDir + "dev-try.txt"); std::string h; std::getline(t, h); menu.libTry = h.rfind("TRY ", 0) == 0 ? h.substr(4) : ""; } };
+  auto libRows = [](const nlohmann::json& a) { std::vector<Menu::LibRow> v; if (!a.is_array()) return v; for (auto& j : a) { Menu::LibRow r; r.id = j.value("id", ""); r.name = j.value("name", ""); r.desc = j.value("desc", ""); r.path = j.value("path", ""); r.ownerId = j.value("ownerId", "");
+      r.pub = j.value("public", false); r.rev = j.value("rev", 0); if (j.contains("memberIds")) for (auto& x : j["memberIds"]) r.memberIds.push_back(x.get<std::string>()); if (j.contains("memberNames")) for (auto& x : j["memberNames"]) r.memberNames.push_back(x.get<std::string>()); v.push_back(r); } return v; };
+  auto libErr = [](const std::string& e) -> std::string { if (e.find("signin") != std::string::npos) return "سجّل دخولك في بريميوم جيمز أول"; if (e.find("CONFLICT") != std::string::npos) return "CONFLICT";
+    if (e.find("nouser") != std::string::npos) return "ما لقيت لاعب بهذا الاسم"; if (e.find("full") != std::string::npos) return "المشروع فيه 20 مطور (الحد)"; if (e.find("big") != std::string::npos) return "الملف كبير مرة";
+    if (e.find("ermission") != std::string::npos) return "ما عندك صلاحية على هذا المشروع"; if (e.find("gone") != std::string::npos) return "المشروع انحذف"; return "ما زبط: " + e; };
+  auto libCall = [&](const std::string& method, const std::string& path, const std::string& body, std::function<void(const nlohmann::json&)> ok) {
+    if (bridge.empty()) { menu.devStatus = "المكتبة السحابية تشتغل لما تفتح اللعبة من بريميوم جيمز"; return; } menu.libBusy = true;
+    runAsync([bridge, method, path, body, ok, libErr, &menu]() -> std::function<void()> { std::string out, err; const bool good = bridgeCall(bridge, method, path, body, out, err);
+      return [good, out, err, ok, libErr, &menu]() { menu.libBusy = false; menu.islBusy = false; if (!good) { const std::string m = libErr(err + " " + out); if (m == "CONFLICT") menu.libConflict = true; else menu.devStatus = m; return; }
+        nlohmann::json j; try { j = nlohmann::json::parse(out); } catch (...) {} ok(j); }; }); };
+  auto libWriteFile = [&](const std::string& rel, const std::string& text) { namespace fs = std::filesystem; std::error_code ec; fs::create_directories(fs::path(prefDir + rel).parent_path(), ec); std::ofstream o(prefDir + rel, std::ios::binary); o << text; };
+  auto libRefresh = [&]() { libLocal(); libCall("GET", "lib/mine", "", [&, libRows](const nlohmann::json& j) { menu.libMe = j.value("uid", ""); menu.libMine = libRows(j.value("list", nlohmann::json::array()));
+      libCall("GET", "lib/public", "", [&, libRows](const nlohmann::json& p) { menu.libPub = libRows(p); }); }); };
+  { auto base = hooks.dev; hooks.dev = [&, base](const std::string& op) {
+      if (op.rfind("lib:", 0) != 0) { base(op); return; }
+      const std::string o = op.substr(4), arg = o.find(':') == std::string::npos ? "" : o.substr(o.find(':') + 1), cmd = o.substr(0, o.find(':'));
+      if (cmd == "refresh") { libRefresh(); return; }
+      if (cmd == "up" || cmd == "upf") { const std::string rel = arg; if (!libOkPath(rel)) return; std::ifstream f(prefDir + rel, std::ios::binary); if (!f) { menu.devStatus = "الملف مو موجود"; return; } const std::string text((std::istreambuf_iterator<char>(f)), {});
+        nlohmann::json meta = {{"name", libName(rel)}, {"path", rel}, {"ver", g_version}, {"force", cmd == "upf"}}; if (menu.libLinks.count(rel)) { meta["id"] = menu.libLinks[rel].first; meta["rev"] = menu.libLinks[rel].second; }
+        menu.libConflictRel = rel; libCall("POST", "lib/save", meta.dump() + "\n" + text, [&, rel](const nlohmann::json& j) { menu.libLinks[rel] = {j.value("id", ""), j.value("rev", 0)}; libLinksSave(); menu.devStatus = "انرفع «" + libName(rel) + "» للسحابة"; libRefresh(); }); return; }
+      if (cmd == "down" || cmd == "try") { const bool tr = cmd == "try"; libCall("GET", "lib/get?id=" + arg, "", [&, tr](const nlohmann::json& j) { const std::string rel = j.value("path", ""), text = j.value("text", ""), name = j.value("name", "");
+          if (!libOkPath(rel)) { menu.devStatus = "المشروع خربان"; return; }
+          if (tr) { std::ifstream t0(prefDir + "dev-try.txt"); if (t0) { menu.devStatus = "وقّف التجربة الحالية أول"; return; } std::ifstream f(prefDir + rel, std::ios::binary); const bool had = (bool)f; const std::string old = had ? std::string((std::istreambuf_iterator<char>(f)), {}) : std::string();
+            std::ofstream t(prefDir + "dev-try.txt", std::ios::binary); t << "TRY " << name << "\n" << rel << "\n" << (had ? 1 : 0) << "\n" << old; }
+          else { menu.libLinks[rel] = {j.value("id", ""), j.value("rev", 0)}; libLinksSave(); }
+          libWriteFile(rel, text); hooks.dev("reload"); libLocal(); menu.devStatus = tr ? "تجرب «" + name + "» · وقّفها من المكتبة" : "نزل «" + name + "»"; }); return; }
+      if (cmd == "stop") { std::ifstream t(prefDir + "dev-try.txt", std::ios::binary); std::string h, rel, had; if (!std::getline(t, h) || !std::getline(t, rel) || !std::getline(t, had)) return; const std::string old((std::istreambuf_iterator<char>(t)), {}); t.close();
+        std::error_code ec; if (libOkPath(rel)) { if (had == "1") libWriteFile(rel, old); else std::filesystem::remove(prefDir + rel, ec); } std::filesystem::remove(prefDir + "dev-try.txt", ec); hooks.dev("reload"); libLocal(); menu.devStatus = "رجعت مشاريعك زي ما كانت"; return; }
+      const std::string id = arg.substr(0, arg.find(':')), v = arg.find(':') == std::string::npos ? "" : arg.substr(arg.find(':') + 1);
+      auto enc = [](const std::string& s) { std::string o; char b[4]; for (unsigned char c : s) { if (std::isalnum(c) || c == '_' || c == '-' || c == '.') o += (char)c; else { std::snprintf(b, sizeof b, "%%%02X", c); o += b; } } return o; };
+      auto after = [&](const std::string& msg) { return [&, msg](const nlohmann::json&) { menu.devStatus = msg; libRefresh(); }; };
+      if (cmd == "pub") libCall("POST", "lib/setpublic?id=" + id + "&on=" + v, "", after(v == "1" ? "صار عام: كل المطورين يشوفونه" : "صار خاص"));
+      else if (cmd == "add") libCall("POST", "lib/add?id=" + id + "&un=" + enc(v), "", after("انضاف المطور «" + v + "»"));
+      else if (cmd == "rm") libCall("POST", "lib/remove?id=" + id + "&uid=" + enc(v), "", after(v == menu.libMe ? "طلعت من المشروع" : "انشال المطور"));
+      else if (cmd == "del") libCall("POST", "lib/del?id=" + id, "", [&, id](const nlohmann::json&) { for (auto it = menu.libLinks.begin(); it != menu.libLinks.end();) if (it->second.first == id) it = menu.libLinks.erase(it); else ++it; libLinksSave(); menu.devStatus = "انحذف من السحابة (نسختك في جهازك باقية)"; libRefresh(); }); }; }
   islRefresh = [&]() {
     std::vector<std::pair<std::filesystem::file_time_type, IslMeta>> L; std::error_code ec;
     for (auto& e2 : std::filesystem::directory_iterator(islDir, ec)) if (e2.path().extension() == ".txt") { IslMeta m; const std::string id = e2.path().stem().string(); if (islRead(islDir, id, m)) { std::error_code e3; const auto sv = islDir + id + ".sav"; L.push_back({std::filesystem::exists(sv, e3) ? std::filesystem::last_write_time(sv, e3) : e2.last_write_time(e3), m}); } }

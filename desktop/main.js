@@ -1469,6 +1469,33 @@ const BRIDGE = {
     parts.forEach((d, i) => writes.push({ update: { name: brDoc(`workshop/${id}/parts/${i}`), fields: { d: { stringValue: d } } } }));
     await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes }); if (old) await BRIDGE.remove(old).catch(() => {}); return id; },
   // «النسخة الأساسية» of BLOCK I C++: the developers' edits as one pack (bfOfficial/blocki + its parts blocki_r<rev>_<i>); everyone reads it, publishers write it
+  // the developers' library of BLOCK I C++ (bciDevProjects): a project is one of a developer's edit files; kept in the cloud, shared with developers by name, or public
+  libCard(d, full) { const f = d.fields || {}, arr = k => ((f[k] && f[k].arrayValue && f[k].arrayValue.values) || []).map(v => String(v.stringValue || ''));
+    const o = { id: d.name.split('/').pop(), name: brS(f.name) || '', desc: brS(f.desc) || '', path: brS(f.path) || '', ownerId: brS(f.ownerId) || '', memberIds: arr('memberIds'), memberNames: arr('memberNames'),
+      public: !!(f.public && f.public.booleanValue), rev: +brS(f.rev) || 0, ver: brS(f.ver) || '', game: brS(f.game) || '', updateTime: d.updateTime || '' };
+    if (full) o.text = f.data && f.data.stringValue ? zlib.gunzipSync(Buffer.from(f.data.stringValue, 'base64')).toString('utf8') : ''; return o; },
+  async libQuery(filter) { const j = await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'bciDevProjects' }], where: { fieldFilter: filter }, limit: 300 } });
+    return (j || []).filter(r => r.document).map(r => BRIDGE.libCard(r.document, false)).filter(c => c.game === 'blocki'); },
+  async libMine() { const me = await BRIDGE.me(); if (!me.uid) throw new Error('signin'); return { uid: me.uid, list: await BRIDGE.libQuery({ field: { fieldPath: 'memberIds' }, op: 'ARRAY_CONTAINS', value: { stringValue: me.uid } }) }; },
+  async libPublic() { return BRIDGE.libQuery({ field: { fieldPath: 'public' }, op: 'EQUAL', value: { booleanValue: true } }); },
+  async libGet(id) { if (!/^[A-Za-z0-9_-]{4,60}$/.test(id)) throw new Error('gone'); const d = await brApi('GET', `bciDevProjects/${id}`); if (!d) throw new Error('gone'); return BRIDGE.libCard(d, true); },
+  libFields(o) { const S = v => ({ stringValue: String(v) }), A = a => ({ arrayValue: { values: a.map(S) } });
+    const f = { game: S('blocki'), name: S(String(o.name || '').slice(0, 60)), desc: S(String(o.desc || '').slice(0, 500)), path: S(String(o.path || '').slice(0, 120)), ownerId: S(o.ownerId), memberIds: A(o.memberIds), memberNames: A(o.memberNames),
+      public: { booleanValue: !!o.public }, rev: { integerValue: String(o.rev || 0) }, ver: S(o.ver || '') }; if (o.data != null) f.data = S(o.data); return f; },
+  async libWrite(id, o, updateTime) { const w = { update: { name: brDoc(`bciDevProjects/${id}`), fields: BRIDGE.libFields(o) } }; w.currentDocument = updateTime ? { updateTime } : { exists: false };
+    await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes: [w] }); },
+  async libSave(meta, text) { const me = await BRIDGE.me(); if (!me.uid) throw new Error('signin'); const data = zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 }).toString('base64'); if (data.length > 890000) throw new Error('big');
+    if (meta.id) { const d = await brApi('GET', `bciDevProjects/${meta.id}`);
+      if (d) { const c = BRIDGE.libCard(d, false); if (!meta.force && +meta.rev !== c.rev) throw new Error('CONFLICT');
+        await BRIDGE.libWrite(c.id, Object.assign(c, { name: meta.name || c.name, desc: meta.desc != null ? meta.desc : c.desc, data, rev: c.rev + 1, ver: meta.ver }), d.updateTime); return { id: c.id, rev: c.rev + 1 }; } }
+    const id = 'bcp' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+    await BRIDGE.libWrite(id, { name: meta.name, desc: meta.desc || '', path: meta.path, ownerId: me.uid, memberIds: [me.uid], memberNames: [String(me.name || 'مطور').slice(0, 30)], public: false, rev: 1, ver: meta.ver, data }); return { id, rev: 1 }; },
+  async libChange(id, fn) { const d = await brApi('GET', `bciDevProjects/${id}`); if (!d) throw new Error('gone'); const c = BRIDGE.libCard(d, false); fn(c); await BRIDGE.libWrite(id, c, d.updateTime); return c; },
+  async libSetPublic(id, on) { return BRIDGE.libChange(id, c => { c.public = !!on; }); },
+  async libAdd(id, un) { const name = String(un || '').trim().toLowerCase(); if (!/^[a-z0-9_.-]{2,30}$/.test(name)) throw new Error('nouser'); const u = await brApi('GET', `usernames/${name}`); const uid = u && brS(u.fields.uid); if (!uid) throw new Error('nouser');
+    return BRIDGE.libChange(id, c => { if (c.memberIds.includes(uid)) return; if (c.memberIds.length >= 20) throw new Error('full'); c.memberIds.push(uid); c.memberNames.push(name); }); },
+  async libRemove(id, uid) { return BRIDGE.libChange(id, c => { const i = c.memberIds.indexOf(uid); if (i < 0 || uid === c.ownerId) return; c.memberIds.splice(i, 1); c.memberNames.splice(i, 1); }); },
+  async libDel(id) { await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:commit`, { writes: [{ delete: brDoc(`bciDevProjects/${id}`) }] }); return true; },
   async offInfo() { const d = await brApi('GET', 'bfOfficial/blocki'); if (!d) return null; const f = d.fields || {};
     const hist = ((f.hist && f.hist.arrayValue && f.hist.arrayValue.values) || []).map(v => String(v.stringValue || '')).filter(Boolean);
     return { rev: +brS(f.rev) || 0, parts: +brS(f.parts) || 0, ver: brS(f.ver) || '', seq: +brS(f.seq) || 0, top: +brS(f.top) || 0, by: brS(f.by) || '', at: brS(f.at) || '', note: brS(f.note) || '', size: +brS(f.size) || 0, hist }; },
@@ -1501,6 +1528,14 @@ app.whenReady().then(() => {
         if (op === 'isl/list') return send(200, JSON.stringify(await BRIDGE.list()));
         if (op === 'isl/get') return send(200, await BRIDGE.get(id), 'text/plain; charset=utf-8');
         if (op === 'isl/remove') { await BRIDGE.remove(id); return send(200, '{"ok":true}'); }
+        if (op === 'lib/mine') return send(200, JSON.stringify(await BRIDGE.libMine()));
+        if (op === 'lib/public') return send(200, JSON.stringify(await BRIDGE.libPublic()));
+        if (op === 'lib/get') return send(200, JSON.stringify(await BRIDGE.libGet(id)));
+        if (op === 'lib/save') { const nl = body.indexOf('\n'); return send(200, JSON.stringify(await BRIDGE.libSave(JSON.parse(body.slice(0, nl)), body.slice(nl + 1)))); }
+        if (op === 'lib/setpublic') return send(200, JSON.stringify(await BRIDGE.libSetPublic(id, u.searchParams.get('on') === '1')));
+        if (op === 'lib/add') return send(200, JSON.stringify(await BRIDGE.libAdd(id, u.searchParams.get('un') || '')));
+        if (op === 'lib/remove') return send(200, JSON.stringify(await BRIDGE.libRemove(id, u.searchParams.get('uid') || '')));
+        if (op === 'lib/del') return send(200, JSON.stringify(await BRIDGE.libDel(id)));
         if (op === 'off/get') return send(200, JSON.stringify(await BRIDGE.offGet(u.searchParams.get('seq') || '')));
         if (op === 'off/publish') { const nl = body.indexOf('\n'); return send(200, JSON.stringify(await BRIDGE.offPublish(JSON.parse(body.slice(0, nl)), body.slice(nl + 1)))); }
         if (op === 'off/restore') return send(200, JSON.stringify(await BRIDGE.offRestore(u.searchParams.get('rev') || '')));

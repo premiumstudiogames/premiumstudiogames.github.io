@@ -405,7 +405,7 @@ void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     {"أشكال الكائنات: ابنِ شكل كل وحش", GREY, 2, [&] { invView_ = 5; devStatus.clear(); }}, {"محرر السلاح: غيّر شكل أي سلاح", GREY, 2, [&] { invView_ = 6; devStatus.clear(); }},
     {"ارسم شعار اللعبة", GREY, 2, [&] { invView_ = 8; devStatus.clear(); }}, {"ارسم أيقونة اللعبة", GREY, 2, [&] { invView_ = 9; devStatus.clear(); }},
     {"ابنِ شخصيتك", GREY, 2, [&] { if (h.dev) h.dev("char"); }}, {"النسخة الأساسية: انشر لكل اللاعبين", YELLOW, 1, [&] { invView_ = 10; devStatus.clear(); }},
-    {"تصدير التعديلات", GREY, 0, [&] { if (h.dev) h.dev("export"); }}, {"استيراد التعديلات", GREY, 0, [&] { if (h.dev) h.dev("import"); }}};
+    {"مكتبة المطورين: السحابة والمشاركة", YELLOW, 3, [&] { invView_ = 11; devStatus.clear(); }}, {"تصدير واستيراد التعديلات", GREY, 0, [&] { invView_ = 12; }}};
   for (int i = 0; i < (int)(sizeof items / sizeof items[0]); i++) { const float xr = x1 - (i % 2) * (cw + g), yy = y + (i / 2) * (bh + g);
     if (button(dl, {xr - cw, yy}, {xr, yy + bh}, items[i].t, items[i].st, true, items[i].icon)) { items[i].go(); return; } }
   y += 7 * (bh + g);
@@ -429,6 +429,54 @@ void Menu::invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       if (hit(a, b) && click_) col = INV_COLS[i]; } return 2 * s + 5 * u; };
   auto dropIx = [&](int m, const char* const* L, int n) { for (int i = 1; i < n; i++) if (invIdOf(L[i]) == m && m) return i; return 0; };
   auto applyAll = [&](const std::string& msg) { if (!invSave()) { invStatus_ = "ما قدرت أحفظ، المساحة ممتلئة"; return; } if (h.dev) h.dev("inv"); invStatus_ = msg; invView_ = 0; };
+  if (invView_ == 12) {   // the edits as one file in the game's folder
+    title(dl, disp, 26, "تصدير واستيراد التعديلات"); const float w2 = 420 * u, xa = disp.x / 2 - w2 / 2;
+    label(dl, {disp.x / 2, y + 10 * u}, "الملف blockfall-dev-edits.txt في مجلد اللعبة: فيه كل تعديلات المطور", 14, .5f, rgb(210, 210, 210));
+    if (button(dl, {xa, y + 60 * u}, {xa + w2, y + 110 * u}, "تصدير التعديلات", YELLOW) && h.dev) h.dev("export");
+    if (button(dl, {xa, y + 124 * u}, {xa + w2, y + 174 * u}, "استيراد التعديلات", GREY) && h.dev) h.dev("import");
+    if (!devStatus.empty()) label(dl, {disp.x / 2, y + 200 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) invView_ = -1;
+    return; }
+  if (invView_ == 11) {   // the developers' library: your edits as projects, your cloud projects (with the developers you share them with), other developers' public ones
+    static int tab = 0; static bool asked = false; static std::string addName, openId; static std::string delAsk; static float delT = -9;
+    if (!asked) { asked = true; if (h.dev) h.dev("lib:refresh"); }
+    title(dl, disp, 26, "مكتبة المطورين");
+    { const int t = chips(dl, {x0, y - 8 * u}, W, {"مشاريعي في الجهاز", "مشاريعي في السحابة", "مشاريع المطورين العامة"}, tab); if (t != tab) { tab = t; openId.clear(); } } y += 40 * u;
+    if (!libTry.empty()) { dl->AddRectFilled({x0, y}, {x1, y + 40 * u}, rgb(122, 92, 214, 200), 5 * u); label(dl, {x1 - 14 * u, y + 10 * u}, "تجرب «" + libTry + "»", 15, 1); if (button(dl, {x0 + 6 * u, y + 4 * u}, {x0 + 180 * u, y + 36 * u}, "وقّف التجربة", RED, true, 0, false, 14) && h.dev) h.dev("lib:stop"); y += 48 * u; }
+    const float rh = 46 * u, bot = disp.y - 110 * u; auto row = [&](float yy) { dl->AddRectFilled({x0, yy}, {x1, yy + rh}, rgb(0, 0, 0, 150), 5 * u); };
+    auto bt = [&](float& xa, float w, const char* t, BtnStyle st, bool en, float yy) { const bool r = button(dl, {xa, yy + 7 * u}, {xa + w, yy + rh - 7 * u}, t, st, en && !libBusy, 0, false, 13); xa += w + 6 * u; return r; };
+    if (tab == 0) {
+      if (libLocal.empty()) label(dl, {disp.x / 2, y + 30 * u}, "ما عندك تعديلات للحين: أي شي تحفظه بأدوات المطور يطلع هنا", 14, .5f, rgb(190, 190, 190));
+      for (auto& [rel, name] : libLocal) { if (y > bot - rh) break; row(y); const bool linked = libLinks.count(rel) > 0; label(dl, {x1 - 14 * u, y + 13 * u}, name + (linked ? "  · في السحابة" : ""), 15, 1, linked ? rgb(140, 220, 120) : rgb(255, 255, 255));
+        float xa = x0 + 8 * u; if (bt(xa, 190 * u, linked ? "ارفع التعديل للسحابة" : "احفظه في السحابة", YELLOW, true, y) && h.dev) h.dev("lib:up:" + rel); y += rh + 6 * u; } }
+    else { const auto& L = tab == 1 ? libMine : libPub;
+      if (L.empty()) label(dl, {disp.x / 2, y + 30 * u}, libBusy ? "…" : tab == 1 ? "ما عندك مشاريع في السحابة (ارفعها من «مشاريعي في الجهاز»)" : "ما فيه مشاريع عامة للحين", 14, .5f, rgb(190, 190, 190));
+      for (auto& r : L) { if (y > bot - rh) break; row(y); const bool own = r.ownerId == libMe; std::string by = r.memberNames.empty() ? "" : r.memberNames[0];
+        label(dl, {x1 - 14 * u, y + 5 * u}, r.name + (r.pub ? "  · عام" : ""), 15, 1); label(dl, {x1 - 14 * u, y + 25 * u}, "صاحبه " + by + (r.memberIds.size() > 1 ? " · " + std::to_string(r.memberIds.size()) + " مطورين" : "") + " · نسخة " + std::to_string(r.rev), 11.5f, 1, rgb(185, 185, 185));
+        float xa = x0 + 8 * u;
+        if (tab == 1) { if (bt(xa, 90 * u, "نزّل", GREY, true, y) && h.dev) h.dev("lib:down:" + r.id); if (bt(xa, 90 * u, r.pub ? "خلّه خاص" : "خلّه عام", GREY, own, y) && h.dev) h.dev("lib:pub:" + r.id + ":" + (r.pub ? "0" : "1"));
+          if (bt(xa, 100 * u, openId == r.id ? "سكّر" : "المطورين", CHIP, true, y)) { openId = openId == r.id ? "" : r.id; addName.clear(); }
+          const bool ask = delAsk == r.id && t_ - delT < 3; if (own) { if (bt(xa, 80 * u, ask ? "متأكد؟" : "احذف", RED, true, y) && h.dev) { if (ask) { delAsk.clear(); h.dev("lib:del:" + r.id); } else { delAsk = r.id; delT = t_; } } }
+          else if (bt(xa, 80 * u, ask ? "متأكد؟" : "اطلع", RED, true, y) && h.dev) { if (ask) { delAsk.clear(); h.dev("lib:rm:" + r.id + ":" + libMe); } else { delAsk = r.id; delT = t_; } } }
+        else { if (bt(xa, 90 * u, "جرّب", YELLOW, libTry.empty(), y) && h.dev) h.dev("lib:try:" + r.id); if (bt(xa, 120 * u, "خذه لمكتبتي", GREY, true, y) && h.dev) h.dev("lib:down:" + r.id); }
+        y += rh + 6 * u;
+        if (tab == 1 && openId == r.id) {   // its developers: add one by their name in Premium Games; the owner takes one out
+          for (size_t m = 0; m < r.memberIds.size() && y < bot - 40 * u; m++) { const std::string nm = m < r.memberNames.size() ? r.memberNames[m] : r.memberIds[m]; label(dl, {x1 - 40 * u, y + 6 * u}, nm + (r.memberIds[m] == r.ownerId ? "  · صاحب المشروع" : ""), 14, 1, rgb(220, 220, 220));
+            if (own && r.memberIds[m] != r.ownerId && button(dl, {x1 - 300 * u, y}, {x1 - 220 * u, y + 30 * u}, "شيله", RED, !libBusy, 0, false, 13) && h.dev) h.dev("lib:rm:" + r.id + ":" + r.memberIds[m]); y += 34 * u; }
+          field(dl, 81, {x1 - 400 * u, y}, {x1 - 40 * u, y + 36 * u}, addName, "اسم المطور في بريميوم جيمز", 30);
+          if (button(dl, {x1 - 540 * u, y}, {x1 - 410 * u, y + 36 * u}, "أضفه", GREEN, !addName.empty() && !libBusy, 0, false, 14) && h.dev) { h.dev("lib:add:" + r.id + ":" + addName); addName.clear(); }
+          label(dl, {x1 - 560 * u, y + 8 * u}, "اللي تضيفه يقدر يفتح المشروع ويعدّله ويرفعه", 12, 1, rgb(180, 180, 180)); y += 46 * u; } } }
+    if (libConflict) {   // somebody uploaded after you
+      const ImVec2 a(disp.x / 2 - 300 * u, disp.y / 2 - 80 * u), b(disp.x / 2 + 300 * u, disp.y / 2 + 80 * u); dl->AddRectFilled({0, 0}, disp, rgb(0, 0, 0, 150)); dl->AddRectFilled(a, b, rgb(24, 24, 24), 8 * u); dl->AddRect(a, b, rgb(255, 207, 74), 8 * u, 0, 2 * u);
+      label(dl, {disp.x / 2, a.y + 24 * u}, "فيه نسخة أحدث رفعها مطور ثاني بعدك", 16, .5f);
+      std::string id; if (libLinks.count(libConflictRel)) id = libLinks[libConflictRel].first;
+      if (button(dl, {disp.x / 2 + 10 * u, b.y - 60 * u}, {b.x - 20 * u, b.y - 18 * u}, "نزّل نسختهم", GREY) && h.dev) { libConflict = false; if (!id.empty()) h.dev("lib:down:" + id); }
+      if (button(dl, {a.x + 20 * u, b.y - 60 * u}, {disp.x / 2 - 10 * u, b.y - 18 * u}, "ارفع نسختي فوقها", YELLOW) && h.dev) { libConflict = false; h.dev("lib:upf:" + libConflictRel); }
+      return; }
+    if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x - 230 * u, disp.y - 60 * u}, {disp.x - 30 * u, disp.y - 16 * u}, libBusy ? "…" : "حدّث", GREY, !libBusy) && h.dev) h.dev("lib:refresh");
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) { invView_ = -1; asked = false; }
+    return; }
   if (invView_ == 10) {   // «النسخة الأساسية»: what every copy of the game gets from the developers; publish yours, fetch the newest, bring an older one back
     static std::string note; static int askRev = -1; static float askT = -9; static bool asked = false;
     if (!asked) { asked = true; if (h.dev) h.dev("offget"); }

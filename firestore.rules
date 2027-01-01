@@ -469,6 +469,25 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
     }
 
+    // BLOCK I C++ developers' library: a project is one of a developer's edit files (the game's developer mode is open to everyone);
+    // members edit together (max 20), anyone in it may add a developer, only the owner removes others (anyone may leave), public ones are seen by every signed-in player
+    function bciProjOk(d) {
+      return projOk(d) && d.game == 'blocki' && d.rev is int && d.path is string && d.path.size() <= 120
+        && d.memberNames is list && d.memberNames.size() == d.memberIds.size()
+        && d.keys().hasOnly(['game', 'name', 'desc', 'path', 'ownerId', 'memberIds', 'memberNames', 'public', 'rev', 'ver', 'data']);
+    }
+    match /bciDevProjects/{id} {
+      allow read: if signedIn() && (resource.data.public == true || request.auth.uid in resource.data.memberIds);
+      allow create: if signedIn() && bciProjOk(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid && request.resource.data.memberIds == [request.auth.uid];
+      allow update: if signedIn() && request.auth.uid in resource.data.memberIds && bciProjOk(request.resource.data)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && (resource.data.memberIds.toSet().difference(request.resource.data.memberIds.toSet()).size() == 0
+            || request.auth.uid == resource.data.ownerId
+            || resource.data.memberIds.toSet().difference(request.resource.data.memberIds.toSet()) == [request.auth.uid].toSet());
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
     // BLOCKFALL official content (published from the Developer launcher into the main game). Everyone reads it
     // (the game reads it with the API key only); only publishers write: the studio account, plus the uids listed
     // in settings/bfPublishers {uids: [...]} (the studio edits that list). Nothing is deleted, old revisions stay.
