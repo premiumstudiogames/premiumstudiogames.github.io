@@ -76,6 +76,7 @@ class Menu {
   struct SrvRow { std::string name, world, file, pass; int max = 8; }; std::vector<SrvRow> servers; std::string netPass, srvStatus; int srvOn = -1;   // srvOn: the one running now
   std::vector<WorldInfo> worlds;
   void go(Scr s);
+  void invOpen(int v) { invView_ = v; }   // tests
   void draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
   bool wantsDirt() const { return scr != MAIN && scr != PAUSE && scr != STP; }
   int home(ImDrawList* dl, ImVec2 disp, float dt, const HomeSpec& s);   // the button pressed (or -1)
@@ -112,6 +113,7 @@ class Menu {
   void newWorldScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void settingsScr(ImDrawList* dl, ImVec2 disp, Settings& set, const pge::Rpg& rpg, MenuHooks& h);
   void srvScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h); int srvEdit_ = -2; SrvRow srvForm_; int srvDel_ = -1;
+  void invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h); int invView_ = -1, invEdit_ = -1, invDel_ = -1; std::string invStatus_;   // the developer's inventions (اختراعاتي): -1 closed · 0 the list · 1 a block · 2 a creature
   void creditsScr(ImDrawList* dl, ImVec2 disp);
   void trophiesScr(ImDrawList* dl, ImVec2 disp);
   void charScr(ImDrawList* dl, ImVec2 disp);

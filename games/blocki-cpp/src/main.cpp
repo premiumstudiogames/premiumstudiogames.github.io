@@ -27,6 +27,7 @@
 #include "models.h"
 #include "menu.h"
 #include "worldmap.h"
+#include "devinv.h"
 #include "rpg.h"
 #include "ui_style.h"
 #include "play.h"
@@ -195,6 +196,7 @@ void autumnize(unsigned char* px, int w, int tiles) {
 unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int tiles, bool autumn = false) {
   int w = 0, h = 0, n = 0; unsigned char* px = stbi_load(file.c_str(), &w, &h, &n, 4); if (!px) return 0;
   if (autumn) autumnize(px, w, tiles);
+  invPaint(px, w, tiles);   // the developer's invented blocks
   const int tw = w / tiles; cutout.assign(tiles * tiles, 0);
   for (int t = 0; t < tiles * tiles; t++) { const int x0 = (t % tiles) * tw, y0 = (t / tiles) * tw; bool any = false;
     for (int y = y0; y < y0 + tw && !any; y++) for (int x = x0; x < x0 + tw; x++) if (px[(y * w + x) * 4 + 3] < 128) { any = true; break; } cutout[t] = any; }
@@ -213,6 +215,7 @@ unsigned loadAtlas(const std::string& file, std::vector<uint8_t>& cutout, int ti
 }
 uint64_t loadIcons(const std::string& file, bool smooth = false) {   // the original's 32 px atlas for the item pictures: sharp pixels (the logo: smooth)
   int w = 0, h = 0, n = 0; unsigned char* px = stbi_load(file.c_str(), &w, &h, &n, 4); if (!px) return 0;
+  if (!smooth && w == h && w % 30 == 0 && file.find("atlas") != std::string::npos) invPaint(px, w, 30);
   if (g_vulkan) { const uint64_t t = (uint64_t)pge::vkr::uiTexture(px, w, h, smooth); stbi_image_free(px); return t; }
   unsigned tex; glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -426,6 +429,8 @@ int main(int argc, char** argv) {
   pge::Renderer R; if (!g_vulkan) { R.init(); R.applyPreset(set.preset); }
   auto setVsync = [&](bool on) { if (g_vulkan) pge::vkr::setVsync(on); else SDL_GL_SetSwapInterval(on ? 1 : 0); };
   pge::Rpg rpg; auto gpuNow = [&]() { return g_vulkan ? pge::vkr::gpuMs() : rpg.gpuMs; }; rpg.s = set.rpg; if (!hadSettings && !g_vulkan && R.softwareGL()) rpg.s.mode = 4;
+  invLoad(prefDir); invApply();   // the developer's inventions: before the pictures are made
+  for (size_t i = 0; i < inventions().blocks.size(); i++) if (inventions().blocks[i].ore) ores.push_back({INV_B0 + (int)i, 0, 5, 6, -100, 40, 1, 0});
   std::vector<uint8_t> cutout; bool autumnNow = modOn("nat"); unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow);
   InvUI ui; ui.icons = loadIcons(dataDir + "/atlas.png");
   ui.figure = [](float yaw, float pitch, std::vector<InvUI::FigTri>& out) {   // the bag's picture of you: the game's own figure, its boxes as triangles
@@ -522,6 +527,9 @@ int main(int argc, char** argv) {
   hooks.resume = [&]() { pauseOpen = false; locked = drive.empty() && !(g_life && g_life->cityOn); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); };
   hooks.saveExit = [&]() { leaveWorld(); };
   hooks.dev = [&](const std::string& op) {   // وضع المطور
+    if (op == "inv") {   // the inventions changed: into the tables, the blocks' pictures repainted (no restart)
+      invApply(); const unsigned old = atlas; atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow); if (!g_vulkan && old && old != atlas) glDeleteTextures(1, &old);
+      if (gameW) gameW->setAtlas(atlas, 30, cutout); if (menuW) menuW->setAtlas(atlas, 30, cutout); ui.icons = loadIcons(dataDir + "/atlas.png"); menu.icons = ui.icons; logf("dev: inventions %d blocks, %d creatures", (int)inventions().blocks.size(), (int)inventions().mobs.size()); return; }
     if (op == "menu" || op == "zr") {
       menu.devStatus.clear(); std::string file; WorldCfg c = menuCfg; bool exists = false;
       if (op == "menu") { file = devBgFile; exists = readCfg(file, c); curInfo = WorldInfo(); curInfo.name = "خلفية القائمة"; curInfo.mode = 'c'; startWorld(c, file, exists); devCam = menuCam; }
@@ -963,6 +971,7 @@ int main(int argc, char** argv) {
           if (g_vulkan) continue; rpg.readScene = !std::strcmp(what, "scene"); const bool okb = rpg.readBack(!std::strcmp(what, "final"), px, w, h); rpg.readScene = false; if (okb) { if (FILE* o = std::fopen(file, "wb")) { std::fprintf(o, "P6\n%d %d\n255\n", w, h); for (int y = h - 1; y >= 0; y--) std::fwrite(&px[(size_t)y * w * 3], 1, (size_t)w * 3, o); std::fclose(o); } } continue; }
         if (!std::strcmp(op, "stats")) { std::printf("rpg %dx%d -> %dx%d gpu %.2f ms dyn %.2f trained %d\n", rpg.internalW, rpg.internalH, rpg.outW, rpg.outH, rpg.gpuMs, rpg.dynScale, rpg.neuralTrained()); std::fflush(stdout); continue; }
         if (!std::strcmp(op, "dev")) { if (arg == "pause") { locked = false; pauseOpen = true; menu.inGame = true; menu.go(Menu::PAUSE); } else if (hooks.dev) hooks.dev(arg); logf("dev %s: %s", arg.c_str(), menu.devStatus.c_str()); continue; }   // tests: وضع المطور
+        if (!std::strcmp(op, "invscr")) { menu.go(Menu::DEV); menu.invOpen(std::atoi(arg.c_str())); continue; }
         if (!std::strcmp(op, "srv")) { char o2[16] = {0}; int i2 = 0; std::sscanf(arg.c_str(), "%15s %d", o2, &i2); if (hooks.srv) hooks.srv(o2, i2); logf("srv %s: %s · role %d · on %d", arg.c_str(), menu.srvStatus.c_str(), (int)g_net.role, (int)g_srv.on); continue; }
         if (!std::strcmp(op, "scr")) { const int v = std::atoi(arg.c_str()); menu.stPart = v / 100; menu.go((Menu::Scr)(v % 100)); continue; }   // tests: a menu screen (part*100 + screen)
         if (!std::strcmp(op, "mod")) { char id[32] = {0}; int v = 2; std::sscanf(arg.c_str(), "%31s %d", id, &v); stat(std::string("mod_") + id, v - statValue(std::string("mod_") + id)); logf("mod %s = %.0f on %d", id, statValue(std::string("mod_") + id), (int)modOn(id)); continue; }   // tests: a mod (0 not bought · 1 off · 2 on)
@@ -993,6 +1002,9 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "hud")) { g_hideHud = arg == "off"; continue; }
         if (!std::strcmp(op, "life") && g_life && play) {   // tests: life tod T | life wx N | life spawn KIND [dist] | life hold M | life fire | life hp N
           char w2[16] = {0}; double v = 0, v2 = 6; std::sscanf(arg.c_str(), "%15s %lf %lf", w2, &v, &v2);
+          if (!std::strcmp(w2, "invtest")) {   // tests: the invented blocks in a row ahead, the first invented creature beside them
+            const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw); int n = 0; for (int i = 0; i < (int)inventions().blocks.size(); i++) { const int x = (int)std::floor((P.x + fx * 3 + fz * (i - 1)) / C / 5) * 5, z = (int)std::floor((P.z + fz * 3 - fx * (i - 1)) / C / 5) * 5; n += gameW->place(x, (int)std::floor(P.y / C) + 5, z, 5, INV_B0 + i, 5, 0); }
+            const bool ok = !inventions().mobs.empty() && g_life->invSpawn(0, glm::dvec3(P.x + fx * 5, P.y, P.z + fz * 5)); logf("invtest: %d blocks · creature %d (%s) hp %.0f", n, (int)ok, ok ? g_life->mobName(g_life->mobs.back()).c_str() : "-", ok ? g_life->mobs.back().hp : 0.f); continue; }
           if (!std::strcmp(w2, "sgbuild")) { const int n = g_life->sgBuildTest((int)v); logf("sgbuild: %d blocks · built %d · %s", n, (int)g_life->sgBuilt_.size(), play->toast.c_str()); continue; }
           if (!std::strcmp(w2, "pkwall")) {   // tests: a wall v cells high (5 = 1 m), 3 m ahead, 3 m wide, 40 cm thick
             const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw); const int y0 = (int)std::floor(P.y / C + .01);

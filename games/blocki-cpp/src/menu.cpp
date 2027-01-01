@@ -1,6 +1,8 @@
 // BLOCK I (C++): the menus. See menu.h.
 #include "i18.h"
 #include "menu.h"
+#include "devinv.h"
+#include "mat_names.h"
 #include "life.h"
 
 #include <SDL.h>
@@ -378,20 +380,90 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
 
 // ---------------------------------------------------------------- وضع المطور (the original's «المطور» board)
 void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  if (invView_ >= 0) { invScr(dl, disp, h); return; }
   const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w, bh = 50 * u, g = 10 * u; float y = 130 * u;
   title(dl, disp, 40, "المطور");
   label(dl, {disp.x / 2, 92 * u}, "أدوات تصميم اللعبة: اللي تحفظه هنا يطلع للاعب", 14, .5f, rgb(220, 220, 220));
-  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 5 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
+  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 6 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
   if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خلفية القائمة", YELLOW, true, 3) && h.dev) h.dev("menu"); y += bh + 4 * u;
   label(dl, {x1, y}, devHasLayout ? "فيه خلفية محفوظة: القائمة تطلع منها ومن كاميرتها" : "ابنِ حول نقطة البداية، ثبّت الكاميرا، واحفظ: تصير خلفية القائمة الرئيسية", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خريطة ZOMBIE ROUND", GREY, true, 2) && h.dev) h.dev("zr"); y += bh + 4 * u;
   label(dl, {x1, y}, "حط الثلاجات والصندوق وأسلحة الجدار والسبونات (فئة ZOMBIE ROUND بالإبداع)", 13, 1, rgb(200, 200, 200)); y += 30 * u;
+  if (button(dl, {x0, y}, {x1, y + bh}, "اختراعاتي: بلوكات ووحوش جديدة", YELLOW, true, 3)) { invView_ = 0; invStatus_.clear(); } y += bh + g;
   if (button(dl, {x0, y}, {x1, y + bh}, "ابنِ شخصيتك", GREY, true, 2) && h.dev) h.dev("char"); y += bh + 4 * u;
   label(dl, {x1, y}, "تبني شخصيتك بأدوات اللعبة: كل قطعة تصير ربع حجمها (أصغر قطعة 5 سم). الرأس أصفر، الجسم أزرق، الأيدي خضر، الأرجل حمر", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   const bool ask = t_ - devResetT_ < 3;
   if (button(dl, {x0, y}, {x1, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "رجّع الافتراضي", RED, devHasLayout)) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("reset"); } else devResetT_ = t_; } y += bh + g;
   if (!devStatus.empty()) label(dl, {disp.x / 2, y}, devStatus, 15, .5f, rgb(255, 207, 74));
   if (button(dl, {disp.x / 2 - 150 * u, disp.y - 64 * u}, {disp.x / 2 + 150 * u, disp.y - 18 * u}, "رجوع")) go(MAIN);
+}
+
+// اختراعاتي (the original's «🧱 بلوكة جديدة» / «👾 وحش جديد»): a block with its own colour, hardness, light, glass, fuel and drop
+// (and whether it grows in the ground as an ore); a creature on one of the game's bodies with its own numbers and colours
+static const uint32_t INV_COLS[16] = {0x8a7ac8, 0xc84a4a, 0xe8a23a, 0xf0d84a, 0x5ab45a, 0x3a9a8a, 0x4a8ae8, 0x2a3a8a, 0xb04ac8, 0xe87ab0, 0xf2f2f2, 0x9a9a9a, 0x4a4a4a, 0x141414, 0x8a5a2e, 0xd8c8a0};
+static const char* INV_BDROP[10] = {"نفسها", "فحم", "ألماس", "سبيكة حديد", "سبيكة ذهب", "زمرد", "لازورد", "كوارتز", "عظمة", "بارود"};
+static const char* INV_MDROP[9] = {"ولا شي", "فحم", "ألماس", "سبيكة حديد", "سبيكة ذهب", "زمرد", "عظمة", "بارود", "جلد"};
+static const int INV_BASES[9] = {3, 4, 5, 6, 7, 13, 14, 8, 0}; static const char* INV_BASEN[9] = {"زومبي", "زومبي راكض", "زومبي زاحف", "زومبي ضخم", "زومبي متفجر", "زومبي الأسهم", "جني", "مرتزق", "خروف"};
+void Menu::invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  static InvBlock fb; static InvMob fm; const float u = u_, W = std::min(disp.x - 60 * u, 980 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; float y = 70 * u; Inventions& I = inventions();
+  auto swatches = [&](float xr, float yy, float w, uint32_t& col) { const float s = (w - 7 * 5 * u) / 8; for (int i = 0; i < 16; i++) { const float xa = xr - (i % 8 + 1) * s - (i % 8) * 5 * u, ya = yy + (i / 8) * (s + 5 * u); const ImVec2 a(xa, ya), b(xa + s, ya + s);
+      dl->AddRectFilled(a, b, rgb((INV_COLS[i] >> 16) & 255, (INV_COLS[i] >> 8) & 255, INV_COLS[i] & 255), 3 * u); dl->AddRect(a, b, col == INV_COLS[i] ? rgb(255, 222, 40) : rgb(0, 0, 0, 160), 3 * u, 0, (col == INV_COLS[i] ? 3 : 1.5f) * u);
+      if (hit(a, b) && click_) col = INV_COLS[i]; } return 2 * s + 5 * u; };
+  auto dropIx = [&](int m, const char* const* L, int n) { for (int i = 1; i < n; i++) if (invIdOf(L[i]) == m && m) return i; return 0; };
+  auto applyAll = [&](const std::string& msg) { if (!invSave()) { invStatus_ = "ما قدرت أحفظ، المساحة ممتلئة"; return; } if (h.dev) h.dev("inv"); invStatus_ = msg; invView_ = 0; };
+  if (invView_ == 0) {
+    title(dl, disp, 26, "اختراعاتي"); label(dl, {disp.x / 2, y}, "اللي تخترعه يطلع في الإبداع (تبويب «اختراعاتي») وفي كل عوالمك", 14, .5f, rgb(210, 210, 210)); y += 34 * u;
+    const float hw = (W - 20 * u) / 2;
+    if (button(dl, {x1 - hw, y}, {x1, y + 46 * u}, "+ بلوكة جديدة", YELLOW, (int)I.blocks.size() < INV_BN, 1)) { fb = InvBlock(); invEdit_ = -1; invView_ = 1; return; }
+    if (button(dl, {x0, y}, {x0 + hw, y + 46 * u}, "+ وحش جديد", YELLOW, (int)I.mobs.size() < INV_MN, 1)) { fm = InvMob(); invEdit_ = -1; invView_ = 2; return; } y += 60 * u;
+    label(dl, {x1, y}, "البلوكات (" + std::to_string(I.blocks.size()) + "/" + std::to_string(INV_BN) + ")", 16, 1, rgb(255, 222, 40)); label(dl, {x0 + hw, y}, "الوحوش (" + std::to_string(I.mobs.size()) + "/" + std::to_string(INV_MN) + ")", 16, 1, rgb(255, 222, 40)); y += 30 * u;
+    auto row = [&](float xr, float yy, const std::string& nm, const std::string& sub, uint32_t col, int itemId, bool isB, int idx) { const ImVec2 a(xr - hw, yy), b(xr, yy + 54 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 5 * u);
+      if (iconFn) iconFn(dl, itemId, {b.x - 50 * u, yy + 5 * u}, {b.x - 6 * u, yy + 49 * u}); else dl->AddRectFilled({b.x - 44 * u, yy + 10 * u}, {b.x - 10 * u, yy + 44 * u}, rgb((col >> 16) & 255, (col >> 8) & 255, col & 255));
+      label(dl, {b.x - 58 * u, yy + 5 * u}, nm, 15, 1); label(dl, {b.x - 58 * u, yy + 29 * u}, sub, 11.5f, 1, rgb(180, 180, 180));
+      const int key = isB ? idx : 1000 + idx; if (button(dl, {a.x + 8 * u, yy + 10 * u}, {a.x + 88 * u, yy + 44 * u}, invDel_ == key ? "متأكد؟" : "احذف", RED)) { if (invDel_ == key) { invDel_ = -1; return 2; } invDel_ = key; }
+      if (button(dl, {a.x + 94 * u, yy + 10 * u}, {a.x + 174 * u, yy + 44 * u}, "عدّل", GREY)) return 1; return 0; };
+    float yb = y; for (int i = 0; i < (int)I.blocks.size() && yb < disp.y - 130 * u; i++) { const InvBlock& b = I.blocks[i]; char sb[64]; std::snprintf(sb, sizeof sb, "صلابة %.1f%s%s", b.hard, b.glow ? " · تضوي" : "", b.ore ? " · خام" : "");
+      const int r = row(x1, yb, b.name, sb, b.col, INV_B0 + i, true, i); if (r == 1) { fb = b; invEdit_ = i; invView_ = 1; return; } if (r == 2) { I.blocks.erase(I.blocks.begin() + i); applyAll("انحذفت البلوكة"); return; } yb += 60 * u; }
+    if (I.blocks.empty()) label(dl, {x1, yb}, "ما اخترعت بلوكات للحين", 13, 1, rgb(170, 170, 170));
+    float ym = y; for (int i = 0; i < (int)I.mobs.size() && ym < disp.y - 130 * u; i++) { const InvMob& m = I.mobs[i]; char sb[96]; std::snprintf(sb, sizeof sb, "صحة %.0f · ضربة %.0f%s", m.hp, m.dmg, m.night ? " · يطلع بالليل" : "");
+      const int r = row(x0 + hw, ym, m.name, sb, m.col, INV_E0 + i, false, i); if (r == 1) { fm = m; invEdit_ = i; invView_ = 2; return; } if (r == 2) { I.mobs.erase(I.mobs.begin() + i); applyAll("انحذف الوحش"); return; } ym += 60 * u; }
+    if (I.mobs.empty()) label(dl, {x0 + hw, ym}, "ما اخترعت وحوش للحين", 13, 1, rgb(170, 170, 170));
+    if (!invStatus_.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, invStatus_, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) invView_ = -1;
+    return; }
+  const bool isB = invView_ == 1; title(dl, disp, 26, isB ? (invEdit_ < 0 ? "بلوكة جديدة" : "عدّل البلوكة") : (invEdit_ < 0 ? "وحش جديد" : "عدّل الوحش"));
+  const float cw = (W - 30 * u) / 2, xr = x1, xl = x0 + cw; std::string& nm = isB ? fb.name : fm.name; std::string& ds = isB ? fb.desc : fm.desc;
+  float yr = y; label(dl, {xr, yr}, "الاسم", 14, 1, rgb(220, 220, 220)); field(dl, 41, {xr - cw, yr + 22 * u}, {xr, yr + 58 * u}, nm, isB ? "مثلًا: حجر القمر" : "مثلًا: حارس الكهف", 40); yr += 66 * u;
+  label(dl, {xr, yr}, isB ? "وصفها وفايدتها" : "وصفه", 14, 1, rgb(220, 220, 220)); field(dl, 42, {xr - cw, yr + 22 * u}, {xr, yr + 58 * u}, ds, isB ? "وش تسوي؟" : "", 120); yr += 68 * u;
+  float yl = y;
+  if (isB) {
+    label(dl, {xr, yr}, "لونها", 14, 1, rgb(220, 220, 220)); yr += 24 * u + swatches(xr, yr + 24 * u, cw, fb.col) + 12 * u;
+    char hb[48]; std::snprintf(hb, sizeof hb, "صلابتها: %.1f ثانية بدون أداة", fb.hard); label(dl, {xr, yr}, hb, 14, 1, rgb(220, 220, 220)); slider(dl, 43, {xr - cw, yr + 24 * u}, cw, fb.hard, .1f, 30, .1f); yr += 62 * u;
+    label(dl, {xl, yl}, "تضوي (تنوّر حولها)", 14, 1, rgb(220, 220, 220)); fb.glow = chips(dl, {xl - cw, yl + 22 * u}, cw, {"لا", "نعم"}, fb.glow ? 1 : 0) == 1; yl += 64 * u;
+    label(dl, {xl, yl}, "شفافة (زي الزجاج)", 14, 1, rgb(220, 220, 220)); fb.tr = chips(dl, {xl - cw, yl + 22 * u}, cw, {"لا", "نعم"}, fb.tr ? 1 : 0) == 1; yl += 64 * u;
+    label(dl, {xl, yl}, "تطلع في العالم كخام (في العوالم الجديدة)", 14, 1, rgb(220, 220, 220)); fb.ore = chips(dl, {xl - cw, yl + 22 * u}, cw, {"لا", "نعم"}, fb.ore ? 1 : 0) == 1; yl += 64 * u;
+    float fu = (float)fb.fuel; label(dl, {xl, yl}, fb.fuel ? "وقود في الفرن: " + std::to_string(fb.fuel) + " ثانية" : std::string("وقود في الفرن: لا"), 14, 1, rgb(220, 220, 220)); slider(dl, 44, {xl - cw, yl + 24 * u}, cw, fu, 0, 600, 10); fb.fuel = (int)fu; yl += 60 * u;
+    label(dl, {xl, yl}, "لما تنكسر تعطي", 14, 1, rgb(220, 220, 220)); { std::vector<std::string> o(INV_BDROP, INV_BDROP + 10); const int k = chips(dl, {xl - cw, yl + 22 * u}, cw, o, dropIx(fb.dropM, INV_BDROP, 10)); fb.dropM = k == 0 ? 0 : invIdOf(INV_BDROP[k]); } yl += 22 * u + 4 * 40 * u;
+    if (fb.dropM) { float dc = (float)fb.dropC; label(dl, {xl, yl}, "العدد: " + std::to_string(fb.dropC), 14, 1, rgb(220, 220, 220)); slider(dl, 45, {xl - cw, yl + 24 * u}, cw, dc, 1, 64, 1); fb.dropC = (int)dc; yl += 56 * u; } }
+  else {
+    label(dl, {xr, yr}, "مبني على (جسمه وطريقة قتاله)", 14, 1, rgb(220, 220, 220)); { int cur = 0; for (int i = 0; i < 9; i++) if (INV_BASES[i] == fm.base) cur = i; std::vector<std::string> o(INV_BASEN, INV_BASEN + 9); fm.base = INV_BASES[chips(dl, {xr - cw, yr + 22 * u}, cw, o, cur)]; } yr += 22 * u + 3 * 40 * u + 6 * u;
+    label(dl, {xr, yr}, "لونه", 14, 1, rgb(220, 220, 220)); yr += 22 * u + swatches(xr, yr + 22 * u, cw, fm.col) + 8 * u;
+    label(dl, {xr, yr}, "لونه الثاني", 14, 1, rgb(220, 220, 220)); yr += 22 * u + swatches(xr, yr + 22 * u, cw, fm.col2) + 8 * u;
+    auto sl = [&](int id, const std::string& l, float& v, float lo, float hi, float st) { label(dl, {xl, yl}, l, 14, 1, rgb(220, 220, 220)); slider(dl, id, {xl - cw, yl + 22 * u}, cw, v, lo, hi, st); yl += 54 * u; };
+    char b[64]; std::snprintf(b, sizeof b, "الصحة: %.0f", fm.hp); sl(51, b, fm.hp, 1, 2000, 1); std::snprintf(b, sizeof b, "الضربة: %.0f", fm.dmg); sl(52, b, fm.dmg, 0, 200, 1);
+    std::snprintf(b, sizeof b, "السرعة: × %.1f", fm.spd); sl(53, b, fm.spd, .2f, 4, .1f); std::snprintf(b, sizeof b, "الحجم: × %.1f", fm.scale); sl(54, b, fm.scale, .3f, 4, .1f);
+    float nt = (float)fm.night; sl(55, fm.night ? "يطلع بالليل: لين " + std::to_string(fm.night) + " مع الزومبي" : std::string("يطلع بالليل: لا (من البيضة بس)"), nt, 0, 50, 1); fm.night = (int)nt;
+    label(dl, {xl, yl}, "لما يموت يعطي", 14, 1, rgb(220, 220, 220)); { std::vector<std::string> o(INV_MDROP, INV_MDROP + 9); const int k = chips(dl, {xl - cw, yl + 22 * u}, cw, o, dropIx(fm.dropM, INV_MDROP, 9)); fm.dropM = k == 0 ? 0 : invIdOf(INV_MDROP[k]); } yl += 22 * u + 3 * 40 * u; }
+  // save / cancel
+  const float by = disp.y - 62 * u; std::string trimmed = nm; while (!trimmed.empty() && trimmed.back() == ' ') trimmed.pop_back();
+  if (!invStatus_.empty()) label(dl, {disp.x / 2, by - 30 * u}, invStatus_, 14, .5f, rgb(255, 120, 100));
+  if (button(dl, {disp.x / 2 + 10 * u, by}, {disp.x / 2 + 250 * u, by + 46 * u}, invEdit_ < 0 ? (isB ? "اخترعها" : "اخترعه") : "حفظ", YELLOW, true, 1)) {
+    if (trimmed.empty()) { invStatus_ = isB ? "اكتب اسم البلوكة" : "اكتب اسم الوحش"; return; }
+    if (isB) { const int same = invIdOf(trimmed); if (same && !(invEdit_ >= 0 && same == INV_B0 + invEdit_) && !(same >= INV_B0 && same < INV_B0 + INV_BN)) { invStatus_ = "فيه بلوك بنفس الاسم"; return; }
+      fb.name = trimmed; if (invEdit_ >= 0 && invEdit_ < (int)I.blocks.size()) I.blocks[invEdit_] = fb; else I.blocks.push_back(fb); applyAll((invEdit_ < 0 ? "اخترعت «" : "انحفظت «") + trimmed + "»"); }
+    else { fm.name = trimmed; if (invEdit_ >= 0 && invEdit_ < (int)I.mobs.size()) I.mobs[invEdit_] = fm; else I.mobs.push_back(fm); applyAll((invEdit_ < 0 ? "اخترعت «" : "انحفظ «") + trimmed + "» · بيضته في الإبداع"); }
+    return; }
+  if (button(dl, {disp.x / 2 - 250 * u, by}, {disp.x / 2 - 10 * u, by + 46 * u}, "إلغاء", GREY)) { invView_ = 0; invStatus_.clear(); }
 }
 
 void Menu::creditsScr(ImDrawList* dl, ImVec2 disp) {

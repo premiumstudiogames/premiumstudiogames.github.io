@@ -1,6 +1,7 @@
 // BLOCK I (C++): the bag, crafting, chest and furnace screens and the hand row, drawn like the original (renderMcInv,
 // bagCraftUI, mccRender, renderStation, #bar). See inv_ui.h.
 #include "inv_ui.h"
+#include "devinv.h"
 
 #include <SDL.h>
 
@@ -174,9 +175,10 @@ void InvUI::bag(Play& p, ImDrawList* dl, ImVec2 disp) {
   auto count = [&](ImVec2 b, int n) { if (n > 1) txt(dl, fs, {b.x - cs * .06f, b.y - fs * 1.05f}, rgb(255, 255, 255), num(n), 1, rgb(63, 63, 63), 2); };
   int prev = 0;
   // the creative tabs above the panel: arrow, 9 categories, arrow
-  const int ntabs = (int)(sizeof(craft::CATS) / sizeof(craft::CATS[0])) + 1, pages = (ntabs + 8) / 9;
+  static std::vector<int> invv; invv = invItems(); const int ncat = (int)(sizeof(craft::CATS) / sizeof(craft::CATS[0]));
+  const int ntabs = ncat + 1 + (invv.empty() ? 0 : 1), pages = (ntabs + 8) / 9;   // the last one: the developer's inventions (اختراعاتي)
   auto catOf = [&](int t, int& n, const int*& ms) -> std::string { static std::vector<int> all; if (all.empty()) for (auto& c : craft::CATS) all.insert(all.end(), c.m, c.m + c.n);
-    if (t == 0) { n = (int)all.size(); ms = all.data(); return "الكل"; } n = craft::CATS[t - 1].n; ms = craft::CATS[t - 1].m; return craft::CATS[t - 1].name; };
+    if (t == 0) { n = (int)all.size(); ms = all.data(); return "الكل"; } if (t == ncat + 1) { n = (int)invv.size(); ms = invv.data(); return "اختراعاتي"; } n = craft::CATS[t - 1].n; ms = craft::CATS[t - 1].m; return craft::CATS[t - 1].name; };
   if (!sv) {
     for (int d = -1; d <= 1; d += 2) { const ImVec2 a = A(d < 0 ? 1 : 65, -7), b(a.x + 7 * u, a.y + 7 * u); const bool h = hit(a, b);
       dl->AddRectFilled(a, b, rgb(140, 140, 140)); dl->AddRect(a, b, rgb(194, 194, 194), 0, 0, u * .5f);

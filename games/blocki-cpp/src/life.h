@@ -116,6 +116,7 @@ struct Mob {
   int cast = 0;                 // an ally (the story's cast): 0 Nasser · 1 Layla · 2 Fahd · 3 Reem
   float burn = 0, stun = 0;     // on fire (seconds left) · dazed by a flashbang
   float draw = 0;               // the archer: drawing its bow (seconds left)
+  int inv = -1; float scale = 1;   // one of the developer's invented creatures (devinv.h): its index, its size
   int stk = 0; float stkWant = 0, stkT = 0, look = 0, blT = -999, smT = 0; bool stkAt = false, stkMove = false;   // the jinn: stalking (1) or hunting (-1), its spot, stared at, its blink
   bool cl = false; float clT = 0; double clX = 0, clZ = 0, clTop = 0, clFx = 0, clFz = 0, clBase = 0, clT0 = 0;   // climbing a wall on the others (the hardest difficulty)
   int prof = -1, num = 0; float fr = 0, giftT = 0, lastHp = 0; bool follow = false;
@@ -172,7 +173,7 @@ class Life {
   void saveTo(std::string& out) const;
   bool loadLine(const std::string& line);
   // spawning (creative: the eggs; the world: by itself)
-  bool useEgg(int m, const glm::dvec3& at);
+  bool useEgg(int m, const glm::dvec3& at); bool invSpawn(int i, const glm::dvec3& at); std::string mobName(const Mob& m) const;
   void spawn(int kind, const glm::dvec3& at);
   std::vector<Mob> mobs;
   std::vector<Car> cars;

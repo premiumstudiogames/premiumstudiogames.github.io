@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "craft_data.h"
+#include "devinv.h"
 #include <SDL.h>
 #include "mat_names.h"
 #include "mats_data.h"
@@ -145,8 +146,9 @@ bool Play::openStation(char k, const std::string& chest, int cn) {
 void Play::closeStation() {
   if (!station) return; returnAll(); station = 0; chestOpen.clear();
 }
-int Play::fuelUnits() const { int u = fuel; for (auto& f : craft::FUEL) u += inv.count(f[0]) * f[1]; return u; }
-bool Play::takeFuel() { if (fuel > 0) { fuel--; return true; } for (auto& f : craft::FUEL) if (inv.count(f[0]) >= 1) { inv.take(f[0], 1); fuel += f[1] - 1; return true; } return false; }
+int Play::fuelUnits() const { int u = fuel; for (auto& f : craft::FUEL) u += inv.count(f[0]) * f[1]; for (int m : invItems()) if (invFuel(m)) u += inv.count(m) * invFuel(m); return u; }
+bool Play::takeFuel() { if (fuel > 0) { fuel--; return true; } for (auto& f : craft::FUEL) if (inv.count(f[0]) >= 1) { inv.take(f[0], 1); fuel += f[1] - 1; return true; }
+  for (int m : invItems()) if (invFuel(m) && inv.count(m) >= 1) { inv.take(m, 1); fuel += invFuel(m) - 1; return true; } return false; }
 bool Play::canMake(int ri, int times) const {
   if (mode != Mode::Survival) return true; const craft::Recipe& r = craft::RECIPES[ri];
   for (int j = 0; j < r.ni; j++) if (inv.count(r.i[j].m) < r.i[j].n * times) return false;
