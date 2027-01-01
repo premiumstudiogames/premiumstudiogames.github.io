@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include <map>
 
 #include <imgui.h>
 
@@ -63,6 +64,8 @@ class Menu {
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;
   uint64_t cartTex = 0; int cartState = 0; double cartProg = -1; bool cartShown = false, cartBigAsk = false;   // the cartoon (main.cpp plays it)   // main.cpp: an item's picture (the marketplace)
   bool inGame = false, inIsland = false; char gameMode = 's';
+  struct LibRow { std::string id, name, desc, path, ownerId; std::vector<std::string> memberIds, memberNames; bool pub = false; int rev = 0; };   // the developers' library (main.cpp fills it)
+  std::vector<LibRow> libMine, libPub; std::vector<std::pair<std::string, std::string>> libLocal; std::map<std::string, std::pair<std::string, int>> libLinks; std::string libMe, libTry, libConflictRel; bool libBusy = false, libConflict = false;
   std::string offCur; std::vector<std::string> offHist; bool offBusy = false;   // «النسخة الأساسية»: what is published now, its older ones (rev|parts|ver|by|ms|note)
   PixArt logoArt; std::string devDir, dataDir;   // the developer's drawn logo; dev/ and data/ (main.cpp fills these)
   bool devOn = false, devHasLayout = false; std::string devEditing, devStatus;   // وضع المطور (main.cpp fills these): on, a saved menu background, the dev world open (menu · zr)
