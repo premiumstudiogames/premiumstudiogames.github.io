@@ -2,12 +2,12 @@
  "versions": [
   {
    "name": "BLOCK I C++ (تجريبي)",
-   "version": "00.00.65",
+   "version": "00.00.66",
    "file": "BLOCKI-CPP-Windows.zip",
    "zipRoot": "BLOCK I C++/",
    "exe": "BlockI.exe",
-   "sha256": "77a1bb7f9ac39467133be1e0e091572857ba4a155657af5751e26e35908bd344",
-   "size": 27162196,
+   "sha256": "9faf389fc1815533de44c80b540dc4026e24956aff6758b9b165cff767cc25f0",
+   "size": 27229613,
    "pms": [
     {
      "id": "world",
@@ -16,8 +16,8 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-world.zip",
-     "sha256": "a1a03478656a2c5c42eae3c86eba68ecc82afea9592ba50a227fe6db7a661fb4",
-     "size": 763293,
+     "sha256": "d61c618f43960bfb97b9ea11d133bec3403970351724a24e36b23ce21517a6d9",
+     "size": 763292,
      "unpacked": 940778
     },
     {
@@ -27,7 +27,7 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-story-01.zip",
-     "sha256": "6ca1e0ba59407bd38566865ea97adae7c0ed98a86ceda7025d5fd194926d2eec",
+     "sha256": "442e1bbee06877911ba8cc85e06a578e1e65f85bc31a3e698207f2f78d9d027a",
      "size": 52051331,
      "unpacked": 56757353
     },
@@ -38,7 +38,7 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-story-02.zip",
-     "sha256": "c326255b1ee8754e5de55efc8bd9db4b5dab62742126ca3010cd776f31bf9040",
+     "sha256": "4994ac3b940c3f8dbb492bf65c9dce6867e1fe4ed2c2c03cb58eb5f2707581d7",
      "size": 2705,
      "unpacked": 11701
     },
@@ -49,8 +49,8 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-isl-zombie.zip",
-     "sha256": "2bebc1e268cb3a31b50799cb6dce303491b4474cf177688b50f47206cf1d6177",
-     "size": 931,
+     "sha256": "c663ef5f0ec0e423f53e7066fed23198129d9b5e8e841af54ccaa8871cc34e7f",
+     "size": 930,
      "unpacked": 323
     },
     {
@@ -60,8 +60,8 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-isl-city.zip",
-     "sha256": "98e99ad359f4adf0598d6e85364a131cb963137b126671f3fad601e1bc386500",
-     "size": 1058,
+     "sha256": "c85bed644b1ff6f94e053a082e4e26cd4b091397f0828be57a70c983e077dd6b",
+     "size": 1057,
      "unpacked": 676
     }
    ],
