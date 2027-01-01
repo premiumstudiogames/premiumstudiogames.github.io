@@ -19,6 +19,7 @@
 #include <cstring>
 #include <ctime>
 #include <set>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <tuple>
@@ -538,8 +539,25 @@ static const char* AGN[4] = {"P", "R", "N", "D"};
 struct DMode { const char* n; float p, r, v; };
 static const DMode DMODE[3] = {{"إيكو", .68f, .86f, .72f}, {"عادي", 1.f, 1.f, 1.f}, {"سبورت", 1.18f, 1.14f, 1.32f}};
 // the ready-made vehicles as the original builds them (vehicle_designs.h: the roadster «سهم», the RAPTOR), block by block; front is -z
+extern std::string g_devDir;
+// the developer's own version of a ready-made vehicle (the studio): dev/vehicles/<roadster|raptor>.txt, one block a line
+static bool g_vehLoaded[2] = {false, false};
+static void vehOvReset() { g_vehLoaded[0] = g_vehLoaded[1] = false; }
+static std::vector<VehBlk>& vehOv(bool roadster) { static std::vector<VehBlk> ov[2]; bool* loaded = g_vehLoaded; const int i = roadster ? 0 : 1;
+  if (!loaded[i]) { loaded[i] = true; ov[i].clear(); std::ifstream f(g_devDir + "vehicles/" + (roadster ? "roadster" : "raptor") + ".txt"); int v[9]; while (f >> v[0] >> v[1] >> v[2] >> v[3] >> v[4] >> v[5] >> v[6] >> v[7] >> v[8]) ov[i].push_back({(short)v[0], (short)v[1], (short)v[2], (short)v[3], (short)v[4], (short)v[5], (short)v[6], (short)v[7], (short)v[8]}); }
+  return ov[i]; }
+static std::vector<VehBlk> vehDesign(bool roadster) { const auto& o = vehOv(roadster); if (!o.empty()) return o;
+  const VehBlk* d = roadster ? VEH_ROADSTER : VEH_RAPTOR; const int n = roadster ? (int)(sizeof(VEH_ROADSTER) / sizeof(VehBlk)) : (int)(sizeof(VEH_RAPTOR) / sizeof(VehBlk)); return std::vector<VehBlk>(d, d + n); }
+int Life::vehStudioPlace(bool roadster, const glm::ivec3& o) { int n = 0; for (const VehBlk& b : vehDesign(roadster)) { const int m = b.sh ? 1000 + b.m * 10 + b.sh : b.m; n += W.place(o.x + b.x, o.y + b.y, o.z + b.z, b.s, m, b.s, b.r & 3); } return n; }
+int Life::vehStudioSave(bool roadster, const glm::ivec3& o) {
+  std::vector<VehBlk> out; for (const Chunk* c : W.loaded()) for (size_t i = 1; i < c->b.size(); i++) { const Block& b = c->b[i]; if (b.s <= 0 || b.m <= 0 || b.hid) continue;
+      const int dx = b.x - o.x, dy = b.y - o.y, dz = b.z - o.z; if (std::abs(dx) > 60 || std::abs(dz) > 80 || dy < 0 || dy > 60) continue;
+      int m = b.m, sh = 0; if (m >= 1000 && m < NMATS) { sh = (m - 1000) % 10; m = (m - 1000) / 10; } out.push_back({(short)dx, (short)dy, (short)dz, (short)b.s, (short)m, (short)(b.r & 3), (short)sh, 0, 0}); }
+  if (out.empty()) return 0; std::error_code ec; std::filesystem::create_directories(g_devDir + "vehicles", ec); std::ofstream f(g_devDir + "vehicles/" + (roadster ? "roadster" : "raptor") + ".txt");
+  for (auto& b : out) f << b.x << ' ' << b.y << ' ' << b.z << ' ' << b.s << ' ' << b.m << ' ' << b.r << ' ' << b.sh << " 0 0\n"; f.close(); vehOvReset(); return (int)out.size(); }
+bool Life::vehStudioReset(bool roadster) { std::error_code ec; const bool r = std::filesystem::remove(g_devDir + "vehicles/" + std::string(roadster ? "roadster" : "raptor") + ".txt", ec); vehOvReset(); return r; }
 Car designCar(bool roadster, double yaw) {
-  const VehBlk* d = roadster ? VEH_ROADSTER : VEH_RAPTOR; const int n = roadster ? (int)(sizeof(VEH_ROADSTER) / sizeof(VehBlk)) : (int)(sizeof(VEH_RAPTOR) / sizeof(VehBlk));
+  const std::vector<VehBlk> dv = vehDesign(roadster); const VehBlk* d = dv.data(); const int n = (int)dv.size();
   int x0 = 1 << 20, x1 = -(1 << 20), z0 = 1 << 20, z1 = -(1 << 20), y0 = 1 << 20; for (int i = 0; i < n; i++) { x0 = std::min(x0, (int)d[i].x); x1 = std::max(x1, d[i].x + d[i].s); z0 = std::min(z0, (int)d[i].z); z1 = std::max(z1, d[i].z + d[i].s); y0 = std::min(y0, (int)d[i].y); }
   const float cx = (x0 + x1) * .5f, cz = (z0 + z1) * .5f; Car c; c.m = 0; c.hp = -1; c.yaw = yaw;
   for (int i = 0; i < n; i++) { const VehBlk& b = d[i]; CarPart q{glm::vec3((b.x - cx) * (float)C, (b.y - y0) * (float)C, (b.z - cz) * (float)C), b.s * (float)C, b.s * (float)C, b.m, b.r & 3}; q.sh = b.sh; c.parts.push_back(q); }

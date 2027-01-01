@@ -218,6 +218,9 @@ void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "ثبّت الكاميرا هنا", YELLOW) && h.dev) h.dev("pin"); y += bh + g;
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "شوف القائمة") && h.dev) h.dev("preview"); y += bh + g;
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ الخلفية", GREEN) && h.dev) h.dev("save"); y += bh + g; }
+    if (devEditing.rfind("studio:", 0) == 0) {
+      if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ التصميم", GREEN) && h.dev) h.dev("studiosave"); y += bh + g;
+      const bool ask = t_ - devResetT_ < 3; if (button(dl, {x0, y}, {x0 + w, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "امسح وارجع لآخر تصميم محفوظ")) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("studionew"); } else devResetT_ = t_; } y += bh + g; }
     if (devEditing == "char") {
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ الشخصية", GREEN) && h.dev) h.dev("charsave"); y += bh + g;
       const bool ask = t_ - devResetT_ < 3; if (button(dl, {x0, y}, {x0 + w, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "ابدأ من جديد")) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("charnew"); } else devResetT_ = t_; } y += bh + g; }
@@ -384,12 +387,13 @@ void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w, bh = 50 * u, g = 10 * u; float y = 130 * u;
   title(dl, disp, 40, "المطور");
   label(dl, {disp.x / 2, 92 * u}, "أدوات تصميم اللعبة: اللي تحفظه هنا يطلع للاعب", 14, .5f, rgb(220, 220, 220));
-  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 6 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
+  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 7 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
   if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خلفية القائمة", YELLOW, true, 3) && h.dev) h.dev("menu"); y += bh + 4 * u;
   label(dl, {x1, y}, devHasLayout ? "فيه خلفية محفوظة: القائمة تطلع منها ومن كاميرتها" : "ابنِ حول نقطة البداية، ثبّت الكاميرا، واحفظ: تصير خلفية القائمة الرئيسية", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خريطة ZOMBIE ROUND", GREY, true, 2) && h.dev) h.dev("zr"); y += bh + 4 * u;
   label(dl, {x1, y}, "حط الثلاجات والصندوق وأسلحة الجدار والسبونات (فئة ZOMBIE ROUND بالإبداع)", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   if (button(dl, {x0, y}, {x1, y + bh}, "اختراعاتي: بلوكات ووحوش جديدة", YELLOW, true, 3)) { invView_ = 0; invStatus_.clear(); } y += bh + g;
+  if (button(dl, {x0, y}, {x1, y + bh}, "الاستوديو: المركبات والدنجن والبوابة", GREY, true, 2)) { invView_ = 3; devStatus.clear(); } y += bh + g;
   if (button(dl, {x0, y}, {x1, y + bh}, "ابنِ شخصيتك", GREY, true, 2) && h.dev) h.dev("char"); y += bh + 4 * u;
   label(dl, {x1, y}, "تبني شخصيتك بأدوات اللعبة: كل قطعة تصير ربع حجمها (أصغر قطعة 5 سم). الرأس أصفر، الجسم أزرق، الأيدي خضر، الأرجل حمر", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   const bool ask = t_ - devResetT_ < 3;
@@ -411,6 +415,18 @@ void Menu::invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       if (hit(a, b) && click_) col = INV_COLS[i]; } return 2 * s + 5 * u; };
   auto dropIx = [&](int m, const char* const* L, int n) { for (int i = 1; i < n; i++) if (invIdOf(L[i]) == m && m) return i; return 0; };
   auto applyAll = [&](const std::string& msg) { if (!invSave()) { invStatus_ = "ما قدرت أحفظ، المساحة ممتلئة"; return; } if (h.dev) h.dev("inv"); invStatus_ = msg; invView_ = 0; };
+  if (invView_ == 3) {   // the studio: the ready-made things you can rebuild
+    title(dl, disp, 26, "الاستوديو"); label(dl, {disp.x / 2, y}, "افتح التصميم في عالم مسطح، عدّله بأدوات اللعبة، واحفظه من Esc: يصير هو اللي يطلع في اللعبة", 14, .5f, rgb(210, 210, 210)); y += 36 * u;
+    static const char* ID[13] = {"roadster", "raptor", "stargate", "tower", "keep", "temple", "crypt", "camp", "mine", "spire", "ice", "ruin", "lab"};
+    static const char* NM[13] = {"سيارة سهم", "RAPTOR", "البوابة النجمية", "برج المرتزقة", "القلعة المهجورة", "المعبد الصحراوي", "سرداب الموتى", "معسكر الحرب", "المنجم المهجور", "برج الساحر", "الحصن الجليدي", "الأطلال الملعونة", "المختبر السري"};
+    const float cw = (W - 20 * u) / 2, rh = 50 * u;
+    for (int i = 0; i < 13; i++) { const int col = i % 2, r = i / 2; const float xr = x1 - col * (cw + 20 * u), yy = y + r * (rh + 8 * u); const ImVec2 a(xr - cw, yy), b(xr, yy + rh); dl->AddRectFilled(a, b, rgb(0, 0, 0, 150), 5 * u);
+      label(dl, {xr - 12 * u, yy + 13 * u}, NM[i], 16, 1); label(dl, {xr - 12 * u - tsz(bodyFont(), 16 * u, pge::visualText(NM[i])).x - 10 * u, yy + 17 * u}, i < 2 ? "مركبة" : i == 2 ? "بوابة" : "دنجن", 12, 1, rgb(170, 170, 170));
+      if (button(dl, {a.x + 8 * u, yy + 8 * u}, {a.x + 98 * u, yy + rh - 8 * u}, "افتح", YELLOW) && h.dev) { invView_ = -1; h.dev(std::string("studio:") + ID[i]); return; }
+      if (button(dl, {a.x + 104 * u, yy + 8 * u}, {a.x + 204 * u, yy + rh - 8 * u}, "الأصلي", GREY) && h.dev) h.dev(std::string("studioreset:") + ID[i]); }
+    if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) invView_ = -1;
+    return; }
   if (invView_ == 0) {
     title(dl, disp, 26, "اختراعاتي"); label(dl, {disp.x / 2, y}, "اللي تخترعه يطلع في الإبداع (تبويب «اختراعاتي») وفي كل عوالمك", 14, .5f, rgb(210, 210, 210)); y += 34 * u;
     const float hw = (W - 20 * u) / 2;
