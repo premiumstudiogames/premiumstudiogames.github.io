@@ -3,6 +3,7 @@
 #include "menu.h"
 #include "devinv.h"
 #include "mat_names.h"
+#include "mats_data.h"
 #include "life.h"
 
 #include <SDL.h>
@@ -387,13 +388,15 @@ void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   const float u = u_, w = 560 * u, x0 = disp.x / 2 - w / 2, x1 = x0 + w, bh = 50 * u, g = 10 * u; float y = 130 * u;
   title(dl, disp, 40, "المطور");
   label(dl, {disp.x / 2, 92 * u}, "أدوات تصميم اللعبة: اللي تحفظه هنا يطلع للاعب", 14, .5f, rgb(220, 220, 220));
-  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 7 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
+  const ImVec2 a(x0 - 16 * u, y - 14 * u), b(x1 + 16 * u, y + 9 * (bh + g) + 100 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 140)); dl->AddRect(a, b, rgb(232, 182, 40, 150), 0, 0, 2 * u);
   if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خلفية القائمة", YELLOW, true, 3) && h.dev) h.dev("menu"); y += bh + 4 * u;
   label(dl, {x1, y}, devHasLayout ? "فيه خلفية محفوظة: القائمة تطلع منها ومن كاميرتها" : "ابنِ حول نقطة البداية، ثبّت الكاميرا، واحفظ: تصير خلفية القائمة الرئيسية", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   if (button(dl, {x0, y}, {x1, y + bh}, "عدّل خريطة ZOMBIE ROUND", GREY, true, 2) && h.dev) h.dev("zr"); y += bh + 4 * u;
   label(dl, {x1, y}, "حط الثلاجات والصندوق وأسلحة الجدار والسبونات (فئة ZOMBIE ROUND بالإبداع)", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   if (button(dl, {x0, y}, {x1, y + bh}, "اختراعاتي: بلوكات ووحوش جديدة", YELLOW, true, 3)) { invView_ = 0; invStatus_.clear(); } y += bh + g;
   if (button(dl, {x0, y}, {x1, y + bh}, "الاستوديو: المركبات والدنجن والبوابة", GREY, true, 2)) { invView_ = 3; devStatus.clear(); } y += bh + g;
+  if (button(dl, {x0, y}, {x1, y + bh}, "ارسم صور البلوكات", GREY, true, 2)) { invView_ = 4; devStatus.clear(); } y += bh + g;
+  { const float hw = (w - g) / 2; if (button(dl, {x1 - hw, y}, {x1, y + bh}, "تصدير التعديلات", GREY) && h.dev) h.dev("export"); if (button(dl, {x0, y}, {x0 + hw, y + bh}, "استيراد التعديلات", GREY) && h.dev) h.dev("import"); } y += bh + g;
   if (button(dl, {x0, y}, {x1, y + bh}, "ابنِ شخصيتك", GREY, true, 2) && h.dev) h.dev("char"); y += bh + 4 * u;
   label(dl, {x1, y}, "تبني شخصيتك بأدوات اللعبة: كل قطعة تصير ربع حجمها (أصغر قطعة 5 سم). الرأس أصفر، الجسم أزرق، الأيدي خضر، الأرجل حمر", 13, 1, rgb(200, 200, 200)); y += 30 * u;
   const bool ask = t_ - devResetT_ < 3;
@@ -415,6 +418,35 @@ void Menu::invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       if (hit(a, b) && click_) col = INV_COLS[i]; } return 2 * s + 5 * u; };
   auto dropIx = [&](int m, const char* const* L, int n) { for (int i = 1; i < n; i++) if (invIdOf(L[i]) == m && m) return i; return 0; };
   auto applyAll = [&](const std::string& msg) { if (!invSave()) { invStatus_ = "ما قدرت أحفظ، المساحة ممتلئة"; return; } if (h.dev) h.dev("inv"); invStatus_ = msg; invView_ = 0; };
+  if (invView_ == 4) {   // the block painter: find a block, pick its top or its side, paint it 16 × 16
+    static std::string q; static int pick = 0, face = 1; static uint32_t px[256]; static int loaded = -1; static uint32_t cur = 0xff8a7ac8;
+    title(dl, disp, 26, "ارسم صور البلوكات"); const float lw = 300 * u; float yy = y;
+    label(dl, {x1, yy}, "دوّر على بلوكة", 14, 1, rgb(220, 220, 220)); field(dl, 61, {x1 - lw, yy + 22 * u}, {x1, yy + 58 * u}, q, "اسمها", 30); yy += 66 * u;
+    int shown = 0; for (int m = 1; m < 1000 && shown < 9; m++) { if (!MAT_NAME[m] || !*MAT_NAME[m] || !(MATS[m].has & 2) || MATS[m].k != 0) continue; if (!q.empty() && std::string(MAT_NAME[m]).find(q) == std::string::npos) continue;
+      const ImVec2 a(x1 - lw, yy), b(x1, yy + 40 * u); const bool hv = hit(a, b); dl->AddRectFilled(a, b, pick == m ? rgb(255, 207, 74, 60) : hv ? rgb(255, 255, 255, 30) : rgb(0, 0, 0, 130), 4 * u);
+      if (iconFn) iconFn(dl, m, {b.x - 38 * u, yy + 3 * u}, {b.x - 4 * u, yy + 37 * u}); label(dl, {b.x - 44 * u, yy + 10 * u}, MAT_NAME[m], 14, 1); if (hv && click_) { pick = m; loaded = -1; } yy += 44 * u; shown++; }
+    if (!pick) { label(dl, {disp.x / 2 - 80 * u, y + 200 * u}, "اختر بلوكة من القائمة", 16, .5f, rgb(200, 200, 200)); }
+    else { const int tile = face == 0 ? MATS[pick].t0 : MATS[pick].t1; if (loaded != tile) { if (!tileGet16(tile, px)) std::fill(px, px + 256, 0xff808080u); loaded = tile; }
+      const float gx1 = x1 - lw - 30 * u, cs = std::min(26 * u, (disp.y - 230 * u) / 16), gx0 = gx1 - cs * 16, gy0 = y + 40 * u;
+      label(dl, {gx1, y}, MAT_NAME[pick], 17, 1, rgb(255, 222, 40)); { const int f2 = chips(dl, {gx0, y + 0 * u - 2 * u}, 220 * u, {"الجوانب", "الوجه العلوي"}, face == 0 ? 1 : 0); const int nf = f2 == 1 ? 0 : 1; if (nf != face) { face = nf; loaded = -1; } }
+      for (int yy2 = 0; yy2 < 16; yy2++) for (int xx = 0; xx < 16; xx++) { const uint32_t v = px[yy2 * 16 + xx]; const ImVec2 a(gx0 + xx * cs, gy0 + yy2 * cs), b(a.x + cs, a.y + cs);
+          if ((v >> 24) < 128) { dl->AddRectFilled(a, b, ((xx + yy2) & 1) ? rgb(70, 70, 70) : rgb(110, 110, 110)); } else dl->AddRectFilled(a, b, rgb((v >> 16) & 255, (v >> 8) & 255, v & 255));
+          if (hit(a, b)) { dl->AddRect(a, b, rgb(255, 255, 255), 0, 0, 1.5f * u); if (held_) px[yy2 * 16 + xx] = cur; if (ImGui::IsMouseClicked(1)) cur = v | 0xff000000u; } }
+      dl->AddRect({gx0, gy0}, {gx0 + cs * 16, gy0 + cs * 16}, rgb(0, 0, 0), 0, 0, 2 * u);
+      // the colours: the palette, see-through, and the one in use (right-click a pixel to take its colour)
+      static const uint32_t PAL[20] = {0x141414, 0x4a4a4a, 0x9a9a9a, 0xf2f2f2, 0x8a5a2e, 0xd8c8a0, 0xc84a4a, 0xe8a23a, 0xf0d84a, 0x5ab45a, 0x2e7a3a, 0x3a9a8a, 0x4a8ae8, 0x2a3a8a, 0xb04ac8, 0xe87ab0, 0x6a4a2a, 0xa07850, 0x7a7a6a, 0x3a2a1a};
+      const float pw = 30 * u; float py = gy0; const float pxl = gx0 - 20 * u - pw * 2 - 6 * u;
+      for (int i = 0; i < 20; i++) { const ImVec2 a(pxl + (i % 2) * (pw + 6 * u), py + (i / 2) * (pw + 6 * u)), b(a.x + pw, a.y + pw); dl->AddRectFilled(a, b, rgb((PAL[i] >> 16) & 255, (PAL[i] >> 8) & 255, PAL[i] & 255), 3 * u);
+        dl->AddRect(a, b, (cur & 0xffffff) == PAL[i] && (cur >> 24) ? rgb(255, 222, 40) : rgb(0, 0, 0), 3 * u, 0, 2 * u); if (hit(a, b) && click_) cur = 0xff000000u | PAL[i]; }
+      py += 10 * (pw + 6 * u) + 6 * u; if (button(dl, {pxl, py}, {pxl + pw * 2 + 6 * u, py + 34 * u}, "شفاف", CHIP, true, 0, (cur >> 24) == 0, 13)) cur = 0; py += 42 * u;
+      dl->AddRectFilled({pxl, py}, {pxl + pw * 2 + 6 * u, py + 30 * u}, (cur >> 24) ? rgb((cur >> 16) & 255, (cur >> 8) & 255, cur & 255) : rgb(90, 90, 90), 3 * u);
+      const float by = gy0 + cs * 16 + 14 * u;
+      if (button(dl, {gx1 - 180 * u, by}, {gx1, by + 44 * u}, "حفظ", YELLOW, true, 1)) { tileSet16(tile, px); if (h.dev) h.dev("inv"); devStatus = std::string("انحفظت صورة «") + MAT_NAME[pick] + "»"; }
+      if (button(dl, {gx1 - 370 * u, by}, {gx1 - 190 * u, by + 44 * u}, "الأصلي", GREY)) { tileReset(tile); loaded = -1; if (h.dev) h.dev("inv"); devStatus = "رجعت الصورة الأصلية"; }
+      if (button(dl, {gx1 - 560 * u, by}, {gx1 - 380 * u, by + 44 * u}, "امسح", GREY)) std::fill(px, px + 256, cur); }
+    if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) invView_ = -1;
+    return; }
   if (invView_ == 3) {   // the studio: the ready-made things you can rebuild
     title(dl, disp, 26, "الاستوديو"); label(dl, {disp.x / 2, y}, "افتح التصميم في عالم مسطح، عدّله بأدوات اللعبة، واحفظه من Esc: يصير هو اللي يطلع في اللعبة", 14, .5f, rgb(210, 210, 210)); y += 36 * u;
     static const char* ID[13] = {"roadster", "raptor", "stargate", "tower", "keep", "temple", "crypt", "camp", "mine", "spire", "ice", "ruin", "lab"};
