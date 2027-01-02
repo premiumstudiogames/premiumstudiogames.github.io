@@ -11,6 +11,9 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <mutex>
+#include <thread>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -24,6 +27,7 @@
 #include "sound.h"
 #include "tex.h"
 #include "net.h"
+#include "cloud.h"
 
 #ifndef S13_VERSION
 #define S13_VERSION "00.00.01"
@@ -33,6 +37,8 @@ namespace tlr {
 static std::string g_data;
 std::string dataDir() { return g_data; }
 std::vector<std::string> localIPs();
+bool upnpOpen(int port, std::string& publicIP, std::string& err);
+void upnpClose();
 }
 using namespace tlr;
 
@@ -172,6 +178,12 @@ int main(int argc, char** argv) {
   pge::Net net; int netMode = 0; const int NET_PORT = 47790, NET_MAX = 10;   // netMode: 0 alone · 1 the host · 2 a player
   struct Remote { glm::vec3 pos{6.2f, 0, 2.2f}; float yaw = 0, pitch = 0; bool crouch = false, torch = false; Person av; };
   std::map<int, Remote> rem; float sendT = 0, kSentT = -10; std::string cues, joinErr; char ipBuf[64] = "127.0.0.1"; std::vector<std::string> myIPs;
+  struct Wan { std::mutex m; std::string ip, msg; int state = 0; };   // the internet side: 0 not asked · 1 asking the router · 2 port open · 3 the router didn't
+  auto wan = std::make_shared<Wan>();
+  auto openWan = [wan, NET_PORT]() { { std::lock_guard<std::mutex> l(wan->m); wan->state = 1; wan->ip.clear(); wan->msg.clear(); }
+    std::thread([wan, NET_PORT]() { std::string ip, err; const bool ok = upnpOpen(NET_PORT, ip, err);
+      if (ip.empty()) { const pge::cloud::Http h = pge::cloud::request("GET", "https://api.ipify.org"); if (h.ok() && h.body.size() < 40) ip = h.body; }
+      std::lock_guard<std::mutex> l(wan->m); wan->ip = ip; wan->state = ok ? 2 : 3; wan->msg = err; }).detach(); };
   auto myId = [&]() { return netMode ? net.id() : 0; };
   auto sayAll = [&](const std::string& s, float sec = 3.f) { say(s, sec); if (netMode == 1) net.send("M " + s, -1); };
   auto voiceAll = [&](const std::string& s, float sec = 4.f) { voice(s, sec); if (netMode == 1) net.send("V " + s, -1); };
@@ -209,7 +221,7 @@ int main(int argc, char** argv) {
         d.target = opening ? 1.f : 0.f; { const glm::vec3 at = d.hinge + glm::vec3(0, 1, 0); cue("door", .5f, &at, d.kind == 3 ? 1.6f : 1.f); }
         if (d.kind == 1 && opening && G.storageChecked) die(store.rule14 ? 13 : 2);
         if (d.kind == 3 && door == store.dFridge[3]) { if (opening && G.fridgeT < 0) die(6); if (!opening && G.fridgeT >= 0) { G.fridgeT = -1; G.fridgeLook = 0; for (auto& q : PP.v) if (q.kind == 4) q.st = 6; sayAll("انسكّرت الثلاجة 4"); } } } } };
-  auto leaveNet = [&](const std::string& why) { net.stop(); net.take(); net.lanSearch(false); netMode = 0; rem.clear(); joinErr = why; };
+  auto leaveNet = [&](const std::string& why) { if (netMode == 1) std::thread([]() { upnpClose(); }).detach(); { std::lock_guard<std::mutex> l(wan->m); wan->state = 0; } net.stop(); net.take(); net.lanSearch(false); netMode = 0; rem.clear(); joinErr = why; };
   netP = &net; kSentP = &kSentT;
 
   // the drive file (tests): one command a line, run in order (wait N: frames)
@@ -564,7 +576,7 @@ int main(int argc, char** argv) {
       if (state == ST_LOBBY) { dl->AddRectFilled({0, 0}, S, rgba(0, 0, 0, 185)); const float w = 760 * K, x0 = S.x / 2 - w / 2, x1 = x0 + w; float y = S.y * .1f;
         text(dl, fontTitle(), 54 * K, {S.x / 2, y}, rgba(240, 240, 240), "أونلاين — لين 10 لاعبين", .5f); y += 90 * K;
         if (netMode == 0) {
-          if (button({x0, y}, {x1, y + 52 * K}, "استضف وردية (أنت المضيف)", false)) { if (net.host(NET_PORT, "الوردية 13", NET_MAX, "SHIFT13")) { netMode = 1; rem.clear(); joinErr.clear(); myIPs = localIPs(); } else joinErr = "ما قدرت أفتح المنفذ " + std::to_string(NET_PORT) + ": " + net.error; }
+          if (button({x0, y}, {x1, y + 52 * K}, "استضف وردية (أنت المضيف)", false)) { if (net.host(NET_PORT, "الوردية 13", NET_MAX, "SHIFT13")) { netMode = 1; rem.clear(); joinErr.clear(); myIPs = localIPs(); openWan(); } else joinErr = "ما قدرت أفتح المنفذ " + std::to_string(NET_PORT) + ": " + net.error; }
           y += 76 * K; text(dl, fontBody(), 21 * K, {x1, y}, rgba(220, 220, 220), "انضم بعنوان المضيف (IP):", 1); y += 38 * K;
           ImGui::SetNextWindowPos({x0 + 200 * K, y}); ImGui::SetNextWindowSize({w - 200 * K, 50 * K}); ImGui::SetNextWindowBgAlpha(0);
           ImGui::Begin("##ip", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove); ImGui::SetNextItemWidth(w - 220 * K); ImGui::InputText("##ipf", ipBuf, sizeof ipBuf); ImGui::End();
@@ -577,7 +589,11 @@ int main(int argc, char** argv) {
           if (button({x0, S.y * .84f}, {x1, S.y * .84f + 50 * K}, "رجوع", false) || escPress) { net.lanSearch(false); state = ST_MENU; stT = 0; } }
         else if (netMode == 1) { std::string ips; for (auto& a : myIPs) ips += (ips.empty() ? "" : "  ·  ") + a;
           text(dl, fontBody(), 21 * K, {S.x / 2, y}, rgba(200, 230, 210), "أصحابك يدخلون بعنوانك: " + (ips.empty() ? std::string("—") : ips) + "   (المنفذ " + std::to_string(NET_PORT) + ")", .5f); y += 36 * K;
-          text(dl, fontBody(), 16 * K, {S.x / 2, y}, rgba(170, 170, 170), "على نفس الشبكة يلقونك لحالهم. من برا: افتح المنفذ في الراوتر (Port Forwarding).", .5f); y += 46 * K;
+          { std::string ip, msg; int st; { std::lock_guard<std::mutex> l(wan->m); ip = wan->ip; msg = wan->msg; st = wan->state; }
+            const std::string line = st == 1 ? "يفتح المنفذ في الراوتر عشان أصحابك من الإنترنت…" : st == 2 ? "من الإنترنت يدخلون بعنوانك: " + (ip.empty() ? std::string("—") : ip) + "  (فتحت المنفذ في الراوتر تلقائياً)"
+              : st == 3 ? msg + " — من الإنترنت افتح المنفذ " + std::to_string(NET_PORT) + " في الراوتر يدوياً" + (ip.empty() ? std::string("") : ", وعنوانك: " + ip) : "";
+            text(dl, fontBody(), 17 * K, {S.x / 2, y}, st == 2 ? rgba(150, 240, 180) : st == 3 ? rgba(255, 190, 130) : rgba(190, 190, 190), line, .5f); y += 30 * K;
+            text(dl, fontBody(), 15 * K, {S.x / 2, y}, rgba(160, 160, 160), "على نفس الشبكة يلقونك لحالهم في «انضم».", .5f); y += 40 * K; }
           text(dl, fontBody(), 23 * K, {x1, y}, rgba(240, 240, 240), "اللاعبين " + std::to_string(rem.size() + 1) + " من " + std::to_string(NET_MAX) + ":", 1); y += 40 * K;
           text(dl, fontBody(), 20 * K, {x1, y}, ACC, "لاعب 1 (أنت، المضيف)", 1); y += 32 * K; for (auto& [id, r] : rem) { text(dl, fontBody(), 20 * K, {x1, y}, rgba(220, 220, 220), "لاعب " + std::to_string(id + 1), 1); y += 32 * K; }
           const int prog = std::clamp(progress(), 0, 2); static const char* NN[3] = {"الأولى", "الثانية", "الثالثة"}; y = std::max(y + 20 * K, S.y * .62f);
@@ -591,5 +607,6 @@ int main(int argc, char** argv) {
       if (std::getenv("S13_FPS")) { char b[64]; std::snprintf(b, sizeof b, "%.0f fps", fps); text(dl, fontMono(), 20 * K, {10, 10}, rgba(255, 255, 0), b); } }
     pge::endFrame(AW, dshot); dshot.clear();
   }
+  if (netMode == 1) upnpClose();
   return 0;
 }
