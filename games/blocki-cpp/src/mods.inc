@@ -35,6 +35,16 @@ void Life::modsDraw(pge::Frame& f, CpuPart& cp) {
         const glm::vec3 c = relA(io_.eye) + glm::vec3(x, 230 + r * 18 + std::sin(u * 5 + t * .4f) * 10, -260 - r * 40 + wv); const float h = (36 - r * 8) * k * (.6f + .4f * std::sin(u * 11 + t + r));
         if (h < 1) continue; const size_t v0 = cp.v.size(); cbox(cp, c, glm::vec3(9, h, 2), AC[r], glm::mat4(1)); sky(v0); } } }
 }
+// «شخصيتي» in the menu's world (the developer's spot): you, standing there — your own look, or the character you built block by block
+void drawMenuFigure(pge::Frame& f, const glm::dvec3& at, float yaw, float t) {
+  static GpuPart gp; CpuPart cp; const glm::mat4 M = glm::translate(glm::mat4(1), glm::vec3(at - g_anchor)) * glm::rotate(glm::mat4(1), yaw, glm::vec3(0, 1, 0));
+  if (charVoxOn() && !charVox().empty()) { for (const CharVox& v : charVox()) { const float q = .05f; cbox(cp, glm::vec3((v.x + v.s * .5f) * q, (v.y + v.s * .5f) * q, (v.z + v.s * .5f) * q), glm::vec3(v.s * q), v.c, M); } }
+  else { const CharLook& L = charLook(); const float br = std::sin(t * 1.6f) * .012f; auto B = [&](glm::vec3 c, glm::vec3 s, uint32_t col) { cbox(cp, c, s, col, M); };
+    for (float x : {-.11f, .11f}) { B({x, .38f, 0}, {.2f, .72f, .22f}, L.pants); B({x, .04f, -.02f}, {.21f, .08f, .26f}, L.shoes); }
+    B({0, 1.08f + br, 0}, {.46f, .68f, .26f}, L.shirt); for (float x : {-.31f, .31f}) { B({x, 1.1f + br, 0}, {.15f, .62f, .16f}, L.shirt); B({x, .74f + br, 0}, {.14f, .14f, .15f}, L.skin); }
+    B({0, 1.66f + br, 0}, {.42f, .42f, .42f}, L.skin); B({0, 1.88f + br, .02f}, {.44f, .1f, .44f}, L.hair); B({0, 1.76f + br, .19f}, {.44f, .24f, .06f}, L.hair);
+    for (float x : {-.1f, .1f}) B({x, 1.68f + br, -.212f}, {.07f, .06f, .01f}, L.eyes); }
+  uploadPart(gp, cp, true, g_anchor); drawPart(f, gp, true); }
 // the main menu's pickup: a double cab with its bed, wheels in their wells, lights; it turns slowly on the showroom's spot
 void drawMenuCar(pge::Frame& f, const glm::dvec3& at, float yaw) {
   static GpuPart gp; CpuPart cp; const glm::mat4 M = glm::translate(glm::mat4(1), glm::vec3(at - g_anchor)) * glm::rotate(glm::mat4(1), yaw, glm::vec3(0, 1, 0));

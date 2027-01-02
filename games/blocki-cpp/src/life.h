@@ -71,7 +71,7 @@ long long scoreOf();
 struct ModDef { const char* id; const char* cat; const char* n; const char* d; int p; uint32_t c[3]; const char* inc[3]; };
 extern const ModDef MODS[9];
 bool modOn(const char* id); bool modOwned(const ModDef& m); bool modIsOn(const ModDef& m); void modBuy(const ModDef& m); void modToggle(const ModDef& m);
-void drawMenuCar(pge::Frame& f, const glm::dvec3& at, float yaw);   // the main menu's pickup
+void drawMenuCar(pge::Frame& f, const glm::dvec3& at, float yaw); void drawMenuFigure(pge::Frame& f, const glm::dvec3& at, float yaw, float t);   // the main menu's pickup
 extern bool g_ashOn;
 extern int g_diff;   // settings: 0 easy · 1 normal · 2 hard
 float diffHurt(); float diffHp(); float diffSpawn();   // settings: ash drifting in the air   // أفضل اللاعبين: minutes ×2 + broken + placed + trees ×10 + sheep ×5 (the original's scoreOf)
@@ -101,7 +101,7 @@ struct Car {                    // a ready-made vehicle (the roadster «سهم»
   bool on = false; float starting = 0, rpm = 0, temp = 20, eh = 100; int ag = 0, mg = 1, gbt = 0, dm = 1, gear = 1; bool pb = false, hotWarn = false, gTip = false, offTip = false;
   float thrust = 0; int pr = 0;
   int turbo = 0, sc = 0; float tMul = 0, sMul = 0, boost = 0, cool = 1; bool noGb = false, gbWarn = false, elec = false;
-  bool rail = false; int rsTr = -1, rsDir = 1; double rsS = 0;   // built with train wheels on a lift over the rails: it runs on the track (where along it, which way it faces)   // its engines' mods (carDims)
+  bool rail = false; int rsTr = -1, rsDir = 1; double rsS = 0; float flipT = 0;   // built with train wheels on a lift over the rails: it runs on the track (where along it, which way it faces)   // its engines' mods (carDims)
 };
 void carDims(Car& c);
 inline std::string shapeName(float w, float mu) { return w > .55f ? "سمين" : w > .2f ? "ممتلئ" : w < -.55f ? "نحيف جدًا" : w < -.2f ? "نحيف" : mu > .5f ? "رياضي" : "طبيعي"; }
@@ -223,7 +223,7 @@ class Life {
   glm::dvec3 trkAim_{0}; bool trkAimOk_ = false; std::string trkTip_; bool trkTipOk_ = false; float trainHitT_ = 0; double trkLastD_ = 0;
   float drvThrottle = 0, drvSteer = 0; bool drvBrake = false, drvUp = false, drvDown = false, horn_ = false; uint64_t hornH_ = 0; double spaceT_ = -1;
   void driveKey(int k, bool down); void driveTick(Car& c, double dt); void dashDraw(ImDrawList* dl, const ImVec2& S, float K); bool carRepair(int ci);   // main.cpp: W/S, A/D, Space while driving
-  glm::ivec3 aimCell{0}; bool aimOk = false; int aimNy = 0;   // main.cpp: the block the cross points at (doors, switches, wires)
+  glm::ivec3 aimCell{0}; bool aimOk = false; int aimNy = 0; glm::ivec3 aimN{0};   // main.cpp: the block the cross points at (doors, switches, wires)
   // the hydraulic lift (lift.inc, the original's lift / remote): putting one down gives you its remote in that hand square. Holding the
   // remote: the right button or ↑ raises it, the left button or ↓ lowers it (20 cm steps, 1 m .. 10 m), whatever you built on it goes
   // with it, smoothly; G detaches what you built into a vehicle. Breaking the lift turns its remote back into a lift.
@@ -236,6 +236,7 @@ class Life {
   std::map<std::array<int, 3>, EngMd> emd_; float emdSweepT_ = 0; double allyWarnT_ = -9;
   // the small pieces (micro.inc): a 20 cm cell's 1 cm pieces; their boxes (made again when the cell changes)
   std::map<std::array<int, 3>, std::map<int, int>> micro_; std::map<std::array<int, 3>, std::vector<std::array<int, 5>>> microMesh_; float microT_ = 0;
+  bool tiltPlace(const LifeIO& io);   // a cube on a ramp's slope (micro.inc)
   int microG() const; bool microRay(const glm::dvec3& o, const glm::dvec3& d, double maxD, glm::ivec3& hit, glm::ivec3& prev, bool& inMicro) const; bool microPlace(const LifeIO& io); bool microBreak(const LifeIO& io);
   void microTick(double dt); void microDraw(CpuPart& cp);
   bool engModUse(const LifeIO& io, bool remove); void engModTick(double dt); void engModDraw(CpuPart& cp); void engModHud(ImDrawList* dl, const ImVec2& S); std::string engInfo(int m, const EngMd& md) const;

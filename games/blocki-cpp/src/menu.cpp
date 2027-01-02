@@ -227,6 +227,7 @@ void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
         for (int i = 0; i < 5; i++) if (button(dl, {x0 + w - (i + 1) * cw - i * 4 * u_, y}, {x0 + w - i * (cw + 4 * u_), y + 34 * u_}, PG[i], CHIP, true, 0, devPage == i, 12)) devPage = i; y += 34 * u_ + g; }
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "ثبّت الكاميرا هنا", YELLOW) && h.dev) h.dev("pin"); y += bh + g;
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "رجّع كاميرا هذي الصفحة للافتراضي") && h.dev) h.dev("pagedef"); y += bh + g;
+      if (devPage == 3) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "حط شخصيتي هنا (مكانك)", YELLOW) && h.dev) h.dev("chrspot"); y += bh + g; }
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "شوف القائمة") && h.dev) h.dev("preview"); y += bh + g;
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ الخلفية", GREEN) && h.dev) h.dev("save"); y += bh + g; }
     if (devEditing.rfind("studio:", 0) == 0) {
