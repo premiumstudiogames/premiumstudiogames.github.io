@@ -1,9 +1,9 @@
 {
   "name": "الوردية 13",
-  "version": "00.00.01",
-  "file": "SHIFT13-Windows-00.00.01-108d3d375dfa.zip",
+  "version": "00.00.02",
+  "file": "SHIFT13-Windows-00.00.02-7e4d99a18ac4.zip",
   "zipRoot": "SHIFT 13/",
   "exe": "Shift13.exe",
-  "sha256": "108d3d375dfac976f996b62db68114e86f113bbbe32baacbc825a9e0306711e0",
-  "size": 7022333
+  "sha256": "7e4d99a18ac40489527e22dabafa52685ada4343bf7ccf65bd46b47d604edfff",
+  "size": 7044433
 }
