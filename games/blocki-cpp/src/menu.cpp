@@ -223,12 +223,16 @@ void Menu::pauseMenu(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (devEditing.empty() && islEditing.empty() && h.trophies) { if (button(dl, {x0, y}, {x0 + w, y + bh}, "التروفيات")) h.trophies(); y += bh + g; }
   if (!devEditing.empty()) {   // وضع المطور: the menu's background / the ZOMBIE ROUND map
     if (devEditing == "menu") {
+      { static const char* PG[5] = {"الرئيسية", "الإعدادات", "العوالم", "شخصيتي", "طريقة اللعب"}; const float cw = (w - 4 * 4 * u_) / 5;
+        for (int i = 0; i < 5; i++) if (button(dl, {x0 + w - (i + 1) * cw - i * 4 * u_, y}, {x0 + w - i * (cw + 4 * u_), y + 34 * u_}, PG[i], CHIP, true, 0, devPage == i, 12)) devPage = i; y += 34 * u_ + g; }
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "ثبّت الكاميرا هنا", YELLOW) && h.dev) h.dev("pin"); y += bh + g;
+      if (button(dl, {x0, y}, {x0 + w, y + bh}, "رجّع كاميرا هذي الصفحة للافتراضي") && h.dev) h.dev("pagedef"); y += bh + g;
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "شوف القائمة") && h.dev) h.dev("preview"); y += bh + g;
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ الخلفية", GREEN) && h.dev) h.dev("save"); y += bh + g; }
     if (devEditing.rfind("studio:", 0) == 0) {
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ التصميم", GREEN) && h.dev) h.dev("studiosave"); y += bh + g;
       const bool ask = t_ - devResetT_ < 3; if (button(dl, {x0, y}, {x0 + w, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "امسح وارجع لآخر تصميم محفوظ")) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("studionew"); } else devResetT_ = t_; } y += bh + g; }
+    if (devEditing == "zc") { if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ خريطة مدينة الزومبي", GREEN) && h.dev) h.dev("zcsave"); y += bh + g; }
     if (devEditing == "char") {
       if (button(dl, {x0, y}, {x0 + w, y + bh}, "احفظ الشخصية", GREEN) && h.dev) h.dev("charsave"); y += bh + g;
       const bool ask = t_ - devResetT_ < 3; if (button(dl, {x0, y}, {x0 + w, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "ابدأ من جديد")) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("charnew"); } else devResetT_ = t_; } y += bh + g; }
@@ -393,10 +397,10 @@ void Menu::settingsScr(ImDrawList* dl, ImVec2 disp, Settings& S, const pge::Rpg&
 void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   if (invView_ >= 0) { invScr(dl, disp, h); return; }
   const float u = u_, w = std::min(disp.x - 60 * u, 940 * u), x0 = disp.x / 2 - w / 2, x1 = x0 + w, g = 10 * u, cw = (w - g) / 2; float y = 120 * u;
-  const float bh = std::clamp((disp.y - 120 * u - 150 * u) / 8 - g, 36 * u, 50 * u);
+  const float bh = std::clamp((disp.y - 120 * u - 150 * u) / 9 - g, 34 * u, 50 * u);
   title(dl, disp, 40, "المطور");
   label(dl, {disp.x / 2, 86 * u}, "أدوات تصميم اللعبة: اللي تحفظه هنا يطلع للاعب", 14, .5f, rgb(220, 220, 220));
-  const ImVec2 A(x0 - 16 * u, y - 14 * u), B(x1 + 16 * u, y + 8 * (bh + g) + 34 * u); dl->AddRectFilled(A, B, rgb(0, 0, 0, 140)); dl->AddRect(A, B, rgb(232, 182, 40, 150), 0, 0, 2 * u);
+  const ImVec2 A(x0 - 16 * u, y - 14 * u), B(x1 + 16 * u, y + 9 * (bh + g) + 34 * u); dl->AddRectFilled(A, B, rgb(0, 0, 0, 140)); dl->AddRect(A, B, rgb(232, 182, 40, 150), 0, 0, 2 * u);
   struct It { const char* t; BtnStyle st; int icon; std::function<void()> go; };
   const It items[] = {
     {"عدّل خلفية القائمة", YELLOW, 3, [&] { if (h.dev) h.dev("menu"); }}, {"عدّل خريطة ZOMBIE ROUND", GREY, 2, [&] { if (h.dev) h.dev("zr"); }},
@@ -404,11 +408,11 @@ void Menu::devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
     {"القصة: الفصول وخطواتها ومشاهدها", GREY, 2, [&] { invView_ = 7; storyEdFresh_ = true; devStatus.clear(); }}, {"ارسم صور البلوكات", GREY, 2, [&] { invView_ = 4; devStatus.clear(); }},
     {"أشكال الكائنات: ابنِ شكل كل وحش", GREY, 2, [&] { invView_ = 5; devStatus.clear(); }}, {"محرر السلاح: غيّر شكل أي سلاح", GREY, 2, [&] { invView_ = 6; devStatus.clear(); }},
     {"ارسم شعار اللعبة", GREY, 2, [&] { invView_ = 8; devStatus.clear(); }}, {"ارسم أيقونة اللعبة", GREY, 2, [&] { invView_ = 9; devStatus.clear(); }},
-    {"ابنِ شخصيتك", GREY, 2, [&] { if (h.dev) h.dev("char"); }}, {"النسخة الأساسية: انشر لكل اللاعبين", YELLOW, 1, [&] { invView_ = 10; devStatus.clear(); }},
+    {"ابنِ شخصيتك", GREY, 2, [&] { if (h.dev) h.dev("char"); }}, {"عدّل خريطة مدينة الزومبي", GREY, 2, [&] { if (h.dev) h.dev("zc"); }}, {"كنوز البحر", GREY, 2, [&] { invView_ = 13; devStatus.clear(); }}, {"النسخة الأساسية: انشر لكل اللاعبين", YELLOW, 1, [&] { invView_ = 10; devStatus.clear(); }},
     {"مكتبة المطورين: السحابة والمشاركة", YELLOW, 3, [&] { invView_ = 11; devStatus.clear(); }}, {"تصدير واستيراد التعديلات", GREY, 0, [&] { invView_ = 12; }}};
   for (int i = 0; i < (int)(sizeof items / sizeof items[0]); i++) { const float xr = x1 - (i % 2) * (cw + g), yy = y + (i / 2) * (bh + g);
     if (button(dl, {xr - cw, yy}, {xr, yy + bh}, items[i].t, items[i].st, true, items[i].icon)) { items[i].go(); return; } }
-  y += 7 * (bh + g);
+  y += 8 * (bh + g);
   const bool ask = t_ - devResetT_ < 3;
   if (button(dl, {x0, y}, {x1, y + bh}, ask ? "متأكد؟ اضغط مرة ثانية" : "رجّع خلفية القائمة الافتراضية", RED, devHasLayout)) { if (ask) { devResetT_ = -9; if (h.dev) h.dev("reset"); } else devResetT_ = t_; } y += bh + 8 * u;
   label(dl, {disp.x / 2, y}, devHasLayout ? "فيه خلفية محفوظة: القائمة تطلع منها ومن كاميرتها" : "الشخصية: كل قطعة ربع حجمها (أصغر قطعة 5 سم) · الرأس أصفر، الجسم أزرق، الأيدي خضر، الأرجل حمر", 12.5f, .5f, rgb(200, 200, 200));
@@ -429,6 +433,32 @@ void Menu::invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       if (hit(a, b) && click_) col = INV_COLS[i]; } return 2 * s + 5 * u; };
   auto dropIx = [&](int m, const char* const* L, int n) { for (int i = 1; i < n; i++) if (invIdOf(L[i]) == m && m) return i; return 0; };
   auto applyAll = [&](const std::string& msg) { if (!invSave()) { invStatus_ = "ما قدرت أحفظ، المساحة ممتلئة"; return; } if (h.dev) h.dev("inv"); invStatus_ = msg; invView_ = 0; };
+  if (invView_ == 13) {   // كنوز البحر (the original's evLootEditor): what each drifting thing gives — the thing, from how many to how many, and its weight against the rest
+    static std::vector<std::array<int, 4>> T[4]; static bool loaded = false; static int tab = 0; static float scr = 0; static std::map<int, std::string> buf; static float rsT = -9;
+    if (!loaded) { for (int k = 0; k < 4; k++) T[k] = seaLootGet(k, false); loaded = true; buf.clear(); }
+    title(dl, disp, 26, "كنوز البحر"); label(dl, {disp.x / 2, y - 6 * u}, "كل صف شي ممكن يطلع، من كم لكم، و«الوزن» يعني قد إيش يطلع مقارنة بالباقي", 13.5f, .5f, rgb(210, 210, 210)); y += 24 * u;
+    { const int t = chips(dl, {x0, y}, W, {"برميل", "صندوق", "خشب", "أوراق"}, tab); if (t != tab) { tab = t; scr = 0; buf.clear(); focus_ = 0; } } y += 46 * u;
+    auto itOk = [](int b) { return b > 0 && b < NMATS && b < 1000 && MAT_NAME[b] && *MAT_NAME[b]; };
+    const float top = y, bot = disp.y - 150 * u; if (hit({x0, top}, {x1, bot})) scr = std::max(0.f, scr - wheel_ * 50 * u); dl->PushClipRect({x0, top}, {x1, bot}, true);
+    label(dl, {x1, y + 2 * u - scr}, "الشي", 13, 1, rgb(170, 170, 170)); label(dl, {x0 + 330 * u, y + 2 * u - scr}, "من", 13, .5f, rgb(170, 170, 170)); label(dl, {x0 + 240 * u, y + 2 * u - scr}, "إلى", 13, .5f, rgb(170, 170, 170)); label(dl, {x0 + 150 * u, y + 2 * u - scr}, "الوزن", 13, .5f, rgb(170, 170, 170));
+    float ry = y + 26 * u - scr; int fid = 40000; auto& R = T[tab];
+    for (size_t i = 0; i < R.size(); i++) { auto& r = R[i]; const bool vis = ry + 34 * u > top && ry < bot;
+      if (vis) { if (!itOk(r[0])) r[0] = 5; if (button(dl, {x1 - 40 * u, ry}, {x1, ry + 32 * u}, ">", GREY, true, 0, false, 14)) { int b = r[0]; do { b = b <= 1 ? 999 : b - 1; } while (!itOk(b)); r[0] = b; }
+        if (button(dl, {x0 + 390 * u, ry}, {x0 + 430 * u, ry + 32 * u}, "<", GREY, true, 0, false, 14)) { int b = r[0]; do { b = b >= 999 ? 1 : b + 1; } while (!itOk(b)); r[0] = b; }
+        label(dl, {(x1 - 40 * u + x0 + 430 * u) / 2, ry + 8 * u}, MAT_NAME[r[0]], 14, .5f); }
+      for (int c = 1; c <= 3; c++) { const int id = ++fid; if (!vis) continue; const float cx = x0 + (c == 1 ? 330 : c == 2 ? 240 : 150) * u; std::string s = focus_ == id && buf.count(id) ? buf[id] : std::to_string(r[c]);
+        field(dl, id, {cx - 38 * u, ry}, {cx + 38 * u, ry + 32 * u}, s, "0", 3); if (focus_ == id) { buf[id] = s; if (!s.empty() && std::all_of(s.begin(), s.end(), ::isdigit)) r[c] = std::clamp(std::atoi(s.c_str()), c == 3 ? 0 : 1, c == 3 ? 999 : 64); } else buf.erase(id); }
+      if (r[2] < r[1]) r[2] = r[1];
+      if (vis && button(dl, {x0, ry}, {x0 + 40 * u, ry + 32 * u}, "X", RED, R.size() > 1, 0, false, 13)) { R.erase(R.begin() + i); buf.clear(); focus_ = 0; break; }
+      ry += 38 * u; }
+    if (ry + 34 * u > top && ry < bot && button(dl, {x1 - 180 * u, ry}, {x1, ry + 34 * u}, "+ أضف شي", GREY, R.size() < 30, 0, false, 14)) R.push_back({7, 1, 2, 1});
+    dl->PopClipRect(); scr = std::clamp(scr, 0.f, std::max(0.f, ry + scr - bot + 60 * u));
+    const float by = disp.y - 136 * u;
+    if (button(dl, {x1 - 220 * u, by}, {x1, by + 44 * u}, "احفظ الكنوز", YELLOW)) devStatus = seaLootSave(T) ? "انحفظت كنوز البحر · تطلع من الحين، وتوصل للكل مع النسخة الأساسية" : "ما قدرت أحفظ";
+    { const bool ask = t_ - rsT < 3; if (button(dl, {x0, by}, {x0 + 260 * u, by + 44 * u}, ask ? "متأكد؟" : "رجّع الكنوز الأصلية", RED)) { if (ask) { rsT = -9; seaLootReset(); loaded = false; devStatus = "رجعت الكنوز الأصلية"; } else rsT = t_; } }
+    if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 80 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
+    if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) { invView_ = -1; loaded = false; }
+    return; }
   if (invView_ == 12) {   // the edits as one file in the game's folder
     title(dl, disp, 26, "تصدير واستيراد التعديلات"); const float w2 = 420 * u, xa = disp.x / 2 - w2 / 2;
     label(dl, {disp.x / 2, y + 10 * u}, "الملف blockfall-dev-edits.txt في مجلد اللعبة: فيه كل تعديلات المطور", 14, .5f, rgb(210, 210, 210));
@@ -716,7 +746,11 @@ void Menu::invScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
       const float by = gy0 + cs * 16 + 14 * u;
       if (button(dl, {gx1 - 180 * u, by}, {gx1, by + 44 * u}, "حفظ", YELLOW, true, 1)) { tileSet16(tile, px); if (h.dev) h.dev("inv"); devStatus = std::string("انحفظت صورة «") + MAT_NAME[pick] + "»"; }
       if (button(dl, {gx1 - 370 * u, by}, {gx1 - 190 * u, by + 44 * u}, "الأصلي", GREY)) { tileReset(tile); loaded = -1; if (h.dev) h.dev("inv"); devStatus = "رجعت الصورة الأصلية"; }
-      if (button(dl, {gx1 - 560 * u, by}, {gx1 - 380 * u, by + 44 * u}, "امسح", GREY)) std::fill(px, px + 256, cur); }
+      if (button(dl, {gx1 - 560 * u, by}, {gx1 - 380 * u, by + 44 * u}, "امسح", GREY)) std::fill(px, px + 256, cur);
+      { static uint32_t clip[256]; static bool hasClip = false; const float by2 = by + 52 * u;   // copy a face, paste it on another, flip it (the original's skin editor)
+        if (button(dl, {gx1 - 180 * u, by2}, {gx1, by2 + 40 * u}, "انسخ الوجه", GREY, true, 0, false, 14)) { std::copy(px, px + 256, clip); hasClip = true; devStatus = "نسخت الوجه"; }
+        if (button(dl, {gx1 - 370 * u, by2}, {gx1 - 190 * u, by2 + 40 * u}, "الصق", GREY, hasClip, 0, false, 14)) std::copy(clip, clip + 256, px);
+        if (button(dl, {gx1 - 560 * u, by2}, {gx1 - 380 * u, by2 + 40 * u}, "اقلب", GREY, true, 0, false, 14)) for (int yy = 0; yy < 16; yy++) std::reverse(px + yy * 16, px + yy * 16 + 16); } }
     if (!devStatus.empty()) label(dl, {disp.x / 2, disp.y - 92 * u}, devStatus, 14, .5f, rgb(255, 207, 74));
     if (button(dl, {disp.x / 2 - 150 * u, disp.y - 60 * u}, {disp.x / 2 + 150 * u, disp.y - 16 * u}, "رجوع")) invView_ = -1;
     return; }

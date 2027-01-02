@@ -70,7 +70,7 @@ class Menu {
   struct LibRow { std::string id, name, desc, path, ownerId; std::vector<std::string> memberIds, memberNames; bool pub = false; int rev = 0; };   // the developers' library (main.cpp fills it)
   std::vector<LibRow> libMine, libPub; std::vector<std::pair<std::string, std::string>> libLocal; std::map<std::string, std::pair<std::string, int>> libLinks; std::string libMe, libTry, libConflictRel; bool libBusy = false, libConflict = false;
   std::string offCur; std::vector<std::string> offHist; bool offBusy = false;   // «النسخة الأساسية»: what is published now, its older ones (rev|parts|ver|by|ms|note)
-  PixArt logoArt; std::string devDir, dataDir;   // the developer's drawn logo; dev/ and data/ (main.cpp fills these)
+  PixArt logoArt; std::string devDir, dataDir; int devPage = 0;   // devPage: which menu page's background view the developer pins   // the developer's drawn logo; dev/ and data/ (main.cpp fills these)
   bool devOn = false, devHasLayout = false; std::string devEditing, devStatus;   // وضع المطور (main.cpp fills these): on, a saved menu background, the dev world open (menu · zr)
   // the network (main.cpp fills these): your name, the address typed, what happened, LAN games found, hosting
   std::string netName, netAddr, netStatus, netInfo; bool netBusy = false; int netRole = 0;   // 0 none · 1 hosting · 2 joined
