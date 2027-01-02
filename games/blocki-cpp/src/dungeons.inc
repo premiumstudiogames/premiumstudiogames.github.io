@@ -82,6 +82,8 @@ int Life::sgBuildTest(int skip) {   // tests: the whole design built 40 m ahead 
   onPlaced(fm); return n; }
 bool Life::sgRegister(const glm::ivec3& org) { for (auto& o : sgBuilt_) if (o == org) return false; sgBuilt_.push_back(org); return true; }
 void Life::onPlaced(int m) {
+  if (m >= 51 && m <= 54 && aimOk) { for (int dz = -10; dz <= 10; dz++) for (int dx = -10; dx <= 10; dx++) for (int dy = -10; dy <= 2; dy++) { const Block* a = W.blockAt(aimCell.x + dx, aimCell.y + dy, aimCell.z + dz); if (!a || !(a->m >= 51 && a->m <= 54)) continue;
+        for (int sgn = -1; sgn <= 1; sgn += 2) { const Block* q = W.blockAt(a->x + ((a->r & 1) ? 0 : sgn * a->s), a->y, a->z + ((a->r & 1) ? sgn * a->s : 0)); if (q && doorPair(*a, *q)) { P.say("صار بابًا مزدوجًا"); return; } } } return; }
   dgLoad(); if (g_sg.a.empty() || !(m == 697 || m == 261 || sgFrameM(m))) return; glm::ivec3 o; int miss;
   if (!sgScanNear(o, miss)) return;
   if (miss == 0 && sgRegister(o)) P.say("شكل البوابة النجمية صحيح! حط «بلورة البوابة» في القواعد عشان تشتغل");

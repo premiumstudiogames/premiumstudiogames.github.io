@@ -61,7 +61,7 @@ class Play {
   explicit Play(Chunks& w) : W(w) {}
   Mode mode = Mode::Creative;
   Inventory inv;
-  int sizeI = 4;                      // 0..4: 20 cm .. 1 m (Z / X)
+  int sizeI = 4;                      // 0..4: 20 cm .. 1 m, 5..7: 1 / 5 / 10 cm pieces (Z / X)
   // the build settings (C, the original's buildMenu): how a piece sits where you point — snap: 'c' its middle where you point (20 cm
   // steps), 'g' on a grid of its own size, 'f' at the edge of the block; align: 'o' like the snap, 'm' in the middle of the block you
   // point at, 'e' on the line between it and the next block; the building grid drawn on the surface (thin lines every 20 cm)
@@ -81,7 +81,7 @@ class Play {
   void pressBreak(const Aim& a);      // the button goes down
   void releaseBreak();
   bool place(const Aim& a, const std::function<bool(int, int, int, int)>& blocked);
-  int curSize() const { static const int S[5] = {1, 2, 3, 4, 5}; return S[sizeI]; }
+  int curSize() const { static const int S[8] = {1, 2, 3, 4, 5, 1, 1, 1}; return S[std::clamp(sizeI, 0, 7)]; }   // 5..7: the 1 / 5 / 10 cm pieces (in a 20 cm cell)
   void draw(pge::Frame& f);
   float mineProgress() const { return mineKey_ >= 0 ? (float)std::min(1.0, mineT_ / mineNeed_) : 0.f; }
   void say(const std::string& s) { toast = s; toastT = 2.2; }

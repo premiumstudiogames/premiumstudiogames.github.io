@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <map>
+#include <array>
 
 namespace blocki {
 
@@ -29,6 +31,12 @@ bool tileGet16(int tile, uint32_t out[256]);                  // its pixels now 
 void tileSet16(int tile, const uint32_t px[256]);
 bool tileReset(int tile);                                     // back to the game's own picture
 bool tilePainted(int tile);
+// the players' own mods (the original's «صانع المودات» · bf-mods-mine / bf-mods-net): play rules (×), block pictures, a starting bag; made here,
+// published to Premium Games' workshop, installed from it; each one on or off. mods-mine.json / mods-net.json beside the settings
+struct UgcMod { std::string id, name, desc, pub, net, author; uint32_t color = 0x4caf50; float rules[7] = {1, 1, 1, 1, 1, 1, 1}; std::map<int, std::array<uint32_t, 256>> tiles; std::vector<std::pair<int, int>> kit; bool on = true; };
+extern const char* UGC_RULE_N[7]; extern const float UGC_RULE_LO[7], UGC_RULE_HI[7];   // speed, jump, gravity, hunger, damage taken, day length, mining
+std::vector<UgcMod>& ugcMine(); std::vector<UgcMod>& ugcNet(); void ugcLoad(const std::string& prefDir); bool ugcSave(); void ugcApply();
+float ugcRule(int k); std::map<int, int> ugcKit(); std::string ugcJson(const UgcMod& m); bool ugcParse(const std::string& text, UgcMod& m); std::string ugcSummary(const UgcMod& m);
 // the game's logo and icon drawn pixel by pixel (the original's «ارسم شعار اللعبة» / «ارسم أيقونة اللعبة»): dev/logo.txt, dev/icon.txt
 struct PixArt { int w = 0, h = 0; std::vector<uint32_t> px; };   // 0xAARRGGBB, alpha 0 = nothing there
 bool pixLoad(const std::string& file, PixArt& a);

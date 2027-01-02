@@ -22,16 +22,18 @@ void Life::driveKey(int k, bool down) {
   if (k == SDLK_UP) gearTo(true); else if (k == SDLK_DOWN) gearTo(false);
   else if (k == SDLK_r || k == SDLK_q) { if (c.gbt == 1) { const int ng = std::clamp(c.mg + (k == SDLK_r ? 1 : -1), -1, 6); if (ng != c.mg) { c.mg = ng; sound("click", nullptr, .4f, 1.6f); } } else gearTo(k == SDLK_q); }
   else if (k == SDLK_LEFT || k == SDLK_RIGHT) { const int n = std::clamp(c.dm + (k == SDLK_RIGHT ? 1 : -1), 0, 2); if (n != c.dm) { c.dm = n; sound("click", nullptr, .4f, n == 2 ? 1.8f : n == 0 ? 1.f : 1.4f); P.say(std::string("الوضع: ") + DMODE[n].n); } }
-  else if (k == SDLK_g && c.gbt == 0) { c.gbt = 1; c.mg = 1; P.say("القير يدوي: R يرفع و Q ينزّل"); }
+  else if (k == SDLK_g && c.gbt == 0 && c.m != 0) { c.gbt = 1; c.mg = 1; P.say("القير يدوي: R يرفع و Q ينزّل"); }
 }
 
 // once a frame for the car you drive: the engine starting, the revs, the temperature, the gear shown
 void Life::driveTick(Car& c, double dt) {
   if (c.starting > 0) { c.starting -= (float)dt; if (c.starting <= 0) { c.on = true; sound("estart", &c.p, .7f); P.say("المحرك يعمل"); } }
   const double vabs = std::fabs(c.sp); const float thr = drvThrottle;
-  { const float load = c.on ? .25f + std::fabs(thr) : 0.f, cool = c.on ? .35f + 1.6f + (float)vabs * .02f : 1.2f;
+  if (c.turbo) { const float tgt = c.on && thr > 0 ? std::min(1.f, .25f + c.rpm / 4200.f) : 0.f; const float was = c.boost; c.boost += (tgt - c.boost) * (float)std::min(1.0, dt * (tgt > c.boost ? 1.3 : 5));
+    if (was > .45f && tgt == 0) sound("click", &c.p, .25f * std::min(3, c.turbo), 2.2f); }   // the turbos spool up with the revs (and blow off when you let go)
+  { const float load = c.on ? .25f + std::fabs(thr) * (1 + c.tMul + c.sMul) : 0.f, cool = c.on ? .35f + (c.m == 0 ? c.cool : 1.f) * 1.6f + (float)vabs * .02f : 1.2f;
     c.temp += (load * 4.2f - cool * (c.temp - 20) * .05f) * (float)dt; c.temp = std::clamp(c.temp, 20.f, 140.f);
-    if (c.on && c.temp > 110 && !c.hotWarn) { c.hotWarn = true; P.say("المحرك يسخن، خفّف السرعة"); } if (c.temp < 95) c.hotWarn = false; }
+    if (c.on && c.temp > 110 && !c.hotWarn) { c.hotWarn = true; P.say(c.m == 0 && c.cool < 1 ? "المحرك يسخن: ركّب رديتر لتبريده" : "المحرك يسخن، خفّف السرعة"); } if (c.temp < 95) c.hotWarn = false; }
   const double vtop = c.V, gs = std::max(4.0, vtop / 5); c.gear = c.gbt == 1 ? std::max(-1, c.mg) : std::min(5, (int)std::floor(vabs / gs) + 1);
   const double inG = c.gbt == 1 ? (c.mg >= 1 ? std::min(1.08, vabs / (c.mg * gs)) : c.mg == -1 ? std::min(1.0, vabs / gs) : 0) : (vabs - (c.gear - 1) * gs) / gs;
   const double target = c.on ? 850 + (c.gbt == 1 && c.mg == 0 ? (thr ? std::fabs(thr) * 5600 : 0) : inG * 5200 * (c.gbt == 1 ? 1 : std::min(1.0, vabs / 2)) + (thr ? 700 : 0)) : (c.starting > 0 ? 260 + std::sin(SDL_GetTicks() * .05) * 120 : 0);
@@ -66,6 +68,6 @@ void Life::dashDraw(ImDrawList* dl, const ImVec2& S, float K) {
   auto lamp = [&](bool on, ImU32 col, const char* t) { const std::string v = pge::visualText(t); const ImVec2 ts = f->CalcTextSizeA(13 * K, FLT_MAX, 0, v.c_str());
     dl->AddRectFilled({lx, ly}, {lx + ts.x + 12 * K, ly + 20 * K}, on ? col : IM_COL32(40, 44, 50, 200), 4 * K); dl->AddText(f, 13 * K, {lx + 6 * K, ly + 2 * K}, on ? IM_COL32(0, 0, 0, 255) : IM_COL32(150, 150, 150, 255), v.c_str()); lx += ts.x + 18 * K; };
   lamp(c.on, IM_COL32(110, 230, 120, 255), c.on ? "المحرك" : c.starting > 0 ? "يشتغل…" : "E شغّل");
-  lamp(c.pb, IM_COL32(255, 80, 60, 255), "فرامل اليد"); if (c.temp > 100) lamp(true, IM_COL32(255, 170, 40, 255), "حرارة"); if (c.eh < 60) lamp(true, IM_COL32(255, 120, 40, 255), "عطل");
+  lamp(c.pb, IM_COL32(255, 80, 60, 255), "فرامل اليد"); if (c.temp > 100) lamp(true, IM_COL32(255, 170, 40, 255), "حرارة"); if (c.eh < 60) lamp(true, IM_COL32(255, 120, 40, 255), "عطل"); if (c.m == 0 && c.noGb) lamp(true, IM_COL32(255, 80, 60, 255), "بلا قير"); if (c.turbo && c.boost > .3f) lamp(true, IM_COL32(120, 220, 255, 255), "تيربو");
 }
 }  // namespace blocki

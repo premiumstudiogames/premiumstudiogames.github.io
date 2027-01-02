@@ -36,7 +36,7 @@ bool Play::loadFrom(const std::string& in) {
     else if (w == "jobq") { int k; Job j; l >> k >> j.o >> j.left; if (k == 0 || k == 1) jobQ[k].push_back(j); }
     else if (w == "chest") { std::string key; size_t n; l >> key >> n; auto& a = chests[key]; a.resize(std::min<size_t>(n, 54)); for (auto& s : a) l >> s.m >> s.n; }
   }
-  inv.sel = std::max(0, std::min(HOTN - 1, inv.sel)); sizeI = std::max(0, std::min(4, sizeI));
+  inv.sel = std::max(0, std::min(HOTN - 1, inv.sel)); sizeI = std::max(0, std::min(7, sizeI));
   return true;
 }
 }  // namespace blocki

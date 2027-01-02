@@ -1441,7 +1441,7 @@ const gameIconFile = (id, g) => { const gid = iconGid(id, g); try { const f = fs
 // the games' bridge: a Premium Engine game (BLOCK I C++) asks Premium Games for what needs the account (جزر المبدعين أونلاين).
 // Only on this computer (127.0.0.1), with a secret given to the game when it starts; the account's token never leaves this app.
 const BR = { port: 0, secret: crypto.randomBytes(18).toString('hex') };
-const BR_KIND = 'blocki-cpp-isl', BR_PART = 700000;
+const BR_KIND = 'blocki-cpp-isl', BR_MOD = 'blocki-cpp-mod', BR_PART = 700000;   // the workshop's kinds: islands, the players' mods
 const brDoc = p => `${FB_DB}/${p}`;
 async function brApi(method, p, body) {
   const t = await fbToken(); if (!t) throw new Error('signin');
@@ -1451,7 +1451,7 @@ const brS = f => f && (f.stringValue ?? (f.integerValue !== undefined ? +f.integ
 const brCard = d => { const f = d.fields || {}; return { id: d.name.split('/').pop(), title: brS(f.title) || '', desc: brS(f.desc) || '', mode: brS(f.mode) || 'c', author: brS(f.author) || '', authorName: brS(f.authorName) || '', plays: +brS(f.subs) || 0, size: +brS(f.size) || 0, at: Date.parse(brS(f.at) || '') || 0 }; };
 const BRIDGE = {
   async me() { return { uid: (currentUser && currentUser.uid) || '', name: (currentUser && (currentUser.username || currentUser.name)) || '' }; },
-  async list() { const j = await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'workshop' }], where: { fieldFilter: { field: { fieldPath: 'game' }, op: 'EQUAL', value: { stringValue: BR_KIND } } }, limit: 300 } });
+  async list(kind) { const j = await brApi('POST', `https://firestore.googleapis.com/v1/${FB_DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'workshop' }], where: { fieldFilter: { field: { fieldPath: 'game' }, op: 'EQUAL', value: { stringValue: kind === 'mod' ? BR_MOD : BR_KIND } } }, limit: 300 } });
     const out = (j || []).filter(r => r.document).map(r => brCard(r.document)); out.sort((a, b) => b.plays - a.plays || b.at - a.at); return out; },
   async get(id) { if (!/^[A-Za-z0-9_-]{4,60}$/.test(id)) throw new Error('gone'); const d = await brApi('GET', `workshop/${id}`); if (!d) throw new Error('gone'); const n = +brS(d.fields.parts) || 0; let b64 = '';
     for (let i = 0; i < n; i++) { const q = await brApi('GET', `workshop/${id}/parts/${i}`); if (!q) throw new Error('incomplete'); b64 += brS(q.fields.d); }
@@ -1463,7 +1463,7 @@ const BRIDGE = {
   async publish(meta, text, old) { const me = await BRIDGE.me(); if (!me.uid) throw new Error('signin');
     const b64 = zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 }).toString('base64'); const parts = []; for (let i = 0; i < b64.length; i += BR_PART) parts.push(b64.slice(i, i + BR_PART)); if (parts.length > 12) throw new Error('big');
     const id = 'bci' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
-    const writes = [{ update: { name: brDoc(`workshop/${id}`), fields: { game: { stringValue: BR_KIND }, author: { stringValue: me.uid }, authorName: { stringValue: String(me.name || 'لاعب').slice(0, 20) },
+    const writes = [{ update: { name: brDoc(`workshop/${id}`), fields: { game: { stringValue: meta && meta.kind === 'mod' ? BR_MOD : BR_KIND }, author: { stringValue: me.uid }, authorName: { stringValue: String(me.name || 'لاعب').slice(0, 20) },
       title: { stringValue: String(meta.title || '').slice(0, 60) }, desc: { stringValue: String(meta.desc || '').slice(0, 600) }, mode: { stringValue: meta.mode === 's' ? 's' : 'c' },
       parts: { integerValue: String(parts.length) }, size: { integerValue: String(text.length) }, subs: { integerValue: '0' } } }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }];
     parts.forEach((d, i) => writes.push({ update: { name: brDoc(`workshop/${id}/parts/${i}`), fields: { d: { stringValue: d } } } }));
@@ -1525,7 +1525,7 @@ app.whenReady().then(() => {
     req.on('end', async () => {
       try { const op = seg.slice(1).join('/'), id = u.searchParams.get('id') || '';
         if (op === 'me') return send(200, JSON.stringify(await BRIDGE.me()));
-        if (op === 'isl/list') return send(200, JSON.stringify(await BRIDGE.list()));
+        if (op === 'isl/list') return send(200, JSON.stringify(await BRIDGE.list(u.searchParams.get('kind') || '')));
         if (op === 'isl/get') return send(200, await BRIDGE.get(id), 'text/plain; charset=utf-8');
         if (op === 'isl/remove') { await BRIDGE.remove(id); return send(200, '{"ok":true}'); }
         if (op === 'lib/mine') return send(200, JSON.stringify(await BRIDGE.libMine()));

@@ -264,6 +264,7 @@ void Play::breakNow(const Aim& a0, bool drops) {
 void Play::pressBreak(const Aim& a) {
   if (!a.ok) return; swing = 0.25f;
   if (guard && guard(a.x, a.z)) { say(guardMsg); return; }
+  if (const Block* b = W.blockAt(a.x, a.y, a.z)) if (b->m == ids::STUMP) { const Block* up = W.blockAt(b->x, b->y + (b->sy ? b->sy : b->s), b->z); if (up && up->m > 0 && up->m < NMATS && up->m != ids::STUMP && std::string(MAT_NAME[up->m]).find("جذع") != std::string::npos) { say("ما تقدر تكسر أصل الجذع والجذع فوقه، اقطع الجذع أول"); return; } }   // the stump holds the trunk (the original's rule)
   if (mode == Mode::Creative) { breakNow(a, false); return; }
   mining = true;
 }
@@ -283,6 +284,7 @@ void Play::placeSpot(const Aim& a, int s, int o[3]) const {
     else { const double pp = std::min(std::max(hp[k], (double)ho[k]), ho[k] + ext - 1e-3); o[k] = ho[k] + (int)std::floor((pp - ho[k]) / s) * s; } }
 }
 bool Play::ghostOf(const Aim& a, int& x, int& y, int& z, int& s, int& sy, int& fx, int& fz, int& r) const {
+  if (sizeI >= 5 && inv.hot[inv.sel] > 0 && inv.hot[inv.sel] < NMATS && MATS[inv.hot[inv.sel]].k == 0) return false;   // the small pieces: Life places them (no 20 cm ghost)
   if (!a.ok) return false; const int m = inv.hot[inv.sel]; if (!m || m >= NMATS) return false; if (mode == Mode::Survival && inv.hn[inv.sel] <= 0) return false;
   const bool model = hasModel(m); if (!model && (MATS[m].k == 11 || MATS[m].k == 12 || MATS[m].k == 13 || !(MATS[m].has & 2))) return false;
   int msy = 5; const int ms = model ? modelSize(m, &msy) : 5; s = model ? ms : curSize(); sy = model ? ((m == ids::CHEST || m == ids::CHESTB) ? 4 : (m >= 51 && m <= 54) ? 10 : msy) : s;
@@ -337,7 +339,7 @@ void Play::tick(double dt, const Aim& a, const glm::dvec3& P) {
     if (b) bb = *b; else { const int cm = W.cGet(a.x, a.y, a.z); if (cm > 0) { bb = Block{a.x - ((a.x % 5) + 5) % 5, a.y, a.z - ((a.z % 5) + 5) % 5, 5, 5, cm, 0, 0, false}; coarse = true; } else bb.m = 0; }
     if (bb.m) {
       const long long key = ((long long)(bb.x & 0xfffff) << 40) ^ ((long long)(bb.y & 0xfff) << 28) ^ ((long long)(bb.z & 0xfffff) << 8) ^ (bb.m & 0xff);
-      if (mineKey_ != key) { mineKey_ = key; mineNeed_ = breakTime(bb, inv.hot[inv.sel]) / std::max(.1f, mineMul); mineT_ = 0; mineTap_ = 0;
+      if (mineKey_ != key) { mineKey_ = key; mineNeed_ = breakTime(bb, inv.hot[inv.sel]) / std::max(.1f, mineMul * ugcRule(6)); mineT_ = 0; mineTap_ = 0;
         for (auto& d : dmg_) if (d.x == bb.x && d.y == bb.y && d.z == bb.z && d.m == bb.m) mineT_ = d.prog * mineNeed_; }   // damage left on it: go on from there
       mineT_ += dt; mineTap_ -= dt; bool tapped = false; if (mineTap_ <= 0) { mineTap_ = 0.3; swing = 0.25f; tapped = true; if (sfx) sfx(2, bb.m, glm::dvec3(a.p * C)); }
       const float f = (float)std::min(1.0, mineT_ / mineNeed_);
