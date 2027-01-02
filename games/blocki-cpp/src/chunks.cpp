@@ -190,14 +190,14 @@ void Chunks::buildWater(Chunk& c, CpuPart& out) const {
 void Chunks::requestMesh(Chunk& c) {
   c.meshBusy = true; c.meshAsked = c.meshV;
   auto list = std::make_shared<std::vector<MeshBlock>>(); list->reserve(c.b.size());
-  for (size_t i = 1; i < c.b.size(); i++) { const Block& b = c.b[i]; if (!b.m || b.hid) continue; list->push_back({b.x, b.y, b.z, b.s, b.sy, b.m, b.k, 0, b.r}); }
+  for (size_t i = 1; i < c.b.size(); i++) { const Block& b = c.b[i]; if (!b.m || b.hid) continue; list->push_back({b.x, b.y, b.z, b.s, b.sy, b.m, b.k, b.m < NMATS ? (b.r >> 4 ? b.r >> 4 : MATS[b.m].shp) : 0, b.r & 15}); }   // the shaped pieces (ramps, halves, prisms…) with their shape; a cube on a ramp's slope keeps its own (20 / 21) in r's high bits
   auto P = std::make_shared<std::vector<uint8_t>>((size_t)MW * MW * (HC + 2), 0);
   auto& Pv = *P;
   for (int pz = 0; pz < MW; pz++) for (int px = 0; px < MW; px++) {
     const int x = c.x0 - 1 + px, z = c.z0 - 1 + pz;
     const Chunk* n = (px >= 1 && px <= CS && pz >= 1 && pz <= CS) ? &c : chunkAt(x, z);
     for (int y = 0; y < HC; y++) { uint8_t v = 1; if (n && n->gen) { const size_t ci = (x - n->x0) + CS * (z - n->z0) + CS * CS * y; v = n->sol[ci];
-        if (v) { const uint16_t id = n->g[(x - n->x0) + CS * ((z - n->z0) + CS * y)]; if (id && id < n->b.size() && n->b[id].hid) v = 0; } }   // a block being broken: its neighbours show their faces
+        if (v) { const uint16_t id = n->g[(x - n->x0) + CS * ((z - n->z0) + CS * y)]; if (id && id < n->b.size() && (n->b[id].hid || (n->b[id].m < NMATS && (MATS[n->b[id].m].shp || (n->b[id].r >> 4))))) v = 0; } }   // a block being broken, or a shaped one: its neighbours show their faces
       Pv[px + MW * (pz + MW * (y + 1))] = v; }
     Pv[px + MW * pz] = solidCell(x, -1, z) ? 1 : 0; Pv[px + MW * (pz + MW * (HC + 1))] = solidCell(x, HC, z) ? 1 : 0;   // just under and over the band (1 m cells or loose pieces)
   }

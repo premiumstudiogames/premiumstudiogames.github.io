@@ -452,14 +452,15 @@ int main(int argc, char** argv) {
   const bool autoStart = !drive.empty() && !menuTest;
   // وضع المطور: the menu's background the developer built (its blocks, as changes to the menu world) and its camera
   const std::string devBgFile = prefDir + "menu-bg.sav", devLayFile = prefDir + "menu-layout.txt";
-  struct MenuCam { bool on = false; double x = 0, y = 0, z = 0, yaw = 0, pitch = 0; } menuCam, devCam, pageCam[5], devPageCam[5];   // pageCam: each menu page's own view (the original's DEV.cams: settings, worlds, my character, how to play)
+  struct MenuCam { bool on = false; double x = 0, y = 0, z = 0, yaw = 0, pitch = 0; } menuCam, devCam, pageCam[5], devPageCam[5]; struct MenuChr { bool on = false; double x = 0, y = 0, z = 0, yaw = 0; } menuChr, devChr;   // pageCam: each menu page's own view (the original's DEV.cams: settings, worlds, my character, how to play)
   glm::ivec3 studioO{0}; int studioPend = 0;   // the studio: where the design stands · 1 put it there (a new studio) · 2 clear it and put the saved one back
   bool devPreview = false, devBack = false; int charSeedPend = 0; glm::ivec3 charO(0); std::string charKey, charKeyName;   // charKey: building a creature's model (mobVoxes), empty: your character   // the character studio: build the default figure once the ground is there · its origin (cells)
   auto menuMake = [&]() {
-    menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); menuCam = MenuCam(); for (auto& pc : pageCam) pc = MenuCam(); menu.devHasLayout = false;
+    menuW = std::make_unique<Chunks>(menuCfg); menuW->setAtlas(atlas, 30, cutout); menuCam = MenuCam(); menuChr = MenuChr(); for (auto& pc : pageCam) pc = MenuCam(); menu.devHasLayout = false;
     std::ifstream f(devLayFile, std::ios::binary); std::string l;
     while (std::getline(f, l)) {
       if (l.rfind("cam ", 0) == 0) menuCam.on = std::sscanf(l.c_str() + 4, "%lf %lf %lf %lf %lf", &menuCam.x, &menuCam.y, &menuCam.z, &menuCam.yaw, &menuCam.pitch) == 5;
+      if (l.rfind("chr ", 0) == 0) menuChr.on = std::sscanf(l.c_str() + 4, "%lf %lf %lf %lf", &menuChr.x, &menuChr.y, &menuChr.z, &menuChr.yaw) == 4;
       if (l.rfind("camp ", 0) == 0) { int k = 0; MenuCam m; if (std::sscanf(l.c_str() + 5, "%d %lf %lf %lf %lf %lf", &k, &m.x, &m.y, &m.z, &m.yaw, &m.pitch) == 6 && k >= 1 && k < 5) { m.on = true; pageCam[k] = m; } }
       else if (l.rfind("e ", 0) == 0) { long long k; Chunks::Edit e{}; if (std::sscanf(l.c_str() + 2, "%lld %d %d %d %d %d %d %d %d", &k, &e.op, &e.x, &e.y, &e.z, &e.s, &e.m, &e.sy, &e.r) >= 7) menuW->edits()[(int64_t)k].push_back(e); } }
     menu.devHasLayout = menuCam.on || !menuW->edits().empty(); };
@@ -580,7 +581,7 @@ int main(int argc, char** argv) {
       if (play) play->mode = Mode::Creative; menu.inIsland = false; menu.devEditing = op; devPreview = false; return; }
     if (op == "menu" || op == "zr") {
       menu.devStatus.clear(); std::string file; WorldCfg c = menuCfg; bool exists = false;
-      if (op == "menu") { file = devBgFile; exists = readCfg(file, c); curInfo = WorldInfo(); curInfo.name = "خلفية القائمة"; curInfo.mode = 'c'; startWorld(c, file, exists); for (int k = 0; k < 5; k++) devPageCam[k] = pageCam[k]; devCam = menuCam; }
+      if (op == "menu") { file = devBgFile; exists = readCfg(file, c); curInfo = WorldInfo(); curInfo.name = "خلفية القائمة"; curInfo.mode = 'c'; startWorld(c, file, exists); devChr = menuChr; for (int k = 0; k < 5; k++) devPageCam[k] = pageCam[k]; devCam = menuCam; }
       else { if (!pmsHas("isl-zombie")) { menu.devStatus = "ZOMBIE ROUND مو محمّلة: حمّلها من المحتوى"; return; }
         bool found = false; for (auto& w : listWorlds(offDir)) if (w.name == "ZOMBIE ROUND") { WorldCfg c2 = argCfg; c2.seed = w.seed; c2.genv = w.genv; readCfg(w.file, c2); curInfo = w; curInfo.mode = 'c'; startWorld(c2, w.file, true); found = true; break; }
         if (!found) { NewWorld n; n.name = "ZOMBIE ROUND"; n.seedText = "zombie-round"; n.mode = 'c'; n.shape = 1; n.size = 0; createFile = offDir + slug() + ".sav"; hooks.create(n); } }
@@ -611,11 +612,16 @@ int main(int argc, char** argv) {
     static const char* PGN[5] = {"القائمة الرئيسية", "الإعدادات", "العوالم والشبكة", "شخصيتي", "طريقة اللعب"};
     if (op == "pin") { MenuCam& d = menu.devPage > 0 ? devPageCam[std::clamp(menu.devPage, 1, 4)] : devCam; d.on = true; d.x = P.x; d.y = P.smoothY + EYE; d.z = P.z; d.yaw = P.yaw; d.pitch = P.pitch;
       menu.devStatus = std::string("ثبّتنا خلفية «") + PGN[std::clamp(menu.devPage, 0, 4)] + "» هنا، اضغط «احفظ الخلفية» عشان تنحفظ"; }
-    else if (op == "pagedef") { if (menu.devPage > 0) devPageCam[std::clamp(menu.devPage, 1, 4)] = MenuCam(); else devCam = MenuCam(); menu.devStatus = std::string("رجعت خلفية «") + PGN[std::clamp(menu.devPage, 0, 4)] + "» للافتراضي، اضغط «احفظ الخلفية» عشان تنحفظ"; }
+    else if (op == "chrspot") {   // «شخصيتي»: the character stands where you stand, the page looks at it from 2.6 m in front
+      devChr.on = true; devChr.x = P.x; devChr.y = P.y; devChr.z = P.z; devChr.yaw = P.yaw + 3.14159265; const double fx = -std::sin(P.yaw), fz = -std::cos(P.yaw);
+      MenuCam& q = devPageCam[3]; q.on = true; q.x = P.x + fx * 2.6 - fz * .9; q.y = P.y + 1.25; q.z = P.z + fz * 2.6 + fx * .9; q.yaw = std::atan2((q.x - (P.x - fz * .5)), (q.z - (P.z + fx * .5))); q.pitch = -.12;
+      menu.devStatus = "شخصيتك بتوقف هنا (مكانك الحين)، اضغط «احفظ الخلفية» عشان تنحفظ"; }
+    else if (op == "pagedef") { if (menu.devPage == 3) devChr = MenuChr(); if (menu.devPage > 0) devPageCam[std::clamp(menu.devPage, 1, 4)] = MenuCam(); else devCam = MenuCam(); menu.devStatus = std::string("رجعت خلفية «") + PGN[std::clamp(menu.devPage, 0, 4)] + "» للافتراضي، اضغط «احفظ الخلفية» عشان تنحفظ"; }
     else if (op == "preview") { devPreview = true; g_hideHud = true; hooks.resume(); }
     else if (op == "save") {
       saveGame(cfg, *play); saveJoin(); std::string o = "BLOCKI-MENU 1\n"; char b[200];
       const MenuCam& mc = devCam.on ? devCam : menuCam; if (mc.on) { std::snprintf(b, sizeof b, "cam %.4f %.4f %.4f %.5f %.5f\n", mc.x, mc.y, mc.z, mc.yaw, mc.pitch); o += b; }
+      if (devChr.on) { std::snprintf(b, sizeof b, "chr %.4f %.4f %.4f %.5f\n", devChr.x, devChr.y, devChr.z, devChr.yaw); o += b; }
       for (int k = 1; k < 5; k++) if (devPageCam[k].on) { const MenuCam& q = devPageCam[k]; std::snprintf(b, sizeof b, "camp %d %.4f %.4f %.4f %.5f %.5f\n", k, q.x, q.y, q.z, q.yaw, q.pitch); o += b; }
       int n = 0; for (auto& [k, v] : W->edits()) for (auto& e : v) { if (std::hypot((e.x + e.s * .5) * C - menuCfg.spx, (e.z + e.s * .5) * C - menuCfg.spz) > 90) continue;
         std::snprintf(b, sizeof b, "e %lld %d %d %d %d %d %d %d %d\n", (long long)k, e.op, e.x, e.y, e.z, e.s, e.m, e.sy, e.r); o += b; n++; }
@@ -1121,7 +1127,7 @@ int main(int argc, char** argv) {
         else if (e.button.button == SDL_BUTTON_RIGHT) { const bool sneak = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
           const Block* bb = A.ok ? gameW->blockAt(A.x, A.y, A.z) : nullptr;
           if (g_life && bb && !sneak && (bb->m == 121 || bb->m == 712)) g_life->useBed(*bb);   // the bed: lie down (your way back), sleep through the night
-          else if (g_life && (g_life->aimCell = glm::ivec3(A.x, A.y, A.z), g_life->aimOk = A.ok, g_life->aimNy = A.ny, g_life->rightDown(lio, A.ok, aimD))) { if ((g_life->elCfgOpen || g_life->injOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }
+          else if (g_life && (g_life->aimCell = glm::ivec3(A.x, A.y, A.z), g_life->aimOk = A.ok, g_life->aimNy = A.ny, g_life->aimN = glm::ivec3(A.nx, A.ny, A.nz), g_life->rightDown(lio, A.ok, aimD))) { if ((g_life->elCfgOpen || g_life->injOpen) && locked) { locked = false; play->releaseBreak(); SDL_SetRelativeMouseMode(SDL_FALSE); } }
           else if (!sneak && play->use(A)) openUI(true); else { const int pm = play->inv.hot[play->inv.sel]; const int seq0 = gameW->placeSeq; if (play->place(A, [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); }) && g_life) { g_life->sound("place", nullptr, .6f); g_life->onPlaced(pm);
             { const Chunks::Edit& le = gameW->lastPlaced; drag = Drag();   // a whole cube of a plain block: it can drag
               if (gameW->placeSeq != seq0 && pm > 0 && pm < NMATS && MATS[pm].k == 0 && le.m == pm && (le.sy == 0 || le.sy == le.s)) { const int n3[3] = {A.nx, A.ny, A.nz}; const int k = A.nx ? 0 : A.ny ? 1 : 2; const int o3[3] = {le.x, le.y, le.z};
@@ -1547,11 +1553,11 @@ int main(int argc, char** argv) {
     const bool loading = state == ST_LOADING;
     // Real Premium Generation: a real frame, or (frame generation) one made from the last real one
     bool vkFrame = false; if (g_vulkan) { int vw = 0, vh = 0; vkFrame = pge::vkr::beginFrame(vw, vh);
-      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); if (state == ST_MENU && menu.scr == Menu::MAIN && !g_cartBig) drawMenuCar(F, g_menuCar, g_menuCarYaw); pge::vkr::Options vo; vo.deep = modOn("deep") ? 1.f : 0.f; vo.daylight = daylightNow; vo.stars = starsNow; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
+      if (vkFrame && !loading) { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); if (state == ST_MENU && menu.scr == Menu::MAIN && !g_cartBig) drawMenuCar(F, g_menuCar, g_menuCarYaw); if (state == ST_MENU && menu.scr == Menu::CHR && menuChr.on) drawMenuFigure(F, glm::dvec3(menuChr.x, menuChr.y, menuChr.z), (float)menuChr.yaw, (float)menuT); pge::vkr::Options vo; vo.deep = modOn("deep") ? 1.f : 0.f; vo.daylight = daylightNow; vo.stars = starsNow; vo.shadows = set.shadows; vo.rt = true; vo.giRays = set.preset >= 2 ? 2 : 1; vo.godRays = set.cinematic ? 1.f : 0.f;
         vo.fogStart = F.world.fogEdgeStart; vo.fogEnd = F.world.fogEdgeEnd; vo.underwater = underwaterNow; vo.waterLevel = (float)WATER; for (int i = 0; i < 8; i++) { vo.ripples[i] = ripples[i]; vo.ripples[i].x = (float)(ripplesW[i].x - g_anchor.x); vo.ripples[i].y = (float)(ripplesW[i].y - g_anchor.z); }   /* relative to the anchor */ vo.worldOffset = glm::vec2(F.world.worldOffX, F.world.worldOffZ); vo.lodFadeStart = F.world.lodFadeStart; vo.lodFadeEnd = F.world.lodFadeEnd; vo.lodAtCenter = F.world.lodAtCenter; vo.lodCenter = glm::vec2(F.world.lodCX, F.world.lodCZ); pge::vkr::drawWorld(F, Cm, vo); } }
     else if (loading) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     else if (rpg.s.enabled && rpg.s.frameGen && genNext && rpg.generate(Cm, dw, dh)) genNext = false;
-    else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); if (state == ST_MENU && menu.scr == Menu::MAIN && !g_cartBig) drawMenuCar(F, g_menuCar, g_menuCarYaw); rpg.render(R, F, Cm, dw, dh); genNext = true; }
+    else { if (CW) CW->draw(F, Cm); if (farW) farW->draw(F, Cm); if (play) play->draw(F); if (g_life && state == ST_GAME) g_life->draw(F); if (state == ST_MENU && menu.scr == Menu::MAIN && !g_cartBig) drawMenuCar(F, g_menuCar, g_menuCarYaw); if (state == ST_MENU && menu.scr == Menu::CHR && menuChr.on) drawMenuFigure(F, glm::dvec3(menuChr.x, menuChr.y, menuChr.z), (float)menuChr.yaw, (float)menuT); rpg.render(R, F, Cm, dw, dh); genNext = true; }
     // kept every 20 seconds when something changed (and when the game closes)
     if (play && spawned && state == ST_GAME) { saveT += dt; if (saveT > 20 && !savePath.empty()) { saveT = 0; std::string nowS; play->saveTo(nowS); nowS += std::to_string(gameW->editsVersion()) + std::to_string((int)(P.x * 2)) + std::to_string((int)(P.z * 2));
         if (nowS != lastSave) { saveGame(cfg, *play); lastSave = nowS; } } }
@@ -1683,7 +1689,7 @@ int main(int argc, char** argv) {
             T("شبكة البناء", 16 * K, {right, y}, IM_COL32(200, 205, 210, 255), 1); y += 26 * K;
             { const float w = (W2 - 40 * K - 8 * K) / 2; if (chip(right - w, y, w, "تظهر", play->bgrid)) play->bgrid = true; if (chip(right - 2 * w - 8 * K, y, w, "مخفية", !play->bgrid)) play->bgrid = false; }
             if (clk && !(m2.x >= x0 && m2.x < x0 + W2 && m2.y >= y0 && m2.y < y0 + H2)) { buildOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
-          { const Play::Aim A = aimNow(); g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->aimNy = A.ny; }   // what the cross points at, for the HUD (the engines' mods)
+          { const Play::Aim A = aimNow(); g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->aimNy = A.ny; g_life->aimN = glm::ivec3(A.nx, A.ny, A.nz); }   // what the cross points at, for the HUD (the engines' mods)
           g_life->drawHud(dl, ds, [&](const glm::dvec3& p, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(p.x - g_anchor.x), (float)(p.y - g_anchor.y), (float)(p.z - g_anchor.z), 1); if (q.w < .05f) return false;
             o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; }, !(g_hideHud || home.on || (g_life && (g_life->stFrozen() || g_life->cityOn)))); }
         if (g_life && (f3Info || f3Borders) && !(g_map && g_map->open)) {   // F3 (like Minecraft): where you are and how the world is doing · F3+G: the chunk's borders

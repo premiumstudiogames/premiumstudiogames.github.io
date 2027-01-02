@@ -19,6 +19,8 @@ void Life::driveKey(int k, bool down) {
     if (c.gbt == 1) { const int ng = std::clamp(c.mg + (up ? 1 : -1), -1, 6); if (ng == -1 && !slow) { P.say("وقف تمامًا قبل R"); return; } if (ng == c.mg) return; c.mg = ng; }
     else { const int ni = std::clamp(c.ag + (up ? -1 : 1), 0, 3); if (ni <= 1 && !slow && ni != c.ag) { P.say(std::string("وقف تمامًا قبل ") + AGN[ni]); return; } if (ni == c.ag) return; c.ag = ni; }
     sound("click", nullptr, .4f, 1.6f); };
+  if (k == SDLK_t && !c.rail) { if (std::fabs(c.sp) > 2) { P.say("وقف أول عشان ترجع المركبة على كفراتها"); return; }   // stuck or tipped: back on its wheels (the original's flip recovery)
+    c.p.y += 1.2; c.vy = 0; c.sp = 0; c.pit = c.rol = 0; c.ground = false; sound("place", &c.p, .8f, .7f); P.say("رجّعنا المركبة على كفراتها"); return; }
   if (k == SDLK_UP) gearTo(true); else if (k == SDLK_DOWN) gearTo(false);
   else if (k == SDLK_r || k == SDLK_q) { if (c.gbt == 1) { const int ng = std::clamp(c.mg + (k == SDLK_r ? 1 : -1), -1, 6); if (ng != c.mg) { c.mg = ng; sound("click", nullptr, .4f, 1.6f); } } else gearTo(k == SDLK_q); }
   else if (k == SDLK_LEFT || k == SDLK_RIGHT) { const int n = std::clamp(c.dm + (k == SDLK_RIGHT ? 1 : -1), 0, 2); if (n != c.dm) { c.dm = n; sound("click", nullptr, .4f, n == 2 ? 1.8f : n == 0 ? 1.f : 1.4f); P.say(std::string("الوضع: ") + DMODE[n].n); } }
@@ -29,6 +31,7 @@ void Life::driveKey(int k, bool down) {
 void Life::driveTick(Car& c, double dt) {
   if (c.starting > 0) { c.starting -= (float)dt; if (c.starting <= 0) { c.on = true; sound("estart", &c.p, .7f); P.say("المحرك يعمل"); } }
   const double vabs = std::fabs(c.sp); const float thr = drvThrottle;
+  if (c.m == 0 && !c.boat && !c.rail && (std::fabs(c.rol) > 1.2 || std::fabs(c.pit) > 1.2)) { c.flipT += (float)dt; if (c.flipT > 2) { c.flipT = 0; c.p.y += 1.2; c.vy = 0; c.sp = 0; c.pit = c.rol = 0; P.say("رجّعنا المركبة على كفراتها"); } } else c.flipT = 0;   // tipped over: after 2 s, back on its wheels
   if (c.turbo) { const float tgt = c.on && thr > 0 ? std::min(1.f, .25f + c.rpm / 4200.f) : 0.f; const float was = c.boost; c.boost += (tgt - c.boost) * (float)std::min(1.0, dt * (tgt > c.boost ? 1.3 : 5));
     if (was > .45f && tgt == 0) sound("click", &c.p, .25f * std::min(3, c.turbo), 2.2f); }   // the turbos spool up with the revs (and blow off when you let go)
   { const float load = c.on ? .25f + std::fabs(thr) * (1 + c.tMul + c.sMul) : 0.f, cool = c.on ? .35f + (c.m == 0 ? c.cool : 1.f) * 1.6f + (float)vabs * .02f : 1.2f;

@@ -48,4 +48,19 @@ void Life::microDraw(CpuPart& cp) {
     auto& runs = microMesh_[k]; if (runs.empty()) { for (int z = 0; z < MI; z++) for (int y = 0; y < MI; y++) { int x = 0; while (x < MI) { auto e = M.find(x + MI * (y + MI * z)); if (e == M.end()) { x++; continue; } const int m = e->second; int x1 = x + 1;
             while (x1 < MI) { auto f = M.find(x1 + MI * (y + MI * z)); if (f == M.end() || f->second != m) break; x1++; } runs.push_back({x, y, z, x1 - x, m}); x = x1; } } }
     const glm::vec3 o = relA(c0); for (auto& r : runs) { const glm::vec3 mn = o + glm::vec3(r[0], r[1], r[2]) * .01f, mx = mn + glm::vec3(r[3] * .01f, .01f, .01f); addBox(cp, mn, mx, r[4]); } } }
+// ---- a full block put on a ramp's sloped face lies on it, turned with the ramp (the original's tiltPlace, shapes 20 / 21): above the ramp
+// (in the ramp's own frame) or in front of it; the mesher draws it flush on the slope
+static glm::ivec3 wedgeL2W(int r, glm::ivec3 v) { int X = v.x, Y = v.y, Z = v.z; const int tlt = r >> 2; if (tlt == 1) { Y = -Y; X = -X; } else if (tlt == 2) { const int t = Y; Y = -Z; Z = t; } for (int i = 0; i < (r & 3); i++) { const int t = X; X = Z; Z = -t; } return {X, Y, Z}; }
+bool Life::tiltPlace(const LifeIO& io) {
+  const int h = P.inv.hot[P.inv.sel]; if (!aimOk || h <= 0 || h >= NMATS || MATS[h].k != 0 || MATS[h].shp || h == MICRO_M || P.sizeI >= 5) return false;
+  const Block* wb = W.blockAt(aimCell.x, aimCell.y, aimCell.z); if (!wb || wb->m >= NMATS || MATS[wb->m].shp != 1) return false;
+  const int r = wb->r & 15, s = wb->s; glm::ivec3 ln(0); bool found = false;
+  for (const glm::ivec3 a : {glm::ivec3(1, 0, 0), glm::ivec3(-1, 0, 0), glm::ivec3(0, 1, 0), glm::ivec3(0, -1, 0), glm::ivec3(0, 0, 1), glm::ivec3(0, 0, -1)}) if (wedgeL2W(r, a) == aimN) { ln = a; found = true; break; }
+  if (!found || !(ln.y == 1 || ln.z == 1)) return false;   // the ramp's flat faces: an ordinary block
+  if (P.mode == Mode::Survival && P.inv.count(h) <= 0) { P.say("ما بقى منه شي في الحقيبة"); return true; }
+  const std::pair<glm::ivec3, int> order[2][2] = {{{glm::ivec3(0, 0, 1), 21}, {glm::ivec3(0, 1, 0), 20}}, {{glm::ivec3(0, 1, 0), 20}, {glm::ivec3(0, 0, 1), 21}}};
+  for (auto& [a, sh] : order[ln.z == 1 ? 0 : 1]) { const glm::ivec3 d = wedgeL2W(r, a); const int x = wb->x + d.x * s, y = wb->y + d.y * s, z = wb->z + d.z * s; if (y < 0 || y + s > HC) continue;
+    const glm::dvec3 a0 = glm::dvec3(x, y, z) * C, a1 = a0 + glm::dvec3(s * C); if (a1.x > io.pos.x - .3 && a0.x < io.pos.x + .3 && a1.z > io.pos.z - .3 && a0.z < io.pos.z + .3 && a1.y > io.pos.y && a0.y < io.pos.y + 1.8) continue;
+    if (!W.place(x, y, z, s, h, s, r | (sh << 4))) continue; if (P.mode == Mode::Survival) P.inv.take(h, 1); sound("place", &io.eye, .6f, 1.f); return true; }
+  P.say("ما فيه مكان للقطعة على الميلان"); return true; }
 }  // namespace blocki

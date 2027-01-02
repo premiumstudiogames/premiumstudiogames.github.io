@@ -861,6 +861,7 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
   { const int k = h == 43 || h == 44 || h == 45 || h == 55 || h == 56 || h == 57 || h == 58; const Block* eb = aimOk && aimBlock ? W.blockAt(aimCell.x, aimCell.y, aimCell.z) : nullptr;   // an engine's mods
     if (k || (((h >= 701 && h <= 704) || h == 706) && eb && engineHp(eb->m) > 0)) if (engModUse(io, false)) return true; }
   if (microPlace(io)) return true;   // 1, 5 or 10 cm pieces
+  if (aimBlock && tiltPlace(io)) return true;   // a cube on a ramp's slope
   if (seaRight(io, aimBlock, blockDist)) return true;
   if ((h == 13 || h == 136 || h == 137) && aimBlock) { const Block* hb = W.blockAt(aimCell.x, aimCell.y, aimCell.z);   // a wheel straight on the body: hard (once a minute)
     if (!(hb && (hb->m == 46 || hb->m == 47 || hb->m == 717 || hb->m == 718)) && seaClock_ - wheelTipT_ > 60) { wheelTipT_ = seaClock_; P.say("الكفر بدون تعليق يكون قاسي: ركّب قطعة التعليق أول، بعدين الكفر عليها"); } }
@@ -883,7 +884,7 @@ bool Life::rightDown(const LifeIO& io, bool aimBlock, double blockDist) {
   // an open door in front: it closes (if nobody stands in it)
   { const int di = hitDoor(io.eye, glm::dvec3(io.fwd), aimBlock ? std::min(blockDist, 4.0) : 4.0); if (di >= 0) { const Block& b = doors[di].b;
       const double x0 = b.x * C, x1 = (b.x + b.s) * C, z0 = b.z * C, z1 = (b.z + b.s) * C, y0 = b.y * C, y1 = (b.y + (b.sy ? b.sy : b.s)) * C;
-      if (io.pos.x + .3 > x0 && io.pos.x - .3 < x1 && io.pos.z + .3 > z0 && io.pos.z - .3 < z1 && io.pos.y + 1.8 > y0 && io.pos.y < y1) { P.say("أنت واقف في الباب"); return true; }
+      if (io.pos.x + .3 > x0 && io.pos.x - .3 < x1 && io.pos.z + .3 > z0 && io.pos.z - .3 < z1 && io.pos.y + 1.8 > y0 && io.pos.y < y1) { P.say("ابتعد عن الباب لتغلقه"); return true; }
       const Block shut = b; W.place(b.x, b.y, b.z, b.s, b.m, b.sy, b.r); doors.erase(doors.begin() + di);
       for (size_t k = 0; k < doors.size(); k++) if (doorPair(shut, doors[k].b)) { const Block o = doors[k].b; W.place(o.x, o.y, o.z, o.s, o.m, o.sy, o.r); doors.erase(doors.begin() + k); break; }   // a double door shuts together
       sound("place", &io.pos, .6f, .8f); return true; } }
