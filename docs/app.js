@@ -1,7 +1,7 @@
 import { makeBP } from "./bp.js?v=14";
 import { makeRTC } from "./rtc.js?v=3";
 import { SOON, SOON_GENRES } from "./soon.js?v=1";
-import { GAMES as GAMES_DATA, REQ as REQ_DATA } from "./games-data.js?v=4";
+import { GAMES as GAMES_DATA, REQ as REQ_DATA } from "./games-data.js?v=5";
 import { watchOfficial, applyOfficial } from "./store-live.js?v=2";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
