@@ -432,7 +432,7 @@ int main(int argc, char** argv) {
   auto setVsync = [&](bool on) { if (g_vulkan) pge::vkr::setVsync(on); else SDL_GL_SetSwapInterval(on ? 1 : 0); };
   pge::Rpg rpg; auto gpuNow = [&]() { return g_vulkan ? pge::vkr::gpuMs() : rpg.gpuMs; }; rpg.s = set.rpg; if (!hadSettings && !g_vulkan && R.softwareGL()) rpg.s.mode = 4;
   g_devDir = prefDir + "dev/"; mobVoxLoad(prefDir + "dev/mobs/"); storyDevLoad();
-  invLoad(prefDir); invApply();   // the developer's inventions: before the pictures are made
+  invLoad(prefDir); invApply(); ugcLoad(prefDir);   // the developer's inventions and the players' mods: before the pictures are made
   for (size_t i = 0; i < inventions().blocks.size(); i++) if (inventions().blocks[i].ore) ores.push_back({INV_B0 + (int)i, 0, 5, 6, -100, 40, 1, 0});
   std::vector<uint8_t> cutout; bool autumnNow = modOn("nat"); unsigned atlas = loadAtlas(dataDir + "/cm.png", cutout, 30, autumnNow);
   InvUI ui; ui.icons = loadIcons(dataDir + "/atlas.png");
@@ -513,6 +513,7 @@ int main(int argc, char** argv) {
     { int rec = 0; if (fromSave && !fresh) { std::FILE* j0 = g_jrn; g_jrn = nullptr; rec = jrnReplay(*gameW, file); g_jrn = j0; } jrnOpen(file); if (rec > 0) { play->toast = "رجّعنا آخر تعديلاتك بعد ما انقفلت اللعبة فجأة"; play->toastT = 4; logf("journal: %d edits back", rec); } }
     if (!modeArg.empty()) play->mode = modeArg == "survival" ? Mode::Survival : Mode::Creative; else if (!loaded) play->mode = curInfo.mode == 'c' ? Mode::Creative : Mode::Survival;
     if (!loaded && play->mode == Mode::Creative) for (int i = 0; i < 9; i++) { play->inv.hot[i] = HOTBAR[i]; play->inv.hn[i] = 1; }
+    if (!loaded && play->mode == Mode::Survival) { int kn = 0; for (auto& [id, n] : ugcKit()) { play->inv.add(play->mode, id, n); kn++; } if (kn) play->toast = "وصلت حقيبة البداية من موداتك"; }   // the players' mods: a new survival world's starting bag
     logf("world starts: %s seed %d genv %d file %s (from save %d, loaded %d)", curInfo.name.c_str(), cfg.seed, cfg.genv, file.c_str(), fromSave, loaded);
     state = ST_LOADING; locked = false; pauseOpen = false; menu.inGame = true; menu.scr = Menu::PAUSE; SDL_SetRelativeMouseMode(SDL_FALSE); saveT = 0; lastSave.clear(); };
   auto netClose = [&]() {   // leaving a world: a host tells the others, a player lets go of the host
@@ -711,6 +712,28 @@ int main(int argc, char** argv) {
             menu.devStatus = pub ? "انشرت: كل نسخ اللعبة تاخذها لما تفتح" : "رجعت النسخة: كل نسخ اللعبة تاخذها لما تفتح"; }; }); return; }
       base(op); }; }
   offFetch(true);
+  // the players' mods in the workshop (the original's BFMOD): the list, publishing yours (again: it replaces the old one), taking one back, installing
+  { auto base = hooks.dev; hooks.dev = [&, base](const std::string& op) {
+      if (op.rfind("ugc:", 0) != 0) { base(op); return; }
+      const std::string cmd = op.substr(4, op.find(':', 4) == std::string::npos ? std::string::npos : op.find(':', 4) - 4), arg = op.find(':', 4) == std::string::npos ? "" : op.substr(op.find(':', 4) + 1);
+      auto bad = [](const std::string& e) -> std::string { return e.find("signin") != std::string::npos ? "سجّل دخولك في Premium Games أول" : e.find("big") != std::string::npos ? "المود كبير مرة" : e.find("gone") != std::string::npos ? "هذا المود انسحب" : "ما قدرت أوصل لمودات اللاعبين، تأكد من الإنترنت"; };
+      if (bridge.empty()) { menu.ugcMsg = "مودات اللاعبين تشتغل لما تلعب من Premium Games."; return; }
+      auto call = [&, bad](const std::string& method, const std::string& path, const std::string& body, std::function<void(const std::string&)> ok) { menu.ugcBusy = true;
+        runAsync([bridge, method, path, body, ok, bad, &menu]() -> std::function<void()> { std::string out, err; const bool good = bridgeCall(bridge, method, path, body, out, err);
+          return [good, out, err, ok, bad, &menu]() { menu.ugcBusy = false; menu.islBusy = false; if (!good) { menu.ugcMsg = bad(err + " " + out); return; } ok(out); }; }); };
+      if (cmd == "list") { menu.ugcMsg = "جارِ تحميل مودات اللاعبين…"; call("GET", "isl/list?kind=mod", "", [&](const std::string& out) { menu.ugcList.clear(); try { for (auto& c : nlohmann::json::parse(out)) { Menu::UgcRow r; r.id = c.value("id", ""); r.title = c.value("title", ""); r.desc = c.value("desc", ""); r.author = c.value("authorName", ""); r.subs = c.value("subs", 0); menu.ugcList.push_back(r); } } catch (...) {}
+          menu.ugcMsg = menu.ugcList.empty() ? "ما نشر أحد مود بعد. اصنع مودك وانشره!" : ""; }); return; }
+      if (cmd == "pub") { const int i = std::atoi(arg.c_str()); if (i < 0 || i >= (int)ugcMine().size()) return; UgcMod m = ugcMine()[i]; const std::string old = m.pub; m.pub.clear(); m.net.clear();
+        const nlohmann::json meta = {{"title", m.name}, {"desc", m.desc}, {"mode", "c"}, {"kind", "mod"}}; const std::string mid = m.id;
+        call("POST", "isl/publish" + (old.empty() ? std::string() : "?old=" + old), meta.dump() + "\n" + ugcJson(m), [&, mid, old](const std::string& out) { std::string id; try { id = nlohmann::json::parse(out).value("id", ""); } catch (...) {}
+          for (auto& x : ugcMine()) if (x.id == mid) x.pub = id; ugcSave(); menu.ugcMsg = old.empty() ? "انشر مودك! الكل يقدر يثبّته الحين" : "تحدّث مودك عند اللاعبين"; hooks.dev("ugc:list"); }); return; }
+      if (cmd == "unpub") { const int i = std::atoi(arg.c_str()); if (i < 0 || i >= (int)ugcMine().size() || ugcMine()[i].pub.empty()) return; const std::string id = ugcMine()[i].pub;
+        call("POST", "isl/remove?id=" + id, "", [&, id](const std::string&) { for (auto& x : ugcMine()) if (x.pub == id) x.pub.clear(); ugcSave(); menu.ugcMsg = "انسحب مودك"; hooks.dev("ugc:list"); }); return; }
+      if (cmd == "get") { const std::string id = arg; std::string author; for (auto& r : menu.ugcList) if (r.id == id) author = r.author;
+        call("GET", "isl/get?id=" + id, "", [&, id, author](const std::string& out) { UgcMod m; if (!ugcParse(out, m)) { menu.ugcMsg = "هذا المود من نسخة أحدث من لعبتك، حدّث اللعبة"; return; }
+          m.id = "net_" + id; m.net = id; m.pub.clear(); m.author = author; m.on = true; auto& N = ugcNet(); N.erase(std::remove_if(N.begin(), N.end(), [&](const UgcMod& x) { return x.net == id; }), N.end()); N.push_back(m);
+          if (ugcSave()) { hooks.dev("inv"); menu.ugcMsg = "ثبّت «" + m.name + "» وشغّلته"; } }); return; }
+    }; }
   // the developers' library (the original's «المكتبة»): each edit file is a project; kept in the cloud, shared with developers by name (they change and upload it too), or public
   // for every developer to try (your own copy comes back when you stop) or to take. dev-lib.txt: which cloud project each file is, at which version; dev-try.txt: what a try put aside
   auto libName = [&](const std::string& rel) -> std::string {
@@ -1058,7 +1081,8 @@ int main(int argc, char** argv) {
           if (inGame && locked && !play->station) {
             if (e.key.keysym.scancode == SDL_SCANCODE_0) hot = 9; if (e.key.keysym.scancode == SDL_SCANCODE_MINUS) hot = 10;
             if (e.key.keysym.scancode >= SDL_SCANCODE_1 && e.key.keysym.scancode <= SDL_SCANCODE_9) hot = e.key.keysym.scancode - SDL_SCANCODE_1;
-            if (e.key.keysym.sym == SDLK_z) play->sizeI = std::max(0, play->sizeI - 1); if (e.key.keysym.sym == SDLK_x) play->sizeI = std::min(4, play->sizeI + 1);
+            { static const int ORD[8] = {5, 6, 7, 0, 1, 2, 3, 4}; int at = 0; for (int q = 0; q < 8; q++) if (ORD[q] == play->sizeI) at = q;   // 1 / 5 / 10 cm pieces, then 20 cm .. 1 m
+              if (e.key.keysym.sym == SDLK_z) play->sizeI = ORD[std::max(0, at - 1)]; if (e.key.keysym.sym == SDLK_x) play->sizeI = ORD[std::min(7, at + 1)]; }
             if (e.key.keysym.scancode == SDL_SCANCODE_SPACE) { const double now = SDL_GetTicks() / 1000.0; if (now - lastSpace < 0.3 && play->mode == Mode::Creative) { P.fly = !P.fly; P.vy = 0; lastSpace = -1; } else lastSpace = now; kJumpTap = true; } }
         } }
       else if (e.type == SDL_KEYUP) { keys[e.key.keysym.scancode] = false; if (g_life && (e.key.keysym.sym == SDLK_h || e.key.keysym.sym == SDLK_SPACE)) g_life->driveKey(e.key.keysym.sym, false); if (g_life && ((e.key.keysym.sym == SDLK_UP && g_life->liftDir > 0) || (e.key.keysym.sym == SDLK_DOWN && g_life->liftDir < 0))) g_life->liftDir = 0; }
@@ -1192,7 +1216,7 @@ int main(int argc, char** argv) {
             for (size_t q = 1; q < T.size(); q++) T[0].cars.insert(T[0].cars.end(), T[q].cars.begin(), T[q].cars.end()); T.resize(1);
             g_life->consPose(T[0]); logf("couple: %d cars", (int)g_life->trains[0].cars.size()); }
           else if (!std::strcmp(w2, "tap") || !std::strcmp(w2, "hit")) { const Play::Aim A = aimNow(); const LifeIO lio = lifeIO(); const double aimD = A.ok ? glm::length(glm::dvec3(A.p.x * C, A.p.y * C, A.p.z * C) - lio.eye) : 6;
-            if (w2[0] == 't') { g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->rightDown(lio, A.ok, aimD); } else g_life->leftDown(lio);
+            if (w2[0] == 't') { g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->rightDown(lio, A.ok, aimD); } else { g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->leftDown(lio); }
             logf("%s: aim %d · tracks %d · trains %d · %s", w2, (int)A.ok, (int)g_life->tracks.size(), (int)g_life->trains.size(), play->toast.c_str()); }
           else if (!std::strcmp(w2, "ars")) { std::string hp; for (auto& m : g_life->mobs) hp += std::to_string((int)m.hp) + (m.burn > 0 ? "b " : m.stun > 0 ? "s " : " "); logf("ars: projs %d fires %d bees %d parts %d · mobs %s · toast %s", (int)g_life->projs_.size(), (int)g_life->fires_.size(), (int)g_life->bees_.size(), (int)g_life->parts_.size(), hp.c_str(), play->toast.c_str()); }
           else if (!std::strcmp(w2, "dg") || !std::strcmp(w2, "dggo")) { auto L = g_life->dgSitesNear(P.x, P.z, 1500); std::sort(L.begin(), L.end(), [&](const blocki::Life::DgSite& a, const blocki::Life::DgSite& b) { return std::hypot(a.x - P.x, a.z - P.z) < std::hypot(b.x - P.x, b.z - P.z); });
@@ -1243,6 +1267,15 @@ int main(int argc, char** argv) {
             gameW->place(bx - 10, y1, bz - 10, 5, 13, 5, 0); gameW->place(bx + 10, y1, bz - 10, 5, 13, 5, 0); gameW->place(bx - 10, y1, bz + 10, 5, 13, 5, 0); gameW->place(bx + 10, y1, bz + 10, 5, 13, 5, 0);
             const bool ps = gameW->place(bx, y1 + 3, bz + 5, 5, 12, 5, 0), pe = gameW->place(bx, y1 + 3, bz - 10, 5, 36, 5, 0), pw = gameW->place(bx - 10, y1, bz - 10, 5, 13, 5, 0); logf("veh place seat %d eng %d wheel %d", ps, pe, pw);
             g_life->aimCell = glm::ivec3(bx, by, bz); g_life->aimOk = true; const LifeIO lio = lifeIO(); g_life->rightDown(lio, true, 6); logf("veh: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size()); }
+          else if (!std::strcmp(w2, "vehrail")) {   // tests: a straight track, a lift over it, a rail vehicle on it (frame, train wheels, seat, V8 with an automatic gearbox), detached
+            int bx = (int)std::floor((P.x - std::sin(P.yaw) * 6) / C), bz = (int)std::floor((P.z - std::cos(P.yaw) * 6) / C); bx = (int)std::floor(bx / (double)CS) * CS + 25; bz = (int)std::floor(bz / (double)CS) * CS + 25; const int by = gameW->topSolid(bx, bz);
+            const double gy = by * C; g_life->trkPlace(glm::dvec3((bx + 2.5) * C, gy, (bz - 60) * C), glm::dvec3((bx + 2.5) * C, gy, (bz + 60) * C), 89, false);
+            const bool lp = gameW->place(bx, by, bz, 5, LIFT, 5, 0); const int y1 = by + 5; g_life->liftPlaced(bx, by, bz); logf("vehrail lift %d at %d %d %d sel %d: %s", (int)lp, bx, by, bz, play->inv.sel, play->toast.c_str());
+            for (int x = -5; x < 10; x += 5) for (int z = -10; z < 15; z += 5) gameW->place(bx + x, y1, bz + z, 5, 5, 3, 0);
+            gameW->place(bx - 10, y1, bz - 10, 5, 91, 5, 0); gameW->place(bx + 10, y1, bz - 10, 5, 91, 5, 0); gameW->place(bx - 10, y1, bz + 10, 5, 91, 5, 0); gameW->place(bx + 10, y1, bz + 10, 5, 91, 5, 0);
+            gameW->place(bx, y1 + 3, bz + 5, 5, 12, 5, 0); gameW->place(bx, y1 + 3, bz - 10, 5, 36, 5, 0); { EngMd d; d.g = 2; d.r = 1; d.h[0] = d.h[1] = 1; d.t[0] = 1; g_life->emd_[{bx, y1 + 3, bz - 10}] = d; }
+            logf("vehrail: %s · cars %d rail %d", play->toast.c_str(), (int)g_life->cars.size(), g_life->cars.empty() ? -1 : (int)g_life->cars.back().rail); }
+          else if (!std::strcmp(w2, "carinfo")) { for (auto& c : g_life->cars) logf("car m %d p %.2f %.2f %.2f sp %.2f rail %d gb %d nogb %d V %.1f tb %d", c.m, c.p.x, c.p.y, c.p.z, c.sp, (int)c.rail, c.gbt, (int)c.noGb, c.V, c.turbo); }
           else if (!std::strcmp(w2, "veh2")) {   // tests: a buggy built like in the building games: a frame, the front wheels each on a suspension spring and a steering hinge, the back ones on the frame
             int bx = (int)std::floor((P.x - std::sin(P.yaw) * 6) / C), bz = (int)std::floor((P.z - std::cos(P.yaw) * 6) / C); bx = (int)std::floor(bx / (double)CS) * CS + 25; bz = (int)std::floor(bz / (double)CS) * CS + 25; const int by = gameW->topSolid(bx, bz);
             gameW->place(bx, by, bz, 5, LIFT, 5, 0); const int y1 = by + 5;
@@ -1294,7 +1327,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(op, "mine")) { if (arg == "down") play->pressBreak(aimNow()); else play->releaseBreak(); continue; }
         if (!std::strcmp(op, "placeit")) { const int pm = play->inv.hot[play->inv.sel], seq0 = gameW->placeSeq; play->place(aimNow(), [&](int x, int y, int z, int s) { return pBoxOverlap(x, y, z, s); });
           if (g_life && pm == LIFT && gameW->placeSeq != seq0 && gameW->lastPlaced.m == LIFT) g_life->liftPlaced(gameW->lastPlaced.x, gameW->lastPlaced.y, gameW->lastPlaced.z); continue; }
-        if (!std::strcmp(op, "size")) { play->sizeI = std::max(0, std::min(4, std::atoi(arg.c_str()))); continue; }
+        if (!std::strcmp(op, "size")) { play->sizeI = std::max(0, std::min(7, std::atoi(arg.c_str()))); continue; }
         if (!std::strcmp(op, "inv")) { if (arg == "on") play->openStation('i'); else play->closeStation(); continue; }
         if (!std::strcmp(op, "give")) { int m = 0, n = 1; std::sscanf(arg.c_str(), "%d %d", &m, &n); play->inv.add(play->mode, m, n); continue; }
         if (!std::strcmp(op, "use")) { play->use(aimNow()); continue; }
@@ -1380,13 +1413,13 @@ int main(int argc, char** argv) {
         P.snk += ((sneak ? 1 : 0) - P.snk) * std::min(1.0, dt * 14);
         const bool drivingNow = g_life && g_life->driving();
         if (g_life) { g_life->drvThrottle = drivingNow ? (float)mz : 0.f; g_life->drvSteer = drivingNow ? (float)mx : 0.f; g_life->drvBrake = drivingNow && canMove && keys[SDL_SCANCODE_SPACE]; g_life->drvUp = drivingNow && canMove && keys[SDL_SCANCODE_SPACE]; g_life->drvDown = drivingNow && canMove && (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]); }
-        const double sy = std::sin(P.yaw), cy = std::cos(P.yaw), sp = (P.fly ? 8 : sneak ? 1.31 : 4.317) * (spr ? (P.fly ? 1.6 : 1.3) : 1) * (g_life && !P.fly ? g_life->speedMul() : 1.0);
+        const double sy = std::sin(P.yaw), cy = std::cos(P.yaw), sp = (P.fly ? 8 : sneak ? 1.31 : 4.317) * (spr ? (P.fly ? 1.6 : 1.3) : 1) * (g_life && !P.fly ? g_life->speedMul() : 1.0) * (P.fly ? 1.0 : ugcRule(0));
         if (!drivingNow) {
         const double wx = (-sy * mz + cy * mx) * sp, wz = (-cy * mz - sy * mx) * sp, acc = (P.g || P.fly) ? (mv ? 46 : 34) : 9;
         P.vx += std::max(-acc * dt, std::min(acc * dt, wx - P.vx)); P.vz += std::max(-acc * dt, std::min(acc * dt, wz - P.vz));
         if (P.fly) P.vy = ((kJump ? 1 : 0) - (kDown ? 1 : 0)) * 6.0;
         else if (isWaterW(P.x, P.y + 0.6, P.z)) { P.vy = std::max(P.vy - 8 * dt, -3.0); if (kJump) P.vy = 3.2; }
-        else { P.vy -= 32 * dt; if (kJump && P.g && !sneak && (!g_life || g_life->canJump())) { P.vy = 8.4 * (g_life ? g_life->jumpMul() : 1.f); P.g = false; if (g_life) g_life->onJump(); if (spr) { P.vx -= sy * 1.2; P.vz -= cy * 1.2; } } }
+        else { P.vy -= 32 * ugcRule(2) * dt; if (kJump && P.g && !sneak && (!g_life || g_life->canJump())) { P.vy = 8.4 * (g_life ? g_life->jumpMul() : 1.f) * ugcRule(1); P.g = false; if (g_life) g_life->onJump(); if (spr) { P.vx -= sy * 1.2; P.vz -= cy * 1.2; } } }
         { const double now = SDL_GetTicks() / 1000.0; const bool lying = g_life && g_life->lie_.on; if (!lying) { const bool sliding = pkPre(kDown && canMove, spr, now); (void)sliding; pkMove(dt, mv, spr, kJump, sy, cy, mz, isWaterW(P.x, P.y + .6, P.z)); } }
         P.vy = std::max(P.vy, P.fly ? -1e9 : -30.0);
         const bool wasG = P.g; const double ox = P.x, oz = P.z, vyB = P.vy;
@@ -1526,7 +1559,7 @@ int main(int argc, char** argv) {
         { const float k2 = std::max(1.f, io.DisplaySize.y / 900.f); if (!play->station && locked && !home.on && !(g_life && (g_life->scoped() || g_life->stFrozen() || g_life->cityOn))) { dl->AddLine({cx - 9 * k2, cyy}, {cx + 9 * k2, cyy}, IM_COL32(255, 255, 255, 220), 2 * k2); dl->AddLine({cx, cyy - 9 * k2}, {cx, cyy + 9 * k2}, IM_COL32(255, 255, 255, 220), 2 * k2); } }
         const float K = std::max(1.f, std::min(io.DisplaySize.y / 900.f, io.DisplaySize.x / 1600.f)), y0 = io.DisplaySize.y - 72 * K;
         if (!play->station && !(g_map && g_map->open) && !(g_hideHud || home.on || (g_life && (g_life->stFrozen() || g_life->cityOn)))) ui.hud(*play, dl, io.DisplaySize);
-        static const char* SZ[5] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play->sizeI], play->mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
+        static const char* SZ[8] = {"20 cm", "40 cm", "60 cm", "80 cm", "1 m", "1 cm", "5 cm", "10 cm"}; char sb[64]; std::snprintf(sb, sizeof sb, "%s  ·  %s", SZ[play->sizeI], play->mode == Mode::Survival ? "SURVIVAL" : "CREATIVE");
         if (!play->station && locked) dl->AddText(bodyFont(), 15 * K, {cx - 230 * K, y0 - 24 * K}, IM_COL32(255, 255, 255, 220), sb);
         const float pr = play->mineProgress(); if (pr > 0) { dl->PathArcTo({cx, cyy}, 16 * K, -1.5708f, -1.5708f + pr * 6.2832f, 32); dl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3 * K); }
         if (play->toastT > 0) { const std::string v = pge::visualText(play->toast); ImFont* bf = bodyFont(); const ImVec2 ts = bf->CalcTextSizeA(16 * K, FLT_MAX, 0, v.c_str()); dl->AddRectFilled({cx - ts.x / 2 - 12 * K, y0 - 66 * K}, {cx + ts.x / 2 + 12 * K, y0 - 34 * K}, IM_COL32(0, 0, 0, 160), 6 * K); dl->AddText(bf, 16 * K, {cx - ts.x / 2, y0 - 62 * K}, IM_COL32(255, 255, 255, 255), v.c_str()); }
@@ -1617,7 +1650,8 @@ int main(int argc, char** argv) {
             T("إعدادات البناء", 22 * K, {x0 + W2 - 20 * K, y0 + 16 * K}, IM_COL32(255, 255, 255, 255), 1); if (chip(x0 + 16 * K, y0 + 14 * K, 120 * K, "إغلاق (C)", false)) { buildOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); }
             float y = y0 + 64 * K; const float right = x0 + W2 - 20 * K;
             T("حجم القطعة", 16 * K, {right, y}, IM_COL32(200, 205, 210, 255), 1); y += 26 * K;
-            { static const char* SZ[5] = {"20 سم", "40 سم", "60 سم", "80 سم", "1 م"}; const float w = (W2 - 40 * K - 4 * 8 * K) / 5; for (int i = 0; i < 5; i++) if (chip(right - (i + 1) * w - i * 8 * K, y, w, SZ[i], play->sizeI == i)) play->sizeI = i; } y += 50 * K;
+            { static const char* SZ[8] = {"1 سم", "5 سم", "10 سم", "20 سم", "40 سم", "60 سم", "80 سم", "1 م"}; static const int ID[8] = {5, 6, 7, 0, 1, 2, 3, 4}; const float w = (W2 - 40 * K - 7 * 6 * K) / 8;
+              for (int i = 0; i < 8; i++) if (chip(right - (i + 1) * w - i * 6 * K, y, w, SZ[i], play->sizeI == ID[i])) play->sizeI = ID[i]; } y += 50 * K;
             T("طريقة الالتصاق", 16 * K, {right, y}, IM_COL32(200, 205, 210, 255), 1); y += 26 * K;
             { const char* N[3] = {"في المنتصف", "شبكة بحجم القطعة", "على حافة القطعة"}; const char V3[3] = {'c', 'g', 'f'}; const float w = (W2 - 40 * K - 2 * 8 * K) / 3; for (int i = 0; i < 3; i++) if (chip(right - (i + 1) * w - i * 8 * K, y, w, N[i], play->snap == V3[i])) play->snap = V3[i]; }
             y += 40 * K; T(play->snap == 'c' ? "نص القطعة يروح مكان ما تأشر (كل 20 سم)، وعلى قطعة بنفس حجمها تصطف معها" : play->snap == 'g' ? "القطعة تنحط على شبكة العالم بحجمها" : "القطعة تنحط على حافة البلوكة اللي تأشر عليها", 13 * K, {right, y}, IM_COL32(170, 175, 180, 255), 1); y += 30 * K;
@@ -1627,6 +1661,7 @@ int main(int argc, char** argv) {
             T("شبكة البناء", 16 * K, {right, y}, IM_COL32(200, 205, 210, 255), 1); y += 26 * K;
             { const float w = (W2 - 40 * K - 8 * K) / 2; if (chip(right - w, y, w, "تظهر", play->bgrid)) play->bgrid = true; if (chip(right - 2 * w - 8 * K, y, w, "مخفية", !play->bgrid)) play->bgrid = false; }
             if (clk && !(m2.x >= x0 && m2.x < x0 + W2 && m2.y >= y0 && m2.y < y0 + H2)) { buildOpen = false; locked = drive.empty(); SDL_SetRelativeMouseMode(locked ? SDL_TRUE : SDL_FALSE); } }
+          { const Play::Aim A = aimNow(); g_life->aimCell = glm::ivec3(A.x, A.y, A.z); g_life->aimOk = A.ok; g_life->aimNy = A.ny; }   // what the cross points at, for the HUD (the engines' mods)
           g_life->drawHud(dl, ds, [&](const glm::dvec3& p, ImVec2& o) { const glm::vec4 q = vp * glm::vec4((float)(p.x - g_anchor.x), (float)(p.y - g_anchor.y), (float)(p.z - g_anchor.z), 1); if (q.w < .05f) return false;
             o = {(q.x / q.w * .5f + .5f) * ds.x, (1 - (q.y / q.w * .5f + .5f)) * ds.y}; return true; }, !(g_hideHud || home.on || (g_life && (g_life->stFrozen() || g_life->cityOn)))); }
         if (g_life && (f3Info || f3Borders) && !(g_map && g_map->open)) {   // F3 (like Minecraft): where you are and how the world is doing · F3+G: the chunk's borders

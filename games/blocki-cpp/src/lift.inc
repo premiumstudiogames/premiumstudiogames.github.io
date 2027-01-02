@@ -12,14 +12,15 @@ bool Life::remoteHeld() const {
 void Life::liftPlaced(int x, int y, int z) {
   const int sel = P.inv.sel; P.inv.hot[sel] = REMOTE_M; P.inv.hn[sel] = 1; remLink[sel] = glm::ivec3(x, y, z);
   W.setHidden(x, y, z, true); lasm_.push_back({glm::ivec3(x, y, z), 0.f, 0});   // it unfolds (drawn here meanwhile)
-  sound("place", nullptr, .7f, .7f); P.say("صار جهاز التحكم في يدك: الزر الأيمن أو سهم فوق للرفع، والأيسر أو سهم تحت للتنزيل · G يفصل المركبة"); }
+  sound("place", nullptr, .7f, .7f); { double s = 0, dist = 0; if (trkNear(glm::dvec3((x + 2.5) * C, y * C, (z + 2.5) * C), 3, s, dist) >= 0) { P.say("الرافعة ركبت على السكة: ابنِ القطار فوقها بكفرات القطار، وإذا فصلتها ينزل على السكة على طول"); return; } }
+  P.say("صار جهاز التحكم في يدك: الزر الأيمن أو سهم فوق للرفع، والأيسر أو سهم تحت للتنزيل · G يفصل المركبة"); }
 
 // everything placed by hand that touches, going up from the lift's deck (face neighbours), as far as 10 m
 std::vector<Block> Life::liftLoad(const Block& L) const {
   std::vector<Block> got; std::set<std::tuple<int, int, int>> seen; std::vector<Block> todo; const int top = L.y + (L.sy ? L.sy : L.s);
-  for (int z = L.z; z < L.z + L.s; z++) for (int x = L.x; x < L.x + L.s; x++) if (const Block* q = W.blockAt(x, top, z)) if (q->p && q->m != LIFT && !seen.count({q->x, q->y, q->z})) { seen.insert({q->x, q->y, q->z}); todo.push_back(*q); }
+  for (int z = L.z; z < L.z + L.s; z++) for (int x = L.x; x < L.x + L.s; x++) if (const Block* q = W.blockAt(x, top, z)) if (q->p && q->m != LIFT && q->m != 720 && !seen.count({q->x, q->y, q->z})) { seen.insert({q->x, q->y, q->z}); todo.push_back(*q); }
   while (!todo.empty() && got.size() < 2000) { const Block q = todo.back(); todo.pop_back(); got.push_back(q); const int qs = q.sy ? q.sy : q.s, qx = footX(q), qz = footZ(q);
-    auto look = [&](int x, int y, int z) { const Block* n = W.blockAt(x, y, z); if (!n || !n->p || n->m == LIFT || seen.count({n->x, n->y, n->z})) return; if (n->y < top) return;
+    auto look = [&](int x, int y, int z) { const Block* n = W.blockAt(x, y, z); if (!n || !n->p || n->m == LIFT || n->m == 720 || seen.count({n->x, n->y, n->z})) return; if (n->y < top) return;
       if (std::abs(n->x - L.x) * C > 10 || std::abs(n->z - L.z) * C > 10 || (n->y - L.y) * C > 20) return; seen.insert({n->x, n->y, n->z}); todo.push_back(*n); };
     for (int y = q.y; y < q.y + qs; y++) for (int z = q.z; z < q.z + qz; z++) { look(q.x - 1, y, z); look(q.x + qx, y, z); }
     for (int y = q.y; y < q.y + qs; y++) for (int x = q.x; x < q.x + qx; x++) { look(x, y, q.z - 1); look(x, y, q.z + qz); }
@@ -32,6 +33,8 @@ bool Life::liftToVehicle(const Block& lift, const LifeIO& io) {
   const std::vector<Block> got = liftLoad(lift); const int ls = lift.sy ? lift.sy : lift.s;
   if (got.empty()) { P.say("ما فيه شي فوق الرافعة"); return true; }
   int seats = 0, wheels = 0, hpw = 0; const Block* seat = nullptr; for (auto& q : got) { seats += q.m == 12; if (q.m == 12 && !seat) seat = &q; wheels += q.m == 13 || q.m == 136 || q.m == 137; hpw += engineHp(q.m); }
+  int twh = 0; for (auto& q : got) twh += q.m == 91; int rtr = -1; double rs = 0;   // train wheels: it runs on the rails under the lift
+  if (twh >= 2) { double dist = 0; rtr = trkNear(glm::dvec3((lift.x + lift.s * .5) * C, lift.y * C, (lift.z + lift.s * .5) * C), 3.5, rs, dist); if (rtr < 0) { P.say("القطار يمشي على السكة بس، ضعه فوق سكة"); return true; } wheels += twh; }
   std::string miss; if (!seats) miss += " مقعد"; if (wheels < 3) miss += " عجلات (3 على الأقل)"; if (!hpw) miss += " محرك";
   if (!miss.empty()) { P.say("المركبة ناقصها:" + miss); return true; }
   // into the vehicle's frame: turned the way the seat faces (by quarter turns; no seat: the way you look), its wheels' bottom at 0
@@ -41,9 +44,10 @@ bool Life::liftToVehicle(const Block& lift, const LifeIO& io) {
   for (auto& q : got) { const double qs = (q.sy ? q.sy : q.s) * C; const glm::dvec3 ctr((q.x + footX(q) * .5) * C - org.x, q.y * C - ymin, (q.z + footZ(q) * .5) * C - org.z);
     const double lx = ctr.x * cy - ctr.z * sy, lz = ctr.x * sy + ctr.z * cy; const float s = (float)(q.s * C);
     const int qt = (int)std::lround(yaw / (PI / 2)); CarPart cpq{glm::vec3(0), s, (float)qs, q.m, (((q.r & 3) - qt) % 4 + 4) % 4};
-    cpq.lo = glm::vec3((float)lx - cpq.W() * .5f, (float)ctr.y, (float)lz - cpq.D() * .5f); c.parts.push_back(cpq); }
+    cpq.lo = glm::vec3((float)lx - cpq.W() * .5f, (float)ctr.y, (float)lz - cpq.D() * .5f); { auto it = emd_.find({q.x, q.y, q.z}); if (it != emd_.end()) { cpq.md = it->second; emd_.erase(it); } } c.parts.push_back(cpq); }
   for (auto& q : got) W.breakAt(q.x, q.y, q.z);
-  carDims(c); cars.push_back(c); sound("place", &c.p, 1.f, .6f);
+  carDims(c); if (rtr >= 0) { c.rail = true; c.rsTr = rtr; c.rsS = rs; glm::dvec3 p, tan; trkAt(tracks[rtr], rs, p, tan); const glm::dvec3 f(-std::sin(yaw), 0, -std::cos(yaw)); c.rsDir = glm::dot(f, tan) >= 0 ? 1 : -1; c.p = p; c.yaw = yawOf(tan * (double)c.rsDir); }
+  cars.push_back(c); sound("place", &c.p, 1.f, .6f);
   char b[140]; std::snprintf(b, sizeof b, "فُصلت المركبة عن الرافعة: %d قطعة · %d حصان · اركبها بحرف F", (int)got.size(), hpw); P.say(b); stat("vehBuilt"); return true;
 }
 bool Life::liftDetach(const LifeIO& io) {
@@ -86,6 +90,7 @@ void Life::liftTick(double dt, LifeIO& io) {
       // commit: back into the world at the step it stopped at
       const int k = kt; W.place(A.L.x, A.L.y, A.L.z, A.L.s, LIFT, sy0 + k, A.L.r);
       for (auto& q : A.list) W.place(q.x, q.y + k, q.z, q.s, q.m, q.sy, q.r);
+      if (k) { std::vector<std::pair<std::array<int, 3>, EngMd>> mv; for (auto& q : A.list) { auto it = emd_.find({q.x, q.y, q.z}); if (it != emd_.end()) { mv.push_back({{q.x, q.y + k, q.z}, it->second}); emd_.erase(it); } } for (auto& [kk, d] : mv) emd_[kk] = d; }   // engines' mods ride with them
       const glm::dvec3 c((A.L.x + 2.5) * C, (A.L.y + sy0 + k) * C, (A.L.z + 2.5) * C); sound("place", &c, .6f, .55f); lm_ = LiftMove(); return; } }
   A.stepAcc += std::fabs(A.v) * dt; if (A.stepAcc >= C) { A.stepAcc -= C; const glm::dvec3 c((A.L.x + 2.5) * C, A.L.y * C + .3, (A.L.z + 2.5) * C); sound("click", &c, .18f, 1.4f); }   // a soft click every 20 cm
   double no = A.off + A.v * dt;

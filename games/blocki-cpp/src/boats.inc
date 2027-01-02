@@ -63,7 +63,9 @@ void Life::boatTick(Car& c, double dt, bool mine) {
 void Life::carBreak(int ci) {
   if (ci < 0 || ci >= (int)cars.size()) return; Car& c = cars[ci]; const glm::dvec3 p = c.p + glm::dvec3(0, .8, 0);
   if (ci == drivingCar) { exitTo_ = c.p + glm::dvec3(std::cos(c.yaw) * (c.hw + 1), .2, -std::sin(c.yaw) * (c.hw + 1)); exitAsk_ = true; drivingCar = -1; }
-  if (c.m) P.dropAt(c.m, 1, p); else { std::map<int, int> n; for (auto& q : c.parts) n[q.m]++; for (auto& [m, k] : n) P.dropAt(m, std::max(1, k / 2), p); }
+  if (c.m) P.dropAt(c.m, 1, p); else { std::map<int, int> n; for (auto& q : c.parts) { n[q.m]++; const EngMd& d = q.md; if (!d.any()) continue; int nt = 0; for (int i = 0; i < 20; i++) nt += d.t[i];   // and the engines' mods
+      if (nt) n[43] += nt; n[44] += d.s[0] + d.s[1]; n[45] += d.h[0] + d.h[1]; n[55] += d.r; n[56] += d.x; if (d.g) n[d.g == 1 ? 57 : d.g == 2 ? 58 : 704]++; if (d.p) n[d.p]++; n[706] += d.b; }
+    for (auto& [m, k] : n) if (k > 0) P.dropAt(m, std::max(1, k / 2), p); }
   sound("boom", &p, .7f, 1.3f); for (int k = 0; k < 30; k++) parts_.push_back({p, glm::dvec3(std::sin(k * 1.7) * 4, 2 + (k % 5), std::cos(k * 2.3) * 4), 0, 1.2f, k % 2 ? 0x3a3632u : 0xff8a30u, .25f, 2, 1, k % 2 == 0, 4});
   P.say("المركبة تكسّرت"); cars.erase(cars.begin() + ci); if (drivingCar > ci) drivingCar--;
 }

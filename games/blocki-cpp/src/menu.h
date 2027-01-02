@@ -64,6 +64,9 @@ class Menu {
   std::function<void(ImDrawList*, int, ImVec2, ImVec2)> iconFn;
   uint64_t cartTex = 0; int cartState = 0; double cartProg = -1; bool cartShown = false, cartBigAsk = false;   // the cartoon (main.cpp plays it)   // main.cpp: an item's picture (the marketplace)
   bool inGame = false, inIsland = false; char gameMode = 's';
+  struct UgcRow { std::string id, title, desc, author; int subs = 0; }; std::vector<UgcRow> ugcList; std::string ugcMsg; bool ugcBusy = false;   // the players' mods in the workshop
+  int ugcEdit_ = -2; UgcMod ugcDraft_; int ugcBlk_ = 1, ugcFace_ = 0, ugcTile_ = -1, ugcKitM_ = 5; std::array<uint32_t, 256> ugcPx_{}; uint32_t ugcCol_ = 0xffc8401e; bool ugcAsked_ = false;   // the mod maker (-2: closed, -1: a new one)
+  void ugcEditor(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   struct LibRow { std::string id, name, desc, path, ownerId; std::vector<std::string> memberIds, memberNames; bool pub = false; int rev = 0; };   // the developers' library (main.cpp fills it)
   std::vector<LibRow> libMine, libPub; std::vector<std::pair<std::string, std::string>> libLocal; std::map<std::string, std::pair<std::string, int>> libLinks; std::string libMe, libTry, libConflictRel; bool libBusy = false, libConflict = false;
   std::string offCur; std::vector<std::string> offHist; bool offBusy = false;   // «النسخة الأساسية»: what is published now, its older ones (rev|parts|ver|by|ms|note)
@@ -129,7 +132,7 @@ class Menu {
   void netScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void storyPartScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void contentScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
-  void shopScr(ImDrawList* dl, ImVec2 disp);
+  void shopScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h);
   void topScr(ImDrawList* dl, ImVec2 disp);
   void devScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h); float devResetT_ = -9;
   int shopTab_ = 0, modCat_ = 0; std::string shopMsg_; float shopMsgT_ = 0; Scr shopBack_ = MAIN;

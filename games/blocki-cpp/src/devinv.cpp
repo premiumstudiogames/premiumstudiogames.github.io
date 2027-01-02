@@ -14,7 +14,7 @@
 
 namespace blocki {
 
-static Inventions g_inv; static std::string g_invFile, g_tileFile; static std::map<int, std::array<uint32_t, 256>> g_tiles; static std::vector<uint32_t> g_small; static std::deque<std::string> g_names;   // g_small: the atlas at 16 px a tile, as it was before any painting · g_names: the names MAT_NAME points at
+static Inventions g_inv; static std::string g_invFile, g_tileFile; static std::map<int, std::array<uint32_t, 256>> g_tiles; static std::map<int, std::array<uint32_t, 256>> g_modTiles; static std::vector<uint32_t> g_small; static std::deque<std::string> g_names;   // g_small: the atlas at 16 px a tile, as it was before any painting · g_names: the names MAT_NAME points at
 static MatInfo g_keep[INV_BN + INV_MN]; static const char* g_keepN[INV_BN + INV_MN]; static bool g_kept = false;
 Inventions& inventions() { return g_inv; }
 
@@ -59,7 +59,8 @@ void invPaint(unsigned char* px, int w, int tiles) {
       const float n = ((h >> 8) & 255) / 255.f * .22f - .11f; const bool rim = px8 == 0 || py8 == 0 || px8 == 7 || py8 == 7; const float k = 1 + n - (rim ? .16f : 0);
       unsigned char* p = &px[((size_t)(oy + y) * w + ox + x) * 4]; p[0] = (unsigned char)std::clamp(R * k, 0.f, 255.f); p[1] = (unsigned char)std::clamp(G * k, 0.f, 255.f); p[2] = (unsigned char)std::clamp(B * k, 0.f, 255.f);
       p[3] = b.tr && !rim ? 110 : 255; } }
-  for (auto& [t, a] : g_tiles) { if (t >= tiles * tiles) continue; const int ox = (t % tiles) * ts, oy = (t / tiles) * ts;   // the painted tiles
+  std::map<int, std::array<uint32_t, 256>> all = g_tiles; for (auto& [t, a] : g_modTiles) all[t] = a;   // the players' mods paint over the developer's
+  for (auto& [t, a] : all) { if (t >= tiles * tiles) continue; const int ox = (t % tiles) * ts, oy = (t / tiles) * ts;   // the painted tiles
     for (int y = 0; y < ts; y++) for (int x = 0; x < ts; x++) { const uint32_t v = a[(y * 16 / ts) * 16 + x * 16 / ts]; unsigned char* p = &px[((size_t)(oy + y) * w + ox + x) * 4]; p[0] = (v >> 16) & 255; p[1] = (v >> 8) & 255; p[2] = v & 255; p[3] = (v >> 24) & 255; } }
 }
 bool invDrop(int m, int& dm, int& dc) { if (!invIsBlock(m)) return false; const InvBlock& b = g_inv.blocks[m - INV_B0]; dm = b.dropM > 0 ? b.dropM : m; dc = b.dropM > 0 ? std::max(1, b.dropC) : 1; return true; }
@@ -111,4 +112,36 @@ PixArt pixIconDefault(const std::string& dataDir) {
   PixArt a; a.w = a.h = 64; a.px.assign(4096, 0); int w, h, n; unsigned char* p = stbi_load((dataDir + "/icon.png").c_str(), &w, &h, &n, 4); if (!p) return a;
   for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { const unsigned char* q = p + ((size_t)(y * h / 64) * w + (x * w / 64)) * 4; if (q[3] > 127) a.px[y * 64 + x] = 0xff000000u | (q[0] << 16) | (q[1] << 8) | q[2]; }
   stbi_image_free(p); return a; }
+}  // namespace blocki
+
+// ---- the players' mods
+#include <nlohmann/json.hpp>
+namespace blocki {
+const char* UGC_RULE_N[7] = {"سرعة المشي والجري", "قوة القفزة", "الجاذبية", "سرعة الجوع والعطش", "الضرر اللي تاخذه", "طول اليوم", "سرعة التكسير"};
+const float UGC_RULE_LO[7] = {.5f, .5f, .2f, 0, 0, .25f, .25f}, UGC_RULE_HI[7] = {3, 3, 2, 3, 3, 4, 5};
+static std::vector<UgcMod> g_ugcMine, g_ugcNet; static std::string g_ugcDir; static float g_ugcR[7] = {1, 1, 1, 1, 1, 1, 1};
+std::vector<UgcMod>& ugcMine() { return g_ugcMine; } std::vector<UgcMod>& ugcNet() { return g_ugcNet; }
+float ugcRule(int k) { return k >= 0 && k < 7 ? g_ugcR[k] : 1.f; }
+std::string ugcJson(const UgcMod& m) { nlohmann::json j; j["v"] = 1; j["id"] = m.id; j["name"] = m.name; j["desc"] = m.desc; j["color"] = m.color; j["on"] = m.on; j["pub"] = m.pub; j["net"] = m.net; j["author"] = m.author;
+  j["rules"] = nlohmann::json::array(); for (float r : m.rules) j["rules"].push_back(r); j["kit"] = nlohmann::json::array(); for (auto& [id, n] : m.kit) j["kit"].push_back({id, n});
+  j["tiles"] = nlohmann::json::object(); char b[12]; for (auto& [t, a] : m.tiles) { std::string s; for (uint32_t v : a) { std::snprintf(b, sizeof b, "%08x", v); s += b; } j["tiles"][std::to_string(t)] = s; } return j.dump(); }
+// only what a mod may hold, within bounds (one from the internet is data to check, not to trust)
+static UgcMod ugcFrom(const nlohmann::json& j) { UgcMod m; if (!j.is_object()) return m; auto S = [&](const char* k, size_t mx) { auto it = j.find(k); return it != j.end() && it->is_string() ? it->get<std::string>().substr(0, mx) : std::string(); };
+  m.id = S("id", 40); m.name = S("name", 64); if (m.name.empty()) m.name = "مود"; m.desc = S("desc", 400); m.pub = S("pub", 60); m.net = S("net", 60); m.author = S("author", 40);
+  if (j.contains("color") && j["color"].is_number_unsigned()) m.color = j["color"].get<uint32_t>() & 0xffffff; m.on = j.value("on", true);
+  if (j.contains("rules") && j["rules"].is_array()) for (int k = 0; k < 7 && k < (int)j["rules"].size(); k++) if (j["rules"][k].is_number()) m.rules[k] = std::clamp(j["rules"][k].get<float>(), UGC_RULE_LO[k], UGC_RULE_HI[k]);
+  if (j.contains("kit") && j["kit"].is_array()) for (auto& it : j["kit"]) { if (m.kit.size() >= 20) break; if (it.is_array() && it.size() >= 2 && it[0].is_number_integer() && it[1].is_number_integer()) { const int id = it[0], n = it[1]; if (id > 0 && id < NMATS && MAT_NAME[id] && *MAT_NAME[id] && n > 0) m.kit.push_back({id, std::min(999, n)}); } }
+  if (j.contains("tiles") && j["tiles"].is_object()) for (auto& [k, v] : j["tiles"].items()) { const int t = std::atoi(k.c_str()); if (t < 0 || t >= 900 || !v.is_string() || v.get<std::string>().size() != 2048) continue; std::array<uint32_t, 256> a; const std::string s = v.get<std::string>();
+      for (int i = 0; i < 256; i++) a[i] = (uint32_t)std::strtoul(s.substr(i * 8, 8).c_str(), nullptr, 16); m.tiles[t] = a; if (m.tiles.size() >= 64) break; }
+  return m; }
+bool ugcParse(const std::string& text, UgcMod& m) { try { const auto j = nlohmann::json::parse(text); if (j.value("v", 0) != 1) return false; m = ugcFrom(j); return true; } catch (...) { return false; } }
+static void ugcLoadFile(const std::string& f, std::vector<UgcMod>& out) { out.clear(); std::ifstream in(f, std::ios::binary); if (!in) return; try { const auto j = nlohmann::json::parse(in); if (j.is_array()) for (auto& e : j) out.push_back(ugcFrom(e)); } catch (...) {} }
+static bool ugcSaveFile(const std::string& f, const std::vector<UgcMod>& v) { std::string s = "["; for (size_t i = 0; i < v.size(); i++) { if (i) s += ","; s += ugcJson(v[i]); } s += "]"; std::ofstream o(f, std::ios::binary); if (!o) return false; o << s; return (bool)o; }
+void ugcLoad(const std::string& prefDir) { g_ugcDir = prefDir; ugcLoadFile(prefDir + "mods-mine.json", g_ugcMine); ugcLoadFile(prefDir + "mods-net.json", g_ugcNet); ugcApply(); }
+bool ugcSave() { if (g_ugcDir.empty()) return false; const bool a = ugcSaveFile(g_ugcDir + "mods-mine.json", g_ugcMine), b = ugcSaveFile(g_ugcDir + "mods-net.json", g_ugcNet); ugcApply(); return a && b; }
+void ugcApply() { for (float& r : g_ugcR) r = 1; g_modTiles.clear();
+  for (auto* L : {&g_ugcMine, &g_ugcNet}) for (auto& m : *L) { if (!m.on) continue; for (int k = 0; k < 7; k++) g_ugcR[k] *= m.rules[k]; for (auto& [t, a] : m.tiles) g_modTiles[t] = a; } }
+std::map<int, int> ugcKit() { std::map<int, int> o; for (auto* L : {&g_ugcMine, &g_ugcNet}) for (auto& m : *L) if (m.on) for (auto& [id, n] : m.kit) o[id] = std::min(999, o[id] + n); return o; }
+std::string ugcSummary(const UgcMod& m) { std::string s; char b[64]; for (int k = 0; k < 7; k++) if (std::fabs(m.rules[k] - 1) > .001f) { std::snprintf(b, sizeof b, " ×%.2g", m.rules[k]); s += (s.empty() ? "" : " · ") + std::string(UGC_RULE_N[k]) + b; }
+  if (!m.tiles.empty()) s += (s.empty() ? "" : " · ") + std::to_string(m.tiles.size()) + " تكسشر"; if (!m.kit.empty()) s += (s.empty() ? "" : " · ") + std::string("حقيبة بداية (") + std::to_string(m.kit.size()) + ")"; return s.empty() ? "ما فيه تغييرات بعد" : s; }
 }  // namespace blocki

@@ -1087,7 +1087,7 @@ void Menu::draw(ImDrawList* dl, ImVec2 disp, float dt, Settings& set, const pge:
   else if (scr == SRV) srvScr(dl, disp, h);
   else if (scr == STP) storyPartScr(dl, disp, h);
   else if (scr == CONT) contentScr(dl, disp, h);
-  else if (scr == SHOP) shopScr(dl, disp);
+  else if (scr == SHOP) { if (ugcEdit_ > -2) ugcEditor(dl, disp, h); else shopScr(dl, disp, h); }
   else if (scr == TOP) topScr(dl, disp);
   else if (scr == DEV) devScr(dl, disp, h);
   // a new screen comes in softly
@@ -1102,7 +1102,7 @@ static void cubeIcon(ImDrawList* dl, ImVec2 c, float r) {   // a little isometri
   const ImVec2 t(c.x, c.y - r), l(c.x - r * .87f, c.y - r * .5f), rr(c.x + r * .87f, c.y - r * .5f), m(c.x, c.y), bl(c.x - r * .87f, c.y + r * .5f), br(c.x + r * .87f, c.y + r * .5f), b(c.x, c.y + r);
   dl->AddQuadFilled(t, rr, m, l, IM_COL32(150, 230, 255, 255)); dl->AddQuadFilled(l, m, b, bl, IM_COL32(60, 150, 210, 255)); dl->AddQuadFilled(m, rr, br, b, IM_COL32(30, 100, 160, 255));
 }
-void Menu::shopScr(ImDrawList* dl, ImVec2 disp) {
+void Menu::shopScr(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
   title(dl, disp, 26, "ماركت بلايس"); const float u = u_, W = std::min(disp.x - 60 * u, 920 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; float top = 84 * u;
   // your cubes (top left)
   { const std::string v = fmtN(shopCubes()); const ImVec2 ts = tsz(displayFont(), 24 * u, v); const ImVec2 a(x0, 26 * u), b(x0 + ts.x + 58 * u, 66 * u); dl->AddRectFilled(a, b, rgb(0, 0, 0, 160), 8 * u); dl->AddRect(a, b, rgb(120, 200, 255, 200), 8 * u, 0, 2 * u);
@@ -1149,9 +1149,27 @@ void Menu::shopScr(ImDrawList* dl, ImVec2 disp) {
     if (card(iconPic(67), "حزمة البداية", "32 سبيكة حديد + 16 جذع + 8 ألماس توصل لعالمك", fmtN(500), YELLOW, true, "", true)) { if (shopPay(500, why)) { shopStash(67, 32); shopStash(5, 16); shopStash(88, 8); msg("انضافت لمشترياتك"); } else msg(why); }
     if (card(iconPic(5), "حزمة الوقود", "64 جذع للأفران", fmtN(150), YELLOW, true, "", true)) { if (shopPay(150, why)) { shopStash(5, 64); msg("انضافت لمشترياتك"); } else msg(why); } }
   else if (shopTab_ == 4) {   // the mods: packs, mods, shaders, texture packs, loading screens
-    static const char* CK[5] = {"pack", "mod", "shader", "rp", "load"}; static const char* CN[5] = {"مود باك", "مودات", "شادرات", "حزم تكسشر", "شاشات التحميل"};
-    { const float cw2 = (W - 40 * u) / 5; for (int i = 0; i < 5; i++) { const float bx1 = x1 - i * (cw2 + 10 * u); if (button(dl, {bx1 - cw2, top + 8 * u - listScroll_}, {bx1, top + 42 * u - listScroll_}, CN[i], modCat_ == i ? YELLOW : CHIP, true, 0, modCat_ == i, 13) && hit(ba, bb)) modCat_ = i; } }
+    static const char* CK[6] = {"pack", "mod", "shader", "rp", "load", "ugc"}; static const char* CN[6] = {"مود باك", "مودات", "شادرات", "حزم تكسشر", "شاشات التحميل", "مودات اللاعبين"};
+    { const float cw2 = (W - 50 * u) / 6; for (int i = 0; i < 6; i++) { const float bx1 = x1 - i * (cw2 + 10 * u); if (button(dl, {bx1 - cw2, top + 8 * u - listScroll_}, {bx1, top + 42 * u - listScroll_}, CN[i], modCat_ == i ? YELLOW : CHIP, true, 0, modCat_ == i, 13) && hit(ba, bb)) modCat_ = i; } }
     n = 2;   // the cards start under the chips
+    if (modCat_ == 5) {   // the players' mods: yours (on / off, edit, publish), the ones you installed, and everyone's in the workshop
+      if (!ugcAsked_) { ugcAsked_ = true; if (h.dev) h.dev("ugc:list"); }
+      auto modPic = [&](uint32_t c, const std::string& nm) { return [this, dl, c, nm, u](ImVec2 a, ImVec2 b) { const float s3 = std::min(b.x - a.x, b.y - a.y) * .8f; const ImVec2 q0((a.x + b.x) / 2 - s3 / 2, (a.y + b.y) / 2 - s3 / 2);
+          dl->AddRectFilled(q0, {q0.x + s3, q0.y + s3}, rgb(32, 38, 46), 6 * u); dl->AddRectFilled({q0.x + s3 * .12f, q0.y + s3 * .12f}, {q0.x + s3 * .88f, q0.y + s3 * .88f}, rgb((c >> 16) & 255, (c >> 8) & 255, c & 255), 4 * u);
+          std::string f = nm.empty() ? "?" : nm.substr(0, (unsigned char)nm[0] >= 0xc0 ? 2 : 1); const std::string v = pge::visualText(f); const ImVec2 ts = tsz(displayFont(), 30 * u, v); dl->AddText(displayFont(), 30 * u, {q0.x + s3 / 2 - ts.x / 2, q0.y + s3 / 2 - ts.y / 2}, rgb(255, 255, 255), v.c_str()); }; };
+      if (card(textPic("+", rgb(120, 220, 120), 44), "اصنع مود", "قوانين لعب، تكسشرات للبلوكات، وحقيبة بداية", "اصنع", GREEN, true, "", false)) { ugcEdit_ = -1; ugcDraft_ = UgcMod(); ugcDraft_.id = "mod" + std::to_string((long long)time(nullptr)); ugcDraft_.name = "مودي " + std::to_string(ugcMine().size() + 1); ugcTile_ = -1; }
+      if (card(textPic(ugcBusy ? "…" : "مودات", rgb(200, 200, 200), 22), "مودات اللاعبين", ugcMsg.empty() ? std::to_string(ugcList.size()) + " مود منشور" : ugcMsg, "حدّث", GREY, !ugcBusy, "", false) && h.dev) h.dev("ugc:list");
+      for (size_t i = 0; i < ugcMine().size(); i++) { UgcMod& m = ugcMine()[i];
+        if (card(modPic(m.color, m.name), m.name, ugcSummary(m), m.on ? "شغّال · إيقاف" : "تشغيل", m.on ? GREY : GREEN, true, m.pub.empty() ? "مودك" : "مودك · منشور", false)) { m.on = !m.on; ugcSave(); if (h.dev) h.dev("inv"); msg(std::string(m.on ? "شغّلت «" : "وقّفت «") + m.name + "»"); }
+        if (card(modPic(m.color, m.name), m.name, m.desc.empty() ? "عدّله أو انشره للاعبين" : m.desc, m.pub.empty() ? "انشره" : "حدّث النشر", YELLOW, !ugcBusy, "", false) && h.dev) h.dev("ugc:pub:" + std::to_string(i));
+        if (card(modPic(m.color, m.name), "عدّل «" + m.name + "»", m.pub.empty() ? "احذفه من هنا كمان" : "تقدر تسحبه من اللاعبين", "عدّل", GREY, true, "", false)) { ugcEdit_ = (int)i; ugcDraft_ = m; ugcTile_ = -1; }
+        if (!m.pub.empty() && card(modPic(m.color, m.name), "اسحب «" + m.name + "»", "ينشال من مودات اللاعبين (اللي ثبّتوه يبقى عندهم)", "اسحبه", RED, !ugcBusy, "", false) && h.dev) h.dev("ugc:unpub:" + std::to_string(i)); }
+      for (size_t i = 0; i < ugcNet().size(); i++) { UgcMod& m = ugcNet()[i];
+        if (card(modPic(m.color, m.name), m.name + (m.author.empty() ? "" : " · " + m.author), ugcSummary(m), m.on ? "شغّال · إيقاف" : "تشغيل", m.on ? GREY : GREEN, true, "ثبّته من اللاعبين", false)) { m.on = !m.on; ugcSave(); if (h.dev) h.dev("inv"); }
+        if (card(modPic(m.color, m.name), "احذف «" + m.name + "»", "ينشال من جهازك", "احذف", RED, true, "", false)) { ugcNet().erase(ugcNet().begin() + i); ugcSave(); if (h.dev) h.dev("inv"); break; } }
+      for (auto& r : ugcList) { bool got = false, mine = false; for (auto& x : ugcNet()) got |= x.net == r.id; for (auto& x : ugcMine()) mine |= x.pub == r.id;
+        if (card(modPic(0x3a7bd5, r.title), r.title, (r.desc.empty() ? "" : r.desc + " · ") + "صانعه " + (r.author.empty() ? "لاعب" : r.author) + " · ثبّته " + std::to_string(r.subs), mine ? "مودك" : got ? "مثبّت" : "ثبّته", got || mine ? GREY : YELLOW, !got && !mine && !ugcBusy, "مودات اللاعبين", false) && h.dev) h.dev("ugc:get:" + r.id); } }
+    else
     for (const ModDef& m : MODS) { if (std::strcmp(m.cat, CK[modCat_])) continue; const bool own = modOwned(m), on = modIsOn(m);
       std::string tag = own ? (on ? "مفعّل" : "موقّف") : CN[modCat_]; if (m.inc[0] && !own) for (auto* i : m.inc) if (i && statValue(std::string("mod_") + i) >= 1) { tag = "عندك جزء منها"; break; }
       if (card([&](ImVec2 a, ImVec2 b) { const float s3 = std::min(b.x - a.x, b.y - a.y) * .8f; const ImVec2 c((a.x + b.x) / 2, (a.y + b.y) / 2); const ImVec2 q0(c.x - s3 / 2, c.y - s3 / 2);
@@ -1186,4 +1204,57 @@ void Menu::topScr(ImDrawList* dl, ImVec2 disp) {
   label(dl, {disp.x / 2, y + i * 38 * u + 10 * u}, "لوحة اللاعبين العالمية تطلع هنا لما يرتبط حسابك في Premium Games", 13, .5f, rgb(190, 190, 190));
   if (button(dl, {disp.x / 2 - 150 * u, disp.y - 64 * u}, {disp.x / 2 + 150 * u, disp.y - 18 * u}, "رجوع")) go(MAIN);
 }
+// ---- the mod maker (the original's modEdit): its name, description and colour; the play rules (×); block pictures painted 16 × 16; a starting bag
+void Menu::ugcEditor(ImDrawList* dl, ImVec2 disp, MenuHooks& h) {
+  const float u = u_, W = std::min(disp.x - 60 * u, 980 * u), x0 = disp.x / 2 - W / 2, x1 = x0 + W; UgcMod& m = ugcDraft_;
+  title(dl, disp, 26, "صانع المودات"); float y = 70 * u;
+  label(dl, {x1, y + 8 * u}, "اسم المود", 14, 1); field(dl, 91, {x1 - 420 * u, y}, {x1 - 100 * u, y + 34 * u}, m.name, "اسم المود", 32);
+  { static const uint32_t PC[8] = {0x4caf50, 0x3a7bd5, 0xe0a020, 0xc8281e, 0x8a3ad0, 0x2aa8a8, 0x607080, 0xe86aa0}; for (int i = 0; i < 8; i++) { const ImVec2 a(x0 + i * 38 * u, y), b(a.x + 32 * u, y + 32 * u); dl->AddRectFilled(a, b, rgb((PC[i] >> 16) & 255, (PC[i] >> 8) & 255, PC[i] & 255), 4 * u);
+      if (m.color == PC[i]) dl->AddRect(a, b, rgb(255, 222, 40), 4 * u, 0, 3 * u); if (hit(a, b) && click_) m.color = PC[i]; } label(dl, {x0 + 8 * 38 * u + 40 * u, y + 8 * u}, "لونه", 14, 1); }
+  y += 42 * u; label(dl, {x1, y + 8 * u}, "وصف", 14, 1); field(dl, 92, {x0, y}, {x1 - 100 * u, y + 34 * u}, m.desc, "وش يسوي مودك؟", 200); y += 46 * u;
+  // the rules
+  label(dl, {x1, y}, "قوانين اللعب", 16, 1, rgb(255, 207, 74)); y += 26 * u; const float cw = (W - 20 * u) / 2;
+  for (int k = 0; k < 7; k++) { const float cx1 = x1 - (k % 2) * (cw + 20 * u), cy = y + (k / 2) * 40 * u; label(dl, {cx1, cy + 8 * u}, UGC_RULE_N[k], 14, 1); char b[16]; std::snprintf(b, sizeof b, "×%.2f", m.rules[k]);
+    const float bx = cx1 - 330 * u; if (button(dl, {bx, cy}, {bx + 40 * u, cy + 32 * u}, "-", GREY, m.rules[k] > UGC_RULE_LO[k] + .001f, 0, false, 15)) m.rules[k] = std::max(UGC_RULE_LO[k], m.rules[k] - .25f);
+    label(dl, {bx + 100 * u, cy + 8 * u}, b, 15, .5f, std::fabs(m.rules[k] - 1) > .001f ? rgb(120, 220, 255) : rgb(230, 230, 230));
+    if (button(dl, {bx + 160 * u, cy}, {bx + 200 * u, cy + 32 * u}, "+", GREY, m.rules[k] < UGC_RULE_HI[k] - .001f, 0, false, 15)) m.rules[k] = std::min(UGC_RULE_HI[k], m.rules[k] + .25f); }
+  y += 4 * 40 * u + 8 * u;
+  // the pictures: a block, its face, 16 × 16 pixels
+  label(dl, {x1, y}, "تكسشرات البلوكات", 16, 1, rgb(255, 207, 74)); const float py = y + 26 * u;
+  { float by = py; auto blkOk = [](int b) { return b > 0 && b < 900 && MATS[b].k == 0 && (MATS[b].has & 2) && MAT_NAME[b] && *MAT_NAME[b]; };
+    if (!blkOk(ugcBlk_)) ugcBlk_ = 1;
+    if (button(dl, {x1 - 40 * u, by}, {x1, by + 32 * u}, ">", GREY, true, 0, false, 14)) { int b = ugcBlk_; do { b = b <= 1 ? 899 : b - 1; } while (!blkOk(b)); ugcBlk_ = b; ugcTile_ = -1; }
+    if (button(dl, {x1 - 300 * u, by}, {x1 - 260 * u, by + 32 * u}, "<", GREY, true, 0, false, 14)) { int b = ugcBlk_; do { b = b >= 899 ? 1 : b + 1; } while (!blkOk(b)); ugcBlk_ = b; ugcTile_ = -1; }
+    label(dl, {x1 - 150 * u, by + 8 * u}, MAT_NAME[ugcBlk_], 14, .5f); by += 40 * u;
+    { const int nf = chips(dl, {x1 - 300 * u, by}, 300 * u, {"فوق", "الجوانب", "تحت"}, ugcFace_); if (nf != ugcFace_) { ugcFace_ = nf; ugcTile_ = -1; } } by += 44 * u;
+    const int tile = ugcFace_ == 0 ? MATS[ugcBlk_].t0 : ugcFace_ == 1 ? MATS[ugcBlk_].t1 : MATS[ugcBlk_].t2;
+    if (ugcTile_ != tile) { ugcTile_ = tile; auto it = m.tiles.find(tile); if (it != m.tiles.end()) ugcPx_ = it->second; else if (!tileGet16(tile, ugcPx_.data())) ugcPx_.fill(0xff808080u); }
+    static const uint32_t PAL[16] = {0xffffffff, 0xffb9b9b9, 0xff6a6a6a, 0xff1d1d1d, 0xffc8401e, 0xffe88a1f, 0xfff2c23a, 0xff3a9a2a, 0xff8ad04a, 0xff2a5ae0, 0xff4aa8ff, 0xff8a3ad0, 0xff8a5a34, 0xffc89a74, 0xffe86aa0, 0xff2aa8a8};
+    for (int i = 0; i < 16; i++) { const ImVec2 a(x1 - 300 * u + (i % 8) * 37 * u, by + (i / 8) * 37 * u), b(a.x + 32 * u, a.y + 32 * u); dl->AddRectFilled(a, b, rgb((PAL[i] >> 16) & 255, (PAL[i] >> 8) & 255, PAL[i] & 255), 3 * u);
+      if (ugcCol_ == PAL[i]) dl->AddRect(a, b, rgb(255, 222, 40), 3 * u, 0, 3 * u); if (hit(a, b) && click_) ugcCol_ = PAL[i]; } by += 80 * u;
+    if (button(dl, {x1 - 300 * u, by}, {x1 - 154 * u, by + 34 * u}, "احفظ الصورة", YELLOW, true, 0, false, 14)) m.tiles[tile] = ugcPx_;
+    if (button(dl, {x1 - 146 * u, by}, {x1, by + 34 * u}, "رجّع الأصل", GREY, m.tiles.count(tile) > 0, 0, false, 14)) { m.tiles.erase(tile); ugcTile_ = -1; }
+    label(dl, {x1, by + 42 * u}, std::to_string(m.tiles.size()) + " تكسشر في المود · الزر اليمين يمسح", 12, 1, rgb(180, 180, 180));
+    // the canvas
+    const float cs = std::floor(std::min(14 * u, (disp.y - 100 * u - py) / 16)), gx0 = x1 - 330 * u - cs * 16, gy0 = py;
+    for (int yy = 0; yy < 16; yy++) for (int xx = 0; xx < 16; xx++) { const uint32_t v = ugcPx_[yy * 16 + xx]; const ImVec2 a(gx0 + xx * cs, gy0 + yy * cs); dl->AddRectFilled(a, {a.x + cs, a.y + cs}, rgb((v >> 16) & 255, (v >> 8) & 255, v & 255)); }
+    dl->AddRect({gx0, gy0}, {gx0 + cs * 16, gy0 + cs * 16}, rgb(0, 0, 0), 0, 0, 2 * u);
+    if (hit({gx0, gy0}, {gx0 + cs * 16, gy0 + cs * 16}) && (held_ || ImGui::IsMouseDown(1))) { const int xx = (int)((mouse_.x - gx0) / cs), yy = (int)((mouse_.y - gy0) / cs); if (xx >= 0 && yy >= 0 && xx < 16 && yy < 16) ugcPx_[yy * 16 + xx] = ImGui::IsMouseDown(1) ? 0xff808080u : ugcCol_; }
+    // the starting bag
+    const float kx1 = gx0 - 30 * u, kx0 = x0; float ky = py; label(dl, {kx1, ky}, "حقيبة البداية (عوالم البقاء الجديدة)", 14, 1, rgb(255, 207, 74)); ky += 26 * u;
+    auto itOk = [](int b) { return b > 0 && b < NMATS && b < 1000 && MAT_NAME[b] && *MAT_NAME[b]; }; if (!itOk(ugcKitM_)) ugcKitM_ = 5;
+    if (button(dl, {kx1 - 40 * u, ky}, {kx1, ky + 32 * u}, ">", GREY, true, 0, false, 14)) { int b = ugcKitM_; do { b = b <= 1 ? 999 : b - 1; } while (!itOk(b)); ugcKitM_ = b; }
+    if (button(dl, {kx0, ky}, {kx0 + 40 * u, ky + 32 * u}, "<", GREY, true, 0, false, 14)) { int b = ugcKitM_; do { b = b >= 999 ? 1 : b + 1; } while (!itOk(b)); ugcKitM_ = b; }
+    label(dl, {(kx0 + kx1) / 2, ky + 8 * u}, MAT_NAME[ugcKitM_], 13, .5f); ky += 38 * u;
+    if (button(dl, {kx0, ky}, {kx1, ky + 32 * u}, "أضف للحقيبة (+8)", GREEN, m.kit.size() < 20, 0, false, 14)) { bool f = false; for (auto& k : m.kit) if (k.first == ugcKitM_) { k.second = std::min(999, k.second + 8); f = true; } if (!f) m.kit.push_back({ugcKitM_, 8}); } ky += 40 * u;
+    for (size_t i = 0; i < m.kit.size() && ky < disp.y - 100 * u; i++) { label(dl, {kx1, ky + 6 * u}, std::string(MAT_NAME[m.kit[i].first]) + " ×" + std::to_string(m.kit[i].second), 13, 1);
+      if (button(dl, {kx0, ky}, {kx0 + 34 * u, ky + 28 * u}, "X", RED, true, 0, false, 13)) { m.kit.erase(m.kit.begin() + i); break; } ky += 32 * u; } }
+  // done
+  if (button(dl, {disp.x / 2 + 10 * u, disp.y - 60 * u}, {disp.x / 2 + 250 * u, disp.y - 16 * u}, "احفظ المود", YELLOW)) {
+    if (m.name.empty()) m.name = "مود"; if (ugcEdit_ >= 0 && ugcEdit_ < (int)ugcMine().size()) ugcMine()[ugcEdit_] = m; else ugcMine().push_back(m);
+    ugcSave(); if (h.dev) h.dev("inv"); ugcEdit_ = -2; shopMsg_ = "انحفظ «" + m.name + "» وشغّلته"; shopMsgT_ = 2.6f; }
+  if (ugcEdit_ >= 0) { static float askT = -9; const bool ask = t_ - askT < 3; if (button(dl, {x0, disp.y - 60 * u}, {x0 + 200 * u, disp.y - 16 * u}, ask ? "متأكد؟" : "احذف المود", RED)) { if (ask) { askT = -9; ugcMine().erase(ugcMine().begin() + ugcEdit_); ugcSave(); if (h.dev) h.dev("inv"); ugcEdit_ = -2; return; } askT = t_; } }
+  if (button(dl, {disp.x / 2 - 250 * u, disp.y - 60 * u}, {disp.x / 2 - 10 * u, disp.y - 16 * u}, "رجوع")) ugcEdit_ = -2;
+}
+
 }  // namespace blocki

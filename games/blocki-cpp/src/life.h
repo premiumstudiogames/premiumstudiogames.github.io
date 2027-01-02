@@ -7,6 +7,7 @@
 // machine guns and launchers with their rockets), with aiming, recoil, reloading, ammo, and explosions that break blocks.
 #include <functional>
 #include <map>
+#include <array>
 #include <memory>
 #include <random>
 #include <set>
@@ -78,7 +79,12 @@ void charLoad(const std::string& file);
 void charSave();
 void drawCharPreview(ImDrawList* dl, float cx, float top, float h, int outfit = -1);   // the figure, from the front (the menu)
 
-struct CarPart { glm::vec3 lo; float s, sy; int m; int r = 0; int sh = 0; float W() const { return m == 47 && (r & 1) ? 3 * s : s; } float D() const { return m == 47 && !(r & 1) ? 3 * s : s; } };   // W, D: its size across x and z (a long part: the suspension spring, 3 cells along its facing)   // r: which way it faces in the vehicle (quarter turns), for the parts that have a direction (suspensions, the steering hinge)   // a block of a built vehicle, in the vehicle's own frame (metres)
+// an engine's mods (the original's md): turbos on each cylinder (up to 2 stacked, on a manifold's side), 2 superchargers, the manifolds (a side each),
+// a radiator, an exhaust, the gearbox (1 manual, 2 automatic, 3 a boat drive), the boat propeller on that drive (701..703) and a battery
+struct EngMd { uint8_t t[20] = {}, s[2] = {}, h[2] = {}; uint8_t r = 0, x = 0, g = 0, b = 0; int p = 0;
+  bool any() const { for (int i = 0; i < 20; i++) if (t[i]) return true; return s[0] || s[1] || h[0] || h[1] || r || x || g || b || p; } };
+int engCyl(int m); bool engElec(int m); std::string engMdCode(const EngMd& d); EngMd engMdParse(const std::string& s);
+struct CarPart { glm::vec3 lo; float s, sy; int m; int r = 0; int sh = 0; EngMd md; float W() const { return m == 47 && (r & 1) ? 3 * s : s; } float D() const { return m == 47 && !(r & 1) ? 3 * s : s; } };   // W, D: its size across x and z (a long part: the suspension spring, 3 cells along its facing)   // r: which way it faces in the vehicle (quarter turns), for the parts that have a direction (suspensions, the steering hinge)   // a block of a built vehicle, in the vehicle's own frame (metres)
 struct AudioVol { float master = 1, sfx = 1, music = .7f; }; extern AudioVol g_audioVol;   // settings → sound
 struct MusicState;
 struct Car {                    // a ready-made vehicle (the roadster «سهم», RAPTOR) or one you built on the lift (m = 0: its parts)
@@ -94,6 +100,8 @@ struct Car {                    // a ready-made vehicle (the roadster «سهم»
   // brake (a tap on Space), the horn (H), the revs, the engine's temperature, its health (crashes hurt it, an iron ingot mends it), flying on propellers
   bool on = false; float starting = 0, rpm = 0, temp = 20, eh = 100; int ag = 0, mg = 1, gbt = 0, dm = 1, gear = 1; bool pb = false, hotWarn = false, gTip = false, offTip = false;
   float thrust = 0; int pr = 0;
+  int turbo = 0, sc = 0; float tMul = 0, sMul = 0, boost = 0, cool = 1; bool noGb = false, gbWarn = false, elec = false;
+  bool rail = false; int rsTr = -1, rsDir = 1; double rsS = 0;   // built with train wheels on a lift over the rails: it runs on the track (where along it, which way it faces)   // its engines' mods (carDims)
 };
 void carDims(Car& c);
 inline std::string shapeName(float w, float mu) { return w > .55f ? "سمين" : w > .2f ? "ممتلئ" : w < -.55f ? "نحيف جدًا" : w < -.2f ? "نحيف" : mu > .5f ? "رياضي" : "طبيعي"; }
@@ -224,6 +232,14 @@ class Life {
   struct LiftMove { bool on = false; Block L{}; std::vector<Block> list; double off = 0, v = 0, settle = 0, stepAcc = 0; int dir = 0, lo = 0, hi = 0; bool holding = false, warned = false; glm::dvec3 box0{0}, box1{0}; };
   LiftMove lm_;
   struct LiftAsm { glm::ivec3 k; float t = 0; int ev = 0; }; std::vector<LiftAsm> lasm_;
+  // engines' mods in the world (emods.inc): by the engine block's cell; they go into the vehicle made on the lift
+  std::map<std::array<int, 3>, EngMd> emd_; float emdSweepT_ = 0; double allyWarnT_ = -9;
+  // the small pieces (micro.inc): a 20 cm cell's 1 cm pieces; their boxes (made again when the cell changes)
+  std::map<std::array<int, 3>, std::map<int, int>> micro_; std::map<std::array<int, 3>, std::vector<std::array<int, 5>>> microMesh_; float microT_ = 0;
+  int microG() const; bool microRay(const glm::dvec3& o, const glm::dvec3& d, double maxD, glm::ivec3& hit, glm::ivec3& prev, bool& inMicro) const; bool microPlace(const LifeIO& io); bool microBreak(const LifeIO& io);
+  void microTick(double dt); void microDraw(CpuPart& cp);
+  bool engModUse(const LifeIO& io, bool remove); void engModTick(double dt); void engModDraw(CpuPart& cp); void engModHud(ImDrawList* dl, const ImVec2& S); std::string engInfo(int m, const EngMd& md) const;
+  void engModOnCar(const Car& c, CpuPart& cp, const glm::mat4& Mb); void railCarTick(Car& c, double dt, bool mine);
   void liftPlaced(int x, int y, int z);     // main.cpp: a lift was put down (the remote replaces it in the hand)
   bool remoteHeld() const;                  // the selected square holds a remote linked to a lift that is there
   bool liftOf(glm::ivec3 k, Block& out) const;
@@ -385,7 +401,8 @@ class Life {
   double spawnT_ = 2, stepD_ = 0, rainSnd_ = 0; int rainH_ = 0, windH_ = 0; bool wasWater_ = false;
   // the gun
  public:
-  struct GunState { int mag = -1; int loaded = 0; int att[5] = {-1, -1, -1, -1, -1}; int zoom = 0, rc = 0; bool dev = true, init = false; float du = 100; int mal = 0; bool malKnown = false, malSaid = false; float fixT = 0, fixTot = 0; };
+  struct GunState { int mag = -1; int loaded = 0; int att[5] = {-1, -1, -1, -1, -1}; int zoom = 0, rc = 0, zero = 0; bool dev = true, init = false; float du = 100; int mal = 0; bool malKnown = false, malSaid = false; float fixT = 0, fixTot = 0; };
+  double gunZero(const WeaponDef* wd, const GunState& g) const;   // a gun's zeroing (PageUp / PageDown)
   // the weapon's handling (gunplus.inc, the original's 00.01.08: like Escape from Tarkov): it wears with each shot; worn and hot it jams —
   // a misfire, a stuck case, a feed failure or a hard jam; R clears it (quicker once you've looked with I); R also opens the ammo choice
   float gunHeat_ = 0, inspT_ = 0; struct AmmoMenu { bool open = false; std::vector<int> list; int hi = 0; } am_;

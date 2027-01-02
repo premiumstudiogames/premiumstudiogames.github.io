@@ -400,3 +400,22 @@ void Life::cplPanel(ImDrawList* dl, const ImVec2& S, float K) {
   if (A.cars.size() == 1) T("ما فيه عربات مشبوكة", 13 * K, {x0 + W2 / 2, y}, IM_COL32(170, 175, 180, 255), .5f);
 }
 }  // namespace blocki
+
+// ---- a vehicle built on the lift with train wheels, over the rails (the original's v.trw): it runs along the track — W / S, A / D at the forks
+namespace blocki {
+void Life::railCarTick(Car& c, double dt, bool mine) {
+  if (c.rsTr < 0 || c.rsTr >= (int)tracks.size()) { c.rail = false; return; }
+  if (mine) driveTick(c, dt);
+  float thr = 0; bool brk = c.pb; if (mine) { const float w = drvThrottle; brk = brk || drvBrake;
+    if (!c.on) { if (std::fabs(w) > .2f && !c.offTip) { c.offTip = true; P.say("شغّل المحرك (E)"); } }
+    else if (c.noGb) { if (std::fabs(w) > .2f && !c.gbWarn) { c.gbWarn = true; P.say("المحرك بدون قير: ركّب «قير عادي» أو «قير أوتوماتيك» على المحرك"); } }
+    else thr = c.gbt == 1 ? (c.mg >= 1 ? std::max(0.f, w) : c.mg == -1 ? -std::max(0.f, w) : 0.f) : w; }
+  const double pwK = (1 - c.tMul * (1 - c.boost) / (1 + c.tMul + c.sMul)) * (c.temp > 110 ? .45 : 1), sg = c.sp > 0 ? 1 : c.sp < 0 ? -1 : 0;
+  if (std::fabs(thr) > .05f) c.sp += c.A * .6 * pwK * DMODE[c.dm].p * thr * dt * (thr * c.sp < 0 ? 2 : 1); else c.sp -= sg * std::min(std::fabs(c.sp), .6 * dt);   // steel on steel: it rolls a long way
+  if (brk) c.sp -= sg * std::min(std::fabs(c.sp), 9 * dt); c.sp = std::clamp(c.sp, -12.0, c.V * 1.15 * DMODE[c.dm].v);
+  TrkS st{c.rsTr, c.rsS, c.rsDir}; const int steer = mine ? (drvSteer < -.3f ? -1 : drvSteer > .3f ? 1 : 0) : 0; bool ok = true;
+  if (c.sp > 0) ok = trkMove(st, c.sp * dt, steer, nullptr, nullptr); else if (c.sp < 0) { TrkS b = st; b.dir = -b.dir; ok = trkMove(b, -c.sp * dt, -steer, nullptr, nullptr); st = b; st.dir = -b.dir; }
+  if (!ok) { if (std::fabs(c.sp) > 4) { c.hp -= (float)std::fabs(c.sp) * .6f; c.hurtT = .3f; sound("hit", &c.p, .6f, .6f); } c.sp = 0; }   // the end of the line
+  c.rsTr = st.tr; c.rsS = st.s; c.rsDir = st.dir; glm::dvec3 p, tan; trkAt(tracks[c.rsTr], c.rsS, p, tan); c.p = p; c.yaw = yawOf(tan * (double)c.rsDir); c.ground = true; c.vy = 0;
+  c.wheel += c.sp * dt / .45; c.pit += (0 - c.pit) * std::min(1.0, dt * 4); c.rol += (0 - c.rol) * std::min(1.0, dt * 4); c.steer = 0; }
+}  // namespace blocki
