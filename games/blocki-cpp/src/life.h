@@ -515,5 +515,6 @@ bool storyHasPart(int part); bool storyLoadPart(int part);
 std::string storyChapterName(int ch);
 // the chapters (the original's, or the developer's story from dev/story.json) and the hub's «القصة»
 struct StChapter; int stN(); StChapter& stC(int ch); std::vector<int> storyPartChapters(int part);
+std::vector<std::array<int, 4>> seaLootGet(int kind, bool base); bool seaLootSave(const std::vector<std::array<int, 4>> tabs[4]); bool seaLootReset();   // the sea treasures (dev)
 bool storyDevLoad(); bool storyDevActive(); std::string storyDevJson(); bool storyDevSave(const std::string& text); void storyDevReset(); const char* storyCastName(const std::string& id);
 }  // namespace blocki
