@@ -2,12 +2,12 @@
  "versions": [
   {
    "name": "BLOCK I C++ (تجريبي)",
-   "version": "00.00.67",
+   "version": "00.00.68",
    "file": "BLOCKI-CPP-Windows.zip",
    "zipRoot": "BLOCK I C++/",
    "exe": "BlockI.exe",
-   "sha256": "d4accb14b47dcee87d73a577d85267db232ee87dedeec1cda72daddffc9dd0ad",
-   "size": 27263213,
+   "sha256": "cc93028d845bf2672a42ed63ecb69b7e997f5a60ea46e86fdf3fac8415fdc271",
+   "size": 27326072,
    "pms": [
     {
      "id": "world",
@@ -16,7 +16,7 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-world.zip",
-     "sha256": "5c014a42490666850182286e2c51761fdbf742cc1b7caf9fef20095000a6da7d",
+     "sha256": "aca79f19f310e0a37de722add363ed7048f5ef066ccb77cb80d9984d03b9b623",
      "size": 763292,
      "unpacked": 940778
     },
@@ -27,7 +27,7 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-story-01.zip",
-     "sha256": "c3211147267e7678dc97c7d77b76af31699213b5a4606954575a80dce1223c0b",
+     "sha256": "19573e54398f58190a6a189f9aedf164c4c71f30b515fed90ef497189479367d",
      "size": 52051331,
      "unpacked": 56757353
     },
@@ -38,7 +38,7 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-story-02.zip",
-     "sha256": "d08dfcbbf4e87fc54332b29932a92fdae5f66bb474e08f20bd6b8366851eb730",
+     "sha256": "134e5050a7f7ee52020b9b608928ec990f9a54112890e4daf56f3e9c1359f21f",
      "size": 2705,
      "unpacked": 11701
     },
@@ -49,7 +49,7 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-isl-zombie.zip",
-     "sha256": "6759996a5595f7eaa69a8be5ba629e94f9f9f06098830691af419433a7498145",
+     "sha256": "fc46562b4fc2019acbee39599848032e69b223818831ff0c1f72f031af56bd28",
      "size": 930,
      "unpacked": 323
     },
@@ -60,12 +60,12 @@
      "default": false,
      "required": false,
      "file": "BLOCKI-CPP-PMS-isl-city.zip",
-     "sha256": "79fe3b1be23d30fe4cbd5716d676a96478cbbf43cbbdd329beef190b17c1dd28",
+     "sha256": "df330236789bce5267b6e99e64366ada579aa7a6e6cdd24a6f9595f754dc3db1",
      "size": 1058,
      "unpacked": 676
     }
    ],
-   "date": "2027-01-01"
+   "date": "2027-01-02"
   }
  ]
 }
