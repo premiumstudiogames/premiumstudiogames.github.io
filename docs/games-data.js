@@ -37,18 +37,28 @@ export const GAMES = [
           "دوّر على أشرطة المراقبة الخمسة بين خمس أدوار و150 محل، بمسدس وشوزن وحقيبة وخريطة، والظلال تلاحقك. وكل ما لقيت شريط تصفر الصفّارة ويتحوّل المول أحمر. رعب نفسي واقعي على محرك Premium Engine، مستوحى من Resident Evil و Silent Hill."],
    feat:["منظور كاميرا جسم (Body Cam) واقعي بحركة كاميرا بالكود","مول كامل بخمس أدوار و150 محل، سينما وملاهي ومطاعم","مسدس وشوزن واقعيين، حقيبة، خريطة بالأدوار، وعلاج","وضع المبرمج: ارسم خريطتك بالمربعات والعبها"],
    tags:["رعب نفسي","قصة","Premium Engine 1"],
-   editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول شريطين مجانًا"},{id:"std",name:"التسجيل الأخير",price:69.99,d:"اللعبة كاملة"},{id:"gold",name:"التسجيل الأخير · الذهبي",price:999999.99,d:"الإصدار الذهبي مع البيضة الذهبية",gold:true,egg:true}]}
+   editions:[{id:"demo",name:"Demo",price:0,d:"جرّب أول شريطين مجانًا"},{id:"std",name:"التسجيل الأخير",price:69.99,d:"اللعبة كاملة"},{id:"gold",name:"التسجيل الأخير · الذهبي",price:999999.99,d:"الإصدار الذهبي مع البيضة الذهبية",gold:true,egg:true}]},
+  {id:"shift13-cpp", title:"الوردية 13", en:"SHIFT 13", ar:true, pcOnly:true, sub:"رعب قواعد · قصة · 3 ليالي",
+   tagline:"13 قاعدة. 3 ليالي. بقالة ما تقفل.",
+   about:["فيصل قبل وظيفة وردية ليلية في «بقالة الواحة 24» على الطريق القديم: ألف ريال في الليلة، كاش. الشرط الوحيد: تتبع القواعد المكتوبة على الجدار ورا الكاونتر.",
+          "من 12 بالليل لين 6 الصبح: حاسب الزباين، رد على التلفون، راقب الكاميرات، ورجّع القاطع لما تطفي الكهرباء. وانتبه… مو كل زبون يطلع في الكاميرات، والمراية في الممر ما لازم تطالع فيها بعد الساعة 2. كسرت قاعدة؟ ما فيه فرصة ثانية — إلا من أول الساعة."],
+   feat:["13 قاعدة، كل وحدة لها حدث ولعب حقيقي","3 ليالي بأحداث مختلفة ونهاية","كاميرات مراقبة تشتغل فعلاً (1-4)","زباين يدخلون ويتسوقون وينتظرون عند الكاشير","انقطاع كهرباء، تلفون، باب خلفي، ثلاجة رقم 4","مكتوبة بـ C++ على Premium Engine"],
+   tags:["رعب","قصة","Premium Engine 1"],
+   editions:[{id:"std",name:"الوردية 13",price:0,d:"مجانية حالياً"}]}
 ];
 // what you need to run each game
 export const REQ = {
   blockfall:{min:[["النظام","Windows 10 64-bit"],["المعالج","Intel Core i3 / AMD Ryzen 3"],["الذاكرة","4 GB RAM"],["كرت الشاشة","Intel UHD 620 أو أفضل (WebGL 2)"],["المساحة","500 MB"]],
              rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i5 / AMD Ryzen 5"],["الذاكرة","8 GB RAM"],["كرت الشاشة","NVIDIA GTX 1050 / AMD RX 560"],["المساحة","1 GB SSD"]]},
   "last-recording-cpp":{min:[["النظام","Windows 10 64-bit"],["المعالج","Intel Core i3 / AMD Ryzen 3"],["الذاكرة","4 GB RAM"],["كرت الشاشة","NVIDIA GTX 1050 / AMD RX 560 (OpenGL 3.3)"],["المساحة","200 MB"]],
-             rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i7 / AMD Ryzen 7"],["الذاكرة","16 GB RAM"],["كرت الشاشة","NVIDIA RTX 3060 / AMD RX 6700"],["المساحة","500 MB SSD"]]}
+             rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i7 / AMD Ryzen 7"],["الذاكرة","16 GB RAM"],["كرت الشاشة","NVIDIA RTX 3060 / AMD RX 6700"],["المساحة","500 MB SSD"]]},
+  "shift13-cpp":{min:[["النظام","Windows 10 64-bit"],["المعالج","Intel Core i3 / AMD Ryzen 3"],["الذاكرة","4 GB RAM"],["كرت الشاشة","NVIDIA GTX 1050 / AMD RX 560 (OpenGL 3.3)"],["المساحة","200 MB"]],
+             rec:[["النظام","Windows 11 64-bit"],["المعالج","Intel Core i5 / AMD Ryzen 5"],["الذاكرة","8 GB RAM"],["كرت الشاشة","NVIDIA RTX 2060 / AMD RX 6600"],["المساحة","300 MB SSD"]]}
 };
 // our games' pictures (the coming games' art is img/soon/<id>.jpg and img/soon/g/<id>-1..3.jpg)
 export const PICS = {
   'blockfall': ['img/covers/blockfall.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blockfall-pge': ['img/covers/blockfall-pge.jpg', 'img/shots/blockfall-1.jpg', 'img/shots/blockfall-2.jpg', 'img/shots/blockfall-3.jpg'],
   'blocki-cpp': ['img/covers/blocki-cpp.jpg', 'img/shots/blocki-cpp-1.jpg', 'img/shots/blocki-cpp-2.jpg', 'img/shots/blocki-cpp-3.jpg', 'img/shots/blocki-cpp-4.jpg', 'img/shots/blocki-cpp-5.jpg'],
-  'last-recording-cpp': ['img/covers/last-recording.jpg', 'img/shots/last-recording-cpp-1.jpg?v=2', 'img/shots/last-recording-cpp-2.jpg?v=2', 'img/shots/last-recording-cpp-3.jpg?v=2'] };
+  'last-recording-cpp': ['img/covers/last-recording.jpg', 'img/shots/last-recording-cpp-1.jpg?v=2', 'img/shots/last-recording-cpp-2.jpg?v=2', 'img/shots/last-recording-cpp-3.jpg?v=2'],
+  'shift13-cpp': ['img/covers/shift13-cpp.jpg', 'img/shots/shift13-cpp-1.jpg', 'img/shots/shift13-cpp-2.jpg', 'img/shots/shift13-cpp-3.jpg'] };
