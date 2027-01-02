@@ -1266,7 +1266,8 @@ int main(int argc, char** argv) {
           else if (!std::strcmp(w2, "music")) g_life->musicNow();
           else if (!std::strcmp(w2, "musinfo")) logf("music: %s", g_life->musicInfo().c_str());   // tests: a piece starts now (for where you are)
           else if (!std::strcmp(w2, "zv")) { for (auto& m : g_life->mobs) if (isZombie(m.kind)) { g_life->zVoice(m, v); break; } }
-          else if (!std::strcmp(w2, "carinfo")) { for (auto& c : g_life->cars) logf("car: boat %d at %.1f %.2f %.1f sp %.1f hp %.0f · susp %d pit %.3f rol %.3f so %.3f", (int)c.boat, c.p.x, c.p.y, c.p.z, c.sp, c.hp, c.susp, c.pit, c.rol, c.so); }
+          else if (!std::strcmp(w2, "board") && !g_life->cars.empty()) { g_life->drivingCar = (int)g_life->cars.size() - 1; g_life->cars.back().on = true; logf("board: car %d rail %d", g_life->drivingCar, (int)g_life->cars.back().rail); }
+          else if (!std::strcmp(w2, "cinfo")) { for (auto& c : g_life->cars) logf("car: boat %d at %.1f %.2f %.1f sp %.1f hp %.0f · susp %d pit %.3f rol %.3f so %.3f", (int)c.boat, c.p.x, c.p.y, c.p.z, c.sp, c.hp, c.susp, c.pit, c.rol, c.so); }
           else if (!std::strcmp(w2, "vill")) { const double x = P.x - std::sin(P.yaw) * v2, z = P.z - std::cos(P.yaw) * v2; g_life->vSpawn(glm::dvec3(x, gameW->topSolid((int)std::floor(x / C), (int)std::floor(z / C)) * C, z), (int)v); }
           else if (!std::strcmp(w2, "vsay")) { g_life->vPlayer(arg.substr(5)); }
           else if (!std::strcmp(w2, "vtr")) { if (blocki::Mob* vm = g_life->vFind(g_life->vOpenNum_)) g_life->vTrade(*vm, (int)v); }
@@ -1290,7 +1291,7 @@ int main(int argc, char** argv) {
             const bool ps = gameW->place(bx, y1 + 3, bz + 5, 5, 12, 5, 0), pe = gameW->place(bx, y1 + 3, bz - 10, 5, 36, 5, 0), pw = gameW->place(bx - 10, y1, bz - 10, 5, 13, 5, 0); logf("veh place seat %d eng %d wheel %d", ps, pe, pw);
             g_life->aimCell = glm::ivec3(bx, by, bz); g_life->aimOk = true; const LifeIO lio = lifeIO(); g_life->rightDown(lio, true, 6); logf("veh: %s · cars %d", play->toast.c_str(), (int)g_life->cars.size()); }
           else if (!std::strcmp(w2, "vehrail")) {   // tests: a straight track, a lift over it, a rail vehicle on it (frame, train wheels, seat, V8 with an automatic gearbox), detached
-            int bx = (int)std::floor((P.x - std::sin(P.yaw) * 6) / C), bz = (int)std::floor((P.z - std::cos(P.yaw) * 6) / C); bx = (int)std::floor(bx / (double)CS) * CS + 25; bz = (int)std::floor(bz / (double)CS) * CS + 25; const int by = gameW->topSolid(bx, bz);
+            int bx = (int)std::floor((P.x - std::sin(P.yaw) * 6) / C), bz = (int)std::floor((P.z - std::cos(P.yaw) * 6) / C); bx = (int)std::floor(bx / (double)CS) * CS + 25; bz = (int)std::floor(bz / (double)CS) * CS + 25; int by = 0; for (int dz = -15; dz < 20; dz++) for (int dx = -15; dx < 20; dx++) by = std::max(by, gameW->topSolid(bx + dx, bz + dz));
             const double gy = by * C; g_life->trkPlace(glm::dvec3((bx + 2.5) * C, gy, (bz - 60) * C), glm::dvec3((bx + 2.5) * C, gy, (bz + 60) * C), 89, false);
             const bool lp = gameW->place(bx, by, bz, 5, LIFT, 5, 0); const int y1 = by + 5; g_life->liftPlaced(bx, by, bz); logf("vehrail lift %d at %d %d %d sel %d: %s", (int)lp, bx, by, bz, play->inv.sel, play->toast.c_str());
             for (int x = -5; x < 10; x += 5) for (int z = -10; z < 15; z += 5) gameW->place(bx + x, y1, bz + z, 5, 5, 3, 0);

@@ -48,7 +48,8 @@ bool Life::liftToVehicle(const Block& lift, const LifeIO& io) {
   for (auto& q : got) W.breakAt(q.x, q.y, q.z);
   carDims(c); if (rtr >= 0) { c.rail = true; c.rsTr = rtr; c.rsS = rs; glm::dvec3 p, tan; trkAt(tracks[rtr], rs, p, tan); const glm::dvec3 f(-std::sin(yaw), 0, -std::cos(yaw)); c.rsDir = glm::dot(f, tan) >= 0 ? 1 : -1; c.p = p; c.yaw = yawOf(tan * (double)c.rsDir); }
   cars.push_back(c); sound("place", &c.p, 1.f, .6f);
-  char b[140]; std::snprintf(b, sizeof b, "فُصلت المركبة عن الرافعة: %d قطعة · %d حصان · اركبها بحرف F", (int)got.size(), hpw); P.say(b); stat("vehBuilt"); return true;
+  int hpT = 0; for (auto& q : cars.back().parts) if (engineHp(q.m) > 0) hpT += engCyl(q.m) ? engHP(q.m, q.md).total : engineHp(q.m); if (!hpT) hpT = hpw;   // with the engines' mods
+  char b[160]; std::snprintf(b, sizeof b, "فُصلت المركبة عن الرافعة: %d قطعة · %d حصان · اركبها بحرف F", (int)got.size(), hpT); P.say(b); stat("vehBuilt"); return true;
 }
 bool Life::liftDetach(const LifeIO& io) {
   if (!remoteHeld()) return false; if (lm_.on) { lm_.holding = false; liftDir = 0; return true; }
